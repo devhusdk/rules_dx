@@ -8,7 +8,7 @@ use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
-use prost::Message;
+use prost::Message as _;
 use prost_types::field_descriptor_proto::{Label, Type};
 use prost_types::{
     DescriptorProto, EnumDescriptorProto, FileDescriptorProto, FileDescriptorSet,
@@ -44,11 +44,11 @@ impl fmt::Display for ArgsError {
     }
 }
 
-impl std::error::Error for ArgsError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ArgsError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
-            Self::NotPair { .. } | Self::RepeatedSrc { .. } => None,
+            Self::NotPair { value: _ } | Self::RepeatedSrc { name: _ } => None,
         }
     }
 }
@@ -95,16 +95,16 @@ impl fmt::Display for ProtobufExtractError {
     }
 }
 
-impl std::error::Error for ProtobufExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ProtobufExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NoSourceInfo { .. }
-            | Self::NotASource { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NoSourceInfo { file: _ }
+            | Self::NotASource { file: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

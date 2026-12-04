@@ -27,7 +27,7 @@ fn read_fixture(var: &str) -> Fixture {
     for line in text.lines() {
         match line.split_once('=').unwrap() {
             ("test", path) => fixture.tests.push(absolute(path)),
-            ("gcno", pair) => fixture.notes.push(pair.to_string()),
+            ("gcno", pair) => fixture.notes.push(pair.to_owned()),
             ("gcov", path) => fixture.gcov = absolute(path),
             (kind, _) => panic!("unknown fixture line {kind}"),
         }
@@ -57,7 +57,7 @@ impl Run {
         fs::read_to_string(&self.manifest)
             .unwrap()
             .lines()
-            .map(str::to_string)
+            .map(str::to_owned)
             .collect()
     }
 }

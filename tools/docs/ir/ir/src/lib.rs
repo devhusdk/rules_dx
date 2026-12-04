@@ -3,9 +3,9 @@
 pub mod json;
 pub mod tool;
 
+use core::fmt::Write as _;
 pub use doc_ir_proto::dx::documentation::v1 as proto;
 use proto::{DocIr, Symbol};
-use std::fmt::Write as _;
 
 use dx_path::proto_validate::{
     OrderViolation, check_sorted_next, decode_with_validation, encode_with_validation,
@@ -280,9 +280,9 @@ mod tests {
             escape_segment("scale(double,double)"),
             "scale~28double~2Cdouble~29"
         );
-        assert_eq!(escape_segment("é"), "~C3~A9");
+        assert_eq!(escape_segment("\u{e9}"), "~C3~A9");
     }
-    use prost::Message;
+    use prost::Message as _;
     use proto::{Extension, Param, Relations, Returns, SourceRef, SymbolKind, Visibility};
 
     #[test]
@@ -295,7 +295,7 @@ mod tests {
             ("[]", "~5B~5D"),
             ("<=>", "~3C~3D~3E"),
             ("~", "~7E"),
-            ("été", "~C3~A9t~C3~A9"),
+            ("\u{e9}t\u{e9}", "~C3~A9t~C3~A9"),
             ("`", "~60"),
         ] {
             assert_eq!(escape_id_segment(raw), escaped, "{raw}");
@@ -607,7 +607,7 @@ mod tests {
         wrong.symbols[0].kind = SymbolKind::Class as i32;
         assert!(matches!(
             encode_shard(&wrong),
-            Err(Error::OrphanMember { .. })
+            Err(Error::OrphanMember { id: _, parent: _ })
         ));
     }
 

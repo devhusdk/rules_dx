@@ -211,7 +211,7 @@ fn encoding_is_stable() {
 fn ids_escape_unusual_characters() {
     assert_eq!(escape_segment("Plain_1"), "Plain_1");
     assert_eq!(escape_segment("a-b"), "a~2Db");
-    assert_eq!(escape_segment("é"), "~C3~A9");
+    assert_eq!(escape_segment("\u{e9}"), "~C3~A9");
 }
 
 #[test]
@@ -292,7 +292,7 @@ fn bare_star_is_kept_before_leading_keyword_only_parameters() {
     let keyword = json!({"name": "a", "kind": "keyword-only"});
     let this = json!({"name": "self", "kind": "positional or keyword"});
     assert_eq!(
-        render_parameters(std::slice::from_ref(&keyword), false),
+        render_parameters(core::slice::from_ref(&keyword), false),
         "*, a"
     );
     assert_eq!(render_parameters(&[this, keyword.clone()], true), "*, a");

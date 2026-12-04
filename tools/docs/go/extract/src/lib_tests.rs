@@ -171,7 +171,7 @@ fn run_reports_an_unreadable_input() {
     };
     let error = run(&options).unwrap_err();
     assert!(
-        matches!(&error, GoExtractError::Read(PathIoError::Read { path, .. }) if *path == missing),
+        matches!(&error, GoExtractError::Read(PathIoError::Read { path, source: _ }) if *path == missing),
         "{error:?}"
     );
     assert!(

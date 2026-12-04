@@ -13,7 +13,7 @@ const DX_KEY: &str = "_main/cli/cli/dx.cmd";
 
 #[cfg(unix)]
 fn install_fake_dx(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     std::fs::write(
         path,
         "#!/bin/sh\n{ pwd; echo \"$*\"; echo \"${RUNFILES_DIR:-unset}|${RUNFILES_MANIFEST_FILE:-unset}|${BUILD_WORKING_DIRECTORY:-unset}\"; } > \"$FAKE_DX_LOG\"\nexit 7\n",

@@ -3,12 +3,12 @@ use crate::{Duplicate, PowershellExtractError as E};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug)]
-pub struct Public<'a> {
+pub(crate) struct Public<'a> {
     pub file: &'a File,
     pub function: &'a Function,
 }
 
-pub fn public_functions(api: &Api) -> Result<Vec<Public<'_>>, E> {
+pub(crate) fn public_functions(api: &Api) -> Result<Vec<Public<'_>>, E> {
     if let Some(manifest) = &api.manifest
         && let Some(root) = &manifest.root_module
         && root.to_ascii_lowercase().ends_with(".dll")

@@ -130,7 +130,7 @@ fn another_format_version_fails_without_a_shard() {
         .nth(1)
         .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
         .unwrap_or_else(|| panic!("fixture JSON has no format_version"))
-        .to_string();
+        .to_owned();
     let other = (found.parse::<u32>().expect("number") - 1).to_string();
     let changed = json.replace(
         &format!("\"format_version\":{found}"),

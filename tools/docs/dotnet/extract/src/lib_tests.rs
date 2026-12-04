@@ -156,7 +156,14 @@ fn case_folded_collisions_fail() {
         item("T:A.foo", "class", "foo", None),
     ]);
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(error, DotnetExtractError::IdCollision { .. }));
+    assert!(matches!(
+        error,
+        DotnetExtractError::IdCollision {
+            other: _,
+            doc_id: _,
+            id: _
+        }
+    ));
     assert!(error.to_string().contains("case folding"), "{error}");
 }
 
@@ -167,7 +174,10 @@ fn duplicate_doc_ids_fail() {
         item("T:A.Foo", "class", "Foo", None),
     ]);
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(error, DotnetExtractError::DuplicateDocId { .. }));
+    assert!(matches!(
+        error,
+        DotnetExtractError::DuplicateDocId { doc_id: _ }
+    ));
     assert_eq!(error.to_string(), "duplicate doc id 'T:A.Foo'");
 }
 
@@ -192,7 +202,10 @@ fn sources_map_through_the_manifest() {
 fn sources_outside_the_manifest_fail() {
     let json = api(&[item("T:A.X", "class", "X", None)]).replace("lib/A.cs", "lib/Other.cs");
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(error, DotnetExtractError::UndeclaredSource { .. }));
+    assert!(matches!(
+        error,
+        DotnetExtractError::UndeclaredSource { doc_id: _, file: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "'T:A.X' is declared in 'lib/Other.cs', which is not a declared source"
@@ -227,7 +240,7 @@ fn malformed_and_foreign_inputs_are_rejected() {
     let unsupported = convert(&wrong, &settings()).unwrap_err();
     assert!(matches!(
         unsupported,
-        DotnetExtractError::UnsupportedSchema { .. }
+        DotnetExtractError::UnsupportedSchema { schema: _ }
     ));
     assert_eq!(
         unsupported.to_string(),
@@ -251,7 +264,10 @@ fn malformed_and_foreign_inputs_are_rejected() {
     let mismatch = convert(&api(&[item("T:A.X", "class", "X", None)]), &other).unwrap_err();
     assert!(matches!(
         mismatch,
-        DotnetExtractError::LanguageMismatch { .. }
+        DotnetExtractError::LanguageMismatch {
+            found: _,
+            expected: _
+        }
     ));
     assert_eq!(
         mismatch.to_string(),
@@ -279,7 +295,10 @@ fn parse_reads_flags_and_requires_a_known_language() {
     let mut bad = full.to_vec();
     bad[3] = "vb";
     let error = parse(&args(&bad)).unwrap_err();
-    assert!(matches!(error, DotnetExtractError::UnknownLanguage { .. }));
+    assert!(matches!(
+        error,
+        DotnetExtractError::UnknownLanguage { language: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "--language must be csharp or fsharp, got 'vb'"

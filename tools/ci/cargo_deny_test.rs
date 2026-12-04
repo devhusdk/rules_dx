@@ -1,6 +1,6 @@
+use core::time::Duration;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::time::Duration;
 
 use dx_testing::serde_json::{self, Map, Value, json};
 
@@ -103,15 +103,14 @@ fn edges(krate: &Value) -> Vec<Edge<'_>> {
 fn package_id(key: &str, krate: &Value, members: &Map<String, Value>) -> String {
     let name = text(krate, "name");
     let version = text(krate, "version");
-    match source(krate) {
-        Some(source) => format!("{source}#{name}@{version}"),
-        None => {
-            let path = members
-                .get(key)
-                .and_then(Value::as_str)
-                .unwrap_or_else(|| panic!("{key} is a workspace member"));
-            format!("{MEMBER_ROOT}/{path}#{name}@{version}")
-        }
+    if let Some(source) = source(krate) {
+        format!("{source}#{name}@{version}")
+    } else {
+        let path = members
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("{key} is a workspace member"));
+        format!("{MEMBER_ROOT}/{path}#{name}@{version}")
     }
 }
 
@@ -401,9 +400,8 @@ fn foreign_sources_and_unlisted_licenses_fail() {
     let codes: Vec<&str> = findings
         .iter()
         .filter_map(|finding| {
-            finding
-                .split_once('[')
-                .and_then(|(_, rest)| rest.split_once(']'))
+            let (_, rest) = finding.split_once('[')?;
+            rest.split_once(']')
         })
         .map(|(code, _)| code)
         .collect();

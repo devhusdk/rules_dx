@@ -204,7 +204,7 @@ struct Driver {
 }
 
 impl Driver {
-    fn new(name: &str) -> Driver {
+    fn new(name: &str) -> Self {
         let scratch = dx_test_scratch::scratch(name).unwrap();
         let dir = scratch.path().to_path_buf();
         let root = dx_testing::env_file("DX_CIRCLE_JAVA")
@@ -212,7 +212,7 @@ impl Driver {
             .nth(CIRCLE.matches('/').count() + 1)
             .expect("the repo root")
             .to_path_buf();
-        Driver {
+        Self {
             _scratch: scratch,
             dir,
             root,

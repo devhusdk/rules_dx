@@ -1,4 +1,4 @@
-use std::time::Duration;
+use core::time::Duration;
 
 use dx_nested as nested;
 use dx_testing::{read_runfiles, resolve_runfiles, rlocation, run};
@@ -22,11 +22,11 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
     );
     let query = |value: &str| {
         vec![
-            "query".to_string(),
-            "--color=no".to_string(),
-            "--curses=no".to_string(),
+            "query".to_owned(),
+            "--color=no".to_owned(),
+            "--curses=no".to_owned(),
             format!("--repo_env=DX_REFETCH_PROBE={value}"),
-            "@probe//:all".to_string(),
+            "@probe//:all".to_owned(),
         ]
     };
     let first = query("a");

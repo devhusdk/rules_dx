@@ -581,7 +581,7 @@ fn runfiles_manifest() -> Manifest {
         std::env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
     let text =
         std::fs::read_to_string(dx_testing::resolve_runfiles(&rel)).expect("manifest is readable");
-    let mut value: serde_json::Value = serde_json::from_str(&text).expect("manifest is JSON");
+    let mut value: Value = serde_json::from_str(&text).expect("manifest is JSON");
     value["dx"] = json!(std::env::var("DX_HERMETIC_DX").expect("DX_HERMETIC_DX names the dx"));
     let base = std::env::current_dir().expect("runfiles cwd");
     parse_manifest(&value.to_string(), &base).expect("manifest parses")
@@ -1323,7 +1323,7 @@ fn bazelisk_refuses_wrapper_scripts() {
 #[cfg(unix)]
 #[test]
 fn file_helpers_create_parents_and_name_the_failing_path() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join("a/b/c.txt");
     write(&target, "hi").unwrap();
@@ -1356,7 +1356,7 @@ fn file_helpers_create_parents_and_name_the_failing_path() {
 #[cfg(unix)]
 #[test]
 fn remove_root_clears_read_only_trees_without_following_links() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let outside = dir.path().join("outside");
     std::fs::create_dir_all(&outside).unwrap();
@@ -2146,7 +2146,7 @@ fn copy_latest_profile_takes_the_newest_trace() {
         let path = base.join(name);
         std::fs::write(&path, name).unwrap();
         let file = std::fs::File::options().write(true).open(&path).unwrap();
-        file.set_modified(now - std::time::Duration::from_secs(age))
+        file.set_modified(now - core::time::Duration::from_secs(age))
             .unwrap();
     }
     std::fs::write(base.join("other.gz"), "other").unwrap();

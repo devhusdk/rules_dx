@@ -116,21 +116,37 @@ impl fmt::Display for SupportMatrixError {
     }
 }
 
-impl std::error::Error for SupportMatrixError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for SupportMatrixError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Runfiles(source) => Some(source),
-            Self::Read { source, .. } => Some(source),
-            Self::Facts(source) | Self::Json { source, .. } => Some(source),
+            Self::Read { source, path: _ } => Some(source),
+            Self::Facts(source) | Self::Json { source, path: _ } => Some(source),
             Self::Workflow(source) => Some(source),
-            Self::NotInRunfiles { .. }
-            | Self::UnknownPlatform { .. }
-            | Self::UnknownRow { .. }
-            | Self::UnknownWorkflow { .. }
-            | Self::UnqueriedLabel { .. }
-            | Self::FilteredConsumer { .. }
-            | Self::UndeclaredSuiteTest { .. }
-            | Self::ManifestEntries { .. } => None,
+            Self::NotInRunfiles { path: _ }
+            | Self::UnknownPlatform { platform: _ }
+            | Self::UnknownRow {
+                labels_path: _,
+                tag: _,
+                row: _,
+            }
+            | Self::UnknownWorkflow {
+                row: _,
+                workflow: _,
+            }
+            | Self::UnqueriedLabel { row: _, label: _ }
+            | Self::FilteredConsumer { label: _ }
+            | Self::UndeclaredSuiteTest {
+                row: _,
+                test: _,
+                platform: _,
+            }
+            | Self::ManifestEntries {
+                row: _,
+                test: _,
+                platform: _,
+                count: _,
+            } => None,
         }
     }
 }
@@ -246,7 +262,7 @@ pub trait Source {
     fn read(&self, path: &str) -> Result<String, SupportMatrixError>;
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RowPlatforms {
     pub build: Vec<String>,
     pub consumer: Vec<String>,

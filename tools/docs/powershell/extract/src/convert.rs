@@ -1,10 +1,10 @@
 use crate::PowershellExtractError;
 use crate::exports::{Public, public_functions, wildcard_match};
 use crate::types::{Api, Function, Names, Parameter, ParameterSet, SCHEMA, parse_api};
+use core::fmt::Write as _;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use std::fmt::Write as _;
 
 const LANGUAGE: &str = "powershell";
 const KEY_ALIASES: &str = "powershell.aliases";

@@ -63,22 +63,22 @@ impl fmt::Display for RubyExtractError {
     }
 }
 
-impl std::error::Error for RubyExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for RubyExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::NotList { .. }
-            | Self::BadAttribute { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownType { .. }
-            | Self::UnknownScope { .. }
-            | Self::EmptyPathOrName { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
+            | Self::NotList { at: _, key: _ }
+            | Self::BadAttribute { at: _ }
+            | Self::UnsupportedFormat { found: _ }
+            | Self::UnknownType { at: _, kind: _ }
+            | Self::UnknownScope { at: _, scope: _ }
+            | Self::EmptyPathOrName { at: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

@@ -59,17 +59,24 @@ impl fmt::Display for SwiftExtractError {
     }
 }
 
-impl std::error::Error for SwiftExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for SwiftExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
             Self::Sources(error) => Some(error),
             Self::BadGraph(error) => Some(error),
-            Self::BadExtensionGraph { source, .. } => Some(source),
+            Self::BadExtensionGraph {
+                source,
+                module: _,
+                other: _,
+            } => Some(source),
             Self::Write(error) => Some(error),
-            Self::WrongModule { .. }
+            Self::WrongModule {
+                found: _,
+                module: _,
+            }
             | Self::EmptyPath
-            | Self::SourceOutOfRange { .. }
+            | Self::SourceOutOfRange { index: _ }
             | Self::InvalidIr(_) => None,
         }
     }

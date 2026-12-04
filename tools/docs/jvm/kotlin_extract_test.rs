@@ -142,10 +142,10 @@ struct Driver {
 }
 
 impl Driver {
-    fn new(name: &str) -> Driver {
+    fn new(name: &str) -> Self {
         let scratch = dx_test_scratch::scratch(name).unwrap();
         let dir = scratch.path().to_path_buf();
-        Driver {
+        Self {
             _scratch: scratch,
             dir,
         }

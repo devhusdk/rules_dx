@@ -11,7 +11,7 @@ fn lookup<'a>(inputs: &[(&str, &'a str)], name: &str) -> &'a str {
 }
 
 fn check(inputs: &[(&str, &str)]) -> Result<Vec<(String, String)>, String> {
-    validate(|name| lookup(inputs, name).to_string()).map(|done| done.outputs)
+    validate(|name| lookup(inputs, name).to_owned()).map(|done| done.outputs)
 }
 
 fn run(scope: &str, platforms: &str, timeout: &str) -> Result<Vec<(String, String)>, String> {

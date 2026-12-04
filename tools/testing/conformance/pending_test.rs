@@ -33,7 +33,7 @@ fn problems(pending_body: &str, manifest: &Value) -> Vec<String> {
     sorted.sort_unstable();
     sorted.dedup();
     if lines != sorted {
-        out.push("pending.bzl lines must be sorted and unique".to_string());
+        out.push("pending.bzl lines must be sorted and unique".to_owned());
     }
 
     for line in &lines {

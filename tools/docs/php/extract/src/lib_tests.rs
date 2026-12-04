@@ -49,7 +49,7 @@ fn extension_of<'a>(symbol: &'a Symbol, key: &str) -> Option<&'a str> {
         .extensions
         .iter()
         .find(|e| e.key == key)
-        .and_then(|e| std::str::from_utf8(&e.value).ok())
+        .and_then(|e| core::str::from_utf8(&e.value).ok())
 }
 
 fn strings_of(items: &[&str]) -> Vec<String> {
@@ -256,7 +256,7 @@ fn rejects_malformed_input() {
         Err(PhpExtractError::Malformed(_))
     ));
     let error = convert("[]", "geo").unwrap_err();
-    assert!(matches!(error, PhpExtractError::NotObject { .. }));
+    assert!(matches!(error, PhpExtractError::NotObject { at: _ }));
     assert_eq!(error.to_string(), "php_dump JSON is not an object");
     let wrong = json!({"format": 2, "php": "", "phpdocumentor": "", "objects": []});
     assert!(matches!(
@@ -265,15 +265,18 @@ fn rejects_malformed_input() {
     ));
     assert!(matches!(
         convert(&document(vec![]).to_string(), "bad pkg"),
-        Err(PhpExtractError::InvalidPackage { .. })
+        Err(PhpExtractError::InvalidPackage { package: _ })
     ));
     assert!(matches!(
         convert(&document(vec![]).to_string(), "geo"),
-        Err(PhpExtractError::NoPublicApi { .. })
+        Err(PhpExtractError::NoPublicApi { package: _ })
     ));
     let unknown = document(vec![element("alien", "A", "A", "")]);
     let error = convert(&unknown.to_string(), "geo").unwrap_err();
-    assert!(matches!(error, PhpExtractError::UnknownType { .. }));
+    assert!(matches!(
+        error,
+        PhpExtractError::UnknownType { at: _, kind: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "php_dump JSON object 0 has unknown type 'alien'"

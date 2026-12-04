@@ -91,19 +91,19 @@ impl fmt::Display for PowershellExtractError {
     }
 }
 
-impl std::error::Error for PowershellExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for PowershellExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
             Self::Io(error) => Some(error),
             Self::MalformedApi(error) | Self::ApiShape(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::UnsupportedSchema { .. }
+            Self::UnsupportedSchema { schema: _ }
             | Self::NoSchema
-            | Self::BinaryRootModule { .. }
-            | Self::BadFunctionsToExport { .. }
-            | Self::DynamicExport { .. }
-            | Self::UndefinedExport { .. }
+            | Self::BinaryRootModule { rel: _, root: _ }
+            | Self::BadFunctionsToExport { rel: _, value: _ }
+            | Self::DynamicExport { rel: _ }
+            | Self::UndefinedExport { rel: _, pattern: _ }
             | Self::NoExports
             | Self::DuplicateFunction(_)
             | Self::InvalidIr(_) => None,

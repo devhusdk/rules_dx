@@ -69,7 +69,7 @@ fn budget_problems(stems: &BTreeSet<&str>, budget: &Value) -> Vec<String> {
             )),
         }
     }
-    for key in budget.keys().collect::<BTreeSet<_>>() {
+    for key in budget.keys() {
         if key.ends_with(ANALYSIS_SUFFIX) || !stems.contains(key.as_str()) {
             problems.push(format!(
                 "{key} has a byte budget but no recorded build list"

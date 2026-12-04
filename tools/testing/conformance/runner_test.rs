@@ -231,7 +231,7 @@ fn subject_matches_mode() {
                 .env("RUNFILES_MANIFEST_ONLY", "1")
                 .env("RUNFILES_MANIFEST_FILE", manifest.as_str())
                 .args(&subject_args);
-            let only = dx_testing::run_command(&mut command, std::time::Duration::from_secs(120))
+            let only = dx_testing::run_command(&mut command, core::time::Duration::from_secs(120))
                 .expect("subject must execute");
             let stdout = only.stdout.replace("\r\n", "\n");
             let passed = only.status.code() == Some(0) && stdout.trim_end_matches('\n') == text;
@@ -297,8 +297,10 @@ fn failure_line_substitutes_case() {
 fn collector_path(value: &str) -> String {
     collector_rlocation(value)
         .and_then(|rest| dx_testing::rlocation(&rest).ok())
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|| value.to_owned())
+        .map_or_else(
+            || value.to_owned(),
+            |path| path.to_string_lossy().into_owned(),
+        )
 }
 
 fn collector_rlocation(value: &str) -> Option<String> {

@@ -289,7 +289,13 @@ fn wrong_module_and_bad_json_are_rejected() {
     let (list, texts) = sources();
     let error = convert(GRAPH, &[], "Other", &list, &texts, "shapes", "").expect_err("rejected");
     assert!(
-        matches!(error, SwiftExtractError::WrongModule { .. }),
+        matches!(
+            error,
+            SwiftExtractError::WrongModule {
+                found: _,
+                module: _
+            }
+        ),
         "{error}"
     );
     assert_eq!(

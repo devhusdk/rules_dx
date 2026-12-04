@@ -1,37 +1,37 @@
-use std::fmt::Write as _;
+use core::fmt::Write as _;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Node {
+pub(crate) struct Node {
     pub name: String,
     pub attrs: Vec<(String, String)>,
-    pub children: Vec<Node>,
+    pub children: Vec<Self>,
     pub text: String,
 }
 
 const VOID: [&str; 7] = ["br", "hr", "img", "meta", "link", "input", "wbr"];
 
 impl Node {
-    pub fn root(children: Vec<Node>) -> Node {
-        Node {
+    pub(crate) fn root(children: Vec<Self>) -> Self {
+        Self {
             children,
-            ..Node::default()
+            ..Self::default()
         }
     }
 
-    pub fn attr(&self, name: &str) -> Option<&str> {
+    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
             .find(|(key, _)| key == name)
             .map(|(_, value)| value.as_str())
     }
 
-    pub fn has_class(&self, class: &str) -> bool {
+    pub(crate) fn has_class(&self, class: &str) -> bool {
         self.attr("class")
             .is_some_and(|list| list.split_whitespace().any(|c| c == class))
     }
 }
 
-pub fn decode(raw: &str) -> String {
+pub(crate) fn decode(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut rest = raw;
     while let Some((before, after)) = rest.split_once('&') {
@@ -130,7 +130,7 @@ fn close(stack: &mut Vec<Node>, name: &str) {
     }
 }
 
-pub fn parse(source: &str) -> Vec<Node> {
+pub(crate) fn parse(source: &str) -> Vec<Node> {
     let mut stack = vec![Node::default()];
     let mut rest = source;
     while !rest.is_empty() {
@@ -207,7 +207,7 @@ fn gather(node: &Node, skip: &[&str], out: &mut String) {
     }
 }
 
-pub fn text(node: &Node, skip: &[&str]) -> String {
+pub(crate) fn text(node: &Node, skip: &[&str]) -> String {
     let mut out = String::new();
     gather(node, skip, &mut out);
     out.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -317,7 +317,7 @@ fn tidy(raw: &str) -> String {
     lines.join("\n").trim().to_owned()
 }
 
-pub fn markdown(node: &Node) -> String {
+pub(crate) fn markdown(node: &Node) -> String {
     let mut out = String::new();
     render(node, &mut out);
     tidy(&out)

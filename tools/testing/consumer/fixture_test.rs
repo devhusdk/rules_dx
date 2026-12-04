@@ -1,6 +1,6 @@
+use core::time::Duration;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 const PENDING: &str = "tools/testing/consumer/pending.txt";
 

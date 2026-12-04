@@ -87,7 +87,7 @@ fn source_lines_follow_the_file_bytes_including_non_ascii_comments() {
     let source = std::fs::read_to_string(dx_testing::env_file("DX_FIXTURE_BUTTON_SOURCE"))
         .expect("read Button.vue");
     assert!(
-        source.contains("Größe"),
+        source.contains("Gr\u{f6}\u{df}e"),
         "the fixture keeps its non-ASCII comment"
     );
     for (id, needle) in [

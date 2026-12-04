@@ -1,7 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::io::Read;
+use std::io::Read as _;
 use std::rc::Rc;
 
 pub type Log = BTreeMap<String, String>;
@@ -40,7 +40,15 @@ impl Node {
                 Some((path, hashes.join(" ")))
             }
             Self::Symlink { path, target } => Some((path, target.clone())),
-            Self::Set { .. } | Self::Runfiles { .. } => None,
+            Self::Set {
+                direct: _,
+                transitive: _,
+            }
+            | Self::Runfiles {
+                path: _,
+                set: _,
+                repo_mapping: _,
+            } => None,
         }
     }
 
@@ -55,7 +63,15 @@ impl Node {
                 .map(|(child, hash)| (child_path(path, child), hash.clone()))
                 .collect(),
             Self::Symlink { path, target } => vec![(path.clone(), format!("-> {target}"))],
-            Self::Set { .. } | Self::Runfiles { .. } => Vec::new(),
+            Self::Set {
+                direct: _,
+                transitive: _,
+            }
+            | Self::Runfiles {
+                path: _,
+                set: _,
+                repo_mapping: _,
+            } => Vec::new(),
         }
     }
 }
@@ -374,7 +390,9 @@ impl ExecLog {
                     pending.extend(direct.iter().chain(transitive));
                 }
                 Some(
-                    node @ (Node::File { .. } | Node::Directory { .. } | Node::Symlink { .. }),
+                    node @ (Node::File { path: _, hash: _ }
+                    | Node::Directory { path: _, files: _ }
+                    | Node::Symlink { path: _, target: _ }),
                 ) => found.extend(node.files()),
                 Some(Node::Runfiles {
                     path,
@@ -625,7 +643,7 @@ pub fn diff(first: &ExecLog, second: &ExecLog, top: usize) -> Result<Vec<String>
         .iter()
         .filter(|s| ran_here(s) && s.remote_cacheable)
         .collect();
-    slow.sort_by_key(|spawn| std::cmp::Reverse(spawn.total_millis));
+    slow.sort_by_key(|spawn| core::cmp::Reverse(spawn.total_millis));
     let mut out = Vec::new();
     for spawn in slow.into_iter().take(top) {
         let key = second.key(spawn);
@@ -668,7 +686,7 @@ pub fn diff(first: &ExecLog, second: &ExecLog, top: usize) -> Result<Vec<String>
     }
     if !uncacheable.is_empty() {
         let mut sums: Vec<_> = uncacheable.into_iter().collect();
-        sums.sort_by_key(|(mnemonic, (_, millis))| (std::cmp::Reverse(*millis), *mnemonic));
+        sums.sort_by_key(|(mnemonic, (_, millis))| (core::cmp::Reverse(*millis), *mnemonic));
         out.push("not remote cacheable, ran every time:".to_owned());
         for (mnemonic, (count, millis)) in sums {
             out.push(format!("  {mnemonic}: {count}, {} total", seconds(millis)));

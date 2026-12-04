@@ -2,8 +2,8 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::fmt::Write as _;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::fmt::Write as _;
 use std::fs;
 
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
@@ -106,7 +106,7 @@ pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
     Ok(sources)
 }
 
-/// Flags every source whose docs path is in `generated`; rules_rust symlinks plain srcs next to generated ones, so the file alone cannot tell them apart.
+/// Flags every source whose docs path is in `generated`; `rules_rust` symlinks plain srcs next to generated ones, so the file alone cannot tell them apart.
 #[must_use]
 pub fn mark_generated(sources: Vec<Source>, generated: &[String]) -> Vec<Source> {
     sources
@@ -186,7 +186,7 @@ pub fn extract(
         .get("format_version")
         .and_then(serde_json::Value::as_u64);
     if found != Some(u64::from(FORMAT_VERSION)) {
-        let found = found.map_or_else(|| "none".to_string(), |v| v.to_string());
+        let found = found.map_or_else(|| "none".to_owned(), |v| v.to_string());
         return Err(format!(
             "rustdoc JSON format_version {found} is not the supported {FORMAT_VERSION}"
         ));
@@ -196,7 +196,7 @@ pub fn extract(
     let root = parsed
         .index
         .get(&parsed.root)
-        .ok_or_else(|| "rustdoc JSON has no root module".to_string())?;
+        .ok_or_else(|| "rustdoc JSON has no root module".to_owned())?;
     if root.name.as_deref() != Some(krate) {
         return Err(format!(
             "rustdoc JSON documents '{}', not crate '{krate}'",
@@ -221,8 +221,8 @@ pub fn extract(
         return Err(format!("crate '{krate}' has no public API"));
     }
     Ok(DocIr {
-        language: "rust".to_string(),
-        package: package.to_string(),
+        language: "rust".to_owned(),
+        package: package.to_owned(),
         symbols,
     })
 }
@@ -358,7 +358,7 @@ fn assign_ids(entries: &[Entry], aliases: &[AliasCand]) -> Result<FinalIds, Stri
             for (n, cand) in group.iter().enumerate() {
                 let tag = key_of(cand).2;
                 let id = if plain_first && n == 0 {
-                    base.to_string()
+                    base.to_owned()
                 } else {
                     let count = counts.entry(tag).or_insert(0);
                     *count += 1;
@@ -446,7 +446,7 @@ impl<'a> Walker<'a> {
                 format!("{name}!")
             }
             ItemEnum::Module(_)
-            | ItemEnum::ExternCrate { .. }
+            | ItemEnum::ExternCrate { name: _, rename: _ }
             | ItemEnum::Use(_)
             | ItemEnum::Union(_)
             | ItemEnum::Struct(_)
@@ -458,13 +458,25 @@ impl<'a> Walker<'a> {
             | ItemEnum::TraitAlias(_)
             | ItemEnum::Impl(_)
             | ItemEnum::TypeAlias(_)
-            | ItemEnum::Constant { .. }
+            | ItemEnum::Constant {
+                type_: _,
+                const_: _,
+            }
             | ItemEnum::Static(_)
             | ItemEnum::ExternType
             | ItemEnum::ProcMacro(_)
             | ItemEnum::Primitive(_)
-            | ItemEnum::AssocConst { .. }
-            | ItemEnum::AssocType { .. } => name.to_string(),
+            | ItemEnum::AssocConst {
+                type_: _,
+                value: _,
+                default_unstable: _,
+            }
+            | ItemEnum::AssocType {
+                generics: _,
+                bounds: _,
+                type_: _,
+                default_unstable: _,
+            } => name.to_owned(),
         };
         let mut qualified = path.to_vec();
         qualified.push(segment);
@@ -476,7 +488,11 @@ impl<'a> Walker<'a> {
         match &item.inner {
             ItemEnum::Module(_) => self.module(item.id, &qualified)?,
             ItemEnum::Struct(data) => {
-                if let StructKind::Plain { fields, .. } = &data.kind {
+                if let StructKind::Plain {
+                    fields,
+                    has_stripped_fields: _,
+                } = &data.kind
+                {
                     self.fields(fields, &qualified, item.id)?;
                 }
                 self.impls(&data.impls, &qualified, item.id)?;
@@ -502,7 +518,7 @@ impl<'a> Walker<'a> {
                     }
                 }
             }
-            ItemEnum::ExternCrate { .. }
+            ItemEnum::ExternCrate { name: _, rename: _ }
             | ItemEnum::Use(_)
             | ItemEnum::StructField(_)
             | ItemEnum::Variant(_)
@@ -510,14 +526,26 @@ impl<'a> Walker<'a> {
             | ItemEnum::TraitAlias(_)
             | ItemEnum::Impl(_)
             | ItemEnum::TypeAlias(_)
-            | ItemEnum::Constant { .. }
+            | ItemEnum::Constant {
+                type_: _,
+                const_: _,
+            }
             | ItemEnum::Static(_)
             | ItemEnum::ExternType
             | ItemEnum::Macro(_)
             | ItemEnum::ProcMacro(_)
             | ItemEnum::Primitive(_)
-            | ItemEnum::AssocConst { .. }
-            | ItemEnum::AssocType { .. } => {}
+            | ItemEnum::AssocConst {
+                type_: _,
+                value: _,
+                default_unstable: _,
+            }
+            | ItemEnum::AssocType {
+                generics: _,
+                bounds: _,
+                type_: _,
+                default_unstable: _,
+            } => {}
         }
         Ok(())
     }
@@ -578,7 +606,7 @@ impl<'a> Walker<'a> {
             return Ok(());
         }
         let mut qualified = path.to_vec();
-        qualified.push(name.to_string());
+        qualified.push(name.to_owned());
         let base = self.id(&qualified);
         let namespace = member_namespace(kind);
         let idx = self.push(item, base, namespace, kind, signature(item, name), owner)?;
@@ -729,7 +757,7 @@ impl<'a> Walker<'a> {
         let last = source.rsplit("::").next().unwrap_or("");
         let last = if last.is_empty() { "glob" } else { last };
         let mut qualified = path.to_vec();
-        qualified.push(last.to_string());
+        qualified.push(last.to_owned());
         let base = self.id(&qualified);
         let idx = self.push(
             item,
@@ -814,16 +842,20 @@ impl<'a> Walker<'a> {
             entries,
             aliases,
             canonical,
-            ..
+            krate: _,
+            prefix: _,
+            sources: _,
+            uses: _,
+            globs: _,
+            seen: _,
         } = self;
         let (final_entry, final_alias) = assign_ids(&entries, &aliases)?;
         if final_entry.len() != entries.len() {
-            return Err("an entry was left without a final id".to_string());
+            return Err("an entry was left without a final id".to_owned());
         }
         let resolve = |id: &Id| {
-            canonical
-                .get(id)
-                .and_then(|index| final_entry.get(index).cloned())
+            let index = canonical.get(id)?;
+            final_entry.get(index).cloned()
         };
         let mut reexported: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
         for (index, alias) in aliases.iter().enumerate() {
@@ -887,26 +919,48 @@ fn kind_of(inner: &ItemEnum) -> Option<SymbolKind> {
         ItemEnum::Function(_) => SymbolKind::Function,
         ItemEnum::Trait(_) | ItemEnum::TraitAlias(_) => SymbolKind::Interface,
         ItemEnum::TypeAlias(_) => SymbolKind::TypeAlias,
-        ItemEnum::Constant { .. } | ItemEnum::Static(_) => SymbolKind::Constant,
+        ItemEnum::Constant {
+            type_: _,
+            const_: _,
+        }
+        | ItemEnum::Static(_) => SymbolKind::Constant,
         ItemEnum::Macro(_) | ItemEnum::ProcMacro(_) => SymbolKind::Macro,
-        ItemEnum::ExternCrate { .. }
+        ItemEnum::ExternCrate { name: _, rename: _ }
         | ItemEnum::Use(_)
         | ItemEnum::StructField(_)
         | ItemEnum::Variant(_)
         | ItemEnum::Impl(_)
         | ItemEnum::Primitive(_)
-        | ItemEnum::AssocConst { .. }
-        | ItemEnum::AssocType { .. } => return None,
+        | ItemEnum::AssocConst {
+            type_: _,
+            value: _,
+            default_unstable: _,
+        }
+        | ItemEnum::AssocType {
+            generics: _,
+            bounds: _,
+            type_: _,
+            default_unstable: _,
+        } => return None,
     })
 }
 
 fn member_kind(inner: &ItemEnum) -> Option<SymbolKind> {
     Some(match inner {
         ItemEnum::Function(_) => SymbolKind::Method,
-        ItemEnum::AssocConst { .. } => SymbolKind::Constant,
-        ItemEnum::AssocType { .. } => SymbolKind::TypeAlias,
+        ItemEnum::AssocConst {
+            type_: _,
+            value: _,
+            default_unstable: _,
+        } => SymbolKind::Constant,
+        ItemEnum::AssocType {
+            generics: _,
+            bounds: _,
+            type_: _,
+            default_unstable: _,
+        } => SymbolKind::TypeAlias,
         ItemEnum::Module(_)
-        | ItemEnum::ExternCrate { .. }
+        | ItemEnum::ExternCrate { name: _, rename: _ }
         | ItemEnum::Use(_)
         | ItemEnum::Union(_)
         | ItemEnum::Struct(_)
@@ -917,7 +971,10 @@ fn member_kind(inner: &ItemEnum) -> Option<SymbolKind> {
         | ItemEnum::TraitAlias(_)
         | ItemEnum::Impl(_)
         | ItemEnum::TypeAlias(_)
-        | ItemEnum::Constant { .. }
+        | ItemEnum::Constant {
+            type_: _,
+            const_: _,
+        }
         | ItemEnum::Static(_)
         | ItemEnum::ExternType
         | ItemEnum::Macro(_)
@@ -935,7 +992,10 @@ fn item_namespace(inner: &ItemEnum) -> (u8, &'static str) {
         ItemEnum::Trait(_) | ItemEnum::TraitAlias(_) => (0, "trait"),
         ItemEnum::TypeAlias(_) | ItemEnum::ExternType => (0, "type"),
         ItemEnum::Function(_) => (1, "fn"),
-        ItemEnum::Constant { .. } => (1, "const"),
+        ItemEnum::Constant {
+            type_: _,
+            const_: _,
+        } => (1, "const"),
         ItemEnum::Static(_) => (1, "static"),
         ItemEnum::Macro(_) => (2, "macro"),
         ItemEnum::ProcMacro(proc_macro) => match proc_macro.kind {
@@ -943,14 +1003,23 @@ fn item_namespace(inner: &ItemEnum) -> (u8, &'static str) {
             MacroKind::Attr => (2, "attr"),
             MacroKind::Derive => (2, "derive"),
         },
-        ItemEnum::ExternCrate { .. }
+        ItemEnum::ExternCrate { name: _, rename: _ }
         | ItemEnum::Use(_)
         | ItemEnum::StructField(_)
         | ItemEnum::Variant(_)
         | ItemEnum::Impl(_)
         | ItemEnum::Primitive(_)
-        | ItemEnum::AssocConst { .. }
-        | ItemEnum::AssocType { .. } => (3, "item"),
+        | ItemEnum::AssocConst {
+            type_: _,
+            value: _,
+            default_unstable: _,
+        }
+        | ItemEnum::AssocType {
+            generics: _,
+            bounds: _,
+            type_: _,
+            default_unstable: _,
+        } => (3, "item"),
     }
 }
 
@@ -1041,7 +1110,10 @@ pub fn signature(item: &Item, name: &str) -> String {
                 StructKind::Tuple(fields) => {
                     format!("{head}({}){clause};", tuple_fields(item_fields(fields)))
                 }
-                StructKind::Plain { .. } => format!("{head}{clause} {{ .. }}"),
+                StructKind::Plain {
+                    fields: _,
+                    has_stripped_fields: _,
+                } => format!("{head}{clause} {{ .. }}"),
             }
         }
         ItemEnum::Union(data) => format!(
@@ -1058,7 +1130,10 @@ pub fn signature(item: &Item, name: &str) -> String {
             let body = match &variant.kind {
                 VariantKind::Plain => String::new(),
                 VariantKind::Tuple(fields) => format!("({})", tuple_fields(item_fields(fields))),
-                VariantKind::Struct { .. } => " { .. }".to_string(),
+                VariantKind::Struct {
+                    fields: _,
+                    has_stripped_fields: _,
+                } => " { .. }".to_owned(),
             };
             let discriminant = variant
                 .discriminant
@@ -1097,7 +1172,11 @@ pub fn signature(item: &Item, name: &str) -> String {
             MacroKind::Derive => format!("#[proc_macro_derive({name})]"),
         },
         ItemEnum::ExternType => format!("{vis}type {name};"),
-        ItemEnum::AssocConst { type_, value, .. } => match value {
+        ItemEnum::AssocConst {
+            type_,
+            value,
+            default_unstable: _,
+        } => match value {
             Some(value) => format!("{vis}const {name}: {} = {value};", ty(type_)),
             None => format!("{vis}const {name}: {};", ty(type_)),
         },
@@ -1105,12 +1184,12 @@ pub fn signature(item: &Item, name: &str) -> String {
             generics,
             bounds: list,
             type_,
-            ..
+            default_unstable: _,
         } => assoc_type_signature(vis, name, generics, list, type_.as_ref()),
-        ItemEnum::ExternCrate { .. }
+        ItemEnum::ExternCrate { name: _, rename: _ }
         | ItemEnum::Use(_)
         | ItemEnum::Impl(_)
-        | ItemEnum::Primitive(_) => name.to_string(),
+        | ItemEnum::Primitive(_) => name.to_owned(),
     }
 }
 
@@ -1134,7 +1213,7 @@ fn function_signature(vis: &str, name: &str, function: &rustdoc_types::Function)
         .inputs
         .iter()
         .map(|(arg, ty)| input(arg, ty))
-        .chain(function.sig.is_c_variadic.then(|| "...".to_string()))
+        .chain(function.sig.is_c_variadic.then(|| "...".to_owned()))
         .collect();
     write!(
         text,
@@ -1214,14 +1293,14 @@ fn abi(abi: &rustdoc_types::Abi) -> Option<String> {
     Some(if unwind {
         format!("{name}-unwind")
     } else {
-        name.to_string()
+        name.to_owned()
     })
 }
 
 fn input(name: &str, type_: &Type) -> String {
     if name == "self" {
         match type_ {
-            Type::Generic(generic) if generic == "Self" => return "self".to_string(),
+            Type::Generic(generic) if generic == "Self" => return "self".to_owned(),
             Type::BorrowedRef {
                 lifetime,
                 is_mutable,
@@ -1241,13 +1320,28 @@ fn input(name: &str, type_: &Type) -> String {
             | Type::FunctionPointer(_)
             | Type::Tuple(_)
             | Type::Slice(_)
-            | Type::Array { .. }
-            | Type::Pat { .. }
+            | Type::Array { type_: _, len: _ }
+            | Type::Pat {
+                type_: _,
+                __pat_unstable_do_not_use: _,
+            }
             | Type::ImplTrait(_)
             | Type::Infer
-            | Type::RawPointer { .. }
-            | Type::BorrowedRef { .. }
-            | Type::QualifiedPath { .. } => {}
+            | Type::RawPointer {
+                is_mutable: _,
+                type_: _,
+            }
+            | Type::BorrowedRef {
+                lifetime: _,
+                is_mutable: _,
+                type_: _,
+            }
+            | Type::QualifiedPath {
+                name: _,
+                args: _,
+                self_type: _,
+                trait_: _,
+            } => {}
         }
     }
     format!("{name}: {}", ty(type_))
@@ -1261,7 +1355,8 @@ fn params(list: &[GenericParamDef]) -> String {
                 param.kind,
                 GenericParamDefKind::Type {
                     is_synthetic: true,
-                    ..
+                    bounds: _,
+                    default: _
                 }
             )
         })
@@ -1283,7 +1378,7 @@ fn param(param: &GenericParamDef) -> String {
         GenericParamDefKind::Type {
             bounds: list,
             default,
-            ..
+            is_synthetic: _,
         } => {
             let mut text = param.name.clone();
             if !list.is_empty() {
@@ -1382,7 +1477,7 @@ fn generic_args(args: &GenericArgs) -> String {
                     GenericArg::Lifetime(lifetime) => lifetime.clone(),
                     GenericArg::Type(type_) => ty(type_),
                     GenericArg::Const(constant) => constant.expr.clone(),
-                    GenericArg::Infer => "_".to_string(),
+                    GenericArg::Infer => "_".to_owned(),
                 })
                 .collect();
             for constraint in constraints {
@@ -1413,7 +1508,7 @@ fn generic_args(args: &GenericArgs) -> String {
                 None => format!("({})", inputs.join(", ")),
             }
         }
-        GenericArgs::ReturnTypeNotation => "(..)".to_string(),
+        GenericArgs::ReturnTypeNotation => "(..)".to_owned(),
     }
 }
 
@@ -1472,9 +1567,12 @@ pub fn ty(type_: &Type) -> String {
         },
         Type::Slice(inner) => format!("[{}]", ty(inner)),
         Type::Array { type_, len } => format!("[{}; {len}]", ty(type_)),
-        Type::Pat { type_, .. } => ty(type_),
+        Type::Pat {
+            type_,
+            __pat_unstable_do_not_use: _,
+        } => ty(type_),
         Type::ImplTrait(list) => format!("impl {}", bounds(list)),
-        Type::Infer => "_".to_string(),
+        Type::Infer => "_".to_owned(),
         Type::RawPointer { is_mutable, type_ } => {
             format!(
                 "*{} {}",

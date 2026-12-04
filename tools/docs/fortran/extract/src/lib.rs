@@ -61,21 +61,21 @@ impl fmt::Display for FortranExtractError {
     }
 }
 
-impl std::error::Error for FortranExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for FortranExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownKind { .. }
-            | Self::ReturnsNotObject { .. }
-            | Self::EmptyPathOrName { .. }
-            | Self::RepeatedPath { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
+            | Self::UnsupportedFormat { found: _ }
+            | Self::UnknownKind { at: _, kind: _ }
+            | Self::ReturnsNotObject { at: _ }
+            | Self::EmptyPathOrName { at: _ }
+            | Self::RepeatedPath { at: _, path: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

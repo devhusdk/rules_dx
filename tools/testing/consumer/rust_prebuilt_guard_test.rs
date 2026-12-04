@@ -1,4 +1,4 @@
-//! A consumer of the `RUST_GUARD_LANGS` fixtures that pins every registry tool compiles no rules_dx tool.
+//! A consumer of the `RUST_GUARD_LANGS` fixtures that pins every registry tool compiles no `rules_dx` tool.
 
 #[test]
 fn rust_guard_consumer_compiles_no_rules_dx_tool() {

@@ -43,7 +43,7 @@ impl fmt::Display for JsonError {
     }
 }
 
-impl std::error::Error for JsonError {}
+impl core::error::Error for JsonError {}
 
 impl From<JsonError> for String {
     fn from(error: JsonError) -> Self {
@@ -118,7 +118,10 @@ mod tests {
         }
     }
 
-    fn rejected<T: fmt::Debug>(result: Result<T, JsonError>) -> (JsonProblem, String) {
+    fn rejected<T>(result: Result<T, JsonError>) -> (JsonProblem, String)
+    where
+        T: fmt::Debug,
+    {
         let error = result.expect_err("rejected");
         (error.problem, error.to_string())
     }

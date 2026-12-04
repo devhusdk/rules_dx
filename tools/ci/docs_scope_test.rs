@@ -70,7 +70,7 @@ fn separators_quotes_and_globs_are_rejected() {
 #[cfg(unix)]
 #[test]
 fn the_binary_runs_bazel_without_a_shell() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let scratch = dx_test_scratch::scratch("docs-scope").unwrap();
     let bin = scratch.path().join("bin");
     dx_test_scratch::write(

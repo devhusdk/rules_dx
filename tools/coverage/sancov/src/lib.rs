@@ -116,6 +116,7 @@ fn run(args: &[OsString]) -> Result<u8, String> {
     Ok(code)
 }
 
+#[must_use]
 pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run(&args) {

@@ -74,20 +74,27 @@ impl fmt::Display for ComponentExtractError {
     }
 }
 
-impl std::error::Error for ComponentExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ComponentExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::UnsupportedSchema { .. }
-            | Self::WrongFramework { .. }
+            Self::UnsupportedSchema { found: _ }
+            | Self::WrongFramework {
+                found: _,
+                expected: _,
+            }
             | Self::ComponentsNotArray
             | Self::NoComponents
-            | Self::BadName { .. }
-            | Self::DottedName { .. }
-            | Self::DuplicateComponent { .. }
-            | Self::DuplicateMember { .. }
+            | Self::BadName { what: _, name: _ }
+            | Self::DottedName { name: _ }
+            | Self::DuplicateComponent { name: _ }
+            | Self::DuplicateMember {
+                what: _,
+                member: _,
+                component: _,
+            }
             | Self::InvalidIr(_) => None,
         }
     }

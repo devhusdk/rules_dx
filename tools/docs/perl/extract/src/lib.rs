@@ -60,21 +60,24 @@ impl fmt::Display for PerlExtractError {
     }
 }
 
-impl std::error::Error for PerlExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for PerlExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::UnsupportedFormat { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
+            | Self::UnsupportedFormat { found: _ }
             | Self::ObjectsNotList
-            | Self::EmptyPath { .. }
-            | Self::UnknownType { .. }
-            | Self::UnknownVisibility { .. }
-            | Self::NoPublicApi { .. }
+            | Self::EmptyPath { at: _ }
+            | Self::UnknownType { at: _, kind: _ }
+            | Self::UnknownVisibility {
+                at: _,
+                visibility: _,
+            }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

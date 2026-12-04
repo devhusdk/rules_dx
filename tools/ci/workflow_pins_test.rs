@@ -27,7 +27,7 @@ fn recorded_digests() -> Vec<(String, String)> {
             records.iter().all(|(seen, _)| seen != path),
             "{DIGEST_RECORD}: duplicate path {path:?}"
         );
-        records.push((path.to_string(), digest.to_string()));
+        records.push((path.to_owned(), digest.to_owned()));
     }
     records
 }

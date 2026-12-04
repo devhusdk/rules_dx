@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use core::cmp::Ordering;
 use dx_module_bazel::{ModuleError, ModuleFile, compare_module_versions};
-use std::cmp::Ordering;
 
 pub const OVERRIDES_ENV: &str = "DX_CONSUMER_OVERRIDES";
 
@@ -134,7 +134,7 @@ pub fn apply_overrides(module_bazel: &str, overrides: &Overrides) -> Result<Stri
         let file = ModuleFile::parse(&text).map_err(|error| error.to_string())?;
         match file.set_bazel_dep_version(module, version) {
             Ok(edited) => text = edited,
-            Err(ModuleError::NotFound { .. }) => {}
+            Err(ModuleError::NotFound { name: _ }) => {}
             Err(error) => return Err(error.to_string()),
         }
     }

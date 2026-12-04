@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{ExitCode, Stdio};
-use std::time::Duration;
 
 const PIN_DEADLINE: Duration = Duration::from_mins(30);
 

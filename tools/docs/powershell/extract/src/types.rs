@@ -6,7 +6,7 @@ pub const SCHEMA: &str = "dx.powershell.api/1";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Api {
+pub(crate) struct Api {
     pub schema: String,
     pub pwsh: String,
     #[serde(default)]
@@ -16,7 +16,7 @@ pub struct Api {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Manifest {
+pub(crate) struct Manifest {
     pub rel: String,
     #[serde(default)]
     pub root_module: Option<String>,
@@ -30,14 +30,14 @@ pub struct Manifest {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
-pub enum Names {
+pub(crate) enum Names {
     All(String),
     List(Vec<String>),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct File {
+pub(crate) struct File {
     pub rel: String,
     pub functions: Vec<Function>,
     pub exports: Exports,
@@ -47,14 +47,14 @@ pub struct File {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Exports {
+pub(crate) struct Exports {
     pub kind: ExportKind,
     pub functions: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum ExportKind {
+pub(crate) enum ExportKind {
     None,
     Literal,
     Dynamic,
@@ -115,7 +115,7 @@ pub struct Help {
     pub notes: String,
 }
 
-pub fn parse_api(json: &str) -> Result<Api, PowershellExtractError> {
+pub(crate) fn parse_api(json: &str) -> Result<Api, PowershellExtractError> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(PowershellExtractError::MalformedApi)?;
     match value.get("schema").and_then(serde_json::Value::as_str) {

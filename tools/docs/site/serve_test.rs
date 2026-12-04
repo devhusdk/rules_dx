@@ -1,7 +1,7 @@
 use dx_docs_serve::{Handle, Site};
 use dx_site_check::rendered::asset;
 use std::collections::BTreeSet;
-use std::io::{Read, Write};
+use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +16,7 @@ impl Server {
     fn start(root: PathBuf, base: &'static str) -> Self {
         let site = Site::bind("127.0.0.1", 0, root, base).expect("bind a loopback port");
         let port = site.local_addr().expect("local addr").port();
-        Server {
+        Self {
             port,
             _site: site.spawn().expect("spawn the server"),
         }
@@ -55,7 +55,7 @@ fn request(port: u16, path: &str) -> Response {
         .unwrap_or(0);
     Response {
         status,
-        body: body.to_string(),
+        body: body.to_owned(),
     }
 }
 
@@ -225,7 +225,7 @@ fn links(html: &str) -> Vec<String> {
         let Some((value, remainder)) = tail.split_once('"') else {
             break;
         };
-        out.push(value.to_string());
+        out.push(value.to_owned());
         rest = remainder;
     }
     out

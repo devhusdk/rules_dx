@@ -1,4 +1,4 @@
-//! The rules_apple xctestrun post action: passes the test's exit code through and writes LCOV under coverage.
+//! The `rules_apple` xctestrun post action: passes the test's exit code through and writes LCOV under coverage.
 
 use crate::apple;
 use std::env;
@@ -69,7 +69,7 @@ fn raw_profiles(root: &Path) -> Vec<PathBuf> {
 
 fn profile_files(root: &Path, extensions: &[&str]) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let mut pending = vec![(root.to_path_buf(), 0_usize)];
+    let mut pending = vec![(root.to_path_buf(), 0usize)];
     while let Some((dir, depth)) = pending.pop() {
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
@@ -218,7 +218,8 @@ fn collect(tools: &Tools) -> Result<(), String> {
     fs::write(&output, report).map_err(|e| format!("cannot write {output}: {e}"))
 }
 
-/// Runs the rules_apple xctestrun post action and returns the test's exit code.
+/// Runs the `rules_apple` xctestrun post action and returns the test's exit code.
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let tools = match parse_tools(args) {
         Ok(tools) => tools,
@@ -299,7 +300,10 @@ mod tests {
 
     #[test]
     fn present_inputs_give_no_reasons() {
-        assert!(missing_inputs(Path::new("/o/Coverage.profdata"), true, Some("a/app")).is_empty());
+        assert_eq!(
+            missing_inputs(Path::new("/o/Coverage.profdata"), true, Some("a/app")),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[test]
@@ -351,7 +355,7 @@ mod tests {
     fn profile_candidates_lists_profiles_within_the_depth() {
         let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
         let root = base.join("apple_post_profile_candidates");
-        let _ = fs::remove_dir_all(&root);
+        let _unused = fs::remove_dir_all(&root);
         let profdata = root.join("t/derived_data/x/Coverage.profdata");
         let deep = root.join("1/2/3/4/5/6/7/8/9.profraw");
         for file in [
@@ -377,7 +381,7 @@ mod tests {
     fn raw_profiles_gives_absolute_profraw_paths_only() {
         let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
         let root = base.join("apple_post_raw_profiles");
-        let _ = fs::remove_dir_all(&root);
+        let _unused = fs::remove_dir_all(&root);
         let raw = root.join("test_tmp_dir.x/SIM-ID/A-1.profraw");
         for file in [&raw, &root.join("t/Coverage.profdata"), &root.join("b.txt")] {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -401,6 +405,9 @@ mod tests {
     #[test]
     fn profile_candidates_of_a_missing_root_is_empty() {
         let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, PathBuf::from);
-        assert!(profile_candidates(&base.join("apple_post_no_such_root")).is_empty());
+        assert_eq!(
+            profile_candidates(&base.join("apple_post_no_such_root")),
+            [] as [std::path::PathBuf; 0]
+        );
     }
 }

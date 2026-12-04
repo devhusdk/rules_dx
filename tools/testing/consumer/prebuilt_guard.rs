@@ -16,13 +16,14 @@ pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
 pub const UPSTREAM_RUST_REPO: &str = "rules_rust++rust+";
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Allowlist {
     pub labels: BTreeMap<String, BTreeSet<String>>,
     pub repos: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Allowlist {
+    #[must_use]
     pub fn labels_for(&self, langs: &[&str]) -> BTreeSet<String> {
         self.labels
             .iter()
@@ -31,6 +32,7 @@ impl Allowlist {
             .collect()
     }
 
+    #[must_use]
     pub fn repos_for(&self, langs: &[&str]) -> BTreeSet<String> {
         self.repos
             .iter()
@@ -79,6 +81,7 @@ pub fn allowlist(text: &str) -> Result<Allowlist, String> {
     Ok(list)
 }
 
+#[must_use]
 pub fn compiled_binaries(cquery: &str) -> BTreeMap<String, BTreeSet<String>> {
     let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for line in cquery.lines() {
@@ -132,6 +135,7 @@ pub fn drop_rule_set_repos(
     matched
 }
 
+#[must_use]
 pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<String> {
     repos
         .difference(matched)
@@ -139,16 +143,19 @@ pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<
         .collect()
 }
 
+#[must_use]
 pub fn jvm_sources_query(label: &str) -> String {
     format!("attr(srcs, \"\\[.+\\]\", kind(\"(java|kt_jvm|scala)_\", deps({label})))")
 }
 
+#[must_use]
 pub fn compiles_rules_dx_sources(cquery: &str) -> bool {
     cquery
         .lines()
         .any(|line| line.trim().trim_start_matches('@').starts_with("rules_dx+"))
 }
 
+#[must_use]
 pub fn java_binary_only(lines: &BTreeSet<String>) -> bool {
     lines
         .iter()
@@ -171,6 +178,7 @@ pub fn drop_jar_launchers(
     Ok(())
 }
 
+#[must_use]
 pub fn problems(
     found: &BTreeMap<String, BTreeSet<String>>,
     allowed: &BTreeSet<String>,
@@ -180,6 +188,7 @@ pub fn problems(
     problems
 }
 
+#[must_use]
 pub fn unlisted(
     found: &BTreeMap<String, BTreeSet<String>>,
     allowed: &BTreeSet<String>,
@@ -191,6 +200,7 @@ pub fn unlisted(
         .collect()
 }
 
+#[must_use]
 pub fn stale(
     found: &BTreeMap<String, BTreeSet<String>>,
     allowed: &BTreeSet<String>,
@@ -202,6 +212,7 @@ pub fn stale(
         .collect()
 }
 
+#[must_use]
 pub fn guard_aspects(extensions: &BTreeSet<String>) -> (Vec<&'static str>, Vec<&'static str>) {
     let consumer = Consumer { extensions };
     let mut check: Vec<&'static str> = Vec::new();
@@ -226,6 +237,7 @@ pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
         .collect()
 }
 
+#[must_use]
 pub fn wrapper_bzl(rules_dx: &str, check: &[&str], docs: &[&str]) -> String {
     let mut loads = String::new();
     let mut rules = String::from("def _root_impl(_ctx):\n    return []\n");
@@ -247,6 +259,7 @@ pub fn wrapper_bzl(rules_dx: &str, check: &[&str], docs: &[&str]) -> String {
     format!("{loads}\n{rules}")
 }
 
+#[must_use]
 pub fn command_roots(repo: &str, langs: &[&str]) -> Vec<String> {
     dx_families::COMMAND_TARGETS
         .iter()
@@ -269,6 +282,7 @@ pub fn resolver_roots(langs: &[&str]) -> Vec<String> {
     roots.into_iter().collect()
 }
 
+#[must_use]
 pub fn stub_url(path: &Path) -> String {
     let path = path.to_string_lossy().replace('\\', "/");
     if path.starts_with('/') {
@@ -278,13 +292,14 @@ pub fn stub_url(path: &Path) -> String {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct BundleTool {
     pub name: String,
     pub launcher: String,
 }
 
 impl BundleTool {
+    #[must_use]
     pub fn hub_target(&self) -> String {
         format!("@@{PREBUILT_HUB_REPO}//:python_tool_{}", self.name)
     }
@@ -324,6 +339,7 @@ pub fn stub_bundle(tool: &BundleTool, windows: bool) -> std::io::Result<Vec<u8>>
     tar.finish()
 }
 
+#[must_use]
 pub fn wrapper_build(targets: &[&str]) -> String {
     let deps: String = targets
         .iter()
@@ -338,11 +354,13 @@ pub fn wrapper_build(targets: &[&str]) -> String {
     build
 }
 
+#[must_use]
 pub fn release_platform(key: &str) -> Option<(&str, &str)> {
     let (os, cpu) = key.split_once('_')?;
     Some((os, if cpu == "arm64" { "aarch64" } else { cpu }))
 }
 
+#[must_use]
 pub fn target_guard_bzl(rules_dx: &str) -> String {
     format!(
         "_PLATFORMS = Label(\"{rules_dx}//tools/platforms:BUILD.bazel\")\n\n\
@@ -359,6 +377,7 @@ pub struct TargetRoot {
     pub targets: Vec<String>,
 }
 
+#[must_use]
 pub fn target_guard_build(roots: &[TargetRoot]) -> String {
     let quoted = |items: &[String]| -> String {
         items
@@ -383,6 +402,7 @@ pub fn target_guard_build(roots: &[TargetRoot]) -> String {
     build
 }
 
+#[must_use]
 pub fn target_repo(tool: &str, key: &str) -> Option<String> {
     let (os, cpu) = release_platform(key)?;
     Some(format!(
@@ -403,6 +423,7 @@ fn cquery_repos(cquery: &str) -> BTreeSet<&str> {
         .collect()
 }
 
+#[must_use]
 pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
     cquery_repos(cquery)
         .into_iter()
@@ -413,6 +434,7 @@ pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
         .collect()
 }
 
+#[must_use]
 pub fn missing_target_repos(cquery: &str, roots: &[TargetRoot]) -> Vec<String> {
     let repos = cquery_repos(cquery);
     roots
@@ -677,7 +699,10 @@ mod tests {
                 "@rules_dx//zig/private/tools/lock",
             ]
         );
-        assert!(resolver_roots(&["go", "kotlin"]).is_empty());
+        assert_eq!(
+            resolver_roots(&["go", "kotlin"]),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[test]

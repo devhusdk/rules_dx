@@ -1,6 +1,6 @@
+use core::time::Duration;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use dx_process::capture::run_checked;
 
@@ -87,8 +87,8 @@ const LINUX_X86_64_LIBRARIES: [Tool; 2] = [
         ],
     },
 ];
-const QUERY_TIMEOUT: Duration = Duration::from_secs(30 * 60);
-const TOOL_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
+const TOOL_TIMEOUT: Duration = Duration::from_mins(5);
 
 struct Env {
     cell: String,
@@ -120,7 +120,7 @@ impl Env {
             workspace: PathBuf::from(var("GITHUB_WORKSPACE")?),
         };
         if env.workflow_ref.is_empty() || env.workflow_sha.is_empty() {
-            return Err("job.workflow_ref or job.workflow_sha is empty".to_string());
+            return Err("job.workflow_ref or job.workflow_sha is empty".to_owned());
         }
         Ok(env)
     }
@@ -228,7 +228,7 @@ fn is_macos(cell: &str) -> bool {
 
 #[cfg(unix)]
 fn make_writable(path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let mode = std::fs::metadata(path)
         .map_err(|error| format!("stat {}: {error}", path.display()))?
         .permissions()
@@ -421,9 +421,9 @@ fn rebuild_cell(
         let rebuilt_symbols = env.temp.join(format!("rebuilt-{symbols}"));
         copy(&rebuild.file(&rebuild_root, &[], pdb)?, &rebuilt_symbols)?;
         qualify_symbols = vec![
-            "--symbols".to_string(),
+            "--symbols".to_owned(),
             out.join(symbols).display().to_string(),
-            "--symbols-rebuild".to_string(),
+            "--symbols-rebuild".to_owned(),
             rebuilt_symbols.display().to_string(),
         ];
     }
@@ -587,12 +587,12 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
 
 fn run_output(command: &mut Command, timeout: Duration) -> Result<String, String> {
     let out = run_checked(command, timeout).map_err(|error| error.to_string())?;
-    Ok(out.stdout_text().trim().to_string())
+    Ok(out.stdout_text().trim().to_owned())
 }
 
-pub fn cell(args: &[String]) -> Result<(), String> {
+pub(crate) fn cell(args: &[String]) -> Result<(), String> {
     let [out] = args else {
-        return Err("usage: producers_bin --release-cell OUT".to_string());
+        return Err("usage: producers_bin --release-cell OUT".to_owned());
     };
     let env = Env::read()?;
     let out = PathBuf::from(out);

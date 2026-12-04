@@ -80,8 +80,8 @@ fn check(args: &[String]) -> Run {
 }
 
 fn check_rendered(root: &Path, extra: &[&str]) -> Run {
-    let mut args = vec!["--rendered".to_string(), root.display().to_string()];
-    args.extend(extra.iter().map(|flag| (*flag).to_string()));
+    let mut args = vec!["--rendered".to_owned(), root.display().to_string()];
+    args.extend(extra.iter().map(|flag| (*flag).to_owned()));
     check(&args)
 }
 
@@ -156,7 +156,7 @@ fn every_command_page_has_its_own_route() {
         "docs/cli/commands/sync.html",
     ] {
         assert!(
-            routes.contains(&page.to_string()),
+            routes.contains(&page.to_owned()),
             "no route for {page}: {routes:?}"
         );
     }
@@ -174,7 +174,7 @@ fn the_site_publishes_every_allowed_user_page() {
         "examples/gitlab-ci/index.html",
     ] {
         assert!(
-            routes.contains(&page.to_string()),
+            routes.contains(&page.to_owned()),
             "no route for {page}: {routes:?}"
         );
     }
@@ -379,7 +379,7 @@ fn command_pages_carry_meaningful_titles_and_headings() {
             .and_then(|(_, tail)| tail.split_once("</title>").map(|(head, _)| head))
             .unwrap_or_default()
             .trim()
-            .to_string();
+            .to_owned();
         assert!(!title.is_empty(), "{route} has an empty title");
         assert!(
             title.ends_with("rules_dx"),
@@ -498,7 +498,7 @@ fn the_demo_api_index_links_one_page_per_symbol() {
         "api/rust/docs_fixture/shapes.Circle.radius.html",
         "api/rust/docs_fixture/shapes.unit_circle.html",
     ] {
-        assert!(routes.contains(&page.to_string()), "no route for {page}");
+        assert!(routes.contains(&page.to_owned()), "no route for {page}");
         assert!(
             api.contains(&format!("href=\"{page}\"")),
             "api.html never links {page}"
@@ -588,7 +588,7 @@ fn a_ruby_api_page_renders_its_signature_docs_source_and_relations() {
                 .split('#')
                 .next()
                 .expect("url")
-                .to_string(),
+                .to_owned(),
         );
     }
     assert!(!urls.is_empty(), "the search index names no Ruby page");
@@ -663,7 +663,7 @@ fn a_java_api_page_renders_its_signature_docs_source_and_relations() {
                 .split('#')
                 .next()
                 .expect("url")
-                .to_string(),
+                .to_owned(),
         );
     }
     assert!(!urls.is_empty(), "the search index names no Java page");
@@ -741,7 +741,7 @@ fn every_api_url_in_the_search_index_is_a_page() {
             .split('#')
             .next()
             .expect("url")
-            .to_string();
+            .to_owned();
         urls.insert(url);
     }
     assert!(!urls.is_empty(), "the search index names no API page");

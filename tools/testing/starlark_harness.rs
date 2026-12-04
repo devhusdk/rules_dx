@@ -388,14 +388,12 @@ fn inherited_tree() -> Option<PathBuf> {
 }
 
 fn env_value(name: &str) -> std::io::Result<String> {
-    std::env::var(name)
-        .map_err(|error| bad(format!("missing environment {name}: {error}")))
-        .and_then(|value| {
-            if value.is_empty() {
-                return Err(bad(format!("missing environment {name}")));
-            }
-            Ok(value)
-        })
+    let value =
+        std::env::var(name).map_err(|error| bad(format!("missing environment {name}: {error}")))?;
+    if value.is_empty() {
+        return Err(bad(format!("missing environment {name}")));
+    }
+    Ok(value)
 }
 
 pub fn run_with(exe: &Path, key: &str) -> std::io::Result<Report> {
@@ -429,7 +427,7 @@ fn run() -> std::io::Result<Report> {
     run_with(&exe, &key)
 }
 
-fn bad(message: impl std::fmt::Display) -> std::io::Error {
+fn bad(message: impl core::fmt::Display) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidInput, message.to_string())
 }
 

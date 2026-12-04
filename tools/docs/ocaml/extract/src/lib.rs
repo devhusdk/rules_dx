@@ -66,16 +66,16 @@ impl fmt::Display for OcamlExtractError {
     }
 }
 
-impl std::error::Error for OcamlExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for OcamlExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
-            Self::Stat { source, .. } => Some(source),
-            Self::Malformed { source, .. } => Some(source),
+            Self::Stat { source, path: _ } => Some(source),
+            Self::Malformed { source, key: _ } => Some(source),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotBelowPackage { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotBelowPackage { key: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

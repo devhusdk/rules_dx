@@ -57,20 +57,20 @@ impl fmt::Display for JuliaExtractError {
     }
 }
 
-impl std::error::Error for JuliaExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for JuliaExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
             | Self::ObjectsNotList
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownKind { .. }
-            | Self::EmptyPathOrName { .. }
-            | Self::NoPublicApi { .. }
+            | Self::UnsupportedFormat { found: _ }
+            | Self::UnknownKind { at: _, kind: _ }
+            | Self::EmptyPathOrName { at: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

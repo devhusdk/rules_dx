@@ -1,7 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::fmt::Write as _;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::fs;
 
 use documentation_ir::escape_segment;
@@ -398,7 +398,7 @@ fn record(
     let id = id_of(prefix, &qualified, types, receiver.as_deref());
     let display_name = match types {
         Some(types) => format!("{qualified}({})", types.join(", ")),
-        None => qualified.clone(),
+        None => qualified,
     };
     let params = params_of(item, &at)?;
     let returns = returns_of(item, &at)?;

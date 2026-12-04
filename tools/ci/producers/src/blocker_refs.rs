@@ -1,5 +1,5 @@
-use std::fmt::Write as _;
-use std::io::Read;
+use core::fmt::Write as _;
+use std::io::Read as _;
 
 fn name_len(text: &str) -> usize {
     text.bytes()
@@ -50,7 +50,7 @@ fn take(text: &str, matcher: fn(&str) -> Option<usize>) -> (Vec<String>, String)
     let mut at = 0;
     while at < text.len() {
         if let Some(len) = matcher(after(text, at)) {
-            found.push(text.get(at..at + len).unwrap_or_default().to_string());
+            found.push(text.get(at..at + len).unwrap_or_default().to_owned());
             at += len;
             continue;
         }
@@ -61,7 +61,7 @@ fn take(text: &str, matcher: fn(&str) -> Option<usize>) -> (Vec<String>, String)
     (found, left)
 }
 
-pub fn refs(local_repo: &str, line: &str) -> String {
+pub(crate) fn refs(local_repo: &str, line: &str) -> String {
     let (urls, rest) = take(line, url_len);
     let (shorts, rest) = take(&rest, short_len);
     let (bares, rest) = take(&rest, bare_len);
@@ -100,9 +100,9 @@ pub fn refs(local_repo: &str, line: &str) -> String {
     out
 }
 
-pub fn print(args: &[String]) -> Result<(), String> {
+pub(crate) fn print(args: &[String]) -> Result<(), String> {
     let [local_repo] = args else {
-        return Err("usage: producers_bin --blocker-refs OWNER/REPO".to_string());
+        return Err("usage: producers_bin --blocker-refs OWNER/REPO".to_owned());
     };
     let mut line = String::new();
     std::io::stdin()
@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn malformed_refs_are_skipped() {
         assert_eq!(refs(LOCAL, "https://github.com/a/b/pull/ a/b# x/y# /y"), "");
-        assert_eq!(refs(LOCAL, "# 1 é #2"), "devhusdk/rules_dx 2 #2\n");
+        assert_eq!(refs(LOCAL, "# 1 \u{e9} #2"), "devhusdk/rules_dx 2 #2\n");
     }
 
     #[test]

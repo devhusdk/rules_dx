@@ -1,4 +1,4 @@
-pub fn launcher_stem(name: &str) -> &str {
+pub(crate) fn launcher_stem(name: &str) -> &str {
     match name.len().checked_sub(4) {
         Some(cut)
             if name.is_char_boundary(cut)
@@ -21,7 +21,7 @@ fn launcher_stem_strips_exe() {
     assert_eq!(launcher_stem("a.b/hello"), "a.b/hello");
 }
 
-pub fn manifest_file(runfiles: &str, tmp: &std::path::Path) -> std::path::PathBuf {
+pub(crate) fn manifest_file(runfiles: &str, tmp: &std::path::Path) -> std::path::PathBuf {
     if let Ok(manifest) = std::env::var("RUNFILES_MANIFEST_FILE") {
         return manifest.into();
     }

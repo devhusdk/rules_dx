@@ -293,20 +293,20 @@ fn writes_one_pin_per_tool_and_platform_and_keeps_the_head() {
         by_tool
             .entry("dx".to_owned())
             .or_insert_with(Vec::new)
-            .push((key.to_string(), hash(n + 1)));
+            .push((key.clone(), hash(n + 1)));
         by_tool
             .entry("gazelle".to_owned())
             .or_insert_with(Vec::new)
-            .push((key.to_string(), gazelle_hash(n)));
+            .push((key.clone(), gazelle_hash(n)));
         by_tool
             .entry("launcher".to_owned())
             .or_insert_with(Vec::new)
-            .push((key.to_string(), launcher_hash(n)));
+            .push((key.clone(), launcher_hash(n)));
         for (t, tool) in PLATFORM_TOOLS.iter().enumerate() {
             by_tool
                 .entry((*tool).to_owned())
                 .or_insert_with(Vec::new)
-                .push((key.to_string(), platform_hash(t, n)));
+                .push((key.clone(), platform_hash(t, n)));
         }
     }
     for entry in registry().into_iter().filter(|e| e.key == "any") {
@@ -388,7 +388,7 @@ fn filling_twice_changes_nothing() {
 #[test]
 fn verifies_every_manifest_with_the_one_bundle() {
     let dir = release_dir(&manifest(), true);
-    let seen = std::cell::RefCell::new(Vec::new());
+    let seen = core::cell::RefCell::new(Vec::new());
     fill_pins::fill(
         "v1.2.3",
         dir.path(),
@@ -710,7 +710,7 @@ fn the_runtimes_manifest_fills_the_runtimes_index_with_release_urls() {
     let index: serde_json::Value = serde_json::from_str(&pinned().runtimes).unwrap();
     let index = index.as_object().unwrap();
     let entries = archives();
-    assert!(!entries.is_empty());
+    assert_ne!(entries, [] as [fill_pins::Entry; 0]);
     assert_eq!(index.len(), entries.len());
     for (n, entry) in entries.iter().enumerate() {
         let archive = &index[&entry.key];
@@ -856,7 +856,7 @@ fn the_release_builds_every_runtimes_platform_of_the_registry() {
         .filter(|entry| entry.tool == "llvm_runtimes")
         .map(|entry| entry.key.as_str())
         .collect();
-    assert!(!registered.is_empty());
+    assert_ne!(registered, [] as [&str; 0]);
     assert_eq!(built, registered);
 }
 

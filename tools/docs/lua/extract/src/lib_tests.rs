@@ -85,19 +85,25 @@ fn rejects_unknown_formats_and_kinds() {
     );
     let odd = document(vec![item("spaceship", "x")]);
     let error = convert(&odd, "geo").unwrap_err();
-    assert!(matches!(error, LuaExtractError::UnknownItemType { .. }));
+    assert!(matches!(
+        error,
+        LuaExtractError::UnknownItemType { at: _, kind: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "LDoc JSON module 'geo' item 'x' has unknown item type 'spaceship'"
     );
     let error = convert("[]", "geo").unwrap_err();
-    assert!(matches!(error, LuaExtractError::NotObject { .. }));
+    assert!(matches!(error, LuaExtractError::NotObject { at: _ }));
     assert_eq!(error.to_string(), "LDoc JSON is not an object");
     let error = convert(&document(vec![]), "bad package").unwrap_err();
-    assert!(matches!(error, LuaExtractError::InvalidPackage { .. }));
+    assert!(matches!(
+        error,
+        LuaExtractError::InvalidPackage { package: _ }
+    ));
     assert_eq!(error.to_string(), "invalid package 'bad package'");
     let error = convert(&document(vec![json!(1)]), "geo").unwrap_err();
-    assert!(matches!(error, LuaExtractError::NotObject { .. }));
+    assert!(matches!(error, LuaExtractError::NotObject { at: _ }));
     assert_eq!(
         error.to_string(),
         "LDoc JSON module 'geo' 'items' entry 0 is not an object"

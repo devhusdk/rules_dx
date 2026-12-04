@@ -20,7 +20,7 @@ fn inside(isolation: &Isolation, net: Net, script: &str) -> hermetic::Outcome {
 
 #[test]
 fn isolation_denies_network_masks_tools_and_config_and_keeps_the_real_user() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let scratch = dx_test_scratch::scratch("isolation-probe").unwrap();
     let root = scratch.path().join("isolation probe");
     std::fs::create_dir_all(&root).expect("scratch root");
@@ -31,7 +31,8 @@ fn isolation_denies_network_masks_tools_and_config_and_keeps_the_real_user() {
     std::fs::create_dir_all(home.join(".cargo/bin")).expect("cargo home");
     std::fs::write(home.join(".cargo/config.toml"), "[build]\n").expect("cargo config");
     std::fs::write(home.join(".netrc"), "machine example.com login me\n").expect("netrc");
-    let isolation = Isolation::plan(&shim, std::slice::from_ref(&shim), Some(&home)).expect("plan");
+    let isolation =
+        Isolation::plan(&shim, core::slice::from_ref(&shim), Some(&home)).expect("plan");
     assert_eq!(isolation.home_dirs, vec![home.join(".cargo")]);
     assert_eq!(isolation.home_files, vec![home.join(".netrc")]);
     preflight(&isolation).expect("namespaces are available");

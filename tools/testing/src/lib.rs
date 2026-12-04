@@ -51,12 +51,12 @@ pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> std::io::Result<std::pr
 
 const DEFAULT_CHILD_TIMEOUT_SECS: u64 = 120;
 
-fn child_timeout() -> std::time::Duration {
+fn child_timeout() -> core::time::Duration {
     let secs = std::env::var("DX_TESTING_CHILD_TIMEOUT_SECS")
         .ok()
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(DEFAULT_CHILD_TIMEOUT_SECS);
-    std::time::Duration::from_secs(secs)
+    core::time::Duration::from_secs(secs)
 }
 
 pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> std::io::Result<Run> {
@@ -65,10 +65,10 @@ pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> std::io::Result<
 
 type Captured = std::sync::Arc<std::sync::Mutex<Vec<u8>>>;
 
-fn drain<R: std::io::Read + Send + 'static>(
-    mut pipe: R,
-    into: Captured,
-) -> std::thread::JoinHandle<()> {
+fn drain<R>(mut pipe: R, into: Captured) -> std::thread::JoinHandle<()>
+where
+    R: std::io::Read + Send + 'static,
+{
     std::thread::spawn(move || {
         let mut chunk = [0u8; 4096];
         while let Ok(count) = pipe.read(&mut chunk) {
@@ -89,7 +89,7 @@ fn captured_text(buffer: &Captured) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-fn wait_for(handle: std::thread::JoinHandle<()>, limit: std::time::Duration) {
+fn wait_for(handle: std::thread::JoinHandle<()>, limit: core::time::Duration) {
     drop(dx_test_wait::within(
         "the output reader",
         limit,
@@ -103,14 +103,14 @@ pub fn run_within(
     bin: &Path,
     args: &[&str],
     envs: &[(&str, &str)],
-    limit: std::time::Duration,
+    limit: core::time::Duration,
 ) -> std::io::Result<Run> {
     run_command(command_for(bin, envs)?.args(args), limit)
 }
 
 pub fn run_command(
     command: &mut std::process::Command,
-    limit: std::time::Duration,
+    limit: core::time::Duration,
 ) -> std::io::Result<Run> {
     use std::process::Stdio;
     let program = PathBuf::from(command.get_program());
@@ -127,12 +127,11 @@ pub fn run_command(
         tree.take_stdout().map(|pipe| drain(pipe, out.clone())),
         tree.take_stderr().map(|pipe| drain(pipe, err.clone())),
     ];
-    let (status, grace) = match tree.wait_within(limit) {
-        Some(status) => (Some(status), std::time::Duration::from_secs(30)),
-        None => {
-            tree.kill();
-            (None, std::time::Duration::from_secs(2))
-        }
+    let (status, grace) = if let Some(status) = tree.wait_within(limit) {
+        (Some(status), std::time::Duration::from_secs(30))
+    } else {
+        tree.kill();
+        (None, std::time::Duration::from_secs(2))
     };
     for reader in readers.into_iter().flatten() {
         wait_for(reader, grace);
@@ -371,11 +370,13 @@ pub fn env_file_ending(var: &str, suffix: &str) -> PathBuf {
     env_text(var)
         .split_whitespace()
         .find(|rel| rel.ends_with(suffix))
-        .map(resolve_runfiles)
-        .unwrap_or_else(|| panic!("{var} lists no file ending in {suffix}"))
+        .map_or_else(
+            || panic!("{var} lists no file ending in {suffix}"),
+            resolve_runfiles,
+        )
 }
 
-/// Fails when a foreign CMake log shows the host compiler instead of the toolchain's.
+/// Fails when a foreign `CMake` log shows the host compiler instead of the toolchain's.
 #[track_caller]
 pub fn assert_no_host_compiler(log: &str) {
     assert!(!log.contains("/usr/bin/cc"), "host cc in the log");
@@ -459,7 +460,7 @@ pub fn rules_dx_source() -> Result<PathBuf, String> {
     let checkout = real
         .parent()
         .ok_or_else(|| format!("no checkout above {}", real.display()))?;
-    Ok(dx_path::without_verbatim(checkout))
+    Ok(without_verbatim(checkout))
 }
 
 #[must_use]
@@ -491,7 +492,10 @@ pub fn read_text(path: &Path) -> String {
 #[must_use]
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
-pub fn must<T, E: std::fmt::Debug>(result: Result<T, E>, what: &str) -> T {
+pub fn must<T, E>(result: Result<T, E>, what: &str) -> T
+where
+    E: std::fmt::Debug,
+{
     result.unwrap_or_else(|error| panic!("{what}: {error:?}"))
 }
 
@@ -651,8 +655,8 @@ pub fn holding() -> ForkGuard {
     reason = "test helper: a failed setup fails the test"
 )]
 pub fn executable_script(path: &Path, body: &str) {
-    use std::io::Write;
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
     let mut child = std::process::Command::new("/bin/sh")
         .arg("-c")
         .arg(
@@ -746,7 +750,7 @@ pub fn empty_git_repo(dir: &Path) {
 #[expect(clippy::panic, reason = "test helper: a failed wait fails the test")]
 pub fn assert_alive_lock_released(lock: &Path) {
     assert!(lock.exists(), "the probe never armed: {}", lock.display());
-    if let Err(error) = dx_test_wait::lock_free(lock, std::time::Duration::from_secs(10)) {
+    if let Err(error) = dx_test_wait::lock_free(lock, core::time::Duration::from_secs(10)) {
         panic!("an owned process survived: {error}");
     }
 }
@@ -754,7 +758,7 @@ pub fn assert_alive_lock_released(lock: &Path) {
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed wait fails the test")]
 pub fn wait_armed(lock: &Path) {
-    if let Err(error) = dx_test_wait::path_appears(lock, std::time::Duration::from_secs(10)) {
+    if let Err(error) = dx_test_wait::path_appears(lock, core::time::Duration::from_secs(10)) {
         panic!("probe never armed: {error}");
     }
 }
@@ -882,22 +886,20 @@ fn workspace_root() -> Option<PathBuf> {
     {
         return Some(PathBuf::from(dir));
     }
-    std::process::Command::new("git")
+    let output = std::process::Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
         .output()
-        .ok()
-        .and_then(|output| {
-            if output.status.success() {
-                let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-                if text.is_empty() {
-                    None
-                } else {
-                    Some(PathBuf::from(text))
-                }
-            } else {
-                None
-            }
-        })
+        .ok()?;
+    if output.status.success() {
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if text.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(text))
+        }
+    } else {
+        None
+    }
 }
 
 fn update_expect() -> bool {
@@ -1048,7 +1050,7 @@ fn collect_test_logs(dir: &Path, found: &mut Vec<PathBuf>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+    use std::io::Write as _;
 
     #[test]
     fn fork_sides_share_only_with_their_own_kind() {
@@ -1102,13 +1104,13 @@ mod tests {
         });
         assert!(
             receiver
-                .recv_timeout(std::time::Duration::from_millis(200))
+                .recv_timeout(core::time::Duration::from_millis(200))
                 .is_err(),
             "a holding test ran during a spawn"
         );
         drop(forking);
         receiver
-            .recv_timeout(std::time::Duration::from_secs(10))
+            .recv_timeout(core::time::Duration::from_secs(10))
             .expect("holding runs once the spawn ends");
         holder.join().expect("holder thread");
     }
@@ -1160,12 +1162,12 @@ mod tests {
             &process_probe(),
             &["--stdout-text=partial", "--sleep-ms=60000"],
             &[],
-            std::time::Duration::from_millis(500),
+            core::time::Duration::from_millis(500),
         )
         .expect_err("a sleeping child must time out");
         assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
         assert!(error.to_string().contains("partial"), "{error}");
-        assert!(started.elapsed() < std::time::Duration::from_secs(30));
+        assert!(started.elapsed() < core::time::Duration::from_secs(30));
     }
 
     #[test]
@@ -1174,7 +1176,7 @@ mod tests {
             &process_probe(),
             &["--stdout-text=hi", "--exit-code=3"],
             &[],
-            std::time::Duration::from_secs(60),
+            core::time::Duration::from_secs(60),
         )
         .expect("fast child");
         assert_eq!(run.status.code(), Some(3));
@@ -1194,7 +1196,7 @@ mod tests {
         let source = rules_dx_source().unwrap();
         assert!(source.join("MODULE.bazel").is_file(), "{source:?}");
         assert!(source.join(".bazelversion").is_file(), "{source:?}");
-        assert!(!rules_dx_version(&source).unwrap().is_empty());
+        assert_ne!(rules_dx_version(&source).unwrap(), "");
     }
 
     #[test]

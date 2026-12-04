@@ -256,7 +256,7 @@ impl Case {
         };
         [("platforms", platforms), ("artifact_suffix", suffix)]
             .into_iter()
-            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
             .collect()
     }
 }
@@ -285,15 +285,15 @@ fn run(scratch: &std::path::Path, case: &Case) -> (i32, String, BTreeMap<String,
     let mut lines = std::fs::read_to_string(&output)
         .unwrap_or_default()
         .lines()
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect::<Vec<_>>()
         .into_iter();
     while let Some(line) = lines.next() {
         if let Some((key, _)) = line.split_once("<<DX_EOF") {
             let body: Vec<String> = lines.by_ref().take_while(|l| l != "DX_EOF").collect();
-            written.insert(key.to_string(), body.join("\n"));
+            written.insert(key.to_owned(), body.join("\n"));
         } else if let Some((key, value)) = line.split_once('=') {
-            written.insert(key.to_string(), value.to_string());
+            written.insert(key.to_owned(), value.to_owned());
         }
     }
     (done.status.code().unwrap_or(-1), text, written)
@@ -607,7 +607,7 @@ fn deployables_accept_empty_and_label_lists() {
     assert_eq!(validate_deployables("").unwrap(), Vec::<String>::new());
     assert_eq!(
         validate_deployables(r#"["//pkg:npm", "@repo//pkg:github"]"#).unwrap(),
-        vec!["//pkg:npm".to_string(), "@repo//pkg:github".to_string()]
+        vec!["//pkg:npm".to_owned(), "@repo//pkg:github".to_owned()]
     );
 }
 
@@ -665,7 +665,7 @@ fn step_named<'a>(job: &'a Value, name: &str) -> Option<&'a Value> {
 
 #[cfg(unix)]
 fn bazel_args_of(job: &str, step: &Value, bazel_config: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let scratch = dx_test_scratch::scratch("consumer_step_flags").unwrap();
     let bin = scratch.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();

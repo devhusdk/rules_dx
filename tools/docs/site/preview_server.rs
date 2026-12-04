@@ -7,39 +7,39 @@ use dx_site_browser::{Browser, wait_for};
 const FIREFOX: &str = "DX_FIREFOX";
 const USER_SITE: &str = "DX_USER_SITE";
 
-pub struct Server {
+pub(crate) struct Server {
     port: u16,
     _site: Handle,
 }
 
 impl Server {
-    pub fn start(root: PathBuf, base: &str) -> Self {
+    pub(crate) fn start(root: PathBuf, base: &str) -> Self {
         let site = Site::bind("127.0.0.1", 0, root, base).expect("bind a loopback port");
         let port = site.local_addr().expect("local addr").port();
-        Server {
+        Self {
             port,
             _site: site.spawn().expect("spawn"),
         }
     }
 
-    pub fn url(&self, path: &str) -> String {
+    pub(crate) fn url(&self, path: &str) -> String {
         format!("http://127.0.0.1:{}{path}", self.port)
     }
 }
 
-pub fn firefox_binary() -> PathBuf {
+pub(crate) fn firefox_binary() -> PathBuf {
     let path = env_file(FIREFOX);
     assert!(path.is_file(), "not a file: {}", path.display());
     path
 }
 
-pub fn user_site() -> PathBuf {
+pub(crate) fn user_site() -> PathBuf {
     let path = env_file(USER_SITE);
     assert!(path.is_dir(), "not a directory: {}", path.display());
     path
 }
 
-pub fn search_query(browser: &mut Browser, term: &str) {
+pub(crate) fn search_query(browser: &mut Browser, term: &str) {
     browser.press("s").expect("focus the search bar");
     for character in term.chars() {
         browser

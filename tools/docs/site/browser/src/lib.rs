@@ -2,10 +2,10 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::num::ParseIntError;
 use std::fmt::{self, Write as _};
-use std::io::{self, Read, Write};
+use std::io::{self, Read as _, Write as _};
 use std::net::TcpStream;
-use std::num::ParseIntError;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
@@ -117,24 +117,36 @@ impl fmt::Display for BrowserError {
     }
 }
 
-impl std::error::Error for BrowserError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for BrowserError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Profile(error) => Some(error),
             Self::OpenLog(source)
-            | Self::Spawn { source, .. }
-            | Self::NoControlPort { last: source, .. }
+            | Self::Spawn { source, firefox: _ }
+            | Self::NoControlPort {
+                last: source,
+                tail: _,
+            }
             | Self::ArmSocket(source)
-            | Self::Send { source, .. }
+            | Self::Send { source, command: _ }
             | Self::ReadReply(source) => Some(source),
-            Self::ParseReply { source, .. } => Some(source),
-            Self::FrameLength { source, .. } => Some(source),
-            Self::Exited { .. }
-            | Self::NoReply { .. }
-            | Self::Failed { .. }
-            | Self::FrameByte { .. }
-            | Self::NeverLoaded { .. }
-            | Self::NeverResized { .. } => None,
+            Self::ParseReply { source, command: _ } => Some(source),
+            Self::FrameLength { source, digits: _ } => Some(source),
+            Self::Exited {
+                status: _,
+                report: _,
+            }
+            | Self::NoReply { command: _ }
+            | Self::Failed {
+                command: _,
+                error: _,
+            }
+            | Self::FrameByte { byte: _ }
+            | Self::NeverLoaded { url: _ }
+            | Self::NeverResized {
+                width: _,
+                height: _,
+            } => None,
         }
     }
 }
@@ -158,7 +170,7 @@ impl Browser {
         let deadline = Instant::now() + LAUNCH_BUDGET;
         let mut attempt = 0;
         loop {
-            match Browser::attempt(firefox, profile, attempt, deadline) {
+            match Self::attempt(firefox, profile, attempt, deadline) {
                 Ok(browser) => return Ok(browser),
                 Err(Launch::Fatal(error)) => return Err(error),
                 Err(Launch::Retry(error)) => {
@@ -226,7 +238,7 @@ impl Browser {
             }
         };
         let (stream, port) = control;
-        let mut browser = Browser {
+        let mut browser = Self {
             child,
             stream,
             profile: profile.to_path_buf(),
@@ -278,7 +290,7 @@ impl Browser {
         self.call("WebDriver:Navigate", serde_json::json!({ "url": url }))?;
         let loaded = format!(
             "return document.readyState === 'complete' && window.location.href === {};",
-            serde_json::to_string(url).unwrap_or_else(|_| "\"\"".to_string())
+            serde_json::to_string(url).unwrap_or_else(|_| "\"\"".to_owned())
         );
         if !wait_for(self, &loaded, 60)? {
             return Err(BrowserError::NeverLoaded {
@@ -327,11 +339,7 @@ impl Browser {
     ///
     /// Returns an error when the operation fails.
     pub fn text(&mut self, source: &str) -> Result<String, BrowserError> {
-        Ok(self
-            .script(source)?
-            .as_str()
-            .unwrap_or_default()
-            .to_string())
+        Ok(self.script(source)?.as_str().unwrap_or_default().to_owned())
     }
 
     /// Runs one script in the page and returns its value as a number.
@@ -609,7 +617,11 @@ pub fn wait_for(browser: &mut Browser, source: &str, seconds: u64) -> Result<boo
             return Ok(false);
         }
         match browser.until_frame(source, slice) {
-            Ok(_) | Err(BrowserError::Failed { .. }) => {}
+            Ok(_)
+            | Err(BrowserError::Failed {
+                command: _,
+                error: _,
+            }) => {}
             Err(error) => return Err(error),
         }
     }

@@ -61,13 +61,18 @@ impl fmt::Display for RowTestsError {
     }
 }
 
-impl std::error::Error for RowTestsError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for RowTestsError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Spawn { source, .. } => Some(source),
-            Self::QueryLine { source, .. } | Self::Serialize { source, .. } => Some(source),
+            Self::Spawn { source, program: _ } => Some(source),
+            Self::QueryLine { source, line: _ } | Self::Serialize { source, path: _ } => {
+                Some(source)
+            }
             Self::Write(source) => Some(source),
-            Self::Usage | Self::NoWorkspace | Self::Bazel { .. } | Self::NoRule { .. } => None,
+            Self::Usage
+            | Self::NoWorkspace
+            | Self::Bazel { verb: _, stderr: _ }
+            | Self::NoRule { line: _ } => None,
         }
     }
 }

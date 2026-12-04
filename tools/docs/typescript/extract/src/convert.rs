@@ -2,12 +2,12 @@ use crate::types::{
     call_signature, comment_text, flag, list, modifiers, object_literal, parameters, render_type,
     text, type_parameters,
 };
+use core::fmt::Write as _;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 
 const LANGUAGE: &str = "typescript";
 const KEY_CONFIG: &str = "typescript.config";
@@ -335,7 +335,7 @@ impl Walker<'_> {
     }
 
     fn references(&mut self) -> Result<(), String> {
-        let pending = std::mem::take(&mut self.pending);
+        let pending = core::mem::take(&mut self.pending);
         for (node, parent) in &pending {
             self.reference(node, parent)?;
         }
@@ -368,7 +368,7 @@ impl Walker<'_> {
     }
 
     fn link_aliases(&mut self) -> Result<(), String> {
-        for (target, alias) in std::mem::take(&mut self.aliases) {
+        for (target, alias) in core::mem::take(&mut self.aliases) {
             let Some(found) = self.symbols.iter_mut().find(|s| s.id == target) else {
                 return Err(format!(
                     "re-export '{alias}' targets unknown symbol '{target}'"

@@ -43,16 +43,16 @@ impl fmt::Display for DExtractError {
     }
 }
 
-impl std::error::Error for DExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for DExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Sources(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Write(error) => Some(error),
             Self::NotArray
-            | Self::NotInManifest { .. }
-            | Self::NoModuleName { .. }
+            | Self::NotInManifest { file: _ }
+            | Self::NoModuleName { file: _ }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -397,7 +397,7 @@ fn parameter_type(signature: &str, name: &str) -> String {
             ')' | ']' if depth == 0 => break,
             ')' | ']' => depth -= 1,
             ',' if depth == 0 => {
-                parts.push(std::mem::take(&mut current));
+                parts.push(core::mem::take(&mut current));
                 continue;
             }
             _ => {}
@@ -425,9 +425,9 @@ pub struct Sections {
 }
 
 impl Sections {
-    pub fn parse(comment: &str) -> Sections {
+    pub fn parse(comment: &str) -> Self {
         let comment = comment.replace("\r\n", "\n");
-        let mut sections = Sections::default();
+        let mut sections = Self::default();
         let mut mode = "";
         let mut summary: Vec<&str> = Vec::new();
         let mut returns: Vec<&str> = Vec::new();

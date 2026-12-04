@@ -12,14 +12,14 @@ struct ProfiledBrowser {
     _profile: dx_test_scratch::TempDir,
 }
 
-impl std::ops::Deref for ProfiledBrowser {
+impl core::ops::Deref for ProfiledBrowser {
     type Target = Browser;
     fn deref(&self) -> &Browser {
         &self.browser
     }
 }
 
-impl std::ops::DerefMut for ProfiledBrowser {
+impl core::ops::DerefMut for ProfiledBrowser {
     fn deref_mut(&mut self) -> &mut Browser {
         &mut self.browser
     }
@@ -53,7 +53,7 @@ fn sidebar_routes(browser: &mut Browser) -> Vec<String> {
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
                 })
-                .map(str::to_string)
+                .map(str::to_owned)
                 .collect()
         })
         .unwrap_or_default()
@@ -99,7 +99,7 @@ fn the_site_navigates_searches_and_reaches_every_command_page_in_a_browser() {
         .into_iter()
         .filter(|route| match route.strip_prefix("api/") {
             Some(rest) => {
-                crates.insert(rest.rsplit_once('/').map_or("", |(dir, _)| dir).to_string())
+                crates.insert(rest.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned())
             }
             None => true,
         })

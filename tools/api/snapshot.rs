@@ -2,14 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use dx_module_bazel::{ModuleFile, Value as Arg};
 use dx_plan::args::{help_environment, help_surface};
-use prost::Message;
+use prost::Message as _;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use stardoc_output_proto::stardoc_output::{
     AttributeInfo, FunctionParamInfo, FunctionParamRole, ModuleInfo, StarlarkFunctionInfo,
 };
 
-pub const FILES: [&str; 3] = ["cli.json", "labels.txt", "starlark.json"];
+pub(crate) const FILES: [&str; 3] = ["cli.json", "labels.txt", "starlark.json"];
 
 const FLAG_RULES: [&str; 5] = [
     "alias",
@@ -25,17 +25,17 @@ const PUBLIC: &str = "//visibility:public";
 
 const PUBLIC_CONSTANT: &str = "VIS_PUBLIC";
 
-pub struct Builds {
+pub(crate) struct Builds {
     pub langs: Vec<(String, String)>,
     pub commands: Vec<(String, String)>,
     pub packages: Vec<(String, String)>,
 }
 
-pub fn render(
+pub(crate) fn render(
     builds: &Builds,
     starlark: &[Vec<u8>],
     forwards: &str,
-) -> Result<BTreeMap<&'static str, String>, Box<dyn std::error::Error>> {
+) -> Result<BTreeMap<&'static str, String>, Box<dyn core::error::Error>> {
     let mut labels = labels_txt(CONFIG_BUILD)?;
     labels.push_str(&target_labels_txt(builds)?);
     labels.push_str(&hub_labels_txt(dx_families::hubs()));
@@ -49,7 +49,7 @@ pub fn render(
 fn starlark_json(
     modules: &[Vec<u8>],
     forwards: &str,
-) -> Result<String, Box<dyn std::error::Error>> {
+) -> Result<String, Box<dyn core::error::Error>> {
     let modules = modules
         .iter()
         .map(|bytes| ModuleInfo::decode(bytes.as_slice()))
@@ -237,7 +237,7 @@ struct Forward {
 
 fn forwards_by_function(
     forwards_json: &str,
-) -> Result<BTreeMap<String, Forwards>, Box<dyn std::error::Error>> {
+) -> Result<BTreeMap<String, Forwards>, Box<dyn core::error::Error>> {
     let records: Vec<Forward> = serde_json::from_str(forwards_json)?;
     let mut forwards: BTreeMap<String, Forwards> = BTreeMap::new();
     for record in records {
@@ -289,15 +289,15 @@ fn params_json(params: &[FunctionParamInfo]) -> Vec<Value> {
         .collect()
 }
 
-pub fn lang_build_paths() -> Result<Vec<String>, std::env::VarError> {
+pub(crate) fn lang_build_paths() -> Result<Vec<String>, std::env::VarError> {
     build_paths("DX_API_LANG_BUILDS")
 }
 
-pub fn command_build_paths() -> Result<Vec<String>, std::env::VarError> {
+pub(crate) fn command_build_paths() -> Result<Vec<String>, std::env::VarError> {
     build_paths("DX_API_COMMAND_BUILDS")
 }
 
-pub fn package_build_paths() -> Result<Vec<String>, std::env::VarError> {
+pub(crate) fn package_build_paths() -> Result<Vec<String>, std::env::VarError> {
     build_paths("DX_API_PACKAGE_BUILDS")
 }
 
@@ -308,7 +308,7 @@ fn build_paths(var: &str) -> Result<Vec<String>, std::env::VarError> {
         .collect())
 }
 
-pub fn package_of(path: &str) -> Result<String, String> {
+pub(crate) fn package_of(path: &str) -> Result<String, String> {
     if path.strip_prefix("./").unwrap_or(path) == "BUILD.bazel" {
         return Ok(String::new());
     }
@@ -317,7 +317,7 @@ pub fn package_of(path: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{path} is not a package BUILD.bazel"))
 }
 
-fn target_labels_txt(builds: &Builds) -> Result<String, Box<dyn std::error::Error>> {
+fn target_labels_txt(builds: &Builds) -> Result<String, Box<dyn core::error::Error>> {
     let mut rows = Vec::new();
     for (package, build) in builds.langs.iter().chain(&builds.commands) {
         rows.extend(public_targets(package, build, |rule| !runnable(rule))?);
@@ -379,7 +379,7 @@ fn lists_public(visibility: &Arg) -> bool {
         Arg::List(items) => items
             .iter()
             .any(|item| matches!(item, Arg::Str(text) if text.value == PUBLIC)),
-        Arg::Str(_) | Arg::Dict(_) | Arg::Computed { .. } => false,
+        Arg::Str(_) | Arg::Dict(_) | Arg::Computed { line: _ } => false,
     }
 }
 
@@ -401,7 +401,7 @@ fn flag_row(package: &str, name: &str, call: &dx_module_bazel::Call) -> String {
         .or_else(|| call.arg("actual"))
         .map_or_else(String::new, |value| {
             // Quoted so the page reader takes the whole note as the default.
-            if matches!(value, Arg::Computed { .. }) {
+            if matches!(value, Arg::Computed { line: _ }) {
                 format!("{:?}", literal(value))
             } else {
                 literal(value)
@@ -490,7 +490,7 @@ fn cli_json() -> Result<String, serde_json::Error> {
     Ok(text)
 }
 
-pub fn schemas_txt() -> String {
+pub(crate) fn schemas_txt() -> String {
     format!(
         "events.schema.json {}.{}\ndx.schema.json {}.{}\n",
         dx_output::SCHEMA_MAJOR,
@@ -502,7 +502,7 @@ pub fn schemas_txt() -> String {
 
 #[cfg(test)]
 mod tests {
-    use prost::Message;
+    use prost::Message as _;
     use stardoc_output_proto::stardoc_output::{
         AttributeInfo, AttributeType, FunctionParamInfo, FunctionParamRole, MacroInfo,
         ModuleExtensionInfo, ModuleExtensionTagClassInfo, ModuleInfo, OriginKey, ProviderFieldInfo,

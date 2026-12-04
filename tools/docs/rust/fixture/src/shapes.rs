@@ -10,7 +10,7 @@ impl Circle {
     /// Returns the area in square meters.
     #[must_use]
     pub fn area(&self) -> f64 {
-        std::f64::consts::PI * self.radius * self.radius
+        core::f64::consts::PI * self.radius * self.radius
     }
 }
 

@@ -1,6 +1,6 @@
-use std::path::PathBuf;
 #[cfg(unix)]
-use std::time::Duration;
+use core::time::Duration;
+use std::path::PathBuf;
 use std::time::Instant;
 
 const ABSENT: &str = "DX_PROBE_ABSENT_9F2C1D";
@@ -401,7 +401,7 @@ fn the_console_ctrl_flags_parse_and_fail_off_windows() {
 #[cfg(unix)]
 #[test]
 fn a_raised_signal_kills_the_probe() {
-    use std::os::unix::process::ExitStatusExt;
+    use std::os::unix::process::ExitStatusExt as _;
     let run = run(&["--raise-signal=15"]);
     assert_eq!(run.status.code(), None);
     assert_eq!(run.status.signal(), Some(15));

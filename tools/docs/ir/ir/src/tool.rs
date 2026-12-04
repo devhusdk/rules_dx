@@ -6,13 +6,17 @@ pub use dx_atomic_fs::path_io::{self, PathIoError};
 use crate::proto::DocIr;
 
 #[must_use]
-pub fn run_process<O, PE: Display, RE: Display>(
+pub fn run_process<O, PE, RE>(
     program: &str,
     usage: &str,
     parse: impl FnOnce(&[String]) -> Result<O, PE>,
     run: impl FnOnce(&O) -> Result<(), RE>,
     args: &[String],
-) -> i32 {
+) -> i32
+where
+    PE: Display,
+    RE: Display,
+{
     let mut stdout = String::new();
     let mut stderr = String::new();
     let code = execute(args, program, usage, parse, run, &mut stdout, &mut stderr);
@@ -25,7 +29,7 @@ pub fn run_process<O, PE: Display, RE: Display>(
     i32::from(code)
 }
 
-fn execute<O, PE: Display, RE: Display>(
+fn execute<O, PE, RE>(
     args: &[String],
     program: &str,
     usage: &str,
@@ -33,7 +37,11 @@ fn execute<O, PE: Display, RE: Display>(
     run: impl FnOnce(&O) -> Result<(), RE>,
     stdout: &mut String,
     stderr: &mut String,
-) -> u8 {
+) -> u8
+where
+    PE: Display,
+    RE: Display,
+{
     if args.iter().any(|a| a == "-h" || a == "--help") {
         stdout.push_str(usage);
         return 0;
@@ -75,7 +83,7 @@ impl Display for FlagError {
     }
 }
 
-impl std::error::Error for FlagError {}
+impl core::error::Error for FlagError {}
 
 impl From<FlagError> for String {
     fn from(error: FlagError) -> Self {
@@ -134,7 +142,7 @@ impl Flags {
     }
 
     pub fn many(&mut self, flag: &str) -> Vec<String> {
-        let (taken, rest) = std::mem::take(&mut self.pairs)
+        let (taken, rest) = core::mem::take(&mut self.pairs)
             .into_iter()
             .partition(|(name, _)| name == flag);
         self.pairs = rest;
@@ -160,7 +168,7 @@ impl Display for SourcesError {
     }
 }
 
-impl std::error::Error for SourcesError {}
+impl core::error::Error for SourcesError {}
 
 impl From<SourcesError> for String {
     fn from(error: SourcesError) -> Self {
@@ -208,8 +216,8 @@ impl Display for WriteShardError {
     }
 }
 
-impl std::error::Error for WriteShardError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for WriteShardError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Encode(_) => None,
             Self::Write(error) => Some(error),
@@ -252,7 +260,10 @@ mod tests {
         name.to_owned()
     }
 
-    fn run_main<E: Display>(list: &[&str], run_result: Result<(), E>) -> (u8, String, String) {
+    fn run_main<E>(list: &[&str], run_result: Result<(), E>) -> (u8, String, String)
+    where
+        E: Display,
+    {
         let mut stdout = String::new();
         let mut stderr = String::new();
         let code = execute(
@@ -423,7 +434,7 @@ mod tests {
         };
         let error = write_shard(&out, &shard).expect_err("unwritable");
         assert!(
-            matches!(&error, WriteShardError::Write(PathIoError::Write { path, .. }) if path == Path::new(&out)),
+            matches!(&error, WriteShardError::Write(PathIoError::Write { path, source: _ }) if path == Path::new(&out)),
             "{error:?}"
         );
         let detail = error.to_string();

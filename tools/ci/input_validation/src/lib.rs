@@ -107,19 +107,19 @@ enum Json {
     Bool,
     Number,
     Str(String),
-    Array(Vec<Json>),
+    Array(Vec<Self>),
     Object,
 }
 
 impl Json {
     fn type_name(&self) -> &'static str {
         match self {
-            Json::Null => "null",
-            Json::Bool => "boolean",
-            Json::Number => "number",
-            Json::Str(_) => "string",
-            Json::Array(_) => "array",
-            Json::Object => "object",
+            Self::Null => "null",
+            Self::Bool => "boolean",
+            Self::Number => "number",
+            Self::Str(_) => "string",
+            Self::Array(_) => "array",
+            Self::Object => "object",
         }
     }
 }
@@ -220,7 +220,7 @@ impl Parser<'_> {
                         b't' => out.push(b'\t'),
                         b'u' => {
                             let hex = self.bytes.get(self.at..self.at + 4).unwrap_or_default();
-                            let code = std::str::from_utf8(hex)
+                            let code = core::str::from_utf8(hex)
                                 .ok()
                                 .and_then(|text| u32::from_str_radix(text, 16).ok());
                             let Some(code) = code else {
@@ -304,7 +304,7 @@ fn parse_json(text: &str) -> Result<Json, String> {
 pub fn validate_platforms(text: &str) -> Result<Vec<String>, String> {
     let hint = platform_hint();
     if text.is_empty() {
-        return Ok(vec![DEFAULT_PLATFORM.to_string()]);
+        return Ok(vec![DEFAULT_PLATFORM.to_owned()]);
     }
     let parsed = parse_json(text)
         .map_err(|error| format!("{PLATFORMS_ENV} is not a JSON array: {error}. {hint}"))?;
@@ -420,7 +420,7 @@ pub fn validate_percent(text: &str, name: &str, omitted: &str) -> Result<String,
              Write a whole number such as 80, or omit it to {omitted}."
         ));
     }
-    Ok(text.to_string())
+    Ok(text.to_owned())
 }
 
 pub fn validate_fuzz_time(text: &str) -> Result<(), String> {
@@ -450,7 +450,7 @@ pub fn validate_invocation(text: &str) -> Result<String, String> {
              for a single call."
         ));
     }
-    Ok(text.to_string())
+    Ok(text.to_owned())
 }
 
 fn quoted_list(items: &[&str]) -> String {
@@ -512,10 +512,10 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
     };
     let mut outputs = BTreeMap::new();
     let platforms = quoted_list(&platform_list);
-    outputs.insert("platforms".to_string(), platforms.clone());
-    outputs.insert("runners".to_string(), format!("{{{}}}", runners.join(",")));
+    outputs.insert("platforms".to_owned(), platforms.clone());
+    outputs.insert("runners".to_owned(), format!("{{{}}}", runners.join(",")));
     outputs.insert(
-        "checks".to_string(),
+        "checks".to_owned(),
         format!(
             "[{}]",
             MATRIX_CHECKS
@@ -525,12 +525,12 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
                 .join(",")
         ),
     );
-    outputs.insert("check_lines".to_string(), check_lines);
+    outputs.insert("check_lines".to_owned(), check_lines);
     outputs.insert(
-        "checks_timeout".to_string(),
+        "checks_timeout".to_owned(),
         timeout.min(MAX_TIMEOUT).to_string(),
     );
-    outputs.insert("artifact_suffix".to_string(), suffix);
+    outputs.insert("artifact_suffix".to_owned(), suffix);
     let ids: Vec<&str> = MATRIX_CHECKS.iter().map(|check| check.id).collect();
     let summary = vec![
         format!("{PLATFORMS_ENV} {platforms}"),

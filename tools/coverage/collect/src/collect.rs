@@ -2,24 +2,24 @@ use std::path::{Path, PathBuf};
 
 const RUNTIME_OBJECTS_SUFFIX: &str = "runtime_objects_list.txt";
 
-pub fn runtime_object_lists(manifest: &str) -> Vec<String> {
+pub(crate) fn runtime_object_lists(manifest: &str) -> Vec<String> {
     manifest
         .lines()
         .map(str::trim)
         .filter(|line| line.ends_with(RUNTIME_OBJECTS_SUFFIX))
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect()
 }
 
-pub fn object_lines(list: &str) -> Vec<String> {
+pub(crate) fn object_lines(list: &str) -> Vec<String> {
     list.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect()
 }
 
-pub fn resolve(root: &Path, path: &str) -> PathBuf {
+pub(crate) fn resolve(root: &Path, path: &str) -> PathBuf {
     let p = Path::new(path);
     if p.is_absolute() {
         p.to_path_buf()
@@ -28,25 +28,25 @@ pub fn resolve(root: &Path, path: &str) -> PathBuf {
     }
 }
 
-pub fn preserved_report(output: &Path, coverage_dir: &Path) -> Option<PathBuf> {
+pub(crate) fn preserved_report(output: &Path, coverage_dir: &Path) -> Option<PathBuf> {
     if output.starts_with(coverage_dir) {
         return None;
     }
     Some(coverage_dir.join("test_report.dat"))
 }
 
-pub fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) -> Vec<String> {
+pub(crate) fn export_args(profdata: &Path, root: &Path, objects: &[PathBuf]) -> Vec<String> {
     let mut args = vec![
-        "export".to_string(),
-        "-format=lcov".to_string(),
-        "-instr-profile".to_string(),
+        "export".to_owned(),
+        "-format=lcov".to_owned(),
+        "-instr-profile".to_owned(),
         profdata.display().to_string(),
-        "-ignore-filename-regex=.*external/.+".to_string(),
+        "-ignore-filename-regex=.*external/.+".to_owned(),
         format!("-path-equivalence=.,{}", root.display()),
     ];
     for (i, object) in objects.iter().enumerate() {
         if i > 0 {
-            args.push("-object".to_string());
+            args.push("-object".to_owned());
         }
         args.push(object.display().to_string());
     }
@@ -64,7 +64,7 @@ pub fn rewrite_paths(report: &str, root: &Path) -> String {
                 .and_then(|path| Some((path.trim_end(), path.strip_prefix(path.trim_end())?)))
             {
                 Some((path, end)) => format!("SF:{}{end}", source_path(path, &root)),
-                None => line.to_string(),
+                None => line.to_owned(),
             }
         })
         .collect()
@@ -79,7 +79,7 @@ fn source_path(path: &str, root: &str) -> String {
         }
         _ => path,
     };
-    path.strip_prefix("./").unwrap_or(path).to_string()
+    path.strip_prefix("./").unwrap_or(path).to_owned()
 }
 
 #[cfg(test)]
@@ -139,7 +139,7 @@ mod tests {
             args[args.len() - 5..],
             ["a", "-object", "b", "-object", "c"].map(String::from)
         );
-        assert!(args.contains(&"-path-equivalence=.,/r".to_string()));
+        assert!(args.contains(&"-path-equivalence=.,/r".to_owned()));
         assert_eq!(
             args[..4],
             ["export", "-format=lcov", "-instr-profile", "p.profdata"].map(String::from)
@@ -158,7 +158,7 @@ mod tests {
             .filter(|arg| arg.starts_with("-ignore-filename-regex="))
             .collect();
         assert_eq!(ignores, vec!["-ignore-filename-regex=.*external/.+"]);
-        assert!(args.contains(&"-path-equivalence=.,/tmp/ws".to_string()));
+        assert!(args.contains(&"-path-equivalence=.,/tmp/ws".to_owned()));
     }
 
     #[test]

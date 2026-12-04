@@ -104,27 +104,37 @@ impl fmt::Display for DotnetExtractError {
     }
 }
 
-impl std::error::Error for DotnetExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for DotnetExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
             Self::Io(error) => Some(error),
             Self::Sources(error) => Some(error),
             Self::MalformedApi(error) | Self::ApiShape(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::UnknownLanguage { .. }
-            | Self::UnsupportedSchema { .. }
+            Self::UnknownLanguage { language: _ }
+            | Self::UnsupportedSchema { schema: _ }
             | Self::NoSchema
-            | Self::LanguageMismatch { .. }
+            | Self::LanguageMismatch {
+                found: _,
+                expected: _,
+            }
             | Self::NoItems
-            | Self::DuplicateDocId { .. }
-            | Self::UnknownParent { .. }
-            | Self::ParentCycle { .. }
-            | Self::IdCollision { .. }
-            | Self::EmptyName { .. }
-            | Self::UnknownKind { .. }
-            | Self::UndeclaredSource { .. }
-            | Self::NoId { .. }
+            | Self::DuplicateDocId { doc_id: _ }
+            | Self::UnknownParent {
+                doc_id: _,
+                parent: _,
+            }
+            | Self::ParentCycle { doc_id: _ }
+            | Self::IdCollision {
+                other: _,
+                doc_id: _,
+                id: _,
+            }
+            | Self::EmptyName { doc_id: _ }
+            | Self::UnknownKind { kind: _ }
+            | Self::UndeclaredSource { doc_id: _, file: _ }
+            | Self::NoId { doc_id: _ }
             | Self::InvalidIr(_) => None,
         }
     }

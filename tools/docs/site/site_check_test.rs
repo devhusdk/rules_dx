@@ -13,8 +13,8 @@ const PAGE: &str = "api/rust/docs_fixture/shapes.Circle.area.md";
 
 fn shard(ids: &[&str]) -> Vec<u8> {
     let shard = DocIr {
-        language: "rust".to_string(),
-        package: "docs_fixture".to_string(),
+        language: "rust".to_owned(),
+        package: "docs_fixture".to_owned(),
         symbols: ids
             .iter()
             .map(|id| Symbol {
@@ -288,14 +288,14 @@ fn a_shard_that_does_not_decode_fails() {
 fn a_reexport_without_its_own_api_page_fails() {
     let site = Site::new("dx-site-check-alias");
     let mut ir = DocIr {
-        language: "rust".to_string(),
-        package: "docs_fixture".to_string(),
+        language: "rust".to_owned(),
+        package: "docs_fixture".to_owned(),
         ..DocIr::default()
     };
     ir.symbols.push(Symbol {
-        id: ID.to_string(),
+        id: ID.to_owned(),
         relations: Some(documentation_ir::proto::Relations {
-            reexported_as: vec!["rust:docs_fixture:area".to_string()],
+            reexported_as: vec!["rust:docs_fixture:area".to_owned()],
             ..Default::default()
         }),
         ..Symbol::default()

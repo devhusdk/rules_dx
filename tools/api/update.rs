@@ -54,7 +54,7 @@ fn sync(files: &[(PathBuf, String)], check: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn core::error::Error>> {
     let args = parse_args(std::env::args().skip(1))?;
     let root = if args.page.is_some() {
         PathBuf::from(".")

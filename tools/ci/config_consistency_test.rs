@@ -85,7 +85,7 @@ fn json_object(text: &str, key: &str) -> String {
             .expect("string slice within bounds")
             .find('{')
             .unwrap_or_else(|| panic!("{key} is no object"));
-    let mut depth = 0_usize;
+    let mut depth = 0usize;
     for (offset, ch) in text
         .get(open..)
         .expect("string slice within bounds")

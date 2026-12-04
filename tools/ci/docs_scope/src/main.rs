@@ -17,7 +17,7 @@ fn main() -> ExitCode {
     let mut config = Vec::new();
     for name in ["BAZEL_CONFIG", "BB_ARGS"] {
         let value = std::env::var(name).unwrap_or_default();
-        config.extend(value.split_whitespace().map(str::to_string));
+        config.extend(value.split_whitespace().map(str::to_owned));
     }
     let argv = match docs_scope::lint_argv(&scope, &config) {
         Ok(argv) => argv,

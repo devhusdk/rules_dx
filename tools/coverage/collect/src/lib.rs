@@ -238,7 +238,8 @@ fn collect_gcov(ctx: &Context, gcov: &str) -> Result<String, String> {
             continue;
         };
         let note = notes.get(&key).or_else(|| {
-            gcov::runfiles_key(&key, &workspace).and_then(|runfiles| notes.get(&runfiles))
+            let runfiles = gcov::runfiles_key(&key, &workspace)?;
+            notes.get(&runfiles)
         });
         let Some(note) = note.and_then(|n| ctx.object(n)) else {
             debug_log!("No .gcno for {}", gcda.display());
@@ -365,8 +366,8 @@ mod tests {
     fn runner(path: &Path, _: &[PathBuf], _: &Path) -> Result<(), String> {
         match path.to_str() {
             Some("ok") => Ok(()),
-            Some("bad") => Err("version mismatch".to_string()),
-            Some("worse") => Err("cc broke".to_string()),
+            Some("bad") => Err("version mismatch".to_owned()),
+            Some("worse") => Err("cc broke".to_owned()),
             other => Err(format!("unknown tool {other:?}")),
         }
     }

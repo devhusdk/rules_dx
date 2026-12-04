@@ -79,7 +79,7 @@ mod tests {
             args[args.len() - 3..],
             ["-arch=arm64", "-arch=arm64", "@m.txt"].map(String::from)
         );
-        assert!(args.contains(&"-instr-profile".to_string()));
+        assert!(args.contains(&"-instr-profile".to_owned()));
     }
 
     #[test]

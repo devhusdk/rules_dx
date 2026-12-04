@@ -34,7 +34,7 @@ pub fn parse_scope(text: &str) -> Result<Vec<String>, String> {
     let patterns: Vec<String> = text
         .split(' ')
         .filter(|part| !part.is_empty())
-        .map(str::to_string)
+        .map(str::to_owned)
         .collect();
     if let Some(bad) = patterns.iter().find(|p| !is_pattern(p)) {
         return Err(format!(
@@ -46,11 +46,11 @@ pub fn parse_scope(text: &str) -> Result<Vec<String>, String> {
 
 pub fn lint_argv(scope: &str, config: &[String]) -> Result<Vec<String>, String> {
     let patterns = parse_scope(scope)?;
-    let mut argv: Vec<String> = vec!["run".to_string()];
+    let mut argv: Vec<String> = vec!["run".to_owned()];
     argv.extend_from_slice(config);
-    argv.extend(["@rules_dx//dx/launch:dx", "--", "lint"].map(str::to_string));
+    argv.extend(["@rules_dx//dx/launch:dx", "--", "lint"].map(str::to_owned));
     argv.extend(patterns);
-    argv.push("--".to_string());
+    argv.push("--".to_owned());
     argv.extend_from_slice(config);
     Ok(argv)
 }

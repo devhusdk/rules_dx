@@ -30,11 +30,11 @@ impl fmt::Display for ArgsError {
     }
 }
 
-impl std::error::Error for ArgsError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ArgsError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
-            Self::NotPair { .. } | Self::NoSchema => None,
+            Self::NotPair { flag: _, value: _ } | Self::NoSchema => None,
         }
     }
 }
@@ -78,13 +78,15 @@ impl fmt::Display for AvroExtractError {
     }
 }
 
-impl std::error::Error for AvroExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for AvroExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
-            Self::InvalidJson { source, .. } => Some(source),
+            Self::InvalidJson { source, file: _ } => Some(source),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. } | Self::NoNamedType { .. } | Self::InvalidIr(_) => None,
+            Self::InvalidPackage { package: _ }
+            | Self::NoNamedType { package: _ }
+            | Self::InvalidIr(_) => None,
         }
     }
 }

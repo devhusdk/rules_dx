@@ -52,7 +52,7 @@ fn a_frame_reports_completion_once_the_declared_length_arrives() {
     assert_eq!(frame.push(b'h').expect("the first body byte"), None);
     assert_eq!(
         frame.push(b'i').expect("the last body byte"),
-        Some("hi".to_string())
+        Some("hi".to_owned())
     );
 }
 
@@ -68,7 +68,7 @@ fn a_frame_reports_an_empty_body_and_resets_for_the_next_one() {
     }
     assert_eq!(
         frame.push(b'c').expect("the last body byte"),
-        Some("abc".to_string())
+        Some("abc".to_owned())
     );
 }
 
@@ -81,13 +81,13 @@ fn a_frame_counts_body_bytes_so_multibyte_text_finishes_at_its_declared_length()
     for byte in "h\u{2192}i".bytes() {
         last = frame.push(byte).expect("a body byte");
     }
-    assert_eq!(last, Some("h\u{2192}i".to_string()));
+    assert_eq!(last, Some("h\u{2192}i".to_owned()));
     assert_eq!(frame.push(b'2').expect("the next length digit"), None);
     assert_eq!(frame.push(b':').expect("the next colon"), None);
     assert_eq!(frame.push(b'o').expect("a body byte"), None);
     assert_eq!(
         frame.push(b'k').expect("the last body byte"),
-        Some("ok".to_string())
+        Some("ok".to_owned())
     );
 }
 
@@ -170,7 +170,16 @@ fn a_browser_that_exits_at_launch_fails_with_its_log() {
     let Err(error) = Browser::start(&firefox, &profile) else {
         panic!("a browser that exits must not start");
     };
-    assert!(matches!(error, BrowserError::Exited { .. }), "{error:?}");
+    assert!(
+        matches!(
+            error,
+            BrowserError::Exited {
+                status: _,
+                report: _
+            }
+        ),
+        "{error:?}"
+    );
     let error = error.to_string();
     assert!(error.contains("exited"), "{error}");
     assert!(
@@ -242,7 +251,7 @@ fn a_browser_that_never_opens_its_port_reports_the_timeout() {
         panic!("a silent browser must time out as retryable");
     };
     assert!(
-        matches!(error, BrowserError::NoControlPort { .. }),
+        matches!(error, BrowserError::NoControlPort { last: _, tail: _ }),
         "{error:?}"
     );
     let error = error.to_string();

@@ -38,15 +38,15 @@ impl fmt::Display for HaskellExtractError {
     }
 }
 
-impl std::error::Error for HaskellExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for HaskellExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Sources(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::NoHoogleFile { .. }
-            | Self::SeveralHoogleFiles { .. }
-            | Self::ModuleNotInManifest { .. }
+            Self::NoHoogleFile { dir: _ }
+            | Self::SeveralHoogleFiles { dir: _ }
+            | Self::ModuleNotInManifest { module: _ }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -252,7 +252,7 @@ pub fn convert(
             }
             continue;
         }
-        let taken = std::mem::take(&mut doc);
+        let taken = core::mem::take(&mut doc);
         let docs = taken.join("\n").trim().to_owned();
         if line.is_empty() || line.starts_with('@') {
             continue;

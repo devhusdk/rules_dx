@@ -77,7 +77,7 @@ fn parse_platforms(text: &str) -> Result<Vec<String>, String> {
     let mut platforms = Vec::new();
     for item in list {
         match item.as_str() {
-            Some(name) => platforms.push(name.to_string()),
+            Some(name) => platforms.push(name.to_owned()),
             None => {
                 return Err(format!(
                     "platforms must hold strings, got a JSON {}",
@@ -88,7 +88,7 @@ fn parse_platforms(text: &str) -> Result<Vec<String>, String> {
     }
     let known: Vec<String> = input_validation::hosts()
         .into_iter()
-        .map(|(name, _)| name.to_string())
+        .map(|(name, _)| name.to_owned())
         .collect();
     let unknown: Vec<String> = platforms
         .iter()
@@ -165,7 +165,7 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, String> {
         return Err(format!("relocate must be true or false, got '{relocate}'"));
     }
     if relocate == "true" && !["test", "build"].contains(&task.as_str()) {
-        return Err("relocate supports test and build".to_string());
+        return Err("relocate supports test and build".to_owned());
     }
     let relocate = if relocate == "true" { "true" } else { "false" };
     let platforms_json = json!(platforms).to_string();

@@ -1,12 +1,12 @@
 use crate::DotnetExtractError as E;
 use crate::types::{Api, Item, SCHEMA, parse_api};
+use core::fmt::Write as _;
 use documentation_ir::escape_id_segment;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use documentation_ir::tool::Source;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {

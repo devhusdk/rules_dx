@@ -141,7 +141,7 @@ fn every_page_is_found_and_parsed() {
     assert_eq!(page.code_blocks, 1, "{page:?}");
     assert_eq!(page.highlighted, 1, "{page:?}");
     assert_eq!(page.headings, vec!["Page", "Usage"], "{page:?}");
-    assert!(page.ids.contains(&"usage".to_string()), "{page:?}");
+    assert!(page.ids.contains(&"usage".to_owned()), "{page:?}");
     fs::remove_dir_all(dir).expect("remove the rendered site");
 }
 
@@ -259,8 +259,8 @@ fn present_empty_and_query_fragments_hold() {
 #[test]
 fn encoded_fragments_match_decoded_ids() {
     let page = with_link("#caf%C3%A9")
-        .replace("id=\"usage\"", "id=\"café\"")
-        .replace("\"#usage\"", "\"#café\"");
+        .replace("id=\"usage\"", "id=\"caf\u{e9}\"")
+        .replace("\"#usage\"", "\"#caf\u{e9}\"");
     let findings = findings_for("rendered-enc", &page);
     assert!(findings.is_empty(), "{}", joined(&findings));
     let plus = with_link("#a+b")
@@ -341,11 +341,11 @@ fn a_site_without_an_index_page_fails() {
 fn a_forbidden_needle_is_reported_with_its_page() {
     let guard = site("rendered-forbid");
     let dir = guard.path();
-    let findings = check_rendered(&rendered(dir), &["sidebar-toggle-anchor".to_string()]);
+    let findings = check_rendered(&rendered(dir), &["sidebar-toggle-anchor".to_owned()]);
     assert!(
         findings.iter().any(|finding| matches!(
             finding,
-            RenderedFinding::Publishes { route, .. } if route == "index.html"
+            RenderedFinding::Publishes { route, needle: _ } if route == "index.html"
         )),
         "{findings:?}"
     );
@@ -544,7 +544,7 @@ fn a_missing_root_is_reported_as_unlisted() {
     assert!(
         matches!(
             findings.as_slice(),
-            [RenderedFinding::Read(PathIoError::List { path, .. })] if *path == root
+            [RenderedFinding::Read(PathIoError::List { path, source: _ })] if *path == root
         ),
         "{findings:?}"
     );
@@ -555,7 +555,7 @@ fn a_vanished_page_fails_the_forbid_scan() {
     let guard = site("rendered-vanished");
     let dir = guard.path();
     let gone = [Page {
-        route: "gone.html".to_string(),
+        route: "gone.html".to_owned(),
         ..Page::default()
     }];
     let error = first_publisher(dir, &gone, "x").unwrap_err();
@@ -587,17 +587,23 @@ fn an_asset_that_is_missing_or_repeated_is_refused() {
     write(dir, "css/general.css", "");
     write(dir, "css/general-00ff.css", "");
     let several = asset(dir, "css/general.css").expect_err("two candidates");
-    assert!(matches!(several, AssetError::Several { .. }), "{several:?}");
+    assert!(
+        matches!(several, AssetError::Several { logical: _ }),
+        "{several:?}"
+    );
     assert_eq!(
         several.to_string(),
         "rendered site has several css/general.css files"
     );
     let missing = asset(dir, "css/print.css").expect_err("no candidate");
-    assert!(matches!(missing, AssetError::Missing { .. }), "{missing:?}");
+    assert!(
+        matches!(missing, AssetError::Missing { logical: _ }),
+        "{missing:?}"
+    );
     assert_eq!(missing.to_string(), "rendered site has no css/print.css");
     let unlisted = asset(dir, "fonts/fonts.css").expect_err("no directory");
     assert!(
-        matches!(&unlisted, AssetError::List { source, .. } if source.path() == dir.join("fonts")),
+        matches!(&unlisted, AssetError::List { source, logical: _ } if source.path() == dir.join("fonts")),
         "{unlisted:?}"
     );
     assert!(

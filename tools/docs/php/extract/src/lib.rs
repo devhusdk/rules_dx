@@ -57,20 +57,20 @@ impl fmt::Display for PhpExtractError {
     }
 }
 
-impl std::error::Error for PhpExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for PhpExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::NotList { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownType { .. }
-            | Self::EmptyFqsenOrName { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
+            | Self::NotList { at: _, key: _ }
+            | Self::UnsupportedFormat { found: _ }
+            | Self::UnknownType { at: _, kind: _ }
+            | Self::EmptyFqsenOrName { at: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }

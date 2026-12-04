@@ -57,20 +57,23 @@ impl fmt::Display for BeamExtractError {
     }
 }
 
-impl std::error::Error for BeamExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for BeamExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownLanguage { .. }
-            | Self::UnknownKind { .. }
-            | Self::EmptyName { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
+            | Self::UnsupportedFormat { found: _ }
+            | Self::UnknownLanguage { language: _ }
+            | Self::UnknownKind { at: _, kind: _ }
+            | Self::EmptyName { at: _ }
+            | Self::NoPublicApi {
+                language: _,
+                package: _,
+            }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -169,7 +172,7 @@ fn symbol(
     let arity = number(item, "arity", &at)?;
     let owner = module_id(prefix, &module);
     let (id, display, member_of) = if kind == SymbolKind::Module {
-        (owner.clone(), module.clone(), Vec::new())
+        (owner, module, Vec::new())
     } else {
         (
             format!(
@@ -177,7 +180,7 @@ fn symbol(
                 documentation_ir::escape_id_segment(&name)
             ),
             format!("{module}.{name}/{arity}"),
-            vec![owner.clone()],
+            vec![owner],
         )
     };
     let doc = normalize(&string(item, "doc", &at)?);

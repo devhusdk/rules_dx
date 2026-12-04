@@ -1,17 +1,17 @@
+use core::fmt::Write as _;
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 
 const GENERATED_SUFFIXES: [&str; 2] = [".cudafe1.cpp", ".cudafe1.stub.c"];
 
-pub struct LineMap {
+pub(crate) struct LineMap {
     lines: Vec<Option<(String, u64)>>,
 }
 
 impl LineMap {
     #[must_use]
-    pub fn parse(text: &str) -> Self {
+    pub(crate) fn parse(text: &str) -> Self {
         let mut lines = Vec::new();
         let mut current: Option<(String, u64)> = None;
         for line in text.lines() {
@@ -30,7 +30,7 @@ impl LineMap {
     }
 
     #[must_use]
-    pub fn lookup(&self, line: u64) -> Option<(&str, u64)> {
+    pub(crate) fn lookup(&self, line: u64) -> Option<(&str, u64)> {
         let index = usize::try_from(line.checked_sub(1)?).ok()?;
         let (file, n) = self.lines.get(index)?.as_ref()?;
         Some((file.as_str(), *n))
@@ -55,7 +55,7 @@ fn marker(line: &str) -> Option<(u64, Option<String>)> {
     };
     let end = quoted.find('"')?;
     let (file, _) = quoted.split_at_checked(end)?;
-    Some((number, Some(file.to_string())))
+    Some((number, Some(file.to_owned())))
 }
 
 fn kept_target(file: &str) -> Option<String> {
@@ -66,7 +66,7 @@ fn kept_target(file: &str) -> Option<String> {
         || file.get(1..2) == Some(":")
         || file.starts_with("external/")
         || file.contains("/external/");
-    (!dropped).then(|| file.to_string())
+    (!dropped).then(|| file.to_owned())
 }
 
 #[derive(Default)]
@@ -86,7 +86,7 @@ impl Record {
                 if let Some((n, name)) = rest.split_once(',')
                     && let Ok(n) = n.parse()
                 {
-                    record.functions.insert(name.to_string(), n);
+                    record.functions.insert(name.to_owned(), n);
                 }
             } else if let Some(rest) = line.strip_prefix("FNDA:") {
                 if let Some((count, name)) = rest.split_once(',')
@@ -107,19 +107,19 @@ impl Record {
                     && let Ok(n) = n.parse()
                 {
                     record.take_branch(
-                        (n, (*block).to_string(), (*branch).to_string()),
+                        (n, (*block).to_owned(), (*branch).to_owned()),
                         taken.parse().ok(),
                     );
                 }
             } else if !is_total(line) {
-                record.preamble.push((*line).to_string());
+                record.preamble.push((*line).to_owned());
             }
         }
         record
     }
 
     fn hit_function(&mut self, name: &str, count: u64) {
-        let hits = self.function_hits.entry(name.to_string()).or_default();
+        let hits = self.function_hits.entry(name.to_owned()).or_default();
         *hits = (*hits).max(count);
     }
 
@@ -155,7 +155,7 @@ impl Record {
         )
         .unwrap_or_default();
         for ((line, block, branch), taken) in &self.branches {
-            let taken = taken.map_or_else(|| "-".to_string(), |t| t.to_string());
+            let taken = taken.map_or_else(|| "-".to_owned(), |t| t.to_string());
             writeln!(out, "BRDA:{line},{block},{branch},{taken}").unwrap_or_default();
         }
         writeln!(out, "BRF:{}", self.branches.len()).unwrap_or_default();
@@ -256,7 +256,7 @@ fn is_total(line: &str) -> bool {
 }
 
 #[must_use]
-pub fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
+pub(crate) fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
     let mut out = String::new();
     let mut records: BTreeMap<String, Record> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
@@ -286,15 +286,15 @@ pub fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
             } else if let Some(existing) = records.get_mut(sf) {
                 existing.merge(record);
             } else {
-                order.push(sf.to_string());
-                records.insert(sf.to_string(), record);
+                order.push(sf.to_owned());
+                records.insert(sf.to_owned(), record);
             }
         } else {
             body.push(line);
         }
     }
     if !changed {
-        return report.to_string();
+        return report.to_owned();
     }
     for (record, map) in &generated {
         record.remap_into(map, &mut records, &mut order);
@@ -365,13 +365,10 @@ mod tests {
 
     #[test]
     fn reads_marker_forms() {
-        assert_eq!(
-            marker("# 7 \"a.cu\" 2"),
-            Some((7, Some("a.cu".to_string())))
-        );
+        assert_eq!(marker("# 7 \"a.cu\" 2"), Some((7, Some("a.cu".to_owned()))));
         assert_eq!(
             marker("#line 7 \"a.cu\""),
-            Some((7, Some("a.cu".to_string())))
+            Some((7, Some("a.cu".to_owned())))
         );
         assert_eq!(marker("#line 7"), Some((7, None)));
         assert_eq!(marker("#include \"a.h\""), None);
@@ -406,7 +403,7 @@ mod tests {
         assert_eq!(kept_target("/usr/include/stdio.h"), None);
         assert_eq!(kept_target("C:\\cuda\\include\\x.h"), None);
         assert_eq!(kept_target("external/cuda/include/x.h"), None);
-        assert_eq!(kept_target("./a/b.cu"), Some("a/b.cu".to_string()));
+        assert_eq!(kept_target("./a/b.cu"), Some("a/b.cu".to_owned()));
     }
 
     #[test]

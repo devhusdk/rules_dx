@@ -180,7 +180,10 @@ fn rejects_malformed_or_mismatched_metadata() {
     );
     assert!(matches!(
         error,
-        ComponentExtractError::WrongFramework { .. }
+        ComponentExtractError::WrongFramework {
+            found: _,
+            expected: _
+        }
     ));
     assert_eq!(
         error.to_string(),
@@ -204,7 +207,7 @@ fn rejects_duplicates_and_unusable_names() {
         error,
         ComponentExtractError::BadName {
             what: "component",
-            ..
+            name: _
         }
     ));
     assert_eq!(
@@ -212,7 +215,10 @@ fn rejects_duplicates_and_unusable_names() {
         "component name '' is empty or has whitespace"
     );
     let error = failure(&doc(json!([{"name": "A.B"}])));
-    assert!(matches!(error, ComponentExtractError::DottedName { .. }));
+    assert!(matches!(
+        error,
+        ComponentExtractError::DottedName { name: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "component name 'A.B' must not contain '.'"
@@ -222,7 +228,11 @@ fn rejects_duplicates_and_unusable_names() {
     let error = failure(&doc(json!([twice])));
     assert!(matches!(
         error,
-        ComponentExtractError::DuplicateMember { what: "prop", .. }
+        ComponentExtractError::DuplicateMember {
+            what: "prop",
+            member: _,
+            component: _
+        }
     ));
     assert_eq!(error.to_string(), "duplicate prop 'x' in component 'A'");
 }

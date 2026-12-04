@@ -198,7 +198,10 @@ fn lines_point_at_the_name_in_the_source() {
 fn bad_input_is_rejected_with_a_reason() {
     let inputs = vec![("{".to_owned(), "x.avsc".to_owned(), "x.avsc".to_owned())];
     let error = convert(&inputs, &options()).expect_err("malformed JSON");
-    assert!(matches!(error, AvroExtractError::InvalidJson { .. }));
+    assert!(matches!(
+        error,
+        AvroExtractError::InvalidJson { file: _, source: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "x.avsc is not valid JSON: EOF while parsing an object at line 1 column 1"
@@ -209,7 +212,10 @@ fn bad_input_is_rejected_with_a_reason() {
         "x.avsc".to_owned(),
     )];
     let error = convert(&inputs, &options()).expect_err("no named type");
-    assert!(matches!(error, AvroExtractError::NoNamedType { .. }));
+    assert!(matches!(
+        error,
+        AvroExtractError::NoNamedType { package: _ }
+    ));
     assert_eq!(
         error.to_string(),
         "the schemas declare no named Avro type of package 'shop'"
@@ -217,7 +223,10 @@ fn bad_input_is_rejected_with_a_reason() {
     let mut bad = options();
     bad.package = "a b".to_owned();
     let error = convert(&[], &bad).expect_err("package");
-    assert!(matches!(error, AvroExtractError::InvalidPackage { .. }));
+    assert!(matches!(
+        error,
+        AvroExtractError::InvalidPackage { package: _ }
+    ));
     assert_eq!(error.to_string(), "invalid package 'a b'");
 }
 
@@ -275,7 +284,7 @@ fn parse_reads_flags_and_rejects_bad_ones() {
     );
     let error = parse(&args(&["--package", "p", "--out", "o", "--schema", "nope"]))
         .expect_err("not a pair");
-    assert!(matches!(error, ArgsError::NotPair { .. }));
+    assert!(matches!(error, ArgsError::NotPair { flag: _, value: _ }));
     assert_eq!(error.to_string(), "--schema 'nope' is not INPUT=SRC");
     let error = parse(&args(&["--out", "o", "--schema", "a=b"])).expect_err("no package");
     assert!(matches!(error, ArgsError::Flag(_)));

@@ -44,8 +44,8 @@ impl fmt::Display for ZigExtractError {
     }
 }
 
-impl std::error::Error for ZigExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ZigExtractError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Sources(error) => Some(error),
@@ -53,7 +53,7 @@ impl std::error::Error for ZigExtractError {
             Self::Write(error) => Some(error),
             Self::UnsupportedSchema
             | Self::NoFiles
-            | Self::NotInManifest { .. }
+            | Self::NotInManifest { path: _ }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -235,7 +235,7 @@ fn dependency(import: &str) -> Option<&str> {
     let builtin = matches!(import, "std" | "builtin" | "root");
     (!import.is_empty()
         && !builtin
-        && !std::path::Path::new(import)
+        && !Path::new(import)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("zig")))
     .then_some(import)

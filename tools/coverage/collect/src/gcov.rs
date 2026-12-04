@@ -1,17 +1,17 @@
+use core::fmt::Write as _;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
-pub struct FileCoverage {
+pub(crate) struct FileCoverage {
     functions: BTreeMap<String, (u64, u64)>,
     lines: BTreeMap<u64, u64>,
 }
 
-pub type Report = BTreeMap<String, FileCoverage>;
+pub(crate) type Report = BTreeMap<String, FileCoverage>;
 
-pub fn object_key(path: &str) -> Option<String> {
+pub(crate) fn object_key(path: &str) -> Option<String> {
     let start = if path.starts_with("bazel-out/")
         && path
             .get(1..)
@@ -25,11 +25,11 @@ pub fn object_key(path: &str) -> Option<String> {
     Some(
         key.rsplit_once('.')
             .map_or(key, |(stem, _)| stem)
-            .to_string(),
+            .to_owned(),
     )
 }
 
-pub fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
+pub(crate) fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
     manifest
         .lines()
         .map(str::trim)
@@ -40,33 +40,33 @@ pub fn gcno_by_key(manifest: &str) -> BTreeMap<String, String> {
         })
         .filter_map(|line| {
             let key = object_key(line)
-                .or_else(|| line.rsplit_once('.').map(|(stem, _)| stem.to_string()))?;
-            Some((key, line.to_string()))
+                .or_else(|| line.rsplit_once('.').map(|(stem, _)| stem.to_owned()))?;
+            Some((key, line.to_owned()))
         })
         .collect()
 }
 
-pub fn runfiles_key(key: &str, workspace: &str) -> Option<String> {
+pub(crate) fn runfiles_key(key: &str, workspace: &str) -> Option<String> {
     let rest = key.strip_prefix("bazel-out/")?;
     let (_, rest) = rest.split_once('/')?;
     let rest = rest.strip_prefix("bin/")?;
     Some(match rest.strip_prefix("external/") {
-        Some(external) => external.to_string(),
+        Some(external) => external.to_owned(),
         None => format!("{workspace}/{rest}"),
     })
 }
 
-pub fn gcov_args(object_dir: &Path, gcda: &Path) -> Vec<String> {
+pub(crate) fn gcov_args(object_dir: &Path, gcda: &Path) -> Vec<String> {
     vec![
-        "--json-format".to_string(),
-        "--stdout".to_string(),
-        "--object-directory".to_string(),
+        "--json-format".to_owned(),
+        "--stdout".to_owned(),
+        "--object-directory".to_owned(),
         object_dir.display().to_string(),
         gcda.display().to_string(),
     ]
 }
 
-pub fn gcov_problem(stderr: &str) -> Option<String> {
+pub(crate) fn gcov_problem(stderr: &str) -> Option<String> {
     const MARKERS: [&str; 7] = [
         "version mismatch",
         "prefer '",
@@ -82,7 +82,7 @@ pub fn gcov_problem(stderr: &str) -> Option<String> {
             let line = line.to_lowercase();
             MARKERS.iter().any(|m| line.contains(m))
         })
-        .map(|line| line.trim().to_string())
+        .map(|line| line.trim().to_owned())
 }
 
 fn wanted(source: &str) -> bool {
@@ -90,7 +90,7 @@ fn wanted(source: &str) -> bool {
     !rooted && !source.starts_with("external/")
 }
 
-pub fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), String> {
+pub(crate) fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), String> {
     for doc in serde_json::Deserializer::from_str(json).into_iter::<Value>() {
         let doc = doc.map_err(|e| format!("bad gcov json: {e}"))?;
         let files = doc
@@ -101,15 +101,12 @@ pub fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), String> {
             let Some(source) = file["file"].as_str().filter(|s| wanted(s)) else {
                 continue;
             };
-            let entry = report.entry(source.to_string()).or_default();
+            let entry = report.entry(source.to_owned()).or_default();
             for function in file["functions"].as_array().into_iter().flatten() {
                 let name = function["name"].as_str().unwrap_or_default();
                 let start = function["start_line"].as_u64().unwrap_or(0);
                 let count = function["execution_count"].as_u64().unwrap_or(0);
-                let slot = entry
-                    .functions
-                    .entry(name.to_string())
-                    .or_insert((start, 0));
+                let slot = entry.functions.entry(name.to_owned()).or_insert((start, 0));
                 slot.1 += count;
             }
             for line in file["lines"].as_array().into_iter().flatten() {
@@ -122,7 +119,7 @@ pub fn add_gcov_json(report: &mut Report, json: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn render(report: &Report) -> String {
+pub(crate) fn render(report: &Report) -> String {
     let mut out = String::new();
     for (source, cov) in report {
         writeln!(out, "SF:{source}").unwrap_or_default();
@@ -143,7 +140,7 @@ pub fn render(report: &Report) -> String {
     out
 }
 
-pub fn gcda_files(dir: &Path, found: &mut Vec<PathBuf>) {
+pub(crate) fn gcda_files(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

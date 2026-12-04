@@ -1,8 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::time::Duration;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::time::Duration;
 
 use dx_process::capture::run_checked;
 

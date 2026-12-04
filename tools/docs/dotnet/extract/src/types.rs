@@ -5,7 +5,7 @@ pub const SCHEMA: &str = "dx.dotnet-api/1";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Api {
+pub(crate) struct Api {
     pub schema: String,
     pub language: String,
     pub assembly: String,
@@ -14,7 +14,7 @@ pub struct Api {
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Item {
+pub(crate) struct Item {
     pub doc_id: String,
     pub kind: String,
     pub name: String,
@@ -46,7 +46,7 @@ pub struct Item {
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Param {
+pub(crate) struct Param {
     pub name: String,
     #[serde(rename = "type", default)]
     pub type_name: String,
@@ -56,14 +56,14 @@ pub struct Param {
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Returns {
+pub(crate) struct Returns {
     #[serde(rename = "type", default)]
     pub type_name: String,
     #[serde(default)]
     pub doc: String,
 }
 
-pub fn parse_api(json: &str) -> Result<Api, DotnetExtractError> {
+pub(crate) fn parse_api(json: &str) -> Result<Api, DotnetExtractError> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(DotnetExtractError::MalformedApi)?;
     match value.get("schema").and_then(serde_json::Value::as_str) {

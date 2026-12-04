@@ -2,7 +2,7 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-use std::io::Write;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -289,7 +289,7 @@ fn schema_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
     for error in report["errors"].as_array().into_iter().flatten() {
         let candidates = error["sub_errors"]
             .as_array()
-            .map_or_else(|| std::slice::from_ref(error), Vec::as_slice);
+            .map_or_else(|| core::slice::from_ref(error), Vec::as_slice);
         let deepest = candidates
             .iter()
             .map(|cause| schema_path_depth(&cause["path"]))

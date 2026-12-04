@@ -1,4 +1,4 @@
-//! A consumer of the `GO_GUARD_LANGS` fixtures that pins every registry tool compiles no rules_dx tool.
+//! A consumer of the `GO_GUARD_LANGS` fixtures that pins every registry tool compiles no `rules_dx` tool.
 
 #[test]
 fn go_guard_consumer_compiles_no_rules_dx_tool() {

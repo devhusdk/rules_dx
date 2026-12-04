@@ -26,7 +26,7 @@ fn statements(module: &str) -> Vec<String> {
                     }
                 }
                 if depth == 0 && !current.trim().is_empty() {
-                    statements.push(std::mem::take(&mut current).trim().to_owned());
+                    statements.push(core::mem::take(&mut current).trim().to_owned());
                 }
                 continue;
             }
@@ -35,7 +35,7 @@ fn statements(module: &str) -> Vec<String> {
             ')' | ']' | '}' => depth -= 1,
             '\n' if depth == 0 => {
                 if !current.trim().is_empty() {
-                    statements.push(std::mem::take(&mut current).trim().to_owned());
+                    statements.push(core::mem::take(&mut current).trim().to_owned());
                 }
                 current.clear();
                 continue;

@@ -1,6 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::io::Write;
+use std::io::Write as _;
 use std::process::ExitCode;
 
 fn fail(message: &str) -> ExitCode {

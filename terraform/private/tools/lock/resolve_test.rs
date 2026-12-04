@@ -1,5 +1,5 @@
+use core::cell::RefCell;
 use serde_json as _;
-use std::cell::RefCell;
 
 use dx_lock::{Args, Error, Outcome, run};
 use dx_lock_testing::NoFetch;

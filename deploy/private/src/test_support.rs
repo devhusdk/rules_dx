@@ -1,26 +1,175 @@
+use crate::http;
 use crate::tar_archive;
+use alloc::sync::Arc;
+use dx_archive::ZipWriter;
+use dx_archive_testing::RawTar;
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::net::TcpListener;
+use std::net::TcpStream;
 use std::path::Path;
+use std::path::PathBuf;
+use std::process;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::thread;
+use tempfile::TempDir;
 
-pub(crate) fn raw_tar_gz(name: &str, body: &[u8]) -> Vec<u8> {
-    let mut tar = dx_archive_testing::RawTar::new();
+const ENV_CHILD: &str = "DX_DEPLOY_RULES_ENV_CHILD";
+pub(in crate) const FAKE_TOKEN: &str = "fake-bearer-token";
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+type FakeReply = (u16, Vec<(String, String)>, Vec<u8>);
+pub(in crate) type RawRequest = (String, Vec<(String, String)>, Vec<u8>);
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate) enum FakeChallenge {
+    Basic,
+    Bearer,
+    #[default]
+    None,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate) enum FakeDigestHeader {
+    #[default]
+    Correct,
+    Missing,
+    Wrong,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate) enum FakeLocation {
+    Absolute,
+    OtherHost,
+    #[default]
+    Relative,
+    RelativeQuery,
+}
+
+pub(in crate) struct FakeConfig {
+    pub challenge: FakeChallenge,
+    pub digest_header: FakeDigestHeader,
+    pub existing: Vec<String>,
+    pub fail: Vec<(String, String, u16)>,
+    pub location: FakeLocation,
+    pub secret: String,
+    pub user: String,
+}
+
+impl Default for FakeConfig {
+    fn default() -> Self {
+        Self {
+            challenge: FakeChallenge::None,
+            digest_header: FakeDigestHeader::Correct,
+            existing: Vec::new(),
+            fail: Vec::new(),
+            location: FakeLocation::Relative,
+            secret: "s3cret-token-value".to_owned(),
+            user: "me".to_owned(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(in crate) struct FakeRequest {
+    pub authorization: Option<String>,
+    pub body_digest: String,
+    pub content_length: Option<String>,
+    pub content_type: Option<String>,
+    pub host: String,
+    pub method: String,
+    pub path: String,
+    pub transfer_encoding: Option<String>,
+}
+
+struct FakeState {
+    blobs: Vec<String>,
+    config: FakeConfig,
+    content: HashMap<String, (Vec<u8>, Option<String>)>,
+    origin: String,
+    other_origin: String,
+    pending: HashMap<String, Vec<u8>>,
+    requests: Vec<FakeRequest>,
+    tags: HashMap<String, String>,
+    uploads: usize,
+}
+
+pub(in crate) struct FakeRegistry {
+    pub origin: String,
+    pub other_origin: String,
+    state: Arc<Mutex<FakeState>>,
+}
+
+impl FakeRegistry {
+    pub(in crate) fn start(config: FakeConfig) -> Self {
+        let main = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let other = TcpListener::bind("127.0.0.1:0").expect("bind other");
+        let origin = format!("http://{}", main.local_addr().expect("addr"));
+        let other_origin = format!("http://{}", other.local_addr().expect("addr"));
+        let shared = Arc::new(Mutex::new(FakeState {
+            blobs: config.existing.clone(),
+            config,
+            content: HashMap::new(),
+            origin: origin.clone(),
+            other_origin: other_origin.clone(),
+            pending: HashMap::new(),
+            requests: Vec::new(),
+            tags: HashMap::new(),
+            uploads: 0,
+        }));
+        for listener in [main, other] {
+            let for_listener = Arc::clone(&shared);
+            drop(thread::spawn(move || {
+                for incoming in listener.incoming() {
+                    let Ok(stream) = incoming else { return };
+                    let for_connection = Arc::clone(&for_listener);
+                    drop(thread::spawn(move || {
+                        fake_serve(stream, &for_connection);
+                    }));
+                }
+            }));
+        }
+        Self {
+            origin,
+            other_origin,
+            state: shared,
+        }
+    }
+
+    pub(in crate) fn requests(&self) -> Vec<FakeRequest> {
+        self.state.lock().expect("state").requests.clone()
+    }
+}
+
+struct FakeCall<'call> {
+    authorization: Option<String>,
+    body: &'call [u8],
+    body_digest: &'call str,
+    content_type: Option<String>,
+    method: &'call str,
+    path: &'call str,
+}
+
+pub(in crate) fn raw_tar_gz(name: &str, body: &[u8]) -> Vec<u8> {
+    let mut tar = RawTar::new();
     tar.add_file(name, body).expect("append");
     dx_archive::gzip(&tar.finish().expect("tar")).expect("gz")
 }
 
-static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 #[cfg(unix)]
-pub(crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>) -> String {
+pub(in crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>) -> String {
     use std::io::{Read as _, Write as _};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let origin = format!("http://{}", listener.local_addr().expect("addr"));
-    let files = files(&origin);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { return };
+    let served = files(&origin);
+    drop(thread::spawn(move || {
+        for incoming in listener.incoming() {
+            let Ok(mut stream) = incoming else { return };
             let mut seen = Vec::new();
-            let mut buf = [0u8; 4096];
-            while !seen.windows(4).any(|w| w == b"\r\n\r\n") {
+            let mut buf = [0_u8; 4096];
+            while !seen.windows(4).any(|window| window == b"\r\n\r\n") {
                 match stream.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => seen.extend_from_slice(&buf[..n]),
@@ -28,8 +177,8 @@ pub(crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>
             }
             let head = String::from_utf8_lossy(&seen).into_owned();
             let path = head.split(' ').nth(1).unwrap_or("").to_owned();
-            let (status, body) = match files.iter().find(|(p, _)| *p == path) {
-                Some((_, body)) => ("200 OK", body.clone()),
+            let (status, body) = match served.iter().find(|entry| entry.0 == path) {
+                Some(entry) => ("200 OK", entry.1.clone()),
                 None => ("404 Not Found", b"not found".to_vec()),
             };
             let reply = format!(
@@ -39,56 +188,55 @@ pub(crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>
             drop(stream.write_all(reply.as_bytes()));
             drop(stream.write_all(&body));
         }
-    });
+    }));
     origin
 }
 
-pub(crate) fn scratch_dir() -> tempfile::TempDir {
-    tempfile::TempDir::new().expect("scratch")
+pub(in crate) fn scratch_dir() -> TempDir {
+    TempDir::new().expect("scratch")
 }
 
 #[expect(
     unsafe_code,
     reason = "set_var and remove_var are unsafe in edition 2024"
 )]
-pub(crate) fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl FnOnce() -> T) -> T {
+pub(in crate) fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl FnOnce() -> T) -> T {
     assert!(
-        std::env::var_os(ENV_CHILD).is_some(),
+        env::var_os(ENV_CHILD).is_some(),
         "with_env changes the whole test process; start the test with env_test_in_child"
     );
-    let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    let _guard = ENV_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let mut saved: Vec<(&str, Option<String>)> = Vec::new();
-    for (key, value) in vars {
-        saved.push((*key, std::env::var(key).ok()));
-        match value {
+    for pair in vars {
+        let key = pair.0;
+        saved.push((key, env::var(key).ok()));
+        match pair.1 {
             // SAFETY: ENV_LOCK is held, so no other helper user mutates the environment concurrently.
-            Some(value) => unsafe { std::env::set_var(key, value) },
+            Some(new_value) => unsafe { env::set_var(key, new_value) },
             // SAFETY: ENV_LOCK is held, so no other helper user mutates the environment concurrently.
-            None => unsafe { std::env::remove_var(key) },
+            None => unsafe { env::remove_var(key) },
         }
     }
     let out = body();
-    for (key, value) in saved {
-        match value {
+    for (key, previous) in saved {
+        match previous {
             // SAFETY: ENV_LOCK is held, so no other helper user mutates the environment concurrently.
-            Some(value) => unsafe { std::env::set_var(key, value) },
+            Some(old_value) => unsafe { env::set_var(key, old_value) },
             // SAFETY: ENV_LOCK is held, so no other helper user mutates the environment concurrently.
-            None => unsafe { std::env::remove_var(key) },
+            None => unsafe { env::remove_var(key) },
         }
     }
     out
 }
 
-const ENV_CHILD: &str = "DX_DEPLOY_RULES_ENV_CHILD";
-
-pub(crate) fn env_test_in_child(test: &str) -> bool {
-    if std::env::var_os(ENV_CHILD).is_some() {
+pub(in crate) fn env_test_in_child(test: &str) -> bool {
+    if env::var_os(ENV_CHILD).is_some() {
         return false;
     }
-    let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-    let mut before: Vec<_> = std::env::vars_os().collect();
+    let _guard = ENV_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut before: Vec<_> = env::vars_os().collect();
     before.sort();
-    let run = std::process::Command::new(std::env::current_exe().expect("test binary"))
+    let run = process::Command::new(env::current_exe().expect("test binary"))
         .args([test, "--exact"])
         .env(ENV_CHILD, "1")
         .output()
@@ -100,52 +248,53 @@ pub(crate) fn env_test_in_child(test: &str) -> bool {
         "child did not run exactly one test: {stdout}{stderr}"
     );
     assert!(run.status.success(), "{stdout}{stderr}");
-    let mut after: Vec<_> = std::env::vars_os().collect();
+    let mut after: Vec<_> = env::vars_os().collect();
     after.sort();
     assert_eq!(after, before, "parent environment changed");
     true
 }
 
-pub(crate) fn write_crate_file(root: &Path, rel: &str, body: &str) -> std::path::PathBuf {
+pub(in crate) fn write_crate_file(root: &Path, rel: &str, body: &str) -> PathBuf {
     let path = root.join(rel);
-    std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
-    std::fs::write(&path, body).expect("write");
+    fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
+    fs::write(&path, body).expect("write");
     path
 }
 
-pub(crate) fn write_nupkg(path: &Path, entries: &[(&str, &str)]) {
-    let mut writer = dx_archive::ZipWriter::new();
-    for (name, body) in entries {
+pub(in crate) fn write_nupkg(path: &Path, entries: &[(&str, &str)]) {
+    let mut writer = ZipWriter::new();
+    for entry in entries {
         writer
-            .add_file(name, body.as_bytes(), 0o644)
+            .add_file(entry.0, entry.1.as_bytes(), 0o644)
             .expect("add entry");
     }
-    std::fs::write(path, writer.finish().expect("finish nupkg")).expect("write nupkg");
+    fs::write(path, writer.finish().expect("finish nupkg")).expect("write nupkg");
 }
 
-pub(crate) fn nuspec(id: &str, version: &str) -> String {
+pub(in crate) fn nuspec(id: &str, version: &str) -> String {
     format!(
         "<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>{id}</id><version>{version}</version><authors>a</authors></metadata></package>"
     )
 }
 
 #[cfg(unix)]
-pub(crate) fn set_mode(path: &Path, mode: u32) {
+pub(in crate) fn set_mode(path: &Path, mode: u32) {
+    use std::fs::Permissions;
     use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("chmod");
+    fs::set_permissions(path, Permissions::from_mode(mode)).expect("chmod");
 }
 
 #[cfg(unix)]
-pub(crate) fn mode_bits(path: &Path) -> u32 {
+pub(in crate) fn mode_bits(path: &Path) -> u32 {
     use std::os::unix::fs::PermissionsExt as _;
-    std::fs::metadata(path)
+    fs::metadata(path)
         .expect("metadata")
         .permissions()
         .mode()
         & 0o777
 }
 
-pub(crate) fn oci_test_layer(gzip: bool) -> Vec<u8> {
+pub(in crate) fn oci_test_layer(gzip: bool) -> Vec<u8> {
     let tar =
         tar_archive([("hello", b"hello world\n".as_slice(), 0o644)].into_iter()).expect("tar");
     if gzip {
@@ -155,134 +304,19 @@ pub(crate) fn oci_test_layer(gzip: bool) -> Vec<u8> {
     }
 }
 
-pub(crate) const FAKE_TOKEN: &str = "fake-bearer-token";
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum FakeChallenge {
-    #[default]
-    None,
-    Bearer,
-    Basic,
+fn fake_header(headers: &[(String, String)], name: &str) -> Option<String> {
+    headers
+        .iter()
+        .find(|header| header.0 == name)
+        .map(|header| header.1.clone())
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum FakeLocation {
-    #[default]
-    Relative,
-    RelativeQuery,
-    Absolute,
-    OtherHost,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum FakeDigestHeader {
-    #[default]
-    Correct,
-    Wrong,
-    Missing,
-}
-
-pub(crate) struct FakeConfig {
-    pub(crate) challenge: FakeChallenge,
-    pub(crate) user: String,
-    pub(crate) secret: String,
-    pub(crate) existing: Vec<String>,
-    pub(crate) location: FakeLocation,
-    pub(crate) digest_header: FakeDigestHeader,
-    pub(crate) fail: Vec<(String, String, u16)>,
-}
-
-impl Default for FakeConfig {
-    fn default() -> Self {
-        Self {
-            challenge: FakeChallenge::None,
-            user: "me".to_owned(),
-            secret: "s3cret-token-value".to_owned(),
-            existing: Vec::new(),
-            location: FakeLocation::Relative,
-            digest_header: FakeDigestHeader::Correct,
-            fail: Vec::new(),
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct FakeRequest {
-    pub(crate) method: String,
-    pub(crate) path: String,
-    pub(crate) host: String,
-    pub(crate) authorization: Option<String>,
-    pub(crate) content_type: Option<String>,
-    pub(crate) content_length: Option<String>,
-    pub(crate) transfer_encoding: Option<String>,
-    pub(crate) body_digest: String,
-}
-
-struct FakeState {
-    config: FakeConfig,
-    origin: String,
-    other_origin: String,
-    blobs: Vec<String>,
-    uploads: usize,
-    requests: Vec<FakeRequest>,
-    content: std::collections::HashMap<String, (Vec<u8>, Option<String>)>,
-    tags: std::collections::HashMap<String, String>,
-    pending: std::collections::HashMap<String, Vec<u8>>,
-}
-
-pub(crate) struct FakeRegistry {
-    pub(crate) origin: String,
-    pub(crate) other_origin: String,
-    state: std::sync::Arc<std::sync::Mutex<FakeState>>,
-}
-
-impl FakeRegistry {
-    pub(crate) fn start(config: FakeConfig) -> Self {
-        let main = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-        let other = std::net::TcpListener::bind("127.0.0.1:0").expect("bind other");
-        let origin = format!("http://{}", main.local_addr().expect("addr"));
-        let other_origin = format!("http://{}", other.local_addr().expect("addr"));
-        let state = std::sync::Arc::new(std::sync::Mutex::new(FakeState {
-            blobs: config.existing.clone(),
-            config,
-            origin: origin.clone(),
-            other_origin: other_origin.clone(),
-            uploads: 0,
-            requests: Vec::new(),
-            content: std::collections::HashMap::new(),
-            tags: std::collections::HashMap::new(),
-            pending: std::collections::HashMap::new(),
-        }));
-        for listener in [main, other] {
-            let state = state.clone();
-            std::thread::spawn(move || {
-                for stream in listener.incoming() {
-                    let Ok(stream) = stream else { return };
-                    let state = state.clone();
-                    std::thread::spawn(move || fake_serve(stream, &state));
-                }
-            });
-        }
-        Self {
-            origin,
-            other_origin,
-            state,
-        }
-    }
-
-    pub(crate) fn requests(&self) -> Vec<FakeRequest> {
-        self.state.lock().expect("state").requests.clone()
-    }
-}
-
-pub(crate) type RawRequest = (String, Vec<(String, String)>, Vec<u8>);
-
-pub(crate) fn fake_read_request(stream: &mut std::net::TcpStream) -> Option<RawRequest> {
+pub(in crate) fn fake_read_request(stream: &mut TcpStream) -> Option<RawRequest> {
     use std::io::Read as _;
     let mut seen = Vec::new();
-    let mut buf = [0u8; 8192];
+    let mut buf = [0_u8; 8192];
     let end = loop {
-        if let Some(end) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+        if let Some(end) = seen.windows(4).position(|window| window == b"\r\n\r\n") {
             break end;
         }
         let n = stream.read(&mut buf).ok()?;
@@ -296,34 +330,28 @@ pub(crate) fn fake_read_request(stream: &mut std::net::TcpStream) -> Option<RawR
     let request_line = lines.next()?.to_owned();
     let headers: Vec<(String, String)> = lines
         .filter_map(|line| line.split_once(':'))
-        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned()))
+        .map(|(key, value)| (key.trim().to_ascii_lowercase(), value.trim().to_owned()))
         .collect();
-    let mut rest = seen[end + 4..].to_vec();
-    let get = |name: &str| {
-        headers
-            .iter()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.clone())
-    };
-    let mut fill = |rest: &mut Vec<u8>, want: usize| -> Option<()> {
-        while rest.len() < want {
+    let mut rest = seen[end.saturating_add(4)..].to_vec();
+    let mut fill = |buffer: &mut Vec<u8>, want: usize| -> Option<()> {
+        while buffer.len() < want {
             let n = stream.read(&mut buf).ok()?;
             if n == 0 {
                 return None;
             }
-            rest.extend_from_slice(&buf[..n]);
+            buffer.extend_from_slice(&buf[..n]);
         }
         Some(())
     };
-    let body = if get("transfer-encoding").is_some() {
+    let body = if fake_header(&headers, "transfer-encoding").is_some() {
         let mut body = Vec::new();
         loop {
             let line_end = loop {
-                if let Some(pos) = rest.windows(2).position(|w| w == b"\r\n") {
+                if let Some(pos) = rest.windows(2).position(|window| window == b"\r\n") {
                     break pos;
                 }
                 let have = rest.len();
-                fill(&mut rest, have + 1)?;
+                fill(&mut rest, have.saturating_add(1))?;
             };
             let size = usize::from_str_radix(
                 String::from_utf8_lossy(&rest[..line_end])
@@ -333,16 +361,19 @@ pub(crate) fn fake_read_request(stream: &mut std::net::TcpStream) -> Option<RawR
                 16,
             )
             .ok()?;
-            fill(&mut rest, line_end + 2 + size + 2)?;
-            body.extend_from_slice(&rest[line_end + 2..line_end + 2 + size]);
-            rest.drain(..line_end + 2 + size + 2);
+            let chunk_start = line_end.saturating_add(2);
+            let chunk_end = chunk_start.saturating_add(size);
+            let frame_end = chunk_end.saturating_add(2);
+            fill(&mut rest, frame_end)?;
+            body.extend_from_slice(&rest[chunk_start..chunk_end]);
+            drop(rest.drain(..frame_end));
             if size == 0 {
                 break body;
             }
         }
     } else {
-        let length = get("content-length")
-            .and_then(|v| v.parse().ok())
+        let length = fake_header(&headers, "content-length")
+            .and_then(|text| text.parse().ok())
             .unwrap_or(0);
         fill(&mut rest, length)?;
         rest.truncate(length);
@@ -351,50 +382,47 @@ pub(crate) fn fake_read_request(stream: &mut std::net::TcpStream) -> Option<RawR
     Some((request_line, headers, body))
 }
 
-fn fake_serve(mut stream: std::net::TcpStream, state: &std::sync::Mutex<FakeState>) {
+fn fake_serve(mut stream: TcpStream, shared: &Mutex<FakeState>) {
     use std::io::Write as _;
     let Some((request_line, headers, body)) = fake_read_request(&mut stream) else {
         return;
-    };
-    let get = |name: &str| {
-        headers
-            .iter()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.clone())
     };
     let mut parts = request_line.split(' ');
     let method = parts.next().unwrap_or("").to_owned();
     let path = parts.next().unwrap_or("").to_owned();
     let body_digest = format!("sha256:{}", dx_digest::sha256_hex(&body));
-    let mut state = state.lock().expect("state");
-    state.requests.push(FakeRequest {
+    let mut guard = shared.lock().expect("state");
+    guard.requests.push(FakeRequest {
+        authorization: fake_header(&headers, "authorization"),
+        body_digest: body_digest.clone(),
+        content_length: fake_header(&headers, "content-length"),
+        content_type: fake_header(&headers, "content-type"),
+        host: fake_header(&headers, "host").unwrap_or_default(),
         method: method.clone(),
         path: path.clone(),
-        host: get("host").unwrap_or_default(),
-        authorization: get("authorization"),
-        content_type: get("content-type"),
-        content_length: get("content-length"),
-        transfer_encoding: get("transfer-encoding"),
-        body_digest: body_digest.clone(),
+        transfer_encoding: fake_header(&headers, "transfer-encoding"),
     });
     let (status, extra, reply) = fake_route(
-        &mut state,
+        &mut guard,
         &FakeCall {
-            method: &method,
-            path: &path,
-            authorization: get("authorization"),
-            content_type: get("content-type"),
+            authorization: fake_header(&headers, "authorization"),
             body: &body,
             body_digest: &body_digest,
+            content_type: fake_header(&headers, "content-type"),
+            method: &method,
+            path: &path,
         },
     );
-    drop(state);
+    drop(guard);
     let mut text = format!(
         "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n",
         reply.len()
     );
     for (key, value) in extra {
-        text.push_str(&format!("{key}: {value}\r\n"));
+        text.push_str(&key);
+        text.push_str(": ");
+        text.push_str(&value);
+        text.push_str("\r\n");
     }
     text.push_str("\r\n");
     let mut bytes = text.into_bytes();
@@ -404,60 +432,46 @@ fn fake_serve(mut stream: std::net::TcpStream, state: &std::sync::Mutex<FakeStat
     drop(stream.write_all(&bytes));
 }
 
-struct FakeCall<'a> {
-    method: &'a str,
-    path: &'a str,
-    authorization: Option<String>,
-    content_type: Option<String>,
-    body: &'a [u8],
-    body_digest: &'a str,
-}
-
-fn fake_stored(state: &FakeState, digest: &str) -> (u16, Vec<(String, String)>, Vec<u8>) {
-    let Some((bytes, media_type)) = state.content.get(digest) else {
+fn fake_stored(state: &FakeState, digest: &str) -> FakeReply {
+    let Some(entry) = state.content.get(digest) else {
         return (404, Vec::new(), Vec::new());
     };
     let mut headers = vec![("Docker-Content-Digest".to_owned(), digest.to_owned())];
-    if let Some(media_type) = media_type {
+    if let Some(media_type) = entry.1.as_ref() {
         headers.push(("Content-Type".to_owned(), media_type.clone()));
     }
-    (200, headers, bytes.clone())
+    (200, headers, entry.0.clone())
 }
 
-fn fake_route(state: &mut FakeState, call: &FakeCall<'_>) -> (u16, Vec<(String, String)>, Vec<u8>) {
-    let FakeCall {
-        method,
-        path,
-        ref authorization,
-        ..
-    } = *call;
-    let none = Vec::new;
-    if let Some((_, _, status)) = state
+fn fake_gate(state: &FakeState, call: &FakeCall<'_>) -> Option<FakeReply> {
+    let method = call.method;
+    let path = call.path;
+    let authorization = &call.authorization;
+    if let Some(rule) = state
         .config
         .fail
         .iter()
-        .find(|(m, p, _)| m == method && path.contains(p.as_str()))
+        .find(|rule| rule.0 == method && path.contains(rule.1.as_str()))
     {
-        return (*status, none(), Vec::new());
+        return Some((rule.2, Vec::new(), Vec::new()));
     }
-    let basic = crate::http::basic_auth(&state.config.user, &state.config.secret);
+    let basic = http::basic_auth(&state.config.user, &state.config.secret);
     if path.starts_with("/token") {
         if authorization.as_deref() != Some(basic.as_str()) {
-            return (401, none(), Vec::new());
+            return Some((401, Vec::new(), Vec::new()));
         }
-        return (
+        return Some((
             200,
-            none(),
+            Vec::new(),
             format!("{{\"token\":\"{FAKE_TOKEN}\"}}").into_bytes(),
-        );
+        ));
     }
     let authorized = match state.config.challenge {
         FakeChallenge::None => true,
         FakeChallenge::Bearer => authorization.as_deref() == Some(&format!("Bearer {FAKE_TOKEN}")),
         FakeChallenge::Basic => authorization.as_deref() == Some(basic.as_str()),
     };
-    let upload_on_other = path.starts_with("/upload/");
-    if !authorized && !upload_on_other {
+    if !authorized && !path.starts_with("/upload/") {
         let challenge = match state.config.challenge {
             FakeChallenge::Bearer => format!(
                 "Bearer realm=\"{}/token\",service=\"fake.registry\",scope=\"repository:x:pull\"",
@@ -465,20 +479,110 @@ fn fake_route(state: &mut FakeState, call: &FakeCall<'_>) -> (u16, Vec<(String, 
             ),
             FakeChallenge::None | FakeChallenge::Basic => "Basic realm=\"fake\"".to_owned(),
         };
-        return (
+        return Some((
             401,
             vec![("WWW-Authenticate".to_owned(), challenge)],
             Vec::new(),
-        );
+        ));
     }
     if path == "/v2/" {
-        return (200, none(), Vec::new());
+        return Some((200, Vec::new(), Vec::new()));
     }
+    None
+}
+
+fn fake_upload(state: &mut FakeState, call: &FakeCall<'_>, rest: &str) -> Option<FakeReply> {
+    let method = call.method;
+    let path = call.path;
+    let upload_on_other = path.starts_with("/upload/");
+    let upload_id = rest
+        .trim_start_matches("blobs/uploads/")
+        .trim_start_matches("/upload/")
+        .split('?')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    if method == "POST" && rest.split('?').next() == Some("blobs/uploads/") {
+        state.uploads = state.uploads.saturating_add(1);
+        let id = format!("u{}", state.uploads);
+        let location = match state.config.location {
+            FakeLocation::Absolute => format!("{}/v2/demo/app/blobs/uploads/{id}", state.origin),
+            FakeLocation::OtherHost => format!("{}/upload/{id}?sig=signed", state.other_origin),
+            FakeLocation::Relative => format!("/v2/demo/app/blobs/uploads/{id}"),
+            FakeLocation::RelativeQuery => format!("/v2/demo/app/blobs/uploads/{id}?_state=abc"),
+        };
+        return Some((202, vec![("Location".to_owned(), location)], Vec::new()));
+    }
+    if method == "PATCH" && rest.starts_with("blobs/uploads/") {
+        let pending = state.pending.entry(upload_id).or_default();
+        pending.extend_from_slice(call.body);
+        let range = format!("0-{}", pending.len().saturating_sub(1));
+        let location = path.split('?').next().unwrap_or(path).to_owned();
+        return Some((
+            202,
+            vec![
+                ("Location".to_owned(), location),
+                ("Range".to_owned(), range),
+            ],
+            Vec::new(),
+        ));
+    }
+    if method == "PUT" && (rest.starts_with("blobs/uploads/") || upload_on_other) {
+        let want = path
+            .split_once("digest=")
+            .map(|pair| pair.1.replace("%3A", ":"))
+            .map(|text| text.split('&').next().unwrap_or_default().to_owned())
+            .unwrap_or_default();
+        let mut blob = state.pending.remove(&upload_id).unwrap_or_default();
+        blob.extend_from_slice(call.body);
+        if want != format!("sha256:{}", dx_digest::sha256_hex(&blob)) {
+            return Some((400, Vec::new(), Vec::new()));
+        }
+        drop(state.content.insert(want.clone(), (blob, None)));
+        state.blobs.push(want);
+        return Some((201, Vec::new(), Vec::new()));
+    }
+    None
+}
+
+fn fake_manifest_put(state: &mut FakeState, call: &FakeCall<'_>, reference: &str) -> FakeReply {
+    let body_digest = call.body_digest;
+    drop(state.content.insert(
+        body_digest.to_owned(),
+        (call.body.to_vec(), call.content_type.clone()),
+    ));
+    if !reference.starts_with("sha256:") {
+        drop(
+            state
+                .tags
+                .insert(reference.to_owned(), body_digest.to_owned()),
+        );
+    }
+    let header = match state.config.digest_header {
+        FakeDigestHeader::Correct => {
+            vec![("Docker-Content-Digest".to_owned(), body_digest.to_owned())]
+        }
+        FakeDigestHeader::Missing => Vec::new(),
+        FakeDigestHeader::Wrong => vec![(
+            "Docker-Content-Digest".to_owned(),
+            format!("sha256:{}", "0".repeat(64)),
+        )],
+    };
+    (201, header, Vec::new())
+}
+
+fn fake_route(state: &mut FakeState, call: &FakeCall<'_>) -> FakeReply {
+    if let Some(reply) = fake_gate(state, call) {
+        return reply;
+    }
+    let method = call.method;
+    let path = call.path;
+    let upload_on_other = path.starts_with("/upload/");
     let Some(rest) = path
         .strip_prefix("/v2/demo/app/")
-        .or(upload_on_other.then_some(path))
+        .or_else(|| upload_on_other.then_some(path))
     else {
-        return (404, none(), Vec::new());
+        return (404, Vec::new(), Vec::new());
     };
     if let Some(reference) = rest.strip_prefix("manifests/")
         && (method == "GET" || method == "HEAD")
@@ -498,86 +602,22 @@ fn fake_route(state: &mut FakeState, call: &FakeCall<'_>) -> (u16, Vec<(String, 
     }
     if method == "HEAD" {
         let digest = rest.trim_start_matches("blobs/");
-        let status = if state.blobs.iter().any(|b| b == digest) {
+        let status = if state.blobs.iter().any(|blob| blob == digest) {
             200
         } else {
             404
         };
-        return (status, none(), Vec::new());
+        return (status, Vec::new(), Vec::new());
     }
-    let upload_id = rest
-        .trim_start_matches("blobs/uploads/")
-        .trim_start_matches("/upload/")
-        .split('?')
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    if method == "POST" && rest.split('?').next() == Some("blobs/uploads/") {
-        state.uploads += 1;
-        let id = format!("u{}", state.uploads);
-        let location = match state.config.location {
-            FakeLocation::Relative => format!("/v2/demo/app/blobs/uploads/{id}"),
-            FakeLocation::RelativeQuery => format!("/v2/demo/app/blobs/uploads/{id}?_state=abc"),
-            FakeLocation::Absolute => format!("{}/v2/demo/app/blobs/uploads/{id}", state.origin),
-            FakeLocation::OtherHost => format!("{}/upload/{id}?sig=signed", state.other_origin),
-        };
-        return (202, vec![("Location".to_owned(), location)], Vec::new());
-    }
-    if method == "PATCH" && rest.starts_with("blobs/uploads/") {
-        let pending = state.pending.entry(upload_id).or_default();
-        pending.extend_from_slice(call.body);
-        let range = format!("0-{}", pending.len().saturating_sub(1));
-        let location = path.split('?').next().unwrap_or(path).to_owned();
-        return (
-            202,
-            vec![
-                ("Location".to_owned(), location),
-                ("Range".to_owned(), range),
-            ],
-            Vec::new(),
-        );
-    }
-    if method == "PUT" && (rest.starts_with("blobs/uploads/") || upload_on_other) {
-        let want = path
-            .split_once("digest=")
-            .map(|(_, d)| d.replace("%3A", ":"))
-            .map(|d| d.split('&').next().unwrap_or_default().to_owned())
-            .unwrap_or_default();
-        let mut blob = state.pending.remove(&upload_id).unwrap_or_default();
-        blob.extend_from_slice(call.body);
-        if want != format!("sha256:{}", dx_digest::sha256_hex(&blob)) {
-            return (400, none(), Vec::new());
-        }
-        state.content.insert(want.clone(), (blob, None));
-        state.blobs.push(want);
-        return (201, none(), Vec::new());
+    if let Some(reply) = fake_upload(state, call, rest) {
+        return reply;
     }
     if let Some(reference) = rest.strip_prefix("manifests/")
         && method == "PUT"
     {
-        let body_digest = call.body_digest;
-        state.content.insert(
-            body_digest.to_owned(),
-            (call.body.to_vec(), call.content_type.clone()),
-        );
-        if !reference.starts_with("sha256:") {
-            state
-                .tags
-                .insert(reference.to_owned(), body_digest.to_owned());
-        }
-        let header = match state.config.digest_header {
-            FakeDigestHeader::Correct => {
-                vec![("Docker-Content-Digest".to_owned(), body_digest.to_owned())]
-            }
-            FakeDigestHeader::Wrong => vec![(
-                "Docker-Content-Digest".to_owned(),
-                format!("sha256:{}", "0".repeat(64)),
-            )],
-            FakeDigestHeader::Missing => none(),
-        };
-        return (201, header, Vec::new());
+        return fake_manifest_put(state, call, reference);
     }
-    (404, none(), Vec::new())
+    (404, Vec::new(), Vec::new())
 }
 
 #[cfg(test)]
@@ -586,15 +626,15 @@ mod tests {
 
     #[test]
     fn env_child_panic_leaves_parent_environment() {
-        if std::env::var_os(ENV_CHILD).is_some() {
+        if env::var_os(ENV_CHILD).is_some() {
             with_env(&[("PATH", Some("poisoned"))], || {
                 panic!("child panics inside a mutated environment")
             });
         }
-        let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-        let mut before: Vec<_> = std::env::vars_os().collect();
+        let _guard = ENV_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut before: Vec<_> = env::vars_os().collect();
         before.sort();
-        let run = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        let run = process::Command::new(env::current_exe().expect("test binary"))
             .args([
                 "test_support::tests::env_child_panic_leaves_parent_environment",
                 "--exact",
@@ -609,7 +649,7 @@ mod tests {
             "child must panic inside with_env: {stdout}{stderr}"
         );
         assert!(!run.status.success(), "{stdout}{stderr}");
-        let mut after: Vec<_> = std::env::vars_os().collect();
+        let mut after: Vec<_> = env::vars_os().collect();
         after.sort();
         assert_eq!(after, before, "parent environment changed");
     }

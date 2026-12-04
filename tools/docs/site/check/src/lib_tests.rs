@@ -24,8 +24,8 @@ fn write(dir: &Path, name: &str, body: &str) {
 
 fn write_shard(dir: &Path, ids: &[&str]) {
     let shard = DocIr {
-        language: "rust".to_string(),
-        package: "demo".to_string(),
+        language: "rust".to_owned(),
+        package: "demo".to_owned(),
         symbols: ids
             .iter()
             .map(|id| Symbol {
@@ -72,7 +72,7 @@ fn an_empty_link_target_is_recognised() {
 #[test]
 fn every_inline_target_on_a_line_is_found() {
     let found = inline_targets("[a](one.md) and [b](two.md)");
-    assert_eq!(found, vec!["one.md".to_string(), "two.md".to_string()]);
+    assert_eq!(found, vec!["one.md".to_owned(), "two.md".to_owned()]);
 }
 
 #[test]
@@ -326,7 +326,7 @@ fn a_search_record_url_must_resolve_to_a_rendered_page() {
 #[test]
 fn links_inside_a_code_fence_are_not_checked() {
     let text = "[a](a.md)\n```powershell\n[Environment]::Set('x')\n[b](b.md)\n```\n[c](c.md)\n";
-    let found = link_targets(&["guide.md".to_string()], &[text.to_string()], "");
+    let found = link_targets(&["guide.md".to_owned()], &[text.to_owned()], "");
     let targets: Vec<&str> = found.iter().map(|(_, target)| target.as_str()).collect();
     assert_eq!(targets, ["a.md", "c.md"]);
 }

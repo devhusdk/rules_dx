@@ -25,7 +25,7 @@ impl OutputMode {
     #[must_use]
     /// Implements name.
     #[inline]
-    pub fn name(&self) -> &'static str {
+    pub const fn name(&self) -> &'static str {
         match self {
             Self::Text { .. } => "text",
             Self::Diff => "diff",
@@ -62,7 +62,7 @@ impl OutputModeName {
     #[must_use]
     /// Implements resolve.
     #[inline]
-    pub fn resolve(self, quiet: bool) -> OutputMode {
+    pub const fn resolve(self, quiet: bool) -> OutputMode {
         match self {
             Self::Text => OutputMode::Text { quiet },
             Self::Json => OutputMode::Json,
@@ -86,7 +86,7 @@ pub enum StdoutOwner {
 #[must_use]
 /// Implements stdout owner.
 #[inline]
-pub fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner {
+pub const fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner {
     if stdout_report {
         return StdoutOwner::Report;
     }
@@ -100,7 +100,7 @@ pub fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner {
 #[must_use]
 /// Implements dx text visible.
 #[inline]
-pub fn dx_text_visible(mode: &OutputMode) -> bool {
+pub const fn dx_text_visible(mode: &OutputMode) -> bool {
     matches!(mode, OutputMode::Text { quiet: false })
 }
 

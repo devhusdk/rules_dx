@@ -15,7 +15,7 @@ impl Severity {
     #[must_use]
     /// Implements rank.
     #[inline]
-    pub fn rank(self) -> u32 {
+    pub const fn rank(self) -> u32 {
         match self {
             Self::Info => 0,
             Self::Warning => 1,
@@ -26,7 +26,7 @@ impl Severity {
     #[must_use]
     /// Implements name.
     #[inline]
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Info => "info",
             Self::Warning => "warning",
@@ -67,7 +67,7 @@ impl Threshold {
     #[must_use]
     /// Implements rank.
     #[inline]
-    pub fn rank(self) -> u32 {
+    pub const fn rank(self) -> u32 {
         match self {
             Self::Info => 0,
             Self::Warning => 1,
@@ -78,7 +78,7 @@ impl Threshold {
     #[must_use]
     /// Implements name.
     #[inline]
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Info => "info",
             Self::Warning => "warning",

@@ -464,8 +464,8 @@ pub fn manifest_pages(text: &str) -> Vec<Page> {
         .filter(|line| !line.trim().is_empty())
         .filter_map(|line| {
             line.split_once('\t').map(|(route, path)| Page {
-                route: route.to_string(),
-                path: path.to_string(),
+                route: route.to_owned(),
+                path: path.to_owned(),
             })
         })
         .collect()

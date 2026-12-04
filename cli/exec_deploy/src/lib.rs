@@ -128,6 +128,7 @@ fn run_deploy_app(
 
 /// Implements execute deploy.
 #[inline]
+#[must_use]
 pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,

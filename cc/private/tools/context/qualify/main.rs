@@ -75,9 +75,9 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     }
     let mut targets = Vec::new();
     let mut flags =
-        vec!["--modify_execution_info=CppCompile=+no-remote,CppCompile=+no-cache".to_string()];
+        vec!["--modify_execution_info=CppCompile=+no-remote,CppCompile=+no-cache".to_owned()];
     let mut output = None;
-    let mut bazel = "bazel".to_string();
+    let mut bazel = "bazel".to_owned();
     let mut compiler = None;
     let mut iter = args.into_iter();
     while let Some(flag) = iter.next() {
@@ -100,7 +100,7 @@ fn run(args: Vec<String>) -> Result<(), Error> {
         }
     }
     if targets.is_empty() {
-        return Err(Error::Usage("'--target' is required".to_string()));
+        return Err(Error::Usage("'--target' is required".to_owned()));
     }
     let cwd = env::var("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
@@ -115,7 +115,7 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     build.extend(IDENTITIES.iter().map(ToString::to_string));
     let _unused1 = runner.bazel(&["build"], &build)?;
 
-    let mut cquery = vec!["--output=files".to_string()];
+    let mut cquery = vec!["--output=files".to_owned()];
     cquery.extend(flags.iter().cloned());
     cquery.push(IDENTITIES.join(" + "));
     let files = runner.bazel(&["cquery"], &cquery)?;
@@ -127,18 +127,18 @@ fn run(args: Vec<String>) -> Result<(), Error> {
 
     let universe = targets.join(" + ");
     let mut aquery = vec![
-        "--include_param_files".to_string(),
-        "--output=jsonproto".to_string(),
+        "--include_param_files".to_owned(),
+        "--output=jsonproto".to_owned(),
     ];
     aquery.extend(flags.iter().cloned());
     aquery.push(format!("mnemonic(\"CppCompile\", deps({universe}))"));
     let record = runner.bazel(&["aquery"], &aquery)?;
     let execroot = runner
-        .bazel(&["info"], &["execution_root".to_string()])?
+        .bazel(&["info"], &["execution_root".to_owned()])?
         .trim()
         .to_string();
     let output_base = runner
-        .bazel(&["info"], &["output_base".to_string()])?
+        .bazel(&["info"], &["output_base".to_owned()])?
         .trim()
         .to_string();
 
@@ -147,13 +147,11 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     let identities = cc_context::read_identities(&identity_paths)?;
     let commands = graph.compile_commands(&PathBuf::from(&execroot), &identities)?;
     if commands.is_empty() {
-        return Err(Error::Usage(
-            "aquery returned no compile action".to_string(),
-        ));
+        return Err(Error::Usage("aquery returned no compile action".to_owned()));
     }
     let qualified = cc_context::qualify(&graph, &commands, &PathBuf::from(&execroot))?;
 
-    let (version, _) = runner.exec("git", &["rev-parse".to_string(), "HEAD".to_string()])?;
+    let (version, _) = runner.exec("git", &["rev-parse".to_owned(), "HEAD".to_owned()])?;
     let bazel_version = runner.bazel(&["version"], &[])?;
     let banner = match commands.first().and_then(|c| c.arguments.first()) {
         Some(argv0) => {

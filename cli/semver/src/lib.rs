@@ -123,21 +123,21 @@ impl Version {
     #[must_use]
     /// Implements major.
     #[inline]
-    pub fn major(&self) -> u64 {
+    pub const fn major(&self) -> u64 {
         self.core.major
     }
 
     #[must_use]
     /// Implements minor.
     #[inline]
-    pub fn minor(&self) -> u64 {
+    pub const fn minor(&self) -> u64 {
         self.core.minor
     }
 
     #[must_use]
     /// Implements patch.
     #[inline]
-    pub fn patch(&self) -> u64 {
+    pub const fn patch(&self) -> u64 {
         self.core.patch
     }
 
@@ -165,7 +165,7 @@ impl Version {
     #[must_use]
     /// Implements parts.
     #[inline]
-    pub fn parts(&self) -> usize {
+    pub const fn parts(&self) -> usize {
         self.parts
     }
 

@@ -136,10 +136,10 @@ struct Section<'a> {
 
 fn elf_sections(bytes: &[u8]) -> Result<Vec<Section<'_>>, String> {
     if bytes.get(0..4) != Some(b"\x7fELF".as_slice()) {
-        return Err("not an ELF file".to_string());
+        return Err("not an ELF file".to_owned());
     }
     if bytes.get(4) != Some(&2) || bytes.get(5) != Some(&1) {
-        return Err("only little-endian ELF64 is supported".to_string());
+        return Err("only little-endian ELF64 is supported".to_owned());
     }
     let shoff = to_usize(u64_at(bytes, 0x28)?)?;
     let shentsize = usize::from(u16_at(bytes, 0x3A)?);
@@ -223,7 +223,7 @@ pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
         else {
             return Err(format!("bad ar member header at offset {at}"));
         };
-        let raw_name = String::from_utf8_lossy(name_field).trim_end().to_string();
+        let raw_name = String::from_utf8_lossy(name_field).trim_end().to_owned();
         let size: usize = String::from_utf8_lossy(size_field)
             .trim()
             .parse()
@@ -249,7 +249,7 @@ pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
                         .trim_end_matches('/')
                         .to_string()
                 }
-                None => raw_name.trim_end_matches('/').to_string(),
+                None => raw_name.trim_end_matches('/').to_owned(),
             };
             members.push((name, data));
         }
@@ -300,7 +300,7 @@ fn pe_layout(bytes: &[u8]) -> Result<PeLayout, String> {
     let (coff, optional_size) = if is_pe_image(bytes) {
         let pe = to_usize(u64::from(u32_at(bytes, 0x3C)?))?;
         if bytes.get(pe..pe + 4) != Some(b"PE\0\0".as_slice()) {
-            return Err("not a PE file".to_string());
+            return Err("not a PE file".to_owned());
         }
         let coff = pe + 4;
         (coff, usize::from(u16_at(bytes, coff + 16)?))
@@ -389,7 +389,7 @@ fn object_device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     } else if is_pe_image(bytes) || is_coff_object(bytes) {
         coff_device_code(bytes)
     } else {
-        Err("not an ELF, COFF or PE file".to_string())
+        Err("not an ELF, COFF or PE file".to_owned())
     }
 }
 

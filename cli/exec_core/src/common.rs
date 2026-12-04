@@ -40,6 +40,7 @@ pub use crate::failure::{
 
 /// Implements stdout output code.
 #[inline]
+#[must_use]
 pub fn stdout_output_code(error: &dx_output::OutputError) -> i32 {
     if error.is_broken_pipe() {
         broken_pipe_code()
@@ -174,6 +175,7 @@ const OFFLINE_MARKER: &str = " (offline, cache-only)";
 
 /// Implements offline summary.
 #[inline]
+#[must_use]
 pub fn offline_summary(summary: String, offline: bool) -> String {
     if offline {
         format!("{summary}{OFFLINE_MARKER}")
@@ -186,6 +188,7 @@ const FROZEN_MARKER: &str = " (frozen, no resolution changes)";
 
 /// Implements frozen summary.
 #[inline]
+#[must_use]
 pub fn frozen_summary(summary: String, frozen: bool) -> String {
     if frozen {
         format!("{summary}{FROZEN_MARKER}")
@@ -216,6 +219,7 @@ pub fn emit_started(invocation: &Invocation, out: &mut dyn Write) -> Result<(), 
 
 /// Implements bazel failure code.
 #[inline]
+#[must_use]
 pub fn bazel_failure_code(bazel_code: i32) -> &'static str {
     if bazel_code == BAZEL_OUT_OF_MEMORY {
         CODE_SERVER_OUT_OF_MEMORY
@@ -427,6 +431,7 @@ pub const BAZEL_INTERNAL_ERROR: i32 = 37;
 
 /// Implements server died.
 #[inline]
+#[must_use]
 pub fn server_died(code: i32) -> bool {
     code == BAZEL_OUT_OF_MEMORY || code == BAZEL_INTERNAL_ERROR
 }
@@ -448,6 +453,7 @@ impl PhaseKind {
 
     /// Implements continues.
     #[inline]
+    #[must_use]
     pub fn continues(self, apply: bool) -> bool {
         match self {
             Self::Selection | Self::Host | Self::Cancelled | Self::GenerateFailed => false,
@@ -463,6 +469,7 @@ impl PhaseKind {
 
     /// Implements stop reason.
     #[inline]
+    #[must_use]
     pub fn stop_reason(self) -> &'static str {
         match self {
             Self::Clean | Self::Findings => "finished",
@@ -493,6 +500,7 @@ pub struct PhaseEffects {
 impl PhaseEffects {
     /// Implements touched.
     #[inline]
+    #[must_use]
     pub fn touched(&self) -> bool {
         self.changes > 0 || self.not_applied > 0
     }
@@ -514,6 +522,7 @@ pub type Dispatch<'a> = &'a dyn Fn(&Invocation, Env<'_>) -> i32;
 
 /// Implements windows env.
 #[inline]
+#[must_use]
 pub fn windows_env() -> Vec<(&'static str, String)> {
     if !cfg!(windows) {
         return Vec::new();
@@ -568,7 +577,7 @@ impl ActionTally {
 
     /// Implements total.
     #[inline]
-    pub fn total(&self) -> Option<ActionCounts> {
+    pub const fn total(&self) -> Option<ActionCounts> {
         self.0.get()
     }
 }
@@ -623,6 +632,7 @@ const UNREADABLE_BEP_PREFIX: &str = "failed to read build events: ";
 
 /// Implements bep error code.
 #[inline]
+#[must_use]
 pub fn bep_error_code(error: &dx_error::DxError) -> &'static str {
     if error.message().starts_with(UNREADABLE_BEP_PREFIX) {
         CODE_UNREADABLE_BEP
@@ -735,6 +745,7 @@ pub enum SourceRead {
 
 /// Implements read verified.
 #[inline]
+#[must_use]
 pub fn read_verified(file: &Path, expected: &[u8; 32]) -> SourceRead {
     match fs::read(file) {
         Err(_) => SourceRead::Unreadable,
@@ -758,6 +769,7 @@ pub fn set_field(value: &mut serde_json::Value, key: &str, field: impl Into<serd
 
 /// Implements apply to bytes.
 #[inline]
+#[must_use]
 pub fn apply_to_bytes(original: &[u8], edits: &[(u64, u64, String)]) -> Option<Vec<u8>> {
     let text = str::from_utf8(original).ok()?;
     let mut candidate = Vec::with_capacity(original.len());
@@ -803,6 +815,7 @@ fn severity_word(severity: Severity, color: bool) -> String {
 
 /// Implements findings summary.
 #[inline]
+#[must_use]
 pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> String {
     let count = |severity: Severity| {
         diagnostics
@@ -836,6 +849,7 @@ pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> Stri
 
 /// Implements text finding.
 #[inline]
+#[must_use]
 pub fn text_finding(record: &FindingRecord) -> String {
     text_finding_colored(record, dx_output::color_enabled())
 }
@@ -1465,6 +1479,7 @@ pub fn run_bazel_app_withdrawable(
 
 /// Implements change event for.
 #[inline]
+#[must_use]
 pub fn change_event_for(change: &FileChange) -> ChangeEvent {
     let mut edits = Vec::with_capacity(change.edits.len());
     for (start, end, replacement) in &change.edits {
@@ -1494,6 +1509,7 @@ pub fn remove_scratch(path: &Path) {
 
 /// Implements temp var.
 #[inline]
+#[must_use]
 pub fn temp_var() -> &'static str {
     if cfg!(windows) {
         "TMP or TEMP"

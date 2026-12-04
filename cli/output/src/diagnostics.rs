@@ -25,7 +25,7 @@ impl ColorMode {
     #[must_use]
     /// Implements as str.
     #[inline]
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Auto => "auto",
             Self::Always => "always",
@@ -103,7 +103,7 @@ pub fn colors_allowed(no_color_present: bool, tty: bool) -> bool {
 #[must_use]
 /// Implements colors allowed for.
 #[inline]
-pub fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) -> bool {
+pub const fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) -> bool {
     match mode {
         ColorMode::Always => true,
         ColorMode::Never => false,

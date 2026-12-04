@@ -108,7 +108,7 @@ fn first_between(html: &str, open: &str, close: &str) -> String {
         return String::new();
     };
     rest.split_once(close)
-        .map(|(head, _)| head.trim().to_string())
+        .map(|(head, _)| head.trim().to_owned())
         .unwrap_or_default()
 }
 
@@ -164,7 +164,7 @@ fn attributes(html: &str, name: &str) -> Vec<String> {
         let Some((value, remainder)) = tail.split_once('"') else {
             break;
         };
-        out.push(value.to_string());
+        out.push(value.to_owned());
         rest = remainder;
     }
     out
@@ -180,7 +180,7 @@ fn attribute_values(html: &str, name: &str) -> Vec<String> {
             break;
         };
         if !before.contains("data-") {
-            out.push(value.to_string());
+            out.push(value.to_owned());
         }
         rest = remainder;
     }
@@ -192,8 +192,8 @@ fn attribute_values(html: &str, name: &str) -> Vec<String> {
 #[inline]
 pub fn split_target(target: &str) -> (String, String) {
     match target.split_once('#') {
-        Some((route, anchor)) => (route.to_string(), anchor.to_string()),
-        None => (target.to_string(), String::new()),
+        Some((route, anchor)) => (route.to_owned(), anchor.to_owned()),
+        None => (target.to_owned(), String::new()),
     }
 }
 
@@ -256,16 +256,16 @@ pub fn resolve(from: &str, target: &str) -> String {
 #[inline]
 pub fn page_name(root: &Path, target: &str) -> String {
     if target.is_empty() || target == "./" || target == "." {
-        return "index.html".to_string();
+        return "index.html".to_owned();
     }
     let trimmed = target.trim_end_matches('/');
     if trimmed.is_empty() {
-        return "index.html".to_string();
+        return "index.html".to_owned();
     }
     if target.ends_with('/') || root.join(trimmed).is_dir() {
         return format!("{trimmed}/index.html");
     }
-    trimmed.to_string()
+    trimmed.to_owned()
 }
 
 /// Returns True when one page is a fragment the site serves beside its chapters.
@@ -473,7 +473,7 @@ fn check_page(
             continue;
         }
         let (target, anchor) = split_target(link);
-        let target = target.split('?').next().unwrap_or("").to_string();
+        let target = target.split('?').next().unwrap_or("").to_owned();
         if target.is_empty() && !link.contains('#') && !link.starts_with('?') {
             errors.push(RenderedFinding::EmptyLink { route: route() });
             continue;

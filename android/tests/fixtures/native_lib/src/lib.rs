@@ -31,18 +31,20 @@ pub extern "C" fn native_lib_offset() -> i32 {
 #[cfg(feature = "neon")]
 #[unsafe(no_mangle)]
 /// Implements native lib accelerated.
-pub extern "C" fn native_lib_accelerated() -> u32 {
+pub extern "C" const fn native_lib_accelerated() -> u32 {
     1
 }
 
 /// Implements build script host.
 #[inline]
+#[must_use]
 pub fn build_script_host() -> &'static str {
     BUILD_SCRIPT_HOST
 }
 
 /// Implements build script target.
 #[inline]
+#[must_use]
 pub fn build_script_target() -> &'static str {
     BUILD_SCRIPT_TARGET
 }

@@ -20,6 +20,7 @@ const HELP: &str = "usage: bazel run <export> -- --certificate <identity.p12> --
 
 /// Implements listing.
 #[inline]
+#[must_use]
 pub fn listing(ipa: &Path) -> Option<BTreeSet<String>> {
     let names = dx_archive::zip_names(File::open(ipa).ok()?).ok()?;
     Some(

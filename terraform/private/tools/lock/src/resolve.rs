@@ -568,6 +568,7 @@ impl Resolver for Terraform<'_> {
 
 /// Implements run process.
 #[inline]
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("terraform") else {
         eprintln!("terraform has no registry entry");

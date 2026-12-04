@@ -379,7 +379,7 @@ pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
         let resolved = resolve_route(&source, base).and_then(|route| {
             let route = if directory {
                 if route.is_empty() {
-                    "README.md".to_string()
+                    "README.md".to_owned()
                 } else {
                     format!("{route}/README.md")
                 }
@@ -415,7 +415,7 @@ fn record_urls(text: &str) -> Vec<String> {
             continue;
         };
         let value = open.split_once('"').map_or(open, |(value, _)| value);
-        urls.push(value.to_string());
+        urls.push(value.to_owned());
     }
     urls
 }
@@ -519,7 +519,7 @@ fn common_root(paths: &[String]) -> String {
 fn route_under(root: &str, path: &str) -> String {
     let path = source_path(path);
     if root.is_empty() {
-        return path.to_string();
+        return path.to_owned();
     }
     path.strip_prefix(root)
         .map_or(path, |rest| rest.trim_start_matches('/'))
@@ -615,7 +615,7 @@ fn inline_targets(line: &str) -> Vec<String> {
         let Some((target, _)) = line.get(start..).and_then(|tail| tail.split_once(')')) else {
             break;
         };
-        found.push(target.to_string());
+        found.push(target.to_owned());
         index = start + target.len();
     }
     found
@@ -641,18 +641,18 @@ fn tidy(value: &str) -> String {
     let cut = unbracketed
         .split_once('"')
         .map_or(unbracketed, |(head, _)| head);
-    cut.trim().to_string()
+    cut.trim().to_owned()
 }
 
 fn trim_wrapping(value: &str) -> String {
     let unbracketed = value.strip_prefix('<').unwrap_or(value);
     let unbracketed = unbracketed.strip_suffix('>').unwrap_or(unbracketed);
     let unquoted = unbracketed.strip_prefix('"').unwrap_or(unbracketed);
-    unquoted.strip_suffix('"').unwrap_or(unquoted).to_string()
+    unquoted.strip_suffix('"').unwrap_or(unquoted).to_owned()
 }
 
 fn first_field(value: &str) -> String {
-    value.split(' ').next().unwrap_or("").to_string()
+    value.split(' ').next().unwrap_or("").to_owned()
 }
 
 fn split_fragment(target: &str) -> (&str, &str) {

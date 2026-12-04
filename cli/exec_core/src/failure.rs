@@ -94,6 +94,7 @@ pub enum Cause {
 impl Cause {
     /// Implements name.
     #[inline]
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Input => "input",
@@ -170,6 +171,7 @@ pub struct Failure {
 impl Failure {
     /// Implements new.
     #[inline]
+    #[must_use]
     pub fn new(code: &str, message: &str, exit: i32) -> Self {
         Self {
             code: code.to_owned(),
@@ -184,6 +186,7 @@ impl Failure {
 
     /// Implements without usage.
     #[inline]
+    #[must_use]
     pub fn without_usage(mut self) -> Self {
         self.usage = false;
         self
@@ -191,6 +194,7 @@ impl Failure {
 
     /// Implements cause.
     #[inline]
+    #[must_use]
     pub fn cause(&self) -> Cause {
         Cause::of(&self.code)
     }
@@ -206,6 +210,7 @@ impl Failure {
 
     /// Implements resolve.
     #[inline]
+    #[must_use]
     pub fn resolve(error: &ResolveError) -> Self {
         let (code, exit) = match error {
             ResolveError::QueryFailed {

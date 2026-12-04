@@ -43,7 +43,7 @@ pub fn run_process(args: &[String]) -> i32 {
 #[must_use]
 /// Implements usage.
 #[inline]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: cc_extract --xml DIR --srcs FILE --package NAME --language cc|cuda --out FILE"
 }
 

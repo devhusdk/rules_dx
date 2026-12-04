@@ -127,7 +127,7 @@ pub fn run_process(args: &[String]) -> i32 {
 #[must_use]
 /// Implements usage.
 #[inline]
-pub fn usage() -> &'static str {
+pub const fn usage() -> &'static str {
     "usage: go_extract --json FILE --out FILE"
 }
 

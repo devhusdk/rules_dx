@@ -12,7 +12,7 @@ pub enum ChangeKind {
 }
 
 impl ChangeKind {
-    fn name(self) -> &'static str {
+    const fn name(self) -> &'static str {
         match self {
             Self::Modify => "modify",
             Self::Create => "create",
@@ -76,7 +76,7 @@ pub enum ChangeEffect {
 }
 
 impl ChangeEffect {
-    fn name(self) -> &'static str {
+    const fn name(self) -> &'static str {
         match self {
             Self::Proposed => "proposed",
             Self::Applied => "applied",

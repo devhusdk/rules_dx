@@ -14,6 +14,7 @@ pub struct Hint {
 
 /// Implements classify.
 #[inline]
+#[must_use]
 pub fn classify(stderr: &str) -> Option<Hint> {
     path_too_long(stderr)
         .or_else(|| untrusted_certificate(stderr))
@@ -26,12 +27,14 @@ pub fn classify(stderr: &str) -> Option<Hint> {
 
 /// Implements recorded.
 #[inline]
+#[must_use]
 pub fn recorded() -> Option<Hint> {
     classify(&dx_process::last_bazel_stderr())
 }
 
 /// Implements refine.
 #[inline]
+#[must_use]
 pub fn refine(generic: &'static str) -> &'static str {
     recorded().map_or(generic, |hint| hint.code)
 }

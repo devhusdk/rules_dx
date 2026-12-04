@@ -496,6 +496,7 @@ impl Resolver for Zig<'_> {
 
 /// Implements run process.
 #[inline]
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("zig") else {
         eprintln!("zig has no registry entry");

@@ -24,7 +24,7 @@ pub enum Resolution {
 }
 
 impl Resolution {
-    fn name(self) -> &'static str {
+    const fn name(self) -> &'static str {
         match self {
             Self::Fixed => "fixed",
             Self::Remaining => "remaining",
@@ -221,7 +221,11 @@ fn check_diagnostic(diagnostic: &DiagnosticEvent) -> Result<(), OutputError> {
     Ok(())
 }
 
-fn location(path: Option<&String>, range: Option<(u64, u64)>, span: Option<Span>) -> &'static str {
+const fn location(
+    path: Option<&String>,
+    range: Option<(u64, u64)>,
+    span: Option<Span>,
+) -> &'static str {
     match (path, range, span) {
         (None, _, _) => "unknown",
         (Some(_), None, _) => "file",

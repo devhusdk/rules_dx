@@ -46,7 +46,7 @@ pub fn schema() -> Value {
     json!({"major": SCHEMA_MAJOR, "minor": SCHEMA_MINOR})
 }
 
-pub(crate) fn nonempty(field: &'static str, value: &str) -> Result<(), OutputError> {
+pub(crate) const fn nonempty(field: &'static str, value: &str) -> Result<(), OutputError> {
     if value.is_empty() {
         return Err(OutputError::EmptyField { field });
     }
@@ -1454,7 +1454,7 @@ impl ActionCounts {
     #[must_use]
     /// Implements cached.
     #[inline]
-    pub fn cached(&self) -> u64 {
+    pub const fn cached(&self) -> u64 {
         self.disk
             .saturating_add(self.remote)
             .saturating_add(self.local)

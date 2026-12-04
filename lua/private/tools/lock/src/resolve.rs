@@ -544,6 +544,7 @@ impl Resolver for Lua<'_> {
 
 /// Implements run process.
 #[inline]
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("luarocks") else {
         eprintln!("luarocks has no registry entry");

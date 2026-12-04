@@ -25,7 +25,7 @@ impl Value {
     }
 
     #[must_use]
-    pub fn table(&self) -> Option<&Table> {
+    pub const fn table(&self) -> Option<&Table> {
         match self {
             Self::Table(table) => Some(table),
             Self::Text(_) | Self::Flag(_) | Self::Nil => None,

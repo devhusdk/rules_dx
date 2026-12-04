@@ -29,6 +29,7 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
 
 /// Implements command line.
 #[inline]
+#[must_use]
 pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     let command = match &request.origin {
         Some(origin) => origin.command,
@@ -68,12 +69,14 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
 
 /// Implements omitted options.
 #[inline]
+#[must_use]
 pub fn omitted_options(request: &QualityRequest) -> bool {
     echoed(&request.bazel_options).1 || echoed(&request.bazel_startup_options).1
 }
 
 /// Implements apply hint.
 #[inline]
+#[must_use]
 pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
     let mut line = format!(
         "{files} file(s) need changes. Apply them with: {}",
@@ -87,6 +90,7 @@ pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
 
 /// Implements rerun hint.
 #[inline]
+#[must_use]
 pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
     let mut line = format!("next: {action}, then run: {}", command_line(request, false));
     if omitted_options(request) {
@@ -97,6 +101,7 @@ pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
 
 /// Implements next action.
 #[inline]
+#[must_use]
 pub fn next_action(code: &str) -> Option<&'static str> {
     Some(match code {
         "bazel_failed" => "next: fix the Bazel error above and run the command again.",

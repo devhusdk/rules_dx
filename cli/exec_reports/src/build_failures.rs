@@ -83,7 +83,7 @@ fn compiler_tool(mnemonic: &str) -> Option<&'static str> {
         .map(|(_, tool)| *tool)
 }
 
-pub(in crate) fn to_event(failure: &BuildFailure) -> BuildFailureEvent {
+pub(crate) fn to_event(failure: &BuildFailure) -> BuildFailureEvent {
     let mnemonic = failure.mnemonic.as_deref();
     let is_rustc = match mnemonic {
         Some(name) => name == "Clippy" || name.starts_with("Rustc"),
@@ -432,7 +432,7 @@ mod tests {
             replacement: None,
             applicability: None,
         }];
-        let merged = dedupe(vec![firsecondt, b]);
+        let merged = dedupe(vec![first, second]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].count, 2);
         assert!(
@@ -470,7 +470,7 @@ mod tests {
         first.message = Some("Ruff needs a config.".to_owned());
         let mut second = first.clone();
         second.target = Some("//b:lib".to_owned());
-        let merged = dedupe(vec![firsecondt, b]);
+        let merged = dedupe(vec![first, second]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].count, 2);
         assert_eq!(merged[0].targets, vec!["//b:lib".to_owned()]);

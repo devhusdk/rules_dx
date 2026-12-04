@@ -3,13 +3,16 @@
 
 #include "cc/tests/fixtures/copts/strict.h"
 
-#define DX_CHECK(condition) \
-  do {                      \
-    if (!(condition)) abort(); \
-  } while (0)
+static void check(int holds) {
+  if (!holds) {
+    abort();
+  }
+}
+
+static const int kTotal = 6;
 
 int main(void) {
-  DX_CHECK(DxStrictTotal(3) == 6);
-  DX_CHECK(DxStrictTotal(-3) == 3);
+  check(DxStrictTotal(3) == kTotal);
+  check(DxStrictTotal(-3) == 3);
   return 0;
 }

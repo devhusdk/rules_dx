@@ -3,13 +3,18 @@
 
 #include "cc/tests/fixtures/hello/private_helper.h"
 
-#define DX_CHECK(condition) \
-  do {                      \
-    if (!(condition)) abort(); \
-  } while (0)
+namespace {
+void Check(bool holds) {
+  if (!holds) {
+    std::abort();
+  }
+}
+} // namespace
+
+constexpr int kTwiceThree = 6;
 
 int main() {
-  DX_CHECK(Twice(2) == 4);
-  DX_CHECK(Twice(-3) == -6);
+  Check(Twice(2) == 4);
+  Check(Twice(-3) == -kTwiceThree);
   return 0;
 }

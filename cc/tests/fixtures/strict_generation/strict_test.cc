@@ -5,14 +5,17 @@
 
 #include "cc/tests/fixtures/strict_generation/strict.h"
 
-#define DX_CHECK(condition) \
-  do {                      \
-    if (!(condition)) abort(); \
-  } while (0)
+namespace {
+void Check(bool holds) {
+  if (!holds) {
+    std::abort();
+  }
+}
+} // namespace
 
 int main() {
   try {
-    DX_CHECK(StrictGreet("world") == "strict hello world");
+    Check(StrictGreet("world") == "strict hello world");
   } catch (...) {
     return 1;
   }

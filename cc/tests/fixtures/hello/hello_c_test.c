@@ -3,13 +3,16 @@
 
 #include "cc/tests/fixtures/hello/hello_c.h"
 
-#define DX_CHECK(condition) \
-  do {                      \
-    if (!(condition)) abort(); \
-  } while (0)
+static void check(int holds) {
+  if (!holds) {
+    abort();
+  }
+}
+
+static const int kSum = 5;
 
 int main(void) {
-  DX_CHECK(AddC(2, 3) == 5);
-  DX_CHECK(AddC(-1, 1) == 0);
+  check(AddC(2, 3) == kSum);
+  check(AddC(-1, 1) == 0);
   return 0;
 }

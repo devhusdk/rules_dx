@@ -4,10 +4,13 @@
 
 #include "cc/tests/fixtures/copts/cxx23.h"
 
-#define DX_CHECK(condition) \
-  do {                      \
-    if (!(condition)) abort(); \
-  } while (0)
+namespace {
+void Check(bool holds) {
+  if (!holds) {
+    std::abort();
+  }
+}
+} // namespace
 
 constexpr long kCxx20 = 202002L;
 constexpr long kMultidimensionalSubscript = 202211L;
@@ -15,7 +18,9 @@ constexpr long kMultidimensionalSubscript = 202211L;
 static_assert(__cplusplus >= kCxx20);
 static_assert(__cpp_multidimensional_subscript >= kMultidimensionalSubscript);
 
+constexpr long kStandardGap = 5;
+
 int main() {
-  DX_CHECK(DxCxx23Standard() == static_cast<long>(__cplusplus) + 5);
+  Check(DxCxx23Standard() == __cplusplus + kStandardGap);
   return 0;
 }

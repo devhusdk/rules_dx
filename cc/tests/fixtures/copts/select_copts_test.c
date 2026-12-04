@@ -4,16 +4,17 @@
 
 #include "cc/tests/fixtures/copts/select_copts.h"
 
-#define DX_CHECK(condition) \
-  do {                      \
-    if (!(condition)) abort(); \
-  } while (0)
+static void check(int holds) {
+  if (!holds) {
+    abort();
+  }
+}
 
 #if !defined(DX_SELECTED_DEFAULT) && !defined(DX_SELECTED_MACOS)
 #error "select-valued test copts did not reach the C compile"
 #endif
 
 int main(void) {
-  DX_CHECK(DxSelectCoptsSum(1) == 2);
+  check(DxSelectCoptsSum(1) == 2);
   return 0;
 }

@@ -3,13 +3,18 @@
 
 #include "cc/tests/fixtures/hello/hello.h"
 
-#define DX_CHECK(condition) \
-  do {                      \
-    if (!(condition)) abort(); \
-  } while (0)
+namespace {
+void Check(bool holds) {
+  if (!holds) {
+    std::abort();
+  }
+}
+} // namespace
+
+constexpr int kSum = 5;
 
 int main() {
-  DX_CHECK(Add(2, 3) == 5);
-  DX_CHECK(Add(-1, 1) == 0);
+  Check(Add(2, 3) == kSum);
+  Check(Add(-1, 1) == 0);
   return 0;
 }

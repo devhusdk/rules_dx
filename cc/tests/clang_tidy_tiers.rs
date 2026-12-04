@@ -51,7 +51,13 @@ fn warnings_as_errors(name: &str) -> String {
 #[test]
 fn strict_enables_no_policy_family() {
     let strict = checks("strict.clang-tidy");
-    for family in ["bugprone-*", "cert-*", "clang-analyzer-*", "performance-*", "readability-*"] {
+    for family in [
+        "bugprone-*",
+        "cert-*",
+        "clang-analyzer-*",
+        "performance-*",
+        "readability-*",
+    ] {
         assert!(
             strict.iter().any(|entry| entry == family),
             "strict must enable {family}: {strict:?}"

@@ -2,12 +2,13 @@ use crate::types::{
     call_signature, comment_text, flag, list, modifiers, object_literal, parameters, render_type,
     text, type_parameters,
 };
+use core::fmt::Write as _;
+use core::mem;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 
 const LANGUAGE: &str = "typescript";
 const KEY_CONFIG: &str = "typescript.config";
@@ -32,8 +33,11 @@ const KIND_REFERENCE: u64 = 4_194_304;
 /// The identity and location inputs of one extraction.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
+    /// The `package` field.
     pub package: String,
+    /// The `source_prefix` field.
     pub source_prefix: String,
+    /// The `config` field.
     pub config: String,
 }
 
@@ -42,6 +46,7 @@ pub struct Settings {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[inline]
 pub fn convert(json: &str, settings: &Settings) -> Result<DocIr, String> {
     let root: Value = serde_json::from_str(json)
         .map_err(|error| format!("TypeDoc JSON is malformed: {error}"))?;
@@ -102,7 +107,7 @@ fn index_names(node: &Value, parent: &str, names: &mut BTreeMap<i64, String>) {
             qualified.push_str("#namespace");
         }
         if let Some(id) = child.get("id").and_then(Value::as_i64) {
-            names.insert(id, qualified.clone());
+            let _unused1 = names.insert(id, qualified.clone());
         }
         index_names(child, &qualified, names);
     }
@@ -335,7 +340,7 @@ impl Walker<'_> {
     }
 
     fn references(&mut self) -> Result<(), String> {
-        let pending = std::mem::take(&mut self.pending);
+        let pending = mem::take(&mut self.pending);
         for (node, parent) in &pending {
             self.reference(node, parent)?;
         }
@@ -368,7 +373,7 @@ impl Walker<'_> {
     }
 
     fn link_aliases(&mut self) -> Result<(), String> {
-        for (target, alias) in std::mem::take(&mut self.aliases) {
+        for (target, alias) in mem::take(&mut self.aliases) {
             let Some(found) = self.symbols.iter_mut().find(|s| s.id == target) else {
                 return Err(format!(
                     "re-export '{alias}' targets unknown symbol '{target}'"

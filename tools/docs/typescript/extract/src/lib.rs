@@ -6,27 +6,35 @@ mod convert;
 mod types;
 
 pub use convert::{Settings, convert};
+use documentation_ir::tool;
 
 use std::fs;
 
 /// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// The `typedoc` field.
     pub typedoc: String,
+    /// The `out` field.
     pub out: String,
+    /// The `package` field.
     pub package: String,
+    /// The `source_prefix` field.
     pub source_prefix: String,
+    /// The `config` field.
     pub config: String,
 }
 
 /// Runs `typescript_extract` with the arguments after its name and returns the exit code.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("typescript_extract", usage(), parse, run, args)
+    tool::run_process("typescript_extract", usage(), parse, run, args)
 }
 
 /// The usage line shown for a rejected invocation.
 #[must_use]
+#[inline]
 pub fn usage() -> &'static str {
     "usage: typescript_extract --typedoc FILE --out FILE --package NAME [--source-prefix DIR] [--config TEXT]"
 }
@@ -36,8 +44,9 @@ pub fn usage() -> &'static str {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut flags = documentation_ir::tool::flags(
+    let mut flags = tool::flags(
         args,
         &[
             "--typedoc",
@@ -61,6 +70,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(options: &Options) -> Result<(), String> {
     let json = fs::read_to_string(&options.typedoc)
         .map_err(|error| format!("cannot read {}: {error}", options.typedoc))?;
@@ -73,7 +83,7 @@ pub fn run(options: &Options) -> Result<(), String> {
         },
     )?;
     documentation_ir::validate_shard(&shard).map_err(|error| format!("invalid IR: {error:?}"))?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(String::from)
+    tool::write_shard(&options.out, &shard).map_err(String::from)
 }
 
 #[cfg(test)]

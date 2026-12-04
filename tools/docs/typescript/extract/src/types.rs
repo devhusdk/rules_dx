@@ -1,5 +1,5 @@
+use core::fmt::Write as _;
 use serde_json::Value;
-use std::fmt::Write as _;
 
 const FLAG_OPTIONAL: &str = "isOptional";
 const FLAG_REST: &str = "isRest";

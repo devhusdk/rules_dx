@@ -1,5 +1,6 @@
 use super::*;
 use crate::types::render_type;
+use documentation_ir::proto::DocIr;
 use serde_json::{Value, json};
 
 fn settings() -> Settings {
@@ -58,7 +59,7 @@ fn unit_alias() -> Value {
     })
 }
 
-fn convert_ok(children: Value) -> documentation_ir::proto::DocIr {
+fn convert_ok(children: Value) -> DocIr {
     convert(&project(children), &settings()).expect("a valid project converts")
 }
 
@@ -304,8 +305,8 @@ fn a_wrong_or_missing_schema_version_fails() {
     let error = convert(&document.to_string(), &settings()).expect_err("old version");
     assert!(error.contains("schemaVersion '1.0'"), "{error}");
     document["schemaVersion"] = json!("2.0");
-    convert(&document.to_string(), &settings()).expect("2.0 is supported");
-    document
+    let _unused1 = convert(&document.to_string(), &settings()).expect("2.0 is supported");
+    let _unused2 = document
         .as_object_mut()
         .expect("object")
         .remove("schemaVersion");
@@ -481,11 +482,11 @@ fn unsupported_types_fail() {
 #[test]
 fn a_symbol_without_sources_is_an_error_naming_it() {
     let mut bare = scale();
-    bare["signatures"][0]
+    let _unused3 = bare["signatures"][0]
         .as_object_mut()
         .expect("signature")
         .remove("sources");
-    bare.as_object_mut().expect("node").remove("sources");
+    let _unused4 = bare.as_object_mut().expect("node").remove("sources");
     let error = convert(&project(json!([bare])), &settings()).expect_err("no sources");
     assert!(error.contains("'scale'"), "{error}");
     assert!(error.contains("no sources"), "{error}");

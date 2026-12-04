@@ -2,8 +2,11 @@ use dx_exec_core::common::{
     CODE_LOCK_CURRENT, CODE_LOCK_FAILED, CODE_LOCK_MISSING, CODE_LOCK_STALE, CODE_LOCK_UPDATED,
     Env, check_stdout_write, emit_built, emit_event, emit_started, operational,
 };
+use dx_output::OutputMode;
 use dx_output::{FinishedCounts, NoticeEvent, command_finished, notice_event};
 use dx_plan::args::Invocation;
+use dx_process::BazelHead;
+use dx_process::root_lock;
 use dx_process::root_lock::{Freshness, ROOT_LOCK, RootLock};
 use dx_process::root_lock;
 
@@ -22,13 +25,13 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
         err,
         ..
     } = env;
-    let json = invocation.output == dx_output::OutputMode::Json;
+    let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
     let head = dx_process::BazelHead {
         startup: invocation.bazel_head().startup,
-        ..dx_process::BazelHead::default()
+        ..BazelHead::default()
     };
     let outcome = if invocation.check {
         match root_lock::check(runner, workspace, &head) {

@@ -1,3 +1,4 @@
+use super::test_support;
 use super::test_support::Harness;
 use std::fs;
 
@@ -59,7 +60,7 @@ fn a_leftover_dx_primary_in_the_main_checkout_is_ignored() {
             let (_, _, stderr) = harness.run(words);
             assert!(!stderr.contains("refused"), "{mode} {words:?}: {stderr}");
         }
-        let invocation = super::test_support::invocation(&["run", "//:app"]);
+        let invocation = test_support::invocation(&["run", "//:app"]);
         let runner = harness.runner();
         let mut out = Vec::new();
         let mut err = Vec::new();

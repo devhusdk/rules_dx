@@ -1,5 +1,10 @@
+use super::dx_asset;
 use super::profile_report;
 use super::run::execute_run;
+use crate::exec::test_filter;
+use crate::startup;
+use dx_error::DxError;
+use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
     CODE_UNREADABLE_BEP, Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built,
     emit_event, emit_started, flush_out, kept_child, operational, pre_exec, read_actions,
@@ -13,13 +18,22 @@ use dx_exec_test_reports::{LiveTests, Streamed, TestReportsRequest, execute_test
 use dx_output::{
     ActionCounts, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
 };
+use dx_path::state;
 use dx_plan::args::{Command, Invocation};
+use dx_plan::plan::BuildPlan;
 use dx_plan::plan::{WorkflowVerb, bep_path, plan_workflow, results_path, run_id};
 use dx_plan::reports::{Destination, PlannedReport, StandardFormat, plan_reports};
+use dx_plan::resolve::QueryRunner;
+use dx_plan::resolve::ResolvedScope;
 use dx_plan::resolve::{
     ResolveError, SelectionContext, exclude_test_support, resolve, resolve_for_test_with_selection,
 };
+use std::fs;
+use std::fs::File;
+use std::io::BufReader;
 use std::io::Write;
+use std::path::Path;
+use std::time::Instant;
 
 pub(crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_workflow(invocation, env, &mut false, &mut false)
@@ -55,7 +69,7 @@ fn run_workflow(
 
 fn with_coverage_minimums(
     invocation: &Invocation,
-    workspace: &std::path::Path,
+    workspace: &Path,
 ) -> Result<Invocation, ResolveError> {
     if invocation
         .affected_handoff
@@ -129,7 +143,7 @@ fn execute_checked(
             out,
             err,
             CODE_UNREADABLE_BEP,
-            &crate::startup::temp_path_not_utf8(),
+            &startup::temp_path_not_utf8(),
         );
     };
     let scope = OptionScope {
@@ -171,12 +185,12 @@ fn execute_checked(
 }
 
 struct Launch<'a> {
-    workspace: &'a std::path::Path,
+    workspace: &'a Path,
     runner: &'a dyn dx_process::Runner,
-    query_runner: &'a dyn dx_plan::resolve::QueryRunner,
-    tally: &'a dx_exec_core::common::ActionTally,
+    query_runner: &'a dyn QueryRunner,
+    tally: &'a ActionTally,
     verb: WorkflowVerb,
-    bep: &'a std::path::Path,
+    bep: &'a Path,
     trace: Option<&'a str>,
     reports: &'a ReportSet,
     run_id: &'a str,
@@ -207,7 +221,7 @@ fn launch_plan(
     } = *launch;
     let mut streamed = Streamed::default();
     let ran = if matches!(verb, WorkflowVerb::Test | WorkflowVerb::Coverage) {
-        let now = std::time::Instant::now();
+        let now = Instant::now();
         let mut live = LiveTests::new(workspace, bep, verb, invocation.output, now);
         let ran = run_bazel_watched(
             invocation,
@@ -220,7 +234,7 @@ fn launch_plan(
                 live.poll(
                     out,
                     err,
-                    std::time::Instant::now(),
+                    Instant::now(),
                     dx_process::interrupted().is_some(),
                 );
             },
@@ -295,10 +309,7 @@ struct ReportSet {
     stdout: bool,
 }
 
-fn plan_report_set(
-    invocation: &Invocation,
-    workspace: &std::path::Path,
-) -> Result<ReportSet, String> {
+fn plan_report_set(invocation: &Invocation, workspace: &Path) -> Result<ReportSet, String> {
     let results_default = invocation.output == OutputMode::Json
         && !matches!(invocation.command, Command::Build | Command::Fetch)
         && !invocation
@@ -330,8 +341,8 @@ fn plan_report_set(
         .any(|report| report.destination == Destination::Stdout);
     if results_default {
         let path = results_path(workspace);
-        let local = dx_path::state::local_dir(workspace);
-        if let Err(error) = std::fs::create_dir_all(&local) {
+        let local = state::local_dir(workspace);
+        if let Err(error) = fs::create_dir_all(&local) {
             tracing::info!(%error, path = %local.display(), "cannot create the local state dir");
         }
         results_reports.push(PlannedReport {
@@ -366,10 +377,10 @@ fn announce_plan(
 fn plan_for(
     invocation: &Invocation,
     verb: WorkflowVerb,
-    resolved: &dx_plan::resolve::ResolvedScope,
+    resolved: &ResolvedScope,
     bazel_options: &[String],
     bep_text: &str,
-) -> Result<dx_plan::plan::BuildPlan, dx_error::DxError> {
+) -> Result<BuildPlan, dx_error::DxError> {
     let build_mode = if verb == WorkflowVerb::Coverage {
         None
     } else {
@@ -396,9 +407,9 @@ fn plan_for(
 struct OptionScope<'a> {
     verb: WorkflowVerb,
     selection: Option<&'a SelectionContext>,
-    resolved: &'a dx_plan::resolve::ResolvedScope,
-    workspace: &'a std::path::Path,
-    query_runner: &'a dyn dx_plan::resolve::QueryRunner,
+    resolved: &'a ResolvedScope,
+    workspace: &'a Path,
+    query_runner: &'a dyn QueryRunner,
     run_id: &'a str,
 }
 
@@ -418,7 +429,7 @@ fn workflow_options(
     } = *scope;
     let mut bazel_options = invocation.quiet_bazel_options();
     if let Some(selection) = selection.filter(|_| verb != WorkflowVerb::Build)
-        && let Err(error) = crate::exec::test_filter::rust_filter_args(
+        && let Err(error) = test_filter::rust_filter_args(
             invocation.raw_bazel_options(),
             &resolved.targets,
             workspace,
@@ -475,11 +486,11 @@ fn selection_context(invocation: &Invocation) -> Option<SelectionContext> {
 fn resolve_scope(
     invocation: &Invocation,
     selection: Option<&SelectionContext>,
-    workspace: &std::path::Path,
-    query_runner: &dyn dx_plan::resolve::QueryRunner,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Result<dx_plan::resolve::ResolvedScope, i32> {
+) -> Result<ResolvedScope, i32> {
     let resolved = match (invocation.command, selection) {
         (Command::Build | Command::Fetch, _) => resolve(
             &invocation.targets,
@@ -509,7 +520,7 @@ fn resolve_scope(
 
 fn start_profile(
     invocation: &Invocation,
-    workspace: &std::path::Path,
+    workspace: &Path,
     run_id: &str,
     bazel_options: &mut Vec<String>,
     out: &mut dyn Write,
@@ -535,9 +546,9 @@ fn start_profile(
 }
 
 struct BuildTail<'a> {
-    workspace: &'a std::path::Path,
-    query_runner: &'a dyn dx_plan::resolve::QueryRunner,
-    bep: &'a std::path::Path,
+    workspace: &'a Path,
+    query_runner: &'a dyn QueryRunner,
+    bep: &'a Path,
     bazel_code: i32,
     actions: Option<ActionCounts>,
     failure_reports: &'a [PlannedReport],
@@ -564,7 +575,7 @@ fn finish_build(
         return kept_child(err, bazel_code, exit);
     }
     let cached = if bazel_code == 0 && invocation.command == Command::Fetch {
-        match super::dx_asset::cache_running_dx(workspace, invocation.output, out, err) {
+        match dx_asset::cache_running_dx(workspace, invocation.output, out, err) {
             Ok(cached) => cached,
             Err(exit) => {
                 super::remove_scratch(bep);
@@ -606,13 +617,10 @@ fn finish_build(
     code
 }
 
-pub(super) fn prepare_trace(
-    workspace: &std::path::Path,
-    run_id: &str,
-) -> Result<String, dx_error::DxError> {
+pub(super) fn prepare_trace(workspace: &Path, run_id: &str) -> Result<String, dx_error::DxError> {
     let dir = profile_report::dir(workspace);
-    std::fs::create_dir_all(&dir).map_err(|error| {
-        dx_error::DxError::from_io(
+    fs::create_dir_all(&dir).map_err(|error| {
+        DxError::from_io(
             format!("could not create {}: {error}", dir.display()),
             &error,
         )
@@ -621,16 +629,16 @@ pub(super) fn prepare_trace(
     profile_report::profile_path(workspace, run_id)
         .to_str()
         .map(ToOwned::to_owned)
-        .ok_or_else(|| dx_error::DxError::failure("profile path is not UTF-8"))
+        .ok_or_else(|| DxError::failure("profile path is not UTF-8"))
 }
 
 pub(super) fn announce_profile(
     invocation: &Invocation,
-    workspace: &std::path::Path,
+    workspace: &Path,
     out: &mut dyn Write,
     err: &mut dyn Write,
     trace: &str,
-    bep: Option<&std::path::Path>,
+    bep: Option<&Path>,
     counts: Option<ActionCounts>,
 ) -> Result<(), i32> {
     let cache = counts.map(|counts| profile_report::CacheUse {
@@ -641,11 +649,11 @@ pub(super) fn announce_profile(
     });
     let bytes = bep
         .and_then(open_bep)
-        .and_then(|file| dx_bep::collect_bytes_received(std::io::BufReader::new(file)));
+        .and_then(|file| dx_bep::collect_bytes_received(BufReader::new(file)));
     let totals = bep
         .and_then(open_bep)
-        .and_then(|file| dx_bep::collect_build_totals(std::io::BufReader::new(file)));
-    let report = profile_report::read_trace(std::path::Path::new(trace))
+        .and_then(|file| dx_bep::collect_build_totals(BufReader::new(file)));
+    let report = profile_report::read_trace(Path::new(trace))
         .map_err(|error| error.to_string())
         .and_then(|text| {
             profile_report::build(&text, cache, bytes).map_err(|error| error.to_string())
@@ -694,8 +702,8 @@ pub(super) fn announce_profile(
     Ok(())
 }
 
-fn open_bep(bep: &std::path::Path) -> Option<std::fs::File> {
-    match std::fs::File::open(bep) {
+fn open_bep(bep: &Path) -> Option<File> {
+    match File::open(bep) {
         Ok(file) => Some(file),
         Err(error) => {
             tracing::info!(%error, path = %bep.display(), "cannot open the build event file");
@@ -733,6 +741,16 @@ fn emit_build_completion(
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
+    use dx_config::CoverageConfig;
+    use dx_plan::args;
+    use dx_plan::args::AGENT_QUIET_FLAGS;
+    use dx_plan::args::AffectedHandoff;
+    use dx_plan::plan;
+    use dx_testing::cli;
+    use flate2::Compression;
+    use flate2::write::GzEncoder;
+    use std::fs;
+    use std::process;
 
     #[test]
     fn whole_repo_tests_coverage_checks_no_minimum() {
@@ -746,21 +764,18 @@ mod tests {
         let mut coverage = invocation(&["coverage", "//:smoke"]);
         let configured = super::with_coverage_minimums(&coverage, dir.path()).expect("config");
         assert_eq!(configured.coverage_minimums.min, Some(100));
-        coverage.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+        coverage.affected_handoff = Some(AffectedHandoff {
             whole_repo_tests: true,
-            ..dx_plan::args::AffectedHandoff::default()
+            ..AffectedHandoff::default()
         });
         let configured = super::with_coverage_minimums(&coverage, dir.path()).expect("config");
-        assert_eq!(
-            configured.coverage_minimums,
-            dx_config::CoverageConfig::default()
-        );
+        assert_eq!(configured.coverage_minimums, CoverageConfig::default());
     }
 
     #[test]
     fn workflow_phase_reports_test_completeness() {
         let harness = Harness::new("workflow-phase-build");
-        let inv = dx_plan::args::apply_here(
+        let inv = args::apply_here(
             &invocation(&["build", "--output=text"]),
             &harness.workspace,
             &harness.cwd,
@@ -784,7 +799,7 @@ mod tests {
             )]),
             ..harness
         };
-        let inv = dx_plan::args::apply_here(
+        let inv = args::apply_here(
             &invocation(&["test", "--output=text"]),
             &harness.workspace,
             &harness.cwd,
@@ -836,7 +851,7 @@ mod tests {
             .expect("quiet flag");
         let jobs = argv.iter().position(|arg| arg == "--jobs=2").expect("jobs");
         assert!(quiet < jobs, "{argv:?}");
-        for flag in dx_plan::args::AGENT_QUIET_FLAGS {
+        for flag in AGENT_QUIET_FLAGS {
             assert!(argv.contains(&flag.to_owned()), "{flag}: {argv:?}");
         }
         let plain = Harness::new("agent-off");
@@ -852,11 +867,10 @@ mod tests {
     #[test]
     fn agent_env_test_run_is_short_quiet_and_complete() {
         let env = |name: &str| (name == "CLAUDECODE").then(|| "1".to_owned());
-        let inv = dx_plan::args::parse_with(&dx_testing::cli::strings(&["test", "//..."]), &env)
-            .expect("parse");
+        let inv = args::parse_with(&cli::strings(&["test", "//..."]), &env).expect("parse");
         let harness = Harness::new("agent-done");
         let run = harness.probe_with(&inv, &[Some(0)]);
-        for flag in dx_plan::args::AGENT_QUIET_FLAGS {
+        for flag in AGENT_QUIET_FLAGS {
             assert!(
                 run.argv[0].contains(&flag.to_owned()),
                 "{flag}: {:?}",
@@ -908,14 +922,14 @@ mod tests {
     fn profile_passes_the_trace_flag_and_reports_json_and_text() {
         let harness = Harness::new("build-profile");
         let dir = harness.workspace.join(".dx").join("local").join("timings");
-        std::fs::create_dir_all(&dir).expect("dir");
-        let id = dx_plan::plan::run_id(std::process::id(), 0, &harness.temp);
+        fs::create_dir_all(&dir).expect("dir");
+        let id = plan::run_id(process::id(), 0, &harness.temp);
         let trace = dir.join(format!("{id}.json.gz"));
         let json =
             r#"{"traceEvents":[{"cat":"action processing","name":"slow","ts":0,"dur":2000000}]}"#;
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        std::io::Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
-        std::fs::write(&trace, gz.finish().expect("finish")).expect("trace");
+        let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
+        Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
+        fs::write(&trace, gz.finish().expect("finish")).expect("trace");
         let inv = invocation(&["build", "--timings", "--output=json"]);
         let run = harness.probe_with(&inv, &[Some(0)]);
         let flag = format!("--profile={}", trace.display());
@@ -954,13 +968,13 @@ mod tests {
     fn profile_reports_json_and_text_from_the_trace() {
         let harness = Harness::new("build-profile-report");
         let dir = harness.workspace.join(".dx").join("local").join("timings");
-        std::fs::create_dir_all(&dir).expect("dir");
+        fs::create_dir_all(&dir).expect("dir");
         let trace = dir.join("1.json.gz");
         let json =
             r#"{"traceEvents":[{"cat":"action processing","name":"slow","ts":0,"dur":2000000}]}"#;
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        std::io::Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
-        std::fs::write(&trace, gz.finish().expect("finish")).expect("trace");
+        let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
+        Write::write_all(&mut gz, json.as_bytes()).expect("gzip");
+        fs::write(&trace, gz.finish().expect("finish")).expect("trace");
         let trace = trace.to_str().expect("utf8");
         let bep = harness.workspace.join("missing-bep.json");
         let mut out = Vec::new();
@@ -1417,8 +1431,8 @@ mod tests {
     fn workflow_json_removes_stale_default_results_before_an_early_failure() {
         let mut harness = Harness::new("wf-stale-results");
         let stale = harness.workspace.join(".dx/local/results.json");
-        std::fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
-        std::fs::write(&stale, "stale").expect("stale results");
+        fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
+        fs::write(&stale, "stale").expect("stale results");
         harness.io_error = true;
         let (code, out, _) = harness.run(&["test", "--output=json"]);
         assert_eq!(code, 1, "{out}");
@@ -1437,8 +1451,8 @@ mod tests {
         ] {
             let harness = Harness::new(name);
             let stale = harness.workspace.join(".dx/local/results.json");
-            std::fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
-            std::fs::write(&stale, "stale").expect("stale results");
+            fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
+            fs::write(&stale, "stale").expect("stale results");
             let mut args = vec!["test", "--output=json"];
             args.extend_from_slice(report_args);
             let (code, out, _) = harness.run(&args);
@@ -1454,8 +1468,8 @@ mod tests {
     fn workflow_json_keeps_default_results_when_a_results_report_is_requested() {
         let mut harness = Harness::new("wf-keep-results");
         let stale = harness.workspace.join(".dx/local/results.json");
-        std::fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
-        std::fs::write(&stale, "stale").expect("stale results");
+        fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
+        fs::write(&stale, "stale").expect("stale results");
         harness.io_error = true;
         let (code, out, _) = harness.run(&["test", "--output=json", "--report=results=r.json"]);
         assert_eq!(code, 1, "{out}");
@@ -1475,8 +1489,8 @@ mod tests {
     fn workflow_json_build_keeps_stale_results_on_a_report_error() {
         let harness = Harness::new("wf-build-keep-results");
         let stale = harness.workspace.join(".dx/local/results.json");
-        std::fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
-        std::fs::write(&stale, "stale").expect("stale results");
+        fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
+        fs::write(&stale, "stale").expect("stale results");
         let (code, out, _) = harness.run(&["build", "--output=json", "--report=bogus=x"]);
         assert_eq!(code, 2, "{out}");
         assert!(stale.exists(), "build must keep the file: {out}");

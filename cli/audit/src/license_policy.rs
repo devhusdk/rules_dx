@@ -3,53 +3,108 @@ use std::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use crate::base::base_text;
 use crate::exception::{ExceptionProblem, check_expiry, line_of, toml_message};
 use crate::license_expr::Tier;
-use crate::base::base_text;
+use crate::vuln;
+use dx_config::conventions;
+use dx_config::conventions::ConventionProblem;
 use dx_config::conventions::pattern_covers;
+use toml::de;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// The policy tables type.
+#[non_exhaustive]
 pub struct PolicyTables {
-    pub blocked: BTreeSet<String>,
+    /// The allow.
     pub allow: BTreeSet<String>,
-    pub review: BTreeSet<String>,
+    /// The blocked.
+    pub blocked: BTreeSet<String>,
+    /// The deny.
     pub deny: BTreeSet<String>,
+    /// The review.
+    pub review: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The set adjustment type.
+#[non_exhaustive]
 pub struct SetAdjustment {
-    pub set: String,
+    /// The review.
     pub review: BTreeSet<String>,
+    /// The set.
+    pub set: String,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+/// The distribution type.
+#[non_exhaustive]
 pub struct Distribution {
     #[serde(default)]
+    /// The internal.
     pub internal: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// The policy problem enum.
 pub enum PolicyProblem {
     #[error("license {identity:?} is listed in more than one policy list")]
-    MultiListed { identity: String },
+    /// The multi listed variant.
+    MultiListed {
+        /// The identity.
+        identity: String,
+    },
     #[error("license {identity:?} for set {set:?} conflicts with the global policy table")]
-    SetConflict { set: String, identity: String },
+    /// The set conflict variant.
+    SetConflict {
+        /// The set.
+        set: String,
+        /// The identity.
+        identity: String,
+    },
     #[error("invalid license.toml: {message}")]
-    InvalidLicensesToml { message: String },
+    /// The invalid licenses toml variant.
+    InvalidLicensesToml {
+        /// The message.
+        message: String,
+    },
     #[error("license exception invalid: {0}")]
-    Exception(#[from] ExceptionProblem),
+    /// The exception variant.
+    Exception(
+        /// The exception value.
+        #[from]
+        ExceptionProblem,
+    ),
     #[error(
         "license exception for {license} on {package} matches no finding; remove it explicitly"
     )]
-    ExceptionObsolete { license: String, package: String },
+    /// The exception obsolete variant.
+    ExceptionObsolete {
+        /// The license.
+        license: String,
+        /// The package.
+        package: String,
+    },
     #[error("license exception missing {field}")]
-    ExceptionMissingField { field: &'static str },
+    /// The exception missing field variant.
+    ExceptionMissingField {
+        /// The field.
+        field: &'static str,
+    },
     #[error("inventory text for package {package:?} is invalid: {message}")]
-    InventoryText { package: String, message: String },
+    /// The inventory text variant.
+    InventoryText {
+        /// The package.
+        package: String,
+        /// The message.
+        message: String,
+    },
 }
 
 impl PolicyTables {
+    /// Validate.
+    #[inline]
     pub fn validate(&self) -> Result<(), PolicyProblem> {
         let mut seen: BTreeMap<&str, ()> = BTreeMap::new();
         for identity in self
@@ -68,6 +123,8 @@ impl PolicyTables {
         Ok(())
     }
 
+    /// Validate set.
+    #[inline]
     pub fn validate_set(&self, adjustment: &SetAdjustment) -> Result<(), PolicyProblem> {
         for identity in &adjustment.review {
             if self.blocked.contains(identity)
@@ -87,6 +144,8 @@ impl PolicyTables {
 
 impl Distribution {
     #[must_use]
+    /// Tier of.
+    #[inline]
     pub fn tier_of(&self, label: &str) -> Tier {
         if self
             .internal
@@ -102,19 +161,30 @@ impl Distribution {
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+/// The license exception type.
+#[non_exhaustive]
 pub struct LicenseException {
+    /// The package.
     pub package: String,
+    /// The set.
     pub set: String,
+    /// The license.
     pub license: String,
+    /// The versions.
     pub versions: String,
+    /// The reason.
     pub reason: String,
+    /// The expires.
     pub expires: String,
     #[serde(skip)]
+    /// The line.
     pub line: usize,
 }
 
 impl LicenseException {
     #[must_use]
+    /// Entry label.
+    #[inline]
     pub fn entry_label(&self) -> String {
         use crate::exception::or_unknown;
         format!(
@@ -127,13 +197,207 @@ impl LicenseException {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The license finding type.
 pub struct LicenseFinding {
-    pub package: String,
-    pub set: String,
+    /// The license.
     pub license: String,
+    /// The package.
+    pub package: String,
+    /// The set.
+    pub set: String,
+    /// The version.
     pub version: String,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+/// The license inventory type.
+pub struct LicenseInventory {
+    /// The package.
+    pub package: String,
+    /// The set.
+    pub set: String,
+    /// The license.
+    pub license: String,
+    /// The versions.
+    pub versions: String,
+    #[serde(default)]
+    /// The text present.
+    pub text_present: bool,
+    #[serde(default)]
+    /// The copyright.
+    pub copyright: Vec<String>,
+    #[serde(default)]
+    /// The texts.
+    pub texts: Vec<InventoryText>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+/// The inventory text type.
+pub struct InventoryText {
+    /// The url.
+    pub url: String,
+    /// The sha256.
+    pub sha256: String,
+}
+
+impl InventoryText {
+    #[must_use]
+    /// File name.
+    #[inline]
+    pub fn file_name(&self) -> &str {
+        self.url.rsplit('/').next().unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The license policy type.
+pub struct LicensePolicy {
+    /// The distribution.
+    pub distribution: Distribution,
+    /// The exceptions.
+    pub exceptions: Vec<LicenseException>,
+    /// The inventory.
+    pub inventory: Vec<LicenseInventory>,
+    /// The sets.
+    pub sets: Vec<SetAdjustment>,
+    /// The tables.
+    pub tables: PolicyTables,
+}
+
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(in crate) struct LicensesFile {
+    #[expect(
+        dead_code,
+        reason = "`parse_file` checks it before the rest of the file"
+    )]
+    schema_version: u32,
+    #[serde(default)]
+    policy: PolicyFile,
+    #[serde(default)]
+    distribution: Option<Distribution>,
+    #[serde(default)]
+    #[schemars(with = "Vec<LicenseException>")]
+    exception: Vec<toml::Spanned<LicenseException>>,
+    #[serde(default)]
+    inventory: Vec<LicenseInventory>,
+}
+
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(in crate) struct PolicyFile {
+    #[serde(default)]
+    blocked: Option<Vec<String>>,
+    #[serde(default)]
+    distributed: PolicyLists,
+    #[serde(default)]
+    sets: BTreeMap<String, SetReview>,
+}
+
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(in crate) struct PolicyLists {
+    #[serde(default)]
+    allow: Option<Vec<String>>,
+    #[serde(default)]
+    review: Option<Vec<String>>,
+    #[serde(default)]
+    deny: Option<Vec<String>>,
+}
+
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(in crate) struct SetReview {
+    #[serde(default)]
+    review: Vec<String>,
+}
+
+#[cfg(test)]
+impl LicenseException {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
+        key_names!(Self {
+            package,
+            set,
+            license,
+            versions,
+            reason,
+            expires,
+            line
+        })
+        .into_iter()
+        .filter(|key| *key != "line")
+        .collect()
+    }
+}
+
+#[cfg(test)]
+impl LicenseInventory {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
+        key_names!(Self {
+            package,
+            set,
+            license,
+            versions,
+            text_present,
+            copyright,
+            texts
+        })
+    }
+}
+
+#[cfg(test)]
+impl Distribution {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
+        key_names!(Self { internal })
+    }
+}
+
+#[cfg(test)]
+impl LicensesFile {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
+        key_names!(Self {
+            schema_version,
+            policy,
+            distribution,
+            exception,
+            inventory
+        })
+    }
+}
+
+#[cfg(test)]
+impl PolicyFile {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
+        key_names!(Self {
+            blocked,
+            distributed,
+            sets
+        })
+    }
+}
+
+#[cfg(test)]
+impl PolicyLists {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
+        key_names!(Self {
+            allow,
+            review,
+            deny
+        })
+    }
+}
+
+#[cfg(test)]
+impl SetReview {
+    pub(in crate) fn key_names() -> Vec<&'static str> {
+        key_names!(Self { review })
+    }
+}
+
+/// Validate license exception.
+#[inline]
 pub fn validate_license_exception(
     exception: &LicenseException,
     today: &str,
@@ -154,25 +418,29 @@ pub fn validate_license_exception(
 }
 
 #[must_use]
+/// License exception covers.
+#[inline]
 pub fn license_exception_covers(exception: &LicenseException, finding: &LicenseFinding) -> bool {
     if exception.set != finding.set
-        || !crate::vuln::same_package(&finding.set, &exception.package, &finding.package)
+        || !vuln::same_package(&finding.set, &exception.package, &finding.package)
         || exception.license != finding.license
     {
         return false;
     }
-    crate::vuln::version_affected(&exception.set, &exception.versions, &finding.version)
+    vuln::version_affected(&exception.set, &exception.versions, &finding.version)
 }
 
 #[must_use]
-pub fn is_obsolete(exception: &LicenseException, findings: &[LicenseFinding]) -> bool {
+pub(in crate) fn is_obsolete(exception: &LicenseException, findings: &[LicenseFinding]) -> bool {
     !findings.iter().any(|finding| {
-        crate::vuln::same_package(&finding.set, &exception.package, &finding.package)
+        vuln::same_package(&finding.set, &exception.package, &finding.package)
             && finding.set == exception.set
             && finding.license == exception.license
     })
 }
 
+/// Check applies.
+#[inline]
 pub fn check_applies(
     exception: &LicenseException,
     findings: &[LicenseFinding],
@@ -186,44 +454,8 @@ pub fn check_applies(
     Ok(())
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LicenseInventory {
-    pub package: String,
-    pub set: String,
-    pub license: String,
-    pub versions: String,
-    #[serde(default)]
-    pub text_present: bool,
-    #[serde(default)]
-    pub copyright: Vec<String>,
-    #[serde(default)]
-    pub texts: Vec<InventoryText>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct InventoryText {
-    pub url: String,
-    pub sha256: String,
-}
-
-impl InventoryText {
-    #[must_use]
-    pub fn file_name(&self) -> &str {
-        self.url.rsplit('/').next().unwrap_or_default()
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LicensePolicy {
-    pub tables: PolicyTables,
-    pub sets: Vec<SetAdjustment>,
-    pub distribution: Distribution,
-    pub exceptions: Vec<LicenseException>,
-    pub inventory: Vec<LicenseInventory>,
-}
-
+/// Validate license inventory.
+#[inline]
 pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), PolicyProblem> {
     if entry.package.trim().is_empty() {
         return Err(PolicyProblem::ExceptionMissingField {
@@ -277,22 +509,23 @@ pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), Policy
 
 fn parse_file(text: &str) -> Result<LicensesFile, PolicyProblem> {
     let invalid = |message: String| PolicyProblem::InvalidLicensesToml { message };
-    let table: toml::Table = text.parse().map_err(|error: toml::de::Error| {
+    let table: toml::Table = text.parse().map_err(|error: de::Error| {
         invalid(toml_message(text, &error, error.message().to_owned()))
     })?;
-    dx_config::conventions::check_schema_version(table.get("schema_version"))
+    conventions::check_schema_version(table.get("schema_version"))
         .map_err(|problem| invalid(problem.to_string()))?;
-    toml::from_str(text).map_err(|error: toml::de::Error| {
-        invalid(toml_message(text, &error, error.message().to_owned()))
-    })
+    toml::from_str(text)
+        .map_err(|error: de::Error| invalid(toml_message(text, &error, error.message().to_owned())))
 }
 
+/// Load licenses.
+#[inline]
 pub fn load_licenses(text: Option<&str>) -> Result<LicensePolicy, PolicyProblem> {
     let base_text = base_text("licenses").ok_or_else(|| PolicyProblem::InvalidLicensesToml {
         message: "the licenses base is missing".to_owned(),
     })?;
     let base = parse_file(base_text)?;
-    match text.filter(|text| !text.trim().is_empty()) {
+    match text.filter(|body| !body.trim().is_empty()) {
         Some(text) => build_policy(text, parse_file(text)?, base),
         None => build_policy("", LicensesFile::default(), base),
     }
@@ -343,9 +576,9 @@ fn build_policy(
         .distribution
         .internal
         .iter()
-        .find(|entry| !dx_config::conventions::is_valid_pattern(entry))
+        .find(|entry| !conventions::is_valid_pattern(entry))
     {
-        let problem = dx_config::conventions::ConventionProblem::BadPattern { value: bad.clone() };
+        let problem = ConventionProblem::BadPattern { value: bad.clone() };
         return Err(PolicyProblem::InvalidLicensesToml {
             message: format!("[distribution] internal: {problem}"),
         });
@@ -358,136 +591,6 @@ fn build_policy(
         validate_license_inventory(entry)?;
     }
     Ok(policy)
-}
-
-#[derive(Default, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct LicensesFile {
-    #[expect(
-        dead_code,
-        reason = "`parse_file` checks it before the rest of the file"
-    )]
-    schema_version: u32,
-    #[serde(default)]
-    policy: PolicyFile,
-    #[serde(default)]
-    distribution: Option<Distribution>,
-    #[serde(default)]
-    #[schemars(with = "Vec<LicenseException>")]
-    exception: Vec<toml::Spanned<LicenseException>>,
-    #[serde(default)]
-    inventory: Vec<LicenseInventory>,
-}
-
-#[derive(Default, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PolicyFile {
-    #[serde(default)]
-    blocked: Option<Vec<String>>,
-    #[serde(default)]
-    distributed: PolicyLists,
-    #[serde(default)]
-    sets: BTreeMap<String, SetReview>,
-}
-
-#[derive(Default, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PolicyLists {
-    #[serde(default)]
-    allow: Option<Vec<String>>,
-    #[serde(default)]
-    review: Option<Vec<String>>,
-    #[serde(default)]
-    deny: Option<Vec<String>>,
-}
-
-#[derive(Default, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SetReview {
-    #[serde(default)]
-    review: Vec<String>,
-}
-
-#[cfg(test)]
-impl LicenseException {
-    pub(crate) fn key_names() -> Vec<&'static str> {
-        key_names!(Self {
-            package,
-            set,
-            license,
-            versions,
-            reason,
-            expires,
-            line
-        })
-        .into_iter()
-        .filter(|key| *key != "line")
-        .collect()
-    }
-}
-
-#[cfg(test)]
-impl LicenseInventory {
-    pub(crate) fn key_names() -> Vec<&'static str> {
-        key_names!(Self {
-            package,
-            set,
-            license,
-            versions,
-            text_present,
-            copyright,
-            texts
-        })
-    }
-}
-
-#[cfg(test)]
-impl Distribution {
-    pub(crate) fn key_names() -> Vec<&'static str> {
-        key_names!(Self { internal })
-    }
-}
-
-#[cfg(test)]
-impl LicensesFile {
-    pub(crate) fn key_names() -> Vec<&'static str> {
-        key_names!(Self {
-            schema_version,
-            policy,
-            distribution,
-            exception,
-            inventory
-        })
-    }
-}
-
-#[cfg(test)]
-impl PolicyFile {
-    pub(crate) fn key_names() -> Vec<&'static str> {
-        key_names!(Self {
-            blocked,
-            distributed,
-            sets
-        })
-    }
-}
-
-#[cfg(test)]
-impl PolicyLists {
-    pub(crate) fn key_names() -> Vec<&'static str> {
-        key_names!(Self {
-            allow,
-            review,
-            deny
-        })
-    }
-}
-
-#[cfg(test)]
-impl SetReview {
-    pub(crate) fn key_names() -> Vec<&'static str> {
-        key_names!(Self { review })
-    }
 }
 
 #[cfg(test)]

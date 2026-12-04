@@ -1,6 +1,8 @@
 use super::gha::WORKFLOW_DIR;
 use super::sets::UpdateSet;
 use super::version::{self, VersionError, WidenVersion};
+use crate::pins;
+use dx_adopt::lock_hubs;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UpdateRequest {
@@ -163,7 +165,7 @@ impl DepTarget {
             .map_or(".", |(dir, _)| dir);
         Ok(Some(format!(
             "{} is not re-resolved: run `paket update` in {dir}, then `dx update {}`",
-            dx_adopt::lock_hubs::state_of("nuget")?,
+            lock_hubs::state_of("nuget")?,
             set.name
         )))
     }
@@ -247,7 +249,7 @@ fn target_manifest<'a>(set: UpdateSet, package: &'a str, manifest: Option<&'a st
         }
         UpdateSet::GithubActions => WORKFLOW_DIR,
         UpdateSet::Containers => "MODULE.bazel",
-        UpdateSet::Pins => crate::pins::split(package).0,
+        UpdateSet::Pins => pins::split(package).0,
         UpdateSet::Cargo
         | UpdateSet::Go
         | UpdateSet::Maven
@@ -635,8 +637,8 @@ pub(crate) fn parse_foreign_selector(
     if kind == ConfiguredKind::Uv {
         let valid = tail
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-            && tail.starts_with(|c: char| c.is_ascii_alphanumeric());
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+            && tail.starts_with(|ch: char| ch.is_ascii_alphanumeric());
         if !valid {
             return Err(EditError::InvalidPackage {
                 set: "uv",
@@ -675,7 +677,7 @@ mod tests;
 
 impl EditError {
     pub(crate) fn unsupported_manifest(hub: &str, reason: impl Into<String>) -> Self {
-        match dx_adopt::lock_hubs::manifest_of(hub) {
+        match lock_hubs::manifest_of(hub) {
             Ok(manifest) => Self::UnsupportedManifest {
                 manifest: manifest.to_owned(),
                 reason: reason.into(),

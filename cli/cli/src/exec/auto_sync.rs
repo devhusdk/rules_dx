@@ -3,6 +3,7 @@ use std::io::Write;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
+use super::managed;
 use super::sync_fingerprint::{self, Check, Record};
 use dx_exec_core::common::{ActionTally, Env};
 use dx_exec_core::notice_codes::CODE_SYNC_FAILED;
@@ -56,7 +57,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
     sync.timings = false;
     let actions = ActionTally::default();
     let mut captured = Vec::new();
-    let code = super::managed::execute_managed(
+    let code = managed::execute_managed(
         &sync,
         Env {
             out: &mut io::sink(),

@@ -1,3 +1,4 @@
+//! Runs PHPUnit under pcov and converts the clover report to lcov.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -5,28 +6,42 @@
 )]
 
 use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{self, Command};
+use std::io::{self, Write as _};
+use std::process::{self, Command, ExitCode};
 
 const DROPPED: [&str; 2] = ["vendor/", "external/"];
+
+#[derive(Debug, PartialEq, Eq)]
+struct Request {
+    flags: Vec<OsString>,
+    pcov: OsString,
+    php: OsString,
+    phpunit: OsString,
+    rest: Vec<OsString>,
+    tree: PathBuf,
+}
 
 fn rebase(lcov: &str, marker: &str) -> String {
     let mut out = String::new();
     let mut keep = false;
     for line in lcov.lines() {
-        if let Some(path) = line.strip_prefix("SF:") {
-            let path = path.replace('\\', "/");
-            let rest = path
+        if let Some(source) = line.strip_prefix("SF:") {
+            let normalized = source.replace('\\', "/");
+            let relative = normalized
                 .split_once(marker)
-                .map(|(_, rest)| rest)
-                .filter(|rest| !DROPPED.iter().any(|dir| rest.starts_with(dir)));
-            keep = rest.is_some();
-            if let Some(rest) = rest {
-                out.push_str(&format!("SF:{rest}\n"));
+                .map(|(_, below)| below)
+                .filter(|below| !DROPPED.iter().any(|dir| below.starts_with(dir)));
+            keep = relative.is_some();
+            if let Some(below) = relative {
+                drop(writeln!(out, "SF:{below}"));
             }
-        } else if keep {
+            continue;
+        }
+        if keep {
             out.push_str(line);
             out.push('\n');
         }
@@ -43,22 +58,13 @@ fn convert(clover: &Path, output: &Path, marker: &str) -> Result<(), String> {
         .map_err(|err| format!("write {}: {err}", output.display()))
 }
 
-#[derive(Debug, PartialEq, Eq)]
-struct Request {
-    tree: PathBuf,
-    pcov: OsString,
-    php: OsString,
-    flags: Vec<OsString>,
-    phpunit: OsString,
-    rest: Vec<OsString>,
-}
-
 fn request(args: &[OsString]) -> Option<Request> {
-    let [tree, pcov, php, tail @ ..] = args else {
-        return None;
-    };
+    let tree = args.first()?;
+    let pcov = args.get(1)?;
+    let php = args.get(2)?;
+    let tail = args.get(3..)?;
     let split = tail.iter().position(|arg| arg == "--")?;
-    let (phpunit, rest) = tail.get(split + 1..)?.split_first()?;
+    let (phpunit, rest) = tail.get(split.checked_add(1)?..)?.split_first()?;
     Some(Request {
         tree: PathBuf::from(tree),
         pcov: pcov.clone(),
@@ -69,7 +75,7 @@ fn request(args: &[OsString]) -> Option<Request> {
     })
 }
 
-fn joined(prefix: &str, value: &std::ffi::OsStr) -> OsString {
+fn joined(prefix: &str, value: &OsStr) -> OsString {
     let mut out = OsString::from(prefix);
     out.push(value);
     out
@@ -132,18 +138,19 @@ fn run(request: &Request) -> Result<i32, String> {
     Ok(status.code().unwrap_or(1))
 }
 
-pub fn main() -> std::process::ExitCode {
+fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     let Some(request) = request(&args) else {
-        eprintln!(
+        drop(writeln!(
+            io::stderr(),
             "usage: coverage_run <tree> <pcov> <php> [<php flag>...] -- <phpunit> [<argument>...]"
-        );
+        ));
         process::exit(2);
     };
     match run(&request) {
         Ok(code) => process::exit(code),
         Err(err) => {
-            eprintln!("coverage_run: {err}");
+            drop(writeln!(io::stderr(), "coverage_run: {err}"));
             process::exit(1);
         }
     }
@@ -182,7 +189,8 @@ mod tests {
         assert_eq!(above(r"\\?\C:\o\t.php"), PathBuf::from(r"C:\o\t.php"));
         assert_eq!(above(r"\\?\UNC\h\s\t.php"), PathBuf::from(r"\\h\s\t.php"));
         assert_eq!(above("/o/t.php"), PathBuf::from("/o/t.php"));
-        assert!(tree_above(Path::new("autoload.php")).is_err());
+        let error = tree_above(Path::new("autoload.php")).unwrap_err();
+        assert_eq!(error, "autoload.php: no tree above it");
     }
 
     #[test]
@@ -210,13 +218,15 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_tree_of_linked_files_resolves_to_where_the_files_live() {
+        use std::os::unix::fs::symlink;
+
         let dir = env::temp_dir().join(format!("coverage_run_tree_{}", process::id()));
         let real = dir.join("out").join("t.php");
         let linked = dir.join("runfiles").join("t.php");
         fs::create_dir_all(real.join("vendor")).unwrap();
         fs::create_dir_all(linked.join("vendor")).unwrap();
         fs::write(real.join("vendor").join("autoload.php"), "<?php\n").unwrap();
-        std::os::unix::fs::symlink(
+        symlink(
             real.join("vendor").join("autoload.php"),
             linked.join("vendor").join("autoload.php"),
         )
@@ -229,19 +239,19 @@ mod tests {
 
     #[test]
     fn a_tree_without_an_autoloader_is_an_error() {
-        assert!(real_tree(Path::new("no/such/t.php")).is_err());
+        let error = real_tree(Path::new("no/such/t.php")).unwrap_err();
+        assert!(error.contains("autoload.php"), "{error}");
     }
 
     #[test]
     fn a_missing_report_is_an_error() {
-        assert!(
-            convert(
-                Path::new("no/such/clover.xml"),
-                Path::new("out.lcov"),
-                "/t.php/"
-            )
-            .is_err()
-        );
+        let error = convert(
+            Path::new("no/such/clover.xml"),
+            Path::new("out.lcov"),
+            "/t.php/",
+        )
+        .unwrap_err();
+        assert!(error.contains("no/such/clover.xml"), "{error}");
     }
 
     fn words(text: &str) -> Vec<OsString> {

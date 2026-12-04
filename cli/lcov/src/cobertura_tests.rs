@@ -33,17 +33,17 @@ fn converts_class_lines_in_path_order_and_skips_method_lines() {
 #[test]
 fn output_parses_as_lcov() {
     let lcov = cobertura_to_lcov(REPORT).expect("converts");
-    assert!(parse_lcov(&lcov).is_ok());
+    drop(parse_lcov(&lcov).expect("expected success"));
 }
 
 #[test]
 fn rejects_reports_without_classes() {
-    assert!(cobertura_to_lcov("<coverage/>").is_err());
+    drop(cobertura_to_lcov("<coverage/>").expect_err("expected an error"));
 }
 
 #[test]
 fn rejects_lines_outside_a_class() {
-    assert!(cobertura_to_lcov(r#"<line number="1" hits="1"/>"#).is_err());
+    drop(cobertura_to_lcov(r#"<line number="1" hits="1"/>"#).expect_err("expected an error"));
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn skips_tags_inside_cdata() {
 #[test]
 fn rejects_an_unterminated_cdata_section() {
     let xml = r#"<coverage><classes><class filename="/w/a.py"><lines><line number="1" hits="1"/></lines></class></classes><![CDATA[ a > b"#;
-    assert!(cobertura_to_lcov(xml).is_err());
+    drop(cobertura_to_lcov(xml).expect_err("expected an error"));
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn counts_class_lines_after_an_empty_methods_element() {
 #[test]
 fn rejects_a_line_after_an_empty_class_element() {
     let xml = r#"<coverage><classes><class filename="/w/a.py"/><line number="1" hits="1"/></classes></coverage>"#;
-    assert!(cobertura_to_lcov(xml).is_err());
+    drop(cobertura_to_lcov(xml).expect_err("expected an error"));
 }
 
 #[test]

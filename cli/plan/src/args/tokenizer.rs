@@ -6,7 +6,7 @@ use super::command::Command;
 use super::grammar::{Cli, Flags, Verb};
 use super::{ArgsError, help};
 
-pub(crate) fn without_usage(text: &str) -> String {
+pub(in crate) fn without_usage(text: &str) -> String {
     let mut out = String::new();
     let mut skipping = false;
     for line in text.lines() {
@@ -193,18 +193,18 @@ fn unsupported_option<S: AsRef<OsStr>>(args: &[S], error: &clap::Error) -> Optio
 
 fn parse_tokens<S: AsRef<OsStr>>(args: &[S]) -> Result<Option<Verb>, ArgsError> {
     Cli::try_parse_from(
-        std::iter::once(OsString::from("dx"))
+        core::iter::once(OsString::from("dx"))
             .chain(args.iter().map(|arg| arg.as_ref().to_os_string())),
     )
     .map(|cli| cli.verb)
     .map_err(|error| map_clap_error(args, &error))
 }
 
-pub(crate) fn selected_identity<S: AsRef<OsStr>>(
+pub(in crate) fn selected_identity<S: AsRef<OsStr>>(
     args: &[S],
 ) -> Option<(Option<OsString>, Vec<String>)> {
     let cli = Cli::try_parse_from(
-        std::iter::once(OsString::from("dx"))
+        core::iter::once(OsString::from("dx"))
             .chain(args.iter().map(|arg| arg.as_ref().to_os_string())),
     )
     .ok()?;
@@ -212,14 +212,14 @@ pub(crate) fn selected_identity<S: AsRef<OsStr>>(
     Some((flags.workspace, flags.bazel_startup_options))
 }
 
-pub(crate) struct Tokenized {
-    pub(crate) command: Command,
-    pub(crate) flags: Flags,
-    pub(crate) targets: Vec<OsString>,
-    pub(crate) passthrough: Vec<String>,
+pub(in crate) struct Tokenized {
+    pub(in crate) command: Command,
+    pub(in crate) flags: Flags,
+    pub(in crate) targets: Vec<OsString>,
+    pub(in crate) passthrough: Vec<String>,
 }
 
-pub(crate) fn tokenize<S: AsRef<OsStr>>(args: &[S]) -> Result<Tokenized, ArgsError> {
+pub(in crate) fn tokenize<S: AsRef<OsStr>>(args: &[S]) -> Result<Tokenized, ArgsError> {
     let command = parse_tokens(args)?.ok_or(ArgsError::MissingCommand)?;
     let (command, flags, targets, passthrough) = command.into_parts();
     Ok(Tokenized {

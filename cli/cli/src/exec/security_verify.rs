@@ -3,6 +3,7 @@
 mod tests;
 
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_AUDIT_FAILED, CODE_INVALID_ARGUMENTS, Env, check_stdout_write, emit_built, emit_event,
@@ -12,6 +13,10 @@ use dx_exec_core::notice_codes::CODE_SECURITY_VERIFIED;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_output::{FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event};
 use dx_plan::args::Invocation;
+use serde_json::Value;
+use std::fs;
+use std::io::ErrorKind;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use base64::engine::general_purpose::STANDARD;
 use std::fs;
@@ -126,7 +131,7 @@ fn certificate_der(value: &serde_json::Value) -> Option<Vec<u8>> {
         .or_else(|| {
             value.pointer("/verificationMaterial/x509CertificateChain/certificates/0/rawBytes")
         })
-        .and_then(serde_json::Value::as_str);
+        .and_then(Value::as_str);
     if let Some(raw) = raw {
         return engine.decode(raw).ok();
     }

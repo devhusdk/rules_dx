@@ -6004,13 +6004,15 @@ fn unsafe_fixes_reach_the_fixers_only_on_request() {
 
 fn trivy_image_config_tool(
     argv: &[OsString],
-    _cwd: &Path,
+    cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     assert_eq!(argv[1], OsString::from("image"));
     assert!(argv.contains(&OsString::from("--offline-scan")));
     let layout = argv.last().expect("layout").to_string_lossy().into_owned();
+    assert!(!Path::new(&layout).is_absolute(), "{layout}");
+    assert!(cwd.join(&layout).join("oci-layout").is_file(), "{layout}");
     let report = serde_json::json!({
         "SchemaVersion": 2,
         "Results": [{

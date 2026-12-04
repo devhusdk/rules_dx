@@ -25,14 +25,14 @@ def site_unit_tests(name):
                 "the user book routes every chapter to a Markdown page",
                 [
                     [mdbook_page_list(USER_BOOK)[0][:3], mdbook_page_list(USER_BOOK)[1][:3]],
-                    [len(routes) for routes in [mdbook_page_list(USER_BOOK)[0]]],
+                    mdbook_page_list(USER_BOOK)[0],
                 ],
                 [
                     [
                         ["README.md", "docs/README.md", "docs/adopting-existing-bazel.md"],
                         [None, "//docs:README.md", "//docs:adopting-existing-bazel.md"],
                     ],
-                    [43],
+                    [chapter.route for chapter in USER_BOOK if chapter.kind != "section"],
                 ],
             ),
             expect_equal(

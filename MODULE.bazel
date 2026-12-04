@@ -1011,6 +1011,18 @@ dx_pins.archive(
     pins = "//dotnet:pins.json",
 )
 dx_pins.archive(
+    name = "dx_csharpier",
+    build = "//dotnet/private:csharpier.BUILD.bazel",
+    key = "csharpier",
+    pins = "//dotnet:pins.json",
+)
+dx_pins.archive(
+    name = "dx_fantomas",
+    build = "//dotnet/private:fantomas.BUILD.bazel",
+    key = "fantomas",
+    pins = "//dotnet:pins.json",
+)
+dx_pins.archive(
     name = "dx_libfuzzer_dotnet",
     build = "//dotnet/private:libfuzzer_dotnet.BUILD.bazel",
     key = "libfuzzer_dotnet",
@@ -1778,6 +1790,7 @@ use_repo(
     "dx_coreutils__macos_x86_64",
     "dx_coreutils__windows_arm64",
     "dx_coreutils__windows_x86_64",
+    "dx_csharpier",
     "dx_d_containers",
     "dx_d_dcd",
     "dx_d_dscanner",
@@ -1787,6 +1800,7 @@ use_repo(
     "dx_elvis",
     "dx_erlfmt",
     "dx_error_prone",
+    "dx_fantomas",
     "dx_fortran_toolchains",
     "dx_fortran_toolchains__linux_arm64",
     "dx_fortran_toolchains__linux_x86_64",

@@ -39,36 +39,21 @@ fn clean_source_compiles() {
 fn syntax_error_is_rejected() {
     let run = check("DX_SYNTAX");
     assert!(!run.status.success());
-    assert!(
-        run.stderr
-            .contains("syntax_error.zig:2:"),
-        "{}",
-        run.stderr
-    );
+    assert!(run.stderr.contains("syntax_error.zig:2:"), "{}", run.stderr);
 }
 
 #[test]
 fn type_error_is_rejected() {
     let run = check("DX_TYPE");
     assert!(!run.status.success());
-    assert!(
-        run.stderr
-            .contains("type_error.zig:2:"),
-        "{}",
-        run.stderr
-    );
+    assert!(run.stderr.contains("type_error.zig:2:"), "{}", run.stderr);
 }
 
 #[test]
 fn unused_local_is_an_error() {
     let run = check("DX_UNUSED");
     assert!(!run.status.success());
-    assert!(
-        run.stderr
-            .contains("unused_error.zig:2:"),
-        "{}",
-        run.stderr
-    );
+    assert!(run.stderr.contains("unused_error.zig:2:"), "{}", run.stderr);
 }
 
 #[test]

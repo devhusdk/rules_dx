@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-//! Compiles the C and C++ sources and records the compiler path.
-=======
 //! Compiles the C and C++ sources for the native_call fixture.
->>>>>>> origin/main
 
 use std::env;
 use std::error::Error;
@@ -11,19 +7,11 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn Error>> {
-<<<<<<< HEAD
-    let mut out = io::stdout().lock();
-    writeln!(out, "cargo:rerun-if-changed=cc_build.rs")?;
-    writeln!(out, "cargo:rerun-if-changed=native_cc.c")?;
-    writeln!(out, "cargo:rerun-if-changed=native_cc.cc")?;
-    writeln!(out, "cargo:rerun-if-changed=native_cc.h")?;
-=======
     let mut stdout = io::stdout();
     writeln!(stdout, "cargo:rerun-if-changed=cc_build.rs")?;
     writeln!(stdout, "cargo:rerun-if-changed=native_cc.c")?;
     writeln!(stdout, "cargo:rerun-if-changed=native_cc.cc")?;
     writeln!(stdout, "cargo:rerun-if-changed=native_cc.h")?;
->>>>>>> origin/main
 
     cc::Build::new().file("native_cc.c").compile("native_cc_c");
 

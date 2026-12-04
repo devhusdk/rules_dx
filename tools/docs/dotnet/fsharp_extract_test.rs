@@ -1,17 +1,3 @@
-<<<<<<< HEAD
-//! The F# extractor fixture shards carry signatures, docs and sources.
-
-#[cfg(test)]
-mod tests {
-    use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
-    use documentation_ir::validate_shard;
-    use shard_test_support::{extension, shard};
-    use std::fs;
-
-    const PREFIX: &str = "fsharp:Dx.Fixture.FsLedger:Dx.Fixture.FsLedger.";
-    const LEDGER: &str = "tools/docs/dotnet/fixture/fsharp/ledger/Ledger.fs";
-
-=======
 //! F# docs extract tests.
 
 #[cfg(test)]
@@ -25,7 +11,6 @@ mod tests {
     const PREFIX: &str = "fsharp:Dx.Fixture.FsLedger:Dx.Fixture.FsLedger.";
     const LEDGER: &str = "tools/docs/dotnet/fixture/fsharp/ledger/Ledger.fs";
 
->>>>>>> origin/main
     fn symbols<'shard>(shard: &'shard DocIr, name: &str) -> Vec<&'shard Symbol> {
         let id = format!("{PREFIX}{name}");
         let overload = format!("{id}~~");
@@ -39,11 +24,7 @@ mod tests {
     fn symbol<'shard>(shard: &'shard DocIr, name: &str) -> &'shard Symbol {
         let found = symbols(shard, name);
         assert_eq!(found.len(), 1, "{name} must name exactly one symbol");
-<<<<<<< HEAD
-        found.first().copied().expect("one symbol")
-=======
         found[0]
->>>>>>> origin/main
     }
 
     fn overload<'shard>(shard: &'shard DocIr, name: &str, signature: &str) -> &'shard Symbol {
@@ -143,11 +124,7 @@ mod tests {
     fn the_defines_select_the_members() {
         let base = shard("DX_FIXTURE_FSHARP_SHARD").unwrap();
         let extra = shard("DX_FIXTURE_FSHARP_EXTRA_SHARD").unwrap();
-<<<<<<< HEAD
-        assert!(symbols(&base, "Amounts.extra").is_empty());
-=======
         assert_eq!(symbols(&base, "Amounts.extra").len(), 0_usize);
->>>>>>> origin/main
         let found = symbol(&extra, "Amounts.extra");
         assert!(
             extension(found, "fsharp.config")

@@ -2,17 +2,11 @@
 
 #[cfg(test)]
 mod tests {
-<<<<<<< HEAD
-    use std::fs;
-    use std::path::{Path, PathBuf};
-
-=======
 
     use std::fmt::Write as _;
     use std::fs;
     use std::path::{Path, PathBuf};
 
->>>>>>> origin/main
     fn walk(dir: &Path, into: &mut Vec<PathBuf>) {
         let entries =
             fs::read_dir(dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
@@ -37,12 +31,7 @@ mod tests {
     fn listing(paths: &[&PathBuf]) -> String {
         let mut text = String::new();
         for path in paths {
-<<<<<<< HEAD
-            text.push_str(&path.display().to_string());
-            text.push('\n');
-=======
             writeln!(text, "{}", path.display()).expect("write to a string");
->>>>>>> origin/main
         }
         text
     }

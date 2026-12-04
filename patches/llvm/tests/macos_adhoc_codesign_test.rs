@@ -2,18 +2,6 @@
 
 #[cfg(test)]
 mod tests {
-<<<<<<< HEAD
-    use std::fs;
-    use std::path::Path;
-
-    const MH_MAGIC_64: u32 = 0xfeed_facf;
-    const LC_CODE_SIGNATURE: u32 = 0x1d;
-    const HEADER_SIZE: usize = 32;
-
-    fn word(bytes: &[u8], at: usize) -> Option<u32> {
-        let word = bytes.get(at..at.checked_add(4)?)?;
-        Some(u32::from_le_bytes(word.try_into().ok()?))
-=======
 
     use std::fs;
     use std::path::Path;
@@ -25,7 +13,6 @@ mod tests {
     fn word(bytes: &[u8], at: usize) -> Option<u32> {
         let word = bytes.get(at..at.checked_add(4)?)?;
         Some(u32::from_ne_bytes(word.try_into().ok()?))
->>>>>>> origin/main
     }
 
     fn load_commands(bytes: &[u8]) -> Result<Vec<u32>, String> {
@@ -37,23 +24,14 @@ mod tests {
         let mut commands = Vec::new();
         for _ in 0..count {
             commands.push(word(bytes, at).ok_or("truncated load command")?);
-<<<<<<< HEAD
-            let size_at = at.checked_add(4).ok_or("load command offset overflows")?;
-            let size = word(bytes, size_at).ok_or("truncated load command")?;
-=======
             let size = word(bytes, at.checked_add(4).ok_or("offset overflow")?)
                 .ok_or("truncated load command")?;
->>>>>>> origin/main
             if size == 0 {
                 return Err("zero-sized load command".to_owned());
             }
             at = at
                 .checked_add(usize::try_from(size).map_err(|error| error.to_string())?)
-<<<<<<< HEAD
-                .ok_or("load command offset overflows")?;
-=======
                 .ok_or("offset overflow")?;
->>>>>>> origin/main
         }
         Ok(commands)
     }

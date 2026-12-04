@@ -11,7 +11,6 @@ rust_binary(
     crate_name = "dx_runtime",
     deps = [
         "//android/private/packaging/ops",
-        "//cli/error:dx_error",
         "//cli/fuzz_run:dx_fuzz_run",
         "//cli/hpc_coverage:dx_hpc_coverage",
         "//cli/lcov:dx_lcov",

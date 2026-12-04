@@ -1,17 +1,3 @@
-<<<<<<< HEAD
-//! The C# extractor fixture shards carry signatures, docs and sources.
-
-#[cfg(test)]
-mod tests {
-    use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
-    use documentation_ir::validate_shard;
-    use shard_test_support::shard;
-    use std::fs;
-
-    const PREFIX: &str = "csharp:Dx.Fixture.Ledger:Dx.Fixture.Ledger.";
-    const ACCOUNT: &str = "tools/docs/dotnet/fixture/csharp/ledger/Account.cs";
-
-=======
 //! C# docs extract tests.
 
 #[cfg(test)]
@@ -25,7 +11,6 @@ mod tests {
     const PREFIX: &str = "csharp:Dx.Fixture.Ledger:Dx.Fixture.Ledger.";
     const ACCOUNT: &str = "tools/docs/dotnet/fixture/csharp/ledger/Account.cs";
 
->>>>>>> origin/main
     fn symbols<'shard>(shard: &'shard DocIr, name: &str) -> Vec<&'shard Symbol> {
         let id = format!("{PREFIX}{name}");
         let overload = format!("{id}~~");
@@ -39,11 +24,7 @@ mod tests {
     fn symbol<'shard>(shard: &'shard DocIr, name: &str) -> &'shard Symbol {
         let found = symbols(shard, name);
         assert_eq!(found.len(), 1, "{name} must name exactly one symbol");
-<<<<<<< HEAD
-        found.first().copied().expect("one symbol")
-=======
         found[0]
->>>>>>> origin/main
     }
 
     fn overload<'shard>(shard: &'shard DocIr, name: &str, signature: &str) -> &'shard Symbol {
@@ -75,13 +56,8 @@ mod tests {
             assert_eq!(symbol(&shard, name).kind(), kind, "{name}");
         }
         assert_eq!(symbols(&shard, "Account.Deposit").len(), 2);
-<<<<<<< HEAD
-        assert!(!symbol(&shard, "Plain.X").id.is_empty());
-        assert!(!symbol(&shard, "Point").id.is_empty());
-=======
         let _plain = symbol(&shard, "Plain.X");
         let _point = symbol(&shard, "Point");
->>>>>>> origin/main
         let ids: Vec<&str> = shard.symbols.iter().map(|sym| sym.id.as_str()).collect();
         assert!(
             !ids.iter().any(|id| id.contains("Hidden")),
@@ -133,11 +109,7 @@ mod tests {
     fn the_defines_select_the_members() {
         let base = shard("DX_FIXTURE_SHARD").unwrap();
         let extra = shard("DX_FIXTURE_EXTRA_SHARD").unwrap();
-<<<<<<< HEAD
-        assert!(symbols(&base, "Account.Freeze").is_empty());
-=======
         assert_eq!(symbols(&base, "Account.Freeze").len(), 0_usize);
->>>>>>> origin/main
         assert_eq!(symbols(&extra, "Account.Freeze").len(), 1);
         assert_ne!(
             fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("read"),

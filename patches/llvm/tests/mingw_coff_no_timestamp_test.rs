@@ -2,10 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-<<<<<<< HEAD
-=======
 
->>>>>>> origin/main
     use std::fs;
 
     #[test]
@@ -20,11 +17,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{} is shorter than a COFF header", object.display()));
             assert_eq!(
                 stamp,
-<<<<<<< HEAD
-                [0_u8; 4],
-=======
                 [0, 0, 0, 0],
->>>>>>> origin/main
                 "{} has a nonzero TimeDateStamp",
                 object.display()
             );

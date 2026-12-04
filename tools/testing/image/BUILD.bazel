@@ -25,6 +25,7 @@ rust_library(
         "//cli/binfmt:dx_binfmt",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
+        "//tools/testing:dx_testing",
     ],
 )
 

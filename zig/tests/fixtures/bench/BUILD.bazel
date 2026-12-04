@@ -16,11 +16,13 @@ zig_bench(
 
 sh_test(
     name = "parse_bench_run_test",
-    srcs = ["run_test.sh"],
+    srcs = ["@rules_dx//tools/testing:bench_output_test.sh"],
     args = [
+        "$(rootpath @rules_dx//tools/testing:bench_json_check)",
+        "'parse ns/op'",
+        "--",
         "$(rootpath @rules_dx//zig/private:bench_run.sh)",
         "$(rootpath :parse_bench_bin)",
-        "$(rootpath @rules_dx//tools/testing:bench_json_check)",
     ],
     data = [
         "@rules_dx//tools/testing:bench_json_check",

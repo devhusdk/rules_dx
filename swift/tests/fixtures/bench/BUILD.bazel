@@ -23,10 +23,12 @@ swift_bench(
 sh_test(
     name = "parse_bench_run_test",
     timeout = "short",
-    srcs = ["run_test.sh"],
+    srcs = ["@rules_dx//tools/testing:bench_output_test.sh"],
     args = [
-        "$(rootpath :parse_bench_bin)",
         "$(rootpath @rules_dx//tools/testing:bench_json_check)",
+        "parse_small",
+        "--",
+        "$(rootpath :parse_bench_bin)",
     ],
     data = [
         ":parse_bench_bin",

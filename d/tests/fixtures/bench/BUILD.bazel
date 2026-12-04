@@ -16,10 +16,12 @@ d_bench(
 
 sh_test(
     name = "parse_bench_run_test",
-    srcs = ["run_test.sh"],
+    srcs = ["//tools/testing:bench_output_test.sh"],
     args = [
-        "$(rootpath :parse_bench_bin)",
         "$(rootpath //tools/testing:bench_json_check)",
+        "parse_small",
+        "--",
+        "$(rootpath :parse_bench_bin)",
     ],
     data = [
         "//tools/testing:bench_json_check",

@@ -16,6 +16,7 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 exports_files(
     [
         "action_input.bzl",
+        "bench_output_test.sh",
         "cc_windows_facts_test.rs",
         "child_runfiles.bzl",
         "clang_diagnostics_test.rs",

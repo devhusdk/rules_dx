@@ -1,4 +1,4 @@
-use dx_testing_image::fatbin::{self, Entry, Kind, sorted};
+use dx_testing_image::fatbin::{self, Entry, Kind};
 
 fn expected() -> Vec<Entry> {
     vec![
@@ -19,29 +19,13 @@ fn expected() -> Vec<Entry> {
 
 #[test]
 fn archive_holds_sass_for_each_sm_and_ptx_for_each_compute() {
-    let archives = std::env::var("DX_CUDA_ARCHIVES").unwrap();
-    let mut checked = 0;
-    for path in archives.split_whitespace().filter(|p| p.ends_with(".a")) {
-        let entries = fatbin::device_code(&dx_testing::read_runfile(path)).unwrap();
-        assert_eq!(sorted(entries), sorted(expected()), "{path}");
-        checked += 1;
-    }
-    assert!(checked > 0, "no static archive in {archives}");
+    fatbin::assert_archives_hold(&expected(), &[".a"]);
 }
 
 #[test]
 fn binary_holds_device_code_and_links_cublas_without_libcudart() {
-    let binary = dx_testing::read_runfile(&std::env::var("DX_CUDA_BINARY").unwrap());
-    assert_eq!(
-        sorted(fatbin::device_code(&binary).unwrap()),
-        sorted(expected())
-    );
-    let needed = fatbin::needed_libraries(&binary).unwrap();
-    assert!(!needed.is_empty(), "the binary links libc dynamically");
-    assert!(
-        needed.iter().all(|lib| !lib.starts_with("libcudart")),
-        "static runtime must not need libcudart: {needed:?}"
-    );
+    let binary = fatbin::binary_with_device_code(&expected());
+    let needed = fatbin::static_runtime_needed(&binary, "binary");
     let major = std::env::var("DX_CUDA_MAJOR").unwrap();
     for soname in [
         format!("libcublas.so.{major}"),

@@ -113,7 +113,7 @@ dx_pins = module_extension(
             },
         ),
         "data": tag_class(
-            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from //core/private:pins_data.bzl.",
+            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from //core/private:pins_data.bzl, or as QUALITY_DATA[name] from quality_pins_data.bzl for dx_quality_* tags.",
             attrs = {
                 "name": attr.string(mandatory = True, doc = "Key of the content in DATA."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file of version, cells and archives."),

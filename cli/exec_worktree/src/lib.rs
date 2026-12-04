@@ -843,10 +843,7 @@ fn bazel_hook(dir: &Path, bazel_args: &[String], err: &mut dyn Write) -> i32 {
         dx_output::write_stderr(err, format_args!("dx: refused: {reason}\n"));
         return bazel::REFUSED_EXIT;
     }
-    if matches!(
-        bazel::command(bazel_args),
-        None | Some("shutdown")
-    ) {
+    if matches!(bazel::command(bazel_args), None | Some("shutdown")) {
         return 0;
     }
     let Ok(workspace) = dx_process::discover_real(dir, None) else {
@@ -962,10 +959,10 @@ fn hook_error(err: &mut dyn Write, error: &WorktreeError) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_worktree::host::Download;
-    use dx_worktree::ops::State;
     use dx_plan::args;
     use dx_testing::cli;
+    use dx_worktree::host::Download;
+    use dx_worktree::ops::State;
     use dx_worktree::setup;
     use std::fs;
 
@@ -1144,7 +1141,10 @@ mod tests {
         let mut path_out = Vec::new();
         let path_invocation = parsed(&["worktree", "add", "x", "--path-only"]);
         add_output(&mut path_out, &mut err, &path_invocation, "x", &reused).expect("output");
-        assert_eq!(String::from_utf8(path_out).expect("utf8"), "/cache/slots/3\n");
+        assert_eq!(
+            String::from_utf8(path_out).expect("utf8"),
+            "/cache/slots/3\n"
+        );
         assert_eq!(String::from_utf8(err).expect("utf8"), "");
     }
 
@@ -1756,9 +1756,13 @@ mod tests {
              repository cache downloads unused for 30 days, 2 entries, 1.0 KiB: /bazel/cache/repos/v1/content_addressable\n\
              dx worktree: 4.3 KiB to reclaim; run `dx worktree prune --apply`\n"
         );
-        let (applied_code, applied_text) = run_prune_output(&["worktree", "prune", "--apply"], &full);
+        let (applied_code, applied_text) =
+            run_prune_output(&["worktree", "prune", "--apply"], &full);
         assert_eq!(applied_code, 0_i32);
-        assert!(applied_text.ends_with("dx worktree: pruned 4.3 KiB\n"), "{applied_text}");
+        assert!(
+            applied_text.ends_with("dx worktree: pruned 4.3 KiB\n"),
+            "{applied_text}"
+        );
         for words in [
             &["worktree", "prune"][..],
             &["worktree", "prune", "--apply"],
@@ -1803,7 +1807,8 @@ mod tests {
         let (code, text) = run_prune_output(&["worktree", "prune", "-q"], &pruned());
         assert_eq!(text, "");
         assert_eq!(code, 1_i32);
-        let (quiet_code, quiet_text) = run_prune_output(&["worktree", "prune", "--apply", "-q"], &pruned());
+        let (quiet_code, quiet_text) =
+            run_prune_output(&["worktree", "prune", "--apply", "-q"], &pruned());
         assert_eq!((quiet_code, quiet_text.as_str()), (0_i32, ""));
     }
 
@@ -1884,8 +1889,7 @@ mod tests {
         const LAUNCHER: &str = "\"${CLAUDE_PROJECT_DIR:-.}\"/tools/dx ";
         for file in setup::HOOK_FILES {
             let settings: serde_json::Value =
-                serde_json::from_str(&setup::settings_text(file))
-                    .expect("settings json");
+                serde_json::from_str(&setup::settings_text(file)).expect("settings json");
             let mut kinds: Vec<HookKind> = settings["hooks"]
                 .as_object()
                 .expect("hooks object")
@@ -1989,7 +1993,10 @@ mod tests {
         assert!(err.contains("dx worktree add"), "{err}");
         let cursor = r#"{"conversation_id":"k1","cursor_version":"2.0","hook_event_name":"subagentStop","subagent_type":"explore","status":"completed"}"#;
         let (stop_code, stop_out, stop_err) = hook(HookKind::Stop, cursor, dir.path());
-        assert_eq!((stop_code, stop_out.as_str(), stop_err.as_str()), (0_i32, "", ""));
+        assert_eq!(
+            (stop_code, stop_out.as_str(), stop_err.as_str()),
+            (0_i32, "", "")
+        );
     }
 
     #[test]

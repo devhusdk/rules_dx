@@ -1,5 +1,7 @@
 //! Prebuilt guard.
 
+extern crate alloc;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_plan::args::Command;
 use dx_plan::plan::registry::{Consumer, aspects_for};

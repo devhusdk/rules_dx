@@ -1,4 +1,7 @@
 //! Check tools.
+
+extern crate alloc;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 

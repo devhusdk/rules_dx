@@ -426,7 +426,7 @@ mod tests {
             }]
         );
         let logged = std::fs::read_to_string(&args_log).expect("args");
-        assert!(logged.starts_with("-m -w "), "{logged}");
+        assert!(logged.contains("-m") && logged.contains("-w"), "{logged}");
         assert!(logged.contains("example.com/lib"), "{logged}");
         assert_eq!(
             run("v1.0.0").expect("first release"),

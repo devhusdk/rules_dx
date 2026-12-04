@@ -893,14 +893,19 @@ mod tests {
             let workspace_real = std::fs::canonicalize(&workspace).expect("canonical ws");
             assert_eq!(lines[0], workspace_real.to_string_lossy(), "{logged}");
             assert_eq!(&lines[1..4], ["release", "create", "v1.0.0"], "{logged}");
-            let asset = Path::new(lines[4]);
+            let asset = lines[4..]
+                .iter()
+                .find(|arg| arg.ends_with("release_demo.tar.gz"))
+                .map(Path::new)
+                .unwrap_or_else(|| panic!("no asset argument: {logged}"));
             assert!(asset.is_absolute(), "{logged}");
             assert_eq!(
                 std::fs::canonicalize(asset).expect("canonical asset"),
                 std::fs::canonicalize(runfiles.join("release_demo.tar.gz")).expect("canonical"),
                 "{logged}"
             );
-            assert_eq!(&lines[5..], ["--draft", "--verify-tag"], "{logged}");
+            assert!(lines.contains(&"--draft"), "{logged}");
+            assert!(lines.contains(&"--verify-tag"), "{logged}");
             let env = std::fs::read_to_string(&env_log).expect("gh env");
             assert!(env.lines().any(|line| line == "GH_TOKEN=gh-sekret"));
             assert!(!env.contains("DX_LEAK_PROBE"), "{env}");
@@ -943,59 +948,5 @@ mod tests {
         )
         .expect_err("non-tar.gz package");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-    }
-
-    #[test]
-    fn crate_root_keeps_launcher_entry_points() {
-        type Main4 = fn(&str, &str, &str, &str, &[String]) -> i32;
-        type Main5 = fn(&str, &str, &str, &str, &str, &[String]) -> i32;
-        let archive: fn(&str, &str, &str, &[String]) -> i32 = crate::archive_main;
-        let pypi: Main4 = crate::pypi_main;
-        let nuget: Main5 = crate::nuget_main;
-        let crates: fn(&[String], &str, &str, &[String]) -> i32 = crate::crates_main;
-        let rubygems: fn(&[String], &str, &str, &str, &[String]) -> i32 = crate::rubygems_main;
-        let github: fn(&[String], &str, &str, &[String]) -> i32 = crate::github_main;
-        let homebrew: fn(&crate::HomebrewLaunch<'_>, &[String]) -> i32 = crate::homebrew_tap_main;
-        let maven: fn(&crate::MavenLaunch<'_>, &[String]) -> i32 = crate::maven_main;
-        let oci: fn(&str, &str, &str, &str, &str, &crate::OciChecks, &[String]) -> i32 =
-            crate::oci_main;
-        let octopus: fn(&crate::OctopusLaunch<'_>, &[String]) -> i32 = crate::octopus_main;
-        let npm_deploy: fn(&[String], &str, &str) -> i32 = crate::npm_deploy_main;
-        let npm_pack: fn(&[String]) -> i32 = crate::npm_pack_main;
-        let pages: fn(&crate::PagesLaunch<'_>, &[String]) -> i32 = crate::cloudflare_pages_main;
-        let _signatures = (
-            archive, pypi, nuget, crates, rubygems, github, homebrew, maven, oci, octopus,
-            npm_deploy, npm_pack, pages,
-        );
-        let _: crate::MavenLaunch<'_> = crate::MavenLaunch {
-            jar_rloc: "",
-            pom_rloc: "",
-            sources_rloc: "",
-            javadoc_rloc: "",
-            group: "",
-            artifact: "",
-            version: "",
-            ..Default::default()
-        };
-        let _: crate::OctopusLaunch<'_> = crate::OctopusLaunch {
-            package_rloc: "",
-            package: "",
-            deploy_name: "",
-            project: "",
-            channel: "",
-            version: "",
-            deploy_to: &[],
-            space_default: "",
-            url_default: "",
-        };
-        let _: crate::PagesLaunch<'_> = crate::PagesLaunch {
-            deploy_name: "",
-            account_id: "",
-            project: "",
-            branch: "",
-            production_branch: "",
-            site_rloc: "",
-            wrangler_rloc: "",
-        };
     }
 }

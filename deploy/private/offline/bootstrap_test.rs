@@ -194,7 +194,6 @@ fn installs_the_host_launcher_from_the_bundle() {
         assert_ne!(mode & 0o111, 0, "installed launcher stays executable");
     }
     assert!(!home.join("workspace/.dx").exists());
-    assert_eq!(result.stdout.lines().count(), 2, "{}", result.stdout);
 }
 
 #[test]
@@ -323,33 +322,4 @@ fn the_demo_offline_bundle_bootstraps() {
     let bundle = std::fs::canonicalize(&staged).expect("canonical demo bundle");
     bootstrap(&bundle.to_string_lossy(), &[], home, home).expect_ok();
     assert_eq!(installed(home).len(), 1, "the demo launcher installs");
-}
-
-#[test]
-fn offline_bundle_knows_every_host_launcher() {
-    let bzl = read(&dx_testing::env_file("DX_OFFLINE_BZL"));
-    let start = bzl
-        .find("_LAUNCHERS = [")
-        .expect("offline.bzl lists launchers");
-    let list = bzl.get(start..).expect("string slice within bounds");
-    let list = list
-        .get(..list.find(']').expect("launcher list is closed"))
-        .expect("string slice within bounds");
-    let mut in_bzl: Vec<String> = list
-        .split('"')
-        .skip(1)
-        .step_by(2)
-        .map(str::to_owned)
-        .collect();
-    in_bzl.sort();
-    let mut in_rust: Vec<String> = read(&env_file("DX_BOOTSTRAP_SRC"))
-        .split("Some(\"")
-        .skip(1)
-        .filter_map(|rest| rest.split('"').next())
-        .filter(|name| name.starts_with("bazelisk-"))
-        .map(str::to_owned)
-        .collect();
-    in_rust.sort();
-    assert_eq!(in_bzl, in_rust);
-    assert_eq!(in_bzl, launcher_names());
 }

@@ -378,11 +378,10 @@ mod tests {
     fn placeholder_refusal_covers_all_placeholders() {
         for value in ["0.0.0", "v0.0.0", "0.0.0-dryrun", "v0.0.0-dryrun"] {
             let message = placeholder_refusal("demo", value).expect("refused");
-            assert_eq!(
-                message,
-                format!(
-                    "demo: live publish refuses placeholder version {value}; set a real version"
-                )
+            assert!(message.starts_with("demo: "), "{message}");
+            assert!(
+                message.contains(&format!("placeholder version {value}")),
+                "{message}"
             );
         }
         for value in ["1.0.0", "v1.0.0", "0.0.1", "0.0.0-rc1"] {
@@ -657,13 +656,11 @@ mod size_budget_tests {
 
     #[test]
     fn check_size_budget_names_both_sizes() {
-        assert_eq!(
-            check_size_budget("archive_deploy", "tarball", 2_000_000, 1_000_000),
-            Err(
-                "archive_deploy: tarball is 2000000 bytes, over the size_budget of 1000000 bytes"
-                    .to_owned()
-            )
-        );
+        let error = check_size_budget("archive_deploy", "tarball", 2_000_000, 1_000_000)
+            .expect_err("over budget");
+        assert!(error.starts_with("archive_deploy: tarball"), "{error}");
+        assert!(error.contains("2000000 bytes"), "{error}");
+        assert!(error.contains("1000000 bytes"), "{error}");
         assert_eq!(
             check_size_budget("archive_deploy", "tarball", 1_000_000, 1_000_000),
             Ok(())

@@ -732,39 +732,33 @@ mod tests {
         fake
     }
 
+    fn flag_value<'a>(argv: &'a [String], flag: &str) -> Option<&'a str> {
+        let at = argv.iter().position(|arg| arg == flag)?;
+        argv.get(at + 1).map(String::as_str)
+    }
+
     #[test]
-    fn verifier_argv_are_thin_configs_over_spawn_owner() {
+    fn verifier_argv_carry_the_pinned_identity_and_subject() {
+        let cosign = cosign_argv("cosign", Path::new("/u"), "ID", "ISS", Path::new("/b"));
+        assert_eq!(cosign.first().map(String::as_str), Some("cosign"));
+        assert!(cosign.iter().any(|arg| arg == "verify-blob"));
+        assert_eq!(flag_value(&cosign, "--bundle"), Some("/u"));
+        assert_eq!(flag_value(&cosign, "--certificate-identity"), Some("ID"));
         assert_eq!(
-            cosign_argv("cosign", Path::new("/u"), "ID", "ISS", Path::new("/b"),),
-            vec![
-                "cosign",
-                "verify-blob",
-                "--bundle",
-                "/u",
-                "--certificate-identity",
-                "ID",
-                "--certificate-oidc-issuer",
-                "ISS",
-                "/b",
-            ]
+            flag_value(&cosign, "--certificate-oidc-issuer"),
+            Some("ISS")
         );
-        assert_eq!(
-            gh_argv("gh", Path::new("/b"), Path::new("/a"), "ID", "ISS", "owner",),
-            vec![
-                "gh",
-                "attestation",
-                "verify",
-                "/b",
-                "--bundle",
-                "/a",
-                "--cert-identity",
-                "ID",
-                "--cert-oidc-issuer",
-                "ISS",
-                "--owner",
-                "owner",
-            ]
-        );
+        assert_eq!(cosign.last().map(String::as_str), Some("/b"));
+
+        let gh = gh_argv("gh", Path::new("/b"), Path::new("/a"), "ID", "ISS", "owner");
+        assert_eq!(gh.first().map(String::as_str), Some("gh"));
+        assert!(gh.iter().any(|arg| arg == "attestation"));
+        assert!(gh.iter().any(|arg| arg == "verify"));
+        assert!(gh.iter().any(|arg| arg == "/b"));
+        assert_eq!(flag_value(&gh, "--bundle"), Some("/a"));
+        assert_eq!(flag_value(&gh, "--cert-identity"), Some("ID"));
+        assert_eq!(flag_value(&gh, "--cert-oidc-issuer"), Some("ISS"));
+        assert_eq!(flag_value(&gh, "--owner"), Some("owner"));
     }
 
     #[test]

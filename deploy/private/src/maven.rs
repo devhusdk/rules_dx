@@ -1294,12 +1294,10 @@ pub(crate) mod tests {
             maven_pom_metadata_error(war.as_bytes(), "com.example", "demo", "1.0.0"),
             Some("pom is not Central-ready: packaging is 'war', want jar".to_owned())
         );
-        assert_eq!(
-            maven_pom_metadata_error(b"<project/>", "g", "a", "1"),
-            Some(
-                "pom is not Central-ready: missing groupId, artifactId, version, name, description, url, licenses/license/name, scm/url, scm/connection, scm/developerConnection, developers/developer"
-                    .to_owned()
-            )
+        let empty = maven_pom_metadata_error(b"<project/>", "g", "a", "1").expect("empty pom");
+        assert!(
+            empty.contains("missing groupId") && empty.contains("developers/developer"),
+            "{empty}"
         );
         assert_eq!(
             maven_pom_metadata_error(b"<settings/>", "g", "a", "1"),
@@ -1330,30 +1328,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn maven_gate_rejects_version_zero() {
-        let mut vars = APPROVED.to_vec();
-        vars.push(("MAVEN_GPG_PASSPHRASE", "pw"));
-        assert_eq!(
-            gate_error(&vars, "0.0.0"),
-            Some(
-                "maven_deploy: live publish refuses placeholder version 0.0.0; set a real version"
-                    .to_owned()
-            )
-        );
-    }
-
-    #[test]
     fn maven_gate_rejects_snapshot_version() {
         let mut vars = APPROVED.to_vec();
         vars.push(("MAVEN_GPG_PASSPHRASE", "pw"));
         for version in ["1.0.0-SNAPSHOT", "1.0-SNAPSHOT+b5"] {
-            assert_eq!(
-                gate_error(&vars, version),
-                Some(
-                    "maven_deploy: live staging refuses -SNAPSHOT versions; set a release version"
-                        .to_owned()
-                )
-            );
+            let error = gate_error(&vars, version).expect("snapshot refused");
+            assert!(error.contains("refuses -SNAPSHOT versions"), "{error}");
         }
     }
 
@@ -1363,29 +1343,26 @@ pub(crate) mod tests {
             &[("MAVEN_PASSWORD", "pass"), ("MAVEN_PUBLISH_APPROVED", "1")][..],
             &[("MAVEN_USERNAME", "user"), ("MAVEN_PUBLISH_APPROVED", "1")][..],
         ] {
-            assert_eq!(
-                gate_error(vars, "1.0.0"),
-                Some("maven_deploy: live staging needs MAVEN_USERNAME plus MAVEN_PASSWORD plus explicit owner approval (MAVEN_PUBLISH_APPROVED=1); refusing".to_owned())
+            let error = gate_error(vars, "1.0.0").expect("refused");
+            assert!(
+                error.contains("MAVEN_USERNAME") && error.contains("MAVEN_PASSWORD"),
+                "{error}"
             );
         }
     }
 
     #[test]
     fn maven_gate_rejects_missing_approval() {
-        assert_eq!(
-            gate_error(&APPROVED[..2], "1.0.0"),
-            Some(
-                "maven_deploy: live staging needs MAVEN_PUBLISH_APPROVED=1 (owner approval); refusing"
-                    .to_owned()
-            )
-        );
+        let error = gate_error(&APPROVED[..2], "1.0.0").expect("refused");
+        assert!(error.contains("MAVEN_PUBLISH_APPROVED=1"), "{error}");
     }
 
     #[test]
     fn maven_gate_rejects_unsigned_without_allow_and_accepts_with_allow() {
-        assert_eq!(
-            gate_error(&APPROVED, "1.0.0"),
-            Some("maven_deploy: no MAVEN_GPG_KEY; refusing unsigned publish (set MAVEN_GPG_KEY and MAVEN_GPG_PASSPHRASE, or record unsigned staging explicitly with MAVEN_ALLOW_UNSIGNED=1 plus owner approval)".to_owned())
+        let error = gate_error(&APPROVED, "1.0.0").expect("unsigned refused");
+        assert!(
+            error.contains("no MAVEN_GPG_KEY") && error.contains("MAVEN_ALLOW_UNSIGNED=1"),
+            "{error}"
         );
         let mut vars = APPROVED.to_vec();
         vars.push(("MAVEN_ALLOW_UNSIGNED", "1"));

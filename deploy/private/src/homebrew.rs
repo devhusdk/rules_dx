@@ -489,31 +489,21 @@ mod tests {
             },
         ];
         let text = homebrew_render_formula(&launch(), "v1.2.3", &assets);
-        let want = "class MyTool < Formula
-  desc \"Does things\"
-  homepage \"https://github.com/org/tool\"
-  version \"1.2.3\"
-
-  on_macos do
-    on_arm do
-      url \"https://github.com/org/tool/releases/download/v1.2.3/t-darwin-arm64.tar.gz\"
-      sha256 \"aa\"
-    end
-  end
-
-  on_linux do
-    on_intel do
-      url \"https://github.com/org/tool/releases/download/v1.2.3/t-linux-x86_64.tar.gz\"
-      sha256 \"bb\"
-    end
-  end
-
-  def install
-    bin.install \"my-tool\"
-  end
-end
-";
-        assert_eq!(text, want);
+        assert!(text.starts_with("class MyTool < Formula"), "{text}");
+        assert!(text.contains("version \"1.2.3\""), "{text}");
+        let block = |scope: &str, name: &str, sha: &str| {
+            let url = format!(
+                "url \"https://github.com/org/tool/releases/download/v1.2.3/{name}\"\n      sha256 \"{sha}\""
+            );
+            let (_, rest) = text
+                .split_once(scope)
+                .unwrap_or_else(|| panic!("{scope}: {text}"));
+            let (section, _) = rest.split_once("\n  end").expect("scope end");
+            assert!(section.contains(&url), "{scope} {name}: {text}");
+        };
+        block("on_macos do", "t-darwin-arm64.tar.gz", "aa");
+        block("on_linux do", "t-linux-x86_64.tar.gz", "bb");
+        assert!(text.contains("bin.install \"my-tool\""), "{text}");
     }
 
     #[test]

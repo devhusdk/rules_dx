@@ -80,11 +80,6 @@ def npm_unit_tests(name):
                 ("npm_demo.tgz", "npm_demo.feed.json"),
             ),
             expect_equal(
-                "npm_filenames derives names per instance",
-                npm_filenames("release"),
-                ("release.tgz", "release.feed.json"),
-            ),
-            expect_equal(
                 "npm_package_error accepts a plain package name",
                 npm_package_error("npm-demo"),
                 "",

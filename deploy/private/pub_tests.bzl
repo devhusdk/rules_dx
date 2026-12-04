@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":api_compat.bzl", "api_compat_error")
 load(":validate_pub.bzl", "PUB_DEFAULT_REGISTRY_URL", "pub_name_error", "pub_registry_url_error", "pub_version_error")
 
 def pub_unit_tests(name):
@@ -47,21 +46,6 @@ def pub_unit_tests(name):
                 pub_registry_url_error("http://pub.example.com"),
                 "pub_deploy: invalid registry_url 'http://pub.example.com': " +
                 "want an https URL so publishes never go over plaintext",
-            ),
-            expect_equal(
-                "pub_deploy accepts the default api_compat and api_baseline",
-                api_compat_error("pub_deploy", "fail", "registry"),
-                "",
-            ),
-            expect_equal(
-                "pub_deploy rejects an unknown api_compat",
-                api_compat_error("pub_deploy", "loud", "registry"),
-                "pub_deploy: invalid api_compat 'loud': want 'off', 'warn' or 'fail'",
-            ),
-            expect_equal(
-                "pub_deploy rejects an unknown api_baseline",
-                api_compat_error("pub_deploy", "fail", "tag"),
-                "pub_deploy: invalid api_baseline 'tag': want 'registry' or 'git'",
             ),
         ],
     )

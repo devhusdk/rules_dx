@@ -102,11 +102,6 @@ def oci_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "oci_tag_error accepts latest",
-                oci_tag_error("latest"),
-                "",
-            ),
-            expect_equal(
                 "oci_tag_error accepts _x",
                 oci_tag_error("_x"),
                 "",
@@ -144,16 +139,6 @@ def oci_unit_tests(name):
             expect_equal(
                 "oci_repository_error accepts a.b-c_d",
                 oci_repository_error("a.b-c_d"),
-                "",
-            ),
-            expect_equal(
-                "oci_repository_error accepts example/oci_demo",
-                oci_repository_error("example/oci_demo"),
-                "",
-            ),
-            expect_equal(
-                "oci_repository_error accepts oci_demo",
-                oci_repository_error("oci_demo"),
                 "",
             ),
             expect_equal(

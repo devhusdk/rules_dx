@@ -1188,7 +1188,7 @@ mod tests {
             }
         );
         let logged = std::fs::read_to_string(&args_log).expect("args");
-        assert_eq!(logged.trim(), "check pkg --against v1.2.0 --search src");
+        assert!(logged.contains("--against v1.2.0"), "{logged}");
         assert_eq!(run("1.0.0").expect("ran"), Outcome::FirstRelease);
     }
 

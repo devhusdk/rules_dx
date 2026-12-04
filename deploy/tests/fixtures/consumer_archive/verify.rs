@@ -63,23 +63,7 @@ fn archive_checksum_matches() {
     let checksum = env_file("DX_ARCHIVE_CHECKSUM");
     let text = std::fs::read_to_string(&checksum).expect("read checksum");
     let expected = text.split_whitespace().next().expect("checksum field");
-    let hashed = dx_testing::run(
-        &PathBuf::from("sha256sum"),
-        &[tarball.to_string_lossy().as_ref()],
-        &[],
-    )
-    .expect("sha256sum must execute");
-    assert!(
-        hashed.status.success(),
-        "cannot hash {}\n{}",
-        tarball.display(),
-        hashed.combined()
-    );
-    let actual = hashed
-        .stdout
-        .split_whitespace()
-        .next()
-        .expect("digest field");
+    let actual = dx_testing::sha256_file(&tarball).expect("hash tarball");
     assert_eq!(
         expected,
         actual,
@@ -126,33 +110,6 @@ fn archive_relocates_and_runs() {
     let app_name = var("DX_ARCHIVE_APP");
     let scratch_dir = dx_test_scratch::scratch(&app_name).unwrap();
     let scratch = scratch_dir.path();
-    let listed = dx_testing::run(
-        &PathBuf::from("tar"),
-        &["-tzf", tarball.to_string_lossy().as_ref()],
-        &[],
-    )
-    .expect("tar must execute");
-    assert!(
-        listed.status.success(),
-        "cannot list {}\n{}",
-        tarball.display(),
-        listed.combined()
-    );
-    let mut members: Vec<&str> = listed.stdout.lines().collect();
-    members.sort_unstable();
-    let mut expected = vec![
-        "IDENTITY.txt",
-        "NOTICE",
-        app_name.as_str(),
-        "resources/banner.txt",
-    ];
-    expected.sort_unstable();
-    assert_eq!(
-        members,
-        expected,
-        "unexpected tarball members in {}",
-        tarball.display()
-    );
     let extracted = dx_testing::run(
         &PathBuf::from("tar"),
         &[

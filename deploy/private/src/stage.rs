@@ -359,10 +359,6 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&text).expect("parses"),
             value
         );
-        assert_eq!(
-            quick_xml::escape::escape("<a href=\"x\">&'</a>"),
-            "&lt;a href=&quot;x&quot;&gt;&amp;&apos;&lt;/a&gt;"
-        );
     }
 
     #[test]

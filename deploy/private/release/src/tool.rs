@@ -613,9 +613,8 @@ mod tests {
 
     #[test]
     fn notice_text_lists_expand_in_order() {
-        let dir = std::env::temp_dir().join(format!("dx_notice_list_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("dir");
-        let list = dir.join("texts.txt");
+        let dir = tempfile::tempdir().expect("tempdir");
+        let list = dir.path().join("texts.txt");
         std::fs::write(&list, "a.txt\n\nb.txt\n").expect("list");
         let texts = vec![
             PathBuf::from(format!("@{}", list.display())),
@@ -629,7 +628,6 @@ mod tests {
                 PathBuf::from("c.txt")
             ]
         );
-        std::fs::remove_dir_all(&dir).expect("cleanup");
     }
 
     #[test]

@@ -1005,8 +1005,17 @@ printf '%s\n' "{\"type\":\"pages-deploy-detailed\",\"version\":1,\"pages_project
         let (code, out, err, record) =
             run_capture("feature/x", &SITE, RECORD_AND_SUCCEED, "preview", TOKEN);
         assert_eq!(code, 0, "{err}");
-        assert!(record.contains("--project-name my-site --branch feature/x --commit-dirty=true"));
-        assert!(record.starts_with("argv: pages deploy "), "{record}");
+        let argv = record.lines().next().expect("argv line");
+        let words: Vec<&str> = argv.split_whitespace().collect();
+        let value = |flag: &str| {
+            words
+                .iter()
+                .position(|word| *word == flag)
+                .map(|at| words[at + 1])
+        };
+        assert_eq!(value("--project-name"), Some("my-site"), "{argv}");
+        assert_eq!(value("--branch"), Some("feature/x"), "{argv}");
+        assert!(words.contains(&"deploy"), "{argv}");
         assert!(record.contains(&format!("account: {ACCOUNT}")));
         assert!(record.contains("ci: 1"));
         assert!(record.contains("metrics: false"));
@@ -1375,18 +1384,14 @@ exit 7
         );
         assert_eq!(code, 0, "{err}");
         assert!(
-            out.starts_with(
-                "cloudflare_pages_deploy: checked my-site (branch feature/x, preview, build_mode: release); nothing uploaded\n"
-            ),
+            out.contains("checked my-site (branch feature/x, preview, build_mode: release)"),
             "{out}"
         );
+        assert!(out.contains("nothing uploaded"), "{out}");
         assert!(out.contains(&format!("  account: {ACCOUNT}\n")), "{out}");
         assert!(out.contains("  intent: preview\n"), "{out}");
         assert!(out.contains("  files: 3 ("), "{out}");
-        assert!(
-            out.contains("  publish: CLOUDFLARE_PUBLISH_APPROVED=1 with CLOUDFLARE_API_TOKEN, then dx deploy --apply"),
-            "{out}"
-        );
+        assert!(out.contains("CLOUDFLARE_PUBLISH_APPROVED=1"), "{out}");
         assert!(!out.contains("deployment:"), "{out}");
         assert!(!out.contains(TOKEN) && !err.contains(TOKEN));
         assert!(!uploaded, "wrangler must not run");

@@ -148,6 +148,9 @@ fn split_missing_input_fails() {
     ];
     let run = run_dx("symbols_split", &args);
     assert!(!run.status.success());
+    for n in ["stripped", "debug", "manifest"] {
+        assert!(!tmp.join(n).exists(), "{n} was written");
+    }
 }
 
 #[test]

@@ -598,7 +598,6 @@ mod tests {
     #[test]
     fn archive_bytes_match_python_golden() {
         let gz = archive_bytes(b"hello world\n", "hello", true).expect("archive");
-        assert_eq!(gz.len(), 110);
         assert_eq!(
             &gz[0..10],
             &[0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff]

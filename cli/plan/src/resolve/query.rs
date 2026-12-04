@@ -98,17 +98,17 @@ pub(crate) fn run_query_file(
     workspace: &Path,
     runner: &dyn QueryRunner,
     cache: Option<&GraphCache>,
-    argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
+    build_argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
 ) -> Result<Vec<String>, ResolveError> {
     if let Some(stdout) = cache.and_then(GraphCache::read) {
         return parse_owners(&stdout, label);
     }
     let file = write_query_file(expression, label)?;
-    let argv = argv(file.path())?;
+    let argv = build_argv(file.path())?;
     let result = ResolveError::run(runner, &argv, workspace, label)?;
     let owners = parse_owners(&result.stdout, label)?;
-    if let Some(cache) = cache {
-        cache.write(&result.stdout);
+    if let Some(graph_cache) = cache {
+        graph_cache.write(&result.stdout);
     }
     Ok(owners)
 }
@@ -120,8 +120,7 @@ mod tests {
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
-    use std::io::Error;
-    use std::io::ErrorKind;
+    use std::io::{self, Error, ErrorKind};
 
     #[test]
     fn randomized_query_order_yields_identical_argv() {
@@ -130,7 +129,16 @@ mod tests {
             seen: RefCell<Vec<Vec<String>>>,
         }
         impl QueryRunner for Capturing {
-            fn run_query(&self, argv: &[String], cwd: &Path) -> std::io::Result<QueryResult> {
+            fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+                None
+            }
+            fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+                None
+            }
+            fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+                self.run_query(argv, cwd)
+            }
+            fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
                 self.seen.borrow_mut().push(argv.to_vec());
                 let _: &Path = cwd;
                 Ok(QueryResult {
@@ -208,14 +216,15 @@ mod tests {
             err.to_string(),
             format!("query {label} failed: Bazel exited 7")
         );
-        let query = FakeQuery::new(vec![QueryResult {
+        let signal_query = FakeQuery::new(vec![QueryResult {
             code: None,
             stdout: Vec::new(),
             stderr: Vec::new(),
         }]);
-        let err = resolve(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("signal");
+        let signal_err =
+            resolve(&strings(&["pkg/a.py"]), &workspace, &signal_query, &[]).expect_err("signal");
         assert_eq!(
-            err,
+            signal_err,
             ResolveError::QueryFailed {
                 label: label.to_owned(),
                 failure: QueryFailure::Exit {
@@ -225,19 +234,20 @@ mod tests {
             }
         );
         assert!(
-            err.to_string().ends_with(
+            signal_err.to_string().ends_with(
                 "Bazel terminated by signal; cause unknown: Bazel printed no diagnostic"
             ),
-            "{err}"
+            "{signal_err}"
         );
-        let query = FakeQuery::new(vec![QueryResult {
+        let utf8_query = FakeQuery::new(vec![QueryResult {
             code: Some(0i32),
             stdout: vec![0xff, 0xfe],
             stderr: Vec::new(),
         }]);
-        let err = resolve(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("non-utf8");
+        let utf8_err =
+            resolve(&strings(&["pkg/a.py"]), &workspace, &utf8_query, &[]).expect_err("non-utf8");
         assert_eq!(
-            err,
+            utf8_err,
             ResolveError::QueryFailed {
                 label: label.to_owned(),
                 failure: QueryFailure::Output {
@@ -251,7 +261,16 @@ mod tests {
     fn a_query_that_cannot_launch_is_typed_as_a_launch_failure() {
         struct Missing;
         impl QueryRunner for Missing {
-            fn run_query(&self, _argv: &[String], _cwd: &Path) -> std::io::Result<QueryResult> {
+            fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+                None
+            }
+            fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+                None
+            }
+            fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+                self.run_query(argv, cwd)
+            }
+            fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
                 Err(Error::new(ErrorKind::NotFound, "bazel: not found"))
             }
         }
@@ -287,7 +306,7 @@ mod tests {
     #[test]
     fn a_wide_character_on_the_truncation_edge_is_not_split() {
         let mut stderr = "x".repeat(298);
-        stderr.push('€');
+        stderr.push('\u{20ac}');
         stderr.push_str("ERROR: /home/u/pkg/BUILD.bazel");
         let got = first_line(stderr.as_bytes());
         assert_eq!(got, format!("{}...", "x".repeat(298)));

@@ -7,7 +7,7 @@ const REPO: &str = "dx_consumer_fixtures";
 const EVERY_LANGUAGE: &str = "consumer.json";
 const MODULE_TEMPLATE: &str = "tools/testing/consumer/consumer_module.tmpl";
 
-pub(crate) fn language<'a>(workspace: &Path, path: &'a str) -> Option<&'a str> {
+pub(crate) fn language<'path>(workspace: &Path, path: &'path str) -> Option<&'path str> {
     let (lang, rest) = path.split_once('/')?;
     let file = rest.strip_prefix("tests/consumer/")?;
     if file.is_empty() || !workspace.join(lang).join("lang.json").is_file() {
@@ -35,7 +35,10 @@ pub(crate) fn languages(workspace: &Path, path: &str) -> Vec<String> {
     langs
 }
 
-pub(crate) fn seeds<'a>(external_labels: impl Iterator<Item = &'a str>, lang: &str) -> Vec<String> {
+pub(crate) fn seeds<'label>(
+    external_labels: impl Iterator<Item = &'label str>,
+    lang: &str,
+) -> Vec<String> {
     let own = format!("{lang}.json");
     let mut seeds: Vec<String> = external_labels
         .filter(|input| {
@@ -95,7 +98,7 @@ mod tests {
         );
         assert_eq!(
             languages(workspace, "tools/testing/consumer/other.tmpl"),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 

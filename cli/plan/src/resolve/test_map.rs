@@ -241,7 +241,7 @@ mod tests {
             &SelectionContext::unconfigured(&[]),
         )
         .expect("map");
-        assert_eq!(got, [] as [String; 0]);
+        assert_eq!(got, Vec::<String>::new());
     }
 
     #[test]

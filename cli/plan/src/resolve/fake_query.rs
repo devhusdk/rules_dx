@@ -1,5 +1,7 @@
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 use core::cell::RefCell;
-use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -95,6 +97,12 @@ impl QueryRunner for FakeQuery {
     fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
         self.registry.get(url).cloned()
     }
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        None
+    }
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.run_query(argv, cwd)
+    }
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let expression = match argv
             .iter()
@@ -115,9 +123,9 @@ impl QueryRunner for FakeQuery {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::slice;
     use dx_testing::cli::{graph_rule, strings};
     use std::fs;
-    use std::slice;
 
     #[test]
     fn results_replay_in_queue_order() {
@@ -177,8 +185,12 @@ mod tests {
     fn missing_query_file_is_an_io_error() {
         let query = FakeQuery::new(vec![FakeQuery::ok("")]);
         let argv = strings(&["query", "--query_file=/dx/no/such/query/file"]);
-        assert!(query.run_query(&argv, Path::new("/w")).is_err());
-        assert_eq!(query.calls(), [] as [(Vec<String>, PathBuf); 0]);
+        drop(
+            query
+                .run_query(&argv, Path::new("/w"))
+                .expect_err("missing query file"),
+        );
+        assert_eq!(query.calls(), Vec::<(Vec<String>, PathBuf)>::new());
     }
 
     #[test]

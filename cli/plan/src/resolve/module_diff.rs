@@ -57,7 +57,7 @@ dev.module(path = \"github.com/rhysd/actionlint\", sum = \"h1:a\", version = \"v
 use_repo(dev, \"com_github_rhysd_actionlint\")\n"
         );
         let mut expected = all;
-        expected.insert(repo("gazelle+", "go_deps", "com_github_rhysd_actionlint"));
+        expected.extend([repo("gazelle+", "go_deps", "com_github_rhysd_actionlint")]);
         assert_eq!(diff(HEAD, &head).expect("narrows").scopes, expected);
     }
 
@@ -185,7 +185,12 @@ use_repo(dev, \"com_github_rhysd_actionlint\")\n"
         ));
     }
 }
-use std::collections::{BTreeMap, BTreeSet};
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
+use core::iter::Peekable;
+use core::str::Chars;
 
 use dx_module_bazel::{Call, ModuleFile, Value};
 
@@ -193,9 +198,9 @@ use super::extension_scope::{Names, ROOT, Scope, module_base};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ModuleDiff {
-    pub(crate) deps: BTreeMap<String, String>,
-    pub(crate) modules: BTreeSet<String>,
-    pub(crate) scopes: BTreeSet<Scope>,
+    pub deps: BTreeMap<String, String>,
+    pub modules: BTreeSet<String>,
+    pub scopes: BTreeSet<Scope>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -224,6 +229,24 @@ enum Binding {
     Rule(String),
 }
 
+impl Binding {
+    const fn extension(&self) -> Option<&Scope> {
+        if let Self::Extension(ref scope) = *self {
+            Some(scope)
+        } else {
+            None
+        }
+    }
+
+    const fn rule(&self) -> Option<&String> {
+        if let Self::Rule(ref rule) = *self {
+            Some(rule)
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Named {
     Module(String),
@@ -235,10 +258,14 @@ fn changes(what: &str) -> dx_error::DxError {
 }
 
 fn render_value(value: &Value, out: &mut String) -> bool {
-    match value {
-        Value::Str(literal) => out.push_str(&format!("{:?}", literal.value)),
-        Value::Ident(name) => out.push_str(name),
-        Value::List(items) => {
+    match *value {
+        Value::Str(ref literal) => {
+            if write!(out, "\"{}\"", literal.value.escape_debug()).is_err() {
+                return false;
+            }
+        }
+        Value::Ident(ref name) => out.push_str(name),
+        Value::List(ref items) => {
             out.push('[');
             for item in items {
                 if !render_value(item, out) {
@@ -248,9 +275,10 @@ fn render_value(value: &Value, out: &mut String) -> bool {
             }
             out.push(']');
         }
-        Value::Dict(entries) => {
+        Value::Dict(ref entries) => {
             out.push('{');
-            for (key, item) in entries {
+            for entry in entries {
+                let (key, item) = (&entry.0, &entry.1);
                 if !render_value(key, out) {
                     return false;
                 }
@@ -262,7 +290,7 @@ fn render_value(value: &Value, out: &mut String) -> bool {
             }
             out.push('}');
         }
-        Value::Computed { line: _ } => return false,
+        Value::Computed { line: _line } => return false,
     }
     true
 }
@@ -288,10 +316,11 @@ fn render(call: &Call, source: &str, name: &str, skip: usize, keys: &[&str]) -> 
     let mut named: Vec<&(String, Value)> = call
         .named
         .iter()
-        .filter(|(key, _)| !keys.contains(&key.as_str()))
+        .filter(|entry| !keys.contains(&entry.0.as_str()))
         .collect();
     named.sort_by(|left, right| left.0.cmp(&right.0));
-    for (key, value) in named {
+    for entry in named {
+        let (key, value) = (&entry.0, &entry.1);
         out.push_str(key);
         out.push('=');
         if !render_value(value, &mut out) {
@@ -322,7 +351,6 @@ fn strip_comments(text: &str) -> String {
                 let triple = text_starts_triple(&mut chars, ch, &mut out);
                 quote = Some((ch, triple));
             }
-            None => out.push(ch),
             Some(_) if ch == '\\' => {
                 out.push(ch);
                 out.extend(chars.next());
@@ -331,7 +359,8 @@ fn strip_comments(text: &str) -> String {
                 out.push(ch);
                 if !triple {
                     quote = None;
-                } else if chars.peek() == Some(&open) {
+                }
+                if triple && chars.peek() == Some(&open) {
                     out.extend(chars.next());
                     if chars.peek() == Some(&open) {
                         out.extend(chars.next());
@@ -339,17 +368,13 @@ fn strip_comments(text: &str) -> String {
                     }
                 }
             }
-            Some(_) => out.push(ch),
+            None | Some(_) => out.push(ch),
         }
     }
     out
 }
 
-fn text_starts_triple(
-    chars: &mut core::iter::Peekable<core::str::Chars<'_>>,
-    open: char,
-    out: &mut String,
-) -> bool {
+fn text_starts_triple(chars: &mut Peekable<Chars<'_>>, open: char, out: &mut String) -> bool {
     if chars.peek() != Some(&open) {
         return false;
     }
@@ -370,9 +395,9 @@ fn residual(file: &ModuleFile) -> String {
     let mut out = Vec::new();
     let mut at = 0;
     for call in file.calls() {
-        let gap = strip_comments(source.get(at..call.span.start).unwrap_or_default());
-        let mut gap = gap.trim_end();
-        if let Some(binding) = &call.binding {
+        let stripped = strip_comments(source.get(at..call.span.start).unwrap_or_default());
+        let mut gap = stripped.trim_end();
+        if let Some(ref binding) = call.binding {
             gap = gap
                 .strip_suffix('=')
                 .map(str::trim_end)
@@ -387,10 +412,115 @@ fn residual(file: &ModuleFile) -> String {
     out.join(" ")
 }
 
+fn string_literal(value: &Value) -> Option<&str> {
+    if let Value::Str(ref literal) = *value {
+        Some(&literal.value)
+    } else {
+        None
+    }
+}
+
+fn identifier(value: &Value) -> Option<&str> {
+    if let Value::Ident(ref name) = *value {
+        Some(name)
+    } else {
+        None
+    }
+}
+
 fn literal(call: &Call, index: usize, key: &str) -> Option<String> {
-    match call.positional.get(index).or_else(|| call.arg(key)) {
-        Some(Value::Str(literal)) => Some(literal.value.clone()),
-        _ => None,
+    call.positional
+        .get(index)
+        .or_else(|| call.arg(key))
+        .and_then(string_literal)
+        .map(str::to_owned)
+}
+
+fn scan_dep(side: &mut Side, call: &Call, source: &str) {
+    let text = |keys: &[&str]| render(call, source, "bazel_dep", 0, keys);
+    match call.str("name") {
+        Some(name) if !call.unpacked => {
+            let declared = call.arg("version").map_or(Some(None), |value| {
+                string_literal(value).map(|version| Some(version.to_owned()))
+            });
+            let dep = declared.map_or_else(
+                || Dep {
+                    version: None,
+                    rest: text(&[]),
+                },
+                |version| Dep {
+                    version,
+                    rest: text(&["version"]),
+                },
+            );
+            if side.deps.insert(name.to_owned(), dep).is_some() {
+                side.other
+                    .push(("bazel_dep".to_owned(), format!("twice {name}")));
+            }
+        }
+        _ => side.other.push(("bazel_dep".to_owned(), text(&[]))),
+    }
+}
+
+fn scan_use_repo(side: &mut Side, bindings: &BTreeMap<&str, Binding>, call: &Call, source: &str) {
+    let found = call
+        .positional
+        .first()
+        .and_then(identifier)
+        .and_then(|binding| bindings.get(binding))
+        .and_then(Binding::extension)
+        .and_then(|scope| side.usages.get_mut(scope));
+    let Some(usage) = found.filter(|_| !call.unpacked) else {
+        side.other
+            .push((call.name.clone(), render(call, source, &call.name, 0, &[])));
+        return;
+    };
+    if call.name != "use_repo" {
+        usage.entries.push(render(call, source, &call.name, 1, &[]));
+        return;
+    }
+    for value in call.positional.iter().skip(1) {
+        let mut repo = String::new();
+        let _rendered = render_value(value, &mut repo);
+        usage.repos.extend([repo]);
+    }
+    for entry in &call.named {
+        let (alias, value) = (&entry.0, &entry.1);
+        let mut repo = format!("{alias}=");
+        let _rendered = render_value(value, &mut repo);
+        usage.repos.extend([repo]);
+    }
+}
+
+fn scan_tagged(
+    side: &mut Side,
+    bindings: &BTreeMap<&str, Binding>,
+    call: &Call,
+    source: &str,
+    name: &str,
+) {
+    let text = |label: &str| render(call, source, label, 0, &[]);
+    let (binding, tag) = name.split_once('.').unwrap_or((name, ""));
+    let bound = bindings.get(binding);
+    if let Some(scope) = bound
+        .and_then(Binding::extension)
+        .filter(|_| !tag.is_empty())
+    {
+        if let Some(usage) = side.usages.get_mut(scope) {
+            usage.entries.push(text(tag));
+        }
+    } else if let Some(rule) = bound.and_then(Binding::rule).filter(|_| tag.is_empty()) {
+        let named_instance = call.str("name").filter(|_| !call.unpacked);
+        let instances = side.rules.entry(rule.clone()).or_default();
+        match named_instance {
+            Some(instance) => instances
+                .entry(instance.to_owned())
+                .or_default()
+                .push(text(rule)),
+            None => instances.entry(String::new()).or_default().push(text(rule)),
+        }
+    } else {
+        side.other.push((name.to_owned(), text(name)));
     }
 }
 
@@ -407,32 +537,7 @@ fn scan(files: &[ModuleFile]) -> Side {
                 |name: &str, skip: usize, keys: &[&str]| render(call, source, name, skip, keys);
             match call.name.as_str() {
                 "include" => {}
-                "bazel_dep" => match call.str("name") {
-                    Some(name) if !call.unpacked => {
-                        let version = match call.arg("version") {
-                            None => Some(None),
-                            Some(Value::Str(literal)) => Some(Some(literal.value.clone())),
-                            Some(_) => None,
-                        };
-                        let dep = version.map_or_else(
-                            || Dep {
-                                version: None,
-                                rest: text("bazel_dep", 0, &[]),
-                            },
-                            |version| Dep {
-                                version,
-                                rest: text("bazel_dep", 0, &["version"]),
-                            },
-                        );
-                        if side.deps.insert(name.to_owned(), dep).is_some() {
-                            side.other
-                                .push(("bazel_dep".to_owned(), format!("twice {name}")));
-                        }
-                    }
-                    _ => side
-                        .other
-                        .push(("bazel_dep".to_owned(), text("bazel_dep", 0, &[]))),
-                },
+                "bazel_dep" => scan_dep(&mut side, call, source),
                 name if name.ends_with("_override") && !name.contains('.') => {
                     match call.str("module_name") {
                         Some(module) => side
@@ -444,10 +549,10 @@ fn scan(files: &[ModuleFile]) -> Side {
                     }
                 }
                 "use_extension" => {
-                    let scope = literal(call, 0, "extension_bzl_file")
+                    let found = literal(call, 0, "extension_bzl_file")
                         .zip(literal(call, 1, "extension_name"))
                         .and_then(|(bzl, name)| names.extension(&bzl, &name));
-                    let Some(scope) = scope else {
+                    let Some(scope) = found else {
                         side.other
                             .push(("use_extension".to_owned(), text("use_extension", 0, &[])));
                         continue;
@@ -461,8 +566,8 @@ fn scan(files: &[ModuleFile]) -> Side {
                             2,
                             &["extension_bzl_file", "extension_name"],
                         ));
-                    if let Some(binding) = &call.binding {
-                        bindings.insert(binding, Binding::Extension(scope));
+                    if let Some(ref binding) = call.binding {
+                        drop(bindings.insert(binding, Binding::Extension(scope)));
                     }
                 }
                 "use_repo_rule" => {
@@ -477,64 +582,14 @@ fn scan(files: &[ModuleFile]) -> Side {
                         .entry(String::new())
                         .or_default()
                         .push(text("use_repo_rule", 0, &[]));
-                    if let Some(binding) = &call.binding {
-                        bindings.insert(binding, Binding::Rule(rule));
+                    if let Some(ref binding) = call.binding {
+                        drop(bindings.insert(binding, Binding::Rule(rule)));
                     }
                 }
                 "use_repo" | "inject_repo" | "override_repo" => {
-                    let usage = match call.positional.first() {
-                        Some(Value::Ident(binding)) => match bindings.get(binding.as_str()) {
-                            Some(Binding::Extension(scope)) => side.usages.get_mut(scope),
-                            _ => None,
-                        },
-                        _ => None,
-                    };
-                    let Some(usage) = usage.filter(|_| !call.unpacked) else {
-                        side.other
-                            .push((call.name.clone(), text(&call.name, 0, &[])));
-                        continue;
-                    };
-                    if call.name != "use_repo" {
-                        usage.entries.push(text(&call.name, 1, &[]));
-                        continue;
-                    }
-                    for value in call.positional.iter().skip(1) {
-                        let mut repo = String::new();
-                        render_value(value, &mut repo);
-                        usage.repos.insert(repo);
-                    }
-                    for (alias, value) in &call.named {
-                        let mut repo = format!("{alias}=");
-                        render_value(value, &mut repo);
-                        usage.repos.insert(repo);
-                    }
+                    scan_use_repo(&mut side, &bindings, call, source);
                 }
-                name => {
-                    let (binding, tag) = name.split_once('.').unwrap_or((name, ""));
-                    match bindings.get(binding) {
-                        Some(Binding::Extension(scope)) if !tag.is_empty() => {
-                            if let Some(usage) = side.usages.get_mut(scope) {
-                                usage.entries.push(text(tag, 0, &[]));
-                            }
-                        }
-                        Some(Binding::Rule(rule)) if tag.is_empty() => {
-                            let instance = call.str("name").filter(|_| !call.unpacked);
-                            let instances = side.rules.entry(rule.clone()).or_default();
-                            match instance {
-                                Some(instance) => instances
-                                    .entry(instance.to_owned())
-                                    .or_default()
-                                    .push(text(rule, 0, &[])),
-                                None => instances.entry(String::new()).or_default().push(text(
-                                    rule,
-                                    0,
-                                    &[],
-                                )),
-                            }
-                        }
-                        _ => side.other.push((name.to_owned(), text(name, 0, &[]))),
-                    }
-                }
+                name => scan_tagged(&mut side, &bindings, call, source, name),
             }
         }
     }
@@ -547,37 +602,34 @@ fn repo_name(entry: &str) -> String {
 }
 
 fn repo_scope(scope: &Scope, name: String) -> Scope {
-    match scope {
-        Scope::Extension {
-            base,
-            name: extension,
-        } => Scope::Repo {
+    if let Scope::Extension {
+        ref base,
+        name: ref extension,
+    } = *scope
+    {
+        Scope::Repo {
             base: base.clone(),
             extension: extension.clone(),
             name,
-        },
-        Scope::Repo {
-            base: _,
-            extension: _,
-            name: _,
         }
-        | Scope::Module(_) => scope.clone(),
+    } else {
+        scope.clone()
     }
 }
 
 pub(crate) fn module_diff(
-    base: &[ModuleFile],
-    head: &[ModuleFile],
+    base_files: &[ModuleFile],
+    head_files: &[ModuleFile],
 ) -> Result<ModuleDiff, dx_error::DxError> {
-    let base = scan(base);
-    let head = scan(head);
+    let base = scan(base_files);
+    let head = scan(head_files);
     let mut diff = ModuleDiff::default();
-    if let Some((what, _)) = base
+    if let Some(what) = base
         .other
         .iter()
         .zip(&head.other)
-        .find(|(before, after)| before != after)
-        .map(|(before, _)| before)
+        .find(|&(before, after)| before != after)
+        .map(|(before, _)| &before.0)
     {
         return Err(changes(what));
     }
@@ -589,26 +641,27 @@ pub(crate) fn module_diff(
         };
         let what = longer
             .get(base.other.len().min(head.other.len()))
-            .map_or("MODULE.bazel", |(what, _)| what.as_str());
+            .map_or("MODULE.bazel", |entry| entry.0.as_str());
         return Err(changes(what));
     }
     for name in base.deps.keys().chain(head.deps.keys()) {
         match (base.deps.get(name), head.deps.get(name)) {
             (Some(before), Some(after)) if before == after => {}
-            (Some(before), Some(after)) if before.rest == after.rest => {
-                diff.deps
-                    .insert(name.clone(), after.version.clone().unwrap_or_default());
+            (Some(before), Some(after)) if before.rest != after.rest => {
+                return Err(changes(&format!("bazel_dep {name}")));
             }
-            (None, Some(after)) => {
-                diff.deps
-                    .insert(name.clone(), after.version.clone().unwrap_or_default());
+            (_, Some(after)) => {
+                drop(
+                    diff.deps
+                        .insert(name.clone(), after.version.clone().unwrap_or_default()),
+                );
             }
-            _ => return Err(changes(&format!("bazel_dep {name}"))),
+            (_, None) => return Err(changes(&format!("bazel_dep {name}"))),
         }
     }
     for module in base.overrides.keys().chain(head.overrides.keys()) {
         if base.overrides.get(module) != head.overrides.get(module) {
-            diff.modules.insert(module.clone());
+            diff.modules.extend([module.clone()]);
         }
     }
     let empty = Usage::default();
@@ -625,7 +678,7 @@ pub(crate) fn module_diff(
                 .map(|entry| repo_scope(scope, repo_name(entry))),
         );
         if before.entries != after.entries {
-            diff.scopes.insert(scope.clone());
+            diff.scopes.extend([scope.clone()]);
         }
     }
     let no_rules = BTreeMap::new();
@@ -639,14 +692,14 @@ pub(crate) fn module_diff(
                     return Err(changes(&format!("{rule} {instance}")));
                 }
                 _ if instance.is_empty() => {
-                    diff.scopes.insert(Scope::extension(ROOT, rule));
+                    diff.scopes.extend([Scope::extension(ROOT, rule)]);
                 }
                 _ => {
-                    diff.scopes.insert(Scope::Repo {
+                    diff.scopes.extend([Scope::Repo {
                         base: ROOT.to_owned(),
                         extension: rule.clone(),
                         name: instance.clone(),
-                    });
+                    }]);
                 }
             }
         }
@@ -662,41 +715,56 @@ pub(crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, S
         for call in file.calls() {
             match call.name.as_str() {
                 "use_extension" => {
-                    let scope = literal(call, 0, "extension_bzl_file")
+                    let found = literal(call, 0, "extension_bzl_file")
                         .zip(literal(call, 1, "extension_name"))
                         .and_then(|(bzl, name)| names.extension(&bzl, &name));
-                    if let (Some(scope), Some(binding)) = (scope, &call.binding) {
-                        bindings.insert(binding, scope);
+                    if let (Some(scope), Some(binding)) = (found, call.binding.as_ref()) {
+                        drop(bindings.insert(binding, scope));
                     }
                 }
                 "use_repo_rule" => {
                     if let (Some(rule), Some(binding)) =
-                        (literal(call, 1, "repo_rule_name"), &call.binding)
+                        (literal(call, 1, "repo_rule_name"), call.binding.as_ref())
                     {
-                        bindings.insert(binding, Scope::extension(&module_base(module), &rule));
+                        drop(
+                            bindings.insert(binding, Scope::extension(&module_base(module), &rule)),
+                        );
                     }
                 }
                 "use_repo" => {
-                    let Some(Value::Ident(binding)) = call.positional.first() else {
+                    let Some(binding) = call.positional.first().and_then(identifier) else {
                         continue;
                     };
-                    let Some(scope) = bindings.get(binding.as_str()) else {
+                    let Some(scope) = bindings.get(binding) else {
                         continue;
                     };
                     for value in call.positional.iter().skip(1) {
-                        if let Value::Str(name) = value {
-                            repos.insert(name.value.clone(), repo_scope(scope, name.value.clone()));
+                        if let Value::Str(ref name) = *value {
+                            drop(
+                                repos.insert(
+                                    name.value.clone(),
+                                    repo_scope(scope, name.value.clone()),
+                                ),
+                            );
                         }
                     }
-                    for (alias, value) in &call.named {
-                        if let Value::Str(name) = value {
-                            repos.insert(alias.clone(), repo_scope(scope, name.value.clone()));
+                    for entry in &call.named {
+                        let (alias, value) = (&entry.0, &entry.1);
+                        if let Value::Str(ref name) = *value {
+                            drop(
+                                repos.insert(alias.clone(), repo_scope(scope, name.value.clone())),
+                            );
                         }
                     }
                 }
                 name => {
                     if let (Some(scope), Some(instance)) = (bindings.get(name), call.str("name")) {
-                        repos.insert(instance.to_owned(), repo_scope(scope, instance.to_owned()));
+                        drop(
+                            repos.insert(
+                                instance.to_owned(),
+                                repo_scope(scope, instance.to_owned()),
+                            ),
+                        );
                     }
                 }
             }
@@ -706,7 +774,7 @@ pub(crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, S
 }
 
 fn main_path(label: &str, package: &str, own: &[String]) -> Option<String> {
-    let label = match label.strip_prefix('@') {
+    let normalized = match label.strip_prefix('@') {
         Some(rest) => {
             let (repo, path) = rest.trim_start_matches('@').split_once("//")?;
             if !repo.is_empty() && !own.iter().any(|name| name == repo) {
@@ -717,18 +785,19 @@ fn main_path(label: &str, package: &str, own: &[String]) -> Option<String> {
         None if label.starts_with("//") => label.to_owned(),
         None => format!("//{package}:{}", label.strip_prefix(':')?),
     };
-    dx_module_bazel::label_path(&label).ok()
+    dx_module_bazel::label_path(&normalized).ok()
 }
 
-fn string_values<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
-    match value {
-        Value::Str(literal) => out.push(&literal.value),
-        Value::List(items) => items.iter().for_each(|item| string_values(item, out)),
-        Value::Dict(entries) => entries.iter().for_each(|(key, item)| {
-            string_values(key, out);
-            string_values(item, out);
+fn string_values<'value>(value: &'value Value, out: &mut Vec<&'value str>) {
+    match *value {
+        Value::Str(ref literal) => out.push(&literal.value),
+        Value::List(ref items) => items.iter().for_each(|item| string_values(item, out)),
+        Value::Dict(ref entries) => entries.iter().for_each(|entry| {
+            string_values(&entry.0, out);
+            string_values(&entry.1, out);
         }),
-        Value::Ident(_) | Value::Computed { line: _ } => {}
+        Value::Ident(_) => {}
+        Value::Computed { line: _line } => {}
     }
 }
 
@@ -737,30 +806,30 @@ pub(crate) fn named_files(
     labels: &[Option<String>],
 ) -> BTreeMap<String, BTreeSet<Named>> {
     let names = Names::of(files, ROOT);
-    let mut named: BTreeMap<String, BTreeSet<Named>> = BTreeMap::new();
+    let mut by_path: BTreeMap<String, BTreeSet<Named>> = BTreeMap::new();
     for (file, label) in files.iter().zip(labels) {
         let package = label
             .as_deref()
-            .and_then(|label| label.strip_prefix("//"))
-            .and_then(|label| label.split_once(':'))
+            .and_then(|text| text.strip_prefix("//"))
+            .and_then(|rest| rest.split_once(':'))
             .map_or("", |(package, _)| package);
         let mut bindings: BTreeMap<&str, Binding> = BTreeMap::new();
         for call in file.calls() {
             let target = match call.name.as_str() {
                 "use_extension" => {
-                    let scope = literal(call, 0, "extension_bzl_file")
+                    let found = literal(call, 0, "extension_bzl_file")
                         .zip(literal(call, 1, "extension_name"))
                         .and_then(|(bzl, name)| names.extension(&bzl, &name));
-                    if let (Some(scope), Some(binding)) = (scope, &call.binding) {
-                        bindings.insert(binding, Binding::Extension(scope));
+                    if let (Some(scope), Some(binding)) = (found, call.binding.as_ref()) {
+                        drop(bindings.insert(binding, Binding::Extension(scope)));
                     }
                     continue;
                 }
                 "use_repo_rule" => {
                     if let (Some(rule), Some(binding)) =
-                        (literal(call, 1, "repo_rule_name"), &call.binding)
+                        (literal(call, 1, "repo_rule_name"), call.binding.as_ref())
                     {
-                        bindings.insert(binding, Binding::Rule(rule));
+                        drop(bindings.insert(binding, Binding::Rule(rule)));
                     }
                     continue;
                 }
@@ -772,21 +841,25 @@ pub(crate) fn named_files(
                 }
                 name => {
                     let (binding, tag) = name.split_once('.').unwrap_or((name, ""));
-                    match (bindings.get(binding), tag) {
-                        (Some(Binding::Extension(scope)), tag) if !tag.is_empty() => {
-                            Named::Scope(scope.clone())
-                        }
-                        (Some(Binding::Rule(rule)), "") => {
-                            Named::Scope(call.str("name").map_or_else(
-                                || Scope::extension(ROOT, rule),
-                                |instance| Scope::Repo {
-                                    base: ROOT.to_owned(),
-                                    extension: rule.clone(),
-                                    name: instance.to_owned(),
-                                },
-                            ))
-                        }
-                        _ => continue,
+                    let bound = bindings.get(binding);
+                    if let Some(scope) = bound
+                        .and_then(Binding::extension)
+                        .filter(|_| !tag.is_empty())
+                    {
+                        Named::Scope(scope.clone())
+                    } else if let Some(rule) =
+                        bound.and_then(Binding::rule).filter(|_| tag.is_empty())
+                    {
+                        Named::Scope(call.str("name").map_or_else(
+                            || Scope::extension(ROOT, rule),
+                            |instance| Scope::Repo {
+                                base: ROOT.to_owned(),
+                                extension: rule.clone(),
+                                name: instance.to_owned(),
+                            },
+                        ))
+                    } else {
+                        continue;
                     }
                 }
             };
@@ -794,27 +867,29 @@ pub(crate) fn named_files(
             for value in call
                 .positional
                 .iter()
-                .chain(call.named.iter().map(|(_, value)| value))
+                .chain(call.named.iter().map(|entry| &entry.1))
             {
                 string_values(value, &mut values);
             }
             for value in values {
                 if let Some(path) = main_path(value, package, &names.own) {
-                    named.entry(path).or_default().insert(target.clone());
+                    by_path.entry(path).or_default().extend([target.clone()]);
                 }
             }
         }
     }
-    named
+    by_path
 }
 
 pub(crate) fn covers(changed: &Scope, repo: &Scope) -> bool {
-    match repo {
-        Scope::Repo {
-            base,
-            extension,
-            name,
-        } => changed.matches(&format!("{base}+{extension}+{name}")),
-        Scope::Extension { base: _, name: _ } | Scope::Module(_) => changed == repo,
+    if let Scope::Repo {
+        ref base,
+        ref extension,
+        ref name,
+    } = *repo
+    {
+        changed.matches(&format!("{base}+{extension}+{name}"))
+    } else {
+        changed == repo
     }
 }

@@ -82,7 +82,7 @@ fn an_external_repo_target_is_never_excluded() {
     )
     .expect("apply");
     assert_eq!(got.targets, strings(&["@dep//:lib"]));
-    assert_eq!(got.excluded, [] as [String; 0]);
+    assert_eq!(got.excluded, Vec::<String>::new());
 }
 
 #[test]

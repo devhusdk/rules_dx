@@ -527,10 +527,10 @@ fn selection_options(options: &[String]) -> Vec<String> {
     let mut index = 0;
     while let Some(arg) = options.get(index) {
         if dx_process::is_test_binary_arg(arg) {
-            index += if arg.contains('=') { 1 } else { 2 };
+            index = index.saturating_add(if arg.contains('=') { 1 } else { 2 });
         } else {
             kept.push(arg.clone());
-            index += 1;
+            index = index.saturating_add(1);
         }
     }
     kept
@@ -548,14 +548,14 @@ fn kept_options(options: &[String], keep: impl Fn(&str) -> bool) -> Vec<String> 
     let mut kept = Vec::with_capacity(options.len());
     let mut index = 0;
     while let Some(arg) = options.get(index) {
-        let consumed = match options.get(index + 1) {
+        let consumed = match options.get(index.saturating_add(1)) {
             Some(next) if !arg.contains('=') && !next.starts_with('-') => 2,
             _ => 1,
         };
         if keep(arg) {
             kept.extend(options.iter().skip(index).take(consumed).cloned());
         }
-        index += consumed;
+        index = index.saturating_add(consumed);
     }
     kept
 }

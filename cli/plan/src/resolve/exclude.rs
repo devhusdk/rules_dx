@@ -70,7 +70,9 @@ pub fn apply(
     for target in mem::take(&mut resolved.targets) {
         if !covered(exclude, &target) {
             targets.push(target);
-        } else if explicit.contains(&target) {
+            continue;
+        }
+        if explicit.contains(&target) {
             resolved.kept.push(target.clone());
             targets.push(target);
         }
@@ -92,8 +94,8 @@ pub fn apply(
         })
         .cloned()
         .collect();
-    if let dx_process::Scope::Labels(labels) | dx_process::Scope::ResolvedOwners(labels) =
-        &mut resolved.scope
+    if let dx_process::Scope::Labels(ref mut labels)
+    | dx_process::Scope::ResolvedOwners(ref mut labels) = resolved.scope
     {
         labels.clone_from(&targets);
     }

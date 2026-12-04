@@ -210,13 +210,23 @@ mod tests {
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
     use std::fs;
+    use std::io;
 
     struct Routed {
         expressions: RefCell<Vec<String>>,
     }
 
     impl QueryRunner for Routed {
-        fn run_query(&self, argv: &[String], _cwd: &Path) -> std::io::Result<QueryResult> {
+        fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+            None
+        }
+        fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+            None
+        }
+        fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            self.run_query(argv, cwd)
+        }
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             let expression = match argv
                 .iter()
                 .find_map(|arg| arg.strip_prefix("--query_file="))
@@ -269,7 +279,10 @@ mod tests {
             .expect("dir and label");
         assert_eq!(got_third.targets, strings(&["//fresh/...", "//other/..."]));
         let err = resolve_for_generate(&strings(&["missing.py"]), &workspace).unwrap_err();
-        assert!(matches!(err, ResolveError::PathNotFound { .. }), "{err:?}");
+        assert!(
+            matches!(err, ResolveError::PathNotFound { scope: ref _scope }),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -477,7 +490,8 @@ mod tests {
                 "-//pkg:support_lib",
             ])
         );
-        let (argv, _) = &query.calls()[0];
+        let calls = query.calls();
+        let argv = &calls[0].0;
         assert!(
             argv.contains(&"--override_repository=foo=/x".to_owned()),
             "{argv:?}"

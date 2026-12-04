@@ -28,7 +28,8 @@ mod tests {
     use std::path::PathBuf;
 
     fn assert_no_rdeps(calls: &[(Vec<String>, PathBuf)]) {
-        for (argv, _) in calls {
+        for call in calls {
+            let argv = &call.0;
             assert!(!argv.iter().any(|arg| arg.contains("rdeps(")), "{argv:?}");
         }
     }

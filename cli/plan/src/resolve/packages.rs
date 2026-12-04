@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::Path;
 
 use super::ResolveError;
@@ -5,7 +6,7 @@ use dx_path::bazel_package;
 
 #[derive(Default)]
 pub(crate) struct PackageCache {
-    is_package: std::collections::HashMap<String, bool>,
+    is_package: HashMap<String, bool>,
 }
 
 impl PackageCache {
@@ -16,7 +17,9 @@ impl PackageCache {
                 let in_package = if dir.is_empty() {
                     rel.to_owned()
                 } else {
-                    rel.get(dir.len() + 1..).unwrap_or_default().to_owned()
+                    rel.get(dir.len().saturating_add(1)..)
+                        .unwrap_or_default()
+                        .to_owned()
                 };
                 return Some((dir.to_owned(), in_package));
             }
@@ -106,7 +109,7 @@ mod tests {
         let mut cache_second = PackageCache::default();
         assert!(matches!(
             cache_second.file_label(&workspace_second, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { .. })
+            Err(ResolveError::NotAPackage { scope: ref _scope })
         ));
     }
 
@@ -132,7 +135,7 @@ mod tests {
         let mut cache_second = PackageCache::default();
         assert!(matches!(
             cache_second.file_label(&workspace_second, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { .. })
+            Err(ResolveError::NotAPackage { scope: ref _scope })
         ));
     }
 

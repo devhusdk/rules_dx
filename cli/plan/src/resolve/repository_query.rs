@@ -1,3 +1,108 @@
+use core::fmt;
+use std::io;
+use std::path::Path;
+
+use super::selection::repository_options;
+use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner};
+
+const GRAPH_VERBS: [&str; 3] = ["query", "cquery", "aquery"];
+
+/// Repository options query.
+pub struct RepositoryOptionsQuery<'runner> {
+    inner: &'runner dyn QueryRunner,
+    options: Vec<String>,
+}
+
+impl fmt::Debug for RepositoryOptionsQuery<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RepositoryOptionsQuery")
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'runner> RepositoryOptionsQuery<'runner> {
+    /// Argv.
+    #[must_use]
+    #[inline]
+    pub fn argv(&self, argv: &[String]) -> Vec<String> {
+        with_repository_options(argv, &self.options)
+    }
+    /// New.
+    #[must_use]
+    #[inline]
+    pub fn new(inner: &'runner dyn QueryRunner, bazel_options: &[String]) -> Self {
+        RepositoryOptionsQuery {
+            inner,
+            options: repository_options(bazel_options),
+        }
+    }
+}
+
+impl QueryRunner for RepositoryOptionsQuery<'_> {
+    #[inline]
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.inner.fetch_registry_file(url)
+    }
+
+    #[inline]
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    #[inline]
+    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_info(argv, cwd)
+    }
+    #[inline]
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        self.inner.run_query(&self.argv(argv), cwd)
+    }
+}
+
+/// With repository options.
+#[must_use]
+#[inline]
+pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<String> {
+    let found = argv
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find(|entry| !entry.1.starts_with('-'))
+        .map(|(index, arg)| (index, arg.as_str()));
+    let Some((index, verb)) = found else {
+        return argv.to_vec();
+    };
+    let present: Vec<String> = argv
+        .iter()
+        .skip(index.saturating_add(1))
+        .take_while(|arg| *arg != "--")
+        .cloned()
+        .collect();
+    if !GRAPH_VERBS.contains(&verb) || options.is_empty() || repository_options(&present) == options
+    {
+        return argv.to_vec();
+    }
+    argv.iter()
+        .take(index.saturating_add(1))
+        .chain(options)
+        .chain(argv.iter().skip(index.saturating_add(1)))
+        .cloned()
+        .collect()
+}
+
+/// Runs `f` with the dx query stack over `base`; the options layer sits above the graph cache so its key sees them.
+#[inline]
+pub fn with_analysis_query<R, Body: FnOnce(&dyn QueryRunner) -> R>(
+    base: &dyn QueryRunner,
+    bazel_options: &[String],
+    body: Body,
+) -> R {
+    let info = CachedInfo::new(base);
+    let graph = PersistentGraphQuery::new(&info);
+    body(&RepositoryOptionsQuery::new(&graph, bazel_options))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,99 +219,4 @@ mod tests {
         assert_eq!(run(&["--package_path=b"]), b"two\n");
         assert_eq!(fake.calls().len(), 2, "other options get their own graph");
     }
-}
-use std::io;
-use std::path::Path;
-
-use super::selection::repository_options;
-use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner};
-
-const GRAPH_VERBS: [&str; 3] = ["query", "cquery", "aquery"];
-
-/// Repository options query.
-pub struct RepositoryOptionsQuery<'a> {
-    inner: &'a dyn QueryRunner,
-    options: Vec<String>,
-}
-
-impl<'a> RepositoryOptionsQuery<'a> {
-    /// Argv.
-    #[must_use]
-    #[inline]
-    pub fn argv(&self, argv: &[String]) -> Vec<String> {
-        with_repository_options(argv, &self.options)
-    }
-    /// New.
-    #[must_use]
-    #[inline]
-    pub fn new(inner: &'a dyn QueryRunner, bazel_options: &[String]) -> Self {
-        RepositoryOptionsQuery {
-            inner,
-            options: repository_options(bazel_options),
-        }
-    }
-}
-
-impl QueryRunner for RepositoryOptionsQuery<'_> {
-    #[inline]
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        self.inner.fetch_registry_file(url)
-    }
-
-    #[inline]
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-
-    #[inline]
-    fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.inner.run_info(argv, cwd)
-    }
-    #[inline]
-    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.inner.run_query(&self.argv(argv), cwd)
-    }
-}
-
-/// With repository options.
-#[must_use]
-#[inline]
-pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<String> {
-    let found = argv
-        .iter()
-        .enumerate()
-        .skip(1)
-        .find(|(_, arg)| !arg.starts_with('-'))
-        .map(|(index, arg)| (index, arg.as_str()));
-    let Some((index, verb)) = found else {
-        return argv.to_vec();
-    };
-    let present: Vec<String> = argv
-        .iter()
-        .skip(index + 1)
-        .take_while(|arg| *arg != "--")
-        .cloned()
-        .collect();
-    if !GRAPH_VERBS.contains(&verb) || options.is_empty() || repository_options(&present) == options
-    {
-        return argv.to_vec();
-    }
-    argv.iter()
-        .take(index + 1)
-        .chain(options)
-        .chain(argv.iter().skip(index + 1))
-        .cloned()
-        .collect()
-}
-
-/// Runs `f` with the dx query stack over `base`; the options layer sits above the graph cache so its key sees them.
-#[inline]
-pub fn with_analysis_query<R>(
-    base: &dyn QueryRunner,
-    bazel_options: &[String],
-    f: impl FnOnce(&dyn QueryRunner) -> R,
-) -> R {
-    let info = CachedInfo::new(base);
-    let graph = PersistentGraphQuery::new(&info);
-    f(&RepositoryOptionsQuery::new(&graph, bazel_options))
 }

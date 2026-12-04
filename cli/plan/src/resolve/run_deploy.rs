@@ -70,7 +70,10 @@ mod tests {
             FakeQuery::ok("@@//app:lib|False\n"),
         ]);
         let err = resolve_run(&[], &workspace, &query, &[]).expect_err("none");
-        assert!(matches!(err, ResolveError::NoRunnable { .. }), "{err}");
+        assert!(
+            matches!(err, ResolveError::NoRunnable { scopes: ref _scopes }),
+            "{err}"
+        );
     }
 
     #[test]
@@ -79,7 +82,11 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         let labels: Vec<String> = (0i32..12i32).map(|i| format!("//app:b{i:02}")).collect();
         let listing = format!("{}\n", labels.join("\n"));
-        let flags: String = labels.iter().map(|l| format!("@@{l}|True\n")).collect();
+        let flags: String = labels
+            .iter()
+            .map(|label| format!("@@{label}|True\n"))
+            .collect::<Vec<String>>()
+            .concat();
         let query = FakeQuery::new(vec![FakeQuery::ok(&listing), FakeQuery::ok(&flags)]);
         let err = resolve_run(&[], &workspace, &query, &[]).expect_err("many");
         let text = err.to_string();
@@ -252,7 +259,13 @@ mod tests {
         let query = FakeQuery::new(vec![FakeQuery::failed("nope\n")]);
         let err =
             resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("fail");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(err, ResolveError::QueryFailed {
+                label: ref _label,
+                failure: ref _failure,
+            }),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -399,7 +412,13 @@ mod tests {
             FakeQuery::failed("analysis failed\n"),
         ]);
         let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("probe");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(err, ResolveError::QueryFailed {
+                label: ref _label,
+                failure: ref _failure,
+            }),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -418,7 +437,13 @@ mod tests {
         ]);
         let err =
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("malformed");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(err, ResolveError::QueryFailed {
+                label: ref _label,
+                failure: ref _failure,
+            }),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -442,7 +467,8 @@ mod tests {
         let probe: String = candidates
             .iter()
             .map(|label| format!("{label}|True\n"))
-            .collect();
+            .collect::<Vec<String>>()
+            .concat();
         let query = FakeQuery::new(vec![FakeQuery::ok(&probe)]);
         let got = filter_executables(&candidates, Path::new("/work"), &query, &[]).expect("probe");
         assert_eq!(got.len(), candidates.len());
@@ -476,9 +502,9 @@ use super::{
     QueryFailure, QueryRunner, ResolveError, RuleGraph, SelectionContext, owners_in_graph,
     quote_set, run_label_query,
 };
+use core::str;
 use std::collections::HashSet;
 use std::io::Write;
-use std::str;
 
 const CHOOSE_RUNNABLE_CAP: usize = 10;
 
@@ -491,6 +517,7 @@ pub const RELEASE_DEPLOYMENTS_QUERY: &str =
 
 /// Deploy info.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DeployInfo {
     /// App raw.
     pub app_raw: String,
@@ -746,7 +773,7 @@ pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
 ///
 /// Returns an error when the operation fails.
 pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
-    let [scope] = scopes else {
+    let [ref scope] = *scopes else {
         return Err(ResolveError::DeployCount {
             count: scopes.len(),
         });

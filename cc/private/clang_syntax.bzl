@@ -157,13 +157,6 @@ def cuda_include_dirs(includes, header_paths):
         if not include.startswith("bazel-out/") or any([path.startswith(include + "/") for path in header_paths])
     ]
 
-def _cl_std(arg):
-    # clang-cl has no -std= and no gnu dialects; it warns and ignores them, which the strict tier escalates.
-    for prefix in ["-std=", "--std="]:
-        if arg.startswith(prefix):
-            return "/std:" + arg[len(prefix):].replace("gnu", "c", 1)
-    return arg
-
 def _msvc_tidy_argv(tidy, argv, src, identity, config, env):
     rewritten = clang_syntax_argv(argv, src, identity)
     if rewritten.error != "":
@@ -181,7 +174,7 @@ def _msvc_tidy_argv(tidy, argv, src, identity, config, env):
         if arg == src and not dropped_src:
             dropped_src = True
             continue
-        flags.append(_cl_std(arg))
+        flags.append(arg)
     target = ["--target=" + identity.target] if identity.target else []
     imsvc = []
     if not [a for a in flags if a.startswith(("/imsvc", "-imsvc", "/winsysroot", "-winsysroot"))]:

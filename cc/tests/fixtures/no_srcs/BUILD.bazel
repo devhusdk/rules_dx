@@ -27,7 +27,10 @@ dx_direct_sources_test(
 cc_library(
     name = "x_tests",
     srcs = ["x_test.cc"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     deps = ["@googletest//:gtest"],
     alwayslink = True,
 )

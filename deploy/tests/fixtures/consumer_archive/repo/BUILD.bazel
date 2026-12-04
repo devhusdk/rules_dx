@@ -9,7 +9,10 @@ cc_library(
     name = "external_greet",
     srcs = ["external_greet.cc"],
     hdrs = ["external_greet.h"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     includes = ["."],
     visibility = ["//visibility:public"],
 )
@@ -17,7 +20,10 @@ cc_library(
 cc_binary(
     name = "external_app",
     srcs = ["external_main.cc"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     visibility = ["//visibility:public"],
     deps = [":external_greet"],
 )

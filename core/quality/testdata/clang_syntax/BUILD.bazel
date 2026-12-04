@@ -107,7 +107,10 @@ cc_library(
 cc_library(
     name = "header_only_cpp_std",
     hdrs = ["widget.h"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     visibility = ["//core/quality:__pkg__"],
     tags = ["manual"],
 )

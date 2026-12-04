@@ -10,14 +10,20 @@ cc_library(
     name = "greeter_lib",
     srcs = ["greeter.cc"],
     hdrs = ["greeter.h"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
 )
 
 cc_test(
     name = "greeter_test",
     srcs = ["greeter_test.cc"],
     aspect_hints = ["//cc/tests/fixtures/cpp_app:gtest_tidy"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     deps = [
         ":greeter_lib",
         "@googletest//:gtest_main",

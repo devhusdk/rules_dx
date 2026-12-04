@@ -2,20 +2,16 @@
 
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/private/testing:defs.bzl", "expect_equal")
-load("//core/private/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//d/private:defs.bzl", "D_CELLS", "D_COVERAGE_COLLECTOR", "d_quality_srcs")
 load("//d/private:kwargs.bzl", "d_kwargs", "d_unchecked_dopts")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
+load(":dscanner_tests.bzl", "dscanner_tests")
 load(":hub_tests.bzl", "dub_hub_tests")
 load(":resolution_tests.bzl", "d_resolution_tests")
 load(":toolchain_tests.bzl", "d_metadata_tests")
 
-host_placeholder_test(
-    name = "dscanner_placeholder",
-    placeholder = "dscanner_unsupported",
-    tool = "//d/private:dscanner",
-)
+dscanner_tests(name = "dscanner")
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -145,6 +141,7 @@ d_metadata_tests(
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
+        "dscanner_tests.bzl",
         "BUILD.bazel",
         "hub_tests.bzl",
         "resolution_tests.bzl",

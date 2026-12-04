@@ -584,7 +584,10 @@ cc_test(
     size = "small",
     testonly = True,
     srcs = ["gpu_facts_test.cc"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     target_compatible_with = CUDA_COMPATIBLE_WITH,
     deps = [
         "//cuda/private/gpu:gpu_facts",

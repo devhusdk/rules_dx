@@ -181,11 +181,6 @@ def clang_syntax_unit_tests(name, **kwargs):
                 ["tidy", "--config-file=q/.clang-tidy", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/std:c++17", "-m64"],
             ),
             expect_equal(
-                "clang-tidy spells GNU standards the way clang-cl takes them",
-                clang_tidy_argv("tidy", ["clang-cl.exe", "-c", "a.cc", "-std=c++17", "--std=gnu++20", "-std=gnu11"], "a.cc", _CLANG_CL).argv[-3:],
-                ["/std:c++17", "/std:c++20", "/std:c11"],
-            ),
-            expect_equal(
                 "CUDA: include dirs the execroot lacks are dropped",
                 cuda_include_dirs(
                     ["external/cccl/include", "bazel-out/bin/external/cccl", "bazel-out/bin/gen/include"],

@@ -1979,7 +1979,7 @@ impl ModuleFile {
 /// The `compare_module_versions` function.
 #[must_use]
 #[inline]
-pub fn compare_module_versions(left_value: &str, b: &str) -> Ordering {
+pub fn compare_module_versions(left_value: &str, second: &str) -> Ordering {
     use core::cmp::Ordering;
     fn split(version: &str) -> (Vec<&str>, Option<Vec<&str>>) {
         let version = version.split_once('+').map_or(version, |(head, _)| head);

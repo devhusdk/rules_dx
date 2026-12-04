@@ -1,7 +1,11 @@
+//! The crate.
+use std::env;
+use std::fs;
+use std::path;
 use std::path::PathBuf;
 
 fn release_file(suffix: &str) -> PathBuf {
-    let files = std::env::var("DX_RELEASE_FILES").expect("DX_RELEASE_FILES must list the release");
+    let files = env::var("DX_RELEASE_FILES").expect("DX_RELEASE_FILES must list the release");
     let rel = files
         .split_whitespace()
         .find(|path| path.ends_with(suffix))
@@ -12,7 +16,7 @@ fn release_file(suffix: &str) -> PathBuf {
 #[test]
 fn the_aarch64_deployment_archives_the_aarch64_app_and_runs_on_the_host() {
     let program = release_file("/cross_release/deploy_tool");
-    let header = std::fs::read(&program).expect("read deployment program");
+    let header = fs::read(&program).expect("read deployment program");
     assert_eq!(&header[..4], b"\x7fELF", "the program is an ELF executable");
     assert_eq!(
         u16::from_le_bytes([header[18], header[19]]),
@@ -22,7 +26,7 @@ fn the_aarch64_deployment_archives_the_aarch64_app_and_runs_on_the_host() {
 
     let scratch = dx_test_scratch::scratch("dx-cross-release").unwrap();
     let out = scratch.path().to_path_buf();
-    let config = std::path::absolute(release_file("/cross_release_config.deploy.json"))
+    let config = path::absolute(release_file("/cross_release_config.deploy.json"))
         .expect("absolute config path");
     let run = dx_testing::run(
         &program,
@@ -34,7 +38,7 @@ fn the_aarch64_deployment_archives_the_aarch64_app_and_runs_on_the_host() {
 
     let tarball = out.join("cross_release.tar.gz");
     let extracted = out.join("extracted");
-    std::fs::create_dir_all(&extracted).expect("extract dir");
+    fs::create_dir_all(&extracted).expect("extract dir");
     let untar = dx_testing::run(
         &PathBuf::from("tar"),
         &[
@@ -48,7 +52,7 @@ fn the_aarch64_deployment_archives_the_aarch64_app_and_runs_on_the_host() {
     )
     .expect("tar runs");
     assert!(untar.status.success(), "{}", untar.combined());
-    let app = std::fs::read(extracted.join("cross_app")).expect("archived app");
+    let app = fs::read(extracted.join("cross_app")).expect("archived app");
     assert_eq!(
         &app[..4],
         b"\x7fELF",
@@ -60,8 +64,8 @@ fn the_aarch64_deployment_archives_the_aarch64_app_and_runs_on_the_host() {
         "the archived app must be aarch64, the target platform"
     );
     assert_eq!(
-        std::fs::read(&tarball).expect("released tarball"),
-        std::fs::read(release_file("/cross_release.tar.gz")).expect("built tarball"),
+        fs::read(&tarball).expect("released tarball"),
+        fs::read(release_file("/cross_release.tar.gz")).expect("built tarball"),
     );
-    std::fs::remove_dir_all(&out).expect("cleanup");
+    fs::remove_dir_all(&out).expect("cleanup");
 }

@@ -219,7 +219,7 @@ jobs:
           bazelrc: |
             build --notrack_incremental_state
             build --nokeep_state_after_build
-            ${{ env.BAZEL_CONFIG == '' && 'common --experimental_disk_cache_gc_max_size=2G' || '' }}
+            ${{ env.BAZEL_CONFIG == '' && 'common --experimental_disk_cache_gc_max_size=2G --experimental_disk_cache_gc_idle_delay=0s' || '' }}
             ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
       - &free-disk-report

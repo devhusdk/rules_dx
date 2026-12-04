@@ -775,7 +775,9 @@ fn only_checks_and_security_audit_save_local_caches() {
         for setup in setup_bazel_steps(&job) {
             for key in ["bazelisk-cache", "disk-cache", "repository-cache"] {
                 let got = setup["with"][key].as_str().or_else(|| {
-                    setup["with"][key].as_bool().map(|on| if on { "true" } else { "false" })
+                    setup["with"][key]
+                        .as_bool()
+                        .map(|on| if on { "true" } else { "false" })
                 });
                 assert_eq!(got, want.or(Some("false")), "{id}: {key}");
             }
@@ -817,23 +819,36 @@ fn the_setup_bazel_action_keeps_local_caches_when_asked() {
     );
 }
 
-fn flags_after_expansion(job: &str, step: &Value, bazel_config: &str) -> String {
+#[cfg(unix)]
+fn bazel_args_of(job: &str, step: &Value, bazel_config: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = dx_test_scratch::scratch("consumer_step_flags").unwrap();
+    let bin = scratch.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let fake = bin.join("bazel");
+    std::fs::write(
+        &fake,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$DX_FAKE_LOG\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let log = scratch.path().join("log");
     let code = ci_workflow::step_code(step).join("\n");
-    let set_line = code
-        .lines()
-        .find(|line| line.trim_start().starts_with("set -- "))
-        .unwrap_or_else(|| panic!("{job} sets its Bazel flags"));
     let done = Command::new("bash")
         .arg("-c")
-        .arg(format!("{set_line}\nprintf '%s\\n' \"$@\""))
+        .arg(&code)
+        .current_dir(scratch.path())
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
         .env("BAZEL_CONFIG", bazel_config)
         .env("BB_ARGS", "--bazelrc=cache.rc")
+        .env("DX_FAKE_LOG", &log)
         .output()
         .expect("run bash");
-    assert!(done.status.success(), "{done:?}");
-    String::from_utf8_lossy(&done.stdout).into_owned()
+    assert!(done.status.success(), "{job}: {done:?}");
+    std::fs::read_to_string(&log).unwrap_or_else(|_| panic!("{job} never ran Bazel"))
 }
 
+#[cfg(unix)]
 #[test]
 fn flags_before_the_preset_layers_exist_name_no_config() {
     let jobs = consumer_jobs();
@@ -843,7 +858,7 @@ fn flags_before_the_preset_layers_exist_name_no_config() {
     let checks = &jobs.iter().find(|(id, _)| id == "checks").unwrap().1;
     let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset layers");
     for (job, step) in [("validate", validate_step), ("preset layers", preset)] {
-        let flags = flags_after_expansion(job, step, config);
+        let flags = bazel_args_of(job, step, config);
         assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
         assert!(!flags.contains("--config="), "{job}: {flags}");
     }

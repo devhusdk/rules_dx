@@ -38,8 +38,8 @@ extern "C" int dx_reduce_sum_gpu(int n, const int *values, long long *sum) {
   if (device_values != nullptr &&
       cudaMalloc(&device_sum, sizeof(*device_sum)) == cudaSuccess &&
       cudaMemset(device_sum, 0, sizeof(*device_sum)) == cudaSuccess) {
-    dx_reduce_kernel<<<dx_grid(n), kDxBlock, 0, 0>>>(n, device_values,
-                                                     device_sum);
+    dx_reduce_kernel<<<dx_grid(n), kDxBlock, 0, nullptr>>>(n, device_values,
+                                                           device_sum);
     unsigned long long host = 0;
     if (cudaGetLastError() == cudaSuccess &&
         cudaDeviceSynchronize() == cudaSuccess &&

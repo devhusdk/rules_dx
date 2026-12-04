@@ -31,7 +31,7 @@ extern "C" int dx_vector_add_gpu(int n, const int *lhs, const int *rhs,
   int *device_out = dx_device_copy(n, nullptr);
   int status = 1;
   if (device_lhs != nullptr && device_rhs != nullptr && device_out != nullptr) {
-    dx_vector_add_kernel<<<dx_grid(n), kDxBlock, 0, 0>>>(
+    dx_vector_add_kernel<<<dx_grid(n), kDxBlock, 0, nullptr>>>(
         n, device_lhs, device_rhs, device_out);
     if (cudaGetLastError() == cudaSuccess &&
         cudaDeviceSynchronize() == cudaSuccess &&

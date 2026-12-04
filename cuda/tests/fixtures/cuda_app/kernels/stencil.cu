@@ -21,8 +21,8 @@ extern "C" int dx_stencil_gpu(int n, const int *input, int *out) {
   int *device_out = dx_device_copy(n, nullptr);
   int status = 1;
   if (device_input != nullptr && device_out != nullptr) {
-    dx_stencil_kernel<<<dx_grid(n), kDxBlock, 0, 0>>>(n, device_input,
-                                                      device_out);
+    dx_stencil_kernel<<<dx_grid(n), kDxBlock, 0, nullptr>>>(n, device_input,
+                                                            device_out);
     if (cudaGetLastError() == cudaSuccess &&
         cudaDeviceSynchronize() == cudaSuccess &&
         cudaMemcpy(out, device_out, dx_bytes(n), cudaMemcpyDeviceToHost) ==

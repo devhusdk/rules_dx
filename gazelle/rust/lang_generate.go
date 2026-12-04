@@ -1082,5 +1082,10 @@ func hasHandwrittenAttr(r *rule.Rule) bool {
 			return true
 		}
 	}
+	for _, src := range r.AttrStrings("srcs") {
+		if strings.HasPrefix(src, ":") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") {
+			return true
+		}
+	}
 	return false
 }

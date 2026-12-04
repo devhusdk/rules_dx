@@ -1,13 +1,9 @@
 use crate::locks::split_paren_spec;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
-use crate::vuln;
 
-/// Parse paket lock.
-#[inline]
-pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+pub fn parse_paket_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = crate::locks::strip_bom(text);
     let mut out = Vec::new();
     let mut in_nuget = false;
     let mut in_git = false;
@@ -38,7 +34,7 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         {
             continue;
         }
-        let indent = line.len().saturating_sub(line.trim_start().len());
+        let indent = line.len() - line.trim_start().len();
         if indent > 4 {
             continue;
         }
@@ -51,21 +47,21 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     }
     out.sort_by_cached_key(|package| {
         (
-            vuln::package_identity("nuget", &package.name),
+            crate::vuln::package_identity("nuget", &package.name),
             package.name.clone(),
             package.version.clone(),
         )
     });
-    out.dedup_by(|later, earlier| {
-        earlier.is_git == later.is_git
-            && earlier.version == later.version
-            && vuln::package_identity("nuget", &earlier.name)
-                == vuln::package_identity("nuget", &later.name)
+    out.dedup_by(|b, a| {
+        a.is_git == b.is_git
+            && a.version == b.version
+            && crate::vuln::package_identity("nuget", &a.name)
+                == crate::vuln::package_identity("nuget", &b.name)
     });
     Ok(out)
 }
 
-pub(in crate) fn split_paket_line(trimmed: &str) -> Option<(String, String)> {
+pub(crate) fn split_paket_line(trimmed: &str) -> Option<(String, String)> {
     let (name, version) = split_paren_spec(trimmed)?;
     if name.contains("remote") {
         return None;

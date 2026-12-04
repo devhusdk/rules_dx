@@ -3,14 +3,12 @@ use nodejs_semver::{Range, Version};
 
 #[cfg(test)]
 #[must_use]
-/// Npm in scope.
-#[inline]
 pub fn npm_in_scope(scope: &str, version: &str) -> bool {
     npm_assess(scope, version) == VersionScope::Affected
 }
 
 #[must_use]
-pub(in crate) fn npm_assess(scope: &str, version: &str) -> VersionScope {
+pub fn npm_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {
@@ -90,7 +88,7 @@ fn npm_branch_assess(branch: &str, locked: &Version) -> VersionScope {
 
 fn npm_bounds<'t>(tokens: &'t [&'t str], hyphen: bool) -> Vec<&'t str> {
     match tokens {
-        &[ref first, _, ref last] if hyphen => vec![*first, *last],
+        [first, _, last] if hyphen => vec![*first, *last],
         _ => tokens.to_vec(),
     }
 }
@@ -98,7 +96,7 @@ fn npm_bounds<'t>(tokens: &'t [&'t str], hyphen: bool) -> Vec<&'t str> {
 fn npm_normalize_branch(branch: &str) -> String {
     let source = branch.replace(',', " ");
     let tokens: Vec<&str> = source.split_whitespace().collect();
-    if let &[ref first, "-", ref last] = tokens.as_slice()
+    if let [first, "-", last] = tokens.as_slice()
         && npm_is_bare_wildcard(last)
     {
         let bound = if npm_is_bare_wildcard(first) {
@@ -108,22 +106,22 @@ fn npm_normalize_branch(branch: &str) -> String {
         };
         return format!(">={bound}");
     }
-    if let &[ref only] = tokens.as_slice()
+    if let [only] = tokens.as_slice()
         && npm_is_bare_wildcard(only)
     {
         return "*".to_owned();
     }
     let mut merged: Vec<String> = Vec::new();
-    let mut index: usize = 0;
+    let mut index = 0;
     while let Some(token) = tokens.get(index).copied() {
-        match tokens.get(index.saturating_add(1)) {
+        match tokens.get(index + 1) {
             Some(next) if npm_is_operator(token) => {
                 merged.push(format!("{token}{next}"));
-                index = index.saturating_add(2);
+                index += 2;
             }
             _ => {
                 merged.push(token.to_owned());
-                index = index.saturating_add(1);
+                index += 1;
             }
         }
     }
@@ -155,25 +153,19 @@ fn npm_wildcard_is_trailing(token: &str) -> bool {
 
 fn npm_has_leading_zero(token: &str) -> bool {
     npm_core(token).split('.').any(|part| {
-        let part_trimmed = part.trim();
-        part_trimmed.len() > 1
-            && part_trimmed.starts_with('0')
-            && part_trimmed.bytes().all(|byte| byte.is_ascii_digit())
+        let part = part.trim();
+        part.len() > 1 && part.starts_with('0') && part.bytes().all(|byte| byte.is_ascii_digit())
     })
 }
 
 fn npm_core(token: &str) -> &str {
-    let token_trimmed = token.trim();
-    let token_unprefixed = token_trimmed
+    let token = token.trim();
+    let token = token
         .strip_prefix('v')
-        .or_else(|| token_trimmed.strip_prefix('V'))
-        .unwrap_or(token_trimmed);
-    let token_release = token_unprefixed
-        .split_once('+')
-        .map_or(token_unprefixed, |(before, _)| before);
-    token_release
-        .split_once('-')
-        .map_or(token_release, |(before, _)| before)
+        .or_else(|| token.strip_prefix('V'))
+        .unwrap_or(token);
+    let token = token.split_once('+').map_or(token, |(before, _)| before);
+    token.split_once('-').map_or(token, |(before, _)| before)
 }
 
 fn npm_is_bare_wildcard(token: &str) -> bool {

@@ -1,16 +1,10 @@
 use super::{Advisory, AdvisoryKind, is_version_family};
 use dx_error::DxError;
-use osv::schema;
-use osv::schema::Ecosystem;
-use osv::schema::Event;
-use osv::schema::RangeType;
 
 const OPAM_SET: &str = "opam";
 
-/// Parse snapshot.
-#[inline]
 pub fn parse_snapshot(text: &str) -> Result<Vec<Advisory>, DxError> {
-    if let Ok(vulns) = serde_json::from_str::<Vec<schema::Vulnerability>>(text) {
+    if let Ok(vulns) = serde_json::from_str::<Vec<osv::schema::Vulnerability>>(text) {
         return Ok(project_osv_snapshot(&vulns));
     }
     if text.contains("\"opam\"")
@@ -22,7 +16,7 @@ pub fn parse_snapshot(text: &str) -> Result<Vec<Advisory>, DxError> {
         .map_err(|error| DxError::failure(format!("invalid advisory snapshot: {error}")))
 }
 
-fn parse_opam_vulnerabilities(text: &str) -> serde_json::Result<Vec<schema::Vulnerability>> {
+fn parse_opam_vulnerabilities(text: &str) -> serde_json::Result<Vec<osv::schema::Vulnerability>> {
     let mut entries: Vec<serde_json::Value> = serde_json::from_str(text)?;
     for entry in &mut entries {
         let affected = entry
@@ -43,23 +37,23 @@ fn parse_opam_vulnerabilities(text: &str) -> serde_json::Result<Vec<schema::Vuln
     clippy::wildcard_enum_match_arm,
     reason = "osv Ecosystem is non_exhaustive"
 )]
-fn ecosystem_to_set(ecosystem: &schema::Ecosystem) -> Option<&'static str> {
+fn ecosystem_to_set(ecosystem: &osv::schema::Ecosystem) -> Option<&'static str> {
     match ecosystem {
-        Ecosystem::CratesIO => Some("cargo"),
-        Ecosystem::Npm => Some("npm"),
-        Ecosystem::Go => Some("go"),
-        Ecosystem::Maven(_) => Some("maven"),
-        Ecosystem::NuGet => Some("nuget"),
-        Ecosystem::RubyGems => Some("ruby"),
-        Ecosystem::PyPI => Some("uv"),
-        Ecosystem::Hex => Some("hex"),
-        Ecosystem::Pub => Some("pub"),
-        Ecosystem::Packagist => Some("packagist"),
-        Ecosystem::Hackage => Some("hackage"),
-        Ecosystem::SwiftURL => Some("swifturl"),
-        Ecosystem::Julia => Some("julia"),
-        Ecosystem::CRAN => Some("cran"),
-        Ecosystem::GHC => Some(OPAM_SET),
+        osv::schema::Ecosystem::CratesIO => Some("cargo"),
+        osv::schema::Ecosystem::Npm => Some("npm"),
+        osv::schema::Ecosystem::Go => Some("go"),
+        osv::schema::Ecosystem::Maven(_) => Some("maven"),
+        osv::schema::Ecosystem::NuGet => Some("nuget"),
+        osv::schema::Ecosystem::RubyGems => Some("ruby"),
+        osv::schema::Ecosystem::PyPI => Some("uv"),
+        osv::schema::Ecosystem::Hex => Some("hex"),
+        osv::schema::Ecosystem::Pub => Some("pub"),
+        osv::schema::Ecosystem::Packagist => Some("packagist"),
+        osv::schema::Ecosystem::Hackage => Some("hackage"),
+        osv::schema::Ecosystem::SwiftURL => Some("swifturl"),
+        osv::schema::Ecosystem::Julia => Some("julia"),
+        osv::schema::Ecosystem::CRAN => Some("cran"),
+        osv::schema::Ecosystem::GHC => Some(OPAM_SET),
         _ => None,
     }
 }
@@ -75,7 +69,10 @@ fn known_severity_word(text: &str) -> Option<String> {
     }
 }
 
-fn osv_severity_text(vuln: &schema::Vulnerability, affected: &schema::Affected) -> String {
+fn osv_severity_text(
+    vuln: &osv::schema::Vulnerability,
+    affected: &osv::schema::Affected,
+) -> String {
     if let Some(list) = affected.severity.as_ref() {
         for entry in list {
             if let Some(word) = known_severity_word(&entry.score) {
@@ -95,8 +92,8 @@ fn osv_severity_text(vuln: &schema::Vulnerability, affected: &schema::Affected) 
         affected.ecosystem_specific.as_ref(),
         vuln.database_specific.as_ref(),
     ] {
-        if let Some(&serde_json::Value::Object(ref map)) = value
-            && let Some(&serde_json::Value::String(ref score)) = map.get("severity")
+        if let Some(serde_json::Value::Object(map)) = value
+            && let Some(serde_json::Value::String(score)) = map.get("severity")
             && let Some(word) = known_severity_word(score)
         {
             return word;
@@ -105,10 +102,10 @@ fn osv_severity_text(vuln: &schema::Vulnerability, affected: &schema::Affected) 
     String::new()
 }
 
-fn osv_kind(affected: &schema::Affected) -> AdvisoryKind {
+fn osv_kind(affected: &osv::schema::Affected) -> AdvisoryKind {
     let word = match affected.database_specific.as_ref() {
-        Some(&serde_json::Value::Object(ref map)) => match map.get("informational") {
-            Some(&serde_json::Value::String(ref word)) => word.trim().to_ascii_lowercase(),
+        Some(serde_json::Value::Object(map)) => match map.get("informational") {
+            Some(serde_json::Value::String(word)) => word.trim().to_ascii_lowercase(),
             _ => return AdvisoryKind::Vulnerability,
         },
         _ => return AdvisoryKind::Vulnerability,
@@ -120,14 +117,14 @@ fn osv_kind(affected: &schema::Affected) -> AdvisoryKind {
     }
 }
 
-pub(in crate) fn range_events_to_intervals(
-    events: &[schema::Event],
+pub(crate) fn range_events_to_intervals(
+    events: &[osv::schema::Event],
 ) -> Vec<(Option<String>, Option<String>, bool)> {
     let mut out: Vec<(Option<String>, Option<String>, bool)> = Vec::new();
     let mut open: Option<Option<String>> = None;
     for event in events {
         match event {
-            Event::Introduced(version) => {
+            osv::schema::Event::Introduced(version) => {
                 if let Some(prev) = open.take() {
                     out.push((prev, None, false));
                 }
@@ -138,7 +135,7 @@ pub(in crate) fn range_events_to_intervals(
                     open = Some(Some(trimmed.to_owned()));
                 }
             }
-            Event::Fixed(version) | Event::Limit(version) => {
+            osv::schema::Event::Fixed(version) | osv::schema::Event::Limit(version) => {
                 let upper = version.trim().to_owned();
                 if let Some(lower) = open.take() {
                     out.push((lower, Some(upper), false));
@@ -146,7 +143,7 @@ pub(in crate) fn range_events_to_intervals(
                     out.push((None, Some(upper), false));
                 }
             }
-            Event::LastAffected(version) => {
+            osv::schema::Event::LastAffected(version) => {
                 let upper = version.trim().to_owned();
                 if let Some(lower) = open.take() {
                     out.push((lower, Some(upper), true));
@@ -184,7 +181,7 @@ fn range_scope(lower: Option<&str>, upper: Option<&str>, upper_inclusive: bool) 
     }
 }
 
-pub(in crate) fn interval_to_scope(
+pub(crate) fn interval_to_scope(
     set: &str,
     lower: &Option<String>,
     upper: &Option<String>,
@@ -226,8 +223,8 @@ pub(in crate) fn interval_to_scope(
 }
 
 fn project_osv_affected(
-    vuln: &schema::Vulnerability,
-    affected: &schema::Affected,
+    vuln: &osv::schema::Vulnerability,
+    affected: &osv::schema::Affected,
 ) -> Vec<Advisory> {
     let id = vuln.id.trim();
     if id.is_empty() {
@@ -248,11 +245,11 @@ fn project_osv_affected(
     let mut fixed: Vec<String> = Vec::new();
     if let Some(ranges) = affected.ranges.as_ref() {
         for range in ranges {
-            if matches!(&range.range_type, RangeType::Git) {
+            if matches!(&range.range_type, osv::schema::RangeType::Git) {
                 continue;
             }
             for event in &range.events {
-                if let Event::Fixed(version) = event {
+                if let osv::schema::Event::Fixed(version) = event {
                     let trimmed = version.trim();
                     if !trimmed.is_empty() && !fixed.iter().any(|seen| seen == trimmed) {
                         fixed.push(trimmed.to_owned());
@@ -281,7 +278,7 @@ fn project_osv_affected(
     }
     if let Some(ranges) = affected.ranges.as_ref() {
         for range in ranges {
-            if matches!(&range.range_type, RangeType::Git) {
+            if matches!(&range.range_type, osv::schema::RangeType::Git) {
                 continue;
             }
             for (lower, upper, inclusive) in range_events_to_intervals(&range.events) {
@@ -308,7 +305,7 @@ fn project_osv_affected(
         .collect()
 }
 
-pub(in crate) fn project_osv_snapshot(vulns: &[schema::Vulnerability]) -> Vec<Advisory> {
+pub(crate) fn project_osv_snapshot(vulns: &[osv::schema::Vulnerability]) -> Vec<Advisory> {
     let mut out = Vec::new();
     for vuln in vulns {
         if vuln.withdrawn.is_some() {

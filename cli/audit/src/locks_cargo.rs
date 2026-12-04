@@ -1,26 +1,8 @@
-use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-/// The cargo lock entry type.
-pub struct CargoLockEntry {
-    /// The checksum.
-    pub checksum: Option<String>,
-    /// The dependencies.
-    pub dependencies: Vec<(String, String)>,
-    /// The name.
-    pub name: String,
-    /// The source.
-    pub source: Option<String>,
-    /// The version.
-    pub version: String,
-}
-
-/// Parse cargo lock.
-#[inline]
-pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+pub fn parse_cargo_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = crate::locks::strip_bom(text);
     let lockfile: cargo_lock::Lockfile = text
         .parse()
         .map_err(|error: cargo_lock::Error| DxError::failure(format!("invalid lock: {error}")))?;
@@ -36,7 +18,7 @@ pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
                 "invalid lock: empty package name or version",
             ));
         }
-        let Some(ref source) = package.source else {
+        let Some(source) = &package.source else {
             continue;
         };
         if source.is_git() {
@@ -51,15 +33,22 @@ pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         }
         out.push(LockedPackage::new("cargo", name, version));
     }
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
+    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
     Ok(out)
 }
 
-/// Cargo lock graph.
-#[inline]
-pub fn cargo_lock_graph(input: &str) -> Result<Vec<CargoLockEntry>, DxError> {
-    let text = locks::strip_bom(input);
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CargoLockEntry {
+    pub name: String,
+    pub version: String,
+    pub source: Option<String>,
+    pub checksum: Option<String>,
+    pub dependencies: Vec<(String, String)>,
+}
+
+pub fn cargo_lock_graph(text: &str) -> Result<Vec<CargoLockEntry>, DxError> {
+    let text = crate::locks::strip_bom(text);
     let lockfile: cargo_lock::Lockfile = text
         .parse()
         .map_err(|error: cargo_lock::Error| DxError::failure(format!("invalid lock: {error}")))?;
@@ -90,6 +79,6 @@ pub fn cargo_lock_graph(input: &str) -> Result<Vec<CargoLockEntry>, DxError> {
             }
         })
         .collect();
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
     Ok(out)
 }

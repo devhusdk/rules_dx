@@ -1,4 +1,3 @@
-/// The coverage excluded tags.
 pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
     "no-coverage",
     "dx-no-coverage-collector",
@@ -8,7 +7,6 @@ pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
 
 const TAG_FILTERS: &str = "--test_tag_filters";
 
-/// The takes coverage.
 #[must_use]
 pub fn takes_coverage(tags: &[String]) -> bool {
     !tags
@@ -72,7 +70,6 @@ impl TagFilter {
     }
 }
 
-/// The exclude tags.
 #[must_use]
 pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
     let mut filter = TagFilter::from_options(options);
@@ -84,7 +81,6 @@ pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
     with_filter(options, &filter)
 }
 
-/// The require tags.
 #[must_use]
 pub fn require_tags(options: &[String], included: &[&str]) -> Option<Vec<String>> {
     let mut filter = TagFilter::from_options(options);

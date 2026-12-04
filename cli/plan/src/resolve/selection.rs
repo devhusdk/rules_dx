@@ -158,7 +158,7 @@ impl SelectionContext {
     }
 
     #[cfg(test)]
-    pub(in crate) fn startup(&self) -> &[String] {
+    pub(crate) fn startup(&self) -> &[String] {
         &self.startup
     }
 
@@ -184,7 +184,7 @@ impl SelectionContext {
         Ok(argv)
     }
 
-    pub(in crate) fn selection_query_file_argv(
+    pub(crate) fn selection_query_file_argv(
         &self,
         verb: &str,
         required: &[String],

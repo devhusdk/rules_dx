@@ -26,7 +26,7 @@ pub fn help_command_in<S: AsRef<OsStr>>(args: &[S]) -> Option<Command> {
     None
 }
 
-pub(in crate) fn help_verb_error_in<S: AsRef<OsStr>>(args: &[S]) -> Option<ArgsError> {
+pub(crate) fn help_verb_error_in<S: AsRef<OsStr>>(args: &[S]) -> Option<ArgsError> {
     let mut index = 0;
     let mut help_at: Option<usize> = None;
     while let Some(raw) = args.get(index) {
@@ -82,7 +82,7 @@ pub(in crate) fn help_verb_error_in<S: AsRef<OsStr>>(args: &[S]) -> Option<ArgsE
     }
 }
 
-pub(in crate) fn unknown_command_text(word: &str) -> String {
+pub(crate) fn unknown_command_text(word: &str) -> String {
     use clap::CommandFactory;
     let root = Cli::command();
     let names: Vec<String> = root
@@ -97,7 +97,7 @@ pub(in crate) fn unknown_command_text(word: &str) -> String {
     out
 }
 
-pub(in crate) fn render_top_help() -> String {
+pub(crate) fn render_top_help() -> String {
     use clap::CommandFactory;
     let mut out = String::new();
     if let Some(about) = Cli::command().get_about() {
@@ -108,7 +108,7 @@ pub(in crate) fn render_top_help() -> String {
     out
 }
 
-pub(in crate) const OTHER_ENV: [(&str, &str, &str); 3] = [
+pub(crate) const OTHER_ENV: [(&str, &str, &str); 3] = [
     ("NO_COLOR", "non-empty", "Disable color output."),
     (
         "BUILD_WORKSPACE_DIRECTORY",
@@ -144,7 +144,7 @@ fn render_env_help() -> String {
     out
 }
 
-pub(in crate) fn exit_codes(command: Command) -> &'static str {
+pub(crate) fn exit_codes(command: Command) -> &'static str {
     if command == Command::Watch {
         "Exit codes: 2 usage errors, not watchable, or CI=true; 3 operational failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM."
     } else if matches!(
@@ -183,7 +183,7 @@ see `dx <command> --help`."
     )
 }
 
-pub(in crate) fn output_modes(command: Command) -> String {
+pub(crate) fn output_modes(command: Command) -> String {
     let mut modes = vec!["text"];
     if command.supports_json() {
         modes.push("json");
@@ -199,7 +199,7 @@ fn report_clause(command: Command) -> String {
     format!("--report {formats}=<destination> (repeatable).")
 }
 
-pub(in crate) fn output_line(command: Command) -> String {
+pub(crate) fn output_line(command: Command) -> String {
     if !command.supports_json() {
         return format!("Output: text only; {}", report_clause(command));
     }
@@ -313,7 +313,7 @@ fn examples_text(command: Command) -> String {
     out
 }
 
-pub(in crate) fn after_long_help(command: Command) -> String {
+pub(crate) fn after_long_help(command: Command) -> String {
     let mut out = examples_text(command);
     out.push_str(command.scopes_text());
     out.push('\n');
@@ -328,7 +328,7 @@ pub(in crate) fn after_long_help(command: Command) -> String {
 const ENV_LINE: &str = "Environment: NO_COLOR=<non-empty> disables color; \
 BUILD_WORKSPACE_DIRECTORY=<dir> sets the workspace start. `dx --help` lists every DX_ default.";
 
-pub(in crate) fn render_command_help(command: Command) -> String {
+pub(crate) fn render_command_help(command: Command) -> String {
     let root = super::grammar::cli_command();
     let mut out = String::new();
     if let Some(sub) = root.find_subcommand(command.name()) {

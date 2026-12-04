@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use core::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[must_use]
@@ -40,7 +40,7 @@ pub fn patch_path(temp_dir: &Path, pid: u32, nonce: u64) -> PathBuf {
 
 static RUN_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-pub(in crate) fn run_nonce() -> u64 {
+pub fn run_nonce() -> u64 {
     RUN_COUNTER.fetch_add(1, Ordering::Relaxed)
 }
 

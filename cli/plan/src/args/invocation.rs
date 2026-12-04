@@ -305,7 +305,7 @@ pub struct Invocation {
     pub reports: Vec<ReportRequest>,
     pub fail_on: Threshold,
     pub build_slots: Option<dx_adopt::defaults::BuildSlots>,
-    pub build_slots_wait: Option<core::time::Duration>,
+    pub build_slots_wait: Option<std::time::Duration>,
     pub poll: bool,
     pub include_edits: bool,
     pub max_findings: Option<u32>,
@@ -313,8 +313,8 @@ pub struct Invocation {
     pub online: bool,
     pub coverage_minimums: dx_config::CoverageConfig,
     pub targets: Vec<String>,
-    pub(in super) bazel_options: Vec<String>,
-    pub(in super) app_args: Vec<String>,
+    pub(super) bazel_options: Vec<String>,
+    pub(super) app_args: Vec<String>,
     pub agents: Vec<crate::args::Agent>,
     pub ci: Option<crate::args::Ci>,
     pub no_generate: bool,
@@ -386,7 +386,7 @@ impl Invocation {
     }
 
     #[must_use]
-    pub(in crate) fn agent_quiet_flags(&self) -> Vec<String> {
+    pub fn agent_quiet_flags(&self) -> Vec<String> {
         let agent_json = self.agent && self.output == OutputMode::Json;
         if (agent_json || self.piped) && !self.verbose {
             AGENT_QUIET_FLAGS
@@ -486,7 +486,7 @@ impl Invocation {
     }
 
     #[must_use]
-    pub(in crate) fn common_options(&self) -> CommonOptions {
+    pub fn common_options(&self) -> CommonOptions {
         CommonOptions {
             output: self.output,
             include_edits: self.include_edits,
@@ -687,7 +687,6 @@ impl Invocation {
     }
 }
 
-/// The here scope.
 pub fn here_scope(
     workspace: &std::path::Path,
     cwd: &std::path::Path,
@@ -800,7 +799,7 @@ fn here_owner(invocation: &Invocation) -> (Command, usize) {
     (invocation.command, 0)
 }
 
-pub(in crate) fn is_version(word: &str) -> bool {
+pub(crate) fn is_version(word: &str) -> bool {
     let digits = word.strip_prefix('v').unwrap_or(word);
     let sha = word.len() >= 7 && word.chars().all(|c| c.is_ascii_hexdigit());
     (sha || digits.starts_with(|c: char| c.is_ascii_digit())) && !word.contains([':', '/', '@'])

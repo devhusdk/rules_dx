@@ -237,7 +237,7 @@ fn did_you_mean(suggestions: &[String]) -> String {
 
 #[cfg(test)]
 impl QueryFailure {
-    pub(in crate) fn exit_for_test(status: i32, excerpt: &str) -> Self {
+    pub(crate) fn exit_for_test(status: i32, excerpt: &str) -> Self {
         QueryFailure::Exit {
             status: Some(status),
             excerpt: Some(dx_output::Excerpt {
@@ -299,7 +299,7 @@ impl ResolveError {
         Ok(result)
     }
 
-    pub(in crate) fn run_partial(
+    pub(crate) fn run_partial(
         runner: &dyn QueryRunner,
         argv: &[String],
         cwd: &Path,
@@ -331,7 +331,7 @@ fn list_with_more(candidates: &[String], total: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::cell::RefCell;
+    use std::cell::RefCell;
 
     #[test]
     fn resolve_errors_map_to_dx_error_kinds() {

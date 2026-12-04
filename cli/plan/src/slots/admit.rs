@@ -6,9 +6,9 @@ use std::time::{Duration, SystemTime};
 use dx_adopt::defaults::BuildSlots;
 use dx_worktree::host::{self, Host as _, Server, SystemHost};
 
-pub(in crate) const HEADROOM: u64 = 2 << 30;
+pub const HEADROOM: u64 = 2 << 30;
 
-pub(in crate) const YOUNG: Duration = Duration::from_secs(180);
+pub const YOUNG: Duration = Duration::from_secs(180);
 
 pub const WAIT: Duration = Duration::from_secs(60);
 
@@ -49,7 +49,7 @@ pub trait Machine {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-pub(in crate) struct SystemMachine;
+pub struct SystemMachine;
 
 impl Machine for SystemMachine {
     fn mem_available(&self) -> Option<u64> {
@@ -97,7 +97,7 @@ impl Machine for SystemMachine {
 }
 
 #[must_use]
-pub(in crate) fn wait_message(free: Option<u64>, servers: usize, max: usize) -> String {
+pub fn wait_message(free: Option<u64>, servers: usize, max: usize) -> String {
     format!(
         "waiting for memory to start a Bazel server: {}",
         load(free, servers, max)
@@ -105,7 +105,7 @@ pub(in crate) fn wait_message(free: Option<u64>, servers: usize, max: usize) -> 
 }
 
 #[must_use]
-pub(in crate) fn gave_up_message(free: Option<u64>, servers: usize, max: usize) -> String {
+pub fn gave_up_message(free: Option<u64>, servers: usize, max: usize) -> String {
     format!(
         "starting a Bazel server without waiting longer for memory: {}",
         load(free, servers, max)
@@ -298,7 +298,7 @@ pub fn admit_here(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::cell::{Cell, RefCell};
+    use std::cell::{Cell, RefCell};
 
     const GIB: u64 = 1 << 30;
 
@@ -435,7 +435,7 @@ mod tests {
             auto.servers,
             super::super::slot_count(scaled(32 * GIB), scaled(6 * GIB))
         );
-        let two = core::num::NonZeroUsize::new(2).unwrap();
+        let two = std::num::NonZeroUsize::new(2).unwrap();
         let capped = Limits::new(BuildSlots::Count(two), 32 * GIB, 0, 3 * GIB).unwrap();
         assert_eq!((capped.free, capped.servers), (5 * GIB, 2));
         assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 0, 3 * GIB), None);

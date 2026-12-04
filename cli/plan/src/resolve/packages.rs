@@ -3,7 +3,7 @@ use std::path::Path;
 use super::ResolveError;
 
 #[derive(Default)]
-pub(in crate) struct PackageCache {
+pub(crate) struct PackageCache {
     is_package: std::collections::HashMap<String, bool>,
 }
 
@@ -22,7 +22,7 @@ impl PackageCache {
         found
     }
 
-    pub(in crate) fn enclosing(&mut self, workspace: &Path, rel: &str) -> Option<(String, String)> {
+    pub(crate) fn enclosing(&mut self, workspace: &Path, rel: &str) -> Option<(String, String)> {
         let mut dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
         loop {
             if self.is_package(workspace, dir) {
@@ -40,7 +40,7 @@ impl PackageCache {
         }
     }
 
-    pub(in crate) fn file_label(
+    pub(crate) fn file_label(
         &mut self,
         workspace: &Path,
         rel: &str,

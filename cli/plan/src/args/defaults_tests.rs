@@ -227,7 +227,7 @@ fn ci_ignores_preference_env_but_keeps_flags() {
 }
 
 fn slots(n: usize) -> dx_adopt::defaults::BuildSlots {
-    dx_adopt::defaults::BuildSlots::Count(core::num::NonZeroUsize::new(n).expect("n"))
+    dx_adopt::defaults::BuildSlots::Count(std::num::NonZeroUsize::new(n).expect("n"))
 }
 
 fn resolved_slots(words: &[&str], env: &[(&str, &str)]) -> Option<dx_adopt::defaults::BuildSlots> {
@@ -332,7 +332,7 @@ fn build_slots_wait_reads_flag_then_env_and_rejects_bad_values() {
     let wait = |words: &[&str], env: &[(&str, &str)]| {
         parse_with(&strings(words), &env_of(env)).map(|invocation| invocation.build_slots_wait)
     };
-    let secs = |n| Some(core::time::Duration::from_secs(n));
+    let secs = |n| Some(std::time::Duration::from_secs(n));
     assert_eq!(wait(&["build"], &[]).expect("ok"), None);
     assert_eq!(
         wait(&["build"], &[("DX_BUILD_SLOTS_WAIT", "2m")]).expect("ok"),

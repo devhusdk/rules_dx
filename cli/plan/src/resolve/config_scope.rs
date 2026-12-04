@@ -52,7 +52,7 @@ pub fn widen_config_scopes(
             }
             graph.as_ref().is_some_and(|graph| {
                 graph
-                    .reached_rules(core::slice::from_ref(&label))
+                    .reached_rules(std::slice::from_ref(&label))
                     .iter()
                     .any(|rule| flagged.contains(rule))
             })

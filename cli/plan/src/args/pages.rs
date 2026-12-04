@@ -1,6 +1,5 @@
 use super::command::Command;
 
-/// The root page.
 pub const ROOT_PAGE: &str = "README.md";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -66,7 +65,6 @@ impl Command {
     }
 }
 
-/// The exit codes in.
 #[must_use]
 pub fn exit_codes_in(help: &str) -> Vec<String> {
     let mut codes = Vec::new();

@@ -5,10 +5,10 @@ use dx_module_bazel::{Call, ModuleFile, Value};
 use super::extension_scope::{Names, ROOT, Scope, module_base};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(in crate) struct ModuleDiff {
-    pub(in crate) deps: BTreeMap<String, String>,
-    pub(in crate) modules: BTreeSet<String>,
-    pub(in crate) scopes: BTreeSet<Scope>,
+pub(crate) struct ModuleDiff {
+    pub(crate) deps: BTreeMap<String, String>,
+    pub(crate) modules: BTreeSet<String>,
+    pub(crate) scopes: BTreeSet<Scope>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -153,7 +153,7 @@ fn strip_comments(text: &str) -> String {
 }
 
 fn text_starts_triple(
-    chars: &mut core::iter::Peekable<core::str::Chars<'_>>,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
     open: char,
     out: &mut String,
 ) -> bool {
@@ -367,7 +367,7 @@ fn repo_scope(scope: &Scope, name: String) -> Scope {
     }
 }
 
-pub(in crate) fn module_diff(
+pub(crate) fn module_diff(
     base: &[ModuleFile],
     head: &[ModuleFile],
 ) -> Result<ModuleDiff, dx_error::DxError> {
@@ -456,7 +456,7 @@ pub(in crate) fn module_diff(
     Ok(diff)
 }
 
-pub(in crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, Scope> {
+pub(crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, Scope> {
     let names = Names::of(files, module);
     let mut repos = BTreeMap::new();
     for file in files {
@@ -508,7 +508,7 @@ pub(in crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(in crate) enum Named {
+pub(crate) enum Named {
     Scope(Scope),
     Module(String),
 }
@@ -540,7 +540,7 @@ fn string_values<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
     }
 }
 
-pub(in crate) fn named_files(
+pub(crate) fn named_files(
     files: &[ModuleFile],
     labels: &[Option<String>],
 ) -> BTreeMap<String, BTreeSet<Named>> {
@@ -614,7 +614,7 @@ pub(in crate) fn named_files(
     named
 }
 
-pub(in crate) fn covers(changed: &Scope, repo: &Scope) -> bool {
+pub(crate) fn covers(changed: &Scope, repo: &Scope) -> bool {
     match repo {
         Scope::Repo {
             base,

@@ -3,7 +3,6 @@ use std::path::Path;
 use super::graph_cache::GraphCache;
 use super::{QueryFailure, QueryRunner, ResolveError, parse_owners};
 
-/// The quote set.
 #[must_use]
 pub fn quote_set(items: &[String]) -> String {
     let mut sorted: Vec<&String> = items.iter().collect();
@@ -15,7 +14,7 @@ pub fn quote_set(items: &[String]) -> String {
         .join(" ")
 }
 
-pub(in crate) fn quote_label(label: &str) -> String {
+pub(crate) fn quote_label(label: &str) -> String {
     dx_codegen::quote_label(label)
 }
 
@@ -28,7 +27,7 @@ fn query_argv(expression: &str, startup_options: &[String]) -> Vec<String> {
     argv
 }
 
-pub(in crate) fn run_label_query(
+pub(crate) fn run_label_query(
     expression: &str,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -56,7 +55,7 @@ pub fn run_label_query_file(
 }
 
 #[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
-pub(in crate) fn run_partial_label_query_file(
+pub(crate) fn run_partial_label_query_file(
     expression: &str,
     label: &str,
     workspace: &Path,
@@ -84,7 +83,7 @@ fn write_query_file(
     Ok(file)
 }
 
-pub(in crate) fn run_query_file(
+pub(crate) fn run_query_file(
     expression: &str,
     label: &str,
     workspace: &Path,
@@ -111,7 +110,7 @@ mod tests {
     use crate::resolve::{FakeQuery, QueryFailure, QueryResult, first_line, resolve};
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
-    use core::cell::RefCell;
+    use std::cell::RefCell;
 
     #[test]
     fn randomized_query_order_yields_identical_argv() {

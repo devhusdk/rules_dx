@@ -68,7 +68,7 @@ fn is_dx_build_mode_config(value: &str) -> bool {
         .any(|build_mode| build_mode.config() == value)
 }
 
-pub(in crate) fn filter_build_mode_configs(
+pub(crate) fn filter_build_mode_configs(
     options: &[String],
     build_mode: Option<BuildMode>,
 ) -> Result<Vec<String>, dx_error::DxError> {

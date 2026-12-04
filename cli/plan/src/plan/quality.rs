@@ -163,7 +163,7 @@ fn shaped_options(
     required
 }
 
-pub(in crate) fn setting_name(option: &str) -> Result<String, DxError> {
+pub(crate) fn setting_name(option: &str) -> Result<String, DxError> {
     let bare = option
         .strip_prefix("--")
         .ok_or_else(|| dx_process::invalid_setting(option))?;
@@ -207,7 +207,7 @@ pub fn protected_flags(required: &[String]) -> Result<Vec<ProtectedFlag>, DxErro
     Ok(protected)
 }
 
-pub(in crate) fn workflow_scope_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
+pub(crate) fn workflow_scope_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
     if resolved.targets.is_empty() {
         (Scope::Repository, vec![describe_scope(&Scope::Repository)])
     } else {
@@ -215,7 +215,7 @@ pub(in crate) fn workflow_scope_labels(resolved: &ResolvedScope) -> (Scope, Vec<
     }
 }
 
-pub(in crate) fn workflow_bazel_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
+pub(crate) fn workflow_bazel_labels(resolved: &ResolvedScope) -> (Scope, Vec<String>) {
     let (scope, labels) = workflow_scope_labels(resolved);
     if resolved.targets.is_empty() {
         (scope, labels)
@@ -268,7 +268,6 @@ pub fn plan_build_with(
     )
 }
 
-/// The command aspects.
 #[must_use]
 pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
     let aspects = match consumer {
@@ -486,7 +485,7 @@ pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<Str
     let mut withheld = Vec::new();
     let mut pending = Pending::None;
     for option in options {
-        match core::mem::replace(&mut pending, Pending::None) {
+        match std::mem::replace(&mut pending, Pending::None) {
             Pending::Secret if !option.starts_with('-') => {
                 withheld.push("(value)".to_owned());
                 continue;
@@ -710,7 +709,7 @@ mod tests {
     use crate::resolve::{FakeQuery, resolve};
     use dx_process::Scope;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
-    use alloc::collections::BTreeSet;
+    use std::collections::BTreeSet;
     use std::path::PathBuf;
 
     fn resolved(targets: &[&str]) -> ResolvedScope {

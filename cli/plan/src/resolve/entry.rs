@@ -187,7 +187,7 @@ mod tests {
     use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
-    use core::cell::RefCell;
+    use std::cell::RefCell;
 
     #[test]
     fn generate_scope_maps_new_files_and_dirs_without_a_query() {

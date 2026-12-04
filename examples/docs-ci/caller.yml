@@ -9,7 +9,7 @@ on:
   workflow_dispatch: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@1197f38e48c108d54feb909e38bbd566c0e42122
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@0f86d61b45037bc4e3317cd48ed4803165007319
     with:
       docs_scope: "//..."
       site: "//docs:site"

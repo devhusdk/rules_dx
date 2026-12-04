@@ -232,12 +232,12 @@ mod tests {
         let user = strings(&["--@rules_rust//rust/settings:rustc_output_diagnostics=false"]);
         let run = plan_run("//app:bin", &user, &[], BuildMode::Dev, &[]);
         assert!(
-            matches!(run, Err(ref e) if e.message().starts_with("conflicting_option: --")),
+            matches!(run, Err(ref error) if error.message().starts_with("conflicting_option: --")),
             "{run:?}"
         );
         let build = plan_run_build(&strings(&["//app:bin"]), &user, BuildMode::Dev, &[]);
         assert!(
-            matches!(build, Err(ref e) if e.message().starts_with("conflicting_option: --")),
+            matches!(build, Err(ref error) if error.message().starts_with("conflicting_option: --")),
             "{build:?}"
         );
     }
@@ -283,7 +283,7 @@ mod tests {
             shell_join(&strings(&["--name=a;rm -rf x"])),
             "'--name=a;rm -rf x'"
         );
-        assert_eq!(shell_join(&strings(&["é"])), "'é'");
+        assert_eq!(shell_join(&strings(&["\u{e9}"])), "'\u{e9}'");
         assert_eq!(shell_join(&strings(&["^x"])), "'^x'");
         assert_eq!(
             shell_join(&strings(&[

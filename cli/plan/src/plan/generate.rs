@@ -46,9 +46,9 @@ mod tests {
             excluded: strings(&["//third_party/..."]),
             ..resolved(&["//a:one"])
         };
-        let plan = plan_generate(&scoped, &[], false, &[], None).expect("plan");
+        let plan_second = plan_generate(&scoped, &[], false, &[], None).expect("plan");
         assert_eq!(
-            plan.argv[plan.argv.len() - 3..],
+            plan_second.argv[plan_second.argv.len() - 3..],
             strings(&["--", "-r=false", "a"])
         );
     }
@@ -141,10 +141,11 @@ mod tests {
             strings(&["--", "-r=false", "."])
         );
         assert_eq!(plan.summary, "Running generate for //:foo");
-        let plan = plan_generate(&resolved(&["//..."]), &[], false, &[], None).expect("plan");
+        let plan_second =
+            plan_generate(&resolved(&["//..."]), &[], false, &[], None).expect("plan");
         assert!(
-            !plan.argv.contains(&"--".to_owned()),
-            "root traversal needs no positional arguments: {plan:?}"
+            !plan_second.argv.contains(&"--".to_owned()),
+            "root traversal needs no positional arguments: {plan_second:?}"
         );
     }
 
@@ -259,7 +260,7 @@ mod tests {
             generate_package_scope(&strings(&["@ext//p:t", "//b:y"])),
             strings(&["//..."])
         );
-        assert_eq!(generate_package_scope(&[]), [] as [String; 0]);
+        assert_eq!(generate_package_scope(&[]), Vec::<String>::new());
     }
 
     #[test]
@@ -311,7 +312,7 @@ mod tests {
         );
         assert_eq!(
             within(&["//svc:all"], &["//svc/api/...", "//web:all"]),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -474,14 +475,14 @@ pub fn generate_package_scope(targets: &[String]) -> Vec<String> {
 /// Generate package scope within.
 #[inline]
 pub fn generate_package_scope_within(patterns: &[String], scope: &[String]) -> Vec<String> {
-    let scope: Vec<Traversal> = scope
+    let scope_second: Vec<Traversal> = scope
         .iter()
         .map(|entry| generate_traversal(entry))
         .collect();
     let mut kept = Vec::new();
     for pattern in patterns {
         let walk = generate_traversal(pattern);
-        for entry in &scope {
+        for entry in &scope_second {
             if entry.covers(&walk) {
                 kept.push(walk.clone());
             } else if walk.covers(entry) {
@@ -606,7 +607,7 @@ fn gazelle_args(resolved: &ResolvedScope, patch: Option<&str>) -> Vec<String> {
     let walks = generate_traversals(resolved);
     let root_only = walks.iter().any(Traversal::is_repo_wide);
     let mut args: Vec<String> = patch
-        .map(|patch| format!("-patch={patch}"))
+        .map(|file| format!("-patch={file}"))
         .into_iter()
         .collect();
     if root_only {

@@ -16,7 +16,7 @@ mod tests {
         assert_eq!(head.startup, vec!["--output_base=/ob".to_owned()]);
         assert_eq!(head.options, vec!["--config=dx_build_dev".to_owned()]);
         assert_eq!(head.settings, plan::shared_settings("build"));
-        assert_ne!(head.settings, [] as [String; 0]);
+        assert_ne!(head.settings, Vec::<String>::new());
     }
 
     #[test]
@@ -230,8 +230,8 @@ mod tests {
 
         let mut fix = invocation_for(Command::Check, &["//..."]);
         fix.apply = true;
-        let request = fix.umbrella_request().expect("umbrella");
-        assert!(request.test.is_none());
+        let request_second = fix.umbrella_request().expect("umbrella");
+        assert!(request_second.test.is_none());
     }
 
     #[test]
@@ -342,12 +342,12 @@ mod tests {
 
         let mut fix = invocation_for(Command::Check, &["//a/..."]);
         fix.apply = true;
-        let request = fix.umbrella_request().expect("umbrella");
+        let request_second = fix.umbrella_request().expect("umbrella");
         assert_eq!(
-            request.scope,
+            request_second.scope,
             HintScope::Targets(vec!["//a/...".to_owned()])
         );
-        let verify = request
+        let verify = request_second
             .verify_quality_request(Command::Lint)
             .expect("verify");
         assert_eq!(
@@ -369,8 +369,8 @@ mod tests {
         assert!(request.selects_nothing(Command::Typecheck));
         assert!(request.selects_nothing(Command::Generate));
         let plain = invocation_for(Command::Check, &[]);
-        let request = plain.umbrella_request().expect("umbrella");
-        assert!(!request.selects_nothing(Command::Lint));
+        let request_second = plain.umbrella_request().expect("umbrella");
+        assert!(!request_second.selects_nothing(Command::Lint));
     }
 
     #[test]
@@ -437,7 +437,7 @@ mod tests {
             here_scope(workspace, Path::new("/ws/cli/cli")),
             Ok("cli/cli".to_owned())
         );
-        assert!(here_scope(workspace, Path::new("/other")).is_err());
+        drop(here_scope(workspace, Path::new("/other")).unwrap_err());
     }
 
     #[test]
@@ -486,41 +486,41 @@ mod tests {
         assert!(!resolved.here);
         assert_eq!(resolved.targets, vec!["cli/cli".to_owned()]);
 
-        let resolved =
+        let resolved_second =
             apply_here(&invocation_for(Command::Lint, &[]), workspace, root).expect("resolves");
-        assert_eq!(resolved.targets, vec!["//...".to_owned()]);
+        assert_eq!(resolved_second.targets, vec!["//...".to_owned()]);
 
-        let resolved = apply_here(&invocation_for(Command::Security, &[]), workspace, subdir)
+        let resolved_third = apply_here(&invocation_for(Command::Security, &[]), workspace, subdir)
             .expect("resolves");
-        assert_eq!(resolved.targets, vec!["cli/cli".to_owned()]);
-        let resolved =
+        assert_eq!(resolved_third.targets, vec!["cli/cli".to_owned()]);
+        let resolved_fourth =
             apply_here(&invocation_for(Command::License, &[]), workspace, root).expect("resolves");
-        assert_eq!(resolved.targets, vec!["//...".to_owned()]);
+        assert_eq!(resolved_fourth.targets, vec!["//...".to_owned()]);
 
-        assert!(
+        drop(
             apply_here(
                 &invocation_for(Command::Lint, &["//a:one"]),
                 workspace,
-                subdir
+                subdir,
             )
-            .is_err()
+            .unwrap_err(),
         );
-        assert!(
+        drop(
             apply_here(
                 &invocation_for(Command::Security, &["//a:one"]),
                 workspace,
-                subdir
+                subdir,
             )
-            .is_err()
+            .unwrap_err(),
         );
-        assert!(apply_here(&invocation_for(Command::Clean, &[]), workspace, subdir).is_err());
-        assert!(
+        drop(apply_here(&invocation_for(Command::Clean, &[]), workspace, subdir).unwrap_err());
+        drop(
             apply_here(
                 &invocation_for(Command::Lint, &[]),
                 workspace,
-                Path::new("/other")
+                Path::new("/other"),
             )
-            .is_err()
+            .unwrap_err(),
         );
 
         let scratch = dx_test_scratch::scratch("dx-here-bazel-run-").unwrap();
@@ -528,20 +528,20 @@ mod tests {
         fs::create_dir_all(ws.join("cli/cli")).expect("dirs");
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
-        let resolved = apply_here(
+        let resolved_fifth = apply_here(
             &invocation_for(Command::Lint, &[]),
             &dx_process::bazel_run_dir(Some(ws.as_os_str()), &runfiles),
             &dx_process::bazel_run_dir(Some(ws.join("cli/cli").as_os_str()), &runfiles),
         )
         .expect("resolves");
-        assert_eq!(resolved.targets, vec!["cli/cli".to_owned()]);
+        assert_eq!(resolved_fifth.targets, vec!["cli/cli".to_owned()]);
         scratch.close().expect("cleanup");
 
         let mut plain = invocation_for(Command::Lint, &[]);
         plain.here = false;
-        let resolved = apply_here(&plain, workspace, subdir).expect("passthrough");
-        assert_eq!(resolved.targets, [] as [String; 0]);
-        assert!(!resolved.here);
+        let resolved_sixth = apply_here(&plain, workspace, subdir).expect("passthrough");
+        assert_eq!(resolved_sixth.targets, Vec::<String>::new());
+        assert!(!resolved_sixth.here);
     }
 
     #[test]
@@ -613,7 +613,7 @@ mod tests {
         assert_eq!(polled.targets, ["test", "//a:one"]);
         assert!(parsed(&["watch", "--poll", "test", "//a:one"]).poll);
         assert!(!parsed(&["watch", "test", "//a:one"]).poll);
-        assert!(args::parse(&["build", "--poll"]).is_err());
+        drop(args::parse(&["build", "--poll"]).unwrap_err());
     }
 
     #[test]
@@ -626,9 +626,9 @@ mod tests {
             assert_eq!(request.mode, OperationMode::Check);
             assert_eq!(request.targets, vec!["//a:one".to_owned()]);
         }
-        assert!(parsed(&["check"]).quality_request().is_err());
-        assert!(parsed(&["generate"]).quality_request().is_err());
-        assert!(parsed(&["build", "//a:one"]).quality_request().is_err());
+        drop(parsed(&["check"]).quality_request().unwrap_err());
+        drop(parsed(&["generate"]).quality_request().unwrap_err());
+        drop(parsed(&["build", "//a:one"]).quality_request().unwrap_err());
     }
 
     #[test]
@@ -672,14 +672,14 @@ mod tests {
     fn generate_and_umbrella_requests_validate_their_commands() {
         let generate = parsed(&["generate"]).generate_request().expect("generate");
         assert_eq!(generate.mode, OperationMode::Check);
-        assert!(parsed(&["lint"]).generate_request().is_err());
+        drop(parsed(&["lint"]).generate_request().unwrap_err());
         let umbrella = parsed(&["check", "//..."])
             .umbrella_request()
             .expect("umbrella");
         assert_eq!(umbrella.command, Command::Check);
         assert_eq!(umbrella.targets, vec!["//...".to_owned()]);
-        assert!(parsed(&["lint"]).umbrella_request().is_err());
-        assert!(parsed(&["generate"]).umbrella_request().is_err());
+        drop(parsed(&["lint"]).umbrella_request().unwrap_err());
+        drop(parsed(&["generate"]).umbrella_request().unwrap_err());
     }
 
     fn agent(words: &[&str]) -> Invocation {
@@ -695,11 +695,11 @@ mod tests {
     #[test]
     fn piped_runs_are_quiet_unless_verbose() {
         let mut inv = parsed(&["build"]);
-        assert_eq!(inv.quiet_bazel_options(), [] as [String; 0]);
+        assert_eq!(inv.quiet_bazel_options(), Vec::<String>::new());
         inv.piped = true;
         assert_eq!(inv.quiet_bazel_options(), quiet_flags());
         inv.verbose = true;
-        assert_eq!(inv.quiet_bazel_options(), [] as [String; 0]);
+        assert_eq!(inv.quiet_bazel_options(), Vec::<String>::new());
     }
 
     #[test]
@@ -797,10 +797,10 @@ mod tests {
         assert_eq!(phase.mode, OperationMode::Apply);
         assert_eq!(phase.targets, vec!["//a:one".to_owned()]);
         assert_eq!(phase.fail_on, Threshold::Error);
-        assert!(
+        drop(
             umbrella
                 .phase_quality_request(Command::Generate, Vec::new())
-                .is_err()
+                .unwrap_err(),
         );
         let generate = umbrella.phase_generate_request(Vec::new());
         assert_eq!(generate.mode, OperationMode::Apply);
@@ -847,42 +847,42 @@ pub const AGENT_QUIET_FLAGS: [&str; 6] = [
 /// Affected handoff.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AffectedHandoff {
-    /// Base.
-    pub base: Option<String>,
-    /// Coverage tests.
-    pub coverage_tests: Vec<String>,
-    /// Format.
-    pub format: Vec<String>,
-    /// Generate.
-    pub generate: Vec<String>,
-    /// Lint.
-    pub lint: Vec<String>,
     /// Tests.
     pub tests: Vec<String>,
+    /// Coverage tests.
+    pub coverage_tests: Vec<String>,
+    /// Base.
+    pub base: Option<String>,
+    /// Generate.
+    pub generate: Vec<String>,
+    /// Format.
+    pub format: Vec<String>,
+    /// Lint.
+    pub lint: Vec<String>,
     /// Typecheck.
     pub typecheck: Vec<String>,
-    /// Whole repo tests.
-    pub whole_repo_tests: bool,
     /// Writable.
     pub writable: Option<Vec<String>>,
+    /// Whole repo tests.
+    pub whole_repo_tests: bool,
 }
 
 /// Report request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportRequest {
-    /// Destination.
-    pub destination: String,
     /// Format.
     pub format: String,
+    /// Destination.
+    pub destination: String,
 }
 
 /// Operation mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperationMode {
-    /// Apply.
-    Apply,
     /// Check.
     Check,
+    /// Apply.
+    Apply,
 }
 
 impl OperationMode {
@@ -900,20 +900,20 @@ impl OperationMode {
 /// Common options.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommonOptions {
-    /// Color.
-    pub color: ColorMode,
+    /// Output.
+    pub output: OutputMode,
     /// Include edits.
     pub include_edits: bool,
     /// Max findings.
     pub max_findings: Option<u32>,
-    /// Output.
-    pub output: OutputMode,
-    /// Quiet.
-    pub quiet: bool,
     /// Reports.
     pub reports: Vec<ReportRequest>,
+    /// Quiet.
+    pub quiet: bool,
     /// Verbose.
     pub verbose: bool,
+    /// Color.
+    pub color: ColorMode,
 }
 
 /// Hint scope.
@@ -937,28 +937,28 @@ pub struct UmbrellaOrigin {
 /// Quality request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QualityRequest {
+    /// Command.
+    pub command: Command,
+    /// Mode.
+    pub mode: OperationMode,
+    /// Targets.
+    pub targets: Vec<String>,
     /// Bazel options.
     pub bazel_options: Vec<String>,
     /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
-    /// Command.
-    pub command: Command,
+    /// Workspace.
+    pub workspace: Option<String>,
     /// Common.
     pub common: CommonOptions,
     /// Fail on.
     pub fail_on: Threshold,
-    /// Mode.
-    pub mode: OperationMode,
-    /// Online.
-    pub online: bool,
     /// Origin.
     pub origin: Option<UmbrellaOrigin>,
-    /// Targets.
-    pub targets: Vec<String>,
     /// Unsafe fixes.
     pub unsafe_fixes: bool,
-    /// Workspace.
-    pub workspace: Option<String>,
+    /// Online.
+    pub online: bool,
     /// Writable.
     pub writable: Option<Vec<String>>,
 }
@@ -966,18 +966,18 @@ pub struct QualityRequest {
 /// Generate request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerateRequest {
-    /// Bazel options.
-    pub bazel_options: Vec<String>,
-    /// Bazel startup options.
-    pub bazel_startup_options: Vec<String>,
-    /// Common.
-    pub common: CommonOptions,
     /// Mode.
     pub mode: OperationMode,
     /// Targets.
     pub targets: Vec<String>,
+    /// Bazel options.
+    pub bazel_options: Vec<String>,
+    /// Bazel startup options.
+    pub bazel_startup_options: Vec<String>,
     /// Workspace.
     pub workspace: Option<String>,
+    /// Common.
+    pub common: CommonOptions,
     /// Writable.
     pub writable: Option<Vec<String>>,
 }
@@ -985,42 +985,42 @@ pub struct GenerateRequest {
 /// Umbrella request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UmbrellaRequest {
+    /// Command.
+    pub command: Command,
+    /// Mode.
+    pub mode: OperationMode,
     /// Apply.
     pub apply: bool,
+    /// Targets.
+    pub targets: Vec<String>,
+    /// Scope.
+    pub scope: HintScope,
+    /// Generate targets.
+    pub generate_targets: Vec<String>,
+    /// Format targets.
+    pub format_targets: Vec<String>,
+    /// Lint targets.
+    pub lint_targets: Vec<String>,
+    /// Typecheck targets.
+    pub typecheck_targets: Vec<String>,
+    /// Test.
+    pub test: Option<Box<Invocation>>,
+    /// Coverage.
+    pub coverage: Option<Box<Invocation>>,
     /// Bazel options.
     pub bazel_options: Vec<String>,
     /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
-    /// Command.
-    pub command: Command,
-    /// Commits base.
-    pub commits_base: Option<String>,
-    /// Common.
-    pub common: CommonOptions,
-    /// Coverage.
-    pub coverage: Option<Box<Invocation>>,
-    /// Fail on.
-    pub fail_on: Threshold,
-    /// Format targets.
-    pub format_targets: Vec<String>,
-    /// Generate targets.
-    pub generate_targets: Vec<String>,
-    /// Lint targets.
-    pub lint_targets: Vec<String>,
-    /// Mode.
-    pub mode: OperationMode,
-    /// Scope.
-    pub scope: HintScope,
-    /// Targets.
-    pub targets: Vec<String>,
-    /// Test.
-    pub test: Option<Box<Invocation>>,
-    /// Typecheck targets.
-    pub typecheck_targets: Vec<String>,
-    /// Unsafe fixes.
-    pub unsafe_fixes: bool,
     /// Workspace.
     pub workspace: Option<String>,
+    /// Common.
+    pub common: CommonOptions,
+    /// Fail on.
+    pub fail_on: Threshold,
+    /// Unsafe fixes.
+    pub unsafe_fixes: bool,
+    /// Commits base.
+    pub commits_base: Option<String>,
     /// Writable.
     pub writable: Option<Vec<String>>,
 }
@@ -1243,152 +1243,152 @@ impl UmbrellaRequest {
 )]
 /// Invocation.
 pub struct Invocation {
-    /// Accept.
-    pub accept: Vec<String>,
-    /// Accept license.
-    pub accept_license: Vec<String>,
-    /// Add missing.
-    pub add_missing: bool,
-    /// Affected.
-    pub affected: bool,
-    /// Affected handoff.
-    pub affected_handoff: Option<AffectedHandoff>,
-    /// Agent.
-    pub agent: bool,
-    /// Agents.
-    pub agents: Vec<Agent>,
-    /// Allow major.
-    pub allow_major: bool,
-    pub(super) app_args: Vec<String>,
+    /// Command.
+    pub command: Command,
     /// Apply.
     pub apply: bool,
-    /// Automerge.
-    pub automerge: Option<String>,
-    /// Base.
-    pub base: Option<String>,
-    /// Bases.
-    pub bases: bool,
-    pub(super) bazel_options: Vec<String>,
-    /// Bazel startup options.
-    pub bazel_startup_options: Vec<String>,
-    /// Bench compare.
-    pub bench_compare: Option<String>,
-    /// Bench regression.
-    pub bench_regression: Option<u32>,
-    /// Budget.
-    pub budget: Option<String>,
+    /// Debug.
+    pub debug: bool,
+    /// Release.
+    pub release: bool,
+    /// Workspace.
+    pub workspace: Option<String>,
+    /// Quiet.
+    pub quiet: bool,
+    /// Verbose.
+    pub verbose: bool,
+    /// Color.
+    pub color: ColorMode,
+    /// Output.
+    pub output: OutputMode,
+    /// Reports.
+    pub reports: Vec<ReportRequest>,
+    /// Fail on.
+    pub fail_on: Threshold,
     /// Build slots.
     pub build_slots: Option<BuildSlots>,
     /// Build slots wait.
     pub build_slots_wait: Option<Duration>,
-    /// Bundle.
-    pub bundle: Option<String>,
-    /// Capabilities.
-    pub capabilities: bool,
-    /// Cases.
-    pub cases: bool,
-    /// Check.
-    pub check: bool,
-    /// Ci.
-    pub ci: Option<Ci>,
-    /// Clean bazel.
-    pub clean_bazel: bool,
-    /// Color.
-    pub color: ColorMode,
-    /// Command.
-    pub command: Command,
-    /// Coverage.
-    pub coverage: bool,
-    /// Coverage minimums.
-    pub coverage_minimums: dx_config::CoverageConfig,
-    /// Create.
-    pub create: Option<String>,
-    /// Debug.
-    pub debug: bool,
-    /// Disk.
-    pub disk: bool,
-    /// Expires.
-    pub expires: Option<String>,
-    /// Expunge.
-    pub expunge: bool,
-    /// Fail on.
-    pub fail_on: Threshold,
-    /// Files.
-    pub files: bool,
-    /// Force.
-    pub force: bool,
-    /// Frozen.
-    pub frozen: bool,
-    /// Here.
-    pub here: bool,
-    /// Host.
-    pub host: Option<String>,
-    /// Include edits.
-    pub include_edits: bool,
-    /// Jobs.
-    pub jobs: Option<u16>,
-    /// Lint closure.
-    pub lint_closure: bool,
-    /// Max findings.
-    pub max_findings: Option<u32>,
-    /// Max prs.
-    pub max_prs: Option<u16>,
-    /// Min age.
-    pub min_age: Option<u32>,
-    /// No generate.
-    pub no_generate: bool,
-    /// Offline.
-    pub offline: bool,
-    /// Online.
-    pub online: bool,
-    /// Open.
-    pub open: bool,
-    /// Outdated.
-    pub outdated: bool,
-    /// Output.
-    pub output: OutputMode,
-    /// Path only.
-    pub path_only: bool,
-    /// Piped.
-    pub piped: bool,
     /// Poll.
     pub poll: bool,
-    /// Port.
-    pub port: Option<u16>,
-    /// Pr.
-    pub pr: bool,
-    /// Prune.
-    pub prune: bool,
-    /// Quiet.
-    pub quiet: bool,
-    /// Reason.
-    pub reason: Option<String>,
-    /// Release.
-    pub release: bool,
-    /// Repo.
-    pub repo: Option<String>,
-    /// Reports.
-    pub reports: Vec<ReportRequest>,
-    /// Serve.
-    pub serve: bool,
-    /// Since.
-    pub since: Option<String>,
-    /// Targets.
-    pub targets: Vec<String>,
-    /// Timings.
-    pub timings: bool,
-    /// To.
-    pub to: Option<String>,
+    /// Include edits.
+    pub include_edits: bool,
+    /// Max findings.
+    pub max_findings: Option<u32>,
     /// Unsafe fixes.
     pub unsafe_fixes: bool,
+    /// Online.
+    pub online: bool,
+    /// Coverage minimums.
+    pub coverage_minimums: dx_config::CoverageConfig,
+    /// Targets.
+    pub targets: Vec<String>,
+    pub bazel_options: Vec<String>,
+    pub app_args: Vec<String>,
+    /// Agents.
+    pub agents: Vec<Agent>,
+    /// Ci.
+    pub ci: Option<Ci>,
+    /// No generate.
+    pub no_generate: bool,
+    /// Accept license.
+    pub accept_license: Vec<String>,
+    /// To.
+    pub to: Option<String>,
+    /// Here.
+    pub here: bool,
+    /// Affected.
+    pub affected: bool,
+    /// Since.
+    pub since: Option<String>,
+    /// Base.
+    pub base: Option<String>,
+    /// Lint closure.
+    pub lint_closure: bool,
+    /// Affected handoff.
+    pub affected_handoff: Option<AffectedHandoff>,
+    /// Serve.
+    pub serve: bool,
+    /// Port.
+    pub port: Option<u16>,
+    /// Host.
+    pub host: Option<String>,
+    /// Open.
+    pub open: bool,
+    /// Offline.
+    pub offline: bool,
     /// Vendor.
     pub vendor: Option<String>,
-    /// Verbose.
-    pub verbose: bool,
+    /// Frozen.
+    pub frozen: bool,
+    /// Outdated.
+    pub outdated: bool,
+    /// Prune.
+    pub prune: bool,
+    /// Clean bazel.
+    pub clean_bazel: bool,
+    /// Check.
+    pub check: bool,
+    /// Expunge.
+    pub expunge: bool,
+    /// Add missing.
+    pub add_missing: bool,
+    /// Pr.
+    pub pr: bool,
+    /// Automerge.
+    pub automerge: Option<String>,
+    /// Min age.
+    pub min_age: Option<u32>,
+    /// Allow major.
+    pub allow_major: bool,
+    /// Max prs.
+    pub max_prs: Option<u16>,
+    /// Reason.
+    pub reason: Option<String>,
+    /// Accept.
+    pub accept: Vec<String>,
+    /// Expires.
+    pub expires: Option<String>,
     /// Verify.
     pub verify: Option<String>,
-    /// Workspace.
-    pub workspace: Option<String>,
+    /// Repo.
+    pub repo: Option<String>,
+    /// Bundle.
+    pub bundle: Option<String>,
+    /// Cases.
+    pub cases: bool,
+    /// Create.
+    pub create: Option<String>,
+    /// Force.
+    pub force: bool,
+    /// Disk.
+    pub disk: bool,
+    /// Bases.
+    pub bases: bool,
+    /// Capabilities.
+    pub capabilities: bool,
+    /// Files.
+    pub files: bool,
+    /// Timings.
+    pub timings: bool,
+    /// Coverage.
+    pub coverage: bool,
+    /// Budget.
+    pub budget: Option<String>,
+    /// Jobs.
+    pub jobs: Option<u16>,
+    /// Bench regression.
+    pub bench_regression: Option<u32>,
+    /// Bench compare.
+    pub bench_compare: Option<String>,
+    /// Path only.
+    pub path_only: bool,
+    /// Agent.
+    pub agent: bool,
+    /// Piped.
+    pub piped: bool,
+    /// Bazel startup options.
+    pub bazel_startup_options: Vec<String>,
 }
 
 impl Invocation {

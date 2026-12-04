@@ -80,9 +80,9 @@ mod tests {
         assert!(labels.contains(&"tools/docs/scala:aspect.bzl%real_scala_docs_aspect"));
         assert!(!labels.contains(&"tools/docs/jvm:aspect.bzl%real_jvm_docs_aspect"));
         let kotlin = extensions(&[".kt"]);
-        let labels = aspects_for(Command::Docs, consumer(&kotlin));
-        assert!(labels.contains(&"tools/docs/kotlin:aspect.bzl%real_kotlin_docs_aspect"));
-        assert!(!labels.contains(&"tools/docs/jvm:aspect.bzl%real_jvm_docs_aspect"));
+        let labels_second = aspects_for(Command::Docs, consumer(&kotlin));
+        assert!(labels_second.contains(&"tools/docs/kotlin:aspect.bzl%real_kotlin_docs_aspect"));
+        assert!(!labels_second.contains(&"tools/docs/jvm:aspect.bzl%real_jvm_docs_aspect"));
     }
 
     #[test]
@@ -113,20 +113,29 @@ mod tests {
         let biome_on = dx_families::tool_mark("biome");
         let vale_on = dx_families::tool_mark("vale");
         let defaults = extensions(&[".json", ".md", &biome_on]);
-        let lint = aspects_for(Command::Lint, consumer(&defaults));
-        assert!(lint.contains(&biome) && !lint.contains(&vale), "{lint:?}");
+        let lint_second = aspects_for(Command::Lint, consumer(&defaults));
+        assert!(
+            lint_second.contains(&biome) && !lint_second.contains(&vale),
+            "{lint_second:?}"
+        );
         let prose = extensions(&[".json", ".md", &biome_on, &vale_on]);
-        let lint = aspects_for(Command::Lint, consumer(&prose));
-        assert!(lint.contains(&biome) && lint.contains(&vale), "{lint:?}");
+        let lint_third = aspects_for(Command::Lint, consumer(&prose));
+        assert!(
+            lint_third.contains(&biome) && lint_third.contains(&vale),
+            "{lint_third:?}"
+        );
         let selected_only = extensions(&[".rs", &biome_on, &vale_on]);
-        let lint = aspects_for(Command::Lint, consumer(&selected_only));
-        assert!(!lint.contains(&biome) && !lint.contains(&vale), "{lint:?}");
+        let lint_fourth = aspects_for(Command::Lint, consumer(&selected_only));
+        assert!(
+            !lint_fourth.contains(&biome) && !lint_fourth.contains(&vale),
+            "{lint_fourth:?}"
+        );
         let docstrfmt = "core/quality:families/core.bzl%real_docstrfmt_format_aspect";
         let rst = extensions(&[".rst"]);
         assert!(!aspects_for(Command::Format, consumer(&rst)).contains(&docstrfmt));
-        let rst = extensions(&[".rst", &dx_families::tool_mark("docstrfmt")]);
-        let format = aspects_for(Command::Format, consumer(&rst));
-        assert!(format.contains(&docstrfmt), "{format:?}");
+        let rst_second = extensions(&[".rst", &dx_families::tool_mark("docstrfmt")]);
+        let format_second = aspects_for(Command::Format, consumer(&rst_second));
+        assert!(format_second.contains(&docstrfmt), "{format_second:?}");
     }
 
     #[test]
@@ -175,8 +184,8 @@ mod tests {
         assert!(lint.contains(&"core/quality:families/shell.bzl%real_shell_lint_aspect"));
         assert!(!lint.contains(&"core/quality:families/nix.bzl%real_nix_lint_aspect"));
         let kubernetes_json = extensions(&[".json"]);
-        let format = aspects_for(Command::Format, consumer(&kubernetes_json));
-        assert!(format.contains(&"core/quality:families/yaml.bzl%real_yaml_format_aspect"));
+        let format_second = aspects_for(Command::Format, consumer(&kubernetes_json));
+        assert!(format_second.contains(&"core/quality:families/yaml.bzl%real_yaml_format_aspect"));
         for row in dx_families::core_scoped_quality()
             .iter()
             .filter(|row| row.tools.is_empty())
@@ -210,8 +219,8 @@ mod tests {
                 let file = label.split_once('%').expect("label has a name").0;
                 let language = quality_owner(file);
                 assert!(
-                    language.is_none_or(|language| language.bzl == "go/private/quality:go.bzl"
-                        || language.file_extensions.iter().any(|ext| ext == ".json")),
+                    language.is_none_or(|owner| owner.bzl == "go/private/quality:go.bzl"
+                        || owner.file_extensions.iter().any(|ext| ext == ".json")),
                     "{command:?}: {label}"
                 );
             }
@@ -304,8 +313,8 @@ mod tests {
         assert!(format.contains(&"cmake/private/quality:cmake.bzl%real_cmake_format_aspect"));
         for mark in ["Dockerfile", "Containerfile", ".dockerfile"] {
             let docker = extensions(&[mark]);
-            let lint = aspects_for(Command::Lint, consumer(&docker));
-            assert!(lint.contains(
+            let lint_second = aspects_for(Command::Lint, consumer(&docker));
+            assert!(lint_second.contains(
                 &"dockerfile/private/quality:dockerfile.bzl%real_dockerfile_lint_aspect"
             ));
         }
@@ -426,7 +435,7 @@ mod tests {
         assert_core_then_languages(&format);
         assert_eq!(format.reports, []);
         let build = spec(Command::Build);
-        assert_eq!(build.aspects, [] as [String; 0]);
+        assert_eq!(build.aspects, Vec::<String>::new());
         assert_eq!(build.reports, &[StandardFormat::Failures]);
         let test = spec(Command::Test);
         assert_eq!(
@@ -455,21 +464,21 @@ mod tests {
         );
         assert_eq!(docs.reports, []);
         let run = spec(Command::Run);
-        assert_eq!(run.aspects, [] as [String; 0]);
+        assert_eq!(run.aspects, Vec::<String>::new());
         assert_eq!(run.reports, []);
         let generate = spec(Command::Generate);
-        assert_eq!(generate.aspects, [] as [String; 0]);
+        assert_eq!(generate.aspects, Vec::<String>::new());
         assert_eq!(generate.reports, []);
         let clean = spec(Command::Clean);
-        assert_eq!(clean.aspects, [] as [String; 0]);
+        assert_eq!(clean.aspects, Vec::<String>::new());
         assert_eq!(clean.reports, []);
         let env = spec(Command::Sync);
-        assert_eq!(env.aspects, [] as [String; 0]);
+        assert_eq!(env.aspects, Vec::<String>::new());
         assert_eq!(env.reports, []);
         assert!(Command::Sync.is_managed());
         for command in [Command::Security, Command::License] {
             let entry = spec(command);
-            assert_eq!(entry.aspects, [] as [String; 0]);
+            assert_eq!(entry.aspects, Vec::<String>::new());
         }
         assert_eq!(spec(Command::Security).reports, &[StandardFormat::Sarif]);
         assert_eq!(
@@ -481,7 +490,7 @@ mod tests {
             ]
         );
         let update = spec(Command::Update);
-        assert_eq!(update.aspects, [] as [String; 0]);
+        assert_eq!(update.aspects, Vec::<String>::new());
         assert_eq!(update.reports, []);
     }
 
@@ -554,9 +563,9 @@ impl CommandSpec {
 
 /// Consumer.
 #[derive(Debug, Clone, Copy)]
-pub struct Consumer<'a> {
+pub struct Consumer<'ext> {
     /// Extensions.
-    pub extensions: &'a BTreeSet<String>,
+    pub extensions: &'ext BTreeSet<String>,
 }
 
 fn leak(label: String) -> &'static str {
@@ -580,18 +589,17 @@ fn with_languages(command: &'static str) -> &'static [&'static str] {
     static ALL: OnceLock<BTreeMap<&'static str, &'static [&'static str]>> = OnceLock::new();
     let all = ALL.get_or_init(|| {
         let mut all = BTreeMap::new();
-        for command in ["lint", "typecheck", "format", "docs"] {
-            let mut labels: Vec<&'static str> =
-                core_labels(command).into_iter().map(leak).collect();
+        for verb in ["lint", "typecheck", "format", "docs"] {
+            let mut labels: Vec<&'static str> = core_labels(verb).into_iter().map(leak).collect();
             for language in dx_families::quality_languages() {
-                labels.extend(language.labels(command).into_iter().map(leak));
+                labels.extend(language.labels(verb).into_iter().map(leak));
             }
-            if command == "docs" {
+            if verb == "docs" {
                 for language in dx_families::docs_languages() {
                     labels.extend(language.labels().into_iter().map(leak));
                 }
             }
-            all.insert(command, &*Box::leak(labels.into_boxed_slice()));
+            all.insert(verb, &*Box::leak(labels.into_boxed_slice()));
         }
         all
     });

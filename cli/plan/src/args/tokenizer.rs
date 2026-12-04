@@ -19,10 +19,10 @@ use clap::error::ErrorKind;
 use core::iter;
 
 pub(crate) struct Tokenized {
-    pub(crate) command: Command,
-    pub(crate) flags: Flags,
-    pub(crate) passthrough: Vec<String>,
-    pub(crate) targets: Vec<OsString>,
+    pub command: Command,
+    pub flags: Flags,
+    pub targets: Vec<OsString>,
+    pub passthrough: Vec<String>,
 }
 
 pub(crate) fn without_usage(text: &str) -> String {
@@ -179,8 +179,8 @@ where
         Some(ContextValue::String(token)) => token.clone(),
         _ => return None,
     };
-    let token = reported_flag(&token)?;
-    if !known_flags().contains(&token) {
+    let token_second = reported_flag(&token)?;
+    if !known_flags().contains(&token_second) {
         return None;
     }
     let utf8: Vec<(usize, &str)> = args
@@ -193,7 +193,7 @@ where
         .enumerate()
         .find_map(|(at, (_, word))| Command::parse(word).map(|command| (at, command)))?;
     let after_command = utf8.iter().any(|(index, word)| {
-        *index > command_at && reported_flag(word).as_deref() == Some(token.as_str())
+        *index > command_at && reported_flag(word).as_deref() == Some(token_second.as_str())
     });
     if !after_command {
         return None;
@@ -202,19 +202,19 @@ where
     let named = words
         .iter()
         .enumerate()
-        .find(|(_, word)| name_of(word) == token)
+        .find(|(_, word)| name_of(word) == token_second)
         .map_or_else(
-            || token.clone(),
+            || token_second.clone(),
             |(index, word)| spelled(word, words.get(index + 1).map(String::as_str)),
         );
-    let named = if matches!(token.as_str(), "--output" | "--report") {
+    let named_second = if matches!(token_second.as_str(), "--output" | "--report") {
         named
     } else {
-        token.clone()
+        token_second.clone()
     };
     Some(ArgsError::UnsupportedOption {
         command: command.name(),
-        option: named,
+        option: named_second,
     })
 }
 

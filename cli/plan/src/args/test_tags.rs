@@ -94,8 +94,8 @@ const TAG_FILTERS: &str = "--test_tag_filters";
 /// Tag filter.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TagFilter {
-    excluded: Vec<String>,
     included: Vec<String>,
+    excluded: Vec<String>,
 }
 
 impl TagFilter {

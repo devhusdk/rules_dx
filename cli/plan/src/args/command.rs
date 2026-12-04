@@ -997,73 +997,73 @@ static LOCK: CommandMeta = CommandMeta {
 /// Command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Command {
-    /// Bench.
-    Bench,
-    /// Build.
-    Build,
-    /// Check.
-    Check,
-    /// Clean.
-    Clean,
-    /// Completion.
-    Completion,
-    /// Config.
-    Config,
-    /// Coverage.
-    Coverage,
-    /// Deploy.
-    Deploy,
-    /// Docs.
-    Docs,
-    /// Fetch.
-    Fetch,
-    /// Format.
-    Format,
-    /// Fuzz.
-    Fuzz,
-    /// Generate.
-    Generate,
-    /// Init.
-    Init,
+    /// Security.
+    Security,
     /// License.
     License,
     /// Lint.
     Lint,
-    /// Lock.
-    Lock,
-    /// Run.
-    Run,
-    /// Security.
-    Security,
-    /// Status.
-    Status,
-    /// Sync.
-    Sync,
-    /// Test.
-    Test,
     /// Typecheck.
     Typecheck,
+    /// Format.
+    Format,
+    /// Generate.
+    Generate,
+    /// Build.
+    Build,
+    /// Test.
+    Test,
+    /// Coverage.
+    Coverage,
+    /// Bench.
+    Bench,
+    /// Run.
+    Run,
+    /// Deploy.
+    Deploy,
+    /// Check.
+    Check,
+    /// Clean.
+    Clean,
     /// Update.
     Update,
+    /// Sync.
+    Sync,
+    /// Init.
+    Init,
     /// Upgrade.
     Upgrade,
+    /// Status.
+    Status,
     /// Watch.
     Watch,
+    /// Completion.
+    Completion,
+    /// Docs.
+    Docs,
     /// Worktree.
     Worktree,
+    /// Fuzz.
+    Fuzz,
+    /// Config.
+    Config,
+    /// Fetch.
+    Fetch,
+    /// Lock.
+    Lock,
 }
 
 /// First slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FirstSlot {
-    /// Completion shells.
-    CompletionShells,
     /// None.
     None,
     /// Update sets.
     UpdateSets,
     /// Watch tasks.
     WatchTasks,
+    /// Completion shells.
+    CompletionShells,
 }
 
 /// Labels policy.
@@ -1082,18 +1082,18 @@ pub enum LabelsPolicy {
 /// Workflow verb.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkflowVerb {
-    /// Bench.
-    Bench,
     /// Build.
     Build,
-    /// Coverage.
-    Coverage,
-    /// Fetch.
-    Fetch,
-    /// Run.
-    Run,
     /// Test.
     Test,
+    /// Coverage.
+    Coverage,
+    /// Bench.
+    Bench,
+    /// Run.
+    Run,
+    /// Fetch.
+    Fetch,
     /// Vendor.
     Vendor,
 }
@@ -1141,39 +1141,39 @@ impl WorkflowVerb {
 pub struct CommandMeta {
     /// Command.
     pub command: Command,
-    /// Default release.
-    pub default_release: bool,
-    /// Str.
-    pub describe: &'static str,
-    /// First slot.
-    pub first_slot: FirstSlot,
-    /// Is adoption.
-    pub is_adoption: bool,
-    /// Is managed.
-    pub is_managed: bool,
-    /// Labels.
-    pub labels: LabelsPolicy,
     /// Str.
     pub name: &'static str,
     /// Str.
     pub scope_policy: &'static str,
     /// Str.
-    pub scopes: &'static str,
+    pub describe: &'static str,
     /// Str.
     pub usage: &'static str,
+    /// Str.
+    pub scopes: &'static str,
+    /// Is managed.
+    pub is_managed: bool,
+    /// Is adoption.
+    pub is_adoption: bool,
+    /// Default release.
+    pub default_release: bool,
     /// Workflow verb.
     pub workflow_verb: Option<WorkflowVerb>,
+    /// First slot.
+    pub first_slot: FirstSlot,
+    /// Labels.
+    pub labels: LabelsPolicy,
 }
 
 /// Output caps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputCaps {
+    /// Text.
+    pub text: bool,
     /// Json.
     pub json: bool,
     /// Streamed.
     pub streamed: bool,
-    /// Text.
-    pub text: bool,
 }
 
 impl Command {
@@ -1317,8 +1317,8 @@ impl Command {
             offset += word.len() + 1;
         }
         let (start, end) = slot?;
-        let slot = rest.get(start..end)?.trim();
-        (!slot.is_empty()).then_some(slot)
+        let slot_second = rest.get(start..end)?.trim();
+        (!slot_second.is_empty()).then_some(slot_second)
     }
 
     /// Scope policy.

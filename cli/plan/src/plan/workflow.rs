@@ -138,11 +138,11 @@ pub fn plan_workflow(
         .map(ToString::to_string)
         .collect();
     options.extend(args::filter_build_mode_configs(bazel_options, build_mode)?);
-    let bazel_options = build_mode_options(build_mode, &options);
+    let bazel_options_second = build_mode_options(build_mode, &options);
     let (scope, labels) = workflow_bazel_labels(resolved);
     let argv = bazel_argv(
         verb.bazel_command(),
-        &bazel_options,
+        &bazel_options_second,
         &required,
         &protected,
         &labels,
@@ -319,7 +319,7 @@ mod tests {
                 .iter()
                 .any(|arg| arg == "--build_event_json_file_path_conversion=false")
         );
-        let plan = plan_workflow(
+        let plan_second = plan_workflow(
             WorkflowVerb::Build,
             &resolved(&[]),
             &[],
@@ -329,11 +329,11 @@ mod tests {
         )
         .expect("plan");
         assert!(
-            !plan
+            !plan_second
                 .argv
                 .iter()
                 .any(|arg| arg.starts_with("--build_event_json_file")),
-            "{plan:?}"
+            "{plan_second:?}"
         );
     }
 
@@ -360,7 +360,7 @@ mod tests {
                 &strings(&[
                     "--test_arg=--exact",
                     "--test_arg",
-                    "case with spaces héllo",
+                    "case with spaces h\u{e9}llo",
                     "--test_filter=unit",
                 ]),
                 None,
@@ -382,7 +382,7 @@ mod tests {
                 &[
                     "--test_arg=--exact",
                     "--test_arg",
-                    "case with spaces héllo",
+                    "case with spaces h\u{e9}llo",
                     "--test_filter=unit",
                 ],
                 "{verb:?}: {plan:?}"
@@ -495,7 +495,7 @@ mod tests {
             1,
             "{plan:?}"
         );
-        let plan = plan_workflow(
+        let plan_second = plan_workflow(
             WorkflowVerb::Build,
             &resolved(&[]),
             &strings(&["--config", "dx_build_dev", "--config", "sanitizer"]),
@@ -505,19 +505,20 @@ mod tests {
         )
         .expect("bare repeated build_mode config is accepted");
         assert_eq!(
-            plan.argv
+            plan_second
+                .argv
                 .iter()
                 .filter(|arg| *arg == "--config=dx_build_dev")
                 .count(),
             1,
-            "{plan:?}"
+            "{plan_second:?}"
         );
-        let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
+        let argv: Vec<&str> = plan_second.argv.iter().map(String::as_str).collect();
         let bare = argv.iter().position(|arg| *arg == "--config");
         assert_eq!(
             argv[bare.expect("bare consumer config is planned") + 1],
             "sanitizer",
-            "{plan:?}"
+            "{plan_second:?}"
         );
     }
 
@@ -574,7 +575,7 @@ mod tests {
         )
         .expect_err("conflicting combined_report must fail");
         assert!(err.kind() == ErrorKind::Usage, "got {err:?}");
-        let err = plan_workflow(
+        let err_second = plan_workflow(
             WorkflowVerb::Test,
             &resolved(&[]),
             &strings(&["--build_event_json_file=/tmp/other.json"]),
@@ -583,7 +584,7 @@ mod tests {
             &[],
         )
         .expect_err("BEP override must fail");
-        assert!(err.kind() == ErrorKind::Usage, "got {err:?}");
+        assert!(err_second.kind() == ErrorKind::Usage, "got {err_second:?}");
     }
 
     #[test]
@@ -643,13 +644,14 @@ mod tests {
             .expect("user config kept");
         assert!(forced > config, "forced after rc expansion: {bare:?}");
         for verb in [WorkflowVerb::Build, WorkflowVerb::Test] {
-            let plan = plan_workflow(verb, &resolved(&[]), &[], None, None, &[]).expect("plan");
+            let plan_second =
+                plan_workflow(verb, &resolved(&[]), &[], None, None, &[]).expect("plan");
             assert!(
-                !plan
+                !plan_second
                     .argv
                     .iter()
                     .any(|arg| arg == &aspect || arg == COVERAGE_SOURCES_GROUP_FLAG),
-                "{verb:?} writes no source manifests: {plan:?}"
+                "{verb:?} writes no source manifests: {plan_second:?}"
             );
         }
     }

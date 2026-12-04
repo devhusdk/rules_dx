@@ -37,7 +37,7 @@ mod tests {
                 let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
                 let outcome = parse(&words);
                 assert!(
-                    !matches!(outcome, Err(ArgsError::Usage { text: _ })),
+                    !matches!(outcome, Err(ArgsError::Usage { text: ref _text })),
                     "stale example `dx {line}`: {outcome:?}"
                 );
             }
@@ -288,28 +288,28 @@ mod tests {
     fn output_line_names_only_accepted_modes_and_registry_reports() {
         use clap::ValueEnum as _;
         for command in Command::value_variants() {
-            let command = *command;
-            let help = render_command_help(command);
+            let command_second = *command;
+            let help = render_command_help(command_second);
             let line = help
                 .lines()
                 .find(|line| line.starts_with("Output: "))
-                .unwrap_or_else(|| panic!("dx {} help has no Output line", command.name()));
+                .unwrap_or_else(|| panic!("dx {} help has no Output line", command_second.name()));
             let mut modes = vec!["text"];
             {
                 let mode = "json";
-                if accepts_output(command, mode) {
+                if accepts_output(command_second, mode) {
                     modes.push(mode);
                 }
             }
-            let reports = reports::format_names(plan::spec(command).reports);
+            let reports = reports::format_names(plan::spec(command_second).reports);
             let report = if reports.is_empty() {
                 "--report has no standard format for this command.".to_owned()
             } else {
                 format!("--report {}=<destination> (repeatable).", reports.join("|"))
             };
-            let want = if accepts_output(command, "text") {
+            let want = if accepts_output(command_second, "text") {
                 {
-                    let streamed = if command.output_caps().streamed {
+                    let streamed = if command_second.output_caps().streamed {
                         " (json streams events while the command runs)"
                     } else {
                         ""
@@ -319,7 +319,7 @@ mod tests {
             } else {
                 format!("Output: text only; {report}")
             };
-            assert_eq!(line, want, "dx {} output line", command.name());
+            assert_eq!(line, want, "dx {} output line", command_second.name());
         }
     }
 
@@ -541,13 +541,13 @@ where
         }
         break;
     }
-    let help_at = help_at?;
+    let help_at_second = help_at?;
     let mut target: Option<String> = None;
-    let mut scan = help_at + 1;
+    let mut scan = help_at_second + 1;
     while let Some(raw) = args.get(scan) {
-        let raw = raw.as_ref();
-        let Some(arg) = raw.to_str() else {
-            target = Some(raw.to_string_lossy().into_owned());
+        let raw_second = raw.as_ref();
+        let Some(arg) = raw_second.to_str() else {
+            target = Some(raw_second.to_string_lossy().into_owned());
             break;
         };
         if arg == "--" {

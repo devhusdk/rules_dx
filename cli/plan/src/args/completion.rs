@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn a_workspace_without_hubs_declares_no_sets() {
         let scratch = workspace_with_package();
-        assert_eq!(declared_sets(scratch.path()), [] as [String; 0]);
+        assert_eq!(declared_sets(scratch.path()), Vec::<String>::new());
     }
 
     #[test]
@@ -83,7 +83,7 @@ mod tests {
             );
             match command {
                 Command::Security | Command::License => {
-                    assert_eq!(fixed, [] as [String; 0]);
+                    assert_eq!(fixed, Vec::<String>::new());
                     assert!(labels);
                 }
                 Command::Watch => {
@@ -311,7 +311,7 @@ mod tests {
                 "the {shell} script must name the binary: {script}"
             );
         }
-        assert!(render_completion("tcsh").is_err());
+        drop(render_completion("tcsh").unwrap_err());
     }
 
     #[test]
@@ -409,11 +409,11 @@ mod tests {
         );
         assert_eq!(
             label_candidates_from_workspace(root, "@repo//...", 100),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
         assert_eq!(
             label_candidates_from_workspace(root, "src/main.rs", 100),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
         assert_eq!(
             label_candidates_from_workspace(root, "//", 1),
@@ -421,7 +421,7 @@ mod tests {
         );
         assert_eq!(
             label_candidates_from_workspace(root, "//pkg:target", 100),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -704,7 +704,7 @@ mod tests {
         fs::create_dir_all(root.join("a/1997")).expect("mkdir");
         assert_eq!(
             label_candidates_from_workspace(root, "", 100),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -759,10 +759,10 @@ mod tests {
         assert_eq!(got, vec!["//pkg:two".to_owned()]);
         assert_eq!(seen.borrow().as_slice(), ["//pkg".to_owned()]);
         let none = target_candidates_with_query(scratch.path(), "//pkg/...", 100, query);
-        assert_eq!(none, [] as [String; 0]);
+        assert_eq!(none, Vec::<String>::new());
         assert_eq!(seen.borrow().len(), 1, "patterns run no query");
         let empty = target_candidates_with_query(scratch.path(), "@repo//pkg:one", 100, query);
-        assert_eq!(empty, [] as [String; 0]);
+        assert_eq!(empty, Vec::<String>::new());
         assert_eq!(seen.borrow().len(), 1, "external runs no query");
     }
 
@@ -771,7 +771,7 @@ mod tests {
         let failing = |_: &Path, _: &str| Vec::new();
         let scratch = workspace_with_packages(&["pkg"]);
         let got = target_candidates_with_query(scratch.path(), "//pkg:missing", 100, failing);
-        assert_eq!(got, [] as [String; 0]);
+        assert_eq!(got, Vec::<String>::new());
         let patterns = label_candidates_from_workspace(scratch.path(), "", 100);
         assert!(
             patterns.iter().any(|value| value == "//pkg/..."),
@@ -815,8 +815,8 @@ mod tests {
         assert!(seen.borrow().is_empty(), "excluded dirs run no query");
         let got = target_candidates_with_query(root, "//pkg:a", 100, query);
         assert_eq!(got, vec!["//pkg:a".to_owned()]);
-        let got = target_candidates_with_query(root, "//:a", 100, query);
-        assert_eq!(got, vec!["//:a".to_owned()]);
+        let got_second = target_candidates_with_query(root, "//:a", 100, query);
+        assert_eq!(got_second, vec!["//:a".to_owned()]);
         assert_eq!(
             seen.borrow().as_slice(),
             ["//pkg".to_owned(), "//".to_owned()]
@@ -902,7 +902,7 @@ mod tests {
             start.path(),
         );
         assert!(got.startup.is_empty(), "{:?}", got.startup);
-        let got = select(
+        let got_second = select(
             &[
                 "build",
                 "--",
@@ -911,7 +911,7 @@ mod tests {
             ],
             start.path(),
         );
-        assert!(got.startup.is_empty(), "{:?}", got.startup);
+        assert!(got_second.startup.is_empty(), "{:?}", got_second.startup);
     }
 
     #[test]
@@ -975,7 +975,7 @@ mod tests {
             &["--stdout-text=//pkg:one\n", "--exit-code=7"],
             QUERY_MAX_BYTES,
         );
-        assert_eq!(run_label_query(&failing), [] as [String; 0]);
+        assert_eq!(run_label_query(&failing), Vec::<String>::new());
     }
 
     #[test]
@@ -984,10 +984,10 @@ mod tests {
         let started = Instant::now();
         let outcome = lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
-            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _ })),
+            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _limit })),
             "output past pipe capacity must drain while the child runs: {outcome:?}"
         );
-        assert_eq!(run_label_query(&spec), [] as [String; 0]);
+        assert_eq!(run_label_query(&spec), Vec::<String>::new());
         assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
     }
 
@@ -1004,7 +1004,7 @@ mod tests {
             QUERY_MAX_BYTES,
         );
         let started = Instant::now();
-        assert_eq!(run_label_query(&spec), [] as [String; 0]);
+        assert_eq!(run_label_query(&spec), Vec::<String>::new());
         assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
         dx_testing::assert_alive_lock_released(&lock);
     }
@@ -1023,7 +1023,7 @@ mod tests {
             QUERY_MAX_BYTES,
         );
         let started = Instant::now();
-        assert_eq!(run_label_query(&spec), [] as [String; 0]);
+        assert_eq!(run_label_query(&spec), Vec::<String>::new());
         assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
         dx_testing::assert_alive_lock_released(&lock);
     }
@@ -1032,7 +1032,7 @@ mod tests {
     fn query_output_keeps_only_whole_label_lines() {
         let got = parse_labels(b"//a:two\n//a:one\n//a:one\nWARNING: noise here\n\n");
         assert_eq!(got, vec!["//a:one", "//a:two"]);
-        assert_eq!(parse_labels(&[0xff, 0xfe]), [] as [String; 0]);
+        assert_eq!(parse_labels(&[0xff, 0xfe]), Vec::<String>::new());
     }
 }
 use core::time::Duration;
@@ -1084,26 +1084,26 @@ const QUERY_STARTUP_OPTS: &[&str] = &["--noblock_for_lock"];
 const QUERY_MAX_BYTES: usize = 256 * 1024;
 
 struct Request {
-    base: PathBuf,
-    start: PathBuf,
     words: Vec<OsString>,
+    start: PathBuf,
+    base: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Selection {
-    startup: Vec<String>,
     workspace: PathBuf,
+    startup: Vec<String>,
 }
 
 impl Request {
     fn select(&self) -> Selection {
         let (flag, tokens) =
             super::tokenizer::selected_identity(typed_words(&self.words)).unwrap_or_default();
-        let flag = flag
+        let flag_second = flag
             .and_then(|value| value.into_string().ok())
             .filter(|value| !value.is_empty());
-        let override_dir =
-            flag.map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
+        let override_dir = flag_second
+            .map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
         let workspace = dx_process::discover_real(&self.start, override_dir.as_deref())
             .unwrap_or_else(|_| dx_process::canonicalize_or_keep(&self.start));
         dx_process::configure_real(&workspace);
@@ -1129,7 +1129,7 @@ impl ValueCompleter for ScopeCompleter {
     }
 
     fn complete_at(&self, _index: usize, current: &OsStr) -> Vec<CompletionCandidate> {
-        let current = current.to_string_lossy();
+        let current_second = current.to_string_lossy();
         let declared = if self.prior.is_empty()
             && matches!(self.command.meta().first_slot, FirstSlot::UpdateSets)
         {
@@ -1139,19 +1139,19 @@ impl ValueCompleter for ScopeCompleter {
             Vec::new()
         };
         let (mut names, allows_labels) =
-            slot_candidates(self.command, &self.prior, &current, &declared);
+            slot_candidates(self.command, &self.prior, &current_second, &declared);
         if allows_labels {
             let selection = self.selection.get_or_init(|| self.request.select());
-            names.extend(label_hint(&current));
+            names.extend(label_hint(&current_second));
             names.extend(label_candidates_from_workspace(
                 &selection.workspace,
-                &current,
+                &current_second,
                 MAX_LABEL_CANDIDATES,
             ));
             names.extend(target_candidates(
                 &selection.workspace,
                 &selection.startup,
-                &current,
+                &current_second,
                 MAX_LABEL_CANDIDATES,
             ));
         }
@@ -1197,13 +1197,13 @@ pub fn with_scope_completers(
 
 fn with_request(mut command: clap::Command, request: Request) -> clap::Command {
     let prior = prior_scopes(&request.words);
-    let request = Arc::new(request);
+    let request_second = Arc::new(request);
     let selection: Arc<OnceLock<Selection>> = Arc::new(OnceLock::new());
     for entry in &COMMANDS {
         let completer = ArgValueCompleter::new(ScopeCompleter {
             command: entry.command,
             prior: prior.clone(),
-            request: Arc::clone(&request),
+            request: Arc::clone(&request_second),
             selection: Arc::clone(&selection),
         });
         let mut attached = false;
@@ -1265,19 +1265,19 @@ fn prior_scopes(words: &[OsString]) -> Vec<String> {
         .position(|word| word == "--")
         .map_or(0, |separator| separator + 1);
     while let Some(word) = words.get(index) {
-        let word = word.to_string_lossy().into_owned();
+        let word_second = word.to_string_lossy().into_owned();
         index += 1;
-        if word == "--" {
+        if word_second == "--" {
             break;
         }
-        if word.starts_with('-') {
+        if word_second.starts_with('-') {
             let next = words.get(index).map(|next| next.to_string_lossy());
-            if option_at(&word, next.as_deref()).is_some_and(|option| option.used_next) {
+            if option_at(&word_second, next.as_deref()).is_some_and(|option| option.used_next) {
                 index += 1;
             }
             continue;
         }
-        out.push(word);
+        out.push(word_second);
     }
     out.pop();
     match out.iter().position(|word| Command::parse(word).is_some()) {
@@ -1309,16 +1309,16 @@ fn read_bazelignore(workspace: &Path) -> Vec<String> {
     };
     let mut out = Vec::new();
     for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let line_second = line.trim();
+        if line_second.is_empty() || line_second.starts_with('#') {
             continue;
         }
-        let line = line.strip_prefix("./").unwrap_or(line);
-        let line = line.trim_end_matches('/');
-        if line.is_empty() || line == "." {
+        let line_third = line_second.strip_prefix("./").unwrap_or(line_second);
+        let line_fourth = line_third.trim_end_matches('/');
+        if line_fourth.is_empty() || line_fourth == "." {
             continue;
         }
-        out.push(line.to_owned());
+        out.push(line_fourth.to_owned());
     }
     out.sort();
     out.dedup();
@@ -1396,7 +1396,7 @@ fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
         Ok(ChildOutcome::Finished {
             exit: Exit::Code(0),
             stdout,
-            stderr: _,
+            ..
         }) => parse_labels(&stdout),
         _ => Vec::new(),
     }
@@ -1532,8 +1532,8 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
         if dir != workspace
             && let Ok(rel) = dir.strip_prefix(workspace)
         {
-            let rel = dx_path::posix(rel);
-            if !rel.is_empty() && is_ignored(&rel, &ignores) {
+            let rel_second = dx_path::posix(rel);
+            if !rel_second.is_empty() && is_ignored(&rel_second, &ignores) {
                 continue;
             }
         }
@@ -1568,11 +1568,11 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
             match dir.strip_prefix(workspace) {
                 Ok(rel) if rel.as_os_str().is_empty() => {}
                 Ok(rel) => {
-                    let rel = dx_path::posix(rel);
-                    if is_ignored(&rel, &ignores) {
+                    let rel_third = dx_path::posix(rel);
+                    if is_ignored(&rel_third, &ignores) {
                         continue;
                     }
-                    let pattern = format!("//{rel}/...");
+                    let pattern = format!("//{rel_third}/...");
                     if pattern.starts_with(current) {
                         patterns.push(pattern);
                     }

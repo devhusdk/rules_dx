@@ -85,18 +85,18 @@ mod tests {
         assert_eq!(release.build_mode(), BuildMode::Release);
         let got = parse(&strings(&["build", "--debug"])).expect("parse");
         assert_eq!(got.build_mode_flag(), Some(BuildMode::Debug));
-        let got = parse(&strings(&["test", "--release", "//a:t"])).expect("parse");
-        assert_eq!(got.build_mode_flag(), Some(BuildMode::Release));
+        let got_second = parse(&strings(&["test", "--release", "//a:t"])).expect("parse");
+        assert_eq!(got_second.build_mode_flag(), Some(BuildMode::Release));
     }
 
     #[test]
     fn build_mode_flags_reject_conflicts_and_foreign_commands() {
         for command in Command::value_variants() {
-            let command = *command;
-            if !BUILD_MODE_OWNERS.contains(&command) {
+            let command_second = *command;
+            if !BUILD_MODE_OWNERS.contains(&command_second) {
                 continue;
             }
-            let words = [command.name(), "--debug", "--release"];
+            let words = [command_second.name(), "--debug", "--release"];
             assert_usage(words, parse(&strings(&words)).unwrap_err(), &["--debug"]);
         }
         for words in [
@@ -114,8 +114,8 @@ mod tests {
                 matches!(
                     parse(&strings(&words)),
                     Err(ArgsError::UnsupportedOption {
-                        command: _,
-                        option: _
+                        command: _command,
+                        option: _option
                     })
                 ),
                 "words: {words:?}"
@@ -133,7 +133,7 @@ mod tests {
         ]);
         let kept = filter_build_mode_configs(&options, Some(BuildMode::Dev)).expect("kept");
         assert_eq!(kept, strings(&["--keep"]));
-        assert!(filter_build_mode_configs(&options, Some(BuildMode::Release)).is_err());
+        drop(filter_build_mode_configs(&options, Some(BuildMode::Release)).unwrap_err());
         assert_eq!(
             filter_build_mode_configs(&options, None).expect("all"),
             options

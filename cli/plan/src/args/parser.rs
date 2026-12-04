@@ -470,13 +470,13 @@ where
         agent && !apply_without_output_flag,
     );
     let fail_on_name = fail_on.unwrap_or_else(|| "warning".to_owned());
-    let build_slots = resolve_build_slots(build_slots, env_get)?;
-    let build_slots_wait = resolve_build_slots_wait(build_slots_wait, env_get)?;
-    let color_name = color_name.unwrap_or_else(|| "auto".to_owned());
-    let color = dx_output::ColorMode::parse(&color_name)
+    let build_slots_second = resolve_build_slots(build_slots, env_get)?;
+    let build_slots_wait_second = resolve_build_slots_wait(build_slots_wait, env_get)?;
+    let color_name_second = color_name.unwrap_or_else(|| "auto".to_owned());
+    let color = dx_output::ColorMode::parse(&color_name_second)
         .ok()
         .ok_or_else(|| ArgsError::BadColor {
-            value: color_name.clone(),
+            value: color_name_second.clone(),
         })?;
     let mut bazel_startup_options = Vec::with_capacity(startup_tokens.len());
     for token in &startup_tokens {
@@ -541,16 +541,17 @@ where
             value: fail_on_name,
         });
     }
-    let mut fail_on = Threshold::parse(&fail_on_name)
-        .ok()
-        .ok_or_else(|| ArgsError::BadFailOn {
-            value: fail_on_name.clone(),
-        })?;
+    let mut fail_on_second =
+        Threshold::parse(&fail_on_name)
+            .ok()
+            .ok_or_else(|| ArgsError::BadFailOn {
+                value: fail_on_name.clone(),
+            })?;
     if fail_on_name != "warning" && command != Command::Watch && !command.supports_fail_on() {
         if fail_on_from_flag {
             return Err(unsupported(command, "--fail-on"));
         }
-        fail_on = Threshold::Warning;
+        fail_on_second = Threshold::Warning;
     }
     if matches!(command, Command::Clean | Command::Lock)
         && let Some(scope) = targets.first()
@@ -734,7 +735,7 @@ where
     if diff && output_from_flag && output_name == "json" {
         return Err(unsupported(command, "--diff"));
     }
-    let output = if diff {
+    let output_second = if diff {
         OutputMode::Diff
     } else {
         OutputMode::parse(&output_name, quiet)
@@ -809,12 +810,12 @@ where
         return Err(ArgsError::UnsafeNeedsFixes);
     }
     let mut once = Vec::new();
-    for agent in agents {
-        if !once.contains(&agent) {
-            once.push(agent);
+    for candidate in agents {
+        if !once.contains(&candidate) {
+            once.push(candidate);
         }
     }
-    let agents = once;
+    let agents_second = once;
     Ok(Invocation {
         command,
         apply,
@@ -824,11 +825,11 @@ where
         quiet,
         verbose,
         color,
-        output,
+        output: output_second,
         reports,
-        fail_on,
-        build_slots,
-        build_slots_wait,
+        fail_on: fail_on_second,
+        build_slots: build_slots_second,
+        build_slots_wait: build_slots_wait_second,
         poll,
         include_edits,
         max_findings,
@@ -838,7 +839,7 @@ where
         targets,
         bazel_options,
         app_args,
-        agents,
+        agents: agents_second,
         ci,
         no_generate,
         accept_license,

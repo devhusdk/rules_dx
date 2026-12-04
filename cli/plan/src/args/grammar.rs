@@ -350,7 +350,7 @@ macro_rules! flag_group {
         pub(crate) struct $name {
             $(#[$group_attr])*
             $(#[$attr])*
-            pub(crate) $field: $ty,
+            pub $field: $ty,
         }
 
         impl $name {
@@ -366,7 +366,7 @@ macro_rules! composite_group {
         $(#[$group_attr])*
         #[derive(Args)]
         pub(crate) struct $name {
-            $( $(#[$attr])* #[command(flatten)] pub(crate) $field: $ty, )*
+            $( $(#[$attr])* #[command(flatten)] pub $field: $ty, )*
         }
 
         impl $name {
@@ -387,14 +387,14 @@ macro_rules! command_args {
             #[derive(Args)]
             pub(crate) struct $variant {
                 #[command(flatten)]
-                pub(crate) common: CommonArgs,
+                pub common: CommonArgs,
                 $(
                     $(#[$attr])*
                     #[command(flatten)]
-                    pub(crate) $field: $ty,
+                    pub $field: $ty,
                 )*
                 #[command(flatten)]
-                pub(crate) tail: $tail,
+                pub tail: $tail,
             }
 
             impl $variant {
@@ -454,10 +454,10 @@ pub enum Agent {
     Claude,
     /// Codex.
     Codex,
-    /// Copilot.
-    Copilot,
     /// Gemini.
     Gemini,
+    /// Copilot.
+    Copilot,
 }
 
 impl Agent {
@@ -494,84 +494,84 @@ pub enum Ci {
     reason = "independent on/off options, one per command line flag"
 )]
 pub(crate) struct Flags {
-    pub(crate) accept: Vec<String>,
-    pub(crate) accept_license: Vec<String>,
-    pub(crate) add_missing: bool,
-    pub(crate) affected: bool,
-    pub(crate) agents: Vec<Agent>,
-    pub(crate) allow_major: bool,
-    pub(crate) apply: bool,
-    pub(crate) automerge: Option<String>,
-    pub(crate) base: Option<String>,
-    pub(crate) bases: bool,
-    pub(crate) bazel_options: Vec<String>,
-    pub(crate) bazel_startup_options: Vec<String>,
-    pub(crate) breaking_against: Option<String>,
-    pub(crate) budget: Option<String>,
-    pub(crate) build_slots: Option<String>,
-    pub(crate) build_slots_wait: Option<String>,
-    pub(crate) bundle: Option<String>,
-    pub(crate) capabilities: bool,
-    pub(crate) cases: bool,
-    pub(crate) check: bool,
-    pub(crate) ci: Option<Ci>,
-    pub(crate) clean_bazel: bool,
-    pub(crate) color: Option<String>,
-    pub(crate) compare: Option<String>,
-    pub(crate) coverage: bool,
-    pub(crate) create: Option<String>,
-    pub(crate) debug: bool,
-    pub(crate) diff: bool,
-    pub(crate) disk: bool,
-    pub(crate) expires: Option<String>,
-    pub(crate) expunge: bool,
-    pub(crate) fail_on: Option<String>,
-    pub(crate) files: bool,
-    pub(crate) force: bool,
-    pub(crate) frozen: bool,
-    pub(crate) here: bool,
-    pub(crate) host: Option<String>,
-    pub(crate) include_edits: bool,
-    pub(crate) jobs: Option<u16>,
-    pub(crate) lint_scope: Option<String>,
-    pub(crate) max_findings: Option<u32>,
-    pub(crate) max_prs: Option<u16>,
-    pub(crate) max_regression: Option<u32>,
-    pub(crate) min_age: Option<u32>,
-    pub(crate) no_generate: bool,
-    pub(crate) offline: bool,
-    pub(crate) online: bool,
-    pub(crate) open: bool,
-    pub(crate) outdated: bool,
-    pub(crate) output: Option<String>,
-    pub(crate) path_only: bool,
-    pub(crate) poll: bool,
-    pub(crate) port: Option<u16>,
-    pub(crate) pr: bool,
-    pub(crate) prune: bool,
-    pub(crate) quiet: bool,
-    pub(crate) reason: Option<String>,
-    pub(crate) release: bool,
-    pub(crate) repo: Option<String>,
-    pub(crate) report: Vec<ReportRequest>,
-    pub(crate) serve: bool,
-    pub(crate) since: Option<String>,
-    pub(crate) timings: bool,
-    pub(crate) to: Option<String>,
-    pub(crate) unsafe_fixes: bool,
-    pub(crate) vendor: Option<String>,
-    pub(crate) verbose: bool,
-    pub(crate) verify: Option<String>,
-    pub(crate) workspace: Option<OsString>,
+    pub workspace: Option<OsString>,
+    pub quiet: bool,
+    pub verbose: bool,
+    pub color: Option<String>,
+    pub output: Option<String>,
+    pub diff: bool,
+    pub poll: bool,
+    pub path_only: bool,
+    pub report: Vec<ReportRequest>,
+    pub fail_on: Option<String>,
+    pub build_slots: Option<String>,
+    pub build_slots_wait: Option<String>,
+    pub include_edits: bool,
+    pub max_findings: Option<u32>,
+    pub apply: bool,
+    pub unsafe_fixes: bool,
+    pub online: bool,
+    pub breaking_against: Option<String>,
+    pub debug: bool,
+    pub release: bool,
+    pub agents: Vec<Agent>,
+    pub ci: Option<Ci>,
+    pub no_generate: bool,
+    pub accept_license: Vec<String>,
+    pub to: Option<String>,
+    pub here: bool,
+    pub affected: bool,
+    pub since: Option<String>,
+    pub base: Option<String>,
+    pub lint_scope: Option<String>,
+    pub serve: bool,
+    pub port: Option<u16>,
+    pub host: Option<String>,
+    pub open: bool,
+    pub offline: bool,
+    pub vendor: Option<String>,
+    pub frozen: bool,
+    pub outdated: bool,
+    pub prune: bool,
+    pub clean_bazel: bool,
+    pub check: bool,
+    pub expunge: bool,
+    pub add_missing: bool,
+    pub pr: bool,
+    pub automerge: Option<String>,
+    pub min_age: Option<u32>,
+    pub allow_major: bool,
+    pub max_prs: Option<u16>,
+    pub reason: Option<String>,
+    pub accept: Vec<String>,
+    pub expires: Option<String>,
+    pub verify: Option<String>,
+    pub repo: Option<String>,
+    pub bundle: Option<String>,
+    pub cases: bool,
+    pub create: Option<String>,
+    pub force: bool,
+    pub disk: bool,
+    pub bases: bool,
+    pub capabilities: bool,
+    pub files: bool,
+    pub timings: bool,
+    pub coverage: bool,
+    pub budget: Option<String>,
+    pub jobs: Option<u16>,
+    pub max_regression: Option<u32>,
+    pub compare: Option<String>,
+    pub bazel_startup_options: Vec<String>,
+    pub bazel_options: Vec<String>,
 }
 
 #[derive(Args)]
 pub(crate) struct BazelTail {
+    /// Scopes to run on.
+    pub targets: Vec<OsString>,
     /// Args after --.
     #[arg(last = true, value_name = "BAZEL_OPTIONS")]
-    pub(crate) passthrough: Vec<String>,
-    /// Scopes to run on.
-    pub(crate) targets: Vec<OsString>,
+    pub passthrough: Vec<String>,
 }
 
 impl BazelTail {
@@ -582,12 +582,12 @@ impl BazelTail {
 
 #[derive(Args)]
 pub(crate) struct AppTail {
-    /// Args after --.
-    #[arg(last = true, value_name = "APP_ARGS")]
-    pub(crate) passthrough: Vec<String>,
     /// Targets to run.
     #[arg(value_name = "TARGET")]
-    pub(crate) targets: Vec<OsString>,
+    pub targets: Vec<OsString>,
+    /// Args after --.
+    #[arg(last = true, value_name = "APP_ARGS")]
+    pub passthrough: Vec<String>,
 }
 
 impl AppTail {
@@ -598,11 +598,11 @@ impl AppTail {
 
 #[derive(Args)]
 pub(crate) struct NoPassthroughTail {
+    /// Scopes to run on.
+    pub targets: Vec<OsString>,
     /// Args after --.
     #[arg(hide = true, last = true)]
-    pub(crate) passthrough: Vec<String>,
-    /// Scopes to run on.
-    pub(crate) targets: Vec<OsString>,
+    pub passthrough: Vec<String>,
 }
 
 impl NoPassthroughTail {
@@ -613,12 +613,12 @@ impl NoPassthroughTail {
 
 #[derive(Args)]
 pub(crate) struct NoScopeTail {
-    /// Args after --.
-    #[arg(hide = true, last = true)]
-    pub(crate) passthrough: Vec<String>,
     /// Stray scopes, collected only so they can be rejected.
     #[arg(hide = true)]
-    pub(crate) targets: Vec<OsString>,
+    pub targets: Vec<OsString>,
+    /// Args after --.
+    #[arg(hide = true, last = true)]
+    pub passthrough: Vec<String>,
 }
 
 impl NoScopeTail {
@@ -638,14 +638,14 @@ impl NoScopeTail {
 pub(crate) struct Cli {
     /// Command to run.
     #[command(subcommand)]
-    pub(crate) verb: Option<Verb>,
+    pub verb: Option<Verb>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct OptionWord {
-    pub(crate) name: String,
-    pub(crate) used_next: bool,
-    pub(crate) value: Option<String>,
+    pub name: String,
+    pub value: Option<String>,
+    pub used_next: bool,
 }
 
 fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
@@ -791,22 +791,23 @@ pub(crate) fn option_at(word: &str, next: Option<&str>) -> Option<OptionWord> {
     let raw = clap_lex::RawArgs::new([word]);
     let arg = raw.next(&mut raw.cursor())?;
     let (name, value) = if let Some((long, inline)) = arg.to_long() {
-        let long = long.ok()?;
-        let inline = inline.map(|text| text.to_string_lossy().into_owned());
-        (format!("--{long}"), inline)
+        let long_second = long.ok()?;
+        let inline_second = inline.map(|text| text.to_string_lossy().into_owned());
+        (format!("--{long_second}"), inline_second)
     } else {
         let mut cluster = arg.to_short()?;
         let mut found = None;
         while let Some(letter) = cluster.next_flag() {
-            let letter = letter.ok()?;
-            if !short_flags().contains(&letter) {
+            let letter_second = letter.ok()?;
+            if !short_flags().contains(&letter_second) {
                 return None;
             }
-            let name = format!("-{letter}");
+            let name = format!("-{letter_second}");
             if value_options().contains(&name) {
                 let rest = cluster.next_value_os().map(|rest| rest.to_string_lossy());
-                let rest = rest.map(|rest| rest.strip_prefix('=').unwrap_or(&rest).to_owned());
-                found = Some((name, rest));
+                let rest_second =
+                    rest.map(|rest| rest.strip_prefix('=').unwrap_or(&rest).to_owned());
+                found = Some((name, rest_second));
                 break;
             }
         }
@@ -815,13 +816,13 @@ pub(crate) fn option_at(word: &str, next: Option<&str>) -> Option<OptionWord> {
     let used_next = value.is_none()
         && value_options().contains(&name)
         && next.is_some_and(|next| next_is_value(&name, next));
-    let value = match (value, used_next) {
+    let value_second = match (value, used_next) {
         (None, true) => next.map(str::to_owned),
         (value, _) => value,
     };
     Some(OptionWord {
         name,
-        value,
+        value: value_second,
         used_next,
     })
 }

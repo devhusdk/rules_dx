@@ -10,7 +10,6 @@ mod tests {
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
     use std::collections::BTreeSet;
     use std::fs;
-    use std::path::PathBuf;
 
     const ANDROID_SDK_ASPECT: &str = "android/private/quality:android_sdk.bzl%android_sdk_aspect";
 
@@ -135,8 +134,8 @@ mod tests {
             (&["--token=abc"], &[], &["--token"]),
             (&["--define"], &["--define"], &[]),
         ];
-        for (input, want_safe, want_withheld) in cases {
-            let options: Vec<String> = input.iter().map(|s| (*s).to_owned()).collect();
+        for &(input, want_safe, want_withheld) in cases {
+            let options: Vec<String> = input.iter().map(|word| (*word).to_owned()).collect();
             let (safe, withheld) = partition_provenance_options(&options);
             assert_eq!(&safe, want_safe, "safe for {input:?}");
             assert_eq!(&withheld, want_withheld, "withheld for {input:?}");
@@ -240,9 +239,9 @@ mod tests {
         };
         let at = aspects_of(&shared);
         assert_eq!(shared[at], format!("--aspects={}", bundle_labels(&union)));
-        let without = |argv: &[String], at: usize| {
+        let without = |argv: &[String], removed: usize| {
             let mut rest = argv.to_vec();
-            rest.remove(at);
+            drop(rest.remove(removed));
             rest.retain(|arg| !arg.starts_with("--repo_env=DX_QUALITY_SET="));
             rest
         };
@@ -318,7 +317,7 @@ mod tests {
                 .iter()
                 .position(|arg| arg == "--aspects_parameters=unsafe_fixes=true")
                 .expect("unsafe parameter");
-            with_unsafe.remove(at);
+            drop(with_unsafe.remove(at));
             assert_eq!(with_unsafe, safe, "{command:?}");
         }
     }
@@ -343,7 +342,7 @@ mod tests {
         .argv
     }
 
-    fn flag<'a>(argv: &'a [String], prefix: &str) -> Option<&'a str> {
+    fn flag<'argv>(argv: &'argv [String], prefix: &str) -> Option<&'argv str> {
         argv.iter().find_map(|arg| arg.strip_prefix(prefix))
     }
 
@@ -394,11 +393,11 @@ mod tests {
             "tool:docstrfmt",
             "tool:vale",
         ]);
-        let found = bundles(&commands, Some(Consumer { extensions: &docs }));
+        let found_second = bundles(&commands, Some(Consumer { extensions: &docs }));
         for tool in ["biome", "docstrfmt", "vale"] {
             assert!(
-                found.families.contains(&tool.to_owned()),
-                "{tool}: {found:?}"
+                found_second.families.contains(&tool.to_owned()),
+                "{tool}: {found_second:?}"
             );
         }
     }
@@ -543,10 +542,11 @@ mod tests {
             err.kind() == ErrorKind::Failure,
             "missing keep_going produced {err:?}"
         );
-        let err = setting_name("clippy_output_diagnostics=true").expect_err("malformed setting");
+        let err_second =
+            setting_name("clippy_output_diagnostics=true").expect_err("malformed setting");
         assert!(
-            err.kind() == ErrorKind::Failure,
-            "malformed setting produced {err:?}"
+            err_second.kind() == ErrorKind::Failure,
+            "malformed setting produced {err_second:?}"
         );
     }
 
@@ -654,7 +654,7 @@ mod tests {
     #[test]
     fn shuffled_query_orders_yield_identical_build_argv() {
         let scratch = dx_test_scratch::scratch("dx-quality-query-order-").unwrap();
-        let root: PathBuf = scratch.path().to_path_buf();
+        let root = scratch.path().to_path_buf();
         fs::create_dir_all(root.join("pkg")).expect("pkg dir");
         fs::write(root.join("pkg/BUILD.bazel"), "").expect("BUILD file");
         fs::write(root.join("pkg/a.py"), "x = 1\n").expect("source file");
@@ -706,9 +706,9 @@ mod tests {
             assert!(set.split(',').any(|found| found == id), "{id}: {set}");
         }
         assert_eq!(plan.summary, "Running typecheck analysis for //...");
-        let plan =
+        let plan_second =
             plan_build(Command::Format, &resolved(&[]), &[], "out/bep.json", &[]).expect("plan");
-        assert_eq!(plan.summary, "Running format analysis for //...");
+        assert_eq!(plan_second.summary, "Running format analysis for //...");
     }
 
     #[test]
@@ -945,7 +945,7 @@ mod tests {
         );
         let words = ["lint", "--report=sarif"];
         let error = parse(&strings(&words)).unwrap_err();
-        let ArgsError::Usage { text } = &error else {
+        let ArgsError::Usage { ref text } = error else {
             panic!("--report=sarif: want Usage, got {error:?}");
         };
         assert!(text.contains("report"), "{text}");
@@ -996,9 +996,9 @@ impl Bundles {
 
 /// Selection.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Selection<'a> {
+pub struct Selection<'sel> {
     /// Consumer.
-    pub consumer: Option<Consumer<'a>>,
+    pub consumer: Option<Consumer<'sel>>,
     /// Online.
     pub online: bool,
     /// Unsafe fixes.
@@ -1079,9 +1079,9 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
             })
             .collect();
         let mut families = dx_families::installed(shards);
-        if let Some(consumer) = consumer {
+        if let Some(selected) = consumer {
             families.retain(|id| {
-                !consumer
+                !selected
                     .extensions
                     .contains(&dx_families::disabled_mark(id))
             });
@@ -1111,7 +1111,7 @@ pub fn bundles(commands: &[Command], consumer: Option<Consumer<'_>>) -> Bundles 
     found
 }
 
-fn joined_labels<'a>(aspects: impl IntoIterator<Item = &'a str>) -> String {
+fn joined_labels<'label>(aspects: impl IntoIterator<Item = &'label str>) -> String {
     aspects
         .into_iter()
         .map(rules_dx_label)
@@ -1271,7 +1271,7 @@ pub fn plan_build_with(
 pub fn command_aspects(command: Command, consumer: Option<Consumer<'_>>) -> Vec<&'static str> {
     let aspects = consumer.map_or_else(
         || spec(command).aspects.to_vec(),
-        |consumer| aspects_for(command, consumer),
+        |selected| aspects_for(command, selected),
     );
     let (os, arch) = protocol::host_platform();
     match platform::platform_key(os, arch) {
@@ -1354,13 +1354,13 @@ pub fn plan_docs(
 ) -> Result<BuildPlan, DxError> {
     let aspects = consumer.map_or_else(
         || spec(Command::Docs).aspects.to_vec(),
-        |consumer| aspects_for(Command::Docs, consumer),
+        |selected| aspects_for(Command::Docs, selected),
     );
-    let aspects = joined_labels(aspects);
+    let joined = joined_labels(aspects);
     let groups = format!(
         "{OUTPUT_GROUP},{DOCS_SITE_OUTPUT_GROUP},{DOCS_SHARD_OUTPUT_GROUP},{DOCS_TOOLS_OUTPUT_GROUP},dx_docs_tool_files"
     );
-    let required = shaped_options(&aspects, &groups, bazel_options, bep_path);
+    let required = shaped_options(&joined, &groups, bazel_options, bep_path);
     shaped_plan(
         Command::Docs,
         resolved,
@@ -1442,15 +1442,17 @@ fn embedded_secret(text: &str) -> bool {
     text.match_indices('=').any(|(at, _)| {
         let head = text.get(..at).unwrap_or_default();
         let start = head
-            .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')))
-            .map_or(0, |index| index + 1);
+            .rfind(|letter: char| {
+                !(letter.is_ascii_alphanumeric() || matches!(letter, '_' | '.' | '-'))
+            })
+            .map_or(0, |index| index.saturating_add(1));
         let key = head.get(start..).unwrap_or_default();
-        let key = key
+        let key_second = key
             .strip_prefix("--")
             .or_else(|| key.strip_prefix("-D"))
             .or_else(|| key.strip_prefix('-'))
             .unwrap_or(key);
-        !key.is_empty() && secret_key(key)
+        !key_second.is_empty() && secret_key(key_second)
     })
 }
 
@@ -1536,7 +1538,7 @@ pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<Str
         if let Some(target) = starlark_target(&name) {
             let value_secret = option
                 .split_once('=')
-                .is_some_and(|(_, v)| embedded_secret(v));
+                .is_some_and(|(_, value)| embedded_secret(value));
             if secret_key(target) || value_secret {
                 withheld.push(format!("--{}", provenance_option_name(option)));
             } else {
@@ -1556,7 +1558,7 @@ pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<Str
                 }
             } else if option
                 .split_once('=')
-                .is_some_and(|(_, v)| embedded_secret(v))
+                .is_some_and(|(_, value)| embedded_secret(value))
             {
                 withheld.push(format!("--{}", provenance_option_name(option)));
             } else {

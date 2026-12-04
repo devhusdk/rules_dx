@@ -7,55 +7,55 @@ pub const ROOT_PAGE: &str = "README.md";
 /// Help flag.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct HelpFlag {
-    /// Aliases.
-    pub aliases: Vec<String>,
-    /// Defaults.
-    pub defaults: Vec<String>,
     /// Name.
     pub name: String,
+    /// Aliases.
+    pub aliases: Vec<String>,
     /// Values.
     pub values: Vec<String>,
+    /// Defaults.
+    pub defaults: Vec<String>,
 }
 
 /// Help positional.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpPositional {
-    /// Defaults.
-    pub defaults: Vec<String>,
-    /// Multiple.
-    pub multiple: bool,
     /// Name.
     pub name: String,
     /// Required.
     pub required: bool,
+    /// Multiple.
+    pub multiple: bool,
     /// Values.
     pub values: Vec<String>,
+    /// Defaults.
+    pub defaults: Vec<String>,
 }
 
 /// Help env.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpEnv {
-    /// Default for.
-    pub default_for: Option<String>,
     /// Name.
     pub name: String,
     /// Shape.
     pub shape: String,
+    /// Default for.
+    pub default_for: Option<String>,
 }
 
 /// Help surface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpSurface {
-    /// Exit codes.
-    pub exit_codes: Vec<String>,
-    /// Flags.
-    pub flags: Vec<HelpFlag>,
-    /// Str.
-    pub page: Option<&'static str>,
     /// Path.
     pub path: Vec<String>,
+    /// Str.
+    pub page: Option<&'static str>,
+    /// Flags.
+    pub flags: Vec<HelpFlag>,
     /// Positionals.
     pub positionals: Vec<HelpPositional>,
+    /// Exit codes.
+    pub exit_codes: Vec<String>,
 }
 
 impl Command {
@@ -120,10 +120,10 @@ fn visible_flags(command: &clap::Command) -> Vec<HelpFlag> {
             for alias in arg.get_all_short_aliases().unwrap_or_default() {
                 spellings.push(format!("-{alias}"));
             }
-            let mut spellings = spellings.into_iter();
-            spellings.next().map(|name| HelpFlag {
+            let mut spellings_second = spellings.into_iter();
+            spellings_second.next().map(|name| HelpFlag {
                 name,
-                aliases: spellings.collect(),
+                aliases: spellings_second.collect(),
                 values: accepted_values(arg),
                 defaults: default_values(arg),
             })
@@ -255,7 +255,7 @@ mod tests {
     fn exit_codes_are_read_from_the_exit_codes_line_only() {
         let help = "Usage: dx watch\n  --jobs 4\nExit codes: 2 usage errors; 1 failures; 141 when stdout closes; 2 again.\n";
         assert_eq!(exit_codes_in(help), ["2", "1", "141"]);
-        assert_eq!(exit_codes_in("Usage: dx 7\n"), [] as [String; 0]);
+        assert_eq!(exit_codes_in("Usage: dx 7\n"), Vec::<String>::new());
     }
 
     #[test]

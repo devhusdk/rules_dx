@@ -3,6 +3,7 @@ mod tests {
     use super::*;
     use std::env;
     use std::fs;
+    use std::iter;
     use std::process;
 
     #[test]
@@ -32,19 +33,19 @@ mod tests {
     #[test]
     fn remove_stale_run_dirs_keeps_live_and_removes_gone_owners() {
         let base = dx_test_scratch::scratch("dx-run-sweep-").unwrap();
-        let base = base.path();
-        let gone = base.join("dx-run-999999-abc");
+        let base_second = base.path();
+        let gone = base_second.join("dx-run-999999-abc");
         fs::create_dir_all(&gone).expect("gone dir");
         fs::write(gone.join(OWNER_LOCK), b"").expect("gone lock");
         fs::write(gone.join("dx-bep-1-0.json"), b"{}").expect("gone file");
-        let (live, _) = create_run_temp_dir(base, process::id()).expect("live dir");
-        let unlocked = base.join("dx-run-1-nolock");
+        let (live, _) = create_run_temp_dir(base_second, process::id()).expect("live dir");
+        let unlocked = base_second.join("dx-run-1-nolock");
         fs::create_dir_all(&unlocked).expect("nolock dir");
-        let old_format = base.join("dx-run-abcdef");
+        let old_format = base_second.join("dx-run-abcdef");
         fs::create_dir_all(&old_format).expect("old dir");
-        let bep = base.join("dx-bep-1-0.json");
+        let bep = base_second.join("dx-bep-1-0.json");
         fs::write(&bep, b"{}").expect("bep");
-        remove_stale_run_dirs(base);
+        remove_stale_run_dirs(base_second);
         assert!(!gone.exists(), "a dir with an unlocked owner must go");
         assert!(live.path().is_dir(), "a held dir must stay");
         assert!(unlocked.is_dir(), "a dir without owner.lock must stay");
@@ -84,7 +85,7 @@ mod tests {
     #[test]
     fn run_nonces_are_unique_in_process() {
         use std::collections::HashSet;
-        let seen: HashSet<u64> = (0i32..512i32).map(|_| run_nonce()).collect();
+        let seen: HashSet<u64> = iter::repeat_with(run_nonce).take(512).collect();
         assert_eq!(seen.len(), 512, "counter-backed nonces must not repeat");
     }
 
@@ -125,7 +126,7 @@ use dx_path::state::RESULTS;
 use dx_process::procs;
 use std::fs;
 use std::fs::File;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -148,7 +149,7 @@ impl RunTempDir {
     /// # Errors
     ///
     /// Returns an error when the operation fails.
-    pub fn close(self) -> std::io::Result<()> {
+    pub fn close(self) -> io::Result<()> {
         drop(self.owner);
         match self.dir.close() {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
@@ -191,7 +192,7 @@ pub fn run_id(pid: u32, nonce: u64, temp_dir: &Path) -> String {
         .filter(|suffix| !suffix.is_empty());
     suffix.map_or_else(
         || format!("{pid}-{nonce}"),
-        |suffix| format!("{pid}-{nonce}-{suffix}"),
+        |name| format!("{pid}-{nonce}-{name}"),
     )
 }
 
@@ -221,7 +222,7 @@ pub fn run_nonce() -> u64 {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn create_run_temp_dir(base: &Path, pid: u32) -> std::io::Result<(RunTempDir, u64)> {
+pub fn create_run_temp_dir(base: &Path, pid: u32) -> io::Result<(RunTempDir, u64)> {
     let dir = tempfile::Builder::new()
         .prefix(&format!("dx-run-{pid}-"))
         .tempdir_in(base)?;

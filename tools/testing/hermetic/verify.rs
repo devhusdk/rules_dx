@@ -1,3 +1,4 @@
+//! Verifies hermetic evidence against a manifest and commit.
 #![deny(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -5,6 +6,9 @@
     clippy::todo
 )]
 
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -13,7 +17,7 @@ fn value(args: &[String], flag: &str) -> Result<String, String> {
         .iter()
         .position(|arg| arg == flag)
         .ok_or_else(|| format!("missing {flag}"))?;
-    args.get(index + 1)
+    args.get(index.saturating_add(1))
         .cloned()
         .ok_or_else(|| format!("{flag} needs a value"))
 }
@@ -22,7 +26,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let evidence = PathBuf::from(value(args, "--evidence")?);
     let commit = value(args, "--commit")?;
     let manifest_path = PathBuf::from(value(args, "--manifest")?);
-    let text = std::fs::read_to_string(&manifest_path)
+    let text = fs::read_to_string(&manifest_path)
         .map_err(|err| format!("cannot read {}: {err}", manifest_path.display()))?;
     let base = manifest_path
         .parent()
@@ -34,14 +38,14 @@ fn run(args: &[String]) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = env::args().skip(1).collect();
     match run(&args) {
         Ok(()) => {
-            println!("hermetic evidence holds");
+            drop(writeln!(io::stdout(), "hermetic evidence holds"));
             ExitCode::SUCCESS
         }
         Err(err) => {
-            eprintln!("hermetic evidence rejected: {err}");
+            drop(writeln!(io::stderr(), "hermetic evidence rejected: {err}"));
             ExitCode::FAILURE
         }
     }

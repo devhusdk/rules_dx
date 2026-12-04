@@ -50,8 +50,13 @@ mod tests {
 
     #[test]
     fn a_log_without_facts_or_with_bad_json_is_rejected() {
-        assert!(parse_facts("nothing").is_err());
-        assert!(parse_facts("dx-gpu-facts: {").is_err());
+        assert_eq!(
+            parse_facts("nothing"),
+            Err("no dx-gpu-facts line in the test log".to_owned())
+        );
+        assert!(
+            matches!(parse_facts("dx-gpu-facts: {"), Err(message) if message.starts_with("facts are not JSON"))
+        );
     }
 
     #[test]

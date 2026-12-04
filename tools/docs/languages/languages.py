@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 OUT = "docs/languages"
+CONSUMER_TEMPLATE = "tools/testing/consumer/consumer_module.tmpl"
 REPO_BLOB = "https://github.com/devhusdk/rules_dx/blob/main/"
 UPDATE = "bazel run //tools/docs/languages:languages_bin -- --write"
 PLATFORM_NAMES = {
@@ -167,6 +168,17 @@ def read(root: Path, path: str) -> str | None:
         return (root / path).read_text(encoding="utf-8")
     except OSError:
         return None
+
+
+def consumer_module(root: Path, consumer: str) -> str | None:
+    """Return the consumer MODULE.bazel text, the default one when a fixture has none."""
+    module = read(root, f"{consumer}/consumer.MODULE.bazel")
+    if module is not None:
+        return module
+    template = read(root, CONSUMER_TEMPLATE)
+    if template is None or read(root, f"{consumer}/BUILD.bazel") is None:
+        return None
+    return template.replace("{version}", "<release>")
 
 
 def label_path(label: str, current: str) -> str | None:
@@ -545,7 +557,7 @@ def quick_start(root: Path, lang: str, title: str) -> list[str]:
         " [Quickstart](../../README.md#quickstart):\n"
     )
     out.append("```sh\nbazel run @rules_dx//dx/launch:dx -- init --apply\n```\n")
-    module = read(root, f"{consumer}/consumer.MODULE.bazel")
+    module = consumer_module(root, consumer)
     if module is not None:
         module = re.sub(
             r'bazel_dep\(name = "rules_dx", version = "[^"]*"\)',

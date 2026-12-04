@@ -1,7 +1,7 @@
 """Coverage of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
-load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "ignored_paths", "skipped", "walk")
+load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "ignored_paths", "skipped", "walk", "with_default_modules")
 
 _BAZELIGNORE = """node_modules
 .claude/
@@ -112,6 +112,16 @@ def _checks():
             {"go": ["go/tests/consumer/BUILD.bazel", "go/tests/consumer/pkg/a.go"], "msix": ["msix/tests/consumer/BUILD.bazel"]},
         ),
         expect_equal("consumer fixture of images only", consumer_fixture_paths(["msix/tests/consumer/logo.png"]), {}),
+        expect_equal(
+            "default consumer module is added",
+            with_default_modules("go", {"go/tests/consumer/BUILD.bazel": "b"}, "dep {version}\n", "1.2.3"),
+            {"go/tests/consumer/BUILD.bazel": "b", "go/tests/consumer/consumer.MODULE.bazel": "dep 1.2.3\n"},
+        ),
+        expect_equal(
+            "own consumer module is kept",
+            with_default_modules("cc", {"cc/tests/consumer/consumer.MODULE.bazel": "own"}, "dep {version}\n", "1.2.3"),
+            {"cc/tests/consumer/consumer.MODULE.bazel": "own"},
+        ),
         expect_false("api fixture image", api_skipped("logo.png")),
         expect_true("api fixture consumer module", api_skipped("consumer.MODULE.bazel")),
         expect_equal("listed directories", before.listed, _DIRECTORIES),

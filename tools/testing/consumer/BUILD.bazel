@@ -5,6 +5,8 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":fixtures.bzl", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
 
+exports_files(["consumer_module.tmpl"])
+
 consumer_fixture_tests(
     name = "fixture_tests",
     size = "small",

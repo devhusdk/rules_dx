@@ -6,9 +6,9 @@
 
 #[cfg(test)]
 mod tests {
-    use Command;
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::process::Command;
 
     const BANNER: &str = "dx-external-archive-marker\nbanner-external-v1\n";
     const NOTICE: &str =

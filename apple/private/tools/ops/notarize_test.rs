@@ -41,7 +41,7 @@ fn notary(status: &'static str, details: &'static str, submit_stderr: &'static s
                 stderr: details.to_owned(),
             },
             XCRUN if arg(0) == "notarytool" && arg(1) == "submit" => Output {
-                code: Some(if submit_stderr.is_empty() { 0 } else { 1 }),
+                code: Some(i32::from(!submit_stderr.is_empty())),
                 stdout: "{}".to_owned(),
                 stderr: submit_stderr.to_owned(),
             },
@@ -120,11 +120,9 @@ fn key_credentials_are_passed_to_notarytool() {
         ],
     );
     assert_eq!(outcome, Ok(0));
-    assert!(
-        fake.log()
-            .iter()
-            .any(|l| l.contains("--key-id K1") && l.contains("--issuer I1") && l.contains("--timeout 5m"))
-    );
+    assert!(fake.log().iter().any(|l| l.contains("--key-id K1")
+        && l.contains("--issuer I1")
+        && l.contains("--timeout 5m")));
 }
 
 #[test]

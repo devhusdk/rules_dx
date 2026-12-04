@@ -123,7 +123,7 @@ use alloc::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpdxError {
     DocumentId,
-    FileDigest { base: String  digest: String,},
+    FileDigest { base: String, digest: String,},
     License(String),
     NoFile { base: String },
     NoPackage { digest: String },

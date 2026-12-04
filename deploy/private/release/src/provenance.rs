@@ -149,10 +149,10 @@ pub(in crate) struct Statement {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProvenanceError {
-    Builder { detail: String  id: String,},
+    Builder { detail: String, id: String,},
     PredicateType,
     StatementType,
-    Subject { base: String  digest: String,},
+    Subject { base: String, digest: String,},
 }
 
 impl fmt::Display for ProvenanceError {

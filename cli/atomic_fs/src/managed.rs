@@ -5,7 +5,6 @@ use std::os::unix::fs as unix_fs;
 #[cfg(windows)]
 use std::os::windows::fs as windows_fs;
 use std::path::Path;
-use std::process;
 
 /// Entry kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,6 +253,7 @@ fn unlink_entry(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process;
     use dx_test_scratch::scratch;
 
     fn refuses_link(_target: &Path, _pointer: &Path) -> io::Result<()> {

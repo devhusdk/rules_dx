@@ -42,10 +42,6 @@ const ENTRY_POINTS: &[&str] = &[
     "//cc:defs.bzl",
 ];
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
 #[test]
 fn area_module_srcs_carry_the_sources_nested_consumers_read() {
     for rel in DECLARED {
@@ -110,5 +106,4 @@ fn area_module_srcs_carry_the_load_closure_of_their_entry_points() {
         "nested consumers load files no area module_srcs carries; add their package to //:module_srcs or the area aggregate:\n{}",
         report.join("\n")
     );
-}
 }

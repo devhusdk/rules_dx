@@ -27,12 +27,8 @@ pub use managed::{
     EntryKind, LinkPolicy, Mechanism, PointerKind, classify, create_pointer, materialize_file,
     materialize_file_with, remove_managed, replace_pointer,
 };
-use std::env;
 use std::fs;
-use std::process;
-use std::sync::mpsc;
 use std::thread;
-use std::time;
 
 const STAGING_SUFFIX: &str = ".tmp";
 const STAGING_NAME_MAX: usize = 200;
@@ -418,6 +414,10 @@ fn lock_exclusive_waiting(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+    use std::process;
+    use std::sync::mpsc;
+    use std::time;
 
     fn dir_entries(dir: &Path) -> Vec<String> {
         fs::read_dir(dir)

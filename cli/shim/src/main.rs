@@ -1,7 +1,4 @@
-use dx_shim::run;
-use std::env;
-use std::process;
-
+//! Shim entry point.
 #![deny(
     clippy::indexing_slicing,
     clippy::panic,
@@ -9,6 +6,10 @@ use std::process;
     clippy::print_stdout,
     clippy::string_slice
 )]
+
+use dx_shim::run;
+use std::env;
+use std::process;
 
 fn main() {
     process::exit(run::main(env::args_os().skip(1).collect()));

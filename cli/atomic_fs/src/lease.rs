@@ -1,11 +1,9 @@
 use core::time::Duration;
 use dx_path::state;
-use std::env;
 use std::fs;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process;
 use std::thread;
 use std::time;
 
@@ -243,6 +241,8 @@ pub fn shared_held(root: &Path, kind: GenerationUse, hex: &str) -> io::Result<bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+    use std::process;
 
     const HEX_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const HEX_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";

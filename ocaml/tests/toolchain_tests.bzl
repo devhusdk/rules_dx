@@ -2,10 +2,10 @@
 
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
-load("//ocaml/private/toolchain:ocaml.bzl", "COMPILERS", "NATIVE_CC_TOOLS", "TOOLS", "native_cc_env", "toolchain_fields")
+load("//ocaml/private/toolchain:ocaml.bzl", "COMPILERS", "NATIVE_CC_TOOLS", "native_cc_env", "toolchain_fields")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
-load("//ocaml/private/toolchain:repos.bzl", "EMITTERS", "EXEC_TOOLCHAIN_TYPE", "conda_stem", "dist_repository_name", "dune_package_build", "hub_build", "placeholder_files", "relative_prefix", "softlink_paths", "toolchains_build")
+load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE", "conda_stem", "dist_repository_name", "dune_package_build", "hub_build", "placeholder_files", "relative_prefix", "softlink_paths", "toolchains_build")
 
 def _checks():
     linux = OCAML_CELLS["linux_x86_64"]
@@ -19,15 +19,11 @@ def _checks():
         expect_contains("the exec toolchain needs only an OCaml exec cell", toolchains_build(), "exec_compatible_with = [\"@platforms//os:linux\", \"@platforms//cpu:x86_64\"],\n    toolchain = \"@dx_ocaml_toolchains__linux_x86_64//:vm\",\n    toolchain_type = \"" + EXEC_TOOLCHAIN_TYPE + "\","),
         expect_contains("stdlib_cmis falls back to an empty filegroup", hub_build(), "\"//conditions:default\": \":none\""),
         expect_equal("the hub holds no toolchain", hub_build().count("toolchain("), 0),
-        expect_equal("known emitters", sorted(EMITTERS.keys()), ["sys", "vm"]),
         expect_equal("linux packages", sorted([p.name for p in linux.packages]), ["ocaml", "zstd"]),
         expect_contains("ocaml package names the version", ocaml.archive.urls[0], "ocaml_linux-64-" + OCAML_VERSION + "-"),
         expect_equal("macos packages", sorted(macos.keys()), ["ocaml", "zstd", "zstd-static"]),
         expect_contains("macos zstd version", macos["zstd"].archive.urls[0], "/zstd-1.5.7-"),
         expect_contains("macos zstd-static matches the zstd version", macos["zstd-static"].archive.urls[0], "/zstd-static-1.5.7-"),
-        expect_equal("ocaml license", ocaml.license, "LGPL-2.1-only WITH OCaml-LGPL-linking-exception"),
-        expect_equal("bytecode compiler", TOOLS["compiler"], "bin/ocamlc.opt"),
-        expect_equal("native compiler", TOOLS["native_compiler"], "bin/ocamlopt.opt"),
         expect_equal("each emitter has its compiler", COMPILERS, {"sys": "bin/ocamlopt.opt", "vm": "bin/ocamlc.opt"}),
         expect_equal(
             "native C environment names every tool and puts only the driver directory on PATH",

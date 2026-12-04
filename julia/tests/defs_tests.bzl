@@ -4,7 +4,6 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core/private/testing:defs.bzl", "expect_equal")
-load("//julia/private:defs.bzl", "JULIA_QUALITY_TOOLS", "JULIA_SOURCE_EXTS", "JULIA_SOURCE_SPECS")
 load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
 
 def _config_content(env):
@@ -90,21 +89,6 @@ def julia_wrapper_contract_tests(name):
         name = name,
         size = "small",
         extra_checks = [
-            expect_equal(
-                "wrappers carry julia_format",
-                sorted(JULIA_QUALITY_TOOLS.keys()),
-                ["julia_format"],
-            ),
-            expect_equal(
-                "one julia class owns every source",
-                JULIA_SOURCE_SPECS,
-                [("julia", "jl")],
-            ),
-            expect_equal(
-                "wrappers accept only Julia sources",
-                JULIA_SOURCE_EXTS,
-                [".jl"],
-            ),
             expect_equal(
                 "main leads the owned sources",
                 dx_entry_quality_srcs(

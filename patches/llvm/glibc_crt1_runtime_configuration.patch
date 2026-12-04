@@ -1,4 +1,4 @@
-Upstream: none yet. glibc crt1.o copies the glibc_Scrt1.object runtime target instead of its Scrt1.o output, so it builds through the runtime consumer transitions. Drop when an llvm release has it.
+Upstream: none (rules_dx only). glibc crt1.o copies the glibc_Scrt1.object runtime target instead of its Scrt1.o output, so it builds through the runtime consumer transitions. Goes with runtime_exec_configuration.patch and is dropped together with it.
 --- a/3rd_party/libc/glibc/glibc.BUILD.bazel
 +++ b/3rd_party/libc/glibc/glibc.BUILD.bazel
 @@ -200,7 +200,8 @@

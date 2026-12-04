@@ -239,7 +239,7 @@ already set it.
 Before each Bazel run, dx checks free space on the workspace, the Bazel output
 base (where Bazel keeps its build outputs), the temp directory and your home
 directory. Under 20 GiB free, it prints a `disk_low` line to stderr and keeps
-going. Free space with:
+going. Set `DX_DISK_WARN_BELOW_BYTES` to change the threshold. Free space with:
 
 ```sh
 tools/dx worktree prune --apply
@@ -261,6 +261,7 @@ A flag on the command line wins over these.
 | `DX_BUILD_SLOTS=auto\|<n>\|off` | Default for `--build-slots`. |
 | `DX_BUILD_SLOTS_WAIT=<duration>` | Default for `--build-slots-wait`. |
 | `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per build slot. Default `3g`. |
+| `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Overrides the low-disk notice threshold in bytes. Default 20 GiB. |
 | `NO_COLOR=<non-empty>` | Turn off color in `auto` mode. |
 | `BUILD_WORKSPACE_DIRECTORY=<dir>` | Where dx starts looking for the workspace under `bazel run`. |
 | `BUILD_WORKING_DIRECTORY=<dir>` | Your current directory under `bazel run`, for `--here` and a relative `worktree release <path>`. |

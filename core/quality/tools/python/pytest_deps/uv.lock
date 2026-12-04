@@ -3,6 +3,15 @@ revision = 5
 requires-python = ">=3.12"
 
 [[package]]
+name = "cmakelint"
+version = "1.4.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/46/9b6c39837be138179347611ec8cb79bf00ff3b54966ee8b63e031a05cf76/cmakelint-1.4.3.tar.gz", hash = "sha256:98a1e485318b41eeaf4dee3469ca3039d4745985353ecea208d6dd2c1204c71d", size = 69578, upload-time = "2024-05-12T10:43:36.391Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/53/24/60911dd02598ef4e1b38ff545d1eca33c66158cdca03b20b85575acc5588/cmakelint-1.4.3-py3-none-any.whl", hash = "sha256:d812accc44d4b34bdf115c5be230c7d80566f333c9a4a60e81fd5a54bf953f9e", size = 13083, upload-time = "2024-05-12T10:43:34.374Z" },
+]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -16,11 +25,26 @@ name = "dx-python-tools-test"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "cmakelint" },
+    { name = "griffelib" },
     { name = "pytest" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pytest", specifier = ">=9.0.4" }]
+requires-dist = [
+    { name = "cmakelint", specifier = ">=1.4.3" },
+    { name = "griffelib", specifier = ">=2.4.1" },
+    { name = "pytest", specifier = ">=9.0.4" },
+]
+
+[[package]]
+name = "griffelib"
+version = "2.4.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/36/e2/0f5d8ed08766bc6dcd3eebf5a6623d83cbca33a6e4c90aef57156ce745ad/griffelib-2.4.1.tar.gz", hash = "sha256:40c028dd2e623f464423f0e11e3c553158f1cf4f1368239a370534d73e1407ff", size = 245153, upload-time = "2026-10-22T11:20:03.705Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/de/02/1156d5f5307f573b901b14373848b84e69ca6cab09169b8cc97d16a181f9/griffelib-2.4.1-py3-none-any.whl", hash = "sha256:76bc562f936ad1ce198d2cf6d0731bd5c92a7d934b69ef828ef22ee0ffdb62ce", size = 172983, upload-time = "2026-10-22T11:19:59.843Z" },
+]
 
 [[package]]
 name = "iniconfig"

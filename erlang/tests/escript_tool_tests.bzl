@@ -44,8 +44,7 @@ def _aspect_subject_impl(ctx):
 _aspect_subject = rule(
     implementation = _aspect_subject_impl,
     doc = "Applies erlc_aspect to its target with macos_x86_64 as the exec platform.",
-    cfg = _exec_move,
-    attrs = {"target": attr.label(aspects = [erlc_aspect], mandatory = True)},
+    attrs = {"target": attr.label(aspects = [erlc_aspect], cfg = _exec_move, mandatory = True)},
 )
 
 def escript_stub_tests(name, size):

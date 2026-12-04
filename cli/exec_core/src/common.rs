@@ -958,7 +958,10 @@ fn warn_low_disk(
     if dx_process::is_ci() {
         return Ok(());
     }
-    let Some((path, free)) = dx_plan::disk::low(&|p| runner.free_disk_bytes(p), workspace, argv)
+    let below =
+        dx_plan::disk::warn_below(std::env::var(dx_plan::disk::WARN_BELOW_ENV).ok().as_deref());
+    let Some((path, free)) =
+        dx_plan::disk::low(&|p| runner.free_disk_bytes(p), workspace, argv, below)
     else {
         return Ok(());
     };

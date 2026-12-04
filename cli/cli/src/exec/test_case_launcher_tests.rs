@@ -88,6 +88,7 @@ fn run(
         .env("PATH", bin.as_os_str())
         .env("HOME", &base)
         .env("TMPDIR", &tmp)
+        .env(dx_plan::disk::WARN_BELOW_ENV, "0")
         .env("FAKE_BEP", bep)
         .env("FAKE_EXIT", exit.to_string())
         .stdin(Stdio::null())

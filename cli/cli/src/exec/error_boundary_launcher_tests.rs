@@ -144,6 +144,7 @@ impl Consumer {
             .env("FAKE_PROBE", dx_testing::process_probe())
             .env("HOME", &self.base)
             .env("TMPDIR", self.base.join("tmp"))
+            .env(dx_plan::disk::WARN_BELOW_ENV, "0")
             .env("FAKE_LOG", self.log())
             .stdin(Stdio::null());
         for (key, value) in env {
@@ -347,6 +348,28 @@ fn input_and_default_failures_end_in_one_error_before_any_bazel_call() {
             assert_eq!(outcome.kinds(), ["error", "command_finished"]);
         }
     }
+}
+
+#[test]
+fn the_low_disk_notice_follows_the_injected_floor_not_the_host_disk() {
+    let consumer = Consumer::new();
+    let build = ["build", "//src:bin", "--output=json"];
+    let quiet = consumer.run(&build, &[], true);
+    assert_eq!(
+        quiet.kinds(),
+        ["command_started", "command_finished"],
+        "{}",
+        quiet.context()
+    );
+    let floor = u64::MAX.to_string();
+    let low = consumer.run(&build, &[(dx_plan::disk::WARN_BELOW_ENV, &floor)], true);
+    assert_eq!(
+        low.kinds(),
+        ["command_started", "notice", "command_finished"],
+        "{}",
+        low.context()
+    );
+    assert_eq!(low.events()[1]["code"], "disk_low", "{}", low.context());
 }
 
 #[test]

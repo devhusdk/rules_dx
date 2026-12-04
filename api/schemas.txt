@@ -1,2 +1,2 @@
 events.schema.json 4.3 sha256:56e0c7df1b366dbda8879e7cfc367e7bd458cbb5d34651c2b0ba37f92dc7c834
-dx.schema.json 1.7 sha256:2005ee6baa9de7e8b3522440bcf2d8a68d3ac6970b56a42ad3af1b2d3e7aa193
+dx.schema.json 1.8 sha256:ba54f84164b7b56943e86ad7fa2bc0ee7823a655d725931054c0af6c5c798a8e

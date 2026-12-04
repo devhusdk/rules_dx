@@ -79,6 +79,7 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
         .env("HOME", base)
         .env("DX_BUILD_SLOTS", "auto")
         .env("TMPDIR", &tmp)
+        .env(dx_plan::disk::WARN_BELOW_ENV, "0")
         .env("FAKE_BAZEL_LOG", &log)
         .env("FAKE_PROBE", dx_testing::process_probe())
         .env("FAKE_PROBE_ARGS", probe_args)

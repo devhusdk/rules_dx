@@ -292,6 +292,7 @@ impl Resolver for Bicep<'_> {
     }
 }
 
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("bicep") else {
         eprintln!("bicep has no registry entry");

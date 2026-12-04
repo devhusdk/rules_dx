@@ -9,8 +9,6 @@ package(default_visibility = VIS_CLI)
 exports_files(
     [
         "Cargo.toml",
-        "schema/license.schema.json",
-        "schema/security.schema.json",
         "src/lib.rs",
     ],
     visibility = ["//visibility:public"],
@@ -73,8 +71,6 @@ rust_library(
     compile_data = [
         "base/licenses.toml",
         "base/security.toml",
-        "schema/license.schema.json",
-        "schema/security.schema.json",
     ],
     crate_name = "dx_audit",
     crate_root = "src/lib.rs",
@@ -182,8 +178,6 @@ rust_test(
     compile_data = [
         "base/licenses.toml",
         "base/security.toml",
-        "schema/license.schema.json",
-        "schema/security.schema.json",
         "//:license.toml",
         "//:security.toml",
         "//docs:cli/commands/config.md",
@@ -231,13 +225,23 @@ rust_test(
     ],
 )
 
-# keep
 rust_binary(
     name = "config_schemas",
     srcs = ["src/bin_config_schemas.rs"],
     crate_name = "config_schemas",
     crate_root = "src/bin_config_schemas.rs",
     deps = [":dx_audit"],
+)
+
+genrule(
+    name = "schemas",
+    outs = [
+        "schema/license.schema.json",
+        "schema/security.schema.json",
+    ],
+    cmd = "$(location :config_schemas) $(RULEDIR)/schema",
+    tools = [":config_schemas"],
+    visibility = ["//visibility:public"],
 )
 
 real_source_target(

@@ -6,14 +6,16 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY")
 
 package(default_visibility = VIS_CLI_DEPLOY_QUALITY)
 
+_SCHEMA_ENV = {
+    "DX_CYCLONEDX_1_6_SCHEMA": "$(execpath @dx_sbom_schemas//:bom-1.6.schema.json)",
+    "DX_CYCLONEDX_JSF_SCHEMA": "$(execpath @dx_sbom_schemas//:jsf-0.82.schema.json)",
+    "DX_CYCLONEDX_SPDX_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx.schema.json)",
+    "DX_SPDX_2_3_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx-schema.json)",
+}
+
 exports_files([
     "src/lib.rs",
 ])
-
-exports_files(
-    ["spdx.schema.json"],
-    visibility = ["//cli/sbom:__pkg__"],
-)
 
 rust_library(
     name = "dx_sbom_schema",
@@ -24,13 +26,14 @@ rust_library(
         normal = True,
     ),
     compile_data = [
-        "bom-1.6.schema.json",
-        "jsf-0.82.schema.json",
-        "spdx-schema.json",
-        "spdx.schema.json",
+        "@dx_sbom_schemas//:bom-1.6.schema.json",
+        "@dx_sbom_schemas//:jsf-0.82.schema.json",
+        "@dx_sbom_schemas//:spdx-schema.json",
+        "@dx_sbom_schemas//:spdx.schema.json",
     ],
     crate_name = "dx_sbom_schema",
     crate_root = "src/lib.rs",
+    rustc_env = _SCHEMA_ENV,
     deps = all_crate_deps(
         package_name = "cli/sbom/dx_sbom_schema",
         normal = True,
@@ -54,14 +57,15 @@ rust_test(
         normal_dev = True,
     ),
     compile_data = [
-        "bom-1.6.schema.json",
-        "jsf-0.82.schema.json",
-        "spdx-schema.json",
-        "spdx.schema.json",
+        "@dx_sbom_schemas//:bom-1.6.schema.json",
+        "@dx_sbom_schemas//:jsf-0.82.schema.json",
+        "@dx_sbom_schemas//:spdx-schema.json",
+        "@dx_sbom_schemas//:spdx.schema.json",
     ],
     coverage_lib = ":dx_sbom_schema",
     crate_name = "dx_sbom_schema",
     crate_root = "src/lib.rs",
+    rustc_env = _SCHEMA_ENV,
     deps = all_crate_deps(
         package_name = "cli/sbom/dx_sbom_schema",
         normal = True,

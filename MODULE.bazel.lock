@@ -524,6 +524,19 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
+    "//cli/sbom/schema:extensions.bzl%sbom_schemas": {
+      "general": {
+        "bzlTransitiveDigest": "qIgHRvHEUkrRsVY7r3sdZbq++WLqsK9w/xPoYbNHb1Q=",
+        "usagesDigest": "5qrNg8JvkHz/ovhuPC8Jc4WekpC/2cYvR5Pqmys8+G4=",
+        "recordedInputs": [],
+        "generatedRepoSpecs": {
+          "dx_sbom_schemas": {
+            "repoRuleId": "@@//cli/sbom/schema:extensions.bzl%_sbom_schemas_repo",
+            "attributes": {}
+          }
+        }
+      }
+    },
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
         "bzlTransitiveDigest": "3945/Kk0d7zQjsQpF7tEtEHOq0b6OLbC0J00UhkRrJg=",

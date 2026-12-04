@@ -3,8 +3,8 @@ use dx_error::DxError;
 
 const OWNER_NOTE: &str =
     "# dx: yours to edit; `dx security --accept` and `dx license --accept` append here";
-const SECURITY_SCHEMA: &str = "#:schema https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/audit/schema/security.schema.json";
-const LICENSE_SCHEMA: &str = "#:schema https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/audit/schema/license.schema.json";
+const SECURITY_SCHEMA: &str = "#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json";
+const LICENSE_SCHEMA: &str = "#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json";
 
 pub(super) struct VulnCandidate {
     pub(super) advisory: String,

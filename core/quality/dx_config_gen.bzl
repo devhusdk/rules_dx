@@ -1,6 +1,5 @@
 """Renders the curated tool selection that dx_config reads from curated_defaults.bzl."""
 
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
 load(":curated_defaults.bzl", "CROSS_FAMILY_TOOLS", "CURATED_DEFAULTS")
@@ -29,7 +28,7 @@ def _opt_in_families():
     return sorted(families.keys())
 
 def curated_rust():
-    """Returns the full text of cli/dx_config/src/curated_defaults_gen.rs."""
+    """Returns the full text of the generated selection table."""
     out = _HEADER + "pub const FAMILIES: &[CuratedFamily] = &[\n"
     for family in sorted(CURATED_DEFAULTS.keys()):
         entry = CURATED_DEFAULTS[family]
@@ -48,14 +47,10 @@ def curated_rust():
         out += '    Overlap {\n        family: "%s",\n        class: "%s",\n        concern: "%s",\n        tools: [("%s", "%s"), ("%s", "%s")],\n    },\n' % (family, class_id, concern, first[0], first[1], second[0], second[1])
     return out + "];\n"
 
-def dx_config_gen(name):
-    """Declares the generated selection table, its update target and its currency test."""
+def dx_config_gen(name, out):
+    """Declares the generated selection table as a build output."""
     write_file(
-        name = name + "_generated",
-        out = name + ".rs",
-        content = curated_rust().splitlines() + [""],
-    )
-    write_source_files(
         name = name,
-        files = {"src/curated_defaults_gen.rs": ":" + name + "_generated"},
+        out = out,
+        content = curated_rust().splitlines() + [""],
     )

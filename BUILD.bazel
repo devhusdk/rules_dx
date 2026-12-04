@@ -1141,7 +1141,7 @@ json_schema(
     name = "dx_schema",
     src = "//cli/dx_config:schema/dx.schema.json",
     files = [],
-    url = "https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/dx_config/schema/dx.schema.json",
+    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json",
 )
 
 json_schema(
@@ -1150,7 +1150,7 @@ json_schema(
     files = [
         "security.toml",
     ],
-    url = "https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/audit/schema/security.schema.json",
+    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json",
 )
 
 json_schema(
@@ -1159,7 +1159,7 @@ json_schema(
     files = [
         "license.toml",
     ],
-    url = "https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/audit/schema/license.schema.json",
+    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json",
 )
 
 json_schemas(

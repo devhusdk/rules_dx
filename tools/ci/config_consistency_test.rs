@@ -183,7 +183,7 @@ fn bound_base_tools_reads_only_the_binds_base_ids() {
 fn every_runner_base_tool_has_a_bound_base() {
     let runner = runner_base_tools(&read_runfiles("core/quality/runner/src/real/staging.rs"));
     assert!(!runner.is_empty(), "no base tools parsed");
-    let bound = bound_base_tools(&read_runfiles("cli/generate/src/tools_gen.rs"));
+    let bound = bound_base_tools(&read_runfiles("cli/generate/tool_configs.rs"));
     let unbound: Vec<&String> = runner.iter().filter(|tool| !bound.contains(tool)).collect();
     assert!(
         unbound.is_empty(),

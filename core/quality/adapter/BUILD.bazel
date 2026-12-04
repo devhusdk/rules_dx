@@ -7,7 +7,10 @@ load("//tools/visibility:visibility.bzl", "VIS_QUALITY", "VIS_QUALITY_CLI")
 
 package(default_visibility = VIS_QUALITY)
 
-severity_gen(name = "update_severity")
+severity_gen(
+    name = "severity_gen",
+    out = "src/severity_gen.rs",
+)
 
 rust_library(
     name = "quality_adapter",
@@ -160,7 +163,6 @@ rust_library(
         "src/pointer_index.rs",
         "src/regal_preflight.rs",
         "src/severity.rs",
-        "src/severity_gen.rs",
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
         "src/terraform_preflight.rs",
@@ -172,7 +174,11 @@ rust_library(
         normal = True,
     ),
     crate_name = "quality_adapter",
+    compile_data = [":severity_gen"],
     crate_root = "src/lib.rs",
+    rustc_env = {
+        "DX_SEVERITY_GEN": "$(execpath :severity_gen)",
+    },
     visibility = VIS_QUALITY + [
         "//api_spec/private/codegen:__pkg__",
         "//cli/cli:__pkg__",
@@ -346,7 +352,6 @@ rust_test(
         "src/pointer_index.rs",
         "src/regal_preflight.rs",
         "src/severity.rs",
-        "src/severity_gen.rs",
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
         "src/terraform_preflight.rs",
@@ -360,9 +365,13 @@ rust_test(
     ),
     coverage_lib = ":quality_adapter",
     crate_name = "quality_adapter",
+    compile_data = [":severity_gen"],
     crate_root = "src/lib.rs",
+    rustc_env = {
+        "DX_SEVERITY_GEN": "$(execpath :severity_gen)",
+    },
     data = [
-        "//cli/generate:src/tools_gen.rs",
+        "//cli/generate:tool_configs.rs",
         "//javascript/private/ide:node_tool",
         "//python/private/ide:python_tool",
         "//tools/testing/process_probe",
@@ -370,7 +379,7 @@ rust_test(
     env = {
         "DX_PARSER_MOD": "$(rootpath src/parsers/mod.rs)",
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
-        "DX_TOOL_CONFIGS": "$(rootpath //cli/generate:src/tools_gen.rs)",
+        "DX_TOOL_CONFIGS": "$(rootpath //cli/generate:tool_configs.rs)",
         "DX_TEST_NODE": "$(rootpath //javascript/private/ide:node_tool)",
         "DX_TEST_PYTHON": "$(rootpath //python/private/ide:python_tool)",
     },

@@ -10,7 +10,7 @@ use quality_adapter::parsers::ParseError;
 
 use crate::RunnerError;
 
-pub use tools_gen::REAL_TOOLS;
+pub use quality_real_tools::REAL_TOOLS;
 
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
 const BICEP_HOME_REL: &str = "dx-bicep/home";
@@ -813,7 +813,6 @@ mod scripting;
 mod single_run;
 mod sqlfluff;
 mod staging;
-mod tools_gen;
 mod web;
 mod weeder;
 

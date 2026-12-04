@@ -102,10 +102,10 @@ Picks the tools of each language family and what dx leaves out.
 
 With no `dx.toml`, every family found in the tree runs its curated tools with the shipped config. dx writes the `.dx/` directory from this file. Never edit `.dx/` by hand.
 
-Start the file with the `#:schema` line below. An editor with a TOML schema plugin then completes every family and tool id. The schema is [`dx.schema.json`](https://github.com/devhusdk/rules_dx/blob/main/cli/dx_config/schema/dx.schema.json).
+Start the file with the `#:schema` line below. An editor with a TOML schema plugin then completes every family and tool id. The schema is [`dx.schema.json`](https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json), a release asset.
 
 ```toml
-#:schema https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/dx_config/schema/dx.schema.json
+#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json
 schema_version = 1
 
 [families.rust]

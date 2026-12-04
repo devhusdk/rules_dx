@@ -7,7 +7,17 @@ load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 package(default_visibility = VIS_QUALITY)
 
-tools_gen(name = "update_tools")
+tools_gen(
+    name = "real_tools_gen",
+    out = "real_tools.rs",
+)
+
+rust_library(
+    name = "quality_real_tools",
+    srcs = [":real_tools_gen"],
+    crate_name = "quality_real_tools",
+    crate_root = ":real_tools_gen",
+)
 
 rust_library(
     name = "quality_runner_lib",
@@ -34,7 +44,6 @@ rust_library(
         "src/real/single_run.rs",
         "src/real/sqlfluff.rs",
         "src/real/staging.rs",
-        "src/real/tools_gen.rs",
         "src/real/web.rs",
         "src/real/weeder.rs",
         "src/real_fix.rs",
@@ -62,6 +71,7 @@ rust_library(
         "//cli/exec_quality:__pkg__",
     ],
     deps = [
+        ":quality_real_tools",
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -162,7 +172,6 @@ rust_test(
         "src/real/tests/python.rs",
         "src/real/tests/shell.rs",
         "src/real/tests/tombi.rs",
-        "src/real/tools_gen.rs",
         "src/real/web.rs",
         "src/real/weeder.rs",
         "src/real_core.rs",
@@ -198,6 +207,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        ":quality_real_tools",
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
         "//cli/atomic_fs:dx_atomic_fs",

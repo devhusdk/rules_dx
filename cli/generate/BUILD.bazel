@@ -7,18 +7,22 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_QUALITY")
 
 package(default_visibility = VIS_CLI)
 
-exports_files(
-    ["src/tools_gen.rs"],
+config_tools_gen(
+    name = "tool_configs_gen",
+    out = "tool_configs.rs",
     visibility = [
         "//core/quality/adapter:__pkg__",
         "//core/quality/configs:__pkg__",
         "//tools/ci:__pkg__",
-    ],
+    ] + VIS_QUALITY,
 )
 
-config_tools_gen(
-    name = "update_tools",
-    visibility = VIS_QUALITY,
+rust_library(
+    name = "dx_tool_configs",
+    srcs = [":tool_configs_gen"],
+    compile_data = ["//core/quality/configs:all"],
+    crate_name = "dx_tool_configs",
+    crate_root = ":tool_configs_gen",
 )
 
 rust_library(
@@ -28,7 +32,6 @@ rust_library(
         "src/references.rs",
         "src/root_block.rs",
         "src/sync.rs",
-        "src/tools_gen.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_generate",
@@ -45,6 +48,7 @@ rust_library(
         package_name = "cli/dx_generate",
         normal = True,
     ) + [
+        ":dx_tool_configs",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/dx_config",
@@ -67,7 +71,6 @@ rust_test(
         "src/root_block.rs",
         "src/sync.rs",
         "src/sync_tests.rs",
-        "src/tools_gen.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_generate",
@@ -96,6 +99,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        ":dx_tool_configs",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/dx_config",

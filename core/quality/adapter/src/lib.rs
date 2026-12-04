@@ -16,7 +16,9 @@ pub mod parsers;
 pub mod pointer_index;
 pub mod regal_preflight;
 pub mod severity;
-mod severity_gen;
+mod severity_gen {
+    include!(env!("DX_SEVERITY_GEN"));
+}
 pub mod sqlfluff_config;
 pub mod sqlfluff_preflight;
 pub mod terraform_preflight;

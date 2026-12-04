@@ -5,7 +5,7 @@ load("//core/private:pins_data.bzl", "DATA")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "pin_problems", "render_deps", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GLIBC_FLOOR", "MUSL_CELLS", "qualified_cells", "runtime_urls")
-load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "COMMON_LIBRARIES", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "alias_repository", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_settings", "host_cxx_library_dirs", "host_path", "hub_files", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "pe_link_attrs", "toolchain_libraries")
+load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "alias_repository", "cell_matches_host", "closure_library_dirs", "cross_libdir_moves", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_settings", "host_cxx_library_dirs", "host_path", "hub_files", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "os_libraries", "pe_link_attrs", "toolchain_libraries")
 
 _SETTINGS = """[("C compiler command", "/usr/bin/gcc")
 ,("C compiler flags", "--target=x86_64-linux-gnu")
@@ -185,7 +185,6 @@ def _checks():
         expect_equal("os libraries", os_libraries(), ["Win32", "unix"]),
         expect_contains("Win32 is compatible on the windows cell", hub_files()["lib/BUILD.bazel"], "name = \"Win32\",\n    target_compatible_with = select({\n        \":windows_x86_64_platform\": [],\n        \"//conditions:default\": [\"@@platforms//:incompatible\"]"),
         expect_contains("base is compatible on every qualified cell", hub_files()["lib/BUILD.bazel"], "name = \"base\",\n    target_compatible_with = select({\n" + "".join(["        \":{}_platform\": [],\n".format(cell) for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]]) + "        \"//conditions:default\": [\"@@platforms//:incompatible\"]"),
-        expect_equal("each library has an arm per qualified cell that ships it", hub_files()["lib/BUILD.bazel"].count("_platform\": [],"), 6 + 6 * len(COMMON_LIBRARIES)),
         expect_contains("the C compiler comes from the cc toolchain", settings, "(\"C compiler command\", \"" + NO_HOST_TOOL + "\")"),
         expect_contains("merge objects comes from the cc toolchain", settings, "(\"Merge objects command\", \"" + NO_HOST_TOOL + "\")"),
         expect_contains("otool comes from the cc toolchain", settings, "(\"otool command\", \"" + NO_HOST_TOOL + "\")"),

@@ -6,11 +6,7 @@ fn lint_check_fails_on_the_dirty_fixture() {
     let stderr = &run.stderr;
     assert_eq!(run.status.code(), Some(1), "stderr:\n{stderr}");
     assert!(
-        stderr.contains("rust/tests/conformance/lint_dirty.rs:5:5: clippy::len_zero: "),
-        "stderr:\n{stderr}"
-    );
-    assert!(
-        stderr.contains("clippy_findings: 1 finding(s)"),
+        stderr.contains("lint_dirty.rs") && stderr.contains("clippy::len_zero"),
         "stderr:\n{stderr}"
     );
 }

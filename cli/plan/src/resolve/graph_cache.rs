@@ -208,6 +208,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn bazel_convenience_links_in_the_root_keep_the_graph() {
         let scratch = workspace();

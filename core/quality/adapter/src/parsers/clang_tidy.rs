@@ -22,10 +22,32 @@ fn is_count_trailer(line: &str) -> bool {
         })
 }
 
-fn is_driver_warning(line: &str) -> bool {
-    line.strip_prefix("warning: ")
+const ESCALATED: &str = ",-warnings-as-errors";
+
+fn is_driver_diagnostic(line: &str, prefix: &str, escalated: bool) -> bool {
+    line.strip_prefix(prefix)
         .map(split_rule)
-        .is_some_and(|(message, rule)| !message.is_empty() && rule.starts_with("clang-diagnostic-"))
+        .is_some_and(|(message, rule)| {
+            let name = rule.strip_suffix(ESCALATED);
+            let diagnostic = name.unwrap_or(&rule).starts_with("clang-diagnostic-");
+            !message.is_empty() && diagnostic && name.is_some() == escalated
+        })
+}
+
+fn is_error_limit(line: &str) -> bool {
+    line.strip_prefix("error: ").map(split_rule)
+        == Some((
+            "too many errors emitted, stopping now".to_owned(),
+            "clang-diagnostic-error".to_owned(),
+        ))
+}
+
+fn is_driver_warning(line: &str) -> bool {
+    is_driver_diagnostic(line, "warning: ", false)
+}
+
+fn is_escalated_driver_warning(line: &str) -> bool {
+    is_driver_diagnostic(line, "error: ", true)
 }
 
 fn is_absolute(path: &str) -> bool {
@@ -77,6 +99,8 @@ pub fn parse_clang_tidy(
     let mut findings = Vec::new();
     let mut seen = false;
     let mut failed = false;
+    let mut escalated_driver = false;
+    let mut error_limit = None;
     for line in lines(TOOL, stderr)? {
         if include_entry(line).is_some() {
             continue;
@@ -129,6 +153,14 @@ pub fn parse_clang_tidy(
             failed = true;
             continue;
         }
+        if is_error_limit(line) {
+            error_limit = Some(line);
+            continue;
+        }
+        if is_escalated_driver_warning(line) {
+            escalated_driver = true;
+            continue;
+        }
         if is_count_trailer(line)
             || is_driver_warning(line)
             || line.starts_with("Suppressed ")
@@ -147,7 +179,12 @@ pub fn parse_clang_tidy(
             "clang-tidy failed to process the file",
         ));
     }
-    require_findings(TOOL, &findings, code)?;
+    if let Some(line) = error_limit.filter(|_| !escalated_driver) {
+        return Err(missing(TOOL, "location", line));
+    }
+    if !escalated_driver {
+        require_findings(TOOL, &findings, code)?;
+    }
     Ok(findings)
 }
 
@@ -261,8 +298,23 @@ mod tests {
                 .expect("parsed")
                 .is_empty()
         );
+        let escalated = "error: unknown argument ignored in clang-cl: '-std=c++17' [clang-diagnostic-unknown-argument,-warnings-as-errors]\nerror: no such include directory: 'bazel-out/x/external/cccl' [clang-diagnostic-missing-include-dirs,-warnings-as-errors]\n";
+        assert!(
+            parse_clang_tidy(escalated.as_bytes(), Some(1), &[file])
+                .expect("parsed")
+                .is_empty()
+        );
+        let limit = "error: too many errors emitted, stopping now [clang-diagnostic-error]\n";
+        assert!(
+            parse_clang_tidy(format!("{escalated}{limit}").as_bytes(), Some(1), &[file])
+                .expect("parsed")
+                .is_empty()
+        );
         for unplaced in [
+            limit,
             "error: unknown argument: '-foo' [clang-diagnostic-error]\n",
+            "error: a style rule [misc-unused-parameters,-warnings-as-errors]\n",
+            "warning: x [clang-diagnostic-y,-warnings-as-errors]\n",
             "warning: no rule\n",
             "warning: [clang-diagnostic-unknown-argument]\n",
         ] {

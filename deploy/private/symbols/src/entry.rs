@@ -1,55 +1,66 @@
+//! Subcommand entry points.
+
+use core::time::Duration;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use dx_atomic_fs::path_io;
+
+use dx_process::capture::Captured;
 
 use crate::cli::{CliError, parse_flags, run_tool, write_manifest};
 
 const SPLIT_TIMEOUT: Duration = Duration::from_secs(600);
 const DSYM_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Splits debug info out of a binary and writes the manifest; returns the exit code.
+#[inline]
 #[must_use]
 pub fn split(argv: &[String]) -> i32 {
-    let args = argv.get(1..).unwrap_or_default();
+    let rest = argv.get(1..).unwrap_or_default();
     let paths = match parse_flags(
-        args,
+        rest,
         ["--objcopy", "--in", "--stripped", "--debug", "--manifest"],
     ) {
         Ok(paths) => paths,
-        Err(e) => return fail("split", &e),
+        Err(error) => return fail("split", &error),
     };
     match split_paths(&paths) {
         Ok(()) => 0,
-        Err(e) => {
-            let [_, _, stripped, debug, manifest] = &paths;
-            for p in [stripped, debug, manifest] {
-                dx_atomic_fs::discard_file(p);
+        Err(error) => {
+            let [_, _, ref stripped, ref debug, ref manifest] = paths;
+            for path in [stripped, debug, manifest] {
+                dx_atomic_fs::discard_file(path);
             }
-            fail("split", &e)
+            fail("split", &error)
         }
     }
 }
 
+/// Writes the dSYM manifest; returns the exit code.
+#[inline]
 #[must_use]
 pub fn dsym(argv: &[String]) -> i32 {
-    let args = argv.get(1..).unwrap_or_default();
-    match dsym_args(args) {
+    let rest = argv.get(1..).unwrap_or_default();
+    match dsym_args(rest) {
         Ok(()) => 0,
-        Err(e) => fail("dsym", &e),
+        Err(error) => fail("dsym", &error),
     }
 }
 
+/// Writes the PDB manifest; returns the exit code.
+#[inline]
 #[must_use]
 pub fn pdb(argv: &[String]) -> i32 {
-    let args = argv.get(1..).unwrap_or_default();
-    match pdb_args(args) {
+    let rest = argv.get(1..).unwrap_or_default();
+    match pdb_args(rest) {
         Ok(()) => 0,
-        Err(e) => fail("pdb", &e),
+        Err(error) => fail("pdb", &error),
     }
 }
 
 fn fail(tool: &str, error: &CliError) -> i32 {
-    eprintln!("{tool}: {error}");
+    let _ignored: io::Result<()> = writeln!(io::stderr(), "{tool}: {error}");
     1
 }
 
@@ -57,7 +68,7 @@ fn split_paths([objcopy, input, stripped, debug, manifest]: &[PathBuf; 5]) -> Re
     if !input.is_file() {
         return Err(CliError::NoInput(input.clone()));
     }
-    run_tool(
+    let _ignored: Captured = run_tool(
         objcopy,
         &["--only-keep-debug".as_ref(), input.as_ref(), debug.as_ref()],
         SPLIT_TIMEOUT,
@@ -68,7 +79,7 @@ fn split_paths([objcopy, input, stripped, debug, manifest]: &[PathBuf; 5]) -> Re
             .to_str()
             .ok_or_else(|| CliError::NotUtf8(debug.clone()))?
     );
-    run_tool(
+    let _stripped: Captured = run_tool(
         objcopy,
         &[
             "--strip-all".as_ref(),
@@ -86,7 +97,7 @@ fn split_paths([objcopy, input, stripped, debug, manifest]: &[PathBuf; 5]) -> Re
         "build_id": pair.build_id,
         "arch": pair.arch,
         "sha256": dx_digest::sha256_hex(&stripped_bytes),
-        "debug_file": debug.file_name().and_then(|n| n.to_str()),
+        "debug_file": debug.file_name().and_then(|name| name.to_str()),
         "objcopy": version.lines().next().unwrap_or(""),
     });
     write_manifest(manifest, &json)
@@ -96,10 +107,10 @@ fn dsymutil_version(dsymutil: &Path) -> Result<String, CliError> {
     let text = run_tool(dsymutil, &["--version".as_ref()], DSYM_TIMEOUT)?.stdout_text();
     Ok(text
         .lines()
-        .find(|l| l.contains("version"))
+        .find(|line| line.contains("version"))
         .unwrap_or("")
         .trim()
-        .to_string())
+        .to_owned())
 }
 
 fn dsym_args(args: &[String]) -> Result<(), CliError> {

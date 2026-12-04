@@ -1,25 +1,33 @@
+//! Runs the offline bootstrap.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use dx_bootstrap::{Command, parse_args, run, usage};
+use std::env::{self, consts};
+use std::io::{self, Write as _};
 use std::process::ExitCode;
 
+fn report(message: &str) {
+    let _ignored: io::Result<()> = writeln!(io::stderr(), "{message}");
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let options = match dx_bootstrap::parse_args(&args) {
-        Ok(dx_bootstrap::Command::Help) => {
-            println!("{}", dx_bootstrap::usage());
+    let args: Vec<String> = env::args().skip(1).collect();
+    let options = match parse_args(&args) {
+        Ok(Command::Help) => {
+            let _ignored: io::Result<()> = writeln!(io::stdout(), "{}", usage());
             return ExitCode::SUCCESS;
         }
-        Ok(dx_bootstrap::Command::Bootstrap(options)) => options,
+        Ok(Command::Bootstrap(options)) => options,
         Err(detail) => {
-            eprintln!("bootstrap-offline: {detail}");
-            eprintln!("{}", dx_bootstrap::usage());
+            report(&format!("bootstrap-offline: {detail}"));
+            report(&usage());
             return ExitCode::FAILURE;
         }
     };
-    match dx_bootstrap::run(&options, std::env::consts::OS, std::env::consts::ARCH) {
+    match run(&options, consts::OS, consts::ARCH) {
         Ok(()) => ExitCode::SUCCESS,
         Err(refusal) => {
-            eprintln!("bootstrap-offline: {refusal}");
+            report(&format!("bootstrap-offline: {refusal}"));
             ExitCode::FAILURE
         }
     }

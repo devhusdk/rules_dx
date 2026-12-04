@@ -35,7 +35,7 @@ fn the_fixture_shard_documents_the_module() {
             SymbolKind::Interface,
             "Things that have an area.",
             "Shape.swift",
-            20,
+            21,
         ),
         (
             "Shapes.Unit",

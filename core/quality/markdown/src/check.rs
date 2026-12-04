@@ -1,4 +1,4 @@
-use alloc::collections::BTreeMap;
+use std::collections::BTreeMap;
 
 use clap::Parser as ClapParser;
 use clap::error::ErrorKind;

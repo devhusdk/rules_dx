@@ -5,7 +5,7 @@
 //!
 //! Usage: pins_data <out.bzl> <quality_out.bzl> <MODULE.bazel> -- <pins.json>...
 
-use alloc::collections::BTreeMap;
+use std::collections::BTreeMap;
 use core::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

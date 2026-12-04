@@ -1,6 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use alloc::collections::BTreeSet;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use std::fs;

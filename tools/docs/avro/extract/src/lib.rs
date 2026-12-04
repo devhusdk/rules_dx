@@ -1,7 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use alloc::collections::BTreeMap;
-use alloc::fmt::{self, Write as _};
+use std::collections::BTreeMap;
+use std::fmt::{self, Write as _};
 use std::path::Path;
 
 use documentation_ir::proto::{

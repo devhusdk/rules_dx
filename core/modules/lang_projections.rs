@@ -2,7 +2,7 @@
 //!
 //! Usage: lang_projections <kind>=<path>... -- <lang.json>...
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

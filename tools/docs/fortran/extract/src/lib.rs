@@ -1,7 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use alloc::collections::BTreeSet;
-use alloc::fmt;
+use std::collections::BTreeSet;
+use std::fmt;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, array, field, number, string};

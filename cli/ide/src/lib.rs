@@ -9,7 +9,7 @@ mod python;
 mod rust_analyzer;
 mod typescript;
 
-use alloc::collections::BTreeMap;
+use std::collections::BTreeMap;
 use dx_error::DxError;
 use std::path::{Path, PathBuf};
 

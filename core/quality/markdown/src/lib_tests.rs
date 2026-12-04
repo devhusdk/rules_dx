@@ -1,6 +1,6 @@
 use super::check::FindingLine;
 use super::*;
-use alloc::collections::BTreeMap;
+use std::collections::BTreeMap;
 
 fn kinds(outcome: &CheckOutcome) -> Vec<(u32, FindingKind)> {
     outcome.findings.iter().map(|f| (f.line, f.kind)).collect()

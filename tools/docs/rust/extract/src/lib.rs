@@ -2,7 +2,7 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use core::fmt::Write as _;
 use std::fs;
 

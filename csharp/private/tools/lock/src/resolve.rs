@@ -1,6 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use alloc::collections::BTreeMap;
+use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use base64::Engine as _;

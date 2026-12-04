@@ -4,7 +4,7 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
-use alloc::collections::BTreeMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

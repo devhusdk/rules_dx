@@ -1,6 +1,6 @@
 //! The generated `toolchains/<lang>` packages cover the platform table and stay load-free, light and ordered.
 
-use alloc::collections::BTreeSet;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::Value;

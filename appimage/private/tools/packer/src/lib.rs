@@ -4,7 +4,7 @@
     reason = "runs local tools that exit on their own"
 )]
 
-use alloc::collections::BTreeMap;
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

@@ -1,33 +1,35 @@
+//! Locks the Bicep registry modules referenced by the set's `.bicep` files.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeMap;
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
+use core::fmt;
+use std::fs;
+use std::io::{self, Write as _};
 
 use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
 
-pub const MANIFEST: &str = "application/vnd.oci.image.manifest.v1+json";
+const LAYER: &str = "application/vnd.ms.bicep.module.layer.v1+json";
 
-pub const LAYER: &str = "application/vnd.ms.bicep.module.layer.v1+json";
+const MANIFEST: &str = "application/vnd.oci.image.manifest.v1+json";
 
-pub const PUBLIC: &str = "mcr.microsoft.com/bicep";
+const PUBLIC: &str = "mcr.microsoft.com/bicep";
 
+/// Fetches OCI manifests for Bicep modules.
 pub trait Registry {
+    /// Downloads the manifest at `url`.
+    ///
     /// # Errors
     /// Fails when the download does.
     fn manifest(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
-pub struct Site(HttpFetch);
+struct Site(HttpFetch);
 
 impl Site {
-    #[must_use]
-    pub fn new() -> Self {
+    fn new() -> Self {
         Self(HttpFetch::new())
-    }
-}
-
-impl Default for Site {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -37,13 +39,27 @@ impl Registry for Site {
     }
 }
 
+/// A `br:` module reference split into repository name and tag.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub struct Reference {
+    /// Registry host and repository path.
     pub name: String,
+    /// Tag the reference pins.
     pub tag: String,
 }
 
 impl Reference {
+    fn blob_url(&self, digest: &str) -> String {
+        let (host, path) = self.registry();
+        format!("https://{host}/v2/{path}/blobs/{digest}")
+    }
+
+    fn manifest_url(&self, reference: &str) -> String {
+        let (host, path) = self.registry();
+        format!("https://{host}/v2/{path}/manifests/{reference}")
+    }
+
     fn parse(text: &str) -> Result<Self, Error> {
         let rest = match (text.strip_prefix("br:"), text.strip_prefix("br/public:")) {
             (Some(rest), _) => rest.to_owned(),
@@ -62,7 +78,7 @@ impl Reference {
                 && part != ".."
                 && part
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
         };
         if !segment(host) || !path.split('/').all(segment) {
             return Err(Error::new(format!(
@@ -72,7 +88,7 @@ impl Reference {
         if tag.is_empty()
             || !tag
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
         {
             return Err(Error::new(format!("{text} has no valid tag")));
         }
@@ -85,118 +101,25 @@ impl Reference {
     fn registry(&self) -> (&str, &str) {
         self.name.split_once('/').unwrap_or((&self.name, ""))
     }
+}
 
-    #[must_use]
-    pub fn manifest_url(&self, reference: &str) -> String {
-        let (host, path) = self.registry();
-        format!("https://{host}/v2/{path}/manifests/{reference}")
+/// Resolves Bicep module references through a registry.
+pub struct Bicep<'registry> {
+    registry: &'registry dyn Registry,
+}
+
+impl fmt::Debug for Bicep<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Bicep").finish_non_exhaustive()
     }
+}
 
+impl<'registry> Bicep<'registry> {
+    /// Creates a resolver that reads manifests from `registry`.
+    #[inline]
     #[must_use]
-    pub fn blob_url(&self, digest: &str) -> String {
-        let (host, path) = self.registry();
-        format!("https://{host}/v2/{path}/blobs/{digest}")
-    }
-}
-
-fn strings(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '/' if chars.peek() == Some(&'/') => {
-                for next in chars.by_ref() {
-                    if next == '\n' {
-                        break;
-                    }
-                }
-            }
-            '/' if chars.peek() == Some(&'*') => {
-                chars.next();
-                let mut star = false;
-                for next in chars.by_ref() {
-                    if star && next == '/' {
-                        break;
-                    }
-                    star = next == '*';
-                }
-            }
-            '\'' => {
-                let mut value = String::new();
-                while let Some(next) = chars.next() {
-                    match next {
-                        '\\' => value.extend(chars.next()),
-                        '\'' => break,
-                        other => value.push(other),
-                    }
-                }
-                out.push(value);
-            }
-            _ => {}
-        }
-    }
-    out
-}
-
-/// # Errors
-/// Fails on a `br:` or `br/public:` string that is not a valid reference.
-pub fn references(text: &str) -> Result<Vec<Reference>, Error> {
-    strings(text)
-        .iter()
-        .filter(|value| value.starts_with("br:") || value.starts_with("br/public:"))
-        .map(|value| Reference::parse(value))
-        .collect()
-}
-
-fn hex(digest: &str) -> Option<&str> {
-    digest
-        .strip_prefix("sha256:")
-        .filter(|hex| dx_lock::is_sha256(hex))
-}
-
-/// # Errors
-/// Fails when the manifest is not an OCI manifest with exactly one Bicep module layer.
-pub fn module_layer(name: &str, manifest: &[u8]) -> Result<String, Error> {
-    let value: serde_json::Value = serde_json::from_slice(manifest)
-        .map_err(|error| Error::new(format!("{name}: manifest is not JSON: {error}")))?;
-    let layers: Vec<&serde_json::Value> = value
-        .get("layers")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| Error::new(format!("{name}: manifest has no layers")))?
-        .iter()
-        .filter(|layer| layer.get("mediaType").and_then(serde_json::Value::as_str) == Some(LAYER))
-        .collect();
-    let [layer] = layers.as_slice() else {
-        return Err(Error::new(format!(
-            "{name}: manifest has {} layers of type {LAYER}, expected 1",
-            layers.len()
-        )));
-    };
-    layer
-        .get("digest")
-        .and_then(serde_json::Value::as_str)
-        .and_then(hex)
-        .map(str::to_owned)
-        .ok_or_else(|| Error::new(format!("{name}: layer {LAYER} has no sha256 digest")))
-}
-
-pub struct Bicep<'a> {
-    registry: &'a dyn Registry,
-}
-
-impl<'a> Bicep<'a> {
-    #[must_use]
-    pub fn new(registry: &'a dyn Registry) -> Self {
+    pub fn new(registry: &'registry dyn Registry) -> Self {
         Self { registry }
-    }
-
-    #[must_use]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
     }
 
     fn package(&self, reference: &Reference) -> Result<Package, Error> {
@@ -226,10 +149,130 @@ impl<'a> Bicep<'a> {
             ..Package::default()
         })
     }
+
+    /// Builds the lock spec for the Bicep hub entry.
+    #[inline]
+    #[must_use]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
+    }
+}
+
+impl Resolver for Bicep<'_> {
+    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+        let mut packages = Vec::new();
+        for reference in read_references(scratch)? {
+            let kept = old.and_then(|lock| {
+                lock.packages.iter().find(|package| {
+                    (package.name.as_str(), package.version.as_str())
+                        == (reference.name.as_str(), reference.tag.as_str())
+                })
+            });
+            packages.push(match kept {
+                Some(package) => package.clone(),
+                None => self.package(&reference)?,
+            });
+        }
+        Ok(Resolution {
+            groups: BTreeMap::new(),
+            packages,
+        })
+    }
+
+    fn sources(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+fn strings(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '/' if chars.peek() == Some(&'/') => {
+                for next in chars.by_ref() {
+                    if next == '\n' {
+                        break;
+                    }
+                }
+            }
+            '/' if chars.next_if_eq(&'*').is_some() => {
+                let mut star = false;
+                for next in chars.by_ref() {
+                    if star && next == '/' {
+                        break;
+                    }
+                    star = next == '*';
+                }
+            }
+            '\'' => {
+                let mut value = String::new();
+                while let Some(next) = chars.next() {
+                    match next {
+                        '\\' => value.extend(chars.next()),
+                        '\'' => break,
+                        other => value.push(other),
+                    }
+                }
+                out.push(value);
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Collects the `br:` and `br/public:` references quoted in `text`.
+///
+/// # Errors
+/// Fails on a `br:` or `br/public:` string that is not a valid reference.
+#[inline]
+pub fn references(text: &str) -> Result<Vec<Reference>, Error> {
+    strings(text)
+        .iter()
+        .filter(|value| value.starts_with("br:") || value.starts_with("br/public:"))
+        .map(|value| Reference::parse(value))
+        .collect()
+}
+
+fn hex(digest: &str) -> Option<&str> {
+    digest
+        .strip_prefix("sha256:")
+        .filter(|hex| dx_lock::is_sha256(hex))
+}
+
+/// # Errors
+/// Fails when the manifest is not an OCI manifest with exactly one Bicep module layer.
+fn module_layer(name: &str, manifest: &[u8]) -> Result<String, Error> {
+    let value: serde_json::Value = serde_json::from_slice(manifest)
+        .map_err(|error| Error::new(format!("{name}: manifest is not JSON: {error}")))?;
+    let layers: Vec<&serde_json::Value> = value
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| Error::new(format!("{name}: manifest has no layers")))?
+        .iter()
+        .filter(|layer| layer.get("mediaType").and_then(serde_json::Value::as_str) == Some(LAYER))
+        .collect();
+    let (Some(layer), 1) = (layers.first(), layers.len()) else {
+        return Err(Error::new(format!(
+            "{name}: manifest has {} layers of type {LAYER}, expected 1",
+            layers.len()
+        )));
+    };
+    layer
+        .get("digest")
+        .and_then(serde_json::Value::as_str)
+        .and_then(hex)
+        .map(str::to_owned)
+        .ok_or_else(|| Error::new(format!("{name}: layer {LAYER} has no sha256 digest")))
 }
 
 fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
-    let entries = std::fs::read_dir(scratch.set())
+    let entries = fs::read_dir(scratch.set())
         .map_err(|error| Error::new(format!("{}: {error}", scratch.set().display())))?;
     let mut files: Vec<_> = entries
         .filter_map(Result::ok)
@@ -247,7 +290,7 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let text = std::fs::read_to_string(&file)
+        let text = fs::read_to_string(&file)
             .map_err(|error| Error::new(format!("{shown}: {error}")))?;
         for reference in
             references(&text).map_err(|error| Error::new(format!("{shown}: {error}")))?
@@ -260,7 +303,7 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
                     )));
                 }
                 _ => {
-                    tags.insert(reference.name, reference.tag);
+                    drop(tags.insert(reference.name, reference.tag));
                 }
             }
         }
@@ -271,31 +314,13 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
         .collect())
 }
 
-impl Resolver for Bicep<'_> {
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-        let mut packages = Vec::new();
-        for reference in read_references(scratch)? {
-            let kept = old.and_then(|lock| {
-                lock.packages.iter().find(|package| {
-                    package.name == reference.name && package.version == reference.tag
-                })
-            });
-            packages.push(match kept {
-                Some(package) => package.clone(),
-                None => self.package(&reference)?,
-            });
-        }
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages,
-        })
-    }
-}
-
+/// Runs the `bicep_lock` subcommand with `args` and returns its exit code.
+#[inline]
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("bicep") else {
-        eprintln!("bicep has no registry entry");
-        return 2;
+        drop(writeln!(io::stderr(), "bicep has no registry entry"));
+        return 2_i32;
     };
     let spec = Bicep::spec(hub);
     dx_lock::run_process(&spec, &Bicep::new(&Site::new()), args)

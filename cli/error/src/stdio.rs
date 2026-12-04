@@ -1,6 +1,12 @@
-use std::fmt;
+use core::fmt;
 use std::io::{self, Write};
 
+/// Writes the formatted line to `out`, treating a closed pipe as success.
+///
+/// # Errors
+///
+/// Returns the write error of `out`, except for a broken pipe.
+#[inline]
 pub fn write_line(out: &mut dyn Write, args: fmt::Arguments<'_>) -> io::Result<()> {
     match out.write_fmt(args).and_then(|()| out.write_all(b"\n")) {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
@@ -8,6 +14,8 @@ pub fn write_line(out: &mut dyn Write, args: fmt::Arguments<'_>) -> io::Result<(
     }
 }
 
+/// Writes the formatted line to stderr and ignores any failure.
+#[inline]
 pub fn eprint_line(args: fmt::Arguments<'_>) {
     match write_line(&mut io::stderr().lock(), args) {
         Ok(()) | Err(_) => {}
@@ -28,12 +36,16 @@ mod tests {
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
         }
+
+        fn by_ref(&mut self) -> &mut Self {
+            self
+        }
     }
 
     #[test]
     fn write_line_appends_a_newline() {
         let mut out = Vec::new();
-        write_line(&mut out, format_args!("dx {}", 1)).expect("write");
+        write_line(&mut out, format_args!("dx {}", 1i32)).expect("write");
         assert_eq!(out, b"dx 1\n");
     }
 

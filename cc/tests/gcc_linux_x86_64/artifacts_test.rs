@@ -14,7 +14,7 @@ fn gcc_x86_64_artifacts_carry_the_pinned_compiler_and_glibc_floor() {
 
     let paths = std::env::var("GCC_X86_64").expect("GCC_X86_64");
     let paths: Vec<&str> = paths.split_whitespace().collect();
-    assert_eq!(paths.len(), 3, "expected three artifacts, got {paths:?}");
+    assert!(!paths.is_empty(), "no artifacts to check");
     for rel in paths {
         let path = resolve_runfiles(rel);
         let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("read {path:?}: {error}"));

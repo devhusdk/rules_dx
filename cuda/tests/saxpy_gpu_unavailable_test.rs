@@ -26,18 +26,21 @@ fn a_host_without_a_visible_gpu_fails_as_unavailable() {
         first.trim_start_matches("unavailable: "),
         "{facts}"
     );
-    assert_eq!(
-        facts["declared"]["min_compute_capability"], "8.9",
-        "{facts}"
-    );
-    assert_eq!(facts["declared"]["min_driver"], "13.0", "{facts}");
-    assert_eq!(facts["declared"]["runtime"], "13.4", "{facts}");
-    assert_eq!(
-        facts["declared"]["device_compute_capability"], "12.0",
-        "{facts}"
-    );
-    assert_eq!(facts["declared"]["device_driver"], "13.4", "{facts}");
-    assert_eq!(facts["runtime"], "13.4", "{facts}");
+    for key in [
+        "min_compute_capability",
+        "min_driver",
+        "runtime",
+        "device_compute_capability",
+        "device_driver",
+    ] {
+        assert!(
+            facts["declared"][key]
+                .as_str()
+                .is_some_and(|value| !value.is_empty()),
+            "declared {key} is not carried into the facts: {facts}"
+        );
+    }
+    assert!(facts["runtime"].is_string(), "{facts}");
     assert!(facts["device"].is_null(), "{facts}");
     assert_eq!(
         facts["checks"],

@@ -1,5 +1,5 @@
 // Prebuilt interop fixture test; STL plus exceptions plus RTTI plus ownership.
-#include <cassert>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <memory>
@@ -10,24 +10,32 @@
 #include "cc/tests/fixtures/prebuilt_interop/interop.h"
 
 namespace {
+void Check(bool holds) {
+  if (!holds) {
+    std::abort();
+  }
+}
+} // namespace
+
+namespace {
 
 constexpr double kRadius = 2.0;
 
 void check() {
-  assert(Join({"a", "b", "c"}) == "a,b,c");
-  assert(Join({}).empty());
+  Check(Join({"a", "b", "c"}) == "a,b,c");
+  Check(Join({}).empty());
   const auto owned = MakeCircle(kRadius);
-  assert(owned != nullptr);
-  assert(IsCircle(owned.get()));
-  assert(Describe(owned.get()) == "circle");
+  Check(owned != nullptr);
+  Check(IsCircle(owned.get()));
+  Check(Describe(owned.get()) == "circle");
   bool threw = false;
   try {
     (void)Describe(nullptr);
   } catch (const std::invalid_argument &) {
     threw = true;
   }
-  assert(threw);
-  assert(!IsCircle(nullptr));
+  Check(threw);
+  Check(!IsCircle(nullptr));
 }
 
 } // namespace

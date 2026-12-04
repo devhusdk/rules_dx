@@ -4,14 +4,15 @@
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 use core::fmt::Display;
 use core::str::FromStr;
 use core::sync::atomic::AtomicI32;
 use core::sync::atomic::Ordering;
 use core::time::Duration;
-use std::collections::BTreeMap;
 use std::env;
-use std::ffi;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
@@ -253,11 +254,11 @@ fn parse(args: &[String]) -> Result<Plan, String> {
             "--descendant-sleep-ms" => plan.descendant_sleep_ms = count(value, flag)?,
             "--marker" => plan.marker = Some(non_empty(value, flag, "a path")?),
             "--descendant-marker" => {
-                plan.descendant_marker = Some(non_empty(value, flag, "a path")?)
+                plan.descendant_marker = Some(non_empty(value, flag, "a path")?);
             }
             "--alive-lock" => plan.alive_lock = Some(non_empty(value, flag, "a path")?),
             "--descendant-alive-lock" => {
-                plan.descendant_alive_lock = Some(non_empty(value, flag, "a path")?)
+                plan.descendant_alive_lock = Some(non_empty(value, flag, "a path")?);
             }
             "--nested-server-lock" => {
                 if value.is_empty() {
@@ -271,7 +272,7 @@ fn parse(args: &[String]) -> Result<Plan, String> {
             "--ctrl-c-console" => plan.ctrl_c_console = Some(count(value, flag)?),
             "--raise-signal" => plan.raise_signal = Some(count(value, flag)?),
             "--descendant-count-sigint" => {
-                plan.descendant_count_sigint = Some(non_empty(value, flag, "a path")?)
+                plan.descendant_count_sigint = Some(non_empty(value, flag, "a path")?);
             }
             "--count-sigint" => plan.count_sigint = Some(non_empty(value, flag, "a path")?),
             _ => plan.descendant_stdout_bytes = count(value, flag)?,
@@ -281,8 +282,8 @@ fn parse(args: &[String]) -> Result<Plan, String> {
 }
 
 fn write_zeros(out: &mut impl Write, count: usize) -> io::Result<()> {
-    io::copy(&mut io::repeat(0).take(count as u64), out)?;
-    Ok(())
+    let limit = u64::try_from(count).unwrap_or(u64::MAX);
+    io::copy(&mut io::repeat(0).take(limit), out).map(drop)
 }
 
 fn env_value(name: &str) -> String {
@@ -298,12 +299,12 @@ fn write_report(plan: &Plan, out: &mut impl Write) -> io::Result<()> {
     }
     if plan.print_env_all {
         let mut vars: BTreeMap<String, String> = BTreeMap::new();
-        for (key, value) in env::vars_os() {
-            vars.insert(
+        vars.extend(env::vars_os().map(|(key, value)| {
+            (
                 key.to_string_lossy().into_owned(),
                 value.to_string_lossy().into_owned(),
-            );
-        }
+            )
+        }));
         for (key, value) in vars {
             writeln!(out, "{key}={value}")?;
         }
@@ -331,22 +332,22 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
         format!("--sleep-ms={}", plan.descendant_sleep_ms),
         format!("--stdout-bytes={}", plan.descendant_stdout_bytes),
     ];
-    if let Some(marker) = &plan.descendant_marker {
+    if let Some(marker) = plan.descendant_marker.as_ref() {
         args.push(format!("--marker={marker}"));
     }
-    if let Some(lock) = &plan.descendant_alive_lock {
+    if let Some(lock) = plan.descendant_alive_lock.as_ref() {
         args.push(format!("--alive-lock={lock}"));
     }
-    if let Some(gate) = &plan.descendant_gate {
+    if let Some(gate) = plan.descendant_gate.as_ref() {
         args.push(format!("--gate={gate}"));
     }
-    if let Some(log) = &plan.descendant_count_sigint {
+    if let Some(log) = plan.descendant_count_sigint.as_ref() {
         args.push(format!("--count-sigint={log}"));
     }
     if plan.ignore_console_ctrl {
         args.push("--ignore-console-ctrl".to_owned());
     }
-    if let Some(lock) = &plan.nested_server_lock {
+    if let Some(lock) = plan.nested_server_lock.as_ref() {
         args = vec![
             "--detached-descendant".to_owned(),
             "--descendant-own-group".to_owned(),
@@ -355,20 +356,23 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
             "--sleep-ms=30000".to_owned(),
         ];
     }
-    let mut command = Command::new(exe);
-    command.args(&args).stdin(Stdio::null());
-    if let Some(lock) = &plan.nested_server_lock {
-        let _client = command
+    let mut base = Command::new(exe);
+    let staged = base.args(&args).stdin(Stdio::null());
+    if let Some(lock) = plan.nested_server_lock.as_ref() {
+        let _client = staged
             .spawn()
             .map_err(|err| format!("cannot spawn a client: {err}"))?;
         wait_for_lock(lock)?;
         return Ok(plan.exit_code);
     }
-    if plan.descendant_own_group {
-        command.stdout(Stdio::null()).stderr(Stdio::null());
-        own_group(&mut command)?;
-    }
-    if let Some(lock) = &plan.descendant_alive_lock {
+    let command = if plan.descendant_own_group {
+        #[cfg(windows)]
+        keep_handles_private()?;
+        own_group(staged.stdout(Stdio::null()).stderr(Stdio::null()))
+    } else {
+        staged
+    };
+    if let Some(lock) = plan.descendant_alive_lock.as_ref() {
         let mut child = command
             .spawn()
             .map_err(|err| format!("cannot spawn a descendant: {err}"))?;
@@ -415,52 +419,50 @@ fn start_descendant(plan: &Plan) -> Result<i32, Failure> {
 }
 
 #[cfg(unix)]
-fn own_group(command: &mut Command) -> Result<(), String> {
+fn own_group(command: &mut Command) -> &mut Command {
     use std::os::unix::process::CommandExt as _;
-    command.process_group(0);
-    Ok(())
+    command.process_group(0)
 }
 
 #[cfg(windows)]
-fn own_group(command: &mut Command) -> Result<(), String> {
+fn own_group(command: &mut Command) -> &mut Command {
     use std::os::windows::process::CommandExt;
     const DETACHED_PROCESS: u32 = 0x8;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
-    dx_os_sys::win32::disinherit_std_handles().map_err(|error| {
-        format!("cannot keep the standard handles from the descendant: {error}")
-    })?;
-    command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    Ok(())
+    command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+}
+
+#[cfg(windows)]
+fn keep_handles_private() -> Result<(), String> {
+    dx_os_sys::win32::disinherit_std_handles()
+        .map_err(|error| format!("cannot keep the standard handles from the descendant: {error}"))
 }
 
 #[cfg(not(any(unix, windows)))]
-fn own_group(_command: &mut Command) -> Result<(), String> {
-    Ok(())
+fn own_group(command: &mut Command) -> &mut Command {
+    command
 }
 
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "a signal handler calls libc write")]
 extern "C" fn count_sigint(_signo: i32) {
-    // SAFETY: the declaration matches the libc signature of write.
-    unsafe extern "C" {
-        fn write(fd: i32, buf: *const ffi::c_void, count: usize) -> isize;
-    }
+    use core::mem::ManuallyDrop;
+    use std::os::fd::FromRawFd as _;
     let fd = SIGINT_LOG.load(Ordering::SeqCst);
-    // SAFETY: fd is the open log descriptor stored at startup and the buffer is one byte.
-    unsafe {
-        write(fd, b"I".as_ptr().cast(), 1);
-    }
+    // SAFETY: fd is the open log descriptor stored at startup and ManuallyDrop keeps it open.
+    let mut log = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
+    log.write_all(b"I").unwrap_or_default();
 }
 
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "installing a handler needs libc signal")]
 fn start_counting_sigint(path: &str) -> io::Result<()> {
     use std::os::fd::IntoRawFd as _;
-    // SAFETY: the declaration matches the libc signature of signal.
     unsafe extern "C" {
-        fn signal(signo: i32, handler: usize) -> usize;
+        fn signal(signo: i32, handler: extern "C" fn(i32)) -> usize;
     }
     const SIGINT: i32 = 2;
+    const SIG_ERR: usize = usize::MAX;
     let staging = format!("{path}.staging");
     let log = OpenOptions::new()
         .create(true)
@@ -468,8 +470,9 @@ fn start_counting_sigint(path: &str) -> io::Result<()> {
         .open(&staging)?;
     SIGINT_LOG.store(log.into_raw_fd(), Ordering::SeqCst);
     // SAFETY: count_sigint is an extern C handler that only calls write.
-    unsafe {
-        signal(SIGINT, count_sigint as *const () as usize);
+    let previous = unsafe { signal(SIGINT, count_sigint) };
+    if previous == SIG_ERR {
+        return Err(io::Error::last_os_error());
     }
     fs::rename(&staging, path)
 }
@@ -481,7 +484,6 @@ fn start_counting_sigint(path: &str) -> io::Result<()> {
 )]
 fn holds_terminal() -> bool {
     use std::os::fd::AsRawFd as _;
-    // SAFETY: the declarations match the libc signatures of tcgetpgrp and getpgrp.
     unsafe extern "C" {
         fn tcgetpgrp(fd: i32) -> i32;
         fn getpgrp() -> i32;
@@ -497,19 +499,20 @@ fn holds_terminal() -> bool {
 
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "raise has no safe std API")]
-fn raise_signal(signo: i32) {
-    // SAFETY: the declaration matches the libc signature of raise.
+fn raise_signal(signo: i32) -> io::Result<()> {
     unsafe extern "C" {
         fn raise(sig: i32) -> i32;
     }
     // SAFETY: raise takes a plain signal number and has no memory preconditions.
-    unsafe {
-        raise(signo);
+    if unsafe { raise(signo) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
     }
 }
 
 fn sleep_until_gate(plan: &Plan) {
-    let Some(gate) = &plan.gate else {
+    let Some(gate) = plan.gate.as_ref() else {
         thread::sleep(plan.sleep);
         return;
     };
@@ -555,15 +558,15 @@ fn run_logged_call(log: &OsStr) -> Result<i32, Failure> {
             &format!("cannot record the logged call: {error}"),
         ));
     }
-    let code = env_value_or_empty(CALL_EXIT);
-    if code.is_empty() {
+    let raw_code = env_value_or_empty(CALL_EXIT);
+    if raw_code.is_empty() {
         return Ok(0);
     }
-    match count::<i32>(&code, CALL_EXIT) {
+    match count::<i32>(&raw_code, CALL_EXIT) {
         Ok(code) if (0..=255).contains(&code) => Ok(code),
         _ => Err(fail(
             EXIT_USAGE,
-            &format!("{CALL_EXIT} needs 0-255, got {code}"),
+            &format!("{CALL_EXIT} needs 0-255, got {raw_code}"),
         )),
     }
 }
@@ -576,8 +579,8 @@ fn env_value_or_empty(name: &str) -> String {
 
 fn run_fake_bazel(dir: &Path) -> Result<i32, Failure> {
     let args: Vec<String> = env::args().skip(1).collect();
-    let verb = args.iter().find(|arg| *arg == "build" || *arg == "run");
-    let Some(verb) = verb else {
+    let found = args.iter().find(|arg| *arg == "build" || *arg == "run");
+    let Some(verb) = found else {
         return Ok(0);
     };
     fake_bazel_launch(dir, verb == "run", &args.join(" "))
@@ -590,7 +593,7 @@ fn fake_bazel_launch(dir: &Path, app: bool, args: &str) -> Result<i32, String> {
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("start-"))
         .count();
-    let n = launches + 1;
+    let n = launches.saturating_add(1);
     fs::write(dir.join(format!("start-{n}")), args)
         .map_err(|err| format!("cannot record the launch: {err}"))?;
     if !app {
@@ -599,21 +602,23 @@ fn fake_bazel_launch(dir: &Path, app: bool, args: &str) -> Result<i32, String> {
     let exe = env::current_exe().map_err(|err| format!("cannot name the probe: {err}"))?;
     let lock = dir.join(format!("alive-{n}"));
     let extra = env_value_or_empty(APP_ARGS);
-    let mut command = Command::new(exe);
-    command
+    let mut base = Command::new(exe);
+    let configured = base
         .env_remove(BAZEL_DIR)
         .env_remove(APP_ARGS)
         .env_remove(APP_DESCENDANT)
         .args(extra.split_whitespace());
-    if !env_value_or_empty(APP_DESCENDANT).is_empty() {
-        command
+    let command = if env_value_or_empty(APP_DESCENDANT).is_empty() {
+        configured
+    } else {
+        configured
             .arg("--detached-descendant")
             .arg("--descendant-sleep-ms=120000")
             .arg(format!(
                 "--descendant-alive-lock={}",
                 dir.join(format!("child-{n}")).display()
-            ));
-    }
+            ))
+    };
     let mut child = command
         .arg("--sleep-ms=120000")
         .arg(format!("--gate={}", dir.join("stop").display()))
@@ -635,8 +640,9 @@ fn check_environment(plan: &Plan) -> Result<(), Failure> {
             return Err(fail(EXIT_ENV_SET, &format!("{name} is set")));
         }
     }
-    for (name, expected) in &plan.required {
-        let holds = match (env::var(name), expected) {
+    for entry in &plan.required {
+        let (name, expected) = (&entry.0, &entry.1);
+        let holds = match (env::var(name), expected.as_ref()) {
             (Ok(_), None) => true,
             (Ok(have), Some(want)) => have == *want,
             (Err(_), _) => false,
@@ -665,7 +671,7 @@ fn apply_signal_flags(plan: &Plan) -> Result<(), Failure> {
         return Err(fail(EXIT_USAGE, "--require-foreground needs unix"));
     }
     #[cfg(unix)]
-    if let Some(path) = &plan.count_sigint
+    if let Some(path) = plan.count_sigint.as_ref()
         && let Err(error) = start_counting_sigint(path)
     {
         return Err(fail(EXIT_OUTPUT, &format!("cannot count SIGINT: {error}")));
@@ -675,8 +681,13 @@ fn apply_signal_flags(plan: &Plan) -> Result<(), Failure> {
         return Err(fail(EXIT_USAGE, "--count-sigint needs unix"));
     }
     #[cfg(unix)]
-    if let Some(signo) = plan.raise_signal {
-        raise_signal(signo);
+    if let Some(signo) = plan.raise_signal
+        && let Err(error) = raise_signal(signo)
+    {
+        return Err(fail(
+            EXIT_OUTPUT,
+            &format!("cannot raise the signal: {error}"),
+        ));
     }
     #[cfg(not(unix))]
     if plan.raise_signal.is_some() {
@@ -705,7 +716,9 @@ fn run() -> Result<i32, Failure> {
     }
     let args: Vec<String> = env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        print!("{USAGE}");
+        if let Err(error) = write!(io::stdout().lock(), "{USAGE}") {
+            return Err(report_output_error(&error));
+        }
         return Ok(0);
     }
     let plan = match parse(&args) {
@@ -770,17 +783,18 @@ fn run() -> Result<i32, Failure> {
     }
     drop(out);
     drop(err);
-    let mut exit_code = plan.exit_code;
-    if plan.detached_descendant {
-        exit_code = start_descendant(&plan)?;
-    }
+    let mut exit_code = if plan.detached_descendant {
+        start_descendant(&plan)?
+    } else {
+        plan.exit_code
+    };
     if !plan.sleep.is_zero() {
         sleep_until_gate(&plan);
     }
     if plan.spawn_descendant && !plan.detached_descendant {
         exit_code = start_descendant(&plan)?;
     }
-    if let Some(marker) = &plan.marker
+    if let Some(marker) = plan.marker.as_ref()
         && let Err(error) = fs::write(marker, b"finished\n")
     {
         return Err(fail(

@@ -160,7 +160,7 @@ fn an_unsupported_host_is_refused() {
     );
     assert!(matches!(
         refusal(&options, "plan9", "risc-v"),
-        BootstrapError::UnsupportedHost { os: _, arch: _ }
+        BootstrapError::UnsupportedHost(..)
     ));
 }
 
@@ -209,17 +209,7 @@ fn a_launcher_that_cannot_be_copied_is_reported() {
     fs::create_dir_all(root.path().join("bin").join("bazel")).expect("blocking dir");
     let error = refusal(&options, "linux", "x86_64");
     assert!(error.to_string().starts_with("cannot copy "), "{error}");
-    assert!(
-        matches!(
-            error,
-            BootstrapError::Copy {
-                from: _,
-                to: _,
-                source: _
-            }
-        ),
-        "{error:?}"
-    );
+    assert!(matches!(error, BootstrapError::Copy(..)), "{error:?}");
     assert!(Error::source(&error).is_some());
 }
 
@@ -235,9 +225,9 @@ fn help_is_its_own_command() {
 
 #[test]
 fn a_bad_argument_is_a_plain_refusal() {
-    let error = parse_args(&args(&["--nope"])).expect_err("unknown flag");
-    assert!(matches!(error, BootstrapError::UnknownArgument(_)));
-    assert_eq!(error.to_string(), "unknown argument '--nope'");
+    let unknown = parse_args(&args(&["--nope"])).expect_err("unknown flag");
+    assert!(matches!(unknown, BootstrapError::UnknownArgument(_)));
+    assert_eq!(unknown.to_string(), "unknown argument '--nope'");
     let error = parse_args(&args(&["--bundle"])).expect_err("flag without value");
     assert!(matches!(error, BootstrapError::FlagNeedsDir(_)));
     assert_eq!(error.to_string(), "--bundle needs a DIR");
@@ -429,10 +419,11 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
 #[test]
 #[cfg(unix)]
 fn a_symlink_in_advisory_data_is_refused() {
+    use std::os::unix::fs::symlink;
     let (root, mut options) = bundle_with_launcher("dx-bootstrap-symlink-", b"launcher");
     let fetched = fetched_day(root.path(), "2026-01-01");
     let link = fetched.join("npm.json");
-    std::os::unix::fs::symlink(fetched.join("cargo.json"), &link).expect("symlink");
+    symlink(fetched.join("cargo.json"), &link).expect("symlink");
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     let error = refusal(&options, "linux", "x86_64");
     assert!(

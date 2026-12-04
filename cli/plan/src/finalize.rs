@@ -4,49 +4,77 @@ use generation_result::proto::{
 };
 use serde::Deserialize;
 use std::path::Path;
+use crate::resolve;
+use serde::de::Error;
+use std::io::ErrorKind;
 
-pub const FAILURE_WRITE_MISMATCH: &str = "write_mismatch";
-pub const FAILURE_MISSING_FILE: &str = "missing_file";
-pub const FAILURE_UNREADABLE_FILE: &str = "unreadable_file";
-pub const FAILURE_OUTSIDE_SCOPE: &str = "outside_scope";
-pub const FAILURE_WRITE_FAILED: &str = "write_failed";
+pub(in crate) const FAILURE_WRITE_MISMATCH: &str = "write_mismatch";
+pub(in crate) const FAILURE_MISSING_FILE: &str = "missing_file";
+pub(in crate) const FAILURE_UNREADABLE_FILE: &str = "unreadable_file";
+pub(in crate) const FAILURE_OUTSIDE_SCOPE: &str = "outside_scope";
+pub(in crate) const FAILURE_WRITE_FAILED: &str = "write_failed";
 
+/// The finalize input type.
 pub struct FinalizeInput<'a> {
+    /// The intended json.
     pub intended_json: &'a [u8],
+    /// The workspace.
     pub workspace: &'a Path,
+    /// The check.
     pub check: bool,
+    /// The bazel code.
     pub bazel_code: i32,
+    /// The patch written.
     pub patch_written: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The gazelle status enum.
 pub enum GazelleStatus {
+    /// The completed variant.
     Completed,
-    Failed(i32),
+    /// The failed variant.
+    Failed(
+        /// The failed value.
+        i32,
+    ),
 }
 
 #[derive(Debug)]
+/// The finalized type.
 pub struct Finalized {
+    /// The manifest.
     pub manifest: GenerationManifest,
+    /// The gazelle.
     pub gazelle: GazelleStatus,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum IntendedResult {
+pub(in crate) enum IntendedResult {
     Clean,
     DiffFound,
     Failed,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
+/// The finalize error enum.
 pub enum FinalizeError {
     #[error("malformed intended manifest: {0}")]
-    Malformed(String),
+    /// The malformed variant.
+    Malformed(
+        /// The malformed value.
+        String,
+    ),
     #[error("check run cannot be finalized: gazelle did not complete successfully")]
+    /// The incomplete check variant.
     IncompleteCheck,
     #[error("invalid generation manifest: {0}")]
-    Invalid(#[from] generation_result::Error),
+    /// The invalid variant.
+    Invalid(
+        /// The invalid value.
+        #[from] generation_result::Error,
+    ),
 }
 
 fn decode_b64(value: &str) -> Result<Vec<u8>, ()> {
@@ -62,7 +90,7 @@ where
     D: serde::Deserializer<'de>,
 {
     let s = String::deserialize(d)?;
-    decode_b64(&s).map_err(|()| serde::de::Error::custom("invalid base64"))
+    decode_b64(&s).map_err(|()| Error::custom("invalid base64"))
 }
 
 fn de_opt_b64<'de, D>(d: D) -> Result<Option<Vec<u8>>, D::Error>
@@ -70,7 +98,7 @@ where
     D: serde::Deserializer<'de>,
 {
     let opt = Option::<String>::deserialize(d)?;
-    opt.map(|s| decode_b64(&s).map_err(|()| serde::de::Error::custom("invalid base64")))
+    opt.map(|s| decode_b64(&s).map_err(|()| Error::custom("invalid base64")))
         .transpose()
 }
 
@@ -172,13 +200,13 @@ fn check_joinable(path: &str) -> Result<(), FinalizeError> {
 }
 
 fn default_outcome(workspace: &Path, path: &str, intended: &[u8]) -> (i32, String) {
-    match std::fs::read(workspace.join(path)) {
+    match fs::read(workspace.join(path)) {
         Ok(actual) if actual == intended => (WriteOutcome::Applied as i32, String::new()),
         Ok(_) => (
             WriteOutcome::NotApplied as i32,
             FAILURE_WRITE_MISMATCH.to_owned(),
         ),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => (
+        Err(err) if err.kind() == ErrorKind::NotFound => (
             WriteOutcome::NotApplied as i32,
             FAILURE_MISSING_FILE.to_owned(),
         ),
@@ -210,6 +238,8 @@ fn gazelle_status(
     clippy::too_many_lines,
     reason = "one linear sequence of steps read top to bottom"
 )]
+/// Finalize.
+#[inline]
 pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
     let payload: IntendedPayload = serde_json::from_slice(input.intended_json)
         .map_err(|err| FinalizeError::Malformed(format!("invalid intended JSON: {err}")))?;
@@ -394,9 +424,11 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
     Ok(Finalized { manifest, gazelle })
 }
 
+/// Apply within.
+#[inline]
 pub fn apply_within(manifest: &mut GenerationManifest, workspace: &Path, writable: &[String]) {
     for file in &mut manifest.files {
-        let (outcome, failure_code) = if crate::resolve::path_in_filter(&file.path, writable) {
+        let (outcome, failure_code) = if resolve::path_in_filter(&file.path, writable) {
             write_checked(workspace, file)
         } else {
             (WriteOutcome::NotApplied, FAILURE_OUTSIDE_SCOPE)
@@ -413,14 +445,14 @@ fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static
     };
     let target = match dx_path::resolve_target_in_workspace(workspace, &file.path) {
         Ok(target) => target,
-        Err(err) if err.kind() == std::io::ErrorKind::InvalidInput => {
+        Err(err) if err.kind() == ErrorKind::InvalidInput => {
             return (WriteOutcome::NotApplied, FAILURE_OUTSIDE_SCOPE);
         }
         Err(_) => return (WriteOutcome::NotApplied, FAILURE_UNREADABLE_FILE),
     };
-    let current = match std::fs::read(&target) {
+    let current = match fs::read(&target) {
         Ok(bytes) => Some(bytes),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) if err.kind() == ErrorKind::NotFound => None,
         Err(_) => return (WriteOutcome::NotApplied, FAILURE_UNREADABLE_FILE),
     };
     let unchanged = match (&file.change, &current) {
@@ -434,7 +466,7 @@ fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static
         return (WriteOutcome::NotApplied, FAILURE_WRITE_MISMATCH);
     }
     let written = match target.parent() {
-        Some(parent) => std::fs::create_dir_all(parent),
+        Some(parent) => fs::create_dir_all(parent),
         None => Ok(()),
     }
     .and_then(|()| dx_atomic_fs::write_atomic(&target, &candidate));
@@ -447,7 +479,11 @@ fn write_checked(workspace: &Path, file: &FileResult) -> (WriteOutcome, &'static
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fmt::Write as _;
+    use core::fmt::Write as _;
+    use std::env;
+    use core::error::Error;
+    use std::fs;
+    use std::os::unix::fs::symlink;
 
     fn payload(mode: &str, results_complete: bool) -> Vec<u8> {
         format!(
@@ -469,8 +505,8 @@ mod tests {
     fn workspace_with(contents: &[u8]) -> dx_test_scratch::TempDir {
         let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
         let target = dir.path().join("rust/tests/fixtures/hello/BUILD.bazel");
-        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-        std::fs::write(&target, contents).unwrap();
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, contents).unwrap();
         dir
     }
 
@@ -515,13 +551,13 @@ mod tests {
         ] {
             let dir = workspace_with(b"abc\n");
             let mut manifest = checked(dir.path());
-            std::fs::write(dir.path().join(path), contents).unwrap();
+            fs::write(dir.path().join(path), contents).unwrap();
             apply_within(&mut manifest, dir.path(), &[writable.to_owned()]);
             assert_eq!(manifest.mode, Mode::Default as i32, "{writable}");
             let file = &manifest.files[0];
             assert_eq!(file.outcome, outcome as i32, "{writable}");
             assert_eq!(file.failure_code, failure, "{writable}");
-            assert_eq!(std::fs::read(dir.path().join(path)).unwrap(), after);
+            assert_eq!(fs::read(dir.path().join(path)).unwrap(), after);
         }
     }
 
@@ -530,17 +566,17 @@ mod tests {
     fn apply_within_refuses_a_directory_link_out_of_the_workspace() {
         let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
         let outside = dx_test_scratch::scratch("dx-finalize-outside-").unwrap();
-        std::fs::write(outside.path().join("BUILD.bazel"), b"abc\n").unwrap();
+        fs::write(outside.path().join("BUILD.bazel"), b"abc\n").unwrap();
         let parent = dir.path().join("rust/tests/fixtures");
-        std::fs::create_dir_all(&parent).unwrap();
-        std::os::unix::fs::symlink(outside.path(), parent.join("hello")).unwrap();
+        fs::create_dir_all(&parent).unwrap();
+        symlink(outside.path(), parent.join("hello")).unwrap();
         let mut manifest = checked(dir.path());
         apply_within(&mut manifest, dir.path(), &["rust".to_owned()]);
         let file = &manifest.files[0];
         assert_eq!(file.outcome, WriteOutcome::NotApplied as i32);
         assert_eq!(file.failure_code, FAILURE_OUTSIDE_SCOPE);
         assert_eq!(
-            std::fs::read(outside.path().join("BUILD.bazel")).unwrap(),
+            fs::read(outside.path().join("BUILD.bazel")).unwrap(),
             b"abc\n"
         );
     }
@@ -550,15 +586,15 @@ mod tests {
     fn apply_within_writes_through_a_file_link_inside_the_workspace() {
         let dir = workspace_with(b"");
         let hello = dir.path().join("rust/tests/fixtures/hello");
-        std::fs::write(hello.join("real.bazel"), b"abc\n").unwrap();
-        std::fs::remove_file(hello.join("BUILD.bazel")).unwrap();
-        std::os::unix::fs::symlink("real.bazel", hello.join("BUILD.bazel")).unwrap();
+        fs::write(hello.join("real.bazel"), b"abc\n").unwrap();
+        fs::remove_file(hello.join("BUILD.bazel")).unwrap();
+        symlink("real.bazel", hello.join("BUILD.bazel")).unwrap();
         let mut manifest = checked(dir.path());
         apply_within(&mut manifest, dir.path(), &["rust".to_owned()]);
         assert_eq!(manifest.files[0].outcome, WriteOutcome::Applied as i32);
-        let link = std::fs::symlink_metadata(hello.join("BUILD.bazel")).unwrap();
+        let link = fs::symlink_metadata(hello.join("BUILD.bazel")).unwrap();
         assert!(link.file_type().is_symlink());
-        assert_eq!(std::fs::read(hello.join("real.bazel")).unwrap(), b"xyz\n");
+        assert_eq!(fs::read(hello.join("real.bazel")).unwrap(), b"xyz\n");
     }
 
     #[test]
@@ -620,15 +656,15 @@ mod tests {
         assert_eq!(missing.outcome, WriteOutcome::NotApplied as i32);
         assert_eq!(missing.failure_code, FAILURE_MISSING_FILE);
 
-        std::fs::create_dir_all(dir.path().join("rust/tests/fixtures/hello/BUILD.bazel.dir"))
+        fs::create_dir_all(dir.path().join("rust/tests/fixtures/hello/BUILD.bazel.dir"))
             .unwrap();
-        std::fs::rename(
+        fs::rename(
             dir.path().join("rust/tests/fixtures/hello/BUILD.bazel"),
             dir.path()
                 .join("rust/tests/fixtures/hello/BUILD.bazel.dir/BUILD.bazel"),
         )
         .unwrap();
-        std::fs::create_dir_all(dir.path().join("rust/tests/fixtures/hello/BUILD.bazel")).unwrap();
+        fs::create_dir_all(dir.path().join("rust/tests/fixtures/hello/BUILD.bazel")).unwrap();
         let unreadable = run(dir.path());
         assert_eq!(unreadable.outcome, WriteOutcome::NotApplied as i32);
         assert_eq!(unreadable.failure_code, FAILURE_UNREADABLE_FILE);
@@ -696,8 +732,8 @@ mod tests {
             r#""create_content":"eAo="}],"ignored_imports":[]}"#,
         );
         let dir = workspace_with(b"");
-        std::fs::create_dir_all(dir.path().join("new")).unwrap();
-        std::fs::write(dir.path().join("new/BUILD.bazel"), b"x\n").unwrap();
+        fs::create_dir_all(dir.path().join("new")).unwrap();
+        fs::write(dir.path().join("new/BUILD.bazel"), b"x\n").unwrap();
         let manifest = finalize(&FinalizeInput {
             intended_json: json.as_bytes(),
             workspace: dir.path(),
@@ -805,8 +841,8 @@ mod tests {
     #[test]
     fn rejects_unsafe_paths_before_filesystem_access() {
         let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
-        std::fs::create_dir_all(dir.path().join("etc")).unwrap();
-        std::fs::write(dir.path().join("etc/passwd"), b"xyz\n").unwrap();
+        fs::create_dir_all(dir.path().join("etc")).unwrap();
+        fs::write(dir.path().join("etc/passwd"), b"xyz\n").unwrap();
         for path in [
             "../etc/passwd",
             "/etc/passwd",
@@ -871,7 +907,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, FinalizeError::Invalid(_)), "{err}");
         assert!(format!("{err}").contains("invalid generation manifest"));
-        assert!(std::error::Error::source(&err).is_some());
+        assert!(Error::source(&err).is_some());
     }
 
     #[test]
@@ -889,7 +925,7 @@ mod tests {
             format!("{err}"),
             "check run cannot be finalized: gazelle did not complete successfully"
         );
-        assert!(std::error::Error::source(&err).is_none());
+        assert!(Error::source(&err).is_none());
 
         let dir = workspace_with(b"xyz\n");
         let manifest = finalize(&FinalizeInput {
@@ -1013,8 +1049,8 @@ mod tests {
     fn gazelle_status_explains_only_a_witnessed_check_diff() {
         use super::GazelleStatus::{Completed, Failed};
         let dir = workspace_with(b"");
-        std::fs::create_dir_all(dir.path().join("a")).unwrap();
-        std::fs::write(dir.path().join("a/BUILD.bazel"), b"x\n").unwrap();
+        fs::create_dir_all(dir.path().join("a")).unwrap();
+        fs::write(dir.path().join("a/BUILD.bazel"), b"x\n").unwrap();
         let status = |mode: &str, result: &str, code: i32, patch: bool| {
             let files = result == "diff_found";
             finalize(&FinalizeInput {
@@ -1059,12 +1095,12 @@ mod tests {
 
     #[test]
     fn go_emitted_golden_finalizes() {
-        let root = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-        let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+        let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+        let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
         let path = Path::new(&root)
             .join(workspace)
             .join("gazelle/common/testdata/intended_manifest.json");
-        let json = std::fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        let json = fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
         let dir = dx_test_scratch::scratch("dx-finalize-test-").unwrap();
         let finalized = finalize(&FinalizeInput {
             intended_json: &json,
@@ -1215,12 +1251,12 @@ mod tests {
 
     #[test]
     fn go_emitted_failed_golden_finalizes() {
-        let root = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-        let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+        let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+        let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
         let path = Path::new(&root)
             .join(workspace)
             .join("gazelle/common/testdata/intended_manifest_failed.json");
-        let json = std::fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        let json = fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
         for check in [true, false] {
             let mode = if check { "check" } else { "default" };
             let json = String::from_utf8(json.clone())

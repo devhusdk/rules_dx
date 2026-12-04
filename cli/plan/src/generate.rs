@@ -5,42 +5,63 @@ use generation_result::{
     proto::{GenerationManifest, Mode, WriteOutcome},
 };
 
-pub const ANCESTOR_OWNED_CODE: &str = "ancestor_owned";
-pub const IGNORED_IMPORT_CODE: &str = "ignored_import";
-pub const IGNORED_IMPORT_LEVEL: &str = "warning";
-pub const IGNORED_IMPORT_MESSAGE: &str =
+pub(in crate) const ANCESTOR_OWNED_CODE: &str = "ancestor_owned";
+pub(in crate) const IGNORED_IMPORT_CODE: &str = "ignored_import";
+pub(in crate) const IGNORED_IMPORT_LEVEL: &str = "warning";
+pub(in crate) const IGNORED_IMPORT_MESSAGE: &str =
     "Static import intentionally contributes no Bazel dependency";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The projected file type.
 pub struct ProjectedFile {
+    /// The change.
     pub change: ChangeEvent,
+    /// The original.
     pub original: String,
+    /// The candidate.
     pub candidate: String,
+    /// The outcome.
     pub outcome: Option<ChangeEffect>,
+    /// The failure code.
     pub failure_code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The projected error type.
 pub struct ProjectedError {
+    /// The language.
     pub language: String,
+    /// The package.
     pub package: Option<String>,
+    /// The message.
     pub message: String,
+    /// The kind.
     pub kind: Option<String>,
+    /// The import.
     pub import: Option<String>,
+    /// The fix.
     pub fix: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The projected manifest type.
 pub struct ProjectedManifest {
+    /// The files.
     pub files: Vec<ProjectedFile>,
+    /// The notices.
     pub notices: Vec<NoticeEvent>,
+    /// The errors.
     pub errors: Vec<ProjectedError>,
+    /// The results complete.
     pub results_complete: bool,
+    /// The is check.
     pub is_check: bool,
 }
 
 impl ProjectedManifest {
     #[must_use]
+    /// Creates.
+    #[inline]
     pub fn creates(&self) -> u64 {
         self.files
             .iter()
@@ -49,7 +70,7 @@ impl ProjectedManifest {
     }
 
     #[must_use]
-    pub fn modifies(&self) -> u64 {
+    pub(in crate) fn modifies(&self) -> u64 {
         self.files
             .iter()
             .filter(|file| file.change.kind == ChangeKind::Modify)
@@ -57,6 +78,8 @@ impl ProjectedManifest {
     }
 
     #[must_use]
+    /// Applied.
+    #[inline]
     pub fn applied(&self) -> u64 {
         self.files
             .iter()
@@ -65,6 +88,8 @@ impl ProjectedManifest {
     }
 
     #[must_use]
+    /// Not applied.
+    #[inline]
     pub fn not_applied(&self) -> u64 {
         self.files
             .iter()
@@ -73,6 +98,8 @@ impl ProjectedManifest {
     }
 
     #[must_use]
+    /// Sorted files.
+    #[inline]
     pub fn sorted_files(&self) -> Vec<&ProjectedFile> {
         let mut ordered: Vec<&ProjectedFile> = self.files.iter().collect();
         ordered.sort_by(|a, b| a.change.path.as_bytes().cmp(b.change.path.as_bytes()));
@@ -80,6 +107,8 @@ impl ProjectedManifest {
     }
 
     #[must_use]
+    /// Effect of.
+    #[inline]
     pub fn effect_of(file: &ProjectedFile) -> (ChangeEffect, Option<&str>) {
         match file.outcome {
             None => (ChangeEffect::Proposed, None),
@@ -89,6 +118,8 @@ impl ProjectedManifest {
     }
 
     #[must_use]
+    /// Finished counts.
+    #[inline]
     pub fn finished_counts(&self) -> FinishedCounts {
         FinishedCounts {
             results_complete: Some(self.results_complete),
@@ -107,6 +138,8 @@ impl ProjectedManifest {
     }
 
     #[must_use]
+    /// Exit code.
+    #[inline]
     pub fn exit_code(&self, bazel_code: i32) -> i32 {
         if bazel_code != 0 {
             return bazel_code;
@@ -123,7 +156,7 @@ impl ProjectedManifest {
 }
 
 #[must_use]
-pub fn manifest_is_check(manifest: &GenerationManifest) -> bool {
+pub(in crate) fn manifest_is_check(manifest: &GenerationManifest) -> bool {
     manifest.mode == Mode::Check as i32
 }
 
@@ -148,6 +181,8 @@ fn map_outcome(
     clippy::too_many_lines,
     reason = "one linear sequence of steps read top to bottom"
 )]
+/// Project.
+#[inline]
 pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error> {
     let is_check = manifest_is_check(manifest);
     let results_complete = manifest
@@ -252,6 +287,8 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
     })
 }
 
+/// Render diff.
+#[inline]
 pub fn render_diff(projected: &ProjectedManifest) -> Result<String, DiffError> {
     let sorted = projected.sorted_files();
     let patches: Vec<FilePatch<'_>> = sorted
@@ -270,6 +307,8 @@ pub fn render_diff(projected: &ProjectedManifest) -> Result<String, DiffError> {
 }
 
 #[must_use]
+/// Text lines.
+#[inline]
 pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
     let mut lines = Vec::with_capacity(projected.files.len() + projected.notices.len());
     for file in projected.sorted_files() {
@@ -297,6 +336,8 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
 }
 
 #[must_use]
+/// Refused lines.
+#[inline]
 pub fn refused_lines(projected: &ProjectedManifest) -> Vec<String> {
     projected
         .sorted_files()
@@ -320,6 +361,7 @@ mod tests {
     use generation_result::proto::{
         Edit as ProtoEdit, FileResult, IgnoredImport, Modification, Scope, file_result,
     };
+    use generation_result::proto;
 
     fn scope(value: &str, complete: bool) -> Scope {
         Scope {
@@ -710,7 +752,7 @@ mod tests {
     fn project_turns_ancestor_owned_into_notices() {
         let mut manifest = check_manifest();
         manifest.ignored_imports.clear();
-        manifest.ancestor_owned = vec![generation_result::proto::AncestorOwned {
+        manifest.ancestor_owned = vec![proto::AncestorOwned {
             package: "fixtures".into(),
             rule: "//:handwritten".into(),
         }];
@@ -733,7 +775,7 @@ mod tests {
         manifest.files.clear();
         manifest.ignored_imports.clear();
         manifest.scopes = vec![scope("//...", false)];
-        manifest.errors = vec![generation_result::proto::GenerationError {
+        manifest.errors = vec![proto::GenerationError {
             language: "go".to_owned(),
             package: Some("pkg".to_owned()),
             message: "bad".to_owned(),

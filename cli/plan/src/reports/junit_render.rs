@@ -21,11 +21,11 @@ fn junit_display_name(case: &JunitCase, show_run: bool, show_configuration: bool
     }
 }
 
-fn junit_duration(time: f64) -> std::time::Duration {
+fn junit_duration(time: f64) -> core::time::Duration {
     if time.is_finite() && time >= 0.0 {
-        std::time::Duration::try_from_secs_f64(time).unwrap_or(std::time::Duration::ZERO)
+        core::time::Duration::try_from_secs_f64(time).unwrap_or(core::time::Duration::ZERO)
     } else {
-        std::time::Duration::ZERO
+        core::time::Duration::ZERO
     }
 }
 
@@ -80,10 +80,10 @@ pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super
     ordered.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
 
     let mut report = quick_junit::Report::new("dx");
-    let mut total_time = std::time::Duration::ZERO;
+    let mut total_time = core::time::Duration::ZERO;
     for (label, cases) in &ordered {
         let mut suite = quick_junit::TestSuite::new(label.as_str());
-        let mut suite_time = std::time::Duration::ZERO;
+        let mut suite_time = core::time::Duration::ZERO;
         let first = cases.first();
         let show_run = first.is_some_and(|first| cases.iter().any(|case| case.run != first.run));
         let show_configuration = first.is_some_and(|first| {
@@ -185,12 +185,12 @@ mod tests {
 
     #[test]
     fn junit_helpers_cover_escapes_times_and_names() {
-        assert_eq!(junit_duration(f64::NAN), std::time::Duration::ZERO);
-        assert_eq!(junit_duration(-1.0), std::time::Duration::ZERO);
-        assert_eq!(junit_duration(f64::INFINITY), std::time::Duration::ZERO);
+        assert_eq!(junit_duration(f64::NAN), core::time::Duration::ZERO);
+        assert_eq!(junit_duration(-1.0), core::time::Duration::ZERO);
+        assert_eq!(junit_duration(f64::INFINITY), core::time::Duration::ZERO);
         assert_eq!(
             junit_duration(1.23456),
-            std::time::Duration::try_from_secs_f64(1.23456).expect("duration")
+            core::time::Duration::try_from_secs_f64(1.23456).expect("duration")
         );
         assert_eq!(junit_display_name(&junit_case("a"), false, false), "a");
         let retried = JunitCase {

@@ -62,6 +62,7 @@ fn git_dir_of(workspace: &Path) -> Option<std::path::PathBuf> {
     Some(workspace.join(gitdir_path))
 }
 
+/// The shallow clone.
 #[must_use]
 pub fn shallow_clone(workspace: &Path) -> bool {
     let Some(git_dir) = git_dir_of(workspace) else {
@@ -77,16 +78,17 @@ pub fn shallow_clone(workspace: &Path) -> bool {
 }
 
 #[must_use]
-pub fn shallow_error() -> String {
+pub(in crate) fn shallow_error() -> String {
     "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes".to_owned()
 }
 
+/// The missing base shallow error.
 #[must_use]
 pub fn missing_base_shallow_error() -> String {
     "git history is shallow and the base branch is missing: set `fetch-depth: 0` in actions/checkout, run `git fetch origin <base>`, or pass --base".to_owned()
 }
 
-pub fn diff_name_status(
+pub(in crate) fn diff_name_status(
     git: &Path,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -134,7 +136,7 @@ pub fn merge_base(
             &git_exit_detail(&result.stderr, result.code),
         ));
     }
-    let text = std::str::from_utf8(&result.stdout)
+    let text = core::str::from_utf8(&result.stdout)
         .map_err(|error| git_failure("merge-base", &format!("output is not UTF-8: {error}")))?;
     let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     let base = lines
@@ -156,7 +158,7 @@ fn parse_untracked(output: &[u8]) -> Result<Vec<dx_adopt::GitChange>, dx_error::
     }
     let mut changes = Vec::with_capacity(fields.len());
     for field in fields {
-        let path = std::str::from_utf8(field).map_err(|error| {
+        let path = core::str::from_utf8(field).map_err(|error| {
             dx_error::DxError::failure(format!(
                 "git path is not UTF-8 ({error}): rename the file to a UTF-8 name"
             ))
@@ -269,7 +271,7 @@ fn run_git_lines(
             &git_exit_detail(&result.stderr, result.code),
         ));
     }
-    let text = std::str::from_utf8(&result.stdout).map_err(|error| {
+    let text = core::str::from_utf8(&result.stdout).map_err(|error| {
         dx_error::DxError::failure(format!(
             "git path is not UTF-8 ({error}): rename the file to a UTF-8 name"
         ))
@@ -618,7 +620,7 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
     (hubs, inputs)
 }
 
-pub(crate) fn show_at_base(
+pub(in crate) fn show_at_base(
     git: &Path,
     workspace: &Path,
     runner: &dyn QueryRunner,

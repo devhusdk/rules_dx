@@ -2,7 +2,7 @@ use super::ReportError;
 use super::junit_types::{JunitCase, JunitMessage};
 use quick_xml::events::BytesStart;
 use quick_xml::events::attributes::Attribute;
-use std::borrow::Cow;
+use alloc::borrow::Cow;
 
 fn junit_error(detail: impl Into<String>) -> ReportError {
     ReportError::InvalidJunit {
@@ -275,7 +275,7 @@ fn rewrite_attributes<'a>(e: &'a BytesStart<'_>) -> Result<Option<BytesStart<'st
         return Ok(None);
     }
     let name = e.name();
-    let name = std::str::from_utf8(name.as_ref()).map_err(drop)?;
+    let name = core::str::from_utf8(name.as_ref()).map_err(drop)?;
     let mut elem = BytesStart::new(name).into_owned();
     for attr in kept {
         elem.push_attribute(attr);

@@ -361,7 +361,7 @@ pub fn render_sarif_with_failures(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use alloc::collections::BTreeMap;
 
     use super::*;
     use serde_json::{Value, json};

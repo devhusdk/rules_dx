@@ -1,28 +1,46 @@
+/// The base module.
 pub mod base;
+/// The changed module.
 pub mod changed;
+/// The classify module.
 pub mod classify;
+/// The codegen expand module.
 pub mod codegen_expand;
+/// The config scope module.
 pub mod config_scope;
-pub(crate) mod consumer_fixtures;
+pub(in crate) mod consumer_fixtures;
+/// The entry module.
 pub mod entry;
+/// The exclude module.
 pub mod exclude;
-pub(crate) mod extension_scope;
+pub(in crate) mod extension_scope;
 #[cfg(test)]
-pub(crate) mod fake_query;
+pub(in crate) mod fake_query;
+/// The graph cache module.
 pub mod graph_cache;
+/// The graph memo module.
 pub mod graph_memo;
+/// The info cache module.
 pub mod info_cache;
-pub(crate) mod lock_inputs;
-pub(crate) mod module_diff;
-pub(crate) mod module_inputs;
+pub(in crate) mod lock_inputs;
+pub(in crate) mod module_diff;
+pub(in crate) mod module_inputs;
+/// The packages module.
 pub mod packages;
+/// The query module.
 pub mod query;
-pub(crate) mod rc_diff;
+pub(in crate) mod rc_diff;
+/// The repository query module.
 pub mod repository_query;
+/// The rule graph module.
 pub mod rule_graph;
+/// The run deploy module.
 pub mod run_deploy;
+/// The selection module.
 pub mod selection;
+/// The test map module.
 pub mod test_map;
+/// The types module.
 pub mod types;
 
 pub use changed::{
@@ -30,7 +48,7 @@ pub use changed::{
     local_override_changes, merge_base, missing_base_shallow_error, resolve_affected,
     shallow_clone,
 };
-pub(crate) use classify::{
+pub(in crate) use classify::{
     classify_generate_scopes, classify_scopes, owners_in_graph, parse_owners,
 };
 pub use classify::{first_line, path_filter, path_in_filter};
@@ -40,13 +58,13 @@ pub use entry::{
     exclude_test_support, resolve, resolve_for_generate, resolve_for_test_with_selection,
 };
 #[cfg(test)]
-pub(crate) use fake_query::FakeQuery;
+pub(in crate) use fake_query::FakeQuery;
 pub use graph_cache::{GraphCache, PersistentGraphQuery};
 pub use graph_memo::MemoizedGraphQuery;
 pub use info_cache::CachedInfo;
-pub(crate) use packages::PackageCache;
+pub(in crate) use packages::PackageCache;
 pub use query::quote_set;
-pub(crate) use query::run_label_query;
+pub(in crate) use query::run_label_query;
 pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query, with_repository_options};
 pub use rule_graph::RuleGraph;
@@ -57,9 +75,9 @@ pub use selection::{SelectionContext, repository_options};
 #[cfg(test)]
 pub use test_map::map_owners_to_tests_with_selection;
 pub use test_map::set_expression;
-pub(crate) use test_map::tests_for_owners;
+pub(in crate) use test_map::tests_for_owners;
 #[cfg(test)]
-pub(crate) use types::NeverQuery;
+pub(in crate) use types::NeverQuery;
 pub use types::{QueryFailure, QueryResult, QueryRunner, ResolveError, ResolvedScope};
 
 #[cfg(test)]

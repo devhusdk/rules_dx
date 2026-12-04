@@ -67,14 +67,14 @@ fn expression(workspace: &Path) -> &'static str {
 }
 
 #[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
-pub(crate) fn query_argv(workspace: &Path, startup_options: &[String]) -> Vec<String> {
+pub(in crate) fn query_argv(workspace: &Path, startup_options: &[String]) -> Vec<String> {
     let mut argv = dx_process::startup_argv(startup_options);
     argv.extend(QUERY_FLAGS.iter().map(|flag| (*flag).to_owned()));
     argv.push(expression(workspace).to_owned());
     argv
 }
 
-pub(crate) fn is_graph_query(argv: &[String]) -> bool {
+pub(in crate) fn is_graph_query(argv: &[String]) -> bool {
     let Some((last, flags)) = argv.split_last() else {
         return false;
     };
@@ -123,7 +123,7 @@ fn source_edge_labels(rule: &Value) -> Vec<String> {
                 .flatten()
                 .filter_map(|select| select.get("entries").and_then(Value::as_array))
                 .flatten();
-            std::iter::once(attribute).chain(branches)
+            core::iter::once(attribute).chain(branches)
         })
         .flat_map(|value| {
             let lists = value
@@ -179,7 +179,7 @@ fn has_tag(rule: &Value, wanted: &str) -> bool {
         })
 }
 
-pub(crate) fn is_pattern(scope: &str) -> bool {
+pub(in crate) fn is_pattern(scope: &str) -> bool {
     scope.ends_with("/...") || scope.ends_with(":all") || scope.ends_with(":*")
 }
 
@@ -351,7 +351,7 @@ impl RuleGraph {
         }
     }
 
-    pub(crate) fn owners_of(&self, labels: &[String]) -> Vec<String> {
+    pub(in crate) fn owners_of(&self, labels: &[String]) -> Vec<String> {
         let mut owners: Vec<String> = labels
             .iter()
             .filter_map(|label| self.users.get(label))
@@ -363,11 +363,11 @@ impl RuleGraph {
         owners
     }
 
-    pub(crate) fn selects_any_rule(&self, scope: &str) -> bool {
+    pub(in crate) fn selects_any_rule(&self, scope: &str) -> bool {
         self.inputs.keys().any(|rule| matches_scope(scope, rule))
     }
 
-    pub(crate) fn inputs_of(&self, rules: &[String]) -> HashSet<&str> {
+    pub(in crate) fn inputs_of(&self, rules: &[String]) -> HashSet<&str> {
         rules
             .iter()
             .filter_map(|rule| self.inputs.get(rule))
@@ -376,14 +376,14 @@ impl RuleGraph {
             .collect()
     }
 
-    pub(crate) fn external_inputs(&self) -> impl Iterator<Item = &str> {
+    pub(in crate) fn external_inputs(&self) -> impl Iterator<Item = &str> {
         self.users
             .keys()
             .map(String::as_str)
             .filter(|label| label.starts_with("@@"))
     }
 
-    pub(crate) fn external_labels(&self) -> impl Iterator<Item = &str> {
+    pub(in crate) fn external_labels(&self) -> impl Iterator<Item = &str> {
         self.users
             .keys()
             .map(String::as_str)
@@ -515,7 +515,7 @@ impl RuleGraph {
         top
     }
 
-    pub(crate) fn test_candidates(&self, owners: &[String]) -> Vec<String> {
+    pub(in crate) fn test_candidates(&self, owners: &[String]) -> Vec<String> {
         self.keep(self.reach(owners), |label| {
             !self.manual.contains(label) || owners.iter().any(|owner| owner == label)
         })
@@ -595,11 +595,11 @@ impl RuleGraph {
         tests
     }
 
-    pub(crate) fn users_of<'a>(&'a self, owners: &'a [String]) -> HashSet<&'a str> {
+    pub(in crate) fn users_of<'a>(&'a self, owners: &'a [String]) -> HashSet<&'a str> {
         self.reach(owners)
     }
 
-    pub(crate) fn dependents_of_kind(
+    pub(in crate) fn dependents_of_kind(
         &self,
         label: &str,
         kind: impl Fn(&str) -> bool,
@@ -609,7 +609,7 @@ impl RuleGraph {
         })
     }
 
-    pub(crate) fn reached_of_kind(
+    pub(in crate) fn reached_of_kind(
         &self,
         seeds: &[String],
         kind: impl Fn(&str) -> bool,
@@ -619,11 +619,11 @@ impl RuleGraph {
         })
     }
 
-    pub(crate) fn reached_rules(&self, seeds: &[String]) -> Vec<String> {
+    pub(in crate) fn reached_rules(&self, seeds: &[String]) -> Vec<String> {
         self.keep(self.reach(seeds), |_| true)
     }
 
-    pub(crate) fn readers_of(&self, settings: &[String]) -> Vec<String> {
+    pub(in crate) fn readers_of(&self, settings: &[String]) -> Vec<String> {
         let seeds: Vec<String> = settings
             .iter()
             .flat_map(|setting| self.seeds_for(setting))
@@ -709,7 +709,7 @@ impl RuleGraph {
     }
 }
 
-pub(crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {
+pub(in crate) fn apparent_repo_matches(repo: &str, name: &str) -> bool {
     repo == name || repo.strip_suffix('+') == Some(name) || repo.ends_with(&format!("+{name}"))
 }
 
@@ -718,12 +718,12 @@ mod tests {
     use super::*;
     use crate::resolve::QueryResult;
     use dx_testing::cli::{graph_rule as rule, graph_rule_of_kind, graph_stdout, strings};
-    use std::cell::RefCell;
+    use core::cell::RefCell;
 
-    pub(crate) struct Answer {
-        pub(crate) code: Option<i32>,
-        pub(crate) stdout: String,
-        pub(crate) argv: RefCell<Vec<Vec<String>>>,
+    pub(in crate) struct Answer {
+        pub(in crate) code: Option<i32>,
+        pub(in crate) stdout: String,
+        pub(in crate) argv: RefCell<Vec<Vec<String>>>,
     }
 
     impl QueryRunner for Answer {

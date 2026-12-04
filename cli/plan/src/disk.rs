@@ -1,14 +1,21 @@
 use std::path::{Component, Path, PathBuf};
 
 use dx_worktree::disk::is_full;
+use dx_worktree::ops;
+use std::env;
+use std::ffi;
 
+/// The bazel local environment exit.
 pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
-pub const WARN_BELOW_BYTES: u64 = 20 << 30;
+pub(in crate) const WARN_BELOW_BYTES: u64 = 20 << 30;
 
+/// The warn below env.
 pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
 
 #[must_use]
+/// Warn below.
+#[inline]
 pub fn warn_below(configured: Option<&str>) -> u64 {
     configured
         .and_then(|value| value.trim().parse().ok())
@@ -16,15 +23,17 @@ pub fn warn_below(configured: Option<&str>) -> u64 {
 }
 
 #[must_use]
+/// Disk paths.
+#[inline]
 pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
     disk_paths_with(workspace, argv, configured_temp_dir())
 }
 
 fn configured_temp_dir() -> Option<PathBuf> {
     if cfg!(windows) {
-        return Some(std::env::temp_dir());
+        return Some(env::temp_dir());
     }
-    std::env::var_os("TMPDIR")
+    env::var_os("TMPDIR")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
 }
@@ -48,7 +57,7 @@ fn disk_paths_with(workspace: &Path, argv: &[String], temp: Option<PathBuf>) -> 
         paths.push(home);
     }
     paths.extend(temp);
-    let mut seen: Vec<std::ffi::OsString> = Vec::new();
+    let mut seen: Vec<ffi::OsString> = Vec::new();
     paths.retain(|path| {
         let key = match path.components().next() {
             Some(Component::Prefix(prefix)) => prefix.as_os_str().to_ascii_uppercase(),
@@ -74,6 +83,8 @@ fn tightest(
         .min_by_key(|(_, free)| *free)
 }
 
+/// Shortage.
+#[inline]
 pub fn shortage(
     probe: &dyn Fn(&Path) -> Option<u64>,
     workspace: &Path,
@@ -82,6 +93,8 @@ pub fn shortage(
     tightest(probe, workspace, argv).filter(|(_, free)| is_full(*free))
 }
 
+/// Low.
+#[inline]
 pub fn low(
     probe: &dyn Fn(&Path) -> Option<u64>,
     workspace: &Path,
@@ -92,19 +105,23 @@ pub fn low(
 }
 
 #[must_use]
+/// Full message.
+#[inline]
 pub fn full_message(code: i32, path: &Path, free: u64) -> String {
     format!(
         "Bazel exited {code} with {} free at {}; the disk is full",
-        dx_worktree::ops::size(free),
+        ops::size(free),
         path.display()
     )
 }
 
 #[must_use]
+/// Low message.
+#[inline]
 pub fn low_message(path: &Path, free: u64) -> String {
     format!(
         "{} free at {}; free disk space with `dx worktree prune --apply`",
-        dx_worktree::ops::size(free),
+        ops::size(free),
         path.display()
     )
 }

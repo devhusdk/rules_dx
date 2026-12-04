@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 use super::ReportError;
@@ -157,8 +157,8 @@ fn probe_case_insensitive(dir: &Path) -> std::io::Result<bool> {
 }
 
 fn probe_counter() -> u64 {
-    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    static COUNTER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+    COUNTER.fetch_add(1, core::sync::atomic::Ordering::Relaxed)
 }
 
 fn stdout_conflict(error: OutputError) -> ReportError {

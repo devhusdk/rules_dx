@@ -9,12 +9,12 @@ use crate::resolve::ResolvedScope;
 
 pub use crate::args::WorkflowVerb;
 
-pub const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
+pub(in crate) const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
 
-pub const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
-pub const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
+pub(in crate) const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
+pub(in crate) const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
 
-pub const BENCH_FLAGS: [&str; 5] = [
+pub(in crate) const BENCH_FLAGS: [&str; 5] = [
     "--runs_per_test=1",
     "--nocache_test_results",
     "--local_test_jobs=1",
@@ -23,7 +23,7 @@ pub const BENCH_FLAGS: [&str; 5] = [
 ];
 
 #[must_use]
-pub fn coverage_sources_aspect_flag() -> String {
+pub(in crate) fn coverage_sources_aspect_flag() -> String {
     format!(
         "--aspects={}",
         super::rules_dx_label(dx_lcov::SOURCES_ASPECT)
@@ -66,6 +66,7 @@ pub fn workflow_options(
     required
 }
 
+/// The workflow protected.
 pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     let mut protected = Vec::new();
     if verb == WorkflowVerb::Coverage {

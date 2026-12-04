@@ -1,5 +1,5 @@
 #[must_use]
-pub fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
+pub(in crate) fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
     &[
         ("linux", "x86_64"),
         ("linux", "aarch64"),
@@ -11,7 +11,7 @@ pub fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
 }
 
 #[must_use]
-pub fn canonical_os(raw: &str) -> Option<&'static str> {
+pub(in crate) fn canonical_os(raw: &str) -> Option<&'static str> {
     let lowered = raw.to_lowercase();
     match lowered.as_str() {
         "linux" => Some("linux"),
@@ -22,7 +22,7 @@ pub fn canonical_os(raw: &str) -> Option<&'static str> {
 }
 
 #[must_use]
-pub fn canonical_cpu(raw: &str) -> Option<&'static str> {
+pub(in crate) fn canonical_cpu(raw: &str) -> Option<&'static str> {
     let lowered = raw.to_lowercase();
     match lowered.as_str() {
         "x86_64" | "x64" | "amd64" => Some("x86_64"),
@@ -32,6 +32,8 @@ pub fn canonical_cpu(raw: &str) -> Option<&'static str> {
 }
 
 #[must_use]
+/// Platform key.
+#[inline]
 pub fn platform_key(os_raw: &str, cpu_raw: &str) -> Option<String> {
     match (canonical_os(os_raw), canonical_cpu(cpu_raw)) {
         (Some(os), Some(cpu)) => Some(format!("{os}_{cpu}")),
@@ -40,7 +42,7 @@ pub fn platform_key(os_raw: &str, cpu_raw: &str) -> Option<String> {
 }
 
 #[must_use]
-pub fn supported_execution_keys() -> Vec<String> {
+pub(in crate) fn supported_execution_keys() -> Vec<String> {
     qualified_hosts()
         .iter()
         .filter_map(|(os, arch)| platform_key(os, arch))
@@ -71,6 +73,8 @@ fn qualified_host_list() -> String {
 }
 
 #[must_use]
+/// Refusal.
+#[inline]
 pub fn refusal(os: &str, arch: &str) -> Option<String> {
     match platform_key(os, arch) {
         Some(key) if supported_execution_keys().contains(&key) => None,
@@ -82,8 +86,10 @@ pub fn refusal(os: &str, arch: &str) -> Option<String> {
 }
 
 #[must_use]
+/// Host refusal.
+#[inline]
 pub fn host_refusal() -> Option<String> {
-    let (os, arch) = dx_shim::protocol::host_platform();
+    let (os, arch) = protocol::host_platform();
     refusal(os, arch)
 }
 
@@ -91,6 +97,8 @@ pub fn host_refusal() -> Option<String> {
 mod tests {
     use super::*;
     use dx_shim::protocol::effective_arch;
+    use dx_adopt::status;
+    use dx_shim::protocol;
 
     #[test]
     fn seed_host_is_qualified() {
@@ -149,7 +157,7 @@ mod tests {
     fn adopt_status_accepts_every_qualified_host() {
         for (os, arch) in qualified_hosts() {
             assert_eq!(
-                dx_adopt::status::host_check(os, arch).status,
+                status::host_check(os, arch).status,
                 "ok",
                 "dx status must accept qualified host {os}/{arch}"
             );
@@ -258,7 +266,7 @@ mod tests {
 
     #[test]
     fn host_refusal_agrees_with_host_refusal_contract() {
-        let (os, arch) = dx_shim::protocol::host_platform();
+        let (os, arch) = protocol::host_platform();
         assert_eq!(host_refusal(), refusal(os, arch));
     }
 }

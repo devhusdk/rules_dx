@@ -3,7 +3,7 @@ use super::ReportError;
 pub fn validate_lcov(bytes: &[u8]) -> Result<(), ReportError> {
     let invalid = |detail: String| ReportError::InvalidLcov { detail };
     let text =
-        std::str::from_utf8(bytes).map_err(|e| invalid(format!("LCOV is not UTF-8: {e}")))?;
+        core::str::from_utf8(bytes).map_err(|e| invalid(format!("LCOV is not UTF-8: {e}")))?;
     dx_lcov::validate_lcov_report(text).map_err(|e| invalid(e.to_string()))
 }
 

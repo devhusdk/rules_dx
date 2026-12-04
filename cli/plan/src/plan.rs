@@ -1,13 +1,21 @@
+use crate::args;
+/// The generate module.
 pub mod generate;
+/// The managed module.
 pub mod managed;
+/// The quality module.
 pub mod quality;
+/// The registry module.
 pub mod registry;
+/// The run deploy module.
 pub mod run_deploy;
+/// The run temp module.
 pub mod run_temp;
+/// The workflow module.
 pub mod workflow;
 
 use dx_error::DxError;
-use std::borrow::Cow;
+use alloc::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -22,7 +30,7 @@ pub use quality::{
     Bundles, QUALITY_SET_ENV, Selection, bundle_event_key, bundles, command_aspects, plan_build,
     plan_build_with, plan_docs, plan_shared_build,
 };
-pub(crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
+pub(in crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
 pub use registry::{Consumer, spec};
 pub use run_deploy::{
     plan_deploy_build, plan_deploy_run, plan_run, plan_run_build, plan_run_targets, shell_join,
@@ -55,14 +63,20 @@ const PATTERN_FILE_BYTES: usize = 4096;
 
 const PATTERN_FILE_VERBS: [&str; 3] = ["build", "test", "coverage"];
 
+/// Set pattern dir.
+#[inline]
 pub fn set_pattern_dir(dir: &Path) {
     drop(PATTERN_DIR.set(dir.to_owned()));
 }
 
+/// Set rules dx repo.
+#[inline]
 pub fn set_rules_dx_repo(workspace: &Path) {
     drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)));
 }
 
+/// Set rust settings.
+#[inline]
 pub fn set_rust_settings(workspace: &Path) {
     RUST_SETTINGS
         .set(preset_sets_rust_settings(workspace, rules_dx_repo()))
@@ -70,26 +84,32 @@ pub fn set_rust_settings(workspace: &Path) {
 }
 
 #[must_use]
-pub fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
-    std::fs::read_to_string(workspace.join(dx_preset::PRESET_FILE))
+pub(in crate) fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
+    fs::read_to_string(workspace.join(dx_preset::PRESET_FILE))
         .is_ok_and(|text| dx_process::preset_sets_settings(&text, repo))
 }
 
-pub(crate) fn rules_dx_repo() -> &'static str {
+pub(in crate) fn rules_dx_repo() -> &'static str {
     RULES_DX_REPO.get().map_or(RULES_DX, String::as_str)
 }
 
 #[must_use]
+/// Rules dx repo of.
+#[inline]
 pub fn rules_dx_repo_of(module_text: &str) -> String {
     dx_module_bazel::rules_dx_repo_of(module_text)
 }
 
 #[must_use]
+/// Rules dx label.
+#[inline]
 pub fn rules_dx_label(rest: &str) -> String {
     format!("@{}//{rest}", rules_dx_repo())
 }
 
 #[must_use]
+/// Settings for.
+#[inline]
 pub fn settings_for(repo: &str, bazel_command: &str) -> Vec<String> {
     settings_in(repo, bazel_command, rust_settings())
 }
@@ -111,12 +131,14 @@ fn settings_in(repo: &str, bazel_command: &str, rust: bool) -> Vec<String> {
 }
 
 #[must_use]
+/// Shared settings.
+#[inline]
 pub fn shared_settings(bazel_command: &str) -> Vec<String> {
     settings_for(rules_dx_repo(), bazel_command)
 }
 
-pub(crate) fn build_mode_options(
-    build_mode: Option<crate::args::BuildMode>,
+pub(in crate) fn build_mode_options(
+    build_mode: Option<args::BuildMode>,
     options: &[String],
 ) -> Vec<String> {
     let mut leading = Vec::with_capacity(options.len() + 1);
@@ -127,6 +149,8 @@ pub(crate) fn build_mode_options(
     leading
 }
 
+/// Bazel argv.
+#[inline]
 pub fn bazel_argv(
     bazel_command: &str,
     user_options: &[String],
@@ -233,26 +257,33 @@ fn bazel_argv_in(
     )
 }
 
+/// The output group.
 pub const OUTPUT_GROUP: &str = "dx_results";
 
+/// The docs site output group.
 pub const DOCS_SITE_OUTPUT_GROUP: &str = "dx_docs_sites";
 
+/// The docs shard output group.
 pub const DOCS_SHARD_OUTPUT_GROUP: &str = "dx_docs_shards";
 
+/// The docs tools output group.
 pub const DOCS_TOOLS_OUTPUT_GROUP: &str = "dx_docs_tools";
 
+/// The skip output group.
 pub const SKIP_OUTPUT_GROUP: &str = "dx_skips";
+/// The link request output group.
 pub const LINK_REQUEST_OUTPUT_GROUP: &str = "dx_link_requests";
 
-pub const KEEP_GOING_FLAG: &str = "--keep_going";
+pub(in crate) const KEEP_GOING_FLAG: &str = "--keep_going";
 
+/// The skip incompatible flag.
 pub const SKIP_INCOMPATIBLE_FLAG: &str = "--skip_incompatible_explicit_targets";
 
-pub const DOWNLOAD_ALL_FLAG: &str = "--remote_download_outputs=all";
+pub(in crate) const DOWNLOAD_ALL_FLAG: &str = "--remote_download_outputs=all";
 
-pub const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=toplevel";
+pub(in crate) const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=toplevel";
 
-pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
+pub(in crate) fn download_flag(user_options: &[String]) -> &'static str {
     let mut flag = DOWNLOAD_TOPLEVEL_FLAG;
     for option in user_options {
         match option.as_str() {
@@ -264,7 +295,7 @@ pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
     flag
 }
 
-pub(crate) fn download_guards() -> Vec<ProtectedFlag> {
+pub(in crate) fn download_guards() -> Vec<ProtectedFlag> {
     vec![
         ProtectedFlag {
             name: "remote_download_outputs".to_owned(),
@@ -282,18 +313,18 @@ pub(crate) fn download_guards() -> Vec<ProtectedFlag> {
     ]
 }
 
-pub const BEP_FLAG_NAME: &str = "build_event_json_file";
+pub(in crate) const BEP_FLAG_NAME: &str = "build_event_json_file";
 
-pub const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_json_file_path_conversion=false";
+pub(in crate) const BEP_PATH_CONVERSION_FLAG: &str = "--build_event_json_file_path_conversion=false";
 
-pub(crate) fn bep_options(path: &str) -> Vec<String> {
+pub(in crate) fn bep_options(path: &str) -> Vec<String> {
     vec![
         format!("--{BEP_FLAG_NAME}={path}"),
         BEP_PATH_CONVERSION_FLAG.to_owned(),
     ]
 }
 
-pub(crate) fn bep_guards() -> Vec<ProtectedFlag> {
+pub(in crate) fn bep_guards() -> Vec<ProtectedFlag> {
     vec![
         ProtectedFlag {
             name: BEP_FLAG_NAME.to_owned(),
@@ -314,8 +345,11 @@ pub(crate) fn bep_guards() -> Vec<ProtectedFlag> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The build plan type.
 pub struct BuildPlan {
+    /// The argv.
     pub argv: Vec<String>,
+    /// The summary.
     pub summary: String,
 }
 
@@ -325,6 +359,7 @@ mod tests {
         BAZEL_SETTINGS, bazel_argv_in, preset_sets_rust_settings, rules_dx_label, rules_dx_repo_of,
         settings_for, target_pattern_file,
     };
+    use std::fs;
 
     fn many_labels() -> Vec<String> {
         let mut labels: Vec<String> = (0..400).map(|n| format!("//pkg{n}:target")).collect();
@@ -345,7 +380,7 @@ mod tests {
             let path = options[1]
                 .strip_prefix("--target_pattern_file=")
                 .expect("pattern file flag");
-            let text = std::fs::read_to_string(path).expect("pattern file");
+            let text = fs::read_to_string(path).expect("pattern file");
             assert_eq!(text.lines().collect::<Vec<_>>(), labels);
         }
     }
@@ -377,15 +412,15 @@ mod tests {
             assert!(options.is_empty(), "{verb}: {options:?}");
             assert_eq!(left, labels.as_slice(), "{verb}");
         }
-        assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0);
+        assert_eq!(fs::read_dir(dir.path()).expect("dir").count(), 0);
     }
 
     fn workspace(preset: Option<&str>) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         if let Some(text) = preset {
             let path = dir.path().join(dx_preset::PRESET_FILE);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, text).expect("write preset");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, text).expect("write preset");
         }
         dir
     }

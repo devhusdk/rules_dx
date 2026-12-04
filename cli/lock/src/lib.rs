@@ -14,7 +14,7 @@ mod tests {
     use super::*;
     use core::time::Duration;
     use std::env;
-    use std::sync::Condvar;
+    use std::sync::{Condvar, Mutex, PoisonError};
 
     struct Unreachable;
 
@@ -22,13 +22,17 @@ mod tests {
         fn resolve(&self, _: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
             Err(Error::new("resolve must not run".to_owned()))
         }
+
+        fn sources(&self) -> Vec<String> {
+            Vec::new()
+        }
     }
 
     #[derive(Default)]
     struct Counting {
-        asked: std::sync::Mutex<Vec<String>>,
+        asked: Mutex<Vec<String>>,
         changed: Condvar,
-        flight: std::sync::Mutex<Flight>,
+        flight: Mutex<Flight>,
         overlap: usize,
     }
 
@@ -47,25 +51,31 @@ mod tests {
         }
 
         fn peak(&self) -> usize {
-            self.flight.lock().expect("flight").peak
+            self.flight
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .peak
         }
     }
 
     impl Fetch for Counting {
         fn sha256(&self, url: &str) -> Result<String, Error> {
-            let mut flight = self.flight.lock().expect("flight");
-            flight.now += 1;
+            let mut flight = self.flight.lock().unwrap_or_else(PoisonError::into_inner);
+            flight.now = flight.now.saturating_add(1);
             flight.peak = flight.peak.max(flight.now);
             self.changed.notify_all();
-            let (mut flight, _) = self
+            let (mut settled, _) = self
                 .changed
-                .wait_timeout_while(flight, Duration::from_secs(10), |flight| {
-                    flight.peak < self.overlap
+                .wait_timeout_while(flight, Duration::from_secs(10), |state| {
+                    state.peak < self.overlap
                 })
-                .expect("flight");
-            flight.now -= 1;
-            drop(flight);
-            self.asked.lock().expect("asked").push(url.to_owned());
+                .unwrap_or_else(PoisonError::into_inner);
+            settled.now = settled.now.saturating_sub(1);
+            drop(settled);
+            self.asked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(url.to_owned());
             if url.ends_with("/missing") {
                 return Err(Error::new("HTTP 404"));
             }
@@ -204,7 +214,9 @@ mod tests {
             error.to_string().starts_with("file pattern [.opam: "),
             "{error}"
         );
-        assert!(all_named_files(dir.path(), &patterns(&["[.opam"])).is_err());
+        let second = all_named_files(dir.path(), &patterns(&["[.opam"]))
+            .expect_err("an unclosed class is no glob");
+        assert!(!second.to_string().is_empty(), "{second}");
     }
 
     fn package(name: &str, url: &str) -> Package {
@@ -280,9 +292,11 @@ mod tests {
     }
 }
 
+extern crate alloc;
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt;
+use core::iter::repeat_n;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::path::{Path, PathBuf};
 
 use globset::{Glob, GlobSetBuilder};
@@ -310,7 +324,10 @@ pub struct Error(String);
 impl Error {
     /// New.
     #[inline]
-    pub fn new(message: impl Into<String>) -> Self {
+    pub fn new<M>(message: M) -> Self
+    where
+        M: Into<String>,
+    {
         Self(message.into())
     }
 }
@@ -409,28 +426,32 @@ impl Args {
     /// # Errors
     ///
     /// Returns an error when the operation fails.
-    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, Error> {
-        let mut dir = None;
+    pub fn parse<I>(args: I) -> Result<Self, Error>
+    where
+        I: IntoIterator<Item = String>,
+    {
+        let mut dir_flag = None;
         let mut check = false;
         let mut upgrade = Vec::new();
-        let mut args = args.into_iter();
-        while let Some(arg) = args.next() {
+        let mut items = args.into_iter();
+        while let Some(arg) = items.next() {
             match arg.as_str() {
                 "--check" => check = true,
-                "--dir" => dir = args.next(),
-                "--upgrade" => upgrade.extend(args.next()),
+                "--dir" => dir_flag = items.next(),
+                "--upgrade" => upgrade.extend(items.next()),
                 other => match (
                     other.strip_prefix("--dir="),
                     other.strip_prefix("--upgrade="),
                 ) {
-                    (Some(value), _) => dir = Some(value.to_owned()),
+                    (Some(value), _) => dir_flag = Some(value.to_owned()),
                     (_, Some(value)) => upgrade.push(value.to_owned()),
                     _ => return Err(Error::new(format!("unknown argument {other}\n{USAGE}"))),
                 },
             }
         }
-        let dir =
-            PathBuf::from(dir.ok_or_else(|| Error::new(format!("--dir is missing\n{USAGE}")))?);
+        let dir = PathBuf::from(
+            dir_flag.ok_or_else(|| Error::new(format!("--dir is missing\n{USAGE}")))?,
+        );
         if !dir.is_absolute() {
             return Err(Error::new(format!(
                 "--dir {} is not absolute\n{USAGE}",
@@ -438,8 +459,8 @@ impl Args {
             )));
         }
         Ok(Self {
-            dir,
             check,
+            dir,
             upgrade,
         })
     }
@@ -459,7 +480,7 @@ impl Inputs {
     fn digests(&self, dir: &Path) -> Result<BTreeMap<String, String>, Error> {
         let mut digests = BTreeMap::new();
         for name in self.copied() {
-            digests.insert(name.clone(), dx_digest::sha256_hex(&read(&dir.join(name))?));
+            drop(digests.insert(name.clone(), dx_digest::sha256_hex(&read(&dir.join(name))?)));
         }
         Ok(digests)
     }
@@ -497,9 +518,9 @@ fn file_names(dir: &Path) -> Result<Vec<String>, Error> {
     let entries =
         fs::read_dir(dir).map_err(|error| Error::new(format!("{}: {error}", dir.display())))?;
     for entry in entries {
-        let entry = entry.map_err(|error| Error::new(format!("{}: {error}", dir.display())))?;
-        if entry.path().is_file() {
-            names.push(entry.file_name().to_string_lossy().into_owned());
+        let item = entry.map_err(|error| Error::new(format!("{}: {error}", dir.display())))?;
+        if item.path().is_file() {
+            names.push(item.file_name().to_string_lossy().into_owned());
         }
     }
     names.sort();
@@ -524,8 +545,9 @@ fn named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
 
 fn all_named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
     let mut builder = GlobSetBuilder::new();
+    let mut adding = &mut builder;
     for pattern in patterns {
-        builder.add(glob(pattern)?);
+        adding = adding.add(glob(pattern)?);
     }
     let globs = builder
         .build()
@@ -545,7 +567,11 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
         .map_err(|error| Error::new(format!("{}: {error}", path.display())))
 }
 
-fn kept<'a>(old: Option<&'a [Package]>, package: &Package, wanted: &Archive) -> Option<&'a str> {
+fn kept<'old>(
+    old: Option<&'old [Package]>,
+    package: &Package,
+    wanted: &Archive,
+) -> Option<&'old str> {
     old?.iter()
         .find(|entry| entry.name == package.name && entry.version == package.version)?
         .archives
@@ -564,20 +590,25 @@ fn fill_all_digests(lock: &mut Lock, old: Option<&Lock>, fetch: &dyn Fetch) -> R
                 if !wanted.sha256.is_empty() {
                     continue;
                 }
-                if let Some(digest) = kept(previous, &snapshot, wanted) {
-                    digest.clone_into(&mut wanted.sha256);
-                } else if queued.insert(wanted.urls.clone()) {
-                    jobs.push(Job {
+                match kept(previous, &snapshot, wanted) {
+                    Some(digest) => digest.clone_into(&mut wanted.sha256),
+                    None if queued.insert(wanted.urls.clone()) => jobs.push(Job {
                         package: snapshot.clone(),
                         archive: wanted.clone(),
-                    });
+                    }),
+                    None => {}
                 }
             }
         }
     };
-    queue(&mut lock.packages, old.map(|old| old.packages.as_slice()));
+    queue(
+        &mut lock.packages,
+        old.map(|prior| prior.packages.as_slice()),
+    );
     for (group, packages) in &mut lock.groups {
-        let previous = old.and_then(|old| old.groups.get(group)).map(Vec::as_slice);
+        let previous = old
+            .and_then(|prior| prior.groups.get(group))
+            .map(Vec::as_slice);
         queue(packages, previous);
     }
     let digests = fetched_all(&jobs, fetch)?;
@@ -616,8 +647,8 @@ fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, 
         results
     };
     let mut results = thread::scope(|scope| {
-        let workers: Vec<_> = (0..jobs.len().min(FETCH_JOBS))
-            .map(|_| scope.spawn(worker))
+        let workers: Vec<_> = repeat_n(worker, jobs.len().min(FETCH_JOBS))
+            .map(|work| scope.spawn(work))
             .collect();
         let mut results = Vec::new();
         for handle in workers {
@@ -630,13 +661,13 @@ fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, 
         }
         Ok::<_, Error>(results)
     })?;
-    results.sort_by_key(|(index, _, _)| *index);
+    results.sort_by_key(|entry| entry.0);
     let mut digests = BTreeMap::new();
     let mut failures = Vec::new();
     for (_, urls, result) in results {
         match result {
             Ok(digest) => {
-                digests.insert(urls.clone(), digest);
+                drop(digests.insert(urls.clone(), digest));
             }
             Err(error) => failures.push(error.to_string()),
         }
@@ -764,14 +795,14 @@ pub fn missing_hub(ecosystem: &str) -> i32 {
 /// Run process.
 #[inline]
 pub fn run_process(spec: &Spec, resolver: &dyn Resolver, args: &[String]) -> i32 {
-    let outcome = Args::parse(args.iter().cloned()).and_then(|args| {
-        run(spec, &args, resolver, &HttpFetch::new()).map(|outcome| (outcome, args))
+    let outcome = Args::parse(args.iter().cloned()).and_then(|parsed| {
+        run(spec, &parsed, resolver, &HttpFetch::new()).map(|outcome| (outcome, parsed))
     });
     match outcome {
-        Ok((Outcome::Stale, args)) => {
+        Ok((Outcome::Stale, parsed)) => {
             stdio::eprint_line(format_args!(
                 "{} is stale; run `dx generate --apply`",
-                args.dir.join(spec.lock_name()).display()
+                parsed.dir.join(spec.lock_name()).display()
             ));
             1
         }
@@ -810,10 +841,10 @@ pub fn tool_paths(args: &[String], flags: &[&str]) -> Result<(Vec<PathBuf>, Vec<
             return Err(Error::new(format!("{flag} is given twice")));
         }
     }
-    let paths = flags
+    let resolved = flags
         .iter()
         .zip(paths)
         .map(|(flag, path)| path.ok_or_else(|| Error::new(format!("{flag} is missing"))))
         .collect::<Result<_, _>>()?;
-    Ok((paths, rest))
+    Ok((resolved, rest))
 }

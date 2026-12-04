@@ -1,3 +1,101 @@
+use dx_http::{Client, Rewrites, Settings};
+
+use crate::{Download, Error, Fetch};
+use std::env;
+use std::path::Path;
+
+const BODY_LIMIT: u64 = 1 << 30;
+
+/// Downloader config env.
+pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
+
+/// Http fetch.
+#[derive(Debug)]
+pub struct HttpFetch(Result<Client, Error>);
+
+impl HttpFetch {
+    /// Accepting.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn accepting(&self, url: &str, accept: &str) -> Result<Vec<u8>, Error> {
+        self.client()?
+            .bytes(url, &[("Accept", accept)], BODY_LIMIT)
+            .map_err(lock_error)
+    }
+
+    fn client(&self) -> Result<&Client, Error> {
+        self.0.as_ref().map_err(Clone::clone)
+    }
+
+    /// New.
+    #[must_use]
+    #[inline]
+    pub fn new() -> Self {
+        let config = env::var_os(DOWNLOADER_CONFIG_ENV).filter(|value| !value.is_empty());
+        Self(with_config(
+            Client::new(settings()),
+            config.as_deref().map(Path::new),
+        ))
+    }
+}
+
+impl Default for HttpFetch {
+    #[inline]
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Download for HttpFetch {
+    #[inline]
+    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+        self.accepting(url, "*/*")
+    }
+}
+
+impl Fetch for HttpFetch {
+    #[inline]
+    fn sha256(&self, url: &str) -> Result<String, Error> {
+        self.client()?
+            .sha256(url, &[], BODY_LIMIT)
+            .map_err(lock_error)
+    }
+}
+
+fn settings() -> Settings {
+    Settings {
+        https_only: true,
+        user_agent: "rules_dx".to_owned(),
+        ..Settings::default()
+    }
+}
+
+fn with_config(
+    built: Result<Client, dx_http::Error>,
+    config: Option<&Path>,
+) -> Result<Client, Error> {
+    let client = built.map_err(lock_error)?;
+    let Some(path) = config else {
+        return Ok(client);
+    };
+    let rewrites = Rewrites::load(path).map_err(lock_error)?;
+    Ok(client.with_rewrites(rewrites))
+}
+
+fn lock_error(error: dx_http::Error) -> Error {
+    match error {
+        dx_http::Error::Status { code, url: _ } => Error::new(format!("HTTP {code}")),
+        other @ (dx_http::Error::Config(_)
+        | dx_http::Error::Blocked(_)
+        | dx_http::Error::Transport { url: _, message: _ }
+        | dx_http::Error::TooLarge { url: _, limit: _ }
+        | dx_http::Error::Write { url: _, message: _ }) => Error::new(other.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
@@ -9,11 +107,11 @@ mod tests {
     use std::thread;
 
     fn serve(responses: &[(&'static str, &'static str)]) -> String {
-        let responses = responses.to_vec();
+        let queued = responses.to_vec();
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = listener.local_addr().expect("address").port();
-        thread::spawn(move || {
-            for (status, body) in responses {
+        drop(thread::spawn(move || {
+            for (status, body) in queued {
                 let (mut stream, _) = listener.accept().expect("accept");
                 let mut request = Vec::new();
                 let mut byte = [0u8; 1];
@@ -28,7 +126,7 @@ mod tests {
                 stream.write_all(head.as_bytes()).expect("head");
                 stream.write_all(body.as_bytes()).expect("body");
             }
-        });
+        }));
         format!("http://127.0.0.1:{port}/archive")
     }
 
@@ -126,111 +224,5 @@ mod tests {
             error.to_string().to_lowercase().contains("https"),
             "{error}"
         );
-    }
-}
-use dx_http::{Client, Rewrites, Settings};
-
-use crate::{Download, Error, Fetch};
-use std::env;
-use std::path::Path;
-
-const BODY_LIMIT: u64 = 1 << 30;
-
-/// Downloader config env.
-pub const DOWNLOADER_CONFIG_ENV: &str = "DX_DOWNLOADER_CONFIG";
-
-/// Http fetch.
-pub struct HttpFetch(Result<Client, Error>);
-
-impl HttpFetch {
-    fn client(&self) -> Result<&Client, Error> {
-        self.0.as_ref().map_err(Clone::clone)
-    }
-    /// New.
-    #[must_use]
-    #[inline]
-    pub fn new() -> Self {
-        let config = env::var_os(DOWNLOADER_CONFIG_ENV).filter(|value| !value.is_empty());
-        Self(with_config(
-            Client::new(settings()),
-            config.as_deref().map(Path::new),
-        ))
-    }
-}
-
-impl Default for HttpFetch {
-    #[inline]
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl HttpFetch {
-    /// Accepting.
-    #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    pub fn accepting(&self, url: &str, accept: &str) -> Result<Vec<u8>, Error> {
-        self.client()?
-            .bytes(url, &[("Accept", accept)], BODY_LIMIT)
-            .map_err(lock_error)
-    }
-    /// Bytes.
-    #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    pub fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.accepting(url, "*/*")
-    }
-}
-
-impl Download for HttpFetch {
-    #[inline]
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
-        Self::bytes(self, url)
-    }
-}
-
-impl Fetch for HttpFetch {
-    #[inline]
-    fn sha256(&self, url: &str) -> Result<String, Error> {
-        self.client()?
-            .sha256(url, &[], BODY_LIMIT)
-            .map_err(lock_error)
-    }
-}
-
-fn settings() -> Settings {
-    Settings {
-        https_only: true,
-        user_agent: "rules_dx".to_owned(),
-        ..Settings::default()
-    }
-}
-
-fn with_config(
-    client: Result<Client, dx_http::Error>,
-    config: Option<&Path>,
-) -> Result<Client, Error> {
-    let client = client.map_err(lock_error)?;
-    let Some(path) = config else {
-        return Ok(client);
-    };
-    let rewrites = Rewrites::load(path).map_err(lock_error)?;
-    Ok(client.with_rewrites(rewrites))
-}
-
-fn lock_error(error: dx_http::Error) -> Error {
-    match error {
-        dx_http::Error::Status { code, url: _ } => Error::new(format!("HTTP {code}")),
-        other @ (dx_http::Error::Config(_)
-        | dx_http::Error::Blocked(_)
-        | dx_http::Error::Transport { url: _, message: _ }
-        | dx_http::Error::TooLarge { url: _, limit: _ }
-        | dx_http::Error::Write { url: _, message: _ }) => Error::new(other.to_string()),
     }
 }

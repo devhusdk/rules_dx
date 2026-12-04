@@ -5,6 +5,7 @@ use dx_lock::{Error, Fetch};
 use std::fs;
 
 /// Fixture fetch.
+#[derive(Debug)]
 pub struct FixtureFetch {
     asked: Mutex<Vec<String>>,
     fixtures: Vec<(String, String)>,
@@ -35,8 +36,8 @@ impl FixtureFetch {
         let env = self
             .fixtures
             .iter()
-            .find(|(suffix, _)| url.ends_with(suffix.as_str()))
-            .map(|(_, env)| env)
+            .find(|entry| url.ends_with(entry.0.as_str()))
+            .map(|entry| &entry.1)
             .ok_or_else(|| Error::new(format!("unexpected download of {url}")))?;
         fs::read(dx_testing::env_file(env)).map_err(|error| Error::new(error.to_string()))
     }
@@ -62,6 +63,7 @@ impl Fetch for FixtureFetch {
 }
 
 /// No fetch.
+#[derive(Clone, Copy, Debug)]
 pub struct NoFetch;
 
 impl Fetch for NoFetch {

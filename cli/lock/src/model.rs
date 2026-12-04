@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+extern crate alloc;
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use dx_platforms::HOST_PLATFORMS;
 use serde::{Deserialize, Serialize};
@@ -103,9 +104,11 @@ impl Lock {
     pub fn from_json(text: &str) -> Result<Self, Error> {
         let lock: Self =
             serde_json::from_str(text).map_err(|error| Error::new(error.to_string()))?;
-        match lock.problems().as_slice() {
-            [] => Ok(lock),
-            problems => Err(Error::new(problems.join("\n"))),
+        let problems = lock.problems();
+        if problems.is_empty() {
+            Ok(lock)
+        } else {
+            Err(Error::new(problems.join("\n")))
         }
     }
 
@@ -207,7 +210,7 @@ fn name_problem(name: &str) -> Option<&'static str> {
             && segment != ".."
             && segment
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '@' | '_' | '+' | '.' | '-'))
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '@' | '_' | '+' | '.' | '-'))
     };
     (!name.split('/').all(segment_ok))
         .then_some("has a name outside letters, digits, `@`, `_`, `+`, `.`, `-` and `/`")
@@ -222,23 +225,26 @@ fn normalize(packages: &mut [Package]) {
     for package in packages.iter_mut() {
         sort_dedup(&mut package.deps);
         sort_dedup(&mut package.provides);
-        package
-            .archives
-            .sort_by(|a, b| (&a.platform, &a.urls).cmp(&(&b.platform, &b.urls)));
+        package.archives.sort_by(|left, right| {
+            (&left.platform, &left.urls).cmp(&(&right.platform, &right.urls))
+        });
     }
-    packages.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    packages.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
 }
 
 fn group_problem(group: &str) -> bool {
     group.is_empty()
         || !group
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'))
 }
 
 fn closure_problems(packages: &[Package]) -> Vec<String> {
     let mut problems = Vec::new();
-    let names: BTreeSet<&str> = packages.iter().map(|p| p.name.as_str()).collect();
+    let names: BTreeSet<&str> = packages
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
     let mut seen = BTreeSet::new();
     for package in packages {
         let name = &package.name;
@@ -299,8 +305,8 @@ fn closure_problems(packages: &[Package]) -> Vec<String> {
     problems
 }
 
-fn sorted(value: Value) -> Value {
-    match value {
+fn sorted(node: Value) -> Value {
+    match node {
         Value::Object(map) => {
             let ordered: BTreeMap<String, Value> = map
                 .into_iter()

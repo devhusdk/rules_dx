@@ -9,7 +9,7 @@ use std::fs;
 use std::io;
 
 /// Resolver timeout.
-pub const RESOLVER_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+pub const RESOLVER_TIMEOUT: Duration = Duration::from_mins(30);
 
 const DIRS: [(&str, &[&str]); 4] = [
     ("home", &["HOME", "USERPROFILE"]),
@@ -19,6 +19,7 @@ const DIRS: [(&str, &[&str]); 4] = [
 ];
 
 /// Scratch.
+#[derive(Debug)]
 pub struct Scratch {
     root: tempfile::TempDir,
     set: PathBuf,
@@ -27,12 +28,15 @@ pub struct Scratch {
 impl Scratch {
     /// Command.
     #[inline]
-    pub fn command(&self, program: impl AsRef<OsStr>) -> Command {
+    pub fn command<P>(&self, program: P) -> Command
+    where
+        P: AsRef<OsStr>,
+    {
         let mut command = Command::new(program);
-        command.env_clear().env("PATH", "").current_dir(&self.set);
+        let mut configured = command.env_clear().env("PATH", "").current_dir(&self.set);
         for (dir, variables) in DIRS {
             for variable in variables {
-                command.env(variable, self.root.path().join(dir));
+                configured = configured.env(variable, self.root.path().join(dir));
             }
         }
         command

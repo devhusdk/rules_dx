@@ -500,7 +500,7 @@ pub fn home_dir() -> Option<PathBuf> {
     home_with(|name| env::var_os(name)).map(PathBuf::from)
 }
 
-pub(crate) fn home_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<T>
+pub(in crate) fn home_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<T>
 where
     T: AsRef<OsStr>,
 {

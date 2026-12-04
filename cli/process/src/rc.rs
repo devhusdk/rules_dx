@@ -27,7 +27,7 @@ use std::process;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-pub(crate) const MAX_IMPORT_DEPTH: usize = 16;
+pub(in crate) const MAX_IMPORT_DEPTH: usize = 16;
 
 /// Preset local resources.
 pub const PRESET_LOCAL_RESOURCES: [&str; 2] = ["cpu=HOST_CPUS*.75", "memory=HOST_RAM*.25"];
@@ -680,7 +680,7 @@ fn home_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     crate::home_with(env_get).map(PathBuf::from)
 }
 
-pub(crate) fn system_rc(
+pub(in crate) fn system_rc(
     env_get: &dyn Fn(&str) -> Option<String>,
     windows: bool,
 ) -> Option<PathBuf> {
@@ -872,7 +872,7 @@ pub fn tokenize(line: &str) -> Vec<String> {
     tokens
 }
 
-pub(crate) fn unquote(token: &str) -> &str {
+pub(in crate) fn unquote(token: &str) -> &str {
     token
         .strip_prefix('"')
         .and_then(|inner| inner.strip_suffix('"'))
@@ -883,7 +883,7 @@ pub(crate) fn unquote(token: &str) -> &str {
         .unwrap_or(token)
 }
 
-pub(crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
+pub(in crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
     let relative = match raw.strip_prefix("%workspace%") {
         Some(rest) => rest,
         None if Path::new(raw).has_root() => return PathBuf::from(raw),

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::process::Command;
 
-const CHILD_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(3600);
+const CHILD_TIMEOUT: Duration = Duration::from_secs(3600);
 
 /// Manifest env.
 pub const MANIFEST_ENV: &str = "MATRIX_HARNESS_MANIFEST";

@@ -362,7 +362,7 @@ pub(super) fn ansible_collections_roots<'a>(
     rels: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<String>, String> {
     let mut owners: BTreeMap<(String, String), String> = BTreeMap::new();
-    let mut roots = alloc::collections::BTreeSet::new();
+    let mut roots = BTreeSet::new();
     for rel in rels {
         let parts: Vec<&str> = rel.split('/').collect();
         let Some(at) = parts.iter().position(|part| *part == "ansible_collections") else {

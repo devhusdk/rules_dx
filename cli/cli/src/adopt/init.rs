@@ -490,10 +490,10 @@ fn license_ids(
     given: &[String],
     root: &Path,
     platform: Option<&str>,
-) -> Result<alloc::collections::BTreeSet<String>, String> {
+) -> Result<BTreeSet<String>, String> {
     let module = fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
     let accepted = dx_adopt::accepted_license_ids(&module);
-    let given: alloc::collections::BTreeSet<String> = given.iter().cloned().collect();
+    let given: BTreeSet<String> = given.iter().cloned().collect();
     let missing: Vec<String> = platform
         .map(|platform| dx_adopt::needed_licenses(root, platform))
         .unwrap_or_default()
@@ -527,8 +527,8 @@ fn prefixed(prefix: &str, paths: Vec<String>) -> impl Iterator<Item = String> + 
 }
 
 fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String {
-    let mut groups: alloc::collections::BTreeMap<&str, Vec<&str>> =
-        alloc::collections::BTreeMap::new();
+    let mut groups: BTreeMap<&str, Vec<&str>> =
+        BTreeMap::new();
     for path in paths {
         let relative = path.strip_prefix(prefix).unwrap_or(path);
         let group = relative.split_once('/').map_or("(root)", |(top, _)| top);
@@ -601,7 +601,7 @@ fn validate_init_args(
 
 fn write_license_accept(
     root: &Path,
-    ids: &alloc::collections::BTreeSet<String>,
+    ids: &BTreeSet<String>,
 ) -> Result<bool, dx_adopt::AdoptError> {
     if ids.is_empty() {
         return Ok(false);
@@ -883,7 +883,7 @@ mod tests {
         assert!(!format!("{out}{err}").contains("dx-ci (aggregate)"));
     }
 
-    fn ids(ids: &[&str]) -> alloc::collections::BTreeSet<String> {
+    fn ids(ids: &[&str]) -> BTreeSet<String> {
         ids.iter().map(|id| (*id).to_owned()).collect()
     }
 
@@ -1478,7 +1478,7 @@ mod tests {
         fs::write(root.join("main.cc"), "int main() {}\n").expect("cc");
         let vs = "visual-studio-build-tools".to_owned();
         assert_eq!(
-            license_ids(core::slice::from_ref(&vs), root, Some("windows_x86_64")),
+            license_ids(slice::from_ref(&vs), root, Some("windows_x86_64")),
             Ok(ids(&[&vs]))
         );
         let err = license_ids(&[], root, Some("windows_x86_64")).expect_err("missing");
@@ -1498,7 +1498,7 @@ mod tests {
         .expect("module");
         assert_eq!(license_ids(&[], root, Some("windows_x86_64")), Ok(ids(&[])));
         assert_eq!(
-            license_ids(core::slice::from_ref(&vs), root, Some("windows_x86_64")),
+            license_ids(slice::from_ref(&vs), root, Some("windows_x86_64")),
             Ok(ids(&[]))
         );
     }

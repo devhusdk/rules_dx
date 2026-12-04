@@ -1867,7 +1867,7 @@ fn paren_lock_skips_non_package_lines() {
     let pkgs = parse_paren_lock(&lock).expect("parse");
     assert_eq!(
         pkgs,
-        alloc::collections::BTreeMap::from([("foo.bar".to_owned(), "1.2.3".to_owned())])
+        BTreeMap::from([("foo.bar".to_owned(), "1.2.3".to_owned())])
     );
 }
 

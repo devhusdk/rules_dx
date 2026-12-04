@@ -349,7 +349,7 @@ fn convergence_scales_linearly_in_rounds_and_files() {
     for path in &paths {
         let _unused = initial.insert(path.clone(), "v0".to_owned());
     }
-    let counter = core::cell::Cell::new(0u32);
+    let counter = Cell::new(0u32);
     let bump_last = |_: &str, path: &str, text: &str| {
         if path == last {
             let n = counter.get() + 1;
@@ -625,7 +625,7 @@ fn changing_tenth_round_fails_without_eleventh_invocation() {
     let stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
     let mut initial = BTreeMap::new();
     let _unused = initial.insert("src/lib.rs".to_owned(), "a".to_owned());
-    let invocations = core::cell::Cell::new(0u32);
+    let invocations = Cell::new(0u32);
     let grow = |_: &str, _: &str, text: &str| {
         invocations.set(invocations.get() + 1);
         Ok(format!("{text}x"))

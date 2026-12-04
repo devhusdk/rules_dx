@@ -638,7 +638,7 @@ mod tests {
             };
             let mode = fs::metadata(&full).expect("metadata").permissions();
             fs::remove_file(&full).expect("remove");
-            let drift = super::drift(root, core::slice::from_ref(file));
+            let drift = super::drift(root, slice::from_ref(file));
             assert_eq!(
                 drift.missing.contains(&file.path),
                 file.essential,

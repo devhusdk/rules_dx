@@ -84,7 +84,7 @@ fn bindings(workspace: &Path) -> Bindings {
             Vec::new()
         }
     };
-    let mut root_files = alloc::collections::BTreeSet::new();
+    let mut root_files = BTreeSet::new();
     match fs::read_dir(workspace) {
         Ok(entries) => {
             root_files.extend(
@@ -323,7 +323,7 @@ fn failure(checks: &[dx_adopt::StatusCheck]) -> Option<(&'static str, String)> {
 
 fn family_tools(
     selection: &dx_config::Selection,
-    detected: &alloc::collections::BTreeSet<String>,
+    detected: &BTreeSet<String>,
 ) -> Vec<FamilyToolsEvent> {
     let mut events = Vec::new();
     for (id, family) in &selection.families {

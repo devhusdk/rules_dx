@@ -149,7 +149,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     tool_id,
                     parsers::parse_ty(&out.stdout, out.code, &workspaces),
                 )?;
-                let checked: alloc::collections::BTreeSet<&str> = checked_pairs
+                let checked: BTreeSet<&str> = checked_pairs
                     .iter()
                     .map(|(workspace, _)| workspace.as_str())
                     .collect();

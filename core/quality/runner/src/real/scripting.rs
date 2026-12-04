@@ -706,7 +706,7 @@ fn ormolu(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     // One process per file.
     let mut merged = Vec::new();
     for (name, path) in strs.iter().zip(refs.iter()) {
-        let invocation = commands::ormolu_check(&tool.binary, core::slice::from_ref(path));
+        let invocation = commands::ormolu_check(&tool.binary, slice::from_ref(path));
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
         let found = parsed(
             tool_id,

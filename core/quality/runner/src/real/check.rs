@@ -24,7 +24,7 @@ pub(super) const TOOL_DEFS: &[&ToolDef] = &[
     &super::weeder::TOOL,
 ];
 
-pub(super) type DirGroups = alloc::collections::BTreeMap<String, Vec<(String, String, String)>>;
+pub(super) type DirGroups = BTreeMap<String, Vec<(String, String, String)>>;
 
 pub(super) struct CheckCall<'a> {
     pub capability: &'a str,
@@ -157,8 +157,8 @@ impl RealBackend {
                 }
             })
             .collect();
-        let mut groups: alloc::collections::BTreeSet<(String, String, String)> =
-            alloc::collections::BTreeSet::new();
+        let mut groups: BTreeSet<(String, String, String)> =
+            BTreeSet::new();
         for (ws, absolute) in &staged.pairs {
             if ws.starts_with("cue.mod/") || ws.contains("/cue.mod/") {
                 continue;

@@ -125,7 +125,7 @@ pub struct PathTool {
 /// Real backend.
 pub struct RealBackend {
     argv_limit: fn(&OsStr) -> Option<usize>,
-    last_stderr: core::cell::RefCell<Vec<u8>>,
+    last_stderr: RefCell<Vec<u8>>,
     scratch_parent: PathBuf,
     shard: String,
     spawn: SpawnFn,
@@ -178,7 +178,7 @@ impl RealBackend {
             argv_limit: commands::native_argv_limit,
             shard: String::new(),
             unsafe_fixes: false,
-            last_stderr: core::cell::RefCell::new(Vec::new()),
+            last_stderr: RefCell::new(Vec::new()),
         }
     }
 
@@ -1056,7 +1056,7 @@ mod tests {
             ..super::real_fixtures::plain_tool()
         };
         let backend = super::RealBackend::new(
-            alloc::collections::BTreeMap::from([("ruff".to_owned(), tool)]),
+            BTreeMap::from([("ruff".to_owned(), tool)]),
             PathBuf::from("/scratch"),
         )
         .with_shard("py");

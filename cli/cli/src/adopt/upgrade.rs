@@ -274,7 +274,7 @@ fn merge_overrides(
     err: &mut dyn Write,
 ) -> usize {
     let roots = super::config::root_names(workspace);
-    let mut done = alloc::collections::BTreeSet::new();
+    let mut done = BTreeSet::new();
     let mut conflicts = 0;
     for config in TOOL_CONFIGS {
         let Some(base) = dx_generate::base_path(config) else {

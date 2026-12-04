@@ -434,7 +434,7 @@ pub fn diff(first: &ExecLog, second: &ExecLog, top: usize) -> Result<Vec<String>
         .iter()
         .filter(|text| ran_here(text) && text.remote_cacheable)
         .collect();
-    slow.sort_by_key(|spawn| core::cmp::Reverse(spawn.total_millis));
+    slow.sort_by_key(|spawn| Reverse(spawn.total_millis));
     let mut out = Vec::new();
     for spawn in slow.into_iter().take(top) {
         let key = second.key(spawn);
@@ -477,7 +477,7 @@ pub fn diff(first: &ExecLog, second: &ExecLog, top: usize) -> Result<Vec<String>
     }
     if !uncacheable.is_empty() {
         let mut sums: Vec<_> = uncacheable.into_iter().collect();
-        sums.sort_by_key(|(mnemonic, (_, millis))| (core::cmp::Reverse(*millis), *mnemonic));
+        sums.sort_by_key(|(mnemonic, (_, millis))| (Reverse(*millis), *mnemonic));
         out.push("not remote cacheable, ran every time:".to_owned());
         for (mnemonic, (count, millis)) in sums {
             out.push(format!("  {mnemonic}: {count}, {} total", seconds(millis)));

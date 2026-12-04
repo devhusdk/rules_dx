@@ -192,7 +192,7 @@ fn run_stages(
             });
         }
         let text =
-            core::str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+            str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
                 path: sibling.path.clone(),
                 reason: error.to_string(),
             })?;
@@ -208,7 +208,7 @@ fn run_stages(
                 path: item.path.clone(),
             });
         }
-        let text = core::str::from_utf8(&item.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+        let text = str::from_utf8(&item.bytes).map_err(|error| RunnerError::InvalidUtf8 {
             path: item.path.clone(),
             reason: error.to_string(),
         })?;

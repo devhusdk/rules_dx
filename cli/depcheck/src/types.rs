@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use toml::de::Error as TomlError;
 
 /// Lock versions.
-pub type LockVersions = alloc::collections::BTreeMap<String, Vec<String>>;
+pub type LockVersions = BTreeMap<String, Vec<String>>;
 
 /// Depcheck error.
 #[derive(Debug, thiserror::Error)]

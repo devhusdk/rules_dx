@@ -22,7 +22,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 pub use tempfile::TempDir;
 
-const GIT_DEADLINE: core::time::Duration = core::time::Duration::from_secs(120);
+const GIT_DEADLINE: Duration = Duration::from_secs(120);
 
 const PREFIX_KEEP: usize = 24;
 
@@ -164,7 +164,7 @@ pub fn isolate_git<'a>(cmd: &'a mut Command, sandbox: &Path) -> &'a mut Command 
 #[inline]
 pub fn remove_directory_link(path: &Path) -> IoResult<()> {
     #[cfg(windows)]
-    let removed = std::fs::remove_dir(path);
+    let removed = fs::remove_dir(path);
     #[cfg(not(windows))]
     let removed = fs::remove_file(path);
     removed

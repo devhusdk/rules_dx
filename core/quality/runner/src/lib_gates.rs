@@ -436,7 +436,7 @@ fn permutation_ranking_uses_process_starts_then_wall_time_tiebreak() {
     ];
     let mut initial = BTreeMap::new();
     let _unused = initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned());
-    let single_calls = core::cell::RefCell::new(0u32);
+    let single_calls = RefCell::new(0u32);
     let single_counting = |tool: &str, _: &str, text: &str| {
         *single_calls.borrow_mut() += 1;
         Ok(apply_synthetic(tool, text))
@@ -449,7 +449,7 @@ fn permutation_ranking_uses_process_starts_then_wall_time_tiebreak() {
         per_path(single_counting),
     )
     .unwrap();
-    let doubled_calls = core::cell::RefCell::new(0u32);
+    let doubled_calls = RefCell::new(0u32);
     let doubled_counting = |tool: &str, _: &str, text: &str| {
         *doubled_calls.borrow_mut() += 1;
         Ok(apply_synthetic(tool, text))
@@ -505,7 +505,7 @@ fn each_stage_runs_once_per_round_without_hidden_passes() {
     let mut initial = BTreeMap::new();
     let _unused = initial.insert("src/a.rs".to_owned(), "BAD   \n".to_owned());
     let _unused = initial.insert("src/b.rs".to_owned(), "BAD\n".to_owned());
-    let calls = core::cell::RefCell::new(BTreeMap::new());
+    let calls = RefCell::new(BTreeMap::new());
     let counting = |tool: &str, path: &str, text: &str| {
         *calls
             .borrow_mut()

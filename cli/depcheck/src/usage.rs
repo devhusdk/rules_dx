@@ -68,8 +68,8 @@ pub fn cmd_usage(
     eco: Language,
     manifest: &Path,
     sources: &Path,
-    stdout: &mut dyn core::fmt::Write,
-    stderr: &mut dyn core::fmt::Write,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
 ) -> Result<(), DxError> {
     if !manifest.exists() {
         return Err(reported(

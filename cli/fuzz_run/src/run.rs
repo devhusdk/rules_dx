@@ -78,7 +78,7 @@ pub fn crowbar_args(seed: &str) -> Vec<String> {
 
 fn crowbar_rounds(spawn: &Spawn<'_>, options: &Options, crashes: &Path) -> Result<i32, Failure> {
     let seconds: u64 = options.seconds.parse().ok().ok_or_else(usage)?;
-    let deadline = Instant::now() + core::time::Duration::from_secs(seconds);
+    let deadline = Instant::now() + Duration::from_secs(seconds);
     loop {
         let seed = random_seed();
         let status = spawn(crowbar_args(&seed.to_string()), None)?;

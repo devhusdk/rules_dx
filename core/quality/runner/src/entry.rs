@@ -146,7 +146,7 @@ fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, String)>, Runne
 
 fn parse_args(args: &[String]) -> Result<Cli, RunnerError> {
     Cli::try_parse_from(
-        core::iter::once("quality_runner").chain(args.iter().map(|arg| arg.as_str())),
+        iter::once("quality_runner").chain(args.iter().map(|arg| arg.as_str())),
     )
     .map_err(|error| RunnerError::Args {
         message: dx_output::parse_error(&error, args),
@@ -179,7 +179,7 @@ fn read_strip_roots(path: &Path) -> Result<Vec<String>, RunnerError> {
         .filter(|line| !line.is_empty())
         .map(|root| format!("{root}/"))
         .collect();
-    roots.sort_by_key(|root| core::cmp::Reverse(root.len()));
+    roots.sort_by_key(|root| Reverse(root.len()));
     Ok(roots)
 }
 

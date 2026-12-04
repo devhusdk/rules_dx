@@ -373,7 +373,7 @@ impl SessionScratch {
         targets: &[String],
     ) -> Result<(), RunnerError> {
         let mut mirrors = Vec::with_capacity(self.live.len() + targets.len());
-        for path in core::mem::take(&mut self.live) {
+        for path in mem::take(&mut self.live) {
             if targets.contains(&path) {
                 continue;
             }
@@ -1284,7 +1284,7 @@ fn run_batches(
             Outcome::Failed(err) if batch.len() == 1 => return Err(err),
             Outcome::Kept | Outcome::Failed(_) => {
                 for (path, file) in batch_targets.iter().zip(&batch) {
-                    session.stage(current, core::slice::from_ref(path))?;
+                    session.stage(current, slice::from_ref(path))?;
                     let alone = [*file];
                     let text = match backend.spawn_fix(
                         route,

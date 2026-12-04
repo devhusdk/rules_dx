@@ -403,7 +403,7 @@ fn validate_request(
                 path: file.path.clone(),
             });
         }
-        let text = core::str::from_utf8(&file.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+        let text = str::from_utf8(&file.bytes).map_err(|error| RunnerError::InvalidUtf8 {
             path: file.path.clone(),
             reason: error.to_string(),
         })?;

@@ -209,7 +209,7 @@ impl Scanner<'_> {
                 return self.fail("expected a key");
             }
             let key_span = self.string()?;
-            let text = core::str::from_utf8(self.bytes)
+            let text = str::from_utf8(self.bytes)
                 .map_err(|err| NotebookError::Json(err.to_string()))?;
             let key: String = decode_string(text, key_span)
                 .into_iter()
@@ -734,7 +734,7 @@ pub fn splice_sources(original: &str, rewritten: &str) -> Result<String, Noteboo
         expected.push(Some(new_text));
     }
     let mut out = original.to_owned();
-    edits.sort_by_key(|(span, _)| core::cmp::Reverse(span.0));
+    edits.sort_by_key(|(span, _)| Reverse(span.0));
     for ((start, end), replacement) in edits {
         out.replace_range(start..end, &replacement);
     }
@@ -763,7 +763,7 @@ fn strip_final_newline(text: &str) -> &str {
         .unwrap_or(text)
 }
 
-fn take_hex4(iter: &mut core::iter::Peekable<core::str::CharIndices<'_>>) -> Option<u32> {
+fn take_hex4(iter: &mut Peekable<CharIndices<'_>>) -> Option<u32> {
     let mut value = 0u32;
     for _ in 0..4 {
         let (_, digit) = iter.next()?;

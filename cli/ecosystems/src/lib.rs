@@ -399,7 +399,7 @@ impl Ecosystem {
     #[inline]
     pub fn registry_names(self) -> Vec<&'static str> {
         let hub = dx_families::hub(self.name());
-        let mut names: Vec<&'static str> = core::iter::once(self.manifest_name())
+        let mut names: Vec<&'static str> = iter::once(self.manifest_name())
             .chain(self.alt_manifests().iter().map(String::as_str))
             .chain(self.lockfiles().iter().map(String::as_str))
             .chain(hub.and_then(|hub| hub.lock.as_deref()))

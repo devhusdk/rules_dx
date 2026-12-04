@@ -28,8 +28,8 @@ fn check_maps(
     deps: &BTreeMap<String, DepInfo>,
     pkgs: &LockVersions,
     cc_lock_sha: &BTreeMap<String, String>,
-    stdout: &mut dyn core::fmt::Write,
-    stderr: &mut dyn core::fmt::Write,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
 ) -> Result<(), DxError> {
     let mut failures = Vec::new();
     for (name, info) in deps {
@@ -101,8 +101,8 @@ fn check_maps(
 
 pub(crate) fn check_pair(
     pair: Pair<'_>,
-    stdout: &mut dyn core::fmt::Write,
-    stderr: &mut dyn core::fmt::Write,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
 ) -> Result<(), DxError> {
     if !pair.manifest.exists() {
         return Err(reported(
@@ -174,8 +174,8 @@ pub fn cmd_consistency(
     eco: Language,
     manifest: &Path,
     lock: &Path,
-    stdout: &mut dyn core::fmt::Write,
-    stderr: &mut dyn core::fmt::Write,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
 ) -> Result<(), DxError> {
     check_pair(lock_pair(eco, manifest, lock), stdout, stderr)
 }
@@ -188,8 +188,8 @@ pub fn cmd_consistency(
 #[inline]
 pub fn cmd_locks(
     locks: &WorkspaceLocks,
-    stdout: &mut dyn core::fmt::Write,
-    stderr: &mut dyn core::fmt::Write,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
 ) -> Result<(), DxError> {
     let mut worst: Option<DxError> = None;
     for result in [
@@ -330,8 +330,8 @@ fn report(
     eco: Language,
     declared: usize,
     failures: &[String],
-    stdout: &mut dyn core::fmt::Write,
-    stderr: &mut dyn core::fmt::Write,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
 ) -> Result<(), DxError> {
     if !failures.is_empty() {
         for failure in failures {
@@ -352,7 +352,7 @@ fn report(
     Ok(())
 }
 
-pub(crate) fn reported(stderr: &mut dyn core::fmt::Write, error: DxError) -> DxError {
+pub(crate) fn reported(stderr: &mut dyn Write, error: DxError) -> DxError {
     writeln!(stderr, "depcheck: ERROR: {error}").unwrap_or_default();
     error
 }

@@ -55,7 +55,7 @@ const DEFAULT_CHILD_TIMEOUT_SECS: u64 = 120;
 
 const POWERSHELL_SUFFIXES: [&str; 1] = [".ps1"];
 
-type Captured = alloc::sync::Arc<Mutex<Vec<u8>>>;
+type Captured = Arc<Mutex<Vec<u8>>>;
 
 #[derive(Clone, Copy)]
 enum ForkSide {
@@ -206,7 +206,7 @@ pub fn alive_lock_held(lock: &Path) -> bool {
 #[inline]
 pub fn assert_alive_lock_released(lock: &Path) {
     assert!(lock.exists(), "the probe never armed: {}", lock.display());
-    if let Err(error) = dx_test_wait::lock_free(lock, core::time::Duration::from_secs(10)) {
+    if let Err(error) = dx_test_wait::lock_free(lock, Duration::from_secs(10)) {
         panic!("an owned process survived: {error}");
     }
 }
@@ -250,12 +250,12 @@ fn captured_text(buffer: &Captured) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-fn child_timeout() -> core::time::Duration {
+fn child_timeout() -> Duration {
     let secs = env::var("DX_TESTING_CHILD_TIMEOUT_SECS")
         .ok()
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(DEFAULT_CHILD_TIMEOUT_SECS);
-    core::time::Duration::from_secs(secs)
+    Duration::from_secs(secs)
 }
 
 /// Classpath.
@@ -334,7 +334,7 @@ pub fn copy_executable(from: &Path, to: &Path) {
         assert!(status.success(), "cp {}: {status}", from.display());
     }
     #[cfg(not(unix))]
-    std::fs::copy(from, to).expect("copy executable");
+    fs::copy(from, to).expect("copy executable");
 }
 
 /// Copy test logs.
@@ -504,7 +504,7 @@ pub fn executable_script(path: &Path, body: &str) {
     reason = "test helper: a failed setup fails the test"
 )]
 pub fn executable_script(path: &Path, body: &str) {
-    std::fs::write(path, body).expect("write script body");
+    fs::write(path, body).expect("write script body");
 }
 
 fn existing(runfiles: &runfiles::Runfiles, key: &str) -> Option<PathBuf> {
@@ -585,7 +585,7 @@ pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
         #[cfg(unix)]
         unix_symlink(tool, &target).expect("link fake generate tool");
         #[cfg(not(unix))]
-        std::fs::copy(tool, &target).expect("copy fake generate tool");
+        fs::copy(tool, &target).expect("copy fake generate tool");
     }
     dir.display().to_string()
 }
@@ -627,7 +627,7 @@ pub fn holding() -> ForkGuard {
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 #[inline]
-pub fn must<T, E: core::fmt::Debug>(result: Result<T, E>, what: &str) -> T {
+pub fn must<T, E: Debug>(result: Result<T, E>, what: &str) -> T {
     result.unwrap_or_else(|error| panic!("{what}: {error:?}"))
 }
 
@@ -823,7 +823,7 @@ pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> IoResult<Run> {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn run_command(command: &mut Command, limit: core::time::Duration) -> IoResult<Run> {
+pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
     use std::process::Stdio;
     let program = PathBuf::from(command.get_program());
     let mut tree = ProcessTree::spawn(
@@ -840,10 +840,10 @@ pub fn run_command(command: &mut Command, limit: core::time::Duration) -> IoResu
         tree.take_stderr().map(|pipe| drain(pipe, err.clone())),
     ];
     let (status, grace) = match tree.wait_within(limit) {
-        Some(status) => (Some(status), core::time::Duration::from_secs(30)),
+        Some(status) => (Some(status), Duration::from_secs(30)),
         None => {
             tree.kill();
-            (None, core::time::Duration::from_secs(2))
+            (None, Duration::from_secs(2))
         }
     };
     for reader in readers.into_iter().flatten() {
@@ -877,7 +877,7 @@ pub fn run_within(
     bin: &Path,
     args: &[&str],
     envs: &[(&str, &str)],
-    limit: core::time::Duration,
+    limit: Duration,
 ) -> IoResult<Run> {
     run_command(command_for(bin, envs)?.args(args), limit)
 }
@@ -1115,12 +1115,12 @@ fn update_expect() -> bool {
 #[expect(clippy::panic, reason = "test helper: a failed wait fails the test")]
 #[inline]
 pub fn wait_armed(lock: &Path) {
-    if let Err(error) = dx_test_wait::path_appears(lock, core::time::Duration::from_secs(10)) {
+    if let Err(error) = dx_test_wait::path_appears(lock, Duration::from_secs(10)) {
         panic!("probe never armed: {error}");
     }
 }
 
-fn wait_for(handle: JoinHandle<()>, limit: core::time::Duration) {
+fn wait_for(handle: JoinHandle<()>, limit: Duration) {
     drop(dx_test_wait::within(
         "the output reader",
         limit,
@@ -1598,13 +1598,13 @@ mod tests {
         });
         assert!(
             receiver
-                .recv_timeout(core::time::Duration::from_millis(200))
+                .recv_timeout(Duration::from_millis(200))
                 .is_err(),
             "a holding test ran during a spawn"
         );
         drop(forking);
         receiver
-            .recv_timeout(core::time::Duration::from_secs(10))
+            .recv_timeout(Duration::from_secs(10))
             .expect("holding runs once the spawn ends");
         holder.join().expect("holder thread");
     }
@@ -1678,12 +1678,12 @@ mod tests {
             &process_probe(),
             &["--stdout-text=partial", "--sleep-ms=60000"],
             &[],
-            core::time::Duration::from_millis(500),
+            Duration::from_millis(500),
         )
         .expect_err("a sleeping child must time out");
         assert_eq!(error.kind(), ErrorKind::TimedOut);
         assert!(error.to_string().contains("partial"), "{error}");
-        assert!(started.elapsed() < core::time::Duration::from_secs(30));
+        assert!(started.elapsed() < Duration::from_secs(30));
     }
 
     #[test]
@@ -1692,7 +1692,7 @@ mod tests {
             &process_probe(),
             &["--stdout-text=hi", "--exit-code=3"],
             &[],
-            core::time::Duration::from_secs(60),
+            Duration::from_secs(60),
         )
         .expect("fast child");
         assert_eq!(run.status.code(), Some(3));

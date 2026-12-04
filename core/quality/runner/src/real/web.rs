@@ -99,7 +99,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 for (name, path) in strs.iter().zip(refs.iter()) {
                     let single = commands::taplo_format(
                         &tool.binary,
-                        core::slice::from_ref(path),
+                        slice::from_ref(path),
                         config,
                         true,
                     );

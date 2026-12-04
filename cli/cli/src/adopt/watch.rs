@@ -513,7 +513,7 @@ mod tests {
 
     struct AppRunner {
         events: RefCell<Vec<String>>,
-        running: core::cell::Cell<bool>,
+        running: Cell<bool>,
     }
 
     struct CountingRunner {
@@ -687,7 +687,7 @@ mod tests {
         fn new() -> Self {
             Self {
                 events: RefCell::new(Vec::new()),
-                running: core::cell::Cell::new(false),
+                running: Cell::new(false),
             }
         }
     }
@@ -756,8 +756,8 @@ mod tests {
     fn each_watch_iteration_reclaims() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-reclaim-").unwrap();
         let dir = scratch.path().join("slots");
-        let calls = alloc::sync::Arc::new(core::sync::atomic::AtomicUsize::new(0));
-        let counter = alloc::sync::Arc::clone(&calls);
+        let calls = Arc::new(core::sync::atomic::AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
         let gate =
             Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false).reclaiming(move || {
                 counter.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
@@ -968,7 +968,7 @@ mod tests {
     }
 
     fn stop_after(calls: u32, signo: i32) -> impl Fn() -> Option<i32> {
-        let seen = core::cell::Cell::new(0u32);
+        let seen = Cell::new(0u32);
         move || {
             seen.set(seen.get() + 1);
             (seen.get() > calls).then_some(signo)
@@ -1104,7 +1104,7 @@ mod tests {
     fn watch_holds_a_slot_per_iteration_and_none_while_idle() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-idle-").unwrap();
         let dir = scratch.path().join("slots");
-        let idle_checks = core::cell::Cell::new(0);
+        let idle_checks = Cell::new(0);
         let (code, busy, err) = slot_watch(
             &dir,
             &["watch", "build", "//a:one"],

@@ -103,7 +103,7 @@ pub fn strip_outputs(text: &str) -> Result<String, NotebookError> {
         .into_iter()
         .map(|(_, rule, span)| (span, if rule == CELL_OUTPUTS { "[]" } else { "null" }))
         .collect();
-    edits.sort_by_key(|(span, _)| core::cmp::Reverse(span.0));
+    edits.sort_by_key(|(span, _)| Reverse(span.0));
     let mut out = text.to_owned();
     for ((start, end), replacement) in edits {
         out.replace_range(start..end, replacement);

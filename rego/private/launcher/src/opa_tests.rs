@@ -43,7 +43,10 @@ fn builds_arguments() {
     assert!(!all.iter().any(|arg| arg == "--run"));
 
     let filtered = opa_args(Some("test_a"), &["--timeout=9s".to_owned()]);
-    let run = filtered.iter().position(|arg| arg == "--run").expect("--run");
+    let run = filtered
+        .iter()
+        .position(|arg| arg == "--run")
+        .expect("--run");
     assert_eq!(filtered[run + 1], "test_a");
     assert!(filtered.iter().any(|arg| arg == "--timeout=9s"));
     assert_eq!(filtered.last().map(String::as_str), Some("."));

@@ -1,5 +1,4 @@
 use std::fs;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
@@ -68,7 +67,6 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
         .output()
         .expect("dx runs");
     let report = fs::read_to_string(workspace.join("failures.json")).ok();
-    let _: PathBuf = base;
     (
         output.status.code(),
         String::from_utf8(output.stdout).expect("stdout"),

@@ -131,6 +131,14 @@ const EXCLUDED: &[(&str, &str)] = &[
         "on_offer_epilogue",
         "another codebase's convention: a course-specific file layout",
     ),
+    (
+        "mutability_check",
+        "rule that fights the idiom: flags mutable state the code needs",
+    ),
+    (
+        "no_docs_parsetree",
+        "ceremony: documentation comments on every item",
+    ),
 ];
 
 fn tier(var: &str) -> BTreeSet<String> {

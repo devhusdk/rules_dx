@@ -11,7 +11,6 @@ module Stock
   , version
   ) where
 
-import Data.Kind (Type)
 import Data.List.Split (splitOn)
 import Data.Word (Word32)
 import Foreign.C.String (CStringLen, withCStringLen)
@@ -19,9 +18,8 @@ import Foreign.C.Types (CChar, CSize (CSize))
 import Foreign.Ptr (Ptr)
 import Text.Read (readMaybe)
 
-import Stock.Version qualified as V
+import qualified Stock.Version as V
 
-type Item :: Type
 data Item = Item
   { itemName :: String
   , itemQty :: Int
@@ -36,7 +34,6 @@ foreign import ccall unsafe "stock_checksum"
 parseItems :: String -> Either String [Item]
 parseItems = mapM parseLine . filter (not . null . snd) . zip [1 :: Int ..] . lines
   where
-    parseLine :: (Int, String) -> Either String Item
     parseLine (n, l) = case splitOn "," l of
       [name, q, p]
         | not (null name), Just qty <- readMaybe q, Just price <- readMaybe p ->

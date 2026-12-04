@@ -3,16 +3,14 @@
 -- Usage: hpc-lcov OUTPUT TIX MIXDIR...
 module Main (main) where
 
-import Data.Kind (Type)
 import Data.Map.Strict (Map)
-import Data.Map.Strict qualified as Map
+import qualified Data.Map.Strict as Map
 import System.Environment (getArgs)
 import System.Exit (die)
 import Trace.Hpc.Mix (BoxLabel (ExpBox), Mix (Mix), readMix)
 import Trace.Hpc.Tix (Tix (Tix), TixModule, readTix, tixModuleTixs)
 import Trace.Hpc.Util (fromHpcPos)
 
-type LineHits :: Type
 type LineHits = Map Int Integer
 
 main :: IO ()
@@ -34,7 +32,6 @@ moduleHits mixDirs tixModule = do
 render :: Map FilePath LineHits -> String
 render files = concatMap record (Map.toList files)
   where
-    record :: (FilePath, LineHits) -> String
     record (source, hits) =
       unlines $
         ["TN:", "SF:" <> source]

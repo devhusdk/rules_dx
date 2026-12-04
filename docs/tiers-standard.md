@@ -342,7 +342,6 @@ linter:
     - avoid_relative_lib_imports
     - avoid_returning_null_for_void
     - avoid_shadowing_type_parameters
-    - avoid_slow_async_io
     - avoid_type_to_string
     - avoid_types_as_parameter_names
     - avoid_void_async
@@ -360,14 +359,12 @@ linter:
     - exhaustive_cases
     - hash_and_equals
     - implementation_imports
-    - implicit_call_tearoffs
     - invalid_case_patterns
     - invalid_runtime_check_with_js_interop_types
     - literal_only_boolean_expressions
     - no_adjacent_strings_in_list
     - no_duplicate_case_values
     - no_logic_in_create_state
-    - noop_primitive_operations
     - null_check_on_nullable_type_parameter
     - null_closures
     - only_throw_errors
@@ -379,7 +376,6 @@ linter:
     - throw_in_finally
     - type_literal_in_constant_pattern
     - unawaited_futures
-    - unnecessary_null_in_if_null_operators
     - unnecessary_statements
     - unrelated_type_equality_checks
     - avoid_web_libraries_in_flutter
@@ -387,7 +383,6 @@ linter:
     - use_rethrow_when_possible
     - valid_regexps
     - void_checks
-    - prefer_void_to_null
 ```
 
 ### docstrfmt
@@ -661,6 +656,7 @@ Source: dx. Native file: `.hlint.yaml`.
     - {name: Debug.Trace, within: []}
     - {name: System.IO.Unsafe, within: []}
     - {name: Unsafe.Coerce, within: []}
+- error: {name: Parse error}
 - error: {name: Avoid restricted function}
 - error: {name: Avoid restricted module}
 - error: {name: Missing NOINLINE pragma}

@@ -48,6 +48,26 @@ const EXCLUDED_WARNINGS: &[(&str, &str)] = &[
         "all-missed-specialisations",
         "reports the same, for functions the module itself exports as well",
     ),
+    (
+        "missing-kind-signatures",
+        "asks for a standalone kind signature on every type, ceremony that -Wmissing-poly-kind-signatures covers where it matters",
+    ),
+    (
+        "missing-role-annotations",
+        "asks for a role annotation on every type, ceremony",
+    ),
+    (
+        "prepositive-qualified-module",
+        "rejects the import Mod qualified as M position, a house style",
+    ),
+    (
+        "missing-local-signatures",
+        "asks for a signature on every local binding, which fights the idiom",
+    ),
+    (
+        "monomorphism-restriction",
+        "fires wherever the monomorphism restriction applies, so the rule is incorrect for code that relies on it",
+    ),
 ];
 
 const EXCLUDED_EXECUTABLE_WARNING: &str = "missing-export-lists";
@@ -62,6 +82,16 @@ const EXCLUDED_GROUPS: &[(&str, &str)] = &[
         "monomorphic",
         "rewrites only valid for monomorphic functions, so it flags code that the rewrite breaks",
     ),
+    (
+        "partial-strict",
+        "flags every use of a partial function such as succ, with no safe replacement",
+    ),
+    ("dollar", "prefers $ over parentheses, a house style"),
+    ("use-lens", "suggests lens combinators for code that does not use lens"),
+    (
+        "generalise-for-conciseness",
+        "trades type precision for brevity",
+    ),
 ];
 
 const BUG_BUILTIN_HINTS: &[&str] = &[
@@ -72,6 +102,8 @@ const BUG_BUILTIN_HINTS: &[&str] = &[
 ];
 
 const CLEAN: &str = "module Clean (greet) where\n\nimport Data.List (intercalate)\n\n-- | Greets everyone.\ngreet :: [String] -> String\ngreet = intercalate \", \"\n";
+
+const CLEAN_DATA: &str = "module Shape (Shape (Circle, Square), describe) where\n\nimport qualified Data.List as List\n\n-- | A shape.\ndata Shape = Circle Int | Square Int\n\n-- | Names the shapes.\ndescribe :: [Shape] -> String\ndescribe shapes = List.intercalate \",\" (fmap name shapes)\n  where\n    name (Circle _) = \"circle\"\n    name (Square _) = \"square\"\n";
 
 const STYLE_DIRTY: &str =
     "module Style (greet) where\n\nimport Data.List\n\ngreet name = \"hello \" ++ name\n";
@@ -85,6 +117,49 @@ struct Trigger {
     args: &'static [&'static str],
     files: &'static [(&'static str, &'static str)],
 }
+
+const STRICT_ONLY_TRIGGERS: &[Trigger] = &[
+    Trigger {
+        flag: "-Wdodgy-exports",
+        args: &[],
+        files: &[("T.hs", "module T (S (..)) where\n\ntype S = Int\n")],
+    },
+    Trigger {
+        flag: "-Wdodgy-imports",
+        args: &[],
+        files: &[(
+            "T.hs",
+            "module T (x) where\n\nimport Data.Maybe hiding (nothingSuchHere)\n\nx :: Int\nx = 1\n",
+        )],
+    },
+    Trigger {
+        flag: "-Wduplicate-exports",
+        args: &[],
+        files: &[("T.hs", "module T (x, x) where\n\nx :: Int\nx = 1\n")],
+    },
+    Trigger {
+        flag: "-Wsimplifiable-class-constraints",
+        args: &[],
+        files: &[(
+            "T.hs",
+            "module T (f) where\n\nf :: Eq [a] => a -> a\nf = id\n",
+        )],
+    },
+    Trigger {
+        flag: "-Wwarnings-deprecations",
+        args: &[],
+        files: &[
+            (
+                "Old.hs",
+                "module Old (old) where\n\n{-# DEPRECATED old \"use new\" #-}\nold :: Int\nold = 1\n",
+            ),
+            (
+                "T.hs",
+                "module T (x) where\n\nimport Old (old)\n\nx :: Int\nx = old\n",
+            ),
+        ],
+    },
+];
 
 const TRIGGERS: &[Trigger] = &[
     Trigger {
@@ -165,24 +240,6 @@ const TRIGGERS: &[Trigger] = &[
         )],
     },
     Trigger {
-        flag: "-Wdodgy-exports",
-        args: &[],
-        files: &[("T.hs", "module T (S (..)) where\n\ntype S = Int\n")],
-    },
-    Trigger {
-        flag: "-Wdodgy-imports",
-        args: &[],
-        files: &[(
-            "T.hs",
-            "module T (x) where\n\nimport Data.Maybe hiding (nothingSuchHere)\n\nx :: Int\nx = 1\n",
-        )],
-    },
-    Trigger {
-        flag: "-Wduplicate-exports",
-        args: &[],
-        files: &[("T.hs", "module T (x, x) where\n\nx :: Int\nx = 1\n")],
-    },
-    Trigger {
         flag: "-Winaccessible-code",
         args: &[],
         files: &[(
@@ -212,14 +269,6 @@ const TRIGGERS: &[Trigger] = &[
         )],
     },
     Trigger {
-        flag: "-Wsimplifiable-class-constraints",
-        args: &[],
-        files: &[(
-            "T.hs",
-            "module T (f) where\n\nf :: Eq [a] => a -> a\nf = id\n",
-        )],
-    },
-    Trigger {
         flag: "-Wunrecognised-pragmas",
         args: &[],
         files: &[(
@@ -234,20 +283,6 @@ const TRIGGERS: &[Trigger] = &[
             "T.hs",
             "module T (x) where\n{-# LANGUAGE LambdaCase #-}\n\nx :: Int\nx = 1\n",
         )],
-    },
-    Trigger {
-        flag: "-Wwarnings-deprecations",
-        args: &[],
-        files: &[
-            (
-                "Old.hs",
-                "module Old (old) where\n\n{-# DEPRECATED old \"use new\" #-}\nold :: Int\nold = 1\n",
-            ),
-            (
-                "T.hs",
-                "module T (x) where\n\nimport Old (old)\n\nx :: Int\nx = old\n",
-            ),
-        ],
     },
     Trigger {
         flag: "-Wunbanged-strict-patterns",
@@ -480,6 +515,8 @@ fn strict_accepts_clean_code_and_rejects_style() {
     let options: Vec<&str> = flags.iter().map(String::as_str).collect();
     let (clean, report) = ghc("strict_clean", &[("Clean.hs", CLEAN)], &options);
     assert!(clean, "strict rejects the clean fixture: {report}");
+    let (data, report) = ghc("strict_data", &[("Shape.hs", CLEAN_DATA)], &options);
+    assert!(data, "strict rejects the data fixture: {report}");
     let (dirty, report) = ghc("strict_style", &[("Style.hs", STYLE_DIRTY)], &options);
     assert!(!dirty, "strict accepts the style fixture");
     for name in [
@@ -514,7 +551,7 @@ fn standard_lists_each_flag_once_and_every_flag_is_a_real_warning() {
 
 #[test]
 fn each_standard_flag_catches_its_bug_and_stays_quiet_without_it() {
-    for trigger in TRIGGERS {
+    for trigger in TRIGGERS.iter().chain(STRICT_ONLY_TRIGGERS) {
         let mut quiet = vec!["-w", "-Werror"];
         quiet.extend_from_slice(trigger.args);
         let (ok, report) = ghc("trigger_quiet", trigger.files, &quiet);
@@ -523,6 +560,28 @@ fn each_standard_flag_catches_its_bug_and_stays_quiet_without_it() {
         loud.extend_from_slice(trigger.args);
         let (ok, report) = ghc("trigger_loud", trigger.files, &loud);
         assert!(!ok, "{} accepts its bug: {report}", trigger.flag);
+        let flag = trigger
+            .flag
+            .replace("-Wwarnings-deprecations", "-Wdeprecations");
+        assert!(report.contains(&flag), "{}: {report}", trigger.flag);
+    }
+}
+
+#[test]
+fn strict_enables_the_flags_standard_leaves_out_and_standard_does_not() {
+    let standard = set(tier("standard").iter().map(String::as_str));
+    for trigger in STRICT_ONLY_TRIGGERS {
+        assert!(
+            !standard.contains(trigger.flag),
+            "standard enables {}",
+            trigger.flag
+        );
+        let mut flags = tier("strict_library");
+        flags.push("-Werror".to_owned());
+        let mut options: Vec<&str> = flags.iter().map(String::as_str).collect();
+        options.extend_from_slice(trigger.args);
+        let (ok, report) = ghc("strict_only", trigger.files, &options);
+        assert!(!ok, "strict accepts {}", trigger.flag);
         let flag = trigger
             .flag
             .replace("-Wwarnings-deprecations", "-Wdeprecations");

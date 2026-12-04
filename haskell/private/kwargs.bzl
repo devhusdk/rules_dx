@@ -22,17 +22,12 @@ STANDARD_GHCOPTS = [
     "-Wunused-do-bind",
     "-Wwrong-do-bind",
     "-Wunbanged-strict-patterns",
-    "-Wdodgy-exports",
-    "-Wdodgy-imports",
-    "-Wduplicate-exports",
     "-Winaccessible-code",
     "-Wtyped-holes",
     "-Wnoncanonical-monad-instances",
     "-Wnoncanonical-monoid-instances",
-    "-Wsimplifiable-class-constraints",
     "-Wunrecognised-pragmas",
     "-Wmisplaced-pragmas",
-    "-Wwarnings-deprecations",
 ]
 
 STRICT_GHCOPTS_OFF = [
@@ -44,6 +39,11 @@ STRICT_GHCOPTS_OFF = [
     "-Wno-inferred-safe-imports",
     "-Wno-missed-specialisations",
     "-Wno-all-missed-specialisations",
+    "-Wno-missing-kind-signatures",
+    "-Wno-missing-role-annotations",
+    "-Wno-prepositive-qualified-module",
+    "-Wno-missing-local-signatures",
+    "-Wno-monomorphism-restriction",
 ]
 
 STRICT_LIBRARY_GHCOPTS = ["-Weverything"] + STRICT_GHCOPTS_OFF

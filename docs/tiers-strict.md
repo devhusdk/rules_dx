@@ -878,7 +878,7 @@ Source: dx. Native file: `analysis_options.yaml`.
 ```diff
 --- a/core/quality/tiers/dart/strict.yaml
 +++ b/core/quality/tiers/dart/strict.yaml
-@@ -1,53 +1,246 @@
+@@ -1,48 +1,246 @@
 +analyzer:
 +  language:
 +    strict-casts: true
@@ -922,7 +922,7 @@ Source: dx. Native file: `analysis_options.yaml`.
 +    - avoid_setters_without_getters
      - avoid_shadowing_type_parameters
 +    - avoid_single_cascade_in_expression_statements
-     - avoid_slow_async_io
++    - avoid_slow_async_io
      - avoid_type_to_string
      - avoid_types_as_parameter_names
 +    - avoid_types_on_closure_parameters
@@ -962,7 +962,7 @@ Source: dx. Native file: `analysis_options.yaml`.
 +    - future_sync_value
      - hash_and_equals
      - implementation_imports
-     - implicit_call_tearoffs
++    - implicit_call_tearoffs
 +    - implicit_reopen
 +    - initialize_in_field_declaration
      - invalid_case_patterns
@@ -992,7 +992,7 @@ Source: dx. Native file: `analysis_options.yaml`.
 +    - no_self_assignments
 +    - no_wildcard_variable_uses
 +    - non_constant_identifier_names
-     - noop_primitive_operations
++    - noop_primitive_operations
      - null_check_on_nullable_type_parameter
      - null_closures
 +    - omit_obvious_local_variable_types
@@ -1083,7 +1083,7 @@ Source: dx. Native file: `analysis_options.yaml`.
 +    - unnecessary_null_aware_assignments
 +    - unnecessary_null_aware_operator_on_extension_on_nullable
 +    - unnecessary_null_checks
-     - unnecessary_null_in_if_null_operators
++    - unnecessary_null_in_if_null_operators
 +    - unnecessary_nullable_for_final_variable_declarations
 +    - unnecessary_overrides
 +    - unnecessary_parenthesis
@@ -1127,7 +1127,6 @@ Source: dx. Native file: `analysis_options.yaml`.
      - valid_regexps
 +    - var_with_no_type_annotation
      - void_checks
--    - prefer_void_to_null
 ```
 
 ### docstrfmt
@@ -1437,23 +1436,19 @@ Source: dx. Native file: `.hlint.yaml`.
 ```diff
 --- a/core/quality/tiers/hlint/strict.yaml
 +++ b/core/quality/tiers/hlint/strict.yaml
-@@ -1,4 +1,14 @@
+@@ -1,4 +1,10 @@
 -- ignore: {}
-+- group: {name: dollar, enabled: true}
 +- group: {name: generalise, enabled: true}
-+- group: {name: generalise-for-conciseness, enabled: true}
 +- group: {name: partial, enabled: true}
-+- group: {name: partial-strict, enabled: true}
 +- group: {name: extra, enabled: true}
 +- group: {name: teaching, enabled: true}
 +- group: {name: future, enabled: true}
-+- group: {name: use-lens, enabled: true}
 +- group: {name: use-th-quotes, enabled: true}
 +- warn: {name: Use explicit module export list}
  - functions:
      - {name: head, within: []}
      - {name: tail, within: []}
-@@ -8,6 +18,7 @@
+@@ -8,6 +14,7 @@
      - {name: "!!", within: []}
      - {name: read, within: []}
      - {name: undefined, within: []}
@@ -1461,7 +1456,7 @@ Source: dx. Native file: `.hlint.yaml`.
      - {name: unsafePerformIO, within: []}
      - {name: unsafeCoerce, within: []}
      - {name: foldl1, within: []}
-@@ -18,12 +29,16 @@
+@@ -18,13 +25,16 @@
      - {name: trace, within: []}
      - {name: traceShow, within: []}
      - {name: traceM, within: []}
@@ -1471,6 +1466,7 @@ Source: dx. Native file: `.hlint.yaml`.
      - {name: Debug.Trace, within: []}
      - {name: System.IO.Unsafe, within: []}
      - {name: Unsafe.Coerce, within: []}
+-- error: {name: Parse error}
  - error: {name: Avoid restricted function}
  - error: {name: Avoid restricted module}
 +- error: {name: Avoid restricted extensions}

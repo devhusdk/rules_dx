@@ -64,8 +64,13 @@ const DROPPED: &[(&str, &str)] = &[
     ("flutter_style_todos", "another codebase's TODO format"),
 ];
 
-/// Style lints that the bug-only standard tier must not carry.
+/// Lints that standard must not carry: style lints and lints that do not point at a bug.
 const STYLE_ONLY: &[&str] = &[
+    "avoid_slow_async_io",
+    "implicit_call_tearoffs",
+    "noop_primitive_operations",
+    "unnecessary_null_in_if_null_operators",
+    "prefer_void_to_null",
     "annotate_overrides",
     "prefer_single_quotes",
     "public_member_api_docs",
@@ -364,7 +369,7 @@ fn every_exclusion_is_incompatible_with_a_strict_lint() {
 }
 
 #[test]
-fn standard_is_a_bug_only_subset_of_strict() {
+fn standard_is_a_subset_of_strict_without_the_listed_non_bug_lints() {
     let all = analyzer_lints();
     let standard = unique(tier_rules("standard.yaml"), "standard");
     let strict = unique(tier_rules("strict.yaml"), "strict");
@@ -382,7 +387,7 @@ fn standard_is_a_bug_only_subset_of_strict() {
     assert_eq!(
         standard.intersection(&strings(STYLE_ONLY)).count(),
         0,
-        "standard carries style lints"
+        "standard carries lints that are not bugs"
     );
     let document: yaml_serde::Value =
         yaml_serde::from_str(&tier_text("standard.yaml")).expect("standard.yaml parses");

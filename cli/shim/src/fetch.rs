@@ -208,7 +208,7 @@ mod interrupt {
 
     pub fn watch(path: &Path) {
         if let Err(err) = unlink_on_stop(path) {
-            stdio::eprint_line(format_args!(
+            dx_error::stdio::eprint_line(format_args!(
                 "dx: warning: cannot install the interrupt handler: {err}"
             ));
         }

@@ -25,7 +25,7 @@ fn lock(dir: &std::path::Path, archives: &FixtureFetch) -> Result<Outcome, Error
             check: false,
             upgrade: Vec::new(),
         },
-        &Powershell,
+        &Powershell::new(),
         archives,
     )
 }

@@ -4,22 +4,20 @@
     reason = "the C interface exports unmangled symbols that read and write caller buffers"
 )]
 
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core::ptr;
+use core::slice;
+use core::str;
 use shared_tasks::{Board, asset_report, reply};
-use std::slice;
-use std::str;
 
 static BOARD: Mutex<Option<Board>> = Mutex::new(None);
 
 fn board() -> MutexGuard<'static, Option<Board>> {
-    BOARD
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    BOARD.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-unsafe fn text<'a>(data: *const u8, len: usize) -> Option<&'a str> {
+unsafe fn text<'buf>(data: *const u8, len: usize) -> Option<&'buf str> {
     let bytes = if data.is_null() {
         if len != 0 {
             return None;
@@ -32,17 +30,20 @@ unsafe fn text<'a>(data: *const u8, len: usize) -> Option<&'a str> {
     str::from_utf8(bytes).ok()
 }
 
-unsafe fn copy_out(value: &str, out: *mut u8, cap: usize) -> usize {
+unsafe fn copy_out(value: &str, out: *mut u8, cap: usize) {
     if !out.is_null() && cap > 0 {
-        let count = value.len().min(cap - 1);
+        let count = value.len().min(cap.saturating_sub(1));
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        unsafe { ptr::copy_nonoverlapping(value.as_ptr(), out, count) };
+        unsafe {
+            ptr::copy_nonoverlapping(value.as_ptr(), out, count);
+        }
         // SAFETY: count is below cap, so out plus count stays inside the caller's buffer.
         let end = unsafe { out.add(count) };
         // SAFETY: end points inside the caller's writable buffer.
-        unsafe { *end = 0 };
+        unsafe {
+            *end = 0;
+        }
     }
-    value.len()
 }
 
 /// # Safety
@@ -66,12 +67,16 @@ pub unsafe extern "C" fn tasks_apply(data: *const u8, len: usize, out: *mut u8, 
     // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
     let (Some(command), Some(current)) = (unsafe { text(data, len) }, guard.as_mut()) else {
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        unsafe { copy_out("err:no_board", out, cap) };
+        unsafe {
+            copy_out("err:no_board", out, cap);
+        }
         return -1;
     };
     let answer = reply(current, command);
     // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-    unsafe { copy_out(&answer, out, cap) };
+    unsafe {
+        copy_out(&answer, out, cap);
+    }
     i32::from(answer.starts_with("err:"))
 }
 
@@ -79,8 +84,13 @@ pub unsafe extern "C" fn tasks_apply(data: *const u8, len: usize, out: *mut u8, 
 /// `out` must point to `cap` writable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tasks_summary(out: *mut u8, cap: usize) -> usize {
-    board().as_ref().map_or(0, |current| unsafe {
-        copy_out(&current.summary().to_string(), out, cap)
+    board().as_ref().map_or(0, |current| {
+        let line = current.summary().to_string();
+        // SAFETY: the caller guarantees `out` points to `cap` writable bytes.
+        unsafe {
+            copy_out(&line, out, cap);
+        }
+        line.len()
     })
 }
 
@@ -96,7 +106,7 @@ pub unsafe extern "C" fn tasks_asset_report(
     cap: usize,
 ) -> usize {
     // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-    let Some(name) = (unsafe { text(name, name_len) }) else {
+    let Some(asset_name) = (unsafe { text(name, name_len) }) else {
         return 0;
     };
     if data.is_null() && len != 0 {
@@ -108,8 +118,12 @@ pub unsafe extern "C" fn tasks_asset_report(
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
         unsafe { slice::from_raw_parts(data, len) }
     };
+    let report = asset_report(asset_name, bytes);
     // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-    unsafe { copy_out(&asset_report(name, bytes), out, cap) }
+    unsafe {
+        copy_out(&report, out, cap);
+    }
+    report.len()
 }
 
 #[cfg(test)]
@@ -128,7 +142,10 @@ mod tests {
         let code =
             // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
             unsafe { tasks_apply(command.as_ptr(), command.len(), buf.as_mut_ptr(), buf.len()) };
-        let end = buf.iter().position(|b| *b == 0).expect("nul terminated");
+        let end = buf
+            .iter()
+            .position(|byte| *byte == 0)
+            .expect("nul terminated");
         (code, String::from_utf8(buf[..end].to_vec()).expect("utf8"))
     }
 
@@ -147,14 +164,14 @@ mod tests {
         assert_eq!(summary(), "tasks=3 done=1 open=2 assets=1");
         let mut small = [0u8; 4];
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        let len = unsafe { tasks_summary(small.as_mut_ptr(), small.len()) };
-        assert_eq!(len, "tasks=3 done=1 open=2 assets=1".len());
+        let small_len = unsafe { tasks_summary(small.as_mut_ptr(), small.len()) };
+        assert_eq!(small_len, "tasks=3 done=1 open=2 assets=1".len());
         assert_eq!(&small, b"tas\0");
         let name = "a.txt";
         let data = b"Wikipedia";
         let mut out = [0u8; 64];
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        let len = unsafe {
+        let report_len = unsafe {
             tasks_asset_report(
                 name.as_ptr(),
                 name.len(),
@@ -164,6 +181,6 @@ mod tests {
                 out.len(),
             )
         };
-        assert_eq!(&out[..len], b"asset a.txt bytes=9 adler32:11e60398");
+        assert_eq!(&out[..report_len], b"asset a.txt bytes=9 adler32:11e60398");
     }
 }

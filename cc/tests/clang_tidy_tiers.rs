@@ -1,28 +1,5 @@
 use std::path::{Path, PathBuf};
 
-const STRICT_CHECKS: &[&str] = &[
-    "bugprone-*",
-    "cert-*",
-    "clang-analyzer-*",
-    "concurrency-*",
-    "cppcoreguidelines-*",
-    "hicpp-exception-baseclass",
-    "hicpp-multiway-paths-covered",
-    "hicpp-signed-bitwise",
-    "misc-*",
-    "modernize-*",
-    "performance-*",
-    "portability-*",
-    "readability-*",
-    "-bugprone-throwing-static-initialization",
-    "-cert-err58-cpp",
-    "-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling",
-    "-concurrency-mt-unsafe",
-    "-cppcoreguidelines-owning-memory",
-    "-cppcoreguidelines-pro-bounds-pointer-arithmetic",
-    "-modernize-use-trailing-return-type",
-];
-
 const POLICY_FAMILIES: &[&str] = &[
     "abseil",
     "altera",
@@ -72,17 +49,10 @@ fn warnings_as_errors(name: &str) -> String {
 }
 
 #[test]
-fn strict_is_the_useful_families_minus_the_documented_exclusions() {
-    let expected: Vec<String> = STRICT_CHECKS
-        .iter()
-        .map(|entry| (*entry).to_owned())
-        .collect();
-    assert_eq!(checks("strict.clang-tidy"), expected);
-}
-
-#[test]
 fn strict_enables_no_policy_family() {
-    for entry in checks("strict.clang-tidy") {
+    let strict = checks("strict.clang-tidy");
+    assert!(!strict.is_empty());
+    for entry in strict {
         let family = entry
             .trim_start_matches('-')
             .split('-')

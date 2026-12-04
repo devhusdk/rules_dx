@@ -105,10 +105,6 @@ fn assert_consumer_compiler(commands: &[cc_context::CompileCommand]) {
         compiler.ends_with("bin/clang"),
         "the consumer's own compiler must be carried verbatim: {compiler}"
     );
-    assert_ne!(
-        compiler, "/usr/bin/gcc",
-        "the autodetected toolchain is not the consumer's"
-    );
 }
 
 fn tidy(env: &Env, bundle: &str) -> (Option<i32>, String) {

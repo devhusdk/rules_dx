@@ -20,42 +20,42 @@ pub struct HelpFlag {
 /// Help positional.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpPositional {
+    /// Defaults.
+    pub defaults: Vec<String>,
+    /// Multiple.
+    pub multiple: bool,
     /// Name.
     pub name: String,
     /// Required.
     pub required: bool,
-    /// Multiple.
-    pub multiple: bool,
     /// Values.
     pub values: Vec<String>,
-    /// Defaults.
-    pub defaults: Vec<String>,
 }
 
 /// Help env.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpEnv {
+    /// Default for.
+    pub default_for: Option<String>,
     /// Name.
     pub name: String,
     /// Shape.
     pub shape: String,
-    /// Default for.
-    pub default_for: Option<String>,
 }
 
 /// Help surface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpSurface {
-    /// Path.
-    pub path: Vec<String>,
-    /// Str.
-    pub page: Option<&'static str>,
-    /// Flags.
-    pub flags: Vec<HelpFlag>,
-    /// Positionals.
-    pub positionals: Vec<HelpPositional>,
     /// Exit codes.
     pub exit_codes: Vec<String>,
+    /// Flags.
+    pub flags: Vec<HelpFlag>,
+    /// Str.
+    pub page: Option<&'static str>,
+    /// Path.
+    pub path: Vec<String>,
+    /// Positionals.
+    pub positionals: Vec<HelpPositional>,
 }
 
 impl Command {

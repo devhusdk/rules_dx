@@ -1084,15 +1084,15 @@ const QUERY_STARTUP_OPTS: &[&str] = &["--noblock_for_lock"];
 const QUERY_MAX_BYTES: usize = 256 * 1024;
 
 struct Request {
-    words: Vec<OsString>,
-    start: PathBuf,
     base: PathBuf,
+    start: PathBuf,
+    words: Vec<OsString>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Selection {
-    workspace: PathBuf,
     startup: Vec<String>,
+    workspace: PathBuf,
 }
 
 impl Request {

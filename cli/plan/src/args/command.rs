@@ -1056,14 +1056,14 @@ pub enum Command {
 /// First slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FirstSlot {
+    /// Completion shells.
+    CompletionShells,
     /// None.
     None,
     /// Update sets.
     UpdateSets,
     /// Watch tasks.
     WatchTasks,
-    /// Completion shells.
-    CompletionShells,
 }
 
 /// Labels policy.
@@ -1082,18 +1082,18 @@ pub enum LabelsPolicy {
 /// Workflow verb.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkflowVerb {
-    /// Build.
-    Build,
-    /// Test.
-    Test,
-    /// Coverage.
-    Coverage,
     /// Bench.
     Bench,
-    /// Run.
-    Run,
+    /// Build.
+    Build,
+    /// Coverage.
+    Coverage,
     /// Fetch.
     Fetch,
+    /// Run.
+    Run,
+    /// Test.
+    Test,
     /// Vendor.
     Vendor,
 }
@@ -1141,39 +1141,39 @@ impl WorkflowVerb {
 pub struct CommandMeta {
     /// Command.
     pub command: Command,
+    /// Default release.
+    pub default_release: bool,
+    /// Str.
+    pub describe: &'static str,
+    /// First slot.
+    pub first_slot: FirstSlot,
+    /// Is adoption.
+    pub is_adoption: bool,
+    /// Is managed.
+    pub is_managed: bool,
+    /// Labels.
+    pub labels: LabelsPolicy,
     /// Str.
     pub name: &'static str,
     /// Str.
     pub scope_policy: &'static str,
     /// Str.
-    pub describe: &'static str,
+    pub scopes: &'static str,
     /// Str.
     pub usage: &'static str,
-    /// Str.
-    pub scopes: &'static str,
-    /// Is managed.
-    pub is_managed: bool,
-    /// Is adoption.
-    pub is_adoption: bool,
-    /// Default release.
-    pub default_release: bool,
     /// Workflow verb.
     pub workflow_verb: Option<WorkflowVerb>,
-    /// First slot.
-    pub first_slot: FirstSlot,
-    /// Labels.
-    pub labels: LabelsPolicy,
 }
 
 /// Output caps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputCaps {
-    /// Text.
-    pub text: bool,
     /// Json.
     pub json: bool,
     /// Streamed.
     pub streamed: bool,
+    /// Text.
+    pub text: bool,
 }
 
 impl Command {

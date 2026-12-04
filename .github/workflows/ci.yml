@@ -88,7 +88,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: e2e/consumer
+        working-directory: e2e
     strategy:
       fail-fast: false
       matrix:
@@ -105,15 +105,15 @@ jobs:
         if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
       - name: Use the Bazel version of this checkout
         if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
-        run: echo "USE_BAZEL_VERSION=$(cat ../../.bazelversion)" >> "$GITHUB_ENV"
+        run: echo "USE_BAZEL_VERSION=$(cat ../.bazelversion)" >> "$GITHUB_ENV"
       - name: Write the consumer's .dx and rules_dx wiring with the dx of this checkout
         if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
-        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null
+        run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && DX_LAUNCHER_BAZEL_FLAGS="$BAZEL_CONFIG $BB_ARGS" ../tools/dx generate --apply -- "${options[@]}" --remote_download_outputs=minimal < /dev/null
       - name: Fail if dx generate changed or added a consumer file git keeps
         if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         uses: ./.github/actions/assert-clean-tree
         with:
-          path: e2e/consumer
+          path: e2e
       - name: Test every target
         if: ${{ needs.e2e-scope.outputs.needed == 'true' }}
         run: read -ra options <<< "$BAZEL_CONFIG $BB_ARGS" && bazel test "${options[@]}" --remote_download_outputs=minimal //...

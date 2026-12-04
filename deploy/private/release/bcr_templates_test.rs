@@ -64,10 +64,10 @@ fn presubmit_covers_five_platforms_and_the_dx_commands() {
     let help = &module["tasks"]["run_dx_help"];
     assert_eq!(strings(&help["run_targets"]), ["@rules_dx//dx/launch:dx"]);
     assert_eq!(strings(&help["run_flags"]), ["--", "--help"]);
-    assert_eq!(
-        strings(&module["tasks"]["test_hello"]["test_targets"]),
-        ["//:hello_test"]
-    );
+    assert_eq!(module["module_path"], "e2e");
+    let all = &module["tasks"]["test_all"];
+    assert_eq!(strings(&all["build_targets"]), ["//..."]);
+    assert_eq!(strings(&all["test_targets"]), ["//..."]);
 }
 
 const LINUX: &[&str] = &["debian11", "ubuntu2204"];
@@ -95,9 +95,8 @@ fn presubmit_macos_host_builds_apple_and_skips_qt() {
 fn presubmit_every_host_gets_the_shared_targets() {
     for host in [LINUX, MACOS, &["windows"], &["ubuntu2204_arm64"]] {
         let targets = host_targets(&template("presubmit.yml"), host);
-        assert_eq!(count(&targets, "//:hello_test"), 1);
-        assert_eq!(count(&targets, "//:android_device_cc"), 1);
-        assert_eq!(count(&targets, "//main_in_dep"), 1);
+        assert!(targets.contains(&("build".to_owned(), "//...".to_owned())));
+        assert!(targets.contains(&("test".to_owned(), "//...".to_owned())));
     }
 }
 
@@ -105,7 +104,7 @@ fn presubmit_every_host_gets_the_shared_targets() {
 fn presubmit_unknown_host_gets_only_matrix_tasks() {
     let targets = host_targets(&template("presubmit.yml"), &[]);
     assert_eq!(count(&targets, "//qt_hello"), 0);
-    assert_eq!(count(&targets, "//:hello_test"), 1);
+    assert_eq!(count(&targets, "//..."), 2);
 }
 
 #[test]
@@ -130,7 +129,10 @@ fn presubmit_qt_builds_for_the_qt_platform_of_the_host() {
         host_build_flags(&text, &["ubuntu2204_arm64"], "//qt_hello"),
         ["--platforms=@rules_dx//qt:linux_arm64"]
     );
-    assert!(host_build_flags(&text, LINUX, "//main_in_dep").is_empty());
+    assert_eq!(
+        host_build_flags(&text, LINUX, "//..."),
+        ["--skip_incompatible_explicit_targets"]
+    );
 }
 
 #[test]

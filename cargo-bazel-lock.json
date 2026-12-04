@@ -1,5 +1,5 @@
 {
-  "checksum": "a52feb0165722619ffcd231da65db2607091443301183cac25fbcf34ed984c4c",
+  "checksum": "b975fedd653268083ce132391463c8e796999adece2a6ff40d362fa17bb5f7f9",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -9774,6 +9774,10 @@
           {
             "id": "tempfile 3.27.0",
             "target": "tempfile"
+          },
+          {
+            "id": "yaml_serde 0.10.7",
+            "target": "yaml_serde"
           }
         ],
         "edition": "2024"

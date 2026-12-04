@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, Exit, SpawnSpec,
@@ -12,9 +12,18 @@ use clap_complete::engine::{ArgValueCompleter, CompletionCandidate, ValueComplet
 use super::ArgsError;
 use super::command::{COMMANDS, Command, FirstSlot};
 use super::grammar::option_at;
+use dx_adopt::dependency_sets;
+use dx_path::bazel_package;
+use dx_process::lifecycle;
+use dx_update::edit::UpdateSet;
+use std::env;
+use std::fs;
+use std::str;
 
+/// Completion shells.
 pub const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 
+/// Complete var.
 pub const COMPLETE_VAR: &str = "COMPLETE";
 
 const COMPLETION_BIN: &str = "dx";
@@ -37,15 +46,23 @@ const QUERY_STARTUP_OPTS: &[&str] = &["--noblock_for_lock"];
 
 const QUERY_MAX_BYTES: usize = 256 * 1024;
 
+/// Try complete.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn try_complete() -> Result<bool, dx_error::DxError> {
     clap_complete::CompleteEnv::with_factory(super::grammar::cli_command)
         .try_complete(
-            std::env::args_os(),
+            env::args_os(),
             dx_process::current_directory().ok().as_deref(),
         )
         .map_err(|error| dx_error::DxError::infra(error.to_string()))
 }
 
+/// With scope completers.
+#[inline]
 pub fn with_scope_completers(
     command: clap::Command,
     words: impl IntoIterator<Item = OsString>,
@@ -87,6 +104,12 @@ fn with_request(mut command: clap::Command, request: Request) -> clap::Command {
     command
 }
 
+/// Render completion.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn render_completion(shell: &str) -> Result<String, ArgsError> {
     let unknown = || ArgsError::UnknownShell {
         shell: shell.to_owned(),
@@ -110,17 +133,19 @@ pub fn render_completion(shell: &str) -> Result<String, ArgsError> {
     String::from_utf8(script).ok().ok_or_else(unknown)
 }
 
+/// Registers callback.
 #[must_use]
+#[inline]
 pub fn registers_callback(script: &str, shell: &str) -> bool {
     !script.is_empty() && script.contains(COMPLETE_VAR) && script.contains(shell)
 }
 
 fn prior_scopes(words: &[OsString]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut index = match words.iter().position(|word| word == "--") {
-        Some(separator) => separator + 1,
-        None => 0,
-    };
+    let mut index = words
+        .iter()
+        .position(|word| word == "--")
+        .map_or(0, |separator| separator + 1);
     while let Some(word) = words.get(index) {
         let word = word.to_string_lossy().into_owned();
         index += 1;
@@ -242,7 +267,7 @@ fn is_workspace_root(dir: &Path) -> bool {
 }
 
 fn read_bazelignore(workspace: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(workspace.join(".bazelignore")) else {
+    let Ok(text) = fs::read_to_string(workspace.join(".bazelignore")) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -330,25 +355,25 @@ fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec 
 }
 
 fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
-    match dx_process::lifecycle::run_within(spec, QUERY_CLEANUP) {
+    match lifecycle::run_within(spec, QUERY_CLEANUP) {
         Ok(ChildOutcome::Finished {
             exit: Exit::Code(0),
             stdout,
-            ..
+            stderr: _,
         }) => parse_labels(&stdout),
         _ => Vec::new(),
     }
 }
 
 fn parse_labels(stdout: &[u8]) -> Vec<String> {
-    let Ok(text) = std::str::from_utf8(stdout) else {
+    let Ok(text) = str::from_utf8(stdout) else {
         return Vec::new();
     };
     let mut out: Vec<String> = text
         .lines()
         .map(str::trim)
         .filter(|line| line.starts_with("//") && !line.contains(char::is_whitespace))
-        .map(ToString::to_string)
+        .map(str::to_owned)
         .collect();
     out.sort();
     out.dedup();
@@ -400,7 +425,7 @@ fn prefixed(names: &[&str], current: &str) -> Vec<String> {
 }
 
 fn declared_sets(workspace: &Path) -> Vec<String> {
-    match dx_adopt::dependency_sets::load(workspace) {
+    match dependency_sets::load(workspace) {
         Ok(Some(registry)) => registry.names().into_iter().map(String::from).collect(),
         _ => Vec::new(),
     }
@@ -410,7 +435,7 @@ fn update_set_hints(declared: &[String], current: &str) -> Vec<String> {
     let names: Vec<&str> = declared
         .iter()
         .map(String::as_str)
-        .chain(dx_update::edit::UpdateSet::builtin_names())
+        .chain(UpdateSet::builtin_names())
         .collect();
     prefixed(&names, current)
 }
@@ -475,7 +500,7 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
                 continue;
             }
         }
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+        let Ok(entries) = fs::read_dir(&dir) else {
             continue;
         };
         let mut has_build = false;
@@ -488,7 +513,7 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
             if name.starts_with('.') || name.starts_with("bazel-") {
                 continue;
             }
-            if dx_path::bazel_package::is_package_marker(&entry) {
+            if bazel_package::is_package_marker(&entry) {
                 has_build = true;
                 continue;
             }
@@ -532,7 +557,9 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::{CommandFactory, ValueEnum};
+    use clap::{CommandFactory as _, ValueEnum as _};
+    use clap_complete::engine;
+    use std::time::Instant;
 
     fn complete(argv: &[&str], workspace: &Path) -> Vec<String> {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
@@ -558,7 +585,7 @@ mod tests {
         };
         let mut command = with_request(super::super::grammar::Cli::command(), request);
         let index = words.len() - 1;
-        clap_complete::engine::complete(&mut command, words.to_vec(), index, Some(workspace))
+        engine::complete(&mut command, words.to_vec(), index, Some(workspace))
             .expect("complete")
             .iter()
             .map(|candidate| candidate.get_value().to_string_lossy().into_owned())
@@ -568,9 +595,9 @@ mod tests {
     fn workspace_with_package() -> tempfile::TempDir {
         let scratch = tempfile::tempdir().expect("scratch");
         let root = scratch.path();
-        std::fs::create_dir_all(root.join("pkg")).expect("mkdir");
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        std::fs::write(root.join("pkg/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("pkg")).expect("mkdir");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("pkg/BUILD.bazel"), "").expect("marker");
         scratch
     }
 
@@ -626,11 +653,7 @@ mod tests {
                     let mut want: Vec<String> = declared
                         .iter()
                         .cloned()
-                        .chain(
-                            dx_update::edit::UpdateSet::builtin_names()
-                                .into_iter()
-                                .map(String::from),
-                        )
+                        .chain(UpdateSet::builtin_names().into_iter().map(String::from))
                         .collect();
                     want.sort();
                     want.dedup();
@@ -911,7 +934,7 @@ mod tests {
         let scratch = tempfile::tempdir().expect("scratch");
         let root = scratch.path();
         for dir in ["", "pkg/a", "pkg/b", ".hidden", "bazel-out"] {
-            std::fs::create_dir_all(root.join(dir)).expect("mkdir");
+            fs::create_dir_all(root.join(dir)).expect("mkdir");
         }
         for marker in [
             "BUILD.bazel",
@@ -920,12 +943,12 @@ mod tests {
             ".hidden/BUILD.bazel",
             "bazel-out/BUILD.bazel",
         ] {
-            std::fs::write(root.join(marker), "").expect("marker");
+            fs::write(root.join(marker), "").expect("marker");
         }
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(root.join("pkg/a"), root.join("linked")).expect("symlink");
-            std::fs::write(root.join("linked/BUILD.bazel"), "").expect("marker");
+            fs::write(root.join("linked/BUILD.bazel"), "").expect("marker");
         }
         let mut got = label_candidates_from_workspace(root, "", 100);
         got.sort();
@@ -958,10 +981,10 @@ mod tests {
         let scratch = tempfile::tempdir().expect("scratch");
         let root = scratch.path();
         for dir in ["pkg/c", "pkg/d/out", "pkg/e", "pkg/f"] {
-            std::fs::create_dir_all(root.join(dir)).expect("mkdir");
+            fs::create_dir_all(root.join(dir)).expect("mkdir");
         }
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        std::fs::write(root.join("pkg/c/real.bzl"), "").expect("marker");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("pkg/c/real.bzl"), "").expect("marker");
         std::os::unix::fs::symlink("real.bzl", root.join("pkg/c/BUILD")).expect("symlink");
         std::os::unix::fs::symlink("out", root.join("pkg/d/BUILD.bazel")).expect("symlink");
         std::os::unix::fs::symlink("missing", root.join("pkg/e/BUILD")).expect("symlink");
@@ -974,17 +997,17 @@ mod tests {
 
     fn module_workspace() -> tempfile::TempDir {
         let scratch = tempfile::tempdir().expect("scratch");
-        std::fs::write(scratch.path().join("MODULE.bazel"), "").expect("marker");
+        fs::write(scratch.path().join("MODULE.bazel"), "").expect("marker");
         scratch
     }
 
     fn workspace_with_packages(names: &[&str]) -> tempfile::TempDir {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
         for name in names {
-            std::fs::create_dir_all(root.join(name)).expect("mkdir");
-            std::fs::write(root.join(format!("{name}/BUILD.bazel")), "").expect("marker");
+            fs::create_dir_all(root.join(name)).expect("mkdir");
+            fs::write(root.join(format!("{name}/BUILD.bazel")), "").expect("marker");
         }
         scratch
     }
@@ -1013,10 +1036,10 @@ mod tests {
         let base = start.join("sub");
         let other = outer.path().join("other");
         for dir in [&base, &other] {
-            std::fs::create_dir_all(dir).expect("mkdir");
-            std::fs::write(dir.join("MODULE.bazel"), "").expect("marker");
+            fs::create_dir_all(dir).expect("mkdir");
+            fs::write(dir.join("MODULE.bazel"), "").expect("marker");
         }
-        std::fs::write(start.join("MODULE.bazel"), "").expect("marker");
+        fs::write(start.join("MODULE.bazel"), "").expect("marker");
         let request = Request {
             words: words_of(&["build", "--workspace=../../other", ""]),
             start: start.clone(),
@@ -1104,13 +1127,13 @@ mod tests {
     fn nested_workspaces_are_excluded() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        std::fs::create_dir_all(root.join("pkg")).expect("mkdir");
-        std::fs::write(root.join("pkg/BUILD.bazel"), "").expect("marker");
-        std::fs::create_dir_all(root.join("nested/inner")).expect("mkdir");
-        std::fs::write(root.join("nested/MODULE.bazel"), "").expect("marker");
-        std::fs::write(root.join("nested/BUILD.bazel"), "").expect("marker");
-        std::fs::write(root.join("nested/inner/BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("pkg")).expect("mkdir");
+        fs::write(root.join("pkg/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("nested/inner")).expect("mkdir");
+        fs::write(root.join("nested/MODULE.bazel"), "").expect("marker");
+        fs::write(root.join("nested/BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("nested/inner/BUILD.bazel"), "").expect("marker");
         let got = label_candidates_from_workspace(root, "", 100);
         assert!(
             got.iter().any(|value| value == "//pkg/..."),
@@ -1128,12 +1151,12 @@ mod tests {
     fn bazelignore_excludes_listed_dirs() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
         for dir in ["kept", "ignored", "ignored/nested"] {
-            std::fs::create_dir_all(root.join(dir)).expect("mkdir");
-            std::fs::write(root.join(format!("{dir}/BUILD.bazel")), "").expect("marker");
+            fs::create_dir_all(root.join(dir)).expect("mkdir");
+            fs::write(root.join(format!("{dir}/BUILD.bazel")), "").expect("marker");
         }
-        std::fs::write(root.join(".bazelignore"), "ignored\n# kept stays\n").expect("ignore");
+        fs::write(root.join(".bazelignore"), "ignored\n# kept stays\n").expect("ignore");
         let got = label_candidates_from_workspace(root, "", 100);
         assert!(
             got.iter().any(|value| value == "//kept/..."),
@@ -1154,10 +1177,10 @@ mod tests {
     fn spaced_workspace_paths_complete() {
         let scratch = tempfile::tempdir().expect("scratch");
         let spaced = scratch.path().join("with space").join("ws");
-        std::fs::create_dir_all(spaced.join("pkg")).expect("mkdir");
-        std::fs::write(spaced.join("MODULE.bazel"), "").expect("marker");
-        std::fs::write(spaced.join("BUILD.bazel"), "").expect("marker");
-        std::fs::write(spaced.join("pkg/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(spaced.join("pkg")).expect("mkdir");
+        fs::write(spaced.join("MODULE.bazel"), "").expect("marker");
+        fs::write(spaced.join("BUILD.bazel"), "").expect("marker");
+        fs::write(spaced.join("pkg/BUILD.bazel"), "").expect("marker");
         let other = workspace_with_packages(&["elsewhere"]);
         let spaced_text = spaced.to_string_lossy().into_owned();
         let got = complete(
@@ -1178,14 +1201,14 @@ mod tests {
     fn new_packages_appear_without_cache() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        std::fs::create_dir_all(root.join("pkg/a")).expect("mkdir");
-        std::fs::write(root.join("pkg/a/BUILD.bazel"), "").expect("marker");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("pkg/a")).expect("mkdir");
+        fs::write(root.join("pkg/a/BUILD.bazel"), "").expect("marker");
         let first = label_candidates_from_workspace(root, "", 100);
         assert!(first.iter().any(|value| value == "//pkg/a/..."));
         assert!(!first.iter().any(|value| value == "//pkg/b/..."));
-        std::fs::create_dir_all(root.join("pkg/b")).expect("mkdir");
-        std::fs::write(root.join("pkg/b/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("pkg/b")).expect("mkdir");
+        fs::write(root.join("pkg/b/BUILD.bazel"), "").expect("marker");
         let second = label_candidates_from_workspace(root, "", 100);
         assert!(second.iter().any(|value| value == "//pkg/a/..."));
         assert!(
@@ -1198,11 +1221,11 @@ mod tests {
     fn package_cap_stops_the_walk() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        for index in 0..250 {
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        for index in 0_i32..250_i32 {
             let dir = format!("pkg/{index:03}");
-            std::fs::create_dir_all(root.join(&dir)).expect("mkdir");
-            std::fs::write(root.join(format!("{dir}/BUILD.bazel")), "").expect("marker");
+            fs::create_dir_all(root.join(&dir)).expect("mkdir");
+            fs::write(root.join(format!("{dir}/BUILD.bazel")), "").expect("marker");
         }
         let expected = |count: usize| -> Vec<String> {
             (0..count).map(|i| format!("//pkg/{i:03}/...")).collect()
@@ -1218,17 +1241,17 @@ mod tests {
     fn visited_cap_stops_the_walk() {
         let scratch = module_workspace();
         let root = scratch.path();
-        std::fs::write(root.join("BUILD.bazel"), "").expect("marker");
-        for index in 0..1997 {
-            std::fs::create_dir_all(root.join(format!("a/{index:04}"))).expect("mkdir");
+        fs::write(root.join("BUILD.bazel"), "").expect("marker");
+        for index in 0_i32..1_997_i32 {
+            fs::create_dir_all(root.join(format!("a/{index:04}"))).expect("mkdir");
         }
-        std::fs::create_dir_all(root.join("z")).expect("mkdir");
-        std::fs::write(root.join("z/BUILD.bazel"), "").expect("marker");
+        fs::create_dir_all(root.join("z")).expect("mkdir");
+        fs::write(root.join("z/BUILD.bazel"), "").expect("marker");
         assert_eq!(
             label_candidates_from_workspace(root, "", 100),
             vec!["//z/...".to_owned()]
         );
-        std::fs::create_dir_all(root.join("a/1997")).expect("mkdir");
+        fs::create_dir_all(root.join("a/1997")).expect("mkdir");
         assert_eq!(
             label_candidates_from_workspace(root, "", 100),
             [] as [String; 0]
@@ -1271,7 +1294,7 @@ mod tests {
 
     #[test]
     fn target_query_runs_once_per_package_and_filters() {
-        use std::cell::RefCell;
+        use core::cell::RefCell;
         let seen: RefCell<Vec<String>> = RefCell::new(Vec::new());
         let query = |_: &Path, package: &str| {
             seen.borrow_mut().push(package.to_owned());
@@ -1308,11 +1331,11 @@ mod tests {
 
     #[test]
     fn target_query_skips_nested_workspaces_and_ignored_dirs() {
-        use std::cell::RefCell;
+        use core::cell::RefCell;
         let scratch = module_workspace();
         let root = scratch.path();
         for dir in ["pkg", "nested/inner", "deep/x", "ignored/sub"] {
-            std::fs::create_dir_all(root.join(dir)).expect("mkdir");
+            fs::create_dir_all(root.join(dir)).expect("mkdir");
         }
         for file in [
             "pkg/BUILD.bazel",
@@ -1322,9 +1345,9 @@ mod tests {
             "deep/x/BUILD.bazel",
             "ignored/sub/BUILD.bazel",
         ] {
-            std::fs::write(root.join(file), "").expect("marker");
+            fs::write(root.join(file), "").expect("marker");
         }
-        std::fs::write(root.join(".bazelignore"), "ignored\n").expect("ignore");
+        fs::write(root.join(".bazelignore"), "ignored\n").expect("ignore");
         let seen: RefCell<Vec<String>> = RefCell::new(Vec::new());
         let query = |_: &Path, package: &str| {
             seen.borrow_mut().push(package.to_owned());
@@ -1483,7 +1506,7 @@ mod tests {
         argv.extend(flags.iter().map(OsString::from));
         SpawnSpec {
             argv,
-            cwd: std::env::temp_dir(),
+            cwd: env::temp_dir(),
             env: EnvPolicy::Inherited { extra: Vec::new() },
             capture: CapturePolicy { max_bytes },
             timeout: QUERY_TIMEOUT,
@@ -1510,10 +1533,10 @@ mod tests {
     #[test]
     fn a_probe_past_the_byte_bound_falls_back_without_waiting() {
         let spec = probe_spec(&["--stdout-bytes=1048576"], QUERY_MAX_BYTES);
-        let started = std::time::Instant::now();
-        let outcome = dx_process::lifecycle::run_within(&spec, QUERY_CLEANUP);
+        let started = Instant::now();
+        let outcome = lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
-            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { .. })),
+            matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _ })),
             "output past pipe capacity must drain while the child runs: {outcome:?}"
         );
         assert_eq!(run_label_query(&spec), [] as [String; 0]);
@@ -1532,7 +1555,7 @@ mod tests {
             ],
             QUERY_MAX_BYTES,
         );
-        let started = std::time::Instant::now();
+        let started = Instant::now();
         assert_eq!(run_label_query(&spec), [] as [String; 0]);
         assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
         dx_testing::assert_alive_lock_released(&lock);
@@ -1551,7 +1574,7 @@ mod tests {
             ],
             QUERY_MAX_BYTES,
         );
-        let started = std::time::Instant::now();
+        let started = Instant::now();
         assert_eq!(run_label_query(&spec), [] as [String; 0]);
         assert!(started.elapsed() < HANG_GUARD, "{:?}", started.elapsed());
         dx_testing::assert_alive_lock_released(&lock);

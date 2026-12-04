@@ -1,71 +1,96 @@
 use super::command::Command;
+use dx_adopt::defaults::ENV_DEFAULTS;
 
+/// Root page.
 pub const ROOT_PAGE: &str = "README.md";
 
+/// Help flag.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct HelpFlag {
+    /// Name.
     pub name: String,
+    /// Aliases.
     pub aliases: Vec<String>,
+    /// Values.
     pub values: Vec<String>,
+    /// Defaults.
     pub defaults: Vec<String>,
 }
 
+/// Help positional.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpPositional {
+    /// Name.
     pub name: String,
+    /// Required.
     pub required: bool,
+    /// Multiple.
     pub multiple: bool,
+    /// Values.
     pub values: Vec<String>,
+    /// Defaults.
     pub defaults: Vec<String>,
 }
 
+/// Help env.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpEnv {
+    /// Name.
     pub name: String,
+    /// Shape.
     pub shape: String,
+    /// Default for.
     pub default_for: Option<String>,
 }
 
+/// Help surface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpSurface {
+    /// Path.
     pub path: Vec<String>,
+    /// Str.
     pub page: Option<&'static str>,
+    /// Flags.
     pub flags: Vec<HelpFlag>,
+    /// Positionals.
     pub positionals: Vec<HelpPositional>,
+    /// Exit codes.
     pub exit_codes: Vec<String>,
 }
 
 impl Command {
+    /// Page.
     #[must_use]
-    pub fn page(self) -> &'static str {
+    #[inline]
+    pub const fn page(self) -> &'static str {
         match self {
-            Command::Security | Command::License | Command::Update => "audit-update.md",
-            Command::Lint | Command::Typecheck | Command::Format => "quality.md",
-            Command::Generate => "generate.md",
-            Command::Build | Command::Test | Command::Coverage | Command::Run => {
-                "build-test-coverage.md"
-            }
-            Command::Bench => "bench.md",
-            Command::Deploy => "deploy.md",
-            Command::Check => "check.md",
-            Command::Clean => "clean.md",
-            Command::Sync => "sync.md",
-            Command::Init => "init.md",
-            Command::Upgrade => "upgrade.md",
-            Command::Status => "status.md",
-            Command::Watch => "watch.md",
-            Command::Completion => "completion.md",
-            Command::Docs => "docs.md",
-            Command::Worktree => "worktree.md",
-            Command::Fuzz => "fuzz.md",
-            Command::Config => "config.md",
-            Command::Fetch => "fetch.md",
-            Command::Lock => "lock.md",
+            Self::Security | Self::License | Self::Update => "audit-update.md",
+            Self::Lint | Self::Typecheck | Self::Format => "quality.md",
+            Self::Generate => "generate.md",
+            Self::Build | Self::Test | Self::Coverage | Self::Run => "build-test-coverage.md",
+            Self::Bench => "bench.md",
+            Self::Deploy => "deploy.md",
+            Self::Check => "check.md",
+            Self::Clean => "clean.md",
+            Self::Sync => "sync.md",
+            Self::Init => "init.md",
+            Self::Upgrade => "upgrade.md",
+            Self::Status => "status.md",
+            Self::Watch => "watch.md",
+            Self::Completion => "completion.md",
+            Self::Docs => "docs.md",
+            Self::Worktree => "worktree.md",
+            Self::Fuzz => "fuzz.md",
+            Self::Config => "config.md",
+            Self::Fetch => "fetch.md",
+            Self::Lock => "lock.md",
         }
     }
 }
 
+/// Exit codes in.
 #[must_use]
+#[inline]
 pub fn exit_codes_in(help: &str) -> Vec<String> {
     let mut codes = Vec::new();
     for line in help.lines() {
@@ -152,15 +177,15 @@ fn visible_positionals(command: &clap::Command) -> Vec<HelpPositional> {
         .collect()
 }
 
+/// Help environment.
 #[must_use]
+#[inline]
 pub fn help_environment() -> Vec<HelpEnv> {
-    let defaults = dx_adopt::defaults::ENV_DEFAULTS
-        .into_iter()
-        .map(|(name, flag, shape)| HelpEnv {
-            name: name.to_owned(),
-            shape: shape.to_owned(),
-            default_for: Some(flag.to_owned()),
-        });
+    let defaults = ENV_DEFAULTS.into_iter().map(|(name, flag, shape)| HelpEnv {
+        name: name.to_owned(),
+        shape: shape.to_owned(),
+        default_for: Some(flag.to_owned()),
+    });
     let others = super::help::OTHER_ENV
         .into_iter()
         .map(|(name, shape, _)| HelpEnv {
@@ -199,7 +224,9 @@ fn collect(
     }
 }
 
+/// Help surface.
 #[must_use]
+#[inline]
 pub fn help_surface() -> Vec<HelpSurface> {
     let mut root = super::grammar::cli_command();
     root.build();

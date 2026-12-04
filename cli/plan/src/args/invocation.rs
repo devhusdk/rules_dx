@@ -2,179 +2,280 @@ use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
 
 use super::Command;
 use super::build_mode::{BuildMode, resolve_build_mode};
+use crate::args::Agent;
+use crate::args::Ci;
+use crate::plan;
+use dx_adopt::defaults::BuildSlots;
+use std::path::Path;
+use std::time::Duration;
 
+/// Affected handoff.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AffectedHandoff {
+    /// Tests.
     pub tests: Vec<String>,
+    /// Coverage tests.
     pub coverage_tests: Vec<String>,
+    /// Base.
     pub base: Option<String>,
+    /// Generate.
     pub generate: Vec<String>,
+    /// Format.
     pub format: Vec<String>,
+    /// Lint.
     pub lint: Vec<String>,
+    /// Typecheck.
     pub typecheck: Vec<String>,
+    /// Writable.
     pub writable: Option<Vec<String>>,
+    /// Whole repo tests.
     pub whole_repo_tests: bool,
 }
 
+/// Report request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportRequest {
+    /// Format.
     pub format: String,
+    /// Destination.
     pub destination: String,
 }
 
+/// Operation mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperationMode {
+    /// Check.
     Check,
+    /// Apply.
     Apply,
 }
 
 impl OperationMode {
+    /// Name.
     #[must_use]
-    pub fn name(self) -> &'static str {
+    #[inline]
+    pub const fn name(self) -> &'static str {
         match self {
-            OperationMode::Check => "check",
-            OperationMode::Apply => "apply",
+            Self::Check => "check",
+            Self::Apply => "apply",
         }
     }
 }
 
+/// Common options.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommonOptions {
+    /// Output.
     pub output: OutputMode,
+    /// Include edits.
     pub include_edits: bool,
+    /// Max findings.
     pub max_findings: Option<u32>,
+    /// Reports.
     pub reports: Vec<ReportRequest>,
+    /// Quiet.
     pub quiet: bool,
+    /// Verbose.
     pub verbose: bool,
+    /// Color.
     pub color: ColorMode,
 }
 
+/// Hint scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HintScope {
+    /// Affected.
     Affected,
+    /// Targets.
     Targets(Vec<String>),
 }
 
+/// Umbrella origin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UmbrellaOrigin {
+    /// Command.
     pub command: Command,
+    /// Scope.
     pub scope: HintScope,
 }
 
+/// Quality request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QualityRequest {
+    /// Command.
     pub command: Command,
+    /// Mode.
     pub mode: OperationMode,
+    /// Targets.
     pub targets: Vec<String>,
+    /// Bazel options.
     pub bazel_options: Vec<String>,
+    /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
+    /// Workspace.
     pub workspace: Option<String>,
+    /// Common.
     pub common: CommonOptions,
+    /// Fail on.
     pub fail_on: Threshold,
+    /// Origin.
     pub origin: Option<UmbrellaOrigin>,
+    /// Unsafe fixes.
     pub unsafe_fixes: bool,
+    /// Online.
     pub online: bool,
+    /// Writable.
     pub writable: Option<Vec<String>>,
 }
 
+/// Generate request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerateRequest {
+    /// Mode.
     pub mode: OperationMode,
+    /// Targets.
     pub targets: Vec<String>,
+    /// Bazel options.
     pub bazel_options: Vec<String>,
+    /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
+    /// Workspace.
     pub workspace: Option<String>,
+    /// Common.
     pub common: CommonOptions,
+    /// Writable.
     pub writable: Option<Vec<String>>,
 }
 
+/// Umbrella request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UmbrellaRequest {
+    /// Command.
     pub command: Command,
+    /// Mode.
     pub mode: OperationMode,
+    /// Apply.
     pub apply: bool,
+    /// Targets.
     pub targets: Vec<String>,
+    /// Scope.
     pub scope: HintScope,
+    /// Generate targets.
     pub generate_targets: Vec<String>,
+    /// Format targets.
     pub format_targets: Vec<String>,
+    /// Lint targets.
     pub lint_targets: Vec<String>,
+    /// Typecheck targets.
     pub typecheck_targets: Vec<String>,
+    /// Test.
     pub test: Option<Box<Invocation>>,
+    /// Coverage.
     pub coverage: Option<Box<Invocation>>,
+    /// Bazel options.
     pub bazel_options: Vec<String>,
+    /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
+    /// Workspace.
     pub workspace: Option<String>,
+    /// Common.
     pub common: CommonOptions,
+    /// Fail on.
     pub fail_on: Threshold,
+    /// Unsafe fixes.
     pub unsafe_fixes: bool,
+    /// Commits base.
     pub commits_base: Option<String>,
+    /// Writable.
     pub writable: Option<Vec<String>>,
 }
 
 impl CommonOptions {
+    /// Chatty.
     #[must_use]
+    #[inline]
     pub fn chatty(&self) -> bool {
         dx_text_visible(&self.output) && !self.quiet
     }
 }
 
 impl QualityRequest {
+    /// Operation.
     #[must_use]
-    pub fn operation(&self) -> OperationMode {
+    #[inline]
+    pub const fn operation(&self) -> OperationMode {
         self.mode
     }
 
+    /// Applies.
     #[must_use]
+    #[inline]
     pub fn applies(&self) -> bool {
         self.mode == OperationMode::Apply
     }
 
+    /// Chatty.
     #[must_use]
+    #[inline]
     pub fn chatty(&self) -> bool {
         self.common.chatty()
     }
 }
 
 impl GenerateRequest {
+    /// Operation.
     #[must_use]
-    pub fn operation(&self) -> OperationMode {
+    #[inline]
+    pub const fn operation(&self) -> OperationMode {
         self.mode
     }
 
+    /// Applies.
     #[must_use]
+    #[inline]
     pub fn applies(&self) -> bool {
         self.mode == OperationMode::Apply
     }
 
+    /// Chatty.
     #[must_use]
+    #[inline]
     pub fn chatty(&self) -> bool {
         self.common.chatty()
     }
 
+    /// Bazel head.
     #[must_use]
+    #[inline]
     pub fn bazel_head(&self) -> dx_process::BazelHead {
         let mut options = vec![BuildMode::default_for(Command::Generate).config_flag()];
         options.extend(self.bazel_options.iter().cloned());
         dx_process::BazelHead {
             startup: self.bazel_startup_options.clone(),
             options,
-            settings: crate::plan::shared_settings("build"),
+            settings: plan::shared_settings("build"),
         }
     }
 }
 
 impl UmbrellaRequest {
+    /// Operation.
     #[must_use]
-    pub fn operation(&self) -> OperationMode {
+    #[inline]
+    pub const fn operation(&self) -> OperationMode {
         self.mode
     }
 
+    /// Applies.
     #[must_use]
+    #[inline]
     pub fn applies(&self) -> bool {
         self.mode == OperationMode::Apply
     }
 
+    /// Selects nothing.
     #[must_use]
+    #[inline]
     pub fn selects_nothing(&self, phase: Command) -> bool {
         let targets = if phase == Command::Format {
             &self.format_targets
@@ -190,6 +291,12 @@ impl UmbrellaRequest {
         self.scope == HintScope::Affected && targets.is_empty()
     }
 
+    /// Phase quality request.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn phase_quality_request(
         &self,
         phase: Command,
@@ -198,11 +305,19 @@ impl UmbrellaRequest {
         self.quality_request(phase, self.mode, reports)
     }
 
+    /// Phase generate request.
     #[must_use]
+    #[inline]
     pub fn phase_generate_request(&self, reports: Vec<ReportRequest>) -> GenerateRequest {
         self.generate_request(self.mode, reports)
     }
 
+    /// Verify quality request.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn verify_quality_request(
         &self,
         phase: Command,
@@ -212,7 +327,9 @@ impl UmbrellaRequest {
         Ok(request)
     }
 
+    /// Verify generate request.
     #[must_use]
+    #[inline]
     pub fn verify_generate_request(&self) -> GenerateRequest {
         self.generate_request(OperationMode::Check, Vec::new())
     }
@@ -224,7 +341,7 @@ impl UmbrellaRequest {
         }
     }
 
-    fn common_with(&self, reports: Vec<ReportRequest>) -> CommonOptions {
+    const fn common_with(&self, reports: Vec<ReportRequest>) -> CommonOptions {
         CommonOptions {
             output: self.common.output,
             include_edits: self.common.include_edits,
@@ -292,83 +409,157 @@ impl UmbrellaRequest {
     clippy::struct_excessive_bools,
     reason = "independent on/off options, one per command line flag"
 )]
+/// Invocation.
 pub struct Invocation {
+    /// Command.
     pub command: Command,
+    /// Apply.
     pub apply: bool,
+    /// Debug.
     pub debug: bool,
+    /// Release.
     pub release: bool,
+    /// Workspace.
     pub workspace: Option<String>,
+    /// Quiet.
     pub quiet: bool,
+    /// Verbose.
     pub verbose: bool,
+    /// Color.
     pub color: ColorMode,
+    /// Output.
     pub output: OutputMode,
+    /// Reports.
     pub reports: Vec<ReportRequest>,
+    /// Fail on.
     pub fail_on: Threshold,
-    pub build_slots: Option<dx_adopt::defaults::BuildSlots>,
-    pub build_slots_wait: Option<std::time::Duration>,
+    /// Build slots.
+    pub build_slots: Option<BuildSlots>,
+    /// Build slots wait.
+    pub build_slots_wait: Option<Duration>,
+    /// Poll.
     pub poll: bool,
+    /// Include edits.
     pub include_edits: bool,
+    /// Max findings.
     pub max_findings: Option<u32>,
+    /// Unsafe fixes.
     pub unsafe_fixes: bool,
+    /// Online.
     pub online: bool,
+    /// Coverage minimums.
     pub coverage_minimums: dx_config::CoverageConfig,
+    /// Targets.
     pub targets: Vec<String>,
     pub(super) bazel_options: Vec<String>,
     pub(super) app_args: Vec<String>,
-    pub agents: Vec<crate::args::Agent>,
-    pub ci: Option<crate::args::Ci>,
+    /// Agents.
+    pub agents: Vec<Agent>,
+    /// Ci.
+    pub ci: Option<Ci>,
+    /// No generate.
     pub no_generate: bool,
+    /// Accept license.
     pub accept_license: Vec<String>,
+    /// To.
     pub to: Option<String>,
+    /// Here.
     pub here: bool,
+    /// Affected.
     pub affected: bool,
+    /// Since.
     pub since: Option<String>,
+    /// Base.
     pub base: Option<String>,
+    /// Lint closure.
     pub lint_closure: bool,
+    /// Affected handoff.
     pub affected_handoff: Option<AffectedHandoff>,
+    /// Serve.
     pub serve: bool,
+    /// Port.
     pub port: Option<u16>,
+    /// Host.
     pub host: Option<String>,
+    /// Open.
     pub open: bool,
+    /// Offline.
     pub offline: bool,
+    /// Vendor.
     pub vendor: Option<String>,
+    /// Frozen.
     pub frozen: bool,
+    /// Outdated.
     pub outdated: bool,
+    /// Prune.
     pub prune: bool,
+    /// Clean bazel.
     pub clean_bazel: bool,
+    /// Check.
     pub check: bool,
+    /// Expunge.
     pub expunge: bool,
+    /// Add missing.
     pub add_missing: bool,
+    /// Pr.
     pub pr: bool,
+    /// Automerge.
     pub automerge: Option<String>,
+    /// Min age.
     pub min_age: Option<u32>,
+    /// Allow major.
     pub allow_major: bool,
+    /// Max prs.
     pub max_prs: Option<u16>,
+    /// Reason.
     pub reason: Option<String>,
+    /// Accept.
     pub accept: Vec<String>,
+    /// Expires.
     pub expires: Option<String>,
+    /// Verify.
     pub verify: Option<String>,
+    /// Repo.
     pub repo: Option<String>,
+    /// Bundle.
     pub bundle: Option<String>,
+    /// Cases.
     pub cases: bool,
+    /// Create.
     pub create: Option<String>,
+    /// Force.
     pub force: bool,
+    /// Disk.
     pub disk: bool,
+    /// Bases.
     pub bases: bool,
+    /// Capabilities.
     pub capabilities: bool,
+    /// Files.
     pub files: bool,
+    /// Timings.
     pub timings: bool,
+    /// Coverage.
     pub coverage: bool,
+    /// Budget.
     pub budget: Option<String>,
+    /// Jobs.
     pub jobs: Option<u16>,
+    /// Bench regression.
     pub bench_regression: Option<u32>,
+    /// Bench compare.
     pub bench_compare: Option<String>,
+    /// Path only.
     pub path_only: bool,
+    /// Agent.
     pub agent: bool,
+    /// Piped.
     pub piped: bool,
+    /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
 }
 
+/// Agent quiet flags.
 pub const AGENT_QUIET_FLAGS: [&str; 6] = [
     "--noshow_progress",
     "--noshow_loading_progress",
@@ -379,13 +570,17 @@ pub const AGENT_QUIET_FLAGS: [&str; 6] = [
 ];
 
 impl Invocation {
+    /// Edits version.
     #[must_use]
+    #[inline]
     pub fn edits_version(&self) -> bool {
         self.command == Command::Update
             && matches!(self.targets.as_slice(), [_, version] if is_version(version))
     }
 
+    /// Agent quiet flags.
     #[must_use]
+    #[inline]
     pub fn agent_quiet_flags(&self) -> Vec<String> {
         let agent_json = self.agent && self.output == OutputMode::Json;
         if (agent_json || self.piped) && !self.verbose {
@@ -398,34 +593,46 @@ impl Invocation {
         }
     }
 
+    /// Quiet bazel options.
     #[must_use]
+    #[inline]
     pub fn quiet_bazel_options(&self) -> Vec<String> {
         let mut options = self.agent_quiet_flags();
         options.extend(self.bazel_options.iter().cloned());
         options
     }
 
+    /// Analysis only.
+    #[inline]
     pub fn analysis_only(&mut self) {
         self.bazel_options.push("--nobuild".to_owned());
     }
 
+    /// Discard analysis state.
+    #[inline]
     pub fn discard_analysis_state(&mut self) {
         self.bazel_options.extend(
             ["--notrack_incremental_state", "--nokeep_state_after_build"].map(str::to_owned),
         );
     }
 
+    /// Raw bazel options.
     #[must_use]
+    #[inline]
     pub fn raw_bazel_options(&self) -> &[String] {
         &self.bazel_options
     }
 
+    /// App args.
     #[must_use]
+    #[inline]
     pub fn app_args(&self) -> &[String] {
         &self.app_args
     }
 
+    /// Started mode.
     #[must_use]
+    #[inline]
     pub fn started_mode(&self) -> &'static str {
         if self.command.supports_apply() && !self.applies() {
             "check"
@@ -434,7 +641,9 @@ impl Invocation {
         }
     }
 
+    /// Operation.
     #[must_use]
+    #[inline]
     pub fn operation(&self) -> OperationMode {
         if self.apply
             || self.command == Command::Sync
@@ -446,13 +655,17 @@ impl Invocation {
         }
     }
 
+    /// Applies.
     #[must_use]
+    #[inline]
     pub fn applies(&self) -> bool {
         self.operation() == OperationMode::Apply
     }
 
+    /// Build mode flag.
     #[must_use]
-    pub fn build_mode_flag(&self) -> Option<BuildMode> {
+    #[inline]
+    pub const fn build_mode_flag(&self) -> Option<BuildMode> {
         if self.debug {
             Some(BuildMode::Debug)
         } else if self.release {
@@ -462,7 +675,9 @@ impl Invocation {
         }
     }
 
+    /// Build mode.
     #[must_use]
+    #[inline]
     pub fn build_mode(&self) -> BuildMode {
         resolve_build_mode(
             self.build_mode_flag(),
@@ -471,21 +686,27 @@ impl Invocation {
         )
     }
 
+    /// Bazel head.
     #[must_use]
+    #[inline]
     pub fn bazel_head(&self) -> dx_process::BazelHead {
         dx_process::BazelHead {
             startup: self.bazel_startup_options.clone(),
             options: vec![self.build_mode().config_flag()],
-            settings: crate::plan::shared_settings("build"),
+            settings: plan::shared_settings("build"),
         }
     }
 
+    /// Chatty.
     #[must_use]
+    #[inline]
     pub fn chatty(&self) -> bool {
         dx_text_visible(&self.output) && !self.quiet
     }
 
+    /// Common options.
     #[must_use]
+    #[inline]
     pub fn common_options(&self) -> CommonOptions {
         CommonOptions {
             output: self.output,
@@ -498,6 +719,12 @@ impl Invocation {
         }
     }
 
+    /// Quality request.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn quality_request(&self) -> Result<QualityRequest, dx_error::DxError> {
         if !matches!(
             self.command,
@@ -524,6 +751,12 @@ impl Invocation {
         })
     }
 
+    /// Generate request.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn generate_request(&self) -> Result<GenerateRequest, dx_error::DxError> {
         if self.command != Command::Generate {
             return Err(dx_error::DxError::usage(format!(
@@ -542,8 +775,10 @@ impl Invocation {
         })
     }
 
+    /// Is affected plan.
     #[must_use]
-    pub fn is_affected_plan(&self) -> bool {
+    #[inline]
+    pub const fn is_affected_plan(&self) -> bool {
         self.affected_handoff.is_some()
     }
 
@@ -553,7 +788,7 @@ impl Invocation {
         tests: &[String],
         reports: Vec<ReportRequest>,
         bazel_options: Vec<String>,
-    ) -> Option<Box<Invocation>> {
+    ) -> Option<Box<Self>> {
         if tests.is_empty() {
             return None;
         }
@@ -579,6 +814,12 @@ impl Invocation {
             .collect()
     }
 
+    /// Umbrella request.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn umbrella_request(&self) -> Result<UmbrellaRequest, dx_error::DxError> {
         if self.command != Command::Check {
             return Err(dx_error::DxError::usage(format!(
@@ -603,29 +844,39 @@ impl Invocation {
                 ),
             ),
             None if !self.applies() && self.targets == ["//..."] && self.coverage => {
-                match super::require_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS) {
-                    Some(test_options) => (
-                        self.test_phase(Command::Test, &self.targets, Vec::new(), test_options),
-                        self.test_phase(
-                            Command::Coverage,
-                            &self.targets,
-                            self.coverage_reports(),
-                            super::exclude_tags(
-                                &self.bazel_options,
-                                &super::COVERAGE_EXCLUDED_TAGS,
-                            ),
-                        ),
-                    ),
-                    None => (
-                        self.test_phase(
-                            Command::Test,
-                            &self.targets,
-                            Vec::new(),
-                            self.bazel_options.clone(),
-                        ),
-                        None,
-                    ),
-                }
+                super::require_tags(&self.bazel_options, &super::COVERAGE_EXCLUDED_TAGS)
+                    .map_or_else(
+                        || {
+                            (
+                                self.test_phase(
+                                    Command::Test,
+                                    &self.targets,
+                                    Vec::new(),
+                                    self.bazel_options.clone(),
+                                ),
+                                None,
+                            )
+                        },
+                        |test_options| {
+                            (
+                                self.test_phase(
+                                    Command::Test,
+                                    &self.targets,
+                                    Vec::new(),
+                                    test_options,
+                                ),
+                                self.test_phase(
+                                    Command::Coverage,
+                                    &self.targets,
+                                    self.coverage_reports(),
+                                    super::exclude_tags(
+                                        &self.bazel_options,
+                                        &super::COVERAGE_EXCLUDED_TAGS,
+                                    ),
+                                ),
+                            )
+                        },
+                    )
             }
             None if !self.applies() && self.targets == ["//..."] => (
                 self.test_phase(
@@ -648,22 +899,22 @@ impl Invocation {
             } else {
                 HintScope::Targets(self.targets.clone())
             },
-            generate_targets: match &self.affected_handoff {
-                Some(handoff) => handoff.generate.clone(),
-                None => self.targets.clone(),
-            },
-            format_targets: match &self.affected_handoff {
-                Some(handoff) => handoff.format.clone(),
-                None => self.targets.clone(),
-            },
-            lint_targets: match &self.affected_handoff {
-                Some(handoff) => handoff.lint.clone(),
-                None => self.targets.clone(),
-            },
-            typecheck_targets: match &self.affected_handoff {
-                Some(handoff) => handoff.typecheck.clone(),
-                None => self.targets.clone(),
-            },
+            generate_targets: self
+                .affected_handoff
+                .as_ref()
+                .map_or_else(|| self.targets.clone(), |handoff| handoff.generate.clone()),
+            format_targets: self
+                .affected_handoff
+                .as_ref()
+                .map_or_else(|| self.targets.clone(), |handoff| handoff.format.clone()),
+            lint_targets: self
+                .affected_handoff
+                .as_ref()
+                .map_or_else(|| self.targets.clone(), |handoff| handoff.lint.clone()),
+            typecheck_targets: self
+                .affected_handoff
+                .as_ref()
+                .map_or_else(|| self.targets.clone(), |handoff| handoff.typecheck.clone()),
             test,
             coverage,
             commits_base: self
@@ -681,16 +932,18 @@ impl Invocation {
     }
 
     fn writable(&self) -> Option<Vec<String>> {
-        self.affected_handoff
-            .as_ref()
-            .and_then(|handoff| handoff.writable.clone())
+        let handoff = self.affected_handoff.as_ref()?;
+        handoff.writable.clone()
     }
 }
 
-pub fn here_scope(
-    workspace: &std::path::Path,
-    cwd: &std::path::Path,
-) -> Result<String, dx_error::DxError> {
+/// Here scope.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn here_scope(workspace: &Path, cwd: &Path) -> Result<String, dx_error::DxError> {
     use std::path::Component;
     let rel = cwd.strip_prefix(workspace).ok().ok_or_else(|| dx_error::DxError::usage({
         format!(
@@ -714,7 +967,7 @@ pub fn here_scope(
                         )
                     })
                 })?;
-                for piece in dx_path::posix(std::path::Path::new(&text)).split('/') {
+                for piece in dx_path::posix(Path::new(&text)).split('/') {
                     if !piece.is_empty() && piece != "." {
                         parts.push(piece.to_owned());
                     }
@@ -736,10 +989,16 @@ pub fn here_scope(
     Ok(parts.join("/"))
 }
 
+/// Apply here.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn apply_here(
     invocation: &Invocation,
-    workspace: &std::path::Path,
-    cwd: &std::path::Path,
+    workspace: &Path,
+    cwd: &Path,
 ) -> Result<Invocation, dx_error::DxError> {
     if !invocation.here {
         return Ok(invocation.clone());
@@ -764,12 +1023,10 @@ pub fn apply_here(
     Ok(next)
 }
 
+/// Bare scope note.
 #[must_use]
-pub fn bare_scope_note(
-    invocation: &Invocation,
-    workspace: &std::path::Path,
-    cwd: &std::path::Path,
-) -> Option<String> {
+#[inline]
+pub fn bare_scope_note(invocation: &Invocation, workspace: &Path, cwd: &Path) -> Option<String> {
     if invocation.here || !invocation.chatty() {
         return None;
     }
@@ -808,6 +1065,10 @@ pub(crate) fn is_version(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::args;
+    use crate::args::COVERAGE_EXCLUDED_TAGS;
+    use crate::args::TagFilter;
+    use std::fs;
 
     #[test]
     fn update_heads_carry_startup_and_the_default_build_mode() {
@@ -816,7 +1077,7 @@ mod tests {
         let head = invocation.bazel_head();
         assert_eq!(head.startup, vec!["--output_base=/ob".to_owned()]);
         assert_eq!(head.options, vec!["--config=dx_build_dev".to_owned()]);
-        assert_eq!(head.settings, crate::plan::shared_settings("build"));
+        assert_eq!(head.settings, plan::shared_settings("build"));
         assert_ne!(head.settings, [] as [String; 0]);
     }
 
@@ -838,7 +1099,7 @@ mod tests {
                 "--jobs=3".to_owned(),
             ]
         );
-        assert_eq!(head.settings, crate::plan::shared_settings("build"));
+        assert_eq!(head.settings, plan::shared_settings("build"));
     }
 
     fn invocation_for(command: Command, targets: &[&str]) -> Invocation {
@@ -997,7 +1258,7 @@ mod tests {
             coverage.bazel_options,
             [format!(
                 "--test_tag_filters=-audit,-{}",
-                crate::args::COVERAGE_EXCLUDED_TAGS.join(",-")
+                COVERAGE_EXCLUDED_TAGS.join(",-")
             )]
         );
     }
@@ -1053,8 +1314,8 @@ mod tests {
         assert_eq!(test.command, Command::Test);
         assert_eq!(test.targets, ["//..."]);
         assert_eq!(test.reports, []);
-        let tags = |options: &[String]| crate::args::TagFilter::from_options(options);
-        for excluded in crate::args::COVERAGE_EXCLUDED_TAGS {
+        let tags = |options: &[String]| TagFilter::from_options(options);
+        for excluded in COVERAGE_EXCLUDED_TAGS {
             let carrying = vec![excluded.to_owned()];
             assert!(tags(&test.bazel_options).admits(&carrying), "{excluded}");
             assert!(
@@ -1229,22 +1490,22 @@ mod tests {
 
     #[test]
     fn here_scope_maps_cwd_to_directory_spelling() {
-        let workspace = std::path::Path::new("/ws");
+        let workspace = Path::new("/ws");
         assert_eq!(
-            here_scope(workspace, std::path::Path::new("/ws")),
+            here_scope(workspace, Path::new("/ws")),
             Ok("//...".to_owned())
         );
         assert_eq!(
-            here_scope(workspace, std::path::Path::new("/ws/cli/cli")),
+            here_scope(workspace, Path::new("/ws/cli/cli")),
             Ok("cli/cli".to_owned())
         );
-        assert!(here_scope(workspace, std::path::Path::new("/other")).is_err());
+        assert!(here_scope(workspace, Path::new("/other")).is_err());
     }
 
     #[test]
     fn apply_here_under_watch_scopes_the_wrapped_command() {
-        let workspace = std::path::Path::new("/ws");
-        let subdir = std::path::Path::new("/ws/sub");
+        let workspace = Path::new("/ws");
+        let subdir = Path::new("/ws/sub");
 
         let resolved = apply_here(
             &invocation_for(Command::Watch, &["test"]),
@@ -1278,9 +1539,9 @@ mod tests {
 
     #[test]
     fn apply_here_consumes_flag_into_explicit_targets() {
-        let workspace = std::path::Path::new("/ws");
-        let subdir = std::path::Path::new("/ws/cli/cli");
-        let root = std::path::Path::new("/ws");
+        let workspace = Path::new("/ws");
+        let subdir = Path::new("/ws/cli/cli");
+        let root = Path::new("/ws");
 
         let resolved =
             apply_here(&invocation_for(Command::Lint, &[]), workspace, subdir).expect("resolves");
@@ -1319,16 +1580,16 @@ mod tests {
             apply_here(
                 &invocation_for(Command::Lint, &[]),
                 workspace,
-                std::path::Path::new("/other")
+                Path::new("/other")
             )
             .is_err()
         );
 
         let scratch = dx_test_scratch::scratch("dx-here-bazel-run-").unwrap();
         let ws = scratch.path().join("ws");
-        std::fs::create_dir_all(ws.join("cli/cli")).expect("dirs");
+        fs::create_dir_all(ws.join("cli/cli")).expect("dirs");
         let runfiles = scratch.path().join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
+        fs::create_dir_all(&runfiles).expect("runfiles");
         let resolved = apply_here(
             &invocation_for(Command::Lint, &[]),
             &dx_process::bazel_run_dir(Some(ws.as_os_str()), &runfiles),
@@ -1347,8 +1608,8 @@ mod tests {
 
     #[test]
     fn bare_scope_note_only_below_the_root() {
-        let workspace = std::path::Path::new("/ws");
-        let sub = std::path::Path::new("/ws/services/api");
+        let workspace = Path::new("/ws");
+        let sub = Path::new("/ws/services/api");
         let mut bare = invocation_for(Command::Test, &[]);
         bare.here = false;
         assert_eq!(
@@ -1372,40 +1633,38 @@ mod tests {
 
     #[test]
     fn here_scope_canonicalizes_and_bare_stays_repo_wide() {
-        let workspace = std::path::Path::new("/ws");
+        let workspace = Path::new("/ws");
         assert_eq!(
-            here_scope(workspace, std::path::Path::new("/ws")),
+            here_scope(workspace, Path::new("/ws")),
             Ok("//...".to_owned())
         );
         assert_eq!(
-            here_scope(workspace, std::path::Path::new("/ws/cli/cli")),
+            here_scope(workspace, Path::new("/ws/cli/cli")),
             Ok("cli/cli".to_owned())
         );
         assert_eq!(
-            here_scope(workspace, std::path::Path::new("/ws/cli/cli/")),
+            here_scope(workspace, Path::new("/ws/cli/cli/")),
             Ok("cli/cli".to_owned())
         );
         assert_eq!(
-            here_scope(workspace, std::path::Path::new("/ws/./cli/cli")),
+            here_scope(workspace, Path::new("/ws/./cli/cli")),
             Ok("cli/cli".to_owned())
         );
         let mut bare = invocation_for(Command::Lint, &[]);
         bare.here = false;
-        let resolved =
-            apply_here(&bare, workspace, std::path::Path::new("/ws/cli/cli")).expect("passthrough");
+        let resolved = apply_here(&bare, workspace, Path::new("/ws/cli/cli")).expect("passthrough");
         assert!(
             resolved.targets.is_empty(),
             "bare subdir must stay empty (=//...)"
         );
         assert!(
-            crate::args::parse(&["lint".to_owned(), "--cwd".to_owned()]).is_err(),
+            args::parse(&["lint".to_owned(), "--cwd".to_owned()]).is_err(),
             "--cwd is not an option"
         );
     }
 
     fn parsed(words: &[&str]) -> Invocation {
-        crate::args::parse(&words.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .expect("parse")
+        args::parse(&words.iter().map(ToString::to_string).collect::<Vec<_>>()).expect("parse")
     }
 
     #[test]
@@ -1416,7 +1675,7 @@ mod tests {
         assert_eq!(polled.targets, ["test", "//a:one"]);
         assert!(parsed(&["watch", "--poll", "test", "//a:one"]).poll);
         assert!(!parsed(&["watch", "test", "//a:one"]).poll);
-        assert!(crate::args::parse(&["build", "--poll"]).is_err());
+        assert!(args::parse(&["build", "--poll"]).is_err());
     }
 
     #[test]

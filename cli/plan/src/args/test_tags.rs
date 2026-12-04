@@ -1,3 +1,4 @@
+/// Coverage excluded tags.
 pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
     "no-coverage",
     "dx-no-coverage-collector",
@@ -7,13 +8,16 @@ pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
 
 const TAG_FILTERS: &str = "--test_tag_filters";
 
+/// Takes coverage.
 #[must_use]
+#[inline]
 pub fn takes_coverage(tags: &[String]) -> bool {
     !tags
         .iter()
         .any(|tag| COVERAGE_EXCLUDED_TAGS.contains(&tag.as_str()))
 }
 
+/// Tag filter.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TagFilter {
     included: Vec<String>,
@@ -21,8 +25,10 @@ pub struct TagFilter {
 }
 
 impl TagFilter {
+    /// From options.
     #[must_use]
-    pub fn from_options(options: &[String]) -> TagFilter {
+    #[inline]
+    pub fn from_options(options: &[String]) -> Self {
         let mut value: Option<&str> = None;
         let mut tokens = options.iter();
         while let Some(token) = tokens.next() {
@@ -35,11 +41,11 @@ impl TagFilter {
                 value = tokens.next().map(String::as_str);
             }
         }
-        TagFilter::parse(value.unwrap_or_default())
+        Self::parse(value.unwrap_or_default())
     }
 
-    fn parse(value: &str) -> TagFilter {
-        let mut filter = TagFilter::default();
+    fn parse(value: &str) -> Self {
+        let mut filter = Self::default();
         for tag in value
             .split(',')
             .map(str::trim)
@@ -53,7 +59,9 @@ impl TagFilter {
         filter
     }
 
+    /// Admits.
     #[must_use]
+    #[inline]
     pub fn admits(&self, tags: &[String]) -> bool {
         let has = |wanted: &String| tags.iter().any(|tag| tag == wanted);
         (self.included.is_empty() || self.included.iter().any(has))
@@ -70,7 +78,9 @@ impl TagFilter {
     }
 }
 
+/// Exclude tags.
 #[must_use]
+#[inline]
 pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
     let mut filter = TagFilter::from_options(options);
     for tag in excluded {
@@ -81,7 +91,9 @@ pub fn exclude_tags(options: &[String], excluded: &[&str]) -> Vec<String> {
     with_filter(options, &filter)
 }
 
+/// Require tags.
 #[must_use]
+#[inline]
 pub fn require_tags(options: &[String], included: &[&str]) -> Option<Vec<String>> {
     let mut filter = TagFilter::from_options(options);
     if !filter.included.is_empty() {

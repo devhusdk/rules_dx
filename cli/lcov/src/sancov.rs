@@ -2,6 +2,12 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::LcovError;
 
+/// Sancov to lcov.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> {
     let mut ran: HashMap<u64, bool> = HashMap::new();
     for line in pcs.lines().filter(|line| !line.trim().is_empty()) {
@@ -43,7 +49,7 @@ pub fn sancov_to_lcov(pcs: &str, symbolized: &str) -> Result<String, LcovError> 
                 continue;
             }
             let count = files
-                .entry(path.to_string())
+                .entry(path.to_owned())
                 .or_default()
                 .entry(number)
                 .or_insert(0);

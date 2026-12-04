@@ -78,13 +78,13 @@ fn paren_comment(line: &str) -> Option<&str> {
 pub(crate) fn comment_text(path: &str, line: &str) -> String {
     match line_comment_syntax(path) {
         Some(LineComment::SlashSlash) if has_suffix(path, ".rs") => {
-            rust_comment(line).unwrap_or_default().to_string()
+            rust_comment(line).unwrap_or_default().to_owned()
         }
-        Some(LineComment::SlashSlash) => slash_comment(line).unwrap_or_default().to_string(),
-        Some(LineComment::Hash) => hash_comment(line).unwrap_or_default().to_string(),
-        Some(LineComment::Percent) => percent_comment(line).unwrap_or_default().to_string(),
-        Some(LineComment::DashDash) => dash_comment(line).unwrap_or_default().to_string(),
-        Some(LineComment::ParenStar) => paren_comment(line).unwrap_or_default().to_string(),
+        Some(LineComment::SlashSlash) => slash_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::Hash) => hash_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::Percent) => percent_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::DashDash) => dash_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::ParenStar) => paren_comment(line).unwrap_or_default().to_owned(),
         None => String::new(),
     }
 }

@@ -5,15 +5,16 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use dx_error::DxError;
+use dx_error::stdio;
 
 const USAGE: &str = "usage: to_lcov --from clover|cobertura [--sources <file>] <in> <out>";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Args {
     from: String,
-    sources: Option<PathBuf>,
     input: PathBuf,
     output: PathBuf,
+    sources: Option<PathBuf>,
 }
 
 fn parse_args(args: &[OsString]) -> Result<Args, DxError> {
@@ -72,12 +73,14 @@ fn run(args: &[OsString]) -> Result<(), DxError> {
 }
 
 // LCOV_EXCL_START - reason: process entry point that exits, issue: 8104
+/// Main.
+#[inline]
 pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            dx_error::stdio::eprint_line(format_args!("dx: {error}"));
+            stdio::eprint_line(format_args!("dx: {error}"));
             error.into()
         }
     }
@@ -88,6 +91,7 @@ pub fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::ffi::OsString;
+    use std::process;
 
     fn strings(args: &[&str]) -> Vec<OsString> {
         args.iter().map(OsString::from).collect()
@@ -131,7 +135,7 @@ mod tests {
     fn reads_and_writes_non_utf8_paths() {
         use std::ffi::OsString;
         use std::os::unix::ffi::OsStringExt;
-        let dir = env::temp_dir().join(format!("to_lcov_raw_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("to_lcov_raw_{}", process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let mut name = OsString::from_vec(b"in-\xff.xml".to_vec());
         let input = dir.join(&name);
@@ -154,7 +158,7 @@ mod tests {
 
     #[test]
     fn converts_cobertura_end_to_end() {
-        let dir = env::temp_dir().join(format!("to_lcov_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("to_lcov_{}", process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let input = dir.join("cobertura.xml");
         let output = dir.join("coverage.dat");
@@ -179,7 +183,7 @@ mod tests {
 
     #[test]
     fn replaces_an_existing_output_whole() {
-        let dir = env::temp_dir().join(format!("to_lcov_replace_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("to_lcov_replace_{}", process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let input = dir.join("clover.xml");
         let output = dir.join("coverage.dat");
@@ -208,7 +212,7 @@ mod tests {
 
     #[test]
     fn reports_unreadable_input_sources_and_unwritable_output() {
-        let dir = env::temp_dir().join(format!("to_lcov_err_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("to_lcov_err_{}", process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let input = dir.join("clover.xml");
         fs::write(

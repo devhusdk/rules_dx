@@ -1,9 +1,16 @@
+use core::num::NonZeroU32;
 use std::collections::BTreeMap;
-use std::num::NonZeroU32;
 
 use crate::LcovError;
 use crate::xml::{attribute, tags};
+use core::str::FromStr;
 
+/// Clover to lcov.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
     let mut files: BTreeMap<String, BTreeMap<u32, u64>> = BTreeMap::new();
     let mut current: Option<String> = None;
@@ -61,7 +68,7 @@ fn clover_error(what: &str) -> LcovError {
     }
 }
 
-fn number<T: std::str::FromStr>(attrs: &str, key: &str) -> Result<T, LcovError> {
+fn number<T: FromStr>(attrs: &str, key: &str) -> Result<T, LcovError> {
     attribute(attrs, key)
         .and_then(|value| value.parse().ok())
         .ok_or_else(|| clover_error(&format!("line element without a valid {key}")))

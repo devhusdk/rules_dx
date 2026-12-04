@@ -1,5 +1,6 @@
 use crate::LcovError;
 
+/// The max reason len constant.
 pub const MAX_REASON_LEN: usize = 120;
 
 fn key_value(line: &str, key: &str) -> Option<String> {
@@ -52,36 +53,36 @@ pub(crate) fn nearby_reason(
             reason
         } else if has_policy(current) || has_policy(prev) {
             return Err(LcovError::BarePolicyWithoutReason {
-                path: path.to_string(),
+                path: path.to_owned(),
                 lineno,
-                directive: directive.to_string(),
+                directive: directive.to_owned(),
             });
         } else {
             return Err(LcovError::MissingReason {
-                path: path.to_string(),
+                path: path.to_owned(),
                 lineno,
-                directive: directive.to_string(),
+                directive: directive.to_owned(),
             });
         }
     } else if has_policy(current) {
         return Err(LcovError::BarePolicyWithoutReason {
-            path: path.to_string(),
+            path: path.to_owned(),
             lineno,
-            directive: directive.to_string(),
+            directive: directive.to_owned(),
         });
     } else {
         return Err(LcovError::MissingReason {
-            path: path.to_string(),
+            path: path.to_owned(),
             lineno,
-            directive: directive.to_string(),
+            directive: directive.to_owned(),
         });
     };
     let len = reason.chars().count();
     if len > MAX_REASON_LEN {
         return Err(LcovError::ReasonTooLong {
-            path: path.to_string(),
+            path: path.to_owned(),
             lineno,
-            directive: directive.to_string(),
+            directive: directive.to_owned(),
             len,
             max: MAX_REASON_LEN,
         });
@@ -90,9 +91,9 @@ pub(crate) fn nearby_reason(
         issue_value(current).is_some() || previous.is_some_and(|prev| issue_value(prev).is_some());
     if !has_issue {
         return Err(LcovError::MissingIssue {
-            path: path.to_string(),
+            path: path.to_owned(),
             lineno,
-            directive: directive.to_string(),
+            directive: directive.to_owned(),
         });
     }
     Ok(reason)

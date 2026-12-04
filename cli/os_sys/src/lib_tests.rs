@@ -1,4 +1,13 @@
 use super::*;
+use core::mem;
+use core::time::Duration;
+use rustix::io;
+use rustix::io::FdFlags;
+use std::fs;
+use std::fs::File;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::path::PathBuf;
 
 #[cfg(unix)]
 #[test]
@@ -17,15 +26,15 @@ fn an_errno_guard_restores_errno() {
 fn a_nonblocking_pipe_carries_bytes_and_never_blocks() {
     use std::io::{ErrorKind, Read, Write};
     let (read, write) = fd::pipe_nonblocking().expect("pipe");
-    let (mut read, mut write) = (std::fs::File::from(read), std::fs::File::from(write));
+    let (mut read, mut write) = (File::from(read), File::from(write));
     let mut byte = [0u8; 1];
     assert_eq!(
         read.read(&mut byte).expect_err("empty").kind(),
         ErrorKind::WouldBlock
     );
-    assert!(!fd::wait_readable(&read, std::time::Duration::ZERO).expect("poll"));
+    assert!(!fd::wait_readable(&read, Duration::ZERO).expect("poll"));
     write.write_all(&[7]).expect("write");
-    assert!(fd::wait_readable(&read, std::time::Duration::from_secs(1)).expect("poll"));
+    assert!(fd::wait_readable(&read, Duration::from_secs(1)).expect("poll"));
     assert_eq!(read.read(&mut byte).expect("read"), 1);
     assert_eq!(byte, [7]);
 }
@@ -34,8 +43,8 @@ fn a_nonblocking_pipe_carries_bytes_and_never_blocks() {
 #[test]
 fn a_poll_timeout_past_a_timespec_is_refused() {
     let (read, _write) = fd::pipe_nonblocking().expect("pipe");
-    let error = fd::wait_readable(&read, std::time::Duration::MAX).expect_err("too long");
-    assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    let error = fd::wait_readable(&read, Duration::MAX).expect_err("too long");
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
     assert!(error.to_string().contains("timespec"), "{error}");
 }
 
@@ -45,9 +54,9 @@ fn set_inheritable_clears_close_on_exec() {
     let (read, _write) = fd::pipe_nonblocking().expect("pipe");
     fd::set_inheritable(&read).expect("fcntl");
     assert!(
-        !rustix::io::fcntl_getfd(&read)
+        !io::fcntl_getfd(&read)
             .expect("fcntl")
-            .contains(rustix::io::FdFlags::CLOEXEC)
+            .contains(FdFlags::CLOEXEC)
     );
 }
 
@@ -68,15 +77,15 @@ fn the_space_of_a_missing_dir_is_an_error() {
 #[cfg(unix)]
 #[test]
 fn a_file_is_not_a_terminal() {
-    let file = std::fs::File::open("/dev/null").expect("open");
+    let file = File::open("/dev/null").expect("open");
     assert!(tty::columns(&file).is_err());
     assert!(tty::foreground_group(&file).is_err());
 }
 
 #[cfg(unix)]
-fn scratch_file(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+fn scratch_file(dir: &Path, name: &str) -> PathBuf {
     let path = dir.join(name);
-    std::fs::write(&path, "").expect("scratch file");
+    fs::write(&path, "").expect("scratch file");
     path
 }
 
@@ -86,8 +95,8 @@ fn the_user_ids_own_a_new_file() {
     use std::os::unix::fs::MetadataExt;
     let dir = dx_test_scratch::scratch("dx-os-sys-owned-").expect("scratch");
     let file = scratch_file(dir.path(), "owned");
-    let owner = std::fs::metadata(&file).expect("metadata").uid();
-    std::fs::remove_file(&file).expect("remove");
+    let owner = fs::metadata(&file).expect("metadata").uid();
+    fs::remove_file(&file).expect("remove");
     assert_eq!(process::user_id(), owner);
     assert_eq!(process::effective_user_id(), owner);
 }
@@ -103,21 +112,21 @@ fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
     use std::os::fd::AsRawFd;
     let dir = dx_test_scratch::scratch("dx-os-sys-lock-").expect("scratch");
     let path = scratch_file(dir.path(), "lock");
-    let probe = std::fs::File::open(&path).expect("open");
+    let probe = File::open(&path).expect("open");
     assert!(!fs::write_locked(&probe).expect("probe"));
 
-    let flocked = std::fs::File::open(&path).expect("open");
+    let flocked = File::open(&path).expect("open");
     flocked.try_lock().expect("flock");
     assert!(!fs::write_locked(&probe).expect("probe"));
     drop(flocked);
 
-    let held = std::fs::File::options()
+    let held = File::options()
         .read(true)
         .write(true)
         .open(&path)
         .expect("open");
     // SAFETY: a zeroed `flock` is valid; the fields the call reads are set below.
-    let mut request: libc::flock = unsafe { std::mem::zeroed() };
+    let mut request: libc::flock = unsafe { mem::zeroed() };
     request.l_type = libc::F_WRLCK as libc::c_short;
     request.l_whence = libc::SEEK_SET as libc::c_short;
     // SAFETY: the fd is open and `request` is a valid `flock`.
@@ -126,5 +135,5 @@ fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {
     assert!(fs::write_locked(&probe).expect("probe"));
     drop(held);
     assert!(!fs::write_locked(&probe).expect("probe"));
-    std::fs::remove_file(&path).expect("remove");
+    fs::remove_file(&path).expect("remove");
 }

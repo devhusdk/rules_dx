@@ -1,7 +1,10 @@
+use dx_exec_core::common;
 use dx_exec_core::common::set_field;
+use dx_plan::plan;
 use dx_tool_resolve::Bazel;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) const TOOL: &str = "lychee";
@@ -13,11 +16,11 @@ pub(crate) struct Roots {
 }
 
 impl Roots {
-    pub(crate) fn query(bazel: &dyn Bazel) -> Result<Roots, String> {
+    pub(crate) fn query(bazel: &dyn Bazel) -> Result<Self, String> {
         let root = |value: Result<String, dx_tool_resolve::ResolveError>| {
             value.map(PathBuf::from).map_err(|error| error.to_string())
         };
-        Ok(Roots {
+        Ok(Self {
             output_base: root(bazel.output_base())?,
             execution_root: root(bazel.execution_root())?,
         })
@@ -47,12 +50,9 @@ pub(crate) fn read_requests(
     foreign: &dx_bep::Foreign,
     workspace: &Path,
 ) -> Vec<(String, Vec<u8>)> {
-    let Ok(account) = dx_exec_core::common::own_account(
-        events,
-        dx_plan::plan::LINK_REQUEST_OUTPUT_GROUP,
-        workspace,
-        foreign,
-    ) else {
+    let Ok(account) =
+        common::own_account(events, plan::LINK_REQUEST_OUTPUT_GROUP, workspace, foreign)
+    else {
         return Vec::new();
     };
     let mut seen = BTreeSet::new();
@@ -192,7 +192,7 @@ pub(crate) fn run(
             .map_err(|error| format!("could not write {}: {error}", request.display()))
             .and_then(|()| run_request(&request.to_string_lossy(), &output.to_string_lossy()))
             .and_then(|()| {
-                std::fs::read(&output)
+                fs::read(&output)
                     .map_err(|error| format!("could not read {}: {error}", output.display()))
             });
         dx_atomic_fs::discard_file(&request);

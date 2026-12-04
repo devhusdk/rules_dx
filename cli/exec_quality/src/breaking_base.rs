@@ -2,6 +2,8 @@ use dx_error::DxError;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_plan::args::BREAKING_AGAINST_OPTION;
 use dx_plan::resolve::{QueryRunner, merge_base};
+use dx_process::capture;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const BASE_REPO: &str = "dx_buf_base";
@@ -45,7 +47,7 @@ pub(crate) fn resolve_options(
 
 fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxError> {
     let sha = merge_base(
-        dx_process::capture::git_program(),
+        capture::git_program(),
         context.workspace,
         context.query_runner,
         "HEAD",
@@ -65,7 +67,7 @@ fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxErro
     })?;
     let repo = context.temp_dir.join(format!("dx-buf-base-{sha}"));
     for (name, content) in [("REPO.bazel", ""), ("BUILD.bazel", BASE_BUILD)] {
-        std::fs::create_dir_all(&repo)
+        fs::create_dir_all(&repo)
             .and_then(|()| dx_atomic_fs::write_scratch(&repo.join(name), content.as_bytes()))
             .map_err(|error| {
                 DxError::infra(format!(
@@ -101,8 +103,9 @@ fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxErro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
     use dx_plan::resolve::QueryResult;
-    use std::cell::RefCell;
+    use std::fs;
     use std::io;
 
     struct Fake {
@@ -188,11 +191,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            std::fs::read_to_string(repo.join("BUILD.bazel")).expect("BUILD.bazel"),
+            fs::read_to_string(repo.join("BUILD.bazel")).expect("BUILD.bazel"),
             "exports_files([\"image.binpb\"])\n"
         );
         assert_eq!(
-            std::fs::read_to_string(repo.join("REPO.bazel")).expect("REPO.bazel"),
+            fs::read_to_string(repo.join("REPO.bazel")).expect("REPO.bazel"),
             ""
         );
     }

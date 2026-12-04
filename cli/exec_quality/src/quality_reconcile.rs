@@ -1,3 +1,4 @@
+use core::mem;
 use dx_exec_core::common::{
     FileChange, REASON_CONFLICTING_CANDIDATES, REASON_CONFLICTING_DIGESTS, SourceRead,
     apply_to_bytes, read_verified,
@@ -62,7 +63,7 @@ fn retag_terminals(
     out: &mut Reconciled,
 ) {
     for (index, producer) in producers.iter_mut().enumerate() {
-        for mut finding in std::mem::take(&mut producer.terminal) {
+        for mut finding in mem::take(&mut producer.terminal) {
             if let Some(path) = &finding.path
                 && retag.contains(&(index, path.clone()))
             {
@@ -163,10 +164,10 @@ pub(crate) fn reconcile(workspace: &Path, mut producers: Vec<Producer>) -> Recon
         if let Some(digest) = terminals.into_iter().next() {
             for (index, held) in path_digests {
                 if observers.contains(index) && *held != digest {
-                    retag.insert((*index, path.clone()));
+                    let _unused1 = retag.insert((*index, path.clone()));
                 }
             }
-            out.digests.insert(path, digest);
+            let _unused2 = out.digests.insert(path, digest);
         }
     }
     retag_terminals(&mut producers, &retag, &mut out);

@@ -1,5 +1,8 @@
 use super::{read_skip_notes, skip_notice};
 use dx_exec_core::common::read_output_events;
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
 
 fn target(label: &str, set: &str) -> [String; 1] {
     [serde_json::json!({
@@ -9,9 +12,9 @@ fn target(label: &str, set: &str) -> [String; 1] {
     .to_string()]
 }
 
-fn named_set(dir: &std::path::Path, set: &str, text: &str) -> String {
+fn named_set(dir: &Path, set: &str, text: &str) -> String {
     let file = dir.join(format!("{set}.txt"));
-    std::fs::write(&file, text).expect("note file");
+    fs::write(&file, text).expect("note file");
     serde_json::json!({
         "id": {"namedSet": {"id": set}},
         "namedSetOfFiles": {"files": [{"uri": format!("file://{}", file.display())}]},
@@ -30,7 +33,7 @@ fn a_tool_dropped_by_two_targets_is_noted_once() {
     lines.extend(target("//a:a", "1"));
     lines.extend(target("//b:b", "2"));
     let bep = dir.path().join("events.json");
-    std::fs::write(&bep, lines.join("\n")).expect("bep");
+    fs::write(&bep, lines.join("\n")).expect("bep");
     assert_eq!(
         read_skip_notes(
             &read_output_events(&bep).expect("events"),
@@ -48,10 +51,10 @@ fn a_foreign_aspect_s_skip_notes_are_left_out() {
     let mut lines = vec![named_set(dir.path(), "1", note)];
     lines.extend(target("//a:a", "1"));
     let bep = dir.path().join("events.json");
-    std::fs::write(&bep, lines.join("\n")).expect("bep");
+    fs::write(&bep, lines.join("\n")).expect("bep");
     let foreign = dx_bep::Foreign {
         aspects: ["q:a.bzl%real_lint_aspect".to_owned()].into(),
-        labels: std::collections::BTreeSet::new(),
+        labels: BTreeSet::new(),
     };
     let events = read_output_events(&bep).expect("events");
     assert!(read_skip_notes(&events, &foreign, dir.path()).is_empty());

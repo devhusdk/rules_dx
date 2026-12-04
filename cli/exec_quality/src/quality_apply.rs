@@ -5,8 +5,10 @@ use dx_exec_core::common::{
     SourceRead, apply_to_bytes, read_verified,
 };
 use dx_output::{DiagnosticEvent, Threshold, meets_threshold};
+use dx_path::workspace;
 use dx_plan::resolve::path_in_filter;
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 pub(crate) struct ApplyOutcome {
@@ -16,11 +18,9 @@ pub(crate) struct ApplyOutcome {
 }
 
 fn resolve_source(workspace: &Path, path: &str) -> Result<PathBuf, &'static str> {
-    match dx_path::workspace::resolve_target_in_workspace(workspace, path) {
+    match workspace::resolve_target_in_workspace(workspace, path) {
         Ok(target) => Ok(target),
-        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {
-            Err(REASON_OUTSIDE_WORKSPACE)
-        }
+        Err(error) if error.kind() == ErrorKind::InvalidInput => Err(REASON_OUTSIDE_WORKSPACE),
         Err(_) => Err(REASON_UNREADABLE_SOURCE),
     }
 }
@@ -39,7 +39,7 @@ pub(crate) fn apply_collected_changes(
         let target = targets
             .entry(change.path.clone())
             .or_insert_with(|| resolve_source(workspace, &change.path));
-        sources
+        let _unused1 = sources
             .entry(change.path.clone())
             .or_insert_with(|| match target {
                 Ok(file) => read_verified(file, &change.original_digest),
@@ -52,13 +52,13 @@ pub(crate) fn apply_collected_changes(
     if !apply {
     } else if !complete {
         for change in changes {
-            applied.insert(change.path.clone(), false);
+            let _unused2 = applied.insert(change.path.clone(), false);
             not_applied.push((change.path.clone(), REASON_INCOMPLETE_COLLECTION));
         }
     } else {
         for change in changes {
             if writable.is_some_and(|paths| !path_in_filter(&change.path, paths)) {
-                applied.insert(change.path.clone(), false);
+                let _unused3 = applied.insert(change.path.clone(), false);
                 not_applied.push((change.path.clone(), REASON_OUTSIDE_SCOPE));
                 continue;
             }
@@ -71,13 +71,13 @@ pub(crate) fn apply_collected_changes(
                                 read_verified(file, &change.original_digest),
                                 SourceRead::Bytes(_)
                             ) {
-                                applied.insert(change.path.clone(), false);
+                                let _unused4 = applied.insert(change.path.clone(), false);
                                 not_applied.push((change.path.clone(), REASON_STALE_SOURCE));
                                 continue;
                             }
                             match fs.write_atomic(file, &candidate) {
                                 Ok(()) => {
-                                    applied.insert(change.path.clone(), true);
+                                    let _unused5 = applied.insert(change.path.clone(), true);
                                     None
                                 }
                                 Err(_) => Some(REASON_WRITE_FAILED),
@@ -90,7 +90,7 @@ pub(crate) fn apply_collected_changes(
                 (_, Some(SourceRead::Stale) | None) | (None, _) => Some(REASON_STALE_SOURCE),
             };
             if let Some(reason) = reason {
-                applied.insert(change.path.clone(), false);
+                let _unused6 = applied.insert(change.path.clone(), false);
                 not_applied.push((change.path.clone(), reason));
             }
         }
@@ -123,7 +123,7 @@ pub(crate) fn terminal_on_disk(
     let mut on_disk = applied.clone();
     for path in original_digests.keys().chain(terminal_digests.keys()) {
         if !on_disk.contains_key(path) && original_digests.get(path) != terminal_digests.get(path) {
-            on_disk.insert(path.clone(), false);
+            let _unused7 = on_disk.insert(path.clone(), false);
         }
     }
     on_disk

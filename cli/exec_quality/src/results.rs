@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use dx_output::{DiagnosticEvent, Origin, RelatedEvent, Severity, Snapshot};
@@ -40,7 +41,7 @@ fn build_dep_fix(dep: &proto::BuildDep) -> Option<Option<Insert>> {
     let label = if let Some(label) = build_deps::short_label(&dep.package, &dep.label, None) {
         label
     } else {
-        build_deps::canonical_repo(&dep.label)?;
+        let _unused1 = build_deps::canonical_repo(&dep.label)?;
         dep.label.clone()
     };
     Some(Some(Insert {
@@ -57,7 +58,7 @@ fn stage_build_dep(staged: &mut Staged, diagnostic: &proto::Diagnostic, mapped: 
         return;
     }
     if let (Some(key), Some(fix)) = (build_dep_key(mapped), build_dep_fix(dep)) {
-        staged.build_deps.insert(key, fix);
+        let _unused2 = staged.build_deps.insert(key, fix);
     }
 }
 
@@ -74,7 +75,7 @@ fn build_dep_key(event: &DiagnosticEvent) -> Option<BuildDepKey> {
 }
 
 impl Staged {
-    fn absorb(&mut self, other: Staged) {
+    fn absorb(&mut self, other: Self) {
         self.tools.extend(other.tools);
         self.initial.extend(other.initial);
         self.terminal.extend(other.terminal);
@@ -219,10 +220,10 @@ impl Collected {
         self.initial.extend(staged.initial);
         self.terminal.extend(staged.terminal);
         for (path, digest) in staged.digests {
-            self.terminal_digests.entry(path).or_insert(digest);
+            let _unused3 = self.terminal_digests.entry(path).or_insert(digest);
         }
         for (path, digest) in staged.originals {
-            self.original_digests.entry(path).or_insert(digest);
+            let _unused4 = self.original_digests.entry(path).or_insert(digest);
         }
     }
 
@@ -251,7 +252,7 @@ fn place_build_dep(dep: &proto::BuildDep, workspace: &Path) -> Option<(String, (
         } else {
             format!("{}/{name}", dep.package)
         };
-        let Ok(text) = std::fs::read_to_string(workspace.join(&relative)) else {
+        let Ok(text) = fs::read_to_string(workspace.join(&relative)) else {
             continue;
         };
         let (start, end) = if dep.missing {
@@ -277,13 +278,13 @@ fn record_placed_build_files<'a>(
         if !matches!(path.rsplit('/').next(), Some("BUILD" | "BUILD.bazel")) {
             continue;
         }
-        let Ok(bytes) = std::fs::read(workspace.join(path)) else {
+        let Ok(bytes) = fs::read(workspace.join(path)) else {
             continue;
         };
         let digest = dx_digest::blake3(&bytes);
         if !originals.contains_key(path) && !terminal_digests.contains_key(path) {
-            originals.insert(path.to_owned(), Some(digest));
-            terminal_digests.insert(path.to_owned(), digest);
+            let _unused5 = originals.insert(path.to_owned(), Some(digest));
+            let _unused6 = terminal_digests.insert(path.to_owned(), digest);
         }
     }
 }
@@ -298,7 +299,7 @@ fn kept_by_tag(diagnostic: &proto::Diagnostic, workspace: &Path) -> bool {
         } else {
             format!("{}/{name}", dep.package)
         };
-        std::fs::read_to_string(workspace.join(relative))
+        fs::read_to_string(workspace.join(relative))
             .is_ok_and(|text| build_deps::has_keep_tag(&text, &dep.target))
     })
 }
@@ -391,10 +392,10 @@ fn build_dep_producer(
     producer.tools.dedup();
     let mut fixed = BTreeSet::new();
     for (path, items) in by_path {
-        let Ok(bytes) = std::fs::read(workspace.join(path)) else {
+        let Ok(bytes) = fs::read(workspace.join(path)) else {
             continue;
         };
-        let Ok(text) = std::str::from_utf8(&bytes) else {
+        let Ok(text) = core::str::from_utf8(&bytes) else {
             continue;
         };
         let mut cuts: Vec<(usize, usize)> = items
@@ -431,7 +432,7 @@ fn build_dep_producer(
         for (key, fix) in &items {
             match fix {
                 None if has_edits => {
-                    fixed.insert((*key).clone());
+                    let _unused7 = fixed.insert((*key).clone());
                 }
                 None => {}
                 Some(insert) => {
@@ -441,7 +442,7 @@ fn build_dep_producer(
                         continue;
                     };
                     after.insert_str(at, &add);
-                    fixed.insert((*key).clone());
+                    let _unused8 = fixed.insert((*key).clone());
                 }
             }
         }
@@ -486,7 +487,7 @@ pub(crate) fn invert_repo_mapping(json: &[u8]) -> Option<BTreeMap<String, String
     let mut inverted = BTreeMap::new();
     for (apparent, canonical) in map {
         if !apparent.is_empty() && !canonical.is_empty() {
-            inverted.entry(canonical).or_insert(apparent);
+            let _unused9 = inverted.entry(canonical).or_insert(apparent);
         }
     }
     Some(inverted)
@@ -552,7 +553,7 @@ fn merge_originals(
     incoming: &[(String, [u8; 32])],
 ) {
     for (path, digest) in incoming {
-        originals
+        let _unused10 = originals
             .entry(path.clone())
             .and_modify(|held| {
                 if *held != Some(*digest) {
@@ -635,7 +636,7 @@ pub(crate) fn collect_results_in(
             continue;
         };
         if !target.artifacts.is_empty() {
-            reported.insert(target.label.clone());
+            let _unused11 = reported.insert(target.label.clone());
         }
         label_origins(&mut staged, target);
         tools.extend(staged.tools.iter().cloned());

@@ -13,6 +13,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+/// The `SharedChecks` struct.
 pub struct SharedChecks {
     pending: Vec<QualityRequest>,
     build: Option<SharedBuild>,
@@ -45,13 +46,15 @@ pub(crate) struct SharedRead {
 }
 
 impl SharedChecks {
+    /// The `new` function.
+    #[inline]
     pub fn new(request: &UmbrellaRequest) -> Self {
         let pending = [Command::Format, Command::Lint, Command::Typecheck]
             .into_iter()
             .filter(|phase| !request.selects_nothing(*phase))
             .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
             .collect();
-        SharedChecks {
+        Self {
             pending,
             build: None,
         }
@@ -118,6 +121,7 @@ impl SharedChecks {
 }
 
 impl Drop for SharedChecks {
+    #[inline]
     fn drop(&mut self) {
         self.discard();
     }
@@ -188,7 +192,7 @@ impl SharedBuild {
         request: &QualityRequest,
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
-    ) -> Result<Option<(SharedBuild, Option<ActionCounts>)>, i32> {
+    ) -> Result<Option<(Self, Option<ActionCounts>)>, i32> {
         let commands: Vec<Command> = members.iter().map(|(command, _)| *command).collect();
         let Some(scope) = union_scope(members) else {
             return Ok(None);
@@ -243,7 +247,7 @@ impl SharedBuild {
                 resolved: resolved.clone(),
             })
             .collect();
-        let build = SharedBuild {
+        let build = Self {
             bep,
             events,
             members,

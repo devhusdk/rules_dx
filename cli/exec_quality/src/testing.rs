@@ -1,15 +1,20 @@
+//! The crate.
 use dx_digest::blake3 as digest;
 use dx_testing::http::{Reply, serve};
 use dx_testing::must;
 use quality_result::encode_validated;
 use quality_result::proto::{self, Capability, Convergence, FileSnapshot, QualityResult, Stage};
 use serde_json::json;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// The `LAST_EVENT` constant.
 pub const LAST_EVENT: &str = r#"{"id":{"buildMetrics":{}},"lastMessage":true}"#;
 
+/// The `temp_dir` function.
 #[must_use]
+#[inline]
 pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
     must(
         dx_test_scratch::scratch(&format!("dx-exec-quality-test-{prefix}-")),
@@ -17,27 +22,32 @@ pub fn temp_dir(prefix: &str) -> dx_test_scratch::TempDir {
     )
 }
 
+/// The `FailingWrites` struct.
 pub struct FailingWrites {
     failing: Vec<PathBuf>,
 }
 
 impl FailingWrites {
+    /// The `new` function.
     #[must_use]
+    #[inline]
     pub fn new(failing: &[PathBuf]) -> Self {
         Self {
             failing: failing
                 .iter()
-                .map(|path| std::fs::canonicalize(path).unwrap_or_else(|_| path.clone()))
+                .map(|path| fs::canonicalize(path).unwrap_or_else(|_| path.clone()))
                 .collect(),
         }
     }
 }
 
 impl dx_apply::FileSystem for FailingWrites {
+    #[inline]
     fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
         dx_apply::RealFileSystem.read(path)
     }
 
+    #[inline]
     fn write_atomic(&self, path: &Path, content: &[u8]) -> io::Result<()> {
         if self.failing.iter().any(|failing| failing == path) {
             return Err(io::Error::other("injected write failure"));
@@ -46,15 +56,20 @@ impl dx_apply::FileSystem for FailingWrites {
     }
 }
 
+/// The `QualityWorkspace` struct.
 pub struct QualityWorkspace {
+    /// The `workspace` field.
     pub workspace: PathBuf,
+    /// The `temp` field.
     pub temp: PathBuf,
     _workspace_guard: dx_test_scratch::TempDir,
     _temp_guard: dx_test_scratch::TempDir,
 }
 
 impl QualityWorkspace {
+    /// The `new` function.
     #[must_use]
+    #[inline]
     pub fn new(name: &str) -> Self {
         let workspace_guard = temp_dir(&format!("{name}-ws"));
         let temp_guard = temp_dir(&format!("{name}-tmp"));
@@ -66,11 +81,15 @@ impl QualityWorkspace {
         }
     }
 
+    /// The `write_source` function.
+    #[inline]
     pub fn write_source(&self, path: &str, text: &str) {
         write_source(&self.workspace, path, text);
     }
 
+    /// The `valid_result` function.
     #[must_use]
+    #[inline]
     pub fn valid_result(
         &self,
         initial: Vec<proto::Diagnostic>,
@@ -79,28 +98,36 @@ impl QualityWorkspace {
         valid_result(&self.workspace, initial, replacements)
     }
 
+    /// The `replacement` function.
     #[must_use]
+    #[inline]
     pub fn replacement(&self, replacement: &[u8]) -> proto::FileEdits {
         replacement_in(&self.workspace, "src/a.py", replacement)
     }
 
+    /// The `replacement_in` function.
     #[must_use]
+    #[inline]
     pub fn replacement_in(&self, path: &str, replacement: &[u8]) -> proto::FileEdits {
         replacement_in(&self.workspace, path, replacement)
     }
 }
 
+/// The `write_source` function.
+#[inline]
 pub fn write_source(workspace: &Path, path: &str, text: &str) {
     dx_testing::write_text(&workspace.join(path), text);
 }
 
+/// The `valid_result` function.
 #[must_use]
+#[inline]
 pub fn valid_result(
     workspace: &Path,
     initial: Vec<proto::Diagnostic>,
     replacements: Vec<proto::FileEdits>,
 ) -> Vec<u8> {
-    let original = std::fs::read(workspace.join("src/a.py")).unwrap_or_default();
+    let original = fs::read(workspace.join("src/a.py")).unwrap_or_default();
     result_full(
         initial,
         vec![],
@@ -112,7 +139,9 @@ pub fn valid_result(
     )
 }
 
+/// The `paths_result` function.
 #[must_use]
+#[inline]
 pub fn paths_result(workspace: &Path, paths: &[&str], changes: Vec<proto::FileEdits>) -> Vec<u8> {
     let initial = paths
         .iter()
@@ -130,13 +159,15 @@ pub fn paths_result(workspace: &Path, paths: &[&str], changes: Vec<proto::FileEd
         .iter()
         .map(|path| FileSnapshot {
             path: (*path).to_owned(),
-            digest: digest(&must(std::fs::read(workspace.join(path)), "source")).to_vec(),
+            digest: digest(&must(fs::read(workspace.join(path)), "source")).to_vec(),
         })
         .collect();
     result_full(initial, vec![], changes, snapshots)
 }
 
+/// The `result_full` function.
 #[must_use]
+#[inline]
 pub fn result_full(
     initial: Vec<proto::Diagnostic>,
     terminal: Vec<proto::Diagnostic>,
@@ -162,7 +193,9 @@ pub fn result_full(
     must(encode_validated(&result), "encode")
 }
 
+/// The `diagnostic` function.
 #[must_use]
+#[inline]
 pub fn diagnostic(message: &str, fixable: bool) -> proto::Diagnostic {
     diagnostic_with(
         proto::Severity::Warning as i32,
@@ -173,7 +206,9 @@ pub fn diagnostic(message: &str, fixable: bool) -> proto::Diagnostic {
     )
 }
 
+/// The `diagnostic_with` function.
 #[must_use]
+#[inline]
 pub fn diagnostic_with(
     severity: i32,
     tool: &str,
@@ -196,9 +231,11 @@ pub fn diagnostic_with(
     }
 }
 
+/// The `replacement_in` function.
 #[must_use]
+#[inline]
 pub fn replacement_in(workspace: &Path, path: &str, replacement: &[u8]) -> proto::FileEdits {
-    let original = must(std::fs::read(workspace.join(path)), "source");
+    let original = must(fs::read(workspace.join(path)), "source");
     replacement_at(
         path,
         digest(&original).to_vec(),
@@ -210,7 +247,9 @@ pub fn replacement_in(workspace: &Path, path: &str, replacement: &[u8]) -> proto
     )
 }
 
+/// The `replacement_at` function.
 #[must_use]
+#[inline]
 pub fn replacement_at(
     path: &str,
     original_digest: Vec<u8>,
@@ -223,7 +262,9 @@ pub fn replacement_at(
     }
 }
 
+/// The `serve_links` function.
 #[must_use]
+#[inline]
 pub fn serve_links() -> String {
     let (base, _) = must(
         serve(|target| {
@@ -237,7 +278,9 @@ pub fn serve_links() -> String {
     base
 }
 
+/// The `online_link_request` function.
 #[must_use]
+#[inline]
 pub fn online_link_request(lychee: &Path) -> Vec<u8> {
     must(
         serde_json::to_vec(&json!({

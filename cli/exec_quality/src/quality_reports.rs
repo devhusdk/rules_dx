@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::io::Write;
 use std::path::Path;
 
@@ -43,7 +44,7 @@ fn snapshot_bytes(
     };
     let expected = digests.get(path).ok_or_else(|| missing(path))?;
     let mut candidates: Vec<Vec<u8>> = Vec::new();
-    if let Ok(bytes) = std::fs::read(workspace.join(path)) {
+    if let Ok(bytes) = fs::read(workspace.join(path)) {
         candidates.push(bytes);
     }
     if let Some(SourceRead::Bytes(original)) = sources.get(path) {
@@ -70,7 +71,7 @@ fn load_snapshots(
     let mut needed: BTreeSet<(Snapshot, &str)> = BTreeSet::new();
     for finding in status {
         if let (Some(path), Some(_)) = (&finding.path, finding.range) {
-            needed.insert((finding.snapshot, path.as_str()));
+            let _unused1 = needed.insert((finding.snapshot, path.as_str()));
         }
     }
     let mut snapshots = Snapshots::new();
@@ -84,7 +85,7 @@ fn load_snapshots(
             });
         match text {
             Ok(text) => {
-                snapshots.insert((snapshot, path.to_owned()), text);
+                let _unused2 = snapshots.insert((snapshot, path.to_owned()), text);
             }
             Err(error) => return (snapshots, Err(error)),
         }
@@ -94,7 +95,7 @@ fn load_snapshots(
         .flat_map(|finding| {
             finding.related.iter().filter_map(|item| {
                 let path = item.path.as_deref()?;
-                item.range?;
+                let _unused3 = item.range?;
                 Some((finding.snapshot, path))
             })
         })
@@ -107,7 +108,7 @@ fn load_snapshots(
             .ok()
             .and_then(|bytes| String::from_utf8(bytes).ok());
         if let Some(text) = text {
-            snapshots.insert((snapshot, path.to_owned()), text);
+            let _unused4 = snapshots.insert((snapshot, path.to_owned()), text);
         }
     }
     (snapshots, Ok(()))
@@ -122,11 +123,11 @@ pub(crate) fn verified_snapshots(
     let mut needed: BTreeSet<(Snapshot, &str)> = BTreeSet::new();
     for finding in status {
         if let (Some(path), Some(_)) = (&finding.path, finding.range) {
-            needed.insert((finding.snapshot, path.as_str()));
+            let _unused5 = needed.insert((finding.snapshot, path.as_str()));
         }
         for item in &finding.related {
             if let (Some(path), Some(_)) = (&item.path, item.range) {
-                needed.insert((finding.snapshot, path.as_str()));
+                let _unused6 = needed.insert((finding.snapshot, path.as_str()));
             }
         }
     }
@@ -242,6 +243,7 @@ mod tests {
     use super::*;
     use dx_exec_core::common::FileChange;
     use dx_output::Severity;
+    use std::fs;
 
     fn temp_dir(prefix: &str) -> tempfile::TempDir {
         dx_test_scratch::scratch(&format!("dx-exec-quality-test-{prefix}-")).unwrap()
@@ -286,7 +288,7 @@ mod tests {
     #[test]
     fn check_reads_the_unchanged_original_even_when_the_candidate_differs() {
         let workspace = temp_dir("reports-check");
-        std::fs::write(workspace.path().join("a.py"), ORIGINAL).expect("write");
+        fs::write(workspace.path().join("a.py"), ORIGINAL).expect("write");
         let status = [finding(Snapshot::Initial, 9)];
         let (snapshots, result) =
             load_snapshots(workspace.path(), &collected(), &sources(), &status);
@@ -302,7 +304,7 @@ mod tests {
     #[test]
     fn applied_run_keeps_original_and_terminal_versions_apart() {
         let workspace = temp_dir("reports-applied");
-        std::fs::write(workspace.path().join("a.py"), TERMINAL).expect("write");
+        fs::write(workspace.path().join("a.py"), TERMINAL).expect("write");
         let status = [
             finding(Snapshot::Initial, 9),
             finding(Snapshot::Terminal, 0),
@@ -324,7 +326,7 @@ mod tests {
     #[test]
     fn intervening_edit_is_refused() {
         let workspace = temp_dir("reports-edited");
-        std::fs::write(workspace.path().join("a.py"), "other\n").expect("write");
+        fs::write(workspace.path().join("a.py"), "other\n").expect("write");
         let status = [finding(Snapshot::Terminal, 0)];
         let (_, result) = load_snapshots(workspace.path(), &collected(), &BTreeMap::new(), &status);
         assert!(matches!(result, Err(ReportError::MissingSnapshot { .. })));
@@ -333,7 +335,7 @@ mod tests {
     #[test]
     fn missing_digest_is_refused() {
         let workspace = temp_dir("reports-nodigest");
-        std::fs::write(workspace.path().join("a.py"), ORIGINAL).expect("write");
+        fs::write(workspace.path().join("a.py"), ORIGINAL).expect("write");
         let mut collected = collected();
         collected.original_digests.clear();
         let status = [finding(Snapshot::Initial, 9)];

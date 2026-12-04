@@ -57,6 +57,7 @@ public final class JavacCheck {
     List<String> processors = new ArrayList<>();
     List<String> options = new ArrayList<>();
     List<String> errorProne = new ArrayList<>();
+    boolean errorProneRequested = false;
     for (String line : request) {
       if (line.isEmpty()) {
         continue;
@@ -89,6 +90,7 @@ public final class JavacCheck {
           options.add(value);
           break;
         case "errorprone":
+          errorProneRequested = true;
           errorProne.addAll(flagLines(Path.of(value)));
           break;
         default:
@@ -138,11 +140,11 @@ public final class JavacCheck {
       if (!processorpath.isEmpty()) {
         args.addAll(List.of("-processorpath", String.join(File.pathSeparator, processorpath)));
       }
-      if (!errorProne.isEmpty()) {
+      if (errorProneRequested) {
         args.add("-XDcompilePolicy=simple");
         List<String> flags = new ArrayList<>(errorProne);
         flags.addAll(consumerFlags);
-        args.add("-Xplugin:ErrorProne " + String.join(" ", flags));
+        args.add(("-Xplugin:ErrorProne " + String.join(" ", flags)).strip());
       }
       DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
       int exit;

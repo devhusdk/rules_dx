@@ -118,9 +118,9 @@ public final class CheckTestSupport {
   /**
    * Runs the wartremover tiers over a clean fixture, a bug fixture and a style fixture.
    *
-   * <p>The bug fixture must fail both tiers, the style fixture only the strict tier. The
-   * environment names the plugin jar ({@code WARTREMOVER_JAR}) and the tier files; {@code extras}
-   * is the strict file of this Scala major.
+   * <p>Standard is WartRemover's default, which enables no warts, so only the strict tier fails the
+   * bug and style fixtures. The environment names the plugin jar ({@code WARTREMOVER_JAR}) and the
+   * tier files; {@code extras} is the strict file of this Scala major.
    */
   public static void wartremoverCheck(
       Function<List<String>, String> check,
@@ -144,8 +144,11 @@ public final class CheckTestSupport {
       expect(log.contains("\"diagnostics\":[]"), tier + " warts are silent on clean code", log);
       Path bad = write(dir, "wart_" + tier + "/bug/Bug.scala", bug);
       log = check.apply(with(List.of("source=" + bad), request));
-      expect(log.contains("\"exit\":1"), tier + " warts fail a bug", log);
-      expect(log.contains("Null"), tier + " warts name the Null wart", log);
+      expect(
+          log.contains(strict ? "\"exit\":1" : "\"exit\":0"),
+          tier + " warts " + (strict ? "fail" : "accept") + " a bug wart",
+          log);
+      expect(log.contains("Null") == strict, tier + " names the Null wart only when strict", log);
       Path odd = write(dir, "wart_" + tier + "/style/Style.scala", style);
       log = check.apply(with(List.of("source=" + odd), request));
       expect(

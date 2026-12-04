@@ -58,7 +58,7 @@ None of them needs a config file.
 
 | Tier | `detekt` | `kotlinc` |
 | --- | --- | --- |
-| `standard` | 56 rules that find bugs; findings are warnings | Compiler warnings |
+| `standard` | detekt's default rules and settings; findings are warnings | Compiler warnings |
 | `strict` | Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings` and `-Werror` |
 
 ## Bench and fuzz

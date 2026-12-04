@@ -87,7 +87,7 @@ private methods, fields, locals, parameters and assignments as info. See the
 
 | Tier | `javac` | `pmd` | `spotbugs` |
 | --- | --- | --- | --- |
-| `standard` | Compile flags above, plus Error Prone's default error checks | Error-prone and best-practice rules that find bugs | Ranks 1 to 14 at medium and high confidence, default analysis effort |
+| `standard` | Compile flags above, plus Error Prone's default checks | PMD's quickstart ruleset | Every rank at medium and high confidence, default analysis effort |
 | `strict` | Compile flags above plus `-Xlint:all,-processing` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `OnlyOneReturn` (forbids early returns), `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
 
 Strict Error Prone leaves out checks for libraries you may not use (nullness

@@ -51,17 +51,6 @@ const WART_EXCLUDED: &[(&str, &[&str])] = &[
     ),
 ];
 
-const WART_STANDARD: &[&str] = &[
-    "ArrayEquals",
-    "ArrayToString",
-    "EitherProjectionPartial",
-    "IterableOps",
-    "Null",
-    "OptionPartial",
-    "Return",
-    "TryPartial",
-];
-
 fn tier(path: &str) -> String {
     let file = resolve_runfiles(&format!("_main/core/quality/tiers/{path}"));
     std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{path}: {error}"))
@@ -139,17 +128,21 @@ fn pmd_jar() -> std::path::PathBuf {
         .expect("the PMD distribution has pmd-java")
 }
 
-fn pmd_tier(file: &str) -> Vec<String> {
-    ruleset_rules(&tier(file), "ref")
+fn pmd_rule_names(xml: &str, what: &str) -> Vec<String> {
+    ruleset_rules(xml, "ref")
         .into_iter()
         .map(|(reference, _)| {
             reference
                 .strip_prefix("category/java/")
                 .and_then(|rest| rest.split_once(".xml/"))
                 .map(|(category, rule)| format!("{category}/{rule}"))
-                .unwrap_or_else(|| panic!("{file}: unexpected rule reference {reference}"))
+                .unwrap_or_else(|| panic!("{what}: unexpected rule reference {reference}"))
         })
         .collect()
+}
+
+fn pmd_tier(file: &str) -> Vec<String> {
+    pmd_rule_names(&tier(file), file)
 }
 
 fn unique(rules: Vec<String>, what: &str) -> Set {
@@ -217,21 +210,31 @@ fn pmd_strict_is_every_rule_of_the_pinned_pmd_minus_the_documented_exclusions() 
 }
 
 #[test]
-fn pmd_standard_is_a_bug_only_subset_of_strict() {
-    let standard = unique(pmd_tier("pmd/standard.xml"), "standard PMD");
+fn pmd_standard_is_the_pinned_pmds_own_quickstart_ruleset() {
+    let references = ruleset_rules(&tier("pmd/standard.xml"), "ref");
+    assert_eq!(
+        references,
+        [("rulesets/java/quickstart.xml".to_owned(), false)],
+        "standard adds or drops nothing next to the quickstart ruleset"
+    );
+}
+
+#[test]
+fn pmd_strict_keeps_every_rule_of_the_pinned_pmds_quickstart_ruleset() {
+    let quickstart = unique(
+        pmd_rule_names(
+            &jar_entry(&pmd_jar(), "rulesets/java/quickstart.xml"),
+            "quickstart",
+        ),
+        "quickstart PMD",
+    );
+    assert!(!quickstart.is_empty(), "read no quickstart rules");
     let strict = unique(pmd_tier("pmd/strict.xml"), "strict PMD");
     assert_eq!(
-        diff(&standard, &strict),
+        diff(&quickstart, &strict),
         Vec::<String>::new(),
-        "standard is not inside strict"
+        "strict drops a quickstart rule"
     );
-    assert!(standard.len() < strict.len());
-    for style in ["codestyle/", "documentation/"] {
-        assert!(
-            !standard.iter().any(|rule| rule.starts_with(style)),
-            "standard has {style}"
-        );
-    }
 }
 
 /// `ruleset/Rule` for every rule that a detekt config maps, with whether it is active.
@@ -301,17 +304,26 @@ fn detekt_strict_is_every_rule_of_the_pinned_detekt_minus_the_documented_exclusi
 }
 
 #[test]
-fn detekt_standard_is_a_smaller_set_of_the_strict_rules() {
+fn detekt_standard_activates_exactly_the_rules_detekt_activates_by_default() {
+    let default = detekt_rules(
+        &jar_entry(&env_file("DETEKT_JAR"), "default-detekt-config.yml"),
+        "default detekt config",
+    );
+    let standard = detekt_tier("detekt/standard.yml");
+    assert_eq!(active(&standard), active(&default));
+    let names =
+        |rules: &[(String, bool)]| -> Set { rules.iter().map(|(rule, _)| rule.clone()).collect() };
+    assert_eq!(names(&standard), names(&default));
+}
+
+#[test]
+fn detekt_strict_keeps_every_rule_detekt_activates_by_default() {
     let standard = detekt_tier("detekt/standard.yml");
     let strict = detekt_tier("detekt/strict.yml");
     assert_eq!(
         diff(&active(&standard), &active(&strict)),
         Vec::<String>::new()
     );
-    assert!(active(&standard).len() < active(&strict).len());
-    let names =
-        |rules: &[(String, bool)]| -> Set { rules.iter().map(|(rule, _)| rule.clone()).collect() };
-    assert_eq!(names(&standard), names(&strict));
 }
 
 /// The rules and `Key.option = value` settings of a scalafix `.conf`, read line by line.
@@ -433,11 +445,8 @@ fn grouped(groups: &[(&str, &[&str])]) -> Set {
 }
 
 #[test]
-fn error_prone_standard_turns_every_warning_off() {
-    assert_eq!(
-        lines("errorprone/standard.flags"),
-        ["-XepDisableAllWarnings"]
-    );
+fn error_prone_standard_passes_no_flags_so_the_tool_default_applies() {
+    assert_eq!(lines("errorprone/standard.flags"), Vec::<String>::new());
 }
 
 /// The super class and interfaces a class file names.
@@ -568,9 +577,6 @@ fn wartremover_strict_is_the_curated_set_of_each_pinned_plugin() {
 }
 
 #[test]
-fn wartremover_standard_is_the_exact_bug_only_list_inside_strict() {
-    let standard = unique(lines("wartremover/standard.txt"), "standard warts");
-    assert_eq!(standard, strings(WART_STANDARD));
-    let strict = unique(lines("wartremover/strict.txt"), "common warts");
-    assert_eq!(diff(&standard, &strict), Vec::<String>::new());
+fn wartremover_standard_enables_no_warts_like_the_plugin_default() {
+    assert_eq!(lines("wartremover/standard.txt"), Vec::<String>::new());
 }

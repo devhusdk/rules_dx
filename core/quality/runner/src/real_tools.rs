@@ -453,23 +453,6 @@ fn selene_embedded_std_is_the_merged_file() {
 }
 
 #[test]
-fn pmd_standard_tier_covers_unused_code() {
-    let text = std::str::from_utf8(include_bytes!("../../tiers/pmd/standard.xml")).expect("utf8");
-    for rule in [
-        "UnusedPrivateMethod",
-        "UnusedPrivateField",
-        "UnusedLocalVariable",
-        "UnusedFormalParameter",
-        "UnusedAssignment",
-    ] {
-        assert!(
-            text.contains(&format!("bestpractices.xml/{rule}\"")),
-            "{rule}"
-        );
-    }
-}
-
-#[test]
 fn gplint_crashes_are_never_clean() {
     let backend = backend_for("gplint", gplint_tool(), roundtrip_gplint);
     let err = backend

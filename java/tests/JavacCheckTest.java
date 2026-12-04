@@ -84,7 +84,7 @@ public final class JavacCheckTest {
     return Path.of(System.getenv("TEST_SRCDIR"), System.getenv(variable)).toString();
   }
 
-  /** Error Prone: the standard tier fails real bugs only, the strict tier fails warnings too. */
+  /** Error Prone: standard is the tool default, strict fails warnings too. */
   private static void errorProne(Path dir) throws Exception {
     Path clean =
         write(
@@ -101,8 +101,18 @@ public final class JavacCheckTest {
             dir,
             "ep_style/p/Style.java",
             "package p;\nfinal class Style {\n  void f(boolean b) {\n    if (b) return;\n  }\n}\n");
+    Path defaultWarning =
+        write(
+            dir,
+            "ep_default_warning/p/Same.java",
+            "package p;\nfinal class Same {\n  boolean f(String a, String b) {\n    return a == b;\n  }\n}\n");
     for (String tier : List.of("STANDARD", "STRICT")) {
       boolean strict = tier.equals("STRICT");
+      String warned = errorProneCheck(defaultWarning, tier, false);
+      expect(
+          warned.contains("StringEquality"),
+          tier + " reports a check that is a warning by default",
+          warned);
       String log = errorProneCheck(clean, tier, strict);
       expect(log.contains("\"exit\":0"), tier + " Error Prone accepts clean code", log);
       expect(

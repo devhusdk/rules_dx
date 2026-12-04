@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load(":defs_tests.bzl", "perl_wrapper_contract_tests")
 load(":resolution_tests.bzl", "perl_resolution_tests")
 
@@ -61,3 +62,5 @@ test_suite(
         "//perl/tests/fixtures/runtime:probe_test",
     ],
 )
+
+foreign_repos_tests(name = "foreign_repos")

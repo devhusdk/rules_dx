@@ -50,7 +50,7 @@
       "linux_arm64",
       "linux_x86_64"
     ],
-    "target": "@perl_{perl}_{flavor}//:toolchain_impl",
+    "target": "@dx_perl_toolchains//:{perl}_{flavor}",
     "target_settings": [
       "@rules_dx//config:toolchains_on",
       "@rules_dx//perl:distribution_perl"
@@ -79,7 +79,7 @@
           "linux_arm64",
           "linux_x86_64"
         ],
-        "target": "@perl_{perl}_{flavor}//:toolchain_impl",
+        "target": "@dx_perl_toolchains//:{perl}_{flavor}",
         "variants": {
           "flavor": {
             "musl_static": {
@@ -104,7 +104,7 @@
           "macos_arm64",
           "macos_x86_64"
         ],
-        "target": "@perl_{perl}//:toolchain_impl"
+        "target": "@dx_perl_toolchains//:{perl}"
       },
       {
         "name": "macos",
@@ -114,7 +114,7 @@
           "macos_arm64",
           "macos_x86_64"
         ],
-        "target": "@perl_{perl}//:toolchain_impl"
+        "target": "@dx_perl_toolchains//:{perl}"
       },
       {
         "name": "windows_msvc",
@@ -124,7 +124,7 @@
           "windows_arm64",
           "windows_x86_64"
         ],
-        "target": "@perl_{perl}_msvc//:toolchain_impl"
+        "target": "@dx_perl_toolchains//:{perl}_msvc"
       },
       {
         "name": "windows_msvc",
@@ -134,7 +134,7 @@
           "windows_arm64",
           "windows_x86_64"
         ],
-        "target": "@perl_{perl}_msvc//:toolchain_impl"
+        "target": "@dx_perl_toolchains//:{perl}_msvc"
       },
       {
         "name": "windows_x86_64_gnu",
@@ -143,7 +143,7 @@
         "platforms": [
           "windows_x86_64"
         ],
-        "target": "@perl_{perl}_gnu//:toolchain_impl"
+        "target": "@dx_perl_toolchains//:{perl}_gnu"
       },
       {
         "name": "windows_x86_64_gnu",
@@ -152,7 +152,7 @@
         "platforms": [
           "windows_x86_64"
         ],
-        "target": "@perl_{perl}_gnu//:toolchain_impl"
+        "target": "@dx_perl_toolchains//:{perl}_gnu"
       },
       {
         "name": "windows_x86_64_strawberry",
@@ -161,7 +161,7 @@
         "platforms": [
           "windows_x86_64"
         ],
-        "target": "@perl_{perl}_strawberry//:toolchain_impl",
+        "target": "@dx_perl_toolchains//:{perl}_strawberry",
         "target_settings": [
           "@rules_dx//config:toolchains_on",
           "@rules_dx//perl:distribution_strawberry"
@@ -174,7 +174,7 @@
         "platforms": [
           "windows_x86_64"
         ],
-        "target": "@perl_{perl}_strawberry//:toolchain_impl",
+        "target": "@dx_perl_toolchains//:{perl}_strawberry",
         "target_settings": [
           "@rules_dx//config:toolchains_on",
           "@rules_dx//perl:distribution_strawberry"

@@ -1,3 +1,4 @@
+//! Crate root.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -6,10 +7,16 @@ use cabal_lock::{
     packages, plan_pins, remote_packages, remote_tarballs, revisions, stack_lock, stack_pins,
 };
 use dx_lock::{Archive, Error, Lock, Package, SCHEMA};
+use std::env;
+use std::fs;
 
 const SPLITMIX: &[u8] = b"name: splitmix\nversion: 0.1.1\n";
 const RANDOM_0: &[u8] = b"name: random\nversion: 1.2.1\n";
 const RANDOM_1: &[u8] = b"name: random\nversion: 1.2.1\nx-revision: 1\n";
+
+const PROJECT: &str = "packages: https://example.com/a-1.tar.gz\n  ./b\n  https://example.com/c-2.tar.gz\nindex-state: 2026-10-01T00:00:00Z\nsource: https://example.com/d.tar.gz\n";
+
+const SNAPSHOT: &[u8] = b"packages:\n- hackage: safe-0.3.21@sha256:aaaa,1\n  pantry-tree:\n    sha256: bbbb\n    size: 2\n- hackage: split-0.2.4@sha256:cccc,3\n";
 
 fn index() -> Vec<u8> {
     let mut writer = dx_archive_testing::RawTar::new();
@@ -25,7 +32,7 @@ fn index() -> Vec<u8> {
 }
 
 fn plan() -> serde_json::Value {
-    let text = std::fs::read_to_string(std::env::var("PLAN").expect("PLAN")).expect("plan");
+    let text = fs::read_to_string(env::var("PLAN").expect("PLAN")).expect("plan");
     let text = text
         .replace("SPLITMIX_CABAL", &dx_digest::sha256_hex(SPLITMIX))
         .replace("RANDOM_CABAL", &dx_digest::sha256_hex(RANDOM_1));
@@ -47,7 +54,7 @@ fn a_plan_and_an_index_give_the_golden_lock() {
         packages: packages(&plan(), &found).expect("packages"),
     };
     assert_eq!(lock.shape_problems(), Vec::<String>::new());
-    let golden = std::fs::read_to_string(std::env::var("GOLDEN").expect("GOLDEN")).expect("golden");
+    let golden = fs::read_to_string(env::var("GOLDEN").expect("GOLDEN")).expect("golden");
     assert_eq!(lock.to_bytes(), golden);
 }
 
@@ -64,8 +71,6 @@ fn the_index_state_comes_from_the_project() {
     assert!(index_state("packages: .\n").is_err());
 }
 
-const PROJECT: &str = "packages: https://example.com/a-1.tar.gz\n  ./b\n  https://example.com/c-2.tar.gz\nindex-state: 2026-10-01T00:00:00Z\nsource: https://example.com/d.tar.gz\n";
-
 fn download(url: &str) -> Result<Vec<u8>, Error> {
     let name = url
         .rsplit('/')
@@ -80,7 +85,7 @@ fn download(url: &str) -> Result<Vec<u8>, Error> {
 }
 
 fn scratch(name: &str) -> PathBuf {
-    PathBuf::from(std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR")).join(name)
+    PathBuf::from(env::var("TEST_TMPDIR").expect("TEST_TMPDIR")).join(name)
 }
 
 #[test]
@@ -92,7 +97,7 @@ fn the_remote_packages_are_the_urls_of_the_packages_field() {
             "https://example.com/c-2.tar.gz"
         ]
     );
-    assert!(remote_packages("packages: .\n").is_empty());
+    assert_eq!(remote_packages("packages: .\n"), [] as [String; 0]);
 }
 
 #[test]
@@ -108,7 +113,7 @@ fn fetched_packages_are_local_directories_in_the_project_and_urls_in_the_plan() 
             .replace("https://example.com/c-2.tar.gz", &c.to_string_lossy())
     );
     assert_eq!(
-        std::fs::read(a.join("a-1.cabal")).expect("unpacked"),
+        fs::read(a.join("a-1.cabal")).expect("unpacked"),
         b"https://example.com/a-1.tar.gz"
     );
     let mut plan = serde_json::json!({"install-plan": [
@@ -156,7 +161,7 @@ fn a_tarball_that_differs_from_the_lock_fails() {
 #[test]
 fn an_http_package_is_not_fetched() {
     let project = "packages: http://example.com/a-1.tar.gz\nindex-state: 2026-10-01T00:00:00Z\n";
-    assert!(remote_packages(project).is_empty());
+    assert_eq!(remote_packages(project), [] as [String; 0]);
     let error = fetch_packages(project, &scratch("http"), None, &|url| {
         panic!("fetched {url}")
     })
@@ -184,8 +189,6 @@ fn only_the_packages_field_is_localized() {
         )
     );
 }
-
-const SNAPSHOT: &[u8] = b"packages:\n- hackage: safe-0.3.21@sha256:aaaa,1\n  pantry-tree:\n    sha256: bbbb\n    size: 2\n- hackage: split-0.2.4@sha256:cccc,3\n";
 
 fn stack_text(snapshot_sha256: &str, cabal_sha256: &str) -> String {
     format!(

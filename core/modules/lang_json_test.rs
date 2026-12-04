@@ -1,4 +1,3 @@
-/// Use.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

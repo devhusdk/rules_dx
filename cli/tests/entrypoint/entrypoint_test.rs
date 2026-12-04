@@ -2,7 +2,6 @@ use dx_testing::serde_json;
 use dx_testing::serde_json::Value;
 use std::env;
 use std::fs;
-/// Use.
 use std::path::PathBuf;
 
 fn read(key: &str) -> String {

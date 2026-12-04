@@ -37,7 +37,7 @@ fn strip_prefix(text: &str) -> Option<(&'static str, &str)> {
     PREFIXES.iter().find_map(|&(prefix, root)| {
         text.strip_prefix(prefix)
             .filter(|rest| !root.is_empty() || crate::drive_prefix(rest))
-            .map(|rest| (*root, rest))
+            .map(|rest| (root, rest))
     })
 }
 

@@ -31,6 +31,7 @@ load(":registry_tests.bzl", "registry_unit_tests")
 load(":sources_tests.bzl", "sources_registry_tests")
 load(":suite_membership.bzl", "suite_membership_test")
 load(":support_tests.bzl", "support_unit_tests")
+load(":tools_gen_tests.bzl", "tools_gen_unit_tests")
 load(":tools_tests.bzl", "tools_unit_tests")
 load(":wrapper_owners.bzl", "wrapper_unit_tests")
 
@@ -171,6 +172,8 @@ curated_defaults_unit_tests(name = "curated_defaults_unit")
 pipeline_unit_tests(name = "pipeline_unit")
 
 execution_requirements_unit_tests(name = "execution_requirements_unit")
+
+tools_gen_unit_tests(name = "tools_gen_unit")
 
 parity_unit_tests(name = "parity_unit")
 

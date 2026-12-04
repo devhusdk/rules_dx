@@ -37,12 +37,11 @@ _missing_tools_test = analysistest.make(
     config_settings = {"//command_line_option:platforms": str(Label("//appimage:linux_riscv64"))},
 )
 
-def _make(platform, resolved):
+def _make(platform):
     def _impl(ctx):
         env = analysistest.begin(ctx)
         info = analysistest.target_under_test(env)[_RustfmtInfo]
-        if resolved:
-            asserts.true(env, info.resolved, "rustfmt resolves for " + platform)
+        asserts.true(env, info.resolved, "rustfmt resolves for " + platform)
         return analysistest.end(env)
 
     return analysistest.make(
@@ -50,8 +49,8 @@ def _make(platform, resolved):
         config_settings = {"//command_line_option:platforms": str(Label(platform))},
     )
 
-_linux_x86_64_test = _make("//tools/platforms:linux_x86_64", True)
-_linux_riscv64_test = _make("//appimage:linux_riscv64", False)
+_linux_x86_64_test = _make("//tools/platforms:linux_x86_64")
+_linux_riscv64_test = _make("//appimage:linux_riscv64")
 
 def rustfmt_platform_tests(name, size):
     """Declares the format aspect and missing-toolchain analysis tests for linux_x86_64 and linux_riscv64."""

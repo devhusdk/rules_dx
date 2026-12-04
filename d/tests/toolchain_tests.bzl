@@ -12,7 +12,6 @@ def _checks():
         expect_true("every prefix names the version", all([LDC_VERSION in cell.strip_prefix for cell in LDC_CELLS.values()])),
         expect_true("macos has no librt", "-lrt" not in LDC_CELLS["macos_arm64"].linkopts),
         expect_equal("macos has no runtime closure", ldc_runtime("macos_arm64"), []),
-        expect_contains("linux prefix names the version", linux.strip_prefix, LDC_VERSION),
         expect_true("acquisition requires the real compiler", "bin/ldc2" in ldc_required_paths(linux)),
         expect_true("windows archives are 7z", all([cell.archive.endswith(".7z") for cell in windows])),
         expect_true("windows cells use the msvc abi", all([("@llvm//constraints/windows/abi:msvc" in cell.exec_compatible_with) for cell in windows])),

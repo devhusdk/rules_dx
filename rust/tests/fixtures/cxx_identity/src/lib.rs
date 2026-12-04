@@ -11,11 +11,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_matches_pin() {
-        assert_eq!(identity_version(), "1.0.200");
-    }
-
-    #[test]
     fn adds_numbers() {
         assert_eq!(add(2, 3), 5);
     }

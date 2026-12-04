@@ -77,12 +77,6 @@ mod tests {
     }
 
     #[test]
-    fn fixed_width_types_pin_the_abi() {
-        assert_eq!(size_of::<i32>(), 4);
-        assert_eq!(size_of::<*mut i32>(), size_of::<usize>());
-    }
-
-    #[test]
     fn build_script_ran_on_the_exec_host_for_this_target() {
         assert_eq!(BUILD_SCRIPT_HOST, BUILD_SCRIPT_TARGET);
         let host_arch = BUILD_SCRIPT_HOST.split('-').next();

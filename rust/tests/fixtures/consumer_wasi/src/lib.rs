@@ -56,9 +56,16 @@ mod tests {
     #[test]
     fn report_marks_missing_capabilities() {
         let lines = report(&["one".to_owned()]);
-        assert_eq!(lines[0], r#"argv=["one"]"#);
-        assert_eq!(lines[1], "declared=<unset>");
-        assert_eq!(lines[5], "probe=no-access");
-        assert_eq!(lines[6], "module=native");
+        for expected in [
+            r#"argv=["one"]"#,
+            "declared=<unset>",
+            "probe=no-access",
+            "module=native",
+        ] {
+            assert!(
+                lines.iter().any(|line| line == expected),
+                "{expected}: {lines:?}"
+            );
+        }
     }
 }

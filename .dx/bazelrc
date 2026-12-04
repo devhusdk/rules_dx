@@ -15,6 +15,12 @@ test --test_output=errors
 # Warn when a test runs far under or over its declared size.
 test --test_verbose_timeout_warnings
 
+# Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.
+common --check_direct_dependencies=error
+
+# Keep target-only Starlark settings out of the exec configuration, so tools build once.
+common --incompatible_exclude_starlark_flags_from_exec_config
+
 # Resolve the toolchains rules_dx registers for shared toolchain types.
 common --@rules_dx//config:toolchains=true
 
@@ -47,6 +53,12 @@ coverage --instrumentation_filter=^//
 
 # Instrument test targets so sources a test compiles itself are counted.
 coverage --instrument_test_targets
+
+# On Linux, keep clang quiet about compile flags it ignores at link time.
+build:linux --linkopt=-Wno-unused-command-line-argument
+
+# On Linux, keep it quiet for host tools too.
+build:linux --host_linkopt=-Wno-unused-command-line-argument
 
 # On Windows, build runfiles trees only for actions that run.
 build:windows --nobuild_runfile_links
@@ -288,6 +300,10 @@ common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
 
 # The clippy tier.
 common --@rules_dx//config:clippy_flag=-Wclippy::all
+common --@rules_dx//config:clippy_flag=-Wclippy::pedantic
+common --@rules_dx//config:clippy_flag=-Wclippy::nursery
+common --@rules_dx//config:clippy_flag=-Wclippy::cargo
+common --@rules_dx//config:clippy_flag=-Wclippy::restriction
 common --@rules_dx//config:clippy_flag=-Wclippy::dbg_macro
 common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_used
 common --@rules_dx//config:clippy_flag=-Dclippy::expect_used
@@ -302,27 +318,89 @@ common --@rules_dx//config:clippy_flag=-Dclippy::panic_in_result_fn
 common --@rules_dx//config:clippy_flag=-Dclippy::get_unwrap
 common --@rules_dx//config:clippy_flag=-Dclippy::string_slice
 common --@rules_dx//config:clippy_flag=-Dclippy::fallible_impl_from
+common --@rules_dx//config:clippy_flag=-Dclippy::wildcard_enum_match_arm
 common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_must_use
+common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_untyped
 common --@rules_dx//config:clippy_flag=-Dclippy::undocumented_unsafe_blocks
+common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes_without_reason
+common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes
+common --@rules_dx//config:clippy_flag=-Dclippy::match_wildcard_for_single_variants
 common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_future
 common --@rules_dx//config:clippy_flag=-Dclippy::unchecked_time_subtraction
+common --@rules_dx//config:clippy_flag=-Dclippy::large_futures
+common --@rules_dx//config:clippy_flag=-Dclippy::try_err
+common --@rules_dx//config:clippy_flag=-Dclippy::infinite_loop
 common --@rules_dx//config:clippy_flag=-Dclippy::cast_possible_truncation
 common --@rules_dx//config:clippy_flag=-Dclippy::cast_possible_wrap
 common --@rules_dx//config:clippy_flag=-Dclippy::cast_sign_loss
+common --@rules_dx//config:clippy_flag=-Dclippy::mem_forget
+common --@rules_dx//config:clippy_flag=-Dclippy::rc_mutex
+common --@rules_dx//config:clippy_flag=-Dclippy::multiple_unsafe_ops_per_block
+common --@rules_dx//config:clippy_flag=-Dclippy::string_add
+common --@rules_dx//config:clippy_flag=-Dclippy::create_dir
+common --@rules_dx//config:clippy_flag=-Dclippy::iter_over_hash_type
 common --@rules_dx//config:clippy_flag=-Dclippy::map_err_ignore
 common --@rules_dx//config:clippy_flag=-Dclippy::unused_result_ok
 common --@rules_dx//config:clippy_flag=-Dunsafe_code
 common --@rules_dx//config:clippy_flag=-Dunsafe_op_in_unsafe_fn
 common --@rules_dx//config:clippy_flag=-Dunused_must_use
+common --@rules_dx//config:clippy_flag=-Wrust_2018_idioms
+common --@rules_dx//config:clippy_flag=-Wunused_qualifications
+common --@rules_dx//config:clippy_flag=-Dmissing_docs
+common --@rules_dx//config:clippy_flag=-Dunused_results
+common --@rules_dx//config:clippy_flag=-Wunreachable_pub
+common --@rules_dx//config:clippy_flag=-Wmissing_debug_implementations
+common --@rules_dx//config:clippy_flag=-Wmissing_copy_implementations
+common --@rules_dx//config:clippy_flag=-Wtrivial_casts
+common --@rules_dx//config:clippy_flag=-Wtrivial_numeric_casts
+common --@rules_dx//config:clippy_flag=-Wunused_import_braces
+common --@rules_dx//config:clippy_flag=-Wunused_lifetimes
+common --@rules_dx//config:clippy_flag=-Wunit_bindings
+common --@rules_dx//config:clippy_flag=-Wsingle_use_lifetimes
+common --@rules_dx//config:clippy_flag=-Wvariant_size_differences
+common --@rules_dx//config:clippy_flag=-Wnon_ascii_idents
+common --@rules_dx//config:clippy_flag=-Wmeta_variable_misuse
+common --@rules_dx//config:clippy_flag=-Wlet_underscore_drop
+common --@rules_dx//config:clippy_flag=-Wexplicit_outlives_requirements
+common --@rules_dx//config:clippy_flag=-Wkeyword_idents
+common --@rules_dx//config:clippy_flag=-Wunused_macro_rules
+common --@rules_dx//config:clippy_flag=-Wunused_extern_crates
+common --@rules_dx//config:clippy_flag=-Wunnameable_types
+common --@rules_dx//config:clippy_flag=-Wredundant_lifetimes
+common --@rules_dx//config:clippy_flag=-Aclippy::cargo_common_metadata
+common --@rules_dx//config:clippy_flag=-Aclippy::multiple_crate_versions
+common --@rules_dx//config:clippy_flag=-Aclippy::redundant_pub_crate
+common --@rules_dx//config:clippy_flag=-Aclippy::implicit_return
+common --@rules_dx//config:clippy_flag=-Aclippy::mod_module_files
+common --@rules_dx//config:clippy_flag=-Aclippy::pub_without_shorthand
+common --@rules_dx//config:clippy_flag=-Aclippy::unseparated_literal_suffix
+common --@rules_dx//config:clippy_flag=-Aclippy::question_mark_used
+common --@rules_dx//config:clippy_flag=-Aclippy::ref_patterns
+common --@rules_dx//config:clippy_flag=-Aclippy::semicolon_outside_block
+common --@rules_dx//config:clippy_flag=-Aclippy::host_endian_bytes
+common --@rules_dx//config:clippy_flag=-Aclippy::single_call_fn
+common --@rules_dx//config:clippy_flag=-Aclippy::missing_docs_in_private_items
+common --@rules_dx//config:clippy_flag=-Aclippy::blanket_clippy_restriction_lints
+common --@rules_dx//config:clippy_flag=-Aclippy::redundant_feature_names
+common --@rules_dx//config:clippy_flag=-Aclippy::negative_feature_names
+common --@rules_dx//config:clippy_flag=-Aclippy::wildcard_dependencies
 common --@rules_dx//config:clippy_flag=-Dwarnings
 
 # The workspace clippy config.
 common --@rules_dx//config:clippy_toml=//:clippy.toml
 
+# The java setup flags.
+build --experimental_strict_java_deps=error
+build --javacopt=-Xlint:all
+
 # The python setup flags.
 common --modify_execution_info=PySdist.*=+block-network
+build --test_env=PYTHONWARNINGS=error
 
 # The rust setup flags.
 build --@rules_dx//config:clippy_output_diagnostics=true
 build --@rules_dx//config:rustc_output_diagnostics=true
 build:windows --@rules_dx//config:toolchain_linker_preference=rust
+build:linux --@rules_dx//config:pipelined_compilation=true
+build:macos --@rules_dx//config:pipelined_compilation=true
+build --@rules_dx//config:extra_rustc_flags=--deny=warnings

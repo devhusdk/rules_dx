@@ -59,6 +59,17 @@ const PYTHON_FLAGS: [Flag; 2] = [
     ),
 ];
 
+const MODULE_FLAGS: [Flag; 2] = [
+    (
+        "common --check_direct_dependencies=error",
+        "Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.",
+    ),
+    (
+        "common --incompatible_exclude_starlark_flags_from_exec_config",
+        "Keep target-only Starlark settings out of the exec configuration, so tools build once.",
+    ),
+];
+
 const COVERAGE_FLAGS: [Flag; 7] = [
     (
         "common --enable_platform_specific_config",
@@ -87,6 +98,17 @@ const COVERAGE_FLAGS: [Flag; 7] = [
     (
         "coverage --instrument_test_targets",
         "Instrument test targets so sources a test compiles itself are counted.",
+    ),
+];
+
+const LINUX_FLAGS: [Flag; 2] = [
+    (
+        "build:linux --linkopt=-Wno-unused-command-line-argument",
+        "On Linux, keep clang quiet about compile flags it ignores at link time.",
+    ),
+    (
+        "build:linux --host_linkopt=-Wno-unused-command-line-argument",
+        "On Linux, keep it quiet for host tools too.",
     ),
 ];
 
@@ -341,9 +363,11 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
         &[
             &PATCHED_BAZEL_FLAGS,
             &UPSTREAM_FLAGS,
+            &MODULE_FLAGS,
             &TOOLCHAIN_FLAGS,
             &PYTHON_FLAGS,
             &COVERAGE_FLAGS,
+            &LINUX_FLAGS,
             &RUNFILES_FLAGS,
             &WINDOWS_FLAGS,
             &MACOS_FLAGS,

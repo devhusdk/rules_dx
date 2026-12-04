@@ -7,11 +7,8 @@ whole_repo_tests = "//:ci_smoke"
 [coverage]
 min = 100
 
-# Strict clippy (pedantic) and strict ruff flag thousands of findings in the existing code.
+# Strict ruff flags thousands of findings in the existing code.
 [families.python]
-tier = "standard"
-
-[families.rust]
 tier = "standard"
 
 # Strict yamllint wants sorted keys and quoted strings across every workflow and config.

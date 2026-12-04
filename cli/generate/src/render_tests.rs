@@ -151,6 +151,7 @@ fn renders_standard() {
 
     # The python setup flags.
     common --modify_execution_info=PySdist.*=+block-network
+    build --test_env=PYTHONWARNINGS=error
 
     # No family needs a C or C++ toolchain.
     common:linux --repo_env=DX_CC_TOOLCHAINS=off
@@ -218,6 +219,7 @@ fn renders_strict() {
 
     # The python setup flags.
     common --modify_execution_info=PySdist.*=+block-network
+    build --test_env=PYTHONWARNINGS=error
 
     # No family needs a C or C++ toolchain.
     common:linux --repo_env=DX_CC_TOOLCHAINS=off
@@ -386,11 +388,15 @@ fn renders_no_dx_toml() {
 
     # The python setup flags.
     common --modify_execution_info=PySdist.*=+block-network
+    build --test_env=PYTHONWARNINGS=error
 
     # The rust setup flags.
     build --@rules_dx//config:clippy_output_diagnostics=true
     build --@rules_dx//config:rustc_output_diagnostics=true
     build:windows --@rules_dx//config:toolchain_linker_preference=rust
+    build:linux --@rules_dx//config:pipelined_compilation=true
+    build:macos --@rules_dx//config:pipelined_compilation=true
+    build --@rules_dx//config:extra_rustc_flags=--deny=warnings
     == .dx/config/gitleaks/base.toml
     <standard and strict tier>
     == .dx/config/ruff/base.toml
@@ -464,6 +470,7 @@ fn renders_existing_exports() {
 
     # The python setup flags.
     common --modify_execution_info=PySdist.*=+block-network
+    build --test_env=PYTHONWARNINGS=error
 
     # No family needs a C or C++ toolchain.
     common:linux --repo_env=DX_CC_TOOLCHAINS=off
@@ -533,6 +540,7 @@ fn renders_no_root_build() {
 
     # The python setup flags.
     common --modify_execution_info=PySdist.*=+block-network
+    build --test_env=PYTHONWARNINGS=error
 
     # No family needs a C or C++ toolchain.
     common:linux --repo_env=DX_CC_TOOLCHAINS=off
@@ -603,6 +611,7 @@ fn renders_mixed_tiers() {
 
     # The python setup flags.
     common --modify_execution_info=PySdist.*=+block-network
+    build --test_env=PYTHONWARNINGS=error
 
     # No family needs a C or C++ toolchain.
     common:linux --repo_env=DX_CC_TOOLCHAINS=off
@@ -757,6 +766,9 @@ fn renders_rust() {
     build --@rules_dx//config:clippy_output_diagnostics=true
     build --@rules_dx//config:rustc_output_diagnostics=true
     build:windows --@rules_dx//config:toolchain_linker_preference=rust
+    build:linux --@rules_dx//config:pipelined_compilation=true
+    build:macos --@rules_dx//config:pipelined_compilation=true
+    build --@rules_dx//config:extra_rustc_flags=--deny=warnings
     == .dx/config/gitleaks/base.toml
     <standard and strict tier>
     == .dx/config/typos/base.toml

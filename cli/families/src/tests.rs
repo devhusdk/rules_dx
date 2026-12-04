@@ -250,7 +250,10 @@ fn licenses_list_the_setup_ids_with_the_quality_marks() {
 fn setup_flags_follow_the_named_languages() {
     let python = (
         "python".to_owned(),
-        vec!["common --modify_execution_info=PySdist.*=+block-network".to_owned()],
+        vec![
+            "common --modify_execution_info=PySdist.*=+block-network".to_owned(),
+            "build --test_env=PYTHONWARNINGS=error".to_owned(),
+        ],
     );
     assert_eq!(setup_flags(["python"]), vec![python.clone()]);
     let rust = (
@@ -259,6 +262,9 @@ fn setup_flags_follow_the_named_languages() {
             "build --@rules_dx//config:clippy_output_diagnostics=true".to_owned(),
             "build --@rules_dx//config:rustc_output_diagnostics=true".to_owned(),
             "build:windows --@rules_dx//config:toolchain_linker_preference=rust".to_owned(),
+            "build:linux --@rules_dx//config:pipelined_compilation=true".to_owned(),
+            "build:macos --@rules_dx//config:pipelined_compilation=true".to_owned(),
+            "build --@rules_dx//config:extra_rustc_flags=--deny=warnings".to_owned(),
         ],
     );
     assert_eq!(setup_flags(["rust", "python"]), vec![python, rust]);
@@ -266,6 +272,24 @@ fn setup_flags_follow_the_named_languages() {
         setup_flags(["cc", "go"]),
         [] as [(std::string::String, std::vec::Vec<std::string::String>); 0]
     );
+}
+
+#[test]
+fn setup_flags_set_only_rules_dx_settings() {
+    let names: Vec<String> = shipped()
+        .into_iter()
+        .map(|manifest| manifest.name)
+        .collect();
+    let foreign: Vec<String> = setup_flags(names.iter().map(String::as_str))
+        .into_iter()
+        .flat_map(|(_, flags)| flags)
+        .filter(|flag| {
+            flag.split_whitespace()
+                .filter_map(|word| word.strip_prefix("--@"))
+                .any(|label| !label.starts_with("rules_dx//"))
+        })
+        .collect();
+    assert_eq!(foreign, Vec::<String>::new());
 }
 
 #[test]

@@ -12,8 +12,6 @@ common --repo_env=DX_QUALITY_SET=rust,text
 common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common --registry=https://bcr.bazel.build
 
-common --incompatible_exclude_starlark_flags_from_exec_config
-common --check_direct_dependencies=error
 common --downloader_config=tools/workspace/downloader.cfg
 
 common:macos --local_resources=nested_bazel=1
@@ -21,36 +19,10 @@ common:macos --local_resources=nested_bazel=1
 startup:windows --output_user_root=C:/bz
 startup:windows --windows_enable_symlinks
 
-build --@rules_rust//rust/settings:extra_rustc_flags=--deny=warnings
-common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_untyped
-common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes
-common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes_without_reason
-common --@rules_dx//config:clippy_flag=-Dclippy::wildcard_enum_match_arm
-common --@rules_dx//config:clippy_flag=-Dclippy::match_wildcard_for_single_variants
-common --@rules_dx//config:clippy_flag=-Dclippy::large_futures
-common --@rules_dx//config:clippy_flag=-Dclippy::try_err
-common --@rules_dx//config:clippy_flag=-Dclippy::infinite_loop
-common --@rules_dx//config:clippy_flag=-Dclippy::mem_forget
-common --@rules_dx//config:clippy_flag=-Dclippy::rc_mutex
-common --@rules_dx//config:clippy_flag=-Dclippy::multiple_unsafe_ops_per_block
-common --@rules_dx//config:clippy_flag=-Dclippy::string_add
-common --@rules_dx//config:clippy_flag=-Dclippy::create_dir
-common --@rules_dx//config:clippy_flag=-Dclippy::iter_over_hash_type
-build:linux --@rules_rust//rust/settings:pipelined_compilation=true
-build:linux --linkopt=-Wno-unused-command-line-argument
-build:linux --host_linkopt=-Wno-unused-command-line-argument
-build:macos --@rules_rust//rust/settings:pipelined_compilation=true
-# Windows rmeta and rlib can carry different SVHs, which breaks pipelined linking.
-build:windows --@rules_rust//rust/settings:pipelined_compilation=false
 build:windows --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=+crt-static
 build:windows --@rules_rust//rust/settings:toolchain_linker_wrapper=//rust/private/tools/msvc_paths:toolchain_linker
 
-build --javacopt=-Xlint:all
-build --experimental_strict_java_deps=error
-
 build --features=treat_warnings_as_errors
-
-build --test_env=PYTHONWARNINGS=error
 
 # Apple Clang profiles cannot merge with the hermetic LLVM in Rust test wrappers.
 coverage:macos --copt=-fno-profile-instr-generate

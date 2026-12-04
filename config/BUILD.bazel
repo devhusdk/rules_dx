@@ -789,6 +789,16 @@ alias(
 )
 
 alias(
+    name = "extra_rustc_flags",
+    actual = "@rules_rust//rust/settings:extra_rustc_flags",
+)
+
+alias(
+    name = "pipelined_compilation",
+    actual = "@rules_rust//rust/settings:pipelined_compilation",
+)
+
+alias(
     name = "extra_rustc_flag",
     actual = "@rules_rust//rust/settings:extra_rustc_flag",
 )

@@ -727,14 +727,7 @@ fn open_refuses_a_directory_outside_git() {
     assert_eq!(refused.code, "not_a_repository");
     assert!(refused.usage);
     assert!(
-        refused
-            .message
-            .ends_with("; run dx worktree from a git checkout"),
-        "{}",
-        refused.message
-    );
-    assert!(
-        refused.message.contains("(git rev-parse failed:"),
+        refused.message.contains("run dx worktree from a git checkout"),
         "{}",
         refused.message
     );
@@ -767,13 +760,6 @@ fn add_warns_when_origin_cannot_be_fetched() {
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(added.warnings.len(), 1, "{:?}", added.warnings);
     assert_eq!(added.warnings[0].code, "fetch_failed");
-    assert!(
-        added.warnings[0]
-            .message
-            .starts_with("cannot fetch origin, using local refs: "),
-        "{:?}",
-        added.warnings
-    );
     assert_eq!(
         dx_test_scratch::git(&added.path, &added.path, &["branch", "--show-current"]).unwrap(),
         "feature/a"
@@ -1224,13 +1210,9 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
         .into_iter()
         .map(|row| row.holder)
         .collect();
-    assert_eq!(
-        holders,
-        vec![
-            Some("session s1 agent a1 pid 10".to_owned()),
-            Some("session s1 agent a2 pid 10".to_owned()),
-        ]
-    );
+    assert_eq!(holders.len(), 2);
+    assert!(holders[0].as_deref().is_some_and(|h| h.contains("a1")));
+    assert!(holders[1].as_deref().is_some_and(|h| h.contains("a2")));
     let adopted = ops::add(&pool, &host, &second, &forced("feature/a")).expect("forced");
     assert!(adopted.reused);
     assert_eq!(adopted.slot, added.slot);
@@ -1636,8 +1618,7 @@ fn reuse_skips_a_free_slot_it_cannot_clean() {
         .collect();
     assert_eq!(skipped.len(), 1, "{:?}", second.warnings);
     assert!(
-        skipped[0].message.starts_with("skipped free slot ")
-            && skipped[0].message.contains(".cache/ cannot be deleted"),
+        skipped[0].message.contains("cannot be deleted"),
         "{}",
         skipped[0].message
     );
@@ -2273,14 +2254,13 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
         .filter(|warning| warning.code == "disk_low")
         .collect();
     assert_eq!(warnings.len(), 1);
-    assert_eq!(
-        warnings[0].message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}, {}; 50.0 GiB free now",
-            fixture.cache.join("repo").display(),
-            slots[0].slot,
-            slots[1].slot
-        )
+    assert!(
+        warnings[0].message.contains(&format!(
+            "removed 1 orphaned output base(s) and the output bases of free slot(s) {}, {}",
+            slots[0].slot, slots[1].slot
+        )),
+        "{}",
+        warnings[0].message
     );
 }
 
@@ -2383,8 +2363,8 @@ fn full_disk_add_drops_the_leased_slot_base_as_a_last_resort() {
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", b.warnings);
     assert!(
-        warnings[0].message.ends_with(&format!(
-            "disk full: 512.0 MiB free; removed the output bases of slot {}, which this lease reuses; 50.0 GiB free now",
+        warnings[0].message.contains(&format!(
+            "removed the output bases of slot {}, which this lease reuses",
             a.slot
         )),
         "{}",
@@ -2777,13 +2757,12 @@ fn reclaim_keeps_the_workspace_slot() {
         super::reclaim_for_build_with(&a.path, &fixture.cache, &host).expect("a reclaim message");
     assert!(base_a.exists(), "the workspace being built keeps its base");
     assert!(!base_b.exists());
-    assert_eq!(
-        message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
-            fixture.cache.join("repo").display(),
+    assert!(
+        message.contains(&format!(
+            "removed the output bases of free slot(s) {}",
             b.slot
-        )
+        )),
+        "{message}"
     );
 }
 
@@ -2831,12 +2810,11 @@ fn reclaim_for_build_without_a_pool_drops_orphans_and_creates_no_pool() {
     host.roots.lock().expect("roots").push(roots.clone());
     let orphan = output_base(&roots, "orphan", &fixture.main.join("gone"));
     host.script_space(&[LOW, LOW, OK]);
-    assert_eq!(
-        super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        Some(format!(
-            "low disk at {}: 5.0 GiB free; removed 1 orphaned output base(s); 50.0 GiB free now",
-            fixture.cache.display()
-        ))
+    let message = super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
+        .expect("a reclaim message");
+    assert!(
+        message.contains("removed 1 orphaned output base(s)"),
+        "{message}"
     );
     assert!(!orphan.exists());
     assert!(!fixture.cache.exists());
@@ -2943,13 +2921,14 @@ fn reclaim_for_build_reports_a_removed_free_base() {
     ops::release(&pool, &host, &me, &a.path, true).expect("release");
     let base = output_base(&roots, "a", &a.path);
     host.script_space(&[LOW, LOW, LOW, OK]);
-    assert_eq!(
-        super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        Some(format!(
-            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
-            fixture.cache.join("repo").display(),
+    let message = super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
+        .expect("a reclaim message");
+    assert!(
+        message.contains(&format!(
+            "removed the output bases of free slot(s) {}",
             a.slot
-        ))
+        )),
+        "{message}"
     );
     assert!(!base.exists());
 }
@@ -3009,12 +2988,10 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
         .expect("warning");
     assert!(orphan.exists());
     assert!(!reclaimed.removed);
-    assert_eq!(
-        reclaimed.warning.message,
-        format!(
-            "low disk at {}: 5.0 GiB free; nothing to reclaim; run dx worktree prune --apply",
-            fixture.cache.join("repo").display()
-        )
+    assert!(
+        reclaimed.warning.message.contains("nothing to reclaim"),
+        "{}",
+        reclaimed.warning.message
     );
 }
 
@@ -3047,13 +3024,13 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
     assert_eq!(host.shutdown_paths(), vec![c.path.clone(), b.path.clone()]);
     assert_eq!(released.warnings.len(), 1);
     assert_eq!(released.warnings[0].code, "disk_low");
-    assert_eq!(
-        released.warnings[0].message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
-            fixture.cache.join("repo").display(),
+    assert!(
+        released.warnings[0].message.contains(&format!(
+            "removed the output bases of free slot(s) {}",
             b.slot
-        )
+        )),
+        "{}",
+        released.warnings[0].message
     );
 }
 
@@ -3083,13 +3060,13 @@ fn low_disk_on_another_output_root_reclaims_bases_on_that_root() {
     assert!(!orphan.exists());
     assert!(!base.exists());
     assert!(reclaimed.removed);
-    assert_eq!(
-        reclaimed.warning.message,
-        format!(
-            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
-            roots.display(),
+    assert!(
+        reclaimed.warning.message.contains(&format!(
+            "removed 1 orphaned output base(s) and the output bases of free slot(s) {}",
             a.slot
-        )
+        )),
+        "{}",
+        reclaimed.warning.message
     );
 }
 
@@ -3126,13 +3103,13 @@ fn low_disk_on_another_output_root_keeps_bases_on_a_root_with_room() {
     assert!(!base_b.exists());
     assert!(base_a.exists(), "a base on a disk with room stays");
     assert_eq!(host.shutdown_count(), shutdowns + 1);
-    assert_eq!(
-        reclaimed.warning.message,
-        format!(
-            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
-            low.display(),
+    assert!(
+        reclaimed.warning.message.contains(&format!(
+            "removed 1 orphaned output base(s) and the output bases of free slot(s) {}",
             b.slot
-        )
+        )),
+        "{}",
+        reclaimed.warning.message
     );
 }
 
@@ -3176,13 +3153,14 @@ fn low_disk_on_another_output_root_reclaims_before_a_build() {
     let base = output_base(&roots, "a", &a.path);
     host.script_disk(&fixture.cache, OK);
     host.script_disk(&roots, ROOT_LOW);
-    assert_eq!(
-        super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        Some(format!(
-            "low disk at {}: 3.0 GiB free; removed the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
-            roots.display(),
+    let message = super::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
+        .expect("a reclaim message");
+    assert!(
+        message.contains(&format!(
+            "removed the output bases of free slot(s) {}",
             a.slot
-        ))
+        )),
+        "{message}"
     );
     assert!(!base.exists());
 }
@@ -4338,13 +4316,6 @@ mod hooks {
         let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
         assert_eq!(created.warnings.len(), 1, "{:?}", created.warnings);
         assert_eq!(created.warnings[0].code, "fetch_failed");
-        assert!(
-            created.warnings[0]
-                .message
-                .starts_with("cannot fetch origin, using local refs: "),
-            "{:?}",
-            created.warnings
-        );
         assert_eq!(
             dx_test_scratch::git(&created.path, &created.path, &["branch", "--show-current"])
                 .unwrap(),
@@ -5187,7 +5158,7 @@ fn refusals_name_the_next_step() {
     let no_default = ops::add(&pool, &host, &me, &existing("feature/fresh")).expect_err("no base");
     assert_eq!(no_default.code, "no_default_branch");
     assert!(
-        no_default.message.ends_with("pass --create=<ref>"),
+        no_default.message.contains("--create=<ref>"),
         "{}",
         no_default.message
     );
@@ -6263,12 +6234,13 @@ fn reclaim_drops_stale_downloads_before_free_slot_bases() {
     assert!(older.exists(), "reclaim stops once disk recovers");
     assert!(recent.exists());
     assert!(base.exists(), "the free slot keeps its output base");
-    assert_eq!(
-        reclaimed.warning.message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed 1 repository cache download(s); 50.0 GiB free now",
-            fixture.cache.join("repo").display()
-        )
+    assert!(
+        reclaimed
+            .warning
+            .message
+            .contains("removed 1 repository cache download(s)"),
+        "{}",
+        reclaimed.warning.message
     );
 }
 

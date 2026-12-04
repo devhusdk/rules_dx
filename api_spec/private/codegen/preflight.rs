@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fs;
 
 use quality_adapter::api_spec_preflight::{check_root, openapi_root_problem};
 
@@ -57,18 +58,19 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
     let parsed = parse(args)?;
     let mut docs = BTreeMap::new();
     for (short, path) in &parsed.docs {
-        let text = std::fs::read_to_string(path).map_err(|err| format!("read {path}: {err}"))?;
-        docs.insert(short.clone(), text);
+        let text = fs::read_to_string(path).map_err(|err| format!("read {path}: {err}"))?;
+        let _unused1 = docs.insert(short.clone(), text);
     }
     let lines = problems(&parsed.root, &docs);
     if lines.is_empty() {
-        std::fs::write(&parsed.stamp, "ok\n")
-            .map_err(|err| format!("write {}: {err}", parsed.stamp))?;
+        fs::write(&parsed.stamp, "ok\n").map_err(|err| format!("write {}: {err}", parsed.stamp))?;
     }
     Ok(lines)
 }
 
+/// The `run_process` function.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     match run(args) {
         Ok(lines) if lines.is_empty() => 0,

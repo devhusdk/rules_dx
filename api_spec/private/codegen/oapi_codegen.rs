@@ -1,3 +1,6 @@
+use std::env;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -38,7 +41,7 @@ fn generate(args: &Args, cwd: &Path, scratch: &Path) -> Result<i32, String> {
     let home = scratch.join("home");
     let cache = scratch.join("gocache");
     for dir in [&home, &cache] {
-        std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+        fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     }
     let status = Command::new(cwd.join(&args.tool))
         .env("PATH", go_dir(cwd, &args.go)?)
@@ -57,11 +60,11 @@ fn generate(args: &Args, cwd: &Path, scratch: &Path) -> Result<i32, String> {
 
 fn run(args: &[String]) -> Result<i32, String> {
     let args = parse(args)?;
-    let cwd = std::env::current_dir().map_err(|error| format!("current directory: {error}"))?;
+    let cwd = env::current_dir().map_err(|error| format!("current directory: {error}"))?;
     let scratch = scratch_dir(&cwd, &args.out);
     let result = generate(&args, &cwd, &scratch);
-    let removed = match std::fs::remove_dir_all(&scratch) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+    let removed = match fs::remove_dir_all(&scratch) {
+        Err(error) if error.kind() != ErrorKind::NotFound => {
             Err(format!("{}: {error}", scratch.display()))
         }
         _ => Ok(()),
@@ -71,7 +74,9 @@ fn run(args: &[String]) -> Result<i32, String> {
     Ok(code)
 }
 
+/// The `run_process` function.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     run(args).unwrap_or_else(|message| {
         eprintln!("oapi_codegen: {message}");

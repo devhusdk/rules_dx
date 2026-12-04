@@ -1,6 +1,4 @@
-"""Analysis tests that the Perl toolchains resolved for a platform, xs and distribution do not change.
-
-The tests resolve probe toolchains, which name their distribution without fetching it."""
+"""Analysis tests that the Perl toolchains resolved for a platform, xs and distribution do not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/modules:platforms.bzl", "PLATFORMS")

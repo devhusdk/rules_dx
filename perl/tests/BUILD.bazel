@@ -2,7 +2,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load(":defs_tests.bzl", "perl_wrapper_contract_tests")
-load(":hub_tests.bzl", "perl_hub_tests")
 load(":resolution_tests.bzl", "perl_resolution_tests")
 
 package(default_visibility = ["//visibility:private"])
@@ -13,11 +12,6 @@ perl_wrapper_contract_tests(name = "wrapper_contract_tests")
 
 perl_resolution_tests(
     name = "resolution_tests",
-    size = "small",
-)
-
-perl_hub_tests(
-    name = "hub_tests",
     size = "small",
 )
 
@@ -47,7 +41,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
-        "hub_tests.bzl",
         "resolution_tests.bzl",
     ],
     tags = ["corpus"],

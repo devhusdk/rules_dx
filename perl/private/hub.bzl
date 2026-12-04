@@ -5,14 +5,7 @@ load("@rules_perl//perl:platforms.bzl", "PLATFORMS")
 HUB_NAME = "dx_perl_toolchains"
 
 def hub_build(names):
-    """Returns the BUILD file of the hub: one toolchain target per distribution.
-
-    Args:
-      names: The platform names of the distributions, each fetched into `@perl_<name>`.
-
-    Returns:
-      The text of the BUILD file.
-    """
+    """Returns the BUILD file text of the hub, one toolchain target per distribution name."""
     lines = [
         'load("@rules_dx//perl/private:probe.bzl", "perl_probe")',
         "",

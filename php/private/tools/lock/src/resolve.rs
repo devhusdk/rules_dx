@@ -107,9 +107,9 @@ impl Constraint {
 }
 
 impl fmt::Debug for Php<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Php")
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Php")
             .field("manifest", &self.manifest)
             .field("state", &self.state)
             .finish_non_exhaustive()
@@ -297,6 +297,7 @@ impl<'download> Php<'download> {
 }
 
 impl Resolver for Php<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let text = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
@@ -305,9 +306,7 @@ impl Resolver for Php<'_> {
         let production = read_requires(&document, "require");
         let mut roots = production.clone();
         for (name, constraint) in read_requires(&document, "require-dev") {
-            if !roots.contains_key(&name) {
-                drop(roots.insert(name, constraint));
-            }
+            let _slot = roots.entry(name).or_insert(constraint);
         }
         let chosen = self.select(&roots, old)?;
         for (name, package) in &chosen {
@@ -376,6 +375,7 @@ impl Resolver for Php<'_> {
         })
     }
 
+    #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
@@ -710,9 +710,7 @@ fn provided_names(chosen: &BTreeMap<String, Chosen>) -> BTreeMap<String, String>
     for (name, package) in chosen {
         for key in ["replace", "provide"] {
             for virtual_name in string_map(&package.entry, key).into_keys() {
-                if !provided.contains_key(&virtual_name) {
-                    drop(provided.insert(virtual_name, name.clone()));
-                }
+                let _slot = provided.entry(virtual_name).or_insert_with(|| name.clone());
             }
         }
     }

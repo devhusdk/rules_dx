@@ -43,6 +43,8 @@ def _make(platform, resolved):
         info = analysistest.target_under_test(env)[_RustfmtInfo]
         if resolved:
             asserts.true(env, info.resolved, "rustfmt resolves for " + platform)
+        else:
+            asserts.false(env, info.resolved, "rustfmt does not resolve for " + platform)
         return analysistest.end(env)
 
     return analysistest.make(

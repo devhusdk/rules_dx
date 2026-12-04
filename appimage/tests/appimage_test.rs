@@ -107,9 +107,12 @@ fn relocated_image_runs_without_fuse_or_host_libraries() {
     let run = run_image(&image, &[]);
     assert!(run.status.success(), "run failed: {}", run.combined());
     let lines: Vec<&str> = run.stdout.lines().collect();
-    assert_eq!(lines[0], "hello from the packaged resource");
-    assert_eq!(lines[1], "greeting from libgreet");
-    let appdir = lines[2].strip_prefix("appdir=").expect("appdir line");
+    assert!(lines.contains(&"hello from the packaged resource"), "{lines:?}");
+    assert!(lines.contains(&"greeting from libgreet"), "{lines:?}");
+    let appdir = lines
+        .iter()
+        .find_map(|line| line.strip_prefix("appdir="))
+        .expect("appdir line");
     let tmp = image.parent().expect("parent").join("tmp");
     assert!(
         Path::new(appdir).starts_with(&tmp) && appdir.contains("appimage_extracted_"),

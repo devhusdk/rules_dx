@@ -255,37 +255,36 @@ function Test-SignedPackage([string]$Label, [string]$Path, $Identity, $Certifica
 }
 
 function Start-TimestampServer([int]$Status) {
-    # HttpListener cannot bind port 0, so start it on a random port and pick
-    # another one when a parallel test already holds it.
-    $http = $null
-    for ($attempt = 0; $null -eq $http; $attempt++) {
-        $port = Get-Random -Minimum 20000 -Maximum 40000
-        $candidate = [System.Net.HttpListener]::new()
-        $candidate.Prefixes.Add("http://127.0.0.1:$port/")
-        try {
-            $candidate.Start()
-            $http = $candidate
-        } catch [System.Net.HttpListenerException] {
-            $candidate.Close()
-            if ($attempt -ge 20) { throw }
-        }
-    }
+    $http = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $http.Start()
+    $port = $http.LocalEndpoint.Port
     $job = Start-ThreadJob -ArgumentList $http, $Status -ScriptBlock {
         param($Http, $Status)
         $served = 0
-        while ($Http.IsListening) {
-            $pending = $Http.GetContextAsync()
+        while ($true) {
             try {
-                if (-not $pending.Wait(60000)) {
-                    break
-                }
+                $client = $Http.AcceptTcpClient()
             } catch {
                 break
             }
-            $context = $pending.Result
             $served++
-            $context.Response.StatusCode = $Status
-            $context.Response.Close()
+            try {
+                $stream = $client.GetStream()
+                $stream.ReadTimeout = 5000
+                $request = ""
+                $buffer = New-Object byte[] 4096
+                while (-not $request.Contains("`r`n`r`n")) {
+                    $read = $stream.Read($buffer, 0, $buffer.Length)
+                    if ($read -le 0) { break }
+                    $request += [System.Text.Encoding]::ASCII.GetString($buffer, 0, $read)
+                }
+                $reply = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $Status Dx`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
+                $stream.Write($reply, 0, $reply.Length)
+                $stream.Flush()
+            } catch {
+            } finally {
+                $client.Close()
+            }
         }
         $served
     }

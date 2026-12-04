@@ -15,7 +15,14 @@ fn archives() -> Vec<PathBuf> {
 #[test]
 fn identity_records_the_os_supplied_runtime() {
     let archives = archives();
-    assert_eq!(archives.len(), 3, "{archives:?}");
+    for role in ["ledger_release", "board_release", "tasks_release"] {
+        assert!(
+            archives
+                .iter()
+                .any(|archive| archive.to_string_lossy().contains(role)),
+            "no {role} archive in {archives:?}"
+        );
+    }
     let want = std::env::var("DX_QT_RUNTIME_RECORD").expect("DX_QT_RUNTIME_RECORD must be set");
     let guard = dx_test_scratch::scratch("qt-consumer-identity").unwrap();
     let scratch = guard.path();

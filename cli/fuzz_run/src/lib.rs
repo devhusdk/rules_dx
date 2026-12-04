@@ -1,9 +1,8 @@
 //! Fuzz run.
+
 use std::env;
 use std::process;
 use std::process::ExitCode;
-
-#![deny(
     clippy::indexing_slicing,
     clippy::print_stderr,
     clippy::print_stdout,

@@ -37,14 +37,17 @@ impl Ledger {
         Ok(total)
     }
 
+    #[must_use]
     pub fn count(&self) -> usize {
         self.entries.len()
     }
 
+    #[must_use]
     pub fn total(&self) -> i32 {
         self.total
     }
 
+    #[must_use]
     pub fn checksum(&self) -> u32 {
         let mut adler = adler2::Adler32::new();
         for entry in &self.entries {

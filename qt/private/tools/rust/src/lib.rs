@@ -10,7 +10,7 @@ use cxx_qt_gen::{
     parse_qt_file, self_inlining::qualify_self_types, write_cpp, write_rust,
 };
 use proc_macro2::TokenStream;
-use quote::ToTokens;
+use quote::ToTokens as _;
 
 const QML_TYPES: [(&str, &str); 8] = [
     ("::std::int8_t", "qint8"),
@@ -178,7 +178,7 @@ mod tests {
         let out = std::path::Path::new(&dir).join("cxx.h");
         let path = out.to_str().expect("utf-8 path");
         assert_eq!(run_process(&args(&["header", path])), 0);
-        assert!(!std::fs::read(&out).expect("cxx.h").is_empty());
+        assert_ne!(std::fs::read(&out).expect("cxx.h"), [] as [u8; 0]);
     }
 
     #[test]

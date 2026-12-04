@@ -426,7 +426,7 @@ fn run_gui(platform: &str) -> std::io::Result<dx_testing::Run> {
         // Qt shows a blocking MessageBox when there is no console window.
         command.creation_flags(0x0000_0010);
     }
-    dx_testing::run_command(&mut command, std::time::Duration::from_secs(120))
+    dx_testing::run_command(&mut command, core::time::Duration::from_secs(120))
 }
 
 #[test]
@@ -513,7 +513,7 @@ fn tools_report_the_pinned_version() {
 
 #[test]
 fn uic_generates_the_form_class() {
-    let form = dx_testing::env_file("DX_QT_FORM");
+    let form = env_file("DX_QT_FORM");
     let run = dx_testing::run(
         &env_file("DX_UIC"),
         &[form.to_str().expect("utf-8 path")],
@@ -727,7 +727,7 @@ fn launcher_fails_explicitly_without_the_pinned_runfiles() {
     let copy = scratch.path().join("qmllint");
     dx_testing::copy_executable(&launcher, &copy);
     let output = run_fresh_copy(&copy);
-    assert!(output.stdout.is_empty());
+    assert_eq!(output.stdout, [] as [u8; 0]);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_launcher_refusal(output.status.code(), &stderr);
 }

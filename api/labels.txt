@@ -246,6 +246,7 @@
 //rust:tonic alias
 //rust:wasi_run rust_library
 //rust:wasmtime alias
+//terraform:corpus_markdown real_source_target
 //thrift:thrift_compiler alias
 //zig:abi constraint_setting
 //zig:kcov bool_flag False

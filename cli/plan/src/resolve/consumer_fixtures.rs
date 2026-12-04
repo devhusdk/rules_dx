@@ -4,6 +4,7 @@ use super::rule_graph::apparent_repo_matches;
 
 const REPO: &str = "dx_consumer_fixtures";
 const EVERY_LANGUAGE: &str = "consumer.json";
+const MODULE_TEMPLATE: &str = "tools/testing/consumer/consumer_module.tmpl";
 
 pub(crate) fn language<'a>(workspace: &Path, path: &'a str) -> Option<&'a str> {
     let (lang, rest) = path.split_once('/')?;
@@ -12,6 +13,25 @@ pub(crate) fn language<'a>(workspace: &Path, path: &'a str) -> Option<&'a str> {
         return None;
     }
     Some(lang)
+}
+
+pub(crate) fn languages(workspace: &Path, path: &str) -> Vec<String> {
+    if path != MODULE_TEMPLATE {
+        return language(workspace, path)
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+    }
+    let Ok(entries) = std::fs::read_dir(workspace) else {
+        return Vec::new();
+    };
+    let mut langs: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().join("lang.json").is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect();
+    langs.sort();
+    langs
 }
 
 pub(crate) fn seeds<'a>(external_labels: impl Iterator<Item = &'a str>, lang: &str) -> Vec<String> {
@@ -55,6 +75,24 @@ mod tests {
         assert_eq!(language(workspace, "lua/tests/consumer/"), None);
         assert_eq!(language(workspace, "go/tests/consumer/main.go"), None);
         assert_eq!(language(workspace, "x/lua/tests/consumer/hello.lua"), None);
+    }
+
+    #[test]
+    fn the_consumer_module_template_names_every_language() {
+        let scratch = dx_test_scratch::scratch("dx-consumer-template-languages-").unwrap();
+        let workspace = scratch.path();
+        write(workspace, "lua/lang.json", "{}\n").unwrap();
+        write(workspace, "go/lang.json", "{}\n").unwrap();
+        write(workspace, "docs/readme.md", "x\n").unwrap();
+        assert_eq!(
+            languages(workspace, "tools/testing/consumer/consumer_module.tmpl"),
+            ["go", "lua"]
+        );
+        assert_eq!(
+            languages(workspace, "lua/tests/consumer/hello.lua"),
+            ["lua"]
+        );
+        assert!(languages(workspace, "tools/testing/consumer/other.tmpl").is_empty());
     }
 
     #[test]

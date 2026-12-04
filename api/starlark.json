@@ -2257,7 +2257,9 @@
           },
           {
             "attrs": [
+              "conlyopts",
               "copts",
+              "cxxopts",
               "features",
               "hdrs",
               "srcs",
@@ -2331,7 +2333,9 @@
           },
           {
             "attrs": [
+              "conlyopts",
               "copts",
+              "cxxopts",
               "deps",
               "features",
               "linkstatic",

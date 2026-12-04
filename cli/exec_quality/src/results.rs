@@ -661,7 +661,8 @@ pub(crate) fn collect_results_in(
             terminal: staged.terminal,
         });
     }
-    unstable.sort_by(|left_value: &Unstable, b: &Unstable| left_value.label.cmp(&second.label));
+    unstable
+        .sort_by(|left_value: &Unstable, second: &Unstable| left_value.label.cmp(&second.label));
     name_external_repos(&mut build_dep_keys, repo_mapping);
     let (removal, fixed) = build_dep_producer(workspace, &build_dep_keys);
     let removed: BTreeSet<&str> = removal

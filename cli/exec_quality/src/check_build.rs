@@ -127,7 +127,7 @@ impl Drop for SharedChecks {
     }
 }
 
-fn same_build(left_value: &QualityRequest, b: &QualityRequest) -> bool {
+fn same_build(left_value: &QualityRequest, second: &QualityRequest) -> bool {
     left_value.mode == second.mode
         && left_value.bazel_options == second.bazel_options
         && left_value.bazel_startup_options == second.bazel_startup_options

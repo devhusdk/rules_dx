@@ -1,3 +1,5 @@
+//! Adopt planning for rules_dx.
+
 #![deny(
     clippy::indexing_slicing,
     clippy::panic,
@@ -13,32 +15,61 @@
     )
 )]
 
+extern crate alloc;
+
+/// Avro C++ plan.
 pub mod avro_cpp;
+/// Build output parsing.
 pub mod build_output;
+/// Default values.
 pub mod defaults;
+/// Dependency set planning.
 pub mod dependency_sets;
+/// Adopt errors.
 pub mod error;
+/// Language family detection.
 pub mod families;
+/// Git change parsing.
 pub mod git_changes;
+/// Fresh directory init.
 pub mod init_dir;
+/// Launcher files.
 pub mod launcher;
+/// License acceptance.
 pub mod licenses;
+/// Load graph queries.
 pub mod load_graph;
+/// Loaded dependency planning.
 pub mod loaded_deps;
+/// Lock hub planning.
 pub mod lock_hubs;
+/// Module dependency parsing.
 pub mod module_deps;
+/// Module lock files.
 pub mod module_lock;
+/// Module pin edits.
 pub mod module_pin;
+/// File ownership.
 pub mod ownership;
+/// Preflight checks.
 pub mod preflight;
+/// Preset files.
 pub mod preset;
+/// Preset fragments.
 pub mod preset_fragment;
+/// Rule keys.
 mod rule_keys;
+/// Scaffold files.
 pub mod scaffold;
+/// Status checks.
 pub mod status;
+/// Upgrade planning.
 pub mod upgrade;
+/// User patches.
 pub mod user_patches;
+/// Version pins.
 pub mod version;
+/// Watch mode.
 pub mod watch;
 
 pub use avro_cpp::{AvroCpp, plan_avro_cpp};

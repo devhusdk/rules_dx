@@ -29,8 +29,8 @@ fn rejects_other_names() {
             .unwrap_err()
             .contains("is not one of")
     );
-    assert!(tool_of("ocaml_cc_driver").is_err());
-    assert!(tool_of("").is_err());
+    let _error1 = tool_of("ocaml_cc_driver").expect_err("expected an error");
+    let _error2 = tool_of("").expect_err("expected an error");
 }
 
 #[test]
@@ -78,7 +78,8 @@ fn linker_runs_without_a_library_directory() {
 fn unset_or_blank_tool_fails_and_names_the_variable() {
     let error = plan("ranlib", &env(&[]), Vec::new()).unwrap_err();
     assert!(error.contains("CONDA_OCAML_RANLIB"), "{error}");
-    assert!(plan("cc", &env(&[("CONDA_OCAML_CC", "  ")]), Vec::new()).is_err());
+    let _error3 =
+        plan("cc", &env(&[("CONDA_OCAML_CC", "  ")]), Vec::new()).expect_err("expected an error");
 }
 
 #[test]

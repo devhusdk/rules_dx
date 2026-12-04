@@ -1,8 +1,16 @@
+//! Parser for zig compile output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, prefixed};
 use super::zig_ast_check::zig_errors;
-use super::{FileFinding, ParseError, as_text, code_name, prefixed};
 
 const TOOL: &str = "zig";
 
+/// Parses zig compile.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_zig_compile(
     output: &[u8],
     code: Option<i32>,
@@ -49,14 +57,14 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        let actual = parse_zig_compile(b"", Some(0), &FILES).expect("parsed");
+        let actual = parse_zig_compile(b"", Some(0_i32), &FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn semantic_errors_are_reported_and_notes_skipped() {
         let err = "zig/a.zig:4:21: error: expected type 'i32', found '*const [5:0]u8'\n    const x: i32 = \"hello\";\n                    ^~~~~~~\nzig/a.zig:3:5: note: declared here\nreferenced by:\n    main: zig/a.zig:9:1\n";
-        let found = parse_zig_compile(err.as_bytes(), Some(1), &FILES).expect("parsed");
+        let found = parse_zig_compile(err.as_bytes(), Some(1_i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "zig/a.zig");
         assert_eq!(found[0].finding.rule_id, "compile");
@@ -66,16 +74,24 @@ mod tests {
 
     #[test]
     fn failures_are_errors() {
-        assert!(parse_zig_compile(b"", Some(1), &FILES).is_err());
-        assert!(parse_zig_compile(b"error: unable to find zig lib\n", Some(1), &FILES).is_err());
-        assert!(parse_zig_compile(b"zig/a.zig:1:1: error: bad\n", Some(0), &FILES).is_err());
-        assert!(parse_zig_compile(b"", None, &FILES).is_err());
+        assert!(parse_zig_compile(b"", Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_zig_compile(b"error: unable to find zig lib\n", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_compile(b"zig/a.zig:1:1: error: bad\n", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_zig_compile(b"", None, &FILES).err().is_some());
     }
 
     #[test]
     fn an_error_in_a_foreign_file_is_rejected() {
         let err = "zig/gen.zig:2:3: error: bad\nzig/a.zig:1:1: error: also bad\n";
-        let error = parse_zig_compile(err.as_bytes(), Some(1), &FILES).expect_err("foreign");
+        let error = parse_zig_compile(err.as_bytes(), Some(1_i32), &FILES).expect_err("foreign");
         assert!(error.to_string().contains("zig/gen.zig"), "{error}");
     }
 }

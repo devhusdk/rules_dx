@@ -452,6 +452,11 @@ def wrapper_shape_kwargs_tests(name):
                 {"tags": ["cpu:4", DX_UPSTREAM_TAG], "size": "small", "visibility": ["//visibility:private"]},
             ),
             expect_equal(
+                "test upstream drops shard_count, the forwarder shards",
+                dx_test_upstream_kwargs({"shard_count": 2}),
+                {"tags": [DX_UPSTREAM_TAG], "size": "small", "visibility": ["//visibility:private"]},
+            ),
+            expect_equal(
                 "test upstream forces private visibility",
                 dx_test_upstream_kwargs({"visibility": ["//visibility:public"]}),
                 {"tags": [DX_UPSTREAM_TAG], "size": "small", "visibility": ["//visibility:private"]},

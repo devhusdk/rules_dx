@@ -1,5 +1,10 @@
+//! Coverage fixture with a split module.
+
 pub mod split;
 
-pub fn called() -> u32 {
+/// Returns one.
+#[inline]
+#[must_use]
+pub const fn called() -> u32 {
     1
 }

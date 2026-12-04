@@ -1,28 +1,38 @@
+use crate::xcode::CODESIGN;
 use std::collections::{BTreeSet, HashMap};
+use std::env;
+use std::fs;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use crate::util::{Env, Failure, exit_code, usage};
 use crate::xcode::{OPENSSL, PLUTIL, SECURITY, Tools};
 
 #[expect(unsafe_code, reason = "umask has no safe std API")]
+/// Implements private files.
+#[inline]
 pub fn private_files() {
     // SAFETY: umask has no failure mode and only changes the creation mask of this process.
     unsafe {
-        libc::umask(0o077);
+        let _unused1 = libc::umask(0o077);
     }
 }
 
 #[must_use]
+/// Implements text.
+#[inline]
 pub fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The flags.
 pub struct Flags(HashMap<String, String>);
 
 impl Flags {
     /// # Errors
     /// Returns an error when the operation fails.
-    pub fn parse(args: &[String], names: &[&str], help: &str) -> Result<Flags, Failure> {
+    #[inline]
+    pub fn parse(args: &[String], names: &[&str], help: &str) -> Result<Self, Failure> {
         let mut found = HashMap::new();
         let mut rest = args.iter();
         while let Some(arg) = rest.next() {
@@ -43,24 +53,30 @@ impl Flags {
                     .cloned()
                     .ok_or_else(|| usage(format!("--{name} needs a value; {help}")))?,
             };
-            found.insert(name.to_owned(), value);
+            let _unused2 = found.insert(name.to_owned(), value);
         }
-        Ok(Flags(found))
+        Ok(Self(found))
     }
 
+    /// Implements get.
+    #[inline]
     pub fn get(&self, name: &str) -> &str {
         self.0.get(name).map_or("", String::as_str)
     }
 }
 
+/// Implements caller.
+#[inline]
 pub fn caller(env: Env<'_>) -> PathBuf {
     env("BUILD_WORKING_DIRECTORY")
         .map(PathBuf::from)
-        .or_else(|| std::env::current_dir().ok())
+        .or_else(|| env::current_dir().ok())
         .unwrap_or_default()
 }
 
 #[must_use]
+/// Implements absolute.
+#[inline]
 pub fn absolute(path: &str, base: &Path) -> PathBuf {
     let path = Path::new(path);
     if path.is_absolute() {
@@ -72,6 +88,7 @@ pub fn absolute(path: &str, base: &Path) -> PathBuf {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn output_path(out: &Path, env: Env<'_>, suffix: &str, what: &str) -> Result<PathBuf, Failure> {
     if !text(out).ends_with(suffix) {
         return Err(usage(format!("--out {} must name {what}", out.display())));
@@ -90,6 +107,7 @@ pub fn output_path(out: &Path, env: Env<'_>, suffix: &str, what: &str) -> Result
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn outside_bazel_out(
     dir: &Path,
     shown: &Path,
@@ -119,8 +137,10 @@ pub fn outside_bazel_out(
 }
 
 #[must_use]
+/// Implements entries.
+#[inline]
 pub fn entries(dir: &Path) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+    let mut found: Vec<PathBuf> = fs::read_dir(dir)
         .map(|read| {
             read.filter_map(Result::ok)
                 .map(|entry| entry.path())
@@ -132,12 +152,16 @@ pub fn entries(dir: &Path) -> Vec<PathBuf> {
 }
 
 #[must_use]
+/// Implements is link.
+#[inline]
 pub fn is_link(path: &Path) -> bool {
     path.symlink_metadata()
         .is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
 #[must_use]
+/// Implements descendants.
+#[inline]
 pub fn descendants(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in entries(dir) {
@@ -151,13 +175,15 @@ pub fn descendants(dir: &Path) -> Vec<PathBuf> {
 }
 
 #[must_use]
+/// Implements macho.
+#[inline]
 pub fn macho(path: &Path) -> bool {
     use std::io::Read;
     if is_link(path) || !path.is_file() {
         return false;
     }
     let mut magic = [0u8; 4];
-    let read = std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut magic));
+    let read = File::open(path).and_then(|mut file| file.read_exact(&mut magic));
     read.is_ok()
         && matches!(
             magic,
@@ -168,6 +194,8 @@ pub fn macho(path: &Path) -> bool {
 }
 
 #[must_use]
+/// Implements value.
+#[inline]
 pub fn value(tools: &Tools<'_>, key: &str, file: &Path) -> Option<String> {
     let out = tools.tool(PLUTIL, &["-extract", key, "raw", "-o", "-", &text(file)]);
     out.success()
@@ -175,6 +203,8 @@ pub fn value(tools: &Tools<'_>, key: &str, file: &Path) -> Option<String> {
 }
 
 #[must_use]
+/// Implements keys.
+#[inline]
 pub fn keys(plist: &str) -> BTreeSet<String> {
     let mut depth = 0i32;
     let mut found = BTreeSet::new();
@@ -185,7 +215,7 @@ pub fn keys(plist: &str) -> BTreeSet<String> {
             depth -= 1;
         } else if depth == 1 && line.contains("<key>") {
             let after = line.rsplit_once("<key>").map_or("", |(_, after)| after);
-            found.insert(
+            let _unused3 = found.insert(
                 after
                     .split_once("</key>")
                     .map_or(after, |(key, _)| key)
@@ -197,12 +227,16 @@ pub fn keys(plist: &str) -> BTreeSet<String> {
 }
 
 #[must_use]
+/// Implements debuggable.
+#[inline]
 pub fn debuggable(plist: &str) -> bool {
     let squeezed: String = plist.chars().filter(|c| !" \t\r\n".contains(*c)).collect();
     squeezed.contains("<key>com.apple.security.get-task-allow</key><true/>")
 }
 
 #[must_use]
+/// Implements detail.
+#[inline]
 pub fn detail(details: &str, name: &str) -> String {
     details
         .lines()
@@ -212,6 +246,8 @@ pub fn detail(details: &str, name: &str) -> String {
 }
 
 #[must_use]
+/// Implements hardened.
+#[inline]
 pub fn hardened(details: &str) -> bool {
     details.lines().any(|line| {
         line.starts_with("CodeDirectory ")
@@ -224,6 +260,8 @@ pub fn hardened(details: &str) -> bool {
 }
 
 #[must_use]
+/// Implements base64 decode.
+#[inline]
 pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     let (mut bits, mut count) = (0u32, 0);
@@ -247,6 +285,8 @@ pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
 }
 
 #[must_use]
+/// Implements fingerprint.
+#[inline]
 pub fn fingerprint(tools: &Tools<'_>, file: &Path, form: &str) -> Option<String> {
     let out = tools.tool(
         OPENSSL,
@@ -282,14 +322,19 @@ fn random(tools: &Tools<'_>) -> Result<String, Failure> {
     }
 }
 
+/// The identity.
 pub struct Identity {
+    /// The p12.
     pub p12: PathBuf,
+    /// The password.
     pub password: String,
+    /// The sha1.
     pub sha1: String,
 }
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn read_identity(
     tools: &Tools<'_>,
     work: &Path,
@@ -306,7 +351,7 @@ pub fn read_identity(
     let pem = work.join("identity.pem");
     let password = random(tools)?;
     let transfer = work.join("transfer.pass");
-    std::fs::write(&transfer, &password).map_err(|error| {
+    fs::write(&transfer, &password).map_err(|error| {
         usage(format!(
             "cannot write the transfer password for {}: {error}",
             cert.display()
@@ -349,7 +394,7 @@ pub fn read_identity(
             )
             .success();
     dx_atomic_fs::discard_file(&pem);
-    if !exported || std::fs::metadata(&p12).map_or(true, |meta| meta.len() == 0) {
+    if !exported || fs::metadata(&p12).map_or(true, |meta| meta.len() == 0) {
         return Err(unreadable());
     }
     let certs = work.join("identity-cert.pem");
@@ -381,8 +426,10 @@ pub fn read_identity(
     })
 }
 
+/// The keychain.
 pub struct Keychain<'a> {
     tools: &'a Tools<'a>,
+    /// The path.
     pub path: PathBuf,
     saved: Option<Vec<String>>,
 }
@@ -398,13 +445,14 @@ fn search_list(listing: &str) -> Vec<String> {
 impl<'a> Keychain<'a> {
     /// # Errors
     /// Returns an error when the operation fails.
+    #[inline]
     pub fn open(
         tools: &'a Tools<'a>,
         work: &Path,
         identity: &Identity,
         cert: &Path,
         label: &str,
-    ) -> Result<Keychain<'a>, Failure> {
+    ) -> Result<Self, Failure> {
         let listing = tools.tool(SECURITY, &["list-keychains", "-d", "user"]);
         if !listing.success() {
             return Err(usage("cannot list the user keychains"));
@@ -443,7 +491,7 @@ impl<'a> Keychain<'a> {
                     "-P",
                     &identity.password,
                     "-T",
-                    crate::xcode::CODESIGN,
+                    CODESIGN,
                 ],
                 format!("cannot import {} into the {label} keychain", cert.display()),
             ),
@@ -486,6 +534,7 @@ impl<'a> Keychain<'a> {
 }
 
 impl Drop for Keychain<'_> {
+    #[inline]
     fn drop(&mut self) {
         if let Some(saved) = &self.saved {
             let mut list = vec!["list-keychains", "-d", "user", "-s"];
@@ -501,8 +550,9 @@ impl Drop for Keychain<'_> {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
-    let out = tools.tool(crate::xcode::CODESIGN, args);
+    let out = tools.tool(CODESIGN, args);
     if out.success() {
         return Ok(());
     }
@@ -520,11 +570,13 @@ pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
 }
 
 #[must_use]
+/// Implements describe.
+#[inline]
 pub fn describe(tools: &Tools<'_>, flags: &[&str], target: &Path) -> Option<String> {
     let mut args = flags.to_vec();
     let at = text(target);
     args.push(&at);
-    let out = tools.tool(crate::xcode::CODESIGN, &args);
+    let out = tools.tool(CODESIGN, &args);
     out.success()
         .then(|| format!("{}{}", out.stdout, out.stderr))
 }

@@ -324,7 +324,7 @@ fn root_names(expr: &AstExpr, out: &mut BTreeSet<String>) {
     }
 }
 
-fn names(expr: &AstExpr, out: &mut BTreeSet<String>) {
+pub(crate) fn names(expr: &AstExpr, out: &mut BTreeSet<String>) {
     if let ExprP::Identifier(ident) = &expr.node {
         out.insert(ident.node.ident.clone());
     }

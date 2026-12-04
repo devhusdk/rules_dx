@@ -1,18 +1,26 @@
+use std::ffi::OsStr;
+use std::fs;
+use std::fs::DirEntry;
 use std::path::Path;
 
+/// Package files.
 pub const PACKAGE_FILES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 
 #[must_use]
-pub fn is_package_marker(entry: &std::fs::DirEntry) -> bool {
+/// Is package marker.
+#[inline]
+pub fn is_package_marker(entry: &DirEntry) -> bool {
     let name = entry.file_name();
     PACKAGE_FILES
         .iter()
-        .any(|marker| name == std::ffi::OsStr::new(marker))
-        && std::fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file())
+        .any(|marker| name == OsStr::new(marker))
+        && fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file())
 }
 
+/// Is package dir.
+#[inline]
 pub fn is_package_dir(dir: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = fs::read_dir(dir) else {
         return false;
     };
     entries
@@ -22,34 +30,36 @@ pub fn is_package_dir(dir: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::os::unix::fs::symlink;
     use super::*;
 
     #[test]
     fn a_build_file_makes_a_package() {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("BUILD.bazel"), "").expect("write");
+        fs::write(dir.path().join("BUILD.bazel"), "").expect("write");
         assert!(is_package_dir(dir.path()));
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("BUILD"), "").expect("write");
-        assert!(is_package_dir(dir.path()));
+        let dir_2 = tempfile::tempdir().expect("tempdir");
+        fs::write(dir_2.path().join("BUILD"), "").expect("write");
+        assert!(is_package_dir(dir_2.path()));
     }
 
     #[test]
     fn a_build_directory_is_not_a_package() {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir_all(dir.path().join("BUILD")).expect("mkdir");
-        std::fs::write(dir.path().join("BUILD/out.js"), "").expect("write");
+        fs::create_dir_all(dir.path().join("BUILD")).expect("mkdir");
+        fs::write(dir.path().join("BUILD/out.js"), "").expect("write");
         assert!(!is_package_dir(dir.path()));
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir_all(dir.path().join("BUILD.bazel")).expect("mkdir");
-        assert!(!is_package_dir(dir.path()));
+        let dir_2 = tempfile::tempdir().expect("tempdir");
+        fs::create_dir_all(dir_2.path().join("BUILD.bazel")).expect("mkdir");
+        assert!(!is_package_dir(dir_2.path()));
     }
 
     #[test]
     fn a_case_variant_file_is_not_a_package() {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("build"), "").expect("write");
-        std::fs::write(dir.path().join("Build.bazel"), "").expect("write");
+        fs::write(dir.path().join("build"), "").expect("write");
+        fs::write(dir.path().join("Build.bazel"), "").expect("write");
         assert!(!is_package_dir(dir.path()));
     }
 
@@ -64,15 +74,15 @@ mod tests {
     #[test]
     fn symlinks_count_only_when_they_reach_a_file() {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("real.bzl"), "").expect("write");
-        std::os::unix::fs::symlink("real.bzl", dir.path().join("BUILD")).expect("symlink");
+        fs::write(dir.path().join("real.bzl"), "").expect("write");
+        symlink("real.bzl", dir.path().join("BUILD")).expect("symlink");
         assert!(is_package_dir(dir.path()));
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::os::unix::fs::symlink("missing", dir.path().join("BUILD")).expect("symlink");
-        assert!(!is_package_dir(dir.path()));
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir_all(dir.path().join("out")).expect("mkdir");
-        std::os::unix::fs::symlink("out", dir.path().join("BUILD.bazel")).expect("symlink");
-        assert!(!is_package_dir(dir.path()));
+        let dir_2 = tempfile::tempdir().expect("tempdir");
+        symlink("missing", dir_2.path().join("BUILD")).expect("symlink");
+        assert!(!is_package_dir(dir_2.path()));
+        let dir_3 = tempfile::tempdir().expect("tempdir");
+        fs::create_dir_all(dir_3.path().join("out")).expect("mkdir");
+        symlink("out", dir_3.path().join("BUILD.bazel")).expect("symlink");
+        assert!(!is_package_dir(dir_3.path()));
     }
 }

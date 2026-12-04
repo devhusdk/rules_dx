@@ -1,28 +1,33 @@
-use dx_testing_image::fatbin::{self, Entry, Kind};
+//! Checks the rdc fixture is device-linked.
 
-fn expected() -> Vec<Entry> {
-    vec![
-        Entry {
-            kind: Kind::Elf,
-            arch: 89,
-        },
-        Entry {
-            kind: Kind::Elf,
-            arch: 120,
-        },
-    ]
-}
+#[cfg(test)]
+mod tests {
+    use dx_testing_image::fatbin::{self, Entry, Kind};
 
-#[test]
-fn archives_hold_relocatable_sass_for_each_sm() {
-    fatbin::assert_archives_hold(&expected(), &[".a", ".lib"]);
-}
+    fn expected() -> Vec<Entry> {
+        vec![
+            Entry {
+                kind: Kind::Elf,
+                arch: 89,
+            },
+            Entry {
+                kind: Kind::Elf,
+                arch: 120,
+            },
+        ]
+    }
 
-#[test]
-fn binary_is_device_linked() {
-    let binary = fatbin::binary_with_device_code(&expected());
-    assert!(
-        cfg!(windows) || dx_testing::contains_bytes(&binary, b"__cudaRegisterLinkedBinary"),
-        "binary has no device-link registration"
-    );
+    #[test]
+    fn archives_hold_relocatable_sass_for_each_sm() {
+        fatbin::assert_archives_hold(&expected(), &[".a", ".lib"]);
+    }
+
+    #[test]
+    fn binary_is_device_linked() {
+        let binary = fatbin::binary_with_device_code(&expected());
+        assert!(
+            cfg!(windows) || dx_testing::contains_bytes(&binary, b"__cudaRegisterLinkedBinary"),
+            "binary has no device-link registration"
+        );
+    }
 }

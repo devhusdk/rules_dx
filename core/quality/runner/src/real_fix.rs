@@ -1,5 +1,6 @@
 use quality_adapter::commands;
 use quality_adapter::exec::MirrorContents;
+use quality_adapter::parsers::common::rubocop_crash;
 
 use crate::StageSpec;
 use quality_adapter::launch::ResolvedTool;
@@ -294,7 +295,7 @@ const FIX_SPECS: &[FixSpec] = &[
         tool: "rubocop",
         config: FixConfig::Optional,
         keep_exit_one: true,
-        crash_stderr: Some(quality_adapter::parsers::rubocop_crash),
+        crash_stderr: Some(rubocop_crash),
     },
     FixSpec {
         tool: "djlint",

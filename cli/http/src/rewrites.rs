@@ -3,7 +3,9 @@ use std::path::Path;
 use regex::Regex;
 
 use crate::Error;
+use std::fs;
 
+/// Rewrites.
 #[derive(Clone, Debug, Default)]
 pub struct Rewrites {
     rewrites: Vec<(Regex, Vec<String>)>,
@@ -13,12 +15,24 @@ pub struct Rewrites {
 }
 
 impl Rewrites {
+    /// Load.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn load(path: &Path) -> Result<Self, Error> {
-        let text = std::fs::read_to_string(path)
+        let text = fs::read_to_string(path)
             .map_err(|error| Error::Config(format!("{}: {error}", path.display())))?;
         Self::parse(&text).map_err(|error| Error::Config(format!("{}: {error}", path.display())))
     }
 
+    /// Parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, Error> {
         let mut rewrites = Self::default();
         for (index, raw) in text.lines().enumerate() {
@@ -63,6 +77,12 @@ impl Rewrites {
         }
     }
 
+    /// Amend.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn amend(&self, url: &str) -> Result<Vec<String>, Error> {
         let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
         let mut urls: Vec<String> = Vec::new();
@@ -121,8 +141,8 @@ fn host(url: &str) -> &str {
 fn java_replacement(replacement: &str) -> String {
     let mut out = String::new();
     let mut chars = replacement.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(ch) = chars.next() {
+        match ch {
             '\\' => match chars.next() {
                 Some('$') => out.push_str("$$"),
                 Some(next) => out.push(next),

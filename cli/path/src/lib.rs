@@ -1,16 +1,31 @@
+//! Path crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+/// Bazel package helpers.
 pub mod bazel_package;
+/// Host helpers.
 pub mod host;
+/// Label helpers.
 pub mod label;
+/// Lookup helpers.
 pub mod lookup;
+/// Nested bazel helpers.
 pub mod nested_bazel;
+/// Proto validate helpers.
 pub mod proto_validate;
+/// Runfiles helpers.
 pub mod runfiles;
+/// Spelling helpers.
 pub mod spelling;
+/// State helpers.
 pub mod state;
+/// Uri helpers.
 pub mod uri;
+/// Verbatim helpers.
 pub mod verbatim;
+/// Workspace helpers.
 pub mod workspace;
 
 pub use runfiles::{Resolver, manifest_beside, manifest_for, runfiles_dir_beside};
@@ -21,46 +36,64 @@ pub use verbatim::{verbatim, without_verbatim, without_verbatim_in, without_verb
 pub use workspace::{WorkspaceRelativePath, resolve_in_workspace, resolve_target_in_workspace};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Path problem.
 pub enum PathProblem {
+    /// The empty case.
     Empty,
+    /// The absolute case.
     Absolute,
+    /// The backslash case.
     Backslash,
+    /// The dot case.
     Dot,
+    /// The dot dot case.
     DotDot,
+    /// The control character case.
     ControlCharacter,
+    /// The empty component case.
     EmptyComponent,
 }
 
 impl PathProblem {
     #[must_use]
-    pub fn reason(self) -> &'static str {
+    /// Reason.
+    #[inline]
+    pub const fn reason(self) -> &'static str {
         match self {
-            PathProblem::Empty => "path must be non-empty",
-            PathProblem::Absolute => "path must be workspace-relative, not absolute",
-            PathProblem::Backslash => "path must use forward slashes",
-            PathProblem::Dot => "path must have no '.' component",
-            PathProblem::DotDot => "path must have no '..' component",
-            PathProblem::ControlCharacter => "path must have no control character",
-            PathProblem::EmptyComponent => "path must have no empty component",
+            Self::Empty => "path must be non-empty",
+            Self::Absolute => "path must be workspace-relative, not absolute",
+            Self::Backslash => "path must use forward slashes",
+            Self::Dot => "path must have no '.' component",
+            Self::DotDot => "path must have no '..' component",
+            Self::ControlCharacter => "path must have no control character",
+            Self::EmptyComponent => "path must have no empty component",
         }
     }
 }
 
 #[must_use]
-pub fn drive_prefix(path: &str) -> bool {
+/// Drive prefix.
+#[inline]
+pub const fn drive_prefix(path: &str) -> bool {
     matches!(path.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
 }
 
 #[must_use]
+/// Is absolute.
+#[inline]
 pub fn is_absolute(path: &str) -> bool {
     path.starts_with('/') || drive_prefix(path)
 }
 
 #[must_use]
+/// Drive rooted.
+#[inline]
 pub fn drive_rooted(path: &str) -> bool {
     drive_prefix(path) && matches!(path.as_bytes().get(2), Some(b'/' | b'\\'))
 }
 
+/// Classify.
+#[inline]
 pub fn classify(path: &str) -> Option<PathProblem> {
     if path.is_empty() {
         return Some(PathProblem::Empty);
@@ -86,6 +119,8 @@ pub fn classify(path: &str) -> Option<PathProblem> {
     None
 }
 
+/// Reject reason.
+#[inline]
 pub fn reject_reason(path: &str) -> Option<&'static str> {
     classify(path).map(PathProblem::reason)
 }

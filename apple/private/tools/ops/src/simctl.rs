@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::Path;
 
 use crate::util::{
@@ -5,9 +6,12 @@ use crate::util::{
 };
 use crate::xcode::{Tools, XCRUN};
 
+/// The prefix.
 pub const PREFIX: &str = "dx-apple-simctl";
 
 #[must_use]
+/// Implements device.
+#[inline]
 pub fn device(line: &str) -> Option<(&str, &str)> {
     let first = line.strip_prefix(' ')?.trim_start().chars().next()?;
     if matches!(first, '=' | '-') {
@@ -24,6 +28,7 @@ pub fn device(line: &str) -> Option<(&str, &str)> {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn list(tools: &Tools<'_>, what: &[&str], noun: &str) -> Result<String, Failure> {
     let mut args = vec!["simctl", "list"];
     args.extend_from_slice(what);
@@ -83,7 +88,7 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
     let work = scratch(env, "simctl")?;
     unzip(app_path, work.path())
         .map_err(|error| reject(format!("{app} does not unpack: {error}")))?;
-    let mut bundles: Vec<_> = std::fs::read_dir(work.path().join("Payload"))
+    let mut bundles: Vec<_> = fs::read_dir(work.path().join("Payload"))
         .map(|entries| {
             entries
                 .filter_map(Result::ok)
@@ -102,6 +107,7 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let Some((op, rest)) = args.split_first() else {
         return Err(usage("usage: apple_ops simctl <boot|install|launch> [app]"));

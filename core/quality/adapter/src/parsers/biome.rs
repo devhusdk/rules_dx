@@ -1,6 +1,10 @@
+//! Parser for biome output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native, unformatted_at};
+use super::common::{
+    FileFinding, ParseError, check_output_size, code_name, known_native, unformatted_at,
+};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -59,6 +63,12 @@ fn biome_position(
     })
 }
 
+/// Parses biome lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_biome_lint(
     stdout: &[u8],
     code: Option<i32>,
@@ -102,7 +112,7 @@ pub fn parse_biome_lint(
             },
         });
     }
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0_i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} with an empty diagnostics array", code_name(code)),
@@ -111,6 +121,12 @@ pub fn parse_biome_lint(
     Ok(findings)
 }
 
+/// Parses biome format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_biome_format(
     stdout: &[u8],
     code: Option<i32>,
@@ -156,7 +172,7 @@ pub fn parse_biome_format(
             ColumnEncoding::Scalars,
         ));
     }
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0_i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} with an empty diagnostics array", code_name(code)),
@@ -178,7 +194,7 @@ mod tests {
 
     #[test]
     fn biome_lint_reports_categories() {
-        let findings = parse_biome_lint(BIOME_LINT_DIRTY.as_bytes(), Some(1), &["/s/dirty.js"])
+        let findings = parse_biome_lint(BIOME_LINT_DIRTY.as_bytes(), Some(1_i32), &["/s/dirty.js"])
             .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/dirty.js");
@@ -195,37 +211,65 @@ mod tests {
             ),
             (1, 7)
         );
-        let clean = parse_biome_lint(BIOME_LINT_CLEAN.as_bytes(), Some(0), &["/s/clean.js"])
+        let clean = parse_biome_lint(BIOME_LINT_CLEAN.as_bytes(), Some(0_i32), &["/s/clean.js"])
             .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_biome_lint(BIOME_LINT_CLEAN.as_bytes(), Some(1), &["/s/clean.js"]).is_err());
-        assert!(parse_biome_lint(b"not json", Some(1), &["/s/dirty.js"]).is_err());
+        assert!(
+            parse_biome_lint(BIOME_LINT_CLEAN.as_bytes(), Some(1_i32), &["/s/clean.js"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_biome_lint(b"not json", Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
         let wrong_command =
             BIOME_LINT_DIRTY.replace("\"command\":\"lint\"", "\"command\":\"format\"");
-        assert!(parse_biome_lint(wrong_command.as_bytes(), Some(1), &["/s/dirty.js"]).is_err());
+        assert!(
+            parse_biome_lint(wrong_command.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
         let zero_pos = BIOME_LINT_DIRTY.replace(
             "\"start\":{\"line\":1,\"column\":7}",
             "\"start\":{\"line\":0,\"column\":0}",
         );
-        assert!(parse_biome_lint(zero_pos.as_bytes(), Some(1), &["/s/dirty.js"]).is_err());
+        assert!(
+            parse_biome_lint(zero_pos.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
         let unknown_sev =
             BIOME_LINT_DIRTY.replace("\"severity\":\"warning\"", "\"severity\":\"hint\"");
-        assert!(parse_biome_lint(unknown_sev.as_bytes(), Some(1), &["/s/dirty.js"]).is_err());
+        assert!(
+            parse_biome_lint(unknown_sev.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
         let empty_category = BIOME_LINT_DIRTY.replace(
             "\"category\":\"lint/correctness/noUnusedVariables\"",
             "\"category\":\"\"",
         );
-        assert!(parse_biome_lint(empty_category.as_bytes(), Some(1), &["/s/dirty.js"]).is_err());
+        assert!(
+            parse_biome_lint(empty_category.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
         let empty_message = BIOME_LINT_DIRTY.replace(
             "\"message\":\"This variable unusedVar is unused.\"",
             "\"message\":\"\"",
         );
-        assert!(parse_biome_lint(empty_message.as_bytes(), Some(1), &["/s/dirty.js"]).is_err());
+        assert!(
+            parse_biome_lint(empty_message.as_bytes(), Some(1_i32), &["/s/dirty.js"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn biome_format_normalizes_to_file_findings() {
-        let findings = parse_biome_format(BIOME_FMT_DIRTY.as_bytes(), Some(1), &["/s/fmt.js"])
+        let findings = parse_biome_format(BIOME_FMT_DIRTY.as_bytes(), Some(1_i32), &["/s/fmt.js"])
             .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.tool_id, "biome");
@@ -233,23 +277,44 @@ mod tests {
         assert_eq!(findings[0].finding.message, "file is not formatted");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         let clean = r#"{"summary":{},"diagnostics":[],"command":"format"}"#;
-        let actual = parse_biome_format(clean.as_bytes(), Some(0), &["/s/c.js"]).expect("parsed");
+        let actual =
+            parse_biome_format(clean.as_bytes(), Some(0_i32), &["/s/c.js"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_biome_format(clean.as_bytes(), Some(1), &["/s/c.js"]).is_err());
-        assert!(parse_biome_format(b"not json", Some(1), &["/s/fmt.js"]).is_err());
+        assert!(
+            parse_biome_format(clean.as_bytes(), Some(1_i32), &["/s/c.js"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_biome_format(b"not json", Some(1_i32), &["/s/fmt.js"])
+                .err()
+                .is_some()
+        );
         let wrong_cat = BIOME_FMT_DIRTY.replace(
             "\"category\":\"format\"",
             "\"category\":\"lint/style/noFoo\"",
         );
-        assert!(parse_biome_format(wrong_cat.as_bytes(), Some(1), &["/s/fmt.js"]).is_err());
+        assert!(
+            parse_biome_format(wrong_cat.as_bytes(), Some(1_i32), &["/s/fmt.js"])
+                .err()
+                .is_some()
+        );
         let wrong_command =
             BIOME_FMT_DIRTY.replace("\"command\":\"format\"", "\"command\":\"lint\"");
-        assert!(parse_biome_format(wrong_command.as_bytes(), Some(1), &["/s/fmt.js"]).is_err());
+        assert!(
+            parse_biome_format(wrong_command.as_bytes(), Some(1_i32), &["/s/fmt.js"])
+                .err()
+                .is_some()
+        );
         let nonzero_pos = BIOME_FMT_DIRTY.replacen(
             "\"start\":{\"line\":0,\"column\":0}",
             "\"start\":{\"line\":1,\"column\":1}",
             1,
         );
-        assert!(parse_biome_format(nonzero_pos.as_bytes(), Some(1), &["/s/fmt.js"]).is_err());
+        assert!(
+            parse_biome_format(nonzero_pos.as_bytes(), Some(1_i32), &["/s/fmt.js"])
+                .err()
+                .is_some()
+        );
     }
 }

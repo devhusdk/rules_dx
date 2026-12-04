@@ -1,8 +1,11 @@
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::helm::{
+    RenderedFile, parse_helm_lint, parse_helm_template_error, split_rendered,
+};
 use std::path::{Component, Path, PathBuf};
 
 use quality_adapter::exec::Scratch;
 use quality_adapter::kubernetes_preflight::{self, Document};
-use quality_adapter::parsers::FileFinding;
 use quality_adapter::{TextPosition, commands, parsers};
 
 use super::check::ToolDef;
@@ -104,7 +107,7 @@ type PreflightEntries = (Vec<RenderedEntry>, Vec<(String, RenderedEntry)>);
 
 fn preflight_rendered(
     tool_id: &str,
-    rendered: &[parsers::RenderedFile],
+    rendered: &[RenderedFile],
     chart_yaml: &str,
     context: &HelmContext,
     absolute_of: &dyn Fn(&str) -> Option<PathBuf>,
@@ -264,7 +267,7 @@ impl RealBackend {
         let out = self.run(tool_id, &helm, &lint, scratch)?;
         let mut findings = parsed(
             tool_id,
-            parsers::parse_helm_lint(&out.stdout, out.code, &context.chart_root, &names),
+            parse_helm_lint(&out.stdout, out.code, &context.chart_root, &names),
         )?;
 
         let template = commands::helm_template(
@@ -279,11 +282,11 @@ impl RealBackend {
         if out.code != Some(0) {
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_helm_template_error(&out.stderr, &context.chart_root, &names),
+                parse_helm_template_error(&out.stderr, &context.chart_root, &names),
             )?);
             return self.finish_helm(tool_id, staged, findings, &context);
         }
-        let rendered = parsed(tool_id, parsers::split_rendered(&out.stdout))?;
+        let rendered = parsed(tool_id, split_rendered(&out.stdout))?;
         let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
         let (owned, unowned) = preflight_rendered(
             tool_id,

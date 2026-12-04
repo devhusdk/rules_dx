@@ -8,6 +8,10 @@ load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 
 _COMPILER = str(Label("//cc:compiler"))
 
+_FEATURES = "//command_line_option:features"
+
+_NO_STATIC_RUNTIMES = "-static_link_cpp_runtimes"
+
 _HOST_PLATFORMS = [
     str(Label("@bazel_tools//tools:host_platform")),
     str(Label("@platforms//host")),
@@ -37,14 +41,17 @@ def qt_platforms(attr, current):
     return []
 
 def qt_platform_settings(settings, platforms):
-    """Returns the compiler a Qt platform in platforms builds with, or the current compiler."""
+    """Returns the compiler a Qt platform in platforms builds with, and the features with libstdc++ runtime linking restored."""
     compiler = _PLATFORM_COMPILERS.get(platforms[0], "") if platforms else ""
-    return {_COMPILER: compiler or settings[_COMPILER]}
+    return {
+        _COMPILER: compiler or settings[_COMPILER],
+        _FEATURES: [f for f in settings[_FEATURES] if f != _NO_STATIC_RUNTIMES],
+    }
 
 QT_PLATFORM_TRANSITION = platforms_transition(
     implementation = lambda settings, _attr, platforms: qt_platform_settings(settings, platforms),
-    inputs = [_COMPILER],
-    outputs = [_COMPILER],
+    inputs = [_COMPILER, _FEATURES],
+    outputs = [_COMPILER, _FEATURES],
     platforms = qt_platforms,
     single = "qt",
 )

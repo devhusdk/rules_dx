@@ -7,8 +7,10 @@ class BrowserTest : public QObject {
 
 private slots:
   void modelSignalsTrackEdits();
+  void modelExposesEdits();
   void catalogLoadsItsResource();
   void qmlDrivesTheModel();
+  void qmlRecordsHistory();
   void persistsAcrossInstances();
   void rejectsCorruptStorage();
   void reportsUnwritableStorage();

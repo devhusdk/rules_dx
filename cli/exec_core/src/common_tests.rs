@@ -51,7 +51,7 @@ fn actions_line_formats_action_counts() {
     );
 }
 use dx_output::{FinishedCounts, command_finished};
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 

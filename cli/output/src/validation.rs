@@ -90,29 +90,29 @@ impl OutputError {
     pub fn is_broken_pipe(&self) -> bool {
         match self {
             OutputError::Io { kind, .. } => *kind == ErrorKind::BrokenPipe,
-            OutputError::UnknownOutputMode { .. }
-            | OutputError::ConflictingStdoutReport { .. }
-            | OutputError::SecondStdoutReport
-            | OutputError::EmptyField { .. }
-            | OutputError::BadCommandMode { .. }
-            | OutputError::BadSeverity { .. }
-            | OutputError::BadSource { .. }
-            | OutputError::BadAvailability { .. }
-            | OutputError::BadValue { .. }
-            | OutputError::BadThreshold { .. }
-            | OutputError::BadColor { .. }
-            | OutputError::BadPath { .. }
-            | OutputError::BadDigest { .. }
-            | OutputError::BadEdit { .. }
-            | OutputError::RangeWithoutPath
-            | OutputError::InvertedRange
-            | OutputError::UnexpectedResolution
-            | OutputError::MissingReason { .. }
-            | OutputError::UnexpectedReason { .. }
-            | OutputError::NotAnEvent
-            | OutputError::UnregisteredEvent { .. }
-            | OutputError::UnsupportedSchema { .. }
-            | OutputError::BadCorrelation { .. } => false,
+            Self::UnknownOutputMode { .. }
+            | Self::ConflictingStdoutReport { .. }
+            | Self::SecondStdoutReport
+            | Self::EmptyField { .. }
+            | Self::BadCommandMode { .. }
+            | Self::BadSeverity { .. }
+            | Self::BadSource { .. }
+            | Self::BadAvailability { .. }
+            | Self::BadValue { .. }
+            | Self::BadThreshold { .. }
+            | Self::BadColor { .. }
+            | Self::BadPath { .. }
+            | Self::BadDigest { .. }
+            | Self::BadEdit { .. }
+            | Self::RangeWithoutPath
+            | Self::InvertedRange
+            | Self::UnexpectedResolution
+            | Self::MissingReason { .. }
+            | Self::UnexpectedReason { .. }
+            | Self::NotAnEvent
+            | Self::UnregisteredEvent { .. }
+            | Self::UnsupportedSchema { .. }
+            | Self::BadCorrelation { .. } => false,
         }
     }
 }
@@ -120,7 +120,7 @@ impl OutputError {
 impl From<Error> for OutputError {
     #[inline]
     fn from(error: Error) -> Self {
-        OutputError::Io {
+        Self::Io {
             kind: error.kind(),
             message: error.to_string(),
         }
@@ -128,6 +128,10 @@ impl From<Error> for OutputError {
 }
 
 /// Implements check path.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn check_path(path: &str) -> Result<(), OutputError> {
     match dx_path::reject_reason(path) {
@@ -140,6 +144,10 @@ pub fn check_path(path: &str) -> Result<(), OutputError> {
 }
 
 /// Implements parse digest.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_digest(field: &'static str, text: &str) -> Result<[u8; 32], OutputError> {
     dx_digest::parse_hex(text)
@@ -151,6 +159,10 @@ pub fn parse_digest(field: &'static str, text: &str) -> Result<[u8; 32], OutputE
 }
 
 /// Implements check correlation.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn check_correlation(value: &str) -> Result<(), OutputError> {
     if value.is_empty() || value.len() > 128 {
@@ -181,6 +193,10 @@ pub struct Edit {
 }
 
 /// Implements check edits.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn check_edits(edits: &[Edit]) -> Result<(), OutputError> {
     if edits.is_empty() {

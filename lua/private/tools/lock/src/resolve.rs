@@ -4,7 +4,7 @@
 mod rockspec;
 
 use std::fs;
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use dx_lock::{

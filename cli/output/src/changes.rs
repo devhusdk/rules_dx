@@ -14,8 +14,8 @@ pub enum ChangeKind {
 impl ChangeKind {
     fn name(self) -> &'static str {
         match self {
-            ChangeKind::Modify => "modify",
-            ChangeKind::Create => "create",
+            Self::Modify => "modify",
+            Self::Create => "create",
         }
     }
 }
@@ -78,9 +78,9 @@ pub enum ChangeEffect {
 impl ChangeEffect {
     fn name(self) -> &'static str {
         match self {
-            ChangeEffect::Proposed => "proposed",
-            ChangeEffect::Applied => "applied",
-            ChangeEffect::Refused => "refused",
+            Self::Proposed => "proposed",
+            Self::Applied => "applied",
+            Self::Refused => "refused",
         }
     }
 }
@@ -100,6 +100,10 @@ fn check_effect(path: &str, effect: ChangeEffect, reason: Option<&str>) -> Resul
 }
 
 /// Implements change event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn change_event(
     change: &ChangeEvent,

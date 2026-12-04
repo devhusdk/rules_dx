@@ -26,9 +26,9 @@ pub enum Resolution {
 impl Resolution {
     fn name(self) -> &'static str {
         match self {
-            Resolution::Fixed => "fixed",
-            Resolution::Remaining => "remaining",
-            Resolution::NotApplied => "not_applied",
+            Self::Fixed => "fixed",
+            Self::Remaining => "remaining",
+            Self::NotApplied => "not_applied",
         }
     }
 }
@@ -91,7 +91,7 @@ impl FindingRecord {
     /// Implements single.
     #[inline]
     pub fn single(diagnostic: DiagnosticEvent) -> Self {
-        FindingRecord {
+        Self {
             related_spans: vec![None; diagnostic.related.len()],
             diagnostic,
             span: None,
@@ -148,7 +148,7 @@ impl DiagnosticEvent {
     /// Implements new.
     #[inline]
     pub fn new(severity: Severity, tool: impl Into<String>, message: impl Into<String>) -> Self {
-        DiagnosticEvent {
+        Self {
             severity,
             tool: tool.into(),
             message: message.into(),
@@ -167,6 +167,10 @@ impl DiagnosticEvent {
 }
 
 /// Implements diagnostic event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn diagnostic_event(diagnostic: &DiagnosticEvent) -> Result<Value, OutputError> {
     check_diagnostic(diagnostic)?;
@@ -473,7 +477,7 @@ impl NoticeEvent {
     }
 
     fn at_severity(severity: &str, code: &str, message: String) -> Self {
-        NoticeEvent {
+        Self {
             severity: severity.to_owned(),
             code: code.to_owned(),
             message,
@@ -487,6 +491,10 @@ impl NoticeEvent {
 }
 
 /// Implements notice event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn notice_event(notice: &NoticeEvent) -> Result<Value, OutputError> {
     check_notice(notice)?;

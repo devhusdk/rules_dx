@@ -5,7 +5,7 @@ use std::path::Path;
 use dx_semver as _;
 use md5 as _;
 use serde_json as _;
-use std::cell::RefCell;
+use core::cell::RefCell;
 
 use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::NoFetch;

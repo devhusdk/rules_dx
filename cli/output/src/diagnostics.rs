@@ -27,19 +27,23 @@ impl ColorMode {
     #[inline]
     pub fn as_str(self) -> &'static str {
         match self {
-            ColorMode::Auto => "auto",
-            ColorMode::Always => "always",
-            ColorMode::Never => "never",
+            Self::Auto => "auto",
+            Self::Always => "always",
+            Self::Never => "never",
         }
     }
 
     /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, crate::OutputError> {
         match text {
-            "auto" => Ok(ColorMode::Auto),
-            "always" => Ok(ColorMode::Always),
-            "never" => Ok(ColorMode::Never),
+            "auto" => Ok(Self::Auto),
+            "always" => Ok(Self::Always),
+            "never" => Ok(Self::Never),
             _ => Err(crate::OutputError::BadColor {
                 value: text.to_owned(),
             }),

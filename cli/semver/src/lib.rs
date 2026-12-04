@@ -3,7 +3,7 @@
 
 use core::iter;
 use core::str::FromStr;
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
 #[derive(Debug, thiserror::Error)]
 /// The version error.
@@ -44,6 +44,10 @@ pub struct Version {
 
 impl Version {
     /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, VersionError> {
         let trimmed = text.trim();

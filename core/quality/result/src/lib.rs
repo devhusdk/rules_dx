@@ -304,6 +304,10 @@ fn check_edits(file: &FileEdits) -> Result<(), Error> {
 }
 
 /// Implements validate.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate(result: &QualityResult) -> Result<(), Error> {
     if result.producer.is_empty() {
@@ -375,12 +379,20 @@ fn validate_stage(stage: &Stage, index: usize) -> Result<(), Error> {
 }
 
 /// Implements encode validated.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn encode_validated(result: &QualityResult) -> Result<Vec<u8>, Error> {
     proto_validate::encode_with_validation(result, validate)
 }
 
 /// Implements decode validated.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn decode_validated(bytes: &[u8]) -> Result<QualityResult, Error> {
     proto_validate::decode_with_validation(bytes, validate, Error::Decode)

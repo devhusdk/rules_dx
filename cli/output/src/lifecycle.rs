@@ -65,6 +65,10 @@ pub(crate) fn base(event: &str) -> serde_json::Map<String, Value> {
 }
 
 /// Implements with correlation.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn with_correlation(event: Value, correlation: &str) -> Result<Value, OutputError> {
     check_correlation(correlation)?;
@@ -86,6 +90,10 @@ pub fn with_correlation(event: Value, correlation: &str) -> Result<Value, Output
 }
 
 /// Implements command started.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn command_started(command: &str, mode: &str) -> Result<Value, OutputError> {
     nonempty("command", command)?;
@@ -101,6 +109,10 @@ pub fn command_started(command: &str, mode: &str) -> Result<Value, OutputError> 
 }
 
 /// Implements quality started.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn quality_started(
     command: &str,
@@ -115,6 +127,10 @@ pub fn quality_started(
 }
 
 /// Implements nest phase event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn nest_phase_event(
     event: Value,
@@ -146,6 +162,10 @@ pub fn nest_phase_event(
 }
 
 /// Implements read event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn read_event(line: &str) -> Result<Value, OutputError> {
     let value: Value = serde_json::from_str(line).map_err(|error| {
@@ -168,6 +188,10 @@ pub fn read_event(line: &str) -> Result<Value, OutputError> {
 }
 
 /// Implements operation event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn operation_event(
     command: &str,
@@ -189,6 +213,10 @@ pub fn operation_event(
 }
 
 /// Implements report event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn report_event(
     format: &str,
@@ -205,6 +233,10 @@ pub fn report_event(
 }
 
 /// Implements selection event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn selection_event(
     setup_id: &str,
@@ -241,6 +273,10 @@ pub struct StatusEvent {
 }
 
 /// Implements status event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn status_event(check: &StatusEvent) -> Result<Value, OutputError> {
     nonempty("name", &check.name)?;
@@ -267,6 +303,10 @@ pub struct OwnedFileEvent {
 }
 
 /// Implements owned file event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn owned_file_event(file: &OwnedFileEvent) -> Result<Value, OutputError> {
     nonempty("path", &file.path)?;
@@ -291,6 +331,10 @@ pub struct FamilyToolsEvent {
 }
 
 /// Implements family tools event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn family_tools_event(entry: &FamilyToolsEvent) -> Result<Value, OutputError> {
     nonempty("family", &entry.family)?;
@@ -326,6 +370,10 @@ pub struct ConfigFileEvent {
 }
 
 /// Implements config file event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn config_file_event(file: &ConfigFileEvent) -> Result<Value, OutputError> {
     nonempty("tool", &file.tool)?;
@@ -370,6 +418,10 @@ pub struct PlanFindingEvent {
 }
 
 /// Implements init plan event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn init_plan_event(finding: &PlanFindingEvent) -> Result<Value, OutputError> {
     nonempty("kind", &finding.kind)?;
@@ -428,6 +480,10 @@ pub struct SlotEvent {
 }
 
 /// Implements slot event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn slot_event(slot: &SlotEvent) -> Result<Value, OutputError> {
     nonempty("action", &slot.action)?;
@@ -497,6 +553,10 @@ pub struct CoverageEvent {
 }
 
 /// Implements coverage event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn coverage_event(coverage: &CoverageEvent) -> Result<Value, OutputError> {
     nonempty("cell", &coverage.cell)?;
@@ -569,6 +629,10 @@ const CHANGED_LINE_RESULTS: &[&str] = &[
 ];
 
 /// Implements changed line coverage event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Value, OutputError> {
     nonempty("dx_version", &gate.dx_version)?;
@@ -744,6 +808,10 @@ pub fn capability_value(capability: &CapabilityEvent) -> Value {
 }
 
 /// Implements capability event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn capability_event(capability: &CapabilityEvent) -> Result<Value, OutputError> {
     nonempty("name", &capability.name)?;
@@ -770,6 +838,10 @@ pub fn capability_event(capability: &CapabilityEvent) -> Result<Value, OutputErr
 }
 
 /// Implements error event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn error_event(
     code: &str,
@@ -795,6 +867,10 @@ pub struct GenerationDetail<'a> {
 }
 
 /// Implements generation error event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn generation_error_event(
     code: &str,
@@ -872,6 +948,10 @@ pub struct FailureFacts<'a> {
 }
 
 /// Implements failure event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn failure_event(
     code: &str,
@@ -1065,6 +1145,10 @@ fn outcome_fields(
 }
 
 /// Implements test outcome event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn test_outcome_event(outcome: &TestOutcome) -> Result<Value, OutputError> {
     let mut map = base("test_outcome");
@@ -1095,6 +1179,10 @@ pub fn test_outcome_event(outcome: &TestOutcome) -> Result<Value, OutputError> {
 }
 
 /// Implements test result record.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn test_result_record(outcome: &TestOutcome) -> Result<Value, OutputError> {
     let mut map = serde_json::Map::new();
@@ -1197,6 +1285,10 @@ fn known(value: &Option<String>) -> Value {
 }
 
 /// Implements build failure event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn build_failure_event(failure: &BuildFailureEvent) -> Result<Value, OutputError> {
     nonempty("stage", &failure.stage)?;
@@ -1342,11 +1434,11 @@ pub struct ActionCounts {
 }
 
 impl Add for ActionCounts {
-    type Output = ActionCounts;
+    type Output = Self;
 
     #[inline]
-    fn add(self, other: ActionCounts) -> ActionCounts {
-        ActionCounts {
+    fn add(self, other: Self) -> Self {
+        Self {
             created: self.created.saturating_add(other.created),
             executed: self.executed.saturating_add(other.executed),
             disk: self.disk.saturating_add(other.disk),

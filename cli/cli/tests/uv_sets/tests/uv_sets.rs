@@ -78,7 +78,7 @@ struct Index {
 }
 
 impl Index {
-    fn start(wheels: Vec<(String, Vec<u8>)>) -> Index {
+    fn start(wheels: Vec<(String, Vec<u8>)>) -> Self {
         let (url, seen) = serve(move |path| {
             wheels
                 .iter()
@@ -89,7 +89,7 @@ impl Index {
                 })
         })
         .unwrap_or_else(|error| panic!("serve: {error}"));
-        Index { url, seen }
+        Self { url, seen }
     }
 
     fn requests(&self) -> Vec<String> {
@@ -121,7 +121,7 @@ struct Consumer {
 }
 
 impl Consumer {
-    fn new(name: &str) -> Consumer {
+    fn new(name: &str) -> Self {
         let guard = scratch(name).unwrap();
         let base = guard.path().to_path_buf();
         let root = base.join("ws");
@@ -176,7 +176,7 @@ impl Consumer {
                 "#!/bin/sh\necho \"ERROR: no such repository '@dx_tools'\" >&2\nexit 2\n",
             );
         }
-        Consumer {
+        Self {
             root,
             ambient,
             index,

@@ -40,6 +40,10 @@ pub enum PolicyError {
 }
 
 /// Implements read workspace text.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, PolicyError> {
     match workspace::resolve_in_workspace(workspace, rel).and_then(fs::read) {
@@ -56,6 +60,10 @@ pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, Policy
 }
 
 /// Implements read policy text.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, PolicyError> {
     match read_workspace_text(workspace, rel) {
@@ -67,6 +75,10 @@ pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, P
 }
 
 /// Implements load security policy.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn load_security_policy(
     workspace: &Path,

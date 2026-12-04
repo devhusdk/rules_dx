@@ -132,6 +132,10 @@ pub fn usage() -> &'static str {
 }
 
 /// Implements parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--out"])?;
@@ -142,6 +146,10 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
 }
 
 /// Implements run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), GoExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(GoExtractError::Read)?;
@@ -238,6 +246,10 @@ fn item_symbol(
 }
 
 /// Implements convert.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(json: &str) -> Result<DocIr, GoExtractError> {
     let at = "Go doc JSON";

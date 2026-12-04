@@ -32,7 +32,7 @@ impl Flags {
     /// # Errors
     /// Returns an error when the operation fails.
     #[inline]
-    pub fn parse(args: &[String], names: &[&str], help: &str) -> Result<Flags, Failure> {
+    pub fn parse(args: &[String], names: &[&str], help: &str) -> Result<Self, Failure> {
         let mut found = HashMap::new();
         let mut rest = args.iter();
         while let Some(arg) = rest.next() {
@@ -55,7 +55,7 @@ impl Flags {
             };
             found.insert(name.to_owned(), value);
         }
-        Ok(Flags(found))
+        Ok(Self(found))
     }
 
     /// Implements get.
@@ -452,7 +452,7 @@ impl<'a> Keychain<'a> {
         identity: &Identity,
         cert: &Path,
         label: &str,
-    ) -> Result<Keychain<'a>, Failure> {
+    ) -> Result<Self<'a>, Failure> {
         let listing = tools.tool(SECURITY, &["list-keychains", "-d", "user"]);
         if !listing.success() {
             return Err(usage("cannot list the user keychains"));

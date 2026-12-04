@@ -22,6 +22,10 @@ impl From<serde_json::Error> for FingerprintError {
 }
 
 /// Implements to json.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn to_json<T: serde::Serialize>(view: &T) -> Result<String, FingerprintError> {
     serde_json::to_string(view).map_err(FingerprintError::from)
@@ -49,6 +53,10 @@ pub fn ensure_ascii(text: &str) -> String {
 }
 
 /// Implements to json ascii pretty.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn to_json_ascii_pretty(value: &serde_json::Value) -> Result<String, FingerprintError> {
     let pretty = serde_json::to_string_pretty(value).map_err(FingerprintError::from)?;

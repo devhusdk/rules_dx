@@ -1,7 +1,7 @@
 //! The resolve test crate.
 use std::fs;
 use std::path::Path;
-use std::cell::RefCell;
+use core::cell::RefCell;
 
 use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::FixtureFetch;

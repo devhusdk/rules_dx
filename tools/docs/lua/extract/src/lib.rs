@@ -128,6 +128,10 @@ pub fn usage() -> &'static str {
 }
 
 /// Implements parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
@@ -139,6 +143,10 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
 }
 
 /// Implements run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), LuaExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(LuaExtractError::Read)?;
@@ -335,6 +343,10 @@ fn member_symbol(
 }
 
 /// Implements convert.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, LuaExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {

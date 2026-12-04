@@ -95,26 +95,26 @@ impl Cause {
     #[inline]
     pub fn name(self) -> &'static str {
         match self {
-            Cause::Input => "input",
-            Cause::Defaults => "defaults",
-            Cause::QueryLaunch => "query_launch",
-            Cause::Query => "query",
-            Cause::Analysis => "analysis",
-            Cause::Bazel => "bazel",
-            Cause::Test => "test",
-            Cause::Application => "application",
-            Cause::ToolUnavailable => "tool_unavailable",
-            Cause::Collection => "collection",
-            Cause::Report => "report",
-            Cause::Host => "host",
-            Cause::Operational => "operational",
-            Cause::Unknown => "unknown",
+            Self::Input => "input",
+            Self::Defaults => "defaults",
+            Self::QueryLaunch => "query_launch",
+            Self::Query => "query",
+            Self::Analysis => "analysis",
+            Self::Bazel => "bazel",
+            Self::Test => "test",
+            Self::Application => "application",
+            Self::ToolUnavailable => "tool_unavailable",
+            Self::Collection => "collection",
+            Self::Report => "report",
+            Self::Host => "host",
+            Self::Operational => "operational",
+            Self::Unknown => "unknown",
         }
     }
 
     /// Implements of.
     #[inline]
-    pub fn of(code: &str) -> Cause {
+    pub fn of(code: &str) -> Self {
         match code {
             "invalid_arguments"
             | "invalid_scope"
@@ -126,25 +126,25 @@ impl Cause {
             | "not_deployable"
             | "completion_failed"
             | "unresolved_workspace"
-            | "unreadable_working_directory" => Cause::Input,
-            "invalid_defaults" => Cause::Defaults,
-            "query_launch_failed" => Cause::QueryLaunch,
-            "query_failed" => Cause::Query,
-            "analysis_failed" => Cause::Analysis,
+            | "unreadable_working_directory" => Self::Input,
+            "invalid_defaults" => Self::Defaults,
+            "query_launch_failed" => Self::QueryLaunch,
+            "query_failed" => Self::Query,
+            "analysis_failed" => Self::Analysis,
             "bazel_failed" | "lockfile_drift" | "stale_generated" | "fetch_failed"
-            | "no_toolchain" | "module_not_found" => Cause::Bazel,
-            "tests_failed" => Cause::Test,
-            "application_failed" => Cause::Application,
-            "launch_failed" | "unsupported_platform" => Cause::ToolUnavailable,
+            | "no_toolchain" | "module_not_found" => Self::Bazel,
+            "tests_failed" => Self::Test,
+            "application_failed" => Self::Application,
+            "launch_failed" | "unsupported_platform" => Self::ToolUnavailable,
             "unreadable_bep" | "invalid_bep" | "collection_failed" | "invalid_result" => {
-                Cause::Collection
+                Self::Collection
             }
-            "report_failed" => Cause::Report,
+            "report_failed" => Self::Report,
             "disk_full" | "server_crashed" | "server_out_of_memory" | "path_too_long" => {
-                Cause::Host
+                Self::Host
             }
-            "bazel_signalled" => Cause::Unknown,
-            _ => Cause::Operational,
+            "bazel_signalled" => Self::Unknown,
+            _ => Self::Operational,
         }
     }
 }
@@ -172,7 +172,7 @@ impl Failure {
     /// Implements new.
     #[inline]
     pub fn new(code: &str, message: &str, exit: i32) -> Self {
-        Failure {
+        Self {
             code: code.to_owned(),
             message: message.to_owned(),
             exit,
@@ -242,7 +242,7 @@ impl Failure {
             ResolveError::NotDeployable { .. } => (CODE_NOT_DEPLOYABLE, pre_exec_code()),
             ResolveError::Config { .. } => ("invalid_config", pre_exec_code()),
         };
-        let mut failure = Failure::new(code, &error.to_string(), exit);
+        let mut failure = Self::new(code, &error.to_string(), exit);
         failure.phase = Some("resolve");
         match error {
             ResolveError::QueryFailed {
@@ -303,6 +303,10 @@ fn next_step(failure: &Failure) -> Option<String> {
 }
 
 /// Implements error event of.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
     let cause = failure.cause();
@@ -331,6 +335,10 @@ pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
 }
 
 /// Implements emit failure events.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_failure_events(out: &mut dyn Write, failure: &Failure) -> Result<(), i32> {
     emit_event(out, &error_event_of(failure)?)?;

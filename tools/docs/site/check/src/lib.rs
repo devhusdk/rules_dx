@@ -481,7 +481,7 @@ impl Site {
         }
         pages.insert("api.md".to_string(), text_anchors(api_text, "## "));
         pages.insert("SUMMARY.md".to_string(), BTreeSet::new());
-        Site { root, prose, pages }
+        Self { root, prose, pages }
     }
 
     fn has_anchor(&self, route: &str, fragment: &str) -> bool {

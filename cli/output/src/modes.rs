@@ -13,6 +13,10 @@ pub enum OutputMode {
 
 impl OutputMode {
     /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str, quiet: bool) -> Result<Self, OutputError> {
         Ok(OutputModeName::parse(text)?.resolve(quiet))
@@ -23,9 +27,9 @@ impl OutputMode {
     #[inline]
     pub fn name(&self) -> &'static str {
         match self {
-            OutputMode::Text { .. } => "text",
-            OutputMode::Diff => "diff",
-            OutputMode::Json => "json",
+            Self::Text { .. } => "text",
+            Self::Diff => "diff",
+            Self::Json => "json",
         }
     }
 }
@@ -41,6 +45,10 @@ pub enum OutputModeName {
 
 impl OutputModeName {
     /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
         use clap::ValueEnum;
@@ -56,8 +64,8 @@ impl OutputModeName {
     #[inline]
     pub fn resolve(self, quiet: bool) -> OutputMode {
         match self {
-            OutputModeName::Text => OutputMode::Text { quiet },
-            OutputModeName::Json => OutputMode::Json,
+            Self::Text => OutputMode::Text { quiet },
+            Self::Json => OutputMode::Json,
         }
     }
 }
@@ -97,6 +105,10 @@ pub fn dx_text_visible(mode: &OutputMode) -> bool {
 }
 
 /// Implements check output conflict.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn check_output_conflict(mode: &OutputMode, stdout_reports: usize) -> Result<(), OutputError> {
     if stdout_reports > 1 {

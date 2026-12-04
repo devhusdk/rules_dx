@@ -17,9 +17,9 @@ impl Severity {
     #[inline]
     pub fn rank(self) -> u32 {
         match self {
-            Severity::Info => 0,
-            Severity::Warning => 1,
-            Severity::Error => 2,
+            Self::Info => 0,
+            Self::Warning => 1,
+            Self::Error => 2,
         }
     }
 
@@ -28,19 +28,23 @@ impl Severity {
     #[inline]
     pub fn name(self) -> &'static str {
         match self {
-            Severity::Info => "info",
-            Severity::Warning => "warning",
-            Severity::Error => "error",
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::Error => "error",
         }
     }
 
     /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
         match text {
-            "info" => Ok(Severity::Info),
-            "warning" => Ok(Severity::Warning),
-            "error" => Ok(Severity::Error),
+            "info" => Ok(Self::Info),
+            "warning" => Ok(Self::Warning),
+            "error" => Ok(Self::Error),
             _ => Err(OutputError::BadSeverity {
                 value: text.to_owned(),
             }),
@@ -65,9 +69,9 @@ impl Threshold {
     #[inline]
     pub fn rank(self) -> u32 {
         match self {
-            Threshold::Info => 0,
-            Threshold::Warning => 1,
-            Threshold::Error => 2,
+            Self::Info => 0,
+            Self::Warning => 1,
+            Self::Error => 2,
         }
     }
 
@@ -76,13 +80,17 @@ impl Threshold {
     #[inline]
     pub fn name(self) -> &'static str {
         match self {
-            Threshold::Info => "info",
-            Threshold::Warning => "warning",
-            Threshold::Error => "error",
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::Error => "error",
         }
     }
 
     /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
         use clap::ValueEnum;

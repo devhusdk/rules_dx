@@ -7,7 +7,7 @@ use core::fmt;
 use core::str;
 use std::fs;
 use std::process::ChildStdin;
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -39,22 +39,22 @@ impl Display for Error {
     #[inline]
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Unavailable(detail) => write!(formatter, "lsp: unavailable server: {detail}"),
-            Error::Transport(detail) => write!(formatter, "lsp: transport failed: {detail}"),
-            Error::Malformed(detail) => write!(formatter, "lsp: malformed message: {detail}"),
-            Error::Server(code, message) => {
+            Self::Unavailable(detail) => write!(formatter, "lsp: unavailable server: {detail}"),
+            Self::Transport(detail) => write!(formatter, "lsp: transport failed: {detail}"),
+            Self::Malformed(detail) => write!(formatter, "lsp: malformed message: {detail}"),
+            Self::Server(code, message) => {
                 write!(formatter, "lsp: server error {code}: {message}")
             }
-            Error::Timeout(what) => write!(formatter, "lsp: timed out waiting for {what}"),
-            Error::MissingContext(detail) => {
+            Self::Timeout(what) => write!(formatter, "lsp: timed out waiting for {what}"),
+            Self::MissingContext(detail) => {
                 write!(formatter, "lsp: missing generated context: {detail}")
             }
-            Error::Io(detail) => write!(formatter, "lsp: io failed: {detail}"),
+            Self::Io(detail) => write!(formatter, "lsp: io failed: {detail}"),
         }
     }
 }
 
-impl std::error::Error for Error {}
+impl core::error::Error for Error {}
 
 /// The max header bytes.
 pub const MAX_HEADER_BYTES: usize = 65536;
@@ -62,6 +62,10 @@ pub const MAX_HEADER_BYTES: usize = 65536;
 pub const MAX_BODY_BYTES: usize = 1 << 30;
 
 /// Implements encode.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn encode(message: &serde_json::Value) -> Result<Vec<u8>, Error> {
     let body = serde_json::to_vec(message)
@@ -72,6 +76,10 @@ pub fn encode(message: &serde_json::Value) -> Result<Vec<u8>, Error> {
 }
 
 /// Implements header length.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn header_length(head: &[u8]) -> Result<usize, Error> {
     let fields = head
@@ -96,6 +104,10 @@ pub fn header_length(head: &[u8]) -> Result<usize, Error> {
 }
 
 /// Implements read message.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn read_message(reader: &mut impl BufRead) -> Result<serde_json::Value, Error> {
     let mut head: Vec<u8> = Vec::new();
@@ -136,6 +148,10 @@ pub fn is_response_for(message: &serde_json::Value, id: i64) -> bool {
 }
 
 /// Implements ok result.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn ok_result(message: &serde_json::Value) -> Result<serde_json::Value, Error> {
     if let Some(error) = message.get("error") {
@@ -192,23 +208,31 @@ const STDERR_KEEP_BYTES: usize = 64 * 1024;
 
 impl Session {
     /// Implements spawn.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn spawn(
         binary: &Path,
         args: &[&str],
         vars: &[(String, String)],
-    ) -> Result<Session, Error> {
+    ) -> Result<Self, Error> {
         let mut command = Command::new(binary);
         command.args(args).env_clear();
         for (key, value) in vars {
             command.env(key, value);
         }
-        Session::from_command(command)
+        Self::from_command(command)
     }
 
     /// Implements from command.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
-    pub fn from_command(mut command: Command) -> Result<Session, Error> {
+    pub fn from_command(mut command: Command) -> Result<Self, Error> {
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -261,7 +285,7 @@ impl Session {
                 }
             }
         });
-        Ok(Session {
+        Ok(Self {
             stdin,
             events,
             next_id: 0,
@@ -272,6 +296,10 @@ impl Session {
     }
 
     /// Implements send.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn send(&mut self, message: &serde_json::Value) -> Result<(), Error> {
         let bytes = encode(message)?;
@@ -284,6 +312,10 @@ impl Session {
     }
 
     /// Implements request.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn request(&mut self, method: &str, params: serde_json::Value) -> Result<i64, Error> {
         self.next_id += 1;
@@ -299,6 +331,10 @@ impl Session {
     }
 
     /// Implements notify.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn notify(&mut self, method: &str, params: serde_json::Value) -> Result<(), Error> {
         let message = serde_json::json!({
@@ -327,6 +363,10 @@ impl Session {
     }
 
     /// Implements next event.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn next_event(&self, what: &str, deadline: Instant) -> Result<serde_json::Value, Error> {
         match self
@@ -349,6 +389,10 @@ impl Session {
     }
 
     /// Implements wait response.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn wait_response(
         &self,
@@ -373,6 +417,10 @@ impl Session {
     }
 
     /// Implements drain.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn drain(&self) -> Result<(), Error> {
         loop {
@@ -385,6 +433,10 @@ impl Session {
     }
 
     /// Implements publications.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn publications(&self, uri: &str) -> Result<Vec<serde_json::Value>, Error> {
         self.drain()?;
@@ -405,6 +457,10 @@ impl Session {
     }
 
     /// Implements wait publication.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn wait_publication(
         &self,
@@ -431,6 +487,10 @@ impl Session {
     }
 
     /// Implements wait show message.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn wait_show_message(
         &self,
@@ -461,6 +521,10 @@ impl Session {
     }
 
     /// Implements wait stderr.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn wait_stderr(
         &self,
@@ -499,6 +563,10 @@ impl Session {
     }
 
     /// Implements wait quiescent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn wait_quiescent(&self, what: &str, deadline: Instant) -> Result<(), Error> {
         self.drain()?;
@@ -514,6 +582,10 @@ impl Session {
     }
 
     /// Implements wait diagnostics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn wait_diagnostics(
         &self,
@@ -530,6 +602,10 @@ impl Session {
     }
 
     /// Implements initialize.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn initialize(
         &mut self,
@@ -552,6 +628,10 @@ impl Session {
     }
 
     /// Implements shutdown.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn shutdown(mut self) -> Result<(), Error> {
         let id = self.request("shutdown", serde_json::Value::Null)?;
@@ -578,6 +658,10 @@ impl Drop for Session {
 }
 
 /// Implements require context.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn require_context(directory: &Path, name: &str) -> Result<PathBuf, Error> {
     let path = directory.join(name);
@@ -592,6 +676,10 @@ pub fn require_context(directory: &Path, name: &str) -> Result<PathBuf, Error> {
 }
 
 /// Implements write text.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn write_text(path: &Path, text: &str) -> Result<(), Error> {
     if let Some(parent) = path.parent() {
@@ -627,6 +715,10 @@ pub fn error_code(message: &serde_json::Value) -> Option<i64> {
 }
 
 /// Implements position of.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn position_of(text: &str, needle: &str, occurrence: usize) -> Result<(u32, u32), Error> {
     let (offset, _) = text
@@ -652,6 +744,10 @@ pub fn location_uri(result: &serde_json::Value) -> Option<String> {
 }
 
 /// Implements scoped env.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn scoped_env(root: &Path) -> Result<Vec<(String, String)>, Error> {
     let home = root.join("home");
@@ -669,6 +765,10 @@ pub fn scoped_env(root: &Path) -> Result<Vec<(String, String)>, Error> {
 }
 
 /// Implements definition uri.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn definition_uri(
     session: &mut Session,
@@ -695,6 +795,10 @@ pub fn definition_uri(
 }
 
 /// Implements quiescent definition.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn quiescent_definition(
     session: &mut Session,
@@ -720,6 +824,10 @@ fn server_quiescent(message: &serde_json::Value) -> Option<bool> {
 }
 
 /// Implements first location.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn first_location(result: &serde_json::Value, what: &str) -> Result<serde_json::Value, Error> {
     result

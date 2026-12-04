@@ -28,7 +28,7 @@ use dx_plan::args::Invocation;
 use dx_plan::reports::Destination;
 use dx_plan::resolve::QueryRunner;
 use dx_process::{Runner, broken_pipe_code, operational_code, pre_exec_code, stdout_io_code};
-use std::cell::Cell;
+use core::cell::Cell;
 use std::io::{self, BufReader, Write};
 use std::path::Path;
 
@@ -49,12 +49,20 @@ pub fn stdout_output_code(error: &dx_output::OutputError) -> i32 {
 }
 
 /// Implements emit event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_event(out: &mut dyn Write, event: &serde_json::Value) -> Result<(), i32> {
     write_event(out, event).map_err(|error| stdout_output_code(&error))
 }
 
 /// Implements emit built.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_built(
     out: &mut dyn Write,
@@ -153,6 +161,10 @@ pub fn kept_child(err: &mut dyn Write, child: i32, delivery: i32) -> i32 {
 }
 
 /// Implements check stdout write.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn check_stdout_write(result: io::Result<()>) -> Result<(), i32> {
     result.map_err(|error| stdout_io_code(&error))
@@ -183,12 +195,20 @@ pub fn frozen_summary(summary: String, frozen: bool) -> String {
 }
 
 /// Implements flush out.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn flush_out(out: &mut dyn Write) -> Result<(), i32> {
     out.flush().map_err(|error| stdout_io_code(&error))
 }
 
 /// Implements emit started.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_started(invocation: &Invocation, out: &mut dyn Write) -> Result<(), i32> {
     emit_built(out, command_started(invocation.command.name(), "default"))
@@ -207,6 +227,10 @@ pub fn bazel_failure_code(bazel_code: i32) -> &'static str {
 }
 
 /// Implements emit bazel exit.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_bazel_exit(
     out: &mut dyn Write,
@@ -331,6 +355,10 @@ pub const CODE_FROZEN_LOCKED: &str = "frozen_locked";
 /// The code deploy needs human.
 pub const CODE_DEPLOY_NEEDS_HUMAN: &str = "deploy_needs_human";
 /// Implements git output.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn git_output(
     runner: &dyn QueryRunner,
@@ -410,15 +438,15 @@ pub fn server_died(code: i32) -> bool {
 impl PhaseKind {
     /// Implements from bazel exit.
     #[inline]
-    pub fn from_bazel_exit(code: i32, findings: bool) -> PhaseKind {
+    pub fn from_bazel_exit(code: i32, findings: bool) -> Self {
         match code {
-            0 => PhaseKind::Clean,
-            _ if server_died(code) => PhaseKind::Host,
-            _ if findings => PhaseKind::Findings,
-            BAZEL_BUILD_FAILED | BAZEL_TESTS_FAILED => PhaseKind::Incomplete,
-            BAZEL_USAGE | BAZEL_NO_TESTS => PhaseKind::Selection,
-            BAZEL_INTERRUPTED => PhaseKind::Cancelled,
-            _ => PhaseKind::Tool,
+            0 => Self::Clean,
+            _ if server_died(code) => Self::Host,
+            _ if findings => Self::Findings,
+            BAZEL_BUILD_FAILED | BAZEL_TESTS_FAILED => Self::Incomplete,
+            BAZEL_USAGE | BAZEL_NO_TESTS => Self::Selection,
+            BAZEL_INTERRUPTED => Self::Cancelled,
+            _ => Self::Tool,
         }
     }
 
@@ -426,17 +454,17 @@ impl PhaseKind {
     #[inline]
     pub fn continues(self, apply: bool) -> bool {
         match self {
-            PhaseKind::Selection
-            | PhaseKind::Host
-            | PhaseKind::Cancelled
-            | PhaseKind::GenerateFailed => false,
-            PhaseKind::Compile => !apply,
-            PhaseKind::Clean
-            | PhaseKind::Findings
-            | PhaseKind::NonConvergence
-            | PhaseKind::Tool
-            | PhaseKind::Incomplete
-            | PhaseKind::Report => true,
+            Self::Selection
+            | Self::Host
+            | Self::Cancelled
+            | Self::GenerateFailed => false,
+            Self::Compile => !apply,
+            Self::Clean
+            | Self::Findings
+            | Self::NonConvergence
+            | Self::Tool
+            | Self::Incomplete
+            | Self::Report => true,
         }
     }
 
@@ -444,16 +472,16 @@ impl PhaseKind {
     #[inline]
     pub fn stop_reason(self) -> &'static str {
         match self {
-            PhaseKind::Clean | PhaseKind::Findings => "finished",
-            PhaseKind::NonConvergence => "did not converge",
-            PhaseKind::Selection => "rejected its scope or configuration",
-            PhaseKind::Tool => "failed in Bazel",
-            PhaseKind::Incomplete => "returned incomplete results",
-            PhaseKind::Report => "failed to write its report",
-            PhaseKind::Compile => "failed to compile",
-            PhaseKind::Host => "failed to run its tools",
-            PhaseKind::Cancelled => "was cancelled",
-            PhaseKind::GenerateFailed => "failed",
+            Self::Clean | Self::Findings => "finished",
+            Self::NonConvergence => "did not converge",
+            Self::Selection => "rejected its scope or configuration",
+            Self::Tool => "failed in Bazel",
+            Self::Incomplete => "returned incomplete results",
+            Self::Report => "failed to write its report",
+            Self::Compile => "failed to compile",
+            Self::Host => "failed to run its tools",
+            Self::Cancelled => "was cancelled",
+            Self::GenerateFailed => "failed",
         }
     }
 }
@@ -611,6 +639,10 @@ pub fn bep_error_code(error: &dx_error::DxError) -> &'static str {
 }
 
 /// Implements collect targets.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_targets(
     bep: &Path,
@@ -627,6 +659,10 @@ pub fn collect_targets(
 }
 
 /// Implements collect output account.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_output_account(
     bep: &Path,
@@ -637,6 +673,10 @@ pub fn collect_output_account(
 }
 
 /// Implements collect own account.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn collect_own_account(
     bep: &Path,
@@ -648,6 +688,10 @@ pub fn collect_own_account(
 }
 
 /// Implements read output events.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn read_output_events(bep: &Path) -> Result<dx_bep::OutputEvents, dx_error::DxError> {
     let file = File::open(bep)
@@ -656,6 +700,10 @@ pub fn read_output_events(bep: &Path) -> Result<dx_bep::OutputEvents, dx_error::
 }
 
 /// Implements own account.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn own_account(
     events: &dx_bep::OutputEvents,
@@ -908,6 +956,10 @@ pub fn resolve_failed(
 }
 
 /// Implements bazel exit event.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn bazel_exit_event(
     code: &str,
@@ -929,6 +981,10 @@ pub fn bazel_exit_event(
 }
 
 /// Implements report failed.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn report_failed(
     out: &mut dyn Write,
@@ -940,6 +996,10 @@ pub fn report_failed(
 }
 
 /// Implements report failed with next.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn report_failed_with_next(
     out: &mut dyn Write,
@@ -969,6 +1029,10 @@ pub fn report_failed_with_next(
 }
 
 /// Implements write report file.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn write_report_file(
     workspace: &Path,
@@ -1005,6 +1069,10 @@ pub fn write_report_file(
 }
 
 /// Implements write report document.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn write_report_document(
     out: &mut dyn Write,
@@ -1087,6 +1155,10 @@ pub fn report_dx_error(
 }
 
 /// Implements emit startup outcome.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn emit_startup_outcome(
     out: &mut dyn Write,
@@ -1098,6 +1170,10 @@ pub fn emit_startup_outcome(
 }
 
 /// Implements run bazel output.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_output(
     output: OutputMode,
@@ -1114,6 +1190,10 @@ pub fn run_bazel_output(
 }
 
 /// Implements run bazel watched.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_watched(
     invocation: &Invocation,
@@ -1137,6 +1217,10 @@ pub fn run_bazel_watched(
 }
 
 /// Implements run bazel withdrawable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_withdrawable(
     invocation: &Invocation,
@@ -1160,6 +1244,10 @@ pub fn run_bazel_withdrawable(
 }
 
 /// Implements warn scope excluded.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn warn_scope_excluded(
     output: OutputMode,
@@ -1283,6 +1371,10 @@ fn bazel_exit(
 }
 
 /// Implements run bazel.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel(
     invocation: &Invocation,
@@ -1340,6 +1432,10 @@ pub fn app_exited_line(err: &mut dyn Write, label: &str, code: i32) {
 }
 
 /// Implements run bazel app.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_app(
     invocation: &Invocation,
@@ -1357,6 +1453,10 @@ pub fn run_bazel_app(
 }
 
 /// Implements run bazel app withdrawable.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run_bazel_app_withdrawable(
     invocation: &Invocation,

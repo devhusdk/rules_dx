@@ -7,7 +7,7 @@ use quick_xml::escape;
 use quick_xml::events::BytesStart;
 use std::path::Path;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
+use core::fmt::Write as _;
 use std::fs;
 
 use documentation_ir::proto::{
@@ -48,6 +48,10 @@ pub fn usage() -> &'static str {
 }
 
 /// Implements parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut flags = tool::flags(
@@ -64,6 +68,10 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 }
 
 /// Implements run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), String> {
     let mut documents = Vec::new();
@@ -121,18 +129,18 @@ impl Node {
             .map_or("", |(_, v)| v.as_str())
     }
 
-    fn nodes(&self) -> impl Iterator<Item = &Node> {
+    fn nodes(&self) -> impl Iterator<Item = &Self> {
         self.children.iter().filter_map(|child| match child {
             Child::Node(node) => Some(node),
             Child::Text(_) => None,
         })
     }
 
-    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Node> {
+    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Self> {
         self.nodes().filter(move |node| node.name == name)
     }
 
-    fn first(&self, name: &str) -> Option<&Node> {
+    fn first(&self, name: &str) -> Option<&Self> {
         self.nodes().find(|node| node.name == name)
     }
 
@@ -405,7 +413,7 @@ struct Sources {
 }
 
 impl Sources {
-    fn parse(manifest: &str) -> Result<Sources, String> {
+    fn parse(manifest: &str) -> Result<Self, String> {
         let mut by_path = BTreeMap::new();
         for line in manifest.lines().filter(|l| !l.is_empty()) {
             let mut parts = line.split('\t');
@@ -416,7 +424,7 @@ impl Sources {
             };
             by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
         }
-        Ok(Sources { by_path })
+        Ok(Self { by_path })
     }
 
     fn find(&self, file: &str) -> Option<&(String, bool)> {
@@ -997,6 +1005,10 @@ fn compound_drafts(
 }
 
 /// Implements convert.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(
     documents: &[&str],

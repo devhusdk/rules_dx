@@ -55,6 +55,10 @@ fn to_usize(value: u64) -> Result<usize, String> {
 }
 
 /// Implements fatbin entries.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn fatbin_entries(data: &[u8]) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::new();
@@ -204,6 +208,10 @@ fn elf_device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
 }
 
 /// Implements archive members.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
     let mut members = Vec::new();
@@ -395,6 +403,10 @@ pub fn sorted(mut entries: Vec<Entry>) -> Vec<Entry> {
 }
 
 /// Implements device code.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     if bytes.starts_with(b"!<arch>\n") {
@@ -471,6 +483,10 @@ fn dynamic_strings(bytes: &[u8], tags: &[u64]) -> Result<Vec<String>, String> {
 }
 
 /// Implements needed libraries.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn needed_libraries(bytes: &[u8]) -> Result<Vec<String>, String> {
     if is_pe_image(bytes) {
@@ -480,6 +496,10 @@ pub fn needed_libraries(bytes: &[u8]) -> Result<Vec<String>, String> {
 }
 
 /// Implements library search paths.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[inline]
 pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
     let joined = dynamic_strings(bytes, &[15, 29])?;

@@ -1,3 +1,4 @@
+//! The crate.
 use shapes_rs::common::Point;
 use shapes_rs::shape::Shape;
 use thrift::protocol::{TBinaryInputProtocol, TBinaryOutputProtocol, TSerializable};
@@ -15,7 +16,7 @@ fn shape_round_trips_through_the_generated_crate() {
         .expect("write");
     let bytes = channel.write_bytes();
     let mut input = TBufferChannel::with_capacity(bytes.len(), 0);
-    input.set_readable_bytes(&bytes);
+    let _unused1 = input.set_readable_bytes(&bytes);
     let read = Shape::read_from_in_protocol(&mut TBinaryInputProtocol::new(&mut input, true))
         .expect("read");
     assert_eq!(read.name.as_deref(), Some("circle"));

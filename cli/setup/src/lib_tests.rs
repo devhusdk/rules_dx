@@ -1,3 +1,9 @@
+use std::process;
+use std::thread;
+
+use COMMIT_LOCK_FILE_NAME;
+use dx_error::{DxError, ErrorKind};
+
 use super::*;
 
 #[test]
@@ -148,7 +154,12 @@ fn pair_inputs(
 #[test]
 fn generation_ids_validate_digest_shape() {
     assert_eq!(generation('a').as_str(), &"a".repeat(64));
-    assert!(GenerationId::new(&"0".repeat(64)).is_ok());
+    assert_eq!(
+        GenerationId::new(&"0".repeat(64))
+            .expect("valid digest")
+            .as_str(),
+        "0".repeat(64)
+    );
     for bad in [
         String::new(),
         "a".repeat(63),
@@ -272,7 +283,7 @@ fn setup_hex_is_deterministic_lowercase_64() {
     let second = setup_hex(&pair('1', '2'));
     assert_eq!(first, second);
     assert_eq!(first.len(), 64);
-    assert!(first.chars().all(|c| c.is_ascii_hexdigit()));
+    assert!(first.chars().all(|digit| digit.is_ascii_hexdigit()));
     assert_eq!(first, first.to_lowercase());
     assert_ne!(first, setup_hex(&pair('1', '3')));
     assert_ne!(first, setup_hex(&pair('3', '2')));
@@ -287,7 +298,7 @@ fn setup_hex_is_deterministic_lowercase_64() {
 fn fresh_install_noop_and_replacement() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-lifecycle-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
@@ -313,7 +324,7 @@ fn fresh_install_noop_and_replacement() {
         read_current_pair(&workspace).expect("read"),
         Some(pair('3', '4'))
     );
-    let setups = dx_path::state::local_dir(&workspace).join("setups");
+    let setups = state::local_dir(&workspace).join("setups");
     let record = setups.join(setup_hex(&pair('3', '4')));
     assert!(record.join("environment").is_symlink());
     assert!(record.join("generated").is_symlink());
@@ -329,7 +340,7 @@ fn fresh_install_noop_and_replacement() {
 fn workspace_path_with_spaces_commits() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-with space-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
@@ -349,7 +360,7 @@ fn workspace_path_with_spaces_commits() {
 fn prepared_commits_carry_forward_under_one_lock() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-carry-commit-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
@@ -363,8 +374,8 @@ fn prepared_commits_carry_forward_under_one_lock() {
     let (first, outcome) = commit_prepared(&workspace, sides(Some('1'), None)).expect("env");
     assert_eq!(outcome, CommitOutcome::InstalledFresh);
     assert_eq!(first, pair('1', '0'));
-    let (second, outcome) = commit_prepared(&workspace, sides(None, Some('2'))).expect("gen");
-    assert_eq!(outcome, CommitOutcome::InstalledReplacement);
+    let (second, second_outcome) = commit_prepared(&workspace, sides(None, Some('2'))).expect("gen");
+    assert_eq!(second_outcome, CommitOutcome::InstalledReplacement);
     assert_eq!(second, pair('1', '2'));
     assert_eq!(
         read_current_pair(&workspace).expect("read"),
@@ -377,7 +388,7 @@ fn prepared_commits_carry_forward_under_one_lock() {
 fn prepared_without_capability_fails_before_mutation() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-no-capability-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
@@ -401,7 +412,7 @@ fn prepared_without_capability_fails_before_mutation() {
 fn record_mismatch_preserves_current() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-mismatch-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
@@ -411,7 +422,7 @@ fn record_mismatch_preserves_current() {
         CommitOutcome::InstalledFresh
     );
     let spoofed = pair('3', '4');
-    let setups = dx_path::state::local_dir(&workspace).join("setups");
+    let setups = state::local_dir(&workspace).join("setups");
     let record = setups.join(setup_hex(&spoofed));
     fs::create_dir_all(&record).expect("spoof record");
     create_pointer(
@@ -439,7 +450,7 @@ fn record_mismatch_preserves_current() {
 fn unmanaged_current_states_fail_closed() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-unmanaged-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
@@ -448,7 +459,7 @@ fn unmanaged_current_states_fail_closed() {
         commit_ok(&workspace, &pair('1', '2')),
         CommitOutcome::InstalledFresh
     );
-    let setups = dx_path::state::local_dir(&workspace).join("setups");
+    let setups = state::local_dir(&workspace).join("setups");
     let current = setups.join("current");
     let pointed = fs::read_link(&current).expect("pointer");
 
@@ -490,7 +501,7 @@ fn unmanaged_current_states_fail_closed() {
 fn digest_spoofed_pointer_fails_closed() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-spoof-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
@@ -499,7 +510,7 @@ fn digest_spoofed_pointer_fails_closed() {
         commit_ok(&workspace, &pair('1', '2')),
         CommitOutcome::InstalledFresh
     );
-    let setups = dx_path::state::local_dir(&workspace).join("setups");
+    let setups = state::local_dir(&workspace).join("setups");
     let current = setups.join("current");
     let other = setup_hex(&pair('3', '4'));
     fs::create_dir_all(setups.join(&other)).expect("other record");
@@ -528,12 +539,12 @@ fn digest_spoofed_pointer_fails_closed() {
 fn stale_staged_pointer_is_reclaimed() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-stale-next-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
     let workspace = workspace_of(&root);
-    let setups = dx_path::state::local_dir(&workspace).join("setups");
+    let setups = state::local_dir(&workspace).join("setups");
     fs::create_dir_all(&setups).expect("setups");
     create_pointer(
         Path::new("stale-target"),
@@ -553,7 +564,7 @@ fn stale_staged_pointer_is_reclaimed() {
 fn workspace_missing_fails() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-ws-missing-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
@@ -573,26 +584,26 @@ fn workspace_missing_fails() {
 fn busy_lock_fails_after_deadline() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-busy-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
     let workspace = workspace_of(&root);
-    let dx_dir = dx_path::state::local_dir(&workspace);
+    let dx_dir = state::local_dir(&workspace);
     fs::create_dir_all(&dx_dir).expect("dx dir");
-    let _held = dx_atomic_fs::commit::acquire_commit_lock(
-        &dx_atomic_fs::commit::ManagedRoot::new(dx_dir.clone()),
+    let held = acquire_commit_lock(
+        &ManagedRoot::new(dx_dir),
         Duration::from_secs(10),
     )
     .expect("hold commit lock");
     let error = commit_pair_with_timeout(&workspace, &pair('1', '2'), Duration::from_millis(1))
         .unwrap_err();
     assert!(matches!(error, CommitError::Busy { .. }));
-    let pid = format!("pid {}", std::process::id());
+    let pid = format!("pid {}", process::id());
     let text = error.to_string();
     assert!(text.contains(&pid), "{text}");
     assert!(text.contains("retry"), "{text}");
-    drop(_held);
+    drop(held);
     dx_atomic_fs::discard_dir(&root);
 }
 
@@ -600,14 +611,14 @@ fn busy_lock_fails_after_deadline() {
 fn lock_open_failure_aborts() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-lock-open-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
     let workspace = workspace_of(&root);
-    let dx_dir = dx_path::state::local_dir(&workspace);
+    let dx_dir = state::local_dir(&workspace);
     fs::create_dir_all(&dx_dir).expect("dx dir");
-    fs::create_dir_all(dx_dir.join(dx_atomic_fs::commit::COMMIT_LOCK_FILE_NAME))
+    fs::create_dir_all(dx_dir.join(COMMIT_LOCK_FILE_NAME))
         .expect("lock is a directory");
     assert!(matches!(
         commit_pair_with_timeout(&workspace, &pair('1', '2'), Duration::from_secs(1)),
@@ -620,22 +631,20 @@ fn lock_open_failure_aborts() {
 fn concurrent_commits_serialize_with_idempotent_reuse() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-concurrent-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
     let workspace = workspace_of(&root);
     let wanted: Vec<SetupPair> = (0..4)
-        .map(|i| pair((b'1' + i) as char, (b'a' + i) as char))
+        .map(|i| pair(char::from(b'1'.saturating_add(i)), char::from(b'a'.saturating_add(i))))
         .collect();
-    let outcomes = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..8)
-            .map(|i| {
-                let workspace_ref = &workspace;
-                let candidate = wanted[i % wanted.len()].clone();
-                scope.spawn(move || commit_pair(workspace_ref, &candidate))
-            })
-            .collect();
+    let outcomes = thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for candidate in wanted.iter().cycle().take(8) {
+            let workspace_ref = &workspace;
+            handles.push(scope.spawn(move || commit_pair(workspace_ref, candidate)));
+        }
         handles
             .into_iter()
             .map(|handle| handle.join().expect("worker panics fail the test"))
@@ -644,7 +653,7 @@ fn concurrent_commits_serialize_with_idempotent_reuse() {
     for outcome in &outcomes {
         assert!(outcome.is_ok(), "racing commit must succeed: {outcome:?}");
     }
-    let setups = dx_path::state::local_dir(&workspace).join("setups");
+    let setups = state::local_dir(&workspace).join("setups");
     for candidate in &wanted {
         let record = setups.join(setup_hex(candidate));
         assert!(record.join("environment").is_symlink());
@@ -662,7 +671,7 @@ fn concurrent_commits_serialize_with_idempotent_reuse() {
 fn staged_directory_preserves_current() {
     let scratch = {
         let __scratch = dx_test_scratch::scratch("dx-setup-test-staged-dir-").unwrap();
-        std::fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
+        fs::create_dir_all(__scratch.path().join("ws")).expect("create workspace");
         __scratch
     };
     let root = scratch.path().to_path_buf();
@@ -671,7 +680,7 @@ fn staged_directory_preserves_current() {
         commit_ok(&workspace, &pair('1', '2')),
         CommitOutcome::InstalledFresh
     );
-    let setups = dx_path::state::local_dir(&workspace).join("setups");
+    let setups = state::local_dir(&workspace).join("setups");
     fs::create_dir_all(setups.join("current.next")).expect("foreign staged dir");
     let refusal = commit_pair(&workspace, &pair('3', '4'))
         .unwrap_err()
@@ -705,16 +714,16 @@ fn commit_errors_display() {
         },
         CommitError::LockFailed {
             path: PathBuf::from("/ws/.dx/local/.commit.lock"),
-            reason: "r".to_string(),
+            reason: "r".to_owned(),
         },
         CommitError::CurrentInvalid {
-            reason: "r".to_string(),
+            reason: "r".to_owned(),
         },
         CommitError::RecordMismatch {
-            reason: "r".to_string(),
+            reason: "r".to_owned(),
         },
         CommitError::Install {
-            reason: "r".to_string(),
+            reason: "r".to_owned(),
         },
         CommitError::NoCapability,
     ];
@@ -725,8 +734,8 @@ fn commit_errors_display() {
 
 #[test]
 fn resolve_error_maps_to_a_failure() {
-    let error = dx_error::DxError::from(ResolveError::NoCapability);
-    assert_eq!(error.kind(), dx_error::ErrorKind::Failure);
+    let error = DxError::from(ResolveError::NoCapability);
+    assert_eq!(error.kind(), ErrorKind::Failure);
 }
 
 #[test]
@@ -735,7 +744,10 @@ fn current_links_outside_the_layout_fail_closed() {
     let workspace = workspace_of(scratch.path());
     fs::create_dir_all(&workspace).expect("workspace");
     let selected = pair('1', '2');
-    commit_ok(&workspace, &selected);
+    assert_eq!(
+        commit_ok(&workspace, &selected),
+        CommitOutcome::InstalledFresh
+    );
     let record = state::local_dir(&workspace)
         .join(SETUPS_DIR_NAME)
         .join(setup_hex(&selected));
@@ -760,7 +772,10 @@ fn current_pointer_outside_setups_fails_closed() {
     let workspace = workspace_of(scratch.path());
     fs::create_dir_all(&workspace).expect("workspace");
     let selected = pair('1', '2');
-    commit_ok(&workspace, &selected);
+    assert_eq!(
+        commit_ok(&workspace, &selected),
+        CommitOutcome::InstalledFresh
+    );
     let foreign = scratch.path().join("foreign").join(setup_hex(&selected));
     fs::create_dir_all(&foreign).expect("foreign record");
     for (link, target) in [
@@ -794,7 +809,10 @@ fn missing_current_link_names_the_link() {
     let workspace = workspace_of(scratch.path());
     fs::create_dir_all(&workspace).expect("workspace");
     let selected = pair('1', '2');
-    commit_ok(&workspace, &selected);
+    assert_eq!(
+        commit_ok(&workspace, &selected),
+        CommitOutcome::InstalledFresh
+    );
     let record = state::local_dir(&workspace)
         .join(SETUPS_DIR_NAME)
         .join(setup_hex(&selected));

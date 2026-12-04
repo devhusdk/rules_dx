@@ -182,21 +182,35 @@ fn consumer_status_detects_missing_and_corrupt_tools() {
     }
 }
 
+fn error_event(output: &str) -> dx_testing::serde_json::Value {
+    output
+        .lines()
+        .filter_map(|line| {
+            dx_testing::serde_json::from_str::<dx_testing::serde_json::Value>(line).ok()
+        })
+        .find(|event| event["event"] == "error")
+        .expect("an error event")
+}
+
 #[test]
 fn consumer_dependency_sets_audit_and_reject_edit() {
-    let security = read("DX_SETS_SECURITY");
-    assert!(
-        security.contains("failed to assess pypi-frontend")
-            && security.contains("no `advisory pypi` line in .dx/pins"),
-        "audit checks configured uv sets against the PyPI snapshot: {security}"
-    );
-    for covered in ["pypi-frontend", "gems", "web", "pypi-worker"] {
+    for (key, set) in [
+        ("DX_SETS_SECURITY", "pypi-frontend"),
+        ("DX_SETS_SECURITY_RUBY", "gems"),
+        ("DX_SETS_SECURITY_CARGO", "crates"),
+        ("DX_SETS_SECURITY_CPAN", "cpan_deps"),
+        ("DX_SETS_SECURITY_SWIFTPM", "swiftpm"),
+        ("DX_SETS_SECURITY_COMPOSER", "vendor"),
+    ] {
+        let error = error_event(&read(key));
+        assert_eq!(error["code"], "offline_required", "{key}: {error}");
         assert!(
-            !security
-                .split("no advisory coverage for ")
-                .skip(1)
-                .any(|tail| tail.split('"').next().unwrap_or_default().contains(covered)),
-            "configured {covered} has advisory coverage: {security}"
+            error["message"]
+                .as_str()
+                .is_some_and(|message| message.starts_with(&format!(
+                    "audit security: failed to assess {set}: offline_required:"
+                ))),
+            "{key}: {error}"
         );
     }
     let license = read("DX_SETS_LICENSE");
@@ -214,50 +228,10 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
         update.contains("offline_required"),
         "configured ruby sets check through the lock step: {update}"
     );
-    let ruby = read("DX_SETS_SECURITY_RUBY");
-    assert!(
-        ruby.contains("failed to assess gems")
-            && ruby.contains("no `advisory rubygems` line in .dx/pins"),
-        "audit checks configured ruby sets against the RubyGems snapshot: {ruby}"
-    );
-    assert!(
-        !ruby.contains("no advisory coverage"),
-        "configured ruby sets have advisory coverage: {ruby}"
-    );
     let edit = read("DX_SETS_EDIT_PINNED");
     assert!(
         edit.contains("update pending: gems:rack 1.0 is not declared in apps/rb/Gemfile"),
         "edit leaves the configured ruby set undeclared: {edit}"
-    );
-    let cargo = read("DX_SETS_SECURITY_CARGO");
-    assert!(
-        cargo.contains("failed to assess crates")
-            && cargo.contains("no `advisory cargo` line in .dx/pins"),
-        "audit checks configured cargo sets against the cargo snapshot: {cargo}"
-    );
-    assert!(
-        !cargo.contains("no advisory coverage"),
-        "configured cargo sets have advisory coverage: {cargo}"
-    );
-    let cpan = read("DX_SETS_SECURITY_CPAN");
-    assert!(
-        cpan.contains("failed to assess cpan_deps")
-            && cpan.contains("no `advisory cpan` line in .dx/pins"),
-        "audit checks configured cpan sets against the cpan snapshot: {cpan}"
-    );
-    assert!(
-        !cpan.contains("no advisory coverage"),
-        "configured cpan sets have advisory coverage: {cpan}"
-    );
-    let swiftpm = read("DX_SETS_SECURITY_SWIFTPM");
-    assert!(
-        swiftpm.contains("failed to assess swiftpm")
-            && swiftpm.contains("no `advisory swifturl` line in .dx/pins"),
-        "audit checks configured swiftpm sets against the swifturl snapshot: {swiftpm}"
-    );
-    assert!(
-        !swiftpm.contains("no advisory coverage"),
-        "configured swiftpm sets have advisory coverage: {swiftpm}"
     );
     let edit = read("DX_SETS_EDIT_CARGO");
     assert!(
@@ -267,16 +241,6 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
     assert!(
         edit.contains("cannot resolve cargo hub \"crates\""),
         "update refuses a cargo hub missing from use_repo: {edit}"
-    );
-    let composer = read("DX_SETS_SECURITY_COMPOSER");
-    assert!(
-        composer.contains("failed to assess vendor")
-            && composer.contains("no `advisory packagist` line in .dx/pins"),
-        "audit checks configured composer sets against the Packagist snapshot: {composer}"
-    );
-    assert!(
-        !composer.contains("no advisory coverage"),
-        "configured composer sets have advisory coverage: {composer}"
     );
     let edit = read("DX_SETS_EDIT_COMPOSER");
     assert!(

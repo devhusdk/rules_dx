@@ -31,6 +31,7 @@ cuda_library(
 cuda_library(
     name = "clean",
     srcs = ["clean.cu"],
+    hdrs = ["clean.cuh"],
     gpu_archs = ["sm_89"],
     copts = ["-DCLEAN_OFFSET=1"],
     deps = [":dep"],

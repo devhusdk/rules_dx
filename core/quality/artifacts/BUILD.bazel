@@ -98,10 +98,7 @@ test_suite(
 
 real_source_target(
     name = "corpus_python",
-    python_srcs = [
-        "update.py",
-        "update_test.py",
-    ],
+    python_srcs = ["update.py"],
     tags = ["corpus"],
 )
 

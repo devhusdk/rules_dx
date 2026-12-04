@@ -1,106 +1,188 @@
+//! Validation and encoding of codegen shards.
 #![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
+extern crate alloc;
+
+pub mod proto {
+    //! Protobuf types of a codegen shard.
+
+    use codegen_proto::rules_dx::codegen as generated;
+
+    /// One projected file of a codegen shard.
+    pub type DxCodegenEntry = generated::DxCodegenEntry;
+
+    /// A codegen shard produced by one producer for one language.
+    pub type DxCodegenShard = generated::DxCodegenShard;
+}
 pub mod writer;
 
-pub use codegen_proto::rules_dx::codegen as proto;
+use alloc::collections::BTreeSet;
+use dx_path::proto_validate;
+use dx_path::{PathProblem, WorkspaceRelativePath};
 use proto::{DxCodegenEntry, DxCodegenShard};
 
+pub(crate) const ENTRY_SHAPE: &str = "LOGICAL_PATH|IMPORT_ROOT|NAMESPACE[|EXEC_PATH[|REPLACES]]";
+
+/// A reason a codegen shard is rejected.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    #[error("cannot decode codegen shard: {0}")]
-    Decode(String),
-    #[error("empty producer: want a non-empty label")]
-    EmptyProducer,
-    #[error("invalid producer {value:?}: want a // or @ label")]
-    BadProducer { value: String },
-    #[error("empty language for {producer}: want a non-empty language")]
-    EmptyLanguage { producer: String },
+#[non_exhaustive]
+pub enum CodegenShardError {
+    /// An exec path is malformed or uses the reserved shard suffix.
+    #[error("invalid exec path for {producer} {path:?}: {reason}")]
+    BadExecPath {
+        /// Producer label of the shard.
+        producer: String,
+        /// Offending exec path.
+        path: String,
+        /// Why the path is rejected.
+        reason: &'static str,
+    },
+    /// The language contains whitespace or a control character.
     #[error(
         "invalid language {value:?} for {producer}: must not contain whitespace or a control character"
     )]
-    BadLanguage { producer: String, value: String },
-    #[error("empty entries for {producer}: want at least one entry")]
-    EmptyEntries { producer: String },
+    BadLanguage {
+        /// Producer label of the shard.
+        producer: String,
+        /// Offending language.
+        value: String,
+    },
+    /// A logical path or import root is malformed.
     #[error("invalid path for {producer} {path:?}: {reason}")]
     BadPath {
+        /// Producer label of the shard.
         producer: String,
+        /// Offending path.
         path: String,
+        /// Why the path is rejected.
         reason: &'static str,
     },
-    #[error("invalid exec path for {producer} {path:?}: {reason}")]
-    BadExecPath {
-        producer: String,
-        path: String,
-        reason: &'static str,
+    /// The producer is not a `//` or `@` label.
+    #[error("invalid producer {value:?}: want a // or @ label")]
+    BadProducer {
+        /// Offending producer.
+        value: String,
     },
+    /// A replaces path breaks the replacement contract.
     #[error("invalid replaces for {producer} {path:?}: {reason}")]
     BadReplaces {
+        /// Producer label of the shard.
         producer: String,
+        /// Offending replaces path.
         path: String,
+        /// Why the path is rejected.
         reason: &'static str,
     },
+    /// The shard bytes are not a valid protobuf message.
+    #[error("cannot decode codegen shard: {0}")]
+    Decode(String),
+    /// Two entries share a logical path up to case.
     #[error("duplicate logical path for {producer} {path:?}")]
-    DuplicateLogicalPath { producer: String, path: String },
+    DuplicateLogicalPath {
+        /// Producer label of the shard.
+        producer: String,
+        /// Duplicated logical path.
+        path: String,
+    },
+    /// The shard has no entries.
+    #[error("empty entries for {producer}: want at least one entry")]
+    EmptyEntries {
+        /// Producer label of the shard.
+        producer: String,
+    },
+    /// The shard has no language.
+    #[error("empty language for {producer}: want a non-empty language")]
+    EmptyLanguage {
+        /// Producer label of the shard.
+        producer: String,
+    },
+    /// The shard has no producer.
+    #[error("empty producer: want a non-empty label")]
+    EmptyProducer,
+    /// An entry is writable although projections are read-only.
     #[error("entry not read-only for {producer} {path:?}: projections are always read-only")]
-    NotReadOnly { producer: String, path: String },
+    NotReadOnly {
+        /// Producer label of the shard.
+        producer: String,
+        /// Logical path of the writable entry.
+        path: String,
+    },
 }
 
 fn has_blank_or_control(value: &str) -> bool {
-    value.chars().any(|c| c.is_whitespace() || c.is_control())
+    value
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control())
 }
 
-fn check_path(producer: &str, path: &str) -> Result<(), Error> {
-    let reason = match dx_path::WorkspaceRelativePath::new(path) {
-        Err(dx_path::PathProblem::Empty) => Some("must be a non-empty workspace-relative path"),
-        Err(dx_path::PathProblem::Absolute) => Some("must not be absolute"),
-        Err(dx_path::PathProblem::Backslash) => Some("must not contain '\\'"),
-        Err(dx_path::PathProblem::Dot | dx_path::PathProblem::DotDot) => {
+fn check_path(producer: &str, path: &str) -> Result<(), CodegenShardError> {
+    let reason = match WorkspaceRelativePath::new(path) {
+        Err(PathProblem::Empty) => Some("must be a non-empty workspace-relative path"),
+        Err(PathProblem::Absolute) => Some("must not be absolute"),
+        Err(PathProblem::Backslash) => Some("must not contain '\\'"),
+        Err(PathProblem::Dot | PathProblem::DotDot) => {
             Some("must not contain '.' or '..' segments")
         }
-        Err(dx_path::PathProblem::ControlCharacter) => Some("must not contain a control character"),
-        Err(dx_path::PathProblem::EmptyComponent) | Ok(_) => None,
+        Err(PathProblem::ControlCharacter) => Some("must not contain a control character"),
+        Err(PathProblem::EmptyComponent) | Ok(_) => None,
     };
-    match reason {
-        Some(reason) => Err(Error::BadPath {
+    reason.map_or(Ok(()), |text| {
+        Err(CodegenShardError::BadPath {
             producer: producer.to_owned(),
             path: path.to_owned(),
-            reason,
-        }),
-        None => Ok(()),
-    }
+            reason: text,
+        })
+    })
 }
 
-fn check_exec_path(producer: &str, path: &str) -> Result<(), Error> {
+fn check_exec_path(producer: &str, path: &str) -> Result<(), CodegenShardError> {
     if path.is_empty() {
         return Ok(());
     }
     if path.to_lowercase().ends_with(".dxcodegen.pb") {
-        return Err(Error::BadExecPath {
+        return Err(CodegenShardError::BadExecPath {
             producer: producer.to_owned(),
             path: path.to_owned(),
             reason: "must not use the reserved shard suffix",
         });
     }
     check_path(producer, path).map_err(|error| match error {
-        Error::BadPath {
-            producer,
-            path,
+        CodegenShardError::BadPath {
+            producer: owner,
+            path: bad,
             reason,
-        } => Error::BadExecPath {
-            producer,
-            path,
+        } => CodegenShardError::BadExecPath {
+            producer: owner,
+            path: bad,
             reason,
         },
-        other @ (Error::Decode(_)
-        | Error::EmptyProducer
-        | Error::BadProducer { .. }
-        | Error::EmptyLanguage { .. }
-        | Error::BadLanguage { .. }
-        | Error::EmptyEntries { .. }
-        | Error::BadExecPath { .. }
-        | Error::BadReplaces { .. }
-        | Error::DuplicateLogicalPath { .. }
-        | Error::NotReadOnly { .. }) => other,
+        other @ (CodegenShardError::Decode(_)
+        | CodegenShardError::EmptyProducer
+        | CodegenShardError::BadProducer { value: _ }
+        | CodegenShardError::EmptyLanguage { producer: _ }
+        | CodegenShardError::BadLanguage {
+            producer: _,
+            value: _,
+        }
+        | CodegenShardError::EmptyEntries { producer: _ }
+        | CodegenShardError::BadExecPath {
+            producer: _,
+            path: _,
+            reason: _,
+        }
+        | CodegenShardError::BadReplaces {
+            producer: _,
+            path: _,
+            reason: _,
+        }
+        | CodegenShardError::DuplicateLogicalPath {
+            producer: _,
+            path: _,
+        }
+        | CodegenShardError::NotReadOnly {
+            producer: _,
+            path: _,
+        }) => other,
     })
 }
 
@@ -109,39 +191,60 @@ fn check_replaces(
     logical_path: &str,
     exec_path: &str,
     replaces: &str,
-) -> Result<(), Error> {
+) -> Result<(), CodegenShardError> {
     if replaces.is_empty() {
         return Ok(());
     }
     if let Err(error) = check_path(producer, replaces) {
         let (path, reason) = match error {
-            Error::BadPath { path, reason, .. } => (path, reason),
-            other @ (Error::Decode(_)
-            | Error::EmptyProducer
-            | Error::BadProducer { .. }
-            | Error::EmptyLanguage { .. }
-            | Error::BadLanguage { .. }
-            | Error::EmptyEntries { .. }
-            | Error::BadExecPath { .. }
-            | Error::BadReplaces { .. }
-            | Error::DuplicateLogicalPath { .. }
-            | Error::NotReadOnly { .. }) => return Err(other),
+            CodegenShardError::BadPath {
+                producer: _,
+                path,
+                reason,
+            } => (path, reason),
+            other @ (CodegenShardError::Decode(_)
+            | CodegenShardError::EmptyProducer
+            | CodegenShardError::BadProducer { value: _ }
+            | CodegenShardError::EmptyLanguage { producer: _ }
+            | CodegenShardError::BadLanguage {
+                producer: _,
+                value: _,
+            }
+            | CodegenShardError::EmptyEntries { producer: _ }
+            | CodegenShardError::BadExecPath {
+                producer: _,
+                path: _,
+                reason: _,
+            }
+            | CodegenShardError::BadReplaces {
+                producer: _,
+                path: _,
+                reason: _,
+            }
+            | CodegenShardError::DuplicateLogicalPath {
+                producer: _,
+                path: _,
+            }
+            | CodegenShardError::NotReadOnly {
+                producer: _,
+                path: _,
+            }) => return Err(other),
         };
-        return Err(Error::BadReplaces {
+        return Err(CodegenShardError::BadReplaces {
             producer: producer.to_owned(),
             path,
             reason,
         });
     }
     if replaces != logical_path {
-        return Err(Error::BadReplaces {
+        return Err(CodegenShardError::BadReplaces {
             producer: producer.to_owned(),
             path: replaces.to_owned(),
             reason: "must equal logical path",
         });
     }
     if exec_path.is_empty() {
-        return Err(Error::BadReplaces {
+        return Err(CodegenShardError::BadReplaces {
             producer: producer.to_owned(),
             path: replaces.to_owned(),
             reason: "needs a non-empty exec path binding the replacing artifact",
@@ -150,36 +253,36 @@ fn check_replaces(
     Ok(())
 }
 
-pub fn validate(shard: &DxCodegenShard) -> Result<(), Error> {
+fn validate(shard: &DxCodegenShard) -> Result<(), CodegenShardError> {
     if shard.producer.is_empty() {
-        return Err(Error::EmptyProducer);
+        return Err(CodegenShardError::EmptyProducer);
     }
     if !(shard.producer.starts_with("//") || shard.producer.starts_with('@'))
         || shard.producer == "//"
         || shard.producer == "@"
         || has_blank_or_control(&shard.producer)
     {
-        return Err(Error::BadProducer {
+        return Err(CodegenShardError::BadProducer {
             value: shard.producer.clone(),
         });
     }
     if shard.language.is_empty() {
-        return Err(Error::EmptyLanguage {
+        return Err(CodegenShardError::EmptyLanguage {
             producer: shard.producer.clone(),
         });
     }
     if has_blank_or_control(&shard.language) {
-        return Err(Error::BadLanguage {
+        return Err(CodegenShardError::BadLanguage {
             producer: shard.producer.clone(),
             value: shard.language.clone(),
         });
     }
     if shard.entries.is_empty() {
-        return Err(Error::EmptyEntries {
+        return Err(CodegenShardError::EmptyEntries {
             producer: shard.producer.clone(),
         });
     }
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for entry in &shard.entries {
         check_path(&shard.producer, &entry.logical_path)?;
         check_path(&shard.producer, &entry.import_root)?;
@@ -191,35 +294,43 @@ pub fn validate(shard: &DxCodegenShard) -> Result<(), Error> {
             &entry.replaces,
         )?;
         if !entry.read_only {
-            return Err(Error::NotReadOnly {
+            return Err(CodegenShardError::NotReadOnly {
                 producer: shard.producer.clone(),
                 path: entry.logical_path.clone(),
             });
         }
-        dx_path::proto_validate::check_unique_insert(
-            &mut seen,
-            entry.logical_path.to_lowercase(),
-            |_| Error::DuplicateLogicalPath {
+        proto_validate::check_unique_insert(&mut seen, entry.logical_path.to_lowercase(), |_| {
+            CodegenShardError::DuplicateLogicalPath {
                 producer: shard.producer.clone(),
                 path: entry.logical_path.clone(),
-            },
-        )?;
+            }
+        })?;
     }
     Ok(())
 }
 
-pub fn encode_validated(shard: &DxCodegenShard) -> Result<Vec<u8>, Error> {
-    dx_path::proto_validate::encode_with_validation(shard, validate)
+/// Validate a codegen shard and encode it to protobuf bytes.
+///
+/// # Errors
+///
+/// Returns the first validation failure of the shard.
+#[inline]
+pub fn encode_validated(shard: &DxCodegenShard) -> Result<Vec<u8>, CodegenShardError> {
+    proto_validate::encode_with_validation(shard, validate)
 }
 
-pub fn decode_validated(bytes: &[u8]) -> Result<DxCodegenShard, Error> {
-    dx_path::proto_validate::decode_with_validation(bytes, validate, Error::Decode)
+/// Decode protobuf bytes into a codegen shard and validate it.
+///
+/// # Errors
+///
+/// Returns a decode error for malformed bytes, otherwise the first validation failure.
+#[inline]
+pub fn decode_validated(bytes: &[u8]) -> Result<DxCodegenShard, CodegenShardError> {
+    proto_validate::decode_with_validation(bytes, validate, CodegenShardError::Decode)
 }
-
-pub const ENTRY_SHAPE: &str = "LOGICAL_PATH|IMPORT_ROOT|NAMESPACE[|EXEC_PATH[|REPLACES]]";
 
 #[must_use]
-pub fn parse_entry(raw: &str) -> Option<DxCodegenEntry> {
+pub(crate) fn parse_entry(raw: &str) -> Option<DxCodegenEntry> {
     let parts: Vec<&str> = raw.split('|').collect();
     let (logical_path, import_root, namespace, exec_path, replaces) = match parts.as_slice() {
         [logical_path, import_root, namespace] => (*logical_path, *import_root, *namespace, "", ""),
@@ -246,7 +357,11 @@ pub fn parse_entry(raw: &str) -> Option<DxCodegenEntry> {
 }
 
 #[must_use]
-pub fn shard(producer: String, language: String, entries: Vec<DxCodegenEntry>) -> DxCodegenShard {
+pub(crate) const fn shard(
+    producer: String,
+    language: String,
+    entries: Vec<DxCodegenEntry>,
+) -> DxCodegenShard {
     DxCodegenShard {
         producer,
         language,
@@ -257,7 +372,7 @@ pub fn shard(producer: String, language: String, entries: Vec<DxCodegenEntry>) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prost::Message;
+    use prost::Message as _;
 
     fn entry(logical_path: &str, import_root: &str, namespace: &str) -> DxCodegenEntry {
         DxCodegenEntry {
@@ -321,19 +436,19 @@ mod tests {
         assert_eq!(decode_validated(&bytes).unwrap(), shard);
         let mut with_exec = sample();
         with_exec.entries[0] = entry_with_exec("src/beta.rs", "src", "beta", "result.lib.rs");
-        let bytes = encode_validated(&with_exec).unwrap();
-        assert_eq!(decode_validated(&bytes).unwrap(), with_exec);
+        let bytes_two = encode_validated(&with_exec).unwrap();
+        assert_eq!(decode_validated(&bytes_two).unwrap(), with_exec);
     }
 
     #[test]
     fn rejects_bad_producers() {
         let mut shard = sample();
         shard.producer.clear();
-        assert_eq!(validate(&shard), Err(Error::EmptyProducer));
+        assert_eq!(validate(&shard), Err(CodegenShardError::EmptyProducer));
         shard.producer = "gen:alpha".into();
         assert_eq!(
             validate(&shard),
-            Err(Error::BadProducer {
+            Err(CodegenShardError::BadProducer {
                 value: "gen:alpha".into(),
             })
         );
@@ -345,15 +460,15 @@ mod tests {
         shard.language.clear();
         assert_eq!(
             validate(&shard),
-            Err(Error::EmptyLanguage {
+            Err(CodegenShardError::EmptyLanguage {
                 producer: "//gen:alpha".into(),
             })
         );
-        let mut shard = sample();
-        shard.entries.clear();
+        let mut shard_two = sample();
+        shard_two.entries.clear();
         assert_eq!(
-            validate(&shard),
-            Err(Error::EmptyEntries {
+            validate(&shard_two),
+            Err(CodegenShardError::EmptyEntries {
                 producer: "//gen:alpha".into(),
             })
         );
@@ -374,28 +489,49 @@ mod tests {
             let mut shard = sample();
             shard.entries[0].logical_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadPath { .. })),
+                matches!(
+                    validate(&shard),
+                    Err(CodegenShardError::BadPath {
+                        producer: _,
+                        path: _,
+                        reason: _
+                    })
+                ),
                 "logical path {path:?} must fail",
             );
-            let mut shard = sample();
-            shard.entries[0].import_root = path.into();
+            let mut shard_two = sample();
+            shard_two.entries[0].import_root = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadPath { .. })),
+                matches!(
+                    validate(&shard_two),
+                    Err(CodegenShardError::BadPath {
+                        producer: _,
+                        path: _,
+                        reason: _
+                    })
+                ),
                 "import root {path:?} must fail",
             );
         }
-        assert!(validate(&sample()).is_ok());
+        validate(&sample()).unwrap();
         for path in ["/out/a.rs", "src\\a.rs", "src/./a.rs", "a.dxcodegen.pb"] {
-            let mut shard = sample();
-            shard.entries[0].exec_path = path.into();
+            let mut shard_three = sample();
+            shard_three.entries[0].exec_path = path.into();
             assert!(
-                matches!(validate(&shard), Err(Error::BadExecPath { .. })),
+                matches!(
+                    validate(&shard_three),
+                    Err(CodegenShardError::BadExecPath {
+                        producer: _,
+                        path: _,
+                        reason: _
+                    })
+                ),
                 "exec path {path:?} must fail",
             );
         }
         let mut ok = sample();
         ok.entries[0].exec_path = "result_proto.lib.rs".into();
-        assert!(validate(&ok).is_ok());
+        validate(&ok).unwrap();
     }
 
     #[test]
@@ -415,7 +551,7 @@ mod tests {
             shard.entries[0].logical_path = path.into();
             assert_eq!(
                 validate(&shard),
-                Err(Error::BadPath {
+                Err(CodegenShardError::BadPath {
                     producer: "//gen:alpha".into(),
                     path: path.into(),
                     reason,
@@ -426,25 +562,22 @@ mod tests {
         let mut allowed = sample();
         allowed.entries[0].logical_path = "a//b".into();
         allowed.entries[0].import_root = "src".into();
-        assert!(
-            validate(&allowed).is_ok(),
-            "empty-component stays allowed for Starlark parity"
-        );
+        validate(&allowed).expect("empty-component stays allowed for Starlark parity");
         let mut ordered = sample();
         ordered.entries[0].logical_path = "/src/./a.rs".into();
         assert_eq!(
             validate(&ordered),
-            Err(Error::BadPath {
+            Err(CodegenShardError::BadPath {
                 producer: "//gen:alpha".into(),
                 path: "/src/./a.rs".into(),
                 reason: "must not be absolute",
             })
         );
-        let mut ordered = sample();
-        ordered.entries[0].logical_path = "src\\/./a.rs".into();
+        let mut ordered_two = sample();
+        ordered_two.entries[0].logical_path = "src\\/./a.rs".into();
         assert_eq!(
-            validate(&ordered),
-            Err(Error::BadPath {
+            validate(&ordered_two),
+            Err(CodegenShardError::BadPath {
                 producer: "//gen:alpha".into(),
                 path: "src\\/./a.rs".into(),
                 reason: "must not contain '\\'",
@@ -458,16 +591,16 @@ mod tests {
         shard.entries[1].logical_path = shard.entries[0].logical_path.clone();
         assert_eq!(
             validate(&shard),
-            Err(Error::DuplicateLogicalPath {
+            Err(CodegenShardError::DuplicateLogicalPath {
                 producer: "//gen:alpha".into(),
                 path: "src/beta.rs".into(),
             })
         );
-        let mut shard = sample();
-        shard.entries[0].read_only = false;
+        let mut shard_two = sample();
+        shard_two.entries[0].read_only = false;
         assert_eq!(
-            validate(&shard),
-            Err(Error::NotReadOnly {
+            validate(&shard_two),
+            Err(CodegenShardError::NotReadOnly {
                 producer: "//gen:alpha".into(),
                 path: "src/beta.rs".into(),
             })
@@ -481,7 +614,7 @@ mod tests {
         shard.entries[1].logical_path = "src/beta.rs".into();
         assert_eq!(
             validate(&shard),
-            Err(Error::DuplicateLogicalPath {
+            Err(CodegenShardError::DuplicateLogicalPath {
                 producer: "//gen:alpha".into(),
                 path: "src/beta.rs".into(),
             })
@@ -493,7 +626,7 @@ mod tests {
         let mut shard = sample();
         shard.entries[0] =
             entry_with_replaces("src/beta.rs", "src", "beta", "result.lib.rs", "src/beta.rs");
-        assert!(validate(&shard).is_ok());
+        validate(&shard).unwrap();
         let bytes = encode_validated(&shard).expect("encode contracted shard");
         assert_eq!(decode_validated(&bytes).expect("decode"), shard);
     }
@@ -503,11 +636,18 @@ mod tests {
         let mut shard = sample();
         shard.entries[0] = entry_with_replaces("src/beta.rs", "src", "beta", "", "src/beta.rs");
         assert!(
-            matches!(validate(&shard), Err(Error::BadReplaces { .. })),
+            matches!(
+                validate(&shard),
+                Err(CodegenShardError::BadReplaces {
+                    producer: _,
+                    path: _,
+                    reason: _
+                })
+            ),
             "replaces without exec must fail",
         );
-        let mut shard = sample();
-        shard.entries[0] = entry_with_replaces(
+        let mut shard_two = sample();
+        shard_two.entries[0] = entry_with_replaces(
             "src/beta.rs",
             "src",
             "beta",
@@ -515,19 +655,33 @@ mod tests {
             "src/other.rs",
         );
         assert!(
-            matches!(validate(&shard), Err(Error::BadReplaces { .. })),
+            matches!(
+                validate(&shard_two),
+                Err(CodegenShardError::BadReplaces {
+                    producer: _,
+                    path: _,
+                    reason: _
+                })
+            ),
             "cross-path replaces must fail",
         );
         for path in ["/src/a.rs", "src\\a.rs", "src/./a.rs"] {
-            let mut shard = sample();
-            shard.entries[0] =
+            let mut shard_three = sample();
+            shard_three.entries[0] =
                 entry_with_replaces("src/beta.rs", "src", "beta", "result.lib.rs", path);
             assert!(
-                matches!(validate(&shard), Err(Error::BadReplaces { .. })),
+                matches!(
+                    validate(&shard_three),
+                    Err(CodegenShardError::BadReplaces {
+                        producer: _,
+                        path: _,
+                        reason: _
+                    })
+                ),
                 "replaces {path:?} must fail",
             );
         }
-        assert!(validate(&sample()).is_ok());
+        validate(&sample()).unwrap();
     }
 
     #[test]
@@ -544,7 +698,7 @@ mod tests {
             shard.producer = producer.into();
             assert_eq!(
                 validate(&shard),
-                Err(Error::BadProducer {
+                Err(CodegenShardError::BadProducer {
                     value: producer.into(),
                 }),
                 "producer {producer:?}"
@@ -559,7 +713,7 @@ mod tests {
             shard.language = language.into();
             assert_eq!(
                 validate(&shard),
-                Err(Error::BadLanguage {
+                Err(CodegenShardError::BadLanguage {
                     producer: "//gen:alpha".into(),
                     value: language.into(),
                 }),
@@ -575,7 +729,7 @@ mod tests {
             shard.entries[0].exec_path = path.into();
             assert_eq!(
                 validate(&shard),
-                Err(Error::BadExecPath {
+                Err(CodegenShardError::BadExecPath {
                     producer: "//gen:alpha".into(),
                     path: path.into(),
                     reason: "must not use the reserved shard suffix",
@@ -589,14 +743,14 @@ mod tests {
     fn rejects_garbage_bytes() {
         assert!(matches!(
             decode_validated(&[0xff; 5]),
-            Err(Error::Decode(_))
+            Err(CodegenShardError::Decode(_))
         ));
         let mut shard = sample();
         shard.language.clear();
         let bytes = shard.encode_to_vec();
         assert_eq!(
             decode_validated(&bytes),
-            Err(Error::EmptyLanguage {
+            Err(CodegenShardError::EmptyLanguage {
                 producer: "//gen:alpha".into(),
             })
         );
@@ -604,7 +758,11 @@ mod tests {
 
     #[test]
     fn display_names_the_error() {
-        assert!(Error::EmptyProducer.to_string().contains("empty producer"));
+        assert!(
+            CodegenShardError::EmptyProducer
+                .to_string()
+                .contains("empty producer")
+        );
     }
 
     #[test]
@@ -635,9 +793,6 @@ mod tests {
         let built = shard("//gen:alpha".into(), "rust".into(), Vec::new());
         assert_eq!(built.producer, "//gen:alpha");
         assert_eq!(built.language, "rust");
-        assert_eq!(
-            built.entries,
-            [] as [codegen_proto::rules_dx::codegen::DxCodegenEntry; 0]
-        );
+        assert_eq!(built.entries, Vec::<DxCodegenEntry>::new());
     }
 }

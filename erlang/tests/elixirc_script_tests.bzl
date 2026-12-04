@@ -22,7 +22,8 @@ def _command(env = {}):
 def _host_path_test_impl(ctx):
     env = unittest.begin(ctx)
     command = _command()
-    asserts.equals(env, "PATH=__BAZEL_EXECUTION_ROOT__/bazel-out/elixir/bin:__BAZEL_EXECUTION_ROOT__/bazel-out/erlang/bin:__BAZEL_EXECUTION_ROOT__/bazel-out/coreutils_bin", command[1])
+    paths = [arg for arg in command if arg.startswith("PATH=")]
+    asserts.equals(env, ["PATH=__BAZEL_EXECUTION_ROOT__/bazel-out/elixir/bin:__BAZEL_EXECUTION_ROOT__/bazel-out/erlang/bin:__BAZEL_EXECUTION_ROOT__/bazel-out/coreutils_bin"], paths)
     return unittest.end(env)
 
 def _env_test_impl(ctx):

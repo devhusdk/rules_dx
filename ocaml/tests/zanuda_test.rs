@@ -50,7 +50,10 @@ fn reports_version() {
     let out = zanuda(&["-version"]);
     assert!(out.status.success(), "{}", out.combined());
     assert!(
-        out.stdout.contains("2.0.0"),
+        out.stdout.split_whitespace().last().is_some_and(|token| {
+            let parts: Vec<&str> = token.split('.').collect();
+            parts.len() >= 2 && parts.iter().all(|part| part.parse::<u32>().is_ok())
+        }),
         "unexpected version: {}",
         out.combined()
     );

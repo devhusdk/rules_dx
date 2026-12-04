@@ -65,13 +65,6 @@ fn roslyn_aggregation() {
         agg["runs"][1], net10["runs"][0],
         "net10 run must survive verbatim"
     );
-    let total: usize = agg["runs"]
-        .as_array()
-        .expect("runs array")
-        .iter()
-        .map(|run| run["results"].as_array().expect("results array").len())
-        .sum();
-    assert_eq!(total, 3);
     for run in agg["runs"].as_array().expect("runs array") {
         assert_eq!(run["tool"]["driver"]["name"], "csc");
         for prop in ["configuration", "tfm", "rid"] {

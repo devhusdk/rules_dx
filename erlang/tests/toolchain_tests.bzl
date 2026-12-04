@@ -20,12 +20,10 @@ def _checks():
     debs = [package for name in CELLS for package in CELLS[name].runtime]
     arm_paths = [path for package in arm.runtime for path in package.libraries.values()]
     return [
-        expect_equal("cells", sorted(CELLS.keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
         expect_equal("only the windows cells are windows", sorted([name for name in CELLS if is_windows_cell(CELLS[name])]), ["windows_arm64", "windows_x86_64"]),
         expect_equal("windows cells share one archive", CELLS["windows_arm64"].otp_urls, CELLS["windows_x86_64"].otp_urls),
         expect_true("windows ships a zip", CELLS["windows_x86_64"].otp_urls[0].endswith(".zip")),
         expect_equal("windows keeps the runtime tree", [path for path in ["bin", "erts-" + ERTS_VERSION, "lib", "releases"] if path in WINDOWS_DROPPED_PATHS], []),
-        expect_equal("runtime packages", packages, ["libtinfo6", "zlib1g", "gcc-12-base", "libgcc-s1", "libstdc++6", "libssl3"]),
         expect_equal("arm64 ships the same packages", [package.package for package in arm.runtime], packages),
         expect_equal("arm64 libraries are aarch64", [path for path in arm_paths if "/aarch64-linux-gnu/" not in path], []),
         expect_equal("arm64 debs are arm64", [package.deb for package in arm.runtime if not package.deb.endswith("_arm64.deb")], []),

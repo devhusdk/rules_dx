@@ -5,7 +5,7 @@ use quality_result::proto::{BuildDep, Diagnostic, Severity};
 use super::check::ToolDef;
 use super::{PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, reanchor};
 
-pub(in super) const TOOLS: &[ToolDef] = &[
+pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "clippy",
         run: |backend, call| {
@@ -180,7 +180,7 @@ enum ReplayParser {
     ByDriver { gnu: LogParser, msvc: LogParser },
 }
 
-pub(in super) fn build_dep_diagnostics(
+pub(super) fn build_dep_diagnostics(
     tool_id: &str,
     tool: &RealTool,
 ) -> Result<Vec<Diagnostic>, RunnerError> {
@@ -376,7 +376,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_clippy_delegated(
+    pub(super) fn check_clippy_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -406,7 +406,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_rustc_delegated(
+    pub(super) fn check_rustc_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -432,7 +432,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    pub(in super) fn check_roslyn_delegated(
+    pub(super) fn check_roslyn_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -446,7 +446,7 @@ impl RealBackend {
         )
     }
 
-    pub(in super) fn check_csc_delegated(
+    pub(super) fn check_csc_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -460,7 +460,7 @@ impl RealBackend {
         )
     }
 
-    pub(in super) fn check_fsc_delegated(
+    pub(super) fn check_fsc_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -476,7 +476,7 @@ impl RealBackend {
         self.check_dotnet_log(tool_id, tool, pairs, &source)
     }
 
-    pub(in super) fn check_erlc_delegated(
+    pub(super) fn check_erlc_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -492,7 +492,7 @@ impl RealBackend {
         self.check_dotnet_log(tool_id, tool, pairs, &source)
     }
 
-    pub(in super) fn check_elixirc_delegated(
+    pub(super) fn check_elixirc_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -584,7 +584,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_jvm_log_delegated(
+    pub(super) fn check_jvm_log_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -639,7 +639,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_go_analysis_delegated(
+    pub(super) fn check_go_analysis_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -678,7 +678,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_tsc_delegated(
+    pub(super) fn check_tsc_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -735,7 +735,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_fsharplint_delegated(
+    pub(super) fn check_fsharplint_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -765,7 +765,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_qmllint_delegated(
+    pub(super) fn check_qmllint_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -796,7 +796,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_clang_tidy_delegated(
+    pub(super) fn check_clang_tidy_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -822,7 +822,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    pub(in super) fn check_clang_syntax_delegated(
+    pub(super) fn check_clang_syntax_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -840,7 +840,7 @@ impl RealBackend {
         )
     }
 
-    pub(in super) fn check_nvcc_syntax_delegated(
+    pub(super) fn check_nvcc_syntax_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -948,7 +948,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    pub(in super) fn check_compile_log_delegated(
+    pub(super) fn check_compile_log_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -981,7 +981,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_staticcheck_delegated(
+    pub(super) fn check_staticcheck_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -1013,7 +1013,7 @@ impl RealBackend {
         clippy::unused_self,
         reason = "same receiver shape as the sibling tool methods"
     )]
-    pub(in super) fn check_file_family_delegated(
+    pub(super) fn check_file_family_delegated(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -1073,7 +1073,7 @@ impl RealBackend {
     }
 }
 
-pub(in super) fn merge_pivot_findings(pivots: Vec<(String, Vec<FileFinding>)>) -> Vec<FileFinding> {
+pub(super) fn merge_pivot_findings(pivots: Vec<(String, Vec<FileFinding>)>) -> Vec<FileFinding> {
     let total = pivots.len();
     let mut merged: Vec<(FileFinding, Vec<String>)> = Vec::new();
     for (pivot, findings) in pivots {

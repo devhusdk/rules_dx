@@ -29,13 +29,13 @@ fn preflight_finding(root: &Path, problem: Problem) -> FileFinding {
     }
 }
 
-pub(in super) const TOOL: ToolDef = ToolDef {
+pub(super) const TOOL: ToolDef = ToolDef {
     id: "redocly",
     run: |backend, call| backend.check_redocly(call.tool_id, call.tool, call.staged, call.config),
 };
 
 impl RealBackend {
-    pub(in super) fn check_redocly(
+    pub(super) fn check_redocly(
         &self,
         tool_id: &str,
         tool: &RealTool,

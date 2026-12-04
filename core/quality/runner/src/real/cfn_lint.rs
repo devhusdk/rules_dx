@@ -29,13 +29,13 @@ fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
     }
 }
 
-pub(in super) const TOOL: ToolDef = ToolDef {
+pub(super) const TOOL: ToolDef = ToolDef {
     id: "cfn_lint",
     run: |backend, call| backend.check_cfn_lint(call.tool_id, call.tool, call.staged, call.config),
 };
 
 impl RealBackend {
-    pub(in super) fn check_cfn_lint(
+    pub(super) fn check_cfn_lint(
         &self,
         tool_id: &str,
         tool: &RealTool,

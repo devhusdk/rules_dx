@@ -243,7 +243,7 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
     Ok(owned)
 }
 
-pub(in super) const TOOLS: &[ToolDef] = &[
+pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "buildifier",
         run: buildifier,

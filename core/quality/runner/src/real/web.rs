@@ -10,7 +10,7 @@ use super::{
 const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
 
-pub(in super) const TOOLS: &[ToolDef] = &[
+pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "markdown_check",
         run: |backend, call| {

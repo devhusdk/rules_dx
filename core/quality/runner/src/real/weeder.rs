@@ -9,13 +9,13 @@ const CONFIG_FILE: &str = "weeder.toml";
 const DEFAULT_CONFIG: &str =
     "roots = [\"^Main\\\\.main$\"]\ntype-class-roots = true\nunused-types = false\n";
 
-pub(in super) const TOOL: ToolDef = ToolDef {
+pub(super) const TOOL: ToolDef = ToolDef {
     id: "weeder",
     run: |backend, call| backend.check_weeder(call.tool_id, call.tool, call.staged),
 };
 
 impl RealBackend {
-    pub(in super) fn check_weeder(
+    pub(super) fn check_weeder(
         &self,
         tool_id: &str,
         tool: &RealTool,

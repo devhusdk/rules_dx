@@ -1,3 +1,4 @@
+//! Runner.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -9,8 +10,20 @@
 
 extern crate alloc;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+/// Entry.
+pub mod entry;
 
+mod real;
+
+/// Request.
+pub mod request;
+
+#[cfg(test)]
+#[path = "lib_synthetic.rs"]
+pub(crate) mod synthetic;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::str;
 use dx_digest::{DIGEST_LEN, blake3 as digest};
 use quality_result::{
     MAX_COMPLETED_ROUNDS,
@@ -18,289 +31,72 @@ use quality_result::{
         Capability, Convergence, Diagnostic, Edit, FileEdits, FileSnapshot, QualityResult, Stage,
     },
 };
+use std::collections::HashSet;
 
-pub mod entry;
-mod real;
-pub mod request;
+pub(crate) type Texts = BTreeMap<String, String>;
 
-#[must_use]
-pub fn max_rounds_for_capability(capability: &str) -> u32 {
-    if matches!(capability, "audit" | "typecheck") {
-        1
-    } else {
-        MAX_COMPLETED_ROUNDS
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StageSpec {
-    pub tool_id: String,
-    pub class_ids: Vec<String>,
-    pub source_paths: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileInput {
-    pub path: String,
-    pub bytes: Vec<u8>,
-}
-
+/// Runner error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RunnerError {
-    #[error("empty producer: want a non-empty producer")]
-    EmptyProducer,
-    #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
-    UnknownCapability { capability: String },
-    #[error("empty stages: want at least one stage")]
-    EmptyStages,
-    #[error("empty tool id at stage {stage}")]
-    EmptyToolId { stage: usize },
-    #[error("unknown tool {tool_id:?}")]
-    UnknownTool { tool_id: String },
-    #[error("empty class ids at stage {stage}")]
-    EmptyClassIds { stage: usize },
-    #[error("empty stage sources at stage {stage}")]
-    EmptyStageSources { stage: usize },
+    /// Duplicate file.
     #[error("duplicate file {path:?}")]
     DuplicateFile { path: String },
+    /// Empty class ids.
+    #[error("empty class ids at stage {stage}")]
+    EmptyClassIds { stage: usize },
+    /// Empty producer.
+    #[error("empty producer: want a non-empty producer")]
+    EmptyProducer,
+    /// Empty stage sources.
+    #[error("empty stage sources at stage {stage}")]
+    EmptyStageSources { stage: usize },
+    /// Empty stages.
+    #[error("empty stages: want at least one stage")]
+    EmptyStages,
+    /// Empty tool id.
+    #[error("empty tool id at stage {stage}")]
+    EmptyToolId { stage: usize },
+    /// Invalid utf8.
     #[error("invalid UTF-8 for {path:?}: {reason}")]
     InvalidUtf8 { path: String, reason: String },
+    /// Missing file.
     #[error("missing file {path:?}")]
     MissingFile { path: String },
+    /// Tool execution.
     #[error("tool execution failed for {tool_id}: {detail}")]
     ToolExecution { tool_id: String, detail: String },
+    /// Tool output.
     #[error("invalid tool output for {tool_id}: {detail}")]
     ToolOutput { tool_id: String, detail: String },
+    /// Unknown capability.
+    #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
+    UnknownCapability { capability: String },
+    /// Unknown tool.
+    #[error("unknown tool {tool_id:?}")]
+    UnknownTool { tool_id: String },
+    /// Unplaceable finding.
     #[error("unplaceable finding for {tool_id}: {detail}")]
     UnplaceableFinding { tool_id: String, detail: String },
 }
 
-fn parse_capability(capability: &str) -> Result<i32, RunnerError> {
-    match capability {
-        "lint" => Ok(Capability::Lint as i32),
-        "typecheck" => Ok(Capability::Typecheck as i32),
-        "format" => Ok(Capability::Format as i32),
-        "audit" => Ok(Capability::Audit as i32),
-        _ => Err(RunnerError::UnknownCapability {
-            capability: capability.to_owned(),
-        }),
-    }
+/// File input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileInput {
+    /// Bytes.
+    pub bytes: Vec<u8>,
+    /// Path.
+    pub path: String,
 }
 
-fn state_digest(files: &BTreeMap<String, String>) -> [u8; 32] {
-    let mut canonical = Vec::with_capacity(files.len() * 2 * DIGEST_LEN);
-    for (path, body) in files {
-        canonical.extend_from_slice(&digest(path.as_bytes()));
-        canonical.extend_from_slice(&digest(body.as_bytes()));
-    }
-    digest(&canonical)
-}
-
-pub(in crate) type Texts = BTreeMap<String, String>;
-
-pub(in crate) fn full_selection(stages: &[StageSpec]) -> Vec<BTreeSet<String>> {
-    stages
-        .iter()
-        .map(|stage| stage.source_paths.iter().cloned().collect())
-        .collect()
-}
-
-fn round_targets(
-    stage: &StageSpec,
-    selected: Option<&BTreeSet<String>>,
-    touched: &BTreeSet<String>,
-) -> Vec<String> {
-    let mut targets: Vec<String> = Vec::new();
-    for path in &stage.source_paths {
-        let wanted = selected.is_some_and(|set| set.contains(path)) || touched.contains(path);
-        if wanted && !targets.contains(path) {
-            targets.push(path.clone());
-        }
-    }
-    targets
-}
-
-fn run_convergence(
-    initial: &BTreeMap<String, String>,
-    stages: &[StageSpec],
-    max_rounds: u32,
-    round1: &[BTreeSet<String>],
-    mut apply: impl FnMut(usize, &StageSpec, &Texts, &[String]) -> Result<Texts, RunnerError>,
-) -> Result<(BTreeMap<String, String>, u32, Convergence), RunnerError> {
-    let mut current = initial.clone();
-    let mut seen = HashSet::with_capacity(max_rounds.min(1024) as usize + 1);
-    let mut prev_id = state_digest(initial);
-    seen.insert(prev_id);
-    let mut completed_rounds = 0;
-    let mut dirty: BTreeSet<String> = BTreeSet::new();
-    for round in 1..=max_rounds {
-        completed_rounds = round;
-        let mut touched: BTreeSet<String> = BTreeSet::new();
-        for (index, stage) in stages.iter().enumerate() {
-            let selected = if round == 1 {
-                round1.get(index)
-            } else {
-                Some(&dirty)
-            };
-            let targets = round_targets(stage, selected, &touched);
-            if targets.is_empty() {
-                continue;
-            }
-            for path in &targets {
-                if !current.contains_key(path) {
-                    return Err(RunnerError::MissingFile { path: path.clone() });
-                }
-            }
-            let mut fixed = apply(index, stage, &current, &targets)?;
-            if let Some(extra) = fixed.keys().find(|path| !targets.contains(path)) {
-                return Err(RunnerError::ToolOutput {
-                    tool_id: stage.tool_id.clone(),
-                    detail: format!("fixer returned unrequested file {extra:?}"),
-                });
-            }
-            for path in &targets {
-                let next = fixed
-                    .remove(path)
-                    .ok_or(RunnerError::MissingFile { path: path.clone() })?;
-                if current.get(path) != Some(&next) {
-                    touched.insert(path.clone());
-                }
-                current.insert(path.clone(), next);
-            }
-        }
-        if touched.is_empty() {
-            return Ok((current, completed_rounds, Convergence::Stable));
-        }
-        let id = state_digest(&current);
-        if id == prev_id {
-            return Ok((current, completed_rounds, Convergence::Oscillation));
-        }
-        if !seen.insert(id) {
-            return Ok((current, completed_rounds, Convergence::Oscillation));
-        }
-        prev_id = id;
-        dirty = touched;
-    }
-    Ok((current, completed_rounds, Convergence::IterationLimit))
-}
-
-fn snapshot(files: &BTreeMap<String, String>) -> Vec<FileSnapshot> {
-    files
-        .iter()
-        .map(|(path, body)| FileSnapshot {
-            path: path.clone(),
-            digest: digest(body.as_bytes()).to_vec(),
-        })
-        .collect()
-}
-
-fn minimal_edit(original: &str, terminal: &str) -> Edit {
-    let orig = original.as_bytes();
-    let term = terminal.as_bytes();
-    let mut prefix = 0;
-    while prefix < orig.len() && prefix < term.len() && orig.get(prefix) == term.get(prefix) {
-        prefix += 1;
-    }
-    while prefix > 0 && !original.is_char_boundary(prefix) {
-        prefix -= 1;
-    }
-    let mut suffix = 0;
-    while suffix < orig.len() - prefix
-        && suffix < term.len() - prefix
-        && orig.get(orig.len() - 1 - suffix) == term.get(term.len() - 1 - suffix)
-    {
-        suffix += 1;
-    }
-    while suffix > 0
-        && (!original.is_char_boundary(orig.len() - suffix)
-            || !terminal.is_char_boundary(term.len() - suffix))
-    {
-        suffix -= 1;
-    }
-    Edit {
-        start_byte: prefix as u64,
-        end_byte: (orig.len() - suffix) as u64,
-        replacement: term
-            .get(prefix..term.len() - suffix)
-            .unwrap_or_default()
-            .to_vec(),
-    }
-}
-
-fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
-    diagnostics.sort_by(|a, b| {
-        (
-            &a.path,
-            a.start_byte,
-            a.end_byte,
-            a.severity,
-            &a.tool_id,
-            &a.rule_id,
-            &a.message,
-        )
-            .cmp(&(
-                &b.path,
-                b.start_byte,
-                b.end_byte,
-                b.severity,
-                &b.tool_id,
-                &b.rule_id,
-                &b.message,
-            ))
-    });
-}
-
-fn validate_request(
-    producer: &str,
-    capability: &str,
-    stages: &[StageSpec],
-    files: &[FileInput],
-    tool_known: impl Fn(&str) -> bool,
-) -> Result<(i32, BTreeMap<String, String>), RunnerError> {
-    if producer.is_empty() {
-        return Err(RunnerError::EmptyProducer);
-    }
-    let capability_value = parse_capability(capability)?;
-    if stages.is_empty() {
-        return Err(RunnerError::EmptyStages);
-    }
-    for (index, stage) in stages.iter().enumerate() {
-        if stage.tool_id.is_empty() {
-            return Err(RunnerError::EmptyToolId { stage: index });
-        }
-        if !tool_known(&stage.tool_id) {
-            return Err(RunnerError::UnknownTool {
-                tool_id: stage.tool_id.clone(),
-            });
-        }
-        if stage.class_ids.is_empty() {
-            return Err(RunnerError::EmptyClassIds { stage: index });
-        }
-        if stage.source_paths.is_empty() {
-            return Err(RunnerError::EmptyStageSources { stage: index });
-        }
-    }
-    let mut initial: BTreeMap<String, String> = BTreeMap::new();
-    for file in files {
-        if initial.contains_key(&file.path) {
-            return Err(RunnerError::DuplicateFile {
-                path: file.path.clone(),
-            });
-        }
-        let text = std::str::from_utf8(&file.bytes).map_err(|error| RunnerError::InvalidUtf8 {
-            path: file.path.clone(),
-            reason: error.to_string(),
-        })?;
-        initial.insert(file.path.clone(), text.to_owned());
-    }
-    for stage in stages {
-        for path in &stage.source_paths {
-            if !initial.contains_key(path) {
-                return Err(RunnerError::MissingFile { path: path.clone() });
-            }
-        }
-    }
-    Ok((capability_value, initial))
+/// Stage spec.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StageSpec {
+    /// Class ids.
+    pub class_ids: Vec<String>,
+    /// Source paths.
+    pub source_paths: Vec<String>,
+    /// Tool id.
+    pub tool_id: String,
 }
 
 fn assemble(
@@ -372,6 +168,181 @@ fn assemble(
     })
 }
 
+pub(crate) fn full_selection(stages: &[StageSpec]) -> Vec<BTreeSet<String>> {
+    stages
+        .iter()
+        .map(|stage| stage.source_paths.iter().cloned().collect())
+        .collect()
+}
+
+/// Max rounds for capability.
+#[must_use]
+#[inline]
+pub fn max_rounds_for_capability(capability: &str) -> u32 {
+    if matches!(capability, "audit" | "typecheck") {
+        1
+    } else {
+        MAX_COMPLETED_ROUNDS
+    }
+}
+
+fn minimal_edit(original: &str, terminal: &str) -> Edit {
+    let orig = original.as_bytes();
+    let term = terminal.as_bytes();
+    let mut prefix = 0;
+    while prefix < orig.len() && prefix < term.len() && orig.get(prefix) == term.get(prefix) {
+        prefix += 1;
+    }
+    while prefix > 0 && !original.is_char_boundary(prefix) {
+        prefix -= 1;
+    }
+    let mut suffix = 0;
+    while suffix < orig.len() - prefix
+        && suffix < term.len() - prefix
+        && orig.get(orig.len() - 1 - suffix) == term.get(term.len() - 1 - suffix)
+    {
+        suffix += 1;
+    }
+    while suffix > 0
+        && (!original.is_char_boundary(orig.len() - suffix)
+            || !terminal.is_char_boundary(term.len() - suffix))
+    {
+        suffix -= 1;
+    }
+    Edit {
+        start_byte: prefix as u64,
+        end_byte: (orig.len() - suffix) as u64,
+        replacement: term
+            .get(prefix..term.len() - suffix)
+            .unwrap_or_default()
+            .to_vec(),
+    }
+}
+
+fn parse_capability(capability: &str) -> Result<i32, RunnerError> {
+    match capability {
+        "lint" => Ok(i32::from(Capability::Lint)),
+        "typecheck" => Ok(i32::from(Capability::Typecheck)),
+        "format" => Ok(i32::from(Capability::Format)),
+        "audit" => Ok(i32::from(Capability::Audit)),
+        _ => Err(RunnerError::UnknownCapability {
+            capability: capability.to_owned(),
+        }),
+    }
+}
+
+fn round_targets(
+    stage: &StageSpec,
+    selected: Option<&BTreeSet<String>>,
+    touched: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut targets: Vec<String> = Vec::new();
+    for path in &stage.source_paths {
+        let wanted = selected.is_some_and(|set| set.contains(path)) || touched.contains(path);
+        if wanted && !targets.contains(path) {
+            targets.push(path.clone());
+        }
+    }
+    targets
+}
+
+fn run_convergence(
+    initial: &BTreeMap<String, String>,
+    stages: &[StageSpec],
+    max_rounds: u32,
+    round1: &[BTreeSet<String>],
+    mut apply: impl FnMut(usize, &StageSpec, &Texts, &[String]) -> Result<Texts, RunnerError>,
+) -> Result<(BTreeMap<String, String>, u32, Convergence), RunnerError> {
+    let mut current = initial.clone();
+    let mut seen = HashSet::with_capacity(max_rounds.min(1024) as usize + 1);
+    let mut prev_id = state_digest(initial);
+    let _unused = seen.insert(prev_id);
+    let mut completed_rounds = 0;
+    let mut dirty: BTreeSet<String> = BTreeSet::new();
+    for round in 1..=max_rounds {
+        completed_rounds = round;
+        let mut touched: BTreeSet<String> = BTreeSet::new();
+        for (index, stage) in stages.iter().enumerate() {
+            let selected = if round == 1 {
+                round1.get(index)
+            } else {
+                Some(&dirty)
+            };
+            let targets = round_targets(stage, selected, &touched);
+            if targets.is_empty() {
+                continue;
+            }
+            for path in &targets {
+                if !current.contains_key(path) {
+                    return Err(RunnerError::MissingFile { path: path.clone() });
+                }
+            }
+            let mut fixed = apply(index, stage, &current, &targets)?;
+            if let Some(extra) = fixed.keys().find(|path| !targets.contains(path)) {
+                return Err(RunnerError::ToolOutput {
+                    tool_id: stage.tool_id.clone(),
+                    detail: format!("fixer returned unrequested file {extra:?}"),
+                });
+            }
+            for path in &targets {
+                let next = fixed
+                    .remove(path)
+                    .ok_or(RunnerError::MissingFile { path: path.clone() })?;
+                if current.get(path) != Some(&next) {
+                    let _unused = touched.insert(path.clone());
+                }
+                let _unused = current.insert(path.clone(), next);
+            }
+        }
+        if touched.is_empty() {
+            return Ok((current, completed_rounds, Convergence::Stable));
+        }
+        let id = state_digest(&current);
+        if id == prev_id {
+            return Ok((current, completed_rounds, Convergence::Oscillation));
+        }
+        if !seen.insert(id) {
+            return Ok((current, completed_rounds, Convergence::Oscillation));
+        }
+        prev_id = id;
+        dirty = touched;
+    }
+    Ok((current, completed_rounds, Convergence::IterationLimit))
+}
+
+fn snapshot(files: &BTreeMap<String, String>) -> Vec<FileSnapshot> {
+    files
+        .iter()
+        .map(|(path, body)| FileSnapshot {
+            path: path.clone(),
+            digest: digest(body.as_bytes()).to_vec(),
+        })
+        .collect()
+}
+
+fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
+    diagnostics.sort_by(|left, right| {
+        (
+            &left.path,
+            left.start_byte,
+            left.end_byte,
+            left.severity,
+            &left.tool_id,
+            &left.rule_id,
+            &left.message,
+        )
+            .cmp(&(
+                &right.path,
+                right.start_byte,
+                right.end_byte,
+                right.severity,
+                &right.tool_id,
+                &right.rule_id,
+                &right.message,
+            ))
+    });
+}
+
 fn stage_subset(
     stage: &StageSpec,
     files: &BTreeMap<String, String>,
@@ -381,20 +352,81 @@ fn stage_subset(
         let body = files
             .get(path)
             .ok_or(RunnerError::MissingFile { path: path.clone() })?;
-        out.insert(path.clone(), body.clone());
+        let _unused = out.insert(path.clone(), body.clone());
     }
     Ok(out)
+}
+
+fn state_digest(files: &BTreeMap<String, String>) -> [u8; 32] {
+    let mut canonical = Vec::with_capacity(files.len() * 2 * DIGEST_LEN);
+    for (path, body) in files {
+        canonical.extend_from_slice(&digest(path.as_bytes()));
+        canonical.extend_from_slice(&digest(body.as_bytes()));
+    }
+    digest(&canonical)
+}
+
+fn validate_request(
+    producer: &str,
+    capability: &str,
+    stages: &[StageSpec],
+    files: &[FileInput],
+    tool_known: impl Fn(&str) -> bool,
+) -> Result<(i32, BTreeMap<String, String>), RunnerError> {
+    if producer.is_empty() {
+        return Err(RunnerError::EmptyProducer);
+    }
+    let capability_value = parse_capability(capability)?;
+    if stages.is_empty() {
+        return Err(RunnerError::EmptyStages);
+    }
+    for (index, stage) in stages.iter().enumerate() {
+        if stage.tool_id.is_empty() {
+            return Err(RunnerError::EmptyToolId { stage: index });
+        }
+        if !tool_known(&stage.tool_id) {
+            return Err(RunnerError::UnknownTool {
+                tool_id: stage.tool_id.clone(),
+            });
+        }
+        if stage.class_ids.is_empty() {
+            return Err(RunnerError::EmptyClassIds { stage: index });
+        }
+        if stage.source_paths.is_empty() {
+            return Err(RunnerError::EmptyStageSources { stage: index });
+        }
+    }
+    let mut initial: BTreeMap<String, String> = BTreeMap::new();
+    for file in files {
+        if initial.contains_key(&file.path) {
+            return Err(RunnerError::DuplicateFile {
+                path: file.path.clone(),
+            });
+        }
+        let text = core::str::from_utf8(&file.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+            path: file.path.clone(),
+            reason: error.to_string(),
+        })?;
+        let _unused = initial.insert(file.path.clone(), text.to_owned());
+    }
+    for stage in stages {
+        for path in &stage.source_paths {
+            if !initial.contains_key(path) {
+                return Err(RunnerError::MissingFile { path: path.clone() });
+            }
+        }
+    }
+    Ok((capability_value, initial))
 }
 
 #[cfg(test)]
 #[path = "lib_determinism.rs"]
 mod lib_determinism;
+
 #[cfg(test)]
 #[path = "lib_gates.rs"]
 mod lib_gates;
+
 #[cfg(test)]
 #[path = "lib_pipeline.rs"]
 mod lib_pipeline;
-#[cfg(test)]
-#[path = "lib_synthetic.rs"]
-pub(in crate) mod synthetic;

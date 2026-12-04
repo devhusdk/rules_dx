@@ -15,7 +15,7 @@ const PHPCS_STANDARD: &str = "PSR12";
 const PHPSTAN_LEVEL: u8 = 5;
 
 /// BEAM, PHP, Ruby, Lua and Haskell tools with their own launch and parse.
-pub(in super) const TOOLS: &[ToolDef] = &[
+pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "dialyzer",
         run: dialyzer,

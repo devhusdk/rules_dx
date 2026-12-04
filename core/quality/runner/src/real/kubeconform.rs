@@ -9,7 +9,7 @@ use super::{RealBackend, RealTool, RunnerError, Scratch, StagedScratch, executio
 
 const DOCS_REL: &str = "dx-kubeconform/docs";
 
-pub(in super) fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
+pub(super) fn preflight_finding(file: &Path, problem: Problem) -> FileFinding {
     FileFinding {
         file: file.to_string_lossy().into_owned(),
         finding: Finding {
@@ -29,7 +29,7 @@ pub(in super) fn preflight_finding(file: &Path, problem: Problem) -> FileFinding
     }
 }
 
-pub(in super) const TOOL: ToolDef = ToolDef {
+pub(super) const TOOL: ToolDef = ToolDef {
     id: "kubeconform",
     run: |backend, call| {
         backend.check_kubeconform(call.tool_id, call.tool, call.staged, call.config)
@@ -37,7 +37,7 @@ pub(in super) const TOOL: ToolDef = ToolDef {
 };
 
 impl RealBackend {
-    pub(in super) fn check_kubeconform(
+    pub(super) fn check_kubeconform(
         &self,
         tool_id: &str,
         tool: &RealTool,
@@ -93,7 +93,7 @@ impl RealBackend {
         Ok(findings)
     }
 
-    pub(in super) fn validate_documents(
+    pub(super) fn validate_documents(
         &self,
         tool_id: &str,
         kubeconform: &RealTool,

@@ -6,8 +6,7 @@ use quality_adapter::{commands, parsers, sqlfluff_config, sqlfluff_preflight};
 
 use super::check::ToolDef;
 use super::{
-    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_base,
-    parsed,
+    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_base, parsed,
 };
 
 struct ConfigRun {
@@ -15,7 +14,7 @@ struct ConfigRun {
     files: Vec<PathBuf>,
 }
 
-pub(in super) struct SqlfluffRun {
+pub(super) struct SqlfluffRun {
     pub config: PathBuf,
     pub dialect: &'static str,
     pub files: Vec<PathBuf>,
@@ -40,7 +39,7 @@ fn file_dialect(tool_id: &str, tool: &RealTool, file: &Path) -> Result<&'static 
     }
 }
 
-pub(in super) fn plan_sqlfluff(
+pub(super) fn plan_sqlfluff(
     tool_id: &str,
     tool: &RealTool,
     scratch: &Scratch,
@@ -149,7 +148,7 @@ fn plan_configs(
     Ok(runs)
 }
 
-pub(in super) const TOOL: ToolDef = ToolDef {
+pub(super) const TOOL: ToolDef = ToolDef {
     id: "sqlfluff",
     run: |backend, call| match call.config {
         Some(bound) => backend.check_sqlfluff(
@@ -164,7 +163,7 @@ pub(in super) const TOOL: ToolDef = ToolDef {
 };
 
 impl RealBackend {
-    pub(in super) fn check_sqlfluff(
+    pub(super) fn check_sqlfluff(
         &self,
         tool_id: &str,
         tool: &RealTool,

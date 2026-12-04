@@ -34,13 +34,13 @@ fn check_config(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(in super) const TOOL: ToolDef = ToolDef {
+pub(super) const TOOL: ToolDef = ToolDef {
     id: "cmakelint",
     run: |backend, call| backend.check_cmakelint(call.tool_id, call.tool, call.staged, call.config),
 };
 
 impl RealBackend {
-    pub(in super) fn check_cmakelint(
+    pub(super) fn check_cmakelint(
         &self,
         tool_id: &str,
         tool: &RealTool,

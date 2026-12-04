@@ -1,30 +1,59 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+//! Resolves the single exact target label that scopes a command.
 
+use core::error::Error;
+use core::fmt::{self, Display, Formatter};
+
+/// Why a target list does not name one exact scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExactScopeError {
-    MultipleTargets { count: usize },
-    TargetPattern { value: String },
-    NotTargetLabel { value: String },
+    /// More than one target was given.
+    MultipleTargets {
+        /// How many targets were given.
+        count: usize,
+    },
+    /// The target is not a plain label.
+    NotTargetLabel {
+        /// The rejected target.
+        value: String,
+    },
+    /// The target is a pattern such as `//a/...` or `//a:*`.
+    TargetPattern {
+        /// The rejected target.
+        value: String,
+    },
 }
 
-impl std::fmt::Display for ExactScopeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Display for ExactScopeError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            ExactScopeError::MultipleTargets { count } => {
-                write!(f, "expected at most one target, found {count}")
+            Self::MultipleTargets { count } => {
+                write!(formatter, "expected at most one target, found {count}")
             }
-            ExactScopeError::TargetPattern { value } => {
-                write!(f, "invalid target {value:?}: patterns never select scope")
+            Self::TargetPattern { value } => {
+                write!(
+                    formatter,
+                    "invalid target \"{value}\": patterns never select scope"
+                )
             }
-            ExactScopeError::NotTargetLabel { value } => {
-                write!(f, "invalid target {value:?}: want an exact // or @ label")
+            Self::NotTargetLabel { value } => {
+                write!(
+                    formatter,
+                    "invalid target \"{value}\": want an exact // or @ label"
+                )
             }
         }
     }
 }
 
-impl std::error::Error for ExactScopeError {}
+impl Error for ExactScopeError {}
 
+/// Returns the one exact target label, or `None` when no target is given.
+///
+/// # Errors
+///
+/// Fails when several targets are given or the target is a pattern or not a label.
+#[inline]
 pub fn resolve_exact_target(targets: &[String]) -> Result<Option<String>, ExactScopeError> {
     match targets {
         [] => Ok(None),
@@ -56,29 +85,28 @@ fn is_exact_label(value: &str) -> bool {
     if value.chars().any(is_unreadable) || value.contains('\\') {
         return false;
     }
-    let (repo, rest) = if let Some(rest) = value.strip_prefix("//") {
-        ("", Some(rest))
+    let (repo, rest) = if let Some(local) = value.strip_prefix("//") {
+        ("", Some(local))
     } else if let Some(apparent) = value.strip_prefix("@@").or_else(|| value.strip_prefix('@')) {
-        match apparent.split_once("//") {
-            Some((repo, rest)) => (repo, Some(rest)),
-            None => (apparent, None),
-        }
+        apparent
+            .split_once("//")
+            .map_or((apparent, None), |(name, local)| (name, Some(local)))
     } else {
         return false;
     };
     if !repo.chars().all(is_repo_name_char) {
         return false;
     }
-    match rest {
-        None => !repo.is_empty(),
-        Some(rest) => match rest.split_once(':') {
+    rest.map_or_else(
+        || !repo.is_empty(),
+        |body| match body.split_once(':') {
             Some((package, target)) => is_package_name(package) && is_target_name(target),
-            None => !rest.is_empty() && is_package_name(rest),
+            None => !body.is_empty() && is_package_name(body),
         },
-    }
+    )
 }
 
-fn is_repo_name_char(character: char) -> bool {
+const fn is_repo_name_char(character: char) -> bool {
     character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.' | '+')
 }
 
@@ -101,7 +129,7 @@ fn is_target_name(target: &str) -> bool {
             .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
 }
 
-fn is_unreadable(character: char) -> bool {
+const fn is_unreadable(character: char) -> bool {
     character.is_whitespace()
         || character.is_control()
         || matches!(

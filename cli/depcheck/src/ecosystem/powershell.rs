@@ -1,17 +1,27 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the powershell ecosystem.
+
+use alloc::collections::BTreeMap;
+use regex::Regex;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
+/// Parses the powershell manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let text = strip_comments(&text);
-    let start_re = regex::Regex::new(r"(?i)\bRequiredModules\s*=\s*@?\(")
-        .map_err(DepcheckError::ManifestRegex)?;
+    let raw = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = strip_comments(&raw);
+    let start_re =
+        Regex::new(r"(?i)\bRequiredModules\s*=\s*@?\(").map_err(DepcheckError::ManifestRegex)?;
     let field = |name: &str| {
-        regex::Regex::new(&format!(r#"(?i)\b{name}\s*=\s*['"]([^'"]*)['"]"#))
+        Regex::new(&format!(r#"(?i)\b{name}\s*=\s*['"]([^'"]*)['"]"#))
             .map_err(DepcheckError::ManifestRegex)
     };
     let name_re = field("ModuleName")?;
@@ -24,7 +34,7 @@ pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo
     };
     let rest = text.get(start.end()..).unwrap_or_default();
     let chars: Vec<(usize, char)> = rest.char_indices().collect();
-    let mut at = 0;
+    let mut at = 0usize;
     let mut depth = 1usize;
     while depth > 0 {
         let Some(&(pos, ch)) = chars.get(at) else {
@@ -32,27 +42,29 @@ pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo
         };
         let mut entry: Option<(String, String)> = None;
         match ch {
-            '(' => depth += 1,
-            ')' => depth -= 1,
+            '(' => depth = depth.saturating_add(1),
+            ')' => depth = depth.saturating_sub(1),
             '\'' | '"' => {
-                let quoted = rest.get(pos + 1..).unwrap_or_default();
+                let quoted = rest.get(pos.saturating_add(1)..).unwrap_or_default();
                 let value = quoted.split_once(ch).map_or(quoted, |(value, _)| value);
-                let end = pos + 1 + value.len();
+                let end = pos.saturating_add(1).saturating_add(value.len());
                 entry = Some((value.to_owned(), String::new()));
-                at = chars.partition_point(|(p, _)| *p < end);
+                at = chars.partition_point(|indexed| indexed.0 < end);
             }
             '@' if rest.get(pos..).is_some_and(|tail| tail.starts_with("@{")) => {
-                let inner = rest.get(pos + 2..).unwrap_or_default();
+                let inner = rest.get(pos.saturating_add(2)..).unwrap_or_default();
                 let body_len = brace_end(inner);
-                let end = pos + 2 + body_len;
+                let end = pos.saturating_add(2).saturating_add(body_len);
                 let body = inner.get(..body_len).unwrap_or_default();
-                let get = |re: &regex::Regex| re.captures(body).map(|c| c[1].to_owned());
+                let get = |pattern: &Regex| pattern.captures(body).map(|caps| caps[1].to_owned());
                 let mut bounds = Vec::new();
                 if let Some(version) = get(&exact_re) {
                     bounds.push(format!(">= {version}"));
                     bounds.push(format!("<= {version}"));
                 } else if let Some(version) = get(&min_re) {
                     bounds.push(format!(">= {version}"));
+                } else {
+                    // Neither an exact nor a minimum version: no lower bound.
                 }
                 if let (Some(version), false) = (get(&max_re), get(&exact_re).is_some()) {
                     bounds.push(format!("<= {version}"));
@@ -60,7 +72,7 @@ pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo
                 if let Some(name) = get(&name_re) {
                     entry = Some((name, bounds.join(", ")));
                 }
-                at = chars.partition_point(|(p, _)| *p < end);
+                at = chars.partition_point(|indexed| indexed.0 < end);
             }
             _ => {}
         }
@@ -84,11 +96,17 @@ pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo
                 },
             );
         }
-        at += 1;
+        at = at.saturating_add(1);
     }
     Ok(deps)
 }
 
+/// Parses the powershell lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_powershell_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     Ok(super::lock_packages(path)?
         .into_iter()
@@ -118,9 +136,9 @@ fn brace_end(text: &str) -> usize {
     let mut depth = 1usize;
     for (at, ch) in text.char_indices() {
         match ch {
-            '{' => depth += 1,
+            '{' => depth = depth.saturating_add(1),
             '}' => {
-                depth -= 1;
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     return at;
                 }

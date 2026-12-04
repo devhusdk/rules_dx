@@ -1,5 +1,10 @@
+//! Fixture crate that resolves a hub dependency.
+
 use greeting::greeting;
 
+/// Returns the greeting from the hub crate.
+#[inline]
+#[must_use]
 pub fn message() -> String {
     greeting()
 }

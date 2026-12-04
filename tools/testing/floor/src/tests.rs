@@ -4,12 +4,12 @@ const GRAPH: &str = include_str!("../testdata/graph_bazel_9_2_0.json");
 
 fn table(pins: &[(&str, &str, &str)]) -> Table {
     pins.iter()
-        .map(|(module, floor, tested)| {
+        .map(|&(module, floor, tested)| {
             (
-                (*module).to_owned(),
+                module.to_owned(),
                 Pins {
-                    floor: (*floor).to_owned(),
-                    tested: (*tested).to_owned(),
+                    floor: floor.to_owned(),
+                    tested: tested.to_owned(),
                 },
             )
         })
@@ -48,7 +48,7 @@ fn a_dep_missing_from_the_graph_fails() {
 fn an_override_replaces_the_floor_as_the_expectation() {
     let table = table(&[("bazel_skylib", "1.8.0", "1.9.2")]);
     let overrides = Overrides::from([("bazel_skylib".to_owned(), "1.9.2".to_owned())]);
-    assert_eq!(check_graph(GRAPH, &table, &overrides), [] as [String; 0]);
+    assert_eq!(check_graph(GRAPH, &table, &overrides), Vec::<String>::new());
     let wrong = Overrides::from([("bazel_skylib".to_owned(), "1.8.0".to_owned())]);
     assert_eq!(check_graph(GRAPH, &table, &wrong).len(), 1);
 }
@@ -62,20 +62,20 @@ fn output_that_is_not_json_fails() {
 #[test]
 fn overrides_parse_and_reject_bad_input() {
     let table = table(&[("a", "1.0.0", "2.0.0"), ("b", "1.0.0", "3.0.0")]);
-    assert!(parse_overrides("", &table,).unwrap().is_empty());
+    assert_eq!(parse_overrides("", &table), Ok(Overrides::new()));
     assert_eq!(
-        parse_overrides("a=1.5.0, b=2.0.0-rc.1", &table,).unwrap(),
-        Overrides::from([
+        parse_overrides("a=1.5.0, b=2.0.0-rc.1", &table),
+        Ok(Overrides::from([
             ("a".to_owned(), "1.5.0".to_owned()),
             ("b".to_owned(), "2.0.0-rc.1".to_owned())
-        ])
+        ]))
     );
     assert_eq!(
-        parse_overrides("tested", &table,).unwrap(),
-        Overrides::from([
+        parse_overrides("tested", &table),
+        Ok(Overrides::from([
             ("a".to_owned(), "2.0.0".to_owned()),
             ("b".to_owned(), "3.0.0".to_owned())
-        ])
+        ]))
     );
     for (spec, needle) in [
         ("a", "is not module=version"),
@@ -120,8 +120,14 @@ fn applying_overrides_rewrites_direct_deps_and_appends_the_calls() {
 fn table_json_parses() {
     let parsed = parse_table("{\"a\": {\"floor\": \"1\", \"tested\": \"2\"}}").unwrap();
     assert_eq!(parsed["a"].floor, "1");
-    assert!(parse_table("{\"a\": {\"floor\": \"1\"}}").is_err());
-    assert!(parse_table("[]").is_err());
+    assert_eq!(
+        parse_table("{\"a\": {\"floor\": \"1\"}}"),
+        Err("table entry \"a\" has no string \"tested\"".to_owned())
+    );
+    assert_eq!(
+        parse_table("[]"),
+        Err("table JSON is not an object".to_owned())
+    );
 }
 
 #[test]
@@ -129,8 +135,11 @@ fn pairs_parse_without_a_table() {
     let pairs = parse_pairs("rules_shell=0.6.1, zlib=1.3.1.bcr.5").unwrap();
     assert_eq!(pairs["rules_shell"], "0.6.1");
     assert_eq!(pairs.len(), 2);
-    assert!(parse_pairs("").unwrap().is_empty());
-    assert!(parse_pairs("rules_shell").is_err());
-    assert!(parse_pairs("a=1,a=2").is_err());
-    assert!(parse_pairs("a=1 2").is_err());
+    assert_eq!(parse_pairs(""), Ok(Overrides::new()));
+    for bad in ["rules_shell", "a=1,a=2", "a=1 2"] {
+        assert!(
+            parse_pairs(bad).is_err_and(|error| error.contains(OVERRIDES_ENV)),
+            "{bad}"
+        );
+    }
 }

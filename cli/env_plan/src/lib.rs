@@ -1,156 +1,160 @@
+//! Env plan.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::Path;
 
 use dx_bep::TargetOutput;
 use dx_digest::blake3 as digest;
 use dx_roots::{ExactScopeError, resolve_exact_target};
 use env_shard::{Error, decode_validated};
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::Path;
 
-pub const OUTPUT_GROUP: &str = "dx_env_plans";
-
-pub const SHARD_SUFFIX: &str = ".dxenv.pb";
-
+/// Env aspect.
 pub const ENV_ASPECT: &str = "core/env/private:plan.bzl%dx_env_plan_aspect";
 
+/// Output group.
+pub const OUTPUT_GROUP: &str = "dx_env_plans";
+
+/// Shard suffix.
+pub const SHARD_SUFFIX: &str = ".dxenv.pb";
+
+type Bound<'a> = [(&'a EnvRecord, &'a EnvEntry)];
+
+type Claim<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str);
+
+type MergeIndex<'a> =
+    BTreeMap<(&'a str, &'a str), BTreeMap<(&'a str, &'a str, &'a str), &'a EnvEntry>>;
+
+/// Collect error.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CollectError {
+    /// Ambiguous artifact.
+    #[error("ambiguous artifact {exec_path:?}: matches {artifacts:?}")]
+    AmbiguousArtifact {
+        /// Exec path.
+        exec_path: String,
+        /// Artifacts.
+        artifacts: Vec<String>,
+    },
+    /// Bep.
+    #[error("{0}")]
+    Bep(#[from] dx_bep::BepError),
+    /// Conflict.
+    #[error("{0}")]
+    Conflict(String),
+    /// Fingerprint.
+    #[error("{0}")]
+    Fingerprint(#[from] dx_fingerprint::FingerprintError),
+    /// Missing artifact.
+    #[error("missing artifact for {producer} {key:?}: no BEP artifact matches {exec_path:?}")]
+    MissingArtifact {
+        /// Producer.
+        producer: String,
+        /// Key.
+        key: String,
+        /// Exec path.
+        exec_path: String,
+    },
+    /// Shard.
+    #[error("invalid shard {path:?}: {error}")]
+    Shard { path: String, error: Error },
+    /// Unreported artifact.
+    #[error("unreported artifact {path:?}: claimed by no entry")]
+    UnreportedArtifact { path: String },
+}
+
+/// Env scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnvScope {
-    Repository,
+    /// Exact.
     Exact(String),
+    /// Repository.
+    Repository,
 }
 
+/// Scope error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ScopeError {
+    /// Multiple targets.
     #[error("expected at most one target, found {count}")]
     MultipleTargets { count: usize },
-    #[error("invalid target {value:?}: patterns never select env")]
-    TargetPattern { value: String },
+    /// Not target label.
     #[error("invalid target {value:?}: want an exact // or @ label")]
     NotTargetLabel { value: String },
+    /// Target pattern.
+    #[error("invalid target {value:?}: patterns never select env")]
+    TargetPattern { value: String },
 }
 
-pub fn resolve_scope(targets: &[String]) -> Result<EnvScope, ScopeError> {
-    match resolve_exact_target(targets) {
-        Ok(None) => Ok(EnvScope::Repository),
-        Ok(Some(label)) => Ok(EnvScope::Exact(label)),
-        Err(ExactScopeError::MultipleTargets { count }) => {
-            Err(ScopeError::MultipleTargets { count })
-        }
-        Err(ExactScopeError::TargetPattern { value }) => Err(ScopeError::TargetPattern { value }),
-        Err(ExactScopeError::NotTargetLabel { value }) => Err(ScopeError::NotTargetLabel { value }),
-    }
+/// Collected plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CollectedPlan {
+    /// Digest.
+    pub digest: [u8; 32],
+    /// Fingerprint.
+    pub fingerprint: String,
+    /// Projection.
+    pub projection: Vec<ProjectionEntry>,
+    /// Records.
+    pub records: Vec<EnvRecord>,
 }
 
+/// Env entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvEntry {
+    /// Exec path.
+    pub exec_path: String,
+    /// Key.
+    pub key: String,
+    /// Value.
+    pub value: String,
+}
+
+/// Env record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvRecord {
+    /// Entries.
+    pub entries: Vec<EnvEntry>,
+    /// Integration.
+    pub integration: String,
+    /// Producer.
+    pub producer: String,
+}
+
+#[derive(Serialize)]
+struct FingerprintEntry<'a> {
+    exec_path: &'a str,
+    key: &'a str,
+    value: &'a str,
+}
+
+#[derive(Serialize)]
+struct FingerprintRecord<'a> {
+    entries: Vec<FingerprintEntry<'a>>,
+    integration: &'a str,
+    producer: &'a str,
+}
+
+/// Projection entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectionEntry {
+    /// Artifact.
+    pub artifact: String,
+    /// Key.
+    pub key: String,
+    /// Value.
+    pub value: String,
+}
+
+/// Aspect label.
 #[must_use]
+#[inline]
 pub fn aspect_label(repo: &str) -> String {
     format!("@{repo}//{ENV_ASPECT}")
 }
 
-#[must_use]
-pub fn repository_target(repo: &str) -> String {
-    format!("@{repo}//{}", dx_families::repo_relative(dx_families::ENV))
-}
-
-#[must_use]
-pub fn scope_targets(scope: &EnvScope, repo: &str) -> Vec<String> {
-    match scope {
-        EnvScope::Repository => vec![repository_target(repo)],
-        EnvScope::Exact(label) => vec![label.clone()],
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EnvEntry {
-    pub key: String,
-    pub value: String,
-    pub exec_path: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EnvRecord {
-    pub producer: String,
-    pub integration: String,
-    pub entries: Vec<EnvEntry>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum CollectError {
-    #[error("invalid shard {path:?}: {error}")]
-    Shard { path: String, error: Error },
-    #[error("{0}")]
-    Conflict(String),
-    #[error("missing artifact for {producer} {key:?}: no BEP artifact matches {exec_path:?}")]
-    MissingArtifact {
-        producer: String,
-        key: String,
-        exec_path: String,
-    },
-    #[error("ambiguous artifact {exec_path:?}: matches {artifacts:?}")]
-    AmbiguousArtifact {
-        exec_path: String,
-        artifacts: Vec<String>,
-    },
-    #[error("unreported artifact {path:?}: claimed by no entry")]
-    UnreportedArtifact { path: String },
-    #[error("{0}")]
-    Bep(#[from] dx_bep::BepError),
-    #[error("{0}")]
-    Fingerprint(#[from] dx_fingerprint::FingerprintError),
-}
-
-#[must_use]
-pub fn is_shard_artifact(path: &Path) -> bool {
-    dx_bep::is_shard_artifact(path, SHARD_SUFFIX)
-}
-
-#[must_use]
-pub fn exec_matches(artifact_path: &Path, exec_path: &str) -> bool {
-    dx_bep::exec_matches(artifact_path, exec_path)
-}
-
-pub fn decode_shards(outputs: &[TargetOutput]) -> Result<Vec<EnvRecord>, CollectError> {
-    let mut records = Vec::new();
-    for output in outputs {
-        for artifact in &output.artifacts {
-            if !is_shard_artifact(&artifact.exec_path) {
-                continue;
-            }
-            let shard = decode_validated(&artifact.bytes).map_err(|error| CollectError::Shard {
-                path: artifact.exec_path.display().to_string(),
-                error,
-            })?;
-            records.push(EnvRecord {
-                producer: shard.producer,
-                integration: shard.integration,
-                entries: shard
-                    .entries
-                    .into_iter()
-                    .map(|entry| EnvEntry {
-                        key: entry.key,
-                        value: entry.value,
-                        exec_path: entry.exec_path,
-                    })
-                    .collect(),
-            });
-        }
-    }
-    Ok(records)
-}
-
 fn backing_artifact_paths(outputs: &[TargetOutput]) -> Result<Vec<String>, CollectError> {
     Ok(dx_bep::non_shard_artifact_paths(outputs, SHARD_SUFFIX)?)
-}
-
-type Bound<'a> = [(&'a EnvRecord, &'a EnvEntry)];
-
-fn bound_entries(records: &[EnvRecord]) -> Vec<(&EnvRecord, &EnvEntry)> {
-    records
-        .iter()
-        .flat_map(|record| record.entries.iter().map(move |entry| (record, entry)))
-        .filter(|(_, entry)| !entry.exec_path.is_empty())
-        .collect()
 }
 
 fn bind_artifacts<'p>(
@@ -200,44 +204,46 @@ fn bind_artifacts<'p>(
     Ok(resolved)
 }
 
-type MergeIndex<'a> =
-    BTreeMap<(&'a str, &'a str), BTreeMap<(&'a str, &'a str, &'a str), &'a EnvEntry>>;
-
-#[must_use]
-pub fn merge_records(records: &[EnvRecord]) -> Vec<EnvRecord> {
-    let mut owners: MergeIndex<'_> = BTreeMap::new();
-    for record in records {
-        let owned = owners
-            .entry((record.producer.as_str(), record.integration.as_str()))
-            .or_default();
-        for entry in &record.entries {
-            owned
-                .entry((
-                    entry.key.as_str(),
-                    entry.value.as_str(),
-                    entry.exec_path.as_str(),
-                ))
-                .or_insert(entry);
-        }
-    }
-    owners
-        .into_iter()
-        .map(|((producer, integration), entries)| EnvRecord {
-            producer: producer.to_owned(),
-            integration: integration.to_owned(),
-            entries: entries.into_values().cloned().collect(),
-        })
+fn bound_entries(records: &[EnvRecord]) -> Vec<(&EnvRecord, &EnvEntry)> {
+    records
+        .iter()
+        .flat_map(|record| record.entries.iter().map(move |entry| (record, entry)))
+        .filter(|(_, entry)| !entry.exec_path.is_empty())
         .collect()
 }
 
-type Claim<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str);
+/// Collect plan.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn collect_plan(outputs: &[TargetOutput]) -> Result<CollectedPlan, CollectError> {
+    let records = decode_shards(outputs)?;
+    let conflict = conflict_error(&records);
+    if !conflict.is_empty() {
+        return Err(CollectError::Conflict(conflict));
+    }
+    let merged = merge_records(&records);
+    let rendered = fingerprint(&merged)?;
+    let digest = digest(rendered.as_bytes());
+    let projection = plan_projection(&merged, outputs)?;
+    Ok(CollectedPlan {
+        records: merged,
+        fingerprint: rendered,
+        digest,
+        projection,
+    })
+}
 
+/// Conflict error.
 #[must_use]
+#[inline]
 pub fn conflict_error(records: &[EnvRecord]) -> String {
     let mut by_key: BTreeMap<&str, BTreeSet<Claim<'_>>> = BTreeMap::new();
     for record in records {
         for entry in &record.entries {
-            by_key.entry(entry.key.as_str()).or_default().insert((
+            let _unused = by_key.entry(entry.key.as_str()).or_default().insert((
                 record.producer.as_str(),
                 record.integration.as_str(),
                 entry.key.as_str(),
@@ -263,20 +269,54 @@ pub fn conflict_error(records: &[EnvRecord]) -> String {
     }
 }
 
-#[derive(Serialize)]
-struct FingerprintEntry<'a> {
-    exec_path: &'a str,
-    key: &'a str,
-    value: &'a str,
+/// Decode shards.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn decode_shards(outputs: &[TargetOutput]) -> Result<Vec<EnvRecord>, CollectError> {
+    let mut records = Vec::new();
+    for output in outputs {
+        for artifact in &output.artifacts {
+            if !is_shard_artifact(&artifact.exec_path) {
+                continue;
+            }
+            let shard = decode_validated(&artifact.bytes).map_err(|error| CollectError::Shard {
+                path: artifact.exec_path.display().to_string(),
+                error,
+            })?;
+            records.push(EnvRecord {
+                producer: shard.producer,
+                integration: shard.integration,
+                entries: shard
+                    .entries
+                    .into_iter()
+                    .map(|entry| EnvEntry {
+                        key: entry.key,
+                        value: entry.value,
+                        exec_path: entry.exec_path,
+                    })
+                    .collect(),
+            });
+        }
+    }
+    Ok(records)
 }
 
-#[derive(Serialize)]
-struct FingerprintRecord<'a> {
-    entries: Vec<FingerprintEntry<'a>>,
-    integration: &'a str,
-    producer: &'a str,
+/// Exec matches.
+#[must_use]
+#[inline]
+pub fn exec_matches(artifact_path: &Path, exec_path: &str) -> bool {
+    dx_bep::exec_matches(artifact_path, exec_path)
 }
 
+/// Fingerprint.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn fingerprint(records: &[EnvRecord]) -> Result<String, dx_fingerprint::FingerprintError> {
     let merged = merge_records(records);
     let view: Vec<FingerprintRecord<'_>> = merged
@@ -298,42 +338,47 @@ pub fn fingerprint(records: &[EnvRecord]) -> Result<String, dx_fingerprint::Fing
     dx_fingerprint::to_json(&view)
 }
 
+/// Is shard artifact.
 #[must_use]
+#[inline]
+pub fn is_shard_artifact(path: &Path) -> bool {
+    dx_bep::is_shard_artifact(path, SHARD_SUFFIX)
+}
+
+/// Merge records.
+#[must_use]
+#[inline]
+pub fn merge_records(records: &[EnvRecord]) -> Vec<EnvRecord> {
+    let mut owners: MergeIndex<'_> = BTreeMap::new();
+    for record in records {
+        let owned = owners
+            .entry((record.producer.as_str(), record.integration.as_str()))
+            .or_default();
+        for entry in &record.entries {
+            let _unused = owned
+                .entry((
+                    entry.key.as_str(),
+                    entry.value.as_str(),
+                    entry.exec_path.as_str(),
+                ))
+                .or_insert(entry);
+        }
+    }
+    owners
+        .into_iter()
+        .map(|((producer, integration), entries)| EnvRecord {
+            producer: producer.to_owned(),
+            integration: integration.to_owned(),
+            entries: entries.into_values().cloned().collect(),
+        })
+        .collect()
+}
+
+/// Plan digest.
+#[must_use]
+#[inline]
 pub fn plan_digest(fingerprint: &str) -> [u8; 32] {
     digest(fingerprint.as_bytes())
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CollectedPlan {
-    pub records: Vec<EnvRecord>,
-    pub fingerprint: String,
-    pub digest: [u8; 32],
-    pub projection: Vec<ProjectionEntry>,
-}
-
-pub fn collect_plan(outputs: &[TargetOutput]) -> Result<CollectedPlan, CollectError> {
-    let records = decode_shards(outputs)?;
-    let conflict = conflict_error(&records);
-    if !conflict.is_empty() {
-        return Err(CollectError::Conflict(conflict));
-    }
-    let merged = merge_records(&records);
-    let rendered = fingerprint(&merged)?;
-    let digest = digest(rendered.as_bytes());
-    let projection = plan_projection(&merged, outputs)?;
-    Ok(CollectedPlan {
-        records: merged,
-        fingerprint: rendered,
-        digest,
-        projection,
-    })
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectionEntry {
-    pub key: String,
-    pub value: String,
-    pub artifact: String,
 }
 
 fn plan_projection(
@@ -354,6 +399,41 @@ fn plan_projection(
         .collect();
     projection.sort_by(|left, right| left.key.cmp(&right.key));
     Ok(projection)
+}
+
+/// Repository target.
+#[must_use]
+#[inline]
+pub fn repository_target(repo: &str) -> String {
+    format!("@{repo}//{}", dx_families::repo_relative(dx_families::ENV))
+}
+
+/// Resolve scope.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn resolve_scope(targets: &[String]) -> Result<EnvScope, ScopeError> {
+    match resolve_exact_target(targets) {
+        Ok(None) => Ok(EnvScope::Repository),
+        Ok(Some(label)) => Ok(EnvScope::Exact(label)),
+        Err(ExactScopeError::MultipleTargets { count }) => {
+            Err(ScopeError::MultipleTargets { count })
+        }
+        Err(ExactScopeError::TargetPattern { value }) => Err(ScopeError::TargetPattern { value }),
+        Err(ExactScopeError::NotTargetLabel { value }) => Err(ScopeError::NotTargetLabel { value }),
+    }
+}
+
+/// Scope targets.
+#[must_use]
+#[inline]
+pub fn scope_targets(scope: &EnvScope, repo: &str) -> Vec<String> {
+    match scope {
+        EnvScope::Repository => vec![repository_target(repo)],
+        EnvScope::Exact(label) => vec![label.clone()],
+    }
 }
 
 #[cfg(test)]

@@ -572,7 +572,7 @@ fn collect_plan_rejects_conflicts() {
 #[test]
 fn empty_outputs_select_an_empty_plan() {
     let plan = collect_plan(&[]).expect("empty plan");
-    assert_eq!(plan.records, [] as [EnvRecord; 0]);
+    assert_eq!(plan.records, Vec::<EnvRecord>::new());
     assert_eq!(plan.fingerprint, "[]");
     assert_eq!(plan.digest, dx_digest::blake3(b"[]"));
 }
@@ -723,7 +723,10 @@ fn collect_plan_binds_many_artifacts() {
     );
     let outputs = vec![output(
         "//env:big",
-        files.iter().map(|(p, b)| (p.as_str(), b.clone())).collect(),
+        files
+            .iter()
+            .map(|(item, right)| (item.as_str(), right.clone()))
+            .collect(),
     )];
     let plan = collect_plan(&outputs).expect("plan");
     assert_eq!(plan.projection.len(), COUNT);

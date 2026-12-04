@@ -48,7 +48,6 @@ fn a_failing_remote_cache_falls_back_to_local_builds_without_a_circuit_breaker()
         ));
     }
     case.write("MODULE.bazel", &module);
-    // The case module has no rules_dx dependency, so flags naming its labels stay out.
     let preset: String = dx_preset::render("rules_dx")
         .lines()
         .filter(|line| !line.contains('@'))

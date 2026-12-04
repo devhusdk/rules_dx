@@ -447,6 +447,8 @@ const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
 
 pub const IMPORT_COMMENT: &str = "# dx Bazel preset; comment out the import to drop it.";
 
+const LAYER_IMPORT_COMMENT: &str = "# dx Bazel preset; comment out an import to drop that layer.";
+
 fn normalized(text: &str) -> String {
     text.strip_prefix('\u{feff}')
         .unwrap_or(text)
@@ -513,6 +515,41 @@ pub fn workspace_import(line: &str) -> Option<String> {
     target
         .strip_prefix("%workspace%/")
         .map(|rel| rel.trim_start_matches('/').to_owned())
+}
+
+#[must_use]
+pub fn migrate_layer_imports(text: &str) -> Option<String> {
+    let layer_dir = format!("{PRESET_FILE}/");
+    let mut out = String::with_capacity(text.len());
+    let mut first_import: Option<usize> = None;
+    let mut any_active = false;
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\r', '\n']);
+        let eol = line.get(body.len()..).unwrap_or_default();
+        let trimmed = body.trim();
+        let (inner, active) = match trimmed.strip_prefix('#') {
+            Some(inner) => (inner.trim(), false),
+            None => (trimmed, true),
+        };
+        if workspace_import(inner).is_some_and(|rel| rel.starts_with(&layer_dir)) {
+            any_active |= active;
+            if first_import.is_none() {
+                first_import = Some(out.len());
+                out.push_str(eol);
+            }
+            continue;
+        }
+        if trimmed == LAYER_IMPORT_COMMENT {
+            out.push_str(IMPORT_COMMENT);
+            out.push_str(eol);
+            continue;
+        }
+        out.push_str(line);
+    }
+    let at = first_import?;
+    let prefix = if any_active { "" } else { "# " };
+    out.insert_str(at, &format!("{prefix}{}", import_line()));
+    Some(out)
 }
 
 #[must_use]
@@ -618,6 +655,24 @@ impl std::error::Error for PresetError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layer_imports_become_one_import_that_keeps_their_state() {
+        let commented = "# try-import %workspace%/.dx/bazelrc/correctness.bazelrc\r\n\
+                         # try-import %workspace%/.dx/bazelrc/resources.bazelrc\r\n\
+                         build --x\r\n";
+        assert_eq!(
+            migrate_layer_imports(commented).as_deref(),
+            Some("# try-import %workspace%/.dx/bazelrc\r\nbuild --x\r\n")
+        );
+        let mixed = "# try-import %workspace%/.dx/bazelrc/correctness.bazelrc\n\
+                     try-import %workspace%/.dx/bazelrc/resources.bazelrc\n";
+        assert_eq!(
+            migrate_layer_imports(mixed).as_deref(),
+            Some("try-import %workspace%/.dx/bazelrc\n")
+        );
+        assert_eq!(migrate_layer_imports(&format!("{}\n", import_line())), None);
+    }
 
     #[test]
     fn warnings_pin_is_rendered_read_back_and_absent_by_default() {

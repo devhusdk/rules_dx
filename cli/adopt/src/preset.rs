@@ -123,15 +123,29 @@ fn ignores(lines: &[&str], entry: &str) -> bool {
 fn ignore_with_missing(text: Option<String>) -> Option<String> {
     let new_file = text.is_none();
     let mut text = text.unwrap_or_default();
-    let lines: Vec<&str> = text.lines().collect();
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let mut migrated = false;
+    for entry in IGNORE_LINES.iter().filter(|entry| !entry.ends_with('/')) {
+        let dir_only = format!("{entry}/");
+        for line in &mut lines {
+            if line.trim() == dir_only {
+                *line = (*entry).to_owned();
+                migrated = true;
+            }
+        }
+    }
+    if migrated {
+        text = lines.iter().map(|line| format!("{line}{eol}")).collect();
+    }
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     let missing: Vec<&str> = IGNORE_LINES
         .into_iter()
         .filter(|entry| !ignores(&lines, entry))
         .collect();
     if missing.is_empty() {
-        return None;
+        return migrated.then_some(text);
     }
-    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
     if new_file {
         text = with_header(Ownership::Lines, GITIGNORE, "");
     }
@@ -388,6 +402,17 @@ mod tests {
         assert_eq!(ignore, format!("target/\nmine.log\n{added}"));
         assert_eq!(preset_drift(root), PresetDrift::default());
         assert_eq!(apply(root).0, [] as [String; 0]);
+    }
+
+    #[test]
+    fn the_old_preset_dir_line_becomes_the_preset_file_line() {
+        let all: String = IGNORE_LINES
+            .iter()
+            .map(|line| format!("{line}\r\n"))
+            .collect();
+        let old = all.replace("/.dx/bazelrc\r\n", "/.dx/bazelrc/\r\n");
+        assert_eq!(ignore_with_missing(Some(old)), Some(all.clone()));
+        assert_eq!(ignore_with_missing(Some(all)), None);
     }
 
     #[test]

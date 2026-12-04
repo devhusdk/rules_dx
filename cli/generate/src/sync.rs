@@ -17,6 +17,8 @@ fn shared_inputs() -> [&'static str; 4] {
 
 const KEPT: [&str; 2] = ["local", "pins"];
 
+const ROOT_BAZELRC: &str = ".bazelrc";
+
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,6 +216,13 @@ fn render_and_write(
         }
         dx_atomic_fs::write_atomic(&path, bytes).map_err(io_error(&path))?;
         report.written.push(rel.clone());
+    }
+    let rc = root.join(ROOT_BAZELRC);
+    if let Ok(text) = std::fs::read_to_string(&rc)
+        && let Some(migrated) = dx_preset::migrate_layer_imports(&text)
+    {
+        dx_atomic_fs::write_atomic(&rc, migrated.as_bytes()).map_err(io_error(&rc))?;
+        report.written.push(ROOT_BAZELRC.to_owned());
     }
     Ok((report, files.into_keys().collect()))
 }

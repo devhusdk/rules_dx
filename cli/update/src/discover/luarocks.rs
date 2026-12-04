@@ -1,7 +1,7 @@
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use dx_error::DxError;
-use std::cmp::Ordering;
 use serde_json::Value;
+use std::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://luarocks.org";
 
@@ -112,14 +112,14 @@ fn parts(version: &str) -> (Vec<Part>, u64) {
     };
     let mut out = Vec::new();
     let mut chars = core.chars().peekable();
-    while let Some(&c) = chars.peek() {
-        if c.is_ascii_digit() {
+    while let Some(&ch_value) = chars.peek() {
+        if ch_value.is_ascii_digit() {
             let mut digits = String::new();
             while let Some(digit) = chars.next_if(char::is_ascii_digit) {
                 digits.push(digit);
             }
             out.push(Part::Number(digits.parse().unwrap_or(0)));
-        } else if c.is_ascii_alphabetic() {
+        } else if ch_value.is_ascii_alphabetic() {
             let mut word = String::new();
             while let Some(letter) = chars.next_if(char::is_ascii_alphabetic) {
                 word.push(letter.to_ascii_lowercase());
@@ -133,11 +133,11 @@ fn parts(version: &str) -> (Vec<Part>, u64) {
 }
 
 #[must_use]
-pub fn version_cmp(a: &str, b: &str) -> Ordering {
-    let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(a), parts(b));
-    for i in 0..parts_a.len().max(parts_b.len()) {
-        let left = parts_a.get(i).copied().unwrap_or(Part::Number(0));
-        let right = parts_b.get(i).copied().unwrap_or(Part::Number(0));
+pub fn version_cmp(first: &ssecondr, b: &str) -> Ordering {
+    let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(first), pasecondts(b));
+    for index in 0..parts_a.len().max(parts_b.len()) {
+        let left = parts_a.get(index).copied().unwrap_or(Part::Number(0));
+        let right = parts_b.get(index).copied().unwrap_or(Part::Number(0));
         let order = left.rank().cmp(&right.rank());
         if order.is_ne() {
             return order;

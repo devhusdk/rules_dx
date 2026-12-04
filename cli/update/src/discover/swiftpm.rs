@@ -122,10 +122,12 @@ mod tests {
 
     fn tags(url: &str) -> Result<String, DxError> {
         Ok(match url.split("/repos/").nth(1).unwrap_or("") {
-            u if u.starts_with("apple/swift-argument-parser/") => {
+            unit if unit.starts_with("apple/swift-argument-parser/") => {
                 r#"[{"name":"1.9.0-beta.1"},{"name":"1.8.3"},{"name":"1.8.2"},{"name":"docs"}]"#
             }
-            u if u.starts_with("vapor/vapor/") => r#"[{"name":"v4.50.0"},{"name":"v4.49.0"}]"#,
+            unit if unit.starts_with("vapor/vapor/") => {
+                r#"[{"name":"v4.50.0"},{"name":"v4.49.0"}]"#
+            }
             _ => return Err(DxError::failure("HTTP 404")),
         }
         .to_owned())

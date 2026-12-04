@@ -75,10 +75,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
         .map_err(|error| DxError::failure(format!("invalid Versions.toml: {error}")))?;
     let mut best: Option<String> = None;
     for (version, entry) in doc.iter() {
-        let yanked = entry
-            .get("yanked")
-            .and_then(Item::as_bool)
-            .unwrap_or(false);
+        let yanked = entry.get("yanked").and_then(Item::as_bool).unwrap_or(false);
         let version = strip_build(version);
         if yanked || (!prereleases && version.contains('-')) {
             continue;
@@ -167,10 +164,7 @@ version = "0.1.0"
     #[test]
     fn prereleases_need_the_flag() {
         let only = ["Preferences".to_owned()];
-        assert_eq!(
-            run(&only, false).candidates,
-            Vec::<Candidate>::new()
-        );
+        assert_eq!(run(&only, false).candidates, Vec::<Candidate>::new());
         let found = run(&only, true);
         assert_eq!(found.candidates[0].latest, "1.6.0-DEV");
         assert!(found.candidates[0].prerelease);

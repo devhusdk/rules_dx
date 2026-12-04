@@ -1,9 +1,9 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
+use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
-use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";
 
@@ -135,10 +135,7 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
                 .and_then(github_repo);
             Some((
                 version.to_owned(),
-                entry
-                    .get("time")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+                entry.get("time").and_then(Value::as_str).map(str::to_owned),
                 prerelease,
                 repo,
             ))

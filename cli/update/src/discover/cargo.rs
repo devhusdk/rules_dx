@@ -2,9 +2,9 @@ use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::{Version, VersionReq};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item, Table};
-use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://index.crates.io";
 pub const API_BASE: &str = "https://crates.io";

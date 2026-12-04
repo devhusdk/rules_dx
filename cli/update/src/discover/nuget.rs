@@ -2,8 +2,8 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp, semver_cmp};
 use crate::edit::request::plans::paket_tokens;
-use std::cmp::Ordering;
 use serde_json::Value;
+use std::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://api.nuget.org/v3-flatcontainer";
 

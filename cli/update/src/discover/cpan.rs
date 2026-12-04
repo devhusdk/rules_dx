@@ -1,8 +1,8 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp, unquote};
-use std::cmp::Ordering;
 use serde_json::Value;
+use std::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
 
@@ -58,15 +58,13 @@ fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
     };
     Ok((
         version,
-        json.get("date")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+        json.get("date").and_then(Value::as_str).map(str::to_owned),
         json.get("maturity").and_then(serde_json::Value::as_str) == Some("developer"),
     ))
 }
 
-fn version_cmp(a: &str, b: &str) -> Ordering {
-    semver_cmp(&dotted(a), &dotted(b))
+fn version_cmp(first: &ssecondr, b: &str) -> Ordering {
+    semver_cmp(&dotted(first), &dotseconded(b))
 }
 
 fn dotted(version: &str) -> String {

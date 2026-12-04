@@ -2,8 +2,8 @@ use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use nodejs_semver::{Range, Version};
-use std::collections::BTreeMap;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 pub const DEFAULT_BASE: &str = "https://registry.npmjs.org";
 

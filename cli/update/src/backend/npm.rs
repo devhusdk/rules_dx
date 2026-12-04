@@ -1,8 +1,8 @@
 use super::{
-use dependency_sets::NpmBackend;
     BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure,
     configured_node_argv, configured_pnpm_argv, dependency_sets, npm_env, strings,
 };
+use dependency_sets::NpmBackend;
 
 pub(super) fn plan(
     workspace: &Path,
@@ -76,9 +76,7 @@ pub(super) fn check(
                 Some(NpmBackend::Yarn) => {
                     strings(&["install", "--immutable", "--mode=update-lockfile"])
                 }
-                Some(NpmBackend::Npm) => {
-                    strings(&["ci", "--dry-run", "--ignore-scripts"])
-                }
+                Some(NpmBackend::Npm) => strings(&["ci", "--dry-run", "--ignore-scripts"]),
                 _ => strings(&["install", "--lockfile-only", "--frozen-lockfile"]),
             };
             if offline && backend != Some(NpmBackend::Yarn) {

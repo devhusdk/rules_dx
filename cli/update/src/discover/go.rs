@@ -57,11 +57,7 @@ pub fn outdated(
                 .get(&format!("{base}/{escaped}/@v/v{}.info", latest.1))
                 .ok()
                 .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
-                .and_then(|info| {
-                    info.get("Time")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                });
+                .and_then(|info| info.get("Time").and_then(Value::as_str).map(str::to_owned));
             let (repo, tags) = match tags(module, current, &latest.1) {
                 Some((repo, tags)) => (Some(repo), Some(tags)),
                 None => (None, None),
@@ -224,39 +220,40 @@ mod tests {
 
     #[test]
     fn tags_follow_the_module_path() {
-        let t = |module, ch, left| tags(module, ch, left).map(|(right, tok)| (right, tok.0, tok.1));
-        let s = |right: &str, first: &str, second: &str| {
+        let token =
+            |module, ch, left| tags(module, ch, left).map(|(right, tok)| (right, tok.0, tok.1));
+        let text = |right: &str, first: &str, second: &str| {
             Some((right.to_owned(), first.to_owned(), second.to_owned()))
         };
         assert_eq!(
-            t("github.com/o/r/v2", "2.0.0", "2.1.0"),
-            s("o/r", "v2.0.0", "v2.1.0")
+            token("github.com/o/r/v2", "2.0.0", "2.1.0"),
+            text("o/r", "v2.0.0", "v2.1.0")
         );
         assert_eq!(
-            t("github.com/o/r/sub", "1.0.0", "1.1.0"),
-            s("o/r", "sub/v1.0.0", "sub/v1.1.0")
+            token("github.com/o/r/sub", "1.0.0", "1.1.0"),
+            text("o/r", "sub/v1.0.0", "sub/v1.1.0")
         );
         assert_eq!(
-            t("github.com/o/r/sub/v3", "3.0.0", "3.1.0"),
-            s("o/r", "sub/v3.0.0", "sub/v3.1.0")
+            token("github.com/o/r/sub/v3", "3.0.0", "3.1.0"),
+            text("o/r", "sub/v3.0.0", "sub/v3.1.0")
         );
         assert_eq!(
-            t("github.com/o/r", "2.0.0+incompatible", "2.1.0+incompatible"),
-            s("o/r", "v2.0.0", "v2.1.0")
+            token("github.com/o/r", "2.0.0+incompatible", "2.1.0+incompatible"),
+            text("o/r", "v2.0.0", "v2.1.0")
         );
         assert_eq!(
-            t(
+            token(
                 "github.com/o/r",
                 "0.0.0-20240101120000-abcdef123456",
                 "1.0.0"
             ),
-            s("o/r", "abcdef123456", "v1.0.0")
+            text("o/r", "abcdef123456", "v1.0.0")
         );
         assert_eq!(
-            t("github.com/o/r", "1.0.0-20240101120000-xyz", "1.0.1"),
-            s("o/r", "v1.0.0-20240101120000-xyz", "v1.0.1")
+            token("github.com/o/r", "1.0.0-20240101120000-xyz", "1.0.1"),
+            text("o/r", "v1.0.0-20240101120000-xyz", "v1.0.1")
         );
-        assert_eq!(t("golang.org/x/net", "1.0.0", "1.1.0"), None);
+        assert_eq!(token("golang.org/x/net", "1.0.0", "1.1.0"), None);
     }
 
     #[test]

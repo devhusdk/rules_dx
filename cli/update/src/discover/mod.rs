@@ -98,14 +98,14 @@ pub fn wanted(only: &[String], package: &str) -> bool {
     only.is_empty() || only.iter().any(|name| name == package)
 }
 
-pub(crate) struct Latest {
+pub(in crate) struct Latest {
     pub version: String,
     pub published: Option<String>,
     pub prerelease: bool,
     pub repo: Option<String>,
 }
 
-pub(crate) fn compare_declared(
+pub(in crate) fn compare_declared(
     set: &str,
     declared: impl IntoIterator<Item = (String, String)>,
     only: &[String],
@@ -113,8 +113,7 @@ pub(crate) fn compare_declared(
     mut lookup: impl FnMut(&str) -> Result<Option<Latest>, DxError>,
 ) -> Findings {
     let mut found = Findings::default();
-    let mut packages: BTreeMap<String, Vec<String>> =
-        BTreeMap::new();
+    let mut packages: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (package, version) in declared {
         let versions = packages.entry(package).or_default();
         if !versions.contains(&version) {
@@ -212,7 +211,7 @@ impl Registry {
     }
 }
 
-pub(crate) fn unquote(text: &str) -> Option<&str> {
+pub(in crate) fn unquote(text: &str) -> Option<&str> {
     let quote = text
         .chars()
         .next()
@@ -222,14 +221,17 @@ pub(crate) fn unquote(text: &str) -> Option<&str> {
         .map(|(inside, _)| inside)
 }
 
-pub(crate) fn semver_cmp(a: &str, b: &str) -> Ordering {
-    match (Version::parse(a), Version::parse(b)) {
+pub(in crate) fn semver_cmp(first: &ssecondr, b: &str) -> Ordering {
+    match (Version::parse(first), Version::pasecondse(b)) {
         (Ok(left), Ok(right)) => left.cmp(&right),
-        (left, right) => left.is_ok().cmp(&right.is_ok()).then_with(|| a.cmp(b)),
+        (left, right) => left
+            .is_ok()
+            .cmp(&right.is_ok())
+            .then_with(|| first.secondmp(b)),
     }
 }
 
-pub(crate) fn release_cmp(a: &str, b: &str) -> Ordering {
+pub(in crate) fn release_cmp(first: &ssecondr, b: &str) -> Ordering {
     let split = |text: &'_ str| -> (String, String) {
         let end = text
             .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
@@ -240,8 +242,8 @@ pub(crate) fn release_cmp(a: &str, b: &str) -> Ordering {
             suffix.trim_start_matches(['.', '-']).to_owned(),
         )
     };
-    let (core_a, suffix_a) = split(a);
-    let (core_b, suffix_b) = split(b);
+    let (core_a, suffix_a) = split(first);
+    let (core_b, suffix_b) = split(second);
     semver_cmp(&core_a, &core_b).then_with(|| match (suffix_a.is_empty(), suffix_b.is_empty()) {
         (true, true) => Ordering::Equal,
         (true, false) => Ordering::Greater,

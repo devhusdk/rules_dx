@@ -1,8 +1,8 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp};
-use std::collections::BTreeSet;
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::fs;
 use std::ops::Range;
 use std::path::Path;
@@ -10,7 +10,7 @@ use std::path::Path;
 pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Depend {
+pub(in crate) struct Depend {
     pub name: String,
     pub bound: Range<usize>,
 }
@@ -80,7 +80,7 @@ fn newest(body: &str) -> Result<String, DxError> {
         .ok_or_else(|| DxError::failure("no preferred version"))
 }
 
-pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
+pub(in crate) fn build_depends(text: &str) -> Vec<Depend> {
     let mut out = Vec::new();
     let mut offset = 0;
     let mut field_indent: Option<usize> = None;

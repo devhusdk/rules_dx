@@ -278,7 +278,7 @@ impl UpdateRequest {
         Self::parse_grammar(selector, version)
     }
 
-    pub(crate) fn parse_grammar(selector: &str, version: &str) -> Result<UpdateRequest, EditError> {
+    pub(in crate) fn parse_grammar(selector: &str, version: &str) -> Result<UpdateRequest, EditError> {
         if selector.is_empty() || version.is_empty() {
             return Err(EditError::Empty);
         }
@@ -616,7 +616,7 @@ pub fn parse_configured_selector(set_name: &str, selector: &str) -> Result<Strin
     Ok(tail.to_owned())
 }
 
-pub(crate) fn parse_foreign_selector(
+pub(in crate) fn parse_foreign_selector(
     set_name: &str,
     kind: ConfiguredKind,
     selector: &str,
@@ -657,9 +657,9 @@ mod cargo;
 #[path = "request_opam.rs"]
 mod opam;
 #[path = "request_plans.rs"]
-pub(crate) mod plans;
+pub(in crate) mod plans;
 #[path = "request_pyproject.rs"]
-pub(crate) mod pyproject;
+pub(in crate) mod pyproject;
 
 use cargo::plan_cargo_toml;
 use opam::plan_opam;
@@ -676,7 +676,7 @@ use pyproject::plan_pyproject_toml;
 mod tests;
 
 impl EditError {
-    pub(crate) fn unsupported_manifest(hub: &str, reason: impl Into<String>) -> Self {
+    pub(in crate) fn unsupported_manifest(hub: &str, reason: impl Into<String>) -> Self {
         match lock_hubs::manifest_of(hub) {
             Ok(manifest) => Self::UnsupportedManifest {
                 manifest: manifest.to_owned(),

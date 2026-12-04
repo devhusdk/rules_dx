@@ -1,8 +1,8 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
-use std::cmp::Ordering;
 use serde_json::Value;
+use std::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://code.dlang.org";
 

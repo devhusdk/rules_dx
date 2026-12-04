@@ -106,9 +106,7 @@ pub(super) fn cargo_dep_shape(item: &toml_edit::Item) -> CargoDepShape {
         Item::Value(Value::String(_)) => CargoDepShape::Registry,
         Item::Value(Value::InlineTable(table)) => cargo_inline_shape(table),
         Item::Table(table) => cargo_table_shape(table),
-        Item::None | Item::Value(_) | Item::ArrayOfTables(_) => {
-            CargoDepShape::NoVersion
-        }
+        Item::None | Item::Value(_) | Item::ArrayOfTables(_) => CargoDepShape::NoVersion,
     }
 }
 
@@ -154,11 +152,7 @@ pub(super) fn cargo_dependency_table_paths(doc: &toml_edit::DocumentMut) -> Vec<
     if doc
         .get("workspace")
         .and_then(|item| item.as_table())
-        .is_some_and(|workspace| {
-            workspace
-                .get("dependencies")
-                .is_some_and(Item::is_table)
-        })
+        .is_some_and(|workspace| workspace.get("dependencies").is_some_and(Item::is_table))
     {
         paths.push(vec!["workspace".to_owned(), "dependencies".to_owned()]);
     }
@@ -168,10 +162,7 @@ pub(super) fn cargo_dependency_table_paths(doc: &toml_edit::DocumentMut) -> Vec<
                 continue;
             };
             for kind in ["dependencies", "dev-dependencies", "build-dependencies"] {
-                if target_table
-                    .get(kind)
-                    .is_some_and(Item::is_table)
-                {
+                if target_table.get(kind).is_some_and(Item::is_table) {
                     paths.push(vec![
                         "target".to_owned(),
                         target_name.to_owned(),
@@ -233,9 +224,7 @@ pub(super) fn cargo_set_version(table: &mut toml_edit::Table, package: &str, new
             true
         }
         Item::Table(inner) => {
-            let Some(Item::Value(Value::String(formatted))) =
-                inner.get_mut("version")
-            else {
+            let Some(Item::Value(Value::String(formatted))) = inner.get_mut("version") else {
                 return false;
             };
             let decor = formatted.decor().clone();
@@ -243,8 +232,6 @@ pub(super) fn cargo_set_version(table: &mut toml_edit::Table, package: &str, new
             *formatted.decor_mut() = decor;
             true
         }
-        Item::None | Item::Value(_) | Item::ArrayOfTables(_) => {
-            false
-        }
+        Item::None | Item::Value(_) | Item::ArrayOfTables(_) => false,
     }
 }

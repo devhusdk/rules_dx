@@ -1,8 +1,8 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
-use std::cmp::Ordering;
 use serde_json::Value;
+use std::cmp::Ordering;
 
 pub const DEFAULT_BASE: &str = "https://hex.pm";
 
@@ -111,10 +111,7 @@ mod tests {
             .map(|(num, _)| num)
             .collect();
         assert_eq!(names, ["jason", "current", "pre"]);
-        assert_eq!(
-            locked_packages("not json"),
-            Vec::<(String, String)>::new()
-        );
+        assert_eq!(locked_packages("not json"), Vec::<(String, String)>::new());
     }
 
     #[test]

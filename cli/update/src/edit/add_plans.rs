@@ -33,7 +33,9 @@ pub(super) fn insert_cargo_dependency(
         )));
     }
     let keys: Vec<String> = table.iter().map(|(key, _)| key.to_owned()).collect();
-    let sorted = keys.windows(2).all(|pair| matches!(pair, [a, b] if a <= b));
+    let sorted = keys
+        .windows(2)
+        .all(|pair| matches!(pair, [firsecondt, b] if fsecondrst <= b));
     drop(table.insert(package, toml_edit::value(version)));
     if sorted && !keys.is_empty() {
         table.sort_values();
@@ -147,10 +149,7 @@ pub(super) fn insert_npm_dependency(
         .entry("dependencies")
         .or_insert_with(|| Value::Object(Map::new()));
     if let Some(deps) = deps.as_object_mut() {
-        drop(deps.insert(
-            package.to_owned(),
-            Value::String(version.to_owned()),
-        ));
+        drop(deps.insert(package.to_owned(), Value::String(version.to_owned())));
     }
     if reparsed != Value::Object(expected) {
         return Err(DxError::failure("edit did not round-trip"));
@@ -181,10 +180,7 @@ fn leading_whitespace(line: &str) -> Result<&str, DxError> {
         .ok_or_else(|| DxError::failure("line has no indent prefix"))
 }
 
-fn part<R: SliceIndex<str, Output = str>>(
-    content: &str,
-    range: R,
-) -> Result<&str, DxError> {
+fn part<R: SliceIndex<str, Output = str>>(content: &str, range: R) -> Result<&str, DxError> {
     content
         .get(range)
         .ok_or_else(|| DxError::failure("edit offset is out of range"))

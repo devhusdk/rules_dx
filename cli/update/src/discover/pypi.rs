@@ -3,10 +3,10 @@ use dx_error::DxError;
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use dx_ecosystems::pep503_name;
 use pep440_rs::{Version, VersionSpecifiers};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use toml_edit::{DocumentMut, Item};
-use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://pypi.org/pypi";
 
@@ -160,9 +160,7 @@ pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
 }
 
 fn is_yanked(file: &serde_json::Value) -> bool {
-    file.get("yanked")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    file.get("yanked").and_then(Value::as_bool).unwrap_or(false)
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), DxError> {

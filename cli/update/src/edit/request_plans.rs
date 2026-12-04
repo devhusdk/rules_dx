@@ -1,10 +1,10 @@
 use super::{EditError, UpdateSet, WORKFLOW_DIR, WidenVersion};
-use dx_adopt::lock_hubs::manifest_of;
-use dx_error::DxError;
 use crate::discover::cabal;
 use crate::edit::gha;
 use crate::edit::gha::UsesKind;
 use crate::pins;
+use dx_adopt::lock_hubs::manifest_of;
+use dx_error::DxError;
 use dx_gomod::GoEditError;
 use dx_module_bazel::ModuleFile;
 use dx_module_bazel::Value;
@@ -72,9 +72,10 @@ pub(super) fn plan_module_bazel(
     let module = ModuleFile::parse(content).map_err(module_error(package))?;
     let with_override = match module.set_override_version(package, &new) {
         Ok(edited) => ModuleFile::parse(&edited).map_err(module_error(package))?,
-        Err(ModuleError::OverrideNotFound { .. } | ModuleError::OverrideMissingVersion { .. }) => {
-            module
-        }
+        Err(
+            ModuleError::OverrideNotFound { name: _ }
+            | ModuleError::OverrideMissingVersion { name: _, line: _ },
+        ) => module,
         Err(other) => return Err(module_error(package)(other)),
     };
     with_override
@@ -127,33 +128,39 @@ pub(super) fn plan_oci_pull(
 
 fn module_error(package: &str) -> impl Fn(dx_module_bazel::ModuleError) -> EditError + '_ {
     move |error| match error {
-        ModuleError::NotFound { .. } => EditError::NotFound {
+        ModuleError::NotFound { name: _ } => EditError::NotFound {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
         },
-        ModuleError::Ambiguous { count, .. } => EditError::Ambiguous {
+        ModuleError::Ambiguous { count, name: _ } => EditError::Ambiguous {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
             count,
         },
-        other @ (ModuleError::Syntax { .. }
-        | ModuleError::StarlarkSyntax { .. }
-        | ModuleError::ComputedName { .. }
-        | ModuleError::MissingVersion { .. }
-        | ModuleError::ComputedVersion { .. }
-        | ModuleError::ComputedArtifacts { .. }
-        | ModuleError::ComputedCargoHub { .. }
-        | ModuleError::ComputedMavenHub { .. }
-        | ModuleError::ComputedHub { .. }
-        | ModuleError::UnsafeString { .. }
-        | ModuleError::AlreadyDeclared { .. }
-        | ModuleError::NoInsertPoint { .. }
-        | ModuleError::OverrideNotFound { .. }
-        | ModuleError::OverrideAmbiguous { .. }
-        | ModuleError::OverrideComputedName { .. }
-        | ModuleError::OverrideMissingVersion { .. }
-        | ModuleError::OverrideComputedVersion { .. }
-        | ModuleError::ItemNotListed { .. }) => EditError::UnsupportedManifest {
+        other @ (ModuleError::Syntax {
+            line: _,
+            message: _,
+        }
+        | ModuleError::StarlarkSyntax {
+            line: _,
+            message: _,
+        }
+        | ModuleError::ComputedName { line: _ }
+        | ModuleError::MissingVersion { name: _, line: _ }
+        | ModuleError::ComputedVersion { name: _, line: _ }
+        | ModuleError::ComputedArtifacts { line: _ }
+        | ModuleError::ComputedCargoHub { line: _ }
+        | ModuleError::ComputedMavenHub { line: _ }
+        | ModuleError::ComputedHub { tag: _, line: _ }
+        | ModuleError::UnsafeString { value: _ }
+        | ModuleError::AlreadyDeclared { name: _ }
+        | ModuleError::NoInsertPoint { reason: _ }
+        | ModuleError::OverrideNotFound { name: _ }
+        | ModuleError::OverrideAmbiguous { name: _, count: _ }
+        | ModuleError::OverrideComputedName { line: _ }
+        | ModuleError::OverrideMissingVersion { name: _, line: _ }
+        | ModuleError::OverrideComputedVersion { name: _, line: _ }
+        | ModuleError::ItemNotListed { call: _, item: _ }) => EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
             reason: other.to_string(),
         },
@@ -241,16 +248,16 @@ pub(super) fn plan_package_json(
     }
 }
 
-pub(crate) const NPM_SECTIONS: [&str; 4] = [
+pub(in crate) const NPM_SECTIONS: [&str; 4] = [
     "dependencies",
     "devDependencies",
     "peerDependencies",
     "optionalDependencies",
 ];
 
-pub(crate) struct JsonScan<'a> {
-    pub(crate) text: &'a str,
-    pub(crate) at: usize,
+pub(in crate) struct JsonScan<'a> {
+    pub(in crate) text: &'a str,
+    pub(in crate) at: usize,
 }
 
 impl JsonScan<'_> {
@@ -262,7 +269,7 @@ impl JsonScan<'_> {
         EditError::unsupported_manifest("npm", "manifest is not valid JSON".to_owned())
     }
 
-    pub(crate) fn skip_ws(&mut self) {
+    pub(in crate) fn skip_ws(&mut self) {
         while self
             .text
             .get(self.at..)
@@ -272,23 +279,23 @@ impl JsonScan<'_> {
         }
     }
 
-    pub(crate) fn string_end(&mut self) -> Result<usize, EditError> {
+    pub(in crate) fn string_end(&mut self) -> Result<usize, EditError> {
         let bytes = self.text.as_bytes();
-        let mut i = self.at.saturating_add(1);
-        while i < bytes.len() {
-            match bytes.get(i) {
-                Some(b'\\') => i += 2,
+        let mut index = self.at.saturating_add(1);
+        while index < bytes.len() {
+            match bytes.get(index) {
+                Some(b'\\') => index += 2,
                 Some(b'"') => {
-                    self.at = i.saturating_add(1);
+                    self.at = index.saturating_add(1);
                     return Ok(self.at);
                 }
-                _ => i += 1,
+                _ => index += 1,
             }
         }
         Err(Self::bad())
     }
 
-    pub(crate) fn skip_value(&mut self) -> Result<(), EditError> {
+    pub(in crate) fn skip_value(&mut self) -> Result<(), EditError> {
         self.skip_ws();
         match self.rest()?.chars().next() {
             Some('"') => self.string_end().map(|_| ()),
@@ -331,7 +338,7 @@ impl JsonScan<'_> {
         }
     }
 
-    pub(crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
+    pub(in crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
         self.skip_ws();
         if !self.rest()?.starts_with('{') {
             return Err(Self::bad());
@@ -398,9 +405,7 @@ pub(super) fn plan_go_mod(
             package: package.to_owned(),
             count,
         },
-        GoEditError::Invalid(reason) => {
-            EditError::UnsupportedManifest { manifest, reason }
-        }
+        GoEditError::Invalid(reason) => EditError::UnsupportedManifest { manifest, reason },
     })
 }
 
@@ -844,9 +849,12 @@ pub(super) fn plan_pubspec(
         .saturating_sub(constraint.trim_start().len());
     let body = constraint.trim();
     let (quote, inner) = match body.chars().next() {
-        Some(q @ ('"' | '\'')) => {
-            match body.strip_prefix(q).and_then(|rest| rest.strip_suffix(q)) {
-                Some(inner) => (q.to_string(), inner),
+        Some(query @ ('"' | '\'')) => {
+            match body
+                .strip_prefix(query)
+                .and_then(|rest| rest.strip_suffix(query))
+            {
+                Some(inner) => (query.to_string(), inner),
                 None => (String::new(), body),
             }
         }
@@ -1115,8 +1123,8 @@ pub(super) fn plan_julia_project(
         Some(item) => {
             let decor = item.as_value().map(|value| value.decor().clone());
             let mut replaced = toml_edit::value(value);
-            if let (Some(decor), Some(v)) = (decor, replaced.as_value_mut()) {
-                *v.decor_mut() = decor;
+            if let (Some(decor), Some(value_value)) = (decor, replaced.as_value_mut()) {
+                *value_value.decor_mut() = decor;
             }
             *item = replaced;
         }
@@ -1286,14 +1294,11 @@ struct PaketDeclaration<'a> {
     requirement: Range<usize>,
 }
 
-pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
+pub(in crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
     let body = line.trim_end_matches(['\n', '\r']);
     let mut tokens: Vec<(usize, usize, &str)> = Vec::new();
     let mut start = None;
-    for (index, ch) in body
-        .char_indices()
-        .chain(iter::once((body.len(), ' ')))
-    {
+    for (index, ch) in body.char_indices().chain(iter::once((body.len(), ' '))) {
         match (start, ch.is_whitespace()) {
             (None, false) => start = Some(index),
             (Some(from), true) => {
@@ -1462,8 +1467,7 @@ pub(super) fn plan_github_workflow(
                         None => None,
                     };
                     let base = renamed.as_deref().unwrap_or(content);
-                    let out = gha::replace_pin_reference(base, pin, sha)
-                        .ok_or_else(no_pin)?;
+                    let out = gha::replace_pin_reference(base, pin, sha).ok_or_else(no_pin)?;
                     let reparsed = gha::parse_workflow_pins(&out)
                         .map_err(|error| unsupported(error.to_string()))?;
                     let (action, _) = gha::split_pin(&pin.value).ok_or_else(no_pin)?;
@@ -1702,11 +1706,7 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
                 {
                     Err("github-actions identities are owner/repo")
                 } else {
-                    identity::validate_dotted_pair(
-                        owner,
-                        repo,
-                        GITHUB_ACTIONS_CHARSET,
-                    )
+                    identity::validate_dotted_pair(owner, repo, GITHUB_ACTIONS_CHARSET)
                 }
             }
         },

@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use pgp::composed::{
-    ArmorOptions, Deserializable, DetachedSignature, SignedPublicKey, SignedSecretKey,
+    ArmorOptions, Deserializable, DetachedSignature, SignedSecretKey,
 };
 use pgp::crypto::hash::HashAlgorithm;
 use pgp::types::Password;
@@ -81,7 +81,6 @@ pub(crate) enum MavenError {
     /// Failure: pom xml.
     PomXml(quick_xml::Error),
     /// Failure: public key.
-    PublicKey(PgpError),
     /// Failure: read pom.
     ReadPom(PathIoError),
     /// Failure: refused.
@@ -157,7 +156,7 @@ impl MavenError {
     fn tool_message(&self) -> String {
         match *self {
             Self::PomVersion(_) | Self::Refused(_) | Self::ApiCheck(_) => self.to_string(),
-            Self::PomUtf8(_) | Self::PomXml(_) | Self::PomText(_) | Self::PomEntity(_) | Self::PomRoot(_) | Self::PomNoProject | Self::ReadPom(_) | Self::SigningKey(_) | Self::Passphrase(_) | Self::PublicKey(_) | Self::Signature(_) | Self::SignatureMismatch | Self::Snapshot | Self::PassphraseWithoutKey | Self::Unsigned | Self::HttpClient(_) | Self::NoDeploymentId(_) | Self::BadCredentials | Self::TempDir(_) | Self::Japicmp(_) => format!("maven_deploy: {self}"),
+            Self::PomUtf8(_) | Self::PomXml(_) | Self::PomText(_) | Self::PomEntity(_) | Self::PomRoot(_) | Self::PomNoProject | Self::ReadPom(_) | Self::SigningKey(_) | Self::Passphrase(_) | Self::Signature(_) | Self::SignatureMismatch | Self::Snapshot | Self::PassphraseWithoutKey | Self::Unsigned | Self::HttpClient(_) | Self::NoDeploymentId(_) | Self::BadCredentials | Self::TempDir(_) | Self::Japicmp(_) => format!("maven_deploy: {self}"),
             Self::Upload { url: ref _url, source: ref _source } => format!("maven_deploy: {self}"),
             Self::UploadFailed { url: ref _url, status: ref _status, text: ref _text } => format!("maven_deploy: {self}"),
         }
@@ -183,7 +182,6 @@ impl fmt::Display for MavenError {
                 f,
                 "MAVEN_GPG_PASSPHRASE does not unlock MAVEN_GPG_KEY ({source}); refusing"
             ),
-            Self::PublicKey(ref source) => write!(f, "public key is not valid: {source}"),
             Self::Signature(ref source) => write!(f, "signature is not valid: {source}"),
             Self::SignatureMismatch => f.write_str("signature does not match the data and key"),
             Self::Snapshot => f.write_str(
@@ -219,7 +217,7 @@ impl Error for MavenError {
             Self::PomUtf8(ref source) => Some(source),
             Self::PomXml(ref source) | Self::PomText(ref source) => Some(source),
             Self::ReadPom(ref source) => Some(source),
-            Self::SigningKey(ref source) | Self::Passphrase(ref source) | Self::PublicKey(ref source) | Self::Signature(ref source) => Some(source),
+            Self::SigningKey(ref source) | Self::Passphrase(ref source) | Self::Signature(ref source) => Some(source),
             Self::HttpClient(ref source) => Some(source),
             Self::Upload { ref source, url: ref _url } => Some(source),
             Self::TempDir(ref source) => Some(source),
@@ -656,33 +654,6 @@ pub(crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Resu
     Ok(out)
 }
 
-/// Checks a detached signature of the data against a public key.
-///
-/// # Errors
-///
-/// Returns an error when the key or signature cannot be read or the signature does not match.
-#[inline]
-pub(crate) fn maven_verify_detached(
-    public_armored: &str,
-    data: &[u8],
-    asc: &str,
-) -> Result<(), MavenError> {
-    let (public, _) = SignedPublicKey::from_armor_single(public_armored.as_bytes())
-        .map_err(MavenError::PublicKey)?;
-    let (signature, _) =
-        DetachedSignature::from_armor_single(asc.as_bytes()).map_err(MavenError::Signature)?;
-    if signature.verify(&public, data).is_ok()
-        || public
-            .public_subkeys
-            .iter()
-            .any(|sub| signature.verify(sub, data).is_ok())
-    {
-        Ok(())
-    } else {
-        Err(MavenError::SignatureMismatch)
-    }
-}
-
 fn maven_bundle_walk(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -1070,6 +1041,29 @@ pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use pgp::composed::SignedPublicKey;
+
+    fn maven_verify_detached(
+        public_armored: &str,
+        data: &[u8],
+        asc: &str,
+    ) -> Result<(), MavenError> {
+        let (public, _) = SignedPublicKey::from_armor_single(public_armored.as_bytes())
+            .map_err(MavenError::SigningKey)?;
+        let (signature, _) =
+            DetachedSignature::from_armor_single(asc.as_bytes()).map_err(MavenError::Signature)?;
+        if signature.verify(&public, data).is_ok()
+            || public
+                .public_subkeys
+                .iter()
+                .any(|sub| signature.verify(sub, data).is_ok())
+        {
+            Ok(())
+        } else {
+            Err(MavenError::SignatureMismatch)
+        }
+    }
+
     use std::env;
     use std::io::Cursor;
     use std::net::TcpListener;

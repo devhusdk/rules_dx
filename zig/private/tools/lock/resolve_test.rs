@@ -16,23 +16,25 @@ mod tests {
     const BASE: &str = "https://example.com/base-1.zip";
 
     const MANIFEST: &str = "// root manifest
-    .{
-        .name = .app,
-        .version = \"0.0.0\",
-        .dependencies = .{
-            .mini = .{
-                .url = \"https://example.com/mini-1.tar.gz\",
-                .hash = \"mini-1\",
-            },
-            .base = .{
-                .url = \"https://example.com/base-1.zip\",
-                .hash = \"base-1\",
-            },
+.{
+    .name = .app,
+    .version = \"0.0.0\",
+    .dependencies = .{
+        .mini = .{
+            .url = \"https://example.com/mini-1.tar.gz\",
+            .hash = \"mini-1\",
         },
-    }
-    ";
+        .base = .{
+            .url = \"https://example.com/base-1.zip\",
+            .hash = \"base-1\",
+        },
+    },
+}
+";
 
     struct Archives(FixtureFetch);
+
+    struct UnsafeArchive;
 
     impl Archives {
         fn new() -> Self {
@@ -51,8 +53,6 @@ mod tests {
             self.0.bytes(url)
         }
     }
-
-    struct UnsafeArchive;
 
     impl Download for UnsafeArchive {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {

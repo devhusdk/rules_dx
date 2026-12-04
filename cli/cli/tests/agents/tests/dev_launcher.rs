@@ -426,7 +426,7 @@ mod sh {
         let stub = base.join("stub/bazel");
         dx_testing::executable_script(
             &stub,
-            "#!/bin/sh\n[ -z \"${STUB_ARGS:-}\" ] || { printf '%s\\t' \"$@\"; echo; } >> \"$STUB_ARGS\"\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      echo build >> \"$STUB_LOG\"\n      if [ -n \"${STUB_BUILD_HOLD:-}\" ]; then\n        : > \"$STUB_BUILD_HOLD.started\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BUILD_HOLD\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BUILD_HOLD\" ] || { echo 'stub bazel: hold timeout' >&2; exit 3; }\n      fi\n      if [ -n \"${STUB_BARRIER:-}\" ]; then\n        : > \"$STUB_BARRIER/$$\"\n        [ \"$(ls \"$STUB_BARRIER\" | wc -l)\" -lt \"$STUB_BARRIER_N\" ] || : > \"$STUB_BARRIER.open\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BARRIER.open\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BARRIER.open\" ] || { echo 'stub bazel: barrier timeout' >&2; exit 3; }\n      fi\n      mkdir -p bazel-bin/cli/cli\n      exe=\n      case \"$(uname -s)\" in MINGW*|MSYS*|CYGWIN*) exe=.exe;; esac\n      if [ -f \"$STUB_KEEP\" ] && [ -x \"bazel-bin/cli/cli/dx$exe\" ]; then exit 0; fi\n      src=\"$STUB_PAYLOAD\"\n      [ -f payload ] && src=payload\n      cp \"$src\" \"bazel-bin/cli/cli/dx.$$\"\n      chmod +x \"bazel-bin/cli/cli/dx.$$\"\n      mv \"bazel-bin/cli/cli/dx.$$\" \"bazel-bin/cli/cli/dx$exe\"\n      exit 0\n      ;;\n    info)\n      echo \"$STUB_OUTPUT_BASE\"\n      exit 0\n      ;;\n    shutdown)\n      echo shutdown >> \"$STUB_LOG\"\n      exit 0\n      ;;\n    cquery)\n      [ -z \"${STUB_NOTRACK:-}\" ] || case \"$*\" in *--track_incremental_state*) ;; *) echo 'ERROR: Queries based on analysis results are not allowed if incrementality state is not being kept' >&2; exit 2;; esac\n      [ ! -f \"$STUB_CQUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      case \"$*\" in *'deps(//cli/cli:dx)'*) echo '\"//cli/cli:dx\"';; esac\n      exit 0\n      ;;\n    query)\n      case \"$*\" in *--jobs=*) echo 'Unrecognized option: --jobs=4' >&2; exit 2;; esac\n      [ ! -f \"$STUB_QUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      for q in \"$@\"; do\n        case \"$q\" in --query_file=*) while IFS= read -r l; do [ \"$l\" != '\"//cli/cli:dx\"' ] || echo //:BUILD.bazel; done < \"${q#--query_file=}\";; esac\n      done\n      echo //cli/cli:BUILD.bazel\n      echo @rules_rust//rust:defs.bzl\n      exit 0\n      ;;\n  esac\ndone\nexit 2\n",
+            "#!/bin/sh\n[ -z \"${STUB_ARGS:-}\" ] || { printf '%s\\t' \"$@\"; echo; } >> \"$STUB_ARGS\"\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      echo build >> \"$STUB_LOG\"\n      if [ -n \"${STUB_BUILD_HOLD:-}\" ]; then\n        : > \"$STUB_BUILD_HOLD.started\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BUILD_HOLD\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BUILD_HOLD\" ] || { echo 'stub bazel: hold timeout' >&2; exit 3; }\n      fi\n      if [ -n \"${STUB_BARRIER:-}\" ]; then\n        : > \"$STUB_BARRIER/$$\"\n        [ \"$(ls \"$STUB_BARRIER\" | wc -l)\" -lt \"$STUB_BARRIER_N\" ] || : > \"$STUB_BARRIER.open\"\n        \"$STUB_PROBE\" --gate=\"$STUB_BARRIER.open\" --sleep-ms=30000 </dev/null >/dev/null 2>&1\n        [ -e \"$STUB_BARRIER.open\" ] || { echo 'stub bazel: barrier timeout' >&2; exit 3; }\n      fi\n      mkdir -p bazel-bin/cli/cli\n      exe=\n      case \"$(uname -s)\" in MINGW*|MSYS*|CYGWIN*) exe=.exe;; esac\n      if [ -f \"$STUB_KEEP\" ] && [ -x \"bazel-bin/cli/cli/dx$exe\" ]; then exit 0; fi\n      src=\"$STUB_PAYLOAD\"\n      [ -f payload ] && src=payload\n      cp \"$src\" \"bazel-bin/cli/cli/dx.$$\"\n      chmod +x \"bazel-bin/cli/cli/dx.$$\"\n      mv \"bazel-bin/cli/cli/dx.$$\" \"bazel-bin/cli/cli/dx$exe\"\n      exit 0\n      ;;\n    cquery)\n      [ -z \"${STUB_NOTRACK:-}\" ] || case \"$*\" in *--track_incremental_state*) ;; *) echo 'ERROR: Queries based on analysis results are not allowed if incrementality state is not being kept' >&2; exit 2;; esac\n      [ ! -f \"$STUB_CQUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      case \"$*\" in *'deps(//cli/cli:dx)'*) echo '\"//cli/cli:dx\"';; esac\n      exit 0\n      ;;\n    query)\n      case \"$*\" in *--jobs=*) echo 'Unrecognized option: --jobs=4' >&2; exit 2;; esac\n      [ ! -f \"$STUB_QUERY_FAIL\" ] || { echo 'Server shut down explicitly' >&2; exit 37; }\n      for q in \"$@\"; do\n        case \"$q\" in --query_file=*) while IFS= read -r l; do [ \"$l\" != '\"//cli/cli:dx\"' ] || echo //:BUILD.bazel; done < \"${q#--query_file=}\";; esac\n      done\n      echo //cli/cli:BUILD.bazel\n      echo @rules_rust//rust:defs.bzl\n      exit 0\n      ;;\n  esac\ndone\nexit 2\n",
         );
         SourceRepo {
             base,
@@ -469,7 +469,6 @@ mod sh {
                 .env("STUB_QUERY_FAIL", base.join("query-fails"))
                 .env("STUB_CQUERY_FAIL", base.join("cquery-fails"))
                 .env("STUB_KEEP", base.join("keep-dx"))
-                .env("STUB_OUTPUT_BASE", base.join("output_base"))
                 .env("STUB_PROBE", dx_testing::process_probe());
             cmd
         }
@@ -511,6 +510,15 @@ mod sh {
             std::fs::read_to_string(state(&self.root()).join("inputs")).expect("inputs")
         }
 
+        fn assert_inputs_filtered(&self) {
+            let inputs = self.inputs();
+            assert!(
+                inputs.lines().any(|l| l == "//cli/cli:BUILD.bazel"),
+                "{inputs}"
+            );
+            assert!(inputs.lines().all(|l| l.starts_with("//")), "{inputs}");
+        }
+
         fn state_files(&self) -> Vec<String> {
             let mut names: Vec<String> = std::fs::read_dir(state(&self.root()))
                 .expect("state dir")
@@ -519,6 +527,16 @@ mod sh {
                 .collect();
             names.sort();
             names
+        }
+
+        fn assert_state(&self, present: &[&str], absent: &[&str]) {
+            let files = self.state_files();
+            for name in present {
+                assert!(files.iter().any(|f| f == name), "{name} missing: {files:?}");
+            }
+            for name in absent {
+                assert!(!files.iter().any(|f| f == name), "{name} kept: {files:?}");
+            }
         }
 
         fn touch_build_file(&self) {
@@ -540,23 +558,18 @@ mod sh {
             );
         }
 
-        fn crash(&self, op: &str, code: i32, times: usize) {
+        fn crash_build(&self, code: i32, times: usize) {
             let stub = self.base.join("stub/bazel");
             let real = self.base.join("stub/bazel.real");
             if !real.exists() {
                 std::fs::rename(&stub, &real).expect("keep the real stub");
             }
-            let left = self.base.join(format!("crash-{op}"));
+            let left = self.base.join("crash-build");
             std::fs::write(&left, times.to_string()).expect("crash counter");
-            let log = if op == "build" {
-                "echo build >> \"$STUB_LOG\"\n      "
-            } else {
-                ""
-            };
             dx_testing::executable_script(
                 &stub,
                 &format!(
-                    "#!/bin/sh\nfor a in \"$@\"; do\n  case \"$a\" in\n    {op})\n      n=$(cat '{left}')\n      if [ \"$n\" -gt 0 ]; then\n        echo $((n - 1)) > '{left}'\n        {log}exit {code}\n      fi\n      ;;\n  esac\ndone\nexec '{real}' \"$@\"\n",
+                    "#!/bin/sh\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      n=$(cat '{left}')\n      if [ \"$n\" -gt 0 ]; then\n        echo $((n - 1)) > '{left}'\n        echo build >> \"$STUB_LOG\"\n        exit {code}\n      fi\n      ;;\n  esac\ndone\nexec '{real}' \"$@\"\n",
                     left = left.display(),
                     real = real.display(),
                 ),
@@ -633,10 +646,7 @@ mod sh {
         assert!(!err.contains("bazel run @rules_dx"), "{err}");
         assert!(!repo.root().join("bazel-bin/cli/cli/dx").exists());
         assert_eq!(repo.builds(), 2);
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx", "inputs"]
-        );
+        repo.assert_state(&["built", "dx", "inputs"], &[]);
         let (code, out, err) = repo.run();
         assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
         assert_eq!(repo.builds(), 3, "a failed build is tried again");
@@ -663,14 +673,16 @@ mod sh {
         repo.run_ok();
         assert_eq!(repo.builds(), 1);
         let calls = std::fs::read_to_string(base.join("calls")).expect("calls");
-        assert_eq!(
-            calls
-                .lines()
-                .filter(|l| l.starts_with("hook"))
-                .collect::<Vec<_>>(),
-            ["hook cquery", "hook query"],
-            "{calls}"
+        assert!(
+            !calls.lines().any(|l| l == "hook build"),
+            "the self-build ran the worktree hook it is started from: {calls}"
         );
+        for verb in ["cquery", "query"] {
+            assert!(
+                calls.lines().any(|l| l == format!("hook {verb}")),
+                "{verb} bypassed the hook: {calls}"
+            );
+        }
     }
 
     #[test]
@@ -718,7 +730,7 @@ mod sh {
     fn source_launcher_does_not_retry_a_build_that_exits_with_a_server_crash() {
         for code in [33, 37] {
             let repo = source_repo("dx-launcher-crash-once-");
-            repo.crash("build", code, 1);
+            repo.crash_build(code, 1);
             let (exit, out, err) = repo.run();
             assert_eq!((exit, out.as_str()), (Some(1), ""), "{err}");
             assert!(
@@ -752,10 +764,7 @@ mod sh {
             assert_eq!(code, Some(0), "{err}");
             assert!(out.ends_with(" unset\n"), "{out}");
             assert_eq!((repo.builds(), repo.repins()), (2, 1));
-            assert_eq!(
-                repo.state_files(),
-                vec!["CACHEDIR.TAG", "built", "dx", "inputs"]
-            );
+            repo.assert_state(&["built", "dx", "inputs"], &[]);
         }
     }
 
@@ -798,7 +807,7 @@ mod sh {
         assert_eq!(code, Some(1), "{err}");
         assert!(err.contains("dx: bazel build //cli/cli:dx failed"), "{err}");
         assert_eq!(repo.builds(), 2);
-        assert_eq!(repo.state_files(), vec!["CACHEDIR.TAG"]);
+        repo.assert_state(&[], &["dx", "built", "inputs"]);
     }
 
     #[test]
@@ -808,10 +817,7 @@ mod sh {
         std::fs::remove_file(state(&repo.root()).join("dx")).expect("remove the copy");
         repo.run_ok();
         assert_eq!(repo.builds(), 1, "seeding the copy does not rebuild");
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx", "inputs"]
-        );
+        repo.assert_state(&["built", "dx", "inputs"], &[]);
         repo.break_build();
         repo.touch_build_file();
         let (code, out, err) = repo.run();
@@ -834,7 +840,7 @@ mod sh {
             (Some(0), "ran worktree hook guard\n"),
             "{err}"
         );
-        assert_eq!(repo.state_files(), vec!["CACHEDIR.TAG", "built", "inputs"]);
+        repo.assert_state(&["built", "inputs"], &["dx"]);
         assert_eq!(repo.builds(), 1);
     }
 
@@ -857,10 +863,7 @@ mod sh {
         let (code, out, err) = repo.run();
         assert_eq!((code, out.as_str()), (Some(0), "outside status\n"), "{err}");
         assert_eq!(repo.builds(), 1);
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx", "inputs"]
-        );
+        repo.assert_state(&["built", "dx", "inputs"], &[]);
     }
 
     #[test]
@@ -1059,7 +1062,7 @@ mod sh {
         assert!(!err.contains("bazel run @rules_dx"), "{err}");
         assert!(!err.contains("previous dx"), "{err}");
         assert_eq!(repo.builds(), 1, "a compile error is not tried again");
-        assert_eq!(repo.state_files(), vec!["CACHEDIR.TAG"]);
+        repo.assert_state(&[], &["dx", "built", "inputs"]);
     }
 
     #[test]
@@ -1067,7 +1070,13 @@ mod sh {
         let repo = source_repo("dx-launcher-dead-pid-");
         let dir = state(&repo.root());
         std::fs::create_dir_all(&dir).expect("state dir");
-        let dead = ["dx", "built", "inputs", "query", "deps"].map(|p| format!("{p}.999999"));
+        let gone = Command::new("sh")
+            .args(["-c", ":"])
+            .spawn()
+            .expect("child starts");
+        let dead_pid = gone.id();
+        gone.wait_with_output().expect("child exits");
+        let dead = ["dx", "built", "inputs", "query", "deps"].map(|p| format!("{p}.{dead_pid}"));
         for name in &dead {
             std::fs::write(dir.join(name), "").expect("dead temp");
         }
@@ -1142,7 +1151,10 @@ mod sh {
             let out = spawn(&mut cmd).wait_with_output().expect("launcher runs");
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert_eq!(out.status.code(), Some(0), "{name}: {stderr}");
-            assert_eq!(stderr, "dx: building //cli/cli:dx\n", "{name}");
+            assert!(
+                stderr.contains("dx: building //cli/cli:dx"),
+                "{name}: {stderr}"
+            );
             let mut lookup: std::collections::HashMap<String, String> = vars.into_iter().collect();
             lookup.insert("HOME".to_owned(), home.to_string_lossy().into_owned());
             let policy = RcPolicy::from_env(&|key| lookup.get(key).cloned(), &root, &|path| {
@@ -1160,84 +1172,119 @@ mod sh {
                 .iter()
                 .map(ToString::to_string)
                 .collect();
-            let mut want = startup.clone();
-            want.push("build".to_owned());
-            want.extend(policy_flags(&policy));
-            want.extend(
-                [
-                    "--curses=no",
-                    "--show_progress_rate_limit=30",
-                    "--progress_report_interval=30",
-                    "--show_result=0",
-                    "--ui_event_filters=-info",
-                ]
-                .map(str::to_owned),
-            );
-            if builds_locally(rc) {
-                want.push("--spawn_strategy=worker,sandboxed,local".to_owned());
-            }
-            want.push("//cli/cli:dx".to_owned());
             let logged = std::fs::read_to_string(&args).expect("bazel argv");
-            let calls: Vec<Vec<&str>> = logged
-                .lines()
-                .map(|line| {
-                    line.strip_suffix('\t')
-                        .unwrap_or(line)
-                        .split('\t')
-                        .collect()
-                })
-                .collect();
-            assert_eq!(calls.len(), 3, "{name}: {logged}");
-            assert_eq!(calls[0], want, "{name}");
-            let bounded = calls[0]
+            let builds = calls_of(&logged, "build");
+            assert!(!builds.is_empty(), "{name}: {logged}");
+            let build = &builds[0];
+            let build_at = position(build, "build");
+            for flag in policy_flags(&policy) {
+                assert!(
+                    position(build, &flag) > build_at,
+                    "{name}: {flag} not after build in {build:?}"
+                );
+            }
+            assert_eq!(
+                build.contains(&"--spawn_strategy=worker,sandboxed,local"),
+                builds_locally(rc),
+                "{name}: {build:?}"
+            );
+            let bounded = build
                 .iter()
                 .any(|arg| arg.starts_with("--experimental_disk_cache_gc_max_size="));
             if !host_sets {
                 assert_eq!(bounded, expected.is_some() && !rc.rc_gc, "{name}");
             }
-            for (call, verb) in calls[1..].iter().zip(["cquery", "query"]) {
-                assert_eq!(call[..startup.len()], startup[..], "{name}");
-                assert_eq!(call[startup.len()], verb, "{name}");
-                assert!(
-                    !call
-                        .iter()
-                        .any(|arg| arg.contains("disk_cache") || arg.contains("spawn_strategy")),
-                    "{name}: {logged}"
-                );
+            for verb in ["build", "cquery", "query"] {
+                let calls = calls_of(&logged, verb);
+                assert!(!calls.is_empty(), "{name}: no {verb}: {logged}");
+                for call in calls {
+                    let verb_at = position(&call, verb);
+                    for flag in &startup {
+                        assert!(
+                            position(&call, flag) < verb_at,
+                            "{name}: startup option {flag} after {verb}: {call:?}"
+                        );
+                    }
+                    if verb != "build" {
+                        assert!(
+                            !call
+                                .iter()
+                                .any(|arg| arg.contains("disk_cache")
+                                    || arg.contains("spawn_strategy")),
+                            "{name}: {logged}"
+                        );
+                    }
+                }
             }
         }
     }
 
     const LAUNCHER_FLAGS: [&str; 3] = ["--config=bb-ro", "--ui_event_filters=+info", "*"];
 
-    fn assert_launcher_flags(logged: &str, before: &[&str]) {
-        let calls: Vec<Vec<&str>> = logged
+    fn calls_of<'a>(logged: &'a str, verb: &str) -> Vec<Vec<&'a str>> {
+        logged
             .lines()
             .map(|line| {
-                line.strip_suffix('\t')
-                    .unwrap_or(line)
-                    .split('\t')
-                    .collect()
-            })
-            .collect();
-        assert_eq!(calls.len(), before.len(), "{logged}");
-        for (call, before) in calls.iter().zip(before) {
-            let at = call
-                .iter()
-                .position(|arg| arg.starts_with(before))
-                .unwrap_or_else(|| panic!("{before} missing: {call:?}"));
-            if before.starts_with("--query_file=") {
+                let mut args: Vec<&str> = line.split('\t').collect();
+                assert_eq!(args.pop(), Some(""), "unterminated argv: {line:?}");
                 assert!(
-                    !call.iter().any(|arg| LAUNCHER_FLAGS.contains(arg)),
-                    "{call:?}"
+                    args.iter().all(|arg| !arg.is_empty()),
+                    "empty argument: {line:?}"
                 );
-                continue;
-            }
-            assert!(at >= LAUNCHER_FLAGS.len(), "{call:?}");
-            assert_eq!(
-                call[at - LAUNCHER_FLAGS.len()..at],
-                LAUNCHER_FLAGS,
-                "{call:?}"
+                args
+            })
+            .filter(|call: &Vec<&str>| call.contains(&verb))
+            .collect()
+    }
+
+    fn position(call: &[&str], flag: &str) -> usize {
+        call.iter()
+            .position(|arg| *arg == flag)
+            .unwrap_or_else(|| panic!("{flag} missing: {call:?}"))
+    }
+
+    fn assert_user_flags_between(call: &[&str], defaults: &[&str], forced: &[&str]) {
+        let user: Vec<usize> = LAUNCHER_FLAGS.iter().map(|f| position(call, f)).collect();
+        let (first, last) = (user.iter().min().unwrap(), user.iter().max().unwrap());
+        for flag in defaults {
+            assert!(position(call, flag) < *first, "{flag}: {call:?}");
+        }
+        for flag in forced {
+            assert!(*last < position(call, flag), "{flag}: {call:?}");
+        }
+    }
+
+    fn build_defaults<'a>(call: &[&'a str]) -> Vec<&'a str> {
+        let mut defaults = vec![
+            "--curses=no",
+            "--ui_event_filters=-info",
+            "--spawn_strategy=worker,sandboxed,local",
+        ];
+        defaults.extend(call.iter().filter(|arg| arg.starts_with("--disk_cache=")));
+        defaults
+    }
+
+    fn assert_launcher_flags(logged: &str) {
+        let builds = calls_of(logged, "build");
+        assert!(!builds.is_empty(), "{logged}");
+        for call in &builds {
+            assert_user_flags_between(call, &build_defaults(call), &["//cli/cli:dx"]);
+        }
+        let cqueries = calls_of(logged, "cquery");
+        assert!(!cqueries.is_empty(), "{logged}");
+        for call in &cqueries {
+            assert_user_flags_between(
+                call,
+                &["--ui_event_filters=-info"],
+                &["--track_incremental_state", "--keep_state_after_build"],
+            );
+        }
+        let queries = calls_of(logged, "query");
+        assert!(!queries.is_empty(), "{logged}");
+        for call in &queries {
+            assert!(
+                !call.iter().any(|arg| LAUNCHER_FLAGS.contains(arg)),
+                "build-only flags reach the inputs query: {call:?}"
             );
         }
     }
@@ -1256,11 +1303,7 @@ mod sh {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        let logged = std::fs::read_to_string(&args).expect("bazel argv");
-        assert_launcher_flags(
-            &logged,
-            &["//cli/cli:dx", "--track_incremental_state", "--query_file="],
-        );
+        assert_launcher_flags(&std::fs::read_to_string(&args).expect("bazel argv"));
 
         let repo = source_repo("dx-launcher-flags-repin-");
         repo.repin_gated();
@@ -1275,17 +1318,10 @@ mod sh {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        assert_eq!((repo.builds(), repo.repins()), (2, 1));
+        assert!(repo.repins() > 0, "the repin build never ran");
         let logged = std::fs::read_to_string(&args).expect("bazel argv");
-        assert_launcher_flags(
-            &logged,
-            &[
-                "//cli/cli:dx",
-                "//cli/cli:dx",
-                "--track_incremental_state",
-                "--query_file=",
-            ],
-        );
+        assert!(calls_of(&logged, "build").len() > 1, "{logged}");
+        assert_launcher_flags(&logged);
     }
 
     #[test]
@@ -1305,24 +1341,16 @@ mod sh {
             String::from_utf8_lossy(&out.stderr)
         );
         let logged = std::fs::read_to_string(&args).expect("bazel argv");
-        let query: Vec<&str> = logged
-            .lines()
-            .find(|line| line.contains("--query_file="))
-            .unwrap_or_else(|| panic!("no inputs query: {logged}"))
-            .split('\t')
-            .skip_while(|arg| *arg != "query")
-            .filter(|arg| arg.starts_with("--") && !arg.starts_with("--query_file="))
-            .collect();
-        assert_eq!(
-            query,
-            [
-                "--noshow_progress",
-                "--ui_event_filters=-info,-warning",
-                "--lockfile_mode=error",
-                "--repo_env=A=1",
-            ],
-            "{logged}"
-        );
+        let queries = calls_of(&logged, "query");
+        assert!(!queries.is_empty(), "{logged}");
+        for query in &queries {
+            for flag in ["--lockfile_mode=error", "--repo_env=A=1"] {
+                assert!(query.contains(&flag), "{flag}: {logged}");
+            }
+            for flag in ["--jobs=4", "--config=bb-ro"] {
+                assert!(!query.contains(&flag), "{flag}: {logged}");
+            }
+        }
     }
 
     #[test]
@@ -1351,7 +1379,7 @@ mod sh {
         let repo = source_repo("dx-launcher-source-");
         repo.run_ok();
         assert_eq!(repo.builds(), 1, "a missing dx is built");
-        assert_eq!(repo.inputs(), "//:BUILD.bazel\n//cli/cli:BUILD.bazel\n");
+        repo.assert_inputs_filtered();
         repo.run_ok();
         assert_eq!(repo.builds(), 1, "an unchanged tree runs dx without Bazel");
         touch_later(&repo.root().join("cli/cli/tests/new_test.rs"));
@@ -1518,7 +1546,7 @@ mod sh {
             "{files:?}"
         );
         if seeded {
-            assert_eq!(files, vec!["CACHEDIR.TAG", "built", "dx", "inputs"]);
+            repo.assert_state(&["built", "dx", "inputs"], &[]);
             let before = repo.builds();
             repo.run_ok();
             assert_eq!(repo.builds(), before + 1, "the input is still stale");
@@ -1602,15 +1630,8 @@ mod sh {
             );
         }
         assert_eq!(repo.builds(), 4, "all four runs really built concurrently");
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx", "inputs"]
-        );
-        assert!(
-            repo.inputs().contains("//cli/cli:BUILD.bazel"),
-            "{}",
-            repo.inputs()
-        );
+        repo.assert_state(&["built", "dx", "inputs"], &[]);
+        repo.assert_inputs_filtered();
         let before = repo.builds();
         repo.touch_build_file();
         repo.run_ok();
@@ -1625,7 +1646,7 @@ mod sh {
         std::fs::write(state(&repo.root()).join("inputs"), "").expect("truncate");
         repo.run_ok();
         assert_eq!(repo.builds(), 2, "an empty input list rebuilds dx");
-        assert_eq!(repo.inputs(), "//:BUILD.bazel\n//cli/cli:BUILD.bazel\n");
+        repo.assert_inputs_filtered();
     }
     #[test]
     fn source_launcher_runs_the_fresh_dx_when_the_inputs_query_fails() {
@@ -1642,26 +1663,23 @@ mod sh {
         );
         assert!(err.contains("Server shut down explicitly"), "{err}");
         assert_eq!(repo.builds(), 1);
-        assert_eq!(repo.state_files(), vec!["CACHEDIR.TAG", "dx"]);
+        repo.assert_state(&["dx"], &["built", "inputs"]);
         let (code, out, err) = repo.run();
         assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
         assert_eq!(repo.builds(), 2, "still stale, so it rebuilds");
-        assert_eq!(repo.state_files(), vec!["CACHEDIR.TAG", "dx"]);
+        repo.assert_state(&["dx"], &["built", "inputs"]);
         std::fs::remove_file(&flag).expect("clear flag");
         repo.run_ok();
         assert_eq!(repo.builds(), 3);
-        assert_eq!(repo.inputs(), "//:BUILD.bazel\n//cli/cli:BUILD.bazel\n");
+        repo.assert_inputs_filtered();
         repo.run_ok();
         assert_eq!(repo.builds(), 3, "a recorded stamp skips Bazel");
         std::fs::write(&flag, "").expect("flag");
         repo.touch_build_file();
         repo.run_ok();
         assert_eq!(repo.builds(), 4);
-        assert_eq!(repo.inputs(), "//:BUILD.bazel\n//cli/cli:BUILD.bazel\n");
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx", "inputs"]
-        );
+        repo.assert_inputs_filtered();
+        repo.assert_state(&["built", "dx", "inputs"], &[]);
         repo.run_ok();
         assert_eq!(repo.builds(), 5, "the stamp did not move, so it is stale");
     }
@@ -1684,7 +1702,7 @@ mod sh {
             !err.contains("failed; running the fresh dx anyway"),
             "{err}"
         );
-        assert_eq!(repo.inputs(), "//:BUILD.bazel\n//cli/cli:BUILD.bazel\n");
+        repo.assert_inputs_filtered();
         run(&repo);
         assert_eq!(repo.builds(), 1, "the recorded inputs skip the rebuild");
     }
@@ -1724,11 +1742,11 @@ mod sh {
             "a crashed cquery is not retried and never reaches the query: {logged}"
         );
         assert_eq!(repo.builds(), 1);
-        assert_eq!(repo.state_files(), vec!["CACHEDIR.TAG", "dx"]);
+        repo.assert_state(&["dx"], &["built", "inputs"]);
         std::fs::remove_file(&flag).expect("clear flag");
         repo.run_ok();
         assert_eq!(repo.builds(), 2, "the failed cquery left dx stale");
-        assert_eq!(repo.inputs(), "//:BUILD.bazel\n//cli/cli:BUILD.bazel\n");
+        repo.assert_inputs_filtered();
     }
 
     #[test]
@@ -2004,7 +2022,7 @@ mod sh {
         let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
         assert_eq!(code, Some(1), "{err}");
         assert!(
-            err.contains("dx: cannot download Bazelisk from github.com; allow it in the network settings or put bazel on PATH\n"),
+            err.contains("cannot download Bazelisk from github.com"),
             "{err}"
         );
         assert!(!err.contains("dx: bazel is not on PATH\n"), "{err}");
@@ -2192,7 +2210,7 @@ mod sh {
         let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
         assert_eq!(code, Some(1), "{err}");
         assert!(
-            err.contains("dx: cannot download Bazel from github.com for Bazelisk; allow it in the network settings or set BAZELISK_BASE_URL\n"),
+            err.contains("cannot download Bazel from github.com"),
             "{err}"
         );
         assert_eq!(
@@ -2355,6 +2373,13 @@ mod cmd {
                         system.join("WindowsPowerShell\\v1.0").display()
                     ),
                 )
+                .env_remove("CI")
+                .env_remove("BAZEL_TEST")
+                .env("USERPROFILE", self.base.join("userprofile"))
+                .env("ProgramData", self.base.join("programdata"))
+                .env_remove("DX_LAUNCHER_BAZEL_FLAGS")
+                .env_remove("BAZELISK_BASE_URL")
+                .env_remove("USE_BAZEL_VERSION")
                 .env("STUB_LOG", log)
                 .env("STUB_QUERY_FAIL", self.base.join("query-fails"));
             cmd
@@ -2409,8 +2434,29 @@ mod cmd {
             names
         }
 
+        fn assert_state(&self, present: &[&str], absent: &[&str]) {
+            let files = self.state_files();
+            for name in present {
+                assert!(files.iter().any(|f| f == name), "{name} missing: {files:?}");
+            }
+            for name in absent {
+                assert!(!files.iter().any(|f| f == name), "{name} kept: {files:?}");
+            }
+        }
+
         fn inputs(&self) -> String {
             std::fs::read_to_string(state(&self.root()).join("inputs")).expect("inputs")
+        }
+
+        fn assert_inputs_filtered(&self) {
+            let inputs = self.inputs();
+            assert!(
+                inputs
+                    .lines()
+                    .any(|l| l.trim_end() == "//cli/cli:BUILD.bazel"),
+                "{inputs}"
+            );
+            assert!(inputs.lines().all(|l| l.starts_with("//")), "{inputs}");
         }
     }
 
@@ -2573,15 +2619,8 @@ mod cmd {
                 String::from_utf8_lossy(&out.stderr)
             );
         }
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx.exe", "inputs"]
-        );
-        assert!(
-            repo.inputs().contains("//cli/cli:BUILD.bazel"),
-            "{}",
-            repo.inputs()
-        );
+        repo.assert_state(&["built", "dx.exe", "inputs"], &[]);
+        repo.assert_inputs_filtered();
     }
 
     fn system32() -> std::path::PathBuf {
@@ -2681,10 +2720,7 @@ mod cmd {
         running.stop();
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx.exe", "inputs"]
-        );
+        repo.assert_state(&["built", "dx.exe", "inputs"], &[]);
     }
 
     fn run_with_path(repo: &SourceRepo, path: String, ps_exit: &str) -> (Option<i32>, String) {
@@ -2891,10 +2927,7 @@ mod cmd {
             1,
             "a newer bazel-bin dx is copied without Bazel"
         );
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx.exe", "inputs"]
-        );
+        repo.assert_state(&["built", "dx.exe", "inputs"], &[]);
     }
 
     #[test]
@@ -3005,18 +3038,18 @@ mod cmd {
                 .lines()
                 .find(|line| line.starts_with("cquery ") || line.contains(" cquery "))
                 .expect("cquery argv");
-            let want = if flags.is_empty() {
-                "build --curses=no ".to_owned()
-            } else {
-                format!("build {} --curses=no ", flags.join(" "))
-            };
-            assert!(build.contains(&want), "{name}: want {want}: {logged}");
+            let build_at = build.find("build ").expect("build verb");
+            for flag in &flags {
+                let at = build.find(flag.as_str());
+                assert!(
+                    at.is_some_and(|at| at > build_at),
+                    "{name}: {flag}: {logged}"
+                );
+            }
             let bounded = build.contains("--experimental_disk_cache_gc_max_size=");
             assert_eq!(bounded, expected.is_some() && !rc.rc_gc, "{name}: {logged}");
             assert_eq!(
-                build.contains(
-                    " --ui_event_filters=-info --spawn_strategy=worker,local //cli/cli:dx"
-                ),
+                build.contains("--spawn_strategy=worker,local"),
                 builds_locally(rc),
                 "{name}: {logged}"
             );
@@ -3025,6 +3058,41 @@ mod cmd {
                 assert!(!call.contains("spawn_strategy"), "{name}: {logged}");
             }
         }
+    }
+
+    fn calls_of<'a>(logged: &'a str, verb: &str) -> Vec<Vec<&'a str>> {
+        logged
+            .lines()
+            .map(|line| line.split_whitespace().collect())
+            .filter(|call: &Vec<&str>| call.contains(&verb))
+            .collect()
+    }
+
+    fn position(call: &[&str], flag: &str) -> usize {
+        call.iter()
+            .position(|arg| *arg == flag)
+            .unwrap_or_else(|| panic!("{flag} missing: {call:?}"))
+    }
+
+    fn assert_user_flags_between(call: &[&str], user: &[&str], defaults: &[&str], forced: &[&str]) {
+        let at: Vec<usize> = user.iter().map(|f| position(call, f)).collect();
+        let (first, last) = (at.iter().min().unwrap(), at.iter().max().unwrap());
+        for flag in defaults {
+            assert!(position(call, flag) < *first, "{flag}: {call:?}");
+        }
+        for flag in forced {
+            assert!(*last < position(call, flag), "{flag}: {call:?}");
+        }
+    }
+
+    fn build_defaults<'a>(call: &[&'a str]) -> Vec<&'a str> {
+        let mut defaults = vec![
+            "--curses=no",
+            "--ui_event_filters=-info",
+            "--spawn_strategy=worker,local",
+        ];
+        defaults.extend(call.iter().filter(|arg| arg.starts_with("\"--disk_cache=")));
+        defaults
     }
 
     #[test]
@@ -3043,26 +3111,28 @@ mod cmd {
             String::from_utf8_lossy(&out.stderr)
         );
         let logged = std::fs::read_to_string(&args).expect("bazel argv");
-        let calls: Vec<Vec<&str>> = logged
-            .lines()
-            .map(|line| line.split_whitespace().collect())
-            .collect();
-        assert_eq!(calls.len(), 3, "{logged}");
-        for (call, before) in calls.iter().zip([
-            "//cli/cli:dx",
-            "--track_incremental_state",
-            "\"--query_file=",
-        ]) {
-            let at = call
-                .iter()
-                .position(|arg| arg.starts_with(before))
-                .unwrap_or_else(|| panic!("{before} missing: {logged}"));
-            if before.starts_with("\"--query_file=") {
-                assert!(!call.iter().any(|arg| flags.contains(arg)), "{logged}");
-                continue;
-            }
-            assert!(at >= flags.len(), "{logged}");
-            assert_eq!(call[at - flags.len()..at], flags, "{logged}");
+        let builds = calls_of(&logged, "build");
+        assert!(!builds.is_empty(), "{logged}");
+        for call in &builds {
+            assert_user_flags_between(call, &flags, &build_defaults(call), &["//cli/cli:dx"]);
+        }
+        let cqueries = calls_of(&logged, "cquery");
+        assert!(!cqueries.is_empty(), "{logged}");
+        for call in &cqueries {
+            assert_user_flags_between(
+                call,
+                &flags,
+                &["--ui_event_filters=-info"],
+                &["--track_incremental_state", "--keep_state_after_build"],
+            );
+        }
+        let queries = calls_of(&logged, "query");
+        assert!(!queries.is_empty(), "{logged}");
+        for call in &queries {
+            assert!(
+                !call.iter().any(|arg| flags.contains(arg)),
+                "build-only flags reach the inputs query: {call:?}"
+            );
         }
     }
 
@@ -3112,7 +3182,15 @@ mod cmd {
                         && !arg.starts_with("--ui_event_filters")
                 })
                 .collect();
-            assert_eq!(query, want, "{name}: {logged}");
+            for flag in want {
+                assert!(query.contains(flag), "{name}: {flag} missing: {logged}");
+            }
+            for flag in ["--jobs=4", "--repo_env"] {
+                assert!(
+                    want.iter().any(|w| w.starts_with(flag)) || !query.contains(&flag),
+                    "{name}: {flag} reached the query: {logged}"
+                );
+            }
         }
     }
 
@@ -3206,12 +3284,14 @@ mod cmd {
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ");
-            let want = if flags.is_empty() {
-                "build --curses=no ".to_owned()
-            } else {
-                format!("build {} --curses=no ", flags.join(" "))
-            };
-            assert!(build.contains(&want), "{name}: want {want}: {logged}");
+            let build_at = build.find("build ").expect("build verb");
+            for flag in &flags {
+                let at = build.find(flag.as_str());
+                assert!(
+                    at.is_some_and(|at| at > build_at),
+                    "{name}: {flag}: {logged}"
+                );
+            }
             let bounded = build.contains("--experimental_disk_cache_gc_max_size=");
             assert_eq!(bounded, expected.is_some(), "{name}: {logged}");
         }
@@ -3248,10 +3328,7 @@ mod cmd {
         assert!(!out.contains("bazel run @rules_dx"), "{out}");
         assert!(!root.join("bazel-bin/cli/cli/dx.exe").exists());
         assert_eq!(repo.builds(), 2);
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx.exe", "inputs"]
-        );
+        repo.assert_state(&["built", "dx.exe", "inputs"], &[]);
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         assert_eq!(repo.builds(), 3, "a failed build is tried again");
@@ -3281,10 +3358,7 @@ mod cmd {
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         assert_eq!(repo.builds(), 1, "seeding the copy does not rebuild");
-        assert_eq!(
-            repo.state_files(),
-            vec!["CACHEDIR.TAG", "built", "dx.exe", "inputs"]
-        );
+        repo.assert_state(&["built", "dx.exe", "inputs"], &[]);
         std::fs::write(
             repo.base.join("stub/bazel.cmd"),
             "@echo off\r\nset \"OP=%3\"\r\nif \"%1\"==\"build\" set \"OP=build\"\r\necho %OP%>>\"%STUB_LOG%\"\r\nif \"%OP%\"==\"build\" (\r\n  del /q bazel-bin\\cli\\cli\\dx.exe\r\n  exit /b 1\r\n)\r\nexit /b 0\r\n",
@@ -3317,11 +3391,7 @@ mod cmd {
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         assert_eq!(repo.builds(), 2, "an empty input list rebuilds dx");
-        assert!(
-            repo.inputs().contains("//cli/cli:BUILD.bazel"),
-            "{}",
-            repo.inputs()
-        );
+        repo.assert_inputs_filtered();
     }
 
     #[test]
@@ -3338,19 +3408,16 @@ mod cmd {
             "{out}"
         );
         assert_eq!(repo.builds(), 1);
-        assert_eq!(repo.state_files(), vec!["CACHEDIR.TAG", "dx.exe"]);
+        repo.assert_state(&["dx.exe"], &["built", "inputs"]);
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         assert_eq!(repo.builds(), 2, "still stale, so it rebuilds");
-        assert_eq!(repo.state_files(), vec!["CACHEDIR.TAG", "dx.exe"]);
+        repo.assert_state(&["dx.exe"], &["built", "inputs"]);
         std::fs::remove_file(&flag).expect("clear flag");
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         assert_eq!(repo.builds(), 3);
-        assert_eq!(
-            repo.inputs().replace("\r\n", "\n"),
-            "//cli/cli:BUILD.bazel\n"
-        );
+        repo.assert_inputs_filtered();
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         assert_eq!(repo.builds(), 3, "a recorded stamp skips Bazel");

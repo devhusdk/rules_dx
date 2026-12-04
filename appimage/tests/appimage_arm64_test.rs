@@ -79,7 +79,7 @@ fn identity_names_the_aarch64_cell_and_the_target_bytes() {
         ELF_MACHINE_AARCH64
     );
     let files = identity["files"].as_object().expect("files object");
-    let packaged = |path: &str| files[path].as_str().expect(path).to_string();
+    let packaged = |path: &str| files[path].as_str().expect(path).to_owned();
     assert_eq!(
         packaged("usr/bin/dxhello"),
         dx_testing::sha256_file(&binary).expect("hash binary")

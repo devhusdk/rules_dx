@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -96,7 +96,7 @@ fn parse_entry(entry: &str) -> Result<Entry, String> {
             .split_once(':')
             .ok_or_else(|| format!("malformed data entry '{entry}'"))?;
         return Ok(Entry::Data {
-            rel: rel.to_string(),
+            rel: rel.to_owned(),
             src: src.into(),
         });
     }
@@ -518,7 +518,7 @@ mod tests {
             fs::write(root.join("liby.so"), b"GLIBC_2.34\0").unwrap();
             fs::write(root.join("NOTICE"), "notice").unwrap();
             fs::write(root.join("data.txt"), "data").unwrap();
-            Fixture { dir }
+            Self { dir }
         }
 
         fn path(&self, name: &str) -> PathBuf {

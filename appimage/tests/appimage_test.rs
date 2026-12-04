@@ -33,7 +33,7 @@ fn spawn_guard() -> std::sync::MutexGuard<'static, ()> {
 }
 
 fn relocate(source: &Path, dir: &str) -> (impl Drop + use<>, PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let _guard = spawn_guard();
     let scratch_guard = dx_test_scratch::scratch("appimage").unwrap();
     let scratch = scratch_guard.path();
@@ -107,7 +107,10 @@ fn relocated_image_runs_without_fuse_or_host_libraries() {
     let run = run_image(&image, &[]);
     assert!(run.status.success(), "run failed: {}", run.combined());
     let lines: Vec<&str> = run.stdout.lines().collect();
-    assert!(lines.contains(&"hello from the packaged resource"), "{lines:?}");
+    assert!(
+        lines.contains(&"hello from the packaged resource"),
+        "{lines:?}"
+    );
     assert!(lines.contains(&"greeting from libgreet"), "{lines:?}");
     let appdir = lines
         .iter()
@@ -249,7 +252,7 @@ fn truncated_and_corrupted_packages_fail() {
     assert!(!run.status.success(), "truncated image ran: {}", run.stdout);
 
     let (_corrupted_scratch, corrupted) = relocate(&source, "corrupted");
-    let mut damaged = bytes.clone();
+    let mut damaged = bytes;
     for byte in &mut damaged[runtime_len..runtime_len + 4096] {
         *byte = 0xff;
     }

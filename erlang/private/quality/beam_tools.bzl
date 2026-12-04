@@ -6,7 +6,7 @@ TOOLS = [
     tool(
         id = "credo",
         adapters = {"lint": ["elixir"]},
-        config = config(suffixes = [".exs"], tier_active = True),
+        config = config(suffixes = [".exs"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -41,7 +41,7 @@ TOOLS = [
     tool(
         id = "elvis",
         adapters = {"lint": ["erlang"]},
-        config = config(suffixes = ["elvis.config", ".config"], tier_active = True),
+        config = config(suffixes = ["elvis.config", ".config"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -90,7 +90,7 @@ TOOLS = [
     tool(
         id = "erlfmt",
         adapters = {"format": ["erlang"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -108,7 +108,7 @@ TOOLS = [
             files = [".formatter.exs"],
             ext = "exs",
             comment = "#",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(

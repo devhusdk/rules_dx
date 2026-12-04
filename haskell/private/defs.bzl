@@ -9,15 +9,12 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_test_coverage")
 load("//haskell/private/toolchain:transition.bzl", "ghc_mingw_transition")
 load("//tools/coverage:sh_test.bzl", "sh_test")
-load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _DEFAULT_GHCOPTS = "DEFAULT_GHCOPTS", _DEFAULT_LIBRARY_GHCOPTS = "DEFAULT_LIBRARY_GHCOPTS", _HASKELL_CELLS = "HASKELL_CELLS", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH", _STANDARD_GHCOPTS = "STANDARD_GHCOPTS", _STRICT_GHCOPTS = "STRICT_GHCOPTS", _STRICT_LIBRARY_GHCOPTS = "STRICT_LIBRARY_GHCOPTS")
+load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _DEFAULT_GHCOPTS = "DEFAULT_GHCOPTS", _DEFAULT_LIBRARY_GHCOPTS = "DEFAULT_LIBRARY_GHCOPTS", _HASKELL_CELLS = "HASKELL_CELLS", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
 DEFAULT_GHCOPTS = _DEFAULT_GHCOPTS
 DEFAULT_LIBRARY_GHCOPTS = _DEFAULT_LIBRARY_GHCOPTS
 HASKELL_CELLS = _HASKELL_CELLS
 HASKELL_COMPATIBLE_WITH = _HASKELL_COMPATIBLE_WITH
-STANDARD_GHCOPTS = _STANDARD_GHCOPTS
-STRICT_GHCOPTS = _STRICT_GHCOPTS
-STRICT_LIBRARY_GHCOPTS = _STRICT_LIBRARY_GHCOPTS
 
 HaskellInfo = _HaskellInfo
 

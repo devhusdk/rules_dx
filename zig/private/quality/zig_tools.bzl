@@ -16,7 +16,7 @@ TOOLS = [
     tool(
         id = "zig_fmt",
         adapters = {"format": ["zig"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         severity = severity(default = "error"),
         support = [
             row(

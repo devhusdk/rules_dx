@@ -1,4 +1,4 @@
-use crate::config::{LoadProblem, Tier, load, parse};
+use crate::config::{LoadProblem, load, parse};
 use crate::conventions::ConventionProblem;
 
 fn message(text: &str) -> String {
@@ -10,10 +10,8 @@ fn a_full_file_parses() {
     let config = parse(
         r#"
 schema_version = 1
-tier = "strict"
 
 [families.rust]
-tier = "standard"
 lint = ["clippy"]
 disabled = false
 
@@ -22,15 +20,17 @@ exclude = ["//third_party/..."]
 "#,
     )
     .unwrap();
-    assert_eq!(config.tier, Some(Tier::Strict));
-    assert_eq!(config.families["rust"].tier, Some(Tier::Standard));
+    assert_eq!(
+        config.families["rust"].lint.as_deref(),
+        Some(["clippy".to_owned()].as_slice())
+    );
     assert_eq!(config.scope.exclude, ["//third_party/..."]);
 }
 
 #[test]
 fn schema_version_is_required() {
     assert_eq!(
-        parse("tier = \"strict\"").unwrap_err(),
+        parse("skip_tools = []").unwrap_err(),
         LoadProblem::Convention(ConventionProblem::MissingSchemaVersion)
     );
     assert!(message("schema_version = 9").contains("the only accepted value is 1"));
@@ -56,8 +56,7 @@ fn paths_are_not_supported_yet() {
 }
 
 #[test]
-fn bad_tier_and_pattern_are_errors() {
-    assert!(message("schema_version = 1\ntier = \"loose\"").contains("loose"));
+fn a_bad_pattern_is_an_error() {
     assert!(
         message("schema_version = 1\n[scope]\nexclude = [\"third_party\"]")
             .contains("invalid label pattern")
@@ -65,7 +64,7 @@ fn bad_tier_and_pattern_are_errors() {
 }
 
 #[test]
-fn a_missing_file_is_the_standard_tier() {
+fn a_missing_file_is_no_config() {
     let scratch = dx_test_scratch::scratch("dx_config_").unwrap();
     let dir = scratch.path().to_path_buf();
     assert_eq!(load(&dir).unwrap(), None);
@@ -82,10 +81,10 @@ fn large_files_allow_parses_and_rejects_unknown_keys() {
 
 #[test]
 fn errors_name_the_line_and_column() {
-    let typo = message("schema_version = 1\n\ntierr = \"strict\"\n");
+    let typo = message("schema_version = 1\n\nskip_tool = []\n");
     assert!(typo.starts_with("dx.toml:3:1: "), "{typo}");
-    assert!(typo.contains("unknown field `tierr`"), "{typo}");
-    let no_equals = message("schema_version = 1\ntier \"strict\"\n");
+    assert!(typo.contains("unknown field `skip_tool`"), "{typo}");
+    let no_equals = message("schema_version = 1\nskip_tools []\n");
     assert!(no_equals.contains("dx.toml:2:"), "{no_equals}");
 }
 

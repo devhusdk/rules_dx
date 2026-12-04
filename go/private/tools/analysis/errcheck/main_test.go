@@ -22,8 +22,9 @@ func TestMainReportsOnlyUncheckedErrors(t *testing.T) {
 		source   string
 		findings int
 	}{
-		{"nothing to report", "package main\n\nfunc fails() error { return nil }\n\nfunc main() {\n\t_ = fails()\n}\n", 0},
+		{"nothing to report", "package main\n\nfunc fails() error { return nil }\n\nfunc main() {\n\tif err := fails(); err != nil {\n\t\tpanic(err)\n\t}\n}\n", 0},
 		{"unchecked error", "package main\n\nfunc fails() error { return nil }\n\nfunc main() {\n\tfails()\n}\n", 1},
+		{"blank error", "package main\n\nfunc fails() error { return nil }\n\nfunc main() {\n\t_ = fails()\n}\n", 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -41,7 +42,7 @@ func TestMainReportsOnlyUncheckedErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			var out, errOut bytes.Buffer
-			if code := Main([]string{cfgPath, "-profile=standard"}, &out, &errOut); code != 0 {
+			if code := Main([]string{cfgPath}, &out, &errOut); code != 0 {
 				t.Fatalf("exit %d: %s", code, errOut.String())
 			}
 			var report map[string]map[string]json.RawMessage

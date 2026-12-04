@@ -226,9 +226,8 @@ common:ci --disk_cache=
 # Under --config=ci, drop repository contents cache entries unused for 60 days.
 common:ci --repo_contents_cache_gc_max_age=60d
 
-# Compiler warnings fail the build under the strict profile.
+# Compiler warnings fail the build.
 common --@rules_dx//config:warnings_as_errors=true
-common --@rules_dx//config:config_tier=strict
 
 # The workspace policy dx generates from dx.toml.
 common --@rules_dx//config:workspace=//.dx:policy
@@ -298,7 +297,7 @@ common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_xml_check=@rules_dx//config:off_tool
 common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
 
-# The clippy tier.
+# The clippy config.
 common --@rules_dx//config:clippy_flag=-Wclippy::all
 common --@rules_dx//config:clippy_flag=-Wclippy::pedantic
 common --@rules_dx//config:clippy_flag=-Wclippy::nursery

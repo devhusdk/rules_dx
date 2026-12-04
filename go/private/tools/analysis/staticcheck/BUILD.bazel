@@ -25,14 +25,8 @@ go_test(
     name = "staticcheck_test",
     size = "small",
     srcs = ["checks_test.go"],
-    data = [
-        "//core/quality/tiers/staticcheck:standard.conf",
-        "//core/quality/tiers/staticcheck:strict.conf",
-    ],
+    data = ["//core/quality/configs/staticcheck:config.conf"],
     embed = [":staticcheck"],
-    env = {
-        "STANDARD_CONF": "$(rootpath //core/quality/tiers/staticcheck:standard.conf)",
-        "STRICT_CONF": "$(rootpath //core/quality/tiers/staticcheck:strict.conf)",
-    },
+    env = {"CONFIG_CONF": "$(rootpath //core/quality/configs/staticcheck:config.conf)"},
     deps = ["@org_golang_x_tools//go/analysis"],
 )

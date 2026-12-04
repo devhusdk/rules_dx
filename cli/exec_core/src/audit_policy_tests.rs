@@ -1,4 +1,4 @@
-use super::{PolicyError, audit_tier, load_security_policy, today_utc};
+use super::{PolicyError, load_security_policy, today_utc};
 
 #[test]
 fn a_pinned_date_makes_the_audit_date_reproducible() {
@@ -45,36 +45,4 @@ fn security_policy_read_failures_and_absent_file_are_explicit() {
         load_security_policy(workspace),
         Err(PolicyError::Read { .. })
     ));
-}
-
-#[test]
-fn an_invalid_dx_toml_fails_the_security_policy() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    std::fs::write(dir.path().join("dx.toml"), "tier = \"strict\"\n").expect("dx.toml");
-    let security = load_security_policy(dir.path()).expect_err("security");
-    assert!(matches!(security, PolicyError::SecurityInvalid(_)));
-    assert!(
-        security.to_string().contains("dx.toml: ")
-            && security.to_string().contains("schema_version is missing"),
-        "{security}"
-    );
-}
-
-#[test]
-fn the_audit_tier_is_strict_without_dx_toml() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let workspace = dir.path();
-    assert_eq!(
-        audit_tier(workspace).expect("no dx.toml"),
-        dx_audit::tier_base::Tier::Strict
-    );
-    std::fs::write(
-        workspace.join("dx.toml"),
-        "schema_version = 1\ntier = \"standard\"\n",
-    )
-    .expect("dx.toml");
-    assert_eq!(
-        audit_tier(workspace).expect("standard dx.toml"),
-        dx_audit::tier_base::Tier::Standard
-    );
 }

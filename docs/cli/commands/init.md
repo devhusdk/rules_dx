@@ -65,7 +65,7 @@ Init writes every path in the [fixed file set](#fixed-file-set). You can rerun `
 
 When the writes succeed, `--apply` runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`. It does not run when a write fails, or with `--no-generate`.
 
-Init writes no `dx.toml`, no root tool config such as `ruff.toml` or `biome.json`, and no `security.toml` or `license.toml`. Those files are yours. Without `dx.toml` every family runs at the strict tier. To opt down, write `dx.toml` with a top-level `tier = "standard"`; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from `dx.toml`, or from the defaults when there is none, for the languages it finds.
+Init writes no `dx.toml`, no root tool config such as `ruff.toml` or `biome.json`, and no `security.toml` or `license.toml`. Those files are yours. Without `dx.toml` every family runs its curated tools with the shipped config; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from `dx.toml`, or from the defaults when there is none, for the languages it finds.
 
 ## Licenses
 
@@ -216,7 +216,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .dx/local/bin` and `watch_file .dx/local/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |
 | `.vscode/extensions.json` | lines | Written when missing. Recommended extension ids that are missing are added, and the lint and format extensions of deselected tools are removed; other ids stay in order. |
 | `.dx/BUILD.bazel` | whole | Generated from `dx.toml` (see the [config reference](config.md#dxtoml)): the workspace policy for the families found in the tree, and a `<tool>_config` target for each root tool config. `.dx/bazelrc` selects it with `--@rules_dx//config:workspace=//.dx:policy`. A flag in your root `.bazelrc` after the import wins. |
-| `.dx/config/` | whole | Generated from `dx.toml`: a `base.<ext>` for each tool of a family found in the tree, on the tier `dx.toml` picks. dx removes the files under `.dx` that it does not generate. |
+| `.dx/config/` | whole | Generated from `dx.toml`: a `base.<ext>` for each tool of a family found in the tree. dx removes the files under `.dx` that it does not generate. |
 | `BUILD.bazel` | once | Written when the root has neither `BUILD` nor `BUILD.bazel`. When the root has tool configs such as `ruff.toml`, dx keeps a marked `# dx:begin exports` block in it and leaves the rest alone. |
 | `.devcontainer/devcontainer.json` | pin | Written when missing. Only the `image` and the bazel feature version are updated, and only while they still name the image and feature dx wrote. Another image or feature is kept. |
 | `.editorconfig`, `.gitattributes` | once | Written when missing. Never rewritten. `.editorconfig` sets LF line endings, a final newline, UTF-8, and indent sizes per language. `.gitattributes` sets `* text=auto eol=lf` and CRLF for `*.bat`, `*.cmd` and `*.ps1`. |
@@ -286,7 +286,7 @@ with code `init_plan_partial`.
 - One file: `tools/dx test <file>`.
 - One test: `tools/dx test <label> -- --test_filter=<name>`.
 - Read the `--output=json` result.
-- Lint config: edit the tool's own root file; for tools without extends, run `tools/dx config override <tool>`; the tier is `tier` in dx.toml; never edit `.dx/` (generated, drift-checked).
+- Lint config: edit the tool's own root file; for tools without extends, run `tools/dx config override <tool>`; never edit `.dx/` (generated, drift-checked).
 <!-- dx:end -->
 ```
 

@@ -8,7 +8,7 @@ TOOLS = [
     tool(
         id = "chktex",
         adapters = {"lint": ["latex"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -23,7 +23,7 @@ TOOLS = [
     tool(
         id = "latexindent",
         adapters = {"format": ["latex"]},
-        config = config(suffixes = [".yaml", ".yml"], tier_active = True, tier_base = False),
+        config = config(suffixes = [".yaml", ".yml"], ships_config = True, binds_base = False),
         support = [
             row(
                 capability = "format",

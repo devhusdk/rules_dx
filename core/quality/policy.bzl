@@ -14,7 +14,6 @@ FamilyPolicyInfo = provider(
         "family_id": "Str: policy-family ID owning this selection.",
         "format": "List[str]: selected formatter IDs, in policy order.",
         "lint": "List[str]: selected lint tool IDs, in policy order.",
-        "tier": "Str: tier (standard or strict) the family's tools run on, empty for the workspace default.",
         "typecheck": "List[str]: selected typecheck tool IDs, in policy order.",
     },
 )
@@ -22,7 +21,7 @@ FamilyPolicyInfo = provider(
 QualityPolicyInfo = provider(
     doc = "Canonical aggregate workspace policy: family ID to section.",
     fields = {
-        "bases": "Dict[str, Target]: tool ID to the tier base config target, own bases over those of `extends`.",
+        "bases": "Dict[str, Target]: tool ID to the config target rules_dx ships, own bases over those of `extends`.",
         "configs": "Dict[str, Target]: tool ID to the native config target (carrying DxNativeConfigInfo) every target uses unless its aspect_hints bind one: `declared` over `bases`.",
         "declared": "Dict[str, Target]: tool ID to the config target declared in `configs`, own configs over those of `extends`.",
         "families": "Dict[str, FamilyPolicyInfo]: family ID to its section.",
@@ -69,7 +68,6 @@ def _quality_family_impl(ctx):
         format = selections["format"],
         audit = selections["audit"],
         disabled = ctx.attr.disabled,
-        tier = ctx.attr.tier,
     )]
 
 quality_family = rule(
@@ -92,9 +90,6 @@ quality_family = rule(
         "lint": attr.string_list(
             doc = "Lint tool ids selected for this quality family.",
             default = [],
-        ),
-        "tier": attr.string(
-            doc = "Tier the family's tools run on; empty uses the workspace tier.",
         ),
         "typecheck": attr.string_list(
             doc = "Typecheck tool ids selected for this quality family.",
@@ -167,7 +162,7 @@ workspace_policy = rule(
     doc = "Workspace quality policy built from family sections, optionally extending another policy.",
     attrs = {
         "bases": attr.label_list(
-            doc = "Tier base config targets for tools with no bound file. Any config in `configs` or `extends` wins over a base.",
+            doc = "Shipped config targets for tools with no bound file. Any config in `configs` or `extends` wins over a base.",
             providers = [DxNativeConfigInfo],
             default = [],
         ),

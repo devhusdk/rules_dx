@@ -2,14 +2,11 @@ use super::*;
 use crate::license_expr::{IdClass, LicenseExpr, TierOutcome, evaluate};
 
 fn load(body: &str) -> Result<LicensePolicy, PolicyProblem> {
-    load_licenses(
-        Some(&format!("schema_version = 1\n{body}")),
-        dx_config::Tier::Standard,
-    )
+    load_licenses(Some(&format!("schema_version = 1\n{body}")))
 }
 
-fn standard() -> LicensePolicy {
-    load_licenses(None, dx_config::Tier::Standard).expect("standard")
+fn shipped() -> LicensePolicy {
+    load_licenses(None).expect("shipped base")
 }
 
 fn tables() -> PolicyTables {
@@ -488,10 +485,10 @@ fn loader_converts_doc_shape_to_domain_records() {
 #[test]
 fn loader_defaults_missing_sections_to_the_base_and_stays_closed() {
     let policy = load("").expect("empty document loads");
-    assert_eq!(policy, standard());
+    assert_eq!(policy, shipped());
     assert_eq!(
-        load_licenses(Some(" \n"), dx_config::Tier::Standard),
-        Ok(standard())
+        load_licenses(Some(" \n")),
+        Ok(shipped())
     );
     assert!(policy.tables.allow.contains("MIT"));
     assert!(policy.sets.is_empty() && policy.exceptions.is_empty() && policy.inventory.is_empty());
@@ -546,7 +543,7 @@ fn loaded_exceptions_validate_against_audit_date() {
 
 #[test]
 fn schema_version_is_required_and_must_be_current() {
-    let read = |text: &str| load_licenses(Some(text), dx_config::Tier::Standard);
+    let read = |text: &str| load_licenses(Some(text));
     read("schema_version = 1\n").expect("v1 loads");
     for (bad, want) in [
         ("[policy]\nblocked = []\n", "schema_version is missing"),
@@ -749,7 +746,7 @@ expires = \"2000-01-01\"
 #[test]
 fn a_root_list_replaces_that_list_and_inherits_the_rest() {
     let policy = load("[policy.distributed]\nreview = [\"Zlib\"]\n").expect("merged");
-    let standard = standard();
+    let standard = shipped();
     assert_eq!(policy.tables.review, ["Zlib".to_owned()].into());
     assert_eq!(policy.tables.allow, standard.tables.allow);
     assert_eq!(policy.tables.deny, standard.tables.deny);
@@ -757,19 +754,17 @@ fn a_root_list_replaces_that_list_and_inherits_the_rest() {
 }
 
 #[test]
-fn the_strict_tier_denies_what_the_standard_tier_only_reviews() {
-    let standard = standard();
-    let strict = load_licenses(None, dx_config::Tier::Strict).expect("strict");
+fn the_shipped_base_denies_weak_copyleft_and_reviews_nothing() {
+    let base = shipped();
     for id in ["LGPL-3.0-only", "MPL-2.0", "EPL-2.0", "CDDL-1.0"] {
-        assert!(standard.tables.review.contains(id));
-        assert!(strict.tables.deny.contains(id));
+        assert!(base.tables.deny.contains(id), "{id}");
     }
-    assert!(strict.tables.review.is_empty());
+    assert!(base.tables.review.is_empty());
     let root = "schema_version = 1\n[distribution]\ninternal = [\"//a/...\"]\n";
-    let strict_root = load_licenses(Some(root), dx_config::Tier::Strict).expect("strict root");
-    assert_eq!(strict_root.tables, strict.tables);
+    let with_root = load_licenses(Some(root)).expect("root");
+    assert_eq!(with_root.tables, base.tables);
     assert_eq!(
-        strict_root.distribution.internal,
+        with_root.distribution.internal,
         ["//a/...".to_owned()].into()
     );
 }

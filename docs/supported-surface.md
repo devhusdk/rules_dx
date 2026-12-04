@@ -2486,12 +2486,10 @@ Macro or function.
 | Argument | Required | Default |
 | --- | --- | --- |
 | `name` | yes |  |
-| `tier` | yes |  |
 | `families` | no | `None` |
 | `defaults` | no | `True` |
 | `disabled` | no | `[]` |
 | `configs` | no | `[]` |
-| `bases` | no | `{}` |
 | `visibility` | no | `None` |
 
 #### `lua_doc_shard`
@@ -7496,7 +7494,6 @@ Tag `zig.lock`:
 | `@rules_dx//config:buf_breaking_against` | `label_flag` | `@rules_dx//config:buf_breaking_none` |  |
 | `@rules_dx//config:clippy_flag` | `alias` | `@rules_rust//rust/settings:clippy_flag` |  |
 | `@rules_dx//config:clippy_output_diagnostics` | `alias` | `@rules_rust//rust/settings:clippy_output_diagnostics` |  |
-| `@rules_dx//config:config_tier` | `string_flag` | `strict` | `standard`, `strict` |
 | `@rules_dx//config:extra_rustc_flag` | `alias` | `@rules_rust//rust/settings:extra_rustc_flag` |  |
 | `@rules_dx//config:python_version` | `alias` | pinned |  |
 | `@rules_dx//config:rustc_output_diagnostics` | `alias` | `@rules_rust//rust/settings:rustc_output_diagnostics` |  |
@@ -7613,7 +7610,7 @@ Tag `zig.lock`:
 | `@rules_dx//config:tool_zizmor` | `label_flag` | `@dx_tools//:zizmor` |  |
 | `@rules_dx//config:toolchain_linker_preference` | `alias` | `@rules_rust//rust/settings:toolchain_linker_preference` |  |
 | `@rules_dx//config:toolchains` | `bool_flag` | `False` |  |
-| `@rules_dx//config:toolchains_gate` | `alias` | `<computed at line 71>` |  |
+| `@rules_dx//config:toolchains_gate` | `alias` | `<computed at line 62>` |  |
 | `@rules_dx//config:toolchains_gate_open` | `bool_flag` | `True` |  |
 | `@rules_dx//config:warnings_as_errors` | `bool_flag` | `True` |  |
 | `@rules_dx//config:workspace` | `label_flag` | `@rules_dx//config:default_workspace_policy` |  |
@@ -7806,5 +7803,5 @@ Run these with `bazel run <target>`.
 
 | Schema | Version |
 | --- | --- |
-| `events.schema.json` | `4.3` |
-| `dx.schema.json` | `1.8` |
+| `events.schema.json` | `4.4` |
+| `dx.schema.json` | `1.9` |

@@ -6,7 +6,8 @@ use quality_adapter::{
 
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::{
-    DEADNIX_STANDARD, Path, PathBuf, RealBackend, RealTool, RunnerError, dependency_failure,
+    DEADNIX_SHIPPED, Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines,
+    dependency_failure,
     execution, parsed, reanchor, staging, yamlfmt_document_start,
 };
 
@@ -281,7 +282,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let tool = call.tool;
             let scratch = &call.staged.scratch;
             let cache = scratch.root().join("dx-trivy-cache");
-            let severities = tier_lines(tool_id, call.config, TRIVY_DEFAULT_SEVERITIES)?;
+            let severities = config_lines(tool_id, call.config, TRIVY_DEFAULT_SEVERITIES)?;
             let severities: Vec<&str> = severities.iter().map(String::as_str).collect();
             if let Some(chart_root) = helm_chart_root(tool) {
                 return scan_chart(backend, call, &cache, &severities, &chart_root);
@@ -417,7 +418,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if !tool.upstream_diagnostics.is_empty() {
                 return backend.check_file_family_delegated(tool_id, tool, pairs);
             }
-            let checks = tier_lines(tool_id, call.config, DEADNIX_STANDARD)?;
+            let checks = config_lines(tool_id, call.config, DEADNIX_SHIPPED)?;
             let reports = |name: &str| checks.iter().any(|check| check == name);
             let (lambda_arg, lambda_pattern_names) =
                 (reports("lambda-arg"), reports("lambda-pattern-names"));
@@ -549,7 +550,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let scratch = &call.staged.scratch;
             let (refs, names) = super::single_run::paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let persona = tier_lines(tool_id, call.config, ZIZMOR_DEFAULT_PERSONA)?.remove(0);
+            let persona = config_lines(tool_id, call.config, ZIZMOR_DEFAULT_PERSONA)?.remove(0);
             let invocation = commands::zizmor_check(&tool.binary, &refs, &persona);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
@@ -779,26 +780,9 @@ fn module_source_finding(
     }
 }
 
-const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../tiers/trivy_config/standard.txt");
-const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../tiers/zizmor/standard.txt");
+const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");
+const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/config.txt");
 
-fn tier_lines(
-    tool_id: &str,
-    config: Option<&Path>,
-    standard: &str,
-) -> Result<Vec<String>, RunnerError> {
-    let text = match config {
-        Some(path) => std::fs::read_to_string(path)
-            .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
-        None => standard.to_owned(),
-    };
-    Ok(text
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect())
-}
 
 const ARM_DIR_REL: &str = "dx-bicep-arm";
 

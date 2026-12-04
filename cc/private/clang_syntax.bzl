@@ -476,7 +476,7 @@ def _clang_syntax_impl(target, ctx):
             tidy_closure = depset([profile.config])
             tidy_disabled = profile.disabled_checks
     else:
-        tidy_error = "clang_syntax: %s has no clang_tidy config; bind a clang_tidy_config or a policy with the tier base" % target.label
+        tidy_error = "clang_syntax: %s has no clang_tidy config; bind a clang_tidy_config or a policy with the dx base" % target.label
     argvs = []
     envs = []
     inputs = []

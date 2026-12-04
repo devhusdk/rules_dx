@@ -1,4 +1,4 @@
-// Package govet runs the go vet analyzers for the selected quality profile.
+// Package govet runs the go vet analyzers and the extra analyzers dx adds.
 package govet
 
 import (
@@ -67,7 +67,7 @@ import (
 	"golang.org/x/tools/go/analysis/passes/waitgroup"
 )
 
-var defaults = []*analysis.Analyzer{
+var analyzers = []*analysis.Analyzer{
 	appends.Analyzer,
 	asmdecl.Analyzer,
 	assign.Analyzer,
@@ -112,9 +112,6 @@ var defaults = []*analysis.Analyzer{
 	unusedresult.Analyzer,
 	unusedwrite.Analyzer,
 	waitgroup.Analyzer,
-}
-
-var strictOnly = []*analysis.Analyzer{
 	bodyclose.Analyzer,
 	errorlint.NewAnalyzer(),
 	exhaustive.Analyzer,
@@ -125,20 +122,7 @@ var strictOnly = []*analysis.Analyzer{
 	analyzer.NewDeferOnlyAnalyzer(),
 }
 
-var (
-	active   = defaults
-	excludes = map[string][]*regexp.Regexp{}
-)
-
-func analyzersFor(profile string) ([]*analysis.Analyzer, error) {
-	switch profile {
-	case "standard":
-		return defaults, nil
-	case "strict":
-		return append(append([]*analysis.Analyzer{}, defaults...), strictOnly...), nil
-	}
-	return nil, fmt.Errorf("unknown profile %q, want standard or strict", profile)
-}
+var excludes = map[string][]*regexp.Regexp{}
 
 type analyzerConfig map[string]struct {
 	ExcludeFiles map[string]string `json:"exclude_files"`
@@ -178,21 +162,16 @@ func loadExcludes(path string, valid []*analysis.Analyzer) (map[string][]*regexp
 
 func configure(extra []string) error {
 	flags := flag.NewFlagSet("govet", flag.ContinueOnError)
-	profile := flags.String("profile", "standard", "standard or strict")
 	config := flags.String("config", "", "govet config with excludes per analyzer")
 	if err := flags.Parse(extra); err != nil {
 		return err
 	}
-	chosen, err := analyzersFor(*profile)
-	if err != nil {
-		return err
-	}
-	active = chosen
 	excludes = map[string][]*regexp.Regexp{}
 	if *config == "" {
 		return nil
 	}
-	excludes, err = loadExcludes(*config, chosen)
+	var err error
+	excludes, err = loadExcludes(*config, analyzers)
 	return err
 }
 
@@ -249,7 +228,6 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	opts := unit.Options{
 		Configure: configure,
 		Filter:    filter,
-		Select:    func([]string) []*analysis.Analyzer { return active },
 	}
-	return unit.Run("govet", defaults, opts, args, stdout, stderr)
+	return unit.Run("govet", analyzers, opts, args, stdout, stderr)
 }

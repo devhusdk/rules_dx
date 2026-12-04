@@ -19,7 +19,7 @@ TOOLS = [
             comment = "#",
             init_order = 5,
             family = "dart",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(

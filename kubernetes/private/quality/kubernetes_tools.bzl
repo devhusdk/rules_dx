@@ -20,7 +20,7 @@ TOOLS = [
         id = "kubeconform",
         adapters = {"lint": ["kubernetes"]},
         concerns = {"lint": "schema"},
-        config = config(suffixes = [".kubeconform.json"], files = ["kubernetes.kubeconform.json"], tier_active = True, tier_base = False, stage_native = True),
+        config = config(suffixes = [".kubeconform.json"], files = ["kubernetes.kubeconform.json"], ships_config = True, binds_base = False, stage_native = True),
         severity = severity(default = "error"),
         support = [
             row(

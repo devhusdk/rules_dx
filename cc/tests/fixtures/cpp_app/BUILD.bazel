@@ -8,10 +8,7 @@ exports_files(["fmt.BUILD.bazel"])
 
 genrule(
     name = "gtest_clang_tidy",
-    srcs = select({
-        "//config:config_tier_strict": ["//core/quality/tiers/clang_tidy:strict.clang-tidy"],
-        "//conditions:default": ["//core/quality/tiers/clang_tidy:standard.clang-tidy"],
-    }),
+    srcs = ["//core/quality/configs/clang_tidy:config.clang-tidy"],
     outs = ["gtest.clang-tidy"],
     cmd = "sed '$$ s/$$/,/' $< > $@ && printf '  -cert-err58-cpp,\\n  -cppcoreguidelines-avoid-goto,\\n  -modernize-type-traits\\n' >> $@",
 )

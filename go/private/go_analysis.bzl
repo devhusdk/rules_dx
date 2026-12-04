@@ -1,6 +1,5 @@
 """Runs the dx_gotype driver over one rules_go package and records its report."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_go//go:def.bzl", "GoArchive", "GoInfo")
 load("@rules_go//go/private:providers.bzl", "GoStdLib")
 load("//core:resources.bzl", "dx_heavy_resources")
@@ -83,17 +82,13 @@ def _bound_config(target, ctx, tool):
 
 def _tool_arguments(target, ctx, tool):
     """Returns the driver arguments and extra inputs for one tool."""
-    profile = ctx.attr._config_tier[BuildSettingInfo].value
     info = _bound_config(target, ctx, tool)
     if tool == "staticcheck":
         if info != None:
             return (["-config", info.config.path], info.closure)
     elif tool == "govet" or tool == "errcheck":
-        args = ["-profile=" + profile]
         if info != None:
-            args.append(("-exclude=" if tool == "errcheck" else "-config=") + info.config.path)
-            return (args, info.closure)
-        return (args, depset())
+            return ([("-exclude=" if tool == "errcheck" else "-config=") + info.config.path], info.closure)
     return [], depset()
 
 def _go_analysis_impl(target, ctx):
@@ -182,7 +177,6 @@ go_analysis_aspect = aspect(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],
         ),
-        "_config_tier": attr.label(default = "//config:config_tier"),
         "_errcheck": attr.label(
             default = "//config:tool_errcheck",
             cfg = "exec",

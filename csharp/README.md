@@ -67,8 +67,7 @@ only the framework it resolves to is analyzed.
 `roslyn` reads a `.globalconfig` bound with `roslyn_config`. Name it
 `.globalconfig` and put it at the root: the C# Dev Kit picks it up by that
 name, so your editor and `dx` report the same findings. Start from
-`standard.globalconfig` or `strict.globalconfig` in
-`core/quality/tiers/roslyn/`.
+`core/quality/configs/roslyn/config.globalconfig`.
 
 `csc` reports only compiler diagnostics (`CS*`), from the same per-framework
 compile that `roslyn` uses, so no extra compile runs. Analyzer findings come

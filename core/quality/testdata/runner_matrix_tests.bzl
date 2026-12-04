@@ -7,7 +7,7 @@ load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:pipeline.bzl", "real_request_stage")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
-load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel", "staged_config_rel", "tier_base_dirs")
+load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel", "staged_config_rel", "base_dirs")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_runtime_files", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
 visibility(["//core/..."])
@@ -95,19 +95,19 @@ def _runner_matrix_test_impl(ctx):
         configs[tool] = _single_file(ctx.attr.config_files[i]).short_path
         if i < len(ctx.attr.config_rels) and ctx.attr.config_rels[i]:
             configs[tool] = ctx.attr.config_rels[i]
-    for i, tool in enumerate(ctx.attr.tier_base_tools):
+    for i, tool in enumerate(ctx.attr.base_tools):
         if tool in configs:
-            fail("runner_matrix_test: tool '" + tool + "' already has a config; tier base would bind it twice")
-        info = ctx.attr.tier_bases[i][DxNativeConfigInfo]
+            fail("runner_matrix_test: tool '" + tool + "' already has a config; its shipped config would bind it twice")
+        info = ctx.attr.bases[i][DxNativeConfigInfo]
         config_rel = native_config_scratch_rel(info.config.short_path)
         if config_rel == None:
-            fail("runner_matrix_test: tier base config " + info.config.short_path + " escapes the scratch")
+            fail("runner_matrix_test: shipped config " + info.config.short_path + " escapes the scratch")
         rel = staged_config_rel(tool, config_rel)
         configs[tool] = rel
         for f in sorted(info.closure.to_list(), key = lambda f: f.short_path):
             closure_rel = native_config_scratch_rel(f.short_path)
             if closure_rel == None:
-                fail("runner_matrix_test: tier base file " + f.short_path + " escapes the scratch")
+                fail("runner_matrix_test: shipped config file " + f.short_path + " escapes the scratch")
             tool_files.append((tool, rel if f == info.config else closure_rel, f))
     editions = {}
     for i, tool in enumerate(ctx.attr.edition_tools):
@@ -344,10 +344,10 @@ _runner_matrix_test = rule(
         "config_files": attr.label_list(
             allow_files = True,
         ),
-        "tier_base_tools": attr.string_list(
-            doc = "Runner tier-base tools bound to their standard tier base.",
+        "base_tools": attr.string_list(
+            doc = "Runner base tools bound to their shipped config.",
         ),
-        "tier_bases": attr.label_list(
+        "bases": attr.label_list(
             providers = [DxNativeConfigInfo],
         ),
         "config_rels": attr.string_list(
@@ -450,9 +450,9 @@ def matrix_platform_case_names(cases, platform):
     """Returns the names of the cases that run on `platform`, per `matrix_case_platforms`."""
     return [case["name"] for case in cases if platform in matrix_case_platforms(case)]
 
-def _tier_base_tools(case):
+def _base_tools(case):
     bound = case.get("config_tools", []) + case.get("upstream_tools", [])
-    return [t for t in matrix_case_tools(case) if t in tier_base_dirs() and t not in bound]
+    return [t for t in matrix_case_tools(case) if t in base_dirs() and t not in bound]
 
 _FORWARDED_DEFAULTS = {
     "srcs": [],
@@ -530,14 +530,14 @@ def runner_matrix_suite(name, cases, extra_cases = []):
     """Instantiates one _runner_matrix_test per matrix case plus a suite; extra_cases are existing tests."""
     tests = []
     for case in cases:
-        tier_base_tools = _tier_base_tools(case)
+        base_tools = _base_tools(case)
         forwarded = {key: case.get(key, default) for key, default in _FORWARDED_DEFAULTS.items()}
         _runner_matrix_test(
             name = case["name"],
             capability = case["capability"],
             stages = case["stages"],
-            tier_base_tools = tier_base_tools,
-            tier_bases = ["//core/quality/tiers/%s:standard" % tier_base_dirs()[t] for t in tier_base_tools],
+            base_tools = base_tools,
+            bases = ["//core/quality/configs/%s:config" % base_dirs()[t] for t in base_tools],
             expected_file = case.get("expected_file"),
             size = matrix_case_size(case),
             tags = ["no-coverage", "block-network"] + [tag for tag in case.get("tags", []) if tag != "block-network"],

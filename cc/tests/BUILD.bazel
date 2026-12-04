@@ -66,13 +66,13 @@ rust_test(
 )
 
 rust_test(
-    name = "clang_tidy_tiers_test",
+    name = "clang_tidy_config_test",
     size = "small",
     testonly = True,
-    srcs = ["clang_tidy_tiers.rs"],
-    crate_name = "clang_tidy_tiers_test",
-    crate_root = "clang_tidy_tiers.rs",
-    data = ["//core/quality/tiers/clang_tidy:files"],
+    srcs = ["clang_tidy_config.rs"],
+    crate_name = "clang_tidy_config_test",
+    crate_root = "clang_tidy_config.rs",
+    data = ["//core/quality/configs/clang_tidy:files"],
 )
 
 rust_test(

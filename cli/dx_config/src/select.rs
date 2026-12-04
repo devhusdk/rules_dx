@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::config::{DxConfig, FamilyConfig, Tier};
-use crate::curated_defaults_gen::{CROSS_FAMILY_TOOLS, FAMILIES, OPT_IN_FAMILIES, OVERLAPS, TOOLS};
+use crate::config::{DxConfig, FamilyConfig};
+use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, OVERLAPS, TOOLS};
 
 #[derive(Clone, Copy)]
 pub struct CuratedFamily {
@@ -21,7 +21,6 @@ pub struct Overlap {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FamilySelection {
-    pub tier: Tier,
     pub lint: Vec<String>,
     pub format: Vec<String>,
     pub typecheck: Vec<String>,
@@ -37,19 +36,10 @@ impl FamilySelection {
             _ => &self.audit,
         }
     }
-
-    fn tools(&self) -> impl Iterator<Item = &String> {
-        self.lint
-            .iter()
-            .chain(&self.format)
-            .chain(&self.typecheck)
-            .chain(&self.audit)
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Selection {
-    pub tier: Tier,
     pub families: BTreeMap<String, FamilySelection>,
     pub disabled: BTreeSet<String>,
     pub exclude: Vec<String>,
@@ -83,17 +73,6 @@ pub enum SelectionProblem {
         concern: String,
         first: String,
         second: String,
-    },
-    #[error(
-        "tool `{tool}` is selected by family `{first}` ({first_tier}) and family `{second}` \
-         ({second_tier}); give both families the same `tier` or select `{tool}` in only one"
-    )]
-    TierConflict {
-        tool: String,
-        first: String,
-        first_tier: &'static str,
-        second: String,
-        second_tier: &'static str,
     },
 }
 
@@ -194,7 +173,6 @@ fn pick(
 
 fn apply(
     curated: &CuratedFamily,
-    root: Tier,
     over: Option<&FamilyConfig>,
     skip: &[String],
 ) -> Result<FamilySelection, SelectionProblem> {
@@ -202,7 +180,6 @@ fn apply(
     let over = over.unwrap_or(&none);
     let id = curated.id;
     Ok(FamilySelection {
-        tier: over.tier.unwrap_or(root),
         lint: pick(id, &over.lint, curated.lint, skip)?,
         format: pick(id, &over.format, curated.format, skip)?,
         typecheck: pick(id, &over.typecheck, curated.typecheck, skip)?,
@@ -211,7 +188,6 @@ fn apply(
 }
 
 pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProblem> {
-    let root = config.and_then(|config| config.tier).unwrap_or_default();
     let skip = config
         .map(|config| config.skip_tools.as_slice())
         .unwrap_or(&[]);
@@ -247,50 +223,21 @@ pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProble
         });
     for curated in FAMILIES.iter().copied().chain(opt_in) {
         let over = config.and_then(|config| config.families.get(curated.id));
-        let selection = apply(&curated, root, over, skip)?;
+        let selection = apply(&curated, over, skip)?;
         if over.is_some_and(|over| over.disabled) {
             disabled.insert(curated.id.to_owned());
         } else {
             families.insert(curated.id.to_owned(), selection);
         }
     }
-    check_tiers(&families)?;
     check_overlaps(&families)?;
     Ok(Selection {
-        tier: root,
         families,
         disabled,
         exclude: config
             .map(|config| config.scope.exclude.clone())
             .unwrap_or_default(),
     })
-}
-
-fn check_tiers(families: &BTreeMap<String, FamilySelection>) -> Result<(), SelectionProblem> {
-    let mut seen: BTreeMap<&str, (&str, Tier)> = BTreeMap::new();
-    for (id, family) in families {
-        for tool in family.tools() {
-            if CROSS_FAMILY_TOOLS.contains(&tool.as_str()) {
-                continue;
-            }
-            match seen.get(tool.as_str()) {
-                Some((first, tier)) if *tier != family.tier => {
-                    return Err(SelectionProblem::TierConflict {
-                        tool: tool.clone(),
-                        first: (*first).to_owned(),
-                        first_tier: tier.as_str(),
-                        second: id.clone(),
-                        second_tier: family.tier.as_str(),
-                    });
-                }
-                Some(_) => {}
-                None => {
-                    seen.insert(tool, (id, family.tier));
-                }
-            }
-        }
-    }
-    Ok(())
 }
 
 fn check_overlaps(families: &BTreeMap<String, FamilySelection>) -> Result<(), SelectionProblem> {

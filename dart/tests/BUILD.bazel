@@ -91,13 +91,13 @@ dx_wrapper_contract_tests(
 )
 
 rust_test(
-    name = "dart_tiers_test",
+    name = "dart_config_test",
     size = "medium",
-    srcs = ["dart_tiers_test.rs"],
-    crate_name = "dart_tiers_test",
-    crate_root = "dart_tiers_test.rs",
+    srcs = ["dart_config_test.rs"],
+    crate_name = "dart_config_test",
+    crate_root = "dart_config_test.rs",
     data = [
-        "//core/quality/tiers/dart:files",
+        "//core/quality/configs/dart:files",
         "//dart/private/tools:dart",
     ],
     env = {"DART": "$(rootpath //dart/private/tools:dart)"},

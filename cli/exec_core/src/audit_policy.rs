@@ -1,4 +1,3 @@
-use dx_error::DxError;
 use std::path::Path;
 
 pub const AUDIT_TODAY_ENV: &str = "DX_AUDIT_TODAY";
@@ -38,13 +37,6 @@ pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, Policy
     }
 }
 
-pub fn audit_tier(workspace: &Path) -> Result<dx_audit::tier_base::Tier, DxError> {
-    match dx_config::load(workspace) {
-        Ok(config) => Ok(config.and_then(|config| config.tier).unwrap_or_default()),
-        Err(problem) => Err(DxError::failure(format!("dx.toml: {problem}"))),
-    }
-}
-
 pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, PolicyError> {
     match read_workspace_text(workspace, rel) {
         Err(PolicyError::Read { error, .. }) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -57,14 +49,8 @@ pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, P
 pub fn load_security_policy(
     workspace: &Path,
 ) -> Result<dx_audit::exception::SecurityPolicy, PolicyError> {
-    use dx_audit::exception::{SecurityProblem, load_security};
-    let tier = audit_tier(workspace).map_err(|error| {
-        PolicyError::SecurityInvalid(SecurityProblem::InvalidToml {
-            message: error.message().to_owned(),
-        })
-    })?;
     let text = read_policy_text(workspace, "security.toml")?;
-    load_security(text.as_deref(), tier).map_err(PolicyError::SecurityInvalid)
+    dx_audit::exception::load_security(text.as_deref()).map_err(PolicyError::SecurityInvalid)
 }
 
 #[cfg(test)]

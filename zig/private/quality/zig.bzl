@@ -1,7 +1,7 @@
 """Zig real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_family_tier", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 TOOLS = {
     "zig": {
@@ -34,9 +34,6 @@ SHARD_SPECS = {
     "real_zig_lint": {
         "capability": "lint",
         "doc": "Additive Zig lint family aspect (zig ast-check).",
-        "extra_attrs": {
-            "_config_tier": attr.label(default = "//config:config_tier"),
-        },
         "shard": "zig",
     },
     "real_zig_typecheck": {
@@ -51,9 +48,9 @@ HOOK_ORDER = []
 
 HOOKS = {}
 
-def _zig_ast_check_hook(_target, ctx, _resolved, _capability, _what, _shared):
-    """Passes `strict` on the strict tier, which turns on the banned-pattern guard."""
-    return real_context(options = {"args": ["strict"] if real_family_tier(ctx, "zig") == "strict" else []})
+def _zig_ast_check_hook(_target, _ctx, _resolved, _capability, _what, _shared):
+    """Passes `strict`, which turns on the banned-pattern guard."""
+    return real_context(options = {"args": ["strict"]})
 
 _CFG = real_config(
     tools = TOOLS,

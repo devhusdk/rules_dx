@@ -10,7 +10,7 @@ TOOLS = [
             suffixes = [".ini"],
             files = ["checkmake.ini"],
             ext = "ini",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -28,7 +28,7 @@ TOOLS = [
             suffixes = [".bake.toml", ".toml"],
             files = [".bake.toml"],
             ext = "toml",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(

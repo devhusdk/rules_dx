@@ -362,9 +362,9 @@ fn fantomas_gets_a_root_editorconfig_with_lf_newlines() {
 #[test]
 fn shfmt_gets_the_bound_config_as_its_only_root_editorconfig() {
     let bound = RealTool {
-        config_rel: Some("core/quality/tiers/shfmt/standard.editorconfig".to_owned()),
+        config_rel: Some("core/quality/configs/shfmt/config.editorconfig".to_owned()),
         tool_files: vec![(
-            "core/quality/tiers/shfmt/standard.editorconfig".to_owned(),
+            "core/quality/configs/shfmt/config.editorconfig".to_owned(),
             b"[*]\nindent_style = tab\n".to_vec(),
         )],
         ..plain_tool()
@@ -429,7 +429,7 @@ fn selene_user_shipped_std_is_not_shadowed() {
 
 #[test]
 fn tools_without_a_bound_config_never_get_a_runner_default() {
-    for &tool_id in staging::TIER_BASE_TOOLS {
+    for &tool_id in staging::BASE_TOOLS {
         let backend = backend_for(tool_id, plain_tool(), missing_spawn);
         let empty = BTreeMap::new();
         let staged = backend
@@ -453,8 +453,8 @@ fn selene_embedded_std_is_the_merged_file() {
 }
 
 #[test]
-fn pmd_standard_tier_covers_unused_code() {
-    let text = std::str::from_utf8(include_bytes!("../../tiers/pmd/standard.xml")).expect("utf8");
+fn pmd_shipped_config_covers_unused_code() {
+    let text = std::str::from_utf8(include_bytes!("../../configs/pmd/config.xml")).expect("utf8");
     for rule in [
         "UnusedPrivateMethod",
         "UnusedPrivateField",
@@ -875,7 +875,12 @@ fn hadolint_bound(
     hadolint_report(argv, env)
 }
 
-const HADOLINT_DIRTY: &str =
+const HADOLINT_DIRTY: &str = concat!(
+    "FROM ubuntu:24.04@sha256:",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+    "RUN curl -sSL https://example.com/a.tgz | tar xz\n",
+);
+const HADOLINT_UNPINNED: &str =
     "FROM ubuntu:24.04\nRUN curl -sSL https://example.com/a.tgz | tar xz\n";
 
 #[test]
@@ -901,7 +906,10 @@ fn hadolint_check_runs_with_the_bound_config_and_is_check_only() {
             .diagnose(
                 "hadolint",
                 "lint",
-                &single("img/Dockerfile", "FROM ubuntu:24.04\n")
+                &single(
+                    "img/Dockerfile",
+                    HADOLINT_DIRTY.lines().next().expect("FROM line")
+                )
             )
             .expect("diagnosed"),
         [] as [quality_result::proto::Diagnostic; 0]
@@ -933,8 +941,8 @@ fn hadolint_bound_config_reaches_the_tool() {
 }
 
 #[test]
-fn hadolint_runs_the_dockerfile_guard_on_the_strict_tier_only() {
-    let bound = || RealTool {
+fn hadolint_runs_the_dockerfile_guard() {
+    let tool = RealTool {
         config_rel: Some("cfg/.hadolint.yaml".to_owned()),
         tool_files: vec![(
             "cfg/.hadolint.yaml".to_owned(),
@@ -942,16 +950,8 @@ fn hadolint_runs_the_dockerfile_guard_on_the_strict_tier_only() {
         )],
         ..plain_tool()
     };
-    let standard = backend_for("hadolint", bound(), hadolint_bound);
-    let findings = standard
-        .diagnose("hadolint", "lint", &single("Dockerfile", HADOLINT_DIRTY))
-        .expect("diagnosed");
-    assert_eq!(findings.len(), 1, "{findings:?}");
-    let mut tool = bound();
-    tool.args = vec!["strict".to_owned()];
-    let strict = backend_for("hadolint", tool, hadolint_bound);
-    let findings = strict
-        .diagnose("hadolint", "lint", &single("Dockerfile", HADOLINT_DIRTY))
+    let findings = backend_for("hadolint", tool, hadolint_bound)
+        .diagnose("hadolint", "lint", &single("Dockerfile", HADOLINT_UNPINNED))
         .expect("diagnosed");
     let rules: Vec<&str> = findings.iter().map(|f| f.rule_id.as_str()).collect();
     assert_eq!(rules, ["DL4006", "guard/unpinned_image"], "{findings:?}");
@@ -2354,7 +2354,7 @@ fn cfn_lint_always_passes_a_config_file() {
     let backend = backend_for("cfn_lint", plain_tool(), cfn_lint_fake);
     let findings = backend
         .diagnose("cfn_lint", "lint", &single("infra/a.yaml", CFN_CLEAN))
-        .expect("the standard tier config is written when none is bound");
+        .expect("the shipped config is written when none is bound");
     assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
@@ -2889,7 +2889,7 @@ fn cmakelint_lints_every_file_in_one_check_only_run() {
 }
 
 #[test]
-fn cmakelint_unbound_config_uses_the_standard_tier() {
+fn cmakelint_unbound_config_uses_the_shipped_config() {
     let backend = backend_for("cmakelint", plain_tool(), cmakelint_fake);
     let findings = backend
         .diagnose(
@@ -2897,7 +2897,7 @@ fn cmakelint_unbound_config_uses_the_standard_tier() {
             "lint",
             &single("CMakeLists.txt", CMAKELINT_CLEAN),
         )
-        .expect("the standard tier config is written when none is bound");
+        .expect("the shipped config is written when none is bound");
     assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 

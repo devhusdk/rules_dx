@@ -8,7 +8,7 @@ TOOLS = [
     tool(
         id = "phpcs",
         adapters = {"lint": ["php"]},
-        config = config(suffixes = [".xml", ".xml.dist"], tier_active = True),
+        config = config(suffixes = [".xml", ".xml.dist"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -28,7 +28,7 @@ TOOLS = [
         adapters = {
             "typecheck": ["php"],
         },
-        config = config(suffixes = [".neon", ".neon.dist"], tier_active = True, tier_source = "phpstan level 6 and phpstan-strict-rules"),
+        config = config(suffixes = [".neon", ".neon.dist"], ships_config = True, config_source = "phpstan level 6 and phpstan-strict-rules"),
         severity = severity(default = "error"),
         support = [
             row(

@@ -1,5 +1,5 @@
 {
-  "checksum": "b975fedd653268083ce132391463c8e796999adece2a6ff40d362fa17bb5f7f9",
+  "checksum": "f4ab2bef1a24ba907c643be5e5797737b2a37f5d718b57d574849f6fd71a69d4",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -29021,27 +29021,6 @@
       "targets": [],
       "version": "0.0.0"
     },
-    "tiers 0.0.0": {
-      "common_attrs": {
-        "edition": "2024"
-      },
-      "library_target_name": "tiers",
-      "license": "Apache-2.0",
-      "license_ids": [
-        "Apache-2.0"
-      ],
-      "name": "tiers",
-      "repository": null,
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "tiers",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.0.0"
-    },
     "tinystr 0.8.4": {
       "common_attrs": {
         "crate_features": [
@@ -34411,7 +34390,7 @@
     "generation_result 0.0.0": "cli/generation_result",
     "go_docs_tests 0.0.0": "tools/docs/go_docs_tests",
     "go_extract 0.0.0": "tools/docs/go/go_extract",
-    "gopls_gen 0.0.0": "core/quality/tiers/gopls_gen",
+    "gopls_gen 0.0.0": "core/quality/configs/gopls_gen",
     "haskell_extract 0.0.0": "tools/docs/haskell/haskell_extract",
     "hermetic 0.0.0": "tools/testing/hermetic",
     "hex_lock 0.0.0": "elixir/private/tools/hex_lock",
@@ -34469,7 +34448,6 @@
     "swift_lock 0.0.0": "swift/private/tools/swift_lock",
     "terraform_lock 0.0.0": "terraform/private/tools/terraform_lock",
     "thrift_tests 0.0.0": "thrift/thrift_tests",
-    "tiers 0.0.0": "tools/docs/tiers",
     "typescript_docs_tests 0.0.0": "tools/docs/typescript_docs_tests",
     "typescript_extract 0.0.0": "tools/docs/typescript/typescript_extract",
     "typescript_scoped_fixture 0.0.0": "typescript/tests/fixtures/typescript_scoped_fixture",

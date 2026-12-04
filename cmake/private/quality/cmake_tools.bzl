@@ -10,7 +10,7 @@ TOOLS = [
             suffixes = [".cmakelintrc"],
             files = [".cmakelintrc"],
             ext = "cmakelintrc",
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(default = "warning"),
         support = [
@@ -29,7 +29,7 @@ TOOLS = [
             suffixes = [".gersemirc", ".yaml", ".yml"],
             files = [".gersemirc"],
             ext = "yaml",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(

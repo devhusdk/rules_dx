@@ -38,5 +38,4 @@ dx_generated_policy(
             "typecheck": ["rustc"],
         },
     },
-    tier = "strict",
 )

@@ -77,7 +77,7 @@ GCC and Clang get `-Wall -Wextra -Werror`. MSVC and clang-cl get `/W4 /WX`.
 With warnings allowed, the same warnings still print. C sources never get a
 C++-only flag.
 
-The `strict` tier, the default, adds more warnings. GCC, MinGW GCC and Clang get
+These warnings come on top. GCC, MinGW GCC and Clang get
 `-Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wcast-align -Wcast-qual
 -Wdouble-promotion -Wfloat-equal -Wformat=2 -Wimplicit-fallthrough
 -Wmissing-declarations -Wpointer-arith -Wredundant-decls -Wundef -Wvla
@@ -92,8 +92,7 @@ GCC C++ sources also get `-Wextra-semi -Wuseless-cast`. C sources get
 -Wold-style-definition -Wstrict-prototypes`. clang-cl gets the Clang warnings of
 each language through `/clang:`. MSVC gets `/permissive-`, `/Wall` and
 `/external:W0`, `/external:anglebrackets` and `/external:env:INCLUDE`, with `/wd4514`, `/wd4668`, `/wd4710`, `/wd4711`, `/wd4820` and
-`/wd5045` switched off. The `standard` tier keeps `-Wall -Wextra` and `/W4`.
-Select the tier with `tier` in `dx.toml`.
+`/wd5045` switched off.
 
 ## Coverage
 

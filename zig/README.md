@@ -93,7 +93,7 @@ dx lint
 ```
 
 `zig_fmt` runs `zig fmt`. `zig_ast_check` runs `zig ast-check` once per file
-and reports syntax and AST errors. In the strict tier it also fails on
+and reports syntax and AST errors. It also fails on
 `catch unreachable`, `catch {}`, `std.debug.print` outside tests,
 `@panic("TODO...")`, and `@ptrCast`, `@alignCast` or `@intCast` without a
 `// SAFETY:` comment. `docs/cli/commands/quality.md` lists the rule IDs.

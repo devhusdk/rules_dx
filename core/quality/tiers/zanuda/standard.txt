@@ -1,6 +1,0 @@
-dont_disable_all_warnings
-exc_error_swallowing
-list_length_comparisons
-physical_equality
-use_match_instead_of_equality
-wrong_ignoring

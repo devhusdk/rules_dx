@@ -6,7 +6,7 @@ TOOLS = [
     tool(
         id = "detekt",
         adapters = {"lint": ["kotlin"]},
-        config = config(suffixes = [".yml", ".yaml"], tier_active = True),
+        config = config(suffixes = [".yml", ".yaml"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -60,7 +60,7 @@ TOOLS = [
     tool(
         id = "ktfmt",
         adapters = {"format": ["kotlin"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -73,7 +73,7 @@ TOOLS = [
     tool(
         id = "pmd",
         adapters = {"lint": ["java"]},
-        config = config(suffixes = [".xml"], tier_active = True),
+        config = config(suffixes = [".xml"], ships_config = True),
         severity = severity(
             default = "warning",
             categories = {
@@ -108,7 +108,7 @@ TOOLS = [
         id = "scalafix",
         severity = severity(floor = "warning"),
         adapters = {"lint": ["scala"]},
-        config = config(suffixes = [".conf"], tier_active = True),
+        config = config(suffixes = [".conf"], ships_config = True),
         support = [
             row(
                 capability = "lint",
@@ -122,7 +122,7 @@ TOOLS = [
     tool(
         id = "scalafmt",
         adapters = {"format": ["scala"]},
-        config = config(suffixes = [".conf"], files = [".scalafmt.conf"], tier_active = True),
+        config = config(suffixes = [".conf"], files = [".scalafmt.conf"], ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -136,7 +136,7 @@ TOOLS = [
         id = "spotbugs",
         adapters = {"lint": ["java"]},
         concerns = {"lint": "bytecode"},
-        config = config(suffixes = [".xml"], tier_active = True),
+        config = config(suffixes = [".xml"], ships_config = True),
         severity = severity(
             default = "warning",
             categories = {

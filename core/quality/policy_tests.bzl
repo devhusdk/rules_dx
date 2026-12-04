@@ -64,14 +64,14 @@ def policy_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "generated_families_error accepts capability, disabled and tier keys",
-                generated_families_error("p", {"python": {"disabled": ["audit"], "lint": ["ruff"], "tier": "strict"}}),
+                "generated_families_error accepts capability and disabled keys",
+                generated_families_error("p", {"python": {"disabled": ["audit"], "lint": ["ruff"]}}),
                 "",
             ),
             expect_equal(
                 "generated_families_error rejects an unknown spec key",
                 generated_families_error("p", {"python": {"lints": ["ruff"]}}),
-                "dx_generated_policy (p): family 'python' has unknown key 'lints'; use one of lint, typecheck, format, audit, disabled, tier",
+                "dx_generated_policy (p): family 'python' has unknown key 'lints'; use one of lint, typecheck, format, audit, disabled",
             ),
             expect_equal(
                 "merge_policy keeps the base without sections",
@@ -231,74 +231,74 @@ def policy_analysis_tests(name):
     )
 
 EXPECTED_PROFILE_OBSERVATIONS = """subject //core/quality:generated_policy_under_test
-field config.ansible_lint=core/quality/tiers/ansible_lint/standard.yaml
-field config.bicep=core/quality/tiers/bicep/standard.bicepconfig.json
-field config.biome=core/quality/tiers/biome/standard.json
-field config.buf=core/quality/tiers/buf/standard.yaml
-field config.buildifier=core/quality/tiers/buildifier/standard.json
-field config.cfn_lint=core/quality/tiers/cfn_lint/standard.yaml
-field config.checkmake=core/quality/tiers/checkmake/standard.ini
-field config.clang_format=core/quality/tiers/clang_format/standard.clang-format
-field config.clang_tidy=core/quality/tiers/clang_tidy/standard.clang-tidy
-field config.cmakelint=core/quality/tiers/cmakelint/standard.cmakelintrc
-field config.credo=core/quality/tiers/credo/standard.exs
-field config.dart=core/quality/tiers/dart/standard.yaml
-field config.detekt=core/quality/tiers/detekt/standard.yml
-field config.docstrfmt=core/quality/tiers/docstrfmt/standard.toml
-field config.elvis=core/quality/tiers/elvis/standard.config
-field config.errcheck=core/quality/tiers/errcheck/standard.txt
-field config.eslint=core/quality/tiers/eslint/standard.mjs
-field config.fortitude=core/quality/tiers/fortitude/standard.toml
-field config.fsharplint=core/quality/tiers/fsharplint/standard.json
-field config.gersemi=core/quality/tiers/gersemi/standard.yaml
-field config.govet=core/quality/tiers/govet/standard.json
-field config.gplint=core/quality/tiers/gplint/standard.json
-field config.graphql_eslint=core/quality/tiers/graphql_eslint/standard.json
-field config.hadolint=core/quality/tiers/hadolint/standard.yaml
-field config.hlint=core/quality/tiers/hlint/standard.yaml
-field config.julialint=core/quality/tiers/julialint/standard.toml
-field config.luals=core/quality/tiers/luals/standard.json
-field config.lychee=core/quality/tiers/lychee/standard.toml
-field config.markdown_check=core/quality/tiers/markdown_check/standard.txt
-field config.mbake=core/quality/tiers/mbake/standard.toml
-field config.mix_format=core/quality/tiers/mix_format/standard.exs
-field config.perlcritic=core/quality/tiers/perlcritic/standard.perlcriticrc
-field config.perltidy=core/quality/tiers/perltidy/standard.perltidyrc
-field config.phpcs=core/quality/tiers/phpcs/standard.xml
-field config.phpstan=core/quality/tiers/phpstan/standard.neon
-field config.pmd=core/quality/tiers/pmd/standard.xml
-field config.psscriptanalyzer=core/quality/tiers/psscriptanalyzer/standard.psd1
-field config.pydoclint=core/quality/tiers/pydoclint/standard.toml
-field config.qmlformat=core/quality/tiers/qmlformat/standard.qmlformat.ini
-field config.qmllint=core/quality/tiers/qmllint/standard.qmllint.ini
-field config.redocly=core/quality/tiers/redocly/standard.yaml
-field config.regal=core/quality/tiers/regal/standard.yaml
-field config.roslyn=core/quality/tiers/roslyn/standard.globalconfig
-field config.rubocop=core/quality/tiers/rubocop/standard.yml
-field config.ruff=core/quality/tiers/ruff/strict.toml
-field config.rustfmt=core/quality/tiers/rustfmt/standard.toml
-field config.scalafix=core/quality/tiers/scalafix/standard.conf
-field config.scalafmt=core/quality/tiers/scalafmt/standard.conf
-field config.selene=core/quality/tiers/selene/standard.toml
-field config.shellcheck=core/quality/tiers/shellcheck/standard.shellcheckrc
-field config.shfmt=core/quality/tiers/shfmt/standard.editorconfig
-field config.spotbugs=core/quality/tiers/spotbugs/standard.xml
-field config.sqlfluff=core/quality/tiers/sqlfluff/standard.cfg
-field config.staticcheck=core/quality/tiers/staticcheck/standard.conf
-field config.stylelint=core/quality/tiers/stylelint/standard.json
-field config.stylua=core/quality/tiers/stylua/standard.toml
-field config.swift_format=core/quality/tiers/swift_format/standard.json
-field config.swift_lint=core/quality/tiers/swift_lint/standard.json
-field config.taplo=core/quality/tiers/taplo/standard.toml
-field config.tflint=core/quality/tiers/tflint/standard.hcl
-field config.tombi=core/quality/tiers/tombi/standard.toml
-field config.trivy_config=core/quality/tiers/trivy_config/standard.txt
-field config.ty=core/quality/tiers/ty/standard.toml
-field config.typos=core/quality/tiers/typos/standard.toml
+field config.ansible_lint=core/quality/configs/ansible_lint/config.yaml
+field config.bicep=core/quality/configs/bicep/config.bicepconfig.json
+field config.biome=core/quality/configs/biome/config.json
+field config.buf=core/quality/configs/buf/config.yaml
+field config.buildifier=core/quality/configs/buildifier/config.json
+field config.cfn_lint=core/quality/configs/cfn_lint/config.yaml
+field config.checkmake=core/quality/configs/checkmake/config.ini
+field config.clang_format=core/quality/configs/clang_format/config.clang-format
+field config.clang_tidy=core/quality/configs/clang_tidy/config.clang-tidy
+field config.cmakelint=core/quality/configs/cmakelint/config.cmakelintrc
+field config.credo=core/quality/configs/credo/config.exs
+field config.dart=core/quality/configs/dart/config.yaml
+field config.detekt=core/quality/configs/detekt/config.yml
+field config.docstrfmt=core/quality/configs/docstrfmt/config.toml
+field config.elvis=core/quality/configs/elvis/config.config
+field config.errcheck=core/quality/configs/errcheck/config.txt
+field config.eslint=core/quality/configs/eslint/config.mjs
+field config.fortitude=core/quality/configs/fortitude/config.toml
+field config.fsharplint=core/quality/configs/fsharplint/config.json
+field config.gersemi=core/quality/configs/gersemi/config.yaml
+field config.govet=core/quality/configs/govet/config.json
+field config.gplint=core/quality/configs/gplint/config.json
+field config.graphql_eslint=core/quality/configs/graphql_eslint/config.json
+field config.hadolint=core/quality/configs/hadolint/config.yaml
+field config.hlint=core/quality/configs/hlint/config.yaml
+field config.julialint=core/quality/configs/julialint/config.toml
+field config.luals=core/quality/configs/luals/config.json
+field config.lychee=core/quality/configs/lychee/config.toml
+field config.markdown_check=core/quality/configs/markdown_check/config.txt
+field config.mbake=core/quality/configs/mbake/config.toml
+field config.mix_format=core/quality/configs/mix_format/config.exs
+field config.perlcritic=core/quality/configs/perlcritic/config.perlcriticrc
+field config.perltidy=core/quality/configs/perltidy/config.perltidyrc
+field config.phpcs=core/quality/configs/phpcs/config.xml
+field config.phpstan=core/quality/configs/phpstan/config.neon
+field config.pmd=core/quality/configs/pmd/config.xml
+field config.psscriptanalyzer=core/quality/configs/psscriptanalyzer/config.psd1
+field config.pydoclint=core/quality/configs/pydoclint/config.toml
+field config.qmlformat=core/quality/configs/qmlformat/config.qmlformat.ini
+field config.qmllint=core/quality/configs/qmllint/config.qmllint.ini
+field config.redocly=core/quality/configs/redocly/config.yaml
+field config.regal=core/quality/configs/regal/config.yaml
+field config.roslyn=core/quality/configs/roslyn/config.globalconfig
+field config.rubocop=core/quality/configs/rubocop/config.yml
+field config.ruff=core/quality/configs/ruff/config.toml
+field config.rustfmt=core/quality/configs/rustfmt/config.toml
+field config.scalafix=core/quality/configs/scalafix/config.conf
+field config.scalafmt=core/quality/configs/scalafmt/config.conf
+field config.selene=core/quality/configs/selene/config.toml
+field config.shellcheck=core/quality/configs/shellcheck/config.shellcheckrc
+field config.shfmt=core/quality/configs/shfmt/config.editorconfig
+field config.spotbugs=core/quality/configs/spotbugs/config.xml
+field config.sqlfluff=core/quality/configs/sqlfluff/config.cfg
+field config.staticcheck=core/quality/configs/staticcheck/config.conf
+field config.stylelint=core/quality/configs/stylelint/config.json
+field config.stylua=core/quality/configs/stylua/config.toml
+field config.swift_format=core/quality/configs/swift_format/config.json
+field config.swift_lint=core/quality/configs/swift_lint/config.json
+field config.taplo=core/quality/configs/taplo/config.toml
+field config.tflint=core/quality/configs/tflint/config.hcl
+field config.tombi=core/quality/configs/tombi/config.toml
+field config.trivy_config=core/quality/configs/trivy_config/config.txt
+field config.ty=core/quality/configs/ty/config.toml
+field config.typos=core/quality/configs/typos/config.toml
 field config.vale=core/quality/corpus_vale.ini
-field config.yamlfmt=core/quality/tiers/yamlfmt/standard.yaml
-field config.yamllint=core/quality/tiers/yamllint/standard.yaml
-field config.zizmor=core/quality/tiers/zizmor/standard.txt
+field config.yamlfmt=core/quality/configs/yamlfmt/config.yaml
+field config.yamllint=core/quality/configs/yamllint/config.yaml
+field config.zizmor=core/quality/configs/zizmor/config.txt
 field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
@@ -307,9 +307,8 @@ field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-field tier.python=strict
 aspect_field aspect_seen=True
-aspect_field field_count=77
+aspect_field field_count=76
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality:generated_policy_under_test
 aspect_field transitive_count=0
@@ -334,88 +333,6 @@ aspect_field aspect_seen=True
 aspect_field field_count=16
 aspect_field has_subject=True
 aspect_field subject_label=//core/quality:merged_generated_policy_under_test
-aspect_field transitive_count=0
-subject //core/quality:strict_generated_policy_under_test
-field config.ansible_lint=core/quality/tiers/ansible_lint/strict.yaml
-field config.bicep=core/quality/tiers/bicep/strict.bicepconfig.json
-field config.biome=core/quality/tiers/biome/strict.json
-field config.buf=core/quality/tiers/buf/strict.yaml
-field config.buildifier=core/quality/tiers/buildifier/strict.json
-field config.cfn_lint=core/quality/tiers/cfn_lint/strict.yaml
-field config.checkmake=core/quality/tiers/checkmake/strict.ini
-field config.clang_format=core/quality/tiers/clang_format/strict.clang-format
-field config.clang_tidy=core/quality/tiers/clang_tidy/strict.clang-tidy
-field config.cmakelint=core/quality/tiers/cmakelint/strict.cmakelintrc
-field config.credo=core/quality/tiers/credo/strict.exs
-field config.dart=core/quality/tiers/dart/strict.yaml
-field config.detekt=core/quality/tiers/detekt/strict.yml
-field config.docstrfmt=core/quality/tiers/docstrfmt/strict.toml
-field config.elvis=core/quality/tiers/elvis/strict.config
-field config.errcheck=core/quality/tiers/errcheck/strict.txt
-field config.eslint=core/quality/tiers/eslint/strict.mjs
-field config.fortitude=core/quality/tiers/fortitude/strict.toml
-field config.fsharplint=core/quality/tiers/fsharplint/strict.json
-field config.gersemi=core/quality/tiers/gersemi/strict.yaml
-field config.govet=core/quality/tiers/govet/strict.json
-field config.gplint=core/quality/tiers/gplint/strict.json
-field config.graphql_eslint=core/quality/tiers/graphql_eslint/strict.json
-field config.hadolint=core/quality/tiers/hadolint/strict.yaml
-field config.hlint=core/quality/tiers/hlint/strict.yaml
-field config.julialint=core/quality/tiers/julialint/strict.toml
-field config.luals=core/quality/tiers/luals/strict.json
-field config.lychee=core/quality/tiers/lychee/strict.toml
-field config.markdown_check=core/quality/tiers/markdown_check/strict.txt
-field config.mbake=core/quality/tiers/mbake/strict.toml
-field config.mix_format=core/quality/tiers/mix_format/strict.exs
-field config.perlcritic=core/quality/tiers/perlcritic/strict.perlcriticrc
-field config.perltidy=core/quality/tiers/perltidy/strict.perltidyrc
-field config.phpcs=core/quality/tiers/phpcs/strict.xml
-field config.phpstan=core/quality/tiers/phpstan/strict.neon
-field config.pmd=core/quality/tiers/pmd/strict.xml
-field config.psscriptanalyzer=core/quality/tiers/psscriptanalyzer/strict.psd1
-field config.pydoclint=core/quality/tiers/pydoclint/strict.toml
-field config.qmlformat=core/quality/tiers/qmlformat/strict.qmlformat.ini
-field config.qmllint=core/quality/tiers/qmllint/strict.qmllint.ini
-field config.redocly=core/quality/tiers/redocly/strict.yaml
-field config.regal=core/quality/tiers/regal/strict.yaml
-field config.roslyn=core/quality/tiers/roslyn/strict.globalconfig
-field config.rubocop=core/quality/tiers/rubocop/strict.yml
-field config.ruff=core/quality/tiers/ruff/strict.toml
-field config.rustfmt=core/quality/tiers/rustfmt/strict.toml
-field config.scalafix=core/quality/tiers/scalafix/strict.conf
-field config.scalafmt=core/quality/tiers/scalafmt/strict.conf
-field config.selene=core/quality/tiers/selene/strict.toml
-field config.shellcheck=core/quality/tiers/shellcheck/strict.shellcheckrc
-field config.shfmt=core/quality/tiers/shfmt/strict.editorconfig
-field config.spotbugs=core/quality/tiers/spotbugs/strict.xml
-field config.sqlfluff=core/quality/tiers/sqlfluff/strict.cfg
-field config.staticcheck=core/quality/tiers/staticcheck/strict.conf
-field config.stylelint=core/quality/tiers/stylelint/strict.json
-field config.stylua=core/quality/tiers/stylua/strict.toml
-field config.swift_format=core/quality/tiers/swift_format/strict.json
-field config.swift_lint=core/quality/tiers/swift_lint/strict.json
-field config.taplo=core/quality/tiers/taplo/strict.toml
-field config.tflint=core/quality/tiers/tflint/strict.hcl
-field config.tombi=core/quality/tiers/tombi/strict.toml
-field config.trivy_config=core/quality/tiers/trivy_config/strict.txt
-field config.ty=core/quality/tiers/ty/strict.toml
-field config.typos=core/quality/tiers/typos/strict.toml
-field config.vale=core/quality/tiers/vale/strict.ini
-field config.yamlfmt=core/quality/tiers/yamlfmt/strict.yaml
-field config.yamllint=core/quality/tiers/yamllint/strict.yaml
-field config.zizmor=core/quality/tiers/zizmor/strict.txt
-field disabled.python.audit=False
-field disabled.python.format=False
-field disabled.python.lint=False
-field disabled.python.typecheck=False
-field family.python.audit=
-field family.python.format=
-field family.python.lint=lint-a
-field family.python.typecheck=
-aspect_field aspect_seen=True
-aspect_field field_count=76
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality:strict_generated_policy_under_test
 aspect_field transitive_count=0"""
 
 def policy_profile_analysis_tests(name):
@@ -425,7 +342,6 @@ def policy_profile_analysis_tests(name):
         subjects = [
             ":generated_policy_under_test",
             ":merged_generated_policy_under_test",
-            ":strict_generated_policy_under_test",
         ],
         expected_observations = EXPECTED_PROFILE_OBSERVATIONS,
     )

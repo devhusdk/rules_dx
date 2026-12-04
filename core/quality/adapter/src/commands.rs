@@ -2088,7 +2088,7 @@ fn perltidy(binary: &Path, args: &[&str], files: &[&Path], config: Option<&Path>
     assemble(binary, head, files, "")
 }
 
-/// One batched check under the bound tier profile, which also stops user profiles loading.
+/// One batched check under the bound profile, which also stops user profiles loading.
 #[must_use]
 pub fn perlcritic_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation {
     let mut head = vec![
@@ -3289,7 +3289,7 @@ fn schema_location(dir: &Path, template: &str) -> Result<String, String> {
     Ok(location)
 }
 
-/// Exactly two local schema locations; never `-ignore-missing-schemas`. `strict` is the strict tier.
+/// Exactly two local schema locations, always `-strict`; never `-ignore-missing-schemas`.
 ///
 /// # Errors
 ///
@@ -3297,7 +3297,6 @@ fn schema_location(dir: &Path, template: &str) -> Result<String, String> {
 pub fn kubeconform_check(
     binary: &Path,
     config: &KubeconformConfig,
-    strict: bool,
     files: &[&Path],
 ) -> Result<Invocation, String> {
     let mut head = vec![
@@ -3307,10 +3306,8 @@ pub fn kubeconform_check(
         OsString::from("-summary=false"),
         OsString::from("-kubernetes-version"),
         OsString::from(&config.kubernetes_version),
+        OsString::from("-strict"),
     ];
-    if strict {
-        head.push(OsString::from("-strict"));
-    }
     if !config.skip_kinds.is_empty() {
         head.push(OsString::from("-skip"));
         head.push(OsString::from(config.skip_kinds.join(",")));

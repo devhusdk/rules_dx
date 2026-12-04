@@ -1,4 +1,3 @@
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "staticcheck_config")
 load("//go:defs.bzl", "go_library")
@@ -42,42 +41,9 @@ real_source_target(
     tags = ["corpus"],
 )
 
-copy_file(
-    name = "standard_conf",
-    src = "//core/quality/tiers/staticcheck:standard.conf",
-    out = "standard/staticcheck.conf",
-)
-
-copy_file(
-    name = "strict_conf",
-    src = "//core/quality/tiers/staticcheck:strict.conf",
-    out = "strict/staticcheck.conf",
-)
-
-staticcheck_config(
-    name = "standard_config",
-    src = ":standard_conf",
-    allow_generated = True,
-)
-
-staticcheck_config(
-    name = "strict_config",
-    src = ":strict_conf",
-    allow_generated = True,
-)
-
 go_library(
-    name = "initialisms_standard",
+    name = "initialisms_shipped",
     srcs = ["initialisms.go"],
-    aspect_hints = [":standard_config"],
-    importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
-    tags = ["manual"],
-)
-
-go_library(
-    name = "initialisms_strict",
-    srcs = ["initialisms.go"],
-    aspect_hints = [":strict_config"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/initialisms",
     tags = ["manual"],
 )

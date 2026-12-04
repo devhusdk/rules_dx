@@ -10,7 +10,7 @@ TOOLS = [
     tool(
         id = "topiary",
         adapters = {"format": ["ocaml"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -24,7 +24,7 @@ TOOLS = [
     tool(
         id = "zanuda",
         adapters = {"lint": ["ocaml"]},
-        config = config(suffixes = [".txt"], tier_active = True, tier_base = False),
+        config = config(suffixes = [".txt"], ships_config = True, binds_base = False),
         support = [
             row(
                 capability = "lint",

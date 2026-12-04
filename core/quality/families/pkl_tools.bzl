@@ -33,7 +33,7 @@ TOOLS = [
     tool(
         id = "pkl_lsp",
         adapters = {"lint": ["pkl"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(

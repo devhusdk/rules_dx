@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tool_config_docs.bzl", "tool_config_docs")
-load("//tools/docs/tiers:tiers.bzl", "tier_docs")
+load("//tools/docs/quality_configs:quality_configs.bzl", "quality_configs_docs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -48,8 +48,7 @@ exports_files([
     "own-cc-toolchain.md",
     "support-matrix.md",
     "supported-surface.md",
-    "tiers-standard.md",
-    "tiers-strict.md",
+    "quality-configs.md",
     "tutorial.md",
 ])
 
@@ -124,8 +123,7 @@ real_source_target(
         "remote-execution.md",
         "support-matrix.md",
         "supported-surface.md",
-        "tiers-standard.md",
-        "tiers-strict.md",
+        "quality-configs.md",
         "tutorial.md",
         "proxy-and-ca.md",
         "design/host-tools.md",
@@ -202,10 +200,9 @@ tool_config_docs(
     page = "cli/commands/quality.md",
 )
 
-tier_docs(
-    name = "update_tiers",
-    standard_page = "tiers-standard.md",
-    strict_page = "tiers-strict.md",
+quality_configs_docs(
+    name = "update_quality_configs",
+    page = "quality-configs.md",
 )
 
 filegroup(

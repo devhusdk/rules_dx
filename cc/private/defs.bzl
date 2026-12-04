@@ -237,7 +237,7 @@ CC_STRICT_WARNINGS = {
 }
 
 def _strict_select(language):
-    conditions = {Label("//cc/private:strict_" + compiler.replace("-", "_")): getattr(flags, language) for compiler, flags in CC_STRICT_WARNINGS.items()}
+    conditions = {Label("@rules_cc//cc/compiler:" + compiler): getattr(flags, language) for compiler, flags in CC_STRICT_WARNINGS.items()}
     return select(conditions | {"//conditions:default": []})
 
 _STRICT_EXTRA_WARNINGS = _strict_select("both")

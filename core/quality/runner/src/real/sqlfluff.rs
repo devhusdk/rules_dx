@@ -6,7 +6,7 @@ use quality_adapter::{commands, parsers, sqlfluff_config, sqlfluff_preflight};
 
 use super::check::ToolDef;
 use super::{
-    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_tier_base,
+    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_base,
     parsed,
 };
 
@@ -159,7 +159,7 @@ pub(super) const TOOL: ToolDef = ToolDef {
             bound,
             call.capability == "format",
         ),
-        None => Err(missing_tier_base(call.tool_id)),
+        None => Err(missing_base(call.tool_id)),
     },
 };
 

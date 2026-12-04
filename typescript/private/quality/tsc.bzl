@@ -104,7 +104,7 @@ def _tsc_js_impl(target, ctx):
     sources = [f for f in target[JsInfo].sources.to_list() if f.extension in _JS_EXTENSIONS + tuple(_FRAMEWORKS)]
     if len(sources) == 0:
         return []
-    base = _project_tsconfig(target) or ctx.file._tier_tsconfig
+    base = _project_tsconfig(target) or ctx.file._default_tsconfig
 
     depth = len(ctx.bin_dir.path.split("/")) + len(target.label.package.split("/")) + 1
     if target.label.package == "":
@@ -172,6 +172,10 @@ tsc_aspect = aspect(
             executable = True,
             cfg = "exec",
         ),
+        "_default_tsconfig": attr.label(
+            default = "//core/quality/configs/tsconfig:config.json",
+            allow_single_file = True,
+        ),
         "_mdx_tsc": attr.label(
             default = "//javascript/private/quality/bin:mdx_tsc_tool",
             executable = True,
@@ -181,10 +185,6 @@ tsc_aspect = aspect(
             default = "//javascript/private/quality/bin:svelte_tsc_tool",
             executable = True,
             cfg = "exec",
-        ),
-        "_tier_tsconfig": attr.label(
-            default = "//core/quality/tiers/tsconfig:standard.json",
-            allow_single_file = True,
         ),
         "_tsc": attr.label(
             default = "//typescript/private:tsc",

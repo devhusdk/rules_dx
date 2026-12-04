@@ -1,6 +1,0 @@
-rules:
-  anchors: enable
-  key-duplicates: enable
-  truthy:
-    allowed-values: ['true', 'false']
-    check-keys: false

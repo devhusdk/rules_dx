@@ -1,15 +1,15 @@
-"""Gate: the combined tool list is ordered by id, each family file owns distinct tools, and checkers have tiers."""
+"""Gate: the combined tool list is ordered by id, each family file owns distinct tools, and checkers ship a config."""
 
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "FAMILY_TOOLS", "TOOLS")
 
 visibility("private")
 
-_COMPILER = "compiler or compile check; its warnings follow the tier through compiler flags"
-_SCHEMA = "schema compiler or validator with no rule set to tier"
-_FIXED = "checks one fixed property with no rule set to tier"
+_COMPILER = "compiler or compile check; its warnings come from compiler flags"
+_SCHEMA = "schema compiler or validator with no rule set to configure"
+_FIXED = "checks one fixed property with no rule set to configure"
 
-TIER_EXEMPT = {
+CONFIG_EXEMPT = {
     "avro_tools": _SCHEMA,
     "capnp": _SCHEMA,
     "clang_syntax": _COMPILER,
@@ -23,7 +23,7 @@ TIER_EXEMPT = {
     "fsc": _COMPILER,
     "ghc": _COMPILER,
     "gotype": _COMPILER,
-    "helm": "helm lint validates chart structure with no rule set to tier",
+    "helm": "helm lint validates chart structure with no rule set to configure",
     "javac": _COMPILER,
     "keep_sorted": _FIXED,
     "kotlinc": _COMPILER,
@@ -31,17 +31,17 @@ TIER_EXEMPT = {
     "notebook_outputs": _FIXED,
     "nvcc_syntax": _COMPILER,
     "ocaml": _COMPILER,
-    "pkl": "evaluates modules with no rule set to tier",
+    "pkl": "evaluates modules with no rule set to configure",
     "rustc": _COMPILER,
     "scalac": _COMPILER,
     "swiftc": _COMPILER,
-    "terraform": "terraform validate checks configuration with no rule set to tier",
+    "terraform": "terraform validate checks configuration with no rule set to configure",
     "thrift": _SCHEMA,
     "zig": _COMPILER,
     "zig_ast_check": _COMPILER,
 }
 
-TIER_DEBT = {
+CONFIG_DEBT = {
     "dialyzer": "warning flags are fixed in the adapter",
     "dscanner": "runs its built-in check set with no dscanner.ini",
     "jet": "runs report_package with fixed options",
@@ -65,18 +65,18 @@ def tools_unit_tests(name):
             expect_equal("the combined tool ids are ordered by id", _ids(TOOLS), sorted(_ids(TOOLS))),
             expect_equal("each tool is defined in exactly one family file", sorted(owned), sorted(_ids(TOOLS))),
             expect_equal(
-                "every lint and typecheck tool has standard and strict tiers, or an exemption",
-                sorted([t.id for t in _checkers() if not t.config.tier_active and t.id not in TIER_EXEMPT and t.id not in TIER_DEBT]),
+                "every lint and typecheck tool ships a config, or an exemption",
+                sorted([t.id for t in _checkers() if not t.config.ships_config and t.id not in CONFIG_EXEMPT and t.id not in CONFIG_DEBT]),
                 [],
             ),
             expect_equal(
-                "every tier exemption and debt entry is still needed",
-                sorted([id for id in TIER_EXEMPT.keys() + TIER_DEBT.keys() if id not in [t.id for t in _checkers() if not t.config.tier_active]]),
+                "every config exemption and debt entry is still needed",
+                sorted([id for id in CONFIG_EXEMPT.keys() + CONFIG_DEBT.keys() if id not in [t.id for t in _checkers() if not t.config.ships_config]]),
                 [],
             ),
             expect_equal(
-                "no tool is both exempt and tier debt",
-                [id for id in TIER_DEBT if id in TIER_EXEMPT],
+                "no tool is both exempt and config debt",
+                [id for id in CONFIG_DEBT if id in CONFIG_EXEMPT],
                 [],
             ),
         ],

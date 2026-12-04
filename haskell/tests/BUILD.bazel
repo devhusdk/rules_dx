@@ -2,13 +2,12 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//haskell/private:defs.bzl", "DEFAULT_GHCOPTS", "GMP", "HASKELL_CELLS", "HASKELL_COMPATIBLE_WITH", "STANDARD_GHCOPTS", "STRICT_GHCOPTS", "STRICT_LIBRARY_GHCOPTS", "with_gmp")
+load("//haskell/private:defs.bzl", "DEFAULT_GHCOPTS", "DEFAULT_LIBRARY_GHCOPTS", "GMP", "HASKELL_CELLS", "HASKELL_COMPATIBLE_WITH", "with_gmp")
 load("//haskell/private:kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs")
 load("//haskell/private/toolchain:pins.bzl", "qualified_cells")
 load("//rust:defs.bzl", "rust_test")
 load(":coverage_tests.bzl", "dx_haskell_coverage_tests")
 load(":locale_tests.bzl", "haskell_locale_test")
-load(":profile_tests.bzl", "profile_ghcopts_tests")
 load(":resolution_tests.bzl", "haskell_resolution_tests")
 load(":toolchain_tests.bzl", "ghc_pkg_inputs_test", "haskell_metadata_tests")
 
@@ -40,24 +39,14 @@ dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     extra_checks = [
         expect_equal(
-            "the standard ghcopts name only warnings, never -Weverything",
-            [opt for opt in STANDARD_GHCOPTS if not opt.startswith("-W") or opt == "-Weverything"],
-            [],
-        ),
-        expect_equal(
-            "strict libraries start from -Weverything",
-            STRICT_LIBRARY_GHCOPTS[0],
+            "libraries start from -Weverything",
+            DEFAULT_LIBRARY_GHCOPTS[0],
             "-Weverything",
         ),
         expect_equal(
-            "strict binaries also drop the export list warning",
-            STRICT_GHCOPTS,
-            STRICT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"],
-        ),
-        expect_equal(
-            "the default ghcopts follow the profile",
-            type(DEFAULT_GHCOPTS),
-            "select",
+            "binaries also drop the export list warning",
+            DEFAULT_GHCOPTS,
+            DEFAULT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"],
         ),
         expect_equal(
             "warnings follow the repo flag by default",
@@ -65,20 +54,26 @@ dx_wrapper_contract_tests(
             "select",
         ),
         expect_equal(
-            "user ghcopts keep the tier warnings",
-            type(haskell_upstream_kwargs({
+            "user ghcopts and -Werror follow the default warnings",
+            haskell_upstream_kwargs({
                 "ghcopts": ["-O2"],
-                "warnings_as_errors": False,
-            })["ghcopts"]),
-            "select",
+                "warnings_as_errors": True,
+            })["ghcopts"],
+            DEFAULT_GHCOPTS + [
+                "-O2",
+                "-Werror",
+            ],
         ),
         expect_equal(
-            "user ghcopts keep the library tier warnings",
-            type(haskell_upstream_kwargs(
-                {"ghcopts": ["-O2"]},
+            "user ghcopts follow the library warnings",
+            haskell_upstream_kwargs(
+                {
+                    "ghcopts": ["-O2"],
+                    "warnings_as_errors": False,
+                },
                 library = True,
-            )["ghcopts"]),
-            "select",
+            )["ghcopts"],
+            DEFAULT_LIBRARY_GHCOPTS + ["-O2"],
         ),
         expect_equal(
             "the attribute is not passed upstream",
@@ -147,8 +142,6 @@ dx_wrapper_contract_tests(
     file_classes = ["haskell"],
 )
 
-profile_ghcopts_tests(name = "ghcopts_profile_test")
-
 platform(
     name = "linux_x86_64_exec",
     constraint_values = [
@@ -190,7 +183,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "coverage_tests.bzl",
-        "profile_tests.bzl",
         "toolchain_tests.bzl",
         "locale_tests.bzl",
         "resolution_tests.bzl",
@@ -203,21 +195,20 @@ write_file(
     name = "ghcopts_json",
     out = "ghcopts.json",
     content = [json.encode({
-        "standard": STANDARD_GHCOPTS,
-        "strict": STRICT_GHCOPTS,
-        "strict_library": STRICT_LIBRARY_GHCOPTS,
+        "binary": DEFAULT_GHCOPTS,
+        "library": DEFAULT_LIBRARY_GHCOPTS,
     })],
 )
 
 rust_test(
-    name = "haskell_tiers_test",
+    name = "haskell_config_test",
     size = "medium",
-    srcs = ["haskell_tiers_test.rs"],
-    crate_name = "haskell_tiers_test",
-    crate_root = "haskell_tiers_test.rs",
+    srcs = ["haskell_config_test.rs"],
+    crate_name = "haskell_config_test",
+    crate_root = "haskell_config_test.rs",
     data = [
         ":ghcopts_json",
-        "//core/quality/tiers/hlint:files",
+        "//core/quality/configs/hlint:files",
         "//haskell:ghc_exe",
         "//haskell:ghc_files",
         "//haskell/private/tools/hlint/bin",

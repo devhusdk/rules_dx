@@ -148,25 +148,25 @@ fn json_strings(text: &str) -> Vec<String> {
     found
 }
 
-fn runner_tier_base_tools(source: &str) -> Vec<String> {
-    let marker = "const TIER_BASE_TOOLS: &[&str] = &[";
-    let open = source.find(marker).expect("TIER_BASE_TOOLS is missing") + marker.len();
+fn runner_base_tools(source: &str) -> Vec<String> {
+    let marker = "const BASE_TOOLS: &[&str] = &[";
+    let open = source.find(marker).expect("BASE_TOOLS is missing") + marker.len();
     let close = open
         + source
             .get(open..)
             .expect("string slice within bounds")
             .find(']')
-            .expect("TIER_BASE_TOOLS is unterminated");
+            .expect("BASE_TOOLS is unterminated");
     json_strings(source.get(open..close).expect("string slice within bounds"))
 }
 
-fn bound_tier_base_tools(generated: &str) -> Vec<String> {
+fn bound_base_tools(generated: &str) -> Vec<String> {
     let mut id = "";
     let mut found = Vec::new();
     for line in generated.lines().map(str::trim) {
         if let Some(value) = line.strip_prefix("id: \"") {
             id = value.trim_end_matches("\",");
-        } else if line == "tier_base: true," {
+        } else if line == "binds_base: true," {
             found.push(id.to_owned());
         }
     }
@@ -174,21 +174,21 @@ fn bound_tier_base_tools(generated: &str) -> Vec<String> {
 }
 
 #[test]
-fn bound_tier_base_tools_reads_only_the_tier_base_ids() {
-    let generated = "id: \"ruff\",\ntier_base: true,\nid: \"prettier\",\ntier_base: false,\n";
-    assert_eq!(bound_tier_base_tools(generated), ["ruff"]);
+fn bound_base_tools_reads_only_the_binds_base_ids() {
+    let generated = "id: \"ruff\",\nbinds_base: true,\nid: \"prettier\",\nbinds_base: false,\n";
+    assert_eq!(bound_base_tools(generated), ["ruff"]);
 }
 
 #[test]
-fn every_runner_tier_base_tool_has_a_bound_tier_base() {
-    let runner = runner_tier_base_tools(&read_runfiles("core/quality/runner/src/real/staging.rs"));
-    assert!(!runner.is_empty(), "no tier base tools parsed");
-    let bound = bound_tier_base_tools(&read_runfiles("cli/generate/src/tools_gen.rs"));
+fn every_runner_base_tool_has_a_bound_base() {
+    let runner = runner_base_tools(&read_runfiles("core/quality/runner/src/real/staging.rs"));
+    assert!(!runner.is_empty(), "no base tools parsed");
+    let bound = bound_base_tools(&read_runfiles("cli/generate/src/tools_gen.rs"));
     let unbound: Vec<&String> = runner.iter().filter(|tool| !bound.contains(tool)).collect();
     assert!(
         unbound.is_empty(),
-        "TIER_BASE_TOOLS in core/quality/runner/src/real/staging.rs names tools without \
-         tier_base in core/quality tool config metadata: {unbound:?}"
+        "BASE_TOOLS in core/quality/runner/src/real/staging.rs names tools without \
+         binds_base in core/quality tool config metadata: {unbound:?}"
     );
 }
 
@@ -222,7 +222,7 @@ fn ruff_effective_ignore_falls_back_to_the_extended_base() {
 fn ruff_policy_matches_the_hinted_fixture() {
     let workspace = read_runfiles("ruff.toml");
     let fixture = read_runfiles("core/quality/testdata/ruff.toml");
-    let base = read_runfiles("core/quality/tiers/ruff/standard.toml");
+    let base = read_runfiles("core/quality/configs/ruff/config.toml");
     assert_eq!(
         toml_scalar(&workspace, "target-version"),
         toml_scalar(&fixture, "target-version"),

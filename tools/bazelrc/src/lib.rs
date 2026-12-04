@@ -398,12 +398,7 @@ fn warnings_flag(repo: &str, on: bool) -> String {
     format!("common --@{repo}//config:warnings_as_errors={on}")
 }
 
-fn config_tier_flag(repo: &str, strict: bool) -> String {
-    let name = if strict { "strict" } else { "standard" };
-    format!("common --@{repo}//config:config_tier={name}")
-}
-
-const WARNINGS_COMMENT: &str = "Compiler warnings fail the build under the strict profile.";
+const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
 
 #[must_use]
 pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
@@ -425,9 +420,8 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     if let Some(on) = warnings_as_errors {
         writeln!(
             out,
-            "\n# {WARNINGS_COMMENT}\n{}\n{}",
-            warnings_flag(repo, on),
-            config_tier_flag(repo, on)
+            "\n# {WARNINGS_COMMENT}\n{}",
+            warnings_flag(repo, on)
         )
         .unwrap_or_default();
     }
@@ -650,10 +644,8 @@ mod tests {
         for on in [true, false] {
             let text = render_with("my_dx", Some(on));
             assert_eq!(warnings_as_errors(&text), Some(on));
-            let profile = if on { "strict" } else { "standard" };
             let flags = rendered_flag_lines(&text);
             assert!(flags.contains(&format!("common --@my_dx//config:warnings_as_errors={on}")));
-            assert!(flags.contains(&format!("common --@my_dx//config:config_tier={profile}")));
         }
     }
 

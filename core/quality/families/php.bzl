@@ -25,7 +25,7 @@ TOOLS = {
 }
 
 _PHPSTAN_ATTRS = {
-    "_phpstan_strict_rules": attr.label(default = "@dx_phpstan_strict_rules//:files", cfg = "exec", doc = "The pinned phpstan-strict-rules the strict profile includes."),
+    "_phpstan_strict_rules": attr.label(default = "@dx_phpstan_strict_rules//:files", cfg = "exec", doc = "The pinned phpstan-strict-rules the shipped config includes."),
 }
 
 SHARD_SPECS = {

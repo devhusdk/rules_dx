@@ -128,21 +128,21 @@ js_build_tool(
 )
 
 copy_file(
-    name = "standard_json_copy",
-    src = "//core/quality/tiers/prettier:standard.json",
-    out = "standard.json",
+    name = "prettier_config_copy",
+    src = "//core/quality/configs/prettier:config.json",
+    out = "prettier_config.json",
 )
 
 js_library(
-    name = "standard_json",
-    srcs = ["standard.json"],
+    name = "prettier_config",
+    srcs = ["prettier_config.json"],
 )
 
 js_binary(
     name = "prettier_generated",
     data = [
         "prettier_ignore",
-        ":standard_json",
+        ":prettier_config",
         "//javascript/private/quality:node_modules/@prettier/plugin-php",
         "//javascript/private/quality:node_modules/@prettier/plugin-xml",
         "//javascript/private/quality:node_modules/prettier",

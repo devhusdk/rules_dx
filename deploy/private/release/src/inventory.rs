@@ -442,8 +442,7 @@ pub fn join(
         .get("crates")
         .and_then(serde_json::Value::as_object)
         .ok_or(InventoryError::NoCratesTable)?;
-    let base_tier = dx_audit::tier_base::Tier::Standard;
-    let policy = dx_audit::license_policy::load_licenses(Some(licenses_toml), base_tier)
+    let policy = dx_audit::license_policy::load_licenses(Some(licenses_toml))
         .map_err(InventoryError::Policy)?;
     let packages: Vec<dx_audit::vuln::LockedPackage> = crates
         .iter()

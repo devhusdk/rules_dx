@@ -44,7 +44,6 @@ dx_generated_policy(
             "format": ["typstyle"],
         },
     },
-    tier = "standard",
 )
 
 vale_config(

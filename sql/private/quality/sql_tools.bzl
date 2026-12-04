@@ -13,7 +13,7 @@ TOOLS = [
             suffixes = [".sqlfluff", ".cfg", ".ini"],
             files = [".sqlfluff"],
             ext = "cfg",
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(
             default = "warning",

@@ -1,6 +1,6 @@
 """Build settings of every quality test configuration."""
 
-load(":clippy_tiers.bzl", "CLIPPY_STANDARD", "CLIPPY_STRICT")
+load(":clippy_flags.bzl", "CLIPPY_FLAGS")
 
 visibility("private")
 
@@ -131,12 +131,11 @@ _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
     "//config:tool_zig_fmt": "//zig/private/tools:zig",
 })
 
-def _config(policy, compiler = "llvm", tier = "strict", clippy_flags = [], tools = {}, breaking_against = "//config:buf_breaking_none"):
+def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, breaking_against = "//config:buf_breaking_none"):
     """Returns the full settings of one configuration."""
     settings = {
         "//cc:compiler": compiler,
         "//config:buf_breaking_against": str(Label(breaking_against)),
-        "//config:config_tier": tier,
         "//config:workspace": str(Label(policy)),
         "@rules_rust//rust/settings:clippy_flag": clippy_flags,
         "@rules_rust//rust/settings:clippy_output_diagnostics": True,
@@ -164,19 +163,16 @@ TEST_CONFIGS = {
     "consumer_cc_clang_tidy": _config("//core/quality/tests/fixtures/consumer_policy:cc_clang_tidy_policy"),
     "consumer_python_ruff": _config("//core/quality/tests/fixtures/consumer_policy:python_ruff_policy"),
     "consumer_format_off": _config("//core/quality/tests/fixtures/consumer_policy:format_off_policy"),
+    "consumer_generated": _config("//core/quality/tests/fixtures/consumer_policy:generated_policy"),
     "shared": _config(_SHARED),
-    "shared_standard": _config(_SHARED, tier = "standard"),
     "default": _config("//config:default_workspace_policy"),
-    "default_standard": _config("//config:default_workspace_policy", tier = "standard"),
     "generated": _config("//core/quality/tests/fixtures/generated_policy:policy"),
-    "strict_generated_standard": _config("//core/quality/tests/fixtures/consumer_policy:strict_generated_policy", tier = "standard"),
     "objc": _config("//core/quality/testdata/clang_syntax:objc_policy"),
     "ruff_alternate": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:alternate_ruff"}),
     "ruff_empty": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:no_ruff"}),
     "ruff_pair": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality/testdata:two_ruffs"}),
     "ruff_policy": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": "//core/quality:fixture_policy"}),
-    "shared_clippy_standard": _config(_SHARED, clippy_flags = CLIPPY_STANDARD),
-    "shared_clippy_strict": _config(_SHARED, clippy_flags = CLIPPY_STRICT),
+    "shared_clippy": _config(_SHARED, clippy_flags = CLIPPY_FLAGS),
     "tool_overrides": _config(_SHARED, tools = _TOOL_OVERRIDES),
     "workspace": _config("//.dx:policy"),
 }

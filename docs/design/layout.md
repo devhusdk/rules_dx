@@ -86,7 +86,7 @@ examples/   tested examples
 
 ## Quality code
 
-- `core/quality/` holds the framework: runner, adapters, tiers, the tool table and the aspect factory.
+- `core/quality/` holds the framework: runner, adapters, shipped configs, the tool table and the aspect factory.
 - A language's aspects, tool rows and tool packages live in `<lang>/private/quality/`.
 - A file family with no rules, such as Markdown, CSS or YAML, gets no root directory.
 - Such a family's aspects and non-Node tool rows stay in `core/quality/families/`. Its Node tools follow the section below.
@@ -94,7 +94,7 @@ examples/   tested examples
 - A shard that serves several languages lives with the language that owns its runtime: `js` in `javascript/`, `jvm` in `java/`, `beam` in `erlang/`, `dotnet` in `dotnet/`, `cc` in `cc/`.
 - A tool has all its rows in one `_tools.bzl` table. Moving a tool binary never moves its rows.
 - A `<name>_tools.bzl` file is data and loads only core data files `//core/quality:tool_defs.bzl` and `//core/quality:taxonomy.bzl`.
-- A tier package `core/quality/tiers/<tool>/` loads only core `.bzl` files.
+- A config package `core/quality/configs/<tool>/` holds one `config.<ext>` and loads only core `.bzl` files.
 - A tool shipped as a prebuilt binary or bundle has no runtime owner. Its package stays in `core/quality/tools/`.
 
 ## Node tools

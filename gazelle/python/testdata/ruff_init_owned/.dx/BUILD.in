@@ -7,10 +7,7 @@ package(default_visibility = ["//visibility:public"])
 ruff_config(
     name = "ruff",
     src = "//:ruff.toml",
-    data = [
-        "config/ruff/standard.toml",
-        "config/ruff/strict.toml",
-    ],
+    data = ["config/ruff/config.toml"],
 )
 
 dx_generated_policy(
@@ -18,5 +15,4 @@ dx_generated_policy(
     configs = [
         ":ruff",
     ],
-    tier = "standard",
 )

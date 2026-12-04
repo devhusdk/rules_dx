@@ -6,7 +6,7 @@ TOOLS = [
     tool(
         id = "luals",
         adapters = {"typecheck": ["lua"]},
-        config = config(suffixes = [".json"], tier_active = True),
+        config = config(suffixes = [".json"], ships_config = True),
         severity = severity(default = "warning", categories = {
             "luals/assign-type-mismatch": "error",
             "luals/cast-type-mismatch": "error",
@@ -18,7 +18,7 @@ TOOLS = [
     tool(
         id = "selene",
         adapters = {"lint": ["lua"]},
-        config = config(suffixes = [".toml"], tier_active = True),
+        config = config(suffixes = [".toml"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -37,7 +37,7 @@ TOOLS = [
     tool(
         id = "stylua",
         adapters = {"format": ["lua"]},
-        config = config(suffixes = [".toml"], tier_active = True),
+        config = config(suffixes = [".toml"], ships_config = True),
         support = [
             row(
                 capability = "format",

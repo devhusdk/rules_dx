@@ -20,7 +20,7 @@ func TestInitOwnedConfigs(t *testing.T) {
 ruff_config(
     name = "ruff",
     src = "//:ruff.toml",
-    data = ["ruff/standard.toml"],
+    data = ["ruff/config.toml"],
 )
 
 eslint_config(
@@ -34,7 +34,6 @@ dx_generated_policy(
         ":ruff",
         ":eslint",
     ],
-    tier = "standard",
 )
 `
 	if err := os.WriteFile(filepath.Join(dir, "BUILD.bazel"), []byte(build), 0o644); err != nil {

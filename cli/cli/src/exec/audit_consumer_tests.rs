@@ -51,7 +51,7 @@ source = { registry = "https://pypi.org/simple" }
         let id = COUNTER.fetch_add(1, Ordering::SeqCst);
         let harness = Harness::new(&format!("audit-consumer-{name}-{id}"));
         harness.write_source("MODULE.bazel", module);
-        harness.write_source("dx.toml", "schema_version = 1\ntier = \"standard\"\n");
+        harness.write_source("dx.toml", "schema_version = 1\n");
         seed_yanked(&harness, "pypi", &["anyio", "django", "sqlparse"]);
         harness.write_source(
             &format!("apps/frontend/{}", manifest_of(Ecosystem::Uv)),

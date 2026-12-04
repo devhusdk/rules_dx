@@ -4,7 +4,6 @@ load("@rules_java//java:java_utils.bzl", "utils")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:real_core.bzl", "real_family_tier")
 load("//core/quality:sources.bzl", "single_target")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS")
@@ -24,11 +23,6 @@ JvmCheckInfo = provider(
         "unused_deps": "[File]: the direct dependency map and the compiler's jdeps file, or empty when the target has no jdeps.",
     },
 )
-
-JVM_TIER_ATTRS = {
-    "_config_tier": attr.label(default = "//config:config_tier"),
-    "_policy": attr.label(default = "//config:workspace"),
-}
 
 _JAVABUILDER_ONLY_PREFIXES = ["-XepDisableAllChecks", "-Xplugin:ErrorProne", "--should-stop=", "-XDshould-stop"]
 
@@ -106,10 +100,8 @@ def _jvm_check_impl(target, ctx):
     classpath = depset(transitive = [_depset(info.compilation_classpath), android_sdk_jars(target)])
     boot_classpath = _depset(info.boot_classpath)
     options = javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
-    tier = real_family_tier(ctx, "java")
-    if tier == "strict":
-        options += JAVAC_STRICT_FLAGS
-    error_prone_flags = ctx.file._error_prone_strict if tier == "strict" else ctx.file._error_prone_standard
+    options += JAVAC_STRICT_FLAGS
+    error_prone_flags = ctx.file._error_prone_config
     error_prone_jars = depset(transitive = [dep[JavaInfo].transitive_runtime_jars for dep in ctx.attr._error_prone])
 
     log = ctx.actions.declare_file("dx_javac/%s.json" % target.label.name)
@@ -146,7 +138,7 @@ jvm_check_aspect = aspect(
     doc = "Runs javac (rules_java) without emitting classes over a target's sources and records the diagnostics without failing the build.",
     attr_aspects = ["upstream"],
     required_aspect_providers = [[JvmAndroidSdkInfo]],
-    attrs = dict(JVM_TIER_ATTRS, _javac_check = attr.label(
+    attrs = dict(_javac_check = attr.label(
         default = "@dx_prebuilt//:javac_check",
         executable = True,
         cfg = "exec",
@@ -154,11 +146,8 @@ jvm_check_aspect = aspect(
         default = ["@dx_error_prone//jar", "@dx_error_prone_dataflow//jar"],
         providers = [JavaInfo],
         cfg = "exec",
-    ), _error_prone_standard = attr.label(
-        default = "//core/quality/tiers/errorprone:standard.flags",
-        allow_single_file = True,
-    ), _error_prone_strict = attr.label(
-        default = "//core/quality/tiers/errorprone:strict.flags",
+    ), _error_prone_config = attr.label(
+        default = "//core/quality/configs/errorprone:config.flags",
         allow_single_file = True,
     )),
 )

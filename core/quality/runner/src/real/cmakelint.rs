@@ -7,7 +7,7 @@ use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
 
 const DEFAULT_CONFIG_REL: &str = "dx-cmakelint-default/.cmakelintrc";
-const DEFAULT_CONFIG_BYTES: &[u8] = include_bytes!("../../../tiers/cmakelint/standard.cmakelintrc");
+const DEFAULT_CONFIG_BYTES: &[u8] = include_bytes!("../../../configs/cmakelint/config.cmakelintrc");
 
 const CONFIG_KEYS: &[&str] = &["filter=", "spaces=", "linelength="];
 

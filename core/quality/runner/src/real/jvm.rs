@@ -1,7 +1,7 @@
 use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
-use super::{Path, PathBuf, RealBackend, execution, missing_tier_base, parsed, reanchor};
+use super::{Path, PathBuf, RealBackend, execution, missing_base, parsed, reanchor};
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -54,7 +54,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 .collect();
             {
                 let Some(cfg) = call.config else {
-                    return Err(missing_tier_base(tool_id));
+                    return Err(missing_base(tool_id));
                 };
                 let classpath = RealBackend::scalafix_classpath(tool_id, tool, scratch)?;
                 let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();

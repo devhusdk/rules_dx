@@ -2397,7 +2397,7 @@ fn kubeconform_pins_local_schema_locations() {
         Path::new("/scratch/cfg").join("k.kubeconform").join("core")
     );
     let doc = Path::new("/scratch/dx-kubeconform/docs/0.yaml");
-    let invocation = kubeconform_check(Path::new(BIN), &config, true, &[doc]).expect("argv");
+    let invocation = kubeconform_check(Path::new(BIN), &config, &[doc]).expect("argv");
     let core = format!(
         "{}/{{{{.ResourceKind}}}}{{{{.KindSuffix}}}}.json",
         config.core_dir.display()
@@ -2427,8 +2427,7 @@ fn kubeconform_pins_local_schema_locations() {
     let loose = r#"{"kubernetes_version":"1.31.0","core_dir":"c","crd_dir":"d"}"#;
     let config = kubeconform_config(config_path, loose.as_bytes()).expect("defaults");
     let argv =
-        argv_strings(&kubeconform_check(Path::new(BIN), &config, false, &[doc]).expect("argv"));
-    assert!(!argv.contains(&"-strict".to_owned()));
+        argv_strings(&kubeconform_check(Path::new(BIN), &config, &[doc]).expect("argv"));
     assert!(!argv.contains(&"-skip".to_owned()));
     assert!(argv.contains(&"-schema-location".to_owned()));
 }
@@ -2469,7 +2468,7 @@ fn kubeconform_config_refuses_remote_or_escaping_locations() {
         core_dir: PathBuf::from("https://example.com"),
         crd_dir: PathBuf::from("/d"),
     };
-    assert!(kubeconform_check(Path::new(BIN), &remote, false, &[]).is_err());
+    assert!(kubeconform_check(Path::new(BIN), &remote, &[]).is_err());
 }
 
 #[test]

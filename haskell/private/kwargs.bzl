@@ -10,27 +10,7 @@ PLATFORM_SUPPORT = lang_support("haskell", CELLS, HASKELL_CELLS, "//haskell/priv
 
 HASKELL_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
-STANDARD_GHCOPTS = [
-    "-Wincomplete-patterns",
-    "-Wincomplete-uni-patterns",
-    "-Wincomplete-record-updates",
-    "-Woverlapping-patterns",
-    "-Wmissing-fields",
-    "-Wmissing-methods",
-    "-Woverflowed-literals",
-    "-Wempty-enumerations",
-    "-Wunused-do-bind",
-    "-Wwrong-do-bind",
-    "-Wunbanged-strict-patterns",
-    "-Winaccessible-code",
-    "-Wtyped-holes",
-    "-Wnoncanonical-monad-instances",
-    "-Wnoncanonical-monoid-instances",
-    "-Wunrecognised-pragmas",
-    "-Wmisplaced-pragmas",
-]
-
-STRICT_GHCOPTS_OFF = [
+_GHCOPTS_OFF = [
     "-Wno-implicit-prelude",
     "-Wno-missing-safe-haskell-mode",
     "-Wno-unsafe",
@@ -46,24 +26,14 @@ STRICT_GHCOPTS_OFF = [
     "-Wno-monomorphism-restriction",
 ]
 
-STRICT_LIBRARY_GHCOPTS = ["-Weverything"] + STRICT_GHCOPTS_OFF
+DEFAULT_LIBRARY_GHCOPTS = ["-Weverything"] + _GHCOPTS_OFF
 
-STRICT_GHCOPTS = STRICT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"]
-
-DEFAULT_GHCOPTS = select({
-    Label("//config:config_tier_strict"): STRICT_GHCOPTS,
-    "//conditions:default": STANDARD_GHCOPTS,
-})
-
-DEFAULT_LIBRARY_GHCOPTS = select({
-    Label("//config:config_tier_strict"): STRICT_LIBRARY_GHCOPTS,
-    "//conditions:default": STANDARD_GHCOPTS,
-})
+DEFAULT_GHCOPTS = DEFAULT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"]
 
 _WARNINGS_AS_ERRORS_GHCOPTS = ["-Werror"]
 
 def haskell_upstream_kwargs(kwargs, library = False):
-    """Returns the rules_haskell kwargs with the tier warnings, the user ghcopts and the warnings-as-errors flag."""
+    """Returns the rules_haskell kwargs with the default warnings, the user ghcopts and the warnings-as-errors flag."""
     upstream, warning_flags = dx_warnings_as_errors(kwargs, _WARNINGS_AS_ERRORS_GHCOPTS)
     defaults = DEFAULT_LIBRARY_GHCOPTS if library else DEFAULT_GHCOPTS
     upstream["ghcopts"] = defaults + (upstream.get("ghcopts") or []) + warning_flags

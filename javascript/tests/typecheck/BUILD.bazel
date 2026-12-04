@@ -10,7 +10,7 @@ package(
 )
 
 js_library(
-    name = "tier",
+    name = "default_config",
     srcs = ["implicit_any.js"],
 )
 
@@ -39,7 +39,7 @@ js_library(
         target = ":" + case,
     )
     for case in [
-        "tier",
+        "default_config",
         "loose",
     ]
     for kind in [
@@ -73,7 +73,7 @@ js_library(
         file2 = ":%s_exit_report" % case,
     )
     for case in [
-        "tier",
+        "default_config",
         "loose",
     ]
 ]
@@ -95,14 +95,14 @@ js_library(
     tsc_stdout_test(
         name = "%s_stdout_test" % case,
         diagnostics = {
-            "tier": """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
+            "default_config": """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
 """,
         }.get(case, ""),
         expected = "%s.stdout.expected" % case,
         report = ":%s_stdout_report" % case,
     )
     for case in [
-        "tier",
+        "default_config",
         "loose",
     ]
 ]

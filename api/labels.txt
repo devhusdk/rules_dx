@@ -1,7 +1,6 @@
 //config:buf_breaking_against label_flag ":buf_breaking_none"
 //config:clippy_flag alias "@rules_rust//rust/settings:clippy_flag"
 //config:clippy_output_diagnostics alias "@rules_rust//rust/settings:clippy_output_diagnostics"
-//config:config_tier string_flag "strict" ["standard", "strict"]
 //config:extra_rustc_flag alias "@rules_rust//rust/settings:extra_rustc_flag"
 //config:python_version alias "@rules_py//py/private/interpreter:python_version"
 //config:rustc_output_diagnostics alias "@rules_rust//rust/settings:rustc_output_diagnostics"
@@ -118,7 +117,7 @@
 //config:tool_zizmor label_flag "@dx_tools//:zizmor"
 //config:toolchain_linker_preference alias "@rules_rust//rust/settings:toolchain_linker_preference"
 //config:toolchains bool_flag False
-//config:toolchains_gate alias "<computed at line 71>"
+//config:toolchains_gate alias "<computed at line 62>"
 //config:toolchains_gate_open bool_flag True
 //config:warnings_as_errors bool_flag True
 //config:workspace label_flag ":default_workspace_policy"

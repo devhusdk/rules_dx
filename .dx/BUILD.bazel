@@ -62,17 +62,6 @@ typos_config(
 
 dx_generated_policy(
     name = "policy",
-    bases = {
-        "detekt": "@rules_dx//core/quality/tiers/detekt:standard",
-        "errcheck": "@rules_dx//core/quality/tiers/errcheck:standard",
-        "govet": "@rules_dx//core/quality/tiers/govet:standard",
-        "pmd": "@rules_dx//core/quality/tiers/pmd:standard",
-        "ruff": "@rules_dx//core/quality/tiers/ruff:standard",
-        "spotbugs": "@rules_dx//core/quality/tiers/spotbugs:standard",
-        "staticcheck": "@rules_dx//core/quality/tiers/staticcheck:standard",
-        "ty": "@rules_dx//core/quality/tiers/ty:standard",
-        "yamllint": "@rules_dx//core/quality/tiers/yamllint:standard",
-    },
     configs = [
         ":biome",
         ":buildifier",
@@ -177,7 +166,6 @@ dx_generated_policy(
                 "staticcheck",
                 "typos",
             ],
-            "tier": "standard",
             "typecheck": ["gotype"],
         },
         "go_module": {
@@ -232,7 +220,6 @@ dx_generated_policy(
                 "spotbugs",
                 "typos",
             ],
-            "tier": "standard",
             "typecheck": ["javac"],
         },
         "javascript": {
@@ -272,7 +259,6 @@ dx_generated_policy(
                 "detekt",
                 "typos",
             ],
-            "tier": "standard",
             "typecheck": ["kotlinc"],
         },
         "markdown": {
@@ -330,7 +316,6 @@ dx_generated_policy(
                 "ruff",
                 "typos",
             ],
-            "tier": "standard",
             "typecheck": ["ty"],
         },
         "rust": {
@@ -431,7 +416,6 @@ dx_generated_policy(
             ],
             "format": ["yamlfmt"],
             "lint": ["yamllint"],
-            "tier": "standard",
         },
         "zig": {
             "disabled": [
@@ -445,5 +429,4 @@ dx_generated_policy(
             ],
         },
     },
-    tier = "strict",
 )

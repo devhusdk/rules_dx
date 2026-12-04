@@ -526,8 +526,7 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
     }
     for config in TOOL_CONFIGS {
         field(config.id.as_bytes());
-        field(config.standard.as_bytes());
-        field(config.strict.as_bytes());
+        field(config.shipped.as_bytes());
     }
     dx_digest::blake3(&buf)
 }

@@ -11,7 +11,7 @@ BEGIN = "<!-- tool-config-table:begin (generated from core/quality/tools.bzl; ru
 END = "<!-- tool-config-table:end -->"
 
 _HEADER = [
-    "| Tool | Level | Native file(s) | Base | Tier source | Shared with |",
+    "| Tool | Level | Native file(s) | Base | Config source | Shared with |",
     "| --- | --- | --- | --- | --- | --- |",
 ]
 
@@ -53,7 +53,7 @@ def tool_config_table():
             "curated" if tool.id in curated else "catalog",
             _files(config),
             _base(config),
-            config.tier_source if config.tier_active else "",
+            config.config_source if config.ships_config else "",
             ", ".join(["`%s`" % id for id in others]),
         ))
     return [BEGIN, ""] + _HEADER + rows + ["", END]

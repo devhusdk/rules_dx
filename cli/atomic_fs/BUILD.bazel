@@ -14,7 +14,6 @@ package(default_visibility = VIS_CLI_DEPLOY_ENV_GENERATION_QUALITY + [
     "//tools/docs/site/browser:__pkg__",
     "//tools/docs/site/build:__pkg__",
     "//tools/docs/support_matrix:__pkg__",
-    "//tools/docs/tiers:__pkg__",
     "//tools/testing:__pkg__",
     "//tools/testing/hermetic:__pkg__",
     "//tools/testing/nested:__pkg__",

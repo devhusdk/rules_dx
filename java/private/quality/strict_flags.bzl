@@ -1,4 +1,4 @@
-"""Compiler flags the check aspects add at the strict tier, one list per compiler."""
+"""Compiler flags the check aspects add, one list per compiler."""
 
 visibility(["//java/...", "//kotlin/...", "//scala/..."])
 

@@ -19,92 +19,13 @@ exports_files([
 
 workspace_policy(
     name = "shared_policy",
-    bases = select({
-        "//config:config_tier_strict": [
-            "//core/quality/tiers/gersemi:strict",
-            "//core/quality/tiers/hlint:strict",
-            "//core/quality/tiers/julialint:strict",
-            "//core/quality/tiers/mbake:strict",
+    bases = [
+            "//core/quality/configs/gersemi:config",
+            "//core/quality/configs/hlint:config",
+            "//core/quality/configs/julialint:config",
+            "//core/quality/configs/mbake:config",
         ],
-        "//conditions:default": [
-            "//core/quality/tiers/gersemi:standard",
-            "//core/quality/tiers/hlint:standard",
-            "//core/quality/tiers/julialint:standard",
-            "//core/quality/tiers/mbake:standard",
-        ],
-    }),
-    configs = select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/ansible_lint:strict"],
-                  "//conditions:default": ["//core/quality/tiers/ansible_lint:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/bicep:strict"],
-                  "//conditions:default": ["//core/quality/tiers/bicep:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/buildifier:strict"],
-                  "//conditions:default": ["//core/quality/tiers/buildifier:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/checkmake:strict"],
-                  "//conditions:default": ["//core/quality/tiers/checkmake:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/cmakelint:strict"],
-                  "//conditions:default": ["//core/quality/tiers/cmakelint:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/credo:strict"],
-                  "//conditions:default": ["//core/quality/tiers/credo:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/docstrfmt:strict"],
-                  "//conditions:default": ["//core/quality/tiers/docstrfmt:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/detekt:strict"],
-                  "//conditions:default": ["//core/quality/tiers/detekt:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/elvis:strict"],
-                  "//conditions:default": ["//core/quality/tiers/elvis:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/pmd:strict"],
-                  "//conditions:default": ["//core/quality/tiers/pmd:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/selene:strict"],
-                  "//conditions:default": ["//core/quality/tiers/selene:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/stylua:strict"],
-                  "//conditions:default": ["//core/quality/tiers/stylua:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/scalafix:strict"],
-                  "//conditions:default": ["//core/quality/tiers/scalafix:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/regal:strict"],
-                  "//conditions:default": ["//core/quality/tiers/regal:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/roslyn:strict"],
-                  "//conditions:default": ["//core/quality/tiers/roslyn:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/sqlfluff:strict"],
-                  "//conditions:default": ["//core/quality/tiers/sqlfluff:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/tflint:strict"],
-                  "//conditions:default": ["//core/quality/tiers/tflint:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/yamllint:strict"],
-                  "//conditions:default": ["//core/quality/tiers/yamllint:standard"],
-              }) + [
+    configs = ["//core/quality/configs/ansible_lint:config","//core/quality/configs/bicep:config","//core/quality/configs/buildifier:config","//core/quality/configs/checkmake:config","//core/quality/configs/cmakelint:config","//core/quality/configs/credo:config","//core/quality/configs/docstrfmt:config","//core/quality/configs/detekt:config","//core/quality/configs/elvis:config","//core/quality/configs/pmd:config","//core/quality/configs/selene:config","//core/quality/configs/stylua:config","//core/quality/configs/scalafix:config","//core/quality/configs/regal:config","//core/quality/configs/roslyn:config","//core/quality/configs/sqlfluff:config","//core/quality/configs/tflint:config","//core/quality/configs/yamllint:config",
         ":policy_rubocop_config",
     ],
     families = [
@@ -334,7 +255,7 @@ quality_family(
 
 workspace_policy(
     name = "cc_clang_tidy_policy",
-    bases = ["//core/quality/tiers/clang_tidy:standard"],
+    bases = ["//core/quality/configs/clang_tidy:config"],
     configs = [":consumer_clang_tidy_config"],
     families = [":clang_tidy_cc_family"],
 )
@@ -957,8 +878,7 @@ real_source_target(
 )
 
 dx_generated_policy(
-    name = "strict_generated_policy",
-    tier = "strict",
+    name = "generated_policy",
 )
 
 cc_library(

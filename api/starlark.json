@@ -2513,11 +2513,6 @@
             "name": "name"
           },
           {
-            "default": "",
-            "mandatory": true,
-            "name": "tier"
-          },
-          {
             "default": "None",
             "mandatory": false,
             "name": "families"
@@ -2536,11 +2531,6 @@
             "default": "[]",
             "mandatory": false,
             "name": "configs"
-          },
-          {
-            "default": "{}",
-            "mandatory": false,
-            "name": "bases"
           },
           {
             "default": "None",

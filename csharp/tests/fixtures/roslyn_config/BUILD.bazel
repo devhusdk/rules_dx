@@ -1,0 +1,49 @@
+load("@rules_dx//core:defs.bzl", "roslyn_config")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//rust:defs.bzl", "rust_test")
+load("//csharp:defs.bzl", "csharp_library")
+load(":sarif.bzl", "roslyn_sarif")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "sarif.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+roslyn_config(
+    name = "config",
+    src = "@rules_dx//core/quality/configs/roslyn:config.globalconfig",
+)
+
+# keep
+csharp_library(
+    name = "design",
+    testonly = True,
+    srcs = ["Design.cs"],
+    out = "Design",
+    aspect_hints = [":config"],
+)
+
+roslyn_sarif(
+    name = "design_sarif",
+    dep = ":design",
+)
+
+rust_test(
+    name = "roslyn_config_test",
+    srcs = ["roslyn_config_test.rs"],
+    data = [":design_sarif"],
+    env = {"DX_DESIGN_SARIF": "$(rootpath :design_sarif)"},
+    tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@rules_dx//tools/testing:dx_testing"],
+)

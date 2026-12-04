@@ -21,6 +21,7 @@ use dx_process as _;
 pub mod advisory;
 pub mod advisory_fetch;
 pub mod backend;
+mod base;
 pub mod config_schema;
 pub mod exception;
 pub mod image_scan;
@@ -31,7 +32,6 @@ pub mod locks;
 pub mod notice_manifest;
 pub mod outcome;
 pub mod secrets;
-pub mod tier_base;
 pub mod vuln;
 
 pub const SECURITY_FAMILY: &str = "security";

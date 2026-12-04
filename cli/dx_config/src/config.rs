@@ -6,32 +6,11 @@ use serde::Deserialize;
 
 use crate::conventions::{self, ConventionProblem};
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum Tier {
-    Standard,
-    #[default]
-    Strict,
-}
-
-impl Tier {
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Tier::Standard => "standard",
-            Tier::Strict => "strict",
-        }
-    }
-}
-
-/// The optional root file for tier, tool selection and scope.
+/// The optional root file for tool selection and scope.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DxConfig {
     pub schema_version: u32,
-    /// The tier for every family that does not set its own.
-    #[serde(default)]
-    pub tier: Option<Tier>,
     /// Tools dropped from every family.
     #[serde(default)]
     pub skip_tools: Vec<String>,
@@ -105,8 +84,6 @@ pub enum CommitsPolicy {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FamilyConfig {
-    #[serde(default)]
-    pub tier: Option<Tier>,
     #[serde(default)]
     pub lint: Option<Vec<String>>,
     #[serde(default)]

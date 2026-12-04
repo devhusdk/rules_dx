@@ -14,16 +14,16 @@ def config(
         ext = "",
         extends_syntax = "",
         shared = False,
-        tier_dir = "",
+        config_dir = "",
         comment = "",
         pyproject_table = "",
         extras = [],
         references = [],
         kind = "file",
-        tier_active = False,
-        tier_base = None,
+        ships_config = False,
+        binds_base = None,
         stage_native = False,
-        tier_source = "dx",
+        config_source = "dx",
         family = "",
         extensions = [],
         init_order = 0,
@@ -31,10 +31,10 @@ def config(
         suppression_extensions = [],
         rule_keys = []):
     """Returns a tool's config metadata."""
-    if tier_base == None:
-        tier_base = tier_active and kind == "file"
-    if tier_base and (kind != "file" or not tier_active):
-        fail("config: tier_base needs a tier_active tool of kind file")
+    if binds_base == None:
+        binds_base = ships_config and kind == "file"
+    if binds_base and (kind != "file" or not ships_config):
+        fail("config: binds_base needs a ships_config tool of kind file")
     return struct(
         comment = comment,
         ext = ext,
@@ -53,10 +53,10 @@ def config(
         suffixes = suffixes,
         suppression_extensions = suppression_extensions,
         suppressions = suppressions,
-        tier_active = tier_active,
-        tier_base = tier_base,
-        tier_dir = tier_dir,
-        tier_source = tier_source,
+        ships_config = ships_config,
+        binds_base = binds_base,
+        config_dir = config_dir,
+        config_source = config_source,
     )
 
 _NO_CONFIG = config(kind = "none")

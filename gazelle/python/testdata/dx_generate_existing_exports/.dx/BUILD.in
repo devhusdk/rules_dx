@@ -45,5 +45,4 @@ dx_generated_policy(
             "typecheck": ["ty"],
         },
     },
-    tier = "strict",
 )

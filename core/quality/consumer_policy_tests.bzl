@@ -16,7 +16,7 @@ visibility(["//core/..."])
 
 CONSUMER_POLICY_CONFIGS = ["consumer_cc_clang_tidy", "consumer_format_off", "default", "generated", "shared"]
 
-POLICY_CONFIG_TEST_CONFIGS = ["consumer_python_ruff", "default_standard", "strict_generated_standard"]
+POLICY_CONFIG_TEST_CONFIGS = ["consumer_generated", "consumer_python_ruff", "default"]
 
 _ExecOsInfo = provider(
     doc = "The operating system of the execution platform.",
@@ -156,23 +156,21 @@ _policy_clang_tidy_test = analysistest.make(
     _policy_clang_tidy_impl,
 )
 
-def _tier_base_inputs(env):
+def _shipped_base_inputs(env):
     paths = {}
     for f in analysistest.target_under_test(env)[OutputGroupInfo].dx_inputs.to_list():
-        if f.short_path.startswith("core/quality/tiers/ruff/") or f.short_path.startswith("core/quality/tiers/ty/"):
+        if f.short_path.startswith("core/quality/configs/ruff/") or f.short_path.startswith("core/quality/configs/ty/"):
             paths[f.short_path] = True
     return sorted(paths.keys())
 
-def _tier_base_impl(ctx):
+def _shipped_base_impl(ctx):
     env = analysistest.begin(ctx)
-    profile = ctx.attr.expected_profile
-    want = ["core/quality/tiers/ruff/%s.toml" % profile, "core/quality/tiers/ty/%s.toml" % profile]
-    asserts.equals(env, want, _tier_base_inputs(env))
+    want = ["core/quality/configs/ruff/config.toml", "core/quality/configs/ty/config.toml"]
+    asserts.equals(env, want, _shipped_base_inputs(env))
     return analysistest.end(env)
 
-_TIER_BASE_ATTRS = {"expected_profile": attr.string(mandatory = True)}
-_tier_base_subject = config_subject_rule([real_python_lint_aspect, real_python_typecheck_aspect], [OutputGroupInfo])
-_tier_base_test = analysistest.make(_tier_base_impl, attrs = _TIER_BASE_ATTRS)
+_shipped_base_subject = config_subject_rule([real_python_lint_aspect, real_python_typecheck_aspect], [OutputGroupInfo])
+_shipped_base_test = analysistest.make(_shipped_base_impl)
 
 _UNKNOWN_TYPECHECK_SETTINGS = {
     str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:python_unknown_typecheck_policy")),
@@ -192,7 +190,7 @@ _unknown_typecheck_lint_test = analysistest.make(
 _unknown_typecheck_shard_test = failure_test_rule(_UNKNOWN_TYPECHECK_SETTINGS, [real_python_typecheck_aspect])
 
 def policy_config_tests(name):
-    """Proves policy configs bind a target, aspect_hints override them, tier bases follow the profile, a rendered policy analyzes and an unknown typecheck tool fails typecheck only."""
+    """Proves policy configs bind a target, aspect_hints override them, unbound tools run on the shipped config, a rendered policy analyzes and an unknown typecheck tool fails typecheck only."""
     pkg = "core/quality/tests/fixtures/consumer_policy/"
     fixtures = "//core/quality/tests/fixtures/consumer_policy:"
     for suffix, target, expected in [
@@ -222,21 +220,19 @@ def policy_config_tests(name):
         size = "small",
         target_under_test = name + "_clang_tidy_subject",
     )
-    for suffix, config, profile in [
-        ("_tier_base_default", "default_standard", "standard"),
-        ("_tier_base_default_strict", "default", "strict"),
-        ("_tier_base_generated_strict", "strict_generated_standard", "strict"),
+    for suffix, config in [
+        ("_shipped_base_default", "default"),
+        ("_shipped_base_generated", "consumer_generated"),
     ]:
-        _tier_base_subject(
+        _shipped_base_subject(
             name = name + suffix + "_subject",
             config = config,
             tags = ["manual"],
             target = fixtures + "policy_bound_py",
         )
-        _tier_base_test(
+        _shipped_base_test(
             name = name + suffix,
             size = "small",
-            expected_profile = profile,
             target_under_test = name + suffix + "_subject",
         )
     fixture = fixtures + "policy_bound_py"
@@ -255,9 +251,8 @@ def policy_config_tests(name):
         name + "_policy",
         name + "_hint",
         name + "_clang_tidy",
-        name + "_tier_base_default",
-        name + "_tier_base_default_strict",
-        name + "_tier_base_generated_strict",
+        name + "_shipped_base_default",
+        name + "_shipped_base_generated",
         name + "_unknown_typecheck_lint",
         name + "_unknown_typecheck_shard",
     ])

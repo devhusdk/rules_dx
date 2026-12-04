@@ -20,7 +20,7 @@ TOOLS = [
     tool(
         id = "csharpier",
         adapters = {"format": ["csharp"]},
-        config = config(suffixes = [".yaml"], tier_active = True, tier_base = False),
+        config = config(suffixes = [".yaml"], ships_config = True, binds_base = False),
         support = [
             row(
                 capability = "format",
@@ -33,7 +33,7 @@ TOOLS = [
     tool(
         id = "fantomas",
         adapters = {"format": ["fsharp"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -61,7 +61,7 @@ TOOLS = [
     tool(
         id = "fsharplint",
         adapters = {"lint": ["fsharp"]},
-        config = config(suffixes = [".json"], tier_active = True),
+        config = config(suffixes = [".json"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -76,7 +76,7 @@ TOOLS = [
     tool(
         id = "roslyn",
         adapters = {"lint": ["csharp"]},
-        config = config(suffixes = [".globalconfig"], tier_active = True),
+        config = config(suffixes = [".globalconfig"], ships_config = True),
         severity = severity(default = "warning", categories = {
             "CA2100": "error",
             "CA2109": "error",

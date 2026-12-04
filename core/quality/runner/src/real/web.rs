@@ -4,11 +4,11 @@ use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
 use super::{
-    Path, PathBuf, RealBackend, TOMBI_REPORT_REL, execution, missing_tier_base, parsed, reanchor,
+    Path, PathBuf, RealBackend, TOMBI_REPORT_REL, execution, missing_base, parsed, reanchor,
 };
 
 const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
-    include_str!("../../../tiers/markdown_check/standard.txt");
+    include_str!("../../../configs/markdown_check/config.txt");
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -182,7 +182,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
             let invocation = match config {
                 Some(ini) => commands::vale_check(&tool.binary, ini, &refs, &cwd_rel),
-                None => return Err(missing_tier_base(tool_id)),
+                None => return Err(missing_base(tool_id)),
             };
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             let stdout_empty = out.stdout.iter().all(u8::is_ascii_whitespace)
@@ -268,7 +268,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 Some(cfg) => commands::eslint_check(&launch, &refs, cfg)
                     .map_err(|err| execution(tool_id, err.to_string()))?,
                 None => {
-                    return Err(missing_tier_base(tool_id));
+                    return Err(missing_base(tool_id));
                 }
             };
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -285,7 +285,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let config = call.config;
             let launch = ResolvedTool::javascript(tool_id, &tool.binary);
             let Some(cfg) = config else {
-                return Err(missing_tier_base(tool_id));
+                return Err(missing_base(tool_id));
             };
             let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
             for (workspace, absolute) in pairs {
@@ -352,7 +352,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let config = call.config;
             let launch = ResolvedTool::javascript(tool_id, &tool.binary);
             let Some(cfg) = config else {
-                return Err(missing_tier_base(tool_id));
+                return Err(missing_base(tool_id));
             };
             let invocation = commands::stylelint_check(&launch, &refs, cfg)
                 .map_err(|err| execution(tool_id, err.to_string()))?;
@@ -384,7 +384,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let config = call.config;
             let launch = ResolvedTool::javascript(tool_id, &tool.binary);
             let Some(cfg) = config else {
-                return Err(missing_tier_base(tool_id));
+                return Err(missing_base(tool_id));
             };
             let invocation = if call.capability == "typecheck" {
                 commands::graphql_typecheck(&launch, &refs, cfg, scratch.root())

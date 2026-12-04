@@ -65,7 +65,7 @@ def _clang_tidy_profile_impl(ctx):
 
 clang_tidy_profile = rule(
     implementation = _clang_tidy_profile_impl,
-    doc = "A clang-tidy config that targets list in aspect_hints to replace the tier base.",
+    doc = "A clang-tidy config that targets list in aspect_hints to replace the shipped config.",
     attrs = {
         "disabled_checks": attr.string_list(doc = "Checks turned off on top of the config."),
         "src": attr.label(doc = "clang-tidy config file.", allow_single_file = [".clang-tidy"], mandatory = True),

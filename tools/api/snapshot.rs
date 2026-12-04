@@ -796,7 +796,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 
 bool_flag(name = "strict", build_setting_default = True)
 
-string_flag(name = "tier", build_setting_default = "standard", values = ["standard", "strict"])
+string_flag(name = "mode", build_setting_default = "fast", values = ["fast", "full"])
 
 alias(name = "clippy_flag", actual = "@rules_rust//rust/settings:clippy_flag")
 
@@ -806,8 +806,8 @@ filegroup(name = "not_a_flag")
             labels_txt(build).expect("BUILD parses"),
             concat!(
                 "//config:clippy_flag alias \"@rules_rust//rust/settings:clippy_flag\"\n",
+                "//config:mode string_flag \"fast\" [\"fast\", \"full\"]\n",
                 "//config:strict bool_flag True\n",
-                "//config:tier string_flag \"standard\" [\"standard\", \"strict\"]\n",
             )
         );
     }

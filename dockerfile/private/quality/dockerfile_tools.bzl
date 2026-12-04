@@ -6,7 +6,7 @@ TOOLS = [
     tool(
         id = "hadolint",
         adapters = {"lint": ["dockerfile"]},
-        config = config(suffixes = [".yaml", ".yml"], tier_active = True),
+        config = config(suffixes = [".yaml", ".yml"], ships_config = True),
         severity = severity(default = "warning", categories = {
             "DL1": "error",
             "DL3002": "error",

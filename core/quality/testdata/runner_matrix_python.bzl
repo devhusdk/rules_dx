@@ -48,7 +48,7 @@ PYTHON_CASES = [
         },
     ),
     matrix_case(
-        name = "matrix_python_typecheck_standard_profile",
+        name = "matrix_python_typecheck_profile",
         capability = "typecheck",
         tool = "ty",
         binary = "@dx_tools//:ty",
@@ -56,21 +56,10 @@ PYTHON_CASES = [
         generated = {
             "matrix/possibly_unbound.py": "\"\"\"Matrix fixture.\"\"\"\n\nimport random\n\nif random.random() > 0.5:\n    value = 1\nprint(value)\n",
         },
-        config = "//core/quality/tiers/ty:standard.toml",
+        config = "//core/quality/configs/ty:config.toml",
     ),
     matrix_case(
-        name = "matrix_python_typecheck_strict_profile",
-        capability = "typecheck",
-        tool = "ty",
-        binary = "@dx_tools//:ty",
-        source_class = "python",
-        generated = {
-            "matrix/possibly_unbound.py": "\"\"\"Matrix fixture.\"\"\"\n\nimport random\n\nif random.random() > 0.5:\n    value = 1\nprint(value)\n",
-        },
-        config = "//core/quality/tiers/ty:strict.toml",
-    ),
-    matrix_case(
-        name = "matrix_python_typecheck_strict_blanket_ignore",
+        name = "matrix_python_typecheck_blanket_ignore",
         capability = "typecheck",
         tool = "ty",
         binary = "@dx_tools//:ty",
@@ -78,18 +67,7 @@ PYTHON_CASES = [
         generated = {
             "matrix/blanket_ignore.py": "\"\"\"Matrix fixture.\"\"\"\n\nlabel: int = \"text\"  # ty: ignore\n",
         },
-        config = "//core/quality/tiers/ty:strict.toml",
-    ),
-    matrix_case(
-        name = "matrix_python_typecheck_standard_blanket_ignore",
-        capability = "typecheck",
-        tool = "ty",
-        binary = "@dx_tools//:ty",
-        source_class = "python",
-        generated = {
-            "matrix/blanket_ignore.py": "\"\"\"Matrix fixture.\"\"\"\n\nlabel: int = \"text\"  # ty: ignore\n",
-        },
-        config = "//core/quality/tiers/ty:standard.toml",
+        config = "//core/quality/configs/ty:config.toml",
     ),
     matrix_case(
         name = "matrix_python_stub_lint_pass",
@@ -161,21 +139,7 @@ PYTHON_CASES = [
         config = ":ruff.toml",
     ),
     matrix_case(
-        name = "matrix_python_ruff_profile_standard",
-        capability = "lint",
-        tool = "ruff",
-        binary = "@dx_tools//:ruff",
-        source_class = "python",
-        generated = {
-            "matrix/ruff_profile_standard.py": "\"\"\"Profile fixture.\"\"\"\n\n\ndef pick(flag, unused):\n    if flag:\n        return 1\n    else:\n        return 2\n",
-        },
-        config = ":ruff_profile/standard/ruff.toml",
-        toolfile_tools = ["ruff", "ruff"],
-        toolfile_srcs = [":ruff_profile/standard/ruff.toml", "//core/quality/tiers/ruff:standard.toml"],
-        toolfile_rels = ["core/quality/testdata/ruff_profile/standard/ruff.toml", "core/quality/testdata/ruff_profile/standard/.dx/config/ruff/standard.toml"],
-    ),
-    matrix_case(
-        name = "matrix_python_ruff_profile_strict",
+        name = "matrix_python_ruff_profile",
         capability = "lint",
         tool = "ruff",
         binary = "@dx_tools//:ruff",
@@ -183,10 +147,10 @@ PYTHON_CASES = [
         generated = {
             "matrix/ruff_profile_strict.py": "\"\"\"Profile fixture.\"\"\"\n\n\ndef pick(flag, unused):\n    if flag:\n        return 1\n    else:\n        return 2\n",
         },
-        config = ":ruff_profile/strict/ruff.toml",
-        toolfile_tools = ["ruff", "ruff", "ruff"],
-        toolfile_srcs = [":ruff_profile/strict/ruff.toml", "//core/quality/tiers/ruff:standard.toml", "//core/quality/tiers/ruff:strict.toml"],
-        toolfile_rels = ["core/quality/testdata/ruff_profile/strict/ruff.toml", "core/quality/testdata/ruff_profile/strict/.dx/config/ruff/standard.toml", "core/quality/testdata/ruff_profile/strict/.dx/config/ruff/strict.toml"],
+        config = ":ruff_profile/ruff.toml",
+        toolfile_tools = ["ruff", "ruff"],
+        toolfile_srcs = [":ruff_profile/ruff.toml", "//core/quality/configs/ruff:config.toml"],
+        toolfile_rels = ["core/quality/testdata/ruff_profile/ruff.toml", "core/quality/testdata/ruff_profile/.dx/config/ruff/config.toml"],
     ),
     matrix_case(
         name = "matrix_python_lint_ruff_first_party",

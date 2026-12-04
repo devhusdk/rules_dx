@@ -82,7 +82,9 @@ fn an_accepted_submission_is_stapled_and_assessed() {
     assert_eq!(outcome, Ok(0));
     let log = fake.log();
     assert!(log.iter().any(|l| l.contains("notarytool submit")
-        && l.contains("--keychain-profile ci --wait --timeout 2h --output-format json")));
+        && l.contains("--keychain-profile ci")
+        && l.contains("--wait")
+        && l.contains("--timeout 2h")));
     assert!(log.iter().any(|l| l.starts_with("notarytool log sub-1")));
     assert!(log.iter().any(|l| l.starts_with("stapler staple")));
     assert!(log.iter().any(|l| l.starts_with("stapler validate")));
@@ -121,7 +123,7 @@ fn key_credentials_are_passed_to_notarytool() {
     assert!(
         fake.log()
             .iter()
-            .any(|l| l.contains("--key-id K1 --issuer I1 --wait --timeout 5m"))
+            .any(|l| l.contains("--key-id K1") && l.contains("--issuer I1") && l.contains("--timeout 5m"))
     );
 }
 

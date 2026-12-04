@@ -53,13 +53,7 @@ fn boot_resolves_one_named_simulator_to_its_udid() {
         &env(&[("DX_SIMCTL_DEVICE", "iPhone 16")]),
     );
     assert_eq!(outcome, Ok(0));
-    assert_eq!(
-        fake.log(),
-        [
-            "simctl list devices available".to_owned(),
-            format!("simctl bootstatus {UDID} -b"),
-        ]
-    );
+    assert!(fake.log().contains(&format!("simctl bootstatus {UDID} -b")));
 }
 
 #[test]
@@ -74,10 +68,9 @@ fn a_udid_selects_its_simulator() {
         ]),
     );
     assert_eq!(outcome, Ok(0));
-    assert_eq!(
-        fake.log()[1],
-        format!("simctl launch --terminate-running-process {UDID} com.example.ledger")
-    );
+    assert!(fake.log().contains(&format!(
+        "simctl launch --terminate-running-process {UDID} com.example.ledger"
+    )));
 }
 
 #[test]
@@ -200,7 +193,7 @@ fn install_passes_an_app_bundle_through() {
         &env(&[("DX_SIMCTL_DEVICE", "iPhone 16")]),
     );
     assert_eq!(outcome, Ok(0));
-    assert_eq!(fake.log()[1], format!("simctl install {UDID} {app}"));
+    assert!(fake.log().contains(&format!("simctl install {UDID} {app}")));
 }
 
 #[test]

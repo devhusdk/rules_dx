@@ -1,491 +1,77 @@
+//! Crate root.
 #![deny(
     clippy::indexing_slicing,
     clippy::print_stderr,
     clippy::print_stdout,
     clippy::string_slice
 )]
-
 mod http;
 mod model;
 mod scratch;
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-
-use globset::{Glob, GlobSetBuilder};
-
-pub use http::{DOWNLOADER_CONFIG_ENV, HttpFetch};
-pub use model::{Archive, Lock, Package, Resolution, SCHEMA, is_sha256};
-pub use scratch::{RESOLVER_TIMEOUT, Scratch};
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Error(String);
-
-impl Error {
-    pub fn new(message: impl Into<String>) -> Self {
-        Self(message.into())
-    }
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Error {}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Spec {
-    pub ecosystem: String,
-    pub manifest: Vec<String>,
-    pub state: Vec<String>,
-}
-
-impl Spec {
-    #[must_use]
-    pub fn lock_name(&self) -> String {
-        format!("{}.lock.json", self.ecosystem)
-    }
-}
-
-pub trait Resolver {
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error>;
-
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
-    }
-}
-
-pub trait Download {
-    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
-}
-
-pub trait Fetch: Sync {
-    fn sha256(&self, url: &str) -> Result<String, Error>;
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Outcome {
-    Fresh,
-    Written,
-    Stale,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Args {
-    pub dir: PathBuf,
-    pub check: bool,
-    pub upgrade: Vec<String>,
-}
-
-pub const USAGE: &str = "\
---dir <path>  the absolute directory of the dependency set
---check       compare only; exit 1 when the lock is stale
---upgrade <name>  resolve this package afresh; repeatable";
-
-impl Args {
-    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, Error> {
-        let mut dir = None;
-        let mut check = false;
-        let mut upgrade = Vec::new();
-        let mut args = args.into_iter();
-        while let Some(arg) = args.next() {
-            match arg.as_str() {
-                "--check" => check = true,
-                "--dir" => dir = args.next(),
-                "--upgrade" => upgrade.extend(args.next()),
-                other => match (
-                    other.strip_prefix("--dir="),
-                    other.strip_prefix("--upgrade="),
-                ) {
-                    (Some(value), _) => dir = Some(value.to_owned()),
-                    (_, Some(value)) => upgrade.push(value.to_owned()),
-                    _ => return Err(Error::new(format!("unknown argument {other}\n{USAGE}"))),
-                },
-            }
-        }
-        let dir =
-            PathBuf::from(dir.ok_or_else(|| Error::new(format!("--dir is missing\n{USAGE}")))?);
-        if !dir.is_absolute() {
-            return Err(Error::new(format!(
-                "--dir {} is not absolute\n{USAGE}",
-                dir.display()
-            )));
-        }
-        Ok(Self {
-            dir,
-            check,
-            upgrade,
-        })
-    }
-}
-
-fn glob(pattern: &str) -> Result<Glob, Error> {
-    Glob::new(pattern).map_err(|error| Error::new(format!("file pattern {pattern}: {error}")))
-}
-
-fn file_names(dir: &Path) -> Result<Vec<String>, Error> {
-    let mut names = Vec::new();
-    let entries = std::fs::read_dir(dir)
-        .map_err(|error| Error::new(format!("{}: {error}", dir.display())))?;
-    for entry in entries {
-        let entry = entry.map_err(|error| Error::new(format!("{}: {error}", dir.display())))?;
-        if entry.path().is_file() {
-            names.push(entry.file_name().to_string_lossy().into_owned());
-        }
-    }
-    names.sort();
-    Ok(names)
-}
-
-fn named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
-    let names = file_names(dir)?;
-    for pattern in patterns {
-        let glob = glob(pattern)?.compile_matcher();
-        let found: Vec<String> = names
-            .iter()
-            .filter(|name| glob.is_match(name))
-            .cloned()
-            .collect();
-        if !found.is_empty() {
-            return Ok(found);
-        }
-    }
-    Ok(Vec::new())
-}
-
-fn all_named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
-    let mut builder = GlobSetBuilder::new();
-    for pattern in patterns {
-        builder.add(glob(pattern)?);
-    }
-    let globs = builder
-        .build()
-        .map_err(|error| Error::new(format!("file patterns {patterns:?}: {error}")))?;
-    Ok(file_names(dir)?
-        .into_iter()
-        .filter(|name| globs.is_match(name))
-        .collect())
-}
-
-fn read(path: &Path) -> Result<Vec<u8>, Error> {
-    std::fs::read(path).map_err(|error| Error::new(format!("{}: {error}", path.display())))
-}
-
-fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    dx_atomic_fs::write_atomic(path, bytes)
-        .map_err(|error| Error::new(format!("{}: {error}", path.display())))
-}
-
-struct Inputs {
-    manifest: Vec<String>,
-    sources: Vec<String>,
-    state: Vec<String>,
-}
-
-impl Inputs {
-    fn of(spec: &Spec, sources: &[String], dir: &Path) -> Result<Self, Error> {
-        let manifest = named_files(dir, &spec.manifest)?;
-        if manifest.is_empty() {
-            return Err(Error::new(format!(
-                "{} has no {}",
-                dir.display(),
-                spec.manifest.join(" or ")
-            )));
-        }
-        Ok(Self {
-            sources: all_named_files(dir, sources)?
-                .into_iter()
-                .filter(|name| !manifest.contains(name))
-                .collect(),
-            manifest,
-            state: named_files(dir, &spec.state)?,
-        })
-    }
-
-    fn digests(&self, dir: &Path) -> Result<BTreeMap<String, String>, Error> {
-        let mut digests = BTreeMap::new();
-        for name in self.copied() {
-            digests.insert(name.clone(), dx_digest::sha256_hex(&read(&dir.join(name))?));
-        }
-        Ok(digests)
-    }
-
-    fn copied(&self) -> impl Iterator<Item = &String> {
-        self.manifest.iter().chain(&self.sources).chain(&self.state)
-    }
-}
-
-fn kept<'a>(old: Option<&'a [Package]>, package: &Package, wanted: &Archive) -> Option<&'a str> {
-    old?.iter()
-        .find(|entry| entry.name == package.name && entry.version == package.version)?
-        .archives
-        .iter()
-        .find(|archive| archive.urls == wanted.urls)
-        .map(|archive| archive.sha256.as_str())
-}
-
-const FETCH_JOBS: usize = 8;
-
-struct Job {
-    package: Package,
-    archive: Archive,
-}
-
-fn fill_all_digests(lock: &mut Lock, old: Option<&Lock>, fetch: &dyn Fetch) -> Result<(), Error> {
-    let mut jobs: Vec<Job> = Vec::new();
-    let mut queued = BTreeSet::new();
-    let mut queue = |packages: &mut [Package], previous: Option<&[Package]>| {
-        for entry in packages.iter_mut() {
-            let snapshot = entry.clone();
-            for wanted in &mut entry.archives {
-                if !wanted.sha256.is_empty() {
-                    continue;
-                }
-                if let Some(digest) = kept(previous, &snapshot, wanted) {
-                    digest.clone_into(&mut wanted.sha256);
-                } else if queued.insert(wanted.urls.clone()) {
-                    jobs.push(Job {
-                        package: snapshot.clone(),
-                        archive: wanted.clone(),
-                    });
-                }
-            }
-        }
-    };
-    queue(&mut lock.packages, old.map(|old| old.packages.as_slice()));
-    for (group, packages) in &mut lock.groups {
-        let previous = old.and_then(|old| old.groups.get(group)).map(Vec::as_slice);
-        queue(packages, previous);
-    }
-    let digests = fetched_all(&jobs, fetch)?;
-    let all = lock
-        .packages
-        .iter_mut()
-        .chain(lock.groups.values_mut().flatten());
-    for entry in all {
-        for wanted in &mut entry.archives {
-            if wanted.sha256.is_empty()
-                && let Some(digest) = digests.get(&wanted.urls)
-            {
-                digest.clone_into(&mut wanted.sha256);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, String>, Error> {
-    let next = AtomicUsize::new(0);
-    let failed = AtomicBool::new(false);
-    let worker = || {
-        let mut results = Vec::new();
-        while !failed.load(Ordering::Relaxed) {
-            let index = next.fetch_add(1, Ordering::Relaxed);
-            let Some(job) = jobs.get(index) else {
-                break;
-            };
-            let result = fetched(fetch, &job.package, &job.archive);
-            if result.is_err() {
-                failed.store(true, Ordering::Relaxed);
-            }
-            results.push((index, &job.archive.urls, result));
-        }
-        results
-    };
-    let mut results = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..jobs.len().min(FETCH_JOBS))
-            .map(|_| scope.spawn(worker))
-            .collect();
-        let mut results = Vec::new();
-        for handle in workers {
-            results.extend(
-                handle
-                    .join()
-                    .ok()
-                    .ok_or_else(|| Error::new("an archive download thread panicked"))?,
-            );
-        }
-        Ok::<_, Error>(results)
-    })?;
-    results.sort_by_key(|(index, _, _)| *index);
-    let mut digests = BTreeMap::new();
-    let mut failures = Vec::new();
-    for (_, urls, result) in results {
-        match result {
-            Ok(digest) => {
-                digests.insert(urls.clone(), digest);
-            }
-            Err(error) => failures.push(error.to_string()),
-        }
-    }
-    if failures.is_empty() {
-        Ok(digests)
-    } else {
-        Err(Error::new(failures.join("\n")))
-    }
-}
-
-fn fetched(fetch: &dyn Fetch, package: &Package, archive: &Archive) -> Result<String, Error> {
-    let mut failures = Vec::new();
-    for url in &archive.urls {
-        match fetch.sha256(url) {
-            Ok(digest) if is_sha256(&digest) => return Ok(digest),
-            Ok(digest) => failures.push(format!("{url}: got the digest {digest:?}")),
-            Err(error) => failures.push(format!("{url}: {error}")),
-        }
-    }
-    Err(Error::new(format!(
-        "package {} {} has no archive to read:\n{}",
-        package.name,
-        package.version,
-        failures.join("\n")
-    )))
-}
-
-pub fn run(
-    spec: &Spec,
-    args: &Args,
-    resolver: &dyn Resolver,
-    fetch: &dyn Fetch,
-) -> Result<Outcome, Error> {
-    let dir = &args.dir;
-    let lock_path = dir.join(spec.lock_name());
-    let inputs = Inputs::of(spec, &resolver.sources(), dir)?;
-    let old_text = std::fs::read_to_string(&lock_path).ok();
-    let old = old_text
-        .as_deref()
-        .and_then(|text| Lock::from_json(text).ok())
-        .filter(|lock| lock.ecosystem == spec.ecosystem);
-    if args.upgrade.is_empty()
-        && old
-            .as_ref()
-            .is_some_and(|lock| inputs.digests(dir).is_ok_and(|now| now == lock.inputs))
-    {
-        return Ok(Outcome::Fresh);
-    }
-    if args.check {
-        return Ok(Outcome::Stale);
-    }
-    let scratch = Scratch::new()?;
-    for name in inputs.copied() {
-        dx_atomic_fs::write_scratch(&scratch.set().join(name), &read(&dir.join(name))?)
-            .map_err(|error| Error::new(format!("{name}: {error}")))?;
-    }
-    let kept_packages = |packages: &[Package]| -> Vec<Package> {
-        packages
-            .iter()
-            .filter(|package| !args.upgrade.contains(&package.name))
-            .cloned()
-            .collect()
-    };
-    let seed = old.as_ref().map(|lock| Lock {
-        packages: kept_packages(&lock.packages),
-        groups: lock
-            .groups
-            .iter()
-            .map(|(group, packages)| (group.clone(), kept_packages(packages)))
-            .collect(),
-        ..lock.clone()
-    });
-    let resolution = resolver.resolve(&scratch, seed.as_ref())?;
-    let mut lock = Lock {
-        schema: SCHEMA,
-        ecosystem: spec.ecosystem.clone(),
-        inputs: BTreeMap::new(),
-        packages: resolution.packages,
-        groups: resolution.groups,
-    };
-    lock.normalize();
-    let problems = lock.shape_problems();
-    if !problems.is_empty() {
-        return Err(Error::new(format!(
-            "the resolver returned an unusable closure:\n{}",
-            problems.join("\n")
-        )));
-    }
-    fill_all_digests(&mut lock, old.as_ref(), fetch)?;
-    let state = named_files(scratch.set(), &spec.state)?;
-    for name in &state {
-        let bytes = read(&scratch.set().join(name))?;
-        if std::fs::read(dir.join(name)).ok().as_ref() != Some(&bytes) {
-            write(&dir.join(name), &bytes)?;
-        }
-    }
-    lock.inputs = Inputs {
-        manifest: inputs.manifest,
-        sources: inputs.sources,
-        state,
-    }
-    .digests(dir)?;
-    let text = lock.to_bytes();
-    if old_text.as_deref() != Some(text.as_str()) {
-        write(&lock_path, text.as_bytes())?;
-    }
-    Ok(Outcome::Written)
-}
-
-#[must_use]
-pub fn missing_hub(ecosystem: &str) -> i32 {
-    dx_error::stdio::eprint_line(format_args!("{ecosystem} has no registry entry"));
-    2
-}
-
-pub fn run_process(spec: &Spec, resolver: &dyn Resolver, args: &[String]) -> i32 {
-    let outcome = Args::parse(args.iter().cloned()).and_then(|args| {
-        run(spec, &args, resolver, &HttpFetch::new()).map(|outcome| (outcome, args))
-    });
-    match outcome {
-        Ok((Outcome::Stale, args)) => {
-            dx_error::stdio::eprint_line(format_args!(
-                "{} is stale; run `dx generate --apply`",
-                args.dir.join(spec.lock_name()).display()
-            ));
-            1
-        }
-        Ok(_) => 0,
-        Err(error) => {
-            dx_error::stdio::eprint_line(format_args!("{}: {error}", spec.lock_name()));
-            2
-        }
-    }
-}
-
-pub fn tool_paths(args: &[String], flags: &[&str]) -> Result<(Vec<PathBuf>, Vec<String>), Error> {
-    let mut paths: Vec<Option<PathBuf>> = vec![None; flags.len()];
-    let mut rest = Vec::new();
-    for arg in args {
-        let found = flags.iter().zip(paths.iter_mut()).find_map(|(flag, slot)| {
-            arg.strip_prefix(flag)
-                .and_then(|value| value.strip_prefix('='))
-                .map(|value| (*flag, slot, value))
-        });
-        let Some((flag, slot, value)) = found else {
-            rest.push(arg.clone());
-            continue;
-        };
-        let path = PathBuf::from(value);
-        if !path.is_absolute() {
-            return Err(Error::new(format!("{flag} {value} is not absolute")));
-        }
-        if slot.replace(path).is_some() {
-            return Err(Error::new(format!("{flag} is given twice")));
-        }
-    }
-    let paths = flags
-        .iter()
-        .zip(paths)
-        .map(|(flag, path)| path.ok_or_else(|| Error::new(format!("{flag} is missing"))))
-        .collect::<Result<_, _>>()?;
-    Ok((paths, rest))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::time::Duration;
+    use std::env;
+    use std::sync::Condvar;
+
+    struct Unreachable;
+
+    impl Resolver for Unreachable {
+        fn resolve(&self, _: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
+            Err(Error::new("resolve must not run".to_owned()))
+        }
+    }
+
+    #[derive(Default)]
+    struct Counting {
+        asked: std::sync::Mutex<Vec<String>>,
+        changed: Condvar,
+        flight: std::sync::Mutex<Flight>,
+        overlap: usize,
+    }
+
+    #[derive(Default)]
+    struct Flight {
+        now: usize,
+        peak: usize,
+    }
+
+    impl Counting {
+        fn overlapping(overlap: usize) -> Self {
+            Self {
+                overlap,
+                ..Self::default()
+            }
+        }
+
+        fn peak(&self) -> usize {
+            self.flight.lock().expect("flight").peak
+        }
+    }
+
+    impl Fetch for Counting {
+        fn sha256(&self, url: &str) -> Result<String, Error> {
+            let mut flight = self.flight.lock().expect("flight");
+            flight.now += 1;
+            flight.peak = flight.peak.max(flight.now);
+            self.changed.notify_all();
+            let (mut flight, _) = self
+                .changed
+                .wait_timeout_while(flight, Duration::from_secs(10), |flight| {
+                    flight.peak < self.overlap
+                })
+                .expect("flight");
+            flight.now -= 1;
+            drop(flight);
+            self.asked.lock().expect("asked").push(url.to_owned());
+            if url.ends_with("/missing") {
+                return Err(Error::new("HTTP 404"));
+            }
+            Ok(dx_digest::sha256_hex(url.as_bytes()))
+        }
+    }
 
     fn strings(args: &[&str]) -> Vec<String> {
         args.iter().map(|arg| (*arg).to_owned()).collect()
@@ -493,7 +79,7 @@ mod tests {
 
     #[test]
     fn tool_paths_splits_tool_flags_from_the_rest() {
-        let root = std::env::temp_dir();
+        let root = env::temp_dir();
         let java = root.join("java");
         let jar = root.join("r.jar");
         let args = vec![
@@ -515,7 +101,7 @@ mod tests {
 
     #[test]
     fn tool_paths_rejects_a_repeated_flag() {
-        let java = format!("--java={}", std::env::temp_dir().join("java").display());
+        let java = format!("--java={}", env::temp_dir().join("java").display());
         let error = tool_paths(&[java.clone(), java], &["--java"]).expect_err("repeated");
         assert_eq!(error.to_string(), "--java is given twice");
     }
@@ -529,7 +115,7 @@ mod tests {
     fn dir_with(names: &[&str]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         for name in names {
-            std::fs::write(dir.path().join(name), "").expect("write");
+            fs::write(dir.path().join(name), "").expect("write");
         }
         dir
     }
@@ -539,14 +125,6 @@ mod tests {
             .iter()
             .map(|pattern| (*pattern).to_owned())
             .collect()
-    }
-
-    struct Unreachable;
-
-    impl Resolver for Unreachable {
-        fn resolve(&self, _: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
-            Err(Error::new("resolve must not run".to_owned()))
-        }
     }
 
     fn toy_spec() -> Spec {
@@ -561,14 +139,14 @@ mod tests {
     fn run_process_exits_2_on_bad_arguments() {
         assert_eq!(
             run_process(&toy_spec(), &Unreachable, &["--bogus".to_owned()]),
-            2
+            2i32
         );
-        assert_eq!(run_process(&toy_spec(), &Unreachable, &[]), 2);
+        assert_eq!(run_process(&toy_spec(), &Unreachable, &[]), 2i32);
     }
 
     #[test]
     fn missing_hub_exits_2() {
-        assert_eq!(missing_hub("demo"), 2);
+        assert_eq!(missing_hub("demo"), 2i32);
     }
 
     #[test]
@@ -578,7 +156,7 @@ mod tests {
             "--check".to_owned(),
             format!("--dir={}", dir.path().display()),
         ];
-        assert_eq!(run_process(&toy_spec(), &Unreachable, &args), 1);
+        assert_eq!(run_process(&toy_spec(), &Unreachable, &args), 1i32);
     }
 
     #[test]
@@ -627,55 +205,6 @@ mod tests {
             "{error}"
         );
         assert!(all_named_files(dir.path(), &patterns(&["[.opam"])).is_err());
-    }
-
-    #[derive(Default)]
-    struct Counting {
-        asked: std::sync::Mutex<Vec<String>>,
-        flight: std::sync::Mutex<Flight>,
-        changed: std::sync::Condvar,
-        overlap: usize,
-    }
-
-    #[derive(Default)]
-    struct Flight {
-        now: usize,
-        peak: usize,
-    }
-
-    impl Counting {
-        fn overlapping(overlap: usize) -> Self {
-            Self {
-                overlap,
-                ..Self::default()
-            }
-        }
-
-        fn peak(&self) -> usize {
-            self.flight.lock().expect("flight").peak
-        }
-    }
-
-    impl Fetch for Counting {
-        fn sha256(&self, url: &str) -> Result<String, Error> {
-            let mut flight = self.flight.lock().expect("flight");
-            flight.now += 1;
-            flight.peak = flight.peak.max(flight.now);
-            self.changed.notify_all();
-            let (mut flight, _) = self
-                .changed
-                .wait_timeout_while(flight, std::time::Duration::from_secs(10), |flight| {
-                    flight.peak < self.overlap
-                })
-                .expect("flight");
-            flight.now -= 1;
-            drop(flight);
-            self.asked.lock().expect("asked").push(url.to_owned());
-            if url.ends_with("/missing") {
-                return Err(Error::new("HTTP 404"));
-            }
-            Ok(dx_digest::sha256_hex(url.as_bytes()))
-        }
     }
 
     fn package(name: &str, url: &str) -> Package {
@@ -749,4 +278,542 @@ mod tests {
             "{error}"
         );
     }
+}
+
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use globset::{Glob, GlobSetBuilder};
+
+use dx_error::stdio;
+pub use http::{DOWNLOADER_CONFIG_ENV, HttpFetch};
+pub use model::{Archive, Lock, Package, Resolution, SCHEMA, is_sha256};
+pub use scratch::{RESOLVER_TIMEOUT, Scratch};
+use std::error;
+use std::fs;
+use std::thread;
+
+/// Usage.
+pub const USAGE: &str = "\
+--dir <path>  the absolute directory of the dependency set
+--check       compare only; exit 1 when the lock is stale
+--upgrade <name>  resolve this package afresh; repeatable";
+
+const FETCH_JOBS: usize = 8;
+
+/// Error.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Error(String);
+
+impl Error {
+    /// New.
+    #[inline]
+    pub fn new(message: impl Into<String>) -> Self {
+        Self(message.into())
+    }
+}
+
+impl fmt::Display for Error {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl error::Error for Error {}
+
+/// Spec.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Spec {
+    /// Ecosystem.
+    pub ecosystem: String,
+    /// Manifest.
+    pub manifest: Vec<String>,
+    /// State.
+    pub state: Vec<String>,
+}
+
+impl Spec {
+    /// Lock name.
+    #[must_use]
+    #[inline]
+    pub fn lock_name(&self) -> String {
+        format!("{}.lock.json", self.ecosystem)
+    }
+}
+
+/// Resolver.
+pub trait Resolver {
+    /// Resolve.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error>;
+
+    /// Sources.
+    #[inline]
+    fn sources(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Download.
+pub trait Download {
+    /// Bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn bytes(&self, url: &str) -> Result<Vec<u8>, Error>;
+}
+
+/// Fetch.
+pub trait Fetch: Sync {
+    /// Sha256.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn sha256(&self, url: &str) -> Result<String, Error>;
+}
+
+/// Outcome.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Outcome {
+    /// Fresh.
+    Fresh,
+    /// Stale.
+    Stale,
+    /// Written.
+    Written,
+}
+
+/// Args.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Args {
+    /// Check.
+    pub check: bool,
+    /// Dir.
+    pub dir: PathBuf,
+    /// Upgrade.
+    pub upgrade: Vec<String>,
+}
+
+impl Args {
+    /// Parse.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, Error> {
+        let mut dir = None;
+        let mut check = false;
+        let mut upgrade = Vec::new();
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--check" => check = true,
+                "--dir" => dir = args.next(),
+                "--upgrade" => upgrade.extend(args.next()),
+                other => match (
+                    other.strip_prefix("--dir="),
+                    other.strip_prefix("--upgrade="),
+                ) {
+                    (Some(value), _) => dir = Some(value.to_owned()),
+                    (_, Some(value)) => upgrade.push(value.to_owned()),
+                    _ => return Err(Error::new(format!("unknown argument {other}\n{USAGE}"))),
+                },
+            }
+        }
+        let dir =
+            PathBuf::from(dir.ok_or_else(|| Error::new(format!("--dir is missing\n{USAGE}")))?);
+        if !dir.is_absolute() {
+            return Err(Error::new(format!(
+                "--dir {} is not absolute\n{USAGE}",
+                dir.display()
+            )));
+        }
+        Ok(Self {
+            dir,
+            check,
+            upgrade,
+        })
+    }
+}
+
+struct Inputs {
+    manifest: Vec<String>,
+    sources: Vec<String>,
+    state: Vec<String>,
+}
+
+impl Inputs {
+    fn copied(&self) -> impl Iterator<Item = &String> {
+        self.manifest.iter().chain(&self.sources).chain(&self.state)
+    }
+
+    fn digests(&self, dir: &Path) -> Result<BTreeMap<String, String>, Error> {
+        let mut digests = BTreeMap::new();
+        for name in self.copied() {
+            digests.insert(name.clone(), dx_digest::sha256_hex(&read(&dir.join(name))?));
+        }
+        Ok(digests)
+    }
+    fn of(spec: &Spec, sources: &[String], dir: &Path) -> Result<Self, Error> {
+        let manifest = named_files(dir, &spec.manifest)?;
+        if manifest.is_empty() {
+            return Err(Error::new(format!(
+                "{} has no {}",
+                dir.display(),
+                spec.manifest.join(" or ")
+            )));
+        }
+        Ok(Self {
+            sources: all_named_files(dir, sources)?
+                .into_iter()
+                .filter(|name| !manifest.contains(name))
+                .collect(),
+            manifest,
+            state: named_files(dir, &spec.state)?,
+        })
+    }
+}
+
+struct Job {
+    archive: Archive,
+    package: Package,
+}
+
+fn glob(pattern: &str) -> Result<Glob, Error> {
+    Glob::new(pattern).map_err(|error| Error::new(format!("file pattern {pattern}: {error}")))
+}
+
+fn file_names(dir: &Path) -> Result<Vec<String>, Error> {
+    let mut names = Vec::new();
+    let entries =
+        fs::read_dir(dir).map_err(|error| Error::new(format!("{}: {error}", dir.display())))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| Error::new(format!("{}: {error}", dir.display())))?;
+        if entry.path().is_file() {
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+fn named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
+    let names = file_names(dir)?;
+    for pattern in patterns {
+        let glob = glob(pattern)?.compile_matcher();
+        let found: Vec<String> = names
+            .iter()
+            .filter(|name| glob.is_match(name))
+            .cloned()
+            .collect();
+        if !found.is_empty() {
+            return Ok(found);
+        }
+    }
+    Ok(Vec::new())
+}
+
+fn all_named_files(dir: &Path, patterns: &[String]) -> Result<Vec<String>, Error> {
+    let mut builder = GlobSetBuilder::new();
+    for pattern in patterns {
+        builder.add(glob(pattern)?);
+    }
+    let globs = builder
+        .build()
+        .map_err(|error| Error::new(format!("file patterns {patterns:?}: {error}")))?;
+    Ok(file_names(dir)?
+        .into_iter()
+        .filter(|name| globs.is_match(name))
+        .collect())
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, Error> {
+    fs::read(path).map_err(|error| Error::new(format!("{}: {error}", path.display())))
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    dx_atomic_fs::write_atomic(path, bytes)
+        .map_err(|error| Error::new(format!("{}: {error}", path.display())))
+}
+
+fn kept<'a>(old: Option<&'a [Package]>, package: &Package, wanted: &Archive) -> Option<&'a str> {
+    old?.iter()
+        .find(|entry| entry.name == package.name && entry.version == package.version)?
+        .archives
+        .iter()
+        .find(|archive| archive.urls == wanted.urls)
+        .map(|archive| archive.sha256.as_str())
+}
+
+fn fill_all_digests(lock: &mut Lock, old: Option<&Lock>, fetch: &dyn Fetch) -> Result<(), Error> {
+    let mut jobs: Vec<Job> = Vec::new();
+    let mut queued = BTreeSet::new();
+    let mut queue = |packages: &mut [Package], previous: Option<&[Package]>| {
+        for entry in packages.iter_mut() {
+            let snapshot = entry.clone();
+            for wanted in &mut entry.archives {
+                if !wanted.sha256.is_empty() {
+                    continue;
+                }
+                if let Some(digest) = kept(previous, &snapshot, wanted) {
+                    digest.clone_into(&mut wanted.sha256);
+                } else if queued.insert(wanted.urls.clone()) {
+                    jobs.push(Job {
+                        package: snapshot.clone(),
+                        archive: wanted.clone(),
+                    });
+                }
+            }
+        }
+    };
+    queue(&mut lock.packages, old.map(|old| old.packages.as_slice()));
+    for (group, packages) in &mut lock.groups {
+        let previous = old.and_then(|old| old.groups.get(group)).map(Vec::as_slice);
+        queue(packages, previous);
+    }
+    let digests = fetched_all(&jobs, fetch)?;
+    let all = lock
+        .packages
+        .iter_mut()
+        .chain(lock.groups.values_mut().flatten());
+    for entry in all {
+        for wanted in &mut entry.archives {
+            if wanted.sha256.is_empty()
+                && let Some(digest) = digests.get(&wanted.urls)
+            {
+                digest.clone_into(&mut wanted.sha256);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn fetched_all(jobs: &[Job], fetch: &dyn Fetch) -> Result<BTreeMap<Vec<String>, String>, Error> {
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    let worker = || {
+        let mut results = Vec::new();
+        while !failed.load(Ordering::Relaxed) {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(job) = jobs.get(index) else {
+                break;
+            };
+            let result = fetched(fetch, &job.package, &job.archive);
+            if result.is_err() {
+                failed.store(true, Ordering::Relaxed);
+            }
+            results.push((index, &job.archive.urls, result));
+        }
+        results
+    };
+    let mut results = thread::scope(|scope| {
+        let workers: Vec<_> = (0..jobs.len().min(FETCH_JOBS))
+            .map(|_| scope.spawn(worker))
+            .collect();
+        let mut results = Vec::new();
+        for handle in workers {
+            results.extend(
+                handle
+                    .join()
+                    .ok()
+                    .ok_or_else(|| Error::new("an archive download thread panicked"))?,
+            );
+        }
+        Ok::<_, Error>(results)
+    })?;
+    results.sort_by_key(|(index, _, _)| *index);
+    let mut digests = BTreeMap::new();
+    let mut failures = Vec::new();
+    for (_, urls, result) in results {
+        match result {
+            Ok(digest) => {
+                digests.insert(urls.clone(), digest);
+            }
+            Err(error) => failures.push(error.to_string()),
+        }
+    }
+    if failures.is_empty() {
+        Ok(digests)
+    } else {
+        Err(Error::new(failures.join("\n")))
+    }
+}
+
+fn fetched(fetch: &dyn Fetch, package: &Package, archive: &Archive) -> Result<String, Error> {
+    let mut failures = Vec::new();
+    for url in &archive.urls {
+        match fetch.sha256(url) {
+            Ok(digest) if is_sha256(&digest) => return Ok(digest),
+            Ok(digest) => failures.push(format!("{url}: got the digest {digest:?}")),
+            Err(error) => failures.push(format!("{url}: {error}")),
+        }
+    }
+    Err(Error::new(format!(
+        "package {} {} has no archive to read:\n{}",
+        package.name,
+        package.version,
+        failures.join("\n")
+    )))
+}
+
+/// Run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn run(
+    spec: &Spec,
+    args: &Args,
+    resolver: &dyn Resolver,
+    fetch: &dyn Fetch,
+) -> Result<Outcome, Error> {
+    let dir = &args.dir;
+    let lock_path = dir.join(spec.lock_name());
+    let inputs = Inputs::of(spec, &resolver.sources(), dir)?;
+    let old_text = fs::read_to_string(&lock_path).ok();
+    let old = old_text
+        .as_deref()
+        .and_then(|text| Lock::from_json(text).ok())
+        .filter(|lock| lock.ecosystem == spec.ecosystem);
+    if args.upgrade.is_empty()
+        && old
+            .as_ref()
+            .is_some_and(|lock| inputs.digests(dir).is_ok_and(|now| now == lock.inputs))
+    {
+        return Ok(Outcome::Fresh);
+    }
+    if args.check {
+        return Ok(Outcome::Stale);
+    }
+    let scratch = Scratch::new()?;
+    for name in inputs.copied() {
+        dx_atomic_fs::write_scratch(&scratch.set().join(name), &read(&dir.join(name))?)
+            .map_err(|error| Error::new(format!("{name}: {error}")))?;
+    }
+    let kept_packages = |packages: &[Package]| -> Vec<Package> {
+        packages
+            .iter()
+            .filter(|package| !args.upgrade.contains(&package.name))
+            .cloned()
+            .collect()
+    };
+    let seed = old.as_ref().map(|lock| Lock {
+        packages: kept_packages(&lock.packages),
+        groups: lock
+            .groups
+            .iter()
+            .map(|(group, packages)| (group.clone(), kept_packages(packages)))
+            .collect(),
+        ..lock.clone()
+    });
+    let resolution = resolver.resolve(&scratch, seed.as_ref())?;
+    let mut lock = Lock {
+        schema: SCHEMA,
+        ecosystem: spec.ecosystem.clone(),
+        inputs: BTreeMap::new(),
+        packages: resolution.packages,
+        groups: resolution.groups,
+    };
+    lock.normalize();
+    let problems = lock.shape_problems();
+    if !problems.is_empty() {
+        return Err(Error::new(format!(
+            "the resolver returned an unusable closure:\n{}",
+            problems.join("\n")
+        )));
+    }
+    fill_all_digests(&mut lock, old.as_ref(), fetch)?;
+    let state = named_files(scratch.set(), &spec.state)?;
+    for name in &state {
+        let bytes = read(&scratch.set().join(name))?;
+        if fs::read(dir.join(name)).ok().as_ref() != Some(&bytes) {
+            write(&dir.join(name), &bytes)?;
+        }
+    }
+    lock.inputs = Inputs {
+        manifest: inputs.manifest,
+        sources: inputs.sources,
+        state,
+    }
+    .digests(dir)?;
+    let text = lock.to_bytes();
+    if old_text.as_deref() != Some(text.as_str()) {
+        write(&lock_path, text.as_bytes())?;
+    }
+    Ok(Outcome::Written)
+}
+
+/// Missing hub.
+#[must_use]
+#[inline]
+pub fn missing_hub(ecosystem: &str) -> i32 {
+    stdio::eprint_line(format_args!("{ecosystem} has no registry entry"));
+    2
+}
+
+/// Run process.
+#[inline]
+pub fn run_process(spec: &Spec, resolver: &dyn Resolver, args: &[String]) -> i32 {
+    let outcome = Args::parse(args.iter().cloned()).and_then(|args| {
+        run(spec, &args, resolver, &HttpFetch::new()).map(|outcome| (outcome, args))
+    });
+    match outcome {
+        Ok((Outcome::Stale, args)) => {
+            stdio::eprint_line(format_args!(
+                "{} is stale; run `dx generate --apply`",
+                args.dir.join(spec.lock_name()).display()
+            ));
+            1
+        }
+        Ok(_) => 0,
+        Err(error) => {
+            stdio::eprint_line(format_args!("{}: {error}", spec.lock_name()));
+            2
+        }
+    }
+}
+
+/// Tool paths.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn tool_paths(args: &[String], flags: &[&str]) -> Result<(Vec<PathBuf>, Vec<String>), Error> {
+    let mut paths: Vec<Option<PathBuf>> = vec![None; flags.len()];
+    let mut rest = Vec::new();
+    for arg in args {
+        let found = flags.iter().zip(paths.iter_mut()).find_map(|(flag, slot)| {
+            arg.strip_prefix(flag)
+                .and_then(|value| value.strip_prefix('='))
+                .map(|value| (*flag, slot, value))
+        });
+        let Some((flag, slot, value)) = found else {
+            rest.push(arg.clone());
+            continue;
+        };
+        let path = PathBuf::from(value);
+        if !path.is_absolute() {
+            return Err(Error::new(format!("{flag} {value} is not absolute")));
+        }
+        if slot.replace(path).is_some() {
+            return Err(Error::new(format!("{flag} is given twice")));
+        }
+    }
+    let paths = flags
+        .iter()
+        .zip(paths)
+        .map(|(flag, path)| path.ok_or_else(|| Error::new(format!("{flag} is missing"))))
+        .collect::<Result<_, _>>()?;
+    Ok((paths, rest))
 }

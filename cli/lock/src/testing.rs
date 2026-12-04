@@ -1,24 +1,32 @@
+//! Crate root.
 use std::sync::{Mutex, PoisonError};
 
 use dx_lock::{Error, Fetch};
+use std::fs;
 
+/// Fixture fetch.
 pub struct FixtureFetch {
-    fixtures: Vec<(String, String)>,
     asked: Mutex<Vec<String>>,
+    fixtures: Vec<(String, String)>,
 }
 
 impl FixtureFetch {
+    /// Asked.
     #[must_use]
-    pub fn new(fixtures: &[(&str, &str)]) -> Self {
-        Self {
-            fixtures: fixtures
-                .iter()
-                .map(|&(suffix, env)| (suffix.to_owned(), env.to_owned()))
-                .collect(),
-            asked: Mutex::default(),
-        }
+    #[inline]
+    pub fn asked(&self) -> Vec<String> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
+    /// Bytes.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
         self.asked
             .lock()
@@ -30,27 +38,34 @@ impl FixtureFetch {
             .find(|(suffix, _)| url.ends_with(suffix.as_str()))
             .map(|(_, env)| env)
             .ok_or_else(|| Error::new(format!("unexpected download of {url}")))?;
-        std::fs::read(dx_testing::env_file(env)).map_err(|error| Error::new(error.to_string()))
+        fs::read(dx_testing::env_file(env)).map_err(|error| Error::new(error.to_string()))
     }
-
+    /// New.
     #[must_use]
-    pub fn asked(&self) -> Vec<String> {
-        self.asked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+    #[inline]
+    pub fn new(fixtures: &[(&str, &str)]) -> Self {
+        Self {
+            fixtures: fixtures
+                .iter()
+                .map(|&(suffix, env)| (suffix.to_owned(), env.to_owned()))
+                .collect(),
+            asked: Mutex::default(),
+        }
     }
 }
 
 impl Fetch for FixtureFetch {
+    #[inline]
     fn sha256(&self, url: &str) -> Result<String, Error> {
         Ok(dx_digest::sha256_hex(&self.bytes(url)?))
     }
 }
 
+/// No fetch.
 pub struct NoFetch;
 
 impl Fetch for NoFetch {
+    #[inline]
     fn sha256(&self, url: &str) -> Result<String, Error> {
         Err(Error::new(format!("unexpected download of {url}")))
     }
@@ -65,7 +80,7 @@ mod tests {
     #[test]
     fn a_matching_suffix_serves_its_fixture_and_digest() {
         let fetch = FixtureFetch::new(&[("/a-1.tar.gz", FIXTURE)]);
-        let expected = std::fs::read(dx_testing::env_file(FIXTURE)).expect("fixture");
+        let expected = fs::read(dx_testing::env_file(FIXTURE)).expect("fixture");
         assert_eq!(
             fetch.bytes("https://example.com/a-1.tar.gz"),
             Ok(expected.clone())

@@ -1,29 +1,34 @@
+//! Compiles the C and C++ sources and records the compiler path.
+
 use std::env;
+use std::error::Error;
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 
-fn main() {
-    println!("cargo:rerun-if-changed=cc_build.rs");
-    println!("cargo:rerun-if-changed=native_cc.c");
-    println!("cargo:rerun-if-changed=native_cc.cc");
-    println!("cargo:rerun-if-changed=native_cc.h");
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "cargo:rerun-if-changed=cc_build.rs")?;
+    writeln!(out, "cargo:rerun-if-changed=native_cc.c")?;
+    writeln!(out, "cargo:rerun-if-changed=native_cc.cc")?;
+    writeln!(out, "cargo:rerun-if-changed=native_cc.h")?;
 
-    let mut c = cc::Build::new();
-    c.file("native_cc.c");
-    c.compile("native_cc_c");
+    cc::Build::new().file("native_cc.c").compile("native_cc_c");
 
-    let mut cxx = cc::Build::new();
-    cxx.cpp(true).cpp_link_stdlib(None).file("native_cc.cc");
-    cxx.compile("native_cc_cxx");
+    cc::Build::new()
+        .cpp(true)
+        .cpp_link_stdlib(None)
+        .file("native_cc.cc")
+        .compile("native_cc_cxx");
 
     let compiler = cc::Build::new().get_compiler();
-    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is set"));
+    let out_dir = PathBuf::from(env::var("OUT_DIR")?);
     fs::write(
         out_dir.join("cc_probe.rs"),
         format!(
             "pub const CC_PATH: &str = {:?};\n",
             compiler.path().display().to_string()
         ),
-    )
-    .expect("probe is staged");
+    )?;
+    Ok(())
 }

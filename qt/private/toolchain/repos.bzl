@@ -16,7 +16,7 @@ load(
     "RUNTIME_REPOSITORIES",
     "license_texts",
 )
-load(":seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_reads_rpm")
+load(":seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_unsupported", "seven_zip_reads_rpm")
 
 VC_REDIST_VERSION = "14.50.35710"
 
@@ -906,6 +906,10 @@ def _qt_cell_repo_impl(ctx):
     if module not in MODULES:
         fail("qt: module '" + module + "' is not one of " + ", ".join(sorted(MODULES.keys())))
     entry = cells[ctx.attr.cell]
+    no_extractor = seven_zip_host_unsupported(ctx)
+    if no_extractor:
+        ctx.file("BUILD.bazel", stub_build(module, str(Label("//qt/private/toolchain:unsupported.bzl")), no_extractor))
+        return ctx.repo_metadata(reproducible = True)
     if entry.runtime != None and not seven_zip_reads_rpm(seven_zip_host(ctx)):
         ctx.file("BUILD.bazel", stub_build(
             module,

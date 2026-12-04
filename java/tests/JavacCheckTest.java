@@ -36,6 +36,7 @@ public final class JavacCheckTest {
     sorted(dir);
     errorProne(dir);
     errorProneConsumerFlags(dir);
+    errorProneDataflowCheck(dir);
     errorProneStrictAccountsForEveryCheck();
     errorProneBeforeConsumerProcessors(dir);
     System.out.println("ok");
@@ -71,6 +72,7 @@ public final class JavacCheckTest {
       request.add("javacopt=" + option);
     }
     request.add("processorpath=" + runfile("ERROR_PRONE_JAR"));
+    request.add("processorpath=" + runfile("ERROR_PRONE_DATAFLOW_JAR"));
     request.add("errorprone=" + runfile("ERROR_PRONE_" + tier));
     if (werror) {
       request.add("javacopt=-Werror");
@@ -132,6 +134,29 @@ public final class JavacCheckTest {
     expect(log.contains("\"exit\":1"), "a consumer -Xep:Check:ERROR is respected", log);
   }
 
+  /** A dataflow-based check needs the dataflow jar on the processor path or javac crashes. */
+  private static void errorProneDataflowCheck(Path dir) throws IOException {
+    Path nulls =
+        write(
+            dir,
+            "ep_dataflow/p/Nulls.java",
+            "package p;\n"
+                + "final class Nulls {\n"
+                + "  int f(boolean b) {\n"
+                + "    return (b ? null : \"s\").length();\n"
+                + "  }\n"
+                + "  String g(boolean b) {\n"
+                + "    String s = b ? null : \"s\";\n"
+                + "    return s;\n"
+                + "  }\n"
+                + "}\n");
+    String log =
+        errorProneCheck(nulls, "STANDARD", false, List.of("-Xep:ReturnMissingNullable:WARN"));
+    expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
+    expect(log.contains("\"exit\":1"), "the dataflow finding fails the build", log);
+    expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);
+  }
+
   /** An old Guava on a consumer's processor path must not shadow the one Error Prone brings. */
   private static void errorProneBeforeConsumerProcessors(Path dir) throws IOException {
     Path stub =
@@ -161,6 +186,7 @@ public final class JavacCheckTest {
             List.of(
                 "source=" + clean,
                 "processorpath=" + runfile("ERROR_PRONE_JAR"),
+                "processorpath=" + runfile("ERROR_PRONE_DATAFLOW_JAR"),
                 "processorpath=" + jar,
                 "errorprone=" + runfile("ERROR_PRONE_STRICT")));
     expect(log.contains("\"exit\":0"), "Error Prone runs ahead of an old Guava", log);

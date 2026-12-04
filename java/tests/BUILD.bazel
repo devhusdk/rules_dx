@@ -34,8 +34,10 @@ java_test(
         "//core/quality/tiers/errorprone:strict.flags",
         "//core/quality/tiers/errorprone:strict_excluded.txt",
         "@dx_error_prone//jar",
+        "@dx_error_prone_dataflow//jar",
     ],
     env = {
+        "ERROR_PRONE_DATAFLOW_JAR": "$(rlocationpath @dx_error_prone_dataflow//jar)",
         "ERROR_PRONE_EXCLUDED": "$(rlocationpath //core/quality/tiers/errorprone:strict_excluded.txt)",
         "ERROR_PRONE_JAR": "$(rlocationpath @dx_error_prone//jar)",
         "ERROR_PRONE_STANDARD": "$(rlocationpath //core/quality/tiers/errorprone:standard.flags)",

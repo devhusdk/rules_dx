@@ -1,15 +1,4 @@
 Upstream: none (rules_dx only: hermetic toolchain wiring)
-diff --git a/haskell/cc.bzl b/haskell/cc.bzl
---- a/haskell/cc.bzl
-+++ b/haskell/cc.bzl
-@@ -175,6 +175,7 @@ def cc_interop_info(ctx, override_cc_toolchain = None):
-     return CcInteropInfo(
-         tools = struct(**tools),
-         env = env,
-+        files = cc_toolchain.all_files,
-         hdrs = hdrs.to_list(),
-         cpp_flags = cpp_flags,
-         include_args = include_args,
 diff --git a/haskell/defs.bzl b/haskell/defs.bzl
 --- a/haskell/defs.bzl
 +++ b/haskell/defs.bzl
@@ -43,40 +32,6 @@ diff --git a/haskell/private/actions/link.bzl b/haskell/private/actions/link.bzl
          ]),
          outputs = [executable],
          mnemonic = "HaskellLinkBinary",
-@@ -323,7 +327,7 @@ def link_library_static(hs, cc, _posix, _dep_info, object_files, my_pkg_id, with
-             "lib{0}.a".format(pkg_id.library_name(hs, my_pkg_id, prof_suffix = with_profiling)),
-         ),
-     )
--    inputs = depset(transitive = [object_files])
-+    inputs = depset(transitive = [object_files, cc.files])
-     args = hs.actions.args()
- 
-     # On Windows, any of the object files might actually be static archives already
-diff --git a/haskell/private/cc_libraries.bzl b/haskell/private/cc_libraries.bzl
---- a/haskell/private/cc_libraries.bzl
-+++ b/haskell/private/cc_libraries.bzl
-@@ -423,6 +423,12 @@ def _haskell_cc_libraries_aspect_impl(target, ctx):
-         for attr in ["deps", "exports", "plugins"]
-         for dep in getattr(ctx.rule.attr, attr, [])
-         if HaskellCcLibrariesInfo in dep
-+    ] + [
-+        # dx wrappers forward one private upstream target, a list under a transition.
-+        dep[HaskellCcLibrariesInfo]
-+        for upstream in [getattr(ctx.rule.attr, "upstream", None)]
-+        for dep in (upstream if type(upstream) == "list" else [upstream])
-+        if type(dep) == "Target" and HaskellCcLibrariesInfo in dep
-     ])
- 
-     cc_info = target[CcInfo] if CcInfo in target else None
-@@ -440,7 +446,7 @@ def _haskell_cc_libraries_aspect_impl(target, ctx):
- 
- haskell_cc_libraries_aspect = aspect(
-     implementation = _haskell_cc_libraries_aspect_impl,
--    attr_aspects = ["deps", "narrowed_deps", "exports", "plugins"],
-+    attr_aspects = ["deps", "narrowed_deps", "exports", "plugins", "upstream"],
-     provides = [HaskellCcLibrariesInfo],
-     required_aspect_providers = [HaskellProtobufInfo],
-     toolchains = [
 diff --git a/haskell/private/cc_wrapper.bzl b/haskell/private/cc_wrapper.bzl
 --- a/haskell/private/cc_wrapper.bzl
 +++ b/haskell/private/cc_wrapper.bzl
@@ -129,21 +84,6 @@ diff --git a/haskell/private/cc_wrapper.bzl b/haskell/private/cc_wrapper.bzl
 +        actual = name + "-python",
          **kwargs
      )
-diff --git a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
---- a/haskell/private/cc_wrapper.py.tpl
-+++ b/haskell/private/cc_wrapper.py.tpl
-@@ -1038,7 +1038,10 @@ def find_cc():
-                 r = bazel_runfiles.CreateManifestBased(manifest_path)
-             elif exe_path is not None and os.path.isfile(exe_path):
-                 r = bazel_runfiles.CreateDirectoryBased(exe_path + ".runfiles")
--        cc = r.Rlocation("/".join([WORKSPACE, CC]))
-+        if CC.startswith("external/"):
-+            cc = r.Rlocation(CC[len("external/"):])
-+        else:
-+            cc = r.Rlocation("/".join([WORKSPACE, CC]))
-         if cc is None and is_windows():
-             # We must use "/" instead of os.path.join on Windows, because the
-             # Bazel runfiles_manifest file uses "/" separators.
 diff --git a/haskell/private/haskell_impl.bzl b/haskell/private/haskell_impl.bzl
 --- a/haskell/private/haskell_impl.bzl
 +++ b/haskell/private/haskell_impl.bzl
@@ -167,15 +107,6 @@ diff --git a/haskell/private/haskell_impl.bzl b/haskell/private/haskell_impl.bzl
 diff --git a/haskell/toolchain.bzl b/haskell/toolchain.bzl
 --- a/haskell/toolchain.bzl
 +++ b/haskell/toolchain.bzl
-@@ -135,7 +135,7 @@ def _run_ghc(
-         flagsfile = merge_parameter_files(hs, extra_args_file, params_file)
-         extra_inputs.append(flagsfile)
- 
--    inputs = depset(extra_inputs, transitive = [inputs])
-+    inputs = depset(extra_inputs, transitive = [inputs] + ([cc.files] if getattr(cc, "files", None) != None else []))
- 
-     tools.extend(hs.tools_config.tools_for_ghc)
-     append_to_path(env, hs.toolchain.is_windows, hs.tools_config.path_for_run_ghc)
 @@ -388,7 +388,7 @@ def _haskell_toolchain_impl(ctx):
      ghc_pkg = tools_struct_args["ghc_pkg"]
      pkgdb_file = ctx.actions.declare_file("ghc-global-pkgdb")

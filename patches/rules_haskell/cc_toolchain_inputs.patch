@@ -1,0 +1,36 @@
+Upstream: none (pending upstream: pass the cc toolchain files as inputs of the GHC link, static archive and run actions)
+diff --git a/haskell/cc.bzl b/haskell/cc.bzl
+--- a/haskell/cc.bzl
++++ b/haskell/cc.bzl
+@@ -175,6 +175,7 @@ def cc_interop_info(ctx, override_cc_toolchain = None):
+     return CcInteropInfo(
+         tools = struct(**tools),
+         env = env,
++        files = cc_toolchain.all_files,
+         hdrs = hdrs.to_list(),
+         cpp_flags = cpp_flags,
+         include_args = include_args,
+diff --git a/haskell/private/actions/link.bzl b/haskell/private/actions/link.bzl
+--- a/haskell/private/actions/link.bzl
++++ b/haskell/private/actions/link.bzl
+@@ -323,7 +323,7 @@ def link_library_static(hs, cc, _posix, _dep_info, object_files, my_pkg_id, with
+             "lib{0}.a".format(pkg_id.library_name(hs, my_pkg_id, prof_suffix = with_profiling)),
+         ),
+     )
+-    inputs = depset(transitive = [object_files])
++    inputs = depset(transitive = [object_files, cc.files])
+     args = hs.actions.args()
+ 
+     # On Windows, any of the object files might actually be static archives already
+diff --git a/haskell/toolchain.bzl b/haskell/toolchain.bzl
+--- a/haskell/toolchain.bzl
++++ b/haskell/toolchain.bzl
+@@ -135,7 +135,7 @@ def _run_ghc(
+         flagsfile = merge_parameter_files(hs, extra_args_file, params_file)
+         extra_inputs.append(flagsfile)
+ 
+-    inputs = depset(extra_inputs, transitive = [inputs])
++    inputs = depset(extra_inputs, transitive = [inputs] + ([cc.files] if getattr(cc, "files", None) != None else []))
+ 
+     tools.extend(hs.tools_config.tools_for_ghc)
+     append_to_path(env, hs.toolchain.is_windows, hs.tools_config.path_for_run_ghc)

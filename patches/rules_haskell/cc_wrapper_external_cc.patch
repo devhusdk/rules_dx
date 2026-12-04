@@ -1,0 +1,16 @@
+Upstream: none (pending upstream: cc_wrapper resolves a CC path under external/ through runfiles)
+diff --git a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
+--- a/haskell/private/cc_wrapper.py.tpl
++++ b/haskell/private/cc_wrapper.py.tpl
+@@ -1038,7 +1038,10 @@ def find_cc():
+                 r = bazel_runfiles.CreateManifestBased(manifest_path)
+             elif exe_path is not None and os.path.isfile(exe_path):
+                 r = bazel_runfiles.CreateDirectoryBased(exe_path + ".runfiles")
+-        cc = r.Rlocation("/".join([WORKSPACE, CC]))
++        if CC.startswith("external/"):
++            cc = r.Rlocation(CC[len("external/"):])
++        else:
++            cc = r.Rlocation("/".join([WORKSPACE, CC]))
+         if cc is None and is_windows():
+             # We must use "/" instead of os.path.join on Windows, because the
+             # Bazel runfiles_manifest file uses "/" separators.

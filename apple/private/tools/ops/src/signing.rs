@@ -452,7 +452,7 @@ impl<'a> Keychain<'a> {
         identity: &Identity,
         cert: &Path,
         label: &str,
-    ) -> Result<Self<'a>, Failure> {
+    ) -> Result<Self, Failure> {
         let listing = tools.tool(SECURITY, &["list-keychains", "-d", "user"]);
         if !listing.success() {
             return Err(usage("cannot list the user keychains"));

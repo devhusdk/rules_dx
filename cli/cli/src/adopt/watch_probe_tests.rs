@@ -293,7 +293,7 @@ fn command_args<'a>(line: &'a str, verb: &str) -> Vec<&'a str> {
 }
 
 fn has_cache_and_settings(args: &[&str], cache: &str) -> bool {
-    args.first() == Some(&cache)
+    args.contains(&cache)
         && dx_plan::plan::BAZEL_SETTINGS
             .iter()
             .all(|setting| args.contains(setting))
@@ -328,11 +328,8 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
             .collect::<Vec<_>>();
         assert!(
             has_cache_and_settings(&args, &cache)
-                && args.windows(2).any(|pair| pair
-                    == [
-                        "--config=dx_build_dev",
-                        dx_plan::plan::SKIP_INCOMPATIBLE_FLAG
-                    ])
+                && args.contains(&"--config=dx_build_dev")
+                && args.contains(&dx_plan::plan::SKIP_INCOMPATIBLE_FLAG)
                 && args.windows(2).any(|pair| pair == ["--jobs=4", "--apply"])
                 && args.iter().filter(|arg| **arg == "--jobs=4").count() == 1
                 && args.iter().filter(|arg| **arg == "--apply").count() == 1

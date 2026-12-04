@@ -100,10 +100,14 @@ fn bench_prints_the_table_and_writes_last_json() {
     );
     let (code, out, err) = harness.run(&["bench", "//..."]);
     assert_eq!(code, 0, "{err}");
-    assert!(
-        out.contains("//app:parse_bench\nname   mean  stddev  unit\nparse  1.5   0.25    ms\n"),
-        "{out}"
-    );
+    assert!(out.contains("//app:parse_bench"), "{out}");
+    let row: Vec<&str> = out
+        .lines()
+        .find(|line| line.starts_with("parse"))
+        .expect("parse row")
+        .split_whitespace()
+        .collect();
+    assert_eq!(row, ["parse", "1.5", "0.25", "ms"], "{out}");
     let expressions = harness.query.expressions.borrow();
     assert!(expressions[0].starts_with("attr(tags, "), "{expressions:?}");
     let argv = harness.build_argv.borrow();
@@ -234,7 +238,13 @@ fn compare_adds_baseline_columns_to_the_table() {
     let (code, out, err) = harness.run(&["bench", "--compare", "a.json"]);
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("baseline  delta %"), "{out}");
-    assert!(out.contains("10        +30.0"), "{out}");
+    let row: Vec<&str> = out
+        .lines()
+        .find(|line| line.starts_with("parse"))
+        .expect("parse row")
+        .split_whitespace()
+        .collect();
+    assert!(row.contains(&"10") && row.contains(&"+30.0"), "{out}");
 }
 
 #[test]

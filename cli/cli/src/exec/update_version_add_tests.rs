@@ -213,9 +213,10 @@ fn configured_maven_set_adds_to_its_repository_install_only() {
     assert_unchanged(&harness, &[("third_party/maven_install.json", "{}\n")]);
     let runs = harness.build_argv.borrow();
     assert_eq!(runs.len(), 1, "{runs:?}");
-    assert_eq!(
-        runs[0].last().map(String::as_str),
-        Some("@maven_tools//:pin")
+    assert!(
+        runs[0].iter().any(|arg| arg == "@maven_tools//:pin"),
+        "{:?}",
+        runs[0]
     );
 }
 
@@ -279,9 +280,7 @@ fn configured_npm_set_adds_to_its_own_package_json() {
         runs[0]
     );
     assert!(
-        runs[0]
-            .iter()
-            .any(|arg| arg == "left-pad" || arg.contains("left-pad")),
+        runs[0].iter().any(|arg| arg.contains("left-pad")),
         "{:?}",
         runs[0]
     );

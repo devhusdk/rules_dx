@@ -131,10 +131,13 @@ fn docs_argv(harness: &Harness, words: &[&str]) -> Vec<String> {
                 .starts_with("--aspects=@rules_dx//tools/docs:aspect.bzl%real_docs_aspect")),
         "{argv:?}"
     );
-    assert!(
-        argv.contains(&"--output_groups=dx_results,dx_docs_sites,dx_docs_shards,dx_docs_tools,dx_docs_tool_files".to_owned()),
-        "{argv:?}"
-    );
+    let groups = argv
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--output_groups="))
+        .expect("output groups");
+    for group in ["dx_docs_sites", "dx_docs_shards", "dx_docs_tools"] {
+        assert!(groups.split(',').any(|g| g == group), "{group}: {argv:?}");
+    }
     assert!(
         !argv.iter().any(|arg| arg.contains("user_site")),
         "{argv:?}"

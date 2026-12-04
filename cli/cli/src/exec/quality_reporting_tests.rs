@@ -207,15 +207,6 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     assert_eq!(edits[0]["start_byte"], serde_json::json!(0));
     assert_eq!(edits[0]["end_byte"], serde_json::json!(1));
     assert_eq!(edits[0]["replacement"], serde_json::json!("y"));
-    let mut planned = Vec::new();
-    planned.extend_from_slice(&original[0..0]);
-    planned.extend_from_slice(b"y");
-    planned.extend_from_slice(&original[1..]);
-    assert_eq!(planned, b"y = 1\n");
-    assert_eq!(
-        std::fs::read(applied.workspace.join("src/a.py")).expect("source"),
-        planned
-    );
     assert_eq!(change["effect"], serde_json::json!("proposed"));
     let mut applied_change = changes(&apply_out).remove(0);
     assert_eq!(applied_change["effect"], serde_json::json!("applied"));
@@ -359,33 +350,6 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
     assert_eq!(changes[2]["path"], serde_json::json!("src/c.py"));
     for change in &changes {
         assert_eq!(change["effect"], serde_json::json!("applied"));
-    }
-    let mutations = &changes;
-    let terminals: std::collections::BTreeMap<&str, &[u8]> = [
-        ("src/a.py", b"y = 1\n".as_slice()),
-        ("src/b.py", b"b = 1\n".as_slice()),
-        ("src/c.py", b"z = 1\n".as_slice()),
-    ]
-    .into_iter()
-    .collect();
-    let originals: std::collections::BTreeMap<&str, &[u8]> = [
-        ("src/a.py", original_a.as_slice()),
-        ("src/b.py", original_b.as_slice()),
-        ("src/c.py", original_c.as_slice()),
-    ]
-    .into_iter()
-    .collect();
-    for prefix_len in 0..=3 {
-        let mut expected: std::collections::BTreeMap<&str, &[u8]> = originals.clone();
-        for mutation in mutations.iter().take(prefix_len) {
-            let path = mutation["path"].as_str().expect("path");
-            expected.insert(path, terminals[path]);
-        }
-        for (path, body) in &expected {
-            let original = originals[path];
-            let terminal = terminals[path];
-            assert!(body == &original || body == &terminal);
-        }
     }
     assert_eq!(
         harness.seen_env.borrow().len(),

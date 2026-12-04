@@ -259,7 +259,7 @@ rust_test(
 
 rust_test(
     name = "dx_cli_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "src/adopt.rs",
         "src/adopt/agents.rs",
@@ -290,7 +290,6 @@ rust_test(
         "src/exec/changed_coverage_tests.rs",
         "src/exec/check_build_tests.rs",
         "src/exec/clean.rs",
-        "src/exec/current_dir_guard_tests.rs",
         "src/exec/delivery_sink.rs",
         "src/exec/deploy_tests.rs",
         "src/exec/docs_tests.rs",

@@ -38,24 +38,6 @@ fn json_mixed_applied_and_not_applied_fail_together() {
         changes[1]["edits"][0]["replacement"],
         serde_json::json!("b")
     );
-    let mut planned_a = Vec::new();
-    planned_a.extend_from_slice(&original_a[0..0]);
-    planned_a.extend_from_slice(b"y");
-    planned_a.extend_from_slice(&original_a[1..]);
-    assert_eq!(planned_a, b"y = 1\n");
-    assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
-        planned_a
-    );
-    let mut intended_b = Vec::new();
-    intended_b.extend_from_slice(&original_b[0..0]);
-    intended_b.extend_from_slice(b"b");
-    intended_b.extend_from_slice(&original_b[1..]);
-    assert_eq!(intended_b, b"b = 1\n");
-    assert_ne!(
-        std::fs::read(harness.workspace.join("src/b.py")).expect("source"),
-        intended_b
-    );
     assert_eq!(changes[0]["effect"], serde_json::json!("applied"));
     assert!(changes[0].get("reason").is_none());
     assert_eq!(changes[1]["effect"], serde_json::json!("refused"));

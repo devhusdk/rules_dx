@@ -3,7 +3,7 @@ mod tests {
     use super::*;
     use std::fs;
 
-    const R: &str = "https://bcr.bazel.build";
+    const REGISTRY: &str = "https://bcr.bazel.build";
 
     fn set(items: &[&str]) -> BTreeSet<String> {
         items.iter().map(|item| (*item).to_owned()).collect()
@@ -18,17 +18,17 @@ mod tests {
         let updated = BTreeMap::from([("leaf".to_owned(), "1.1".to_owned())]);
         let stale = lock(
             &format!(
-                "\"{R}/modules/leaf/1.0/MODULE.bazel\": \"a\", \"{R}/modules/leaf/1.0/source.json\": \"b\""
+                "\"{REGISTRY}/modules/leaf/1.0/MODULE.bazel\": \"a\", \"{REGISTRY}/modules/leaf/1.0/source.json\": \"b\""
             ),
             "",
         );
         let missing = lock(
-            &format!("\"{R}/modules/leaf/1.1/MODULE.bazel\": \"not found\""),
+            &format!("\"{REGISTRY}/modules/leaf/1.1/MODULE.bazel\": \"not found\""),
             "",
         );
         let fresh = lock(
             &format!(
-                "\"{R}/modules/leaf/1.1/MODULE.bazel\": \"a\", \"{R}/modules/leaf/1.2/source.json\": \"b\""
+                "\"{REGISTRY}/modules/leaf/1.1/MODULE.bazel\": \"a\", \"{REGISTRY}/modules/leaf/1.2/source.json\": \"b\""
             ),
             "",
         );
@@ -50,13 +50,13 @@ mod tests {
     fn lock_changes_collect_modules_and_owned_keys() {
         let base = lock(
             &format!(
-                "\"{R}/bazel_registry.json\": \"a\", \"{R}/modules/leaf/1.0/source.json\": \"b\""
+                "\"{REGISTRY}/bazel_registry.json\": \"a\", \"{REGISTRY}/modules/leaf/1.0/source.json\": \"b\""
             ),
             ", \"moduleExtensions\": {\"@@leaf+//:e.bzl%e\": {\"x\": 1}}",
         );
         let head = lock(
             &format!(
-                "\"{R}/bazel_registry.json\": \"a\", \"{R}/modules/leaf/1.1/source.json\": \"c\", \"{R}/modules/dep/2.0/MODULE.bazel\": \"d\""
+                "\"{REGISTRY}/bazel_registry.json\": \"a\", \"{REGISTRY}/modules/leaf/1.1/source.json\": \"c\", \"{REGISTRY}/modules/dep/2.0/MODULE.bazel\": \"d\""
             ),
             ", \"moduleExtensions\": {\"@@leaf+//:e.bzl%e\": {\"x\": 2}}, \"selectedYankedVersions\": {\"old@1.0\": \"why\"}, \"facts\": {\"@@tool+//:f.bzl%f\": 1}",
         );
@@ -111,7 +111,7 @@ mod tests {
             ),
             (lock("", ", \"factsVersions\": {}"), "factsVersions"),
             (
-                lock(&format!("\"{R}/bazel_registry.json\": \"a\""), ""),
+                lock(&format!("\"{REGISTRY}/bazel_registry.json\": \"a\""), ""),
                 "https://bcr.bazel.build/bazel_registry.json",
             ),
             (
@@ -119,7 +119,7 @@ mod tests {
                 "@@tool~//:f.bzl%f",
             ),
             (
-                lock(&format!("\"{R}/modules/x/1/extra\": \"a\""), ""),
+                lock(&format!("\"{REGISTRY}/modules/x/1/extra\": \"a\""), ""),
                 "https://bcr.bazel.build/modules/x/1/extra",
             ),
         ] {
@@ -131,15 +131,15 @@ mod tests {
     #[test]
     fn registry_url_parts_follow_the_registry_layout() {
         assert_eq!(
-            registry_url_parts(&format!("{R}/modules/leaf/1.0/MODULE.bazel")),
-            Some((R, "leaf", "1.0", "MODULE.bazel"))
+            registry_url_parts(&format!("{REGISTRY}/modules/leaf/1.0/MODULE.bazel")),
+            Some((REGISTRY, "leaf", "1.0", "MODULE.bazel"))
         );
         assert_eq!(
-            registry_url_parts(&format!("{R}/modules/leaf/1.0/x.patch")),
+            registry_url_parts(&format!("{REGISTRY}/modules/leaf/1.0/x.patch")),
             None
         );
         assert_eq!(
-            registry_url_parts(&format!("{R}/bazel_registry.json")),
+            registry_url_parts(&format!("{REGISTRY}/bazel_registry.json")),
             None
         );
     }
@@ -148,7 +148,7 @@ mod tests {
     fn registry_files_keep_selected_versions_and_skip_missing_files() {
         let text = lock(
             &format!(
-                "\"{R}/modules/leaf/1.0/MODULE.bazel\": \"h1\", \"{R}/modules/leaf/1.1/MODULE.bazel\": \"h2\", \"{R}/modules/leaf/1.1/source.json\": \"s\", \"{R}/modules/git/1/MODULE.bazel\": \"h3\", \"{R}/modules/git/2/MODULE.bazel\": \"h4\", \"{R}/modules/gone/1/MODULE.bazel\": \"not found\""
+                "\"{REGISTRY}/modules/leaf/1.0/MODULE.bazel\": \"h1\", \"{REGISTRY}/modules/leaf/1.1/MODULE.bazel\": \"h2\", \"{REGISTRY}/modules/leaf/1.1/source.json\": \"s\", \"{REGISTRY}/modules/git/1/MODULE.bazel\": \"h3\", \"{REGISTRY}/modules/git/2/MODULE.bazel\": \"h4\", \"{REGISTRY}/modules/gone/1/MODULE.bazel\": \"not found\""
             ),
             "",
         );
@@ -187,7 +187,7 @@ mod tests {
             version: "1".to_owned(),
             file: "MODULE.bazel".to_owned(),
             hash: hash.to_owned(),
-            url: format!("{R}/modules/{name}/1/MODULE.bazel"),
+            url: format!("{REGISTRY}/modules/{name}/1/MODULE.bazel"),
         }
     }
 
@@ -230,13 +230,13 @@ mod tests {
             ])
         );
         assert_eq!(graph.opaque, set(&["user"]));
-        let e = Scope::extension("leaf+", "e");
+        let leaf_scope = Scope::extension("leaf+", "e");
         assert_eq!(
-            other_user(&graph, &e, &BTreeSet::new()).as_deref(),
+            other_user(&graph, &leaf_scope, &BTreeSet::new()).as_deref(),
             Some("module leaf also uses @@leaf++e+*")
         );
         assert_eq!(
-            other_user(&graph, &e, &set(&["leaf", "user"])).as_deref(),
+            other_user(&graph, &leaf_scope, &set(&["leaf", "user"])).as_deref(),
             None
         );
         assert_eq!(
@@ -318,7 +318,7 @@ mod tests {
             owners,
             expected
                 .iter()
-                .map(|(repo, module)| ((*repo).to_owned(), (*module).to_owned()))
+                .map(|&(repo, module)| (repo.to_owned(), module.to_owned()))
                 .collect()
         );
     }
@@ -506,7 +506,9 @@ mod tests {
         );
     }
 }
-use std::collections::{BTreeMap, BTreeSet};
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use dx_module_bazel::{Call, ModuleFile, Value};
@@ -514,8 +516,8 @@ use dx_path::label::repo_of;
 use serde_json::{Map, Value as Json};
 
 use super::extension_scope::{self, Names, Scope};
+use core::slice;
 use std::fs;
-use std::slice;
 
 pub(crate) const BUILTIN_TOOLS_DEPS: &[&str] = &[
     "abseil-cpp",
@@ -550,31 +552,31 @@ const MODULE_EDITS: &[&str] = &["register_", "use_extension", "use_repo_rule", "
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct LockChanges {
-    pub(crate) modules: BTreeSet<String>,
-    pub(crate) owned: Vec<(String, String)>,
-    pub(crate) scopes: BTreeSet<Scope>,
+    pub modules: BTreeSet<String>,
+    pub owned: Vec<(String, String)>,
+    pub scopes: BTreeSet<Scope>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RegistryFile {
-    pub(crate) file: String,
-    pub(crate) hash: String,
-    pub(crate) name: String,
-    pub(crate) url: String,
-    pub(crate) version: String,
+    pub file: String,
+    pub hash: String,
+    pub name: String,
+    pub url: String,
+    pub version: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ModuleGraph {
-    pub(crate) deps: BTreeMap<String, BTreeSet<String>>,
-    pub(crate) opaque: BTreeSet<String>,
-    pub(crate) registered: BTreeMap<String, BTreeSet<Scope>>,
-    pub(crate) registers: BTreeSet<String>,
-    pub(crate) usages: BTreeMap<String, BTreeSet<Scope>>,
+    pub deps: BTreeMap<String, BTreeSet<String>>,
+    pub opaque: BTreeSet<String>,
+    pub registered: BTreeMap<String, BTreeSet<Scope>>,
+    pub registers: BTreeSet<String>,
+    pub usages: BTreeMap<String, BTreeSet<Scope>>,
 }
 
-struct Hunk<'a> {
-    lines: Vec<(char, &'a str)>,
+struct Hunk<'src> {
+    lines: Vec<(char, &'src str)>,
     module: bool,
     root: bool,
     start: Option<usize>,
@@ -589,14 +591,14 @@ pub(crate) fn lock_pins(
     }
     let unpinned = || dx_error::DxError::failure("workspace input MODULE.bazel.lock");
     let lock_second = parse_lock(lock)?;
-    let Some(Json::Object(hashes)) = lock_second.get("registryFileHashes") else {
+    let Some(&Json::Object(ref hashes)) = lock_second.get("registryFileHashes") else {
         return Err(unpinned());
     };
     let pinned: BTreeSet<(&str, &str)> = hashes
         .iter()
-        .filter(|(_, hash)| hash.as_str().is_some_and(|text| text != "not found"))
+        .filter(|&(_, hash)| hash.as_str().is_some_and(|text| text != "not found"))
         .filter_map(|(url, _)| registry_url_parts(url))
-        .filter(|(_, _, _, file)| *file == "MODULE.bazel")
+        .filter(|&(_, _, _, file)| file == "MODULE.bazel")
         .map(|(_, name, version, _)| (name, version))
         .collect();
     if updated
@@ -612,10 +614,10 @@ pub(crate) fn lock_pins(
 pub(crate) fn registry_url_parts(url: &str) -> Option<(&str, &str, &str, &str)> {
     let (registry, rest) = url.split_once("/modules/")?;
     let parts: Vec<&str> = rest.split('/').collect();
-    let [name, version, file] = parts.as_slice() else {
+    let &[name, version, file] = parts.as_slice() else {
         return None;
     };
-    let known = matches!(*file, "MODULE.bazel" | "source.json");
+    let known = matches!(file, "MODULE.bazel" | "source.json");
     (known && !name.is_empty() && !version.is_empty()).then_some((registry, name, version, file))
 }
 
@@ -635,20 +637,22 @@ fn lock_changed(key: &str) -> dx_error::DxError {
     dx_error::DxError::failure(format!("MODULE.bazel.lock changed {key}"))
 }
 
-fn section<'a>(
-    value: Option<&'a Json>,
-    empty: &'a Map<String, Json>,
+fn section<'src>(
+    value: Option<&'src Json>,
+    empty: &'src Map<String, Json>,
     key: &str,
-) -> Result<&'a Map<String, Json>, dx_error::DxError> {
+) -> Result<&'src Map<String, Json>, dx_error::DxError> {
     match value {
         None => Ok(empty),
-        Some(Json::Object(map)) => Ok(map),
+        Some(&Json::Object(ref map)) => Ok(map),
         Some(_) => Err(lock_changed(key)),
     }
 }
 
 fn same_extension_result(before: Option<&Json>, after: Option<&Json>) -> bool {
-    let (Some(Json::Object(old_results)), Some(Json::Object(new_results))) = (before, after) else {
+    let (Some(&Json::Object(ref old_results)), Some(&Json::Object(ref new_results))) =
+        (before, after)
+    else {
         return false;
     };
     let results = |evaluations: &Map<String, Json>| -> Option<Vec<(String, Map<String, Json>)>> {
@@ -722,7 +726,7 @@ pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_err
 
 pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::DxError> {
     let lock_second = parse_lock(lock)?;
-    let Some(Json::Object(hashes)) = lock_second.get("registryFileHashes") else {
+    let Some(&Json::Object(ref hashes)) = lock_second.get("registryFileHashes") else {
         return Ok(Vec::new());
     };
     let mut files = Vec::new();
@@ -748,7 +752,10 @@ pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::
         .filter(|file| file.file == "source.json")
         .map(|file| (file.name.clone(), file.version.clone()))
         .collect();
-    let has_source: BTreeSet<&str> = selected.iter().map(|(name, _)| name.as_str()).collect();
+    let has_source: BTreeSet<&str> = selected
+        .iter()
+        .map(|&(ref name, _)| name.as_str())
+        .collect();
     let keep = |file: &RegistryFile| {
         file.file == "MODULE.bazel"
             && (!has_source.contains(file.name.as_str())
@@ -758,10 +765,10 @@ pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::
     Ok(kept)
 }
 
-pub(crate) fn module_file_of<'a>(
-    files: &'a [RegistryFile],
-    read: &'a dyn Fn(&str) -> Option<String>,
-) -> impl Fn(&str) -> Option<String> + 'a {
+pub(crate) fn module_file_of<'src>(
+    files: &'src [RegistryFile],
+    read: &'src dyn Fn(&str) -> Option<String>,
+) -> impl Fn(&str) -> Option<String> + 'src {
     move |module| {
         let mut versions = files.iter().filter(|file| file.name == module);
         let file = versions.next()?;
@@ -825,7 +832,7 @@ fn registered_scopes(module: &ModuleFile, name: &str) -> BTreeSet<Scope> {
             call.positional
                 .iter()
                 .map(|value| {
-                    if let Value::Str(label) = value {
+                    if let Value::Str(ref label) = *value {
                         Some(label.value.as_str())
                     } else {
                         None
@@ -910,7 +917,7 @@ pub(crate) fn module_graph(
                 .get(1)
                 .or_else(|| call.arg("extension_name"))
             {
-                Some(Value::Str(literal)) => Some(literal.value.as_str()),
+                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
                 _ => None,
             };
             match bzl
@@ -948,7 +955,7 @@ pub(crate) fn shared_scope(
     graph
         .registered
         .iter()
-        .find(|(_, registered)| registered.iter().any(|known| known.overlaps(scope)))
+        .find(|&(_, registered)| registered.iter().any(|known| known.overlaps(scope)))
         .map(|(module, _)| {
             format!(
                 "module {module} registers toolchains from {}",
@@ -966,8 +973,8 @@ pub(crate) fn other_user(
     graph
         .usages
         .iter()
-        .find(|(module, used)| {
-            !allowed.contains(*module) && used.iter().any(|known| known.overlaps(scope))
+        .find(|&(module, used)| {
+            !allowed.contains(module) && used.iter().any(|known| known.overlaps(scope))
         })
         .map(|(module, _)| format!("module {module} also uses {}", scope.display()))
         .or_else(|| {
@@ -1007,7 +1014,7 @@ fn label_module(label: &str, deps: &BTreeMap<String, String>, own: &[String]) ->
 
 fn binding_label(call: &Call, key: &str) -> Option<String> {
     match call.positional.first().or_else(|| call.arg(key)) {
-        Some(Value::Str(literal)) => Some(literal.value.clone()),
+        Some(&Value::Str(ref literal)) => Some(literal.value.clone()),
         _ => None,
     }
 }
@@ -1030,7 +1037,7 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
             };
             let repo = match call.arg("repo_name") {
                 None => Some(name),
-                Some(Value::Str(literal)) => Some(literal.value.as_str()),
+                Some(&Value::Str(ref literal)) => Some(literal.value.as_str()),
                 Some(_) => None,
             };
             if let Some(target) = repo {
@@ -1058,18 +1065,18 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
         }
         for call in file.calls() {
             if call.name == "use_repo" {
-                let Some(Value::Ident(binding)) = call.positional.first() else {
+                let Some(&Value::Ident(ref binding)) = call.positional.first() else {
                     continue;
                 };
                 let Some(module) = bindings.get(binding.as_str()) else {
                     continue;
                 };
                 for value in call.positional.iter().skip(1) {
-                    if let Value::Str(literal) = value {
+                    if let Value::Str(ref literal) = *value {
                         drop(owners.insert(literal.value.clone(), module.clone()));
                     }
                 }
-                for (name, _) in &call.named {
+                for &(ref name, _) in &call.named {
                     drop(owners.insert(name.clone(), module.clone()));
                 }
             } else if let Some(module) = rules.get(call.name.as_str())
@@ -1149,8 +1156,8 @@ fn locate(hunk: &Hunk<'_>, original: &[&str]) -> Option<usize> {
     let old: Vec<&str> = hunk
         .lines
         .iter()
-        .filter(|(kind, _)| *kind != '+')
-        .map(|(_, text)| *text)
+        .filter(|&&(kind, _)| kind != '+')
+        .map(|&(_, text)| text)
         .collect();
     let expected = hunk.start?.saturating_sub(1);
     if old.is_empty() {
@@ -1159,25 +1166,33 @@ fn locate(hunk: &Hunk<'_>, original: &[&str]) -> Option<usize> {
     original
         .windows(old.len())
         .enumerate()
-        .filter(|(_, window)| *window == old.as_slice())
+        .filter(|&(_, window)| window == old.as_slice())
         .map(|(index, _)| index)
         .min_by_key(|index| index.abs_diff(expected))
 }
 
-fn enclosing_statement<'b, 'a>(original: &'b [&'a str], anchor: usize) -> Option<&'b [&'a str]> {
+fn enclosing_statement<'outer, 'src>(
+    original: &'outer [&'src str],
+    anchor: usize,
+) -> Option<&'outer [&'src str]> {
     let start = original
         .get(..=anchor)?
         .iter()
         .rposition(|line| starts_statement(line))?;
     let end = original
-        .get(start + 1..)?
+        .get(start.saturating_add(1)..)?
         .iter()
         .position(|line| starts_statement(line))
-        .map_or(original.len(), |offset| start + 1 + offset);
+        .map_or(original.len(), |offset| {
+            start.saturating_add(1).saturating_add(offset)
+        });
     original.get(start..end)
 }
 
-fn module_file_edits<'a>(patch: &'a str, original: Option<&'a str>) -> Option<Vec<&'a str>> {
+fn module_file_edits<'src>(
+    patch: &'src str,
+    original: Option<&'src str>,
+) -> Option<Vec<&'src str>> {
     let original_second: Option<Vec<&str>> = original.map(|text| text.lines().collect());
     let mut edits = Vec::new();
     for hunk in hunks(patch).iter().filter(|hunk| hunk.module) {
@@ -1189,7 +1204,7 @@ fn module_file_edits<'a>(patch: &'a str, original: Option<&'a str>) -> Option<Ve
         for &(kind, text) in &hunk.lines {
             let at = old_index;
             if kind != '+' {
-                old_index = old_index.map(|index| index + 1);
+                old_index = old_index.map(|index| index.saturating_add(1));
             }
             let inside_call = continues_call(text);
             if starts_statement(text) {
@@ -1239,10 +1254,10 @@ pub(crate) fn overrides_that_widen(
         }
         let patches = match call.arg("patches") {
             None => Vec::new(),
-            Some(Value::List(items)) => items
+            Some(&Value::List(ref items)) => items
                 .iter()
                 .map(|item| {
-                    if let Value::Str(literal) = item {
+                    if let Value::Str(ref literal) = *item {
                         Some(literal.value.as_str())
                     } else {
                         None
@@ -1283,8 +1298,8 @@ fn root_owned(repo: &str) -> bool {
     repo.starts_with('+')
 }
 
-pub(crate) fn module_seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
+pub(crate) fn module_seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
     modules: &BTreeSet<String>,
 ) -> Vec<String> {
     let mut seeds: Vec<String> = labels

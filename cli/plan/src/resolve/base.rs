@@ -112,9 +112,11 @@ fn default_branch(runner: &dyn QueryRunner, workspace: &Path) -> Result<String, 
             "refs/remotes/origin/HEAD",
         ],
     );
-    let candidates = head
-        .into_iter()
-        .chain(DEFAULT_BRANCH_CANDIDATES.iter().map(|c| (*c).to_owned()));
+    let candidates = head.into_iter().chain(
+        DEFAULT_BRANCH_CANDIDATES
+            .iter()
+            .map(|candidate| (*candidate).to_owned()),
+    );
     for candidate in candidates {
         if resolves_to_commit(runner, workspace, &candidate) {
             return Ok(candidate);
@@ -188,12 +190,13 @@ mod tests {
     use super::*;
     use crate::resolve::QueryResult;
     use dx_test_scratch::write;
+    use std::io;
     use std::process::Command as Process;
 
     struct GitRunner;
 
     impl QueryRunner for GitRunner {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> std::io::Result<QueryResult> {
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
             let out = Process::new(&argv[0])
                 .args(&argv[1..])
                 .current_dir(cwd)

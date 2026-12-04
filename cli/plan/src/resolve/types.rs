@@ -242,11 +242,10 @@ pub enum ResolveError {
         candidates = candidates.join(" ")
     )]
     /// Ambiguous runnable.
-    /// Ambiguous runnable.
-    /// Ambiguous runnable.
-    /// Ambiguous runnable.
-    /// Ambiguous runnable.
-    AmbiguousRunnable { candidates: Vec<String> },
+    AmbiguousRunnable {
+        /// Candidates.
+        candidates: Vec<String>,
+    },
     /// Choose runnable.
     #[error("pass one of: {list}", list = list_with_more(candidates, *total))]
     ChooseRunnable {
@@ -256,30 +255,27 @@ pub enum ResolveError {
         total: usize,
     },
     /// Config.
-    /// Config.
-    /// Config.
-    /// Config.
-    /// Config.
     #[error("invalid dx.toml: {message}")]
-    Config { message: String },
+    Config {
+        /// Message.
+        message: String,
+    },
     #[error(
         "dx deploy needs exactly one label, got {count}: pass a deploy label such as //deploy:production"
     )]
     /// Deploy count.
-    /// Deploy count.
-    /// Deploy count.
-    /// Deploy count.
-    /// Deploy count.
-    DeployCount { count: usize },
+    DeployCount {
+        /// Count.
+        count: usize,
+    },
     #[error(
         "unsupported deploy scope {scope:?}: pass exactly one deploy label such as //deploy:production (patterns like //..., files, and directories are not deployable)"
     )]
     /// Deploy scope.
-    /// Deploy scope.
-    /// Deploy scope.
-    /// Deploy scope.
-    /// Deploy scope.
-    DeployScope { scope: String },
+    DeployScope {
+        /// Scope.
+        scope: String,
+    },
     /// Empty scope.
     #[error("empty scope: pass a label, pattern, file, or directory")]
     EmptyScope,
@@ -287,11 +283,10 @@ pub enum ResolveError {
         "unsupported scope {scope:?}: workflow commands accept main-workspace labels, patterns, files, and directories only"
     )]
     /// External scope.
-    /// External scope.
-    /// External scope.
-    /// External scope.
-    /// External scope.
-    ExternalScope { scope: String },
+    ExternalScope {
+        /// Scope.
+        scope: String,
+    },
     #[error(
         "no Bazel target owns {files}: add the files to a target srcs list or pass explicit target labels (queried as {labels})",
         files = files.join(" "),
@@ -309,11 +304,10 @@ pub enum ResolveError {
         scopes = scopes.join(" ")
     )]
     /// No runnable.
-    /// No runnable.
-    /// No runnable.
-    /// No runnable.
-    /// No runnable.
-    NoRunnable { scopes: Vec<String> },
+    NoRunnable {
+        /// Scopes.
+        scopes: Vec<String>,
+    },
     #[error(
         "no targets found for {scope:?}: no BUILD file exists under that package path{hint}",
         hint = did_you_mean(suggestions),
@@ -330,50 +324,44 @@ pub enum ResolveError {
         owners = owners.join(" ")
     )]
     /// No tests.
-    /// No tests.
-    /// No tests.
-    /// No tests.
-    /// No tests.
-    NoTests { owners: Vec<String> },
+    NoTests {
+        /// Owners.
+        owners: Vec<String>,
+    },
     #[error(
         "not a package {scope:?}: no enclosing Bazel package holds the file; add a BUILD file for its directory or pass an explicit target label"
     )]
     /// Not apackage.
-    /// Not apackage.
-    /// Not apackage.
-    /// Not apackage.
-    /// Not apackage.
-    NotAPackage { scope: String },
+    NotAPackage {
+        /// Scope.
+        scope: String,
+    },
     #[error(
         "not_deployable {label}: target provides no DeployInfo and is not executable; pass a deployment target or an executable"
     )]
     /// Not deployable.
-    /// Not deployable.
-    /// Not deployable.
-    /// Not deployable.
-    /// Not deployable.
-    NotDeployable { label: String },
-    /// Not file or dir.
-    /// Not file or dir.
-    /// Not file or dir.
-    /// Not file or dir.
+    NotDeployable {
+        /// Label.
+        label: String,
+    },
     /// Not file or dir.
     #[error("unsupported path {scope:?}: scope paths must be regular files or directories")]
-    NotFileOrDir { scope: String },
-    /// Outside workspace.
-    /// Outside workspace.
-    /// Outside workspace.
-    /// Outside workspace.
+    NotFileOrDir {
+        /// Scope.
+        scope: String,
+    },
     /// Outside workspace.
     #[error("unsupported scope {scope:?}: pass a workspace-relative path without .. escapes")]
-    OutsideWorkspace { scope: String },
-    /// Path not found.
-    /// Path not found.
-    /// Path not found.
-    /// Path not found.
+    OutsideWorkspace {
+        /// Scope.
+        scope: String,
+    },
     /// Path not found.
     #[error("unknown path {scope:?}: no such file or directory under the workspace")]
-    PathNotFound { scope: String },
+    PathNotFound {
+        /// Scope.
+        scope: String,
+    },
     /// Query failed.
     #[error("query {label} failed: {failure}")]
     QueryFailed {
@@ -386,30 +374,27 @@ pub enum ResolveError {
         "unsupported scope {scope:?}: package-relative labels resolve against the current directory; spell the workspace label starting with //"
     )]
     /// Relative label.
-    /// Relative label.
-    /// Relative label.
-    /// Relative label.
-    /// Relative label.
-    RelativeLabel { scope: String },
+    RelativeLabel {
+        /// Scope.
+        scope: String,
+    },
     #[error(
         "unsupported path {scope:?}: filenames with control characters cannot resolve through Bazel query"
     )]
     /// Unsupported name.
-    /// Unsupported name.
-    /// Unsupported name.
-    /// Unsupported name.
-    /// Unsupported name.
-    UnsupportedName { scope: String },
+    UnsupportedName {
+        /// Scope.
+        scope: String,
+    },
     #[error(
         "every target in {scopes} is excluded by dx.toml [scope] exclude: name a label explicitly to run it anyway",
         scopes = scopes.join(" ")
     )]
     /// All excluded.
-    /// All excluded.
-    /// All excluded.
-    /// All excluded.
-    /// All excluded.
-    AllExcluded { scopes: Vec<String> },
+    AllExcluded {
+        /// Scopes.
+        scopes: Vec<String>,
+    },
 }
 
 impl From<ResolveError> for dx_error::DxError {
@@ -469,26 +454,23 @@ pub enum QueryFailure {
         excerpt: Option<dx_output::Excerpt>,
     },
     /// Launch.
-    /// Launch.
-    /// Launch.
-    /// Launch.
-    /// Launch.
     #[error("could not launch Bazel: {detail}")]
-    Launch { detail: String },
-    /// Output.
-    /// Output.
-    /// Output.
-    /// Output.
+    Launch {
+        /// Detail.
+        detail: String,
+    },
     /// Output.
     #[error("{detail}")]
-    Output { detail: String },
-    /// Prepare.
-    /// Prepare.
-    /// Prepare.
-    /// Prepare.
+    Output {
+        /// Detail.
+        detail: String,
+    },
     /// Prepare.
     #[error("{detail}")]
-    Prepare { detail: String },
+    Prepare {
+        /// Detail.
+        detail: String,
+    },
 }
 
 impl QueryFailure {
@@ -536,9 +518,9 @@ impl ResolveError {
         let failure = QueryFailure::exited(result);
         let (
             Some(status),
-            QueryFailure::Exit {
-                excerpt,
-                status: _status,
+            &QueryFailure::Exit {
+                ref excerpt,
+                status: ref _status,
             },
         ) = (result.code, &failure)
         else {
@@ -632,7 +614,10 @@ fn did_you_mean(suggestions: &[String]) -> String {
 fn list_with_more(candidates: &[String], total: usize) -> String {
     let mut text = candidates.join(", ");
     if total > candidates.len() {
-        text.push_str(&format!(", and {} more", total - candidates.len()));
+        text.push_str(&format!(
+            ", and {} more",
+            total.saturating_sub(candidates.len())
+        ));
     }
     text
 }

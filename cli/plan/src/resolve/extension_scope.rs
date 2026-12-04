@@ -134,7 +134,9 @@ mod tests {
         );
     }
 }
-use std::collections::{BTreeMap, BTreeSet};
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use dx_path::label::{Label, Repo};
 
@@ -158,14 +160,14 @@ pub(crate) enum Scope {
 
 impl Scope {
     pub(crate) fn display(&self) -> String {
-        match self {
-            Self::Extension { base, name } => format!("@@{base}+{name}+*"),
+        match *self {
+            Self::Extension { ref base, ref name } => format!("@@{base}+{name}+*"),
             Self::Repo {
-                base,
-                extension,
-                name,
+                ref base,
+                ref extension,
+                ref name,
             } => format!("@@{base}+{extension}+{name}"),
-            Self::Module(module) => format!("@@{module}+*"),
+            Self::Module(ref module) => format!("@@{module}+*"),
         }
     }
     pub(crate) fn extension(base: &str, name: &str) -> Self {
@@ -176,14 +178,14 @@ impl Scope {
     }
 
     pub(crate) fn matches(&self, repo: &str) -> bool {
-        match self {
-            Self::Extension { base, name } => after_extension(repo, base, name).is_some(),
+        match *self {
+            Self::Extension { ref base, ref name } => after_extension(repo, base, name).is_some(),
             Self::Repo {
-                base,
-                extension,
-                name,
+                ref base,
+                ref extension,
+                ref name,
             } => after_extension(repo, base, extension) == Some(name.as_str()),
-            Self::Module(module) => repo.starts_with(&format!("{module}+")),
+            Self::Module(ref module) => repo.starts_with(&format!("{module}+")),
         }
     }
 
@@ -202,24 +204,24 @@ impl Scope {
     }
 
     fn parts(&self) -> (String, Option<&str>) {
-        match self {
-            Self::Extension { base, name } => (base.clone(), Some(name)),
+        match *self {
+            Self::Extension { ref base, ref name } => (base.clone(), Some(name)),
             Self::Repo {
-                base,
-                extension,
-                name: _name,
+                ref base,
+                ref extension,
+                name: ref _name,
             } => (base.clone(), Some(extension)),
-            Self::Module(module) => (module_base(module), None),
+            Self::Module(ref module) => (module_base(module), None),
         }
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Names {
-    pub(crate) deps: BTreeMap<String, String>,
-    pub(crate) module: String,
-    pub(crate) multiple: BTreeSet<String>,
-    pub(crate) own: Vec<String>,
+    pub deps: BTreeMap<String, String>,
+    pub module: String,
+    pub multiple: BTreeSet<String>,
+    pub own: Vec<String>,
 }
 
 impl Names {
@@ -269,12 +271,12 @@ impl Names {
     }
 }
 
-fn after_extension<'a>(repo: &'a str, base: &str, name: &str) -> Option<&'a str> {
+fn after_extension<'src>(repo: &'src str, base: &str, name: &str) -> Option<&'src str> {
     let tail = repo
         .strip_prefix(base)?
         .strip_prefix('+')?
         .strip_prefix(name)?;
-    tail.trim_start_matches(|c: char| c.is_ascii_digit())
+    tail.trim_start_matches(|ch: char| ch.is_ascii_digit())
         .strip_prefix('+')
 }
 
@@ -307,8 +309,8 @@ fn canonical_repo(label: &str) -> Option<&str> {
         .map(|(repo, _)| repo)
 }
 
-pub(crate) fn seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
+pub(crate) fn seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
     scopes: &BTreeSet<Scope>,
 ) -> Vec<String> {
     let mut seeds: Vec<String> = labels

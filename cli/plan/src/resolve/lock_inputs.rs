@@ -35,7 +35,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
 
     fn lock(packages: &[(&str, &str, &[&str])]) -> String {
         let mut out = String::from("version = 3\n");
-        for (name, version, deps) in packages {
+        for &(name, version, deps) in packages {
             out.push_str(&format!("\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"{REGISTRY}\"\n"));
             if !deps.is_empty() {
                 let list: Vec<String> = deps.iter().map(|dep| format!(" \"{dep}\",")).collect();
@@ -48,7 +48,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
     fn crates(entries: &[(&str, &[&str])]) -> ChangedCrates {
         entries
             .iter()
-            .map(|(name, versions)| {
+            .map(|&(name, versions)| {
                 (
                     (*name).to_owned(),
                     versions.iter().map(ToString::to_string).collect(),
@@ -557,7 +557,7 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
 
     fn pnpm_lock(packages: &[(&str, &str)], settings: &str) -> String {
         let mut out = format!("lockfileVersion: '9.0'\n\nsettings:\n  {settings}\n\npackages:\n");
-        for (name, version) in packages {
+        for &(name, version) in packages {
             out.push_str(&format!(
                 "\n  {name}@{version}:\n    resolution: {{integrity: sha512-abc}}\n"
             ));
@@ -580,7 +580,7 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
         assert_ne!(dx, upstream);
         assert!(!dx.contains("@rules_rust//") && !dx.contains("@aspect_rules_js//"));
         let hubs = crate_hubs(&dx).expect("hubs");
-        assert_ne!(hubs, [] as [Hub; 0]);
+        assert_ne!(hubs.len(), 0);
         assert_eq!(hubs, crate_hubs(&upstream).expect("hubs"));
         assert!(is_crate_extension("//rust:extensions.bzl", "cargo"));
         assert!(!is_crate_extension(
@@ -639,7 +639,9 @@ npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
         );
     }
 }
-use std::collections::{BTreeMap, BTreeSet};
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_module_bazel::{Call, ModuleFile, Value};
@@ -676,12 +678,12 @@ pub(crate) type ChangedCrates = BTreeMap<String, BTreeSet<String>>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct LockChange {
-    pub(crate) aliases: BTreeSet<String>,
-    pub(crate) crates: ChangedCrates,
-    pub(crate) go: bool,
-    pub(crate) maven: bool,
-    pub(crate) npm: bool,
-    pub(crate) pip: bool,
+    pub aliases: BTreeSet<String>,
+    pub crates: ChangedCrates,
+    pub go: bool,
+    pub maven: bool,
+    pub npm: bool,
+    pub pip: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -690,14 +692,14 @@ pub(crate) struct LockChange {
     reason = "independent on/off options, one per command line flag"
 )]
 pub(crate) struct Hub {
-    pub(crate) cargo_lockfile: String,
-    pub(crate) gems: bool,
-    pub(crate) go: bool,
-    pub(crate) lockfile: Option<String>,
-    pub(crate) maven: bool,
-    pub(crate) name: String,
-    pub(crate) pip: bool,
-    pub(crate) pnpm_lockfile: Option<String>,
+    pub cargo_lockfile: String,
+    pub gems: bool,
+    pub go: bool,
+    pub lockfile: Option<String>,
+    pub maven: bool,
+    pub name: String,
+    pub pip: bool,
+    pub pnpm_lockfile: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -714,7 +716,7 @@ pub(crate) enum LockKind {
 
 impl LockKind {
     pub(crate) fn changed(&self, base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
-        match self {
+        match *self {
             Self::Cargo(_) => Ok(LockChange {
                 crates: changed_crates(base, head)?,
                 aliases: BTreeSet::new(),
@@ -747,14 +749,14 @@ impl LockKind {
         }
     }
     pub(crate) fn hubs(&self) -> &[String] {
-        match self {
-            Self::Cargo(hubs)
-            | Self::CrateBazelLock(hubs)
-            | Self::Pip(hubs)
-            | Self::Maven(hubs)
-            | Self::Go(hubs)
-            | Self::Pnpm(hubs)
-            | Self::Ruby(hubs) => hubs,
+        match *self {
+            Self::Cargo(ref hubs)
+            | Self::CrateBazelLock(ref hubs)
+            | Self::Pip(ref hubs)
+            | Self::Maven(ref hubs)
+            | Self::Go(ref hubs)
+            | Self::Pnpm(ref hubs)
+            | Self::Ruby(ref hubs) => hubs,
             Self::Unknown => &[],
         }
     }
@@ -795,7 +797,7 @@ fn literal(
         .or_else(|| call.arg(key));
     match value {
         None => Ok(None),
-        Some(Value::Str(literal)) => Ok(Some(literal.value.clone())),
+        Some(&Value::Str(ref literal)) => Ok(Some(literal.value.clone())),
         Some(_) => Err(dx_error::DxError::failure(format!(
             "{} at MODULE.bazel line {} has a computed {key}",
             call.name, call.line
@@ -842,12 +844,12 @@ pub(crate) fn crate_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxErro
         let bzl = literal(call, "extension_bzl_file", Some(0))?.unwrap_or_default();
         let name = literal(call, "extension_name", Some(1))?.unwrap_or_default();
         if is_crate_extension(&bzl, &name)
-            && let Some(binding) = &call.binding
+            && let Some(ref binding) = call.binding
         {
             let _inserted = bindings.insert(binding);
         }
         if is_npm_extension(&bzl, &name)
-            && let Some(binding) = &call.binding
+            && let Some(ref binding) = call.binding
         {
             let _inserted = npm_bindings.insert(binding);
         }
@@ -948,7 +950,7 @@ fn go_hubs(module: &ModuleFile) -> Vec<Hub> {
             Some("go") => bzl.is_some_and(|file| file.ends_with("//go:extensions.bzl")),
             _ => false,
         };
-        if hub_extension && let (Some(binding), Some(extension)) = (&call.binding, name) {
+        if hub_extension && let (Some(binding), Some(extension)) = (call.binding.as_ref(), name) {
             drop(bindings.insert(binding, extension));
         }
     }
@@ -969,7 +971,7 @@ fn go_hubs(module: &ModuleFile) -> Vec<Hub> {
         };
         let manifest = Ecosystem::Go.manifest_name();
         let dir = go_mod.strip_suffix(manifest).unwrap_or("");
-        if dir.len() + manifest.len() != go_mod.len() {
+        if dir.len().saturating_add(manifest.len()) != go_mod.len() {
             continue;
         }
         hubs.push(Hub {
@@ -1020,7 +1022,10 @@ pub(crate) fn changed_go(
     })
 }
 
-pub(crate) fn go_seeds<'a>(labels: impl Iterator<Item = &'a str>, extension: &str) -> Vec<String> {
+pub(crate) fn go_seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
+    extension: &str,
+) -> Vec<String> {
     let in_extension = |repo: &str| {
         let base = repo
             .split_once("++")
@@ -1063,7 +1068,7 @@ fn closure(base: &Nodes, head: &Nodes) -> ChangedCrates {
         }
     }
     let mut out = ChangedCrates::new();
-    for (name, version) in changed {
+    for &(ref name, ref version) in changed {
         let _inserted = out.entry(name.clone()).or_default().insert(version.clone());
     }
     out
@@ -1096,9 +1101,9 @@ fn crate_key(id: &str) -> Result<Key, dx_error::DxError> {
         .ok_or_else(|| dx_error::DxError::failure(format!("crate id {id:?} has no version")))
 }
 
-fn collect_ids<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
-    match value {
-        serde_json::Value::Object(map) => {
+fn collect_ids<'src>(value: &'src serde_json::Value, out: &mut Vec<&'src str>) {
+    match *value {
+        serde_json::Value::Object(ref map) => {
             for (key, item) in map {
                 match (key.as_str(), item.as_str()) {
                     ("id", Some(id)) => out.push(id),
@@ -1106,7 +1111,7 @@ fn collect_ids<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
                 }
             }
         }
-        serde_json::Value::Array(items) => {
+        serde_json::Value::Array(ref items) => {
             for item in items {
                 collect_ids(item, out);
             }
@@ -1121,7 +1126,7 @@ fn collect_ids<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
 fn bazel_lock_nodes(
     lock: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<Nodes, dx_error::DxError> {
-    let Some(serde_json::Value::Object(crates)) = lock.get("crates") else {
+    let Some(&serde_json::Value::Object(ref crates)) = lock.get("crates") else {
         return Err(dx_error::DxError::failure(
             "crate_universe lockfile has no crates object".to_owned(),
         ));
@@ -1163,8 +1168,8 @@ fn json_object(
 
 fn id_set(lock: &serde_json::Map<String, serde_json::Value>, key: &str) -> BTreeSet<String> {
     match lock.get(key) {
-        Some(serde_json::Value::Object(map)) => map.keys().cloned().collect(),
-        Some(serde_json::Value::Array(items)) => items
+        Some(&serde_json::Value::Object(ref map)) => map.keys().cloned().collect(),
+        Some(&serde_json::Value::Array(ref items)) => items
             .iter()
             .filter_map(|item| item.as_str().map(str::to_owned))
             .collect(),
@@ -1172,9 +1177,9 @@ fn id_set(lock: &serde_json::Map<String, serde_json::Value>, key: &str) -> BTree
     }
 }
 
-fn collect_aliases<'a>(value: &'a serde_json::Value, out: &mut Vec<(&'a str, &'a str)>) {
-    match value {
-        serde_json::Value::Object(map) => {
+fn collect_aliases<'src>(value: &'src serde_json::Value, out: &mut Vec<(&'src str, &'src str)>) {
+    match *value {
+        serde_json::Value::Object(ref map) => {
             if let (Some(id), Some(alias)) = (
                 map.get("id").and_then(serde_json::Value::as_str),
                 map.get("alias").and_then(serde_json::Value::as_str),
@@ -1185,7 +1190,7 @@ fn collect_aliases<'a>(value: &'a serde_json::Value, out: &mut Vec<(&'a str, &'a
                 collect_aliases(item, out);
             }
         }
-        serde_json::Value::Array(items) => {
+        serde_json::Value::Array(ref items) => {
             for item in items {
                 collect_aliases(item, out);
             }
@@ -1201,7 +1206,7 @@ fn hub_aliases(
     lock: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<BTreeMap<String, BTreeSet<Key>>, dx_error::DxError> {
     let mut out: BTreeMap<String, BTreeSet<Key>> = BTreeMap::new();
-    let Some(serde_json::Value::Object(crates)) = lock.get("crates") else {
+    let Some(&serde_json::Value::Object(ref crates)) = lock.get("crates") else {
         return Err(dx_error::DxError::failure(
             "crate_universe lockfile has no crates object".to_owned(),
         ));
@@ -1222,13 +1227,13 @@ fn hub_aliases(
                 let _inserted_second = out.entry(alias.to_owned()).or_default().insert(dep_second);
             }
         }
-        if let Some(serde_json::Value::Object(extra)) = entry.get("extra_aliased_targets") {
+        if let Some(&serde_json::Value::Object(ref extra)) = entry.get("extra_aliased_targets") {
             for name in extra.keys() {
                 let _inserted = out.entry(name.clone()).or_default().insert(key.clone());
             }
         }
         if binaries.contains(id)
-            && let Some(serde_json::Value::Array(targets)) = entry.get("targets")
+            && let Some(&serde_json::Value::Array(ref targets)) = entry.get("targets")
         {
             for bin in targets
                 .iter()
@@ -1271,13 +1276,22 @@ pub(crate) fn changed_crates_from_bazel_lock(
         &bazel_lock_nodes(&head_second)?,
     );
     let (base_aliases, head_aliases) = (hub_aliases(&base_second)?, hub_aliases(&head_second)?);
-    let in_closure = |key: &Key| crates.get(&key.0).is_some_and(|v| v.contains(&key.1));
+    let in_closure = |key: &Key| {
+        crates
+            .get(&key.0)
+            .is_some_and(|versions| versions.contains(&key.1))
+    };
     let names: BTreeSet<&String> = base_aliases.keys().chain(head_aliases.keys()).collect();
     let aliases = names
         .into_iter()
         .filter(|name| {
-            let (b, h) = (base_aliases.get(*name), head_aliases.get(*name));
-            b != h || b.into_iter().chain(h).flatten().any(in_closure)
+            let (base_hub, head_hub) = (base_aliases.get(*name), head_aliases.get(*name));
+            base_hub != head_hub
+                || base_hub
+                    .into_iter()
+                    .chain(head_hub)
+                    .flatten()
+                    .any(in_closure)
         })
         .cloned()
         .collect();
@@ -1303,8 +1317,8 @@ pub(crate) fn changed_crates_from_bazel_lock(
     })
 }
 
-pub(crate) fn seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
+pub(crate) fn seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
     hub: &str,
     crates: &ChangedCrates,
     aliases: &BTreeSet<String>,
@@ -1366,7 +1380,7 @@ pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
             .unwrap_or_default();
         if bzl.ends_with(PIP_EXTENSION_BZL)
             && name == "pip"
-            && let Some(binding) = &call.binding
+            && let Some(ref binding) = call.binding
         {
             let _inserted = bindings.insert(binding);
         }
@@ -1503,8 +1517,8 @@ pub(crate) fn changed_requirements(
     Ok(out)
 }
 
-pub(crate) fn pip_seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
+pub(crate) fn pip_seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
     hub: &str,
     packages: &ChangedCrates,
 ) -> Vec<String> {
@@ -1561,7 +1575,7 @@ pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
         if bzl.contains("rules_jvm_external")
             && bzl.ends_with(MAVEN_EXTENSION)
             && name == "maven"
-            && let Some(binding) = &call.binding
+            && let Some(ref binding) = call.binding
         {
             let _inserted = bindings.insert(binding);
         }
@@ -1627,8 +1641,8 @@ pub(crate) fn changed_maven_artifacts(
     Ok(out)
 }
 
-pub(crate) fn maven_seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
+pub(crate) fn maven_seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
     hub: &str,
     artifacts: &ChangedCrates,
 ) -> Vec<String> {
@@ -1735,7 +1749,7 @@ pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError>
         let name = literal(call, "extension_name", Some(1))?.unwrap_or_default();
         if bzl.contains("rules_dx")
             && name == "ruby"
-            && let Some(binding) = &call.binding
+            && let Some(ref binding) = call.binding
         {
             let _inserted = bindings.insert(binding);
         }
@@ -1806,7 +1820,7 @@ fn changed_gems(base: &str, head: &str) -> Result<LockChange, dx_error::DxError>
     };
     let (base_parsed, head_parsed) = (gems(base)?, gems(head)?);
     let mut crates = ChangedCrates::new();
-    for (name, version) in base_parsed.symmetric_difference(&head_parsed) {
+    for &(ref name, ref version) in base_parsed.symmetric_difference(&head_parsed) {
         let _inserted = crates
             .entry(name.clone())
             .or_default()
@@ -1822,7 +1836,7 @@ fn changed_gems(base: &str, head: &str) -> Result<LockChange, dx_error::DxError>
     })
 }
 
-pub(crate) fn gem_seeds<'a>(labels: impl Iterator<Item = &'a str>, hub: &str) -> Vec<String> {
+pub(crate) fn gem_seeds<'src>(labels: impl Iterator<Item = &'src str>, hub: &str) -> Vec<String> {
     let mut out: Vec<String> = labels
         .filter(|label| {
             label
@@ -1848,7 +1862,7 @@ fn pnpm_settings(text: &str) -> BTreeMap<String, String> {
             let name = line.split(':').next().unwrap_or(line).to_owned();
             key = Some(name);
         }
-        if let Some(section) = &key
+        if let Some(ref section) = key
             && !matches!(section.as_str(), "importers" | "packages" | "snapshots")
         {
             let entry = out.entry(section.clone()).or_default();
@@ -1876,7 +1890,7 @@ pub(crate) fn changed_npm_packages(
     };
     let (base_parsed, head_parsed) = (packages(base)?, packages(head)?);
     let mut crates = ChangedCrates::new();
-    for (name, version) in base_parsed.symmetric_difference(&head_parsed) {
+    for &(ref name, ref version) in base_parsed.symmetric_difference(&head_parsed) {
         let _inserted = crates
             .entry(name.clone())
             .or_default()
@@ -1899,8 +1913,8 @@ fn npm_repo_name(name: &str) -> String {
     )
 }
 
-pub(crate) fn npm_seeds<'a>(
-    labels: impl Iterator<Item = &'a str>,
+pub(crate) fn npm_seeds<'src>(
+    labels: impl Iterator<Item = &'src str>,
     hub: &str,
     packages: &ChangedCrates,
 ) -> Vec<String> {

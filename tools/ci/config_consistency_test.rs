@@ -320,6 +320,19 @@ fn ruff_policy_matches_the_hinted_fixture() {
 }
 
 #[test]
+fn buildifier_policy_matches_the_hinted_fixture() {
+    let workspace = read_runfiles(".buildifier.json");
+    let fixture = read_runfiles("core/quality/testdata/buildifier_cfg/.buildifier.json");
+    let selected = json_strings(&json_array(&workspace, "warningsList"));
+    assert!(!selected.is_empty(), ".buildifier.json enables no warning");
+    assert_eq!(
+        selected,
+        json_strings(&json_array(&fixture, "warningsList")),
+        ".buildifier.json and the hinted fixture disagree on warningsList"
+    );
+}
+
+#[test]
 fn vale_policy_agrees_across_the_root_shim_the_corpus_and_the_fixture() {
     let shim = read_runfiles(".vale.ini");
     let corpus = read_runfiles("core/quality/corpus_vale.ini");
@@ -423,7 +436,13 @@ fn ignored_dir(text: &str, dir: &str) -> bool {
 }
 
 fn biome_force_ignored(biome: &str) -> Vec<String> {
-    json_strings(&json_array(&json_object(biome, "files"), "includes"))
+    let config: serde_json::Value = serde_json::from_str(biome).expect("biome.json is JSON");
+    config["files"]["includes"]
+        .as_array()
+        .expect("biome.json files.includes is a list")
+        .iter()
+        .filter_map(|entry| entry.as_str().map(str::to_owned))
+        .collect()
 }
 
 fn bazelignored_dirs(text: &str) -> Vec<String> {
@@ -789,6 +808,22 @@ fn bazel_invocations(script: &str) -> Vec<(String, String)> {
     found
 }
 
+const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
+
+fn user_bazelrc_lines(script: &str) -> Vec<(String, String)> {
+    script
+        .lines()
+        .filter_map(|line| {
+            let (_, quoted) = line.split_once("echo \"")?;
+            let text = quoted.split('"').next()?;
+            let command = text.split_whitespace().next()?;
+            BAZELRC_COMMANDS
+                .contains(&command)
+                .then(|| (command.to_owned(), text.to_owned()))
+        })
+        .collect()
+}
+
 fn ci_documents() -> Vec<(String, serde_json::Value)> {
     let mut names = dx_testing::workflow_files();
     names.extend(
@@ -803,6 +838,26 @@ fn ci_documents() -> Vec<(String, serde_json::Value)> {
             (name, document)
         })
         .collect()
+}
+
+#[test]
+fn ci_cov_is_applied_only_under_coverage_ci() {
+    let rc = read_runfiles(".bazelrc");
+    let applied: Vec<String> = rc
+        .lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (section, rest) = line.split_once(' ')?;
+            rest.split_whitespace()
+                .any(|flag| flag == "--config=ci-cov")
+                .then(|| section.to_owned())
+        })
+        .collect();
+    assert_eq!(
+        applied,
+        ["coverage:ci"],
+        ".bazelrc must apply --config=ci-cov only under coverage:ci"
+    );
 }
 
 #[test]
@@ -821,7 +876,10 @@ fn every_ci_bazel_config_is_defined_for_the_command_it_reaches() {
     for (name, _) in &documents {
         for script in ci_workflow::strings(name).unwrap() {
             let carriers = bazel_config_carriers(&script);
-            for (command, line) in bazel_invocations(&script) {
+            let lines = bazel_invocations(&script)
+                .into_iter()
+                .chain(user_bazelrc_lines(&script));
+            for (command, line) in lines {
                 let carries = line.contains("BAZEL_CONFIG")
                     || carriers
                         .iter()

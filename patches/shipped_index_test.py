@@ -2,6 +2,7 @@
 
 import ast
 import os
+import re
 import unittest
 from pathlib import Path
 from typing import override
@@ -12,12 +13,15 @@ def read(var: str) -> str:
     return Path(os.environ[var]).read_text(encoding="utf-8")
 
 
-def added_file(patch: str, path: str) -> str:
-    """Return the text the patch adds as the new file `path`."""
+def added_lines(patch: str, path: str) -> list[str]:
+    """Return the lines the patch adds to `path`."""
     section = patch.split("+++ b/" + path + "\n", 1)[1].split("\ndiff --git ", 1)[0]
-    return "\n".join(
-        line[1:] for line in section.splitlines() if line.startswith("+")
-    )
+    return [line[1:] for line in section.splitlines() if line.startswith("+")]
+
+
+def load_labels(lines: list[str]) -> list[str]:
+    """Return the label of each single-line load() statement in the lines."""
+    return [m.group(1) for line in lines if (m := re.match(r'load\("([^"]+)"', line))]
 
 
 def index(source: str, name: str) -> object:
@@ -40,9 +44,22 @@ class ShippedIndexTest(unittest.TestCase):
 
     def check(self, var: str, path: str, name: str) -> None:
         """Check the patch in var adds the source block name to path."""
-        added = added_file(read(var), path)
+        added = "\n".join(added_lines(read(var), path))
         assert index(added, name) == index(self.source, name), (
             "regenerate the patch's new file from core/modules/toolchain_indexes.bzl"
+        )
+
+    def test_patched_loads_stay_inside_the_repo(self) -> None:
+        """Check the patched extension loads the index without the main-repo label."""
+        added = added_lines(read("PY_PATCH"), "py/private/interpreter/extension.bzl")
+        labels = [
+            label
+            for label in load_labels(added)
+            if label.endswith(":pinned_pbs_index.bzl")
+        ]
+        assert labels, "the patch adds no load of the pinned index"
+        assert not any(label.startswith("@@//") for label in labels), (
+            "a consumer resolves @@// to itself"
         )
 
     def test_pbs_index_matches_source(self) -> None:

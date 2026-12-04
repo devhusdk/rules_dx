@@ -31,8 +31,8 @@ fn scalar(text: &str) -> &str {
     text.strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
         .or_else(|| {
-            text.strip_prefix('\'')
-                .and_then(|rest| rest.strip_suffix('\''))
+            let rest = text.strip_prefix('\'')?;
+            rest.strip_suffix('\'')
         })
         .unwrap_or(text)
 }

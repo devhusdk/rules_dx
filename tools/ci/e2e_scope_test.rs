@@ -25,7 +25,7 @@ fn a_change_that_reaches_the_module_files_runs_the_consumer() {
 #[test]
 fn a_change_under_the_ignored_consumer_tree_runs_the_consumer() {
     let events = started(
-        r#"{"base":"abc","changed_files":["e2e/consumer/BUILD.bazel"],"targets":[],"widened":[],"whole_repo":false}"#,
+        r#"{"base":"abc","changed_files":["e2e/BUILD.bazel"],"targets":[],"widened":[],"whole_repo":false}"#,
     );
     assert_eq!(needed(&events), Ok(true));
 }

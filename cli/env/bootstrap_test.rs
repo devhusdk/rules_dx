@@ -1,4 +1,7 @@
+//! Crate root.
 use dx_testing::env_file;
+use std::env::consts::EXE_SUFFIX;
+use std::fs;
 use std::path::Path;
 
 fn install(bin: &Path, root: &Path) -> String {
@@ -28,7 +31,7 @@ fn host(name: &str) -> String {
         .and_then(|names| names.first())
         .and_then(|first| first.as_str())
         .unwrap_or_else(|| panic!("metadata has no host name for {name}"))
-        .to_string()
+        .to_owned()
 }
 
 fn tool_count() -> usize {
@@ -40,7 +43,7 @@ fn tool_count() -> usize {
 }
 
 fn is_symlink(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
 #[test]
@@ -58,7 +61,7 @@ fn env_bootstrap() {
     let bin = env_file("DX_ENV_BIN");
     let scratch = dx_test_scratch::scratch("env-bootstrap-").unwrap();
     let root = scratch.path().join("work space");
-    std::fs::create_dir_all(&root).expect("work space");
+    fs::create_dir_all(&root).expect("work space");
 
     let output = install(&bin, &root);
     let count = tool_count();
@@ -79,7 +82,7 @@ fn env_bootstrap() {
     ] {
         assert_eq!(
             host(tool),
-            format!("{tool}{}", std::env::consts::EXE_SUFFIX),
+            format!("{tool}{}", EXE_SUFFIX),
             "generated host name is not native for {tool}"
         );
         assert!(
@@ -135,7 +138,7 @@ fn env_bootstrap() {
         staged_bin.display()
     );
     let alt = scratch.path().join("staged-alt");
-    std::fs::create_dir_all(&alt).expect("alt");
+    fs::create_dir_all(&alt).expect("alt");
     dx_testing::copy_tree(&staged_bin, &alt.join("bin"));
     let mut doc = dx_testing::read_json(&staged).expect("read staged metadata");
     let tools = doc
@@ -147,8 +150,7 @@ fn env_bootstrap() {
     });
     let alt_metadata = alt.join("metadata.json");
     dx_testing::write_json(&alt_metadata, &doc).expect("write alt metadata");
-    std::fs::remove_file(alt.join("bin").join(host("quality_markdown")))
-        .expect("drop quality_markdown");
+    fs::remove_file(alt.join("bin").join(host("quality_markdown"))).expect("drop quality_markdown");
 
     let replace = dx_testing::run(
         &bin,
@@ -198,8 +200,8 @@ fn env_bootstrap() {
     );
 
     let foreign = scratch.path().join("foreign");
-    std::fs::create_dir_all(foreign.join(".dx/local/bin")).expect("foreign");
-    std::fs::write(foreign.join(".dx/local/bin").join("stale_tool"), b"stale").expect("stale tool");
+    fs::create_dir_all(foreign.join(".dx/local/bin")).expect("foreign");
+    fs::write(foreign.join(".dx/local/bin").join("stale_tool"), b"stale").expect("stale tool");
     let refused = dx_testing::run(
         &bin,
         &["--workspace", foreign.to_string_lossy().as_ref()],
@@ -213,8 +215,7 @@ fn env_bootstrap() {
         refused.combined()
     );
     assert_eq!(
-        std::fs::read_to_string(foreign.join(".dx/local/bin").join("stale_tool"))
-            .expect("read stale"),
+        fs::read_to_string(foreign.join(".dx/local/bin").join("stale_tool")).expect("read stale"),
         "stale",
         "foreign tree was modified"
     );
@@ -225,7 +226,7 @@ fn relative_workspace_resolves_against_build_working_directory() {
     let bin = env_file("DX_ENV_BIN");
     let scratch = dx_test_scratch::scratch("env-relative-").unwrap();
     let base = scratch.path().join("base");
-    std::fs::create_dir_all(base.join("ws")).expect("ws");
+    fs::create_dir_all(base.join("ws")).expect("ws");
     let base_dir = base.to_string_lossy().into_owned();
 
     let run = dx_testing::run(

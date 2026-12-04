@@ -1,3 +1,4 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -7,27 +8,47 @@
     )
 )]
 
+use core::time::Duration;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
+use dx_atomic_fs::commit;
+use dx_atomic_fs::commit::CommitError;
+use dx_atomic_fs::commit::LockError;
+use dx_atomic_fs::commit::ManagedRoot;
 use dx_atomic_fs::commit::{TreeSwap, publish_tree_swap, recover_tree_swap};
+use dx_path::host;
+use dx_path::state;
+use dx_path::state::BIN;
+use dx_path::state::BIN_NEXT;
+use dx_path::state::BIN_PREV;
 use marker_proto::dx::env::v1::{EnvIdentity, EnvMarker, ToolEntry};
-use prost::Message;
+use prost::Message as _;
 use serde::Deserialize;
+use std::iter;
 
+/// Marker file name.
 pub const MARKER_FILE_NAME: &str = ".rules_dx_managed";
-pub const BIN_DIR_NAME: &str = dx_path::state::BIN;
-pub const STAGE_DIR_NAME: &str = dx_path::state::BIN_NEXT;
-pub const PREV_DIR_NAME: &str = dx_path::state::BIN_PREV;
+/// Bin dir name.
+pub const BIN_DIR_NAME: &str = BIN;
+/// Stage dir name.
+pub const STAGE_DIR_NAME: &str = BIN_NEXT;
+/// Prev dir name.
+pub const PREV_DIR_NAME: &str = BIN_PREV;
+/// Identity len.
 pub const IDENTITY_LEN: usize = 32;
+/// Lock timeout.
 pub const LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Tool plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolPlan {
+    /// Bin name.
     pub bin_name: String,
+    /// Owner.
     pub owner: String,
+    /// Host names.
     pub host_names: Vec<String>,
 }
 
@@ -45,47 +66,61 @@ struct StagedTool {
     host_names: Vec<String>,
 }
 
+/// Error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
+    /// Workspace root.
     #[error("workspace root {path} is not a directory", path = path.display())]
     WorkspaceRoot { path: PathBuf },
+    /// Staged.
     #[error("staged tree is unusable: {reason}")]
     Staged { reason: String },
+    /// Invalid tool.
     #[error("staged tool is invalid: {reason}")]
     InvalidTool { reason: String },
+    /// Unmanaged.
     #[error("refusing to touch unmanaged {path}: {detail}", path = path.display())]
     Unmanaged { path: PathBuf, detail: String },
+    /// Marker invalid.
     #[error("installed marker is invalid: {reason}")]
     MarkerInvalid { reason: String },
-    #[error("{}", dx_atomic_fs::commit::busy_message(path, holder.as_deref()))]
+    /// Busy.
+    #[error("{}", commit::busy_message(path, holder.as_deref()))]
     Busy {
+        /// Path.
         path: PathBuf,
+        /// Holder.
         holder: Option<String>,
     },
+    /// Lock failed.
     #[error("cannot lock {path}: {reason}", path = path.display())]
     LockFailed { path: PathBuf, reason: String },
+    /// Symlink unsupported.
     #[error("symlinks are unusable on this host: {detail}")]
     SymlinkUnsupported { detail: String },
+    /// Install.
     #[error("installation failed: {reason}")]
     Install { reason: String },
 }
 
-impl From<dx_atomic_fs::commit::LockError> for Error {
-    fn from(error: dx_atomic_fs::commit::LockError) -> Self {
+impl From<LockError> for Error {
+    #[inline]
+    fn from(error: LockError) -> Self {
         use dx_atomic_fs::commit::LockError;
         match error {
-            LockError::Busy { path, holder } => Error::Busy { path, holder },
-            LockError::LockFailed { path, reason } => Error::LockFailed { path, reason },
+            LockError::Busy { path, holder } => Self::Busy { path, holder },
+            LockError::LockFailed { path, reason } => Self::LockFailed { path, reason },
         }
     }
 }
 
-impl From<dx_atomic_fs::commit::CommitError> for Error {
-    fn from(error: dx_atomic_fs::commit::CommitError) -> Self {
+impl From<CommitError> for Error {
+    #[inline]
+    fn from(error: CommitError) -> Self {
         use dx_atomic_fs::commit::CommitError;
         match error {
-            CommitError::Install { reason } => Error::Install { reason },
-            CommitError::Foreign { path, reason } => Error::Unmanaged {
+            CommitError::Install { reason } => Self::Install { reason },
+            CommitError::Foreign { path, reason } => Self::Unmanaged {
                 path,
                 detail: reason,
             },
@@ -93,22 +128,34 @@ impl From<dx_atomic_fs::commit::CommitError> for Error {
     }
 }
 
+/// Refresh options.
 pub struct RefreshOptions {
+    /// Workspace root.
     pub workspace_root: PathBuf,
+    /// Staged bin.
     pub staged_bin: PathBuf,
+    /// Staged metadata.
     pub staged_metadata: PathBuf,
+    /// Str.
     pub os: &'static str,
+    /// Lock timeout.
     pub lock_timeout: Duration,
 }
 
+/// Refresh outcome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefreshOutcome {
+    /// Already current.
     AlreadyCurrent,
+    /// Installed fresh.
     InstalledFresh,
+    /// Installed replacement.
     InstalledReplacement,
 }
 
+/// Canonical identity bytes.
 #[must_use]
+#[inline]
 pub fn canonical_identity_bytes(tools: &[ToolPlan]) -> Vec<u8> {
     let mut sorted: Vec<&ToolPlan> = tools.iter().collect();
     sorted.sort_by(|a, b| {
@@ -137,12 +184,16 @@ fn identity_digest(canonical: &[u8]) -> [u8; 32] {
     dx_digest::blake3(canonical)
 }
 
+/// Identity hex.
 #[must_use]
+#[inline]
 pub fn identity_hex(tools: &[ToolPlan]) -> String {
     dx_digest::to_hex(&identity_digest(&canonical_identity_bytes(tools)))
 }
 
+/// Encode marker.
 #[must_use]
+#[inline]
 pub fn encode_marker(identity: &[u8; 32]) -> Vec<u8> {
     EnvMarker {
         identity: identity.to_vec(),
@@ -150,6 +201,12 @@ pub fn encode_marker(identity: &[u8; 32]) -> Vec<u8> {
     .encode_to_vec()
 }
 
+/// Decode marker.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn decode_marker(bytes: &[u8]) -> Result<[u8; 32], Error> {
     let marker = EnvMarker::decode(bytes).map_err(|e| Error::MarkerInvalid {
         reason: format!("not a valid marker: {e}"),
@@ -167,13 +224,19 @@ pub fn decode_marker(bytes: &[u8]) -> Result<[u8; 32], Error> {
     Ok(identity)
 }
 
+/// Parse staged.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, Error> {
     let metadata: StagedMetadata = serde_json::from_str(text).map_err(|e| Error::Staged {
         reason: format!("metadata is not valid JSON: {e}"),
     })?;
     if metadata.tools.is_empty() {
         return Err(Error::InvalidTool {
-            reason: "metadata carries no tools".to_string(),
+            reason: "metadata carries no tools".to_owned(),
         });
     }
     let mut claimed: Vec<(String, String)> = Vec::new();
@@ -183,7 +246,7 @@ pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, Error> {
         .map(|tool| {
             if tool.bin_name.is_empty() {
                 return Err(Error::InvalidTool {
-                    reason: "tool with empty bin_name".to_string(),
+                    reason: "tool with empty bin_name".to_owned(),
                 });
             }
             if tool.owner.is_empty() {
@@ -196,7 +259,7 @@ pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, Error> {
                     reason: format!("tool '{}' has no host names", tool.bin_name),
                 });
             }
-            let logical: Vec<&String> = std::iter::once(&tool.bin_name)
+            let logical: Vec<&String> = iter::once(&tool.bin_name)
                 .chain(tool.aliases.iter())
                 .collect();
             for name in &logical {
@@ -204,7 +267,7 @@ pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, Error> {
             }
             let mut expected: Vec<String> = logical
                 .iter()
-                .map(|name| dx_path::host::host_filename_for(name, windows))
+                .map(|name| host::host_filename_for(name, windows))
                 .collect();
             let mut declared = tool.host_names.clone();
             expected.sort();
@@ -261,18 +324,24 @@ fn validate_logical_name(bin_name: &str, name: &str) -> Result<(), Error> {
     if lower == MARKER_FILE_NAME {
         return Err(bad("is reserved for the provenance marker"));
     }
-    if let Some(suffix) = dx_path::host::executable_suffix(&lower) {
+    if let Some(suffix) = host::executable_suffix(&lower) {
         return Err(bad(&format!(
             "must not carry an executable suffix (found '{suffix}')"
         )));
     }
-    if dx_path::host::is_reserved_device(name) {
+    if host::is_reserved_device(name) {
         let stem = lower.split('.').next().unwrap_or_default();
         return Err(bad(&format!("stem '{stem}' is reserved on Windows")));
     }
     Ok(())
 }
 
+/// Probe symlink.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn probe_symlink(dir: &Path) -> io::Result<()> {
     let link = dir.join("symlink.probe");
     match fs::remove_file(&link) {
@@ -302,6 +371,12 @@ fn symlink_guidance(os: &str) -> &'static str {
     "symlink creation failed: check the filesystem and permissions, then retry; no changes were made"
 }
 
+/// Refresh.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn refresh(
     options: &RefreshOptions,
     probe: &dyn Fn(&Path) -> io::Result<()>,
@@ -319,14 +394,12 @@ pub fn refresh(
             path: options.workspace_root.clone(),
         });
     }
-    let dx_dir = dx_path::state::local_dir(&options.workspace_root);
+    let dx_dir = state::local_dir(&options.workspace_root);
     fs::create_dir_all(&dx_dir).map_err(|e| Error::Install {
         reason: format!("cannot create {}: {e}", dx_dir.display()),
     })?;
-    let _lock = dx_atomic_fs::commit::acquire_commit_lock(
-        &dx_atomic_fs::commit::ManagedRoot::new(dx_dir.clone()),
-        options.lock_timeout,
-    )?;
+    let _lock =
+        commit::acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), options.lock_timeout)?;
     probe(&dx_dir).map_err(|e| Error::SymlinkUnsupported {
         detail: format!("{}: {e}", symlink_guidance(options.os)),
     })?;

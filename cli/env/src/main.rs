@@ -1,12 +1,20 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::time::Duration;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use clap::Parser;
 use dx_env::{RefreshOptions, RefreshOutcome, identity_hex, parse_staged, probe_symlink, refresh};
 use dx_error::DxError;
+use std::env;
+use std::env::consts::OS;
+use std::fs;
+use std::io;
+use std::io::Write;
+use std::iter;
+use std::process::ExitCode;
 
 const METADATA_CANDIDATES: &[(&str, &str)] = &[
     ("rules_dx/core/env/default_tree.metadata.json", "_main"),
@@ -37,7 +45,7 @@ struct Cli {
 }
 
 fn parse_args(args: &[OsString]) -> Result<Cli, DxError> {
-    Cli::try_parse_from(std::iter::once(OsString::from("env")).chain(args.iter().cloned())).map_err(
+    Cli::try_parse_from(iter::once(OsString::from("env")).chain(args.iter().cloned())).map_err(
         |error| {
             let shown: Vec<String> = args
                 .iter()
@@ -104,7 +112,7 @@ fn installed_message(outcome: &RefreshOutcome, count: usize, identity: &str) -> 
     }
 }
 
-fn help(out: &mut impl std::io::Write) -> Result<(), DxError> {
+fn help(out: &mut impl Write) -> Result<(), DxError> {
     writeln!(out, "dx sync: {ABOUT}")
         .and_then(|()| writeln!(out, "{USAGE}"))
         .map_err(|error| DxError::failure(format!("dx sync: cannot write help: {error}")))
@@ -112,9 +120,9 @@ fn help(out: &mut impl std::io::Write) -> Result<(), DxError> {
 
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
 fn run() -> Result<(), DxError> {
-    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let args: Vec<OsString> = env::args_os().skip(1).collect();
     let (workspace, staged_bin, metadata, lock_timeout) = match plan(&args) {
-        Ok(Plan::Help) => return help(&mut std::io::stdout().lock()),
+        Ok(Plan::Help) => return help(&mut io::stdout().lock()),
         Ok(Plan::Install {
             workspace,
             staged_bin,
@@ -124,10 +132,10 @@ fn run() -> Result<(), DxError> {
         Err(error) => return Err(usage_error(error.message())),
     };
     let cwd = dx_process::current_directory().unwrap_or_else(|_| PathBuf::from("."));
-    let start = match workspace {
-        Some(dir) => dx_process::resolve_override_display(Path::new(&dir), &cwd),
-        None => dx_process::workspace_start(&cwd),
-    };
+    let start = workspace.map_or_else(
+        || dx_process::workspace_start(&cwd),
+        |dir| dx_process::resolve_override_display(Path::new(&dir), &cwd),
+    );
     let (staged_bin, metadata) = match (staged_bin, metadata) {
         (Some(bin), Some(meta)) => (PathBuf::from(bin), PathBuf::from(meta)),
         _ => match locate_default_tree() {
@@ -143,10 +151,10 @@ fn run() -> Result<(), DxError> {
         workspace_root: start,
         staged_bin,
         staged_metadata: metadata.clone(),
-        os: std::env::consts::OS,
+        os: OS,
         lock_timeout,
     };
-    let tools = match std::fs::read_to_string(&metadata) {
+    let tools = match fs::read_to_string(&metadata) {
         Ok(text) => match parse_staged(&text, options.os == "windows") {
             Ok(tools) => tools,
             Err(error) => return Err(DxError::failure(format!("dx sync: {error}"))),
@@ -186,10 +194,10 @@ fn locate_default_tree() -> Option<(PathBuf, PathBuf)> {
     None
 }
 
-fn main() -> std::process::ExitCode {
+fn main() -> ExitCode {
     dx_output::init_diagnostics(false);
     match run() {
-        Ok(()) => std::process::ExitCode::SUCCESS,
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error}");
             error.into()
@@ -202,6 +210,8 @@ fn main() -> std::process::ExitCode {
 mod tests {
     use super::*;
     use std::ffi::OsStr;
+    use std::io::Error;
+    use std::io::Write;
 
     struct Installed {
         workspace: Option<OsString>,
@@ -298,11 +308,16 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn non_utf8_paths_are_carried_through_unchanged() {
-        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::ffi::OsStringExt as _;
         let raw = OsString::from_vec(b"/work/caf\xe9".to_vec());
         let args = [OsString::from("--workspace"), raw.clone()];
         match plan(&args).expect("plan accepts non-UTF-8") {
-            Plan::Install { workspace, .. } => assert_eq!(workspace, Some(raw)),
+            Plan::Install {
+                workspace,
+                staged_bin: _,
+                metadata: _,
+                lock_timeout: _,
+            } => assert_eq!(workspace, Some(raw)),
             Plan::Help => panic!("expected an install plan"), // LCOV_EXCL_LINE - reason: test failure arm, issue: 8104
         }
     }
@@ -383,15 +398,15 @@ mod tests {
     #[test]
     fn usage_errors_report_two() {
         let error = usage_error("bad flag");
-        assert_eq!(error.exit_code(), 2);
+        assert_eq!(error.exit_code(), 2_i32);
         assert!(error.message().contains(USAGE));
     }
 
     struct FailingWriter;
 
-    impl std::io::Write for FailingWriter {
+    impl Write for FailingWriter {
         fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::other("closed"))
+            Err(Error::other("closed"))
         }
 
         fn flush(&mut self) -> std::io::Result<()> {
@@ -405,8 +420,11 @@ mod tests {
         assert!(help(&mut out).is_ok());
         let text = String::from_utf8(out).expect("utf8");
         assert_eq!(text, format!("dx sync: {ABOUT}\n{USAGE}\n"));
-        assert_eq!(help(&mut FailingWriter).map_err(|e| e.exit_code()), Err(1));
-        std::io::Write::flush(&mut FailingWriter).expect("flush is a no-op");
+        assert_eq!(
+            help(&mut FailingWriter).map_err(|e| e.exit_code()),
+            Err(1_i32)
+        );
+        Write::flush(&mut FailingWriter).expect("flush is a no-op");
     }
 
     #[test]

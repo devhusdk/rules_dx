@@ -7,6 +7,8 @@
     )
 )]
 
+extern crate alloc;
+
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use dx_digest::{DIGEST_LEN, blake3 as digest};

@@ -1259,7 +1259,21 @@ mod tests {
                 dirs.push(dir);
             }
         }
+        if let Some(old) = std::env::var_os("PATH") {
+            dirs.extend(std::env::split_paths(&old));
+        }
         let path = std::env::join_paths(dirs).expect("PATH");
+        let std_dir = std::env::var("DX_TEST_RUST_STDLIB")
+            .unwrap_or_default()
+            .split(' ')
+            .filter_map(|rloc| resolve_runfile(rloc).ok())
+            .find(|file| {
+                file.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("libstd-") && name.ends_with(".rlib"))
+            })
+            .and_then(|file| file.parent().map(std::path::Path::to_path_buf))
+            .expect("the hermetic standard library");
         let scratch = scratch_dir();
         let files = nested_crate(&scratch.path().join("in/pkg"));
         let house =
@@ -1294,6 +1308,7 @@ mod tests {
             .env("PATH", &path)
             .env("RUSTC", &rustc)
             .env("RUSTDOC", &rustdoc)
+            .env("RUSTFLAGS", format!("-L {}", std_dir.display()))
             .env("CARGO_TARGET_DIR", scratch.path().join("target"))
             .env("CARGO_HOME", scratch.path().join("cargo_home"))
             .output()

@@ -1396,7 +1396,9 @@ fn stage_consumer_renames_files_runs_init_and_restages_over_a_stale_dir() {
     );
     let calls = runner.calls.borrow();
     assert!(
-        calls.iter().any(|call| call == "dx generate --apply in consumer"),
+        calls
+            .iter()
+            .any(|call| call == "dx generate --apply in consumer"),
         "{calls:?}"
     );
     assert!(!dir.join(".bazelrc").exists());

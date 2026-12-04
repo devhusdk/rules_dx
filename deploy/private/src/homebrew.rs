@@ -495,8 +495,11 @@ mod tests {
             let url = format!(
                 "url \"https://github.com/org/tool/releases/download/v1.2.3/{name}\"\n      sha256 \"{sha}\""
             );
-            let start = text.find(scope).unwrap_or_else(|| panic!("{scope}: {text}"));
-            assert!(text[start..].contains(&url), "{scope} {name}: {text}");
+            let (_, rest) = text
+                .split_once(scope)
+                .unwrap_or_else(|| panic!("{scope}: {text}"));
+            let (section, _) = rest.split_once("\n  end").expect("scope end");
+            assert!(section.contains(&url), "{scope} {name}: {text}");
         };
         block("on_macos do", "t-darwin-arm64.tar.gz", "aa");
         block("on_linux do", "t-linux-x86_64.tar.gz", "bb");

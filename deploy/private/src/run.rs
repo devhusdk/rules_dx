@@ -379,7 +379,10 @@ mod tests {
         for value in ["0.0.0", "v0.0.0", "0.0.0-dryrun", "v0.0.0-dryrun"] {
             let message = placeholder_refusal("demo", value).expect("refused");
             assert!(message.starts_with("demo: "), "{message}");
-            assert!(message.contains(&format!("placeholder version {value}")), "{message}");
+            assert!(
+                message.contains(&format!("placeholder version {value}")),
+                "{message}"
+            );
         }
         for value in ["1.0.0", "v1.0.0", "0.0.1", "0.0.0-rc1"] {
             assert!(placeholder_refusal("demo", value).is_none());

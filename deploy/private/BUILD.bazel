@@ -393,6 +393,7 @@ rust_test(
         "DX_TEST_RUBY": "$(rlocationpath @ruby//:ruby_file)",
         "DX_TEST_RUSTC": "$(rlocationpath @rules_rust//rust/toolchain:current_rustc_files)",
         "DX_TEST_RUSTDOC": "$(rlocationpath @rules_rust//rust/toolchain:current_rustdoc_files)",
+        "DX_TEST_RUST_STDLIB": "$(rlocationpaths @rules_rust//rust/toolchain:current_rust_stdlib_files)",
         "JAPICMP_JAR": "$(rlocationpath //deploy/private/pins:japicmp)",
         "MAVEN_API_JAVA": "$(rlocationpaths @rules_java//toolchains:current_java_runtime)",
         "MAVEN_API_NEW_JAR": "$(rlocationpath :maven_api_new_lib)",

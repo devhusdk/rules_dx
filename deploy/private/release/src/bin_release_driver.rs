@@ -581,13 +581,11 @@ mod tests {
         assert_eq!(seen.first(), Some(&"api"));
         assert!(seen.contains(&"--paginate"), "{seen:?}");
         assert!(
-            seen.iter().any(|arg| arg.starts_with("repos/devhusdk/rules_dx/releases")),
+            seen.iter()
+                .any(|arg| arg.starts_with("repos/devhusdk/rules_dx/releases")),
             "{seen:?}"
         );
-        assert!(
-            seen.iter().any(|arg| arg.contains("v1.2.3")),
-            "{seen:?}"
-        );
+        assert!(seen.iter().any(|arg| arg.contains("v1.2.3")), "{seen:?}");
     }
 
     #[cfg(unix)]

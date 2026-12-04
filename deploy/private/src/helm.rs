@@ -456,7 +456,9 @@ mod tests {
         assert_eq!(run(&fx, &helm, "1.2.3", &live), 0);
         let log = calls(&fx);
         assert!(
-            log.contains("login") && log.contains("--username bot") && log.contains("--password-stdin"),
+            log.contains("login")
+                && log.contains("--username bot")
+                && log.contains("--password-stdin"),
             "{log}"
         );
         assert!(log.contains("registry.invalid"), "{log}");

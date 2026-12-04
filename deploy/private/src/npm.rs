@@ -1166,9 +1166,8 @@ mod tests {
         let parsed: serde_json::Value =
             serde_json::from_slice(&std::fs::read(config).expect("read config"))
                 .expect("config json");
-        let tool = |key: &str| {
-            resolve_runfile(parsed["config"][key].as_str().expect(key)).expect(key)
-        };
+        let tool =
+            |key: &str| resolve_runfile(parsed["config"][key].as_str().expect(key)).expect(key);
         (tool("node_rloc"), tool("npm_cli_rloc"))
     }
 

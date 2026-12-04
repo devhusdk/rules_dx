@@ -1069,7 +1069,11 @@ fn release_source_writes_archive_sidecar_and_source_json() {
                 .into_owned()
         })
         .collect();
-    for expected in [name.clone(), format!("{name}.sha256"), "source.json".to_owned()] {
+    for expected in [
+        name.clone(),
+        format!("{name}.sha256"),
+        "source.json".to_owned(),
+    ] {
         assert!(names.contains(&expected), "{expected} missing: {names:?}");
     }
 }

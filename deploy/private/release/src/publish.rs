@@ -571,7 +571,10 @@ mod tests {
             .map(|op| op["operation"].clone())
             .collect();
         for operation in ["bcr", "docs", "publish", "release-upload", "signing"] {
-            assert!(names.contains(&serde_json::Value::from(operation)), "{operation}");
+            assert!(
+                names.contains(&serde_json::Value::from(operation)),
+                "{operation}"
+            );
         }
         assert!(
             operations

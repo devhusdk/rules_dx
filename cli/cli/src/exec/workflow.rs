@@ -1553,10 +1553,10 @@ pub(super) fn announce_profile(
     counts: Option<ActionCounts>,
 ) -> Result<(), i32> {
     let cache = counts.map(|counts_2| profile_report::CacheUse {
-        executed: counts.executed,
-        disk: counts.disk,
-        remote: counts.remote,
-        local: counts.local,
+        executed: counts_2.executed,
+        disk: counts_2.disk,
+        remote: counts_2.remote,
+        local: counts_2.local,
     });
     let bytes = bep
         .and_then(open_bep)

@@ -21,14 +21,14 @@ mod tests {
 use std::path::{Path, PathBuf};
 use super::managed_codegen::{collect_managed_codegen, empty_generated_id, stage_codegen_side};
 use super::managed_env::{collect_managed_env, empty_env_id, stage_env_side};
+use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{
     CODE_INVALID_BEP, CODE_INVALID_RESULT, CODE_MANAGED_COMMIT_FAILED, CODE_UNREADABLE_BEP,
 };
-use ic_fs::lease::SharedLease;
 
 pub(crate) struct PreparedSync {
     pub sides: dx_setup::PreparedSides,
-    pub leases: Vec<dx_atomSharedLease>,
+    pub leases: Vec<SharedLease>,
     pub artifacts: Vec<PathBuf>,
     pub sources: Vec<PathBuf>,
 }

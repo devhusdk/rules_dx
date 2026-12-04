@@ -138,9 +138,8 @@ mod tests {
     use std::fs;
 
     struct Host {
- String>,
         _scratch: dx_test_scratch::TempDir,
-        env: BTreeMap<String,
+        env: BTreeMap<String, String>,
         home: PathBuf,
         workspace: PathBuf,
     }

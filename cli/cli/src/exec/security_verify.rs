@@ -170,12 +170,12 @@ pub(crate) fn san_identity(der: &[u8]) -> Option<String> {
     if tag != 0x04 {
         return None;
     }
-    let (tag_2, mut names, _) = der_element(contents)?;
+    let (tag, mut names, _) = der_element(contents)?;
     if tag != 0x30 {
         return None;
     }
-    while let Some((tag_2, value, next)) = der_element(names) {
-        if matches!(tag_2, 0x86 | 0x81) {
+    while let Some((tag, value, next)) = der_element(names) {
+        if matches!(tag, 0x86 | 0x81) {
             return String::from_utf8(value.to_vec()).ok();
         }
         names = next;
@@ -225,14 +225,14 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         ..
     } = env;
     let output = invocation.output;
-    let usage = |out_3: &mut dyn Write, err_3: &mut dyn Write, error: &DxError| {
+    let usage = |out: &mut dyn Write, err: &mut dyn Write, error: &DxError| {
         report_dx_error(output, out, err, CODE_INVALID_ARGUMENTS, error)
     };
-    let failed = |out_2: &mut dyn Write, err_2: &mut dyn Write, message: String| {
+    let failed = |out: &mut dyn Write, err: &mut dyn Write, message: String| {
         report_dx_error(
             output,
-            out_3,
-            err_3,
+            out,
+            err,
             CODE_AUDIT_FAILED,
             &DxError::failure(message),
         )
@@ -240,14 +240,14 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
     let (Some(file), Some(repo)) = (invocation.verify.as_deref(), invocation.repo.as_deref())
     else {
         return usage(
-            out_2,
-            err_2,
+            out,
+            err,
             &DxError::usage("--verify needs --repo <owner/name>"),
         );
     };
     let (owner, name) = match check_repo(repo) {
         Ok(parts) => parts,
-        Err(error) => return usage(out_2, err_2, &error),
+        Err(error) => return usage(out, err, &error),
     };
     let file_2 = absolute(file);
     let bundle = invocation.bundle.as_deref().map_or_else(
@@ -255,7 +255,7 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         absolute,
     );
     if !file_2.is_file() {
-        return failed(out_2, err_2, format!("{}: no such file", file_2.display()));
+        return failed(out, err, format!("{}: no such file", file_2.display()));
     }
     let info = match fs::read_to_string(&bundle)
         .map_err(|error| error.to_string())
@@ -264,8 +264,8 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(info) => info,
         Err(detail) => {
             return failed(
-                out_2,
-                err_2,
+                out,
+                err,
                 format!("{}: not a Sigstore bundle ({detail})", bundle.display()),
             );
         }
@@ -283,15 +283,15 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(path) => path,
         Err(PinnedToolError::Invalid) => {
             return failed(
-                out_2,
-                err_2,
+                out,
+                err,
                 format!("{COSIGN_VAR} must be an absolute path to the pinned {COSIGN_LABEL}"),
             );
         }
         Err(PinnedToolError::Unresolved { detail }) => {
             return failed(
-                out_2,
-                err_2,
+                out,
+                err,
                 format!("could not resolve {COSIGN_LABEL} through Bazel ({detail})"),
             );
         }
@@ -303,8 +303,8 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(status) if status.code == Some(0_i32) => {}
         Ok(_) => {
             return failed(
-                out_2,
-                err_2,
+                out,
+                err,
                 format!(
                     "{}: cosign rejected the bundle {} for a signer matching {regexp}",
                     file_2.display(),
@@ -312,7 +312,7 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
                 ),
             );
         }
-        Err(error) => return failed(out_2, err_2, format!("could not run cosign: {error}")),
+        Err(error) => return failed(out, err, format!("could not run cosign: {error}")),
     }
     let signer = info.signer.unwrap_or_else(|| regexp.clone());
     let mut lines = vec![format!(
@@ -328,8 +328,8 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         }
         Ok(_) => {
             return failed(
-                out_2,
-                err_2,
+                out,
+                err,
                 format!(
                     "{}: gh attestation verify failed for {repo}",
                     file_2.display()
@@ -338,15 +338,15 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {
             return failed(
-                out_2,
-                err_2,
+                out,
+                err,
                 format!(
                     "{}: gh not found on PATH; install the GitHub CLI so `gh attestation verify` can check the asset against {repo}",
                     file_2.display()
                 ),
             );
         }
-        Err(error) => return failed(out_2, err_2, format!("could not run gh: {error}")),
+        Err(error) => return failed(out, err, format!("could not run gh: {error}")),
     }
-    emit_lines(output, out_2, &lines)
+    emit_lines(output, out, &lines)
 }

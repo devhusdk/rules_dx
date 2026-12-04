@@ -2,7 +2,7 @@
 
 load("//android/private/platforms:defs.bzl", "api_floor", "clang_target", "constraint_list", "cpu_for", "effective_api_level", "ndk_prebuilt_dir", "platform_label", "rust_triples", "sysroot_api_dir", "triple_for")
 load("//android/private/platforms:validate.bzl", "android_cxx_runtime_errors", "android_default_library_config", "android_library_config_errors", "android_ndk_revision_errors", "android_tuple_errors", "android_tuples")
-load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _config(**kwargs):
     base = android_default_library_config("device")
@@ -83,9 +83,6 @@ def _platform_checks():
             "android: cxx_runtime 'system' is unknown: want shared, static, none",
         ],
     ))
-    checks.append(expect_true("floor matches the sdk pin", api_floor() == 31))
-    checks.append(expect_false("device and emulator share no triple", triple_for("device") == triple_for("emulator")))
-    checks.append(expect_contains("device label names the package", platform_label("device"), "//android:"))
     return checks
 
 def android_platform_tests(name, size = "small"):

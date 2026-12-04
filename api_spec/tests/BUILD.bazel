@@ -88,12 +88,10 @@ api_spec_go_client(
 go_client_action_test(
     name = "petstore_go_action_test",
     size = "small",
-    expected = [
-        "-package",
-        "petstore",
-        "-generate",
-        "types,client",
-    ],
+    expected = {
+        "-generate": "types,client",
+        "-package": "petstore",
+    },
     target_under_test = ":petstore_go",
 )
 

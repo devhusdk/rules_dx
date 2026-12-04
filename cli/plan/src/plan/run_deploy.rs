@@ -1,3 +1,130 @@
+use super::BuildPlan;
+use dx_error::DxError;
+
+use crate::args;
+use crate::args::BuildMode;
+pub use dx_process::shell::{join as shell_join, word as shell_quote};
+
+/// Plan run targets.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_run_targets(
+    targets: &[String],
+    bazel_options: &[String],
+    app_args: &[String],
+    build_mode: BuildMode,
+    startup_options: &[String],
+) -> Result<BuildPlan, DxError> {
+    let mut argv = super::bazel_argv(
+        "run",
+        &super::build_mode_options(
+            Some(build_mode),
+            &args::filter_build_mode_configs(bazel_options, Some(build_mode))?,
+        ),
+        &[],
+        &[],
+        targets,
+        startup_options,
+    )?;
+    if !app_args.is_empty() {
+        argv.push("--".to_owned());
+        argv.extend(app_args.iter().cloned());
+    }
+    let summary = format!("Running run for {}", targets.join(" "));
+    Ok(BuildPlan { argv, summary })
+}
+
+/// Plan run build.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_run_build(
+    targets: &[String],
+    bazel_options: &[String],
+    build_mode: BuildMode,
+    startup_options: &[String],
+) -> Result<BuildPlan, DxError> {
+    let argv = super::bazel_argv(
+        "build",
+        &super::build_mode_options(
+            Some(build_mode),
+            &args::filter_build_mode_configs(bazel_options, Some(build_mode))?,
+        ),
+        &[],
+        &[],
+        targets,
+        startup_options,
+    )?;
+    let summary = format!("Running run build for {}", targets.join(" "));
+    Ok(BuildPlan { argv, summary })
+}
+
+/// Plan run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_run(
+    target: &str,
+    bazel_options: &[String],
+    app_args: &[String],
+    build_mode: BuildMode,
+    startup_options: &[String],
+) -> Result<BuildPlan, DxError> {
+    plan_run_targets(
+        &[target.to_owned()],
+        bazel_options,
+        app_args,
+        build_mode,
+        startup_options,
+    )
+}
+
+/// Plan deploy build.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_deploy_build(
+    label: &str,
+    build_mode: BuildMode,
+    startup_options: &[String],
+) -> Result<BuildPlan, DxError> {
+    let plan = plan_run_build(&[label.to_owned()], &[], build_mode, startup_options)?;
+    let summary = format!("Running deploy build for {label}");
+    Ok(BuildPlan {
+        argv: plan.argv,
+        summary,
+    })
+}
+
+/// Plan deploy run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn plan_deploy_run(
+    label: &str,
+    app_args: &[String],
+    build_mode: BuildMode,
+    startup_options: &[String],
+) -> Result<BuildPlan, DxError> {
+    let plan = plan_run(label, &[], app_args, build_mode, startup_options)?;
+    let summary = format!("Running deploy run for {label}");
+    Ok(BuildPlan {
+        argv: plan.argv,
+        summary,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,130 +435,4 @@ mod tests {
             "dx deploy --apply -- '--define=x=a;b' '--copt=a b'"
         );
     }
-}
-use super::BuildPlan;
-use dx_error::DxError;
-
-use crate::args;
-use crate::args::BuildMode;
-pub use dx_process::shell::{join as shell_join, word as shell_quote};
-
-/// Plan run targets.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn plan_run_targets(
-    targets: &[String],
-    bazel_options: &[String],
-    app_args: &[String],
-    build_mode: BuildMode,
-    startup_options: &[String],
-) -> Result<BuildPlan, DxError> {
-    let mut argv = super::bazel_argv(
-        "run",
-        &super::build_mode_options(
-            Some(build_mode),
-            &args::filter_build_mode_configs(bazel_options, Some(build_mode))?,
-        ),
-        &[],
-        &[],
-        targets,
-        startup_options,
-    )?;
-    if !app_args.is_empty() {
-        argv.push("--".to_owned());
-        argv.extend(app_args.iter().cloned());
-    }
-    let summary = format!("Running run for {}", targets.join(" "));
-    Ok(BuildPlan { argv, summary })
-}
-
-/// Plan run build.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn plan_run_build(
-    targets: &[String],
-    bazel_options: &[String],
-    build_mode: BuildMode,
-    startup_options: &[String],
-) -> Result<BuildPlan, DxError> {
-    let argv = super::bazel_argv(
-        "build",
-        &super::build_mode_options(
-            Some(build_mode),
-            &args::filter_build_mode_configs(bazel_options, Some(build_mode))?,
-        ),
-        &[],
-        &[],
-        targets,
-        startup_options,
-    )?;
-    let summary = format!("Running run build for {}", targets.join(" "));
-    Ok(BuildPlan { argv, summary })
-}
-
-/// Plan run.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn plan_run(
-    target: &str,
-    bazel_options: &[String],
-    app_args: &[String],
-    build_mode: BuildMode,
-    startup_options: &[String],
-) -> Result<BuildPlan, DxError> {
-    plan_run_targets(
-        &[target.to_owned()],
-        bazel_options,
-        app_args,
-        build_mode,
-        startup_options,
-    )
-}
-
-/// Plan deploy build.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn plan_deploy_build(
-    label: &str,
-    build_mode: BuildMode,
-    startup_options: &[String],
-) -> Result<BuildPlan, DxError> {
-    let plan = plan_run_build(&[label.to_owned()], &[], build_mode, startup_options)?;
-    let summary = format!("Running deploy build for {label}");
-    Ok(BuildPlan {
-        argv: plan.argv,
-        summary,
-    })
-}
-
-/// Plan deploy run.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-pub fn plan_deploy_run(
-    label: &str,
-    app_args: &[String],
-    build_mode: BuildMode,
-    startup_options: &[String],
-) -> Result<BuildPlan, DxError> {
-    let plan = plan_run(label, &[], app_args, build_mode, startup_options)?;
-    let summary = format!("Running deploy run for {label}");
-    Ok(BuildPlan {
-        argv: plan.argv,
-        summary,
-    })
 }

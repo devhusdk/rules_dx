@@ -8,12 +8,14 @@ use dx_adopt::defaults::ENV_DEFAULTS;
 use dx_output::{ColorMode, OutputMode, Threshold};
 use dx_testing::cli::strings;
 
-fn env_of<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+fn env_of<'pairs>(
+    pairs: &'pairs [(&'pairs str, &'pairs str)],
+) -> impl Fn(&str) -> Option<String> + 'pairs {
     move |name| {
         pairs
             .iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| (*value).to_owned())
+            .find(|&&(key, _)| key == name)
+            .map(|&(_, value)| value.to_owned())
     }
 }
 
@@ -175,8 +177,8 @@ fn every_agent_has_a_marker_or_a_reason() {
             Agent::Gemini => Some("GEMINI_CLI"),
             Agent::Copilot => None,
         };
-        if let Some(marker) = marker {
-            assert!(dx_process::AGENT_ENVS.contains(&marker), "{agent:?}");
+        if let Some(env_name) = marker {
+            assert!(dx_process::AGENT_ENVS.contains(&env_name), "{agent:?}");
         }
     }
 }

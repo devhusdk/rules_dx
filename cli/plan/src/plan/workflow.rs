@@ -673,15 +673,17 @@ mod tests {
                 "{flag}: {err:?}"
             );
         }
-        plan_workflow(
-            WorkflowVerb::Test,
-            &resolved(&[]),
-            &strings(&["--build_tests_only"]),
-            None,
-            Some(BuildMode::Dev),
-            &[],
-        )
-        .expect("test keeps build_tests_only");
+        drop(
+            plan_workflow(
+                WorkflowVerb::Test,
+                &resolved(&[]),
+                &strings(&["--build_tests_only"]),
+                None,
+                Some(BuildMode::Dev),
+                &[],
+            )
+            .expect("test keeps build_tests_only"),
+        );
     }
 
     #[test]

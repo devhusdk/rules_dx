@@ -228,9 +228,9 @@ fn is_dx_build_mode_config(value: &str) -> bool {
 
 pub(crate) fn filter_build_mode_configs(
     options: &[String],
-    build_mode: Option<BuildMode>,
+    selected: Option<BuildMode>,
 ) -> Result<Vec<String>, dx_error::DxError> {
-    let Some(build_mode) = build_mode else {
+    let Some(build_mode) = selected else {
         return Ok(options.to_vec());
     };
     let required = build_mode.config_flag();
@@ -238,31 +238,31 @@ pub(crate) fn filter_build_mode_configs(
     let mut index = 0;
     while let Some(arg) = options.get(index) {
         if arg == &required {
-            index += 1;
+            index = index.saturating_add(1);
             continue;
         }
-        let (value, consumed) = if let Some(value) = arg.strip_prefix("--config=") {
-            (Some(value.to_owned()), 1)
+        let (value, consumed) = if let Some(inline) = arg.strip_prefix("--config=") {
+            (Some(inline.to_owned()), 1)
         } else if arg == "--config" {
             options
-                .get(index + 1)
-                .map_or((None, 1), |value| (Some(value.clone()), 2))
+                .get(index.saturating_add(1))
+                .map_or((None, 1), |next| (Some(next.clone()), 2))
         } else {
             kept.push(arg.clone());
-            index += 1;
+            index = index.saturating_add(1);
             continue;
         };
         if consumed == 2 && Some(build_mode.config()) == value.as_deref() {
-            index += consumed;
+            index = index.saturating_add(consumed);
             continue;
         }
-        if let Some(value) = value
-            && is_dx_build_mode_config(&value)
+        if let Some(configured) = value
+            && is_dx_build_mode_config(&configured)
         {
             return Err(dx_process::conflicting_option("config"));
         }
         kept.extend(options.iter().skip(index).take(consumed).cloned());
-        index += consumed;
+        index = index.saturating_add(consumed);
     }
     Ok(kept)
 }

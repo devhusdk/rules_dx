@@ -483,9 +483,11 @@ pub fn generate_package_scope_within(patterns: &[String], scope: &[String]) -> V
     for pattern in patterns {
         let walk = generate_traversal(pattern);
         for entry in &scope_second {
-            if entry.covers(&walk) {
+            let covered = entry.covers(&walk);
+            if covered {
                 kept.push(walk.clone());
-            } else if walk.covers(entry) {
+            }
+            if !covered && walk.covers(entry) {
                 kept.push(entry.clone());
             }
         }
@@ -592,10 +594,10 @@ pub fn plan_generate(
         &[generate_target(check)],
         startup_options,
     )?;
-    let args = gazelle_args(resolved, patch.filter(|_| check));
-    if !args.is_empty() {
+    let extra = gazelle_args(resolved, patch.filter(|_| check));
+    if !extra.is_empty() {
         argv.push("--".to_owned());
-        argv.extend(args);
+        argv.extend(extra);
     }
     Ok(BuildPlan {
         argv,
@@ -616,7 +618,8 @@ fn gazelle_args(resolved: &ResolvedScope, patch: Option<&str>) -> Vec<String> {
                 .iter()
                 .map(|dir| format!("-exclude={dir}")),
         );
-    } else if !walks.is_empty() {
+    }
+    if !root_only && !walks.is_empty() {
         if !walks.iter().any(|walk| walk.recursive) {
             args.push("-r=false".to_owned());
         }

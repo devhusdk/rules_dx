@@ -7,6 +7,8 @@ mod tests {
     use dx_update::edit::UpdateSet;
     use std::env;
     use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
     use std::time::Instant;
 
     const HANG_GUARD: Duration = Duration::from_secs(10);
@@ -34,7 +36,7 @@ mod tests {
             base: workspace.to_path_buf(),
         };
         let mut command = with_request(super::super::grammar::Cli::command(), request);
-        let index = words.len() - 1;
+        let index = words.len().saturating_sub(1);
         engine::complete(&mut command, words.to_vec(), index, Some(workspace))
             .expect("complete")
             .iter()
@@ -81,7 +83,7 @@ mod tests {
                 filtered.is_empty(),
                 "{command:?} must prefix-filter fixed candidates"
             );
-            match command {
+            match *command {
                 Command::Security | Command::License => {
                     assert_eq!(fixed, Vec::<String>::new());
                     assert!(labels);
@@ -397,7 +399,7 @@ mod tests {
         }
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(root.join("pkg/a"), root.join("linked")).expect("symlink");
+            symlink(root.join("pkg/a"), root.join("linked")).expect("symlink");
             fs::write(root.join("linked/BUILD.bazel"), "").expect("marker");
         }
         let mut got = label_candidates_from_workspace(root, "", 100);
@@ -435,11 +437,10 @@ mod tests {
         }
         fs::write(root.join("BUILD.bazel"), "").expect("marker");
         fs::write(root.join("pkg/c/real.bzl"), "").expect("marker");
-        std::os::unix::fs::symlink("real.bzl", root.join("pkg/c/BUILD")).expect("symlink");
-        std::os::unix::fs::symlink("out", root.join("pkg/d/BUILD.bazel")).expect("symlink");
-        std::os::unix::fs::symlink("missing", root.join("pkg/e/BUILD")).expect("symlink");
-        std::os::unix::fs::symlink("../c/real.bzl", root.join("pkg/f/BUILD.bazel"))
-            .expect("symlink");
+        symlink("real.bzl", root.join("pkg/c/BUILD")).expect("symlink");
+        symlink("out", root.join("pkg/d/BUILD.bazel")).expect("symlink");
+        symlink("missing", root.join("pkg/e/BUILD")).expect("symlink");
+        symlink("../c/real.bzl", root.join("pkg/f/BUILD.bazel")).expect("symlink");
         let mut got = label_candidates_from_workspace(root, "", 100);
         got.sort();
         assert_eq!(got, vec!["//pkg/c/...", "//pkg/f/..."]);
@@ -492,8 +493,8 @@ mod tests {
         fs::write(start.join("MODULE.bazel"), "").expect("marker");
         let request = Request {
             words: words_of(&["build", "--workspace=../../other", ""]),
-            start: start.clone(),
-            base: base.clone(),
+            start,
+            base,
         };
         assert_eq!(request.select().workspace, real(&other));
     }
@@ -1111,7 +1112,7 @@ impl Request {
             .iter()
             .filter_map(|token| dx_process::validate_startup_option(token).ok())
             .collect();
-        Selection { workspace, startup }
+        Selection { startup, workspace }
     }
 }
 
@@ -1181,12 +1182,15 @@ pub fn try_complete() -> Result<bool, dx_error::DxError> {
 
 /// With scope completers.
 #[inline]
-pub fn with_scope_completers(
+pub fn with_scope_completers<I>(
     command: clap::Command,
-    words: impl IntoIterator<Item = OsString>,
+    words: I,
     start: &Path,
     base: &Path,
-) -> clap::Command {
+) -> clap::Command
+where
+    I: IntoIterator<Item = OsString>,
+{
     let request = Request {
         words: words.into_iter().collect(),
         start: start.to_path_buf(),
@@ -1263,39 +1267,38 @@ fn prior_scopes(words: &[OsString]) -> Vec<String> {
     let mut index = words
         .iter()
         .position(|word| word == "--")
-        .map_or(0, |separator| separator + 1);
+        .map_or(0, |separator| separator.saturating_add(1));
     while let Some(word) = words.get(index) {
         let word_second = word.to_string_lossy().into_owned();
-        index += 1;
+        index = index.saturating_add(1);
         if word_second == "--" {
             break;
         }
         if word_second.starts_with('-') {
             let next = words.get(index).map(|next| next.to_string_lossy());
             if option_at(&word_second, next.as_deref()).is_some_and(|option| option.used_next) {
-                index += 1;
+                index = index.saturating_add(1);
             }
             continue;
         }
         out.push(word_second);
     }
-    out.pop();
-    match out.iter().position(|word| Command::parse(word).is_some()) {
-        Some(command) => {
-            out.drain(..=command);
-        }
-        None => out.clear(),
+    drop(out.pop());
+    if let Some(command) = out.iter().position(|word| Command::parse(word).is_some()) {
+        drop(out.drain(..=command));
+    } else {
+        out.clear();
     }
     out
 }
 
 fn typed_words(words: &[OsString]) -> &[OsString] {
-    let mut typed: &[OsString] = words;
-    if typed.first().is_some_and(|first| first == "--") {
-        typed = typed.get(2..).unwrap_or_default();
-    } else if typed.first().is_some_and(|first| first == "dx") {
-        typed = typed.get(1..).unwrap_or_default();
-    }
+    let skip = if words.first().is_some_and(|first| first == "--") {
+        2
+    } else {
+        usize::from(words.first().is_some_and(|first| first == "dx"))
+    };
+    let typed = words.get(skip..).unwrap_or_default();
     typed.split_last().map_or(typed, |(_, rest)| rest)
 }
 
@@ -1396,7 +1399,7 @@ fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
         Ok(ChildOutcome::Finished {
             exit: Exit::Code(0),
             stdout,
-            ..
+            stderr: _stderr,
         }) => parse_labels(&stdout),
         _ => Vec::new(),
     }
@@ -1423,8 +1426,8 @@ fn target_candidates(
     current: &str,
     limit: usize,
 ) -> Vec<String> {
-    target_candidates_with_query(workspace, current, limit, |workspace, package| {
-        run_label_query(&query_spec(workspace, startup, package))
+    target_candidates_with_query(workspace, current, limit, |root, package| {
+        run_label_query(&query_spec(root, startup, package))
     })
 }
 
@@ -1525,7 +1528,7 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
         if visited >= MAX_VISITED_DIRS || patterns.len() >= MAX_PACKAGE_DIRS {
             break;
         }
-        visited += 1;
+        visited = visited.saturating_add(1);
         if dir != workspace && is_workspace_root(&dir) {
             continue;
         }
@@ -1542,8 +1545,8 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
         };
         let mut has_build = false;
         let mut subdirs: Vec<PathBuf> = Vec::new();
-        for entry in entries {
-            let Ok(entry) = entry else {
+        for dir_entry in entries {
+            let Ok(entry) = dir_entry else {
                 continue;
             };
             let name = entry.file_name().to_string_lossy().into_owned();

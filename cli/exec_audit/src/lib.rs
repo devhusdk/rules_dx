@@ -21,6 +21,8 @@ mod audit_spdx;
 mod audit_uncovered;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
+use dx_audit::secrets;
 use dx_audit::secrets::CONFIG_FILE_NAME;
 use dx_error::DxError;
 use dx_exec_core::common::{
@@ -204,8 +206,8 @@ pub enum AuditError {
 
 impl From<PolicyError> for AuditError {
     #[inline]
-    fn from(error: PolicyError) -> Self {
-        match error {
+    fn from(source: PolicyError) -> Self {
+        match source {
             PolicyError::Read { rel, error } => Self::Read { rel, error },
             PolicyError::NotUtf8 { rel } => Self::NotUtf8 { rel },
             PolicyError::SecurityInvalid(problem) => Self::SecurityInvalid(problem),
@@ -218,7 +220,7 @@ impl AuditError {
     #[inline]
     #[must_use]
     pub const fn code(&self) -> &'static str {
-        match self {
+        match *self {
             Self::AdvisoryUnsupported { .. }
             | Self::AdvisoryUtf8 { .. }
             | Self::AdvisoryParse { .. }
@@ -239,10 +241,10 @@ impl AuditError {
 
 impl From<&AuditError> for DxError {
     #[inline]
-    fn from(error: &AuditError) -> Self {
-        let message = error.to_string();
-        match error {
-            AuditError::Read { error, .. } => Self::from_io(message, error),
+    fn from(audit_error: &AuditError) -> Self {
+        let message = audit_error.to_string();
+        match *audit_error {
+            AuditError::Read { ref error, .. } => Self::from_io(message, error),
             AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
                 Self::infra(message)
             }
@@ -741,11 +743,13 @@ fn parse_locked_for_configured(
     for entry in locks {
         let (rel, text) = (&entry.0, &entry.1);
         let mut packages = parse_one_lock(set.ecosystem, rel, text)?;
-        for package in &packages {
-            by_package
-                .entry((package.name.clone(), package.version.clone()))
-                .or_insert_with(|| rel.clone());
-        }
+        let mut fresh: BTreeMap<(String, String), String> = packages
+            .iter()
+            .rev()
+            .map(|package| ((package.name.clone(), package.version.clone()), rel.clone()))
+            .collect();
+        fresh.append(&mut by_package);
+        by_package = fresh;
         all.append(&mut packages);
     }
     all.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
@@ -850,11 +854,13 @@ fn bazel_coverage_diagnostic(
         count(BazelSource::Extension),
     );
     if !inventory.unrecorded_extensions.is_empty() {
-        message.push_str(&format!(
+        write!(
+            message,
             "; {} root module extensions have no entry in {lock_rel} (reproducible, or the lock is stale), so their repos are not listed: {}",
             inventory.unrecorded_extensions.len(),
             inventory.unrecorded_extensions.join(", ")
-        ));
+        )
+        .unwrap_or_default();
     }
     DiagnosticEvent {
         rule: Some(format!("{VULN_RULE_PREFIX}/no-advisory-coverage")),
@@ -1132,7 +1138,7 @@ fn secrets_outcome(
             )
         };
     };
-    let findings = match dx_audit::secrets::triage_sarif(&text) {
+    let findings = match secrets::triage_sarif(&text) {
         Ok(findings) => findings,
         Err(detail) => {
             return (
@@ -1227,11 +1233,11 @@ fn collect_target(
         AuditTarget::Configured(set) => set.ecosystem.name().to_owned(),
     };
     Ok(Some(Assessable {
-        label,
-        packages,
-        lock_paths,
         advisories,
         exception_set,
+        label,
+        lock_paths,
+        packages,
     }))
 }
 
@@ -2105,26 +2111,30 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         .iter()
         .map(AuditTarget::Configured)
         .collect();
-    if invocation.output == OutputMode::Json {
-        if let Err(exit) = emit_built(out, command_started(invocation.command.name(), "default")) {
-            return exit;
-        }
-    } else if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{summary}")) {
-        return exit;
+    if invocation.output == OutputMode::Json
+        && let Err(code) = emit_built(out, command_started(invocation.command.name(), "default"))
+    {
+        return code;
+    }
+    if invocation.output != OutputMode::Json
+        && verbose
+        && let Err(code) = check_stdout_write(writeln!(out, "{summary}"))
+    {
+        return code;
     }
     let today = audit_policy::today_utc(audit_today);
     let inputs = AuditInputs {
-        workspace,
-        runner,
-        query_runner,
-        temp_dir,
-        pid,
-        nonce,
-        sets: &sets,
         effective: &effective,
         excludes: &loaded.excludes,
-        unowned: &loaded.unowned,
+        nonce,
+        pid,
+        query_runner,
+        runner,
+        sets: &sets,
+        temp_dir,
         today: &today,
+        unowned: &loaded.unowned,
+        workspace,
     };
     let run = run_families(invocation, &request, &inputs);
     conclude_audit(
@@ -2135,8 +2145,8 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         run,
         &planned_reports,
         OutputFlags {
-            verbose,
             stdout_report,
+            verbose,
         },
     )
 }
@@ -2163,33 +2173,33 @@ fn conclude_audit(
             exit = 1i32;
             sarif_complete = false;
         }
-        Err(exit) => return exit,
+        Err(code) => return code,
     }
     let ctx = ReportCtx {
-        invocation,
-        workspace: audit.workspace,
-        verbose: flags.verbose,
-        today: audit.today,
         effective: audit.effective,
+        invocation,
         run: &run,
         sarif_complete,
+        today: audit.today,
+        verbose: flags.verbose,
+        workspace: audit.workspace,
     };
     match write_reports(out, err, &ctx, planned_reports) {
         Ok(true) => {}
         Ok(false) => {
             return report_write_failed(out, invocation, flags.verbose, counts)
-                .unwrap_or_else(|exit| exit);
+                .unwrap_or_else(|code| code);
         }
-        Err(exit) => return exit,
+        Err(code) => return code,
     }
     let summary = AuditSummary {
-        invocation,
-        effective: audit.effective,
-        run: &run,
-        report: &report,
-        exit,
         complete: sarif_complete,
         counts,
+        effective: audit.effective,
+        exit,
+        invocation,
+        report: &report,
+        run: &run,
         verbose: flags.verbose,
     };
     let finished = if invocation.output == OutputMode::Json {
@@ -2197,7 +2207,7 @@ fn conclude_audit(
     } else {
         text_summary(out, err, &summary)
     };
-    finished.map_or_else(|exit| exit, |()| exit)
+    finished.map_or_else(|code| code, |()| exit)
 }
 
 fn report_write_failed(
@@ -2216,7 +2226,8 @@ fn report_write_failed(
             },
         );
         emit_event(out, &finished)?;
-    } else if verbose {
+    }
+    if invocation.output != OutputMode::Json && verbose {
         check_stdout_write(writeln!(out, "dx security/license: report write failed"))?;
     }
     Ok(1)

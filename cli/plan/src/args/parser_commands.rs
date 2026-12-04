@@ -3,6 +3,7 @@ use super::super::scope_error;
 use super::super::{ArgsError, Command, OperationMode, assert_usage};
 use super::parse;
 use clap::ValueEnum as _;
+use core::iter;
 use dx_output::{OutputMode, Threshold};
 use dx_testing::cli::strings;
 
@@ -29,7 +30,7 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 8] = [
 const REGISTRY_GATES: [(&str, fn(Command) -> bool, &[&str]); 6] = [
     (
         "--affected",
-        |c| AFFECTED_OWNERS.contains(&c),
+        |cmd| AFFECTED_OWNERS.contains(&cmd),
         &["--affected"],
     ),
     ("--fail-on", Command::supports_fail_on, &["--fail-on=info"]),
@@ -39,10 +40,14 @@ const REGISTRY_GATES: [(&str, fn(Command) -> bool, &[&str]); 6] = [
         &["--fail-on=warning"],
     ),
     ("--fail-on", Command::supports_fail_on, &["--fail-on=error"]),
-    ("--debug", |c| BUILD_MODE_OWNERS.contains(&c), &["--debug"]),
+    (
+        "--debug",
+        |cmd| BUILD_MODE_OWNERS.contains(&cmd),
+        &["--debug"],
+    ),
     (
         "--release",
-        |c| BUILD_MODE_OWNERS.contains(&c),
+        |cmd| BUILD_MODE_OWNERS.contains(&cmd),
         &["--release"],
     ),
 ];
@@ -113,8 +118,7 @@ fn required_words(name: &str) -> &'static [&'static str] {
 
 fn owned_option_words(command: Command, argv: &[&str]) -> Vec<String> {
     let name = command.name();
-    [name]
-        .into_iter()
+    iter::once(name)
         .chain(required_words(name).iter().copied())
         .chain(argv.iter().copied())
         .map(ToOwned::to_owned)
@@ -392,7 +396,7 @@ fn upgrade_needs_to_with_no_scopes() {
     assert!(got.command.is_adoption());
     assert!(got.command.supports_json());
     assert_eq!(
-        parse(&strings(&["upgrade", "--apply"])).map(|got| got.to),
+        parse(&strings(&["upgrade", "--apply"])).map(|parsed| parsed.to),
         Ok(None)
     );
     assert_eq!(
@@ -451,7 +455,7 @@ fn run_bazel_options_route_apart_from_app_args() {
     ]))
     .expect("parse run");
     assert_eq!(got.bazel_options, strings(&["--jobs=4", "--config=ci"]));
-    assert_eq!(got.app_args(), [] as [&str; 0]);
+    assert_eq!(got.app_args().len(), 0);
     let got_second = parse(&strings(&["run", "//a", "--", "--bazel-option=x"])).expect("app arg");
     assert_eq!(got_second.bazel_options, Vec::<String>::new());
     assert_eq!(got_second.app_args(), strings(&["--bazel-option=x"]));
@@ -600,7 +604,7 @@ fn and_coverage_keep_test_arg_passthrough_verbatim() {
             "--",
             "--test_arg=--exact",
             "--test_arg",
-            "case with spaces héllo",
+            "case with spaces h\u{e9}llo",
             "--test_filter=unit",
         ]))
         .expect("parse");
@@ -609,7 +613,7 @@ fn and_coverage_keep_test_arg_passthrough_verbatim() {
             strings(&[
                 "--test_arg=--exact",
                 "--test_arg",
-                "case with spaces héllo",
+                "case with spaces h\u{e9}llo",
                 "--test_filter=unit",
             ]),
             "{command}"
@@ -963,7 +967,7 @@ fn build_and_test_offline_disable_bazel_downloads_and_never_use_nofetch() {
         assert!(
             !got.raw_bazel_options()
                 .iter()
-                .any(|o| o.contains("nofetch")),
+                .any(|option| option.contains("nofetch")),
             "command: {command}"
         );
         let online = parse(&strings(&[command, "//a:one"])).expect("online parses");
@@ -1224,7 +1228,9 @@ fn generate_refuses_external_labels_but_takes_main_repo_forms() {
         })
     );
     for scope in ["@//p:x", "@@//p/..."] {
-        parse(&strings(&["generate", scope])).unwrap_or_else(|e| panic!("{scope}: {e:?}"));
+        drop(
+            parse(&strings(&["generate", scope])).unwrap_or_else(|err| panic!("{scope}: {err:?}")),
+        );
     }
 }
 
@@ -1458,9 +1464,9 @@ fn value_flags_accept_a_space_or_equals() {
         ),
         (vec!["fuzz", "--budget", "5m"], vec!["fuzz", "--budget=5m"]),
     ] {
-        let a = parse(&strings(&space)).unwrap_or_else(|e| panic!("{space:?}: {e:?}"));
-        let b = parse(&strings(&equals)).unwrap_or_else(|e| panic!("{equals:?}: {e:?}"));
-        assert_eq!(a.command, b.command, "{space:?}");
+        let spaced = parse(&strings(&space)).unwrap_or_else(|err| panic!("{space:?}: {err:?}"));
+        let joined = parse(&strings(&equals)).unwrap_or_else(|err| panic!("{equals:?}: {err:?}"));
+        assert_eq!(spaced.command, joined.command, "{space:?}");
     }
     drop(parse(&strings(&["fuzz", "--time", "5m"])).unwrap_err());
 }

@@ -1,13 +1,3 @@
-#[cfg(test)]
-mod tests {
-    use super::spelled;
-
-    #[test]
-    fn a_short_cluster_takes_its_value_word() {
-        assert_eq!(spelled("-qo", Some("json")), "-qo=json");
-        assert_eq!(spelled("-q", Some("json")), "-q");
-    }
-}
 use std::ffi::{OsStr, OsString};
 
 use clap::Parser as _;
@@ -15,7 +5,7 @@ use clap::Parser as _;
 use super::command::Command;
 use super::grammar::{Cli, Flags, Verb};
 use super::{ArgsError, help};
-use clap::error::ErrorKind;
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use core::iter;
 
 pub(crate) struct Tokenized {
@@ -64,7 +54,7 @@ where
     } else if kind == ErrorKind::DisplayVersion {
         use clap::CommandFactory as _;
         ArgsError::Help {
-            text: Cli::command().render_version().clone(),
+            text: Cli::command().render_version(),
         }
     } else if kind == ErrorKind::UnknownArgument {
         unsupported_option(args, error).unwrap_or_else(usage)
@@ -75,25 +65,26 @@ where
     }
 }
 
+fn context_string(error: &clap::Error, kind: ContextKind) -> Option<String> {
+    if let ContextValue::String(ref text) = *error.get(kind)? {
+        Some(text.clone())
+    } else {
+        None
+    }
+}
+
 fn output_value_error<S>(args: &[S], error: &clap::Error) -> Option<ArgsError>
 where
     S: AsRef<OsStr>,
 {
-    use clap::error::{ContextKind, ContextValue};
-    let flag = match error.get(ContextKind::InvalidArg) {
-        Some(ContextValue::String(token)) => token.clone(),
-        _ => return None,
-    };
+    let flag = context_string(error, ContextKind::InvalidArg)?;
     let is_output = flag.starts_with("--output") || flag.starts_with("-o");
     let is_color = flag.starts_with("--color");
     let is_fail_on = flag.starts_with("--fail-on");
     if !is_output && !is_color && !is_fail_on {
         return None;
     }
-    let value = match error.get(ContextKind::InvalidValue) {
-        Some(ContextValue::String(value)) => value.clone(),
-        _ => return None,
-    };
+    let value = context_string(error, ContextKind::InvalidValue)?;
     if value.is_empty() {
         return None;
     }
@@ -144,7 +135,7 @@ where
     S: AsRef<OsStr>,
 {
     args.iter()
-        .skip(command_at + 1)
+        .skip(command_at.saturating_add(1))
         .filter_map(|word| word.as_ref().to_str())
         .take_while(|word| *word != "--")
         .map(canonical_word)
@@ -174,11 +165,7 @@ fn unsupported_option<S>(args: &[S], error: &clap::Error) -> Option<ArgsError>
 where
     S: AsRef<OsStr>,
 {
-    use clap::error::{ContextKind, ContextValue};
-    let token = match error.get(ContextKind::InvalidArg) {
-        Some(ContextValue::String(token)) => token.clone(),
-        _ => return None,
-    };
+    let token = context_string(error, ContextKind::InvalidArg)?;
     let token_second = reported_flag(&token)?;
     if !known_flags().contains(&token_second) {
         return None;
@@ -186,14 +173,14 @@ where
     let utf8: Vec<(usize, &str)> = args
         .iter()
         .enumerate()
-        .filter_map(|(index, word)| word.as_ref().to_str().map(|word| (index, word)))
+        .filter_map(|(index, word)| word.as_ref().to_str().map(|text| (index, text)))
         .collect();
     let (command_at, command) = utf8
         .iter()
         .enumerate()
-        .find_map(|(at, (_, word))| Command::parse(word).map(|command| (at, command)))?;
-    let after_command = utf8.iter().any(|(index, word)| {
-        *index > command_at && reported_flag(word).as_deref() == Some(token_second.as_str())
+        .find_map(|(at, &(_, word))| Command::parse(word).map(|parsed| (at, parsed)))?;
+    let after_command = utf8.iter().any(|&(index, word)| {
+        index > command_at && reported_flag(word).as_deref() == Some(token_second.as_str())
     });
     if !after_command {
         return None;
@@ -202,15 +189,15 @@ where
     let named = words
         .iter()
         .enumerate()
-        .find(|(_, word)| name_of(word) == token_second)
+        .find(|&(_, word)| name_of(word) == token_second)
         .map_or_else(
             || token_second.clone(),
-            |(index, word)| spelled(word, words.get(index + 1).map(String::as_str)),
+            |(index, word)| spelled(word, words.get(index.saturating_add(1)).map(String::as_str)),
         );
     let named_second = if matches!(token_second.as_str(), "--output" | "--report") {
         named
     } else {
-        token_second.clone()
+        token_second
     };
     Some(ArgsError::UnsupportedOption {
         command: command.name(),
@@ -245,12 +232,23 @@ pub(crate) fn tokenize<S>(args: &[S]) -> Result<Tokenized, ArgsError>
 where
     S: AsRef<OsStr>,
 {
-    let command = parse_tokens(args)?.ok_or(ArgsError::MissingCommand)?;
-    let (command, flags, targets, passthrough) = command.into_parts();
+    let verb = parse_tokens(args)?.ok_or(ArgsError::MissingCommand)?;
+    let (command, flags, targets, passthrough) = verb.into_parts();
     Ok(Tokenized {
         command,
         flags,
         targets,
         passthrough,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spelled;
+
+    #[test]
+    fn a_short_cluster_takes_its_value_word() {
+        assert_eq!(spelled("-qo", Some("json")), "-qo=json");
+        assert_eq!(spelled("-q", Some("json")), "-q");
+    }
 }

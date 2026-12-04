@@ -104,10 +104,12 @@ mod tests {
                 ErrorKind::UnknownArgument,
                 "words: {words:?}"
             );
-            Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-            )
-            .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}"));
+            drop(
+                Cli::try_parse_from(
+                    iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                )
+                .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}")),
+            );
         }
     }
 
@@ -164,8 +166,8 @@ mod tests {
         command.build();
         let mut stack = vec![&command];
         let mut seen = 0i32;
-        while let Some(command) = stack.pop() {
-            for arg in command.get_arguments() {
+        while let Some(visiting) = stack.pop() {
+            for arg in visiting.get_arguments() {
                 let expected = takes_next_word(arg);
                 if let Some(letter) = arg.get_short() {
                     seen += 1i32;
@@ -340,6 +342,7 @@ use clap::{Args, Parser, ValueEnum};
 use super::command::COMMANDS;
 use super::invocation::ReportRequest;
 use std::env;
+use std::io;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -726,7 +729,7 @@ pub fn cli_command() -> clap::Command {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn man_page() -> std::io::Result<Vec<u8>> {
+pub fn man_page() -> io::Result<Vec<u8>> {
     let mut buffer = Vec::new();
     clap_mangen::Man::new(cli_command())
         .section("1")
@@ -748,10 +751,10 @@ pub(crate) fn value_options() -> &'static BTreeSet<String> {
 fn collect_value_options(command: &clap::Command, options: &mut BTreeSet<String>) {
     for arg in command.get_arguments().filter(|arg| takes_next_word(arg)) {
         if let Some(short) = arg.get_short() {
-            options.insert(format!("-{short}"));
+            options.extend([format!("-{short}")]);
         }
         if let Some(long) = arg.get_long() {
-            options.insert(format!("--{long}"));
+            options.extend([format!("--{long}")]);
         }
     }
     for sub in command.get_subcommands() {
@@ -804,10 +807,9 @@ pub(crate) fn option_at(word: &str, next: Option<&str>) -> Option<OptionWord> {
             }
             let name = format!("-{letter_second}");
             if value_options().contains(&name) {
-                let rest = cluster.next_value_os().map(|rest| rest.to_string_lossy());
-                let rest_second =
-                    rest.map(|rest| rest.strip_prefix('=').unwrap_or(&rest).to_owned());
-                found = Some((name, rest_second));
+                let raw_rest = cluster.next_value_os().map(|rest| rest.to_string_lossy());
+                let rest = raw_rest.map(|text| text.strip_prefix('=').unwrap_or(&text).to_owned());
+                found = Some((name, rest));
                 break;
             }
         }
@@ -815,14 +817,14 @@ pub(crate) fn option_at(word: &str, next: Option<&str>) -> Option<OptionWord> {
     };
     let used_next = value.is_none()
         && value_options().contains(&name)
-        && next.is_some_and(|next| next_is_value(&name, next));
-    let value_second = match (value, used_next) {
+        && next.is_some_and(|following| next_is_value(&name, following));
+    let resolved = match (value, used_next) {
         (None, true) => next.map(str::to_owned),
-        (value, _) => value,
+        (inline, _) => inline,
     };
     Some(OptionWord {
         name,
-        value: value_second,
+        value: resolved,
         used_next,
     })
 }
@@ -834,7 +836,8 @@ fn next_is_value(name: &str, next: &str) -> bool {
     if !next.starts_with('-') {
         return true;
     }
-    let (hyphen, negative) = hyphen_value_options();
+    let options = hyphen_value_options();
+    let (hyphen, negative) = (&options.0, &options.1);
     hyphen.contains(name)
         || (negative.contains(name) && {
             let raw = clap_lex::RawArgs::new([next]);

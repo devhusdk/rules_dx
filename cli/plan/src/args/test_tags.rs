@@ -114,12 +114,13 @@ impl TagFilter {
         let mut value: Option<&str> = None;
         let mut tokens = options.iter();
         while let Some(token) = tokens.next() {
-            if let Some(inline) = token
+            let inline = token
                 .strip_prefix(TAG_FILTERS)
-                .and_then(|rest| rest.strip_prefix('='))
-            {
-                value = Some(inline);
-            } else if token == TAG_FILTERS {
+                .and_then(|rest| rest.strip_prefix('='));
+            if inline.is_some() {
+                value = inline;
+            }
+            if inline.is_none() && token == TAG_FILTERS {
                 value = tokens.next().map(String::as_str);
             }
         }
@@ -186,11 +187,11 @@ pub fn require_tags(options: &[String], included: &[&str]) -> Option<Vec<String>
 }
 
 fn with_filter(options: &[String], filter: &TagFilter) -> Vec<String> {
-    let mut kept = Vec::with_capacity(options.len() + 1);
+    let mut kept = Vec::with_capacity(options.len().saturating_add(1));
     let mut tokens = options.iter();
     while let Some(token) = tokens.next() {
         if token == TAG_FILTERS {
-            tokens.next();
+            let _skipped = tokens.next();
             continue;
         }
         if token

@@ -411,7 +411,7 @@ mod tests {
         let core = core_labels(command);
         assert_eq!(&entry.aspects[..core.len()], core);
         let language_aspects: Vec<&str> = entry.aspects[core.len()..].to_vec();
-        assert_ne!(language_aspects, [] as [&str; 0]);
+        assert_ne!(language_aspects.len(), 0);
         for label in &language_aspects {
             let file = label.split_once('%').expect("label has a name").0;
             assert!(
@@ -599,7 +599,7 @@ fn with_languages(command: &'static str) -> &'static [&'static str] {
                     labels.extend(language.labels().into_iter().map(leak));
                 }
             }
-            all.insert(verb, &*Box::leak(labels.into_boxed_slice()));
+            all.extend([(verb, &*Box::leak(labels.into_boxed_slice()))]);
         }
         all
     });

@@ -13,7 +13,7 @@ fn bare_command_parses_with_defaults() {
     assert!(!got.quiet);
     assert!(!got.verbose);
     assert_eq!(got.output, OutputMode::Text { quiet: false });
-    assert_eq!(got.reports, [] as [ReportRequest; 0]);
+    assert_eq!(got.reports, Vec::<ReportRequest>::new());
     assert_eq!(got.fail_on, Threshold::Warning);
     assert_eq!(got.targets, Vec::<String>::new());
     assert_eq!(got.bazel_options, Vec::<String>::new());
@@ -677,13 +677,13 @@ fn startup_options_accept_a_separate_dashed_token() {
 fn startup_options_keep_spaces_and_unicode_in_one_token() {
     let got = parse(&strings(&[
         "test",
-        "--bazel-startup-option=--output_base=/tmp/a b/ünïcode",
+        "--bazel-startup-option=--output_base=/tmp/a b/\u{fc}n\u{ef}code",
         "//...",
     ]))
     .expect("parse");
     assert_eq!(
         got.bazel_startup_options,
-        vec!["--output_base=/tmp/a b/ünïcode".to_owned()]
+        vec!["--output_base=/tmp/a b/\u{fc}n\u{ef}code".to_owned()]
     );
 }
 

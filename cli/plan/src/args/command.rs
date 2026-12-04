@@ -22,7 +22,7 @@ mod tests {
         for command in Command::value_variants()
             .iter()
             .copied()
-            .filter(|c| c.output_caps().json)
+            .filter(|cmd| cmd.output_caps().json)
         {
             let name = command.name();
             let started = dx_output::command_started(name, "default").expect("started");
@@ -56,12 +56,12 @@ mod tests {
         use clap::ValueEnum as _;
         let all = Command::value_variants();
         let set = |pred: fn(Command) -> bool| -> Vec<Command> {
-            all.iter().copied().filter(|c| pred(*c)).collect()
+            all.iter().copied().filter(|cmd| pred(*cmd)).collect()
         };
         let json: Vec<Command> = all
             .iter()
             .copied()
-            .filter(|c| !matches!(c, Command::Deploy | Command::Completion))
+            .filter(|cmd| !matches!(cmd, Command::Deploy | Command::Completion))
             .collect();
         assert_eq!(set(Command::supports_json), json);
         for command in all {
@@ -74,7 +74,10 @@ mod tests {
             assert!(command.output_caps().json || !command.output_caps().streamed);
         }
         let in_order = |names: &[Command]| -> Vec<Command> {
-            all.iter().copied().filter(|c| names.contains(c)).collect()
+            all.iter()
+                .copied()
+                .filter(|cmd| names.contains(cmd))
+                .collect()
         };
         assert_eq!(
             set(Command::supports_diff),
@@ -1298,23 +1301,28 @@ impl Command {
     pub fn required_slot(self) -> Option<&'static str> {
         let rest = self.usage().strip_prefix("Usage: dx ")?.split_once(' ')?.1;
         let mut slot: Option<(usize, usize)> = None;
-        let mut offset = 0;
+        let mut offset: usize = 0;
         for word in rest.split(' ') {
             if let Some(at) = word
                 .strip_prefix("[<")
                 .filter(|_| !word.contains(">]"))
                 .and_then(|inner| inner.find('>'))
             {
-                slot = Some((offset + 1, offset + 3 + at));
+                slot = Some((
+                    offset.saturating_add(1),
+                    offset.saturating_add(3).saturating_add(at),
+                ));
                 break;
             }
-            if word.starts_with('<') && !word.contains(']') {
+            let continues_slot = word.starts_with('<') && !word.contains(']');
+            if continues_slot {
                 let start = slot.map_or(offset, |(start, _)| start);
-                slot = Some((start, offset + word.len()));
-            } else if !(word.starts_with('[') && slot.is_none()) {
+                slot = Some((start, offset.saturating_add(word.len())));
+            }
+            if !continues_slot && (!word.starts_with('[') || slot.is_some()) {
                 break;
             }
-            offset += word.len() + 1;
+            offset = offset.saturating_add(word.len()).saturating_add(1);
         }
         let (start, end) = slot?;
         let slot_second = rest.get(start..end)?.trim();

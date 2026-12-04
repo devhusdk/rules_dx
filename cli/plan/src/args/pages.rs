@@ -97,7 +97,7 @@ pub fn exit_codes_in(help: &str) -> Vec<String> {
         let Some(rest) = line.trim_start().strip_prefix("Exit codes:") else {
             continue;
         };
-        for word in rest.split(|c: char| !c.is_ascii_digit()) {
+        for word in rest.split(|ch: char| !ch.is_ascii_digit()) {
             if !word.is_empty() && !codes.iter().any(|code| code == word) {
                 codes.push(word.to_owned());
             }

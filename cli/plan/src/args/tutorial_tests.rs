@@ -57,11 +57,12 @@ fn tutorial_python_files() -> Vec<(String, String)> {
             }
         } else if line == "```python" {
             body = path.is_some().then(String::new);
-        } else if let Some(name) = line
-            .strip_prefix("Create `")
-            .and_then(|rest| rest.strip_suffix("`."))
-        {
-            path = Some(name.to_owned());
+        } else {
+            path = line
+                .strip_prefix("Create `")
+                .and_then(|rest| rest.strip_suffix("`."))
+                .map(str::to_owned)
+                .or(path);
         }
     }
     files
@@ -71,14 +72,16 @@ fn tutorial_python_files() -> Vec<(String, String)> {
 fn tutorial_python_imports_resolve_to_tutorial_files() {
     let files = tutorial_python_files();
     assert!(files.len() >= 4, "found {} python files", files.len());
-    for (file, body) in &files {
+    for entry in &files {
+        let (file, body) = (&entry.0, &entry.1);
         for line in body.lines().filter(|line| line.starts_with("from ")) {
             let words: Vec<&str> = line.split_whitespace().collect();
             let target = format!("{}.py", words[1]);
-            let (_, source) = files
+            let source = &files
                 .iter()
-                .find(|(path, _)| path.rsplit('/').next() == Some(target.as_str()))
-                .unwrap_or_else(|| panic!("{file}: {line}: no tutorial file {target}"));
+                .find(|candidate| candidate.0.rsplit('/').next() == Some(target.as_str()))
+                .unwrap_or_else(|| panic!("{file}: {line}: no tutorial file {target}"))
+                .1;
             let name = words[3];
             assert!(
                 source.contains(&format!("def {name}(")),

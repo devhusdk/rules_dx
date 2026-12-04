@@ -10,8 +10,8 @@ mod tests {
             .expect("support-matrix.md");
         for (name, _, _) in unowned_names()
             .expect("hub")
-            .iter()
-            .filter(|(_, _, has_set)| !has_set)
+            .into_iter()
+            .filter(|&(_, _, has_set)| !has_set)
         {
             let shown = matrix.lines().any(|line| {
                 line.contains(&format!("`{name}`"))
@@ -149,7 +149,7 @@ fn walk(
         if !kind.is_symlink()
             && kind.is_file()
             && !owned.contains(&path.as_str())
-            && let Some(&(_, ecosystem, _)) = names.iter().find(|entry| entry.0 == name)
+            && let Some(&(_, ecosystem, _)) = names.iter().find(|known| known.0 == name)
         {
             found.push(UnownedLock {
                 path,

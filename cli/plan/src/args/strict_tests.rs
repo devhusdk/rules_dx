@@ -238,10 +238,10 @@ fn strict_help_verb_redirects_to_generated_help() {
         other => panic!("lint --help: want Help, got {other:?}"),
     };
     assert_eq!(verb, flag, "help verb must redirect to per-command help");
-    for flag in ["--help", "-h"] {
-        match parse(&strings(&[flag])) {
+    for switch in ["--help", "-h"] {
+        match parse(&strings(&[switch])) {
             Err(ArgsError::Help { text: _text }) => {}
-            other => panic!("{flag}: want Help, got {other:?}"),
+            other => panic!("{switch}: want Help, got {other:?}"),
         }
     }
     for argv in [
@@ -299,7 +299,7 @@ fn strict_help_is_generated_from_the_same_grammar() {
     }
     for argv in [vec!["lint", "--help"], vec!["status", "--help"]] {
         let text_second = match parse(&strings(&argv)) {
-            Err(ArgsError::Help { text }) => text,
+            Err(ArgsError::Help { text: help }) => help,
             other => panic!("{argv:?}: want Help, got {other:?}"),
         };
         for needle in ["Usage:", "Scopes:", "Exit codes:", "Output:"] {
@@ -376,11 +376,7 @@ fn strict_non_utf8_argv_fails_as_invalid_scope() {
             scope: lossy.clone(),
         })
     );
-    let argv_second = vec![
-        OsString::from("lint"),
-        OsString::from("--workspace"),
-        raw.clone(),
-    ];
+    let argv_second = vec![OsString::from("lint"), OsString::from("--workspace"), raw];
     assert_eq!(
         parse(&argv_second),
         Err(ArgsError::InvalidScope { scope: lossy })

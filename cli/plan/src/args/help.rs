@@ -1,3 +1,370 @@
+use core::fmt::Write as _;
+use std::ffi::OsStr;
+
+use super::ArgsError;
+use super::command::Command;
+use super::grammar::{Cli, option_at};
+use crate::plan;
+use crate::reports;
+
+pub(crate) const OTHER_ENV: [(&str, &str, &str); 3] = [
+    ("NO_COLOR", "non-empty", "Disable color output."),
+    (
+        "BUILD_WORKSPACE_DIRECTORY",
+        "dir",
+        "Workspace start under `bazel run`.",
+    ),
+    (
+        "BUILD_WORKING_DIRECTORY",
+        "dir",
+        "Current directory under `bazel run`, for `--here` and a relative `worktree release <path>`.",
+    ),
+];
+
+const EXAMPLES: &[(Command, &[&str])] = &[
+    (
+        Command::Security,
+        &["security", "security --offline --fail-on warning"],
+    ),
+    (Command::License, &["license", "license --affected"]),
+    (
+        Command::Lint,
+        &["lint --affected", "lint --apply //pkg/..."],
+    ),
+    (
+        Command::Typecheck,
+        &["typecheck --affected", "typecheck //pkg/..."],
+    ),
+    (
+        Command::Format,
+        &["format --apply", "format --affected --diff"],
+    ),
+    (
+        Command::Generate,
+        &[
+            "generate",
+            "generate --apply //pkg/...",
+            "generate --affected",
+        ],
+    ),
+    (
+        Command::Build,
+        &[
+            "build //...",
+            "build --release //app -- --local_resources=cpu=4",
+        ],
+    ),
+    (Command::Test, &["test --affected", "test //pkg/..."]),
+    (
+        Command::Coverage,
+        &["coverage //pkg/...", "coverage --report lcov=lcov.info"],
+    ),
+    (
+        Command::Bench,
+        &[
+            "bench //...",
+            "bench //app:parse_bench --output=json",
+            "bench --compare main --max-regression 20",
+        ],
+    ),
+    (
+        Command::Run,
+        &["run //app", "run --release //app -- --port 8080"],
+    ),
+    (
+        Command::Deploy,
+        &["deploy //app:push", "deploy --apply //app:push"],
+    ),
+    (Command::Check, &["check --affected", "check --apply"]),
+    (Command::Clean, &["clean", "clean --bazel"]),
+    (Command::Lock, &["lock", "lock --check --output json"]),
+    (Command::Update, &["update --outdated", "update --apply"]),
+    (Command::Sync, &["sync", "sync //proto:api"]),
+    (Command::Init, &["init", "init --apply"]),
+    (Command::Upgrade, &["upgrade", "upgrade --apply --to 0.2.0"]),
+    (Command::Status, &["status", "status --output json"]),
+    (
+        Command::Watch,
+        &["watch test //pkg/...", "watch lint --affected"],
+    ),
+    (Command::Completion, &["completion bash", "completion zsh"]),
+    (Command::Docs, &["docs", "docs --serve --open"]),
+    (
+        Command::Worktree,
+        &["worktree add my-branch", "worktree list --disk"],
+    ),
+    (
+        Command::Fuzz,
+        &["fuzz //pkg:parser", "fuzz --budget 5m //pkg/..."],
+    ),
+    (
+        Command::Config,
+        &["config", "config hlint", "config diff hlint"],
+    ),
+    (
+        Command::Fetch,
+        &["fetch //...", "fetch --affected", "fetch --vendor //..."],
+    ),
+];
+
+const ENV_LINE: &str = "Environment: NO_COLOR=<non-empty> disables color; \
+BUILD_WORKSPACE_DIRECTORY=<dir> sets the workspace start. `dx --help` lists every DX_ default.";
+
+fn skip_flag<S>(args: &[S], index: usize, arg: &str) -> usize
+where
+    S: AsRef<OsStr>,
+{
+    let next = args
+        .get(index.saturating_add(1))
+        .and_then(|next| next.as_ref().to_str());
+    let used_next = option_at(arg, next).is_some_and(|option| option.used_next);
+    index
+        .saturating_add(1)
+        .saturating_add(usize::from(used_next))
+}
+
+/// Help command in.
+#[inline]
+pub fn help_command_in<S>(args: &[S]) -> Option<Command>
+where
+    S: AsRef<OsStr>,
+{
+    let mut index = 0;
+    while let Some(raw) = args.get(index) {
+        let arg = raw.as_ref().to_str()?;
+        if arg == "--" {
+            return None;
+        }
+        if arg.starts_with('-') {
+            index = skip_flag(args, index, arg);
+            continue;
+        }
+        return Command::parse(arg);
+    }
+    None
+}
+
+pub(crate) fn help_verb_error_in<S>(args: &[S]) -> Option<ArgsError>
+where
+    S: AsRef<OsStr>,
+{
+    let mut index = 0;
+    let mut help_at: Option<usize> = None;
+    while let Some(raw) = args.get(index) {
+        let Some(arg) = raw.as_ref().to_str() else {
+            break;
+        };
+        if arg == "--" {
+            break;
+        }
+        if arg.starts_with('-') {
+            index = skip_flag(args, index, arg);
+            continue;
+        }
+        if arg == "help" {
+            help_at = Some(index);
+        }
+        break;
+    }
+    let help_at_second = help_at?;
+    let mut target: Option<String> = None;
+    let mut scan = help_at_second.saturating_add(1);
+    while let Some(raw) = args.get(scan) {
+        let raw_second = raw.as_ref();
+        let Some(arg) = raw_second.to_str() else {
+            target = Some(raw_second.to_string_lossy().into_owned());
+            break;
+        };
+        if arg == "--" {
+            break;
+        }
+        if arg.starts_with('-') {
+            scan = skip_flag(args, scan, arg);
+            continue;
+        }
+        target = Some(arg.to_owned());
+        break;
+    }
+    match target {
+        None => Some(ArgsError::Help {
+            text: render_top_help(),
+        }),
+        Some(word) if word == "help" => Some(ArgsError::Help {
+            text: render_top_help(),
+        }),
+        Some(word) => Command::parse(&word).map_or_else(
+            || {
+                Some(ArgsError::Usage {
+                    text: unknown_command_text(&word),
+                })
+            },
+            |command| {
+                Some(ArgsError::Help {
+                    text: render_command_help(command),
+                })
+            },
+        ),
+    }
+}
+
+pub(crate) fn unknown_command_text(word: &str) -> String {
+    use clap::CommandFactory as _;
+    let root = Cli::command();
+    let names: Vec<String> = root
+        .get_subcommands()
+        .map(|sub| sub.get_name().to_owned())
+        .collect();
+    let mut out = root.try_get_matches_from(["dx", word]).err().map_or_else(
+        || format!("unknown command {word:?}"),
+        |error| super::tokenizer::without_usage(&error.render().to_string()),
+    );
+    write!(out, "\nAvailable commands: {}", names.join("|")).unwrap_or_default();
+    out
+}
+
+pub(crate) fn render_top_help() -> String {
+    use clap::CommandFactory as _;
+    let mut out = String::new();
+    if let Some(about) = Cli::command().get_about() {
+        writeln!(out, "dx - {about}\n").unwrap_or_default();
+    }
+    out.push_str(&Cli::command().render_long_help().to_string());
+    out.push_str(&render_env_help());
+    out
+}
+
+fn render_env_help() -> String {
+    use dx_adopt::defaults::ENV_DEFAULTS;
+    let mut out = String::new();
+    out.push_str("\nEnvironment:\n");
+    for (env, flag, shape) in ENV_DEFAULTS {
+        writeln!(out, "  {env}=<{shape}>").unwrap_or_default();
+        writeln!(out, "      Default for {flag}.").unwrap_or_default();
+    }
+    out.push_str(
+        "  <auto|n|off> sizes build slots from memory, takes exactly n (1-1024), or takes none.\n",
+    );
+    out.push_str(
+        "  <duration> is seconds, or a number ending in s, m or h. 0 fails at once when no slot is free.\n",
+    );
+    for (env, shape, meaning) in OTHER_ENV {
+        writeln!(out, "  {env}=<{shape}>").unwrap_or_default();
+        writeln!(out, "      {meaning}").unwrap_or_default();
+    }
+    out.push_str("  In CI the DX_ variables are ignored; flags still win.\n");
+    out
+}
+
+pub(crate) fn exit_codes(command: Command) -> &'static str {
+    if command == Command::Watch {
+        "Exit codes: 2 usage errors, not watchable, or CI=true; 3 operational failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM."
+    } else if matches!(
+        command,
+        Command::Lint | Command::Typecheck | Command::Format
+    ) {
+        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 findings and operational failures; Bazel failures preserve Bazel's code."
+    } else if !runs_bazel(command) {
+        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures."
+    } else {
+        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures; Bazel-authoritative failures preserve Bazel's code."
+    }
+}
+
+/// Runs bazel.
+#[must_use]
+#[inline]
+pub const fn runs_bazel(command: Command) -> bool {
+    !matches!(
+        command,
+        Command::Security
+            | Command::License
+            | Command::Clean
+            | Command::Update
+            | Command::Upgrade
+            | Command::Completion
+            | Command::Init
+            | Command::Worktree
+    )
+}
+
+/// Usage banner.
+#[must_use]
+#[inline]
+pub fn usage_banner() -> String {
+    let commands = Command::pipe_list();
+    format!(
+        "usage: dx <{commands}> [flags] [scope ...] [-- bazel-options ...]\n\
+see `dx <command> --help`."
+    )
+}
+
+pub(crate) fn output_modes(command: Command) -> String {
+    let mut modes = vec!["text"];
+    if command.supports_json() {
+        modes.push("json");
+    }
+    modes.join("|")
+}
+
+fn report_clause(command: Command) -> String {
+    let formats = reports::format_names(plan::spec(command).reports).join("|");
+    if formats.is_empty() {
+        return "--report has no standard format for this command.".to_owned();
+    }
+    format!("--report {formats}=<destination> (repeatable).")
+}
+
+pub(crate) fn output_line(command: Command) -> String {
+    if !command.supports_json() {
+        return format!("Output: text only; {}", report_clause(command));
+    }
+    let streamed = if command.output_caps().streamed {
+        " (json streams events while the command runs)"
+    } else {
+        ""
+    };
+    format!(
+        "Output: --output {}{streamed}; {}",
+        output_modes(command),
+        report_clause(command)
+    )
+}
+
+fn examples_text(command: Command) -> String {
+    let mut out = String::from("Examples:\n");
+    for entry in EXAMPLES {
+        if entry.0 == command {
+            for line in entry.1 {
+                writeln!(out, "  dx {line}").unwrap_or_default();
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn after_long_help(command: Command) -> String {
+    let mut out = examples_text(command);
+    out.push_str(command.scopes_text());
+    out.push('\n');
+    out.push_str(exit_codes(command));
+    out.push('\n');
+    out.push_str(&output_line(command));
+    out.push('\n');
+    out.push_str(ENV_LINE);
+    out
+}
+
+pub(crate) fn render_command_help(command: Command) -> String {
+    let root = super::grammar::cli_command();
+    let mut out = root
+        .find_subcommand(command.name())
+        .map_or_else(String::new, |sub| {
+            sub.clone().render_long_help().to_string()
+        });
+    out.push('\n');
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{ArgsError, Command, assert_usage, parse};
@@ -29,8 +396,8 @@ mod tests {
         for command in Command::value_variants() {
             let lines: Vec<&&str> = super::EXAMPLES
                 .iter()
-                .filter(|(owner, _)| owner == command)
-                .flat_map(|(_, lines)| lines.iter())
+                .filter(|&&(owner, _)| owner == *command)
+                .flat_map(|&(_, lines)| lines.iter())
                 .collect();
             assert!(lines.len() >= 2, "{} needs two examples", command.name());
             for line in lines {
@@ -377,364 +744,4 @@ mod tests {
             "completion help:\n{text}"
         );
     }
-}
-use std::ffi::OsStr;
-
-use super::ArgsError;
-use super::command::Command;
-use super::grammar::{Cli, option_at};
-use crate::plan;
-use crate::reports;
-
-pub(crate) const OTHER_ENV: [(&str, &str, &str); 3] = [
-    ("NO_COLOR", "non-empty", "Disable color output."),
-    (
-        "BUILD_WORKSPACE_DIRECTORY",
-        "dir",
-        "Workspace start under `bazel run`.",
-    ),
-    (
-        "BUILD_WORKING_DIRECTORY",
-        "dir",
-        "Current directory under `bazel run`, for `--here` and a relative `worktree release <path>`.",
-    ),
-];
-
-const EXAMPLES: &[(Command, &[&str])] = &[
-    (
-        Command::Security,
-        &["security", "security --offline --fail-on warning"],
-    ),
-    (Command::License, &["license", "license --affected"]),
-    (
-        Command::Lint,
-        &["lint --affected", "lint --apply //pkg/..."],
-    ),
-    (
-        Command::Typecheck,
-        &["typecheck --affected", "typecheck //pkg/..."],
-    ),
-    (
-        Command::Format,
-        &["format --apply", "format --affected --diff"],
-    ),
-    (
-        Command::Generate,
-        &[
-            "generate",
-            "generate --apply //pkg/...",
-            "generate --affected",
-        ],
-    ),
-    (
-        Command::Build,
-        &[
-            "build //...",
-            "build --release //app -- --local_resources=cpu=4",
-        ],
-    ),
-    (Command::Test, &["test --affected", "test //pkg/..."]),
-    (
-        Command::Coverage,
-        &["coverage //pkg/...", "coverage --report lcov=lcov.info"],
-    ),
-    (
-        Command::Bench,
-        &[
-            "bench //...",
-            "bench //app:parse_bench --output=json",
-            "bench --compare main --max-regression 20",
-        ],
-    ),
-    (
-        Command::Run,
-        &["run //app", "run --release //app -- --port 8080"],
-    ),
-    (
-        Command::Deploy,
-        &["deploy //app:push", "deploy --apply //app:push"],
-    ),
-    (Command::Check, &["check --affected", "check --apply"]),
-    (Command::Clean, &["clean", "clean --bazel"]),
-    (Command::Lock, &["lock", "lock --check --output json"]),
-    (Command::Update, &["update --outdated", "update --apply"]),
-    (Command::Sync, &["sync", "sync //proto:api"]),
-    (Command::Init, &["init", "init --apply"]),
-    (Command::Upgrade, &["upgrade", "upgrade --apply --to 0.2.0"]),
-    (Command::Status, &["status", "status --output json"]),
-    (
-        Command::Watch,
-        &["watch test //pkg/...", "watch lint --affected"],
-    ),
-    (Command::Completion, &["completion bash", "completion zsh"]),
-    (Command::Docs, &["docs", "docs --serve --open"]),
-    (
-        Command::Worktree,
-        &["worktree add my-branch", "worktree list --disk"],
-    ),
-    (
-        Command::Fuzz,
-        &["fuzz //pkg:parser", "fuzz --budget 5m //pkg/..."],
-    ),
-    (
-        Command::Config,
-        &["config", "config hlint", "config diff hlint"],
-    ),
-    (
-        Command::Fetch,
-        &["fetch //...", "fetch --affected", "fetch --vendor //..."],
-    ),
-];
-
-const ENV_LINE: &str = "Environment: NO_COLOR=<non-empty> disables color; \
-BUILD_WORKSPACE_DIRECTORY=<dir> sets the workspace start. `dx --help` lists every DX_ default.";
-
-fn skip_flag<S>(args: &[S], index: usize, arg: &str) -> usize
-where
-    S: AsRef<OsStr>,
-{
-    let next = args.get(index + 1).and_then(|next| next.as_ref().to_str());
-    let used_next = option_at(arg, next).is_some_and(|option| option.used_next);
-    index + 1 + usize::from(used_next)
-}
-
-/// Help command in.
-#[inline]
-pub fn help_command_in<S>(args: &[S]) -> Option<Command>
-where
-    S: AsRef<OsStr>,
-{
-    let mut index = 0;
-    while let Some(raw) = args.get(index) {
-        let arg = raw.as_ref().to_str()?;
-        if arg == "--" {
-            return None;
-        }
-        if arg.starts_with('-') {
-            index = skip_flag(args, index, arg);
-            continue;
-        }
-        return Command::parse(arg);
-    }
-    None
-}
-
-pub(crate) fn help_verb_error_in<S>(args: &[S]) -> Option<ArgsError>
-where
-    S: AsRef<OsStr>,
-{
-    let mut index = 0;
-    let mut help_at: Option<usize> = None;
-    while let Some(raw) = args.get(index) {
-        let Some(arg) = raw.as_ref().to_str() else {
-            break;
-        };
-        if arg == "--" {
-            break;
-        }
-        if arg.starts_with('-') {
-            index = skip_flag(args, index, arg);
-            continue;
-        }
-        if arg == "help" {
-            help_at = Some(index);
-        }
-        break;
-    }
-    let help_at_second = help_at?;
-    let mut target: Option<String> = None;
-    let mut scan = help_at_second + 1;
-    while let Some(raw) = args.get(scan) {
-        let raw_second = raw.as_ref();
-        let Some(arg) = raw_second.to_str() else {
-            target = Some(raw_second.to_string_lossy().into_owned());
-            break;
-        };
-        if arg == "--" {
-            break;
-        }
-        if arg.starts_with('-') {
-            scan = skip_flag(args, scan, arg);
-            continue;
-        }
-        target = Some(arg.to_owned());
-        break;
-    }
-    match target {
-        None => Some(ArgsError::Help {
-            text: render_top_help(),
-        }),
-        Some(word) if word == "help" => Some(ArgsError::Help {
-            text: render_top_help(),
-        }),
-        Some(word) => Command::parse(&word).map_or_else(
-            || {
-                Some(ArgsError::Usage {
-                    text: unknown_command_text(&word),
-                })
-            },
-            |command| {
-                Some(ArgsError::Help {
-                    text: render_command_help(command),
-                })
-            },
-        ),
-    }
-}
-
-pub(crate) fn unknown_command_text(word: &str) -> String {
-    use clap::CommandFactory as _;
-    let root = Cli::command();
-    let names: Vec<String> = root
-        .get_subcommands()
-        .map(|sub| sub.get_name().to_owned())
-        .collect();
-    let mut out = root.try_get_matches_from(["dx", word]).err().map_or_else(
-        || format!("unknown command {word:?}"),
-        |error| super::tokenizer::without_usage(&error.render().to_string()),
-    );
-    out.push_str(&format!("\nAvailable commands: {}", names.join("|")));
-    out
-}
-
-pub(crate) fn render_top_help() -> String {
-    use clap::CommandFactory as _;
-    let mut out = String::new();
-    if let Some(about) = Cli::command().get_about() {
-        out.push_str(&format!("dx - {about}\n\n"));
-    }
-    out.push_str(&Cli::command().render_long_help().to_string());
-    out.push_str(&render_env_help());
-    out
-}
-
-fn render_env_help() -> String {
-    use dx_adopt::defaults::ENV_DEFAULTS;
-    let mut out = String::new();
-    out.push_str("\nEnvironment:\n");
-    for (env, flag, shape) in ENV_DEFAULTS {
-        out.push_str(&format!("  {env}=<{shape}>\n"));
-        out.push_str(&format!("      Default for {flag}.\n"));
-    }
-    out.push_str(
-        "  <auto|n|off> sizes build slots from memory, takes exactly n (1-1024), or takes none.\n",
-    );
-    out.push_str(
-        "  <duration> is seconds, or a number ending in s, m or h. 0 fails at once when no slot is free.\n",
-    );
-    for (env, shape, meaning) in OTHER_ENV {
-        out.push_str(&format!("  {env}=<{shape}>\n"));
-        out.push_str(&format!("      {meaning}\n"));
-    }
-    out.push_str("  In CI the DX_ variables are ignored; flags still win.\n");
-    out
-}
-
-pub(crate) fn exit_codes(command: Command) -> &'static str {
-    if command == Command::Watch {
-        "Exit codes: 2 usage errors, not watchable, or CI=true; 3 operational failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM."
-    } else if matches!(
-        command,
-        Command::Lint | Command::Typecheck | Command::Format
-    ) {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 findings and operational failures; Bazel failures preserve Bazel's code."
-    } else if !runs_bazel(command) {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures."
-    } else {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures; Bazel-authoritative failures preserve Bazel's code."
-    }
-}
-
-/// Runs bazel.
-#[must_use]
-#[inline]
-pub const fn runs_bazel(command: Command) -> bool {
-    !matches!(
-        command,
-        Command::Security
-            | Command::License
-            | Command::Clean
-            | Command::Update
-            | Command::Upgrade
-            | Command::Completion
-            | Command::Init
-            | Command::Worktree
-    )
-}
-
-/// Usage banner.
-#[must_use]
-#[inline]
-pub fn usage_banner() -> String {
-    let commands = Command::pipe_list();
-    format!(
-        "usage: dx <{commands}> [flags] [scope ...] [-- bazel-options ...]\n\
-see `dx <command> --help`."
-    )
-}
-
-pub(crate) fn output_modes(command: Command) -> String {
-    let mut modes = vec!["text"];
-    if command.supports_json() {
-        modes.push("json");
-    }
-    modes.join("|")
-}
-
-fn report_clause(command: Command) -> String {
-    let formats = reports::format_names(plan::spec(command).reports).join("|");
-    if formats.is_empty() {
-        return "--report has no standard format for this command.".to_owned();
-    }
-    format!("--report {formats}=<destination> (repeatable).")
-}
-
-pub(crate) fn output_line(command: Command) -> String {
-    if !command.supports_json() {
-        return format!("Output: text only; {}", report_clause(command));
-    }
-    let streamed = if command.output_caps().streamed {
-        " (json streams events while the command runs)"
-    } else {
-        ""
-    };
-    format!(
-        "Output: --output {}{streamed}; {}",
-        output_modes(command),
-        report_clause(command)
-    )
-}
-
-fn examples_text(command: Command) -> String {
-    let mut out = String::from("Examples:\n");
-    for (owner, lines) in EXAMPLES {
-        if *owner == command {
-            for line in *lines {
-                out.push_str(&format!("  dx {line}\n"));
-            }
-        }
-    }
-    out
-}
-
-pub(crate) fn after_long_help(command: Command) -> String {
-    let mut out = examples_text(command);
-    out.push_str(command.scopes_text());
-    out.push('\n');
-    out.push_str(exit_codes(command));
-    out.push('\n');
-    out.push_str(&output_line(command));
-    out.push('\n');
-    out.push_str(ENV_LINE);
-    out
-}
-
-pub(crate) fn render_command_help(command: Command) -> String {
-    let root = super::grammar::cli_command();
-    let mut out = String::new();
-    if let Some(sub) = root.find_subcommand(command.name()) {
-        out = sub.clone().render_long_help().to_string();
-    }
-    out.push('\n');
-    out
 }

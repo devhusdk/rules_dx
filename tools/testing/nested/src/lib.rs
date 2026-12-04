@@ -18,8 +18,8 @@ pub mod shared;
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "kill has no safe std API")]
 mod signal {
-    pub const SIGTERM: i32 = 15;
-    pub const SIGKILL: i32 = 9;
+    pub(crate) const SIGTERM: i32 = 15;
+    pub(crate) const SIGKILL: i32 = 9;
 
     #[cfg(target_os = "linux")]
     const STOP: i32 = 19;
@@ -30,7 +30,7 @@ mod signal {
     #[cfg(not(target_os = "linux"))]
     const CONT: i32 = 19;
 
-    pub fn send(pid: u32, sig: i32) -> bool {
+    pub(crate) fn send(pid: u32, sig: i32) -> bool {
         let Ok(target) = i32::try_from(pid) else {
             return false;
         };
@@ -38,15 +38,15 @@ mod signal {
         unsafe { kill(target, sig) == 0 }
     }
 
-    pub fn alive(pid: u32) -> bool {
+    pub(crate) fn alive(pid: u32) -> bool {
         send(pid, 0)
     }
 
-    pub fn suspend(pid: u32) -> bool {
+    pub(crate) fn suspend(pid: u32) -> bool {
         send(pid, STOP)
     }
 
-    pub fn resume(pid: u32) -> bool {
+    pub(crate) fn resume(pid: u32) -> bool {
         send(pid, CONT)
     }
 
@@ -416,13 +416,10 @@ mod tests {
         assert_eq!(env_of(&command, "HOME"), slot_home);
         assert_eq!(env_of(&command, "USERPROFILE"), slot_home);
 
-        let mut command = Command::new("dx");
-        apply_env_at(slot, &mut command, &[("HOME", "caller-home")], &[]);
-        assert_eq!(
-            env_of(&command, "HOME"),
-            Some(OsString::from("caller-home"))
-        );
-        assert_eq!(env_of(&command, "USERPROFILE"), slot_home);
+        let mut caller = Command::new("dx");
+        apply_env_at(slot, &mut caller, &[("HOME", "caller-home")], &[]);
+        assert_eq!(env_of(&caller, "HOME"), Some(OsString::from("caller-home")));
+        assert_eq!(env_of(&caller, "USERPROFILE"), slot_home);
     }
 
     #[test]
@@ -517,6 +514,7 @@ mod tests {
 
     #[test]
     fn reset_empties_the_workspace_and_removes_links_without_following_them() {
+        use std::os::unix::fs::symlink as unix_symlink;
         let dir = scratch("nested-reset-");
         let outside = dir.path().join("outside");
         fs::create_dir_all(&outside).expect("mkdir");
@@ -524,7 +522,6 @@ mod tests {
         let root = dir.path().join("ws");
         fs::create_dir_all(root.join("pkg/locked")).expect("mkdir");
         fs::write(root.join("MODULE.bazel"), "").expect("write");
-        use std::os::unix::fs::symlink as unix_symlink;
         unix_symlink(&outside, root.join("bazel-out")).expect("link");
         {
             use std::os::unix::fs::PermissionsExt as _;
@@ -1242,7 +1239,7 @@ mod suspend_tests {
         let mut child = probe_command(&["exit", "0"]).spawn().expect("spawn");
         let pid = child.id();
         drop(child.wait());
-        assert!(suspend(pid).is_err());
+        drop(suspend(pid).unwrap_err());
     }
 }
 #[cfg(not(windows))]
@@ -2012,7 +2009,10 @@ impl Case {
 
     /// Writes `text` to `rel` under the workspace, creating its parent directories.
     #[inline]
-    pub fn write(&self, rel: impl AsRef<Path>, text: &str) {
+    pub fn write<R>(&self, rel: R, text: &str)
+    where
+        R: AsRef<Path>,
+    {
         dx_testing::write_text(&self.root.join(rel), text);
     }
 }
@@ -2185,7 +2185,7 @@ pub fn wrapper_argv(config: &Config, user_root: &Path, rc: &Path) -> Vec<String>
         config.bazel.to_string_lossy().into_owned(),
         format!("--output_user_root={}", user_root.display()),
     ];
-    if let Some(shared) = &config.shared {
+    if let Some(shared) = config.shared.as_ref() {
         argv.push(format!(
             "--install_base={}",
             install_base(shared, &config.bazel).display()
@@ -2392,7 +2392,7 @@ fn make_file_writable(path: &Path) {
 #[inline]
 pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
     let mut text = format!("common --local_resources=cpu={CPUS}\n");
-    match &config.shared {
+    match config.shared.as_ref() {
         Some(shared) => {
             text.extend([format!(
                 "common --disk_cache={}\n",
@@ -2467,11 +2467,11 @@ fn normalized(text: &str) -> String {
 fn names_dir(cmdline: &str, flag: &str, dir: &str) -> bool {
     let line = normalized(cmdline);
     let normal_dir = normalized(dir);
-    let dir = normal_dir.trim_end_matches('/');
-    if dir.is_empty() {
+    let trimmed = normal_dir.trim_end_matches('/');
+    if trimmed.is_empty() {
         return false;
     }
-    let needle = format!("{flag}{dir}");
+    let needle = format!("{flag}{trimmed}");
     let mut from = 0;
     while let Some(found) = line.get(from..).and_then(|rest| rest.find(&needle)) {
         let at = from.saturating_add(found);
@@ -2939,9 +2939,12 @@ pub fn seed_lock_json(lock: &str) -> Result<String, String> {
     if !map.contains_key("lockFileVersion") {
         return Err("MODULE.bazel.lock: no lockFileVersion".to_owned());
     }
-    match map.get("facts") {
-        Some(&serde_json::Value::Object(ref facts)) if !facts.is_empty() => {}
-        _ => return Err("MODULE.bazel.lock: no extension facts to seed".to_owned()),
+    if map
+        .get("facts")
+        .and_then(serde_json::Value::as_object)
+        .is_none_or(serde_json::Map::is_empty)
+    {
+        return Err("MODULE.bazel.lock: no extension facts to seed".to_owned());
     }
     let mut seeded = serde_json::Map::new();
     for (key, value) in map {
@@ -3034,7 +3037,7 @@ pub fn case(name: &str) -> Case {
             RELEASE.call_once(release_at_exit);
         }
         let lease = Rc::new(RefCell::new(guard));
-        HELD.with(|held| *held.borrow_mut() = Rc::downgrade(&lease));
+        HELD.with(|cell| *cell.borrow_mut() = Rc::downgrade(&lease));
         lease
     });
     let root = lease.borrow_mut().as_mut().map_or_else(
@@ -3144,10 +3147,8 @@ fn reaper_waiting(reaper: &mut Child) -> thread::JoinHandle<String> {
     let log = thread::spawn(move || {
         let mut log = String::new();
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            if line.contains(REAPER_WAITING) {
-                if waiting.try_send(()).is_err() {
-                    continue;
-                }
+            if line.contains(REAPER_WAITING) && waiting.try_send(()).is_err() {
+                continue;
             }
             log.push_str(&line);
             log.push('\n');

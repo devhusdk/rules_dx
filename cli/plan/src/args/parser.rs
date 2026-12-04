@@ -48,7 +48,10 @@ const fn affected_narrows_by_scope(command: Command) -> bool {
 
 fn missing_positional(command: Command) -> ArgsError {
     ArgsError::MissingValue {
-        option: command.required_slot().unwrap_or(command.name()).to_owned(),
+        option: command
+            .required_slot()
+            .unwrap_or_else(|| command.name())
+            .to_owned(),
     }
 }
 
@@ -91,16 +94,16 @@ where
     let mut seen: Option<String> = None;
     let mut index = 0;
     while let Some(word) = words.get(index).copied() {
-        let next = words.get(index + 1).copied();
+        let next = words.get(index.saturating_add(1)).copied();
         if let Some(option) = grammar::option_at(word, next) {
             if matches!(option.name.as_str(), "--output" | "-o") && option.value.is_some() {
                 seen = option.value;
             }
             if option.used_next {
-                index += 1;
+                index = index.saturating_add(1);
             }
         }
-        index += 1;
+        index = index.saturating_add(1);
     }
     seen
 }
@@ -118,11 +121,11 @@ fn resolve_output_name(
     env: Option<&str>,
     agent: bool,
 ) -> String {
-    if let Some(flag) = flag {
-        return flag.to_owned();
+    if let Some(chosen) = flag {
+        return chosen.to_owned();
     }
     if let Some(value) = env
-        && command.is_none_or(|command| output_supported(command, value))
+        && command.is_none_or(|selected| output_supported(selected, value))
     {
         return value.to_owned();
     }
@@ -184,8 +187,8 @@ where
     let wrapped_at = args
         .iter()
         .enumerate()
-        .skip(watch_at + 1)
-        .find(|(_, word)| word.as_ref().to_str() == Some(wrapped.as_str()))?
+        .skip(watch_at.saturating_add(1))
+        .find(|&(_, word)| word.as_ref().to_str() == Some(wrapped.as_str()))?
         .0;
     let dashes_at = args
         .iter()
@@ -199,10 +202,10 @@ where
     rest.extend(
         args.iter()
             .enumerate()
-            .filter(|(index, word)| {
-                *index != watch_at
-                    && *index != wrapped_at
-                    && !(*index < dashes_at && word.as_ref().to_str() == Some("--poll"))
+            .filter(|&(index, word)| {
+                index != watch_at
+                    && index != wrapped_at
+                    && !(index < dashes_at && word.as_ref().to_str() == Some("--poll"))
             })
             .map(|(_, word)| word.as_ref()),
     );
@@ -323,7 +326,7 @@ fn resolve_build_slots(
 ) -> Result<Option<BuildSlots>, ArgsError> {
     use dx_adopt::defaults::{BuildSlots, DX_BUILD_SLOTS_ENV, env_string};
     let (source, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_ENV)) {
-        (Some(flag), _) => ("--build-slots", flag),
+        (Some(chosen), _) => ("--build-slots", chosen),
         (None, Some(env)) => (DX_BUILD_SLOTS_ENV, env),
         (None, None) => return Ok(None),
     };
@@ -341,7 +344,7 @@ fn resolve_build_slots_wait(
 ) -> Result<Option<Duration>, ArgsError> {
     use dx_adopt::defaults::{DX_BUILD_SLOTS_WAIT_ENV, env_string, parse_wait};
     let (origin, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_WAIT_ENV)) {
-        (Some(flag), _) => ("--build-slots-wait", flag),
+        (Some(chosen), _) => ("--build-slots-wait", chosen),
         (None, Some(env)) => (DX_BUILD_SLOTS_WAIT_ENV, env),
         (None, None) => return Ok(None),
     };
@@ -514,13 +517,13 @@ where
     if coverage && apply {
         return Err(ArgsError::CoverageWithApply);
     }
-    if let Some(report) = reports.iter().find(|report| {
+    if let Some(unmet) = reports.iter().find(|candidate| {
         !coverage
             && command == Command::Check
-            && matches!(report.format.as_str(), "lcov" | "sources")
+            && matches!(candidate.format.as_str(), "lcov" | "sources")
     }) {
         return Err(ArgsError::ReportNeedsCoverage {
-            format: report.format.clone(),
+            format: unmet.format.clone(),
         });
     }
     if affected && !targets.is_empty() && !affected_narrows_by_scope(command) {
@@ -541,18 +544,21 @@ where
             value: fail_on_name,
         });
     }
-    let mut fail_on_second =
+    let parsed_fail_on =
         Threshold::parse(&fail_on_name)
             .ok()
             .ok_or_else(|| ArgsError::BadFailOn {
                 value: fail_on_name.clone(),
             })?;
-    if fail_on_name != "warning" && command != Command::Watch && !command.supports_fail_on() {
-        if fail_on_from_flag {
-            return Err(unsupported(command, "--fail-on"));
-        }
-        fail_on_second = Threshold::Warning;
-    }
+    let fail_on_second =
+        if fail_on_name != "warning" && command != Command::Watch && !command.supports_fail_on() {
+            if fail_on_from_flag {
+                return Err(unsupported(command, "--fail-on"));
+            }
+            Threshold::Warning
+        } else {
+            parsed_fail_on
+        };
     if matches!(command, Command::Clean | Command::Lock)
         && let Some(scope) = targets.first()
     {
@@ -581,7 +587,7 @@ where
                 option: targets
                     .get(1)
                     .cloned()
-                    .unwrap_or(format!("<{count} targets>")),
+                    .unwrap_or_else(|| format!("<{count} targets>")),
             },
             dx_setup::ScopeError::TargetPattern { value }
             | dx_setup::ScopeError::NotTargetLabel { value } => scope_error(&value),
@@ -650,8 +656,8 @@ where
             (allow_major, "--allow-major"),
             (max_prs.is_some(), "--max-prs"),
         ];
-        if let Some((_, name)) = stray.iter().find(|(set, _)| *set) {
-            return Err(unsupported(command, *name));
+        if let Some(&(_, name)) = stray.iter().find(|&&(set, _)| set) {
+            return Err(unsupported(command, name));
         }
     }
     if matches!(command, Command::Security | Command::License) {
@@ -662,14 +668,17 @@ where
             if expires.is_some() {
                 return Err(unsupported(command, "--expires without --accept"));
             }
-        } else if reason.is_none() {
-            return Err(ArgsError::MissingValue {
-                option: "--reason <text>".to_owned(),
-            });
-        } else if expires.is_none() {
-            return Err(ArgsError::MissingValue {
-                option: "--expires <YYYY-MM-DD>".to_owned(),
-            });
+        } else {
+            if reason.is_none() {
+                return Err(ArgsError::MissingValue {
+                    option: "--reason <text>".to_owned(),
+                });
+            }
+            if expires.is_none() {
+                return Err(ArgsError::MissingValue {
+                    option: "--expires <YYYY-MM-DD>".to_owned(),
+                });
+            }
         }
     }
     if command == Command::Security {

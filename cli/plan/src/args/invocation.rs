@@ -564,7 +564,7 @@ mod tests {
         let mut json = bare.clone();
         json.output = OutputMode::Json;
         assert_eq!(bare_scope_note(&json, workspace, sub), None);
-        let mut here = bare.clone();
+        let mut here = bare;
         here.here = true;
         assert_eq!(bare_scope_note(&here, workspace, sub), None);
     }
@@ -817,7 +817,7 @@ mod tests {
             .expect("recheck");
         assert_eq!(recheck.mode, OperationMode::Check);
         assert!(!recheck.applies());
-        assert_eq!(recheck.common.reports, [] as [ReportRequest; 0]);
+        assert_eq!(recheck.common.reports, Vec::<ReportRequest>::new());
         let generate = umbrella.verify_generate_request();
         assert_eq!(generate.mode, OperationMode::Check);
         assert!(!generate.applies());
@@ -1259,6 +1259,7 @@ pub struct Invocation {
     pub agents: Vec<Agent>,
     /// Allow major.
     pub allow_major: bool,
+    /// App args.
     pub app_args: Vec<String>,
     /// Apply.
     pub apply: bool,
@@ -1268,6 +1269,7 @@ pub struct Invocation {
     pub base: Option<String>,
     /// Bases.
     pub bases: bool,
+    /// Bazel options.
     pub bazel_options: Vec<String>,
     /// Bazel startup options.
     pub bazel_startup_options: Vec<String>,
@@ -1649,7 +1651,7 @@ impl Invocation {
             )));
         }
         let affected = self.is_affected_plan();
-        let (test, coverage) = match &self.affected_handoff {
+        let (test, coverage) = match self.affected_handoff.as_ref() {
             Some(handoff) if !self.applies() => (
                 self.test_phase(
                     Command::Test,
@@ -1879,6 +1881,6 @@ fn here_owner(invocation: &Invocation) -> (Command, usize) {
 
 pub(crate) fn is_version(word: &str) -> bool {
     let digits = word.strip_prefix('v').unwrap_or(word);
-    let sha = word.len() >= 7 && word.chars().all(|c| c.is_ascii_hexdigit());
-    (sha || digits.starts_with(|c: char| c.is_ascii_digit())) && !word.contains([':', '/', '@'])
+    let sha = word.len() >= 7 && word.chars().all(|ch| ch.is_ascii_hexdigit());
+    (sha || digits.starts_with(|ch: char| ch.is_ascii_digit())) && !word.contains([':', '/', '@'])
 }

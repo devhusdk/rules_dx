@@ -113,9 +113,9 @@ impl Collected {
                 by_package: BTreeMap::new(),
                 fallback: paths.fallback.clone(),
             });
-        for (key, rel) in paths.by_package {
-            entry.by_package.entry(key).or_insert_with(|| rel);
-        }
+        let mut merged = paths.by_package;
+        merged.append(&mut entry.by_package);
+        entry.by_package = merged;
         for item in licensed {
             let probe =
                 LockedPackage::new(item.set.clone(), item.name.clone(), item.version.clone());
@@ -476,13 +476,13 @@ fn configured_npm_licenses(
     locked: &[LockedPackage],
     inventory: &[LicenseInventory],
 ) -> Vec<LicensedPackage> {
-    let mut licensed = match locks
+    let mut licensed = locks
         .iter()
         .find(|entry| entry.0.rsplit('/').next() == Some("package-lock.json"))
-    {
-        Some(entry) => locks::npm_licenses(&entry.1, locked),
-        None => locks::unknown_licenses(locked, "npm"),
-    };
+        .map_or_else(
+            || locks::unknown_licenses(locked, "npm"),
+            |entry| locks::npm_licenses(&entry.1, locked),
+        );
     let inventoried: BTreeMap<(String, String), String> =
         locks::inventory_licenses(locked, inventory, "npm")
             .into_iter()

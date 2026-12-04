@@ -1,5 +1,12 @@
 use super::stable_exec_path;
+use dx_plan::plan::WorkflowVerb;
+use dx_plan::reports;
+use dx_plan::reports::Destination;
+use std::fs;
+use std::io;
+use std::io::ErrorKind;
 use std::path::Path;
+use std::time::Instant;
 
 #[test]
 fn log_tail_keeps_last_forty_lines() {
@@ -66,7 +73,7 @@ fn coverage_sources_returns_the_write_code_when_stdout_fails() {
         &account,
         dx_output::OutputMode::Json,
         false,
-        &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+        &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
         &mut Vec::new(),
     );
     assert_eq!(got, Err(dx_process::broken_pipe_code()));
@@ -159,7 +166,7 @@ fn evidence_gap_names_what_made_results_incomplete() {
 }
 
 fn located(xml: &str) -> Vec<(Option<String>, Option<u64>)> {
-    let cases = dx_plan::reports::parse_test_xml(xml.as_bytes(), 0, 0).expect("cases");
+    let cases = reports::parse_test_xml(xml.as_bytes(), 0, 0).expect("cases");
     cases
         .iter()
         .map(|case| {
@@ -267,7 +274,7 @@ fn announce_incomplete_returns_the_stdout_code_when_stdout_breaks() {
     assert_eq!(
         super::announce_incomplete(
             dx_output::OutputMode::Json,
-            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut err,
             "no test.xml"
         ),
@@ -285,7 +292,7 @@ fn coverage_threshold_returns_the_stdout_code_when_stdout_breaks() {
             Some(&account),
             &super::Sources::default(),
             dx_output::OutputMode::Json,
-            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut err,
         ),
         Err(dx_process::broken_pipe_code())
@@ -297,7 +304,7 @@ fn a_text_report_announcement_returns_the_stdout_code_when_stdout_breaks() {
     let dir = dx_test_scratch::scratch("dx-exec-test-report-sink-broken-").expect("scratch");
     let mut err = Vec::new();
     let mut sink = super::ReportSink {
-        out: &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+        out: &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
         err: &mut err,
         output: dx_output::OutputMode::Text { quiet: false },
         workspace: dir.path(),
@@ -305,7 +312,7 @@ fn a_text_report_announcement_returns_the_stdout_code_when_stdout_breaks() {
     };
     let got = sink.write(
         "junit",
-        &dx_plan::reports::Destination::File("junit.xml".to_owned()),
+        &Destination::File("junit.xml".to_owned()),
         "<testsuites/>",
         true,
     );
@@ -355,7 +362,7 @@ fn an_outcome_that_fails_to_build_ends_the_stream_once() {
 struct EmptyReports;
 
 impl dx_bep::ArtifactReader for EmptyReports {
-    fn read_artifact(&self, _path: &Path) -> std::io::Result<Vec<u8>> {
+    fn read_artifact(&self, _path: &Path) -> io::Result<Vec<u8>> {
         Ok(b"\n".to_vec())
     }
 }
@@ -432,7 +439,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
     let dir = dx_test_scratch::scratch("dx-exec-test-reports-live-").expect("scratch");
     let bep = dir.path().join("bep.json");
     let xml = dir.path().join("test.xml");
-    std::fs::write(
+    fs::write(
         &xml,
         r#"<testsuites><testsuite name="s" tests="1"><testcase name="breaks"><failure message="no"/></testcase></testsuite></testsuites>"#,
     )
@@ -445,12 +452,12 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
     };
     let mut stream = configured("//a:t");
     stream.push_str(&configured("//b:t"));
-    std::fs::write(&bep, &stream).expect("bep");
-    let start = std::time::Instant::now();
+    fs::write(&bep, &stream).expect("bep");
+    let start = Instant::now();
     let mut live = super::LiveTests::new(
         dir.path(),
         &bep,
-        dx_plan::plan::WorkflowVerb::Test,
+        WorkflowVerb::Test,
         dx_output::OutputMode::Json,
         start,
     );
@@ -467,7 +474,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
         "id": {"testSummary": {"label": "//a:t"}},
         "testSummary": {"overallStatus": "FAILED"},
     })));
-    std::fs::write(&bep, &stream).expect("bep");
+    fs::write(&bep, &stream).expect("bep");
     live.poll(
         &mut out,
         &mut err,

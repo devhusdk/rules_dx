@@ -103,27 +103,47 @@ pub(super) fn mark_superseded_attempts(reported: &mut [TestOutcome]) {
     }
 }
 
-pub struct TestReportsRequest<'a> {
-    pub invocation: &'a Invocation,
-    pub workspace: &'a Path,
-    pub out: &'a mut dyn Write,
-    pub err: &'a mut dyn Write,
-    pub verb: WorkflowVerb,
-    pub bep: &'a Path,
-    pub planned_reports: &'a [PlannedReport],
-    pub failure_reports: &'a [PlannedReport],
-    pub results_reports: &'a [PlannedReport],
-    pub run_id: &'a str,
-    pub stdout_report: bool,
-    pub bazel_code: i32,
-    pub query_runner: &'a dyn QueryRunner,
-    pub results_complete: &'a mut bool,
+/// The test reports request type.
+pub struct TestReportsRequest<'input> {
+    /// The actions field.
     pub actions: Option<ActionCounts>,
+    /// The bazel code field.
+    pub bazel_code: i32,
+    /// The bep field.
+    pub bep: &'input Path,
+    /// The err field.
+    pub err: &'input mut dyn Write,
+    /// The failure reports field.
+    pub failure_reports: &'input [PlannedReport],
+    /// The invocation field.
+    pub invocation: &'input Invocation,
+    /// The out field.
+    pub out: &'input mut dyn Write,
+    /// The planned reports field.
+    pub planned_reports: &'input [PlannedReport],
+    /// The query runner field.
+    pub query_runner: &'input dyn QueryRunner,
+    /// The results complete field.
+    pub results_complete: &'input mut bool,
+    /// The results reports field.
+    pub results_reports: &'input [PlannedReport],
+    /// The run id field.
+    pub run_id: &'input str,
+    /// The stdout report field.
+    pub stdout_report: bool,
+    /// The streamed field.
+    pub streamed: &'input super::Streamed,
+    /// The verb field.
+    pub verb: WorkflowVerb,
+    /// The whole repo field.
     pub whole_repo: bool,
-    pub streamed: &'a super::Streamed,
+    /// The workspace field.
+    pub workspace: &'input Path,
 }
 
 #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
+/// Output locations.
+#[inline]
 pub fn output_locations(
     invocation: &Invocation,
     workspace: &Path,
@@ -501,7 +521,7 @@ pub(super) fn results_document(
     Ok(serde_json::to_string_pretty(&document).unwrap_or_default())
 }
 
-pub(super) type Summaries<'a> = BTreeMap<(&'a str, Option<&'a str>), &'a str>;
+pub(super) type Summaries<'input> = BTreeMap<(&'input str, Option<&'input str>), &'input str>;
 
 pub(super) fn outcome_for(result: &TestResultRecord, summaries: &Summaries<'_>) -> TestOutcome {
     let summary = summaries

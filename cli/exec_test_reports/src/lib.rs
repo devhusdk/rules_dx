@@ -1,3 +1,4 @@
+//! Exec test reports crate.
 #![deny(
     clippy::indexing_slicing,
     clippy::let_underscore_must_use,
@@ -10,6 +11,7 @@ use dx_bep::{
     ArtifactReader, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
     collect_test_events,
 };
+use dx_exec_core::common;
 use dx_exec_core::common::{
     BAZEL_NO_TESTS, CODE_COVERAGE_BELOW_MINIMUM, CODE_COVERAGE_EMPTY, CODE_COVERAGE_SOURCES,
     CODE_COVERAGE_SOURCES_INCOMPLETE, CODE_NO_COVERAGE_COLLECTOR, CODE_TESTS_FAILED,
@@ -18,6 +20,8 @@ use dx_exec_core::common::{
     report_dx_error, report_failed_with_next, write_report_document,
 };
 use dx_exec_core::failure::CODE_NO_TESTS;
+use dx_exec_core::guidance;
+use dx_exec_core::guidance::EVIDENCE_GAP_NEXT;
 use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::{group_skipped, skipped_notice};
@@ -63,44 +67,46 @@ use report::{
     sources_report,
 };
 
-struct Ctx<'a> {
-    invocation: &'a Invocation,
-    workspace: &'a Path,
-    verb: WorkflowVerb,
-    bep: &'a Path,
+struct Ctx<'input> {
     bazel_code: i32,
-    query_runner: &'a dyn QueryRunner,
+    bep: &'input Path,
+    invocation: &'input Invocation,
+    query_runner: &'input dyn QueryRunner,
+    streamed: &'input Streamed,
+    verb: WorkflowVerb,
     whole_repo: bool,
-    streamed: &'a Streamed,
+    workspace: &'input Path,
 }
 
-struct RunInputs<'a> {
-    stdout_report: bool,
-    planned_reports: &'a [PlannedReport],
-    results_reports: &'a [PlannedReport],
-    run_id: &'a str,
-    failure_reports_ok: bool,
+struct RunInputs<'input> {
     actions: Option<ActionCounts>,
+    failure_reports_ok: bool,
+    planned_reports: &'input [PlannedReport],
+    results_reports: &'input [PlannedReport],
+    run_id: &'input str,
+    stdout_report: bool,
 }
 
 struct Gathered {
-    events: TestEvents,
-    suites: Vec<(String, Vec<JunitCase>)>,
-    lcov_documents: Vec<String>,
-    sources: Sources,
-    reported: Vec<TestOutcome>,
-    no_collector: Vec<(String, String)>,
-    empty_coverage: usize,
     complete: bool,
     detail: String,
+    empty_coverage: usize,
+    events: TestEvents,
+    lcov_documents: Vec<String>,
+    no_collector: Vec<(String, String)>,
+    reported: Vec<TestOutcome>,
+    sources: Sources,
+    suites: Vec<(String, Vec<JunitCase>)>,
 }
 
 struct Emitted {
     counts: TestCounts,
-    reports_ok: bool,
     gates_ok: bool,
+    reports_ok: bool,
 }
 
+/// Execute test reports.
+#[inline]
 pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
     let TestReportsRequest {
         invocation,
@@ -190,7 +196,7 @@ fn gather(
     } else {
         Sources::default()
     };
-    dx_exec_core::common::remove_scratch(bep);
+    common::remove_scratch(bep);
     let (events, stream_problem) = match read {
         Ok(read) => read,
         Err(error) => {
@@ -388,7 +394,7 @@ fn finish(
             err,
             format_args!("dx: {CODE_NO_TESTS}: no test targets match the scope\n"),
         );
-        if let Some(next) = dx_exec_core::guidance::next_action(CODE_NO_TESTS) {
+        if let Some(next) = guidance::next_action(CODE_NO_TESTS) {
             dx_output::write_stderr(err, format_args!("{next}\n"));
         }
     }
@@ -493,13 +499,13 @@ fn account_coverage(
     account
 }
 
-struct PlannedRun<'a> {
-    verb: WorkflowVerb,
-    suites: &'a [(String, Vec<JunitCase>)],
-    lcov_documents: &'a [String],
-    detail: &'a str,
-    sources_document: Option<&'a str>,
+struct PlannedRun<'input> {
     complete: bool,
+    detail: &'input str,
+    lcov_documents: &'input [String],
+    sources_document: Option<&'input str>,
+    suites: &'input [(String, Vec<JunitCase>)],
+    verb: WorkflowVerb,
 }
 
 fn write_planned_reports(
@@ -523,7 +529,7 @@ fn write_planned_reports(
                 reports_ok = false;
                 let message = format!("failed to render {name} report: {reason}");
                 let next = (!run.detail.is_empty() && reason.message() == run.detail)
-                    .then_some(dx_exec_core::guidance::EVIDENCE_GAP_NEXT);
+                    .then_some(EVIDENCE_GAP_NEXT);
                 sink.failed(&message, next)?;
                 continue;
             }
@@ -534,14 +540,14 @@ fn write_planned_reports(
     Ok(reports_ok)
 }
 
-struct CoverageInputs<'a> {
-    invocation: &'a Invocation,
+struct CoverageInputs<'input> {
+    account: Option<&'input CellAccount>,
+    invocation: &'input Invocation,
+    lcov_documents: &'input [String],
+    query_runner: &'input dyn QueryRunner,
+    sources: &'input Sources,
     verb: WorkflowVerb,
-    workspace: &'a Path,
-    query_runner: &'a dyn QueryRunner,
-    account: Option<&'a CellAccount>,
-    sources: &'a Sources,
-    lcov_documents: &'a [String],
+    workspace: &'input Path,
 }
 
 fn coverage_gates(

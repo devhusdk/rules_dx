@@ -7,20 +7,28 @@ use dx_lcov::{AddedLines, CellAccount, all_lines, changed_account, parse_added_l
 use dx_output::{ChangedLineCoverageEvent, OutputMode};
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::base::{PlanError, named_base, since_base};
+use std::fs;
+use std::io::ErrorKind;
 use std::io::Write;
 use std::path::Path;
 
 pub(super) struct ChangedGate<'a> {
-    pub(super) minimum: Option<u32>,
-    pub(super) since: Option<&'a str>,
-    pub(super) base: Option<&'a str>,
     pub(super) account: Option<&'a CellAccount>,
+    pub(super) base: Option<&'a str>,
     pub(super) lcov_documents: &'a [String],
-    pub(super) workspace: &'a Path,
-    pub(super) runner: &'a dyn QueryRunner,
+    pub(super) minimum: Option<u32>,
     pub(super) output: OutputMode,
+    pub(super) runner: &'a dyn QueryRunner,
+    pub(super) since: Option<&'a str>,
+    pub(super) workspace: &'a Path,
 }
 
+/// Changed lines.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn changed_lines(
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -57,15 +65,15 @@ pub fn changed_lines(
             continue;
         }
         let full = workspace.join(path.as_ref());
-        let meta = match std::fs::metadata(&full) {
+        let meta = match fs::metadata(&full) {
             Ok(meta) => meta,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(error) => return Err(DxError::from_io(format!("{path}: {error}"), &error)),
         };
         if !meta.is_file() {
             continue;
         }
-        let bytes = std::fs::read(&full)
+        let bytes = fs::read(&full)
             .map_err(|error| DxError::from_io(format!("{path}: {error}"), &error))?;
         let lines = all_lines(&String::from_utf8_lossy(&bytes));
         if !lines.is_empty() {
@@ -84,8 +92,8 @@ fn percent(covered: u64, eligible: u64) -> String {
 }
 
 struct Verdict {
-    event: ChangedLineCoverageEvent,
     error: Option<(&'static str, String)>,
+    event: ChangedLineCoverageEvent,
     lines: Vec<String>,
 }
 
@@ -184,7 +192,7 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
         Err(error) => return unavailable(event, error.message().to_owned()),
     };
     let changed = changed_account(account, gate.lcov_documents, &added, &|path| {
-        std::fs::read(gate.workspace.join(path))
+        fs::read(gate.workspace.join(path))
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .map_err(|error| dx_lcov::LcovError::Io {
                 message: format!("{path}: {error}"),

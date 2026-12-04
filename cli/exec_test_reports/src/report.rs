@@ -6,7 +6,10 @@ use super::{
     notice_event, output_locations, render_junit, report_event, report_failed_with_next,
     test_outcome_event, write_report_document,
 };
+use core::iter;
 use dx_exec_core::common::check_stdout_write;
+use std::fs;
+use std::fs::File;
 
 pub(super) fn emit_outcomes(
     output: OutputMode,
@@ -121,11 +124,11 @@ pub(super) fn write_failed_line(err: &mut dyn Write, outcome: &TestOutcome) {
 }
 
 pub(super) struct ReportSink<'a> {
-    pub(super) out: &'a mut dyn Write,
     pub(super) err: &'a mut dyn Write,
+    pub(super) out: &'a mut dyn Write,
     pub(super) output: OutputMode,
-    pub(super) workspace: &'a Path,
     pub(super) stdout_report: bool,
+    pub(super) workspace: &'a Path,
 }
 
 impl ReportSink<'_> {
@@ -332,7 +335,7 @@ pub(super) fn account_sources(
     workspace: &Path,
 ) -> CellAccount {
     dx_lcov::account(&sources.manifests, lcov_documents, &|path| {
-        std::fs::read(workspace.join(path))
+        fs::read(workspace.join(path))
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .map_err(|error| dx_lcov::LcovError::Io {
                 message: format!("{path}: {error}"),
@@ -391,7 +394,7 @@ pub(super) fn coverage_sources(
         .tracked_unavailable
         .iter()
         .map(|why| (warning, CODE_COVERAGE_SOURCES, why));
-    let notices = std::iter::once((info, CODE_COVERAGE_SOURCES, &summary))
+    let notices = iter::once((info, CODE_COVERAGE_SOURCES, &summary))
         .chain(unavailable)
         .chain(
             errors
@@ -458,7 +461,7 @@ pub(super) fn read_events(
     bazel_code: i32,
     query_runner: &dyn QueryRunner,
 ) -> Result<(TestEvents, Option<String>), dx_error::DxError> {
-    let file = match std::fs::File::open(bep) {
+    let file = match File::open(bep) {
         Ok(file) => file,
         Err(error) if bazel_code != 0 => {
             return Ok((

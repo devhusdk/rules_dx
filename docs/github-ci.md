@@ -73,7 +73,7 @@ When you open a pull request, you get one `checks (<platform>)` job per platform
 
 A target is one thing Bazel can build or test, such as a library or a test. A label names a target, like `//pkg:lib`. The pattern `//...` means every target in the repository.
 
-Most jobs first run `dx completion bash`. It writes the gitignored `.dx/bazelrc` files, so the next Bazel command reads the rules_dx Bazel settings.
+Most jobs first run `dx completion bash`. It writes the gitignored `.dx/bazelrc` file, so the next Bazel command reads the rules_dx Bazel settings.
 
 Per platform, `checks (<platform>)` builds dx once, then runs these in order. A failing check does not stop the next one.
 

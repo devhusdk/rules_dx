@@ -4,7 +4,7 @@ use std::path::Path;
 use dx_generate::Mode;
 use dx_plan::args::{Command, Invocation};
 
-pub fn sync_preset_layers(invocation: &Invocation, workspace: &Path, err: &mut dyn Write) {
+pub fn sync_preset(invocation: &Invocation, workspace: &Path, err: &mut dyn Write) {
     if matches!(
         invocation.command,
         Command::Init | Command::Status | Command::Upgrade | Command::Completion
@@ -62,7 +62,7 @@ pub fn sync_preset_layers(invocation: &Invocation, workspace: &Path, err: &mut d
 mod tests {
     use super::*;
 
-    const LAYER: &str = ".dx/bazelrc/correctness.bazelrc";
+    const PRESET: &str = ".dx/bazelrc";
 
     fn workspace(module: bool) -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::scratch("dx-preset-sync-").unwrap();
@@ -84,16 +84,16 @@ mod tests {
         };
         let invocation = dx_plan::args::parse(argv).expect("parse");
         let mut err = Vec::new();
-        sync_preset_layers(&invocation, root, &mut err);
+        sync_preset(&invocation, root, &mut err);
         String::from_utf8(err).expect("utf8")
     }
 
     #[test]
-    fn a_fast_run_writes_the_layers_quietly() {
+    fn a_fast_run_writes_the_preset_quietly() {
         let scratch = workspace(true);
         let root = scratch.path();
         assert_eq!(run("build", root), "");
-        assert!(root.join(LAYER).is_file());
+        assert!(root.join(PRESET).is_file());
         assert!(root.join(".dx/BUILD.bazel").is_file());
     }
 

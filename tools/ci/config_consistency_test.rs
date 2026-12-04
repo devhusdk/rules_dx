@@ -384,16 +384,13 @@ fn dx_state_dir_is_ignored_by_git_bazel_and_editors() {
         ignored_dir(&gitignore, &local),
         ".gitignore never ignores {local}/"
     );
-    for state in ["local", "bazelrc"] {
-        let state = format!("{dir}/{state}");
-        assert!(
-            bazelignore
-                .lines()
-                .map(str::trim)
-                .any(|line| line == state || line.starts_with(&format!("{state}/"))),
-            ".bazelignore never ignores {state}/"
-        );
-    }
+    assert!(
+        bazelignore
+            .lines()
+            .map(str::trim)
+            .any(|line| line == local || line.starts_with(&format!("{local}/"))),
+        ".bazelignore never ignores {local}/"
+    );
     assert!(
         biome_force_ignored(&biome).contains(&format!("!!**/{dir}")),
         "biome.json files.includes never force-ignores {dir}"
@@ -575,21 +572,8 @@ fn label_chars(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '/' | ':' | '_' | '.' | '-')
 }
 
-fn preset_layers() -> Vec<(String, String)> {
-    dx_preset::Layer::ALL
-        .iter()
-        .map(|layer| {
-            let strict = (*layer == dx_preset::Layer::Correctness).then_some(true);
-            (
-                layer.file_name().to_owned(),
-                dx_preset::render_layer_with(*layer, "rules_dx", strict),
-            )
-        })
-        .collect()
-}
-
 fn preset_text() -> String {
-    preset_layers().into_iter().map(|(_, text)| text).collect()
+    dx_preset::render_with("rules_dx", Some(true))
 }
 
 fn workflow_bazel_configs(text: &str) -> Vec<String> {

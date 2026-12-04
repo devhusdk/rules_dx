@@ -143,7 +143,7 @@ Every dx command except `init`, `status` and `upgrade` first brings `.dx` in ste
 
 - `.dx/BUILD.bazel` with the workspace policy.
 - The tool bases under `.dx/config/`.
-- The `.dx/bazelrc/` layers.
+- The `.dx/bazelrc` preset.
 - The marked exports block in the root `BUILD.bazel`, when root tool configs exist.
 
 Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`, except `.dx/local` and `.dx/pins`.

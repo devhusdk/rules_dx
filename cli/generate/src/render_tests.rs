@@ -46,17 +46,12 @@ fn summary(out: &BTreeMap<String, Vec<u8>>) -> String {
                 (false, false) => panic!("{path} is not a tier copied verbatim"),
             };
             lines.push_str(&format!("<{tier} tier>\n"));
-        } else if let Some(layer) = path.strip_prefix(".dx/bazelrc/") {
-            let preset = dx_preset::Layer::ALL
+        } else if path == dx_preset::PRESET_FILE {
+            let preset = [false, true]
+                .map(|strict| dx_preset::render_with("rules_dx", Some(strict)))
                 .into_iter()
-                .filter(|candidate| candidate.file_name() == layer)
-                .flat_map(|candidate| {
-                    [false, true].map(|strict| {
-                        dx_preset::render_layer_with(candidate, "rules_dx", Some(strict))
-                    })
-                })
                 .find(|preset| text.starts_with(preset.as_str()))
-                .expect("an rc starts with its preset");
+                .expect("the rc starts with its preset");
             for line in text
                 .strip_prefix(preset.as_str())
                 .unwrap_or_default()
@@ -147,7 +142,7 @@ fn renders_standard() {
         },
         tier = "standard",
     )
-    == .dx/bazelrc/correctness.bazelrc
+    == .dx/bazelrc
 
     # The workspace policy dx generates from dx.toml.
     common --@rules_dx//config:workspace=//.dx:policy
@@ -163,8 +158,6 @@ fn renders_standard() {
     common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
-    == .dx/bazelrc/performance.bazelrc
-    == .dx/bazelrc/resources.bazelrc
     == .dx/config/gitleaks/base.toml
     <standard and strict tier>
     == .dx/config/ruff/base.toml
@@ -216,7 +209,7 @@ fn renders_strict() {
         },
         tier = "strict",
     )
-    == .dx/bazelrc/correctness.bazelrc
+    == .dx/bazelrc
 
     # The workspace policy dx generates from dx.toml.
     common --@rules_dx//config:workspace=//.dx:policy
@@ -232,8 +225,6 @@ fn renders_strict() {
     common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
-    == .dx/bazelrc/performance.bazelrc
-    == .dx/bazelrc/resources.bazelrc
     == .dx/config/gitleaks/base.toml
     <standard and strict tier>
     == .dx/config/ruff/base.toml
@@ -298,7 +289,7 @@ fn renders_no_dx_toml() {
         },
         tier = "strict",
     )
-    == .dx/bazelrc/correctness.bazelrc
+    == .dx/bazelrc
 
     # The workspace policy dx generates from dx.toml.
     common --@rules_dx//config:workspace=//.dx:policy
@@ -400,8 +391,6 @@ fn renders_no_dx_toml() {
     build --@rules_dx//config:clippy_output_diagnostics=true
     build --@rules_dx//config:rustc_output_diagnostics=true
     build:windows --@rules_dx//config:toolchain_linker_preference=rust
-    == .dx/bazelrc/performance.bazelrc
-    == .dx/bazelrc/resources.bazelrc
     == .dx/config/gitleaks/base.toml
     <standard and strict tier>
     == .dx/config/ruff/base.toml
@@ -466,7 +455,7 @@ fn renders_existing_exports() {
         },
         tier = "strict",
     )
-    == .dx/bazelrc/correctness.bazelrc
+    == .dx/bazelrc
 
     # The workspace policy dx generates from dx.toml.
     common --@rules_dx//config:workspace=//.dx:policy
@@ -482,8 +471,6 @@ fn renders_existing_exports() {
     common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
-    == .dx/bazelrc/performance.bazelrc
-    == .dx/bazelrc/resources.bazelrc
     == .dx/config/gitleaks/base.toml
     <standard and strict tier>
     == .dx/config/ruff/base.toml
@@ -537,7 +524,7 @@ fn renders_no_root_build() {
         },
         tier = "strict",
     )
-    == .dx/bazelrc/correctness.bazelrc
+    == .dx/bazelrc
 
     # The workspace policy dx generates from dx.toml.
     common --@rules_dx//config:workspace=//.dx:policy
@@ -553,8 +540,6 @@ fn renders_no_root_build() {
     common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
-    == .dx/bazelrc/performance.bazelrc
-    == .dx/bazelrc/resources.bazelrc
     == .dx/config/gitleaks/base.toml
     <standard and strict tier>
     == .dx/config/ruff/base.toml
@@ -609,7 +594,7 @@ fn renders_mixed_tiers() {
         },
         tier = "standard",
     )
-    == .dx/bazelrc/correctness.bazelrc
+    == .dx/bazelrc
 
     # The workspace policy dx generates from dx.toml.
     common --@rules_dx//config:workspace=//.dx:policy
@@ -625,8 +610,6 @@ fn renders_mixed_tiers() {
     common:macos --repo_env=DX_CC_TOOLCHAINS=off
     common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
     common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
-    == .dx/bazelrc/performance.bazelrc
-    == .dx/bazelrc/resources.bazelrc
     == .dx/config/gitleaks/base.toml
     <standard and strict tier>
     == .dx/config/ruff/base.toml
@@ -675,7 +658,7 @@ fn renders_rust() {
         },
         tier = "standard",
     )
-    == .dx/bazelrc/correctness.bazelrc
+    == .dx/bazelrc
 
     # The workspace policy dx generates from dx.toml.
     common --@rules_dx//config:workspace=//.dx:policy
@@ -774,8 +757,6 @@ fn renders_rust() {
     build --@rules_dx//config:clippy_output_diagnostics=true
     build --@rules_dx//config:rustc_output_diagnostics=true
     build:windows --@rules_dx//config:toolchain_linker_preference=rust
-    == .dx/bazelrc/performance.bazelrc
-    == .dx/bazelrc/resources.bazelrc
     == .dx/config/gitleaks/base.toml
     <standard and strict tier>
     == .dx/config/typos/base.toml
@@ -1180,7 +1161,7 @@ fn a_detected_language_writes_its_setup_flags() {
     let flag = "common --modify_execution_info=PySdist.*=+block-network";
     let with = text(
         &rendered(&inputs(None, &["python"], &[])),
-        ".dx/bazelrc/correctness.bazelrc",
+        dx_preset::PRESET_FILE,
     );
     assert!(
         with.contains(&format!("# The python setup flags.\n{flag}\n")),
@@ -1188,7 +1169,7 @@ fn a_detected_language_writes_its_setup_flags() {
     );
     let without = text(
         &rendered(&inputs(None, &["rust"], &[])),
-        ".dx/bazelrc/correctness.bazelrc",
+        dx_preset::PRESET_FILE,
     );
     assert!(!without.contains(flag), "{without}");
 }
@@ -1198,7 +1179,7 @@ fn only_a_workspace_whose_languages_need_no_cc_turns_the_cc_toolchains_off() {
     let rc = |toml: Option<&str>, families: &[&str]| {
         text(
             &rendered(&inputs(toml, families, &[])),
-            ".dx/bazelrc/correctness.bazelrc",
+            dx_preset::PRESET_FILE,
         )
     };
     let off = dx_preset::render_cc_off("rules_dx");
@@ -1226,11 +1207,10 @@ fn only_a_workspace_whose_languages_need_no_cc_turns_the_cc_toolchains_off() {
 #[test]
 fn rust_settings_are_written_only_for_a_rust_workspace() {
     let rc = |families: &[&str]| -> String {
-        let out = rendered(&inputs(None, families, &[]));
-        dx_preset::Layer::ALL
-            .into_iter()
-            .map(|layer| text(&out, &format!(".dx/bazelrc/{}", layer.file_name())))
-            .collect()
+        text(
+            &rendered(&inputs(None, families, &[])),
+            dx_preset::PRESET_FILE,
+        )
     };
     let lines = [
         "build --@rules_dx//config:clippy_output_diagnostics=true",
@@ -1258,7 +1238,7 @@ fn a_tool_no_family_runs_points_at_the_off_tool() {
     let rc = |toml: Option<&str>, families: &[&str]| {
         text(
             &rendered(&inputs(toml, families, &[])),
-            ".dx/bazelrc/correctness.bazelrc",
+            dx_preset::PRESET_FILE,
         )
     };
     let undetected = rc(None, &["rust"]);
@@ -1336,7 +1316,7 @@ fn a_detected_family_never_turns_off_a_tool_it_runs() {
     for (id, family) in &selection.families {
         let rc = text(
             &rendered(&inputs(None, &[id.as_str()], &[])),
-            ".dx/bazelrc/correctness.bazelrc",
+            dx_preset::PRESET_FILE,
         );
         let tools = family
             .lint
@@ -1354,7 +1334,7 @@ fn a_detected_family_never_turns_off_a_tool_it_runs() {
     }
     let kubernetes = text(
         &rendered(&inputs(None, &["kubernetes"], &[])),
-        ".dx/bazelrc/correctness.bazelrc",
+        dx_preset::PRESET_FILE,
     );
     assert!(!kubernetes.contains("tool_kubeconform=@rules_dx//config:off_tool"));
 }

@@ -1349,11 +1349,10 @@ impl Session {
         targets
     }
 
-    /// Whether the consumer's generated correctness layer sets the shared settings, as dx reads it.
+    /// Whether the consumer's generated preset sets the shared settings, as dx reads it.
     fn rust_settings(&self) -> bool {
-        let layer = self.workspace.join(".dx/bazelrc/correctness.bazelrc");
-        std::fs::read_to_string(layer)
-            .is_ok_and(|text| dx_process::layer_sets_settings(&text, &self.manifest.repo_name))
+        std::fs::read_to_string(self.workspace.join(dx_preset::PRESET_FILE))
+            .is_ok_and(|text| dx_process::preset_sets_settings(&text, &self.manifest.repo_name))
     }
 
     /// The bazelisk command line of one probe, without the process wrapper. Build-like
@@ -2405,25 +2404,19 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
     copy(&manifest.bazelversion, &workspace.join(".bazelversion"))
 }
 
-/// Points the preset layers `dx init` wrote at the repo name the composed MODULE.bazel gives `rules_dx`.
+/// Points the preset `dx init` wrote at the repo name the composed MODULE.bazel gives `rules_dx`.
 ///
 /// # Errors
 ///
 /// Returns `Err` when the operation fails.
 pub fn rename_preset(workspace: &Path, repo_name: &str) -> Result<(), String> {
-    let dir = workspace.join(".dx").join("bazelrc");
-    let entries =
-        std::fs::read_dir(&dir).map_err(|err| format!("cannot list {}: {err}", dir.display()))?;
-    for entry in entries {
-        let path = entry
-            .map_err(|err| format!("cannot list {}: {err}", dir.display()))?
-            .path();
-        let text = std::fs::read_to_string(&path)
-            .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-        let renamed = text.replace("@rules_dx//", &format!("@{repo_name}//"));
-        write(&path, &renamed)?;
-    }
-    Ok(())
+    let path = workspace.join(dx_preset::PRESET_FILE);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+    write(
+        &path,
+        &text.replace("@rules_dx//", &format!("@{repo_name}//")),
+    )
 }
 
 /// Builds the consumer workspace with the public dx entry point and its own files.

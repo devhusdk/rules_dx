@@ -206,8 +206,8 @@ mod tests {
             "{:?}",
             crate::adopt::test_support::drift_of(root).missing
         );
-        let layer = root.join(".dx/bazelrc/resources.bazelrc");
-        std::fs::remove_file(&layer).expect("rm");
+        let preset = root.join(".dx/bazelrc");
+        std::fs::remove_file(&preset).expect("rm");
         assert!(
             crate::adopt::test_support::drift_of(root)
                 .missing
@@ -216,7 +216,7 @@ mod tests {
             crate::adopt::test_support::drift_of(root).missing
         );
         assert_eq!(init(root).0, 0);
-        assert!(layer.exists());
+        assert!(preset.exists());
     }
 
     #[test]
@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(code, 0);
         assert_eq!(
             out,
-            "wrote demo/tools/dx\nwrote demo/tools/dx.cmd\nwrote demo/tools/bazel\nwrote demo/tools/bazel.bat\nwrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/.dx/BUILD.bazel\nwrote demo/.dx/bazelrc/correctness.bazelrc\nwrote demo/.dx/bazelrc/performance.bazelrc\nwrote demo/.dx/bazelrc/resources.bazelrc\nwrote demo/.dx/config/gitleaks/base.toml\nwrote demo/.dx/config/lychee/base.toml\nwrote demo/.dx/config/typos/base.toml\n"
+            "wrote demo/tools/dx\nwrote demo/tools/dx.cmd\nwrote demo/tools/bazel\nwrote demo/tools/bazel.bat\nwrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/.dx/BUILD.bazel\nwrote demo/.dx/bazelrc\nwrote demo/.dx/config/gitleaks/base.toml\nwrote demo/.dx/config/lychee/base.toml\nwrote demo/.dx/config/typos/base.toml\n"
         );
         std::fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
         let (code, out, err) = applied(root, "demo/", CODE_INIT_FAILED, &words);

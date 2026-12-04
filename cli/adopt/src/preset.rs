@@ -4,8 +4,8 @@ use crate::Ownership;
 use crate::build_output::IGNORE_LINES;
 use crate::error::AdoptError;
 use crate::preset_fragment::{
-    CONSUMER_DIR, ImportState, Layer, layer_import_state, owned_collisions_in_content,
-    prepend_imports, render_all,
+    ImportState, PRESET_FILE, import_line, import_state, owned_collisions_in_content,
+    prepend_import, render,
 };
 use crate::scaffold::{Applied, scaffold_dest_within_root, with_header};
 
@@ -20,95 +20,50 @@ pub struct PresetState {
     pub rc_symlink: bool,
     pub ignore_text: Option<String>,
     pub collisions: Vec<String>,
-    pub layers: [(Layer, ImportState); 3],
+    pub import: ImportState,
 }
 
 impl PresetState {
     #[must_use]
-    pub fn unwired(&self) -> bool {
-        self.layers
-            .iter()
-            .all(|(_, import)| *import == ImportState::Absent)
-    }
-
-    #[must_use]
     pub fn will_import(&self) -> bool {
-        self.unwired() && !self.rc_symlink && self.collisions.is_empty()
-    }
-
-    #[must_use]
-    pub fn partial(&self) -> bool {
-        !self.unwired()
-            && self
-                .layers
-                .iter()
-                .any(|(_, import)| *import == ImportState::Absent)
+        self.import == ImportState::Absent && !self.rc_symlink && self.collisions.is_empty()
     }
 
     #[must_use]
     pub fn notes(&self) -> Vec<String> {
         let mut notes = Vec::new();
-        if self.unwired() {
+        if self.import == ImportState::Absent {
             if self.rc_symlink {
                 notes.push(format!(
-                    "{BAZELRC} is a symlink; add these imports yourself: {}",
-                    self.import_lines().join("; ")
+                    "{BAZELRC} is a symlink; add this import yourself: {}",
+                    import_line()
                 ));
             } else if !self.collisions.is_empty() {
                 let collision = dx_preset::PresetError::OwnedCollision {
                     lines: self.collisions.join(", "),
                 };
-                notes.push(format!("{collision}; preset imports not added"));
+                notes.push(format!("{collision}; preset import not added"));
             }
-        } else if self.partial() {
-            let absent: Vec<_> = self
-                .layers
-                .iter()
-                .filter(|(_, import)| *import == ImportState::Absent)
-                .map(|(layer, _)| layer.file_name())
-                .collect();
-            notes.push(format!(
-                "{BAZELRC} does not import {}; add the import or comment it out to opt out",
-                absent.join(", ")
-            ));
         }
         notes
     }
-
-    fn import_lines(&self) -> Vec<String> {
-        Layer::ALL
-            .iter()
-            .map(|layer| dx_preset::import_line(CONSUMER_DIR, *layer))
-            .collect()
-    }
-}
-
-#[must_use]
-pub fn layer_rel(layer: Layer) -> String {
-    format!("{CONSUMER_DIR}/{}", layer.file_name())
 }
 
 #[must_use]
 pub fn preset_paths() -> Vec<String> {
-    let mut paths = vec![BAZELRC.to_owned(), GITIGNORE.to_owned()];
-    paths.extend(Layer::ALL.iter().map(|layer| layer_rel(*layer)));
-    paths
+    vec![
+        BAZELRC.to_owned(),
+        GITIGNORE.to_owned(),
+        PRESET_FILE.to_owned(),
+    ]
 }
 
 #[must_use]
 pub fn preset_files() -> Vec<(String, String)> {
-    let imports: Vec<String> = Layer::ALL
-        .iter()
-        .map(|layer| dx_preset::import_line(CONSUMER_DIR, *layer))
-        .collect();
     vec![
         (
             BAZELRC.to_owned(),
-            with_header(
-                Ownership::Lines,
-                BAZELRC,
-                &format!("{}\n", imports.join("\n")),
-            ),
+            with_header(Ownership::Lines, BAZELRC, &format!("{}\n", import_line())),
         ),
         (
             GITIGNORE.to_owned(),
@@ -140,23 +95,25 @@ pub fn inspect_preset(root: &Path) -> Result<PresetState, AdoptError> {
     let rc_text = text.unwrap_or_default();
     let ignore_text = ignore_with_missing(read_text(&root.join(GITIGNORE), GITIGNORE)?);
     let repo = dx_module_bazel::rules_dx_repo(root);
-    let layers = layer_import_state(&rc_text, CONSUMER_DIR);
     Ok(PresetState {
-        collisions: owned_collisions_in_content(&rc_text, &render_all(&repo)),
+        collisions: owned_collisions_in_content(&rc_text, &render(&repo)),
+        import: import_state(&rc_text),
         rc_text,
         rc_exists,
         rc_symlink,
         ignore_text,
-        layers,
     })
 }
 
 fn ignores(lines: &[&str], entry: &str) -> bool {
+    let entry_is_dir = entry.ends_with('/');
     let entry = entry.trim_matches('/');
     lines.iter().any(|line| {
-        let line = line.trim().trim_matches('/');
+        let line = line.trim();
+        let dir_only = line.ends_with('/');
+        let line = line.trim_matches('/');
         !line.is_empty()
-            && (entry == line
+            && ((entry == line && (entry_is_dir || !dir_only))
                 || entry
                     .strip_prefix(line)
                     .is_some_and(|rest| rest.starts_with('/')))
@@ -188,9 +145,9 @@ fn ignore_with_missing(text: Option<String>) -> Option<String> {
     Some(text)
 }
 
-fn layers_tracked(root: &Path) -> bool {
+fn preset_tracked(root: &Path) -> bool {
     dx_process::capture::run_checked(
-        dx_process::capture::git(root).args(["ls-files", "--", CONSUMER_DIR]),
+        dx_process::capture::git(root).args(["ls-files", "--", PRESET_FILE]),
         dx_process::capture::DEFAULT_TIMEOUT,
     )
     .is_ok_and(|out| !out.stdout.is_empty())
@@ -198,7 +155,7 @@ fn layers_tracked(root: &Path) -> bool {
 
 fn tracked_note() -> String {
     format!(
-        "{CONSUMER_DIR} is committed; run `git rm --cached -r {CONSUMER_DIR}` to stop tracking it"
+        "{PRESET_FILE} is committed; run `git rm --cached -r {PRESET_FILE}` to stop tracking it"
     )
 }
 
@@ -234,7 +191,7 @@ pub fn write_preset(
     if state.will_import() {
         let pin = std::fs::read_to_string(root.join(".bazelversion")).unwrap_or_default();
         notes.extend(crate::status::old_pin_note(&pin));
-        let mut text = prepend_imports(&state.rc_text, CONSUMER_DIR, &Layer::ALL);
+        let mut text = prepend_import(&state.rc_text);
         if !state.rc_exists {
             text = with_header(Ownership::Lines, BAZELRC, &text);
         }
@@ -245,7 +202,7 @@ pub fn write_preset(
         write(root, GITIGNORE, text)?;
         applied.wrote.push(GITIGNORE.to_owned());
     }
-    if layers_tracked(root) {
+    if preset_tracked(root) {
         notes.push(tracked_note());
     }
     Ok(())
@@ -279,7 +236,7 @@ pub fn preset_drift(root: &Path) -> PresetDrift {
     if state.ignore_text.is_some() {
         drift.stale.push(GITIGNORE.to_owned());
     }
-    if layers_tracked(root) {
+    if preset_tracked(root) {
         drift.other.push(tracked_note());
     }
     drift
@@ -310,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_dir_gets_layers_and_imports_then_nothing() {
+    fn empty_dir_gets_the_import_then_nothing() {
         let scratch = dx_test_scratch::scratch("dx-preset-empty-").unwrap();
         let root = scratch.path();
         let (wrote, notes) = apply(root);
@@ -376,27 +333,42 @@ mod tests {
     }
 
     #[test]
-    fn commented_import_opts_a_layer_out_and_unlisted_one_is_noted() {
+    fn commented_import_opts_out_and_a_deleted_one_comes_back() {
         let scratch = dx_test_scratch::scratch("dx-preset-optout-").unwrap();
         let root = scratch.path();
         apply(root);
-        let resources = dx_preset::import_line(CONSUMER_DIR, Layer::Resources);
+        let import = import_line();
         let rc = std::fs::read_to_string(root.join(".bazelrc")).expect("rc");
         std::fs::write(
             root.join(".bazelrc"),
-            rc.replace(&resources, &format!("# {resources}")),
+            rc.replace(&import, &format!("# {import}")),
         )
         .expect("comment");
         assert_eq!(preset_drift(root), PresetDrift::default());
         assert_eq!(apply(root).0, [] as [String; 0]);
         std::fs::write(
             root.join(".bazelrc"),
-            rc.replace(&format!("{resources}\n"), ""),
+            rc.replace(&format!("{import}\n"), ""),
         )
         .expect("delete");
-        let drift = preset_drift(root);
-        assert!(drift.other[0].contains("resources.bazelrc"), "{drift:?}");
-        assert_eq!(apply(root).0, [] as [String; 0]);
+        assert_eq!(preset_drift(root).stale, [BAZELRC]);
+        assert_eq!(apply(root).0, [BAZELRC]);
+        assert_eq!(
+            import_state(&std::fs::read_to_string(root.join(".bazelrc")).expect("rc")),
+            ImportState::Active
+        );
+    }
+
+    #[test]
+    fn split_layer_imports_do_not_count_as_the_import() {
+        let scratch = dx_test_scratch::scratch("dx-preset-split-").unwrap();
+        let root = scratch.path();
+        let old = "try-import %workspace%/.dx/bazelrc/correctness.bazelrc\n";
+        std::fs::write(root.join(".bazelrc"), old).expect("rc");
+        assert_eq!(preset_drift(root).stale, [BAZELRC, GITIGNORE]);
+        apply(root);
+        let rc = std::fs::read_to_string(root.join(".bazelrc")).expect("rc");
+        assert_eq!(import_state(&rc), ImportState::Active);
     }
 
     #[test]
@@ -429,16 +401,22 @@ mod tests {
 
     #[test]
     fn an_equal_or_ancestor_line_ignores_the_entry() {
-        for line in [".dx/", "/.dx", "/.dx/bazelrc", ".dx/bazelrc/", "bazel-*"] {
-            let entry = if line == "bazel-*" {
-                "/bazel-*"
-            } else {
-                "/.dx/bazelrc/"
-            };
-            assert!(ignores(&[line], entry), "{line}");
-        }
-        for line in ["dx/", ".dx/bazel", "!.dx/", "# /.dx/bazelrc/"] {
-            assert!(!ignores(&[line], "/.dx/bazelrc/"), "{line}");
+        let cases = [
+            (".dx/", "/.dx/bazelrc", true),
+            ("/.dx", "/.dx/bazelrc", true),
+            ("/.dx/bazelrc", "/.dx/bazelrc", true),
+            (".dx/bazelrc", "/.dx/bazelrc", true),
+            ("/.dx/bazelrc/", "/.dx/bazelrc", false),
+            ("/.dx/local", "/.dx/local/", true),
+            ("/.dx/local/", "/.dx/local/", true),
+            ("bazel-*", "/bazel-*", true),
+            ("dx/", "/.dx/bazelrc", false),
+            (".dx/bazel", "/.dx/bazelrc", false),
+            ("!.dx/", "/.dx/bazelrc", false),
+            ("# /.dx/bazelrc", "/.dx/bazelrc", false),
+        ];
+        for (line, entry, ignored) in cases {
+            assert_eq!(ignores(&[line], entry), ignored, "{line} {entry}");
         }
         assert_eq!(
             ignore_with_missing(None).expect("all").lines().count(),
@@ -447,14 +425,14 @@ mod tests {
     }
 
     #[test]
-    fn tracked_layers_get_the_git_rm_note() {
+    fn a_tracked_preset_gets_the_git_rm_note() {
         let scratch = dx_test_scratch::scratch("dx-preset-tracked-").unwrap();
         let root = scratch.path().join("repo");
         std::fs::create_dir_all(&root).expect("dir");
         dx_test_scratch::git(&root, scratch.path(), &["init", "-q"]).unwrap();
         apply(&root);
-        write(&root, &layer_rel(Layer::Resources), "build --jobs=2\n").expect("layer");
-        dx_test_scratch::git(&root, scratch.path(), &["add", "-f", CONSUMER_DIR]).unwrap();
+        write(&root, PRESET_FILE, "build --jobs=2\n").expect("preset");
+        dx_test_scratch::git(&root, scratch.path(), &["add", "-f", PRESET_FILE]).unwrap();
         assert!(preset_drift(&root).other.contains(&tracked_note()));
         assert!(apply(&root).1.contains(&tracked_note()));
     }

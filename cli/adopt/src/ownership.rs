@@ -116,9 +116,7 @@ mod tests {
     #[test]
     fn header_uses_the_comment_syntax_of_the_file() {
         assert_eq!(
-            Ownership::Whole
-                .header(".dx/bazelrc/x.bazelrc", None)
-                .as_deref(),
+            Ownership::Whole.header("tools/x.bazelrc", None).as_deref(),
             Some("# dx: generated, do not edit")
         );
         assert_eq!(

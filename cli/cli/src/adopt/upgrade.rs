@@ -884,7 +884,7 @@ mod tests {
     }
 
     #[test]
-    fn upgrade_refreshes_stale_layers_hooks_and_claude_md() {
+    fn upgrade_refreshes_a_stale_preset_hooks_and_claude_md() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-kinds-", OLD);
         let plan =
             init_files::plan(&root, "refresh", false, &dx_plan::args::Agent::ALL).expect("plan");
@@ -902,7 +902,7 @@ mod tests {
         dx_adopt::write_version_pin(&root, OLD).expect("pin");
         sh_launcher(&root, OLD);
         let stale = [
-            (".dx/bazelrc/correctness.bazelrc", "old\n".to_owned()),
+            (".dx/bazelrc", "old\n".to_owned()),
             (dx_worktree::setup::HOOK_FILES[0].path, "{}".to_owned()),
             ("CLAUDE.md", "# Mine\n".to_owned()),
         ];

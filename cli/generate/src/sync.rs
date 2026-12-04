@@ -164,17 +164,6 @@ fn render_and_write(
         detected: true,
         ..SyncReport::default()
     };
-    for (rel, bytes) in &files {
-        let path = root.join(rel);
-        if std::fs::read(&path).is_ok_and(|old| old == *bytes) {
-            continue;
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(io_error(parent))?;
-        }
-        dx_atomic_fs::write_atomic(&path, bytes).map_err(io_error(&path))?;
-        report.written.push(rel.clone());
-    }
     let mut keep: BTreeSet<&str> = files.keys().map(String::as_str).collect();
     let mut kept_dirs = Vec::new();
     for (file, paths) in &snapshot.dx_refs {
@@ -214,6 +203,17 @@ fn render_and_write(
             kept_dirs: &kept_dirs,
         };
         remove_stale(&dx, dx_path::state::DX_DIR, &stale, &mut report.deleted)?;
+    }
+    for (rel, bytes) in &files {
+        let path = root.join(rel);
+        if std::fs::read(&path).is_ok_and(|old| old == *bytes) {
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(io_error(parent))?;
+        }
+        dx_atomic_fs::write_atomic(&path, bytes).map_err(io_error(&path))?;
+        report.written.push(rel.clone());
     }
     Ok((report, files.into_keys().collect()))
 }
@@ -472,6 +472,7 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
         buf.extend_from_slice(bytes);
     };
     field(VERSION.as_bytes());
+    field(dx_preset::render(dx_preset::DEFAULT_REPO).as_bytes());
     for bytes in [&snapshot.config, &snapshot.pins] {
         match bytes {
             Some(bytes) => {

@@ -83,9 +83,9 @@ cargo.annotation(
 
 - No language needs a flag to build with its default toolchain. A flag only picks another registered toolchain or a mode.
 - A rule that chooses what to build for takes `platforms` and applies a transition. No consumer sets `--platforms`, a minimum OS flag or an SDK version flag.
-- A flag Bazel can take only from an rc file is in the manifest `setup.flags`. dx writes it into `.dx/bazelrc/` when the workspace has that language's files.
-- The `.bazelrc` that `dx init` writes holds the `try-import` lines of `.dx/bazelrc/`. It holds no other flag.
-- Root `.bazelrc` gets language flags from the same generated layers. It sets no other build flag.
+- A flag Bazel can take only from an rc file is in the manifest `setup.flags`. dx writes it into `.dx/bazelrc` when the workspace has that language's files.
+- The `.bazelrc` that `dx init` writes holds the `try-import` line of `.dx/bazelrc`. It holds no other flag.
+- Root `.bazelrc` gets language flags from the same generated `.dx/bazelrc`. It sets no other build flag.
 
 ## Platform families
 
@@ -106,7 +106,7 @@ What a consumer writes beyond its sources:
 ## Manifest
 
 - `setup` is a field of `<lang>/lang.json`. Its keys are `licenses`, `flags`, `hubs` and `cc_toolchains`.
-- `cc_toolchains` is true for a language whose rules need a C or C++ toolchain. When the workspace has a detected language and none sets it, `.dx/bazelrc/` turns off the rules_dx C and C++ toolchains and Bazel's host detection on Linux and macOS.
+- `cc_toolchains` is true for a language whose rules need a C or C++ toolchain. When the workspace has a detected language and none sets it, `.dx/bazelrc` turns off the rules_dx C and C++ toolchains and Bazel's host detection on Linux and macOS.
 - `hubs` holds the ecosystem entries that `locks.md` fixes.
 - `dx init` reads `setup`. No Rust file repeats an extension label, a tag name or a rule-set version.
 

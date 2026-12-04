@@ -989,12 +989,11 @@ fn probes_carry_the_dx_settings_only_on_build_like_verbs_of_a_rust_consumer() {
     };
     let none = [("cquery", 0), ("build", 0), ("query", 0), ("fetch", 0)];
     assert_eq!(carried_by(&session), none);
-    let layers = scratch.path().join(".dx/bazelrc");
-    std::fs::create_dir_all(&layers).unwrap();
-    let layer = settings.iter().map(|setting| format!("build {setting}\n"));
+    std::fs::create_dir_all(scratch.path().join(".dx")).unwrap();
+    let preset = settings.iter().map(|setting| format!("build {setting}\n"));
     std::fs::write(
-        layers.join("correctness.bazelrc"),
-        layer.collect::<String>(),
+        scratch.path().join(dx_preset::PRESET_FILE),
+        preset.collect::<String>(),
     )
     .unwrap();
     assert_eq!(
@@ -2118,9 +2117,9 @@ fn windows_bash_prefers_bazel_sh_then_the_first_existing_candidate() {
 }
 
 #[test]
-fn rename_preset_points_layers_at_the_consumer_repo_name() {
+fn rename_preset_points_the_preset_at_the_consumer_repo_name() {
     let dir = tempfile::tempdir().unwrap();
-    let layer = dir.path().join(".dx/bazelrc/correctness.bazelrc");
+    let layer = dir.path().join(dx_preset::PRESET_FILE);
     std::fs::create_dir_all(layer.parent().unwrap()).unwrap();
     std::fs::write(
         &layer,

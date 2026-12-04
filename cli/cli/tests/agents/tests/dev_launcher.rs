@@ -400,12 +400,12 @@ mod sh {
 
     fn checkout(root: &Path) {
         std::fs::create_dir_all(root.join("cli/cli")).expect("cli dir");
-        std::fs::create_dir_all(root.join(".dx/bazelrc")).expect("bazelrc dir");
+        std::fs::create_dir_all(root.join(".dx")).expect("dx dir");
         std::fs::create_dir_all(root.join("tools")).expect("tools dir");
         std::fs::copy(env_file("DX_MODULE"), root.join("MODULE.bazel")).expect("module");
         std::fs::write(root.join("cli/cli/BUILD.bazel"), "").expect("build file");
         std::fs::write(root.join("BUILD.bazel"), "").expect("root build file");
-        std::fs::write(root.join(".dx/bazelrc/resources.bazelrc"), "").expect("preset");
+        std::fs::write(root.join(".dx/bazelrc"), "").expect("preset");
         let launcher = root.join("tools/dx");
         let text = std::fs::read_to_string(env_file("DX_LAUNCHER_SH")).expect("launcher");
         dx_testing::executable_script(&launcher, &text);
@@ -1750,10 +1750,10 @@ mod sh {
     }
 
     #[test]
-    fn source_launcher_rebuilds_after_a_preset_layer_edit() {
+    fn source_launcher_rebuilds_after_a_preset_edit() {
         let repo = source_repo("dx-launcher-preset-");
         repo.run_ok();
-        touch_later(&repo.root().join(".dx/bazelrc/resources.bazelrc"));
+        touch_later(&repo.root().join(".dx/bazelrc"));
         repo.run_ok();
         assert_eq!(repo.builds(), 2);
     }
@@ -2315,7 +2315,7 @@ mod cmd {
 
     fn checkout(root: &Path) {
         std::fs::create_dir_all(root.join("cli/cli")).expect("cli dir");
-        std::fs::create_dir_all(root.join(".dx/bazelrc")).expect("bazelrc dir");
+        std::fs::create_dir_all(root.join(".dx")).expect("dx dir");
         std::fs::create_dir_all(root.join("tools")).expect("tools dir");
         std::fs::write(
             root.join("MODULE.bazel"),
@@ -2323,7 +2323,7 @@ mod cmd {
         )
         .expect("module");
         std::fs::write(root.join("cli/cli/BUILD.bazel"), "").expect("build file");
-        std::fs::write(root.join(".dx/bazelrc/resources.bazelrc"), "").expect("preset");
+        std::fs::write(root.join(".dx/bazelrc"), "").expect("preset");
         let text = std::fs::read_to_string(env_file("DX_LAUNCHER_CMD")).expect("launcher");
         std::fs::write(
             root.join("tools/dx.cmd"),
@@ -2498,7 +2498,7 @@ mod cmd {
         assert_eq!(builds(), 1, "an unchanged tree runs dx without Bazel");
         let preset = std::fs::File::options()
             .write(true)
-            .open(root.join(".dx/bazelrc/resources.bazelrc"))
+            .open(root.join(".dx/bazelrc"))
             .expect("open preset");
         preset
             .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(3600))
@@ -2634,7 +2634,7 @@ mod cmd {
     fn touch_preset(root: &Path) {
         let preset = std::fs::File::options()
             .write(true)
-            .open(root.join(".dx/bazelrc/resources.bazelrc"))
+            .open(root.join(".dx/bazelrc"))
             .expect("open preset");
         preset
             .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(3600))
@@ -3312,7 +3312,7 @@ mod cmd {
         .expect("failing bazel stub");
         let preset = std::fs::File::options()
             .write(true)
-            .open(root.join(".dx/bazelrc/resources.bazelrc"))
+            .open(root.join(".dx/bazelrc"))
             .expect("open preset");
         preset
             .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(3600))
@@ -3366,7 +3366,7 @@ mod cmd {
         .expect("failing bazel stub");
         let preset = std::fs::File::options()
             .write(true)
-            .open(root.join(".dx/bazelrc/resources.bazelrc"))
+            .open(root.join(".dx/bazelrc"))
             .expect("open preset");
         preset
             .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(3600))

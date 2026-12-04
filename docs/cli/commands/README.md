@@ -248,7 +248,7 @@ tools/dx worktree prune --apply
 Local runs of `build`, `test`, `coverage` and `run` also pass
 `--repo_contents_cache_gc_max_age=3d`, so Bazel drops repository contents cache
 entries unused for 3 days. dx skips it under `CI=true` and when an rc file sets
-it. The `resources` layer of `dx init` writes the same flag, and sets 60d under
+it. The `.dx/bazelrc` preset of `dx init` writes the same flag, and sets 60d under
 `--config=ci`. The `disk_low` line is not printed under `CI=true`.
 
 ## Environment

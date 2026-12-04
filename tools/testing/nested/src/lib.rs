@@ -1695,7 +1695,7 @@ impl Case {
 
     /// Starts a case whose workspace depends on this `rules_dx` checkout, with `extra_module` appended.
     ///
-    /// The workspace imports the preset layers from `.dx/bazelrc`, the way `dx init` lays them out.
+    /// The workspace imports the preset from `.dx/bazelrc`, the way `dx init` lays it out.
     ///
     /// # Errors
     ///
@@ -1723,16 +1723,8 @@ impl Case {
             &consumer_module(rules, &version, extra_module),
         );
         seed_rules_dx_lock(case.root(), rules);
-        let mut imports = String::new();
-        for layer in dx_preset::Layer::ALL {
-            let file = layer.file_name();
-            case.write(
-                format!(".dx/bazelrc/{file}"),
-                &dx_testing::preset_layer(layer),
-            );
-            imports.push_str(&format!("try-import %workspace%/.dx/bazelrc/{file}\n"));
-        }
-        case.write(".bazelrc", &imports);
+        case.write(dx_preset::PRESET_FILE, &dx_testing::preset_rc());
+        case.write(".bazelrc", &format!("{}\n", dx_preset::import_line()));
         case.write(".bazelignore", ".dx\n");
         case
     }
@@ -1754,7 +1746,7 @@ impl Case {
     ///
     /// The module gets the first fixture's extension lines, the rules_dx patches `dx generate` gives and
     /// `extra_module`; every other fixture file is written as is. When no language in `langs`
-    /// needs a C or C++ toolchain, the correctness layer turns them off the way `dx generate` does.
+    /// needs a C or C++ toolchain, the preset turns them off the way `dx generate` does.
     ///
     /// # Errors
     ///
@@ -1785,10 +1777,10 @@ impl Case {
             }
         }
         if dx_families::cc_toolchains_off(langs.iter().copied()) {
-            let layer = format!(".dx/bazelrc/{}", dx_preset::Layer::Correctness.file_name());
-            let text = dx_testing::read_text(&case.root().join(&layer));
+            let preset = dx_preset::PRESET_FILE;
+            let text = dx_testing::read_text(&case.root().join(preset));
             let off = dx_preset::render_cc_off(dx_preset::DEFAULT_REPO);
-            case.write(&layer, &format!("{text}{off}"));
+            case.write(preset, &format!("{text}{off}"));
         }
         Ok(case)
     }

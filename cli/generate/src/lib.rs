@@ -15,7 +15,6 @@ pub mod tools_gen;
 use std::collections::{BTreeMap, BTreeSet};
 
 use dx_config::{CROSS_FAMILY_TOOLS, DxConfig, SelectionProblem, Tier};
-use dx_preset::Layer;
 
 pub use crate::references::dx_paths;
 pub use crate::sync::{Mode, SyncError, SyncReport, plan, sync};
@@ -378,12 +377,10 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
         )
         .into_bytes(),
     );
-    for layer in Layer::ALL {
-        out.insert(
-            format!(".dx/bazelrc/{}", layer.file_name()),
-            bazelrc(layer, &inputs.repo, root, &tools, &tiers, &detected).into_bytes(),
-        );
-    }
+    out.insert(
+        dx_preset::PRESET_FILE.to_owned(),
+        bazelrc(&inputs.repo, root, &tools, &tiers, &detected).into_bytes(),
+    );
     if let Some((path, text)) = root_block::render(inputs.root_build.as_ref(), &exports)? {
         out.insert(path, text.into_bytes());
     }
@@ -625,17 +622,13 @@ impl Literal<'_> {
 }
 
 fn bazelrc(
-    layer: Layer,
     repo: &str,
     root: Tier,
     tools: &[Tool],
     selected: &BTreeMap<&str, Tier>,
     detected: &BTreeSet<String>,
 ) -> String {
-    let mut text = dx_preset::render_layer_with(layer, repo, Some(root == Tier::Strict));
-    if layer != Layer::Correctness {
-        return text;
-    }
+    let mut text = dx_preset::render_with(repo, Some(root == Tier::Strict));
     text.push_str(&format!("\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}\n"));
     let off: Vec<&str> = FLAGGED_TOOLS
         .iter()

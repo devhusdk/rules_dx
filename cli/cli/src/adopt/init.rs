@@ -1512,7 +1512,11 @@ mod tests {
         let inv = invocation(&["init", "--apply", "demo"]);
         assert_eq!(run(&inv, &root).0, 0);
         let rc = std::fs::read_to_string(root.join("demo/.bazelrc")).expect("bazelrc");
-        assert!(rc.contains("try-import %workspace%/.dx/bazelrc/"), "{rc}");
+        assert!(
+            rc.lines()
+                .any(|line| line == "try-import %workspace%/.dx/bazelrc"),
+            "{rc}"
+        );
         assert!(!rc.contains("--registry"), "{rc}");
         let before = tree(&root);
         let (code, out, err) = run(&inv, &root);

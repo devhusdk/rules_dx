@@ -250,7 +250,7 @@ fn archive_ships_the_consumer_with_the_files_dx_generates() {
     for path in [
         "MODULE.bazel",
         ".dx/BUILD.bazel",
-        ".dx/bazelrc/correctness.bazelrc",
+        ".dx/bazelrc",
         ".dx/config/ruff/base.toml",
         "third_party/rules_dx/BUILD.bazel",
         "third_party/rules_dx/rules_dx.MODULE.bazel",

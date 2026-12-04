@@ -120,9 +120,9 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 
 ## Ignore files and editor settings
 
-The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.dx/bazelrc/`, `/.dx/local/docs/`, `/.dx/local/results.json`, `/.dx/local/timings/`, `/.dx/local/fuzz/`, `/.dx/local/advisory/`, `/.dx/local/bench/`, `/.dx/local/` and `/.vscode/.rules_rust_analyzer/`. rules_rust's rust-analyzer discovery writes its warnings log under `.vscode/.rules_rust_analyzer/`.
+The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.dx/bazelrc`, `/.dx/local/docs/`, `/.dx/local/results.json`, `/.dx/local/timings/`, `/.dx/local/fuzz/`, `/.dx/local/advisory/`, `/.dx/local/bench/`, `/.dx/local/` and `/.vscode/.rules_rust_analyzer/`. rules_rust's rust-analyzer discovery writes its warnings log under `.vscode/.rules_rust_analyzer/`.
 
-The `.bazelignore` lists each `.dx` scratch directory, `.dx/local` and `.dx/bazelrc`, and leaves `.dx/config` visible to Bazel. An existing `.bazelignore` is left alone. If it lists neither `.dx` nor `.dx/local`, `dx init --apply` prints this to stderr:
+The `.bazelignore` lists each `.dx` scratch directory and `.dx/local`, and leaves `.dx/config` visible to Bazel. An existing `.bazelignore` is left alone. If it lists neither `.dx` nor `.dx/local`, `dx init --apply` prints this to stderr:
 
 ```text
 dx: .bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state
@@ -207,15 +207,15 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.dx/pins` | whole | Generated. One `<version> <sha256> <asset>` line per release binary, for the current version only. `dx init --apply` and `dx upgrade --apply` rewrite it when it differs. Edit the `MODULE.bazel` version, not this file. |
 | `tools/dx`, `tools/dx.cmd` | whole | Written when missing. Rewritten when it differs from the current launcher text. A launcher dx did not write is kept. On Linux the launcher needs glibc 2.28 or newer and stops with a message on musl (Alpine) or older glibc. |
 | `tools/bazel`, `tools/bazel.bat` | whole | Written when missing. Rewritten when it differs from the current [Bazel wrapper](#bazel-wrapper) text. A wrapper dx did not write is kept, and `dx status` warns about it. |
-| `.dx/bazelrc/correctness.bazelrc`, `.dx/bazelrc/performance.bazelrc`, `.dx/bazelrc/resources.bazelrc` | whole | Generated from `dx.toml`, not committed. Rewritten when they differ, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`. The correctness layer sets `--@rules_dx//config:tool_<tool>=@rules_dx//config:off_tool` for each tool no selected family runs, so Bazel never fetches it. When the tree or `dx.toml` has a language and no language there needs a C or C++ toolchain, the layer also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `[families.cc]` to `dx.toml` to keep them, for example for a Python sdist with native code. |
-| `.bazelrc` | lines | Created when missing. Three `try-import %workspace%/.dx/bazelrc/<layer>.bazelrc` lines are added at the top when none exists, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
+| `.dx/bazelrc` | whole | Generated from `dx.toml`, not committed. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`. It sets `--@rules_dx//config:tool_<tool>=@rules_dx//config:off_tool` for each tool no selected family runs, so Bazel never fetches it. When the tree or `dx.toml` has a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `[families.cc]` to `dx.toml` to keep them, for example for a Python sdist with native code. |
+| `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
 | `MODULE.bazel` | lines | Written in a fresh directory. |
 | `.bazelversion` | once | Written in a fresh directory only. |
 | `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. |
 | `.bazelignore` | lines | Written when missing. |
 | `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .dx/local/bin` and `watch_file .dx/local/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |
 | `.vscode/extensions.json` | lines | Written when missing. Recommended extension ids that are missing are added, and the lint and format extensions of deselected tools are removed; other ids stay in order. |
-| `.dx/BUILD.bazel` | whole | Generated from `dx.toml` (see the [config reference](config.md#dxtoml)): the workspace policy for the families found in the tree, and a `<tool>_config` target for each root tool config. The correctness layer selects it with `--@rules_dx//config:workspace=//.dx:policy`. A flag in your root `.bazelrc` after the imports wins. |
+| `.dx/BUILD.bazel` | whole | Generated from `dx.toml` (see the [config reference](config.md#dxtoml)): the workspace policy for the families found in the tree, and a `<tool>_config` target for each root tool config. `.dx/bazelrc` selects it with `--@rules_dx//config:workspace=//.dx:policy`. A flag in your root `.bazelrc` after the import wins. |
 | `.dx/config/` | whole | Generated from `dx.toml`: a `base.<ext>` for each tool of a family found in the tree, on the tier `dx.toml` picks. dx removes the files under `.dx` that it does not generate. |
 | `BUILD.bazel` | once | Written when the root has neither `BUILD` nor `BUILD.bazel`. When the root has tool configs such as `ruff.toml`, dx keeps a marked `# dx:begin exports` block in it and leaves the rest alone. |
 | `.devcontainer/devcontainer.json` | pin | Written when missing. Only the `image` and the bazel feature version are updated, and only while they still name the image and feature dx wrote. Another image or feature is kept. |
@@ -234,7 +234,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 
 `.vscode/extensions.json` recommends the Bazel extension, plus the editor extension for each language with files in the tree (Python for `.py`, Go for `.go`, and so on). Edit the file to change the list. `dx init` adds missing ids and removes the lint and format extensions of deselected tools; other ids stay.
 
-Check reports a missing essential path or a stale path as drift, and exits `1`. It reports any other missing planned path as absent and exits `0`. An old dx key in `.vscode/settings.json`, or an old pin in `.github/workflows/ci.yml`, is stale. Deleting a tool file stops check from reporting it, and `dx init --apply` does not write it again unless you pass `--agents`. `dx init --apply` recreates an absent path. To opt out of a preset layer, comment out its import (see
+Check reports a missing essential path or a stale path as drift, and exits `1`. It reports any other missing planned path as absent and exits `0`. An old dx key in `.vscode/settings.json`, or an old pin in `.github/workflows/ci.yml`, is stale. Deleting a tool file stops check from reporting it, and `dx init --apply` does not write it again unless you pass `--agents`. `dx init --apply` recreates an absent path. To opt out of the preset, comment out its import (see
 [Bazel preset](#bazel-preset)).
 
 ## Init plan
@@ -254,8 +254,8 @@ for one platform. Sections:
   `--extra_toolchains` beats all of them. Registrations of repos dx cannot link to an
   ecosystem are never flagged.
 - `bazelrc conflicts`: a line in the root `.bazelrc`, or a file it imports through
-  `%workspace%/`, that exactly repeats a flag line the dx preset layers own. Advisory; dx
-  does not import the layers while the root file repeats them, so drop the line.
+  `%workspace%/`, that exactly repeats a flag line the dx preset owns. Advisory; dx
+  does not import the preset while the root file repeats it, so drop the line.
 - `workspace_ignored`: a `WORKSPACE` or `WORKSPACE.bazel` in the root. Bazel 9 does not read
   it, so its repos must move to `MODULE.bazel`; dx does not translate the file. Advisory, and
   reported even when there is no `MODULE.bazel` yet: check prints
@@ -409,26 +409,21 @@ To adopt `rules_dx` in a repo that already uses upstream rules, see
 
 ## Bazel preset
 
-`dx init --apply` writes the execution preset as three generated layers,
-`.dx/bazelrc/correctness.bazelrc`, `performance.bazelrc` and `resources.bazelrc`,
-and puts three `try-import %workspace%/.dx/bazelrc/<layer>.bazelrc` lines at the top
-of the root `.bazelrc` (created when missing; its other bytes, BOM and line
-endings stay as they are) and `try-import %workspace%/user.bazelrc` at the bottom
-when no line names `user.bazelrc`. The layers are gitignored. Before each command, dx writes
-any imported layer that is missing or out of date, so a fresh clone needs no extra step.
-Plain `bazel` skips layers that do not exist.
+`dx init --apply` writes the execution preset to one generated file, `.dx/bazelrc`,
+and puts a `try-import %workspace%/.dx/bazelrc` line at the top of the root
+`.bazelrc` (created when missing; its other bytes, BOM and line endings stay as
+they are) and `try-import %workspace%/user.bazelrc` at the bottom when no line
+names `user.bazelrc`. `.dx/bazelrc` is gitignored. Before each command, dx writes
+it when it is missing or out of date, so a fresh clone needs no extra step.
+Plain `bazel` skips the import while the file does not exist.
 
-- A layer file is created when missing and rewritten when it carries the dx
-  header and differs from this dx. A file without the header, or a symlink, is
-  left alone with a note.
-- Opt out of a layer by commenting its import out (`# try-import ...`). Commenting
-  out all three drops the preset; the files may then be deleted. Imports are added
-  only when no line, active or commented, names a `.dx/bazelrc` layer. If some
-  are present and one is missing, check mode reports it and apply prints a note.
-- If git lists files under `.dx/bazelrc`, both modes print a note to run
-  `git rm --cached -r .dx/bazelrc`; dx never runs it.
+- Opt out of the preset by commenting its import out (`# try-import ...`); the
+  file may then be deleted. The import is added only when no line, active or
+  commented, names `.dx/bazelrc`.
+- If git lists `.dx/bazelrc`, both modes print a note to run
+  `git rm --cached .dx/bazelrc`; dx never runs it.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
-  prints a note and adds no imports.
+  prints a note and adds no import.
 - Warnings are errors by default in the rules_dx wrappers. Add
   `common --@rules_dx//config:warnings_as_errors=false` to the root `.bazelrc` to
   turn that off repo-wide; a target can override it with `warnings_as_errors`.

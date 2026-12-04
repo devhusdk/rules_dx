@@ -48,7 +48,7 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 5. Existing launchers `tools/dx` and `tools/dx.cmd`.
 6. Dx-owned keys of an existing `.vscode/settings.json` and the `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
 7. The dx block of an existing `AGENTS.md`.
-8. Stale preset layers under `.dx/`. `.bazelrc` is untouched.
+8. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
 9. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
 10. Editor files in `.dx/local/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
 

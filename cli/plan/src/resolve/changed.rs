@@ -2213,20 +2213,18 @@ mod tests {
         write(
             &workspace,
             ".bazelrc",
-            "import %workspace%/.dx/bazelrc/correctness.bazelrc\ntry-import %workspace%/user.bazelrc\n",
-        ).unwrap();
-        write(&workspace, ".dx/bazelrc/BUILD.bazel", "").unwrap();
-        write(
-            &workspace,
-            ".dx/bazelrc/correctness.bazelrc",
-            "import \"%workspace%/.dx/bazelrc/nested.bazelrc\"\nimport %workspace%/.bazelrc\n",
+            "import %workspace%/.dx/bazelrc\ntry-import %workspace%/user.bazelrc\n",
         )
         .unwrap();
-        write(&workspace, ".dx/bazelrc/nested.bazelrc", "build --x\n").unwrap();
-        for changed in [
-            ".dx/bazelrc/correctness.bazelrc",
-            ".dx/bazelrc/nested.bazelrc",
-        ] {
+        write(&workspace, "tools/BUILD.bazel", "").unwrap();
+        write(
+            &workspace,
+            ".dx/bazelrc",
+            "import \"%workspace%/tools/nested.bazelrc\"\nimport %workspace%/.bazelrc\n",
+        )
+        .unwrap();
+        write(&workspace, "tools/nested.bazelrc", "build --x\n").unwrap();
+        for changed in [".dx/bazelrc", "tools/nested.bazelrc"] {
             let selection = resolve_affected(
                 &[change(changed, dx_adopt::ChangeKind::Modified)],
                 &workspace,

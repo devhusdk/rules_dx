@@ -1,16 +1,23 @@
-pub(crate) fn parsed(words: &[&str]) -> dx_plan::args::Invocation {
-    dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parse")
+use core::time::Duration;
+use dx_plan::args;
+use dx_plan::args::Invocation;
+use dx_plan::slots;
+use dx_testing::cli;
+use std::path::Path;
+
+pub(crate) fn parsed(words: &[&str]) -> Invocation {
+    args::parse(&cli::strings(words)).expect("parse")
 }
 
-const SETTLE_LIMIT: std::time::Duration = std::time::Duration::from_secs(1);
+const SETTLE_LIMIT: Duration = Duration::from_secs(1);
 
-pub(crate) fn slot_settles_free(dir: &std::path::Path, count: usize) -> bool {
+pub(crate) fn slot_settles_free(dir: &Path, count: usize) -> bool {
     settles_within(dir, count, SETTLE_LIMIT)
 }
 
-fn settles_within(dir: &std::path::Path, count: usize, limit: std::time::Duration) -> bool {
+fn settles_within(dir: &Path, count: usize, limit: Duration) -> bool {
     (0..count).all(|index| {
-        let path = dx_plan::slots::slot_path(dir, index);
+        let path = slots::slot_path(dir, index);
         !path.exists() || dx_test_wait::lock_free(&path, limit).is_ok()
     })
 }
@@ -18,31 +25,28 @@ fn settles_within(dir: &std::path::Path, count: usize, limit: std::time::Duratio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::time::Duration;
+    use dx_plan::slots;
+    use std::sync::mpsc;
+    use std::thread;
 
     #[test]
     fn slot_settles_free_waits_for_a_late_release() {
         let scratch = dx_test_scratch::scratch("dx-settle-late-").unwrap();
         let dir = scratch.path().join("slots");
-        let held = dx_plan::slots::try_take(&dir, 1, "held")
+        let held = slots::try_take(&dir, 1, "held")
             .expect("try")
             .expect("free");
-        let (sender, settled) = std::sync::mpsc::channel();
+        let (sender, settled) = mpsc::channel();
         let waiter = dir.clone();
-        let settler = std::thread::spawn(move || {
+        let settler = thread::spawn(move || {
             sender
-                .send(settles_within(
-                    &waiter,
-                    1,
-                    std::time::Duration::from_secs(30),
-                ))
+                .send(settles_within(&waiter, 1, Duration::from_secs(30)))
                 .unwrap_or_default();
         });
         assert!(settled.try_recv().is_err(), "settled while still held");
         drop(held);
-        assert_eq!(
-            settled.recv_timeout(std::time::Duration::from_secs(30)),
-            Ok(true)
-        );
+        assert_eq!(settled.recv_timeout(Duration::from_secs(30)), Ok(true));
         settler.join().expect("join");
     }
 
@@ -50,7 +54,7 @@ mod tests {
     fn slot_settles_free_gives_up_on_a_held_slot() {
         let scratch = dx_test_scratch::scratch("dx-settle-held-").unwrap();
         let dir = scratch.path().join("slots");
-        let _held = dx_plan::slots::try_take(&dir, 1, "held")
+        let _held = slots::try_take(&dir, 1, "held")
             .expect("try")
             .expect("free");
         assert!(!slot_settles_free(&dir, 1));

@@ -5,15 +5,16 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use dx_error::DxError;
+use dx_error::stdio;
 
 const USAGE: &str = "usage: to_lcov --from clover|cobertura [--sources <file>] <in> <out>";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Args {
     from: String,
-    sources: Option<PathBuf>,
     input: PathBuf,
     output: PathBuf,
+    sources: Option<PathBuf>,
 }
 
 fn parse_args(args: &[OsString]) -> Result<Args, DxError> {
@@ -23,7 +24,11 @@ fn parse_args(args: &[OsString]) -> Result<Args, DxError> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.to_str() {
-            Some("--from") => from = iter.next().map(|v| v.to_string_lossy().into_owned()),
+            Some("--from") => {
+                from = iter
+                    .next()
+                    .map(|value| value.to_string_lossy().into_owned())
+            }
             Some("--sources") => sources = iter.next().map(PathBuf::from),
             _ => paths.push(PathBuf::from(arg)),
         }
@@ -53,31 +58,34 @@ fn convert(from: &str, xml: &str) -> Result<String, DxError> {
             )));
         }
     };
-    lcov.map_err(|e| DxError::failure(e.to_string()))
+    lcov.map_err(|error| DxError::failure(error.to_string()))
 }
 
 fn run(args: &[OsString]) -> Result<(), DxError> {
     let args = parse_args(args)?;
-    let xml = fs::read_to_string(&args.input)
-        .map_err(|e| DxError::infra(format!("cannot read {}: {e}", args.input.display())))?;
+    let xml = fs::read_to_string(&args.input).map_err(|error| {
+        DxError::infra(format!("cannot read {}: {error}", args.input.display()))
+    })?;
     let mut lcov = convert(&args.from, &xml)?;
     if let Some(path) = &args.sources {
         let list = fs::read_to_string(path)
-            .map_err(|e| DxError::infra(format!("cannot read {}: {e}", path.display())))?;
+            .map_err(|error| DxError::infra(format!("cannot read {}: {error}", path.display())))?;
         let sources: Vec<&str> = list.lines().filter(|line| !line.is_empty()).collect();
         lcov = crate::keep_sources(&lcov, &sources);
     }
     dx_atomic_fs::write_atomic(&args.output, lcov.as_bytes())
-        .map_err(|e| DxError::infra(format!("cannot write {}: {e}", args.output.display())))
+        .map_err(|error| DxError::infra(format!("cannot write {}: {error}", args.output.display())))
 }
 
 // LCOV_EXCL_START - reason: process entry point that exits, issue: 8104
+/// Main.
+#[inline]
 pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            dx_error::stdio::eprint_line(format_args!("dx: {error}"));
+            stdio::eprint_line(format_args!("dx: {error}"));
             error.into()
         }
     }
@@ -88,6 +96,7 @@ pub fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::ffi::OsString;
+    use std::process;
 
     fn strings(args: &[&str]) -> Vec<OsString> {
         args.iter().map(OsString::from).collect()
@@ -116,14 +125,14 @@ mod tests {
 
     #[test]
     fn rejects_missing_from_or_paths() {
-        assert!(parse_args(&strings(&["in", "out"])).is_err());
+        drop(parse_args(&strings(&["in", "out"])).expect_err("expected an error"));
         let error = parse_args(&strings(&["--from", "clover", "in"])).expect_err("one path");
         assert!(error.message().contains("got 1 path"), "{error}");
     }
 
     #[test]
     fn rejects_unknown_formats() {
-        assert!(convert("jacoco", "<report/>").is_err());
+        drop(convert("jacoco", "<report/>").expect_err("expected an error"));
     }
 
     #[cfg(unix)]
@@ -131,7 +140,7 @@ mod tests {
     fn reads_and_writes_non_utf8_paths() {
         use std::ffi::OsString;
         use std::os::unix::ffi::OsStringExt;
-        let dir = env::temp_dir().join(format!("to_lcov_raw_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("to_lcov_raw_{}", process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let mut name = OsString::from_vec(b"in-\xff.xml".to_vec());
         let input = dir.join(&name);
@@ -154,7 +163,7 @@ mod tests {
 
     #[test]
     fn converts_cobertura_end_to_end() {
-        let dir = env::temp_dir().join(format!("to_lcov_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("to_lcov_{}", process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let input = dir.join("cobertura.xml");
         let output = dir.join("coverage.dat");
@@ -179,7 +188,7 @@ mod tests {
 
     #[test]
     fn replaces_an_existing_output_whole() {
-        let dir = env::temp_dir().join(format!("to_lcov_replace_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("to_lcov_replace_{}", process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let input = dir.join("clover.xml");
         let output = dir.join("coverage.dat");
@@ -208,7 +217,7 @@ mod tests {
 
     #[test]
     fn reports_unreadable_input_sources_and_unwritable_output() {
-        let dir = env::temp_dir().join(format!("to_lcov_err_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("to_lcov_err_{}", process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let input = dir.join("clover.xml");
         fs::write(

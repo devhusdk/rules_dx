@@ -1,56 +1,68 @@
+use core::hash::{BuildHasher as _, Hasher as _};
+use core::time::Duration;
+use std::collections::hash_map::RandomState;
+use std::env;
+use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::io;
+use std::path::{self, Path, PathBuf};
+use std::process::{self, Command, ExitStatus};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-pub const USAGE: &str = "usage: bazel run <name>_run -- [--time <seconds>] [--out <dir>] [--jobs <n>] [--corpus <dir>] [--repro <file>]";
+pub(crate) const USAGE: &str = "usage: bazel run <name>_run -- [--time <seconds>] [--out <dir>] [--jobs <n>] [--corpus <dir>] [--repro <file>]";
 const CRASH_EXIT: i32 = 77;
+const CROWBAR_RUNS: &str = "500";
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub enum Engine {
-    Libfuzzer,
-    Jazzer,
-    Go,
-    Dotnet,
+pub(crate) enum Engine {
     Crowbar,
+    Dotnet,
+    Go,
+    Jazzer,
+    Libfuzzer,
 }
 
 impl Engine {
-    fn parse(name: &str) -> Option<Engine> {
+    fn parse(name: &str) -> Option<Self> {
         match name {
-            "libfuzzer" => Some(Engine::Libfuzzer),
-            "jazzer" => Some(Engine::Jazzer),
-            "go" => Some(Engine::Go),
-            "dotnet" => Some(Engine::Dotnet),
-            "crowbar" => Some(Engine::Crowbar),
+            "libfuzzer" => Some(Self::Libfuzzer),
+            "jazzer" => Some(Self::Jazzer),
+            "go" => Some(Self::Go),
+            "dotnet" => Some(Self::Dotnet),
+            "crowbar" => Some(Self::Crowbar),
             _ => None,
         }
     }
 
-    fn takes_target(self) -> bool {
-        !matches!(self, Engine::Libfuzzer | Engine::Crowbar)
+    const fn takes_corpus(self) -> bool {
+        matches!(self, Self::Libfuzzer | Self::Jazzer | Self::Dotnet)
     }
 
-    fn takes_corpus(self) -> bool {
-        matches!(self, Engine::Libfuzzer | Engine::Jazzer | Engine::Dotnet)
+    const fn takes_target(self) -> bool {
+        !matches!(self, Self::Libfuzzer | Self::Crowbar)
     }
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Options {
-    pub seconds: String,
-    pub out: Option<String>,
-    pub jobs: Option<String>,
-    pub corpus: Option<String>,
-    pub repro: Option<String>,
+pub(crate) struct Options {
+    pub(crate) corpus: Option<String>,
+    pub(crate) jobs: Option<String>,
+    pub(crate) out: Option<String>,
+    pub(crate) repro: Option<String>,
+    pub(crate) seconds: String,
 }
 
-pub fn parse_options(args: &[String]) -> Result<Options, String> {
+type Failure = (i32, String);
+
+type Spawn<'spawn> = dyn Fn(Vec<String>, Option<&Path>) -> Result<i32, Failure> + 'spawn;
+
+pub(crate) fn parse_options(args: &[String]) -> Result<Options, String> {
     let mut options = Options {
-        seconds: "60".to_owned(),
-        out: None,
-        jobs: None,
         corpus: None,
+        jobs: None,
+        out: None,
         repro: None,
+        seconds: "60".to_owned(),
     };
     let mut iter = args.iter();
     while let Some(flag) = iter.next() {
@@ -67,7 +79,7 @@ pub fn parse_options(args: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
-pub fn fuzz_args(
+pub(crate) fn fuzz_args(
     engine: Engine,
     target: &str,
     options: &Options,
@@ -120,20 +132,18 @@ pub fn fuzz_args(
     args
 }
 
-pub fn repro_args(engine: Engine, target: &str, repro: &Path) -> Vec<String> {
-    let repro = repro.display().to_string();
+pub(crate) fn repro_args(engine: Engine, target: &str, repro: &Path) -> Vec<String> {
+    let text = repro.display().to_string();
     match engine {
-        Engine::Libfuzzer => vec![repro],
-        Engine::Dotnet => vec![format!("--target_path={target}"), repro],
-        Engine::Jazzer => vec![format!("--target_class={target}"), repro],
+        Engine::Libfuzzer => vec![text],
+        Engine::Dotnet => vec![format!("--target_path={target}"), text],
+        Engine::Jazzer => vec![format!("--target_class={target}"), text],
         Engine::Go => vec![format!("-test.run=^{target}$")],
         Engine::Crowbar => crowbar_args(&fs::read_to_string(repro).unwrap_or_default()),
     }
 }
 
-const CROWBAR_RUNS: &str = "500";
-
-pub fn crowbar_args(seed: &str) -> Vec<String> {
+pub(crate) fn crowbar_args(seed: &str) -> Vec<String> {
     vec![
         "-s".to_owned(),
         seed.trim().to_owned(),
@@ -143,51 +153,50 @@ pub fn crowbar_args(seed: &str) -> Vec<String> {
 }
 
 fn random_seed() -> i64 {
-    use std::hash::{BuildHasher, Hasher};
-    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    hasher.write_u32(std::process::id());
+    let mut hasher = RandomState::new().build_hasher();
+    hasher.write_u32(process::id());
     hasher.write_u128(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_nanos()),
     );
     (hasher.finish() >> 1).cast_signed()
 }
 
-type Spawn<'a> = dyn Fn(Vec<String>, Option<&Path>) -> Result<i32, Failure> + 'a;
-
 fn crowbar_rounds(spawn: &Spawn<'_>, options: &Options, crashes: &Path) -> Result<i32, Failure> {
     let seconds: u64 = options.seconds.parse().ok().ok_or_else(usage)?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    let deadline = Instant::now()
+        .checked_add(Duration::from_secs(seconds))
+        .ok_or_else(usage)?;
     loop {
         let seed = random_seed();
         let status = spawn(crowbar_args(&seed.to_string()), None)?;
         if status != 0 {
             let name = format!("{:016x}", seed.unsigned_abs());
             fs::write(crashes.join(name), seed.to_string())
-                .map_err(|e| (1, format!("fuzz runner: seed: {e}")))?;
+                .map_err(|error| (1_i32, format!("fuzz runner: seed: {error}")))?;
             return Ok(status);
         }
-        if std::time::Instant::now() >= deadline {
+        if Instant::now() >= deadline {
             return Ok(0);
         }
     }
 }
 
-fn absolute(path: &Path) -> PathBuf {
-    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+fn absolute(given: &Path) -> PathBuf {
+    path::absolute(given).unwrap_or_else(|_err| given.to_path_buf())
 }
 
 fn locate(arg: &str) -> PathBuf {
-    let path = Path::new(arg);
-    if path.is_absolute() || path.exists() {
-        return absolute(path);
+    let given = Path::new(arg);
+    if given.is_absolute() || given.exists() {
+        return absolute(given);
     }
     runfiles::Runfiles::create()
         .ok()
         .and_then(|runfiles| runfiles.rlocation(arg))
         .filter(|found| found.exists())
-        .map_or_else(|| absolute(path), |found| absolute(&found))
+        .map_or_else(|| absolute(given), |found| absolute(&found))
 }
 
 fn from_user(arg: &str) -> PathBuf {
@@ -195,9 +204,9 @@ fn from_user(arg: &str) -> PathBuf {
     if path.is_absolute() {
         return path.to_path_buf();
     }
-    let base = std::env::var_os("BUILD_WORKSPACE_DIRECTORY")
+    let base = env::var_os("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
-        .or_else(|| std::env::current_dir().ok())
+        .or_else(|| env::current_dir().ok())
         .unwrap_or_default();
     base.join(path)
 }
@@ -209,31 +218,39 @@ fn seed_corpus(engine: Engine, seeds: &Path, corpus: &Path) -> Result<(), Failur
             "fuzz runner: --corpus needs a libfuzzer, jazzer or dotnet engine".to_owned(),
         ));
     }
-    let entries = fs::read_dir(seeds)
-        .map_err(|e| (1, format!("fuzz runner: corpus {}: {e}", seeds.display())))?;
+    let entries = fs::read_dir(seeds).map_err(|error| {
+        (
+            1_i32,
+            format!("fuzz runner: corpus {}: {error}", seeds.display()),
+        )
+    })?;
     for entry in entries {
-        let entry = entry.map_err(|e| (1, format!("fuzz runner: corpus: {e}")))?;
-        let path = entry.path();
+        let seed = entry.map_err(|error| (1_i32, format!("fuzz runner: corpus: {error}")))?;
+        let path = seed.path();
         if path.is_file() {
-            fs::copy(&path, corpus.join(entry.file_name()))
-                .map_err(|e| (1, format!("fuzz runner: corpus {}: {e}", path.display())))?;
+            let _bytes = fs::copy(&path, corpus.join(seed.file_name())).map_err(|error| {
+                (
+                    1_i32,
+                    format!("fuzz runner: corpus {}: {error}", path.display()),
+                )
+            })?;
         }
     }
     Ok(())
 }
 
-fn exit_code(status: std::process::ExitStatus) -> i32 {
+fn exit_code(status: ExitStatus) -> i32 {
     #[cfg(unix)]
     {
-        use std::os::unix::process::ExitStatusExt;
+        use std::os::unix::process::ExitStatusExt as _;
         if let Some(signal) = status.signal() {
-            return 128 + signal;
+            return 128_i32.saturating_add(signal);
         }
     }
     status.code().unwrap_or(1)
 }
 
-pub fn main_code(args: &[String]) -> i32 {
+pub(crate) fn main_code(args: &[String]) -> i32 {
     match run(args) {
         Ok(code) => code,
         Err((code, message)) => {
@@ -243,35 +260,33 @@ pub fn main_code(args: &[String]) -> i32 {
     }
 }
 
-type Failure = (i32, String);
-
 fn usage() -> Failure {
     (2, USAGE.to_owned())
 }
 
 fn run(args: &[String]) -> Result<i32, Failure> {
-    let (engine_name, rest) = args.split_first().ok_or_else(usage)?;
-    let (bin, rest) = rest.split_first().ok_or_else(usage)?;
+    let (engine_name, after_engine) = args.split_first().ok_or_else(usage)?;
+    let (bin_arg, after_bin) = after_engine.split_first().ok_or_else(usage)?;
     let engine = Engine::parse(engine_name)
-        .ok_or_else(|| (2, format!("unknown fuzz engine: {engine_name}")))?;
-    let (target, rest) = if engine.takes_target() {
-        let (target, rest) = rest.split_first().ok_or_else(usage)?;
-        (target.as_str(), rest)
+        .ok_or_else(|| (2_i32, format!("unknown fuzz engine: {engine_name}")))?;
+    let (target_arg, option_args) = if engine.takes_target() {
+        let (first, tail) = after_bin.split_first().ok_or_else(usage)?;
+        (first.as_str(), tail)
     } else {
-        ("", rest)
+        ("", after_bin)
     };
-    let bin = locate(bin);
+    let bin = locate(bin_arg);
     let target = if engine == Engine::Dotnet {
-        locate(target).display().to_string()
+        locate(target_arg).display().to_string()
     } else {
-        target.to_owned()
+        target_arg.to_owned()
     };
-    let options = parse_options(rest).map_err(|message| (2, message))?;
+    let options = parse_options(option_args).map_err(|message| (2_i32, message))?;
 
     let work = tempfile::Builder::new()
         .prefix("dx-fuzz-")
         .tempdir()
-        .map_err(|error| (1, format!("fuzz runner: temp dir: {error}")))?;
+        .map_err(|error| (1_i32, format!("fuzz runner: temp dir: {error}")))?;
     execute(engine, &bin, &target, &options, work.path())
 }
 
@@ -282,53 +297,58 @@ fn execute(
     options: &Options,
     work: &Path,
 ) -> Result<i32, Failure> {
-    let io_error = |what: &str, error: std::io::Error| (1, format!("fuzz runner: {what}: {error}"));
-    let mut crashes = work.join("artifacts");
-    if engine == Engine::Go {
-        crashes = work.join("testdata").join("fuzz").join(target);
+    let io_error =
+        |what: &str, error: io::Error| (1_i32, format!("fuzz runner: {what}: {error}"));
+    let crashes = if engine == Engine::Go {
+        work.join("testdata").join("fuzz").join(target)
     } else {
-        fs::create_dir_all(work.join("corpus")).map_err(|e| io_error("corpus", e))?;
+        work.join("artifacts")
+    };
+    if engine != Engine::Go {
+        fs::create_dir_all(work.join("corpus"))
+            .map_err(|error| io_error("corpus", error))?;
     }
-    fs::create_dir_all(&crashes).map_err(|e| io_error("artifacts", e))?;
+    fs::create_dir_all(&crashes).map_err(|error| io_error("artifacts", error))?;
 
     let in_work = matches!(engine, Engine::Go | Engine::Jazzer);
     let spawn = |args: Vec<String>, cwd: Option<&Path>| -> Result<i32, Failure> {
         let mut command = Command::new(bin);
-        command.args(args);
+        let _args: &mut Command = command.args(args);
         if engine == Engine::Go {
-            command.env("GO_TEST_WRAP", "0");
+            let _wrap: &mut Command = command.env("GO_TEST_WRAP", "0");
         }
         if engine == Engine::Dotnet
-            && std::env::var_os("RUNFILES_DIR").is_none()
-            && let Some(parent) = std::env::current_dir()
+            && env::var_os("RUNFILES_DIR").is_none()
+            && let Some(parent) = env::current_dir()
                 .ok()
-                .and_then(|cwd| cwd.parent().map(Path::to_path_buf))
+                .and_then(|dir| dir.parent().map(Path::to_path_buf))
         {
-            command.env("RUNFILES_DIR", parent);
+            let _runfiles: &mut Command = command.env("RUNFILES_DIR", parent);
         }
-        if let Some(cwd) = cwd {
-            command.current_dir(cwd);
+        if let Some(dir) = cwd {
+            let _dir: &mut Command = command.current_dir(dir);
         }
         match command.status() {
             Ok(status) => Ok(exit_code(status)),
-            Err(error) => Err((127, format!("fuzz runner: {}: {error}", bin.display()))),
+            Err(error) => Err((127_i32, format!("fuzz runner: {}: {error}", bin.display()))),
         }
     };
 
-    if let Some(repro) = &options.repro {
-        let repro = from_user(repro);
+    if let Some(repro) = options.repro.as_deref() {
+        let repro_path = from_user(repro);
         if engine == Engine::Go {
-            let name = repro.file_name().unwrap_or_default();
-            fs::copy(&repro, crashes.join(name)).map_err(|e| io_error("repro", e))?;
+            let name = repro_path.file_name().unwrap_or_default();
+            let _bytes = fs::copy(&repro_path, crashes.join(name))
+                .map_err(|error| io_error("repro", error))?;
         }
         let cwd = (engine == Engine::Go).then_some(work);
-        return spawn(repro_args(engine, target, &repro), cwd);
+        return spawn(repro_args(engine, target, &repro_path), cwd);
     }
 
-    let out = options.out.as_deref().ok_or_else(usage)?;
-    let out = from_user(out);
-    fs::create_dir_all(&out).map_err(|e| io_error("out", e))?;
-    if let Some(seeds) = &options.corpus {
+    let out_arg = options.out.as_deref().ok_or_else(usage)?;
+    let out = from_user(out_arg);
+    fs::create_dir_all(&out).map_err(|error| io_error("out", error))?;
+    if let Some(seeds) = options.corpus.as_deref() {
         seed_corpus(engine, &from_user(seeds), &work.join("corpus"))?;
     }
     let status = if engine == Engine::Crowbar {
@@ -342,16 +362,17 @@ fn execute(
 
     let mut found = false;
     for entry in fs::read_dir(&crashes)
-        .map_err(|e| io_error("artifacts", e))?
+        .map_err(|error| io_error("artifacts", error))?
         .flatten()
     {
         let path = entry.path();
         if !path.is_file() {
             continue;
         }
-        let mut name = std::ffi::OsString::from("crash-");
+        let mut name = OsString::from("crash-");
         name.push(entry.file_name());
-        fs::copy(&path, out.join(name)).map_err(|e| io_error("crash copy", e))?;
+        let _bytes =
+            fs::copy(&path, out.join(name)).map_err(|error| io_error("crash copy", error))?;
         found = true;
     }
     Ok(if found { CRASH_EXIT } else { status })

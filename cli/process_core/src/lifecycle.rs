@@ -12,37 +12,37 @@ mod windows_backend;
 
 mod backend {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(in crate) enum Group {
+    pub(crate) enum Group {
         Join(i32),
         Own,
         Owned,
     }
 
     #[cfg(unix)]
-    pub(in crate) use super::terminal::{TerminalJob, allow_background_tty_writes};
+    pub(crate) use super::terminal::{TerminalJob, allow_background_tty_writes};
 
     #[cfg(unix)]
-    pub(in crate) use super::unix_backend::{
+    pub(crate) use super::unix_backend::{
         OwnedChild, end_owned_descendants, force_stream, send, send_kill, spawn_owned,
         spawn_streamed, stream_target, terminal_foreground, terminate_forced, terminate_graceful,
         termination_signal, tree_alive,
     };
 
     #[cfg(windows)]
-    pub(in crate) use super::windows_backend::{
+    pub(crate) use super::windows_backend::{
         OwnedChild, TerminalJob, allow_background_tty_writes, end_owned_descendants, force_stream,
         send, send_kill, spawn_owned, spawn_streamed, stream_target, terminal_foreground,
         terminate_forced, terminate_graceful, termination_signal, tree_alive,
     };
 
     #[cfg(windows)]
-    pub(in crate) use super::windows_backend::install_console_stop;
+    pub(crate) use super::windows_backend::install_console_stop;
 }
 
 #[cfg(test)]
-pub(in crate) mod test_exports {
+pub(crate) mod test_exports {
     #[cfg(windows)]
-    pub(in crate) use super::windows_backend::RecordStop;
+    pub(crate) use super::windows_backend::RecordStop;
 }
 
 use alloc::fmt;
@@ -629,7 +629,7 @@ fn apply_env(command: &mut Command, env: &EnvPolicy) {
     }
 }
 
-pub(in crate) fn exit_of(status: ExitStatus) -> Exit {
+pub(crate) fn exit_of(status: ExitStatus) -> Exit {
     exit_from(status.code(), backend::termination_signal(status))
 }
 
@@ -790,7 +790,7 @@ pub fn run_streamed_until(
     run_streamed_in(spec, cleanup, stop, withdraw, groups::lease_dir())
 }
 
-pub(in crate) fn run_streamed_in(
+pub(crate) fn run_streamed_in(
     spec: StreamSpec,
     cleanup: CleanupBudget,
     stop: &dyn Fn() -> Option<i32>,

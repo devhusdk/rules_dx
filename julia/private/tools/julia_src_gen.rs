@@ -1,12 +1,21 @@
+//! Generates Julia source files from templates.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs the flisp the build just compiled, which exits on its own"
 )]
 
+use std::env;
+use std::fmt::Write as _;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io::{self, Write as _};
+use std::path::{self, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+
+enum Io<'src> {
+    Boot(&'src str),
+    Filter(&'src str),
+}
 
 fn read(path: &str) -> Result<String, String> {
     fs::read_to_string(path).map_err(|error| format!("read {path}: {error}"))
@@ -32,11 +41,11 @@ fn version_h(version: &str) -> String {
     )
 }
 
-fn calls<'a>(line: &'a str, tag: &str) -> impl Iterator<Item = &'a str> + 'a {
+fn calls<'src>(line: &'src str, tag: &str) -> impl Iterator<Item = &'src str> + 'src {
     let open = format!("{tag}(");
     let skip = open.len();
     line.rmatch_indices(&open)
-        .filter_map(|(at, _)| line.get(at + skip..))
+        .filter_map(|(at, _)| line.get(at.saturating_add(skip)..))
         .collect::<Vec<_>>()
         .into_iter()
 }
@@ -45,22 +54,22 @@ fn internal_funcs(text: &str) -> String {
     text.lines()
         .filter_map(|line| {
             calls(line, "XX").find_map(|rest| {
-                rest.rfind(')')
-                    .filter(|&close| close > 0)
-                    .and_then(|close| rest.get(..close))
+                let close = rest.rfind(')').filter(|&close| close > 0)?;
+                rest.get(..close)
             })
         })
-        .map(|name| format!("#define {name} i{name}\n"))
-        .collect()
+        .fold(String::new(), |mut acc, name| {
+            let _unused = writeln!(acc, "#define {name} i{name}");
+            acc
+        })
 }
 
 fn first_argument<'a>(line: &'a str, tag: &str) -> Option<&'a str> {
     calls(line, tag).find_map(|rest| {
         let comma = rest.find(',').filter(|&comma| comma > 0)?;
-        let (name, after) = rest.split_at_checked(comma)?;
-        after
-            .strip_prefix(", ")
-            .filter(|after| after.contains(')'))
+        let (name, tail) = rest.split_at_checked(comma)?;
+        tail.strip_prefix(", ")
+            .filter(|args| args.contains(')'))
             .map(|_| name)
     })
 }
@@ -71,9 +80,11 @@ fn data_globals(text: &str) -> String {
         .flat_map(|(tag, define)| {
             text.lines()
                 .filter(move |line| calls(line, tag).any(|rest| rest.contains(')')))
-                .map(move |line| match first_argument(line, tag) {
-                    Some(name) => format!("#define jl_{name} ({define}{name})\n"),
-                    None => format!("{line}\n"),
+                .map(move |line| {
+                    first_argument(line, tag).map_or_else(
+                        || format!("{line}\n"),
+                        |name| format!("#define jl_{name} ({define}{name})\n"),
+                    )
                 })
         })
         .collect()
@@ -84,21 +95,16 @@ fn expmap(version: &str, template: &str) -> String {
     let libjulia = format!("JL_LIBJULIA_{}", short.join("."));
     template
         .lines()
-        .map(|line| {
-            let line = line
+        .fold(String::new(), |mut acc, line| {
+            let mapped = line
                 .replacen("@JULIA_SHLIB_SYMBOL_VERSION@", &libjulia, 1)
                 .replacen("@LLVM_SHLIB_SYMBOL_VERSION@", "JL_LLVM_20.1", 1);
-            format!("{line}\n")
+            let _unused = writeln!(acc, "{mapped}");
+            acc
         })
-        .collect()
 }
 
-enum Io<'a> {
-    Filter(&'a str),
-    Boot(&'a str),
-}
-
-fn flisp(exe: &str, boot: &str, script: &str, io: &Io, out: &str) -> Result<(), String> {
+fn flisp(exe: &str, boot: &str, script: &str, io: &Io<'_>, out: &str) -> Result<(), String> {
     let work = PathBuf::from(format!("{out}.flisp"));
     fs::create_dir_all(&work).map_err(|error| format!("create {}: {error}", work.display()))?;
     let result = run_flisp(&work, exe, boot, script, io, out);
@@ -112,29 +118,34 @@ fn run_flisp(
     exe: &str,
     boot: &str,
     script: &str,
-    io: &Io,
+    io: &Io<'_>,
     out: &str,
 ) -> Result<(), String> {
     let copy = work.join("flisp");
-    fs::copy(exe, &copy).map_err(|error| format!("copy {exe}: {error}"))?;
-    fs::copy(boot, work.join("flisp.boot")).map_err(|error| format!("copy {boot}: {error}"))?;
+    let _bytes = fs::copy(exe, &copy).map_err(|error| format!("copy {exe}: {error}"))?;
+    let _bytes = fs::copy(boot, work.join("flisp.boot")).map_err(|error| format!("copy {boot}: {error}"))?;
     let mut command = Command::new(&copy);
-    command.arg(script);
-    match io {
-        Io::Filter(input) => {
-            let input = fs::File::open(input).map_err(|error| format!("open {input}: {error}"))?;
+    let _script: &mut Command = command.arg(script);
+    match *io {
+        Io::Filter(path) => {
+            let input =
+                fs::File::open(path).map_err(|error| format!("open {path}: {error}"))?;
             let output = fs::File::create(out).map_err(|error| format!("create {out}: {error}"))?;
-            command.stdin(input).stdout(output);
+            let _stdio: &mut Command = command.stdin(input).stdout(output);
         }
-        Io::Boot(entry) => {
-            let entry = Path::new(entry);
+        Io::Boot(path) => {
+            let entry = Path::new(path);
             let dir = entry.parent().unwrap_or_else(|| Path::new("."));
             let name = entry
                 .file_name()
                 .ok_or_else(|| format!("{} names no file", entry.display()))?;
-            let out =
-                std::path::absolute(out).map_err(|error| format!("absolute {out}: {error}"))?;
-            command.arg(dir).arg(name).arg(out).stdin(Stdio::null());
+            let absolute_out =
+                path::absolute(out).map_err(|error| format!("absolute {out}: {error}"))?;
+            let _stdio: &mut Command = command
+                .arg(dir)
+                .arg(name)
+                .arg(absolute_out)
+                .stdin(Stdio::null());
         }
     }
     let status = command
@@ -149,7 +160,7 @@ fn run_flisp(
 
 fn run(args: &[String]) -> Result<(), String> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    match words.as_slice() {
+    match *words.as_slice() {
         ["version-h", version_file, out] => write(out, &version_h(version(&read(version_file)?))),
         ["internal-funcs", input, out] => write(out, &internal_funcs(&read(input)?)),
         ["data-globals", input, out] => write(out, &data_globals(&read(input)?)),
@@ -171,11 +182,11 @@ fn run(args: &[String]) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = env::args().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("julia_src_gen: {error}");
+            drop(writeln!(io::stderr(), "julia_src_gen: {error}"));
             ExitCode::FAILURE
         }
     }

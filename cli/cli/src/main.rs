@@ -1,3 +1,4 @@
+//! Cli crate.
 #![deny(
     clippy::indexing_slicing,
     clippy::let_underscore_must_use,
@@ -8,18 +9,70 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use api_spec_codegen::oapi_codegen;
+use api_spec_codegen::preflight;
+use collect_native::apple_post;
+use core::iter;
+use core::iter::Peekable;
+use core::mem;
+use dx_cli::exec;
+use dx_cli::exec::AUDIT_TODAY_ENV;
+use dx_cli::exec::EDIT_COMMIT_JSON_ENV;
+use dx_cli::exec::first_run;
+use dx_cli::exec::preset_sync;
+use dx_cli::portable_git;
+use dx_cli::startup;
 use dx_cli::{ActionTally, Env, execute, print_actions};
+use dx_docs_dart_extract::doc;
+use dx_exec_core::common;
 use dx_exec_core::common::flush_out;
+use dx_http::Client;
+use dx_http::Settings;
+use dx_merge::lock;
+use dx_os_sys::errno::ErrnoGuard;
+use dx_os_sys::signals;
+use dx_output::NoticeEvent;
 use dx_output::{OutputMode, write_stderr};
+use dx_path::state;
+use dx_plan::args;
+use dx_plan::args::ArgsError;
+use dx_plan::args::Command;
+use dx_plan::args::Invocation;
+use dx_plan::args::help;
 use dx_plan::args::{is_discovery_exempt, json_output_intent, parse_with_ci};
+use dx_plan::plan;
+use dx_plan::plan::run_temp::RunTempDir;
 use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
+use dx_plan::platform;
+use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_plan::slots;
+use dx_plan::slots::AfterFirstLine;
+use dx_plan::slots::Gate;
+use dx_process::BinaryRunner;
+use dx_process::capture;
+use dx_process::groups;
+use dx_process::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
+use dx_process::groups::Reaped;
 use dx_process::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
+use dx_tool_resolve::cli;
+use env_shard::writer;
+use io::ErrorKind;
+use quality_adapter::xml_check;
+use quality_runner::entry;
+use std::env;
+use std::env::ArgsOs;
+use std::ffi::OsString;
+use std::fs;
+use std::process;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 
 #[cfg(unix)]
 extern "C" fn forward_to_child(signo: i32) {
-    let _errno = dx_os_sys::errno::ErrnoGuard::save();
+    let _errno = ErrnoGuard::save();
     lifecycle::forward_stop(signo);
 }
 
@@ -27,7 +80,7 @@ extern "C" fn forward_to_child(signo: i32) {
 #[expect(unsafe_code, reason = "installing a signal handler is unsafe")]
 fn install_forwarding() {
     // SAFETY: forward_to_child only saves errno and calls the async-signal-safe forward_stop.
-    if let Err(error) = unsafe { dx_os_sys::signals::handle_stops(forward_to_child) } {
+    if let Err(error) = unsafe { signals::handle_stops(forward_to_child) } {
         eprintln!("dx: cannot forward stop signals: {error}");
     }
 }
@@ -45,8 +98,8 @@ fn install_forwarding() {}
 #[cfg(unix)]
 fn die_by_signal(signo: i32) {
     if signo > 0 {
-        let _cleaned = dx_plan::plan::clean_for_stop();
-        if let Err(error) = dx_os_sys::signals::raise_default(signo) {
+        let _cleaned = plan::clean_for_stop();
+        if let Err(error) = signals::raise_default(signo) {
             eprintln!("dx: cannot re-raise signal {signo}: {error}");
         }
     }
@@ -56,16 +109,11 @@ fn die_by_signal(signo: i32) {
 fn die_by_signal(_signo: i32) {}
 
 #[derive(Clone, Default)]
-struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+struct Captured(Arc<Mutex<Vec<u8>>>);
 
 impl Captured {
     fn take(&self) -> Vec<u8> {
-        std::mem::take(
-            &mut *self
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        )
+        mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
@@ -73,7 +121,7 @@ impl Write for Captured {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.0
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
             .extend_from_slice(buf);
         Ok(buf.len())
     }
@@ -94,7 +142,7 @@ impl QueryRunner for BinaryQueryRunner {
 
     fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
         const LIMIT: u64 = 16 * 1024 * 1024;
-        dx_http::Client::new(dx_http::Settings::default())
+        Client::new(Settings::default())
             .ok()?
             .bytes(url, &[], LIMIT)
             .ok()
@@ -114,8 +162,8 @@ impl QueryRunner for BinaryQueryRunner {
             held: Vec::new(),
         };
         let status = self.runner.stream(spec).map_err(|error| {
-            if error.kind() == io::ErrorKind::InvalidInput {
-                io::Error::new(io::ErrorKind::InvalidInput, "query needs a binary")
+            if error.kind() == ErrorKind::InvalidInput {
+                io::Error::new(ErrorKind::InvalidInput, "query needs a binary")
             } else {
                 error
             }
@@ -135,20 +183,14 @@ fn startup_failure(stderr_text: &str, code: &str, message: &str, exit: i32, json
     }
     let stdout = io::stdout();
     let mut out = stdout.lock();
-    if let Err(io_exit) = dx_exec_core::common::emit_startup_outcome(&mut out, code, message, exit)
-    {
+    if let Err(io_exit) = common::emit_startup_outcome(&mut out, code, message, exit) {
         return io_exit;
     }
     exit
 }
 
-fn usage_error(
-    code: &str,
-    message: &str,
-    json: bool,
-    command: Option<dx_plan::args::Command>,
-) -> i32 {
-    let usage = command.map_or_else(dx_plan::args::help::usage_banner, |c| c.usage().to_owned());
+fn usage_error(code: &str, message: &str, json: bool, command: Option<Command>) -> i32 {
+    let usage = command.map_or_else(help::usage_banner, |cand| cand.usage().to_owned());
     startup_failure(
         &format!("dx: {message}\n{usage}"),
         code,
@@ -160,18 +202,18 @@ fn usage_error(
 
 fn main() {
     if let Some(code) = run_as_tool() {
-        std::process::exit(code);
+        process::exit(code);
     }
     install_forwarding();
-    dx_cli::exec::install_panic_hint();
+    exec::install_panic_hint();
     let code = run();
-    std::process::exit(code);
+    process::exit(code);
 }
 
 // LCOV_EXCL_START - reason: thin multicall shim, issue: 6517
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
-    let mut args = std::env::args_os().peekable();
+    let mut args = env::args_os().peekable();
     let argv0 = args.next()?;
     let tool = match tool_for(&argv0) {
         Some(tool) => tool,
@@ -181,29 +223,27 @@ fn run_as_tool() -> Option<i32> {
             tool
         }
     };
-    let lossy = |args: std::iter::Peekable<std::env::ArgsOs>| -> Vec<String> {
+    let lossy = |args: Peekable<ArgsOs>| -> Vec<String> {
         args.map(|arg| arg.to_string_lossy().into_owned()).collect()
     };
-    let named = |name: &str, args: std::iter::Peekable<std::env::ArgsOs>| -> Vec<String> {
-        std::iter::once(name.to_owned())
-            .chain(lossy(args))
-            .collect()
+    let named = |name: &str, args: Peekable<ArgsOs>| -> Vec<String> {
+        iter::once(name.to_owned()).chain(lossy(args)).collect()
     };
     Some(match tool {
-        Tool::Runner => quality_runner::entry::run_cli(&lossy(args)),
+        Tool::Runner => entry::run_cli(&lossy(args)),
         Tool::Markdown => quality_markdown::entry::run_process(&lossy(args)),
         Tool::Notebook => quality_notebook::entry::run_process(&lossy(args)),
-        Tool::Xml => quality_adapter::xml_check::run_process(&lossy(args)),
+        Tool::Xml => xml_check::run_process(&lossy(args)),
         Tool::LspCheck => lsp_check::entry::run_process(&lossy(args)),
         Tool::CollectNative => collect_native::run_process(lossy(args)),
-        Tool::EnvShardWriter => env_shard::writer::run_process(&lossy(args)),
+        Tool::EnvShardWriter => writer::run_process(&lossy(args)),
         Tool::CodegenShardWriter => codegen_shard::writer::run_process(&lossy(args)),
         Tool::DeployTool => dx_deploy_tools::deploy_tool_main(&named("deploy_tool", args)),
         Tool::ReleaseTree => release_tree::run_process(&lossy(args)),
         Tool::Capture => capture::run_process(args),
         Tool::CompileCheck => dx_compile_check::run_process(&lossy(args)),
-        Tool::ApiSpecPreflight => api_spec_codegen::preflight::run_process(&lossy(args)),
-        Tool::OapiCodegen => api_spec_codegen::oapi_codegen::run_process(&lossy(args)),
+        Tool::ApiSpecPreflight => preflight::run_process(&lossy(args)),
+        Tool::OapiCodegen => oapi_codegen::run_process(&lossy(args)),
         Tool::CapnpcRustDx => capnpc_rust_dx::run_process(&lossy(args)),
         Tool::AvroExtract => dx_docs_avro_extract::run_process(&lossy(args)),
         Tool::DExtract => dx_docs_d_extract::run_process(&lossy(args)),
@@ -222,7 +262,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::BeamExtract => dx_docs_beam_extract::run_process(&lossy(args)),
         Tool::CcExtract => dx_docs_cc_extract::run_process(&lossy(args)),
         Tool::ComponentExtract => dx_docs_component_extract::run_process(&lossy(args)),
-        Tool::DartDoc => dx_docs_dart_extract::doc::run_process(&lossy(args)),
+        Tool::DartDoc => doc::run_process(&lossy(args)),
         Tool::DartExtract => dx_docs_dart_extract::run_process(&lossy(args)),
         Tool::DotnetExtract => dx_docs_dotnet_extract::run_process(&lossy(args)),
         Tool::GoExtract => dx_docs_go_extract::run_process(&lossy(args)),
@@ -241,14 +281,14 @@ fn run_as_tool() -> Option<i32> {
         Tool::SiteAggregate => dx_site_aggregate::run_process(&lossy(args)),
         Tool::SiteBuild => dx_site_build::run_process(&lossy(args)),
         Tool::SiteCheck => dx_site_check::run_process(&lossy(args)),
-        Tool::LockMerge => dx_merge::lock::run_process(&lossy(args)),
+        Tool::LockMerge => lock::run_process(&lossy(args)),
         Tool::BufDiff => unified_diff::run_process(&args.collect::<Vec<_>>()),
         Tool::LuaLock => lua_lock::run_process(&lossy(args)),
         Tool::DLock => dub_lock::run_process(&lossy(args)),
         Tool::ZigLock => zig_lock::run_process(&lossy(args)),
         Tool::BicepLock => bicep_lock::run_process(&lossy(args)),
         Tool::TerraformLock => terraform_lock::run_process(&lossy(args)),
-        Tool::ToolResolve => dx_tool_resolve::cli::run_process(&lossy(args)),
+        Tool::ToolResolve => cli::run_process(&lossy(args)),
         Tool::AnsibleLock => ansible_lock::run_process(&lossy(args)),
         Tool::ElixirLock => hex_lock::run_process(&lossy(args)),
         Tool::FortranLock => fpm_lock::run_process(&lossy(args)),
@@ -276,28 +316,28 @@ fn run_as_tool() -> Option<i32> {
         Tool::OcamlCcDriver => ocaml_cc_driver::run_tool(&argv0, args.collect()),
         Tool::OcamlDune => ocaml_cc_driver::run_dune(&lossy(args)),
         Tool::GhcMusl => ghc_musl::run_tool(&argv0, args.collect()),
-        Tool::ApplePostAction => collect_native::apple_post::run_process(&lossy(args)),
+        Tool::ApplePostAction => apple_post::run_process(&lossy(args)),
     })
 }
 // LCOV_EXCL_STOP - reason: end thin multicall shim, issue: 6517
 
-fn apply_bazel_sh(invocation: &dx_plan::args::Invocation) {
+fn apply_bazel_sh(invocation: &Invocation) {
     use dx_process::EnvChange;
     use dx_process::bazel_sh::{BazelSh, explicit_bazel_sh};
-    if !(cfg!(windows) && dx_plan::args::help::runs_bazel(invocation.command)) {
+    if !(cfg!(windows) && help::runs_bazel(invocation.command)) {
         return;
     }
-    let get = |name: &str| std::env::var_os(name);
-    let read = |path: &Path| std::fs::read(path).ok();
+    let get = |name: &str| env::var_os(name);
+    let read = |path: &Path| fs::read(path).ok();
     match explicit_bazel_sh(&get, &read) {
         Some(BazelSh::Unset) => dx_process::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)]),
         Some(BazelSh::Keep) => {}
-        None => match dx_cli::portable_git::provision(&get).and_then(|git| {
+        None => match portable_git::provision(&get).and_then(|git| {
             let env = git.bazel_env(get("PATH"))?;
             Ok((git, env))
         }) {
             Ok((git, env)) => {
-                dx_process::capture::init_git_program(git.git());
+                capture::init_git_program(git.git());
                 dx_process::init_bazel_env(env);
             }
             Err(message) => write_stderr(
@@ -308,10 +348,7 @@ fn apply_bazel_sh(invocation: &dx_plan::args::Invocation) {
     }
 }
 
-fn resolve_workspace(
-    invocation: &dx_plan::args::Invocation,
-    cwd: &Path,
-) -> Result<std::path::PathBuf, i32> {
+fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<std::path::PathBuf, i32> {
     let start = dx_process::workspace_start(cwd);
     let override_dir = invocation
         .workspace
@@ -339,17 +376,17 @@ fn resolve_workspace(
 }
 
 fn make_run_dir(
-    invocation: &dx_plan::args::Invocation,
+    invocation: &Invocation,
     temp_base: &Path,
     pid: u32,
-) -> Result<(dx_plan::plan::run_temp::RunTempDir, u64), i32> {
+) -> Result<(RunTempDir, u64), i32> {
     match create_run_temp_dir(temp_base, pid) {
         Ok(run) => {
             remove_on_stop(run.0.path());
             Ok(run)
         }
         Err(error) => {
-            let message = dx_cli::startup::temp_dir_failure(temp_base, &error);
+            let message = startup::temp_dir_failure(temp_base, &error);
             Err(startup_failure(
                 &format!("dx: {message}"),
                 "unwritable_temporary_directory",
@@ -361,22 +398,15 @@ fn make_run_dir(
     }
 }
 
-fn report_reaped(
-    invocation: &dx_plan::args::Invocation,
-    reaped: &[dx_process::groups::Reaped],
-    err: &mut dyn Write,
-) -> Vec<u8> {
+fn report_reaped(invocation: &Invocation, reaped: &[Reaped], err: &mut dyn Write) -> Vec<u8> {
     let mut pending = Vec::new();
     for group in reaped {
-        let message = dx_process::groups::reaped_message(group);
+        let message = groups::reaped_message(group);
         write_stderr(err, format_args!("dx: {message}\n"));
         if invocation.output == OutputMode::Json {
             let event = dx_output::notice_value(&dx_output::NoticeEvent {
                 related_command: Some(invocation.command.name().to_owned()),
-                ..dx_output::NoticeEvent::warning(
-                    dx_process::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED,
-                    message,
-                )
+                ..NoticeEvent::warning(CODE_ORPHAN_PROCESS_GROUP_STOPPED, message)
             });
             drop(dx_output::lifecycle::write_event(&mut pending, &event));
         }
@@ -388,32 +418,27 @@ fn report_reaped(
 fn parse_invocation(
     env_get: &dyn Fn(&str) -> Option<String>,
     is_ci: bool,
-) -> Result<dx_plan::args::Invocation, i32> {
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    if let Some((kind, bazel_args)) = dx_cli::exec::hook_kind(&args) {
+) -> Result<Invocation, i32> {
+    let args: Vec<OsString> = env::args_os().skip(1).collect();
+    if let Some((kind, bazel_args)) = exec::hook_kind(&args) {
         let hook_cwd =
             dx_process::current_directory().unwrap_or_else(|_| std::path::PathBuf::from("."));
         let stdout = io::stdout();
         let mut out = stdout.lock();
-        let code = dx_cli::exec::run_worktree_hook(
-            kind,
-            &bazel_args,
-            &hook_cwd,
-            &mut out,
-            &mut io::stderr(),
-        );
+        let code =
+            exec::run_worktree_hook(kind, &bazel_args, &hook_cwd, &mut out, &mut io::stderr());
         return Err(match flush_out(&mut out) {
             Ok(()) => code,
             Err(exit) => exit,
         });
     }
     let bare_intent = json_output_intent(&args, env_get, is_ci);
-    match dx_plan::args::try_complete() {
+    match args::try_complete() {
         Ok(true) => return Err(0),
         Ok(false) => {}
         Err(message) => {
             return Err(startup_failure(
-                &format!("dx: {message}\n{}", dx_plan::args::help::usage_banner()),
+                &format!("dx: {message}\n{}", help::usage_banner()),
                 "completion_failed",
                 message.message(),
                 pre_exec_code(),
@@ -423,7 +448,7 @@ fn parse_invocation(
     }
     let mut invocation = match parse_with_ci(&args, env_get, is_ci) {
         Ok(invocation) => invocation,
-        Err(dx_plan::args::ArgsError::Help { text }) => {
+        Err(ArgsError::Help { text }) => {
             let stdout = io::stdout();
             let mut out = stdout.lock();
             if let Err(error) = write!(out, "{text}") {
@@ -435,7 +460,7 @@ fn parse_invocation(
         Err(error) => {
             let json = json_output_intent(&args, env_get, is_ci);
             let code = "invalid_arguments";
-            let command = dx_plan::args::help::help_command_in(&args);
+            let command = help::help_command_in(&args);
             return Err(usage_error(code, &error.to_string(), json, command));
         }
     };
@@ -444,11 +469,11 @@ fn parse_invocation(
 }
 // LCOV_EXCL_STOP - reason: end thin run shim, issue: 1055
 
-fn init_run(invocation: &dx_plan::args::Invocation) -> Option<i32> {
+fn init_run(invocation: &Invocation) -> Option<i32> {
     dx_adopt::refresh_stale_pins_from_env();
-    dx_cli::exec::set_usage_command(invocation.command);
+    exec::set_usage_command(invocation.command);
     if invocation.output == OutputMode::Json {
-        dx_cli::exec::install_panic_events();
+        exec::install_panic_events();
     }
     dx_output::init_diagnostics_with_color(invocation.verbose, invocation.color);
     tracing::info!(
@@ -457,7 +482,7 @@ fn init_run(invocation: &dx_plan::args::Invocation) -> Option<i32> {
         quiet = invocation.quiet,
         "dx invocation parsed"
     );
-    if let Some(message) = dx_plan::platform::host_refusal() {
+    if let Some(message) = platform::host_refusal() {
         return Some(startup_failure(
             &format!("dx: {message}"),
             "unsupported_platform",
@@ -470,11 +495,11 @@ fn init_run(invocation: &dx_plan::args::Invocation) -> Option<i32> {
     None
 }
 
-fn current_dir_or_fail(invocation: &dx_plan::args::Invocation) -> Result<std::path::PathBuf, i32> {
+fn current_dir_or_fail(invocation: &Invocation) -> Result<std::path::PathBuf, i32> {
     match dx_process::current_directory() {
         Ok(cwd) => Ok(cwd),
         Err(error) => {
-            let message = dx_cli::startup::working_dir_failure(&error);
+            let message = startup::working_dir_failure(&error);
             Err(startup_failure(
                 &format!("dx: {message}"),
                 "unreadable_working_directory",
@@ -486,12 +511,8 @@ fn current_dir_or_fail(invocation: &dx_plan::args::Invocation) -> Result<std::pa
     }
 }
 
-fn apply_here(
-    invocation: &dx_plan::args::Invocation,
-    workspace: &Path,
-    cwd: &Path,
-) -> Result<dx_plan::args::Invocation, i32> {
-    dx_plan::args::apply_here(invocation, workspace, cwd).map_err(|detail| {
+fn apply_here(invocation: &Invocation, workspace: &Path, cwd: &Path) -> Result<Invocation, i32> {
+    args::apply_here(invocation, workspace, cwd).map_err(|detail| {
         startup_failure(
             &format!("dx: {detail}"),
             "invalid_scope",
@@ -503,24 +524,24 @@ fn apply_here(
 }
 
 fn build_gate(
-    invocation: &dx_plan::args::Invocation,
+    invocation: &Invocation,
     workspace: &Path,
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Option<dx_plan::slots::Gate> {
-    dx_plan::slots::inherit_share(env_get);
+) -> Option<Gate> {
+    slots::inherit_share(env_get);
     let mut slot_options = vec![invocation.build_mode().config_flag()];
     slot_options.extend(invocation.raw_bazel_options().iter().cloned());
-    dx_plan::slots::Gate::from_env(
+    Gate::from_env(
         workspace,
         env_get,
         invocation.output == OutputMode::Json,
         &slot_options,
-        dx_plan::slots::effective_setting(invocation.build_slots, workspace),
+        slots::effective_setting(invocation.build_slots, workspace),
     )
     .map(|gate| gate.waiting_at_most(invocation.build_slots_wait))
 }
 
-fn remove_run_dir(temp_dir: dx_plan::plan::run_temp::RunTempDir) {
+fn remove_run_dir(temp_dir: RunTempDir) {
     let temp_display = temp_dir.path().display().to_string();
     if let Err(error) = temp_dir.close() {
         write_stderr(
@@ -532,10 +553,10 @@ fn remove_run_dir(temp_dir: dx_plan::plan::run_temp::RunTempDir) {
     }
 }
 
-fn locate_workspace(invocation: &mut dx_plan::args::Invocation) -> Result<PathBuf, i32> {
+fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     let cwd = current_dir_or_fail(invocation)?;
     let workspace = resolve_workspace(invocation, &cwd)?;
-    dx_process::configure_real_in(&workspace, dx_plan::slots::slot_idle_secs(&workspace));
+    dx_process::configure_real_in(&workspace, slots::slot_idle_secs(&workspace));
     if let Err(message) = dx_process::current().ensure_profile_dir() {
         return Err(startup_failure(
             &format!("dx: {message}"),
@@ -545,8 +566,8 @@ fn locate_workspace(invocation: &mut dx_plan::args::Invocation) -> Result<PathBu
             invocation.output == OutputMode::Json,
         ));
     }
-    dx_plan::plan::set_rules_dx_repo(&workspace);
-    if let Some(note) = dx_plan::args::bare_scope_note(invocation, &workspace, &cwd) {
+    plan::set_rules_dx_repo(&workspace);
+    if let Some(note) = args::bare_scope_note(invocation, &workspace, &cwd) {
         eprintln!("{note}");
     }
     if invocation.here {
@@ -556,7 +577,7 @@ fn locate_workspace(invocation: &mut dx_plan::args::Invocation) -> Result<PathBu
 }
 
 fn run() -> i32 {
-    let env_get = |name: &str| std::env::var(name).ok();
+    let env_get = |name: &str| env::var(name).ok();
     let is_ci = dx_process::is_ci();
     let mut invocation = match parse_invocation(&env_get, is_ci) {
         Ok(invocation) => invocation,
@@ -569,26 +590,26 @@ fn run() -> i32 {
         Ok(workspace) => workspace,
         Err(code) => return code,
     };
-    let pid = std::process::id();
-    let temp_base = std::env::temp_dir();
+    let pid = process::id();
+    let temp_base = env::temp_dir();
     let (temp_dir, nonce) = match make_run_dir(&invocation, &temp_base, pid) {
         Ok(run) => run,
         Err(code) => return code,
     };
-    dx_plan::plan::set_pattern_dir(temp_dir.path());
-    let inherit_stdout = matches!(invocation.output, OutputMode::Text { .. })
+    plan::set_pattern_dir(temp_dir.path());
+    let inherit_stdout = matches!(invocation.output, OutputMode::Text { quiet: _ })
         && !invocation
             .reports
             .iter()
             .any(|report| report.destination == "-");
     if workspace.join("MODULE.bazel").is_file() {
-        dx_process::groups::set_lease_root(&dx_path::state::local_dir(&workspace));
+        groups::set_lease_root(&state::local_dir(&workspace));
     }
-    dx_plan::plan::remove_stale_run_dirs(&temp_base);
-    let reaped = dx_process::groups::reap_orphans();
-    let runner = dx_process::BinaryRunner::new(inherit_stdout, die_by_signal);
+    plan::remove_stale_run_dirs(&temp_base);
+    let reaped = groups::reap_orphans();
+    let runner = BinaryRunner::new(inherit_stdout, die_by_signal);
     let bazel_query_runner = BinaryQueryRunner {
-        runner: dx_process::BinaryRunner::new(inherit_stdout, die_by_signal),
+        runner: BinaryRunner::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();
     let mut out = stdout.lock();
@@ -601,7 +622,7 @@ fn run() -> i32 {
         Ok(slot) => slot,
         Err(stop) => {
             drop(out.write_all(&pending));
-            return dx_cli::exec::slot_stop(invocation.output, &mut out, &mut err, stop);
+            return exec::slot_stop(invocation.output, &mut out, &mut err, stop);
         }
     };
     let gate = if slot.is_some() { None } else { gate };
@@ -611,22 +632,20 @@ fn run() -> i32 {
         .map_or(&runner as &dyn dx_process::Runner, |held| {
             held as &dyn dx_process::Runner
         });
-    dx_cli::exec::preset_sync::sync_preset(&invocation, &workspace, &mut err);
-    dx_plan::plan::set_rust_settings(&workspace);
-    if let Some(notice) =
-        dx_cli::exec::first_run::first_run_notice(&invocation, &workspace, &env_get)
-    {
+    preset_sync::sync_preset(&invocation, &workspace, &mut err);
+    plan::set_rust_settings(&workspace);
+    if let Some(notice) = first_run::first_run_notice(&invocation, &workspace, &env_get) {
         write_stderr(&mut err, format_args!("{notice}\n"));
     }
-    let mut after_first = dx_plan::slots::AfterFirstLine::new(&mut out, pending);
-    let audit_today = std::env::var(dx_cli::exec::AUDIT_TODAY_ENV).ok();
-    let edit_commit_json = std::env::var(dx_cli::exec::EDIT_COMMIT_JSON_ENV).ok();
+    let mut after_first = AfterFirstLine::new(&mut out, pending);
+    let audit_today = env::var(AUDIT_TODAY_ENV).ok();
+    let edit_commit_json = env::var(EDIT_COMMIT_JSON_ENV).ok();
     let actions = ActionTally::default();
-    let code = dx_plan::resolve::with_analysis_query(
+    let code = resolve::with_analysis_query(
         &bazel_query_runner,
         invocation.raw_bazel_options(),
         |query_runner| {
-            dx_plan::slots::with_gate(gate, || {
+            slots::with_gate(gate, || {
                 execute(
                     &invocation,
                     Env {

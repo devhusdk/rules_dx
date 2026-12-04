@@ -1,4 +1,6 @@
 use dx_error::DxError;
+use dx_semver::Version;
+use std::collections::BTreeMap;
 
 pub mod bcr;
 pub mod cabal;
@@ -107,12 +109,11 @@ pub(crate) fn compare_declared(
     set: &str,
     declared: impl IntoIterator<Item = (String, String)>,
     only: &[String],
-    newer: fn(&str, &str) -> std::cmp::Ordering,
+    newer: fn(&str, &str) -> Ordering,
     mut lookup: impl FnMut(&str) -> Result<Option<Latest>, DxError>,
 ) -> Findings {
     let mut found = Findings::default();
-    let mut packages: std::collections::BTreeMap<String, Vec<String>> =
-        std::collections::BTreeMap::new();
+    let mut packages: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (package, version) in declared {
         let versions = packages.entry(package).or_default();
         if !versions.contains(&version) {
@@ -136,7 +137,7 @@ pub(crate) fn compare_declared(
             }
         };
         for current in versions {
-            if newer(&latest.version, &current) == std::cmp::Ordering::Greater {
+            if newer(&latest.version, &current) == Ordering::Greater {
                 found.candidates.push(Candidate {
                     set: set.to_owned(),
                     package: package.clone(),
@@ -211,23 +212,26 @@ impl Registry {
 }
 
 pub(crate) fn unquote(text: &str) -> Option<&str> {
-    let quote = text.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let quote = text
+        .chars()
+        .next()
+        .filter(|cand| matches!(cand, '"' | '\''))?;
     text.strip_prefix(quote)?
         .split_once(quote)
         .map(|(inside, _)| inside)
 }
 
-pub(crate) fn semver_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    match (dx_semver::Version::parse(a), dx_semver::Version::parse(b)) {
-        (Ok(left), Ok(right)) => left.cmp(&right),
-        (left, right) => left.is_ok().cmp(&right.is_ok()).then_with(|| a.cmp(b)),
+pub(crate) fn semver_cmp(left: &str, right: &str) -> Ordering {
+    match (Version::parse(left), Version::parse(right)) {
+        (Ok(low), Ok(high)) => low.cmp(&high),
+        (low, high) => low.is_ok().cmp(&high.is_ok()).then_with(|| left.cmp(right)),
     }
 }
 
-pub(crate) fn release_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn release_cmp(left: &str, right: &str) -> Ordering {
     let split = |text: &'_ str| -> (String, String) {
         let end = text
-            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
             .unwrap_or(text.len());
         let (core, suffix) = text.split_at(end);
         (
@@ -235,12 +239,12 @@ pub(crate) fn release_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             suffix.trim_start_matches(['.', '-']).to_owned(),
         )
     };
-    let (core_a, suffix_a) = split(a);
-    let (core_b, suffix_b) = split(b);
+    let (core_a, suffix_a) = split(left);
+    let (core_b, suffix_b) = split(right);
     semver_cmp(&core_a, &core_b).then_with(|| match (suffix_a.is_empty(), suffix_b.is_empty()) {
-        (true, true) => std::cmp::Ordering::Equal,
-        (true, false) => std::cmp::Ordering::Greater,
-        (false, true) => std::cmp::Ordering::Less,
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
         (false, false) => suffix_runs(&suffix_a)
             .cmp(&suffix_runs(&suffix_b))
             .then_with(|| suffix_a.cmp(&suffix_b)),
@@ -257,7 +261,7 @@ fn suffix_runs(suffix: &str) -> Vec<SuffixRun> {
     let mut runs = Vec::new();
     let mut rest = suffix;
     while let Some(first) = rest.chars().next() {
-        let class = |c: char| (c.is_ascii_digit(), c.is_alphabetic());
+        let class = |ch: char| (ch.is_ascii_digit(), ch.is_alphabetic());
         if class(first) == (false, false) {
             let Some(tail) = rest.strip_prefix(first) else {
                 break;
@@ -266,7 +270,7 @@ fn suffix_runs(suffix: &str) -> Vec<SuffixRun> {
             continue;
         }
         let end = rest
-            .find(|c: char| class(c) != class(first))
+            .find(|ch: char| class(ch) != class(first))
             .unwrap_or(rest.len());
         let (run, tail) = rest.split_at(end);
         runs.push(match run.parse() {
@@ -301,7 +305,7 @@ mod tests {
 
     #[test]
     fn registry_urls_for_every_ecosystem() {
-        let url = |r: Registry, p: &str| r.url(p);
+        let url = |right: Registry, path: &str| right.url(path);
         assert_eq!(
             url(Registry::Go, "golang.org/x/text"),
             "https://pkg.go.dev/golang.org/x/text"
@@ -378,7 +382,7 @@ mod tests {
     fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
         items
             .iter()
-            .map(|(p, v)| ((*p).to_owned(), (*v).to_owned()))
+            .map(|(path, value)| ((*path).to_owned(), (*value).to_owned()))
             .collect()
     }
 
@@ -389,7 +393,7 @@ mod tests {
         let currents: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| c.current.as_str())
+            .map(|cand| cand.current.as_str())
             .collect();
         assert_eq!(currents, ["1.0"]);
         assert_eq!(found.candidates[0].latest, "2.0");

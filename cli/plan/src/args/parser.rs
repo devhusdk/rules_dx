@@ -11,7 +11,7 @@ use dx_worktree::HookKind;
 
 pub const BREAKING_AGAINST_OPTION: &str = "--//config:buf_breaking_against";
 
-pub const OFFLINE_OPTION: &str = "--repository_disable_download";
+pub(in crate) const OFFLINE_OPTION: &str = "--repository_disable_download";
 
 fn decode_scope(value: &OsStr) -> Result<String, ArgsError> {
     match value.to_str() {
@@ -57,6 +57,7 @@ pub fn parse<S: AsRef<OsStr>>(args: &[S]) -> Result<Invocation, ArgsError> {
     parse_with(args, &|_| None)
 }
 
+/// The early output flag.
 pub fn early_output_flag<S: AsRef<OsStr>>(args: &[S]) -> Option<String> {
     let words: Vec<&str> = args
         .iter()
@@ -255,6 +256,7 @@ pub fn parse_with_ci<S: AsRef<OsStr>>(
     parse_inner(args, env_get)
 }
 
+/// The ci ignores env.
 #[must_use]
 pub fn ci_ignores_env(name: &str, is_ci: bool) -> bool {
     is_ci
@@ -287,7 +289,7 @@ fn resolve_build_slots(
 fn resolve_build_slots_wait(
     flag: Option<String>,
     env_get: &dyn Fn(&str) -> Option<String>,
-) -> Result<Option<std::time::Duration>, ArgsError> {
+) -> Result<Option<core::time::Duration>, ArgsError> {
     use dx_adopt::defaults::{DX_BUILD_SLOTS_WAIT_ENV, env_string, parse_wait};
     let (origin, value) = match (flag, env_string(env_get, DX_BUILD_SLOTS_WAIT_ENV)) {
         (Some(flag), _) => ("--build-slots-wait", flag),

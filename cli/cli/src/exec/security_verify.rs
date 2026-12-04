@@ -1,4 +1,9 @@
+#[cfg(test)]
+#[path = "security_verify_tests.rs"]
+mod tests;
+
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_AUDIT_FAILED, CODE_INVALID_ARGUMENTS, Env, check_stdout_write, emit_built, emit_event,
@@ -8,13 +13,22 @@ use dx_exec_core::notice_codes::CODE_SECURITY_VERIFIED;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_output::{FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event};
 use dx_plan::args::Invocation;
+use serde_json::Value;
+use std::fs;
+use std::io::ErrorKind;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use base64::engine::general_purpose::STANDARD;
+use std::fs;
+use std::io::ErrorKind;
+use std::io::Write;
 
 pub(crate) const COSIGN_VAR: &str = "DX_COSIGN_BIN";
 pub(crate) const COSIGN_LABEL: &str = dx_families::COSIGN;
 pub(crate) const ISSUER: &str = "https://token.actions.githubusercontent.com";
 pub(crate) const PROVENANCE_TYPE: &str = "https://slsa.dev/provenance/v1";
 pub(crate) const BUNDLE_SUFFIX: &str = ".sigstore.json";
+const SAN_OID: [u8; 5] = [0x06, 0x03, 0x55, 0x1d, 0x11];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BundleKind {
@@ -24,8 +38,8 @@ pub(crate) enum BundleKind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BundleInfo {
-    pub(crate) kind: BundleKind,
-    pub(crate) signer: Option<String>,
+    pub kind: BundleKind,
+    pub signer: Option<String>,
 }
 
 pub(crate) fn check_repo(repo: &str) -> Result<(&str, &str), DxError> {
@@ -33,7 +47,7 @@ pub(crate) fn check_repo(repo: &str) -> Result<(&str, &str), DxError> {
         !part.is_empty()
             && part
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
     };
     match repo.split_once('/') {
         Some((owner, name)) if valid(owner) && valid(name) => Ok((owner, name)),
@@ -111,19 +125,19 @@ pub(crate) fn read_bundle(text: &str) -> Result<BundleInfo, String> {
 }
 
 fn certificate_der(value: &serde_json::Value) -> Option<Vec<u8>> {
-    let engine = base64::engine::general_purpose::STANDARD;
+    let engine = STANDARD;
     let raw = value
         .pointer("/verificationMaterial/certificate/rawBytes")
         .or_else(|| {
             value.pointer("/verificationMaterial/x509CertificateChain/certificates/0/rawBytes")
         })
-        .and_then(serde_json::Value::as_str);
+        .and_then(Value::as_str);
     if let Some(raw) = raw {
         return engine.decode(raw).ok();
     }
     let pem = engine.decode(value.get("cert")?.as_str()?).ok()?;
-    let pem = String::from_utf8(pem).ok()?;
-    let body: String = pem
+    let pem_2 = String::from_utf8(pem).ok()?;
+    let body: String = pem_2
         .lines()
         .filter(|line| !line.starts_with("-----"))
         .collect();
@@ -132,31 +146,29 @@ fn certificate_der(value: &serde_json::Value) -> Option<Vec<u8>> {
 
 fn der_element(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
     let (&tag, rest) = bytes.split_first()?;
-    let (&first, rest) = rest.split_first()?;
-    let (len, rest) = if first < 0x80 {
-        (usize::from(first), rest)
+    let (&first, rest_5) = rest.split_first()?;
+    let (len, rest_4) = if first < 0x80 {
+        (usize::from(first), rest_5)
     } else {
         let count = usize::from(first & 0x7f);
         if count == 0 || count > 4 {
             return None;
         }
-        let (len_bytes, rest) = rest.split_at_checked(count)?;
+        let (len_bytes, rest_3) = rest_5.split_at_checked(count)?;
         let len = len_bytes
             .iter()
-            .fold(0usize, |len, &byte| (len << 8) | usize::from(byte));
-        (len, rest)
+            .fold(0usize, |len, &byte| (len << 8_i32) | usize::from(byte));
+        (len, rest_3)
     };
-    let (contents, rest) = rest.split_at_checked(len)?;
-    Some((tag, contents, rest))
+    let (contents, rest_2) = rest_4.split_at_checked(len)?;
+    Some((tag, contents, rest_2))
 }
-
-const SAN_OID: [u8; 5] = [0x06, 0x03, 0x55, 0x1d, 0x11];
 
 pub(crate) fn san_identity(der: &[u8]) -> Option<String> {
     let at = der
         .windows(SAN_OID.len())
         .position(|window| window == SAN_OID)?;
-    let (mut tag, mut contents, after) = der_element(der.get(at + SAN_OID.len()..)?)?;
+    let (mut tag, mut contents, after) = der_element(der.get(at.saturating_add(SAN_OID.len())..)?)?;
     if tag == 0x01 {
         (tag, contents, _) = der_element(after)?;
     }
@@ -177,14 +189,14 @@ pub(crate) fn san_identity(der: &[u8]) -> Option<String> {
 }
 
 fn absolute(path: &str) -> PathBuf {
-    let path = Path::new(path);
-    if path.is_absolute() {
-        return path.to_path_buf();
+    let path_2 = Path::new(path);
+    if path_2.is_absolute() {
+        return path_2.to_path_buf();
     }
-    dx_process::current_directory().map_or_else(|_| path.to_path_buf(), |cwd| cwd.join(path))
+    dx_process::current_directory().map_or_else(|_| path_2.to_path_buf(), |cwd| cwd.join(path_2))
 }
 
-fn emit_lines(output: OutputMode, out: &mut dyn std::io::Write, lines: &[String]) -> i32 {
+fn emit_lines(output: OutputMode, out: &mut dyn Write, lines: &[String]) -> i32 {
     if output == OutputMode::Json {
         for line in lines {
             let notice = notice_event(&NoticeEvent {
@@ -218,10 +230,10 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         ..
     } = env;
     let output = invocation.output;
-    let usage = |out: &mut dyn std::io::Write, err: &mut dyn std::io::Write, error: &DxError| {
+    let usage = |out: &mut dyn Write, err: &mut dyn Write, error: &DxError| {
         report_dx_error(output, out, err, CODE_INVALID_ARGUMENTS, error)
     };
-    let failed = |out: &mut dyn std::io::Write, err: &mut dyn std::io::Write, message: String| {
+    let failed = |out: &mut dyn Write, err: &mut dyn Write, message: String| {
         report_dx_error(
             output,
             out,
@@ -242,15 +254,15 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(parts) => parts,
         Err(error) => return usage(out, err, &error),
     };
-    let file = absolute(file);
+    let file_2 = absolute(file);
     let bundle = invocation.bundle.as_deref().map_or_else(
-        || PathBuf::from(format!("{}{BUNDLE_SUFFIX}", file.display())),
+        || PathBuf::from(format!("{}{BUNDLE_SUFFIX}", file_2.display())),
         absolute,
     );
-    if !file.is_file() {
-        return failed(out, err, format!("{}: no such file", file.display()));
+    if !file_2.is_file() {
+        return failed(out, err, format!("{}: no such file", file_2.display()));
     }
-    let info = match std::fs::read_to_string(&bundle)
+    let info = match fs::read_to_string(&bundle)
         .map_err(|error| error.to_string())
         .and_then(|text| read_bundle(&text))
     {
@@ -290,17 +302,17 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         }
     };
     let regexp = identity_regexp(owner, name);
-    let cwd = file.parent().unwrap_or(workspace);
-    let cosign_argv = cosign_argv(&cosign, info.kind, &bundle, &regexp, &file);
+    let cwd = file_2.parent().unwrap_or(workspace);
+    let cosign_argv = cosign_argv(&cosign, info.kind, &bundle, &regexp, &file_2);
     match runner.run(&cosign_argv, cwd, &[]) {
-        Ok(status) if status.code == Some(0) => {}
+        Ok(status) if status.code == Some(0_i32) => {}
         Ok(_) => {
             return failed(
                 out,
                 err,
                 format!(
                     "{}: cosign rejected the bundle {} for a signer matching {regexp}",
-                    file.display(),
+                    file_2.display(),
                     bundle.display()
                 ),
             );
@@ -310,13 +322,13 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
     let signer = info.signer.unwrap_or_else(|| regexp.clone());
     let mut lines = vec![format!(
         "{}: cosign verified, signer {signer} (issuer {ISSUER})",
-        file.display()
+        file_2.display()
     )];
-    match runner.run(&gh_argv(info.kind, &bundle, repo, &file), cwd, &[]) {
-        Ok(status) if status.code == Some(0) => {
+    match runner.run(&gh_argv(info.kind, &bundle, repo, &file_2), cwd, &[]) {
+        Ok(status) if status.code == Some(0_i32) => {
             lines.push(format!(
                 "{}: gh attestation verified for {repo}",
-                file.display()
+                file_2.display()
             ));
         }
         Ok(_) => {
@@ -325,17 +337,17 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
                 err,
                 format!(
                     "{}: gh attestation verify failed for {repo}",
-                    file.display()
+                    file_2.display()
                 ),
             );
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        Err(error) if error.kind() == ErrorKind::NotFound => {
             return failed(
                 out,
                 err,
                 format!(
                     "{}: gh not found on PATH; install the GitHub CLI so `gh attestation verify` can check the asset against {repo}",
-                    file.display()
+                    file_2.display()
                 ),
             );
         }
@@ -343,7 +355,3 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     emit_lines(output, out, &lines)
 }
-
-#[cfg(test)]
-#[path = "security_verify_tests.rs"]
-mod tests;

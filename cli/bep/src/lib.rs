@@ -237,20 +237,20 @@ pub enum BepError {
     },
 }
 
-pub(in crate) fn malformed(line: u64, path: &str, detail: &str) -> BepError {
+pub(crate) fn malformed(line: u64, path: &str, detail: &str) -> BepError {
     BepError::MalformedEvent {
         line,
         reason: format!("{path}: {detail}"),
     }
 }
 
-pub(in crate) struct EventLines<R: BufRead> {
+pub(crate) struct EventLines<R: BufRead> {
     lines: Enumerate<Lines<R>>,
-    pub(in crate) tail: Option<(u64, String)>,
+    pub(crate) tail: Option<(u64, String)>,
 }
 
 impl<R: BufRead> EventLines<R> {
-    pub(in crate) fn new(reader: R) -> Self {
+    pub(crate) fn new(reader: R) -> Self {
         Self {
             lines: reader.lines().enumerate(),
             tail: None,
@@ -290,7 +290,7 @@ impl<R: BufRead> Iterator for EventLines<R> {
     }
 }
 
-pub(in crate) fn readable_lines<R>(reader: R) -> impl Iterator<Item = String>
+pub(crate) fn readable_lines<R>(reader: R) -> impl Iterator<Item = String>
 where
     R: BufRead,
 {
@@ -368,7 +368,7 @@ pub fn stream_build_tool_version(path: &Path) -> io::Result<Option<String>> {
     Ok(found)
 }
 
-pub(in crate) fn is_plain_relative(value: &str) -> bool {
+pub(crate) fn is_plain_relative(value: &str) -> bool {
     !value.is_empty()
         && Path::new(value).components().all(|part| {
             matches!(
@@ -378,7 +378,7 @@ pub(in crate) fn is_plain_relative(value: &str) -> bool {
         })
 }
 
-pub(in crate) fn file_uri_to_path(uri: &str) -> Result<PathBuf, BepError> {
+pub(crate) fn file_uri_to_path(uri: &str) -> Result<PathBuf, BepError> {
     dx_path::uri_to_path(uri).map_err(BepError::BadFileUri)
 }
 
@@ -473,7 +473,7 @@ impl OutputLocations {
         base.join(mnemonic).join("testlogs")
     }
 
-    pub(in crate) fn prefix_testlogs_root(&self, prefix: &[String]) -> Option<PathBuf> {
+    pub(crate) fn prefix_testlogs_root(&self, prefix: &[String]) -> Option<PathBuf> {
         if prefix.is_empty() || !prefix.iter().all(|part| is_path_segment(part)) {
             return None;
         }
@@ -552,14 +552,14 @@ pub fn testlog_path(
     testlog_path_under(root, label, name, identity, false)
 }
 
-pub(in crate) fn prefix_names_repo(prefix: &[String], label: &str) -> bool {
+pub(crate) fn prefix_names_repo(prefix: &[String], label: &str) -> bool {
     match (testlogs_label_parts(label), prefix.last()) {
         (Some((Some(repo), _, _)), Some(last)) => last == repo,
         _ => false,
     }
 }
 
-pub(in crate) fn testlog_path_under(
+pub(crate) fn testlog_path_under(
     root: PathBuf,
     label: &str,
     name: &str,

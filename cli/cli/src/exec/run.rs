@@ -1,3 +1,843 @@
+#[cfg(test)]
+mod tests {
+    use super::super::test_support::*;
+    use super::*;
+    use dx_exec_core::failure::Failure;
+    use dx_plan::args::Command;
+    use dx_plan::args::parse;
+    use dx_plan::resolve::ResolveError;
+    use dx_output::validation;
+    use dx_plan::args::ReportRequest;
+    use dx_plan::plan::BAZEL_SETTINGS;
+    use dx_plan::slots;
+    use dx_plan::slots::Gate;
+    use dx_plan::slots::SLOT_ENV_VAR;
+    use std::cell::RefCell;
+    use std::fs;
+    use std::io;
+    use std::path::PathBuf;
+
+    #[test]
+    fn run_correlation_is_always_valid() {
+        assert_eq!(run_correlation("//app:bin"), "run://app:bin");
+        let long = format!("//{}:bin", "a".repeat(200));
+        for target in ["@repo//x", "@repo//x:y+z", "//app:bin~tag", long.as_str()] {
+            let correlation = run_correlation(target);
+            validation::check_correlation(&correlation)
+                .unwrap_or_else(|error| panic!("{target}: {error:?}"));
+            assert!(correlation.starts_with("run:"), "{correlation}");
+        }
+        assert_eq!(
+            run_correlation("@repo//x").strip_prefix("run:_repo//x-"),
+            dx_digest::sha256_hex(b"@repo//x").get(..16)
+        );
+        assert_ne!(run_correlation("@a//x"), run_correlation("+a//x"));
+    }
+
+    #[test]
+    fn run_json_correlates_label_with_at_sign() {
+        let harness = Harness::new("run-at-label");
+        let inv = invocation(&["run", "@repo//app:bin", "--output=json"]);
+        let run = harness.probe_with(&inv, &[Some(0_i32), Some(7_i32)]);
+        let (code, out) = (run.code, run.out);
+        assert_eq!(code, 7_i32, "{out}");
+        let events = json_events(&out);
+        let error = event(&events, "error");
+        let correlation = error["correlation"].as_str().expect("correlation");
+        validation::check_correlation(correlation).expect("valid correlation");
+        assert!(correlation.starts_with("run:_repo//app:bin-"), "{out}");
+    }
+
+    #[test]
+    fn run_label_passthrough_preserves_status_on_stderr() {
+        let harness = Harness::new("run-ok");
+        let (code, out, err) = harness.run(&["run", "//app:bin", "--", "--port=8080"]);
+        assert_eq!(code, 0_i32);
+        assert_eq!(out, "");
+        assert!(err.contains("Running run for //app:bin"), "{err}");
+        let harness_9 = Harness {
+            bazel_code: 7,
+            ..Harness::new("run-fails")
+        };
+        let (code_9, _, _) = harness_9.run(&["run", "//app:bin"]);
+        assert_eq!(code_9, 7_i32);
+    }
+
+    #[test]
+    fn run_keeps_app_args_out_of_dx_parsing() {
+        let harness = Harness::new("run-apply-args");
+        let inv = invocation(&["run", "//app:bin", "--", "--apply"]);
+        let run = harness.probe_with(&inv, &[Some(0_i32)]);
+        assert_eq!(run.code, 0_i32, "{run:?}");
+        assert_eq!(run.argv.len(), 2, "{run:?}");
+        assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
+        assert!(!run.argv[0].contains(&"--apply".to_owned()), "{run:?}");
+        assert!(run.argv[1].contains(&"run".to_owned()), "{run:?}");
+        assert!(run.argv[1].contains(&"--apply".to_owned()), "{run:?}");
+    }
+
+    fn option_slice<'a>(argv: &'a [String], verb: &str) -> &'a [String] {
+        let start = argv.iter().position(|word| word == verb).expect("verb") + 1;
+        let end = argv
+            .iter()
+            .position(|word| word == "//app:bin")
+            .expect("label");
+        &argv[start..end]
+    }
+
+    #[test]
+    fn run_bazel_options_reach_build_and_run_but_not_the_app() {
+        let harness = Harness::new("run-bazel-options");
+        let inv = invocation(&[
+            "run",
+            "--bazel-option=--jobs=4",
+            "--bazel-option",
+            "--config=ci",
+            "//app:bin",
+            "--",
+            "--port=8080",
+        ]);
+        let run = harness.probe_with(&inv, &[Some(0_i32)]);
+        assert_eq!(run.code, 0_i32, "{run:?}");
+        assert_eq!(run.argv.len(), 2, "{run:?}");
+        let build_options = option_slice(&run.argv[0], "build");
+        let run_options = option_slice(&run.argv[1], "run");
+        assert_eq!(build_options, run_options, "{run:?}");
+        let jobs = build_options.iter().position(|word| word == "--jobs=4");
+        let config = build_options.iter().position(|word| word == "--config=ci");
+        assert!(jobs.is_some() && jobs < config, "{build_options:?}");
+        assert!(!run.argv[0].contains(&"--port=8080".to_owned()), "{run:?}");
+        let separator = run.argv[1].iter().position(|word| word == "--");
+        assert_eq!(separator, Some(run.argv[1].len() - 2), "{run:?}");
+        assert_eq!(run.argv[1].last(), Some(&"--port=8080".to_owned()));
+    }
+
+    #[test]
+    fn run_rejects_a_startup_bazel_option_before_launching() {
+        let harness = Harness::new("run-bazel-option-startup");
+        let inv = invocation(&["run", "--bazel-option=--output_base=/x", "//app:bin"]);
+        let run = harness.probe_with(&inv, &[Some(0_i32)]);
+        assert_eq!(run.code, 2_i32, "{run:?}");
+        assert!(run.argv.is_empty(), "{run:?}");
+    }
+
+    struct SlotRunner {
+        dir: PathBuf,
+        codes: Vec<i32>,
+        seen: RefCell<Vec<(Vec<String>, bool, bool)>>,
+    }
+
+    impl dx_process::Runner for SlotRunner {
+        fn run(
+            &self,
+            argv: &[String],
+            _cwd: &Path,
+            env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            let busy = !crate::test_support::slot_settles_free(&self.dir, 1);
+            let launch = self.seen.borrow().len();
+            let marked = env.contains(&(SLOT_ENV_VAR, "1"));
+            self.seen.borrow_mut().push((argv.to_vec(), busy, marked));
+            Ok(dx_process::ChildStatus::exited(
+                self.codes[launch.min(self.codes.len() - 1)],
+            ))
+        }
+    }
+
+    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+    fn run_under_gate(
+        name: &str,
+        words: &[&str],
+        codes: &[i32],
+    ) -> (i32, Vec<(Vec<String>, bool, bool)>, String) {
+        let harness = Harness::new(name);
+        let scratch = dx_test_scratch::scratch("dx-run-slot-").unwrap();
+        let dir = scratch.path().join("slots");
+        let runner = SlotRunner {
+            dir: dir.clone(),
+            codes: codes.to_vec(),
+            seen: RefCell::new(Vec::new()),
+        };
+        let gate = Gate::new(dir, 1, "run-tree".to_owned(), true);
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = slots::with_gate(Some(gate), || {
+            crate::exec::execute(
+                &invocation(words),
+                harness.env_with(&runner, &mut out, &mut err),
+            )
+        });
+        (
+            code,
+            runner.seen.into_inner(),
+            String::from_utf8(out).expect("stdout"),
+        )
+    }
+
+    #[test]
+    fn run_builds_under_a_slot_and_starts_the_app_without_it() {
+        let (code, seen, out) = run_under_gate(
+            "run-slot",
+            &["run", "//app:bin", "--output=json", "--", "--port=8080"],
+            &[0_i32],
+        );
+        assert_eq!(code, 0_i32, "{out}");
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        let (build, build_busy, build_marked) = &seen[0];
+        assert!(build.contains(&"build".to_owned()), "{build:?}");
+        assert!(build.contains(&"//app:bin".to_owned()), "{build:?}");
+        assert!(!build.contains(&"--port=8080".to_owned()), "{build:?}");
+        assert!(*build_busy, "the build holds the slot");
+        assert!(*build_marked, "the build sees the held slot");
+        let (run, run_busy, run_marked) = &seen[1];
+        assert!(run.contains(&"run".to_owned()), "{run:?}");
+        assert!(run.contains(&"--port=8080".to_owned()), "{run:?}");
+        assert!(!*run_busy, "the app runs without a slot");
+        assert!(!*run_marked, "the app sees no held slot");
+        for setting in BAZEL_SETTINGS {
+            assert!(build.contains(&setting.to_owned()), "{build:?}");
+            assert!(run.contains(&setting.to_owned()), "{run:?}");
+        }
+        let events = json_events(&out);
+        let kinds = event_kinds(&events);
+        assert_eq!(kinds[0], "command_started", "{kinds:?}");
+        assert_eq!(kinds[kinds.len() - 1], "command_finished", "{kinds:?}");
+    }
+
+    #[test]
+    fn run_build_failure_under_a_slot_skips_the_app() {
+        let (code, seen, out) = run_under_gate(
+            "run-slot-fail",
+            &["run", "//app:bin", "--output=json"],
+            &[1_i32],
+        );
+        assert_eq!(code, 1_i32, "{out}");
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        assert!(seen[0].0.contains(&"build".to_owned()), "{seen:?}");
+        let events = json_events(&out);
+        assert_eq!(
+            event(&events, "error")["code"],
+            serde_json::json!("bazel_failed"),
+            "{out}"
+        );
+        assert_eq!(
+            events.last().expect("finished")["exit_code"],
+            serde_json::json!(1_i32),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn run_build_failure_without_a_slot_reports_bazel_failed() {
+        for words in [
+            &["run", "//app:bin", "--output=json"][..],
+            &["run", "//a:bin", "//b:bin", "--output=json"][..],
+        ] {
+            let harness = Harness::new("run-build-fail");
+            let run = harness.probe_with(&invocation(words), &[Some(1_i32)]);
+            assert_eq!(run.code, 1_i32, "{words:?}: {run:?}");
+            assert_eq!(run.argv.len(), 1, "{words:?}: {run:?}");
+            assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
+            let events = json_events(&run.out);
+            assert_eq!(
+                event(&events, "error")["code"],
+                serde_json::json!("bazel_failed"),
+                "{}",
+                run.out
+            );
+            assert!(!run.out.contains("application_failed"), "{}", run.out);
+            let finished = events.last().expect("finished");
+            assert_eq!(finished["event"], serde_json::json!("command_finished"));
+            assert_eq!(finished["exit_code"], serde_json::json!(1_i32), "{}", run.out);
+            assert!(
+                harness.seen_env.borrow().iter().all(|env| env
+                    .iter()
+                    .all(|(key, _)| key != SLOT_ENV_VAR)),
+                "{words:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn run_rejects_apply() {
+        let err = parse(&[
+            "run".to_owned(),
+            "--apply".to_owned(),
+            "//app:bin".to_owned(),
+        ])
+        .expect_err("run takes no --apply");
+        assert!(err.to_string().contains("--apply"), "{err}");
+    }
+
+    #[test]
+    fn run_empty_scope_lists_runnables() {
+        let harness = Harness::new("run-empty");
+        harness.query.script_stdout("//app:two\n//app:one\n");
+        harness
+            .query
+            .script_stdout("@@//app:two|True\n@@//app:one|True\n");
+        let (code, _, err) = harness.run(&["run"]);
+        assert_eq!(code, 2_i32);
+        assert!(err.contains("pass one of: //app:one, //app:two"), "{err}");
+    }
+
+    #[test]
+    fn run_file_without_runnable_is_operational() {
+        let harness = Harness::new("run-norunnable");
+        harness.write_source("pkg/BUILD.bazel", "");
+        harness.write_source("pkg/a.py", "x = 1\n");
+        harness
+            .query
+            .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
+        harness.query.script_stdout("@@//pkg:lib|False\n");
+        let (code, _, err) = harness.run(&["run", "pkg/a.py"]);
+        assert_eq!(code, 1_i32, "{err}");
+        assert!(err.contains("no_runnable"), "{err}");
+    }
+
+    #[test]
+    fn resolve_failures_map_every_run_variant_to_a_code() {
+        for (error, code) in [
+            (
+                ResolveError::NoRunnable {
+                    scopes: vec!["a".to_owned()],
+                },
+                "no_runnable",
+            ),
+            (
+                ResolveError::AmbiguousRunnable {
+                    candidates: vec!["//a:one".to_owned(), "//a:two".to_owned()],
+                },
+                "ambiguous_runnable",
+            ),
+            (
+                ResolveError::NoTests {
+                    owners: vec!["//a:lib".to_owned()],
+                },
+                "no_tests",
+            ),
+            (ResolveError::EmptyScope, "invalid_scope"),
+        ] {
+            assert_eq!(Failure::resolve(&error).code, code);
+        }
+    }
+
+    #[test]
+    fn run_ambiguous_is_operational() {
+        let harness = Harness::new("run-amb");
+        fs::create_dir_all(harness.workspace.join("app")).expect("dir");
+        harness.query.script_stdout("//app:two\n//app:one\n");
+        harness
+            .query
+            .script_stdout("@@//app:two|True\n@@//app:one|True\n");
+        let (code, _, err) = harness.run(&["run", "app"]);
+        assert_eq!(code, 1_i32, "{err}");
+        assert!(err.contains("ambiguous_runnable"), "{err}");
+    }
+
+    #[test]
+    fn run_bad_report_is_pre_exec() {
+        let args: Vec<String> = ["run", "//app:bin", "--report=sarif=a.sarif"]
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        let err = parse(&args).expect_err("run report must fail parse");
+        assert!(err.to_string().contains("--report"), "{err:?}");
+    }
+
+    #[test]
+    fn run_live_json_streams_operations_and_finished() {
+        let harness = Harness::new("run-live-json");
+        let (code, out, err) = harness.run(&["run", "//app:bin", "--output=json"]);
+        assert_eq!(code, 0_i32, "{out}{err}");
+        let events = json_events(&out);
+        let kinds = event_kinds(&events);
+        assert_eq!(kinds[0], "command_started");
+        assert!(kinds.contains(&"operation"), "{kinds:?}");
+        assert_eq!(kinds[kinds.len() - 1], "command_finished");
+        let op = event(&events, "operation");
+        assert_eq!(op["phase"], serde_json::json!("execute"));
+        assert_eq!(op["scope"], serde_json::json!(["//app:bin"]));
+        assert_eq!(op["correlation"], serde_json::json!("run://app:bin"));
+        assert_eq!(
+            events.last().expect("finished")["exit_code"],
+            serde_json::json!(0_i32)
+        );
+        assert_eq!(err, "", "{err}");
+    }
+
+    #[test]
+    fn run_live_json_failure_emits_explainer() {
+        let harness = Harness::new("run-live-json-fail");
+        let inv = invocation(&["run", "//app:bin", "--output=json"]);
+        let run = harness.probe_with(&inv, &[Some(0_i32), Some(7_i32)]);
+        let (code, out) = (run.code, run.out);
+        assert_eq!(code, 7_i32, "{out}");
+        assert!(!out.contains("bazel_failed"), "{out}");
+        let events = json_events(&out);
+        let error = event(&events, "error");
+        assert_eq!(
+            error["code"],
+            serde_json::json!("application_failed"),
+            "{out}"
+        );
+        assert_eq!(error["cause"], serde_json::json!("application"), "{out}");
+        assert_eq!(error["status"], serde_json::json!(7_i32), "{out}");
+        assert_eq!(
+            error["correlation"],
+            serde_json::json!("run://app:bin"),
+            "{out}"
+        );
+        assert!(out.contains("command_finished"), "{out}");
+        assert!(out.contains("\"exit_code\":7"), "{out}");
+    }
+
+    #[test]
+    fn run_multi_json_failure_reports_application_failed() {
+        let harness = Harness::new("run-multi-json-fail");
+        let inv = invocation(&["run", "//a:bin", "//b:bin", "--output=json"]);
+        let run = harness.probe_with(&inv, &[Some(0_i32), Some(7_i32)]);
+        let (code, out) = (run.code, run.out);
+        assert_eq!(code, 7_i32, "{out}");
+        assert!(!out.contains("bazel_failed"), "{out}");
+        let events = json_events(&out);
+        let errors = events_of_kind(&events, "error");
+        assert_eq!(errors.len(), 1, "{out}");
+        assert_eq!(
+            errors[0]["code"],
+            serde_json::json!("application_failed"),
+            "{out}"
+        );
+        assert_eq!(
+            errors[0]["cause"],
+            serde_json::json!("application"),
+            "{out}"
+        );
+        assert_eq!(errors[0]["status"], serde_json::json!(7_i32), "{out}");
+        assert_eq!(
+            errors[0]["correlation"],
+            serde_json::json!("run://a:bin"),
+            "{out}"
+        );
+        let finished = events.last().expect("finished");
+        assert_eq!(
+            finished["event"],
+            serde_json::json!("command_finished"),
+            "{out}"
+        );
+        assert_eq!(finished["exit_code"], serde_json::json!(7_i32), "{out}");
+    }
+
+    #[test]
+    fn run_app_exit_36_on_a_nearly_full_disk_is_application_failed() {
+        for (name, words) in [
+            ("run-app-36", &["run", "//app:bin", "--output=json"][..]),
+            (
+                "run-app-36-multi",
+                &["run", "//a:bin", "//b:bin", "--output=json"][..],
+            ),
+        ] {
+            let harness = Harness {
+                free_disk_bytes: Some(1 << 20_i32),
+                ..Harness::new(name)
+            };
+            let run = harness.probe_with(&invocation(words), &[Some(0_i32), Some(36_i32)]);
+            let (code, out) = (run.code, run.out);
+            assert_eq!(code, 36_i32, "{out}");
+            assert!(!out.contains("disk_full"), "{out}");
+            let events = json_events(&out);
+            let errors = events_of_kind(&events, "error");
+            assert_eq!(errors.len(), 1, "{out}");
+            assert_eq!(
+                errors[0]["code"],
+                serde_json::json!("application_failed"),
+                "{out}"
+            );
+            assert_eq!(
+                errors[0]["cause"],
+                serde_json::json!("application"),
+                "{out}"
+            );
+            assert_eq!(errors[0]["status"], serde_json::json!(36_i32), "{out}");
+            let notices: Vec<_> = events_of_kind(&events, "notice")
+                .into_iter()
+                .filter(|notice| notice["code"] == "disk_low")
+                .collect();
+            assert_eq!(notices.len(), 1, "{out}");
+            let finished = events.last().expect("finished");
+            assert_eq!(finished["exit_code"], serde_json::json!(36_i32), "{out}");
+        }
+        let harness = Harness {
+            free_disk_bytes: Some(1 << 20_i32),
+            ..Harness::new("run-app-36-text")
+        };
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let run = harness.probe_streams(
+            &invocation(&["run", "//app:bin"]),
+            &[Some(0_i32), Some(36_i32)],
+            &mut out,
+            &mut err,
+        );
+        let err_7 = String::from_utf8(err).expect("stderr");
+        assert_eq!(run.code, 36_i32, "{err_7}");
+        assert!(!err_7.contains("disk_full"), "{err_7}");
+        assert_eq!(err_7.matches("disk_low").count(), 1, "{err_7}");
+    }
+
+    #[test]
+    fn run_build_exit_36_on_a_nearly_full_disk_is_disk_full() {
+        let harness = Harness {
+            free_disk_bytes: Some(1 << 20_i32),
+            ..Harness::new("run-build-36")
+        };
+        let inv = invocation(&["run", "//app:bin", "--output=json"]);
+        let run = harness.probe_with(&inv, &[Some(36_i32)]);
+        let (code, out) = (run.code, run.out);
+        assert_eq!(code, 36_i32, "{out}");
+        assert_eq!(run.argv.len(), 1, "{:?}", run.argv);
+        let events = json_events(&out);
+        let errors = events_of_kind(&events, "error");
+        assert_eq!(errors.len(), 1, "{out}");
+        assert_eq!(errors[0]["code"], serde_json::json!("disk_full"), "{out}");
+        assert_eq!(errors[0]["cause"], serde_json::json!("host"), "{out}");
+    }
+
+    #[test]
+    fn run_launch_and_signal_failures() {
+        let mut harness = Harness::new("run-launch");
+        harness.io_error = true;
+        let (code, _, err) = harness.run(&["run", "//app:bin"]);
+        assert_eq!(code, 1_i32, "{err}");
+        assert!(err.contains("launch_failed"), "{err}");
+        let mut harness = Harness::new("run-signal");
+        harness.signalled = true;
+        let (code_8, _, err_6) = harness.run(&["run", "//app:bin"]);
+        assert_eq!(code_8, 1_i32, "{err_6}");
+        assert!(err_6.contains("bazel_signalled"), "{err_6}");
+    }
+
+    #[test]
+    fn run_text_app_exit_names_the_target_and_code() {
+        let mut harness = Harness::new("run-app-exit");
+        harness.app_code = Some(3_i32);
+        let (code, _, err) = harness.run(&["run", "//a:bin"]);
+        assert_eq!(code, 3_i32, "{err}");
+        assert!(err.contains("dx: //a:bin exited 3\n"), "{err}");
+        assert!(!err.contains("terminated by signal"), "{err}");
+        let harness_8 = Harness::new("run-app-ok");
+        let (code_7, _, err_5) = harness_8.run(&["run", "//a:bin"]);
+        assert_eq!(code_7, 0_i32, "{err_5}");
+        assert!(!err_5.contains("dx: //a:bin exited"), "{err_5}");
+    }
+
+    #[test]
+    fn run_signalled_app_exits_128_plus_the_signal_and_stops() {
+        let mut harness = Harness::new("run-app-signal");
+        harness.app_signal = Some(11_i32);
+        let (code, _, err) = harness.run(&["run", "//a:bin", "//b:bin"]);
+        assert_eq!(code, 139_i32, "{err}");
+        assert!(
+            err.contains("dx: application_failed: bazel run //a:bin terminated by signal 11"),
+            "{err}"
+        );
+        assert!(!err.contains("bazel_signalled"), "{err}");
+        assert!(!err.contains("Running run for //b:bin"), "{err}");
+        assert_eq!(harness.seen_env.borrow().len(), 2, "build and one app");
+    }
+
+    #[test]
+    fn run_multi_target_runs_sequential_single_plans() {
+        let harness = Harness::new("run-multi");
+        let (code, _, err) = harness.run(&["run", "//a:bin", "//b:bin"]);
+        assert_eq!(code, 0_i32, "{err}");
+        assert!(err.contains("Running run for //a:bin"), "{err}");
+        assert!(err.contains("Running run for //b:bin"), "{err}");
+        let harness_7 = Harness::new("run-multi-args");
+        let (code_6, _, err_4) = harness_7.run(&["run", "//a:bin", "//b:bin", "--", "--port=8080"]);
+        assert_eq!(code_6, 0_i32, "{err_4}");
+        assert!(err_4.contains("Running run for //a:bin"), "{err_4}");
+        assert!(err_4.contains("Running run for //b:bin"), "{err_4}");
+        let harness_6 = Harness::new("run-multi-argv");
+        let inv = invocation(&["run", "//a:bin", "//b:bin", "--", "--port=8080"]);
+        let run = harness_6.probe_with(&inv, &[Some(0_i32)]);
+        assert_eq!(run.code, 0_i32);
+        assert_eq!(run.argv.len(), 3, "{run:?}");
+        assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
+        assert!(run.argv[0].contains(&"//a:bin".to_owned()), "{run:?}");
+        assert!(run.argv[0].contains(&"//b:bin".to_owned()), "{run:?}");
+        assert!(!run.argv[0].contains(&"--port=8080".to_owned()), "{run:?}");
+        for argv in &run.argv[1..] {
+            assert!(argv.contains(&"--port=8080".to_owned()), "{argv:?}");
+        }
+        assert!(run.argv[1].contains(&"//a:bin".to_owned()), "{run:?}");
+        assert!(run.argv[2].contains(&"//b:bin".to_owned()), "{run:?}");
+    }
+
+    #[test]
+    fn run_multi_stops_on_first_failure() {
+        let harness = Harness {
+            bazel_code: 7,
+            ..Harness::new("run-multi-fail")
+        };
+        let inv = invocation(&["run", "//a:bin", "//b:bin"]);
+        let run = harness.probe_with(&inv, &[Some(0_i32), Some(7_i32)]);
+        assert_eq!(run.code, 7_i32);
+        assert_eq!(run.argv.len(), 2, "{run:?}");
+    }
+
+    #[test]
+    fn run_pattern_expands_to_runnables() {
+        let harness = Harness::new("run-pattern");
+        harness.write_source("demo/BUILD.bazel", "");
+        harness
+            .query
+            .script_stdout("//demo:backend\n//demo:frontend\n");
+        harness
+            .query
+            .script_stdout("@@//demo:backend|True\n@@//demo:frontend|True\n");
+        let inv = invocation(&["run", "//demo/..."]);
+        let run = harness.probe_with(&inv, &[Some(0_i32)]);
+        assert_eq!(run.code, 0_i32, "{run:?}");
+        assert_eq!(run.argv.len(), 3, "{run:?}");
+        assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
+        assert!(
+            run.argv[1].contains(&"//demo:backend".to_owned()),
+            "{run:?}"
+        );
+        assert!(
+            run.argv[2].contains(&"//demo:frontend".to_owned()),
+            "{run:?}"
+        );
+    }
+
+    #[test]
+    fn run_pattern_without_runnable_is_operational() {
+        let harness = Harness::new("run-pattern-empty");
+        harness.write_source("demo/BUILD.bazel", "");
+        harness.query.script_stdout("");
+        let (code, _, err) = harness.run(&["run", "//demo/..."]);
+        assert_eq!(code, 1_i32, "{err}");
+        assert!(err.contains("no_runnable"), "{err}");
+    }
+
+    fn run_invocation(
+        command: Command,
+        output: OutputMode,
+        reports: Vec<ReportRequest>,
+    ) -> Invocation {
+        let mut invocation = crate::test_support::parsed(&["run", "//app:bin"]);
+        invocation.command = command;
+        invocation.output = output;
+        invocation.reports = reports;
+        invocation
+    }
+
+    #[test]
+    fn run_manual_invocations_cover_defense_branches() {
+        let harness = Harness::new("run-manual-report");
+        let inv = run_invocation(
+            Command::Run,
+            OutputMode::Text { quiet: false },
+            vec![ReportRequest {
+                format: "junit".to_owned(),
+                destination: "out.xml".to_owned(),
+            }],
+        );
+        let (code, _, err) = harness.execute_with(&inv, &harness.runner());
+        assert_eq!(code, 2_i32, "{err}");
+
+        let harness_5 = Harness::new("run-manual-json");
+        let inv_2 = run_invocation(Command::Run, OutputMode::Json, Vec::new());
+        let (code_5, out, _) = harness_5.execute_with(&inv_2, &harness_5.runner());
+        assert_eq!(code_5, 0_i32, "{out}");
+        assert!(out.contains("command_started"), "{out}");
+        assert!(out.contains("command_finished"), "{out}");
+    }
+
+    #[test]
+    fn run_profile_flags_reach_bazel_argv() {
+        for (words, flag) in [
+            (vec!["run", "//app:bin"], "--config=dx_build_dev"),
+            (
+                vec!["run", "--debug", "//app:bin"],
+                "--config=dx_build_debug",
+            ),
+            (
+                vec!["run", "//app:bin", "--release"],
+                "--config=dx_build_release",
+            ),
+        ] {
+            let harness = Harness::new("run-profile");
+            let inv = invocation(&words);
+            let run = harness.probe_with(&inv, &[Some(0_i32)]);
+            assert_eq!(run.code, 0_i32, "{words:?}");
+            assert_eq!(run.argv.len(), 2, "{words:?}");
+            for argv in &run.argv {
+                assert!(
+                    argv.contains(&flag.to_owned()),
+                    "{words:?} argv missing {flag}: {:?}",
+                    run.argv
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn run_profile_writes_a_trace_for_the_build_only() {
+        let harness = Harness::new("run-trace");
+        let inv = invocation(&["run", "--timings", "//app:bin"]);
+        let run = harness.probe_with(&inv, &[Some(0_i32)]);
+        assert_eq!(run.code, 0_i32);
+        let traced = |argv: &Vec<String>| argv.iter().any(|arg| arg.starts_with("--profile="));
+        assert!(traced(&run.argv[0]), "{:?}", run.argv);
+        assert!(!traced(&run.argv[1]), "{:?}", run.argv);
+        assert!(harness.workspace.join(".dx/local").join("timings").is_dir());
+    }
+
+    #[test]
+    fn run_ci_apply_executes_with_status() {
+        let harness = Harness::new("run-ci-apply");
+        let (code, _, err) = harness.run_with_ci(&["run", "//app:bin", "--", "--port=8080"], true);
+        assert_eq!(code, 0_i32, "{err}");
+        assert!(err.contains("Running run for //app:bin"), "{err}");
+        let harness_4 = Harness {
+            bazel_code: 7,
+            ..Harness::new("run-ci-apply-fail")
+        };
+        let (code_4, _, _) = harness_4.run_with_ci(&["run", "//app:bin"], true);
+        assert_eq!(code_4, 7_i32);
+        let harness_3 = Harness::new("run-ci-apply-json");
+        let (code_3, out, err_3) = harness_3.run_with_ci(&["run", "//app:bin", "--output=json"], true);
+        assert_eq!(code_3, 0_i32, "{out}{err_3}");
+        let events = json_events(&out);
+        let kinds = event_kinds(&events);
+        assert_eq!(kinds[0], "command_started");
+        assert!(kinds.contains(&"operation"), "{kinds:?}");
+        assert_eq!(kinds[kinds.len() - 1], "command_finished");
+        let op = event(&events, "operation");
+        assert_eq!(op["phase"], serde_json::json!("execute"));
+        assert_eq!(op["scope"], serde_json::json!(["//app:bin"]));
+        assert_eq!(err_3, "", "{err_3}");
+    }
+
+    #[test]
+    fn run_ci_keeps_resolution_errors() {
+        let harness = Harness::new("run-ci-empty");
+        harness.query.script_stdout("//app:two\n//app:one\n");
+        harness
+            .query
+            .script_stdout("@@//app:two|True\n@@//app:one|True\n");
+        let (code, _, err) = harness.run_with_ci(&["run"], true);
+        assert_eq!(code, 2_i32, "{err}");
+        assert!(err.contains("pass one of"), "{err}");
+        let harness_2 = Harness::new("run-ci-norunnable");
+        harness_2.write_source("pkg/BUILD.bazel", "");
+        harness_2.write_source("pkg/a.py", "x = 1\n");
+        harness_2
+            .query
+            .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
+        harness_2.query.script_stdout("@@//pkg:lib|False\n");
+        let (code_2, _, err_2) = harness_2.run_with_ci(&["run", "pkg/a.py"], true);
+        assert_eq!(code_2, 1_i32, "{err_2}");
+        assert!(err_2.contains("no_runnable"), "{err_2}");
+    }
+    #[test]
+    fn json_multirun_covers_success_and_process_failures() {
+        for multiple in [false, true] {
+            for scenario in ["success", "exit", "signal", "app_signal", "spawn"] {
+                let mut harness = Harness::new("run-json-matrix");
+                harness.bazel_code = if scenario == "exit" { 7_i32 } else { 0_i32 };
+                harness.signalled = scenario == "signal";
+                harness.app_signal = (scenario == "app_signal").then_some(11_i32);
+                harness.io_error = scenario == "spawn";
+                let mut words = vec!["run", "//a:one", "--output=json"];
+                if multiple {
+                    words.push("//b:two");
+                }
+                let (code, out, err) = harness.run(&words);
+                let expected = match scenario {
+                    "exit" => 7_i32,
+                    "app_signal" => 139_i32,
+                    "signal" | "spawn" => 1_i32,
+                    _ => 0_i32,
+                };
+                assert_eq!(code, expected, "{words:?} {scenario}: {out}{err}");
+                let events: Vec<serde_json::Value> = out
+                    .lines()
+                    .map(|line| serde_json::from_str(line).expect("event"))
+                    .collect();
+                assert_eq!(events[0]["event"], "command_started");
+                assert_eq!(events.last().expect("finished")["exit_code"], expected);
+                if expected != 0_i32 {
+                    assert!(events.iter().any(|event| event["event"] == "error"));
+                }
+                if scenario == "app_signal" {
+                    let errors = events_of_kind(&events, "error");
+                    assert_eq!(errors.len(), 1, "{out}");
+                    assert_eq!(errors[0]["code"], "application_failed", "{out}");
+                    assert_eq!(errors[0]["cause"], "application", "{out}");
+                    assert_eq!(errors[0]["status"], 139_i32, "{out}");
+                    assert_eq!(errors[0]["correlation"], "run://a:one", "{out}");
+                    assert_eq!(
+                        errors[0]["message"], "bazel run //a:one terminated by signal 11",
+                        "{out}"
+                    );
+                    assert!(!out.contains("bazel_signalled"), "{out}");
+                    assert_eq!(harness.seen_env.borrow().len(), 2, "{words:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn run_quiet_suppresses_the_plan_summary() {
+        for (words, expected) in [
+            (vec!["run", "//app:bin"], 1),
+            (vec!["run", "//app:bin", "--quiet"], 0),
+            (vec!["run", "//app:bin", "//app:other", "--quiet"], 0),
+        ] {
+            let harness = Harness::new("run-quiet-summary");
+            let (code, _out, err) = harness.run(&words);
+            assert_eq!(code, 0_i32, "{words:?}: {err}");
+            assert_eq!(
+                err.matches("Running run for").count(),
+                expected,
+                "{words:?}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn run_json_lifecycle_is_the_same_for_one_and_many_targets() {
+        for count in [1, 2] {
+            for failing in [false, true] {
+                let mut harness = Harness::new("run-json-lifecycle");
+                harness.bazel_code = if failing { 7_i32 } else { 0_i32 };
+                let mut words = vec!["run", "//a:one", "--output=json"];
+                if count == 2 {
+                    words.push("//b:two");
+                }
+                let (code, out, err) = harness.run(&words);
+                assert_eq!(code, if failing { 7_i32 } else { 0_i32 }, "{words:?}: {out}{err}");
+                let events: Vec<serde_json::Value> = out
+                    .lines()
+                    .map(|line| serde_json::from_str(line).expect("event"))
+                    .collect();
+                assert_eq!(events[0]["event"], "command_started");
+                let operations: Vec<&serde_json::Value> = events
+                    .iter()
+                    .filter(|event| event["event"] == "operation")
+                    .collect();
+                assert_eq!(operations.len(), count, "{out}");
+                let last = events.last().expect("finished");
+                assert_eq!(last["event"], "command_finished");
+                assert_eq!(last["exit_code"], code);
+            }
+        }
+    }
+}
+
 use dx_exec_core::common::{
     AppExit, CODE_APPLICATION_FAILED, CODE_INVALID_ARGUMENTS, Env, app_exited_line,
     app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child,
@@ -11,76 +851,19 @@ use dx_plan::reports::plan_reports;
 use dx_plan::resolve::resolve_run;
 use std::io::Write;
 use std::path::Path;
+use dx_exec_core::failure;
+use dx_output::validation;
+use dx_plan::slots::Phase;
 
 const WITHDRAW_SIGNAL: i32 = 15;
 
-pub(crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
-    run_app(invocation, env, None)
-}
-
-pub(crate) fn execute_run_until(
-    invocation: &Invocation,
-    env: Env<'_>,
-    withdraw: &dyn Fn() -> bool,
-) -> i32 {
-    run_app(invocation, env, Some(withdraw))
-}
-
-fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> bool>) -> i32 {
-    let Env {
-        workspace,
-        runner,
-        query_runner,
-        temp_dir,
-        pid,
-        nonce,
-        out,
-        err,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
-    } = env;
-    let planned_reports = match plan_reports(
-        workspace,
-        invocation.command,
-        &invocation.reports,
-        &invocation.output,
-    ) {
-        Ok(planned) => planned,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
-    };
-    debug_assert!(planned_reports.is_empty(), "dx run takes no --report");
-    let targets = match resolve_run(
-        &invocation.targets,
-        workspace,
-        query_runner,
-        &invocation.bazel_startup_options,
-    ) {
-        Ok(targets) => targets,
-        Err(error) => {
-            return resolve_failed(invocation.output, out, err, &error);
-        }
-    };
-    let run_id = dx_plan::plan::run_id(pid, nonce, temp_dir);
-    let launcher = Launcher {
-        invocation,
-        workspace,
-        runner,
-        withdraw,
-        run_id: &run_id,
-    };
-    run_targets(&launcher, out, err, &targets)
-}
-
 #[derive(Clone, Copy)]
-struct Launcher<'a> {
-    invocation: &'a Invocation,
-    workspace: &'a Path,
-    runner: &'a dyn dx_process::Runner,
-    withdraw: Option<&'a dyn Fn() -> bool>,
-    run_id: &'a str,
+struct Launcher<'input> {
+    invocation: &'input Invocation,
+    workspace: &'input Path,
+    runner: &'input dyn dx_process::Runner,
+    withdraw: Option<&'input dyn Fn() -> bool>,
+    run_id: &'input str,
 }
 
 impl Launcher<'_> {
@@ -92,9 +875,9 @@ impl Launcher<'_> {
     ) -> Option<i32> {
         let invocation = self.invocation;
         let json = invocation.output == OutputMode::Json;
-        let mut phase = dx_plan::slots::Phase::new(invocation.command);
+        let mut phase = Phase::new(invocation.command);
         if let Err(stop) = phase.need(true, &mut *err, &mut *out) {
-            return Some(dx_exec_core::failure::slot_stop(
+            return Some(failure::slot_stop(
                 invocation.output,
                 out,
                 err,
@@ -106,7 +889,7 @@ impl Launcher<'_> {
             match super::workflow::prepare_trace(self.workspace, self.run_id) {
                 Ok(path) => {
                     options.push(format!("--profile={path}"));
-                    options.push("--experimental_collect_local_sandbox_action_metrics".to_string());
+                    options.push("--experimental_collect_local_sandbox_action_metrics".to_owned());
                     Some(path)
                 }
                 Err(error) => {
@@ -145,7 +928,7 @@ impl Launcher<'_> {
             Ok(None) => return Some(withdrawn(invocation, out, err)),
             Err(exit) => return Some(exit),
         };
-        if let Some(trace) = &trace
+        if let Some(trace) = trace.as_ref()
             && let Err(exit) = super::workflow::announce_profile(
                 invocation,
                 self.workspace,
@@ -158,7 +941,7 @@ impl Launcher<'_> {
         {
             return Some(kept_child(err, code, exit));
         }
-        if code == 0 {
+        if code == 0_i32 {
             return None;
         }
         if json {
@@ -260,6 +1043,66 @@ impl Launcher<'_> {
     }
 }
 
+pub(crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
+    run_app(invocation, env, None)
+}
+
+pub(crate) fn execute_run_until(
+    invocation: &Invocation,
+    env: Env<'_>,
+    withdraw: &dyn Fn() -> bool,
+) -> i32 {
+    run_app(invocation, env, Some(withdraw))
+}
+
+fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> bool>) -> i32 {
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        temp_dir,
+        pid,
+        nonce,
+        out,
+        err,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
+    } = env;
+    let planned_reports = match plan_reports(
+        workspace,
+        invocation.command,
+        &invocation.reports,
+        &invocation.output,
+    ) {
+        Ok(planned) => planned,
+        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+    };
+    debug_assert!(planned_reports.is_empty(), "dx run takes no --report");
+    let targets = match resolve_run(
+        &invocation.targets,
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+    ) {
+        Ok(targets) => targets,
+        Err(error) => {
+            return resolve_failed(invocation.output, out, err, &error);
+        }
+    };
+    let run_id = dx_plan::plan::run_id(pid, nonce, temp_dir);
+    let launcher = Launcher {
+        invocation,
+        workspace,
+        runner,
+        withdraw,
+        run_id: &run_id,
+    };
+    run_targets(&launcher, out, err, &targets)
+}
+
 fn withdrawn(invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let code = dx_process::interrupted_code(WITHDRAW_SIGNAL);
     if invocation.output == OutputMode::Json
@@ -272,19 +1115,19 @@ fn withdrawn(invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) 
 
 fn run_correlation(target: &str) -> String {
     let plain = format!("run:{target}");
-    if dx_output::validation::check_correlation(&plain).is_ok() {
+    if validation::check_correlation(&plain).is_ok() {
         return plain;
     }
     let mapped: String = target
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | ':' | '.' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '/' | '_' | ':' | '.' | '-') {
+                ch
             } else {
                 '_'
             }
         })
-        .take(128 - "run:-".len() - 16)
+        .take(128_usize.saturating_sub("run:-".len()).saturating_sub(16))
         .collect();
     let digest: String = dx_digest::sha256_hex(target.as_bytes())
         .chars()
@@ -381,7 +1224,7 @@ fn run_targets(
             Ok(None) => return withdrawn(invocation, out, err),
             Err(exit) => return exit,
         };
-        if app.code != 0 {
+        if app.code != 0_i32 {
             return finish_run(invocation, out, err, Some(target), app);
         }
     }
@@ -390,834 +1233,4 @@ fn run_targets(
         signal: None,
     };
     finish_run(invocation, out, err, None, success)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::test_support::*;
-    use super::*;
-    use dx_exec_core::failure::Failure;
-    use dx_plan::args::Command;
-    use dx_plan::args::parse;
-    use dx_plan::resolve::ResolveError;
-
-    #[test]
-    fn run_correlation_is_always_valid() {
-        assert_eq!(run_correlation("//app:bin"), "run://app:bin");
-        let long = format!("//{}:bin", "a".repeat(200));
-        for target in ["@repo//x", "@repo//x:y+z", "//app:bin~tag", long.as_str()] {
-            let correlation = run_correlation(target);
-            dx_output::validation::check_correlation(&correlation)
-                .unwrap_or_else(|error| panic!("{target}: {error:?}"));
-            assert!(correlation.starts_with("run:"), "{correlation}");
-        }
-        assert_eq!(
-            run_correlation("@repo//x").strip_prefix("run:_repo//x-"),
-            dx_digest::sha256_hex(b"@repo//x").get(..16)
-        );
-        assert_ne!(run_correlation("@a//x"), run_correlation("+a//x"));
-    }
-
-    #[test]
-    fn run_json_correlates_label_with_at_sign() {
-        let harness = Harness::new("run-at-label");
-        let inv = invocation(&["run", "@repo//app:bin", "--output=json"]);
-        let run = harness.probe_with(&inv, &[Some(0), Some(7)]);
-        let (code, out) = (run.code, run.out);
-        assert_eq!(code, 7, "{out}");
-        let events = json_events(&out);
-        let error = event(&events, "error");
-        let correlation = error["correlation"].as_str().expect("correlation");
-        dx_output::validation::check_correlation(correlation).expect("valid correlation");
-        assert!(correlation.starts_with("run:_repo//app:bin-"), "{out}");
-    }
-
-    #[test]
-    fn run_label_passthrough_preserves_status_on_stderr() {
-        let harness = Harness::new("run-ok");
-        let (code, out, err) = harness.run(&["run", "//app:bin", "--", "--port=8080"]);
-        assert_eq!(code, 0);
-        assert_eq!(out, "");
-        assert!(err.contains("Running run for //app:bin"), "{err}");
-        let harness = Harness {
-            bazel_code: 7,
-            ..Harness::new("run-fails")
-        };
-        let (code, _, _) = harness.run(&["run", "//app:bin"]);
-        assert_eq!(code, 7);
-    }
-
-    #[test]
-    fn run_keeps_app_args_out_of_dx_parsing() {
-        let harness = Harness::new("run-apply-args");
-        let inv = invocation(&["run", "//app:bin", "--", "--apply"]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
-        assert_eq!(run.code, 0, "{run:?}");
-        assert_eq!(run.argv.len(), 2, "{run:?}");
-        assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
-        assert!(!run.argv[0].contains(&"--apply".to_owned()), "{run:?}");
-        assert!(run.argv[1].contains(&"run".to_owned()), "{run:?}");
-        assert!(run.argv[1].contains(&"--apply".to_owned()), "{run:?}");
-    }
-
-    fn option_slice<'a>(argv: &'a [String], verb: &str) -> &'a [String] {
-        let start = argv.iter().position(|word| word == verb).expect("verb") + 1;
-        let end = argv
-            .iter()
-            .position(|word| word == "//app:bin")
-            .expect("label");
-        &argv[start..end]
-    }
-
-    #[test]
-    fn run_bazel_options_reach_build_and_run_but_not_the_app() {
-        let harness = Harness::new("run-bazel-options");
-        let inv = invocation(&[
-            "run",
-            "--bazel-option=--jobs=4",
-            "--bazel-option",
-            "--config=ci",
-            "//app:bin",
-            "--",
-            "--port=8080",
-        ]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
-        assert_eq!(run.code, 0, "{run:?}");
-        assert_eq!(run.argv.len(), 2, "{run:?}");
-        let build_options = option_slice(&run.argv[0], "build");
-        let run_options = option_slice(&run.argv[1], "run");
-        assert_eq!(build_options, run_options, "{run:?}");
-        let jobs = build_options.iter().position(|word| word == "--jobs=4");
-        let config = build_options.iter().position(|word| word == "--config=ci");
-        assert!(jobs.is_some() && jobs < config, "{build_options:?}");
-        assert!(!run.argv[0].contains(&"--port=8080".to_owned()), "{run:?}");
-        let separator = run.argv[1].iter().position(|word| word == "--");
-        assert_eq!(separator, Some(run.argv[1].len() - 2), "{run:?}");
-        assert_eq!(run.argv[1].last(), Some(&"--port=8080".to_owned()));
-    }
-
-    #[test]
-    fn run_rejects_a_startup_bazel_option_before_launching() {
-        let harness = Harness::new("run-bazel-option-startup");
-        let inv = invocation(&["run", "--bazel-option=--output_base=/x", "//app:bin"]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
-        assert_eq!(run.code, 2, "{run:?}");
-        assert!(run.argv.is_empty(), "{run:?}");
-    }
-
-    struct SlotRunner {
-        dir: std::path::PathBuf,
-        codes: Vec<i32>,
-        seen: std::cell::RefCell<Vec<(Vec<String>, bool, bool)>>,
-    }
-
-    impl dx_process::Runner for SlotRunner {
-        fn run(
-            &self,
-            argv: &[String],
-            _cwd: &Path,
-            env: &[(&str, &str)],
-        ) -> std::io::Result<dx_process::ChildStatus> {
-            let busy = !crate::test_support::slot_settles_free(&self.dir, 1);
-            let launch = self.seen.borrow().len();
-            let marked = env.contains(&(dx_plan::slots::SLOT_ENV_VAR, "1"));
-            self.seen.borrow_mut().push((argv.to_vec(), busy, marked));
-            Ok(dx_process::ChildStatus::exited(
-                self.codes[launch.min(self.codes.len() - 1)],
-            ))
-        }
-    }
-
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    fn run_under_gate(
-        name: &str,
-        words: &[&str],
-        codes: &[i32],
-    ) -> (i32, Vec<(Vec<String>, bool, bool)>, String) {
-        let harness = Harness::new(name);
-        let scratch = dx_test_scratch::scratch("dx-run-slot-").unwrap();
-        let dir = scratch.path().join("slots");
-        let runner = SlotRunner {
-            dir: dir.clone(),
-            codes: codes.to_vec(),
-            seen: std::cell::RefCell::new(Vec::new()),
-        };
-        let gate = dx_plan::slots::Gate::new(dir, 1, "run-tree".to_owned(), true);
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let code = dx_plan::slots::with_gate(Some(gate), || {
-            crate::exec::execute(
-                &invocation(words),
-                harness.env_with(&runner, &mut out, &mut err),
-            )
-        });
-        (
-            code,
-            runner.seen.into_inner(),
-            String::from_utf8(out).expect("stdout"),
-        )
-    }
-
-    #[test]
-    fn run_builds_under_a_slot_and_starts_the_app_without_it() {
-        let (code, seen, out) = run_under_gate(
-            "run-slot",
-            &["run", "//app:bin", "--output=json", "--", "--port=8080"],
-            &[0],
-        );
-        assert_eq!(code, 0, "{out}");
-        assert_eq!(seen.len(), 2, "{seen:?}");
-        let (build, build_busy, build_marked) = &seen[0];
-        assert!(build.contains(&"build".to_owned()), "{build:?}");
-        assert!(build.contains(&"//app:bin".to_owned()), "{build:?}");
-        assert!(!build.contains(&"--port=8080".to_owned()), "{build:?}");
-        assert!(*build_busy, "the build holds the slot");
-        assert!(*build_marked, "the build sees the held slot");
-        let (run, run_busy, run_marked) = &seen[1];
-        assert!(run.contains(&"run".to_owned()), "{run:?}");
-        assert!(run.contains(&"--port=8080".to_owned()), "{run:?}");
-        assert!(!*run_busy, "the app runs without a slot");
-        assert!(!*run_marked, "the app sees no held slot");
-        for setting in dx_plan::plan::BAZEL_SETTINGS {
-            assert!(build.contains(&setting.to_owned()), "{build:?}");
-            assert!(run.contains(&setting.to_owned()), "{run:?}");
-        }
-        let events = json_events(&out);
-        let kinds = event_kinds(&events);
-        assert_eq!(kinds[0], "command_started", "{kinds:?}");
-        assert_eq!(kinds[kinds.len() - 1], "command_finished", "{kinds:?}");
-    }
-
-    #[test]
-    fn run_build_failure_under_a_slot_skips_the_app() {
-        let (code, seen, out) = run_under_gate(
-            "run-slot-fail",
-            &["run", "//app:bin", "--output=json"],
-            &[1],
-        );
-        assert_eq!(code, 1, "{out}");
-        assert_eq!(seen.len(), 1, "{seen:?}");
-        assert!(seen[0].0.contains(&"build".to_owned()), "{seen:?}");
-        let events = json_events(&out);
-        assert_eq!(
-            event(&events, "error")["code"],
-            serde_json::json!("bazel_failed"),
-            "{out}"
-        );
-        assert_eq!(
-            events.last().expect("finished")["exit_code"],
-            serde_json::json!(1),
-            "{out}"
-        );
-    }
-
-    #[test]
-    fn run_build_failure_without_a_slot_reports_bazel_failed() {
-        for words in [
-            &["run", "//app:bin", "--output=json"][..],
-            &["run", "//a:bin", "//b:bin", "--output=json"][..],
-        ] {
-            let harness = Harness::new("run-build-fail");
-            let run = harness.probe_with(&invocation(words), &[Some(1)]);
-            assert_eq!(run.code, 1, "{words:?}: {run:?}");
-            assert_eq!(run.argv.len(), 1, "{words:?}: {run:?}");
-            assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
-            let events = json_events(&run.out);
-            assert_eq!(
-                event(&events, "error")["code"],
-                serde_json::json!("bazel_failed"),
-                "{}",
-                run.out
-            );
-            assert!(!run.out.contains("application_failed"), "{}", run.out);
-            let finished = events.last().expect("finished");
-            assert_eq!(finished["event"], serde_json::json!("command_finished"));
-            assert_eq!(finished["exit_code"], serde_json::json!(1), "{}", run.out);
-            assert!(
-                harness.seen_env.borrow().iter().all(|env| env
-                    .iter()
-                    .all(|(key, _)| key != dx_plan::slots::SLOT_ENV_VAR)),
-                "{words:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn run_rejects_apply() {
-        let err = parse(&[
-            "run".to_owned(),
-            "--apply".to_owned(),
-            "//app:bin".to_owned(),
-        ])
-        .expect_err("run takes no --apply");
-        assert!(err.to_string().contains("--apply"), "{err}");
-    }
-
-    #[test]
-    fn run_empty_scope_lists_runnables() {
-        let harness = Harness::new("run-empty");
-        harness.query.script_stdout("//app:two\n//app:one\n");
-        harness
-            .query
-            .script_stdout("@@//app:two|True\n@@//app:one|True\n");
-        let (code, _, err) = harness.run(&["run"]);
-        assert_eq!(code, 2);
-        assert!(err.contains("pass one of: //app:one, //app:two"), "{err}");
-    }
-
-    #[test]
-    fn run_file_without_runnable_is_operational() {
-        let harness = Harness::new("run-norunnable");
-        harness.write_source("pkg/BUILD.bazel", "");
-        harness.write_source("pkg/a.py", "x = 1\n");
-        harness
-            .query
-            .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
-        harness.query.script_stdout("@@//pkg:lib|False\n");
-        let (code, _, err) = harness.run(&["run", "pkg/a.py"]);
-        assert_eq!(code, 1, "{err}");
-        assert!(err.contains("no_runnable"), "{err}");
-    }
-
-    #[test]
-    fn resolve_failures_map_every_run_variant_to_a_code() {
-        for (error, code) in [
-            (
-                ResolveError::NoRunnable {
-                    scopes: vec!["a".to_owned()],
-                },
-                "no_runnable",
-            ),
-            (
-                ResolveError::AmbiguousRunnable {
-                    candidates: vec!["//a:one".to_owned(), "//a:two".to_owned()],
-                },
-                "ambiguous_runnable",
-            ),
-            (
-                ResolveError::NoTests {
-                    owners: vec!["//a:lib".to_owned()],
-                },
-                "no_tests",
-            ),
-            (ResolveError::EmptyScope, "invalid_scope"),
-        ] {
-            assert_eq!(Failure::resolve(&error).code, code);
-        }
-    }
-
-    #[test]
-    fn run_ambiguous_is_operational() {
-        let harness = Harness::new("run-amb");
-        std::fs::create_dir_all(harness.workspace.join("app")).expect("dir");
-        harness.query.script_stdout("//app:two\n//app:one\n");
-        harness
-            .query
-            .script_stdout("@@//app:two|True\n@@//app:one|True\n");
-        let (code, _, err) = harness.run(&["run", "app"]);
-        assert_eq!(code, 1, "{err}");
-        assert!(err.contains("ambiguous_runnable"), "{err}");
-    }
-
-    #[test]
-    fn run_bad_report_is_pre_exec() {
-        let args: Vec<String> = ["run", "//app:bin", "--report=sarif=a.sarif"]
-            .iter()
-            .map(ToString::to_string)
-            .collect();
-        let err = parse(&args).expect_err("run report must fail parse");
-        assert!(err.to_string().contains("--report"), "{err:?}");
-    }
-
-    #[test]
-    fn run_live_json_streams_operations_and_finished() {
-        let harness = Harness::new("run-live-json");
-        let (code, out, err) = harness.run(&["run", "//app:bin", "--output=json"]);
-        assert_eq!(code, 0, "{out}{err}");
-        let events = json_events(&out);
-        let kinds = event_kinds(&events);
-        assert_eq!(kinds[0], "command_started");
-        assert!(kinds.contains(&"operation"), "{kinds:?}");
-        assert_eq!(kinds[kinds.len() - 1], "command_finished");
-        let op = event(&events, "operation");
-        assert_eq!(op["phase"], serde_json::json!("execute"));
-        assert_eq!(op["scope"], serde_json::json!(["//app:bin"]));
-        assert_eq!(op["correlation"], serde_json::json!("run://app:bin"));
-        assert_eq!(
-            events.last().expect("finished")["exit_code"],
-            serde_json::json!(0)
-        );
-        assert_eq!(err, "", "{err}");
-    }
-
-    #[test]
-    fn run_live_json_failure_emits_explainer() {
-        let harness = Harness::new("run-live-json-fail");
-        let inv = invocation(&["run", "//app:bin", "--output=json"]);
-        let run = harness.probe_with(&inv, &[Some(0), Some(7)]);
-        let (code, out) = (run.code, run.out);
-        assert_eq!(code, 7, "{out}");
-        assert!(!out.contains("bazel_failed"), "{out}");
-        let events = json_events(&out);
-        let error = event(&events, "error");
-        assert_eq!(
-            error["code"],
-            serde_json::json!("application_failed"),
-            "{out}"
-        );
-        assert_eq!(error["cause"], serde_json::json!("application"), "{out}");
-        assert_eq!(error["status"], serde_json::json!(7), "{out}");
-        assert_eq!(
-            error["correlation"],
-            serde_json::json!("run://app:bin"),
-            "{out}"
-        );
-        assert!(out.contains("command_finished"), "{out}");
-        assert!(out.contains("\"exit_code\":7"), "{out}");
-    }
-
-    #[test]
-    fn run_multi_json_failure_reports_application_failed() {
-        let harness = Harness::new("run-multi-json-fail");
-        let inv = invocation(&["run", "//a:bin", "//b:bin", "--output=json"]);
-        let run = harness.probe_with(&inv, &[Some(0), Some(7)]);
-        let (code, out) = (run.code, run.out);
-        assert_eq!(code, 7, "{out}");
-        assert!(!out.contains("bazel_failed"), "{out}");
-        let events = json_events(&out);
-        let errors = events_of_kind(&events, "error");
-        assert_eq!(errors.len(), 1, "{out}");
-        assert_eq!(
-            errors[0]["code"],
-            serde_json::json!("application_failed"),
-            "{out}"
-        );
-        assert_eq!(
-            errors[0]["cause"],
-            serde_json::json!("application"),
-            "{out}"
-        );
-        assert_eq!(errors[0]["status"], serde_json::json!(7), "{out}");
-        assert_eq!(
-            errors[0]["correlation"],
-            serde_json::json!("run://a:bin"),
-            "{out}"
-        );
-        let finished = events.last().expect("finished");
-        assert_eq!(
-            finished["event"],
-            serde_json::json!("command_finished"),
-            "{out}"
-        );
-        assert_eq!(finished["exit_code"], serde_json::json!(7), "{out}");
-    }
-
-    #[test]
-    fn run_app_exit_36_on_a_nearly_full_disk_is_application_failed() {
-        for (name, words) in [
-            ("run-app-36", &["run", "//app:bin", "--output=json"][..]),
-            (
-                "run-app-36-multi",
-                &["run", "//a:bin", "//b:bin", "--output=json"][..],
-            ),
-        ] {
-            let harness = Harness {
-                free_disk_bytes: Some(1 << 20),
-                ..Harness::new(name)
-            };
-            let run = harness.probe_with(&invocation(words), &[Some(0), Some(36)]);
-            let (code, out) = (run.code, run.out);
-            assert_eq!(code, 36, "{out}");
-            assert!(!out.contains("disk_full"), "{out}");
-            let events = json_events(&out);
-            let errors = events_of_kind(&events, "error");
-            assert_eq!(errors.len(), 1, "{out}");
-            assert_eq!(
-                errors[0]["code"],
-                serde_json::json!("application_failed"),
-                "{out}"
-            );
-            assert_eq!(
-                errors[0]["cause"],
-                serde_json::json!("application"),
-                "{out}"
-            );
-            assert_eq!(errors[0]["status"], serde_json::json!(36), "{out}");
-            let notices: Vec<_> = events_of_kind(&events, "notice")
-                .into_iter()
-                .filter(|notice| notice["code"] == "disk_low")
-                .collect();
-            assert_eq!(notices.len(), 1, "{out}");
-            let finished = events.last().expect("finished");
-            assert_eq!(finished["exit_code"], serde_json::json!(36), "{out}");
-        }
-        let harness = Harness {
-            free_disk_bytes: Some(1 << 20),
-            ..Harness::new("run-app-36-text")
-        };
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let run = harness.probe_streams(
-            &invocation(&["run", "//app:bin"]),
-            &[Some(0), Some(36)],
-            &mut out,
-            &mut err,
-        );
-        let err = String::from_utf8(err).expect("stderr");
-        assert_eq!(run.code, 36, "{err}");
-        assert!(!err.contains("disk_full"), "{err}");
-        assert_eq!(err.matches("disk_low").count(), 1, "{err}");
-    }
-
-    #[test]
-    fn run_build_exit_36_on_a_nearly_full_disk_is_disk_full() {
-        let harness = Harness {
-            free_disk_bytes: Some(1 << 20),
-            ..Harness::new("run-build-36")
-        };
-        let inv = invocation(&["run", "//app:bin", "--output=json"]);
-        let run = harness.probe_with(&inv, &[Some(36)]);
-        let (code, out) = (run.code, run.out);
-        assert_eq!(code, 36, "{out}");
-        assert_eq!(run.argv.len(), 1, "{:?}", run.argv);
-        let events = json_events(&out);
-        let errors = events_of_kind(&events, "error");
-        assert_eq!(errors.len(), 1, "{out}");
-        assert_eq!(errors[0]["code"], serde_json::json!("disk_full"), "{out}");
-        assert_eq!(errors[0]["cause"], serde_json::json!("host"), "{out}");
-    }
-
-    #[test]
-    fn run_launch_and_signal_failures() {
-        let mut harness = Harness::new("run-launch");
-        harness.io_error = true;
-        let (code, _, err) = harness.run(&["run", "//app:bin"]);
-        assert_eq!(code, 1, "{err}");
-        assert!(err.contains("launch_failed"), "{err}");
-        let mut harness = Harness::new("run-signal");
-        harness.signalled = true;
-        let (code, _, err) = harness.run(&["run", "//app:bin"]);
-        assert_eq!(code, 1, "{err}");
-        assert!(err.contains("bazel_signalled"), "{err}");
-    }
-
-    #[test]
-    fn run_text_app_exit_names_the_target_and_code() {
-        let mut harness = Harness::new("run-app-exit");
-        harness.app_code = Some(3);
-        let (code, _, err) = harness.run(&["run", "//a:bin"]);
-        assert_eq!(code, 3, "{err}");
-        assert!(err.contains("dx: //a:bin exited 3\n"), "{err}");
-        assert!(!err.contains("terminated by signal"), "{err}");
-        let harness = Harness::new("run-app-ok");
-        let (code, _, err) = harness.run(&["run", "//a:bin"]);
-        assert_eq!(code, 0, "{err}");
-        assert!(!err.contains("dx: //a:bin exited"), "{err}");
-    }
-
-    #[test]
-    fn run_signalled_app_exits_128_plus_the_signal_and_stops() {
-        let mut harness = Harness::new("run-app-signal");
-        harness.app_signal = Some(11);
-        let (code, _, err) = harness.run(&["run", "//a:bin", "//b:bin"]);
-        assert_eq!(code, 139, "{err}");
-        assert!(
-            err.contains("dx: application_failed: bazel run //a:bin terminated by signal 11"),
-            "{err}"
-        );
-        assert!(!err.contains("bazel_signalled"), "{err}");
-        assert!(!err.contains("Running run for //b:bin"), "{err}");
-        assert_eq!(harness.seen_env.borrow().len(), 2, "build and one app");
-    }
-
-    #[test]
-    fn run_multi_target_runs_sequential_single_plans() {
-        let harness = Harness::new("run-multi");
-        let (code, _, err) = harness.run(&["run", "//a:bin", "//b:bin"]);
-        assert_eq!(code, 0, "{err}");
-        assert!(err.contains("Running run for //a:bin"), "{err}");
-        assert!(err.contains("Running run for //b:bin"), "{err}");
-        let harness = Harness::new("run-multi-args");
-        let (code, _, err) = harness.run(&["run", "//a:bin", "//b:bin", "--", "--port=8080"]);
-        assert_eq!(code, 0, "{err}");
-        assert!(err.contains("Running run for //a:bin"), "{err}");
-        assert!(err.contains("Running run for //b:bin"), "{err}");
-        let harness = Harness::new("run-multi-argv");
-        let inv = invocation(&["run", "//a:bin", "//b:bin", "--", "--port=8080"]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
-        assert_eq!(run.code, 0);
-        assert_eq!(run.argv.len(), 3, "{run:?}");
-        assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
-        assert!(run.argv[0].contains(&"//a:bin".to_owned()), "{run:?}");
-        assert!(run.argv[0].contains(&"//b:bin".to_owned()), "{run:?}");
-        assert!(!run.argv[0].contains(&"--port=8080".to_owned()), "{run:?}");
-        for argv in &run.argv[1..] {
-            assert!(argv.contains(&"--port=8080".to_owned()), "{argv:?}");
-        }
-        assert!(run.argv[1].contains(&"//a:bin".to_owned()), "{run:?}");
-        assert!(run.argv[2].contains(&"//b:bin".to_owned()), "{run:?}");
-    }
-
-    #[test]
-    fn run_multi_stops_on_first_failure() {
-        let harness = Harness {
-            bazel_code: 7,
-            ..Harness::new("run-multi-fail")
-        };
-        let inv = invocation(&["run", "//a:bin", "//b:bin"]);
-        let run = harness.probe_with(&inv, &[Some(0), Some(7)]);
-        assert_eq!(run.code, 7);
-        assert_eq!(run.argv.len(), 2, "{run:?}");
-    }
-
-    #[test]
-    fn run_pattern_expands_to_runnables() {
-        let harness = Harness::new("run-pattern");
-        harness.write_source("demo/BUILD.bazel", "");
-        harness
-            .query
-            .script_stdout("//demo:backend\n//demo:frontend\n");
-        harness
-            .query
-            .script_stdout("@@//demo:backend|True\n@@//demo:frontend|True\n");
-        let inv = invocation(&["run", "//demo/..."]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
-        assert_eq!(run.code, 0, "{run:?}");
-        assert_eq!(run.argv.len(), 3, "{run:?}");
-        assert!(run.argv[0].contains(&"build".to_owned()), "{run:?}");
-        assert!(
-            run.argv[1].contains(&"//demo:backend".to_owned()),
-            "{run:?}"
-        );
-        assert!(
-            run.argv[2].contains(&"//demo:frontend".to_owned()),
-            "{run:?}"
-        );
-    }
-
-    #[test]
-    fn run_pattern_without_runnable_is_operational() {
-        let harness = Harness::new("run-pattern-empty");
-        harness.write_source("demo/BUILD.bazel", "");
-        harness.query.script_stdout("");
-        let (code, _, err) = harness.run(&["run", "//demo/..."]);
-        assert_eq!(code, 1, "{err}");
-        assert!(err.contains("no_runnable"), "{err}");
-    }
-
-    fn run_invocation(
-        command: Command,
-        output: OutputMode,
-        reports: Vec<dx_plan::args::ReportRequest>,
-    ) -> Invocation {
-        let mut invocation = crate::test_support::parsed(&["run", "//app:bin"]);
-        invocation.command = command;
-        invocation.output = output;
-        invocation.reports = reports;
-        invocation
-    }
-
-    #[test]
-    fn run_manual_invocations_cover_defense_branches() {
-        let harness = Harness::new("run-manual-report");
-        let inv = run_invocation(
-            Command::Run,
-            OutputMode::Text { quiet: false },
-            vec![dx_plan::args::ReportRequest {
-                format: "junit".to_owned(),
-                destination: "out.xml".to_owned(),
-            }],
-        );
-        let (code, _, err) = harness.execute_with(&inv, &harness.runner());
-        assert_eq!(code, 2, "{err}");
-
-        let harness = Harness::new("run-manual-json");
-        let inv = run_invocation(Command::Run, OutputMode::Json, Vec::new());
-        let (code, out, _) = harness.execute_with(&inv, &harness.runner());
-        assert_eq!(code, 0, "{out}");
-        assert!(out.contains("command_started"), "{out}");
-        assert!(out.contains("command_finished"), "{out}");
-    }
-
-    #[test]
-    fn run_profile_flags_reach_bazel_argv() {
-        for (words, flag) in [
-            (vec!["run", "//app:bin"], "--config=dx_build_dev"),
-            (
-                vec!["run", "--debug", "//app:bin"],
-                "--config=dx_build_debug",
-            ),
-            (
-                vec!["run", "//app:bin", "--release"],
-                "--config=dx_build_release",
-            ),
-        ] {
-            let harness = Harness::new("run-profile");
-            let inv = invocation(&words);
-            let run = harness.probe_with(&inv, &[Some(0)]);
-            assert_eq!(run.code, 0, "{words:?}");
-            assert_eq!(run.argv.len(), 2, "{words:?}");
-            for argv in &run.argv {
-                assert!(
-                    argv.contains(&flag.to_owned()),
-                    "{words:?} argv missing {flag}: {:?}",
-                    run.argv
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn run_profile_writes_a_trace_for_the_build_only() {
-        let harness = Harness::new("run-trace");
-        let inv = invocation(&["run", "--timings", "//app:bin"]);
-        let run = harness.probe_with(&inv, &[Some(0)]);
-        assert_eq!(run.code, 0);
-        let traced = |argv: &Vec<String>| argv.iter().any(|arg| arg.starts_with("--profile="));
-        assert!(traced(&run.argv[0]), "{:?}", run.argv);
-        assert!(!traced(&run.argv[1]), "{:?}", run.argv);
-        assert!(harness.workspace.join(".dx/local").join("timings").is_dir());
-    }
-
-    #[test]
-    fn run_ci_apply_executes_with_status() {
-        let harness = Harness::new("run-ci-apply");
-        let (code, _, err) = harness.run_with_ci(&["run", "//app:bin", "--", "--port=8080"], true);
-        assert_eq!(code, 0, "{err}");
-        assert!(err.contains("Running run for //app:bin"), "{err}");
-        let harness = Harness {
-            bazel_code: 7,
-            ..Harness::new("run-ci-apply-fail")
-        };
-        let (code, _, _) = harness.run_with_ci(&["run", "//app:bin"], true);
-        assert_eq!(code, 7);
-        let harness = Harness::new("run-ci-apply-json");
-        let (code, out, err) = harness.run_with_ci(&["run", "//app:bin", "--output=json"], true);
-        assert_eq!(code, 0, "{out}{err}");
-        let events = json_events(&out);
-        let kinds = event_kinds(&events);
-        assert_eq!(kinds[0], "command_started");
-        assert!(kinds.contains(&"operation"), "{kinds:?}");
-        assert_eq!(kinds[kinds.len() - 1], "command_finished");
-        let op = event(&events, "operation");
-        assert_eq!(op["phase"], serde_json::json!("execute"));
-        assert_eq!(op["scope"], serde_json::json!(["//app:bin"]));
-        assert_eq!(err, "", "{err}");
-    }
-
-    #[test]
-    fn run_ci_keeps_resolution_errors() {
-        let harness = Harness::new("run-ci-empty");
-        harness.query.script_stdout("//app:two\n//app:one\n");
-        harness
-            .query
-            .script_stdout("@@//app:two|True\n@@//app:one|True\n");
-        let (code, _, err) = harness.run_with_ci(&["run"], true);
-        assert_eq!(code, 2, "{err}");
-        assert!(err.contains("pass one of"), "{err}");
-        let harness = Harness::new("run-ci-norunnable");
-        harness.write_source("pkg/BUILD.bazel", "");
-        harness.write_source("pkg/a.py", "x = 1\n");
-        harness
-            .query
-            .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
-        harness.query.script_stdout("@@//pkg:lib|False\n");
-        let (code, _, err) = harness.run_with_ci(&["run", "pkg/a.py"], true);
-        assert_eq!(code, 1, "{err}");
-        assert!(err.contains("no_runnable"), "{err}");
-    }
-    #[test]
-    fn json_multirun_covers_success_and_process_failures() {
-        for multiple in [false, true] {
-            for scenario in ["success", "exit", "signal", "app_signal", "spawn"] {
-                let mut harness = Harness::new("run-json-matrix");
-                harness.bazel_code = if scenario == "exit" { 7 } else { 0 };
-                harness.signalled = scenario == "signal";
-                harness.app_signal = (scenario == "app_signal").then_some(11);
-                harness.io_error = scenario == "spawn";
-                let mut words = vec!["run", "//a:one", "--output=json"];
-                if multiple {
-                    words.push("//b:two");
-                }
-                let (code, out, err) = harness.run(&words);
-                let expected = match scenario {
-                    "exit" => 7,
-                    "app_signal" => 139,
-                    "signal" | "spawn" => 1,
-                    _ => 0,
-                };
-                assert_eq!(code, expected, "{words:?} {scenario}: {out}{err}");
-                let events: Vec<serde_json::Value> = out
-                    .lines()
-                    .map(|line| serde_json::from_str(line).expect("event"))
-                    .collect();
-                assert_eq!(events[0]["event"], "command_started");
-                assert_eq!(events.last().expect("finished")["exit_code"], expected);
-                if expected != 0 {
-                    assert!(events.iter().any(|event| event["event"] == "error"));
-                }
-                if scenario == "app_signal" {
-                    let errors = events_of_kind(&events, "error");
-                    assert_eq!(errors.len(), 1, "{out}");
-                    assert_eq!(errors[0]["code"], "application_failed", "{out}");
-                    assert_eq!(errors[0]["cause"], "application", "{out}");
-                    assert_eq!(errors[0]["status"], 139, "{out}");
-                    assert_eq!(errors[0]["correlation"], "run://a:one", "{out}");
-                    assert_eq!(
-                        errors[0]["message"], "bazel run //a:one terminated by signal 11",
-                        "{out}"
-                    );
-                    assert!(!out.contains("bazel_signalled"), "{out}");
-                    assert_eq!(harness.seen_env.borrow().len(), 2, "{words:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn run_quiet_suppresses_the_plan_summary() {
-        for (words, expected) in [
-            (vec!["run", "//app:bin"], 1),
-            (vec!["run", "//app:bin", "--quiet"], 0),
-            (vec!["run", "//app:bin", "//app:other", "--quiet"], 0),
-        ] {
-            let harness = Harness::new("run-quiet-summary");
-            let (code, _out, err) = harness.run(&words);
-            assert_eq!(code, 0, "{words:?}: {err}");
-            assert_eq!(
-                err.matches("Running run for").count(),
-                expected,
-                "{words:?}: {err}"
-            );
-        }
-    }
-
-    #[test]
-    fn run_json_lifecycle_is_the_same_for_one_and_many_targets() {
-        for count in [1, 2] {
-            for failing in [false, true] {
-                let mut harness = Harness::new("run-json-lifecycle");
-                harness.bazel_code = if failing { 7 } else { 0 };
-                let mut words = vec!["run", "//a:one", "--output=json"];
-                if count == 2 {
-                    words.push("//b:two");
-                }
-                let (code, out, err) = harness.run(&words);
-                assert_eq!(code, if failing { 7 } else { 0 }, "{words:?}: {out}{err}");
-                let events: Vec<serde_json::Value> = out
-                    .lines()
-                    .map(|line| serde_json::from_str(line).expect("event"))
-                    .collect();
-                assert_eq!(events[0]["event"], "command_started");
-                let operations: Vec<&serde_json::Value> = events
-                    .iter()
-                    .filter(|event| event["event"] == "operation")
-                    .collect();
-                assert_eq!(operations.len(), count, "{out}");
-                let last = events.last().expect("finished");
-                assert_eq!(last["event"], "command_finished");
-                assert_eq!(last["exit_code"], code);
-            }
-        }
-    }
 }

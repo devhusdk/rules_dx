@@ -1,3 +1,4 @@
+use std::io;
 #[test]
 fn check_summary_names_the_plain_update_command() {
     assert_eq!(super::RunMode::Check.command_text(), "dx update");
@@ -83,7 +84,7 @@ fn backend_and_runner_failures_pick_status_and_lead() {
     }
 
     let ok = || (S::Updated, "ok".to_owned());
-    let launch = Err(std::io::Error::other("boom"));
+    let launch = Err(io::Error::other("boom"));
     assert_eq!(
         super::runner_status(launch, "check", "go", ok()),
         (

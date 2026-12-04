@@ -1,8 +1,13 @@
+//! Runs WASI modules under a staged runtime.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
+use TempDir;
+use dx_testing::resolve_runfiles;
 use std::collections::BTreeMap;
+use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -13,7 +18,7 @@ const RUNFILES_ENV: [&str; 3] = [
 ];
 
 #[must_use]
-pub fn runtime_argv(
+fn runtime_argv(
     declared_env: &BTreeMap<String, String>,
     preopens: &[(PathBuf, String)],
     module: &Path,
@@ -24,7 +29,7 @@ pub fn runtime_argv(
         command.push("--env".to_owned());
         command.push(format!("{name}={value}"));
     }
-    for (host, guest) in preopens {
+    for (host, guest) in preopens.iter().map(|pair| (&pair.0, &pair.1)) {
         command.push("--dir".to_owned());
         command.push(format!("{}::{guest}", host.display()));
     }
@@ -33,13 +38,13 @@ pub fn runtime_argv(
     command
 }
 
-fn stage_preopen(host_rel: &str) -> Result<dx_test_scratch::TempDir, String> {
-    let host = dx_testing::resolve_runfiles(host_rel);
+fn stage_preopen(host_rel: &str) -> Result<TempDir, String> {
+    let host = resolve_runfiles(host_rel);
     let name = host
         .file_name()
         .ok_or_else(|| format!("preopened file {} has no file name", host.display()))?;
     let stage = dx_test_scratch::scratch("wasi-preopen")?;
-    std::fs::copy(&host, stage.path().join(name))
+    let _bytes = fs::copy(&host, stage.path().join(name))
         .map_err(|error| format!("cannot stage preopened file {}: {error}", host.display()))?;
     Ok(stage)
 }
@@ -50,32 +55,30 @@ fn command(
     args: &[String],
     env: &BTreeMap<String, String>,
     preopens: &[(String, PathBuf)],
-) -> Result<(Command, Vec<dx_test_scratch::TempDir>), String> {
-    let managed = match std::env::var("DX_WASI_MANAGED_RUNTIME") {
-        Ok(rel) => dx_testing::resolve_runfiles(&rel),
-        Err(_) => runtime.to_path_buf(),
-    };
-    let stages: Vec<dx_test_scratch::TempDir> = preopens
+) -> Result<(Command, Vec<TempDir>), String> {
+    let managed = env::var("DX_WASI_MANAGED_RUNTIME")
+        .map_or_else(|_| runtime.to_path_buf(), |rel| resolve_runfiles(&rel));
+    let stages: Vec<TempDir> = preopens
         .iter()
-        .map(|(_, host)| stage_preopen(&host.to_string_lossy()))
+        .map(|pair| stage_preopen(&pair.1.to_string_lossy()))
         .collect::<Result<_, _>>()?;
     let mounts: Vec<(PathBuf, String)> = stages
         .iter()
         .zip(preopens)
-        .map(|(stage, (guest, _))| (stage.path().to_path_buf(), guest.clone()))
+        .map(|(stage, pair)| (stage.path().to_path_buf(), pair.0.clone()))
         .collect();
     let cache = dx_test_scratch::scratch("wasi-cache")?;
-    let runtime = dx_testing::resolve_runfiles(&runtime.to_string_lossy());
-    let module = dx_testing::resolve_runfiles(&module.to_string_lossy());
-    let mut command = Command::new(runtime);
-    command
-        .args(runtime_argv(env, &mounts, &module, args))
+    let runtime_path = resolve_runfiles(&runtime.to_string_lossy());
+    let module_path = resolve_runfiles(&module.to_string_lossy());
+    let mut command = Command::new(runtime_path);
+    let _command = command
+        .args(runtime_argv(env, &mounts, &module_path, args))
         .env_clear()
         .env("DX_WASI_MANAGED_RUNTIME", &managed)
         .env("XDG_CACHE_HOME", cache.path());
     for name in RUNFILES_ENV {
-        if let Some(value) = std::env::var_os(name) {
-            command.env(name, value);
+        if let Some(value) = env::var_os(name) {
+            let _command = command.env(name, value);
         }
     }
     let mut guards = stages;
@@ -83,8 +86,11 @@ fn command(
     Ok((command, guards))
 }
 
+/// Runs the module and captures its output.
+///
 /// # Errors
 /// Returns `Err` when a preopened file cannot be staged or the runtime cannot start.
+#[inline]
 pub fn run(
     runtime: &Path,
     module: &Path,
@@ -98,8 +104,11 @@ pub fn run(
         .map_err(|error| format!("the WASI runtime cannot execute: {error}"))
 }
 
+/// Runs the module with inherited stdio and returns its exit code.
+///
 /// # Errors
 /// Returns `Err` when a preopened file cannot be staged or the runtime cannot start.
+#[inline]
 pub fn run_inherited(
     runtime: &Path,
     module: &Path,

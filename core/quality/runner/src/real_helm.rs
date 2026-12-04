@@ -3,10 +3,11 @@
     reason = "fakes implement the spawn function-pointer signature"
 )]
 
-use std::cell::{Cell, RefCell};
+use core::cell::{Cell, RefCell};
 
 use super::real_fixtures::*;
 use super::*;
+use quality_result::proto::Diagnostic;
 
 const CONFIG_REL: &str = "charts/schemas.kubeconform.json";
 const CONFIG: &str = r#"{"kubernetes_version":"1.31.0","skip_kinds":[],"core_dir":"schemas.kubeconform/core","crd_dir":"schemas.kubeconform/crd"}"#;
@@ -38,10 +39,10 @@ fn helm_fake(
     ENVS.with(|envs| {
         envs.borrow_mut().push(
             env.iter()
-                .map(|(k, v)| {
+                .map(|(key, value)| {
                     (
-                        k.to_string_lossy().into_owned(),
-                        v.to_string_lossy().into_owned(),
+                        key.to_string_lossy().into_owned(),
+                        value.to_string_lossy().into_owned(),
                     )
                 })
                 .collect(),
@@ -72,7 +73,7 @@ fn helm_fake(
         "template" if mode == 3 => Ok(ok(rendered("charts/sub/templates/x.yaml"))),
         "template" => Ok(ok(rendered("templates/deploy.yaml"))),
         _ => {
-            let docs: Vec<&String> = words.iter().filter(|a| a.contains("dx-kubeconform")).collect();
+            let docs: Vec<&String> = words.iter().filter(|left| left.contains("dx-kubeconform")).collect();
             let resources: Vec<_> = docs
                 .iter()
                 .filter(|_| mode != 0)
@@ -129,19 +130,19 @@ fn helm_tool(context: Option<&str>, companion: bool) -> RealTool {
 
 fn chart() -> BTreeMap<String, String> {
     let mut files = single("charts/app/Chart.yaml", "name: renamed\nversion: 0.1.0\n");
-    files.insert(
+    let _unused = files.insert(
         "charts/app/templates/deploy.yaml".to_owned(),
         DEPLOY.to_owned(),
     );
-    files.insert(
+    let _unused = files.insert(
         "charts/app/values.yaml".to_owned(),
         "replicas: 2\n".to_owned(),
     );
     files
 }
 
-fn run(mode: u8, tool: RealTool) -> Result<Vec<quality_result::proto::Diagnostic>, RunnerError> {
-    MODE.with(|m| m.set(mode));
+fn run(mode: u8, tool: RealTool) -> Result<Vec<Diagnostic>, RunnerError> {
+    MODE.with(|item| item.set(mode));
     LOG.with(|log| log.borrow_mut().clear());
     ENVS.with(|envs| envs.borrow_mut().clear());
     backend_for("helm", tool, helm_fake).diagnose("helm", "lint", &chart())
@@ -154,7 +155,7 @@ fn log() -> Vec<Vec<String>> {
 #[test]
 fn helm_runs_lint_template_then_kubeconform_offline() {
     let findings = run(0, helm_tool(Some(CONTEXT), true)).expect("diagnosed");
-    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
+    assert_eq!(findings, Vec::<Diagnostic>::new());
     let calls = log();
     let verbs: Vec<&str> = calls.iter().map(|call| call[1].as_str()).collect();
     assert_eq!(verbs, ["lint", "template", "-output"]);
@@ -190,7 +191,11 @@ fn helm_runs_lint_template_then_kubeconform_offline() {
     ENVS.with(|envs| {
         let envs = envs.borrow();
         for env in &envs[..2] {
-            let tmp = &env.iter().find(|(k, _)| k == "TMPDIR").expect("tmpdir").1;
+            let tmp = &env
+                .iter()
+                .find(|(key_value, _)| key_value == "TMPDIR")
+                .expect("tmpdir")
+                .1;
             for key in [
                 "HELM_CACHE_HOME",
                 "HELM_CONFIG_HOME",
@@ -203,14 +208,18 @@ fn helm_runs_lint_template_then_kubeconform_offline() {
             ] {
                 let value = &env
                     .iter()
-                    .find(|(k, _)| k == key)
+                    .find(|(key_value, _)| key_value == key)
                     .unwrap_or_else(|| panic!("{key}"))
                     .1;
                 assert!(value.starts_with(tmp.as_str()), "{key}={value}");
             }
             assert!(env.contains(&("HELM_NO_PLUGINS".to_owned(), "1".to_owned())));
         }
-        assert!(envs[2].iter().all(|(k, _)| !k.starts_with("HELM_")));
+        assert!(
+            envs[2]
+                .iter()
+                .all(|(key_value, _)| !key_value.starts_with("HELM_"))
+        );
     });
 }
 
@@ -245,24 +254,25 @@ fn helm_template_failure_skips_kubeconform() {
 
 #[test]
 fn helm_fails_closed() {
-    run(0, helm_tool(None, true)).expect_err("missing context");
-    run(0, helm_tool(Some(CONTEXT), false)).expect_err("missing companion");
+    let _unused = run(0, helm_tool(None, true)).expect_err("missing context");
+    let _unused = run(0, helm_tool(Some(CONTEXT), false)).expect_err("missing companion");
     let mut no_config = helm_tool(Some(CONTEXT), true);
     no_config.config_rel = None;
     let err = run(0, no_config).expect_err("missing config");
     assert!(err.to_string().contains("kubernetes_schemas"), "{err}");
-    run(4, helm_tool(Some(CONTEXT), true)).expect_err("unknown lint exit");
-    run(5, helm_tool(Some(CONTEXT), true)).expect_err("template failure without Error line");
+    let _unused = run(4, helm_tool(Some(CONTEXT), true)).expect_err("unknown lint exit");
+    let _unused =
+        run(5, helm_tool(Some(CONTEXT), true)).expect_err("template failure without Error line");
     let escaping = CONTEXT.replace("charts/app\"", "../app\"");
-    run(0, helm_tool(Some(&escaping), true)).expect_err("chart root escapes");
+    let _unused = run(0, helm_tool(Some(&escaping), true)).expect_err("chart root escapes");
     let mut delegated = helm_tool(Some(CONTEXT), true);
     delegated.upstream_diagnostics = vec![PathBuf::from("/nope")];
-    run(0, delegated).expect_err("no delegated mode");
+    let _unused = run(0, delegated).expect_err("no delegated mode");
 }
 
 #[test]
 fn helm_is_check_only() {
-    MODE.with(|m| m.set(0));
+    MODE.with(|item| item.set(0));
     let backend = backend_for("helm", helm_tool(Some(CONTEXT), true), helm_fake);
     assert_eq!(
         backend

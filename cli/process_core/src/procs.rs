@@ -154,7 +154,7 @@ pub fn start_time(pid: u32) -> Option<String> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub(in crate) fn start_time_command(pid: u32) -> Command {
+pub(crate) fn start_time_command(pid: u32) -> Command {
     let mut command = Command::new("ps");
     let _: &mut Command = command
         .args(["-o", "lstart=", "-p", &pid.to_string()])

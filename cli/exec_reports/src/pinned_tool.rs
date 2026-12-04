@@ -1,25 +1,33 @@
+use dx_plan::plan;
 use dx_plan::resolve::QueryRunner;
+use dx_process::PinnedVar;
+use dx_tool_resolve::ResolveError;
 use std::path::{Path, PathBuf};
 
-pub struct QueryBazel<'a> {
-    pub query_runner: &'a dyn QueryRunner,
-    pub workspace: &'a Path,
-    pub startup: &'a [String],
+/// The query bazel type.
+pub struct QueryBazel<'input> {
+    /// The query runner field.
+    pub query_runner: &'input dyn QueryRunner,
+    /// The startup field.
+    pub startup: &'input [String],
+    /// The workspace field.
+    pub workspace: &'input Path,
 }
 
 impl dx_tool_resolve::Bazel for QueryBazel<'_> {
+    #[inline]
     fn cquery_files(
         &self,
         label: &str,
         args: &[String],
     ) -> Result<String, dx_tool_resolve::ResolveError> {
-        let failed = |detail: String| dx_tool_resolve::ResolveError::CqueryFailed {
+        let failed = |detail: String| ResolveError::CqueryFailed {
             label: label.to_owned(),
             detail,
         };
         let mut options = vec!["--output=files".to_owned()];
         options.extend(args.iter().cloned());
-        let cquery_argv = dx_plan::plan::bazel_argv(
+        let cquery_argv = plan::bazel_argv(
             "cquery",
             &options,
             &[],
@@ -41,10 +49,12 @@ impl dx_tool_resolve::Bazel for QueryBazel<'_> {
         Ok(String::from_utf8_lossy(&result.stdout).into_owned())
     }
 
+    #[inline]
     fn output_base(&self) -> Result<String, dx_tool_resolve::ResolveError> {
         self.info("output_base")
     }
 
+    #[inline]
     fn execution_root(&self) -> Result<String, dx_tool_resolve::ResolveError> {
         self.info("execution_root")
     }
@@ -56,7 +66,7 @@ impl QueryBazel<'_> {
         let mut argv = dx_process::startup_argv(self.startup);
         argv.push("info".to_owned());
         argv.push(key.to_owned());
-        let failed = |detail: String| dx_tool_resolve::ResolveError::InfoFailed {
+        let failed = |detail: String| ResolveError::InfoFailed {
             key: key.to_owned(),
             detail,
         };
@@ -78,17 +88,29 @@ impl QueryBazel<'_> {
     }
 }
 
-pub struct PinnedTool<'a> {
-    pub var: &'a str,
-    pub label: &'a str,
+/// The pinned tool type.
+pub struct PinnedTool<'input> {
+    /// The label field.
+    pub label: &'input str,
+    /// The var field.
+    pub var: &'input str,
 }
 
 #[derive(Debug, Eq, PartialEq)]
+/// The pinned tool error type.
 pub enum PinnedToolError {
+    /// The invalid case.
     Invalid,
+    /// The unresolved case.
     Unresolved { detail: String },
 }
 
+/// Resolve pinned.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn resolve_pinned(
     runner: &dyn dx_process::Runner,
     bazel: &dyn dx_tool_resolve::Bazel,
@@ -96,9 +118,9 @@ pub fn resolve_pinned(
     offline: bool,
 ) -> Result<PathBuf, PinnedToolError> {
     match runner.pinned_tool(tool.var) {
-        dx_process::PinnedVar::Path(path) => return Ok(path),
-        dx_process::PinnedVar::NotAbsolute => return Err(PinnedToolError::Invalid),
-        dx_process::PinnedVar::Unset => {}
+        PinnedVar::Path(path) => return Ok(path),
+        PinnedVar::NotAbsolute => return Err(PinnedToolError::Invalid),
+        PinnedVar::Unset => {}
     }
     let args: Vec<String> = if offline {
         vec!["--repository_disable_download".to_owned()]
@@ -116,7 +138,10 @@ pub fn resolve_pinned(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
+    use dx_process::PinnedVar;
+    use dx_tool_resolve::ResolveError;
+    use std::fs;
     use std::io;
 
     struct EnvRunner(dx_process::PinnedVar);
@@ -138,9 +163,9 @@ mod tests {
 
     #[derive(Default)]
     struct FakeBazel {
+        base: String,
         calls: RefCell<Vec<(String, Vec<String>)>>,
         fail: bool,
-        base: String,
         generated: bool,
     }
 
@@ -148,8 +173,8 @@ mod tests {
         let dir = dx_test_scratch::scratch("dx-exec-test-pinned-tool-").unwrap();
         for rel in ["external/tool/bin", "bazel-out/k8-fastbuild/bin/tool"] {
             let file = dir.path().join(rel);
-            std::fs::create_dir_all(file.parent().expect("parent")).expect("dir");
-            std::fs::write(&file, b"").expect("file");
+            fs::create_dir_all(file.parent().expect("parent")).expect("dir");
+            fs::write(&file, b"").expect("file");
         }
         let text = dir.path().to_string_lossy().into_owned();
         (dir, text)
@@ -165,7 +190,7 @@ mod tests {
                 .borrow_mut()
                 .push((label.to_owned(), args.to_vec()));
             if self.fail {
-                return Err(dx_tool_resolve::ResolveError::CqueryFailed {
+                return Err(ResolveError::CqueryFailed {
                     label: label.to_owned(),
                     detail: "exit 1: boom".to_owned(),
                 });
@@ -196,7 +221,7 @@ mod tests {
     fn the_environment_path_wins_and_bazel_is_never_called() {
         let bazel = FakeBazel::default();
         let path = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Path(PathBuf::from("/pinned/tool"))),
+            &EnvRunner(PinnedVar::Path(PathBuf::from("/pinned/tool"))),
             &bazel,
             &TOOL,
             false,
@@ -208,12 +233,7 @@ mod tests {
     #[test]
     fn a_relative_value_is_invalid_and_bazel_is_never_called() {
         let bazel = FakeBazel::default();
-        let result = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::NotAbsolute),
-            &bazel,
-            &TOOL,
-            false,
-        );
+        let result = resolve_pinned(&EnvRunner(PinnedVar::NotAbsolute), &bazel, &TOOL, false);
         assert_eq!(result, Err(PinnedToolError::Invalid));
         assert!(bazel.calls.borrow().is_empty());
     }
@@ -225,13 +245,8 @@ mod tests {
             base: base.clone(),
             ..FakeBazel::default()
         };
-        let path = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Unset),
-            &bazel,
-            &TOOL,
-            false,
-        )
-        .expect("resolved");
+        let path =
+            resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, false).expect("resolved");
         assert!(path.starts_with(&base), "{path:?}");
         assert_eq!(
             *bazel.calls.borrow(),
@@ -247,13 +262,8 @@ mod tests {
             generated: true,
             ..FakeBazel::default()
         };
-        let path = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Unset),
-            &bazel,
-            &TOOL,
-            false,
-        )
-        .expect("resolved");
+        let path =
+            resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, false).expect("resolved");
         assert!(
             path.ends_with("bazel-out/k8-fastbuild/bin/tool"),
             "{path:?}"
@@ -267,13 +277,7 @@ mod tests {
             base,
             ..FakeBazel::default()
         };
-        resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Unset),
-            &bazel,
-            &TOOL,
-            true,
-        )
-        .expect("resolved");
+        resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, true).expect("resolved");
         let calls = bazel.calls.borrow();
         assert_eq!(calls[0].1, vec!["--repository_disable_download".to_owned()]);
         assert!(!calls[0].1.iter().any(|arg| arg == "--nofetch"));
@@ -285,12 +289,9 @@ mod tests {
             fail: true,
             ..FakeBazel::default()
         };
-        let Err(PinnedToolError::Unresolved { detail }) = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Unset),
-            &bazel,
-            &TOOL,
-            false,
-        ) else {
+        let Err(PinnedToolError::Unresolved { detail }) =
+            resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, false)
+        else {
             panic!("expected Unresolved");
         };
         assert!(detail.contains("@dx_tools//:tool"), "{detail}");

@@ -27,7 +27,7 @@ pub fn map_owners_to_tests_with_selection(
     tests_for_owners(owners, &graph, selection)
 }
 
-pub(crate) fn tests_for_owners(
+pub(in crate) fn tests_for_owners(
     owners: &[String],
     graph: &RuleGraph,
     selection: &SelectionContext,

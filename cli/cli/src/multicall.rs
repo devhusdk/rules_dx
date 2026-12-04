@@ -2,95 +2,180 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The tool type.
 pub enum Tool {
-    Runner,
-    Markdown,
-    Notebook,
-    Xml,
-    LspCheck,
-    CollectNative,
-    EnvShardWriter,
-    CodegenShardWriter,
-    DeployTool,
-    Capture,
-    CompileCheck,
-    ReleaseTree,
-    ApiSpecPreflight,
-    OapiCodegen,
-    Archiver,
-    Hasher,
-    SizeChecker,
-    CloudflareVerify,
-    NpmPacker,
-    ReleaseTool,
-    CapnpcRustDx,
-    AvroExtract,
-    DExtract,
-    FortranExtract,
-    LuaExtract,
-    PerlExtract,
-    ZigExtract,
+    /// The android ops case.
     AndroidOps,
+    /// The ansible lock case.
+    AnsibleLock,
+    /// The api spec preflight case.
+    ApiSpecPreflight,
     #[cfg(not(windows))]
-    AppleOps,
+    /// The appimage file case.
+    AppimageFile,
     #[cfg(not(windows))]
+    /// The appimage packer case.
     AppimagePacker,
     #[cfg(not(windows))]
-    AppimageFile,
-    QtRustBridge,
-    BeamExtract,
-    CcExtract,
-    ComponentExtract,
-    DartDoc,
-    DartExtract,
-    DotnetExtract,
-    GoExtract,
-    HaskellExtract,
-    JuliaExtract,
-    OcamlExtract,
-    PhpExtract,
-    PowershellExtract,
-    ProtobufExtract,
-    PythonExtract,
-    RubyExtract,
-    RustExtract,
-    SwiftExtract,
-    TypescriptExtract,
-    JvmConvert,
-    SiteAggregate,
-    SiteBuild,
-    SiteCheck,
-    BufDiff,
-    LockMerge,
-    LuaLock,
-    DLock,
-    ZigLock,
-    BicepLock,
-    TerraformLock,
-    ToolResolve,
-    AnsibleLock,
-    ElixirLock,
-    FortranLock,
-    OcamlLock,
-    PerlLock,
-    PhpLock,
-    PowershellLock,
-    RubyLock,
-    JavaLock,
-    CsharpLock,
-    DartLock,
-    HaskellLock,
-    SwiftLock,
-    SymbolsSplit,
-    SymbolsDsym,
-    SymbolsPdb,
-    OcamlCcDriver,
-    OcamlDune,
-    GhcMusl,
+    /// The apple ops case.
+    AppleOps,
+    /// The apple post action case.
     ApplePostAction,
+    /// The archiver case.
+    Archiver,
+    /// The avro extract case.
+    AvroExtract,
+    /// The beam extract case.
+    BeamExtract,
+    /// The bicep lock case.
+    BicepLock,
+    /// The buf diff case.
+    BufDiff,
+    /// The capnpc rust dx case.
+    CapnpcRustDx,
+    /// The capture case.
+    Capture,
+    /// The cc extract case.
+    CcExtract,
+    /// The cloudflare verify case.
+    CloudflareVerify,
+    /// The codegen shard writer case.
+    CodegenShardWriter,
+    /// The collect native case.
+    CollectNative,
+    /// The compile check case.
+    CompileCheck,
+    /// The component extract case.
+    ComponentExtract,
+    /// The csharp lock case.
+    CsharpLock,
+    /// The dextract case.
+    DExtract,
+    /// The dlock case.
+    DLock,
+    /// The dart doc case.
+    DartDoc,
+    /// The dart extract case.
+    DartExtract,
+    /// The dart lock case.
+    DartLock,
+    /// The deploy tool case.
+    DeployTool,
+    /// The dotnet extract case.
+    DotnetExtract,
+    /// The elixir lock case.
+    ElixirLock,
+    /// The env shard writer case.
+    EnvShardWriter,
+    /// The fortran extract case.
+    FortranExtract,
+    /// The fortran lock case.
+    FortranLock,
+    /// The ghc musl case.
+    GhcMusl,
+    /// The go extract case.
+    GoExtract,
+    /// The hasher case.
+    Hasher,
+    /// The haskell extract case.
+    HaskellExtract,
+    /// The haskell lock case.
+    HaskellLock,
+    /// The java lock case.
+    JavaLock,
+    /// The julia extract case.
+    JuliaExtract,
+    /// The jvm convert case.
+    JvmConvert,
+    /// The lock merge case.
+    LockMerge,
+    /// The lsp check case.
+    LspCheck,
+    /// The lua extract case.
+    LuaExtract,
+    /// The lua lock case.
+    LuaLock,
+    /// The markdown case.
+    Markdown,
+    /// The notebook case.
+    Notebook,
+    /// The npm packer case.
+    NpmPacker,
+    /// The oapi codegen case.
+    OapiCodegen,
+    /// The ocaml cc driver case.
+    OcamlCcDriver,
+    /// The ocaml dune case.
+    OcamlDune,
+    /// The ocaml extract case.
+    OcamlExtract,
+    /// The ocaml lock case.
+    OcamlLock,
+    /// The perl extract case.
+    PerlExtract,
+    /// The perl lock case.
+    PerlLock,
+    /// The php extract case.
+    PhpExtract,
+    /// The php lock case.
+    PhpLock,
+    /// The powershell extract case.
+    PowershellExtract,
+    /// The powershell lock case.
+    PowershellLock,
+    /// The protobuf extract case.
+    ProtobufExtract,
+    /// The python extract case.
+    PythonExtract,
+    /// The qt rust bridge case.
+    QtRustBridge,
+    /// The release tool case.
+    ReleaseTool,
+    /// The release tree case.
+    ReleaseTree,
+    /// The ruby extract case.
+    RubyExtract,
+    /// The ruby lock case.
+    RubyLock,
+    /// The runner case.
+    Runner,
+    /// The rust extract case.
+    RustExtract,
+    /// The site aggregate case.
+    SiteAggregate,
+    /// The site build case.
+    SiteBuild,
+    /// The site check case.
+    SiteCheck,
+    /// The size checker case.
+    SizeChecker,
+    /// The swift extract case.
+    SwiftExtract,
+    /// The swift lock case.
+    SwiftLock,
+    /// The symbols dsym case.
+    SymbolsDsym,
+    /// The symbols pdb case.
+    SymbolsPdb,
+    /// The symbols split case.
+    SymbolsSplit,
+    /// The terraform lock case.
+    TerraformLock,
+    /// The tool resolve case.
+    ToolResolve,
+    /// The typescript extract case.
+    TypescriptExtract,
+    /// The xml case.
+    Xml,
+    /// The zig extract case.
+    ZigExtract,
+    /// The zig lock case.
+    ZigLock,
 }
 
 #[must_use]
+/// Tool for.
+#[inline]
 pub fn tool_for(argv0: &OsStr) -> Option<Tool> {
     match Path::new(argv0).file_stem()?.to_str()? {
         "quality_runner" => Some(Tool::Runner),
@@ -115,6 +200,8 @@ pub fn tool_for(argv0: &OsStr) -> Option<Tool> {
 }
 
 #[must_use]
+/// Subcommand for.
+#[inline]
 pub fn subcommand_for(arg1: &OsStr) -> Option<Tool> {
     match arg1.to_str()? {
         "capture" => Some(Tool::Capture),

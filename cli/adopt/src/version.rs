@@ -364,7 +364,7 @@ pub fn render_module_dependency(dependency: &ModuleDependency) -> String {
 }
 
 #[cfg(test)]
-pub(in crate) fn repo_text(path: &str) -> String {
+pub(crate) fn repo_text(path: &str) -> String {
     use std::env::var;
 
     let source = var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
@@ -374,7 +374,7 @@ pub(in crate) fn repo_text(path: &str) -> String {
 }
 
 #[cfg(test)]
-pub(in crate) fn repo_module_version() -> String {
+pub(crate) fn repo_module_version() -> String {
     let module = ModuleFile::parse(&repo_text("MODULE.bazel")).expect("MODULE.bazel parses");
     let call = module
         .calls_named("module")
@@ -386,28 +386,28 @@ pub(in crate) fn repo_module_version() -> String {
 }
 
 #[cfg(test)]
-pub(in crate) mod consumer_setup {
+pub(crate) mod consumer_setup {
     use dx_module_bazel::{Call, ModuleFile, Value};
 
     #[derive(Clone, Debug, Eq, PartialEq)]
-    pub(in crate) struct ConsumerSetup {
-        pub(in crate) deps: Vec<(String, String)>,
-        pub(in crate) extensions: Vec<(String, String)>,
-        pub(in crate) registered: Vec<String>,
-        pub(in crate) repo_names: Vec<(String, String)>,
-        pub(in crate) repos: Vec<(String, String)>,
-        pub(in crate) tags: Vec<Call>,
+    pub(crate) struct ConsumerSetup {
+        pub(crate) deps: Vec<(String, String)>,
+        pub(crate) extensions: Vec<(String, String)>,
+        pub(crate) registered: Vec<String>,
+        pub(crate) repo_names: Vec<(String, String)>,
+        pub(crate) repos: Vec<(String, String)>,
+        pub(crate) tags: Vec<Call>,
     }
 
     impl ConsumerSetup {
-        pub(in crate) fn dep_version(&self, name: &str) -> Option<&str> {
+        pub(crate) fn dep_version(&self, name: &str) -> Option<&str> {
             self.deps
                 .iter()
                 .find(|&&(ref dep, _)| dep == name)
                 .map(|&(_, ref version)| version.as_str())
         }
 
-        pub(in crate) fn repo_name(&self, name: &str) -> Option<&str> {
+        pub(crate) fn repo_name(&self, name: &str) -> Option<&str> {
             self.repo_names
                 .iter()
                 .find(|&&(ref dep, _)| dep == name)
@@ -418,13 +418,13 @@ pub(in crate) mod consumer_setup {
             self.tags.iter().find(|call| call.name == tag)
         }
 
-        pub(in crate) fn tag_arg(&self, tag: &str, key: &str) -> Option<String> {
+        pub(crate) fn tag_arg(&self, tag: &str, key: &str) -> Option<String> {
             self.tag(tag)
                 .and_then(|call| call.str(key))
                 .map(str::to_owned)
         }
 
-        pub(in crate) fn tag_list_arg(&self, tag: &str, key: &str) -> Vec<String> {
+        pub(crate) fn tag_list_arg(&self, tag: &str, key: &str) -> Vec<String> {
             self.tag(tag)
                 .map(|call| call.str_list(key).into_iter().map(str::to_owned).collect())
                 .unwrap_or_default()
@@ -438,7 +438,7 @@ pub(in crate) mod consumer_setup {
         }
     }
 
-    pub(in crate) fn parse_consumer_setup(text: &str) -> ConsumerSetup {
+    pub(crate) fn parse_consumer_setup(text: &str) -> ConsumerSetup {
         let mut setup = ConsumerSetup {
             deps: Vec::new(),
             extensions: Vec::new(),

@@ -1,7 +1,8 @@
 use quality_adapter::ToolSeverity;
 use quality_adapter::commands;
 use quality_adapter::exec::ChildOutput;
-use quality_adapter::parsers::{self, FileFinding};
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::rustfmt::parse_rustfmt;
 
 use super::check::ToolDef;
 use super::real_fix::Outcome;
@@ -65,7 +66,7 @@ fn parse_staged(
         .map(String::as_str)
         .chain(resolved.iter().map(|(resolved, _)| resolved.as_str()))
         .collect();
-    match parsers::parse_rustfmt(&out.stdout, &out.stderr, out.code, &known).map(|found| {
+    match parse_rustfmt(&out.stdout, &out.stderr, out.code, &known).map(|found| {
         found
             .into_iter()
             .map(|mut finding| {

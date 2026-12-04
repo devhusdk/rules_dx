@@ -1,22 +1,30 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::ffi::OsString;
+use std::fs;
 use std::io::Write;
 use std::path::Path;
+use std::str;
 
+/// USAGE.
 pub const USAGE: &str = "usage: diff -u OLD NEW";
+/// SAME.
 pub const SAME: i32 = 0;
+/// DIFFERENT.
 pub const DIFFERENT: i32 = 1;
+/// TROUBLE.
 pub const TROUBLE: i32 = 2;
 
 const CONTEXT: usize = 3;
 
+/// Unified.
 #[must_use]
+#[inline]
 pub fn unified(old_name: &str, new_name: &str, old: &[u8], new: &[u8]) -> Vec<u8> {
     if old == new {
         return Vec::new();
     }
-    let (Ok(old), Ok(new)) = (std::str::from_utf8(old), std::str::from_utf8(new)) else {
+    let (Ok(old), Ok(new)) = (str::from_utf8(old), str::from_utf8(new)) else {
         return format!("Binary files {old_name} and {new_name} differ\n").into_bytes();
     };
     let diff = similar::TextDiff::configure()
@@ -29,6 +37,12 @@ pub fn unified(old_name: &str, new_name: &str, old: &[u8], new: &[u8]) -> Vec<u8
         .into_bytes()
 }
 
+/// Run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
     let [flag, old, new] = args else {
         return Err(USAGE.to_owned());
@@ -37,8 +51,7 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
         return Err(USAGE.to_owned());
     }
     let read = |path: &OsString| {
-        std::fs::read(Path::new(path))
-            .map_err(|error| format!("{}: {error}", path.to_string_lossy()))
+        fs::read(Path::new(path)).map_err(|error| format!("{}: {error}", path.to_string_lossy()))
     };
     let text = unified(
         &old.to_string_lossy(),
@@ -54,6 +67,8 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
     Ok(DIFFERENT)
 }
 
+/// Run process.
+#[inline]
 pub fn run_process(args: &[OsString]) -> i32 {
     let mut stdout = std::io::stdout().lock();
     match run(args, &mut stdout).and_then(|code| {
@@ -73,6 +88,9 @@ pub fn run_process(args: &[OsString]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+    use std::fs;
+    use std::iter;
     use std::path::PathBuf;
 
     fn text(old: &str, new: &str) -> String {
@@ -122,20 +140,20 @@ mod tests {
     }
 
     fn args(items: &[&Path]) -> Vec<OsString> {
-        std::iter::once(OsString::from("-u"))
+        iter::once(OsString::from("-u"))
             .chain(items.iter().map(|path| path.as_os_str().to_owned()))
             .collect()
     }
 
     fn scratch() -> PathBuf {
-        PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"))
+        PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"))
     }
 
     #[test]
     fn run_exits_zero_and_prints_nothing_for_equal_files() {
         let (old, new) = (scratch().join("same_a"), scratch().join("same_b"));
-        std::fs::write(&old, "x\n").expect("write");
-        std::fs::write(&new, "x\n").expect("write");
+        fs::write(&old, "x\n").expect("write");
+        fs::write(&new, "x\n").expect("write");
         let mut out = Vec::new();
         assert_eq!(run(&args(&[&old, &new]), &mut out), Ok(SAME));
         assert!(out.is_empty());
@@ -144,8 +162,8 @@ mod tests {
     #[test]
     fn run_exits_one_and_names_both_files_when_they_differ() {
         let (old, new) = (scratch().join("differ_a"), scratch().join("differ_b"));
-        std::fs::write(&old, "x\n").expect("write");
-        std::fs::write(&new, "y\n").expect("write");
+        fs::write(&old, "x\n").expect("write");
+        fs::write(&new, "y\n").expect("write");
         let mut out = Vec::new();
         assert_eq!(run(&args(&[&old, &new]), &mut out), Ok(DIFFERENT));
         let want = format!(

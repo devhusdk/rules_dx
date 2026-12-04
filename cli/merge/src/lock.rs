@@ -1,14 +1,23 @@
+use dx_error::stdio;
+use std::collections::BTreeMap;
+use std::fs;
 use std::path::Path;
 
 const UNIT_DEPTH: usize = 3;
 const REFRESH: &str = "tools/dx check --apply";
 
+/// LockError.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum LockError {
+    /// Str.
+    /// Str.
     #[error("{side} is not a JSON object")]
     NotObject { side: &'static str },
+    /// Collision.
+    /// Collision.
     #[error("both sides changed {path}")]
     Collision { path: String },
+    /// Invalid.
     #[error("the merge is not valid JSON: {0}")]
     Invalid(String),
 }
@@ -101,8 +110,7 @@ fn find<'a>(all: &Members<'a>, key: &str) -> Option<&'a str> {
 
 fn key_order<'a>(ours: &Members<'a>, theirs: &Members<'a>) -> Vec<&'a str> {
     let shared = |key: &str| find(ours, key).is_some() && find(theirs, key).is_some();
-    let mut gaps: std::collections::BTreeMap<Option<&str>, Vec<&'a str>> =
-        std::collections::BTreeMap::new();
+    let mut gaps: BTreeMap<Option<&str>, Vec<&'a str>> = BTreeMap::new();
     for side in [ours, theirs] {
         let mut anchor: Option<&str> = None;
         for (key, _) in side {
@@ -191,6 +199,12 @@ fn render(members: &[(&str, String)], depth: usize) -> String {
     out
 }
 
+/// Merge lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn merge_lock(base: &str, ours: &str, theirs: &str) -> Result<(String, usize), LockError> {
     let base = if base.trim().is_empty() { "{}" } else { base };
     for (side, text) in [("base", base), ("ours", ours), ("theirs", theirs)] {
@@ -231,7 +245,7 @@ pub fn merge_lock(base: &str, ours: &str, theirs: &str) -> Result<(String, usize
 }
 
 fn read(path: &str) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|error| format!("cannot read {path}: {error}"))
+    fs::read_to_string(path).map_err(|error| format!("cannot read {path}: {error}"))
 }
 
 fn merge_files(args: &[String]) -> Result<(), String> {
@@ -246,21 +260,23 @@ fn merge_files(args: &[String]) -> Result<(), String> {
     let merged = merge_lock(&read(base)?, &read(ours)?, &read(theirs)?)
         .map_err(|error| format!("{name}: {error}; run {REFRESH}"))?;
     let (text, dropped) = merged;
-    std::fs::write(ours, text).map_err(|error| format!("cannot write {ours}: {error}"))?;
+    fs::write(ours, text).map_err(|error| format!("cannot write {ours}: {error}"))?;
     if dropped > 0 {
-        dx_error::stdio::eprint_line(format_args!(
+        stdio::eprint_line(format_args!(
             "{name}: dropped {dropped} conflicting entries; run {REFRESH}"
         ));
     }
     Ok(())
 }
 
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     match merge_files(args) {
         Ok(()) => 0,
         Err(message) => {
-            dx_error::stdio::eprint_line(format_args!("lock_merge: {message}"));
+            stdio::eprint_line(format_args!("lock_merge: {message}"));
             1
         }
     }
@@ -269,6 +285,9 @@ pub fn run_process(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+    use std::fs;
+    use std::path::PathBuf;
 
     fn lock(hashes: &[(&str, &str)], extensions: &[(&str, &[(&str, &str)])]) -> String {
         let entries = |pairs: Vec<String>| {
@@ -510,11 +529,11 @@ mod tests {
         );
     }
 
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::var_os("TEST_TMPDIR")
-            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+    fn scratch(name: &str) -> PathBuf {
+        let dir = env::var_os("TEST_TMPDIR")
+            .map_or_else(env::temp_dir, PathBuf::from)
             .join(name);
-        std::fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&dir).unwrap();
         dir
     }
 
@@ -547,21 +566,21 @@ mod tests {
             }),
         ];
         for (ours, theirs, want) in cases {
-            std::fs::write(path("base"), base()).unwrap();
-            std::fs::write(path("ours"), &ours).unwrap();
-            std::fs::write(path("theirs"), &theirs).unwrap();
+            fs::write(path("base"), base()).unwrap();
+            fs::write(path("ours"), &ours).unwrap();
+            fs::write(path("theirs"), &theirs).unwrap();
             assert_eq!(run_process(&args), 0);
-            let got = std::fs::read_to_string(path("ours")).unwrap();
+            let got = fs::read_to_string(path("ours")).unwrap();
             assert_eq!(value(&got), value(&want));
         }
-        std::fs::write(path("ours"), "[]").unwrap();
+        fs::write(path("ours"), "[]").unwrap();
         assert_eq!(run_process(&args), 1);
-        assert_eq!(std::fs::read_to_string(path("ours")).unwrap(), "[]");
+        assert_eq!(fs::read_to_string(path("ours")).unwrap(), "[]");
         let newer = base().replace("26", "27");
-        std::fs::write(path("ours"), &newer).unwrap();
-        std::fs::write(path("theirs"), base()).unwrap();
+        fs::write(path("ours"), &newer).unwrap();
+        fs::write(path("theirs"), base()).unwrap();
         assert_eq!(run_process(&args), 1);
-        assert_eq!(std::fs::read_to_string(path("ours")).unwrap(), newer);
+        assert_eq!(fs::read_to_string(path("ours")).unwrap(), newer);
         assert_eq!(run_process(args.get(..2).unwrap()), 1);
     }
 }

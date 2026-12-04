@@ -6,6 +6,10 @@
 use std::path::{Path, PathBuf};
 
 use dx_js_launcher::{descriptor, descriptor_path, plan, plan_in};
+use std::env;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
 
 fn manifest_line(key: &str, target: &Path) -> String {
     if key.contains(' ') {
@@ -381,7 +385,7 @@ fn a_launcher_resolves_a_runfiles_tree_beside_the_binary() {
     let scratch = dx_test_scratch::scratch("tree").unwrap();
     let dir = scratch.path();
     let fix = staged(dir, "tool", "_main/pkg/bin/tool.mjs");
-    std::fs::remove_file(dir.join("tool.exe.runfiles_manifest")).expect("drop manifest");
+    fs::remove_file(dir.join("tool.exe.runfiles_manifest")).expect("drop manifest");
     for (key, file) in [
         ("_main/pkg/bin/tool.mjs", &fix.entry),
         ("_main/node/node", &fix.node),
@@ -389,8 +393,8 @@ fn a_launcher_resolves_a_runfiles_tree_beside_the_binary() {
         ("_main/wrap/node", &fix.wrapper),
     ] {
         let target = dir.join("tool.exe.runfiles").join(key);
-        std::fs::create_dir_all(target.parent().expect("parent")).expect("parent");
-        std::fs::copy(file, &target).expect("stage tree");
+        fs::create_dir_all(target.parent().expect("parent")).expect("parent");
+        fs::copy(file, &target).expect("stage tree");
     }
     let planned = plan_in(&fix.exe, &[], dir).expect("plan");
     assert_eq!(
@@ -406,11 +410,11 @@ mod probe {
     use super::{staged, write};
 
     fn declared(key: &str) -> PathBuf {
-        let relative = std::env::var(key).unwrap_or_else(|_| panic!("{key} names no binary"));
+        let relative = env::var(key).unwrap_or_else(|_| panic!("{key} names no binary"));
         let relative = Path::new(&relative);
         let mut candidates = vec![relative.to_path_buf()];
-        if let Ok(root) = std::env::var("TEST_SRCDIR") {
-            let workspace = std::env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".to_owned());
+        if let Ok(root) = env::var("TEST_SRCDIR") {
+            let workspace = env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".to_owned());
             candidates.push(Path::new(&root).join(workspace).join(relative));
         }
         candidates
@@ -453,8 +457,8 @@ exit "${PROBE_EXIT:-0}"
         let launcher = declared("DX_JS_LAUNCHER");
         link(&launcher, &fix.exe);
         let out = dir.join(format!("{name}.out"));
-        drop(std::fs::remove_file(&out));
-        let mut command = std::process::Command::new(&fix.exe);
+        drop(fs::remove_file(&out));
+        let mut command = Command::new(&fix.exe);
         command
             .args(args)
             .env("PROBE_OUT", &out)
@@ -466,7 +470,7 @@ exit "${PROBE_EXIT:-0}"
             command.current_dir(cwd);
         }
         let status = command.status().expect("run the launcher");
-        let text = std::fs::read_to_string(&out).expect("probe output");
+        let text = fs::read_to_string(&out).expect("probe output");
         (
             parse(&text, status.code().unwrap_or(-1)),
             fix.entry.clone(),
@@ -475,16 +479,14 @@ exit "${PROBE_EXIT:-0}"
     }
 
     fn set_executable(path: &Path) {
-        let mut permissions = std::fs::metadata(path)
-            .expect("probe metadata")
-            .permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-        std::fs::set_permissions(path, permissions).expect("probe executable");
+        let mut permissions = fs::metadata(path).expect("probe metadata").permissions();
+        PermissionsExt::set_mode(&mut permissions, 0o755);
+        fs::set_permissions(path, permissions).expect("probe executable");
     }
 
     fn link(target: &Path, name: &Path) {
         let absolute = target.canonicalize().expect("launcher source resolves");
-        drop(std::fs::remove_file(name));
+        drop(fs::remove_file(name));
         std::os::unix::fs::symlink(absolute, name).expect("stage launcher");
     }
 
@@ -528,7 +530,7 @@ exit "${PROBE_EXIT:-0}"
         let scratch = dx_test_scratch::scratch("e2e").unwrap();
         let dir = scratch.path();
         let sub = dir.join("work");
-        std::fs::create_dir_all(&sub).expect("work");
+        fs::create_dir_all(&sub).expect("work");
         let (run, entry, _) = run_launcher(
             dir,
             "tool",
@@ -620,7 +622,7 @@ exit "${PROBE_EXIT:-0}"
         let scratch = dx_test_scratch::scratch("inherited").unwrap();
         let dir = scratch.path();
         let parent = dir.join("parent");
-        std::fs::create_dir_all(&parent).expect("parent");
+        fs::create_dir_all(&parent).expect("parent");
         let parent_entry = write(&parent, "pkg/bin/parent.mjs", "parent\n");
         let parent_manifest = write(
             &parent,
@@ -659,8 +661,8 @@ fn lossy(path: &Path) -> String {
 fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
     let path = dir.join(name);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).expect("parent");
+        fs::create_dir_all(parent).expect("parent");
     }
-    std::fs::write(&path, body).expect("write");
+    fs::write(&path, body).expect("write");
     path
 }

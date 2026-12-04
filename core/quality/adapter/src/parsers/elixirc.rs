@@ -1,5 +1,7 @@
+//! Parser for elixirc output.
+
+use super::common::{FileFinding, ParseError};
 use super::gnu_diagnostics::{Dialect, Disposition, read};
-use super::{FileFinding, ParseError};
 use crate::ColumnEncoding;
 use crate::ToolSeverity;
 
@@ -16,7 +18,7 @@ const DIALECT: Dialect = Dialect {
 
 const LATIN1: &str = "native name encoding of latin1";
 
-fn checked_path<'a>(path: &'a str, files: &[&'a str]) -> &'a str {
+fn checked_path<'input>(path: &'input str, files: &[&'input str]) -> &'input str {
     if files.contains(&path) {
         return path;
     }
@@ -79,6 +81,12 @@ fn unlocated(message: &str) -> ParseError {
     ParseError::shape("elixirc", format!("error without a location: {message}"))
 }
 
+/// Parses elixirc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_elixirc(
     output: &[u8],
     code: Option<i32>,
@@ -114,7 +122,7 @@ mod tests {
 
     #[test]
     fn elixirc_reports_unused_variables_and_functions() {
-        let found = parse_elixirc(WARNINGS.as_bytes(), Some(0), &[FILE]).expect("parsed");
+        let found = parse_elixirc(WARNINGS.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].file, FILE);
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
@@ -142,7 +150,7 @@ mod tests {
     └─ lib/x.ex:4:3
     (elixir 1.20.4) lib/kernel/parallel_compiler.ex:548: anonymous fn/5 in Kernel.ParallelCompiler.spawn_workers/8
 ";
-        let found = parse_elixirc(text.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let found = parse_elixirc(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
         assert_eq!(found[0].finding.start.line, 4);
@@ -154,7 +162,7 @@ mod tests {
         let text = format!(
             "warning: the VM is running with native name encoding of latin1 which may cause Elixir to malfunction\n\n{WARNINGS}"
         );
-        let found = parse_elixirc(text.as_bytes(), Some(0), &[FILE]).expect("parsed");
+        let found = parse_elixirc(text.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
     }
 
@@ -162,7 +170,7 @@ mod tests {
     fn elixirc_maps_a_shortened_path_to_the_checked_source() {
         let found = parse_elixirc(
             WARNINGS.as_bytes(),
-            Some(0),
+            Some(0_i32),
             &["pkg/lib/x.ex", "pkg/lib/y.ex"],
         )
         .expect("parsed");
@@ -171,20 +179,33 @@ mod tests {
 
     #[test]
     fn elixirc_drops_foreign_warnings_and_fails_on_foreign_errors() {
-        let actual = parse_elixirc(WARNINGS.as_bytes(), Some(0), &["lib/y.ex"]).expect("parsed");
+        let actual =
+            parse_elixirc(WARNINGS.as_bytes(), Some(0_i32), &["lib/y.ex"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         let error = "    error: undefined function foo/1\n    └─ lib/other.ex:3:5: E.f/1\n";
-        assert!(parse_elixirc(error.as_bytes(), Some(1), &[FILE]).is_err());
+        assert!(
+            parse_elixirc(error.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn elixirc_fails_closed() {
-        let actual = parse_elixirc(b"", Some(0), &[FILE]).expect("clean");
+        let actual = parse_elixirc(b"", Some(0_i32), &[FILE]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_elixirc(b"", Some(1), &[FILE]).is_err());
-        assert!(parse_elixirc(b"", None, &[FILE]).is_err());
-        assert!(parse_elixirc(b"compile failed\n", Some(1), &[FILE]).is_err());
-        assert!(parse_elixirc(b"    error: boom\n", Some(1), &[FILE]).is_err());
-        assert!(parse_elixirc(&[0xff], Some(1), &[FILE]).is_err());
+        assert!(parse_elixirc(b"", Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_elixirc(b"", None, &[FILE]).err().is_some());
+        assert!(
+            parse_elixirc(b"compile failed\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elixirc(b"    error: boom\n", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(parse_elixirc(&[0xff], Some(1_i32), &[FILE]).err().is_some());
     }
 }

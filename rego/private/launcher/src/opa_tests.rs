@@ -1,5 +1,7 @@
 use crate::opa::*;
 use dx_path::Resolver;
+use std::fmt::Write as _;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const GOOD: &str =
@@ -57,10 +59,10 @@ fn builds_arguments() {
 fn fake_runfiles(dir: &Path) -> PathBuf {
     let exe = dir.join("tool");
     let src = dir.join("store");
-    std::fs::create_dir_all(&src).unwrap();
-    std::fs::write(src.join("a.rego"), "package a\n").unwrap();
-    std::fs::write(src.join("d.json"), "{}\n").unwrap();
-    std::fs::write(
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("a.rego"), "package a\n").unwrap();
+    fs::write(src.join("d.json"), "{}\n").unwrap();
+    fs::write(
         dir.join("tool.runfiles_manifest"),
         format!(
             "_main/a.rego {}\n_main/d.json {}\n",
@@ -84,8 +86,8 @@ fn stages_from_a_manifest_only_runfiles() {
     )
     .unwrap();
     let root = dir.join("scratch").join("rego_tree");
-    std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("stale.rego"), "package stale\n").unwrap();
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("stale.rego"), "package stale\n").unwrap();
     stage(&resolver, &descriptor, &root).unwrap();
     assert!(root.join("policy/a.rego").is_file());
     assert!(root.join("policy/d.json").is_file());
@@ -97,10 +99,10 @@ fn names_the_missing_opa() {
     let scratch = dx_test_scratch::scratch("rego_launcher_noopa").unwrap();
     let dir = scratch.path().to_path_buf();
     let exe = fake_runfiles(&dir);
-    std::fs::write(dir.join("desc"), GOOD).unwrap();
-    let mut manifest = std::fs::read_to_string(dir.join("tool.runfiles_manifest")).unwrap();
-    manifest.push_str(&format!("_main/desc {}\n", dir.join("desc").display()));
-    std::fs::write(dir.join("tool.runfiles_manifest"), manifest).unwrap();
+    fs::write(dir.join("desc"), GOOD).unwrap();
+    let mut manifest = fs::read_to_string(dir.join("tool.runfiles_manifest")).unwrap();
+    writeln!(manifest, "_main/desc {}", dir.join("desc").display()).unwrap();
+    fs::write(dir.join("tool.runfiles_manifest"), manifest).unwrap();
     let error = run(&exe, "_main/desc", &[], None, &dir.join("scratch")).unwrap_err();
     let text = error.to_string();
     assert!(text.contains("//config:tool_opa"), "{text}");

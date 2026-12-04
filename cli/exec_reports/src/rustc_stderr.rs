@@ -1,5 +1,6 @@
 use core::mem;
 use serde::Deserialize;
+use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The action diagnostic type.
@@ -170,7 +171,7 @@ pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
         };
         if value
             .get("$message_type")
-            .and_then(serde_json::Value::as_str)
+            .and_then(Value::as_str)
             != Some("diagnostic")
         {
             continue;

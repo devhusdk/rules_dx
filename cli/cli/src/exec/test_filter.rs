@@ -3,6 +3,7 @@ use std::path::Path;
 
 use dx_codegen::quote_label;
 use dx_plan::resolve::{QueryFailure, QueryRunner, ResolveError, SelectionContext};
+use serde_json::Value;
 
 pub(crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_test"];
 
@@ -100,14 +101,14 @@ pub(crate) fn rust_filter_args(
 
 fn has_false_branch(value: &serde_json::Value) -> bool {
     match value {
-        serde_json::Value::Object(fields) => fields.iter().any(|(key, inner)| {
+        Value::Object(fields) => fields.iter().any(|(key, inner)| {
             (key == "booleanValue" && inner.as_bool() == Some(false)) || has_false_branch(inner)
         }),
-        serde_json::Value::Array(items) => items.iter().any(has_false_branch),
-        serde_json::Value::Null
-        | serde_json::Value::Bool(_)
-        | serde_json::Value::Number(_)
-        | serde_json::Value::String(_) => false,
+        Value::Array(items) => items.iter().any(has_false_branch),
+        Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_) => false,
     }
 }
 

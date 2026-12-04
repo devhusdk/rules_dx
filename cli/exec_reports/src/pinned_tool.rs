@@ -1,6 +1,8 @@
 use dx_plan::plan;
 use dx_plan::resolve::QueryRunner;
 use std::path::{Path, PathBuf};
+use dx_process::PinnedVar;
+use dx_tool_resolve::ResolveError;
 
 /// The query bazel type.
 pub struct QueryBazel<'input> {
@@ -19,7 +21,7 @@ impl dx_tool_resolve::Bazel for QueryBazel<'_> {
         label: &str,
         args: &[String],
     ) -> Result<String, dx_tool_resolve::ResolveError> {
-        let failed = |detail: String| dx_tool_resolve::ResolveError::CqueryFailed {
+        let failed = |detail: String| ResolveError::CqueryFailed {
             label: label.to_owned(),
             detail,
         };
@@ -64,7 +66,7 @@ impl QueryBazel<'_> {
         let mut argv = dx_process::startup_argv(self.startup);
         argv.push("info".to_owned());
         argv.push(key.to_owned());
-        let failed = |detail: String| dx_tool_resolve::ResolveError::InfoFailed {
+        let failed = |detail: String| ResolveError::InfoFailed {
             key: key.to_owned(),
             detail,
         };
@@ -116,9 +118,9 @@ pub fn resolve_pinned(
     offline: bool,
 ) -> Result<PathBuf, PinnedToolError> {
     match runner.pinned_tool(tool.var) {
-        dx_process::PinnedVar::Path(path) => return Ok(path),
-        dx_process::PinnedVar::NotAbsolute => return Err(PinnedToolError::Invalid),
-        dx_process::PinnedVar::Unset => {}
+        PinnedVar::Path(path) => return Ok(path),
+        PinnedVar::NotAbsolute => return Err(PinnedToolError::Invalid),
+        PinnedVar::Unset => {}
     }
     let args: Vec<String> = if offline {
         vec!["--repository_disable_download".to_owned()]
@@ -139,6 +141,8 @@ mod tests {
     use core::cell::RefCell;
     use std::fs;
     use std::io;
+    use dx_process::PinnedVar;
+    use dx_tool_resolve::ResolveError;
 
     struct EnvRunner(dx_process::PinnedVar);
 
@@ -186,7 +190,7 @@ mod tests {
                 .borrow_mut()
                 .push((label.to_owned(), args.to_vec()));
             if self.fail {
-                return Err(dx_tool_resolve::ResolveError::CqueryFailed {
+                return Err(ResolveError::CqueryFailed {
                     label: label.to_owned(),
                     detail: "exit 1: boom".to_owned(),
                 });
@@ -217,7 +221,7 @@ mod tests {
     fn the_environment_path_wins_and_bazel_is_never_called() {
         let bazel = FakeBazel::default();
         let path = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Path(PathBuf::from("/pinned/tool"))),
+            &EnvRunner(PinnedVar::Path(PathBuf::from("/pinned/tool"))),
             &bazel,
             &TOOL,
             false,
@@ -230,7 +234,7 @@ mod tests {
     fn a_relative_value_is_invalid_and_bazel_is_never_called() {
         let bazel = FakeBazel::default();
         let result = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::NotAbsolute),
+            &EnvRunner(PinnedVar::NotAbsolute),
             &bazel,
             &TOOL,
             false,
@@ -247,7 +251,7 @@ mod tests {
             ..FakeBazel::default()
         };
         let path = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Unset),
+            &EnvRunner(PinnedVar::Unset),
             &bazel,
             &TOOL,
             false,
@@ -269,7 +273,7 @@ mod tests {
             ..FakeBazel::default()
         };
         let path = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Unset),
+            &EnvRunner(PinnedVar::Unset),
             &bazel,
             &TOOL,
             false,
@@ -289,7 +293,7 @@ mod tests {
             ..FakeBazel::default()
         };
         resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Unset),
+            &EnvRunner(PinnedVar::Unset),
             &bazel,
             &TOOL,
             true,
@@ -307,7 +311,7 @@ mod tests {
             ..FakeBazel::default()
         };
         let Err(PinnedToolError::Unresolved { detail }) = resolve_pinned(
-            &EnvRunner(dx_process::PinnedVar::Unset),
+            &EnvRunner(PinnedVar::Unset),
             &bazel,
             &TOOL,
             false,

@@ -119,6 +119,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
 
     const MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(artifacts = [\"junit:junit:4.12\", \"org.apache.commons:commons-lang3:3.12.0\", \"com.x:fresh:1.0\", \"com.x:gone:1.0\", \"bad:coordinate\", \"g:a:jar:sources:1.0\"])\n";
 
@@ -252,7 +253,7 @@ mod tests {
     #[test]
     fn the_group_becomes_a_path() {
         let module = ModuleFile::parse(MODULE).expect("parse");
-        let seen = std::cell::RefCell::new(Vec::new());
+        let seen = RefCell::new(Vec::new());
         drop(outdated(
             "maven",
             &module,

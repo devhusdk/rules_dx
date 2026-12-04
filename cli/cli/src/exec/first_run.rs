@@ -1,6 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use dx_plan::args::{Command, Invocation};
+use dx_plan::args;
+use dx_worktree::host;
+use std::fs;
 
 pub const FIRST_RUN_NOTICE: &str = "dx: first run in this workspace; Bazel will fetch toolchains and dependencies and this can take several minutes";
 
@@ -59,7 +62,7 @@ fn rc_moves_output_root(workspace: &Path, env_get: &dyn Fn(&str) -> Option<Strin
             continue;
         }
         seen.push(file.clone());
-        let Ok(text) = std::fs::read_to_string(&file) else {
+        let Ok(text) = fs::read_to_string(&file) else {
             continue;
         };
         if startup_moves_root(&text) {
@@ -93,9 +96,9 @@ pub fn first_run(
     let roots = match roots {
         Some(roots) => roots,
         None if rc_moves_output_root(workspace, env_get) => return None,
-        None => dx_worktree::host::default_output_roots(env_get),
+        None => host::default_output_roots(env_get),
     };
-    Some(!dx_worktree::host::has_output_base(&roots, workspace))
+    Some(!host::has_output_base(&roots, workspace))
 }
 
 pub fn first_run_notice(
@@ -147,9 +150,9 @@ mod tests {
             let scratch = dx_test_scratch::scratch("dx-first-run-").unwrap();
             let home = scratch.path().join("home");
             let workspace = scratch.path().join("ws");
-            std::fs::create_dir_all(&home).expect("home");
-            std::fs::create_dir_all(&workspace).expect("ws");
-            std::fs::write(workspace.join("MODULE.bazel"), "").expect("module");
+            fs::create_dir_all(&home).expect("home");
+            fs::create_dir_all(&workspace).expect("ws");
+            fs::write(workspace.join("MODULE.bazel"), "").expect("module");
             let env = BTreeMap::from([
                 ("HOME".to_owned(), home.display().to_string()),
                 ("USER".to_owned(), "me".to_owned()),
@@ -177,8 +180,8 @@ mod tests {
 
         fn base(root: &Path, name: &str, workspace: &Path) -> PathBuf {
             let base = root.join(name);
-            std::fs::create_dir_all(&base).expect("base");
-            std::fs::write(
+            fs::create_dir_all(&base).expect("base");
+            fs::write(
                 base.join("DO_NOT_BUILD_HERE"),
                 format!("{}\n", workspace.display()),
             )
@@ -234,7 +237,7 @@ mod tests {
     #[test]
     fn an_rc_that_moves_the_output_root_makes_it_unknown() {
         let host = Host::new();
-        std::fs::write(
+        fs::write(
             host.home.join(".bazelrc"),
             "startup --output_user_root=/big/disk\n",
         )
@@ -252,7 +255,7 @@ mod tests {
             "build --output_base=/x\n",
             "build --action_env=output_base_x\n",
         ] {
-            std::fs::write(&rc, text).expect("rc");
+            fs::write(&rc, text).expect("rc");
             assert_eq!(host.first_run(&[]), Some(true), "{text}");
         }
         for text in [
@@ -260,7 +263,7 @@ mod tests {
             "startup:ci --output_base /x\n",
             "startup --output_base=/x # big disk\n",
         ] {
-            std::fs::write(&rc, text).expect("rc");
+            fs::write(&rc, text).expect("rc");
             assert_eq!(host.first_run(&[]), None, "{text}");
         }
     }
@@ -268,13 +271,13 @@ mod tests {
     #[test]
     fn a_workspace_rc_import_that_moves_the_output_root_makes_it_unknown() {
         let host = Host::new();
-        std::fs::write(
+        fs::write(
             host.workspace.join(".bazelrc"),
             "try-import %workspace%/user.bazelrc\n",
         )
         .expect("rc");
         assert_eq!(host.first_run(&[]), Some(true));
-        std::fs::write(
+        fs::write(
             host.workspace.join("user.bazelrc"),
             "startup --output_base=/x\n",
         )
@@ -295,7 +298,7 @@ mod tests {
 
     fn invocation(args: &[&str]) -> Invocation {
         let args: Vec<String> = args.iter().map(|text| (*text).to_owned()).collect();
-        dx_plan::args::parse(&args).expect("parse")
+        args::parse(&args).expect("parse")
     }
 
     #[test]
@@ -332,7 +335,7 @@ mod tests {
     #[test]
     fn notice_needs_a_bazel_module() {
         let host = Host::new();
-        std::fs::remove_file(host.workspace.join("MODULE.bazel")).expect("rm");
+        fs::remove_file(host.workspace.join("MODULE.bazel")).expect("rm");
         let get = host.get();
         assert_eq!(
             first_run_notice(&invocation(&["test"]), &host.workspace, &get),

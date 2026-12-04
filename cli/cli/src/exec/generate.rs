@@ -18,6 +18,17 @@ use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 use std::io::Write;
 use std::path::Path;
+use dx_adopt::dependency_sets;
+use dx_exec_core::common;
+use dx_exec_reports::uv_tools;
+use dx_output::NoticeEvent;
+use dx_plan::args::Command;
+use dx_process::BazelHead;
+use dx_update::backend;
+use std::fs;
+use std::io;
+use super::lock_tools;
+use super::lock_tools::Resolver;
 
 fn bazel_failed_message(code: i32) -> String {
     format!("Bazel generate failed with exit {code}; results are incomplete")
@@ -115,7 +126,7 @@ fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &Resolved
 }
 
 fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
-    let Ok(Some(registry)) = dx_adopt::dependency_sets::load(workspace) else {
+    let Ok(Some(registry)) = dependency_sets::load(workspace) else {
         return false;
     };
     registry
@@ -141,7 +152,7 @@ fn root_lock(
     };
     let head = dx_process::BazelHead {
         startup: request.bazel_head().startup,
-        ..dx_process::BazelHead::default()
+        ..BazelHead::default()
     };
     if !env.workspace.join(ROOT_LOCK).exists() {
         return;
@@ -218,8 +229,8 @@ fn lock_sets(
         }
     };
     let apply = request.applies();
-    let head = super::lock_tools::keep_analysis_state(request.bazel_head());
-    let run_env = dx_update::backend::resolver_env(env.workspace, &head);
+    let head = lock_tools::keep_analysis_state(request.bazel_head());
+    let run_env = backend::resolver_env(env.workspace, &head);
     let run_env: Vec<(&str, &str)> = run_env
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
@@ -234,7 +245,7 @@ fn lock_sets(
     let mut resolvers: Vec<&str> = sets.iter().map(|set| set.resolver).collect();
     resolvers.sort_unstable();
     resolvers.dedup();
-    let states = super::lock_tools::ready(
+    let states = lock_tools::ready(
         env.query_runner,
         env.runner,
         env.workspace,
@@ -245,7 +256,7 @@ fn lock_sets(
     let done = if apply { "written" } else { "checked" };
     for set in sets {
         let launcher = match states.get(set.resolver) {
-            Some(super::lock_tools::Resolver::Incompatible) => {
+            Some(Resolver::Incompatible) => {
                 wiring.info(
                     env.err,
                     format!(
@@ -255,14 +266,14 @@ fn lock_sets(
                 );
                 continue;
             }
-            Some(super::lock_tools::Resolver::Unbuilt(detail)) => {
+            Some(Resolver::Unbuilt(detail)) => {
                 wiring.failed(
                     env.err,
                     format!("lock of {} not {done}: {detail}", set.name),
                 );
                 continue;
             }
-            Some(super::lock_tools::Resolver::Built(launcher)) => launcher.as_deref(),
+            Some(Resolver::Built(launcher)) => launcher.as_deref(),
             None => None,
         };
         let path = env.workspace.join(&set.dir);
@@ -273,10 +284,10 @@ fn lock_sets(
             );
             continue;
         };
-        let argv = super::lock_tools::run_argv(&head, set.resolver, launcher, dir, !apply);
+        let argv = lock_tools::run_argv(&head, set.resolver, launcher, dir, !apply);
         let mut set_env = run_env.clone();
         if launcher.is_some() {
-            set_env.extend(super::lock_tools::launcher_env(workspace));
+            set_env.extend(lock_tools::launcher_env(workspace));
         }
         match env.runner.run(&argv, env.workspace, &set_env) {
             Ok(status) if status.code == Some(0) => {}
@@ -393,7 +404,7 @@ fn wire_user_patches(workspace: &Path, apply: bool, err: &mut dyn Write, wiring:
             );
             continue;
         }
-        match std::fs::remove_file(workspace.join(path)) {
+        match fs::remove_file(workspace.join(path)) {
             Ok(()) => wiring.info(err, format!("removed {path}")),
             Err(error) => wiring.failed(err, format!("{path} not removed: {error}")),
         }
@@ -432,16 +443,16 @@ fn seed_resolver_lock(
         wiring.failed(env.err, format!("{lock} not created: non-UTF-8 path"));
         return;
     };
-    let head = super::lock_tools::keep_analysis_state(request.bazel_head());
-    if super::lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
+    let head = lock_tools::keep_analysis_state(request.bazel_head());
+    if lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
         wiring.info(
             env.err,
             format!("{lock} not created: {resolver} is incompatible with this platform"),
         );
         return;
     }
-    let argv = dx_update::backend::resolver_run_argv(&head, resolver, dir);
-    let run_env = dx_update::backend::resolver_env(env.workspace, &head);
+    let argv = backend::resolver_run_argv(&head, resolver, dir);
+    let run_env = backend::resolver_env(env.workspace, &head);
     let run_env: Vec<(&str, &str)> = run_env
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
@@ -465,14 +476,14 @@ fn has_root_build(workspace: &Path) -> bool {
 }
 
 fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
-    let closure = dx_exec_reports::uv_tools::configured_uv_closure(
+    let closure = uv_tools::configured_uv_closure(
         env.runner,
         env.query_runner,
         env.workspace,
         &request.bazel_startup_options,
         false,
     );
-    let argv = match dx_update::backend::uv_lock_argv(
+    let argv = match backend::uv_lock_argv(
         Ecosystem::Uv.lockfile(),
         ".",
         &closure,
@@ -488,7 +499,7 @@ fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wirin
             return;
         }
     };
-    let host = dx_exec_core::common::windows_env();
+    let host = common::windows_env();
     let pairs: Vec<(&str, &str)> = host
         .iter()
         .map(|(key, value)| (*key, value.as_str()))
@@ -522,8 +533,8 @@ fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wir
         return;
     };
     let command = ["install".to_owned(), "--lockfile-only".to_owned()];
-    let argv = dx_update::backend::pnpm_run_argv(
-        &super::lock_tools::keep_analysis_state(request.bazel_head()),
+    let argv = backend::pnpm_run_argv(
+        &lock_tools::keep_analysis_state(request.bazel_head()),
         false,
         dir,
         false,
@@ -541,12 +552,12 @@ fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wir
 
 fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
     let hub = dx_families::hub("cargo").map_or("", |hub| hub.hub.as_str());
-    let argv = dx_update::backend::configured_fetch_argv(
-        &super::lock_tools::keep_analysis_state(request.bazel_head()),
+    let argv = backend::configured_fetch_argv(
+        &lock_tools::keep_analysis_state(request.bazel_head()),
         hub,
         false,
     );
-    let vars = dx_update::backend::cargo_env("workspace", hub);
+    let vars = backend::cargo_env("workspace", hub);
     let pairs: Vec<(&str, &str)> = vars
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
@@ -567,9 +578,9 @@ fn report_seed(
     wiring: &mut Wiring,
     lock: &str,
     tool: &str,
-    status: std::io::Result<dx_process::ChildStatus>,
+    status: io::Result<dx_process::ChildStatus>,
 ) {
-    let written = std::fs::metadata(workspace.join(lock)).is_ok_and(|meta| meta.len() > 0);
+    let written = fs::metadata(workspace.join(lock)).is_ok_and(|meta| meta.len() > 0);
     match status {
         Ok(status) if status.code == Some(0) && written => {
             wiring.info(err, format!("wrote {lock}"));
@@ -634,14 +645,14 @@ struct Wiring {
 
 impl Wiring {
     fn info(&mut self, err: &mut dyn Write, message: String) {
-        self.say(err, dx_output::NoticeEvent::info("wiring", message));
+        self.say(err, NoticeEvent::info("wiring", message));
     }
 
     fn pending(&mut self, err: &mut dyn Write, message: String) {
         self.pending = true;
         self.say(
             err,
-            dx_output::NoticeEvent::warning("wiring_pending", message),
+            NoticeEvent::warning("wiring_pending", message),
         );
     }
 
@@ -649,7 +660,7 @@ impl Wiring {
         self.failed = true;
         self.say(
             err,
-            dx_output::NoticeEvent::warning("wiring_failed", message),
+            NoticeEvent::warning("wiring_failed", message),
         );
     }
 
@@ -702,7 +713,7 @@ fn run_generate_request(
 ) -> i32 {
     match plan_reports(
         env.workspace,
-        dx_plan::args::Command::Generate,
+        Command::Generate,
         &request.common.reports,
         &request.common.output,
     ) {
@@ -844,7 +855,7 @@ fn launch_generate(
             return Err(exit);
         }
     };
-    let patch_written = std::fs::metadata(&patch).is_ok_and(|meta| meta.len() > 0);
+    let patch_written = fs::metadata(&patch).is_ok_and(|meta| meta.len() > 0);
     dx_atomic_fs::discard_file(&patch);
     read_generated(request, env, kind, &intended, bazel_code, patch_written)
 }
@@ -858,7 +869,7 @@ fn read_generated(
     patch_written: bool,
 ) -> Result<Generated, i32> {
     let apply = gazelle_writes(request);
-    let Some(witness) = std::fs::read(intended).ok() else {
+    let Some(witness) = fs::read(intended).ok() else {
         if bazel_code != 0 {
             *kind = PhaseKind::from_bazel_exit(bazel_code, false);
             return Err(finish_incomplete_generate(
@@ -1054,6 +1065,16 @@ fn generate_kind(code: i32, gazelle: GazelleStatus, results_complete: bool) -> P
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use dx_adopt::preflight::RULES_DX_DEPS;
+    use dx_adopt::user_patches;
+    use dx_plan::args;
+    use dx_plan::resolve::QueryResult;
+    use dx_testing::cli;
+    use std::cell::RefCell;
+    use std::collections::BTreeSet;
+    use std::collections::HashMap;
+    use std::fs;
+    use std::io;
 
     #[test]
     fn generate_runs_repo_wide_and_preserves_bazel_status() {
@@ -1121,12 +1142,12 @@ mod tests {
         let harness = lock_workspace("generate-lock-apply", "default");
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 0, "{out}{err}");
-        let module = std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+        let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert!(
             module.contains(&format!("pnpm_lock = \"//:{}\"", Ecosystem::Npm.lockfile())),
             "{module}"
         );
-        let settings = std::fs::read_to_string(harness.workspace.join("pnpm-workspace.yaml"))
+        let settings = fs::read_to_string(harness.workspace.join("pnpm-workspace.yaml"))
             .expect("pnpm settings");
         assert_eq!(settings, dx_adopt::PNPM_SETTINGS);
         assert!(err.contains("wrote pnpm-workspace.yaml"), "{err}");
@@ -1138,7 +1159,7 @@ mod tests {
         let (code, out, err) = harness.run(&["generate"]);
         assert_eq!(code, 1, "{out}{err}");
         assert!(err.contains("run dx generate --apply"), "{err}");
-        let module = std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+        let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert_eq!(module, "module(name = \"app\")\n");
     }
 
@@ -1153,7 +1174,7 @@ mod tests {
     }
 
     fn module_lock(harness: &Harness) -> String {
-        std::fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
+        fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
     }
 
     #[test]
@@ -1309,7 +1330,7 @@ mod tests {
         let harness = cargo_workspace("generate-seed-cargo", "default");
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 1, "{out}{err}");
-        let module = std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+        let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert!(
             module.contains(&format!(
                 "cargo_lockfile = \"//:{}\"",
@@ -1569,7 +1590,7 @@ mod tests {
             .map(|resolver| format!("@{resolver}:lock {}\n", launcher_path(resolver)))
             .collect();
         harness.query.script_stdout(&lines);
-        *harness.query.info.borrow_mut() = Some(dx_plan::resolve::QueryResult {
+        *harness.query.info.borrow_mut() = Some(QueryResult {
             code: Some(0),
             stdout: b"/exec/root\n".to_vec(),
             stderr: Vec::new(),
@@ -1841,7 +1862,7 @@ mod tests {
             !err.contains(&format!("{} not written", Ecosystem::Cargo.lockfile())),
             "{err}"
         );
-        let lock = std::fs::read_to_string(harness.workspace.join(Ecosystem::Cargo.lockfile()))
+        let lock = fs::read_to_string(harness.workspace.join(Ecosystem::Cargo.lockfile()))
             .expect("read");
         assert_eq!(lock, "version = 4\n");
     }
@@ -1871,8 +1892,8 @@ mod tests {
         harness.intended = Some(intended_witness("default", true, "", ""));
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 0, "{out}{err}");
-        let after = std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
-        assert_eq!(dx_adopt::user_patches::without_include(&after), module);
+        let after = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+        assert_eq!(user_patches::without_include(&after), module);
     }
 
     #[test]
@@ -1914,8 +1935,8 @@ mod tests {
         let harness = loading_workspace("generate-loaded-apply", "default");
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 0, "{out}{err}");
-        let module = std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
-        let version = dx_adopt::preflight::RULES_DX_DEPS
+        let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+        let version = RULES_DX_DEPS
             .iter()
             .find(|(name, _)| *name == "aspect_rules_ts")
             .map(|(_, version)| *version)
@@ -1932,18 +1953,18 @@ mod tests {
         );
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 0, "{out}{err}");
-        let again = std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+        let again = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert_eq!(again, module);
     }
 
     struct ModuleAtRefresh<'a> {
         inner: FakeRunner,
-        workspace: &'a std::path::Path,
-        seen: std::cell::RefCell<Vec<std::collections::BTreeSet<String>>>,
+        workspace: &'a Path,
+        seen: RefCell<Vec<BTreeSet<String>>>,
     }
 
     impl dx_process::Runner for ModuleAtRefresh<'_> {
-        fn free_disk_bytes(&self, path: &std::path::Path) -> Option<u64> {
+        fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
             self.inner.free_disk_bytes(path)
         }
 
@@ -1954,9 +1975,9 @@ mod tests {
         fn run(
             &self,
             argv: &[String],
-            cwd: &std::path::Path,
+            cwd: &Path,
             env: &[(&str, &str)],
-        ) -> std::io::Result<dx_process::ChildStatus> {
+        ) -> io::Result<dx_process::ChildStatus> {
             if argv.iter().any(|arg| arg == "deps")
                 && argv.iter().any(|arg| arg == "--lockfile_mode=update")
             {
@@ -1975,7 +1996,7 @@ mod tests {
         let runner = ModuleAtRefresh {
             inner: harness.runner(),
             workspace: &harness.workspace,
-            seen: std::cell::RefCell::new(Vec::new()),
+            seen: RefCell::new(Vec::new()),
         };
         let inv = invocation(&["generate", "--apply"]);
         let code = harness.run_streams(&inv, &runner, &mut Vec::new(), &mut Vec::new());
@@ -1994,7 +2015,7 @@ mod tests {
         let (code, out, err) = harness.run(&["generate"]);
         assert_eq!(code, 1, "{out}{err}");
         assert!(err.contains("aspect_rules_ts"), "{err}");
-        let module = std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+        let module = fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
         assert!(!module.contains("aspect_rules_ts"), "{module}");
     }
 
@@ -2410,7 +2431,7 @@ mod tests {
         assert_eq!(code, 0, "{out}{err}");
         let seen = harness.seen_env.borrow();
         assert_eq!(seen.len(), 1, "{seen:?}");
-        let env: std::collections::HashMap<&str, &str> = seen[0]
+        let env: HashMap<&str, &str> = seen[0]
             .iter()
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
@@ -2431,7 +2452,7 @@ mod tests {
             "{intended}"
         );
         assert_eq!(
-            std::fs::read(intended).expect("witness bytes"),
+            fs::read(intended).expect("witness bytes"),
             harness.intended.expect("canned witness"),
             "runner observes the dispatched witness path"
         );
@@ -2523,7 +2544,7 @@ mod tests {
             "{out}"
         );
         assert_eq!(
-            std::fs::read(
+            fs::read(
                 harness
                     .workspace
                     .join("rust/tests/fixtures/hello/BUILD.bazel")
@@ -2553,9 +2574,9 @@ mod tests {
     }
 
     fn generate_phase(harness: &Harness, words: &[&str]) -> PhaseRun {
-        let parsed = dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parse");
+        let parsed = args::parse(&cli::strings(words)).expect("parse");
         let inv =
-            dx_plan::args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("here");
+            args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("here");
         let request = inv.generate_request().expect("generate request");
         let runner = harness.runner();
         let mut out = Vec::new();

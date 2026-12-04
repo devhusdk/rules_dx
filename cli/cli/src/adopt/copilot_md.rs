@@ -2,24 +2,26 @@ use std::io;
 use std::path::Path;
 
 use super::agents::{FILE as AGENTS, eol, target};
+use io::ErrorKind;
+use std::fs;
 
-pub(crate) const FILE: &str = ".github/copilot-instructions.md";
+pub(in crate) const FILE: &str = ".github/copilot-instructions.md";
 
-pub(crate) const BLOCK: &str = "Follow the rules in AGENTS.md. Run dx commands through tools/dx.\n";
+pub(in crate) const BLOCK: &str = "Follow the rules in AGENTS.md. Run dx commands through tools/dx.\n";
 
 fn read(path: &Path) -> io::Result<Option<String>> {
-    match std::fs::read_to_string(path) {
+    match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
 }
 
-pub(crate) fn imported(workspace: &Path) -> io::Result<bool> {
+pub(in crate) fn imported(workspace: &Path) -> io::Result<bool> {
     Ok(read(&workspace.join(FILE))?.is_some_and(|text| text.contains(AGENTS)))
 }
 
-pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
+pub(in crate) fn write(workspace: &Path) -> io::Result<bool> {
     if imported(workspace)? {
         return Ok(false);
     }
@@ -35,14 +37,14 @@ pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     out.push_str(&BLOCK.replace('\n', eol));
     let path = target(workspace, FILE)?;
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        fs::create_dir_all(parent)?;
     }
     dx_atomic_fs::write_atomic(&path, out.as_bytes())?;
     Ok(true)
 }
 
-pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
-    if std::fs::symlink_metadata(workspace.join(FILE)).is_err() {
+pub(in crate) fn refresh(workspace: &Path) -> io::Result<bool> {
+    if fs::symlink_metadata(workspace.join(FILE)).is_err() {
         return Ok(false);
     }
     write(workspace)
@@ -52,6 +54,7 @@ pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
 mod tests {
     use super::*;
     use dx_test_scratch::scratch;
+    use std::fs;
 
     #[test]
     fn an_absent_file_is_created_and_an_existing_one_gets_the_block_appended() {
@@ -60,14 +63,14 @@ mod tests {
         assert!(write(dir.path()).expect("create"));
         assert!(!write(dir.path()).expect("again"));
         assert_eq!(
-            std::fs::read_to_string(dir.path().join(FILE)).expect("read"),
+            fs::read_to_string(dir.path().join(FILE)).expect("read"),
             BLOCK
         );
-        std::fs::write(dir.path().join(FILE), "# Mine\n").expect("seed");
+        fs::write(dir.path().join(FILE), "# Mine\n").expect("seed");
         assert!(!imported(dir.path()).expect("state"));
         assert!(refresh(dir.path()).expect("append"));
         assert_eq!(
-            std::fs::read_to_string(dir.path().join(FILE)).expect("read"),
+            fs::read_to_string(dir.path().join(FILE)).expect("read"),
             format!("# Mine\n\n{BLOCK}")
         );
     }

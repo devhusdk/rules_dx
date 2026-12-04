@@ -12,6 +12,7 @@ use std::fmt;
 use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
+use dx_bep::Foreign;
 
 const DIAGNOSTIC_LIMIT: usize = 50;
 const STDERR_LIMIT: u64 = 8 * 1024 * 1024;
@@ -337,7 +338,7 @@ pub fn report_build_failures(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ReportedFailures, i32> {
-    report_own_build_failures(bep, &dx_bep::Foreign::default(), output, out, err)
+    report_own_build_failures(bep, &Foreign::default(), output, out, err)
 }
 
 /// Report own build failures.

@@ -6,6 +6,11 @@ use dx_plan::args::{Command, Invocation};
 use super::sync_fingerprint::{self, Check, Record};
 use dx_exec_core::common::{ActionTally, Env};
 use dx_exec_core::notice_codes::CODE_SYNC_FAILED;
+use dx_path::state;
+use dx_path::state::CURRENT;
+use dx_path::state::SETUPS;
+use std::io;
+use super::managed;
 
 #[expect(
     clippy::needless_pass_by_value,
@@ -20,9 +25,9 @@ pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
         return;
     }
     let workspace = env.workspace;
-    if !dx_path::state::local_dir(workspace)
-        .join(dx_path::state::SETUPS)
-        .join(dx_path::state::CURRENT)
+    if !state::local_dir(workspace)
+        .join(SETUPS)
+        .join(CURRENT)
         .exists()
     {
         return;
@@ -52,10 +57,10 @@ pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
     sync.timings = false;
     let actions = ActionTally::default();
     let mut captured = Vec::new();
-    let code = super::managed::execute_managed(
+    let code = managed::execute_managed(
         &sync,
         Env {
-            out: &mut std::io::sink(),
+            out: &mut io::sink(),
             err: &mut captured,
             nonce: env.nonce.wrapping_add(1),
             actions: &actions,
@@ -96,6 +101,7 @@ fn warn(err: &mut dyn Write, message: &str) {
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use std::fs;
 
     fn is_sync(argv: &[String]) -> bool {
         argv.iter()
@@ -132,14 +138,14 @@ mod tests {
     fn a_rebuilt_artifact_syncs_once_after_the_build() {
         let harness = synced("auto-sync-changed");
         let artifact = harness.temp.join("gen.rs");
-        std::fs::write(&artifact, "pub fn a() {}\n").expect("artifact");
+        fs::write(&artifact, "pub fn a() {}\n").expect("artifact");
         let record = Record {
             targets: Vec::new(),
             artifacts: vec![artifact.clone()],
             sources: Vec::new(),
         };
         sync_fingerprint::record(&harness.workspace, &record, None).expect("record");
-        std::fs::write(&artifact, "pub fn a() {}\npub fn b() {}\n").expect("rebuild");
+        fs::write(&artifact, "pub fn a() {}\npub fn b() {}\n").expect("rebuild");
 
         let (code, out, err) = harness.run(&["build"]);
         assert_eq!(code, 0, "{out}{err}");

@@ -1,15 +1,22 @@
 use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_adopt::{DX_VERSION, MODULE_VERSION};
+use assert_cmd::Command;
+use dx_process::capture;
+use dx_process::capture::DEFAULT_TIMEOUT;
+use std::env;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 
 #[test]
 fn the_dx_process_reads_verbose_and_rejects_flag_values() {
     let scratch = dx_test_scratch::scratch("dx-defaults-process-").unwrap();
     let root = scratch.path().to_path_buf();
-    std::fs::create_dir_all(root.join(".dx")).expect("dx");
-    std::fs::write(root.join("MODULE.bazel"), sample_module()).expect("module");
-    std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+    fs::create_dir_all(root.join(".dx")).expect("dx");
+    fs::write(root.join("MODULE.bazel"), sample_module()).expect("module");
+    fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
     let run = |words: &[&str]| {
-        let output = assert_cmd::Command::new(dx_binary())
+        let output = Command::new(dx_binary())
             .current_dir(&root)
             .args(words)
             .output()
@@ -43,20 +50,20 @@ fn sample_module() -> String {
     )
 }
 
-fn dx_binary() -> std::path::PathBuf {
-    let root = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    std::path::Path::new(&root)
+fn dx_binary() -> PathBuf {
+    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    Path::new(&root)
         .join(workspace)
         .join("cli/cli/dx")
 }
 
 fn run_dx(
-    dir: &std::path::Path,
+    dir: &Path,
     words: &[&str],
     envs: &[(&str, &str)],
 ) -> (Option<i32>, String, String) {
-    let mut command = assert_cmd::Command::new(dx_binary());
+    let mut command = Command::new(dx_binary());
     command.current_dir(dir);
     for (name, value) in envs {
         command.env(name, value);
@@ -92,16 +99,16 @@ fn assert_startup_outcome(out: &str, code: &str, exit: i32) {
 
 fn sample_workspace(name: &str) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::scratch(name).unwrap();
-    std::fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
-    std::fs::create_dir_all(scratch.path().join(".dx")).expect("dx");
-    std::fs::write(scratch.path().join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
+    fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
+    fs::create_dir_all(scratch.path().join(".dx")).expect("dx");
+    fs::write(scratch.path().join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
     scratch
 }
 
 #[test]
 fn startup_argument_failures_report_structured_json() {
     let scratch = dx_test_scratch::scratch("dx-startup-json-usage-").unwrap();
-    std::fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
+    fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
     let root = scratch.path();
     let (code, out, err) = run_dx(root, &["lint", ":oops", "--output=json"], &[]);
     assert_eq!(code, Some(2), "{err}");
@@ -202,7 +209,7 @@ fn bazel_run_here_uses_the_working_directory() {
     );
     assert_eq!(code, Some(2), "{err}");
     assert_startup_outcome(&out, "invalid_scope", 2);
-    let json_text = |path: std::path::PathBuf| {
+    let json_text = |path: PathBuf| {
         serde_json::to_string(&path.display().to_string())
             .expect("path")
             .trim_matches('"')
@@ -271,10 +278,10 @@ fn init_and_completion_run_without_a_workspace() {
     let root = scratch.path();
     let start = root.to_string_lossy();
     let tools = root.join("fake-bin");
-    std::fs::create_dir_all(&tools).expect("fake bin");
+    fs::create_dir_all(&tools).expect("fake bin");
     let bazel = tools.join(format!("bazel{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(dx_testing::process_probe(), &bazel).expect("fake bazel");
-    std::fs::write(tools.join("stop"), "").expect("fake bazel stop file");
+    fs::copy(dx_testing::process_probe(), &bazel).expect("fake bazel");
+    fs::write(tools.join("stop"), "").expect("fake bazel stop file");
     dx_testing::empty_git_repo(root);
     let path = tools.to_string_lossy();
     let (code, out, err) = run_dx(
@@ -417,15 +424,15 @@ fn bad_build_slots_exit_two_from_the_binary() {
 #[test]
 fn worktree_release_relative_path_uses_the_working_directory() {
     let ws = sample_workspace("dx-startup-wt-release-ws-");
-    dx_process::capture::run_checked(
-        dx_process::capture::git(ws.path()).args(["init", "--quiet"]),
-        dx_process::capture::DEFAULT_TIMEOUT,
+    capture::run_checked(
+        capture::git(ws.path()).args(["init", "--quiet"]),
+        DEFAULT_TIMEOUT,
     )
     .expect("git init the workspace");
     let runfiles = dx_test_scratch::scratch("dx-startup-wt-release-runfiles-").unwrap();
     let outside = dx_test_scratch::scratch("dx-startup-wt-release-outside-").unwrap();
     let cache = dx_test_scratch::scratch("dx-startup-wt-release-cache-").unwrap();
-    std::fs::create_dir_all(outside.path().join("slots/4")).expect("outside slot");
+    fs::create_dir_all(outside.path().join("slots/4")).expect("outside slot");
     let ws_dir = ws.path().to_string_lossy().into_owned();
     let outside_dir = outside.path().to_string_lossy().into_owned();
     let cache_dir = cache.path().to_string_lossy().into_owned();

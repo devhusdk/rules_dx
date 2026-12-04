@@ -1,5 +1,8 @@
 use super::cargo::cargo_set_version;
 use super::*;
+use crate::edit::gha;
+use crate::edit::gha::GhaResolveError;
+use crate::edit::gha::UsesKind;
 
 const MAVEN_HEAD: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
@@ -432,7 +435,7 @@ fn workflow_widen_edits_a_step_anchor_once_for_every_alias() {
             "jobs:\n  a:\n    steps:\n      - &checkout\n        uses: actions/checkout@{checkout} # v4\n      - &cache\n        uses: actions/cache@v1\n  b:\n    steps:\n      - *checkout\n      - *cache\n      - uses: actions/upload-artifact@v1\n"
         )
     };
-    let parsed = crate::edit::gha::parse_workflow_pins(&workflow("v4")).expect("parse");
+    let parsed = gha::parse_workflow_pins(&workflow("v4")).expect("parse");
     assert!(!parsed.indirect);
     assert_eq!(parsed.pins.len(), 3);
     assert_eq!(widen(&workflow("v4")).expect("edit"), workflow(&sha));
@@ -440,11 +443,11 @@ fn workflow_widen_edits_a_step_anchor_once_for_every_alias() {
 
 #[test]
 fn only_yaml_and_yml_are_workflow_files() {
-    assert!(crate::edit::gha::workflow_file("ci.yml"));
-    assert!(crate::edit::gha::workflow_file("reusable.yaml"));
-    assert!(!crate::edit::gha::workflow_file("README.md"));
-    assert!(!crate::edit::gha::workflow_file("ci.yml.bak"));
-    assert!(!crate::edit::gha::workflow_file("yml"));
+    assert!(gha::workflow_file("ci.yml"));
+    assert!(gha::workflow_file("reusable.yaml"));
+    assert!(!gha::workflow_file("README.md"));
+    assert!(!gha::workflow_file("ci.yml.bak"));
+    assert!(!gha::workflow_file("yml"));
 }
 
 #[test]
@@ -1108,7 +1111,7 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
 #[test]
 fn pin_parser_reads_structural_uses_only() {
     let source = "jobs:\n  call:\n    uses: o/r/.github/workflows/x.yml@v1\n  b:\n    steps:\n      - uses: a/b@v1\n      - run: |\n          uses: z/y@v1\n";
-    let parsed = crate::edit::gha::parse_workflow_pins(source).expect("parse");
+    let parsed = gha::parse_workflow_pins(source).expect("parse");
     let pins: Vec<_> = parsed
         .pins
         .iter()
@@ -1118,18 +1121,18 @@ fn pin_parser_reads_structural_uses_only() {
         pins,
         vec![
             (
-                crate::edit::gha::UsesKind::Job,
+                UsesKind::Job,
                 "o/r/.github/workflows/x.yml@v1"
             ),
-            (crate::edit::gha::UsesKind::Step, "a/b@v1"),
+            (UsesKind::Step, "a/b@v1"),
         ]
     );
     assert!(!parsed.indirect);
-    drop(crate::edit::gha::parse_workflow_pins("a: [").expect_err("expected an error"));
-    assert_eq!(crate::edit::gha::split_pin("a/b@v1"), Some(("a/b", "v1")));
-    assert_eq!(crate::edit::gha::split_pin("a/b@"), Some(("a/b", "")));
-    assert_eq!(crate::edit::gha::split_pin("a/b"), None);
-    assert_eq!(crate::edit::gha::split_pin("bad action@v1"), None);
+    drop(gha::parse_workflow_pins("a: [").expect_err("expected an error"));
+    assert_eq!(gha::split_pin("a/b@v1"), Some(("a/b", "v1")));
+    assert_eq!(gha::split_pin("a/b@"), Some(("a/b", "")));
+    assert_eq!(gha::split_pin("a/b"), None);
+    assert_eq!(gha::split_pin("bad action@v1"), None);
 }
 
 #[test]
@@ -1137,46 +1140,46 @@ fn commit_response_resolves_sha_or_fails_closed() {
     let sha40 = "3d3c42e5aac5ba805825da76410c181273ba90b1";
     let sha64 = "9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08";
     assert_eq!(
-        crate::edit::gha::resolve_sha_from_commit_response(&format!(
+        gha::resolve_sha_from_commit_response(&format!(
             "{{\"sha\": \"{sha40}\", \"commit\": {{}}}}"
         ))
         .expect("sha40"),
         sha40
     );
     assert_eq!(
-        crate::edit::gha::resolve_sha_from_commit_response(&format!("{{\"sha\": \"{sha64}\"}}"))
+        gha::resolve_sha_from_commit_response(&format!("{{\"sha\": \"{sha64}\"}}"))
             .expect("sha64"),
         sha64
     );
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response(""),
-        Err(crate::edit::gha::GhaResolveError::Empty)
+        gha::resolve_sha_from_commit_response(""),
+        Err(GhaResolveError::Empty)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("not json"),
-        Err(crate::edit::gha::GhaResolveError::InvalidJson)
+        gha::resolve_sha_from_commit_response("not json"),
+        Err(GhaResolveError::InvalidJson)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("[1, 2]"),
-        Err(crate::edit::gha::GhaResolveError::InvalidJson)
+        gha::resolve_sha_from_commit_response("[1, 2]"),
+        Err(GhaResolveError::InvalidJson)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("{\"commit\": {}}"),
-        Err(crate::edit::gha::GhaResolveError::MissingSha)
+        gha::resolve_sha_from_commit_response("{\"commit\": {}}"),
+        Err(GhaResolveError::MissingSha)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response(
+        gha::resolve_sha_from_commit_response(
             "{\"message\": \"Not Found\", \"documentation_url\": \"https://example.com\"}"
         ),
-        Err(crate::edit::gha::GhaResolveError::Upstream { .. })
+        Err(GhaResolveError::Upstream { .. })
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("{\"sha\": \"v5\"}"),
-        Err(crate::edit::gha::GhaResolveError::InvalidSha { .. })
+        gha::resolve_sha_from_commit_response("{\"sha\": \"v5\"}"),
+        Err(GhaResolveError::InvalidSha { .. })
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("{\"sha\": null}"),
-        Err(crate::edit::gha::GhaResolveError::MissingSha)
+        gha::resolve_sha_from_commit_response("{\"sha\": null}"),
+        Err(GhaResolveError::MissingSha)
     ));
 }
 

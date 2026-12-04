@@ -3,6 +3,7 @@ use dx_error::DxError;
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp, semver_cmp};
 use crate::edit::request::plans::paket_tokens;
 use std::cmp::Ordering;
+use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://api.nuget.org/v3-flatcontainer";
 
@@ -59,7 +60,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     let json: serde_json::Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.get("versions")
-        .and_then(serde_json::Value::as_array)
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|value| value.as_str())
@@ -76,6 +77,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
 mod tests {
     use super::*;
     use crate::discover::Candidate;
+    use std::cell::RefCell;
 
     const PAKET: &str = "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json ~> 12.0 >= 11.0.1\nnuget Fresh 2.0.0\nnuget Gone 1.0.0\nnuget Unversioned\ngithub owner/repo\n# nuget Commented 1.0\n";
 
@@ -166,7 +168,7 @@ mod tests {
 
     #[test]
     fn the_id_is_lowercased_in_the_url() {
-        let seen = std::cell::RefCell::new(Vec::new());
+        let seen = RefCell::new(Vec::new());
         drop(outdated(
             "nuget",
             &[PAKET.to_owned()],

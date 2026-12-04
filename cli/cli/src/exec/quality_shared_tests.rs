@@ -2,6 +2,7 @@ use super::test_support::*;
 use dx_digest::blake3 as digest;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
+use std::fs;
 
 fn result_for(
     harness: &Harness,
@@ -31,12 +32,12 @@ fn edit(replacement: &[u8]) -> Vec<proto::Edit> {
 fn setup(name: &str) -> (Harness, Vec<u8>) {
     let harness = Harness::new(name);
     harness.write_source("src/a.py", "x = 1\n");
-    let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
+    let original = fs::read(harness.workspace.join("src/a.py")).expect("source");
     (harness, original)
 }
 
 fn source(harness: &Harness) -> Vec<u8> {
-    std::fs::read(harness.workspace.join("src/a.py")).expect("source")
+    fs::read(harness.workspace.join("src/a.py")).expect("source")
 }
 
 #[test]

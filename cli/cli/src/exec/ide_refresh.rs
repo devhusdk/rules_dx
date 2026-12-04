@@ -7,6 +7,7 @@ use dx_plan::resolve::QueryRunner;
 
 use dx_exec_core::common::{emit_built, flush_out};
 use dx_exec_core::notice_codes::CODE_IDE_REFRESH_FAILED;
+use dx_plan::plan;
 
 struct BazelBuild<'a> {
     query_runner: &'a dyn QueryRunner,
@@ -35,7 +36,7 @@ impl BazelBuild<'_> {
         options: &[String],
         labels: &[String],
     ) -> Result<Vec<String>, DxError> {
-        dx_plan::plan::bazel_argv(verb, options, &[], &[], labels, self.startup)
+        plan::bazel_argv(verb, options, &[], &[], labels, self.startup)
             .map_err(|error| DxError::infra(format!("could not build the {verb} argv: {error}")))
     }
 
@@ -77,7 +78,7 @@ impl dx_ide::Runner for BazelBuild<'_> {
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
         let labels: Vec<String> = labels
             .iter()
-            .map(|label| dx_plan::plan::rules_dx_label(label))
+            .map(|label| plan::rules_dx_label(label))
             .collect();
         self.build_files(&labels, &[])
     }

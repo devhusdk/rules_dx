@@ -1,6 +1,19 @@
 use super::test_support::Harness;
 use super::test_support::{event_kinds, json_events};
 use super::update_live::{Launch, ScriptRunner, fake_pinned};
+use dx_plan::args;
+use dx_plan::plan;
+use dx_plan::resolve::QueryResult;
+use dx_plan::slots;
+use dx_plan::slots::Gate;
+use dx_plan::slots::SLOT_ENV_VAR;
+use dx_process::root_lock;
+use dx_update::backend;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use super::test_support;
 
 fn uv_call(check: bool, dir: &str) -> Vec<String> {
     let mut argv = vec![fake_pinned("uv"), "lock".to_owned()];
@@ -58,7 +71,7 @@ fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
 
 fn run_with(argv: &[&str], runner: &ScriptRunner, harness: &Harness) -> (i32, String, String) {
     let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
-    let invocation = dx_plan::args::parse(&words).expect("parse");
+    let invocation = args::parse(&words).expect("parse");
     harness.execute_with(&invocation, runner)
 }
 
@@ -134,15 +147,15 @@ fn consumer_without_pinned_uv_is_unavailable_and_never_clean() {
     assert!(runner.calls.borrow().is_empty());
 }
 
-fn script_resolution(harness: &Harness, base: &std::path::Path, rel: &str) {
+fn script_resolution(harness: &Harness, base: &Path, rel: &str) {
     let file = base.join(rel);
-    std::fs::create_dir_all(file.parent().expect("parent")).expect("dir");
-    std::fs::write(&file, b"").expect("tool");
+    fs::create_dir_all(file.parent().expect("parent")).expect("dir");
+    fs::write(&file, b"").expect("tool");
     harness
         .query
         .outputs
         .borrow_mut()
-        .push(dx_plan::resolve::QueryResult {
+        .push(QueryResult {
             code: Some(0),
             stdout: format!("{rel}\n").into_bytes(),
             stderr: Vec::new(),
@@ -152,7 +165,7 @@ fn script_resolution(harness: &Harness, base: &std::path::Path, rel: &str) {
 
 #[test]
 fn consumer_unset_uv_resolves_through_bazel_once_for_every_set() {
-    let base = super::test_support::temp_dir("uv-fallback");
+    let base = test_support::temp_dir("uv-fallback");
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     let harness = consumer_harness("fallback", UV_MODULE, true);
@@ -177,7 +190,7 @@ fn consumer_unset_uv_resolves_through_bazel_once_for_every_set() {
 
 #[test]
 fn consumer_offline_check_disables_repository_downloads_for_resolution() {
-    let base = super::test_support::temp_dir("uv-offline");
+    let base = test_support::temp_dir("uv-offline");
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     let harness = consumer_harness("offline", UV_MODULE, true);
@@ -216,7 +229,7 @@ fn consumer_failed_resolution_is_unavailable_with_the_detail_and_queried_once() 
 
 #[test]
 fn consumer_resolved_uv_with_the_wrong_version_is_rejected() {
-    let base = super::test_support::temp_dir("uv-wrong-version");
+    let base = test_support::temp_dir("uv-wrong-version");
     let mut runner = ScriptRunner::new(&[]);
     runner.pinned = false;
     runner.version = Some("uv 0.1.0".to_owned());
@@ -374,8 +387,8 @@ fn consumer_selective_update_runs_one_directory() {
 
 fn refresh_call(argv: &[&str]) -> Vec<String> {
     let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
-    let invocation = dx_plan::args::parse(&words).expect("parse");
-    dx_process::root_lock::argv(&invocation.bazel_head())
+    let invocation = args::parse(&words).expect("parse");
+    root_lock::argv(&invocation.bazel_head())
 }
 
 fn locked_harness() -> Harness {
@@ -513,15 +526,15 @@ fn consumer_check_leaves_the_workspace_untouched() {
     let (code, _, _, harness) = run_consumer(&["update"], &runner);
     assert_eq!(code, 0);
     assert_eq!(
-        std::fs::read(harness.workspace.join("apps/frontend/uv.lock")).expect("lock"),
+        fs::read(harness.workspace.join("apps/frontend/uv.lock")).expect("lock"),
         UV_LOCK.as_bytes()
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("apps/frontend/pyproject.toml")).expect("manifest"),
+        fs::read(harness.workspace.join("apps/frontend/pyproject.toml")).expect("manifest"),
         PYPROJECT.as_bytes()
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("MODULE.bazel")).expect("module"),
+        fs::read(harness.workspace.join("MODULE.bazel")).expect("module"),
         UV_MODULE.as_bytes()
     );
 }
@@ -628,7 +641,7 @@ fn npm_call(
         &["--config=dx_build_dev".to_owned()],
     ));
     argv.push("--config=dx_build_dev".to_owned());
-    argv.extend(dx_plan::plan::shared_settings("run"));
+    argv.extend(plan::shared_settings("run"));
     if offline {
         argv.push("--repository_disable_download".to_owned());
     }
@@ -651,7 +664,7 @@ fn npm_check(harness: &Harness, dir: &str) -> Vec<String> {
 }
 
 fn read_bytes(harness: &Harness, rel: &str) -> Vec<u8> {
-    std::fs::read(harness.workspace.join(rel)).unwrap_or_else(|error| panic!("{rel}: {error}"))
+    fs::read(harness.workspace.join(rel)).unwrap_or_else(|error| panic!("{rel}: {error}"))
 }
 
 #[test]
@@ -805,13 +818,13 @@ fn consumer_npm_startup_options_and_offline_check_reach_the_bazel_run() {
 fn consumer_npm_bazel_run_sees_the_held_slot() {
     let harness = mixed_harness("npm-slot");
     let scratch = dx_test_scratch::scratch("dx-update-consumer-slot-").unwrap();
-    let gate = dx_plan::slots::Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), false);
+    let gate = Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), false);
     let runner = ScriptRunner::new(&[]);
-    let (code, out, err) = dx_plan::slots::with_gate(Some(gate), || {
+    let (code, out, err) = slots::with_gate(Some(gate), || {
         run_with(&["update", "web"], &runner, &harness)
     });
     assert_eq!(code, 0, "{out}{err}");
-    let marked = (dx_plan::slots::SLOT_ENV_VAR.to_owned(), "1".to_owned());
+    let marked = (SLOT_ENV_VAR.to_owned(), "1".to_owned());
     let launches = runner.launches.borrow();
     assert!(!launches.is_empty());
     for launch in launches.iter() {
@@ -865,7 +878,7 @@ fn consumer_npm_refusals_never_launch_pnpm() {
         "{err}"
     );
     assert!(runner.calls.borrow().is_empty());
-    std::fs::remove_file(harness.workspace.join("consumer-npm/web/pnpm-lock.yaml"))
+    fs::remove_file(harness.workspace.join("consumer-npm/web/pnpm-lock.yaml"))
         .expect("drop lock");
     let (code, out, err) = run_with(&["update"], &runner, &harness);
     assert_eq!(code, 1, "{out}{err}");
@@ -935,7 +948,7 @@ fn resolver_tail(argv: &[String]) -> Vec<String> {
         .unwrap_or_else(|| panic!("no ruby resolver in {argv:?}"));
     argv[at + 1..]
         .iter()
-        .filter(|arg| !std::path::Path::new(arg).is_absolute())
+        .filter(|arg| !Path::new(arg).is_absolute())
         .cloned()
         .collect()
 }
@@ -1042,7 +1055,7 @@ fn cargo_call(startup: &[String], offline: bool, repository: &str) -> Vec<String
 }
 
 fn cargo_env(repin: &str, repository: &str) -> Vec<(String, String)> {
-    dx_update::backend::cargo_env(repin, repository)
+    backend::cargo_env(repin, repository)
 }
 
 fn cargo_bytes(harness: &Harness) -> Vec<Vec<u8>> {
@@ -1640,11 +1653,11 @@ fn go_bytes(harness: &Harness) -> Vec<Vec<u8>> {
         .collect()
 }
 
-fn go_scratch_out(runner: &ScriptRunner) -> std::path::PathBuf {
+fn go_scratch_out(runner: &ScriptRunner) -> PathBuf {
     let launches = runner.launches.borrow();
     let argv = &launches[0].argv;
     let at = argv.iter().position(|arg| arg == "-C").expect("-C");
-    std::path::PathBuf::from(&argv[at + 1])
+    PathBuf::from(&argv[at + 1])
 }
 
 #[test]
@@ -1677,13 +1690,13 @@ fn consumer_go_check_runs_go_in_scratch_with_forced_env_and_cleans_up() {
         strings_of(&["mod", "download", "all"])[..],
         "{argv:?}"
     );
-    let out_dir = std::path::PathBuf::from(&argv[head.len()]);
+    let out_dir = PathBuf::from(&argv[head.len()]);
     let scratch = out_dir.parent().expect("scratch").to_path_buf();
     assert!(out_dir.ends_with("out"));
     assert!(!scratch.starts_with(&harness.workspace));
     assert_eq!(launches[0].cwd, harness.workspace);
     assert!(!launches[0].hermetic);
-    let env: std::collections::BTreeMap<&str, &str> = launches[0]
+    let env: BTreeMap<&str, &str> = launches[0]
         .env
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
@@ -1693,7 +1706,7 @@ fn consumer_go_check_runs_go_in_scratch_with_forced_env_and_cleans_up() {
     assert_eq!(env["GOTOOLCHAIN"], "local");
     assert_eq!(env["GOFLAGS"], "-modcacherw");
     for key in ["GOMODCACHE", "GOPATH", "GOCACHE"] {
-        let path = std::path::Path::new(env[key]);
+        let path = Path::new(env[key]);
         assert!(
             path.starts_with(&scratch) && !path.starts_with(&out_dir),
             "{key}"
@@ -1829,16 +1842,16 @@ fn consumer_check_with_a_lock_linking_outside_fails_before_launch() {
             .parent()
             .expect("parent")
             .join("outside-lock.txt");
-        std::fs::write(&outside, b"outside\n").expect("outside");
+        fs::write(&outside, b"outside\n").expect("outside");
         let at = harness.workspace.join(lock);
-        std::fs::remove_file(&at).expect("remove lock");
+        fs::remove_file(&at).expect("remove lock");
         std::os::unix::fs::symlink(&outside, &at).expect("link");
         let runner = ScriptRunner::new(&[]);
         let (code, out, err) = run_with(&argv, &runner, &harness);
         assert_eq!(code, 1, "{out}{err}");
         assert!(err.contains("leaves the workspace"), "{err}");
         assert!(runner.launches.borrow().is_empty());
-        assert_eq!(std::fs::read(&outside).expect("outside"), b"outside\n");
+        assert_eq!(fs::read(&outside).expect("outside"), b"outside\n");
     }
 }
 
@@ -1848,9 +1861,9 @@ fn consumer_check_that_writes_through_an_inside_link_is_restored() {
     let harness = cargo_harness("link-in");
     let at = harness.workspace.join("consumer-rs/crates/Cargo.lock");
     let real = harness.workspace.join("consumer-rs/crates/real.lock");
-    std::fs::rename(&at, &real).expect("rename");
+    fs::rename(&at, &real).expect("rename");
     std::os::unix::fs::symlink(&real, &at).expect("link");
-    let before = std::fs::read(&real).expect("real");
+    let before = fs::read(&real).expect("real");
     let runner = ScriptRunner::new(&[]);
     runner
         .writes
@@ -1863,12 +1876,12 @@ fn consumer_check_that_writes_through_an_inside_link_is_restored() {
         "{err}"
     );
     assert!(
-        std::fs::symlink_metadata(&at)
+        fs::symlink_metadata(&at)
             .expect("meta")
             .file_type()
             .is_symlink()
     );
-    assert_eq!(std::fs::read(&real).expect("real"), before);
+    assert_eq!(fs::read(&real).expect("real"), before);
 }
 
 #[test]

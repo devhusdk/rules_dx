@@ -1,6 +1,7 @@
 use super::test_support::*;
 use dx_plan::args::parse;
 use dx_plan::resolve::QueryResult;
+use dx_plan::plan::BAZEL_SETTINGS;
 
 fn deploy_query_output(output: &str) -> QueryResult {
     QueryResult {
@@ -189,11 +190,11 @@ fn deploy_flag_over_attr_precedence() {
         Some(&"//deploy:prod".to_owned()),
         "{cquery:?}"
     );
-    for setting in dx_plan::plan::BAZEL_SETTINGS {
+    for setting in BAZEL_SETTINGS {
         assert!(cquery.contains(&setting.to_owned()), "{cquery:?}");
     }
     for argv in &run.argv {
-        for setting in dx_plan::plan::BAZEL_SETTINGS {
+        for setting in BAZEL_SETTINGS {
             assert!(argv.contains(&setting.to_owned()), "{argv:?}");
         }
     }

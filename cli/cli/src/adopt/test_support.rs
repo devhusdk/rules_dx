@@ -1,15 +1,18 @@
+use super::init_files;
+use super::init_files::Drift;
 use super::{AdoptEnv, Invocation, execute_adoption};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
+use io::ErrorKind;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::path::Path;
 
-pub(crate) use crate::test_support::parsed as invocation;
-pub(crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events};
+pub(in crate) use crate::test_support::parsed as invocation;
+pub(in crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events};
 
-pub(crate) struct NullQuery;
+pub(in crate) struct NullQuery;
 
 impl QueryRunner for NullQuery {
     fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
@@ -21,7 +24,7 @@ impl QueryRunner for NullQuery {
     }
 }
 
-pub(crate) struct NoRunner;
+pub(in crate) struct NoRunner;
 
 impl Runner for NoRunner {
     fn run(&self, _argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
@@ -30,13 +33,13 @@ impl Runner for NoRunner {
 }
 
 #[derive(Default)]
-pub(crate) struct Recorder {
-    pub(crate) calls: RefCell<Vec<Vec<String>>>,
-    pub(crate) codes: RefCell<VecDeque<i32>>,
+pub(in crate) struct Recorder {
+    pub(in crate) calls: RefCell<Vec<Vec<String>>>,
+    pub(in crate) codes: RefCell<VecDeque<i32>>,
 }
 
 impl Recorder {
-    pub(crate) fn scripted(codes: &[i32]) -> Self {
+    pub(in crate) fn scripted(codes: &[i32]) -> Self {
         Self {
             calls: RefCell::default(),
             codes: RefCell::new(codes.iter().copied().collect()),
@@ -52,7 +55,7 @@ impl Runner for Recorder {
     }
 }
 
-pub(crate) fn env<'a>(
+pub(in crate) fn env<'a>(
     root: &'a Path,
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
@@ -66,11 +69,11 @@ pub(crate) fn env<'a>(
     }
 }
 
-pub(crate) fn run(inv: &Invocation, root: &Path) -> (i32, String, String) {
+pub(in crate) fn run(inv: &Invocation, root: &Path) -> (i32, String, String) {
     run_with(inv, root, &NoRunner)
 }
 
-pub(crate) fn run_with(
+pub(in crate) fn run_with(
     inv: &Invocation,
     root: &Path,
     runner: &dyn Runner,
@@ -101,20 +104,20 @@ enum Unit {
     Lines,
 }
 
-pub(crate) struct Truncated {
+pub(in crate) struct Truncated {
     remaining: usize,
     unit: Unit,
 }
 
 impl Truncated {
-    pub(crate) fn after_bytes(bytes: usize) -> Self {
+    pub(in crate) fn after_bytes(bytes: usize) -> Self {
         Self {
             remaining: bytes,
             unit: Unit::Bytes,
         }
     }
 
-    pub(crate) fn after_lines(lines: usize) -> Self {
+    pub(in crate) fn after_lines(lines: usize) -> Self {
         Self {
             remaining: lines,
             unit: Unit::Lines,
@@ -126,7 +129,7 @@ impl Write for Truncated {
     #[expect(clippy::naive_bytecount, reason = "no bytecount dependency")]
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if self.remaining == 0 {
-            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"));
+            return Err(io::Error::new(ErrorKind::BrokenPipe, "broken pipe"));
         }
         let spent = match self.unit {
             Unit::Bytes => self.remaining.min(bytes.len()),
@@ -144,16 +147,16 @@ impl Write for Truncated {
     }
 }
 
-pub(crate) fn drift_of(root: &Path) -> super::init_files::Drift {
-    let files =
-        super::init_files::plan(root, "refresh", dx_adopt::is_fresh_dir(root), &[]).expect("plan");
-    super::init_files::drift(root, &files)
+pub(in crate) fn drift_of(root: &Path) -> Drift {
+    let files = init_files::plan(root, "refresh", dx_adopt::is_fresh_dir(root), &[]).expect("plan");
+    init_files::drift(root, &files)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use dx_process::pre_exec_code;
+    use io::ErrorKind;
 
     fn kind(result: io::Result<usize>) -> Result<usize, io::ErrorKind> {
         result.map_err(|error| error.kind())
@@ -190,7 +193,7 @@ mod tests {
     fn truncated_spends_its_budget_in_bytes_and_in_lines() {
         let mut bytes = Truncated::after_bytes(4);
         assert_eq!(kind(bytes.write(b"abcdef")), Ok(4));
-        assert_eq!(kind(bytes.write(b"g")), Err(io::ErrorKind::BrokenPipe));
+        assert_eq!(kind(bytes.write(b"g")), Err(ErrorKind::BrokenPipe));
 
         let mut lines = Truncated::after_lines(2);
         assert_eq!(kind(lines.write(b"abc\n")), Ok(4));
@@ -202,7 +205,7 @@ mod tests {
         assert_eq!(kind(multi.write(b"d\n")), Err(io::ErrorKind::BrokenPipe));
 
         let mut none = Truncated::after_bytes(0);
-        assert_eq!(kind(none.write(b"a")), Err(io::ErrorKind::BrokenPipe));
+        assert_eq!(kind(none.write(b"a")), Err(ErrorKind::BrokenPipe));
         drop(none.flush().expect("expected success"));
     }
 }

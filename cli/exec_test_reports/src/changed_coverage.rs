@@ -11,6 +11,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;
 use std::path::Path;
+use dx_lcov::ChangedResult;
+use dx_lcov::LcovError;
 
 pub(super) struct ChangedGate<'a> {
     pub(super) account: Option<&'a CellAccount>,
@@ -106,20 +108,20 @@ fn outcome_report(
     let against = format!("against merge-base {merge_base}");
     let (covered, eligible) = (changed.covered_lines, changed.eligible_lines);
     match result {
-        dx_lcov::ChangedResult::Pass => (
+        ChangedResult::Pass => (
             None,
             vec![format!(
                 "changed-line coverage {} meets minimum {minimum}% {against}",
                 percent(covered, eligible)
             )],
         ),
-        dx_lcov::ChangedResult::NotApplicable => (
+        ChangedResult::NotApplicable => (
             None,
             vec![format!(
                 "changed-line coverage not applicable: no changed executable lines {against}"
             )],
         ),
-        dx_lcov::ChangedResult::Fail => (
+        ChangedResult::Fail => (
             Some((
                 CODE_CHANGED_LINE_BELOW_MINIMUM,
                 format!(
@@ -133,7 +135,7 @@ fn outcome_report(
                 .map(|line| format!("changed_line_uncovered: {}:{}", line.path, line.line))
                 .collect(),
         ),
-        dx_lcov::ChangedResult::Incomplete => (
+        ChangedResult::Incomplete => (
             Some((
                 CODE_CHANGED_LINE_INCOMPLETE,
                 format!(
@@ -194,7 +196,7 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
     let changed = changed_account(account, gate.lcov_documents, &added, &|path| {
         fs::read(gate.workspace.join(path))
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .map_err(|error| dx_lcov::LcovError::Io {
+            .map_err(|error| LcovError::Io {
                 message: format!("{path}: {error}"),
             })
     });

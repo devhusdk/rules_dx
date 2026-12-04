@@ -1,5 +1,13 @@
 use super::test_support::*;
 use dx_exec_core::common::{CODE_FROZEN_LOCKED, CODE_UPDATE_WIDEN_FAILED};
+use dx_plan::args;
+use dx_update::backend;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 
 const HELLO_CARGO: &str = "rust/tests/fixtures/hello/Cargo.toml";
 
@@ -59,7 +67,7 @@ fn consumer_configured_uv_set_needs_a_package_and_widens_pyproject() {
         "{err}"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("apps/frontend/pyproject.toml")).expect("manifest"),
+        fs::read(harness.workspace.join("apps/frontend/pyproject.toml")).expect("manifest"),
         CONSUMER_PYPROJECT.as_bytes()
     );
     assert!(harness.seen_env.borrow().is_empty());
@@ -73,7 +81,7 @@ fn consumer_configured_uv_set_needs_a_package_and_widens_pyproject() {
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("without network"), "{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("apps/frontend/pyproject.toml")).expect("manifest"),
+        fs::read(harness.workspace.join("apps/frontend/pyproject.toml")).expect("manifest"),
         CONSUMER_PYPROJECT.as_bytes()
     );
 }
@@ -102,7 +110,7 @@ fn consumer_ruby_set_refuses_an_unversioned_gem_without_mutation() {
     );
     for (rel, text) in files {
         assert_eq!(
-            std::fs::read(harness.workspace.join(rel)).expect("unchanged"),
+            fs::read(harness.workspace.join(rel)).expect("unchanged"),
             text.as_bytes(),
             "{rel}"
         );
@@ -240,7 +248,7 @@ fn seed_cargo_set(harness: &Harness) {
 fn assert_unchanged(harness: &Harness, files: &[(&str, &str)]) {
     for (rel, text) in files {
         assert_eq!(
-            std::fs::read(harness.workspace.join(rel)).expect("unchanged"),
+            fs::read(harness.workspace.join(rel)).expect("unchanged"),
             text.as_bytes(),
             "{rel}"
         );
@@ -276,7 +284,7 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
     );
     assert_eq!(
         *harness.seen_env.borrow(),
-        vec![dx_update::backend::cargo_env("workspace", "crates")]
+        vec![backend::cargo_env("workspace", "crates")]
     );
     assert_eq!(*harness.seen_cwd.borrow(), vec![harness.workspace.clone()]);
 }
@@ -568,7 +576,7 @@ fn consumer_maven_set_edits_only_its_own_install_and_repins() {
     );
     assert_eq!(
         *harness.seen_env.borrow(),
-        vec![dx_update::backend::maven_env(true)]
+        vec![backend::maven_env(true)]
     );
 }
 
@@ -762,8 +770,8 @@ struct GoRunner {
         clippy::type_complexity,
         reason = "the tuple is local to this function"
     )]
-    launches: std::cell::RefCell<Vec<(Vec<String>, std::path::PathBuf, Vec<(String, String)>)>>,
-    scratch: std::cell::RefCell<Option<std::path::PathBuf>>,
+    launches: RefCell<Vec<(Vec<String>, PathBuf, Vec<(String, String)>)>>,
+    scratch: RefCell<Option<PathBuf>>,
 }
 
 impl GoRunner {
@@ -774,8 +782,8 @@ impl GoRunner {
                 .iter()
                 .map(|(name, text)| (*name, (*text).to_owned()))
                 .collect(),
-            launches: std::cell::RefCell::default(),
-            scratch: std::cell::RefCell::default(),
+            launches: RefCell::default(),
+            scratch: RefCell::default(),
         }
     }
 }
@@ -784,9 +792,9 @@ impl dx_process::Runner for GoRunner {
     fn run(
         &self,
         argv: &[String],
-        cwd: &std::path::Path,
+        cwd: &Path,
         env: &[(&str, &str)],
-    ) -> std::io::Result<dx_process::ChildStatus> {
+    ) -> io::Result<dx_process::ChildStatus> {
         self.launches.borrow_mut().push((
             argv.to_vec(),
             cwd.to_path_buf(),
@@ -795,11 +803,11 @@ impl dx_process::Runner for GoRunner {
                 .collect(),
         ));
         let at = argv.iter().position(|arg| arg == "-C").expect("-C");
-        let out = std::path::PathBuf::from(&argv[at + 1]);
+        let out = PathBuf::from(&argv[at + 1]);
         for (name, text) in &self.writes {
-            std::fs::write(out.join(name), text)?;
+            fs::write(out.join(name), text)?;
         }
-        *self.scratch.borrow_mut() = out.parent().map(std::path::Path::to_path_buf);
+        *self.scratch.borrow_mut() = out.parent().map(Path::to_path_buf);
         Ok(dx_process::ChildStatus {
             code: self.code,
             signal: None,
@@ -817,7 +825,7 @@ fn go_harness(name: &str) -> Harness {
 
 fn run_go(harness: &Harness, runner: &GoRunner, words: &[&str]) -> (i32, String, String) {
     let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-    let invocation = dx_plan::args::parse(&words).expect("parse");
+    let invocation = args::parse(&words).expect("parse");
     harness.execute_with(&invocation, runner)
 }
 
@@ -859,11 +867,11 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
         "{argv:?}"
     );
     assert_eq!(argv[at + 2..], ["mod", "download", "all"], "{argv:?}");
-    let out_dir = std::path::PathBuf::from(&argv[at + 1]);
+    let out_dir = PathBuf::from(&argv[at + 1]);
     assert!(out_dir.ends_with("out"));
     assert!(!out_dir.starts_with(&harness.workspace));
     assert_eq!(cwd, &harness.workspace);
-    let env: std::collections::BTreeMap<&str, &str> = env
+    let env: BTreeMap<&str, &str> = env
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
@@ -872,7 +880,7 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
     assert_eq!(env["GOTOOLCHAIN"], "local");
     let scratch = out_dir.parent().expect("scratch");
     for key in ["GOMODCACHE", "GOPATH", "GOCACHE"] {
-        assert!(std::path::Path::new(env[key]).starts_with(scratch), "{key}");
+        assert!(Path::new(env[key]).starts_with(scratch), "{key}");
     }
     assert!(!scratch.exists(), "scratch must be removed");
 }
@@ -1024,7 +1032,7 @@ fn unreadable_and_non_utf8_manifests_fail_without_refresh() {
         for invalid_utf8 in [false, true] {
             let harness = Harness::new("update-unreadable");
             if invalid_utf8 {
-                std::fs::write(harness.workspace.join(".bazelversion"), [0xff])
+                fs::write(harness.workspace.join(".bazelversion"), [0xff])
                     .expect("invalid bytes");
             }
             let output = if json {
@@ -1056,7 +1064,7 @@ fn unreadable_and_non_utf8_manifests_fail_without_refresh() {
 #[test]
 fn unreadable_bazelversion_is_infra() {
     let harness = Harness::new("update-bazelversion-dir");
-    std::fs::create_dir_all(harness.workspace.join(".bazelversion")).expect("directory");
+    fs::create_dir_all(harness.workspace.join(".bazelversion")).expect("directory");
     let (code, out, err) = harness.run(&[
         "update",
         "bazel:.bazelversion",
@@ -1105,7 +1113,7 @@ fn frozen_widen_needed_fails_before_any_manifest_write() {
             "{selector}: frozen stays independent: {err}"
         );
         assert_eq!(
-            std::fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
+            fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
             before,
             "{selector}: frozen must not widen"
         );
@@ -1146,7 +1154,7 @@ fn go_update_leaves_a_malformed_go_mod_unchanged() {
     ]);
     assert_ne!(code, 0, "{out}{err}");
     assert_eq!(
-        std::fs::read_to_string(harness.workspace.join("third_party/go/go.mod")).expect("read"),
+        fs::read_to_string(harness.workspace.join("third_party/go/go.mod")).expect("read"),
         before
     );
 }
@@ -1176,7 +1184,7 @@ fn live_bazel_module_edits_one_literal_version_atomically() {
     let before = "module(name = 'demo')\n\n# bazel_dep(name = \"rules_cc\", version = \"0.0.1\")\nNOTE = \"bazel_dep(name = 'rules_cc', version = '0.0.2')\"\nbazel_dep(\n    version = '0.2.21',  # ) \" (\n    name = 'rules_cc',\n    repo_name = \"cc\",\n)\nbazel_dep(name = \"rules_rust\", version = V)\n";
     let after = before.replace("'0.2.21'", "'0.2.22'");
     harness.write_source("MODULE.bazel", before);
-    let read = || std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    let read = || fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
     let (code, _, err) = harness.run(&["update", "bazel:rules_cc", "0.2.22"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("update drift"), "{err}");
@@ -1214,7 +1222,7 @@ const SPLIT_MODULE: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\
 fn live_bazel_update_moves_the_floor_and_the_tested_override_together() {
     let harness = Harness::new("update-live-bazel-floor");
     harness.write_source("MODULE.bazel", SPLIT_MODULE);
-    let read = || std::fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
+    let read = || fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("read");
     let (code, out, err) = harness.run(&["update", "bazel:rules_cc", "0.2.22", "--apply"]);
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(read(), SPLIT_MODULE.replace("0.2.21", "0.2.22"));
@@ -1266,7 +1274,7 @@ fn gha_tag_resolves_and_widens_every_workflow() {
     ]);
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(err, "", "{err}");
-    let widened = std::fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
+    let widened = fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
         .expect("workflow");
     assert!(
         widened.contains(&format!("actions/checkout@{sha}")),
@@ -1278,7 +1286,7 @@ fn gha_tag_resolves_and_widens_every_workflow() {
         "{widened}"
     );
     let widened_yaml =
-        std::fs::read_to_string(harness.workspace.join(".github/workflows/reusable.yaml"))
+        fs::read_to_string(harness.workspace.join(".github/workflows/reusable.yaml"))
             .expect("workflow");
     assert!(
         widened_yaml.contains(&format!("actions/checkout@{sha}")),
@@ -1312,7 +1320,7 @@ fn gha_tag_already_current_is_no_change() {
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(err, "", "{err}");
     assert_eq!(
-        std::fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
+        fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
             .expect("workflow"),
         format!("jobs:\n  b:\n    steps:\n      - uses: actions/checkout@{sha} # v5\n")
     );
@@ -1361,7 +1369,7 @@ fn gha_tag_failed_lookup_does_not_widen() {
         assert_eq!(code, 1, "{name}: {out}{err}");
         assert!(err.contains("update_widen_failed"), "{name}: {err}");
         assert_eq!(
-            std::fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
+            fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
                 .expect("workflow"),
             "jobs:\n  b:\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n",
             "{name}: failed lookup must not widen"
@@ -1405,7 +1413,7 @@ fn live_github_actions_widens_every_workflow_that_pins_the_action() {
     );
     for name in ["ci.yml", "reusable.yaml"] {
         let widened =
-            std::fs::read_to_string(harness.workspace.join(format!(".github/workflows/{name}")))
+            fs::read_to_string(harness.workspace.join(format!(".github/workflows/{name}")))
                 .expect("workflow");
         assert!(
             widened.contains(&format!("actions/checkout@{sha} # v7")),
@@ -1413,7 +1421,7 @@ fn live_github_actions_widens_every_workflow_that_pins_the_action() {
         );
         assert!(widened.contains("actions/cache@bbbb"), "{widened}");
     }
-    let untouched = std::fs::read_to_string(harness.workspace.join(".github/workflows/update.yml"))
+    let untouched = fs::read_to_string(harness.workspace.join(".github/workflows/update.yml"))
         .expect("workflow");
     assert!(untouched.contains("setup-bazel"), "{untouched}");
 }
@@ -1490,7 +1498,7 @@ fn live_github_actions_fails_closed_and_writes_no_workflow() {
         assert!(err.contains(expected), "{name}: {err}");
         assert!(err.contains(".github/workflows"), "{name}: {err}");
         for (file, lines) in &workflows {
-            let text = std::fs::read_to_string(
+            let text = fs::read_to_string(
                 harness.workspace.join(format!(".github/workflows/{file}")),
             )
             .expect("workflow");
@@ -1528,7 +1536,7 @@ fn live_json_emits_planned_or_widened_and_finished() {
     );
     assert_eq!(err, "", "{err}");
     assert_eq!(
-        std::fs::read_to_string(harness.workspace.join(".bazelversion")).expect("read"),
+        fs::read_to_string(harness.workspace.join(".bazelversion")).expect("read"),
         "9.3.0\n"
     );
 }
@@ -1576,7 +1584,7 @@ fn unchanged_version_reports_no_change_for_every_set() {
         );
         assert_eq!(events.last().expect("finished")["exit_code"], 0);
         assert_eq!(
-            std::fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
+            fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
             text,
             "{selector}: no-change writes nothing"
         );
@@ -1634,7 +1642,7 @@ fn unchanged_version_under_frozen_and_offline_exits_zero() {
                 "{out}"
             );
             assert_eq!(
-                std::fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
+                fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
                 text
             );
             assert!(harness.seen_env.borrow().is_empty(), "{selector} {flag}");
@@ -1667,12 +1675,12 @@ fn github_actions_writes_only_changed_workflows() {
     );
     assert!(!out.contains("b.yml"), "{out}");
     assert!(
-        std::fs::read_to_string(harness.workspace.join(".github/workflows/a.yml"))
+        fs::read_to_string(harness.workspace.join(".github/workflows/a.yml"))
             .expect("workflow")
             .contains(GHA_SHA)
     );
     assert_eq!(
-        std::fs::read_to_string(harness.workspace.join(".github/workflows/b.yml"))
+        fs::read_to_string(harness.workspace.join(".github/workflows/b.yml"))
             .expect("workflow"),
         pinned
     );
@@ -1688,7 +1696,7 @@ const CARGO_TREE: [(&str, &str); 3] = [
 ];
 
 fn read(harness: &Harness, path: &str) -> String {
-    std::fs::read_to_string(harness.workspace.join(path)).expect("manifest")
+    fs::read_to_string(harness.workspace.join(path)).expect("manifest")
 }
 
 #[test]
@@ -1758,7 +1766,7 @@ fn default_check_json_reports_drift_without_writing() {
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("update_widen_failed"), "{err}");
     assert_eq!(
-        std::fs::read_to_string(harness.workspace.join(".bazelversion")).expect("read"),
+        fs::read_to_string(harness.workspace.join(".bazelversion")).expect("read"),
         "9.2.0\n",
         "check must not write"
     );
@@ -1777,7 +1785,7 @@ fn default_check_json_reports_drift_without_writing() {
     ]);
     assert_eq!(code, 0);
     assert_eq!(
-        std::fs::read_to_string(harness.workspace.join(".bazelversion")).expect("read"),
+        fs::read_to_string(harness.workspace.join(".bazelversion")).expect("read"),
         "9.3.0\n"
     );
 }

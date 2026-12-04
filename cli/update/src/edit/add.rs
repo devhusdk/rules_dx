@@ -1,6 +1,8 @@
 use super::request::{ConfiguredKind, DepTarget, EditError, UpdateRequest};
 use super::sets::UpdateSet;
 use super::version::WidenVersion;
+use dx_gomod::GoEditError;
+use dx_module_bazel::ModuleFile;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AddRequest {
@@ -135,10 +137,10 @@ impl AddRequest {
         }
         let package = self.package();
         match self.set() {
-            UpdateSet::Bazel => dx_module_bazel::ModuleFile::parse(content)
+            UpdateSet::Bazel => ModuleFile::parse(content)
                 .and_then(|module| module.insert_bazel_dep(package, &version))
                 .map_err(|error| unsupported(error.to_string())),
-            UpdateSet::Maven => dx_module_bazel::ModuleFile::parse(content)
+            UpdateSet::Maven => ModuleFile::parse(content)
                 .and_then(|module| {
                     let coordinate = format!("{package}:{version}");
                     match self
@@ -156,9 +158,9 @@ impl AddRequest {
                 .map_err(|error| unsupported(error.to_string())),
             UpdateSet::Go => dx_gomod::insert_require(content, package, &format!("v{version}"))
                 .map_err(|error| match error {
-                    dx_gomod::GoEditError::Invalid(reason) => unsupported(reason),
-                    other @ (dx_gomod::GoEditError::NotFound
-                    | dx_gomod::GoEditError::Ambiguous(_)) => unsupported(format!("{other:?}")),
+                    GoEditError::Invalid(reason) => unsupported(reason),
+                    other @ (GoEditError::NotFound
+                    | GoEditError::Ambiguous(_)) => unsupported(format!("{other:?}")),
                 }),
             UpdateSet::Cargo => plans::insert_cargo_dependency(content, package, &version)
                 .map_err(|error| unsupported(error.to_string())),

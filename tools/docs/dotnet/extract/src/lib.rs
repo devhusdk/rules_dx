@@ -168,7 +168,6 @@ struct Options {
 /// Run the dotnet_extract tool with command line arguments and return its exit code.
 #[inline]
 #[must_use]
-#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("dotnet_extract", usage(), parse, run, args)
 }

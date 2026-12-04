@@ -2,6 +2,7 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
 use std::cmp::Ordering;
+use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://hex.pm";
 
@@ -33,11 +34,11 @@ fn locked_packages(lock: &str) -> Vec<(String, String)> {
         return Vec::new();
     };
     json.get("packages")
-        .and_then(serde_json::Value::as_array)
+        .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice)
         .iter()
         .filter_map(|package| {
-            let field = |key: &str| package.get(key).and_then(serde_json::Value::as_str);
+            let field = |key: &str| package.get(key).and_then(Value::as_str);
             Some((field("name")?.to_owned(), field("version")?.to_owned()))
         })
         .collect()
@@ -48,11 +49,11 @@ fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxE
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = json
         .get("releases")
-        .and_then(serde_json::Value::as_array)
+        .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice);
     let mut best = json
         .get("latest_stable_version")
-        .and_then(serde_json::Value::as_str)
+        .and_then(Value::as_str)
         .map(str::to_owned);
     if prereleases || best.is_none() {
         for entry in releases {
@@ -81,6 +82,8 @@ fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxE
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
+    use crate::discover::LookupError;
 
     const LOCK: &str = r#"{"ecosystem":"hex","packages":[
   {"name":"jason","version":"1.4.0"},
@@ -110,7 +113,7 @@ mod tests {
         assert_eq!(names, ["jason", "current", "pre"]);
         assert_eq!(
             locked_packages("not json"),
-            Vec::<(std::string::String, std::string::String)>::new()
+            Vec::<(String, String)>::new()
         );
     }
 
@@ -127,7 +130,7 @@ mod tests {
             found.candidates[0].published.as_deref(),
             Some("2026-03-01T00:00:00Z")
         );
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -136,7 +139,7 @@ mod tests {
         let text = [LOCK.to_owned()];
         assert_eq!(
             outdated("deps", &text, &only, false, DEFAULT_BASE, &api).candidates,
-            Vec::<crate::discover::Candidate>::new()
+            Vec::<Candidate>::new()
         );
         let found = outdated("deps", &text, &only, true, DEFAULT_BASE, &api);
         assert_eq!(found.candidates[0].latest, "2.0.0-rc.1");

@@ -9,6 +9,8 @@ use std::env;
 use std::env::consts::ARCH;
 use std::fs;
 use std::process;
+use dx_http::Client;
+use dx_http::Settings;
 
 const SIGNATURE: [u8; 6] = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
 const MAX_SIGNATURE_CANDIDATES: usize = 16;
@@ -229,7 +231,7 @@ pub fn provision(env_get: EnvGet<'_>) -> Result<PortableGit, String> {
 
 fn fetch(pin: &Pin, dest: &Path) -> Result<String, String> {
     let client =
-        dx_http::Client::new(dx_http::Settings::default()).map_err(|error| error.to_string())?;
+        Client::new(Settings::default()).map_err(|error| error.to_string())?;
     client
         .download_to(&pin.url(), &[], dest, DOWNLOAD_LIMIT)
         .map_err(|error| error.to_string())

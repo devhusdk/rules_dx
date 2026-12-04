@@ -2,13 +2,17 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp};
 use std::collections::BTreeSet;
+use serde_json::Value;
+use std::fs;
+use std::ops::Range;
+use std::path::Path;
 
 pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Depend {
     pub name: String,
-    pub bound: std::ops::Range<usize>,
+    pub bound: Range<usize>,
 }
 
 pub fn outdated(
@@ -67,7 +71,7 @@ fn newest(body: &str) -> Result<String, DxError> {
     let json: serde_json::Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.get("normal-version")
-        .and_then(serde_json::Value::as_array)
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|version| version.as_str())
@@ -193,16 +197,16 @@ fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
     })
 }
 
-pub fn cabal_files(workspace: &std::path::Path, projects: &[String]) -> Vec<String> {
+pub fn cabal_files(workspace: &Path, projects: &[String]) -> Vec<String> {
     let mut files = Vec::new();
     for project in projects {
         let dir = project.rsplit_once('/').map_or("", |(dir, _)| dir);
-        let Ok(entries) = std::fs::read_dir(workspace.join(dir)) else {
+        let Ok(entries) = fs::read_dir(workspace.join(dir)) else {
             continue;
         };
         for entry in entries.flatten() {
             let file = entry.file_name().to_string_lossy().into_owned();
-            if std::path::Path::new(&file)
+            if Path::new(&file)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("cabal"))
             {
@@ -221,6 +225,9 @@ pub fn cabal_files(workspace: &std::path::Path, projects: &[String]) -> Vec<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
+    use crate::discover::LookupError;
+    use dx_ecosystems::Ecosystem;
 
     const CABAL: &str = "name: demo\nlibrary\n  build-depends: base, safe ==0.3.21, split ==0.2.5\n  -- note, ignored\n  default-language: Haskell2010\n";
     const FREEZE: &str = "constraints: any.base ==4.20.2.0,\n             any.safe ==0.3.21,\n             any.split ==0.2.5,\n             any.text ==2.1.2\nindex-state: hackage.haskell.org 2026-09-30T23:43:34Z\n";
@@ -263,7 +270,7 @@ mod tests {
             })
             .collect();
         assert_eq!(listed, [("safe", "0.3.21", "0.3.22")]);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -285,7 +292,7 @@ mod tests {
             DEFAULT_BASE,
             &fail,
         );
-        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors.len(), 1);
     }
 
@@ -317,7 +324,7 @@ mod tests {
     fn cabal_files_lists_the_packages_next_to_each_project_sorted() {
         let dir = dx_test_scratch::scratch("cabal_files").unwrap();
         let root = dir.path();
-        let project = dx_ecosystems::Ecosystem::Cabal.manifest_name();
+        let project = Ecosystem::Cabal.manifest_name();
         let nested = format!("sub/{project}");
         for (path, text) in [
             (project, "packages: .\n"),

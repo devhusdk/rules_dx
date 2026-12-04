@@ -3,6 +3,7 @@ use std::path::Path;
 
 use dx_generate::Mode;
 use dx_plan::args::{Command, Invocation};
+use dx_exec_core::common;
 
 pub fn sync_preset(invocation: &Invocation, workspace: &Path, err: &mut dyn Write) {
     if matches!(
@@ -42,7 +43,7 @@ pub fn sync_preset(invocation: &Invocation, workspace: &Path, err: &mut dyn Writ
     };
     match dx_generate::sync(workspace, mode, &mut dx_adopt::detected_families) {
         Ok(report) => {
-            dx_exec_core::common::record_preset_rewritten(
+            common::record_preset_rewritten(
                 report.written.iter().chain(&report.deleted).cloned(),
             );
             for warning in report.warnings {
@@ -61,6 +62,8 @@ pub fn sync_preset(invocation: &Invocation, workspace: &Path, err: &mut dyn Writ
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_plan::args;
+    use std::fs;
 
     const PRESET: &str = ".dx/bazelrc";
 
@@ -68,9 +71,9 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-preset-sync-").unwrap();
         let root = scratch.path();
         if module {
-            std::fs::write(root.join("MODULE.bazel"), "").expect("module");
+            fs::write(root.join("MODULE.bazel"), "").expect("module");
         }
-        std::fs::write(root.join("dx.toml"), "schema_version = 1\n").expect("dx.toml");
+        fs::write(root.join("dx.toml"), "schema_version = 1\n").expect("dx.toml");
         scratch
     }
 
@@ -82,7 +85,7 @@ mod tests {
         } else {
             &[command]
         };
-        let invocation = dx_plan::args::parse(argv).expect("parse");
+        let invocation = args::parse(argv).expect("parse");
         let mut err = Vec::new();
         sync_preset(&invocation, root, &mut err);
         String::from_utf8(err).expect("utf8")
@@ -118,7 +121,7 @@ mod tests {
         let scratch = workspace(true);
         let root = scratch.path();
         assert_eq!(run("build", root), "");
-        let policy = || std::fs::read_to_string(root.join(".dx/BUILD.bazel")).expect("policy");
+        let policy = || fs::read_to_string(root.join(".dx/BUILD.bazel")).expect("policy");
         assert!(!policy().contains("\"python\""), "{}", policy());
         dx_test_scratch::write(root, "pkg/a.py", "").unwrap();
         assert_eq!(run("generate", root), "");
@@ -129,7 +132,7 @@ mod tests {
     fn a_failure_warns_once() {
         let scratch = workspace(true);
         let root = scratch.path();
-        std::fs::write(root.join(".dx"), "file").expect("blocker");
+        fs::write(root.join(".dx"), "file").expect("blocker");
         let err = run("build", root);
         assert!(err.starts_with("dx: warning: .dx not refreshed: "), "{err}");
         assert_eq!(err.lines().count(), 1);

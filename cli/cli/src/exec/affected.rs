@@ -1,34 +1,43 @@
 use super::execute;
 use super::umbrella::lint_commits;
+use dx_adopt::dependency_sets;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::load_graph;
+use dx_adopt::lock_hubs;
 use dx_exec_core::common::{
     Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed, set_field,
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
+use dx_plan::args::AffectedHandoff;
 use dx_plan::args::{Command, Invocation, TagFilter};
+use dx_plan::plan::registry;
 use dx_plan::resolve::base::{PlanError, affected_base, since_base, whole_repo_tests};
 use dx_plan::resolve::{
     AffectedSelection, QueryRunner, RuleGraph, WidenedScope, collect_range, collect_working_tree,
     exclude, local_override_changes, resolve, resolve_affected,
 };
+use dx_process::capture;
 use serde_json::{Value, json};
+use std::io;
 use std::io::Write;
+use std::mem;
 use std::path::Path;
 
-pub(crate) struct AffectedPlan {
-    pub(crate) base: String,
-    pub(crate) changed_files: Vec<String>,
-    pub(crate) targets: Vec<String>,
-    pub(crate) tests: Vec<String>,
-    pub(crate) coverage_tests: Option<Vec<String>>,
-    pub(crate) generate: Vec<String>,
-    pub(crate) format: Vec<String>,
-    pub(crate) lint: Vec<String>,
-    pub(crate) typecheck: Vec<String>,
-    pub(crate) widened: Vec<WidenedScope>,
-    pub(crate) whole_repo: bool,
-    pub(crate) fallback: Option<String>,
-    pub(crate) unscoped: bool,
-    pub(crate) graph: Option<RuleGraph>,
+pub(in crate) struct AffectedPlan {
+    pub(in crate) base: String,
+    pub(in crate) changed_files: Vec<String>,
+    pub(in crate) targets: Vec<String>,
+    pub(in crate) tests: Vec<String>,
+    pub(in crate) coverage_tests: Option<Vec<String>>,
+    pub(in crate) generate: Vec<String>,
+    pub(in crate) format: Vec<String>,
+    pub(in crate) lint: Vec<String>,
+    pub(in crate) typecheck: Vec<String>,
+    pub(in crate) widened: Vec<WidenedScope>,
+    pub(in crate) whole_repo: bool,
+    pub(in crate) fallback: Option<String>,
+    pub(in crate) unscoped: bool,
+    pub(in crate) graph: Option<RuleGraph>,
 }
 
 const SUMMARY_WIDENED_LIMIT: usize = 3;
@@ -115,14 +124,14 @@ fn tests_only(command: Command) -> bool {
 }
 
 fn audit_owned(workspace: &Path, target: &str) -> bool {
-    match dx_adopt::dependency_sets::load(workspace) {
-        Ok(Some(registry)) => !dx_adopt::dependency_sets::owning_sets(&registry, target).is_empty(),
+    match dependency_sets::load(workspace) {
+        Ok(Some(registry)) => !dependency_sets::owning_sets(&registry, target).is_empty(),
         _ => false,
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LintScope {
+pub(in crate) enum LintScope {
     DirectUsers,
     Dependents,
 }
@@ -219,7 +228,7 @@ fn scope_to_graph(
     Ok(())
 }
 
-pub(crate) fn plan(
+pub(in crate) fn plan(
     command: Command,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -228,7 +237,7 @@ pub(crate) fn plan(
     base: String,
     lint: LintScope,
 ) -> Result<AffectedPlan, PlanError> {
-    let git = dx_process::capture::git_program().to_path_buf();
+    let git = capture::git_program().to_path_buf();
     let mut changes = collect_range(&git, workspace, runner, &base, "HEAD")
         .map_err(|error| PlanError::Git(error.to_string()))?;
     changes.extend(
@@ -331,7 +340,7 @@ pub(crate) fn plan(
 }
 
 fn runs_aspects(command: Command) -> bool {
-    command == Command::Check || !dx_plan::plan::registry::spec(command).aspects.is_empty()
+    command == Command::Check || !registry::spec(command).aspects.is_empty()
 }
 
 fn widen_aspect_scopes(plan: &mut AffectedPlan, command: Command) {
@@ -360,7 +369,7 @@ fn gazelle_skips(workspace: &Path, ignores: &[String], file: &str) -> bool {
     }
     let mut dir = String::new();
     for part in file.split('/') {
-        if dx_adopt::lock_hubs::gazelle_excludes(workspace, &dir)
+        if lock_hubs::gazelle_excludes(workspace, &dir)
             .iter()
             .filter(|excluded| !excluded.contains(['*', '?', '[', '{']))
             .any(|excluded| under(file, excluded))
@@ -376,20 +385,20 @@ fn gazelle_skips(workspace: &Path, ignores: &[String], file: &str) -> bool {
 }
 
 fn crate_input_files(workspace: &Path) -> Vec<String> {
-    let Ok(Some(registry)) = dx_adopt::dependency_sets::load(workspace) else {
+    let Ok(Some(registry)) = dependency_sets::load(workspace) else {
         return Vec::new();
     };
     registry
         .sets
         .into_iter()
-        .filter(|set| set.ecosystem == dx_adopt::dependency_sets::Ecosystem::Cargo)
+        .filter(|set| set.ecosystem == Ecosystem::Cargo)
         .flat_map(|set| set.manifests.into_iter().chain(set.locks))
         .collect()
 }
 
 fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
-    let ignores = dx_adopt::load_graph::read_bazelignore(workspace).unwrap_or_default();
-    let lock_sets: Option<Vec<String>> = dx_adopt::lock_hubs::resolver_sets(workspace)
+    let ignores = load_graph::read_bazelignore(workspace).unwrap_or_default();
+    let lock_sets: Option<Vec<String>> = lock_hubs::resolver_sets(workspace)
         .ok()
         .map(|sets| sets.into_iter().map(|set| set.dir).collect());
     let crate_inputs = crate_input_files(workspace);
@@ -446,10 +455,10 @@ impl<'a> InjectAffected<'a> {
         serde_json::to_vec(&Value::Object(event)).unwrap_or_else(|_| line.to_vec())
     }
 
-    fn finish(&mut self) -> std::io::Result<()> {
+    fn finish(&mut self) -> io::Result<()> {
         if !self.done && !self.first.is_empty() {
             self.done = true;
-            let pending = std::mem::take(&mut self.first);
+            let pending = mem::take(&mut self.first);
             self.inner.write_all(&pending)?;
         }
         Ok(())
@@ -457,7 +466,7 @@ impl<'a> InjectAffected<'a> {
 }
 
 impl Write for InjectAffected<'_> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.done {
             return self.inner.write(buf);
         }
@@ -472,7 +481,7 @@ impl Write for InjectAffected<'_> {
             }
             Some((head, rest)) => {
                 self.first.extend_from_slice(head);
-                let line = std::mem::take(&mut self.first);
+                let line = mem::take(&mut self.first);
                 self.done = true;
                 let mut rewritten = self.rewrite(&line);
                 rewritten.push(b'\n');
@@ -484,16 +493,16 @@ impl Write for InjectAffected<'_> {
         }
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> io::Result<()> {
         self.inner.flush()
     }
 }
 
-pub(crate) fn no_affected_targets(
+pub(in crate) fn no_affected_targets(
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> std::io::Result<()> {
+) -> io::Result<()> {
     if output == OutputMode::Json {
         Ok(())
     } else if output == OutputMode::Diff {
@@ -580,7 +589,7 @@ fn resolve_plan(
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
-        &dx_plan::plan::registry::all_aspect_labels(),
+        &registry::all_aspect_labels(),
         base,
         if invocation.lint_closure {
             LintScope::Dependents
@@ -680,7 +689,7 @@ fn narrow_to_scope(plan: &mut AffectedPlan, scope: &[String]) {
 
 fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
     next.targets.clone_from(&plan.targets);
-    next.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+    next.affected_handoff = Some(AffectedHandoff {
         tests: plan.tests.clone(),
         coverage_tests: plan.coverage_tests.clone().unwrap_or_default(),
         base: Some(plan.base.clone()),
@@ -698,7 +707,7 @@ fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
 
 const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 
-pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
+pub(in crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
     let mut paths = changed_files.to_vec();
     for file in changed_files {
         if workspace.join(file).is_dir() {
@@ -722,7 +731,7 @@ pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<
     paths
 }
 
-pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,
@@ -823,7 +832,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     exit_after_finish(code, injector.finish())
 }
 
-fn exit_after_finish(code: i32, finished: std::io::Result<()>) -> i32 {
+fn exit_after_finish(code: i32, finished: io::Result<()>) -> i32 {
     if code != 0 {
         return code;
     }
@@ -836,9 +845,16 @@ fn exit_after_finish(code: i32, finished: std::io::Result<()>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_adopt::dependency_sets::Ecosystem;
+    use dx_plan::args;
+    use dx_plan::args::grammar;
     use dx_plan::resolve::QueryResult;
     use dx_test_scratch::write;
+    use dx_testing::cli;
     use std::cell::RefCell;
+    use std::fs;
+    use std::io;
+    use std::io::ErrorKind;
     use std::path::PathBuf;
     use std::process::Command as Process;
 
@@ -870,7 +886,7 @@ mod tests {
 
     #[test]
     fn root_package_labels_are_audited_only_when_a_root_scoped_set_exists() {
-        let lock = dx_adopt::dependency_sets::Ecosystem::Npm.lockfiles()[0].as_str();
+        let lock = Ecosystem::Npm.lockfiles()[0].as_str();
         let set = |package: &str| {
             format!(
                 "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//{package}:{lock}\")\n"
@@ -940,7 +956,7 @@ mod tests {
     }
 
     impl QueryRunner for GitRunner {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> std::io::Result<QueryResult> {
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
             if argv[0] == "git" {
                 let out = Process::new("git")
                     .args(&argv[1..])
@@ -957,7 +973,7 @@ mod tests {
                 .iter()
                 .find_map(|arg| arg.strip_prefix("--query_file="))
             {
-                seen = std::fs::read_to_string(path)?;
+                seen = fs::read_to_string(path)?;
             }
             self.expressions.borrow_mut().push(seen);
             let answer = self.bazel.borrow_mut().remove(0);
@@ -1249,7 +1265,7 @@ mod tests {
             .iter()
             .filter(|command| {
                 !matches!(**command, Command::Watch | Command::Deploy)
-                    && dx_plan::args::grammar::accepts_long(**command, "affected")
+                    && grammar::accepts_long(**command, "affected")
             })
             .map(|command| command.name().to_owned())
             .collect();
@@ -1259,8 +1275,7 @@ mod tests {
             "cases must cover every command that takes --affected"
         );
         for (words, expected) in cases {
-            let invocation =
-                dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parses");
+            let invocation = args::parse(&cli::strings(words)).expect("parses");
             let mut out = Vec::new();
             assert_eq!(
                 finished_empty(
@@ -1308,7 +1323,7 @@ mod tests {
     fn empty_exit(root: &Path, words: &[&str]) -> (i32, String, String) {
         let (plan, _) = run(root, Command::Check, &[]);
         assert!(plan.empty());
-        let invocation = dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parses");
+        let invocation = args::parse(&cli::strings(words)).expect("parses");
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = finished_empty(&invocation, &plan, root, &mut out, &mut err);
         (
@@ -2078,7 +2093,7 @@ mod tests {
     }
 
     fn resolved(root: &Path, words: &[&str], answers: &[&str]) -> AffectedPlan {
-        let invocation = dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parses");
+        let invocation = args::parse(&cli::strings(words)).expect("parses");
         let runner = GitRunner::new(answers);
         let plan = resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("plan");
         assert!(runner.bazel.borrow().is_empty(), "unused bazel answers");
@@ -2123,8 +2138,7 @@ mod tests {
         let plan = resolved(dir.path(), &["build", "--affected"], &[]);
         assert_eq!(plan.targets, ["//..."]);
         assert_eq!(plan.fallback.as_deref(), Some("//:smoke"));
-        let mut next =
-            dx_plan::args::parse(&dx_testing::cli::strings(&["coverage"])).expect("parses");
+        let mut next = args::parse(&cli::strings(&["coverage"])).expect("parses");
         scope_handoff(
             &mut next,
             &resolved(dir.path(), &["coverage", "--affected"], &[]),
@@ -2136,8 +2150,7 @@ mod tests {
     #[test]
     fn only_a_whole_repo_plan_discards_the_analysis_state_between_phases() {
         let discards = |plan: &AffectedPlan, root: &Path| {
-            let mut next =
-                dx_plan::args::parse(&dx_testing::cli::strings(&["check"])).expect("parses");
+            let mut next = args::parse(&cli::strings(&["check"])).expect("parses");
             scope_handoff(&mut next, plan, root);
             next.raw_bazel_options()
                 .iter()
@@ -2384,7 +2397,7 @@ mod tests {
     #[test]
     fn exit_after_finish_keeps_the_code_or_reports_the_stdout_failure() {
         assert_eq!(exit_after_finish(0, Ok(())), 0);
-        let broken = || Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe));
+        let broken = || Err(io::Error::from(ErrorKind::BrokenPipe));
         assert_eq!(exit_after_finish(0, broken()), dx_process::EXIT_BROKEN_PIPE);
         assert_eq!(exit_after_finish(3, broken()), 3);
     }

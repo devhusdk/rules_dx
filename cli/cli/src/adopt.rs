@@ -1,8 +1,9 @@
+use dx_error::DxError;
 use dx_plan::resolve::QueryRunner;
 use std::path::Path;
 
-pub(crate) mod agents;
-pub(crate) mod claude_md;
+pub(in crate) mod agents;
+pub(in crate) mod claude_md;
 mod completion;
 mod config;
 mod copilot_md;
@@ -13,7 +14,7 @@ mod status_tools;
 #[cfg(test)]
 mod test_support;
 mod upgrade;
-pub(crate) mod watch;
+pub(in crate) mod watch;
 mod wiring;
 
 use std::io::Write;
@@ -21,7 +22,7 @@ use std::io::Write;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
-pub(crate) use dx_exec_core::common::{operational, pre_exec};
+pub(in crate) use dx_exec_core::common::{operational, pre_exec};
 
 /// The adopt env type.
 pub struct AdoptEnv<'input> {
@@ -37,7 +38,7 @@ pub struct AdoptEnv<'input> {
     pub workspace: &'input Path,
 }
 
-pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error::DxError {
+pub(in crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error::DxError {
     use dx_adopt::AdoptError as E;
     let message = match error {
         E::NotADirectory { path } => format!("{prefix}{path} is not a directory"),
@@ -74,7 +75,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::NotWatchable { .. }
         | E::WatchRefusesCi
         | E::EmptyVersion
-        | E::InvalidDefaults { .. } => dx_error::DxError::usage(message),
+        | E::InvalidDefaults { .. } => DxError::usage(message),
         E::CreateParent { .. }
         | E::WriteFile { .. }
         | E::ReadFile { .. }
@@ -83,7 +84,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::CreateDxDir { .. }
         | E::WriteVersionPin { .. }
         | E::WatchSpawn { .. }
-        | E::WorkspaceScan { .. } => dx_error::DxError::infra(message),
+        | E::WorkspaceScan { .. } => DxError::infra(message),
         E::MissingVersionPin { .. }
         | E::LoadModuleFile { .. }
         | E::ModulePin { .. }
@@ -93,7 +94,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::ScaffoldEscapesRoot { .. }
         | E::NotADirectory { .. }
         | E::Generate { .. }
-        | E::DxConfig { .. } => dx_error::DxError::failure(message),
+        | E::DxConfig { .. } => DxError::failure(message),
     }
 }
 

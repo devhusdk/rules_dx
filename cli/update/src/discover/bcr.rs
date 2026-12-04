@@ -3,6 +3,7 @@ use dx_error::DxError;
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 pub const DEFAULT_BASE: &str = "https://bcr.bazel.build";
 
@@ -76,7 +77,7 @@ pub fn newest_snapshot(
     base: &str,
     fetch: &dyn Fetch,
 ) -> Result<String, DxError> {
-    let mut newest = std::collections::BTreeMap::new();
+    let mut newest = BTreeMap::new();
     for call in module.calls_named("bazel_dep") {
         let Some(Value::Str(name)) = call.arg("name") else {
             continue;

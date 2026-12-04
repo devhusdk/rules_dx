@@ -2,6 +2,14 @@ use super::test_support::*;
 use dx_digest::blake3 as digest;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
+use dx_exec_core::common::PhaseEffects;
+use dx_exec_core::common::PhaseKind;
+use dx_exec_core::common::PhaseRun;
+use dx_plan::args;
+use dx_testing::cli;
+use proto::Severity;
+use std::ffi::OsString;
+use std::fs;
 
 #[test]
 fn check_mode_clean_run_succeeds() {
@@ -29,7 +37,7 @@ fn check_mode_fails_on_replacement_without_diagnostics() {
     assert_eq!(code, 1);
     assert!(out.contains("Running lint analysis for //..."));
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     assert_eq!(
@@ -49,7 +57,7 @@ fn default_reports_findings_without_writing() {
         {
             let harness = &default;
             assert_eq!(
-                std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+                fs::read(harness.workspace.join("src/a.py")).expect("source"),
                 b"x = 1\n",
                 "{command} leaves bytes untouched"
             );
@@ -75,7 +83,7 @@ fn apply_mode_applies_once_and_hides_fixed_findings() {
         let (code, out, _) = harness.run(&[command, "--apply", "--output=text"]);
         assert_eq!(code, 0, "{command} apply must succeed");
         assert_eq!(
-            std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"y = 1\n",
             "{command} must apply the candidate"
         );
@@ -118,7 +126,7 @@ fn a_stream_without_bazels_last_event_never_reads_clean() {
         "{err}"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n",
         "missing evidence never authorizes an edit"
     );
@@ -134,7 +142,7 @@ fn failed_target_prevents_mutation() {
     let (code, _, _) = harness.run(&["lint", "--apply", "--output=text"]);
     assert_eq!(code, 1);
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
 }
@@ -190,7 +198,7 @@ fn sarif_file_report_writes_after_validation() {
     let (code, out, _) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1);
     assert!(out.contains("Wrote sarif report to out.sarif."));
-    let document = std::fs::read(harness.workspace.join("out.sarif")).expect("sarif");
+    let document = fs::read(harness.workspace.join("out.sarif")).expect("sarif");
     let parsed: serde_json::Value = serde_json::from_slice(&document).expect("JSON");
     assert_eq!(parsed["version"], serde_json::json!("2.1.0"));
     assert_eq!(
@@ -249,7 +257,7 @@ fn clippy_config_scope_reports_its_crate() {
         "//pkg:lib".to_owned(),
         harness.valid_result(
             vec![Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                Severity::Warning as i32,
                 "clippy",
                 "pkg/src/lib.rs",
                 "needless",
@@ -278,7 +286,7 @@ fn workspace_clippy_config_scope_lints_every_crate() {
         "//pkg:lib".to_owned(),
         harness.valid_result(
             vec![Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                Severity::Warning as i32,
                 "clippy",
                 "pkg/src/lib.rs",
                 "needless",
@@ -363,7 +371,7 @@ fn undecodable_artifact_marks_collection_incomplete() {
     let (code, _, _) = harness.run(&["lint", "--apply", "--output=text"]);
     assert_eq!(code, 1);
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
 }
@@ -378,7 +386,7 @@ fn undecodable_sibling_blocks_valid_mutation() {
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=text"]);
     assert_eq!(code, 1);
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     assert!(!out.contains("Applied"));
@@ -460,7 +468,7 @@ fn non_utf8_temp_path_is_operational() {
     let harness = Harness::new("nonutf8-tmp");
     let mut raw = harness.temp.join("x").into_os_string().into_vec();
     raw.push(0xff);
-    let temp = PathBuf::from(std::ffi::OsString::from_vec(raw));
+    let temp = PathBuf::from(OsString::from_vec(raw));
     let invocation = invocation(&["lint"]);
     let runner = harness.runner();
     let mut out = Vec::new();
@@ -493,7 +501,7 @@ fn failed_bazel_with_changes_skips_mutation() {
     let (code, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
     assert_eq!(code, 1);
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     assert!(err.contains("Not applied: src/a.py (incomplete_collection)"));
@@ -581,7 +589,7 @@ fn stale_source_skips_mutation() {
     let (code, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
     assert_eq!(code, 1);
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"z = 2\n"
     );
     assert!(err.contains("Not applied: src/a.py (stale_source)"));
@@ -592,8 +600,8 @@ fn mixed_applied_and_not_applied_fail_together() {
     let mut harness = Harness::new("mixed-apply");
     harness.write_source("src/a.py", "x = 1\n");
     harness.write_source("src/b.py", "a = 1\n");
-    let original_a = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let original_b = std::fs::read(harness.workspace.join("src/b.py")).expect("source");
+    let original_a = fs::read(harness.workspace.join("src/a.py")).expect("source");
+    let original_b = fs::read(harness.workspace.join("src/b.py")).expect("source");
     let change_a = harness.replacement_at(
         "src/a.py",
         digest(&original_a).to_vec(),
@@ -616,7 +624,7 @@ fn mixed_applied_and_not_applied_fail_together() {
         vec![
             Harness::diagnostic("unused", true),
             Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                Severity::Warning as i32,
                 "lint-tool",
                 "src/b.py",
                 "unused",
@@ -641,11 +649,11 @@ fn mixed_applied_and_not_applied_fail_together() {
     let (code, out, err) = harness.run(&["lint", "--apply", "--output=text"]);
     assert_eq!(code, 1);
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/b.py")).expect("source"),
+        fs::read(harness.workspace.join("src/b.py")).expect("source"),
         b"z = 2\n"
     );
     assert!(out.contains("Applied 1 file(s)."));
@@ -670,7 +678,7 @@ fn stale_source_without_diagnostics_fails_every_quality_command() {
         let (code, out, err) = harness.run(&[command, "--apply", "--output=text"]);
         assert_eq!(code, 1, "{command}: {out}{err}");
         assert_eq!(
-            std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"z = 2\n",
             "{command}"
         );
@@ -685,7 +693,7 @@ fn stale_source_without_diagnostics_fails_every_quality_command() {
         let (code, out, err) = harness.run(&[command, "--apply", "--output=json"]);
         assert_eq!(code, 1, "{command}: {out}{err}");
         assert_eq!(
-            std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"z = 2\n",
             "{command}"
         );
@@ -714,8 +722,8 @@ fn mixed_apply_without_diagnostics_fails_and_keeps_the_written_file() {
         harness.replacement_in("src/a.py", b"y"),
         harness.replacement_in("src/b.py", b"b"),
     ];
-    let original_a = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let original_b = std::fs::read(harness.workspace.join("src/b.py")).expect("source");
+    let original_a = fs::read(harness.workspace.join("src/a.py")).expect("source");
+    let original_b = fs::read(harness.workspace.join("src/b.py")).expect("source");
     let bytes = harness.result_full(
         vec![],
         vec![],
@@ -737,11 +745,11 @@ fn mixed_apply_without_diagnostics_fails_and_keeps_the_written_file() {
     let (code, out, err) = harness.run(&["format", "--apply", "--output=text"]);
     assert_eq!(code, 1, "{out}{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/b.py")).expect("source"),
+        fs::read(harness.workspace.join("src/b.py")).expect("source"),
         b"z = 2\n"
     );
     assert!(out.contains("Applied 1 file(s)."), "{out}");
@@ -777,7 +785,7 @@ fn refusal_fails_even_when_findings_stay_below_the_threshold() {
     let mut harness = Harness::new("refused-below-threshold");
     harness.write_source("src/a.py", "x = 1\n");
     let info = Harness::diagnostic_with(
-        proto::Severity::Info as i32,
+        Severity::Info as i32,
         "lint-tool",
         "src/a.py",
         "note",
@@ -834,9 +842,9 @@ fn typed_quality_request_preserves_passthrough_and_default_scope() {
     assert!(err.contains("no findings in 1 target(s)"), "{err}");
 }
 
-fn quality_phase(harness: &Harness, words: &[&str]) -> dx_exec_core::common::PhaseRun {
-    let parsed = dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parse");
-    let inv = dx_plan::args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("here");
+fn quality_phase(harness: &Harness, words: &[&str]) -> PhaseRun {
+    let parsed = args::parse(&cli::strings(words)).expect("parse");
+    let inv = args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("here");
     let request = inv.quality_request().expect("quality request");
     let runner = harness.runner();
     let mut out = Vec::new();
@@ -857,7 +865,7 @@ fn apply_phase_reports_written_effects_in_every_output_mode() {
         assert_eq!(run.code, 0, "{output}");
         assert_eq!(
             run.effects,
-            dx_exec_core::common::PhaseEffects {
+            PhaseEffects {
                 changes: 1,
                 applied: 1,
                 not_applied: 0,
@@ -866,7 +874,7 @@ fn apply_phase_reports_written_effects_in_every_output_mode() {
         );
         assert!(run.effects.touched(), "{output}");
         assert_eq!(
-            std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"y = 1\n",
             "{output}"
         );
@@ -883,8 +891,8 @@ fn clean_apply_phase_touches_nothing() {
     );
     let run = quality_phase(&harness, &["format", "--apply", "--output=text"]);
     assert_eq!(run.code, 0);
-    assert_eq!(run.kind, dx_exec_core::common::PhaseKind::Clean);
-    assert_eq!(run.effects, dx_exec_core::common::PhaseEffects::default());
+    assert_eq!(run.kind, PhaseKind::Clean);
+    assert_eq!(run.effects, PhaseEffects::default());
     assert!(!run.effects.touched());
 }
 
@@ -917,7 +925,7 @@ fn a_bazel_host_failure_ends_the_phase_as_host() {
         assert_eq!(run.code, code, "{:?}", run.kind);
         assert_eq!(
             run.kind,
-            dx_exec_core::common::PhaseKind::Host,
+            PhaseKind::Host,
             "exit {code}"
         );
     }
@@ -934,7 +942,7 @@ fn a_bazel_exit_with_partial_results_ends_the_phase_as_tool() {
     );
     let run = quality_phase(&harness, &["format", "--output=text"]);
     assert_eq!(run.code, 1);
-    assert_eq!(run.kind, dx_exec_core::common::PhaseKind::Tool);
+    assert_eq!(run.kind, PhaseKind::Tool);
 }
 
 #[test]
@@ -962,7 +970,7 @@ fn a_compile_only_bazel_exit_ends_the_phase_as_compile() {
     };
     let run = quality_phase(&harness, &["lint", "--output=text"]);
     assert_eq!(run.code, 1);
-    assert_eq!(run.kind, dx_exec_core::common::PhaseKind::Compile);
+    assert_eq!(run.kind, PhaseKind::Compile);
     assert!(!run.effects.touched());
 }
 
@@ -972,10 +980,10 @@ fn a_refused_change_ends_the_phase_as_findings() {
     harness.write_source("src/a.py", "z = 2\n");
     let run = quality_phase(&harness, &["format", "--apply", "--output=text"]);
     assert_eq!(run.code, 1);
-    assert_eq!(run.kind, dx_exec_core::common::PhaseKind::Findings);
+    assert_eq!(run.kind, PhaseKind::Findings);
     assert_eq!(
         run.effects,
-        dx_exec_core::common::PhaseEffects {
+        PhaseEffects {
             changes: 1,
             applied: 0,
             not_applied: 1,

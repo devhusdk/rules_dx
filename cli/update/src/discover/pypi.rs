@@ -6,6 +6,7 @@ use pep440_rs::{Version, VersionSpecifiers};
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use toml_edit::{DocumentMut, Item};
+use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://pypi.org/pypi";
 
@@ -137,7 +138,7 @@ fn repo(body: &str) -> Option<String> {
             .unwrap_or(usize::MAX)
     });
     keys.into_iter()
-        .filter_map(|key| urls.get(key).and_then(serde_json::Value::as_str))
+        .filter_map(|key| urls.get(key).and_then(Value::as_str))
         .find_map(super::github_repo)
 }
 
@@ -146,7 +147,7 @@ pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = doc
         .get("releases")
-        .and_then(serde_json::Value::as_object)
+        .and_then(Value::as_object)
         .ok_or_else(|| DxError::failure("no releases"))?;
     Ok(releases
         .iter()
@@ -160,7 +161,7 @@ pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
 
 fn is_yanked(file: &serde_json::Value) -> bool {
     file.get("yanked")
-        .and_then(serde_json::Value::as_bool)
+        .and_then(Value::as_bool)
         .unwrap_or(false)
 }
 
@@ -169,7 +170,7 @@ fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), Dx
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = doc
         .get("releases")
-        .and_then(serde_json::Value::as_object)
+        .and_then(Value::as_object)
         .ok_or_else(|| DxError::failure("no releases"))?;
     let yanked = yanked_releases(body)?;
     let mut best: Option<(Version, Option<String>)> = None;

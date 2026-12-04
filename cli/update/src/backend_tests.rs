@@ -2,6 +2,7 @@ use super::*;
 use dx_process::rc;
 use std::env;
 use std::ffi::OsStr;
+use dx_process::BazelHead;
 
 fn ws() -> &'static Path {
     Path::new("/dx-workspace")
@@ -21,7 +22,7 @@ fn scratch_arg(rel: &str) -> String {
 }
 
 fn no_head() -> dx_process::BazelHead {
-    dx_process::BazelHead::default()
+    BazelHead::default()
 }
 
 #[test]

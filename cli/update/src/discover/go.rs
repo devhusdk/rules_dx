@@ -2,6 +2,7 @@ use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::Version;
+use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://proxy.golang.org";
 
@@ -58,7 +59,7 @@ pub fn outdated(
                 .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
                 .and_then(|info| {
                     info.get("Time")
-                        .and_then(serde_json::Value::as_str)
+                        .and_then(Value::as_str)
                         .map(str::to_owned)
                 });
             let (repo, tags) = match tags(module, current, &latest.1) {

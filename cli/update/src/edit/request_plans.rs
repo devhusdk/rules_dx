@@ -1,6 +1,18 @@
 use super::{EditError, UpdateSet, WORKFLOW_DIR, WidenVersion};
 use dx_adopt::lock_hubs::manifest_of;
 use dx_error::DxError;
+use crate::discover::cabal;
+use crate::edit::gha;
+use crate::edit::gha::UsesKind;
+use crate::pins;
+use dx_gomod::GoEditError;
+use dx_module_bazel::ModuleFile;
+use dx_module_bazel::Value;
+use dx_module_bazel::identity;
+use dx_semver::Version;
+use std::iter;
+use std::ops::Range;
+use toml_edit::Item;
 
 pub(super) fn plan_bazelversion(
     content: &str,
@@ -57,9 +69,9 @@ pub(super) fn plan_module_bazel(
             });
         }
     };
-    let module = dx_module_bazel::ModuleFile::parse(content).map_err(module_error(package))?;
+    let module = ModuleFile::parse(content).map_err(module_error(package))?;
     let with_override = match module.set_override_version(package, &new) {
-        Ok(edited) => dx_module_bazel::ModuleFile::parse(&edited).map_err(module_error(package))?,
+        Ok(edited) => ModuleFile::parse(&edited).map_err(module_error(package))?,
         Err(ModuleError::OverrideNotFound { .. } | ModuleError::OverrideMissingVersion { .. }) => {
             module
         }
@@ -81,7 +93,7 @@ pub(super) fn plan_oci_pull(
             reason: "expected a sha256 digest".to_owned(),
         });
     };
-    let module = dx_module_bazel::ModuleFile::parse(content).map_err(module_error(package))?;
+    let module = ModuleFile::parse(content).map_err(module_error(package))?;
     let pulls: Vec<_> = module
         .calls_named("oci.pull")
         .filter(|call| call.str("name") == Some(package))
@@ -102,7 +114,7 @@ pub(super) fn plan_oci_pull(
             });
         }
     };
-    let Some(dx_module_bazel::Value::Str(literal)) = call.arg("digest") else {
+    let Some(Value::Str(literal)) = call.arg("digest") else {
         return Err(EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
             reason: format!("oci.pull {package} has no literal digest"),
@@ -115,33 +127,33 @@ pub(super) fn plan_oci_pull(
 
 fn module_error(package: &str) -> impl Fn(dx_module_bazel::ModuleError) -> EditError + '_ {
     move |error| match error {
-        dx_module_bazel::ModuleError::NotFound { .. } => EditError::NotFound {
+        ModuleError::NotFound { .. } => EditError::NotFound {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
         },
-        dx_module_bazel::ModuleError::Ambiguous { count, .. } => EditError::Ambiguous {
+        ModuleError::Ambiguous { count, .. } => EditError::Ambiguous {
             manifest: "MODULE.bazel".to_owned(),
             package: package.to_owned(),
             count,
         },
-        other @ (dx_module_bazel::ModuleError::Syntax { .. }
-        | dx_module_bazel::ModuleError::StarlarkSyntax { .. }
-        | dx_module_bazel::ModuleError::ComputedName { .. }
-        | dx_module_bazel::ModuleError::MissingVersion { .. }
-        | dx_module_bazel::ModuleError::ComputedVersion { .. }
-        | dx_module_bazel::ModuleError::ComputedArtifacts { .. }
-        | dx_module_bazel::ModuleError::ComputedCargoHub { .. }
-        | dx_module_bazel::ModuleError::ComputedMavenHub { .. }
-        | dx_module_bazel::ModuleError::ComputedHub { .. }
-        | dx_module_bazel::ModuleError::UnsafeString { .. }
-        | dx_module_bazel::ModuleError::AlreadyDeclared { .. }
-        | dx_module_bazel::ModuleError::NoInsertPoint { .. }
-        | dx_module_bazel::ModuleError::OverrideNotFound { .. }
-        | dx_module_bazel::ModuleError::OverrideAmbiguous { .. }
-        | dx_module_bazel::ModuleError::OverrideComputedName { .. }
-        | dx_module_bazel::ModuleError::OverrideMissingVersion { .. }
-        | dx_module_bazel::ModuleError::OverrideComputedVersion { .. }
-        | dx_module_bazel::ModuleError::ItemNotListed { .. }) => EditError::UnsupportedManifest {
+        other @ (ModuleError::Syntax { .. }
+        | ModuleError::StarlarkSyntax { .. }
+        | ModuleError::ComputedName { .. }
+        | ModuleError::MissingVersion { .. }
+        | ModuleError::ComputedVersion { .. }
+        | ModuleError::ComputedArtifacts { .. }
+        | ModuleError::ComputedCargoHub { .. }
+        | ModuleError::ComputedMavenHub { .. }
+        | ModuleError::ComputedHub { .. }
+        | ModuleError::UnsafeString { .. }
+        | ModuleError::AlreadyDeclared { .. }
+        | ModuleError::NoInsertPoint { .. }
+        | ModuleError::OverrideNotFound { .. }
+        | ModuleError::OverrideAmbiguous { .. }
+        | ModuleError::OverrideComputedName { .. }
+        | ModuleError::OverrideMissingVersion { .. }
+        | ModuleError::OverrideComputedVersion { .. }
+        | ModuleError::ItemNotListed { .. }) => EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),
             reason: other.to_string(),
         },
@@ -377,16 +389,16 @@ pub(super) fn plan_go_mod(
     };
     let manifest = manifest.to_owned();
     dx_gomod::set_require_version(content, package, &new).map_err(|error| match error {
-        dx_gomod::GoEditError::NotFound => EditError::NotFound {
+        GoEditError::NotFound => EditError::NotFound {
             manifest,
             package: package.to_owned(),
         },
-        dx_gomod::GoEditError::Ambiguous(count) => EditError::Ambiguous {
+        GoEditError::Ambiguous(count) => EditError::Ambiguous {
             manifest,
             package: package.to_owned(),
             count,
         },
-        dx_gomod::GoEditError::Invalid(reason) => {
+        GoEditError::Invalid(reason) => {
             EditError::UnsupportedManifest { manifest, reason }
         }
     })
@@ -694,7 +706,7 @@ pub(super) fn plan_cabal(
         manifest: manifest.to_owned(),
         reason: reason.to_owned(),
     };
-    let hits: Vec<_> = crate::discover::cabal::build_depends(content)
+    let hits: Vec<_> = cabal::build_depends(content)
         .into_iter()
         .filter(|depend| depend.name == package)
         .collect();
@@ -759,7 +771,7 @@ fn single_bound(bound: &str, new: &str) -> Option<String> {
 }
 
 fn next_major(version: &str) -> Option<String> {
-    let version = dx_semver::Version::parse(version).ok()?;
+    let version = Version::parse(version).ok()?;
     Some(if version.parts() == 1 {
         format!("{}", version.major() + 1)
     } else {
@@ -1063,7 +1075,7 @@ pub(super) fn plan_julia_project(
         .map_err(|error| unsupported(&format!("invalid {julia_manifest}: {error}")))?;
     let declared = doc
         .get("deps")
-        .and_then(toml_edit::Item::as_table_like)
+        .and_then(Item::as_table_like)
         .is_some_and(|deps| deps.contains_key(package));
     if !declared {
         return Err(EditError::NotFound {
@@ -1073,7 +1085,7 @@ pub(super) fn plan_julia_project(
     }
     let value = match doc
         .get("compat")
-        .and_then(toml_edit::Item::as_table_like)
+        .and_then(Item::as_table_like)
         .and_then(|compat| compat.get(package))
     {
         None => new.to_string(),
@@ -1097,7 +1109,7 @@ pub(super) fn plan_julia_project(
     }
     let compat = doc
         .get_mut("compat")
-        .and_then(toml_edit::Item::as_table_like_mut)
+        .and_then(Item::as_table_like_mut)
         .ok_or_else(|| unsupported("compat is not a table"))?;
     match compat.get_mut(package) {
         Some(item) => {
@@ -1137,7 +1149,7 @@ pub(super) fn plan_maven_module_bazel(
             });
         }
     };
-    let module = dx_module_bazel::ModuleFile::parse(content).map_err(module_error(package))?;
+    let module = ModuleFile::parse(content).map_err(module_error(package))?;
     let artifacts = match install {
         Some(install) => module.maven_artifacts_of(install),
         None => module.maven_artifacts(),
@@ -1271,7 +1283,7 @@ pub(super) fn plan_paket_dependencies(
 
 struct PaketDeclaration<'a> {
     id: &'a str,
-    requirement: std::ops::Range<usize>,
+    requirement: Range<usize>,
 }
 
 pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
@@ -1280,7 +1292,7 @@ pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
     let mut start = None;
     for (index, ch) in body
         .char_indices()
-        .chain(std::iter::once((body.len(), ' ')))
+        .chain(iter::once((body.len(), ' ')))
     {
         match (start, ch.is_whitespace()) {
             (None, false) => start = Some(index),
@@ -1412,15 +1424,15 @@ pub(super) fn plan_github_workflow(
                 manifest: WORKFLOW_DIR.to_owned(),
                 reason,
             };
-            let parsed = crate::edit::gha::parse_workflow_pins(content)
+            let parsed = gha::parse_workflow_pins(content)
                 .map_err(|error| unsupported(error.to_string()))?;
             let targets_package =
-                |kind, value: &str| crate::edit::gha::pin_targets_package(kind, value, package);
+                |kind, value: &str| gha::pin_targets_package(kind, value, package);
             if parsed.indirect
                 && parsed
                     .loose
                     .iter()
-                    .any(|value| targets_package(crate::edit::gha::UsesKind::Step, value))
+                    .any(|value| targets_package(UsesKind::Step, value))
             {
                 return Err(unsupported(format!(
                     "{package:?} sits in a workflow with aliases or merge keys"
@@ -1446,15 +1458,15 @@ pub(super) fn plan_github_workflow(
                     };
                     let no_pin = || unsupported(format!("{package:?} has no replaceable @SHA pin"));
                     let renamed = match tag {
-                        Some(tag) => crate::edit::gha::replace_version_comment(content, pin, tag),
+                        Some(tag) => gha::replace_version_comment(content, pin, tag),
                         None => None,
                     };
                     let base = renamed.as_deref().unwrap_or(content);
-                    let out = crate::edit::gha::replace_pin_reference(base, pin, sha)
+                    let out = gha::replace_pin_reference(base, pin, sha)
                         .ok_or_else(no_pin)?;
-                    let reparsed = crate::edit::gha::parse_workflow_pins(&out)
+                    let reparsed = gha::parse_workflow_pins(&out)
                         .map_err(|error| unsupported(error.to_string()))?;
-                    let (action, _) = crate::edit::gha::split_pin(&pin.value).ok_or_else(no_pin)?;
+                    let (action, _) = gha::split_pin(&pin.value).ok_or_else(no_pin)?;
                     let expected = format!("{action}@{sha}");
                     let kept = reparsed.pins.len() == parsed.pins.len()
                         && reparsed.pins.iter().zip(&parsed.pins).enumerate().all(
@@ -1530,14 +1542,14 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
             if package == ".bazelversion" {
                 Ok(())
             } else {
-                dx_module_bazel::identity::validate_dotted(package, BAZEL_CHARSET)
+                identity::validate_dotted(package, BAZEL_CHARSET)
             }
         }
-        UpdateSet::Cargo => dx_module_bazel::identity::validate_cargo(package),
-        UpdateSet::Npm => dx_module_bazel::identity::validate_npm(package),
-        UpdateSet::Go => dx_module_bazel::identity::validate_go(package),
-        UpdateSet::Maven => dx_module_bazel::identity::validate_maven(package),
-        UpdateSet::NuGet => dx_module_bazel::identity::validate_nuget(package),
+        UpdateSet::Cargo => identity::validate_cargo(package),
+        UpdateSet::Npm => identity::validate_npm(package),
+        UpdateSet::Go => identity::validate_go(package),
+        UpdateSet::Maven => identity::validate_maven(package),
+        UpdateSet::NuGet => identity::validate_nuget(package),
         UpdateSet::Composer => {
             let part = |text: &str| {
                 !text.is_empty()
@@ -1656,7 +1668,7 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
             }
         }
         UpdateSet::Pins => {
-            let (path, archive) = crate::pins::split(package);
+            let (path, archive) = pins::split(package);
             let ok = path.ends_with("pins.json")
                 && !path.starts_with('/')
                 && path
@@ -1690,7 +1702,7 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
                 {
                     Err("github-actions identities are owner/repo")
                 } else {
-                    dx_module_bazel::identity::validate_dotted_pair(
+                    identity::validate_dotted_pair(
                         owner,
                         repo,
                         GITHUB_ACTIONS_CHARSET,

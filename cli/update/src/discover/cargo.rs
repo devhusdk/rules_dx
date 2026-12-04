@@ -4,6 +4,7 @@ use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::{Version, VersionReq};
 use std::collections::BTreeMap;
 use toml_edit::{DocumentMut, Item, Table};
+use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://index.crates.io";
 pub const API_BASE: &str = "https://crates.io";
@@ -179,11 +180,11 @@ pub fn index_entries(body: &str) -> Result<Vec<IndexEntry>, DxError> {
             version: version.to_owned(),
             yanked: entry
                 .get("yanked")
-                .and_then(serde_json::Value::as_bool)
+                .and_then(Value::as_bool)
                 .unwrap_or(false),
             published: entry
                 .get("pubtime")
-                .and_then(serde_json::Value::as_str)
+                .and_then(Value::as_str)
                 .map(str::to_owned),
         });
     }

@@ -9,7 +9,6 @@ use std::fs;
 use std::io::{self, Write as _};
 
 use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
-use serde_json::Value;
 
 const LAYER: &str = "application/vnd.ms.bicep.module.layer.v1+json";
 

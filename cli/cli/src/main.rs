@@ -64,6 +64,11 @@ use std::process;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
+use dx_http::Client;
+use dx_http::Settings;
+use dx_output::NoticeEvent;
+use dx_process::BinaryRunner;
+use io::ErrorKind;
 
 #[cfg(unix)]
 extern "C" fn forward_to_child(signo: i32) {
@@ -137,7 +142,7 @@ impl QueryRunner for BinaryQueryRunner {
 
     fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
         const LIMIT: u64 = 16 * 1024 * 1024;
-        dx_http::Client::new(dx_http::Settings::default())
+        Client::new(Settings::default())
             .ok()?
             .bytes(url, &[], LIMIT)
             .ok()
@@ -157,8 +162,8 @@ impl QueryRunner for BinaryQueryRunner {
             held: Vec::new(),
         };
         let status = self.runner.stream(spec).map_err(|error| {
-            if error.kind() == io::ErrorKind::InvalidInput {
-                io::Error::new(io::ErrorKind::InvalidInput, "query needs a binary")
+            if error.kind() == ErrorKind::InvalidInput {
+                io::Error::new(ErrorKind::InvalidInput, "query needs a binary")
             } else {
                 error
             }
@@ -401,7 +406,7 @@ fn report_reaped(invocation: &Invocation, reaped: &[Reaped], err: &mut dyn Write
         if invocation.output == OutputMode::Json {
             let event = dx_output::notice_value(&dx_output::NoticeEvent {
                 related_command: Some(invocation.command.name().to_owned()),
-                ..dx_output::NoticeEvent::warning(CODE_ORPHAN_PROCESS_GROUP_STOPPED, message)
+                ..NoticeEvent::warning(CODE_ORPHAN_PROCESS_GROUP_STOPPED, message)
             });
             drop(dx_output::lifecycle::write_event(&mut pending, &event));
         }
@@ -602,9 +607,9 @@ fn run() -> i32 {
     }
     plan::remove_stale_run_dirs(&temp_base);
     let reaped = groups::reap_orphans();
-    let runner = dx_process::BinaryRunner::new(inherit_stdout, die_by_signal);
+    let runner = BinaryRunner::new(inherit_stdout, die_by_signal);
     let bazel_query_runner = BinaryQueryRunner {
-        runner: dx_process::BinaryRunner::new(inherit_stdout, die_by_signal),
+        runner: BinaryRunner::new(inherit_stdout, die_by_signal),
     };
     let stdout = io::stdout();
     let mut out = stdout.lock();

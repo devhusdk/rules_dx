@@ -1,4 +1,6 @@
 use dx_error::DxError;
+use dx_semver::Version;
+use std::collections::BTreeMap;
 
 pub mod bcr;
 pub mod cabal;
@@ -107,12 +109,12 @@ pub(crate) fn compare_declared(
     set: &str,
     declared: impl IntoIterator<Item = (String, String)>,
     only: &[String],
-    newer: fn(&str, &str) -> std::cmp::Ordering,
+    newer: fn(&str, &str) -> Ordering,
     mut lookup: impl FnMut(&str) -> Result<Option<Latest>, DxError>,
 ) -> Findings {
     let mut found = Findings::default();
-    let mut packages: std::collections::BTreeMap<String, Vec<String>> =
-        std::collections::BTreeMap::new();
+    let mut packages: BTreeMap<String, Vec<String>> =
+        BTreeMap::new();
     for (package, version) in declared {
         let versions = packages.entry(package).or_default();
         if !versions.contains(&version) {
@@ -136,7 +138,7 @@ pub(crate) fn compare_declared(
             }
         };
         for current in versions {
-            if newer(&latest.version, &current) == std::cmp::Ordering::Greater {
+            if newer(&latest.version, &current) == Ordering::Greater {
                 found.candidates.push(Candidate {
                     set: set.to_owned(),
                     package: package.clone(),
@@ -220,14 +222,14 @@ pub(crate) fn unquote(text: &str) -> Option<&str> {
         .map(|(inside, _)| inside)
 }
 
-pub(crate) fn semver_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    match (dx_semver::Version::parse(a), dx_semver::Version::parse(b)) {
+pub(crate) fn semver_cmp(a: &str, b: &str) -> Ordering {
+    match (Version::parse(a), Version::parse(b)) {
         (Ok(left), Ok(right)) => left.cmp(&right),
         (left, right) => left.is_ok().cmp(&right.is_ok()).then_with(|| a.cmp(b)),
     }
 }
 
-pub(crate) fn release_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn release_cmp(a: &str, b: &str) -> Ordering {
     let split = |text: &'_ str| -> (String, String) {
         let end = text
             .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
@@ -241,9 +243,9 @@ pub(crate) fn release_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let (core_a, suffix_a) = split(a);
     let (core_b, suffix_b) = split(b);
     semver_cmp(&core_a, &core_b).then_with(|| match (suffix_a.is_empty(), suffix_b.is_empty()) {
-        (true, true) => std::cmp::Ordering::Equal,
-        (true, false) => std::cmp::Ordering::Greater,
-        (false, true) => std::cmp::Ordering::Less,
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
         (false, false) => suffix_runs(&suffix_a)
             .cmp(&suffix_runs(&suffix_b))
             .then_with(|| suffix_a.cmp(&suffix_b)),

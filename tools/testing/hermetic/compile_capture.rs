@@ -10,14 +10,6 @@ use std::{env, fs};
 
 const USAGE: &str = "usage: compile_capture <log> [output dir...] -- <program> [args...]";
 
-const USAGE: &str = "usage: compile_capture <log> [output dir...] -- <program> [args...]";
-const EXIT_FAILURE: u8 = 2;
-
-fn fail(message: &str) -> ExitCode {
-    drop(writeln!(io::stderr(), "{message}"));
-    ExitCode::from(EXIT_FAILURE)
-}
-
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
     let Some(log) = args.next() else {

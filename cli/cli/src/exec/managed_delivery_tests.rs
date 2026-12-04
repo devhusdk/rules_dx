@@ -2,10 +2,11 @@ use super::super::delivery_sink::{Fault, Sink};
 use super::super::test_support::*;
 use dx_setup::read_current_pair;
 use std::io;
+use io::ErrorKind;
 
 const KINDS: [(io::ErrorKind, i32); 2] = [
-    (io::ErrorKind::BrokenPipe, 141),
-    (io::ErrorKind::PermissionDenied, 1),
+    (ErrorKind::BrokenPipe, 141),
+    (ErrorKind::PermissionDenied, 1),
 ];
 
 fn run(harness: &Harness, words: &[&str], sink: &mut Sink) -> i32 {

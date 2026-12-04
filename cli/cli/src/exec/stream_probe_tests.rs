@@ -16,6 +16,14 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Duration;
 #[cfg(target_os = "linux")]
 use std::time::Instant;
+use dx_os_sys::tty;
+use dx_plan::disk::WARN_BELOW_ENV;
+use dx_plan::slots;
+use dx_plan::slots::MAX_SLOTS;
+use dx_plan::slots::Slot;
+use fs::File;
+use fs::OpenOptions;
+use std::thread;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
@@ -79,7 +87,7 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
         .env("HOME", base)
         .env("DX_BUILD_SLOTS", "auto")
         .env("TMPDIR", &tmp)
-        .env(dx_plan::disk::WARN_BELOW_ENV, "0")
+        .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BAZEL_LOG", &log)
         .env("FAKE_PROBE", dx_testing::process_probe())
         .env("FAKE_PROBE_ARGS", probe_args)
@@ -98,9 +106,9 @@ struct Pty {
 }
 
 fn open_pty() -> Pty {
-    let (master, slave) = dx_os_sys::tty::open_pty().expect("pty");
+    let (master, slave) = tty::open_pty().expect("pty");
     Pty {
-        master: fs::File::from(master),
+        master: File::from(master),
         slave,
     }
 }
@@ -142,8 +150,8 @@ impl Run {
         let stdout = base.join("stdout");
         let stderr = base.join("stderr");
         let child = command
-            .stdout(fs::File::create(&stdout).expect("stdout file"))
-            .stderr(fs::File::create(&stderr).expect("stderr file"))
+            .stdout(File::create(&stdout).expect("stdout file"))
+            .stderr(File::create(&stderr).expect("stderr file"))
             .spawn()
             .expect("dx starts");
         Run {
@@ -493,7 +501,7 @@ fn wait_until_stopped(pid: i32) {
             return;
         }
         assert!(Instant::now() < deadline, "{pid} never stopped: {stat}");
-        std::thread::sleep(Duration::from_millis(5));
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -982,7 +990,7 @@ fn hang_up_waits_for_every_reader_copy() {
         .spawn()
         .expect("cat starts");
     let observer = writer.try_clone().expect("writer clone");
-    let waiter = std::thread::spawn(move || hang_up(reader, &writer));
+    let waiter = thread::spawn(move || hang_up(reader, &writer));
     assert!(
         !reader_gone(&observer, Duration::ZERO),
         "the pipe read as closed while the child held the read end"
@@ -1045,7 +1053,7 @@ fn a_stdout_closed_after_the_start_event_fails_the_completion() {
         let stderr = scratch.path().join("stderr");
         let mut child = command
             .stdout(writer)
-            .stderr(fs::File::create(&stderr).expect("stderr file"))
+            .stderr(File::create(&stderr).expect("stderr file"))
             .spawn()
             .expect("dx starts");
         drop(command);
@@ -1079,7 +1087,7 @@ fn a_failing_destination_is_an_operational_failure() {
     fs::write(gate, "").expect("gate open");
     let status = command
         .stdout(
-            fs::OpenOptions::new()
+            OpenOptions::new()
                 .write(true)
                 .open("/dev/full")
                 .expect("/dev/full"),
@@ -1165,7 +1173,7 @@ fn quality_with_a_failing_destination_starts_nothing() {
         fs::write(gate, "").expect("gate open");
         let status = command
             .stdout(
-                fs::OpenOptions::new()
+                OpenOptions::new()
                     .write(true)
                     .open("/dev/full")
                     .expect("/dev/full"),
@@ -1210,7 +1218,7 @@ fn generate_and_adoption_with_a_failing_destination_start_nothing() {
         fs::write(gate, "").expect("gate open");
         let status = command
             .stdout(
-                fs::OpenOptions::new()
+                OpenOptions::new()
                     .write(true)
                     .open("/dev/full")
                     .expect("/dev/full"),
@@ -1223,12 +1231,12 @@ fn generate_and_adoption_with_a_failing_destination_start_nothing() {
     }
 }
 
-fn hold_all_slots(base: &Path) -> Vec<dx_plan::slots::Slot> {
+fn hold_all_slots(base: &Path) -> Vec<Slot> {
     let slots = base.join(".cache/dx/slots");
     fs::create_dir_all(&slots).expect("slot dir");
-    (0..dx_plan::slots::MAX_SLOTS)
+    (0..MAX_SLOTS)
         .map(|_| {
-            dx_plan::slots::acquire(&slots, dx_plan::slots::MAX_SLOTS, "other-tree", &mut |_| {})
+            slots::acquire(&slots, MAX_SLOTS, "other-tree", &mut |_| {})
                 .expect("slot")
         })
         .collect()
@@ -1238,8 +1246,8 @@ fn spawn_waiting(base: &Path, words: &[&str]) -> (Child, PathBuf, PathBuf) {
     let stdout = base.join("stdout");
     let stderr = base.join("stderr");
     let mut child = dx_command(base, words, "")
-        .stdout(fs::File::create(&stdout).expect("stdout file"))
-        .stderr(fs::File::create(&stderr).expect("stderr file"))
+        .stdout(File::create(&stdout).expect("stdout file"))
+        .stderr(File::create(&stderr).expect("stderr file"))
         .spawn()
         .expect("dx starts");
     let waiting = || {

@@ -1,5 +1,8 @@
 use super::test_support::*;
 use std::io::{self, Write};
+use dx_plan::args;
+use dx_testing::cli;
+use io::ErrorKind;
 
 fn finding(harness: &mut Harness, labels: &[&str], start: u64, end: u64) {
     let mut diagnostic = Harness::diagnostic("unused", false);
@@ -102,7 +105,7 @@ fn json_stream_stops_at_the_first_broken_write() {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             self.writes += 1;
             if self.lines.contains(&b'\n') {
-                return Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed"));
+                return Err(io::Error::new(ErrorKind::BrokenPipe, "closed"));
             }
             self.lines.extend_from_slice(buf);
             Ok(buf.len())
@@ -119,7 +122,7 @@ fn json_stream_stops_at_the_first_broken_write() {
         harness.valid_result(vec![Harness::diagnostic("unused", false)], vec![]),
     );
     let inv =
-        dx_plan::args::parse(&dx_testing::cli::strings(&["lint", "--output=json"])).expect("parse");
+        args::parse(&cli::strings(&["lint", "--output=json"])).expect("parse");
     let runner = harness.runner();
     let mut out = BreaksAfter {
         lines: Vec::new(),

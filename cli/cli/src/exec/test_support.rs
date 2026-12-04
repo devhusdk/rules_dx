@@ -18,6 +18,16 @@ use std::path::PathBuf;
 use std::rc::Rc;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
+use dx_audit::secrets::BASE_CONFIG_PATH;
+use dx_os_sys::fd;
+use dx_path::state;
+use dx_plan::args;
+use dx_plan::plan;
+use dx_process::PinnedVar;
+use dx_testing::cli;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::process;
 
 pub(crate) use crate::test_support::parsed as invocation;
 pub(crate) use dx_testing::cli::{
@@ -107,7 +117,7 @@ impl ScriptQuery {
     }
 
     pub(crate) fn script_graph(&self, rules: &[String]) {
-        self.script_stdout(&dx_testing::cli::graph_stdout(rules));
+        self.script_stdout(&cli::graph_stdout(rules));
     }
 
     pub(crate) fn stand_sources(&self, code: i32, labels: &[&str]) {
@@ -194,7 +204,7 @@ impl QueryRunner for ScriptQuery {
             .iter()
             .find_map(|arg| arg.strip_prefix("--query_file="))
         {
-            Some(path) => std::fs::read_to_string(path)?,
+            Some(path) => fs::read_to_string(path)?,
             None => argv.last().cloned().unwrap_or_default(),
         };
         if expression.contains("attr(testonly, 1, $s)") {
@@ -267,9 +277,9 @@ impl Harness {
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
         dx_testing::empty_git_repo(&workspace);
-        let base = workspace.join(dx_audit::secrets::BASE_CONFIG_PATH);
-        std::fs::create_dir_all(base.parent().expect("parent")).expect("base dir");
-        std::fs::write(base, "[extend]\nuseDefault = true\n").expect("write gitleaks base");
+        let base = workspace.join(BASE_CONFIG_PATH);
+        fs::create_dir_all(base.parent().expect("parent")).expect("base dir");
+        fs::write(base, "[extend]\nuseDefault = true\n").expect("write gitleaks base");
         Harness {
             workspace,
             temp,
@@ -421,7 +431,7 @@ impl Harness {
         }
         let staged = self.staged_artifacts();
         for (artifact, bytes) in &staged {
-            std::fs::write(artifact, bytes).expect("artifact");
+            fs::write(artifact, bytes).expect("artifact");
         }
         let mut lines = Vec::new();
         if staged.is_empty() {
@@ -487,9 +497,9 @@ impl Harness {
     }
 
     fn parse_words(&self, words: &[&str], ci: bool) -> Result<Invocation, String> {
-        let inv = dx_plan::args::parse_with_ci(&dx_testing::cli::strings(words), &|_| None, ci)
+        let inv = args::parse_with_ci(&cli::strings(words), &|_| None, ci)
             .map_err(|error| format!("dx: {error}\n{}\n", dx_plan::args::help::usage_banner()))?;
-        dx_plan::args::apply_here(&inv, &self.workspace, &self.cwd)
+        args::apply_here(&inv, &self.workspace, &self.cwd)
             .map_err(|detail| format!("dx: {detail}\n"))
     }
 
@@ -558,7 +568,7 @@ impl Harness {
             runner,
             query_runner: &self.query,
             temp_dir: &self.temp,
-            pid: std::process::id(),
+            pid: process::id(),
             nonce: 0,
             out,
             err,
@@ -690,7 +700,7 @@ impl Runner for FakeRunner {
         self.pinned_tools
             .get(var)
             .cloned()
-            .unwrap_or(dx_process::PinnedVar::Unset)
+            .unwrap_or(PinnedVar::Unset)
     }
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
@@ -710,20 +720,20 @@ impl Runner for FakeRunner {
                 .iter()
                 .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
         {
-            std::fs::write(bep, self.bep_lines.join("\n"))?;
+            fs::write(bep, self.bep_lines.join("\n"))?;
         }
         if let (Some(payload), Some(path)) = (
             &self.patch,
             argv.iter().find_map(|arg| arg.strip_prefix("-patch=")),
         ) {
-            std::fs::write(path, payload)?;
+            fs::write(path, payload)?;
         }
         if let Some(path) = env
             .iter()
             .find_map(|(key, value)| (*key == GENERATE_ENV_INTENDED).then_some(*value))
         {
             if let Some(witness) = &self.intended {
-                std::fs::write(path, witness)?;
+                fs::write(path, witness)?;
             }
             if let Some(code) = self.generate_code {
                 return Ok(ChildStatus::exited(code));
@@ -737,10 +747,10 @@ impl Runner for FakeRunner {
         {
             let path = cwd.join("MODULE.bazel.lock");
             if mode == "update" {
-                std::fs::write(&path, lock)?;
+                fs::write(&path, lock)?;
                 return Ok(ChildStatus::exited(0));
             }
-            let current = std::fs::read(&path)? == *lock;
+            let current = fs::read(&path)? == *lock;
             return Ok(ChildStatus::exited(if current { 0 } else { 37 }));
         }
         if bazel_subcommand(argv) == Some("run")
@@ -851,7 +861,7 @@ pub(crate) fn intended_ignored(path: &str, language: &str, import: &str) -> Stri
 
 pub(crate) fn write_bep_artifact(harness: &Harness, name: &str, bytes: &[u8]) -> String {
     let path = harness.temp.join(name);
-    std::fs::write(&path, bytes).expect("artifact");
+    fs::write(&path, bytes).expect("artifact");
     format!("file://{}", path.display())
 }
 
@@ -864,8 +874,8 @@ pub(crate) fn write_manifest_sources(harness: &Harness, manifest: &str) {
         if file.exists() {
             continue;
         }
-        std::fs::create_dir_all(file.parent().expect("parent")).expect("source dir");
-        std::fs::write(file, "x\n".repeat(5)).expect("source");
+        fs::create_dir_all(file.parent().expect("parent")).expect("source dir");
+        fs::write(file, "x\n".repeat(5)).expect("source");
     }
 }
 
@@ -1012,8 +1022,8 @@ pub(crate) fn commit_clean_pair(harness: &Harness, env: char, gen_id: char) -> S
     };
     commit_pair(&harness.workspace, &pair).expect("commit pair");
     for (dir, tag) in [(ENVIRONMENTS_DIR_NAME, env), (GENERATED_DIR_NAME, gen_id)] {
-        std::fs::create_dir_all(
-            dx_path::state::local_dir(&harness.workspace)
+        fs::create_dir_all(
+            state::local_dir(&harness.workspace)
                 .join(dir)
                 .join(tag.to_string().repeat(64)),
         )
@@ -1058,8 +1068,8 @@ pub(crate) fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
     let artifacts_guard = temp_dir(&format!("{name}-artifacts"));
     let first = artifacts_guard.path().join("first.txt");
     let second = artifacts_guard.path().join("second.txt");
-    std::fs::write(&first, "first").expect("artifact");
-    std::fs::write(&second, "second").expect("artifact");
+    fs::write(&first, "first").expect("artifact");
+    fs::write(&second, "second").expect("artifact");
     ManagedStageFixture {
         workspace_guard,
         _artifacts_guard: artifacts_guard,
@@ -1101,11 +1111,11 @@ pub(crate) fn env_entry(key: &str, value: &str, artifact: &Path) -> dx_env_plan:
 
 #[cfg(unix)]
 pub(crate) fn set_mode(path: &Path, mode: u32) {
-    let mut permissions = std::fs::metadata(path)
+    let mut permissions = fs::metadata(path)
         .expect("mode metadata")
         .permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, mode);
-    std::fs::set_permissions(path, permissions).expect("set mode");
+    PermissionsExt::set_mode(&mut permissions, mode);
+    fs::set_permissions(path, permissions).expect("set mode");
 }
 
 pub(crate) fn umbrella_clean(name: &str) -> Harness {
@@ -1180,9 +1190,9 @@ pub(crate) const RENDERED_E0308: &str =
 
 pub(crate) fn stderr_file(harness: &Harness, name: &str, text: &str) -> String {
     let dir = harness.temp.join("stderr");
-    std::fs::create_dir_all(&dir).expect("dir");
+    fs::create_dir_all(&dir).expect("dir");
     let path = dir.join(name);
-    std::fs::write(&path, text).expect("stderr");
+    fs::write(&path, text).expect("stderr");
     format!("file://{}", path.to_string_lossy())
 }
 
@@ -1218,7 +1228,7 @@ pub(crate) fn failed_action(
 #[cfg(unix)]
 #[cfg(unix)]
 pub(crate) fn reader_gone(writer: &io::PipeWriter, wait: Duration) -> bool {
-    dx_os_sys::fd::wait_readable(writer, wait).expect("poll")
+    fd::wait_readable(writer, wait).expect("poll")
 }
 
 #[cfg(unix)]
@@ -1246,7 +1256,7 @@ pub(crate) fn closed_pipe() -> io::PipeWriter {
 
 pub(crate) fn quiet_proc(harness: &Harness) -> PathBuf {
     let proc_root = harness.workspace.join("quiet-proc");
-    std::fs::create_dir_all(&proc_root).expect("empty process table");
+    fs::create_dir_all(&proc_root).expect("empty process table");
     proc_root
 }
 
@@ -1277,7 +1287,7 @@ impl<R: Runner> Runner for AspectRunner<R> {
         let passed: BTreeSet<String> = aspects
             .split(',')
             .map(|label| {
-                dx_plan::plan::bundle_event_key(label)
+                plan::bundle_event_key(label)
                     .unwrap_or_else(|| dx_bep::aspect_key(label).to_owned())
             })
             .collect();
@@ -1308,7 +1318,7 @@ impl<R: Runner> Runner for AspectRunner<R> {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
         {
-            std::fs::write(bep, lines.join("\n"))?;
+            fs::write(bep, lines.join("\n"))?;
         }
         Ok(ChildStatus::exited(i32::from(failed)))
     }

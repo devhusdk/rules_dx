@@ -32,7 +32,7 @@ fn consumer(name: &str, committed: &str) -> Result<dx_nested::Case, String> {
     Ok(case)
 }
 
-fn pin(case: &Case, name: &str) -> Result<String, String> {
+fn pin(case: &dx_nested::Case, name: &str) -> Result<String, String> {
     let log_path = case.root().with_extension("pin.log");
     let log = File::create(&log_path).map_err(|error| format!("no pin log: {error}"))?;
     let hub = &dx_families::hub("maven")
@@ -53,8 +53,8 @@ fn pin(case: &Case, name: &str) -> Result<String, String> {
     let status = match dx_test_wait::exit_within(child, PIN_DEADLINE)
         .map_err(|error| format!("cannot wait for the pin: {error}"))?
     {
-        Exit::Exited(status) => status,
-        Exit::Killed(_) => {
+        dx_test_wait::Exit::Exited(status) => status,
+        dx_test_wait::Exit::Killed(_) => {
             return Err(format!(
                 "pin exceeded {}s; last output:\n{}",
                 PIN_DEADLINE.as_secs(),

@@ -3,20 +3,23 @@ use std::path::{Path, PathBuf};
 use super::managed_codegen::{collect_managed_codegen, empty_generated_id, stage_codegen_side};
 use super::managed_env::{collect_managed_env, empty_env_id, stage_env_side};
 use dx_exec_core::common::{
+use dx_atomic_fs::lease::SharedLease;
+use dx_error::DxError;
+use dx_setup::CommitError;
     CODE_INVALID_BEP, CODE_INVALID_RESULT, CODE_MANAGED_COMMIT_FAILED, CODE_UNREADABLE_BEP,
 };
 
 pub(crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxError {
     match error {
-        dx_setup::CommitError::NoCapability => dx_error::DxError::failure(
+        CommitError::NoCapability => DxError::failure(
             "selected scope provides neither environment nor codegen capability",
         ),
-        other @ (dx_setup::CommitError::WorkspaceRoot { .. }
-        | dx_setup::CommitError::Busy { .. }
-        | dx_setup::CommitError::LockFailed { .. }
-        | dx_setup::CommitError::CurrentInvalid { .. }
-        | dx_setup::CommitError::RecordMismatch { .. }
-        | dx_setup::CommitError::Install { .. }) => dx_error::DxError::failure(other.to_string()),
+        other @ (CommitError::WorkspaceRoot { .. }
+        | CommitError::Busy { .. }
+        | CommitError::LockFailed { .. }
+        | CommitError::CurrentInvalid { .. }
+        | CommitError::RecordMismatch { .. }
+        | CommitError::Install { .. }) => DxError::failure(other.to_string()),
     }
 }
 
@@ -38,7 +41,7 @@ pub(crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
 
 pub(crate) struct PreparedSync {
     pub(crate) sides: dx_setup::PreparedSides,
-    pub(crate) leases: Vec<dx_atomic_fs::lease::SharedLease>,
+    pub(crate) leases: Vec<SharedLease>,
     pub(crate) artifacts: Vec<PathBuf>,
     pub(crate) sources: Vec<PathBuf>,
 }
@@ -73,16 +76,17 @@ pub(crate) fn prepare_managed_sides(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use dx_setup::CommitError;
 
     #[test]
     fn managed_commit_errors_map_to_failures() {
-        let error = map_commit_error(dx_setup::CommitError::NoCapability);
+        let error = map_commit_error(CommitError::NoCapability);
         assert!(
             error.message().contains("neither environment nor codegen"),
             "{error}"
         );
         assert_eq!(error.exit_code(), dx_error::EXIT_FAILURE);
-        let error = map_commit_error(dx_setup::CommitError::WorkspaceRoot {
+        let error = map_commit_error(CommitError::WorkspaceRoot {
             path: PathBuf::from("missing"),
         });
         assert_eq!(error.exit_code(), dx_error::EXIT_FAILURE);

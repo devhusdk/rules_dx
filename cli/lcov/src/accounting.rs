@@ -5,6 +5,7 @@ use crate::{
     FileHits, Ignores, LcovError, find_ignores, is_covered_language, is_ignored, merge_lcov_reports,
 };
 use dx_path::state::DX_DIR;
+use dx_error::DxError;
 
 /// The sources aspect constant.
 pub const SOURCES_ASPECT: &str = "core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
@@ -247,14 +248,14 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
     let cell = match header.as_slice() {
         [MANIFEST_VERSION, "cell", cell] if !cell.is_empty() => (*cell).to_owned(),
         _ => {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "unsupported source manifest header: {:?}",
                 header.join(" ")
             )));
         }
     };
     if cell == UNKNOWN_CELL {
-        return Err(dx_error::DxError::failure(
+        return Err(DxError::failure(
             "source manifest names an unknown cell",
         ));
     }
@@ -267,12 +268,12 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
         let lineno = index + 2;
         let fields: Vec<&str> = line.splitn(3, ' ').collect();
         let [kind, origin, path] = fields.as_slice() else {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "malformed source manifest row {lineno}: {line:?}"
             )));
         };
         if *kind == "cell" {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "source manifest names more than one cell at row {lineno}"
             )));
         }
@@ -280,7 +281,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
             "prod" => false,
             "test" => true,
             _ => {
-                return Err(dx_error::DxError::failure(format!(
+                return Err(DxError::failure(format!(
                     "unknown source kind {kind:?} at row {lineno}"
                 )));
             }
@@ -289,13 +290,13 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
             "source" => false,
             "generated" => true,
             _ => {
-                return Err(dx_error::DxError::failure(format!(
+                return Err(DxError::failure(format!(
                     "unknown source origin {origin:?} at row {lineno}"
                 )));
             }
         };
         if path.is_empty() {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "malformed source manifest row {lineno}: {line:?}"
             )));
         }
@@ -320,7 +321,7 @@ pub fn parse_source_manifest(text: &str) -> Result<SourceManifest, dx_error::DxE
     let mut errors = Vec::new();
     alias_errors("source manifest", &paths, &mut errors);
     match errors.into_iter().next() {
-        Some(error) => Err(dx_error::DxError::failure(error)),
+        Some(error) => Err(DxError::failure(error)),
         None => Ok(manifest),
     }
 }

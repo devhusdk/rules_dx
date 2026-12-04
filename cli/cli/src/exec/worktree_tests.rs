@@ -1,4 +1,6 @@
 use super::test_support::Harness;
+use std::fs;
+use super::test_support;
 
 #[test]
 fn disk_on_prune_fails_with_usage() {
@@ -42,7 +44,7 @@ fn misplaced_flag_under_json_reports_invalid_arguments() {
 }
 
 fn set_primary(harness: &Harness, mode: &str) {
-    std::fs::write(
+    fs::write(
         harness.workspace.join(".git").join("config"),
         format!("[core]\n\trepositoryformatversion = 0\n[dx]\n\tprimary = {mode}\n"),
     )
@@ -58,7 +60,7 @@ fn a_leftover_dx_primary_in_the_main_checkout_is_ignored() {
             let (_, _, stderr) = harness.run(words);
             assert!(!stderr.contains("refused"), "{mode} {words:?}: {stderr}");
         }
-        let invocation = super::test_support::invocation(&["run", "//:app"]);
+        let invocation = test_support::invocation(&["run", "//:app"]);
         let runner = harness.runner();
         let mut out = Vec::new();
         let mut err = Vec::new();

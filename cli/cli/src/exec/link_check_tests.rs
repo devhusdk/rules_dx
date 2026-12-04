@@ -1,6 +1,8 @@
 use dx_exec_quality_testing::{online_link_request, serve_links};
 use serde_json::json;
 use std::path::Path;
+use std::fs;
+use std::path;
 
 fn link_request_bep(request: &Path) -> Vec<String> {
     vec![
@@ -26,7 +28,7 @@ fn link_request_bep(request: &Path) -> Vec<String> {
 fn lint_online_reports_a_broken_link_from_the_build_events() {
     use super::test_support::Harness;
     let lychee =
-        std::path::absolute(dx_testing::env_file("DX_TEST_LYCHEE")).expect("absolute lychee path");
+        path::absolute(dx_testing::env_file("DX_TEST_LYCHEE")).expect("absolute lychee path");
     let base = serve_links();
     let mut harness = Harness::new("lint-online");
     harness.write_source(
@@ -34,7 +36,7 @@ fn lint_online_reports_a_broken_link_from_the_build_events() {
         &format!("# Links\n\n[up]({base}/ok)\n\n[gone]({base}/missing)\n"),
     );
     let request = harness.temp.join("readme-request.json");
-    std::fs::write(&request, online_link_request(&lychee)).unwrap();
+    fs::write(&request, online_link_request(&lychee)).unwrap();
     harness.raw_bep = Some(link_request_bep(&request));
     harness
         .query
@@ -65,7 +67,7 @@ fn lint_without_online_leaves_the_link_requests_alone() {
     use super::test_support::Harness;
     let mut harness = Harness::new("lint-offline");
     let request = harness.temp.join("readme-request.json");
-    std::fs::write(&request, b"{").unwrap();
+    fs::write(&request, b"{").unwrap();
     harness.raw_bep = Some(link_request_bep(&request));
     let (_, stdout, stderr) = harness.run(&["lint", "--output=json"]);
     assert!(!stdout.contains("link check"), "{stdout}\n{stderr}");

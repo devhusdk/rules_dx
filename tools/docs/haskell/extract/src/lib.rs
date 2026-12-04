@@ -13,13 +13,8 @@ use documentation_ir::tool::{
 };
 use std::path::Path;
 
-const KEY_CONFIG: &str = "haskell.config";
 const LANGUAGE: &str = "haskell";
-
-struct Context<'src> {
-    config: String,
-    package: &'src str,
-}
+const KEY_CONFIG: &str = "haskell.config";
 
 #[derive(Debug)]
 enum HaskellExtractError {
@@ -70,12 +65,6 @@ impl Error for HaskellExtractError {
     }
 }
 
-struct Module<'src> {
-    name: String,
-    source: &'src Source,
-    text: &'src str,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Options {
     config: String,
@@ -106,7 +95,6 @@ struct Parent {
 /// Run the haskell_extract tool with command line arguments and return its exit code.
 #[inline]
 #[must_use]
-#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process("haskell_extract", usage(), parse, run, args)
 }
@@ -207,7 +195,7 @@ fn signature_symbols(
     line: &str,
     docs: &str,
 ) -> Vec<Symbol> {
-    let Some((names, signature)) = line.split_once(" :: ") else {
+    let Some((names, sig)) = line.split_once(" :: ") else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -296,7 +284,7 @@ fn convert(
                 &found,
                 &module_id,
                 SymbolKind::Module,
-                format!("module {module_name}"),
+                format!("module {name}"),
                 docs,
                 at,
             ));

@@ -26,6 +26,16 @@ use serde_json::{Value, json};
 use serde_sarif::sarif::Sarif;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use dx_config::CommitsPolicy;
+use dx_output::OutputError;
+use dx_process::capture;
+use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_update::conventional;
+use dx_update::conventional::LOG_ARGS;
+use std::fs;
+use std::io::ErrorKind;
+use std::str;
+use super::workflow;
 
 pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
@@ -147,8 +157,8 @@ impl PhaseCollector {
             let Some(capture) = phase.capture.as_mut() else {
                 continue;
             };
-            capture.state = match std::fs::read(&capture.path) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => CaptureState::Absent,
+            capture.state = match fs::read(&capture.path) {
+                Err(error) if error.kind() == ErrorKind::NotFound => CaptureState::Absent,
                 Err(error) => {
                     tracing::info!(%error, path = %capture.path.display(), "cannot read sarif capture");
                     CaptureState::Unreadable
@@ -414,10 +424,10 @@ fn forward_phase(
             continue;
         }
         let nested = nest(
-            std::str::from_utf8(line)
+            str::from_utf8(line)
                 .map_err(|error| {
                     tracing::info!(%error, "phase stdout line is not UTF-8");
-                    dx_output::OutputError::NotAnEvent
+                    OutputError::NotAnEvent
                 })
                 .and_then(read_event),
         );
@@ -587,7 +597,7 @@ fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
         proc_root,
         edit_commit_json,
     } = env;
-    let (code, complete, host) = super::workflow::execute_workflow_phase(
+    let (code, complete, host) = workflow::execute_workflow_phase(
         test,
         Env {
             workspace,
@@ -1595,13 +1605,13 @@ pub(super) fn lint_commits(
 ) -> Result<bool, i32> {
     let enabled = matches!(
         dx_config::load(workspace),
-        Ok(Some(config)) if config.check.commits == Some(dx_config::CommitsPolicy::Conventional)
+        Ok(Some(config)) if config.check.commits == Some(CommitsPolicy::Conventional)
     );
     if !enabled {
         return Ok(false);
     }
     let range = format!("{base}..HEAD");
-    let args = [&dx_update::conventional::LOG_ARGS[..], &[range.as_str()]].concat();
+    let args = [&LOG_ARGS[..], &[range.as_str()]].concat();
     let Some(log) = git(workspace, &args) else {
         dx_output::write_stderr(
             err,
@@ -1609,7 +1619,7 @@ pub(super) fn lint_commits(
         );
         return Ok(false);
     };
-    let bad = dx_update::conventional::lint(&log);
+    let bad = conventional::lint(&log);
     let command = command.name();
     for (hash, subject) in &bad {
         let sha = hash.get(..12).unwrap_or(hash);
@@ -1628,9 +1638,9 @@ pub(super) fn lint_commits(
 }
 
 fn git(workspace: &Path, args: &[&str]) -> Option<String> {
-    let mut command = dx_process::capture::git(workspace);
+    let mut command = capture::git(workspace);
     command.args(args);
-    match dx_process::capture::run_checked(&mut command, dx_process::capture::DEFAULT_TIMEOUT) {
+    match capture::run_checked(&mut command, DEFAULT_TIMEOUT) {
         Ok(output) => Some(output.stdout_text()),
         Err(error) => {
             tracing::info!(%error, ?args, "git failed");

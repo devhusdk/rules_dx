@@ -10,6 +10,9 @@ use core::iter;
 use dx_exec_core::common::check_stdout_write;
 use std::fs;
 use std::fs::File;
+use dx_error::DxError;
+use dx_lcov::Disposition;
+use dx_lcov::LcovError;
 
 pub(super) fn emit_outcomes(
     output: OutputMode,
@@ -174,7 +177,7 @@ pub(super) fn render_report(
     if format == StandardFormat::Sources {
         return match sources_document {
             Some(document) if detail.is_empty() => Ok(document.to_owned()),
-            _ => Err(dx_error::DxError::failure(if detail.is_empty() {
+            _ => Err(DxError::failure(if detail.is_empty() {
                 "no coverage source account is available"
             } else {
                 detail
@@ -183,11 +186,11 @@ pub(super) fn render_report(
     }
     match verb {
         WorkflowVerb::Test => {
-            render_junit(suites).map_err(|error| dx_error::DxError::failure(error.to_string()))
+            render_junit(suites).map_err(|error| DxError::failure(error.to_string()))
         }
         WorkflowVerb::Coverage => {
             if lcov_documents.is_empty() && !detail.is_empty() {
-                Err(dx_error::DxError::failure(detail))
+                Err(DxError::failure(detail))
             } else if lcov_documents.is_empty() {
                 Ok(String::new())
             } else {
@@ -202,7 +205,7 @@ pub(super) fn render_report(
         | WorkflowVerb::Bench
         | WorkflowVerb::Run
         | WorkflowVerb::Fetch
-        | WorkflowVerb::Vendor => Err(dx_error::DxError::failure(detail)), // LCOV_EXCL_LINE - reason: defensive arm, issue: 1055
+        | WorkflowVerb::Vendor => Err(DxError::failure(detail)), // LCOV_EXCL_LINE - reason: defensive arm, issue: 1055
     }
 }
 
@@ -337,7 +340,7 @@ pub(super) fn account_sources(
     dx_lcov::account(&sources.manifests, lcov_documents, &|path| {
         fs::read(workspace.join(path))
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .map_err(|error| dx_lcov::LcovError::Io {
+            .map_err(|error| LcovError::Io {
                 message: format!("{path}: {error}"),
             })
     })
@@ -349,10 +352,10 @@ pub(super) fn sources_report(sources: &Sources, account: &CellAccount) -> String
         .iter()
         .map(|(path, disposition)| {
             let name = match disposition {
-                dx_lcov::Disposition::Eligible => "eligible",
-                dx_lcov::Disposition::Support => "support",
-                dx_lcov::Disposition::Excluded => "excluded",
-                dx_lcov::Disposition::Unsupported => "unsupported",
+                Disposition::Eligible => "eligible",
+                Disposition::Support => "support",
+                Disposition::Excluded => "excluded",
+                Disposition::Unsupported => "unsupported",
             };
             (path.as_str(), name)
         })
@@ -470,7 +473,7 @@ pub(super) fn read_events(
             ));
         }
         Err(error) => {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "failed to read build events: {error}"
             )));
         }
@@ -479,7 +482,7 @@ pub(super) fn read_events(
         Some(output_locations(invocation, workspace, verb, query_runner))
     }) {
         Ok(events) => match events.problem.clone() {
-            Some(problem) if bazel_code == 0 => Err(dx_error::DxError::failure(format!(
+            Some(problem) if bazel_code == 0 => Err(DxError::failure(format!(
                 "invalid build events: {problem}"
             ))),
             Some(problem) => Ok((events, Some(format!("build events end early: {problem}")))),
@@ -489,7 +492,7 @@ pub(super) fn read_events(
             TestEvents::default(),
             Some(format!("invalid build events: {error}")),
         )),
-        Err(error) => Err(dx_error::DxError::failure(format!(
+        Err(error) => Err(DxError::failure(format!(
             "invalid build events: {error}"
         ))),
     }

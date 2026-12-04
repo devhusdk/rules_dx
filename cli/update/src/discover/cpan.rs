@@ -2,6 +2,7 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp, unquote};
 use std::cmp::Ordering;
+use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
 
@@ -51,14 +52,14 @@ fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
     let json: serde_json::Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let version = match json.get("version") {
-        Some(serde_json::Value::String(text)) => text.clone(),
-        Some(serde_json::Value::Number(number)) => number.to_string(),
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Number(number)) => number.to_string(),
         _ => return Err(DxError::failure("no version")),
     };
     Ok((
         version,
         json.get("date")
-            .and_then(serde_json::Value::as_str)
+            .and_then(Value::as_str)
             .map(str::to_owned),
         json.get("maturity").and_then(serde_json::Value::as_str) == Some("developer"),
     ))
@@ -93,6 +94,7 @@ fn dotted(version: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
 
     const CPANFILE: &str = "requires 'Clone::PP', '== 1.09';\nrequires 'Carton', '== v1.0.35';\nrequires 'Fresh', '0.5';\nrequires 'NoVersion';\nrequires 'Gone', '1.0';\n  requires 'Dev', '>= 1.0';\n";
 
@@ -166,7 +168,7 @@ mod tests {
         let text = [CPANFILE.to_owned()];
         assert_eq!(
             outdated("perl", &text, &only, false, DEFAULT_BASE, &api).candidates,
-            Vec::<crate::discover::Candidate>::new()
+            Vec::<Candidate>::new()
         );
         let found = outdated("perl", &text, &only, true, DEFAULT_BASE, &api);
         assert!(found.candidates[0].prerelease);

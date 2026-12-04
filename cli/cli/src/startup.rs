@@ -25,10 +25,11 @@ pub fn working_dir_failure(error: &io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use io::ErrorKind;
 
     #[test]
     fn temp_dir_failure_names_directory_and_variable() {
-        let error = io::Error::new(io::ErrorKind::PermissionDenied, "denied");
+        let error = io::Error::new(ErrorKind::PermissionDenied, "denied");
         let message = temp_dir_failure(Path::new("/var/tmp/dx"), &error);
         let var = if cfg!(windows) {
             "TMP or TEMP"
@@ -45,7 +46,7 @@ mod tests {
 
     #[test]
     fn working_dir_failure_says_to_cd_into_existing_directory() {
-        let error = io::Error::new(io::ErrorKind::NotFound, "gone");
+        let error = io::Error::new(ErrorKind::NotFound, "gone");
         assert_eq!(
             working_dir_failure(&error),
             "cannot read working directory: gone; cd into an existing directory"

@@ -13,9 +13,18 @@ use dx_plan::plan::{bep_path, plan_managed, plan_managed_with_roots};
 use dx_plan::resolve::expand_codegen_roots;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use crate::startup;
+use dx_plan::plan::BuildPlan;
+use dx_setup::CommitError;
+use dx_setup::CommitOutcome;
+use dx_setup::SetupScope;
+use super::ide_refresh;
+use super::sync_fingerprint;
+use super::sync_fingerprint::Record;
+use super::sync_prune;
 
 struct CollectionPlan {
-    plan: dx_plan::plan::BuildPlan,
+    plan: BuildPlan,
     bep: PathBuf,
     op_scope: Option<Vec<String>>,
 }
@@ -91,7 +100,7 @@ pub(crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 
         proc_root,
         ..
     } = env;
-    super::sync_prune::prune_and_warn(
+    sync_prune::prune_and_warn(
         workspace,
         proc_root,
         previous.as_deref(),
@@ -99,7 +108,7 @@ pub(crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 
         out,
         err,
     );
-    super::ide_refresh::refresh_and_warn(
+    ide_refresh::refresh_and_warn(
         workspace,
         query_runner,
         &invocation.bazel_startup_options,
@@ -138,11 +147,11 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
             env.out,
             env.err,
             CODE_UNREADABLE_BEP,
-            &crate::startup::temp_path_not_utf8(),
+            &startup::temp_path_not_utf8(),
         ));
     };
     let expanded: Option<Vec<String>> = match &scope {
-        dx_setup::SetupScope::Exact(label) => match expand_codegen_roots(
+        SetupScope::Exact(label) => match expand_codegen_roots(
             label,
             env.workspace,
             env.query_runner,
@@ -153,7 +162,7 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
                 return Err(resolve_failed(invocation.output, env.out, env.err, &error));
             }
         },
-        dx_setup::SetupScope::Repository => None,
+        SetupScope::Repository => None,
     };
     let bazel_options = invocation.quiet_bazel_options();
     let plan = match expanded {
@@ -175,8 +184,8 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
     .map_err(|error| pre_exec(invocation.output, env.out, env.err, &format!("{error}")))?;
     let op_scope: Option<Vec<String>> = match (&scope, expanded) {
         (_, Some(roots)) => Some(roots),
-        (dx_setup::SetupScope::Exact(label), None) => Some(vec![label.clone()]),
-        (dx_setup::SetupScope::Repository, None) => None,
+        (SetupScope::Exact(label), None) => Some(vec![label.clone()]),
+        (SetupScope::Repository, None) => None,
     };
     Ok(CollectionPlan {
         plan,
@@ -238,7 +247,7 @@ fn commit_collection(
     let (pair, outcome) = match dx_setup::commit_prepared(workspace, prepared.sides) {
         Ok(committed) => committed,
         Err(error) => {
-            let code = if matches!(error, dx_setup::CommitError::NoCapability) {
+            let code = if matches!(error, CommitError::NoCapability) {
                 CODE_MANAGED_NO_CAPABILITY
             } else {
                 CODE_MANAGED_COMMIT_FAILED
@@ -256,12 +265,12 @@ fn commit_collection(
     };
     drop(prepared.leases);
     dx_atomic_fs::discard_file(bep);
-    let record = super::sync_fingerprint::Record {
+    let record = Record {
         targets: invocation.targets.clone(),
         artifacts: prepared.artifacts,
         sources: prepared.sources,
     };
-    if let Err(error) = super::sync_fingerprint::record(workspace, &record, None) {
+    if let Err(error) = sync_fingerprint::record(workspace, &record, None) {
         tracing::info!(%error, "cannot record the sync fingerprint");
     }
     let previous = before.filter(|hex| *hex != dx_setup::setup_hex(&pair));
@@ -297,7 +306,7 @@ fn describe_selection(
     outcome: dx_setup::CommitOutcome,
 ) -> i32 {
     let setup = dx_setup::setup_hex(pair);
-    let verb = if outcome == dx_setup::CommitOutcome::AlreadyCurrent {
+    let verb = if outcome == CommitOutcome::AlreadyCurrent {
         "already selected"
     } else {
         "selected"
@@ -328,6 +337,11 @@ mod tests {
     use super::super::managed_env::{empty_env_id, stage_env_side};
     use super::super::test_support::*;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, read_current_pair};
+    use dx_atomic_fs::lease;
+    use dx_atomic_fs::lease::GenerationUse;
+    use dx_path::state;
+    use std::fs;
+    use std::time::Duration;
 
     #[test]
     fn sync_shell_flag_is_a_usage_error() {
@@ -366,7 +380,7 @@ mod tests {
                     _ => pair.environment.as_str(),
                 };
                 assert!(
-                    dx_path::state::local_dir(&harness.workspace)
+                    state::local_dir(&harness.workspace)
                         .join(side)
                         .join(id)
                         .is_dir(),
@@ -388,7 +402,7 @@ mod tests {
         let (code, out, err) = harness.run(&["sync"]);
         assert_eq!(code, 0, "{out}{err}");
         assert_eq!(err, "", "{err}");
-        let dx_dir = dx_path::state::local_dir(&harness.workspace);
+        let dx_dir = state::local_dir(&harness.workspace);
         assert!(!dx_dir.join("setups").join(&old).exists(), "{out}");
         assert!(
             !dx_dir
@@ -408,7 +422,7 @@ mod tests {
         let current = dx_setup::setup_hex(&pair);
         assert!(dx_dir.join("setups").join(current).exists());
         for side in [ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME] {
-            let entries = std::fs::read_dir(dx_dir.join(side))
+            let entries = fs::read_dir(dx_dir.join(side))
                 .expect("list generations")
                 .count();
             assert_eq!(entries, 1, "{side} keeps only the current generation");
@@ -420,13 +434,13 @@ mod tests {
         let mut harness = Harness::new("sync-keeps-leased");
         harness.proc_root = quiet_proc(&harness);
         commit_clean_pair(&harness, '1', '2');
-        let dx_dir = dx_path::state::local_dir(&harness.workspace);
+        let dx_dir = state::local_dir(&harness.workspace);
         let leased_hex = "2".repeat(64);
-        let _lease = dx_atomic_fs::lease::acquire_shared(
+        let _lease = lease::acquire_shared(
             &dx_dir,
-            dx_atomic_fs::lease::GenerationUse::Generated,
+            GenerationUse::Generated,
             &leased_hex,
-            std::time::Duration::from_secs(10),
+            Duration::from_secs(10),
         )
         .expect("hold a reader lease");
         let (code, out, err) = harness.run(&["sync"]);
@@ -448,7 +462,7 @@ mod tests {
         let previous = commit_clean_pair(&harness, '3', '4');
         let (code, out, err) = harness.run(&["sync"]);
         assert_eq!(code, 0, "{out}{err}");
-        let dx_dir = dx_path::state::local_dir(&harness.workspace);
+        let dx_dir = state::local_dir(&harness.workspace);
         assert!(!dx_dir.join("setups").join(older).exists());
         assert!(dx_dir.join("setups").join(previous).exists());
         for (side, gone, kept) in [
@@ -458,7 +472,7 @@ mod tests {
             let dir = dx_dir.join(side);
             assert!(!dir.join(gone.to_string().repeat(64)).exists(), "{side}");
             assert!(dir.join(kept.to_string().repeat(64)).exists(), "{side}");
-            let entries = std::fs::read_dir(&dir).expect("list generations").count();
+            let entries = fs::read_dir(&dir).expect("list generations").count();
             assert_eq!(
                 entries, 2,
                 "{side} keeps the current and previous generation"
@@ -475,7 +489,7 @@ mod tests {
         assert_eq!(code, 0, "{out}{err}");
         let (code, out, err) = harness.run(&["sync"]);
         assert_eq!(code, 0, "{out}{err}");
-        let dx_dir = dx_path::state::local_dir(&harness.workspace);
+        let dx_dir = state::local_dir(&harness.workspace);
         assert!(dx_dir.join("setups").join(older).exists());
     }
 
@@ -569,11 +583,11 @@ mod tests {
         let harness = Harness::new("managed-bad-current");
         let (code, _, _) = harness.run(&["sync"]);
         assert_eq!(code, 0);
-        let generations = dx_path::state::local_dir(&harness.workspace).join(GENERATED_DIR_NAME);
+        let generations = state::local_dir(&harness.workspace).join(GENERATED_DIR_NAME);
         assert!(generations.is_dir(), "first commit stages generations");
         let pointer = harness.workspace.join(".dx/local/setups/current");
         dx_test_scratch::remove_directory_link(&pointer).expect("remove pointer");
-        std::fs::write(&pointer, "not a symlink").expect("file pointer");
+        fs::write(&pointer, "not a symlink").expect("file pointer");
         let (code, _, err) = harness.run(&["sync"]);
         assert_eq!(code, 1, "{err}");
         assert!(err.contains("dx: managed_commit_failed:"), "{err}");
@@ -582,7 +596,7 @@ mod tests {
             "commit failure preserves staged cache"
         );
         assert_eq!(
-            std::fs::read(&pointer).expect("pointer bytes"),
+            fs::read(&pointer).expect("pointer bytes"),
             b"not a symlink",
             "commit failure leaves the malformed pointer untouched"
         );
@@ -599,8 +613,8 @@ mod tests {
         let env_plan = dx_env_plan::collect_plan(&[]).expect("empty env plan");
         let (staged, _held) = stage_env_side(workspace, &env_plan).expect("stage");
         assert_eq!(staged, empty_env_id());
-        let values = std::fs::read_to_string(
-            dx_path::state::local_dir(workspace)
+        let values = fs::read_to_string(
+            state::local_dir(workspace)
                 .join(ENVIRONMENTS_DIR_NAME)
                 .join(empty_env_id().as_str())
                 .join("values.json"),

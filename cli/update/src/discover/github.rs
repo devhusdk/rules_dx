@@ -246,6 +246,7 @@ fn latest_release(
 mod tests {
     use super::*;
     use std::cell::Cell;
+    use std::cell::RefCell;
 
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -286,7 +287,7 @@ mod tests {
 
     #[test]
     fn commit_sha_asks_for_the_encoded_tag() {
-        let seen = std::cell::RefCell::new(String::new());
+        let seen = RefCell::new(String::new());
         let got = commit_sha("o/r", "release/v5", "b", &|url: &str| {
             *seen.borrow_mut() = url.to_owned();
             Ok(format!("{{\"sha\":\"{SHA}\"}}"))

@@ -7,6 +7,8 @@ use dx_process::shell;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use dependency_sets::HexBackend;
+use dependency_sets::NpmBackend;
 
 mod bazel;
 mod cabal;
@@ -372,7 +374,7 @@ fn configured_node_argv(
 ) -> Result<Option<Vec<String>>, BackendError> {
     let dir = set_dir(workspace, set)?;
     match dependency_sets::npm_backend(set)? {
-        Some(dependency_sets::NpmBackend::Yarn) => {
+        Some(NpmBackend::Yarn) => {
             let yarn = node_tool(
                 set,
                 &closure.yarn,
@@ -386,7 +388,7 @@ fn configured_node_argv(
             argv.extend(command.iter().cloned());
             Ok(Some(argv))
         }
-        Some(dependency_sets::NpmBackend::Npm) => {
+        Some(NpmBackend::Npm) => {
             let npm = node_tool(set, &closure.npm, "npm", NPM_BIN_VAR, "an npm executable")?;
             let mut argv = vec![npm, "--prefix".to_owned(), dir];
             argv.extend(command.iter().cloned());
@@ -1011,7 +1013,7 @@ fn go_staged(
 }
 
 fn is_rebar(set: &ResolvedSet) -> Result<bool, BackendError> {
-    Ok(dependency_sets::hex_backend(set)? == Some(dependency_sets::HexBackend::Rebar3))
+    Ok(dependency_sets::hex_backend(set)? == Some(HexBackend::Rebar3))
 }
 
 fn hex_staged(

@@ -7,6 +7,16 @@ use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
+use dx_adopt::user_patches;
+use dx_os_sys::process;
+use dx_path::state;
+use dx_path::state::RULE_GRAPH;
+use dx_plan::disk::WARN_BELOW_ENV;
+use std::io;
+use std::path::Path;
+use std::sync::mpsc;
+use std::sync::mpsc::RecvTimeoutError;
+use std::thread;
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx_rust\", version = \"0.0.0\")\n";
 
@@ -144,7 +154,7 @@ impl Consumer {
             .env("FAKE_PROBE", dx_testing::process_probe())
             .env("HOME", &self.base)
             .env("TMPDIR", self.base.join("tmp"))
-            .env(dx_plan::disk::WARN_BELOW_ENV, "0")
+            .env(WARN_BELOW_ENV, "0")
             .env("FAKE_LOG", self.log())
             .stdin(Stdio::null());
         for (key, value) in env {
@@ -214,7 +224,7 @@ impl Consumer {
 
     fn run_hung_up_after(&self, args: &[&str], env: &[(&str, &str)], marker: &str) -> Outcome {
         let started = self.base.join("bazel.log.started");
-        let (reader, writer) = std::io::pipe().expect("pipe");
+        let (reader, writer) = io::pipe().expect("pipe");
         let probe = writer.try_clone().expect("probe writer");
         let child = self
             .command(args, env, true)
@@ -224,12 +234,12 @@ impl Consumer {
             .spawn()
             .expect("dx starts");
         let pgid = i32::try_from(child.id()).expect("pid fits i32");
-        let (done, watchdog) = std::sync::mpsc::channel::<()>();
-        std::thread::spawn(move || {
+        let (done, watchdog) = mpsc::channel::<()>();
+        thread::spawn(move || {
             if watchdog.recv_timeout(Duration::from_secs(90))
-                == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                == Err(RecvTimeoutError::Timeout)
             {
-                drop(dx_os_sys::process::signal(-pgid, SIGKILL));
+                drop(process::signal(-pgid, SIGKILL));
             }
         });
         let mut reader = BufReader::new(reader);
@@ -249,7 +259,7 @@ impl Consumer {
         fs::write(self.base.join("bazel.log.gate"), "").expect("gate");
         let output = child.wait_with_output().expect("dx stops");
         done.send(()).unwrap_or_default();
-        drop(dx_os_sys::process::signal(-pgid, SIGKILL));
+        drop(process::signal(-pgid, SIGKILL));
         Outcome {
             status: output.status,
             out: seen,
@@ -271,9 +281,9 @@ impl Consumer {
         let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
         assert!(reached.is_ok(), "bazel never started: {reached:?}");
         let pgid = i32::try_from(child.id()).expect("pid fits i32");
-        dx_os_sys::process::signal(-pgid, signo).expect("signal delivered");
+        process::signal(-pgid, signo).expect("signal delivered");
         let output = child.wait_with_output().expect("dx stops");
-        drop(dx_os_sys::process::signal(-pgid, SIGKILL));
+        drop(process::signal(-pgid, SIGKILL));
         Outcome {
             status: output.status,
             out: String::from_utf8(output.stdout).expect("stdout"),
@@ -362,7 +372,7 @@ fn the_low_disk_notice_follows_the_injected_floor_not_the_host_disk() {
         quiet.context()
     );
     let floor = u64::MAX.to_string();
-    let low = consumer.run(&build, &[(dx_plan::disk::WARN_BELOW_ENV, &floor)], true);
+    let low = consumer.run(&build, &[(WARN_BELOW_ENV, &floor)], true);
     assert_eq!(
         low.kinds(),
         ["command_started", "notice", "command_finished"],
@@ -405,7 +415,7 @@ fn agent_sessions_keep_text_only_failures_in_text() {
 #[test]
 fn owned_and_unowned_file_scopes_resolve_before_building() {
     let consumer = Consumer::new();
-    let cached = dx_path::state::local_dir(&consumer.workspace()).join(dx_path::state::RULE_GRAPH);
+    let cached = state::local_dir(&consumer.workspace()).join(RULE_GRAPH);
     for (flags, env) in JSON_MODES {
         dx_atomic_fs::discard_file(&cached);
         let unowned = consumer.run(&with_mode(&["build", "src/main.rs"], flags), env, true);
@@ -502,7 +512,7 @@ fn malformed_build_events_are_a_collection_failure() {
     }
 }
 
-fn assert_bazel_exit_kept(outcome: &Outcome, results: &std::path::Path, code: i32, absent: &str) {
+fn assert_bazel_exit_kept(outcome: &Outcome, results: &Path, code: i32, absent: &str) {
     let context = outcome.context();
     assert_eq!(outcome.status.code(), Some(code), "{context}");
     let events = outcome.events();
@@ -688,7 +698,7 @@ fn check_keeps_every_phase_finding_when_the_report_cannot_be_written() {
     let consumer = Consumer::new();
     let workspace = consumer.workspace();
     let plan = dx_adopt::plan_user_patches(&workspace).expect("plan");
-    dx_adopt::user_patches::apply(&workspace, &plan).expect("patches");
+    user_patches::apply(&workspace, &plan).expect("patches");
     let (result, witness) = consumer.stage_findings();
     fs::create_dir_all(consumer.workspace().join("rep.sarif")).expect("destination dir");
     let outcome = consumer.run(

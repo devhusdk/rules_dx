@@ -11,6 +11,10 @@ use dx_plan::reports::plan_reports;
 use dx_plan::resolve::resolve_run;
 use std::io::Write;
 use std::path::Path;
+use dx_exec_core::failure;
+use dx_output::validation;
+use dx_plan::slots::Phase;
+use super::workflow;
 
 const WITHDRAW_SIGNAL: i32 = 15;
 
@@ -92,9 +96,9 @@ impl Launcher<'_> {
     ) -> Option<i32> {
         let invocation = self.invocation;
         let json = invocation.output == OutputMode::Json;
-        let mut phase = dx_plan::slots::Phase::new(invocation.command);
+        let mut phase = Phase::new(invocation.command);
         if let Err(stop) = phase.need(true, &mut *err, &mut *out) {
-            return Some(dx_exec_core::failure::slot_stop(
+            return Some(failure::slot_stop(
                 invocation.output,
                 out,
                 err,
@@ -103,7 +107,7 @@ impl Launcher<'_> {
         }
         let mut options = invocation.quiet_bazel_options();
         let trace = if invocation.timings {
-            match super::workflow::prepare_trace(self.workspace, self.run_id) {
+            match workflow::prepare_trace(self.workspace, self.run_id) {
                 Ok(path) => {
                     options.push(format!("--profile={path}"));
                     options.push("--experimental_collect_local_sandbox_action_metrics".to_string());
@@ -146,7 +150,7 @@ impl Launcher<'_> {
             Err(exit) => return Some(exit),
         };
         if let Some(trace) = &trace
-            && let Err(exit) = super::workflow::announce_profile(
+            && let Err(exit) = workflow::announce_profile(
                 invocation,
                 self.workspace,
                 out,
@@ -272,7 +276,7 @@ fn withdrawn(invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) 
 
 fn run_correlation(target: &str) -> String {
     let plain = format!("run:{target}");
-    if dx_output::validation::check_correlation(&plain).is_ok() {
+    if validation::check_correlation(&plain).is_ok() {
         return plain;
     }
     let mapped: String = target
@@ -400,6 +404,19 @@ mod tests {
     use dx_plan::args::Command;
     use dx_plan::args::parse;
     use dx_plan::resolve::ResolveError;
+    use crate::exec;
+    use crate::test_support;
+    use dx_output::validation;
+    use dx_plan::args::ReportRequest;
+    use dx_plan::plan::BAZEL_SETTINGS;
+    use dx_plan::slots;
+    use dx_plan::slots::Gate;
+    use dx_plan::slots::SLOT_ENV_VAR;
+    use dx_process::ChildStatus;
+    use std::cell::RefCell;
+    use std::fs;
+    use std::io;
+    use std::path::PathBuf;
 
     #[test]
     fn run_correlation_is_always_valid() {
@@ -407,7 +424,7 @@ mod tests {
         let long = format!("//{}:bin", "a".repeat(200));
         for target in ["@repo//x", "@repo//x:y+z", "//app:bin~tag", long.as_str()] {
             let correlation = run_correlation(target);
-            dx_output::validation::check_correlation(&correlation)
+            validation::check_correlation(&correlation)
                 .unwrap_or_else(|error| panic!("{target}: {error:?}"));
             assert!(correlation.starts_with("run:"), "{correlation}");
         }
@@ -428,7 +445,7 @@ mod tests {
         let events = json_events(&out);
         let error = event(&events, "error");
         let correlation = error["correlation"].as_str().expect("correlation");
-        dx_output::validation::check_correlation(correlation).expect("valid correlation");
+        validation::check_correlation(correlation).expect("valid correlation");
         assert!(correlation.starts_with("run:_repo//app:bin-"), "{out}");
     }
 
@@ -506,9 +523,9 @@ mod tests {
     }
 
     struct SlotRunner {
-        dir: std::path::PathBuf,
+        dir: PathBuf,
         codes: Vec<i32>,
-        seen: std::cell::RefCell<Vec<(Vec<String>, bool, bool)>>,
+        seen: RefCell<Vec<(Vec<String>, bool, bool)>>,
     }
 
     impl dx_process::Runner for SlotRunner {
@@ -517,12 +534,12 @@ mod tests {
             argv: &[String],
             _cwd: &Path,
             env: &[(&str, &str)],
-        ) -> std::io::Result<dx_process::ChildStatus> {
-            let busy = !crate::test_support::slot_settles_free(&self.dir, 1);
+        ) -> io::Result<dx_process::ChildStatus> {
+            let busy = !test_support::slot_settles_free(&self.dir, 1);
             let launch = self.seen.borrow().len();
-            let marked = env.contains(&(dx_plan::slots::SLOT_ENV_VAR, "1"));
+            let marked = env.contains(&(SLOT_ENV_VAR, "1"));
             self.seen.borrow_mut().push((argv.to_vec(), busy, marked));
-            Ok(dx_process::ChildStatus::exited(
+            Ok(ChildStatus::exited(
                 self.codes[launch.min(self.codes.len() - 1)],
             ))
         }
@@ -540,13 +557,13 @@ mod tests {
         let runner = SlotRunner {
             dir: dir.clone(),
             codes: codes.to_vec(),
-            seen: std::cell::RefCell::new(Vec::new()),
+            seen: RefCell::new(Vec::new()),
         };
-        let gate = dx_plan::slots::Gate::new(dir, 1, "run-tree".to_owned(), true);
+        let gate = Gate::new(dir, 1, "run-tree".to_owned(), true);
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let code = dx_plan::slots::with_gate(Some(gate), || {
-            crate::exec::execute(
+        let code = slots::with_gate(Some(gate), || {
+            exec::execute(
                 &invocation(words),
                 harness.env_with(&runner, &mut out, &mut err),
             )
@@ -578,7 +595,7 @@ mod tests {
         assert!(run.contains(&"--port=8080".to_owned()), "{run:?}");
         assert!(!*run_busy, "the app runs without a slot");
         assert!(!*run_marked, "the app sees no held slot");
-        for setting in dx_plan::plan::BAZEL_SETTINGS {
+        for setting in BAZEL_SETTINGS {
             assert!(build.contains(&setting.to_owned()), "{build:?}");
             assert!(run.contains(&setting.to_owned()), "{run:?}");
         }
@@ -636,7 +653,7 @@ mod tests {
             assert!(
                 harness.seen_env.borrow().iter().all(|env| env
                     .iter()
-                    .all(|(key, _)| key != dx_plan::slots::SLOT_ENV_VAR)),
+                    .all(|(key, _)| key != SLOT_ENV_VAR)),
                 "{words:?}"
             );
         }
@@ -709,7 +726,7 @@ mod tests {
     #[test]
     fn run_ambiguous_is_operational() {
         let harness = Harness::new("run-amb");
-        std::fs::create_dir_all(harness.workspace.join("app")).expect("dir");
+        fs::create_dir_all(harness.workspace.join("app")).expect("dir");
         harness.query.script_stdout("//app:two\n//app:one\n");
         harness
             .query
@@ -1008,9 +1025,9 @@ mod tests {
     fn run_invocation(
         command: Command,
         output: OutputMode,
-        reports: Vec<dx_plan::args::ReportRequest>,
+        reports: Vec<ReportRequest>,
     ) -> Invocation {
-        let mut invocation = crate::test_support::parsed(&["run", "//app:bin"]);
+        let mut invocation = test_support::parsed(&["run", "//app:bin"]);
         invocation.command = command;
         invocation.output = output;
         invocation.reports = reports;
@@ -1023,7 +1040,7 @@ mod tests {
         let inv = run_invocation(
             Command::Run,
             OutputMode::Text { quiet: false },
-            vec![dx_plan::args::ReportRequest {
+            vec![ReportRequest {
                 format: "junit".to_owned(),
                 destination: "out.xml".to_owned(),
             }],

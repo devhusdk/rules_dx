@@ -1,3 +1,12 @@
+use super::super::audit_live_tests;
+use super::super::test_support::TEST_AUDIT_TODAY;
+use dx_adopt::dependency_sets;
+use dx_adopt::lock_hubs;
+use dx_audit::advisory_fetch;
+use dx_plan::args;
+use std::fs;
+use std::str;
+
 #[cfg(test)]
 mod tests {
     use dx_adopt::dependency_sets::Ecosystem;
@@ -76,7 +85,7 @@ source = { registry = "https://pypi.org/simple" }
 
     fn run_with(argv: &[&str], runner: &AuditRunner, harness: &Harness) -> (i32, String, String) {
         let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
-        let invocation = dx_plan::args::parse(&words).expect("parse");
+        let invocation = args::parse(&words).expect("parse");
         harness.execute_with(&invocation, runner)
     }
 
@@ -135,8 +144,7 @@ source = { registry = "https://pypi.org/simple" }
         argv.extend_from_slice(extra);
         argv.extend_from_slice(&["--report", "sarif=audit.sarif"]);
         let (code, out, err) = run_with(&argv, &runner, &harness);
-        let sarif =
-            std::fs::read_to_string(harness.workspace.join("audit.sarif")).unwrap_or_default();
+        let sarif = fs::read_to_string(harness.workspace.join("audit.sarif")).unwrap_or_default();
         (code, format!("{out}{sarif}"), err)
     }
 
@@ -343,8 +351,8 @@ source = { registry = "https://pypi.org/simple" }
         ];
         let (code, out, err) = run_with(&accept, &runner, &harness);
         assert_eq!(code, 0, "{out}{err}");
-        let written = std::fs::read_to_string(harness.workspace.join("security.toml"))
-            .expect("security.toml");
+        let written =
+            fs::read_to_string(harness.workspace.join("security.toml")).expect("security.toml");
         assert!(written.starts_with(before), "{written}");
         assert!(written.contains("versions = \"=3.2.0\""), "{written}");
         let (code, out, err) = run_with(
@@ -356,8 +364,8 @@ source = { registry = "https://pypi.org/simple" }
         assert!(!out.contains("vuln/PYSEC"), "{out}");
         let (code, out, err) = run_with(&accept, &runner, &harness);
         assert_eq!(code, 0, "{out}{err}");
-        let again = std::fs::read_to_string(harness.workspace.join("security.toml"))
-            .expect("security.toml");
+        let again =
+            fs::read_to_string(harness.workspace.join("security.toml")).expect("security.toml");
         assert_eq!(again, written);
     }
 
@@ -415,7 +423,7 @@ source = { registry = "https://pypi.org/simple" }
             &harness,
         );
         assert_eq!(code, 1, "{out}{err}");
-        let sarif = std::fs::read_to_string(harness.workspace.join("select.sarif")).expect("sarif");
+        let sarif = fs::read_to_string(harness.workspace.join("select.sarif")).expect("sarif");
         assert!(
             sarif.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
             "{sarif}"
@@ -462,7 +470,7 @@ source = { registry = "https://pypi.org/simple" }
     fn consumer_symlinked_lock_leaving_the_workspace_fails_in_both_families() {
         let harness = consumer_harness("escaping-lock", &uv_module(), false);
         let outside = harness.temp.join(Ecosystem::Uv.lockfile());
-        std::fs::write(&outside, UV_LOCK).unwrap();
+        fs::write(&outside, UV_LOCK).unwrap();
         for rel in [
             &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),
             &format!("services/worker/{}", Ecosystem::Uv.lockfile()),
@@ -526,10 +534,9 @@ source = { registry = "https://pypi.org/simple" }
 
     #[test]
     fn configured_and_builtin_selection_agree_on_names_and_scopes() {
-        let registry =
-            dx_adopt::dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
-                .expect("registry")
-                .expect("present");
+        let registry = dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
+            .expect("registry")
+            .expect("present");
         for selector in [
             "pypi-frontend",
             "pypi-worker",
@@ -537,7 +544,7 @@ source = { registry = "https://pypi.org/simple" }
             "//...",
             "services/worker/...",
         ] {
-            let update = dx_adopt::dependency_sets::resolve(&registry, &[selector.to_owned()])
+            let update = dependency_sets::resolve(&registry, &[selector.to_owned()])
                 .expect("update resolves");
             let audit = dx_exec_audit::resolve_configured_audit_sets(
                 &registry,
@@ -558,10 +565,9 @@ source = { registry = "https://pypi.org/simple" }
 
     #[test]
     fn excluded_sets_and_secret_paths_are_skipped_unless_named() {
-        let registry =
-            dx_adopt::dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
-                .expect("registry")
-                .expect("present");
+        let registry = dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
+            .expect("registry")
+            .expect("present");
         let excludes = vec!["//services/...".to_owned()];
         let names = |selector: &str| -> Vec<String> {
             dx_exec_audit::resolve_configured_audit_sets(
@@ -698,7 +704,7 @@ source = { registry = "https://pypi.org/simple" }
     }
 
     fn pinned_module() -> String {
-        let lock = dx_adopt::lock_hubs::lock_of("ruby").expect("ruby lock");
+        let lock = lock_hubs::lock_of("ruby").expect("ruby lock");
         format!(
             "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//apps/rb:{lock}\")\n"
         )
@@ -724,15 +730,12 @@ source = { registry = "https://pypi.org/simple" }
         harness.write_source(
             &format!(
                 "apps/rb/{}",
-                dx_adopt::dependency_sets::gemfile_lock().expect("state")
+                dependency_sets::gemfile_lock().expect("state")
             ),
             GEMFILE_LOCK,
         );
         harness.write_source(
-            &format!(
-                "apps/rb/{}",
-                dx_adopt::lock_hubs::lock_of("ruby").expect("ruby lock")
-            ),
+            &format!("apps/rb/{}", lock_hubs::lock_of("ruby").expect("ruby lock")),
             "{\"ecosystem\": \"ruby\", \"packages\": []}\n",
         );
         harness
@@ -749,7 +752,7 @@ source = { registry = "https://pypi.org/simple" }
         assert!(
             out.contains(&format!(
                 "apps/rb/{}",
-                dx_adopt::dependency_sets::gemfile_lock().expect("state")
+                dependency_sets::gemfile_lock().expect("state")
             )),
             "{out}"
         );
@@ -784,7 +787,7 @@ source = { registry = "https://pypi.org/simple" }
         harness.write_source(
             &format!(
                 "apps/php/{}",
-                dx_adopt::dependency_sets::composer_lock().expect("hub")
+                dependency_sets::composer_lock().expect("hub")
             ),
             COMPOSER_LOCK,
         );
@@ -798,7 +801,7 @@ source = { registry = "https://pypi.org/simple" }
         assert!(
             out.contains(&format!(
                 "apps/php/{}",
-                dx_adopt::dependency_sets::composer_lock().expect("hub")
+                dependency_sets::composer_lock().expect("hub")
             )),
             "{out}"
         );
@@ -1223,10 +1226,7 @@ source = { registry = "https://pypi.org/simple" }
             "source https://api.nuget.org/v3/index.json\nnuget Example.Lib\n",
         );
         harness.write_source(
-            &format!(
-                "dn/{}",
-                dx_adopt::lock_hubs::state_of("nuget").expect("hub")
-            ),
+            &format!("dn/{}", lock_hubs::state_of("nuget").expect("hub")),
             "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Example.Lib (1.1)\n",
         );
         harness
@@ -1243,7 +1243,7 @@ source = { registry = "https://pypi.org/simple" }
         assert!(
             out.contains(&format!(
                 "dn/{}",
-                dx_adopt::lock_hubs::state_of("nuget").expect("hub")
+                lock_hubs::state_of("nuget").expect("hub")
             )),
             "{out}"
         );
@@ -1365,13 +1365,13 @@ source = { registry = "https://pypi.org/simple" }
             &format!("perl/third_party/{}", cpan_lock()),
             &format!("{{\"packages\":[{{\"name\":\"Mojolicious\",\"archives\":[{{\"strip_prefix\":\"{release}\"}}]}}]}}\n"),
         );
-        let records = dx_audit::advisory_fetch::cpan_records(&format!("{{\"dists\":{CPANSA}}}"))
-            .expect("cpan records");
+        let records =
+            advisory_fetch::cpan_records(&format!("{{\"dists\":{CPANSA}}}")).expect("cpan records");
         write_cached(
             &harness,
             "cpan",
-            super::super::test_support::TEST_AUDIT_TODAY,
-            std::str::from_utf8(&records).expect("utf8"),
+            TEST_AUDIT_TODAY,
+            str::from_utf8(&records).expect("utf8"),
         );
         harness
     }
@@ -1508,14 +1508,13 @@ source = { registry = "https://pypi.org/simple" }
         let trivy = calls
             .iter()
             .find(|argv| {
-                argv[0] == super::super::audit_live_tests::hermetic_trivy()
+                argv[0] == audit_live_tests::hermetic_trivy()
                     && argv.iter().any(|arg| arg == "--input")
             })
             .expect("trivy");
-        let cache = harness.workspace.join(format!(
-            ".dx/local/advisory/{}/trivy",
-            super::super::test_support::TEST_AUDIT_TODAY
-        ));
+        let cache = harness
+            .workspace
+            .join(format!(".dx/local/advisory/{}/trivy", TEST_AUDIT_TODAY));
         assert!(
             trivy
                 .windows(2)
@@ -1613,7 +1612,7 @@ source = { registry = "https://pypi.org/simple" }
             audit_image("image-accept", DEBIAN_REPORT, None, &accept);
         assert_eq!(code, 0, "{out}");
         let path = harness.workspace.join("security.toml");
-        let written = std::fs::read_to_string(&path).expect("security.toml");
+        let written = fs::read_to_string(&path).expect("security.toml");
         assert!(
             written.contains("advisory = \"CVE-2022-3602\""),
             "{written}"
@@ -1648,10 +1647,7 @@ source = { registry = "https://pypi.org/simple" }
         again.extend_from_slice(&accept);
         let (code, out, err) = run_with(&again, &runner, &harness);
         assert_eq!(code, 0, "{out}{err}");
-        assert_eq!(
-            std::fs::read_to_string(&path).expect("security.toml"),
-            written
-        );
+        assert_eq!(fs::read_to_string(&path).expect("security.toml"), written);
     }
 
     #[test]

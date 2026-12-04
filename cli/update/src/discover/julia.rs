@@ -2,6 +2,7 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
 use std::cmp::Ordering;
+use toml_edit::Item;
 
 pub const DEFAULT_BASE: &str = "https://raw.githubusercontent.com/JuliaRegistries/General/master";
 
@@ -76,7 +77,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     for (version, entry) in doc.iter() {
         let yanked = entry
             .get("yanked")
-            .and_then(toml_edit::Item::as_bool)
+            .and_then(Item::as_bool)
             .unwrap_or(false);
         let version = strip_build(version);
         if yanked || (!prereleases && version.contains('-')) {
@@ -99,6 +100,8 @@ fn strip_build(version: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
+    use crate::discover::LookupError;
 
     const PROJECT: &str = "name = \"app\"\n\n[deps]\nOrderedCollections = \"bac558e1\"\nPreferences = \"21216c6a\"\nJSON = \"682c06a0\"\nDates = \"ade2ca70\"\n";
     const MANIFEST: &str = r#"manifest_format = "2.0"
@@ -158,7 +161,7 @@ version = "0.1.0"
             .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(listed, [("OrderedCollections", "1.6.0", "1.8.1")]);
-        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -166,7 +169,7 @@ version = "0.1.0"
         let only = ["Preferences".to_owned()];
         assert_eq!(
             run(&only, false).candidates,
-            Vec::<crate::discover::Candidate>::new()
+            Vec::<Candidate>::new()
         );
         let found = run(&only, true);
         assert_eq!(found.candidates[0].latest, "1.6.0-DEV");
@@ -184,7 +187,7 @@ version = "0.1.0"
             DEFAULT_BASE,
             &|_: &str| Err(DxError::failure("offline")),
         );
-        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors[0].package, "JSON");
     }
 }

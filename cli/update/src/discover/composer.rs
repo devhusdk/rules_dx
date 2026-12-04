@@ -3,6 +3,7 @@ use dx_error::DxError;
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";
 
@@ -113,7 +114,7 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
     let entries = json
         .get("packages")
         .and_then(|packages| packages.get(name))
-        .and_then(serde_json::Value::as_array)
+        .and_then(Value::as_array)
         .ok_or_else(|| DxError::failure("package not found"))?;
     entries
         .iter()
@@ -130,13 +131,13 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
             let repo = entry
                 .get("source")
                 .and_then(|source| source.get("url"))
-                .and_then(serde_json::Value::as_str)
+                .and_then(Value::as_str)
                 .and_then(github_repo);
             Some((
                 version.to_owned(),
                 entry
                     .get("time")
-                    .and_then(serde_json::Value::as_str)
+                    .and_then(Value::as_str)
                     .map(str::to_owned),
                 prerelease,
                 repo,

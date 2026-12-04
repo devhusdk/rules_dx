@@ -1,5 +1,9 @@
 use dx_plan::args::Command;
 use dx_plan::args::help::usage_banner;
+use predicates::str;
+use std::env;
+use std::fs;
+use std::path::Path;
 
 fn banner() -> String {
     usage_banner()
@@ -7,27 +11,27 @@ fn banner() -> String {
 
 #[test]
 fn help_process_exits_zero_with_brand() {
-    let root = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    let binary = std::path::Path::new(&root)
+    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    let binary = Path::new(&root)
         .join(workspace)
         .join("cli/cli/dx");
     assert_cmd::Command::new(binary)
         .arg("--help")
         .assert()
         .success()
-        .stdout(predicates::str::contains("Run Bazel workflows"));
+        .stdout(str::contains("Run Bazel workflows"));
 }
 
 #[test]
 fn usage_errors_print_the_command_usage() {
-    let root = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    let binary = std::path::Path::new(&root)
+    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    let binary = Path::new(&root)
         .join(workspace)
         .join("cli/cli/dx");
     let scratch = dx_test_scratch::scratch("usage-banner-").unwrap();
-    std::fs::write(scratch.path().join("MODULE.bazel"), "").expect("scratch workspace");
+    fs::write(scratch.path().join("MODULE.bazel"), "").expect("scratch workspace");
     let rendered = |argv: &[&str]| -> String {
         let output = assert_cmd::Command::new(&binary)
             .current_dir(scratch.path())
@@ -68,13 +72,13 @@ fn usage_errors_print_the_command_usage() {
 
 #[test]
 fn clap_renders_the_error_and_supplies_the_suggestion() {
-    let root = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    let binary = std::path::Path::new(&root)
+    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    let binary = Path::new(&root)
         .join(workspace)
         .join("cli/cli/dx");
     let scratch = dx_test_scratch::scratch("clap-error-").unwrap();
-    std::fs::write(scratch.path().join("MODULE.bazel"), "").expect("scratch workspace");
+    fs::write(scratch.path().join("MODULE.bazel"), "").expect("scratch workspace");
     let rendered = |argv: &[&str]| -> String {
         let output = assert_cmd::Command::new(&binary)
             .current_dir(scratch.path())

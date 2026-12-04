@@ -1,4 +1,5 @@
 use super::*;
+use dx_error::ErrorKind;
 
 fn marker(kind: &str) -> String {
     ["LCOV", "_EXCL", kind].concat()
@@ -82,7 +83,7 @@ fn rejects_bad_headers_and_unknown_cells() {
         .to_string();
     assert!(error.contains("unknown cell"), "{error}");
     let error = parse_source_manifest("").unwrap_err();
-    assert_eq!(error.kind(), dx_error::ErrorKind::Failure);
+    assert_eq!(error.kind(), ErrorKind::Failure);
 }
 
 #[test]

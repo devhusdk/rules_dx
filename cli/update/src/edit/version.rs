@@ -1,4 +1,5 @@
 use super::sets::UpdateSet;
+use std::cmp::Ordering;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WidenVersion {
@@ -56,7 +57,7 @@ pub fn is_stable(version: &semver::Version) -> bool {
 }
 
 #[must_use]
-pub fn compare(left: &semver::Version, right: &semver::Version) -> std::cmp::Ordering {
+pub fn compare(left: &semver::Version, right: &semver::Version) -> Ordering {
     left.cmp(right)
 }
 
@@ -221,6 +222,7 @@ fn is_commit_sha(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cmp::Ordering;
 
     #[test]
     fn semver_sets_require_exact_stable_shapes() {
@@ -256,7 +258,7 @@ mod tests {
                 assert!(!is_stable(&version));
                 assert_eq!(
                     compare(&version, &"1.2.3".parse().expect("stable")),
-                    std::cmp::Ordering::Less
+                    Ordering::Less
                 );
             }
             WidenVersion::GitTag(_)
@@ -338,9 +340,9 @@ mod tests {
     fn ordering_delegates_to_upstream_semver() {
         let low: semver::Version = "1.2.3".parse().expect("low");
         let high: semver::Version = "1.10.0".parse().expect("high");
-        assert_eq!(compare(&low, &high), std::cmp::Ordering::Less);
-        assert_eq!(compare(&high, &low), std::cmp::Ordering::Greater);
-        assert_eq!(compare(&low, &low), std::cmp::Ordering::Equal);
+        assert_eq!(compare(&low, &high), Ordering::Less);
+        assert_eq!(compare(&high, &low), Ordering::Greater);
+        assert_eq!(compare(&low, &low), Ordering::Equal);
     }
 
     #[test]

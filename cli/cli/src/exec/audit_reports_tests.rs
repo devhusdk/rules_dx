@@ -1,37 +1,58 @@
 use super::audit_live_tests::*;
 use super::test_support::*;
 use crate::exec::execute;
+use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
+use dx_audit::exception::SecurityProblem;
+use dx_audit::license_expr::Tier;
+use dx_audit::license_policy;
+use dx_audit::secrets;
+use dx_audit::secrets::BASE_CONFIG_PATH;
+use dx_audit::secrets::IGNORED_QUERY;
+use dx_audit::secrets::TOOL_ENV_VAR;
+use dx_ecosystems::Ecosystem;
+use dx_exec_reports::pinned_tool::QueryBazel;
+use dx_plan::args;
+use dx_process::PinnedVar;
+use serde_sarif::sarif::Sarif;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::io::ErrorKind;
+use std::iter;
+use std::path;
+use std::path::Path;
+use std::path::PathBuf;
 
 #[test]
 fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
     struct Unavailable;
     impl dx_process::Runner for Unavailable {
         fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-            if var == dx_audit::secrets::TOOL_ENV_VAR {
-                dx_process::PinnedVar::Path(std::path::PathBuf::from(hermetic_gitleaks()))
+            if var == TOOL_ENV_VAR {
+                PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
             } else {
-                dx_process::PinnedVar::Unset
+                PinnedVar::Unset
             }
         }
         fn run(
             &self,
             _: &[String],
-            _: &std::path::Path,
+            _: &Path,
             _: &[(&str, &str)],
-        ) -> std::io::Result<dx_process::ChildStatus> {
-            Err(std::io::Error::other("cannot spawn pinned tool"))
+        ) -> io::Result<dx_process::ChildStatus> {
+            Err(io::Error::other("cannot spawn pinned tool"))
         }
         fn run_hermetic(
             &self,
             argv: &[String],
-            cwd: &std::path::Path,
+            cwd: &Path,
             env: &[(&str, &str)],
-        ) -> std::io::Result<dx_process::ChildStatus> {
+        ) -> io::Result<dx_process::ChildStatus> {
             self.run(argv, cwd, env)
         }
     }
     let harness = Harness::new("audit-launch-failed");
-    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
+    let bazel = QueryBazel {
         query_runner: &harness.query,
         workspace: &harness.workspace,
         startup: &[],
@@ -59,7 +80,7 @@ fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
 fn license_policy_read_failures_and_empty_default_are_explicit() {
     let harness = Harness::new("license-policy-io");
     let path = harness.workspace.join("license.toml");
-    std::fs::write(&path, " \n").expect("empty");
+    fs::write(&path, " \n").expect("empty");
     assert!(
         dx_exec_audit::load_license_policy(&harness.workspace)
             .expect("default")
@@ -67,16 +88,16 @@ fn license_policy_read_failures_and_empty_default_are_explicit() {
             .allow
             .contains("MIT")
     );
-    std::fs::write(&path, [0xff]).expect("invalid utf8");
+    fs::write(&path, [0xff]).expect("invalid utf8");
     assert!(matches!(
         dx_exec_audit::load_license_policy(&harness.workspace),
-        Err(dx_exec_audit::AuditError::NotUtf8 { .. })
+        Err(AuditError::NotUtf8 { .. })
     ));
-    std::fs::remove_file(&path).expect("remove");
-    std::fs::create_dir_all(&path).expect("directory");
+    fs::remove_file(&path).expect("remove");
+    fs::create_dir_all(&path).expect("directory");
     assert!(matches!(
         dx_exec_audit::load_license_policy(&harness.workspace),
-        Err(dx_exec_audit::AuditError::Read { .. })
+        Err(AuditError::Read { .. })
     ));
 }
 
@@ -253,7 +274,7 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
             );
         }
     }
-    let load = |text: &str| dx_audit::license_policy::load_licenses(Some(text)).expect("policy");
+    let load = |text: &str| license_policy::load_licenses(Some(text)).expect("policy");
     let roots = |labels: &[&str]| {
         labels
             .iter()
@@ -263,12 +284,12 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
     let wide = load(policy);
     assert_eq!(
         dx_exec_audit::tier_for_roots(&wide, &roots(&["//cli/cli:dx_cli", "//cli/audit:dx_audit"])),
-        dx_audit::license_expr::Tier::Internal
+        Tier::Internal
     );
     let narrow = load("schema_version = 1\n[distribution]\ninternal = [\"//cli/...\"]\n");
     assert_eq!(
         dx_exec_audit::tier_for_roots(&narrow, &roots(&["//cli/cli:dx_cli", "//go:x"])),
-        dx_audit::license_expr::Tier::Distributed
+        Tier::Distributed
     );
 }
 
@@ -316,7 +337,7 @@ fn license_exceptions_only_approve_matching_current_findings() {
             head.write_source(
                 &format!(
                     "cc/private/tools/context/{}",
-                    dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
+                    Ecosystem::Cargo.lockfiles()[0]
                 ),
                 "{",
             );
@@ -326,7 +347,7 @@ fn license_exceptions_only_approve_matching_current_findings() {
     assert!(
         err.contains(&format!(
             "could not parse cc/private/tools/context/{}",
-            dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
+            Ecosystem::Cargo.lockfiles()[0]
         )),
         "{err}"
     );
@@ -348,7 +369,7 @@ fn license_accept_writes_an_exception_that_covers_the_finding() {
         ];
         argv.extend_from_slice(extra);
         let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
-        let invocation = dx_plan::args::parse(&words).expect("parse");
+        let invocation = args::parse(&words).expect("parse");
         harness.execute_with(&invocation, &AuditRunner::clean())
     };
     let accept = [
@@ -362,12 +383,12 @@ fn license_accept_writes_an_exception_that_covers_the_finding() {
     assert_eq!(run(&[]).0, 1);
     let (code, out, err) = run(&accept);
     assert_eq!(code, 0, "{out}{err}");
-    let written = std::fs::read_to_string(harness.workspace.join("license.toml")).expect("file");
+    let written = fs::read_to_string(harness.workspace.join("license.toml")).expect("file");
     assert!(written.starts_with(policy), "{written}");
     assert!(written.contains("versions = \"=1.0.0\""), "{written}");
     assert_eq!(run(&[]).0, 0);
     assert_eq!(run(&accept).0, 0);
-    let again = std::fs::read_to_string(harness.workspace.join("license.toml")).expect("file");
+    let again = fs::read_to_string(harness.workspace.join("license.toml")).expect("file");
     assert_eq!(again, written);
 }
 
@@ -451,7 +472,7 @@ const CLEAN_SARIF: &str =
 
 fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEvent>) {
     let runner = AuditRunner::with_sarif(Some(0), CLEAN_SARIF);
-    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
+    let bazel = QueryBazel {
         query_runner: &harness.query,
         workspace: &harness.workspace,
         startup: &[],
@@ -479,8 +500,8 @@ fn config_arg(argv: &[String]) -> Option<String> {
 }
 
 fn ignored_query_argv() -> Vec<String> {
-    std::iter::once("git")
-        .chain(dx_audit::secrets::IGNORED_QUERY)
+    iter::once("git")
+        .chain(IGNORED_QUERY)
         .map(ToOwned::to_owned)
         .collect()
 }
@@ -499,13 +520,13 @@ fn secrets_scan_skips_git_ignored_paths() {
     );
     assert!(harness.query.calls.borrow().is_empty());
     let config = config_arg(&argv).expect("--config");
-    let config = std::path::PathBuf::from(config);
+    let config = PathBuf::from(config);
     assert!(config.is_absolute(), "{config:?}");
     assert!(config.starts_with(&harness.temp), "{config:?}");
-    let written = std::fs::read_to_string(&config).expect("config");
-    let base = std::path::absolute(harness.workspace.join(dx_audit::secrets::BASE_CONFIG_PATH))
+    let written = fs::read_to_string(&config).expect("config");
+    let base = path::absolute(harness.workspace.join(BASE_CONFIG_PATH))
         .expect("absolute base");
-    let expected = dx_audit::secrets::scoped_config(
+    let expected = secrets::scoped_config(
         Some(USER_CONFIG),
         &[r"^ign(?:/|$)".to_owned(), r"^local\.env$".to_owned()],
         &base.to_string_lossy(),
@@ -529,7 +550,7 @@ fn secrets_scan_without_user_config_scopes_the_default_rules() {
     harness.query.script_git(0, "ign/\0");
     let (argv, diagnostics) = scan_secrets(&harness);
     let config = config_arg(&argv).expect("--config");
-    let written = std::fs::read_to_string(config).expect("config");
+    let written = fs::read_to_string(config).expect("config");
     assert!(written.contains("[extend]"), "{written}");
     assert!(written.contains("base.toml"), "{written}");
     assert!(!written.contains("useDefault"), "{written}");
@@ -547,7 +568,7 @@ fn secrets_scan_always_passes_a_config_and_an_empty_ignore_path() {
         .iter()
         .position(|arg| arg == "--gitleaks-ignore-path")
         .expect("--gitleaks-ignore-path");
-    assert!(!std::path::Path::new(&argv[index + 1]).exists());
+    assert!(!Path::new(&argv[index + 1]).exists());
 }
 
 #[test]
@@ -559,7 +580,7 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
         "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\npaths = [\"a\"]\n",
     );
     let runner = AuditRunner::with_sarif(Some(0), CLEAN_SARIF);
-    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
+    let bazel = QueryBazel {
         query_runner: &harness.query,
         workspace: &harness.workspace,
         startup: &[],
@@ -597,7 +618,7 @@ fn secrets_scan_writes_the_base_config_when_git_gives_nothing() {
             }
             let (argv, _) = scan_secrets(&harness);
             let config = config_arg(&argv).expect("--config");
-            let written = std::fs::read_to_string(config).expect("config");
+            let written = fs::read_to_string(config).expect("config");
             assert!(
                 written.contains("base.toml"),
                 "{case} {user_config}: {written}"
@@ -665,7 +686,7 @@ fn advisory_loader_rejects_unusable_advisory_data() {
         assert!(expected, "{variant}: {error}");
         assert_eq!(
             error.code(),
-            dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED,
+            CODE_ADVISORY_REFRESH_FAILED,
             "{variant}"
         );
     }
@@ -678,8 +699,8 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
         harness: &Harness,
         report: &str,
         driver: &str,
-    ) -> std::collections::BTreeMap<String, String> {
-        let sarif = std::fs::read_to_string(harness.workspace.join(report)).expect("sarif");
+    ) -> BTreeMap<String, String> {
+        let sarif = fs::read_to_string(harness.workspace.join(report)).expect("sarif");
         let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
         let runs = value["runs"].as_array().expect("runs");
         let run = runs
@@ -688,8 +709,8 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
                 run["tool"]["driver"]["name"] == serde_json::Value::String(driver.to_owned())
             })
             .unwrap_or_else(|| panic!("{driver} run in {value}"));
-        let mut by_package: std::collections::BTreeMap<String, String> =
-            std::collections::BTreeMap::default();
+        let mut by_package: BTreeMap<String, String> =
+            BTreeMap::default();
         for result in run["results"].as_array().expect("results") {
             let message = result["message"]["text"].as_str().expect("message");
             let package = message.split('@').next().expect("package").to_owned();
@@ -711,7 +732,7 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
     let harness = Harness::new("audit-lock-paths");
     write_hubs(&harness);
     harness.write_source(
-        &dx_ecosystems::Ecosystem::Npm.lockfiles()[0],
+        &Ecosystem::Npm.lockfiles()[0],
         "lockfileVersion: '9.0'\n\npackages:\n\n  'pnpmonly@1.0.0':\n    resolution: {integrity: sha512-abc}\n",
     );
     harness.write_source(
@@ -736,7 +757,7 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
         let by_package = sarif_paths(&harness, report, driver);
         assert_eq!(
             by_package.get("pnpmonly").map(String::as_str),
-            dx_ecosystems::Ecosystem::Npm
+            Ecosystem::Npm
                 .lockfiles()
                 .first()
                 .map(String::as_str),
@@ -829,7 +850,7 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
         vuln["path"],
         serde_json::json!(format!(
             "third_party/go/{}",
-            dx_ecosystems::Ecosystem::Go.manifest_name()
+            Ecosystem::Go.manifest_name()
         ))
     );
     let message = vuln["message"].as_str().expect("message");
@@ -870,7 +891,7 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
         license["path"],
         serde_json::json!(format!(
             "cc/private/tools/context/{}",
-            dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
+            Ecosystem::Cargo.lockfiles()[0]
         ))
     );
     let message = license["message"].as_str().expect("message");
@@ -903,7 +924,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
     assert!(
         line.starts_with(&format!(
             "third_party/go/{}: error: ",
-            dx_ecosystems::Ecosystem::Go.manifest_name()
+            Ecosystem::Go.manifest_name()
         )),
         "{line}"
     );
@@ -929,7 +950,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
     assert!(
         line.starts_with(&format!(
             "cc/private/tools/context/{}: error: demo@1.0.0 license AGPL-3.0-only",
-            dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
+            Ecosystem::Cargo.lockfiles()[0]
         )),
         "{line}"
     );
@@ -951,7 +972,7 @@ fn audit_reports_sarif_to_file() {
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
     assert_eq!(runner.calls.borrow().len(), 0);
     assert_eq!(code, 0, "{out_text}{err_text}");
-    let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
+    let sarif = fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
     let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
     assert_eq!(value["version"], serde_json::json!("2.1.0"));
     assert_eq!(
@@ -970,7 +991,7 @@ fn audit_reports_sarif_to_file() {
         runs[0].get("invocations").is_none(),
         "complete run carries no unsuccessful invocation: {value}"
     );
-    let typed: serde_sarif::sarif::Sarif = serde_json::from_str(&sarif).expect("typed SARIF");
+    let typed: Sarif = serde_json::from_str(&sarif).expect("typed SARIF");
     assert_eq!(typed.runs.len(), 1);
     assert_eq!(typed.runs[0].tool.driver.name, "license");
 }
@@ -993,7 +1014,7 @@ fn license_spdx_report_is_valid_and_repeatable() {
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
         assert_eq!(code, 0, "{out_text}{err_text}");
         documents
-            .push(std::fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx"));
+            .push(fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx"));
     }
     assert_eq!(documents[0], documents[1]);
     assert_eq!(
@@ -1029,10 +1050,10 @@ fn license_writes_spdx_and_cyclonedx_from_one_run() {
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
         assert_eq!(code, 0, "{out_text}{err_text}");
-        let spdx = std::fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx");
+        let spdx = fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx");
         assert_eq!(dx_sbom_schema::spdx_errors(&spdx), Vec::<String>::new());
         documents.push(
-            std::fs::read_to_string(harness.workspace.join("out.cdx.json")).expect("cyclonedx"),
+            fs::read_to_string(harness.workspace.join("out.cdx.json")).expect("cyclonedx"),
         );
     }
     assert_eq!(documents[0], documents[1]);
@@ -1082,7 +1103,7 @@ fn audit_sarif_run_shape_pins_family_tools_and_ordering() {
     .expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
     assert_eq!(code, 0, "{out_text}{err_text}");
-    let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
+    let sarif = fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
     let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
     let names: Vec<&str> = value["runs"]
         .as_array()
@@ -1099,7 +1120,7 @@ fn audit_sarif_run_shape_pins_family_tools_and_ordering() {
         parse(&["security".to_owned(), "--report=sarif=out.sarif".to_owned()]).expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
     assert_eq!(code, 0, "{out_text}{err_text}");
-    let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
+    let sarif = fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
     let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
     assert_eq!(value["version"], serde_json::json!("2.1.0"));
     let runs = value["runs"].as_array().expect("runs");
@@ -1140,7 +1161,7 @@ fn audit_sarif_partial_marks_unsuccessful_while_retaining_findings() {
         parse(&["security".to_owned(), "--report=sarif=out.sarif".to_owned()]).expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
     assert_eq!(code, 1, "{out_text}{err_text}");
-    let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
+    let sarif = fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
     let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
     assert_eq!(value["version"], serde_json::json!("2.1.0"));
     let runs = value["runs"].as_array().expect("runs");
@@ -1212,25 +1233,25 @@ fn audit_errors_stay_typed_with_stable_display() {
         "no owning dependency set for \"cc/tests/fixtures/adopt_cpp/solo:solo\"; audited sets: cargo, go, npm"
     );
     let read = AuditError::Read {
-        rel: dx_ecosystems::Ecosystem::Npm.lockfiles()[0].clone(),
-        error: std::io::Error::new(std::io::ErrorKind::NotFound, "boom"),
+        rel: Ecosystem::Npm.lockfiles()[0].clone(),
+        error: io::Error::new(ErrorKind::NotFound, "boom"),
     };
     assert_eq!(
         read.to_string(),
         format!(
             "could not read {}: boom",
-            dx_ecosystems::Ecosystem::Npm.lockfiles()[0]
+            Ecosystem::Npm.lockfiles()[0]
         )
     );
     assert!(read.source().is_some());
     assert_eq!(
         AuditError::NotUtf8 {
-            rel: dx_ecosystems::Ecosystem::Npm.lockfiles()[0].clone(),
+            rel: Ecosystem::Npm.lockfiles()[0].clone(),
         }
         .to_string(),
         format!(
             "could not read {}: not valid UTF-8",
-            dx_ecosystems::Ecosystem::Npm.lockfiles()[0]
+            Ecosystem::Npm.lockfiles()[0]
         )
     );
     assert_eq!(
@@ -1258,26 +1279,26 @@ fn audit_errors_stay_typed_with_stable_display() {
     );
     assert_eq!(
         AuditError::LockMissing {
-            rel: dx_ecosystems::Ecosystem::Npm.lockfiles()[0].clone(),
+            rel: Ecosystem::Npm.lockfiles()[0].clone(),
         }
         .to_string(),
         format!(
             "could not read {}: no such file",
-            dx_ecosystems::Ecosystem::Npm.lockfiles()[0]
+            Ecosystem::Npm.lockfiles()[0]
         )
     );
     assert_eq!(
         AuditError::LockParse {
-            rel: dx_ecosystems::Ecosystem::Npm.lockfiles()[0].clone(),
+            rel: Ecosystem::Npm.lockfiles()[0].clone(),
             detail: "boom".to_owned(),
         }
         .to_string(),
         format!(
             "could not parse {}: boom",
-            dx_ecosystems::Ecosystem::Npm.lockfiles()[0]
+            Ecosystem::Npm.lockfiles()[0]
         )
     );
-    let security = AuditError::SecurityInvalid(dx_audit::exception::SecurityProblem::InvalidToml {
+    let security = AuditError::SecurityInvalid(SecurityProblem::InvalidToml {
         message: "schema_version is missing".to_owned(),
     });
     assert_eq!(
@@ -1297,7 +1318,7 @@ fn audit_errors_stay_typed_with_stable_display() {
     assert!(matches!(missing, AuditError::OfflineRequired { .. }));
     assert!(missing.to_string().contains("offline_required"));
     let lock_missing = AuditError::LockMissing {
-        rel: dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].clone(),
+        rel: Ecosystem::Cargo.lockfiles()[0].clone(),
     };
     assert_eq!(missing.code(), "offline_required");
     assert_eq!(lock_missing.code(), "audit_failed");

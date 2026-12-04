@@ -1,10 +1,15 @@
+use serde_json::Value;
+use std::fs;
+use std::io;
+use std::path::Path;
+
 pub const WORKFLOW_DIR: &str = ".github/workflows";
 
 pub const COMMIT_JSON_ENV: &str = "DX_BUMP_GITHUB_COMMIT_JSON";
 
 #[must_use]
 pub fn workflow_file(name: &str) -> bool {
-    std::path::Path::new(name)
+    Path::new(name)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
 }
@@ -239,12 +244,12 @@ pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Optio
     Some(out)
 }
 
-pub fn list_workflows(workspace: &std::path::Path) -> std::io::Result<Vec<String>> {
-    let mut names: Vec<String> = std::fs::read_dir(workspace.join(WORKFLOW_DIR))?
+pub fn list_workflows(workspace: &Path) -> io::Result<Vec<String>> {
+    let mut names: Vec<String> = fs::read_dir(workspace.join(WORKFLOW_DIR))?
         .filter_map(|entry| {
             let entry = entry.ok()?;
             let name = entry.file_name().into_string().ok()?;
-            let is_file = std::fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file());
+            let is_file = fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file());
             (workflow_file(&name) && is_file).then(|| format!("{WORKFLOW_DIR}/{name}"))
         })
         .collect();
@@ -303,7 +308,7 @@ pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
         }
         (UsesKind::Job, Some(path)) => {
             path.starts_with(".github/workflows/")
-                && (std::path::Path::new(path).extension().is_some_and(|ext| {
+                && (Path::new(path).extension().is_some_and(|ext| {
                     ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml")
                 }))
         }
@@ -368,7 +373,7 @@ pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolve
         .ok_or(GhaResolveError::InvalidJson)?;
     let object = value.as_object().ok_or(GhaResolveError::InvalidJson)?;
     match object.get("sha") {
-        Some(serde_json::Value::String(sha)) => {
+        Some(Value::String(sha)) => {
             if dx_digest::is_commit_sha(sha) {
                 Ok(sha.clone())
             } else {
@@ -376,7 +381,7 @@ pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolve
             }
         }
         _ => match object.get("message") {
-            Some(serde_json::Value::String(message)) => Err(GhaResolveError::Upstream {
+            Some(Value::String(message)) => Err(GhaResolveError::Upstream {
                 message: message.clone(),
             }),
             _ => Err(GhaResolveError::MissingSha),
@@ -431,25 +436,28 @@ mod comment_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+    use std::ffi::OsStr;
+    use std::fs;
 
     #[test]
     fn list_workflows_keeps_only_utf8_files() {
-        let root = std::env::temp_dir().join(format!("dx-gha-list-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("dx-gha-list-{}", std::process::id()));
         dx_atomic_fs::discard_dir(&root);
         let dir = root.join(WORKFLOW_DIR);
-        std::fs::create_dir_all(dir.join("folder.yml")).unwrap();
-        std::fs::write(dir.join("ci.yml"), "name: ci\n").unwrap();
-        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        fs::create_dir_all(dir.join("folder.yml")).unwrap();
+        fs::write(dir.join("ci.yml"), "name: ci\n").unwrap();
+        fs::write(dir.join("notes.txt"), "x").unwrap();
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             use std::os::unix::ffi::OsStrExt;
-            let odd = dir.join(std::ffi::OsStr::from_bytes(b"bad\xff.yml"));
-            std::fs::write(odd, "name: odd\n").unwrap();
+            let odd = dir.join(OsStr::from_bytes(b"bad\xff.yml"));
+            fs::write(odd, "name: odd\n").unwrap();
         }
         assert_eq!(
             list_workflows(&root).unwrap(),
             vec![".github/workflows/ci.yml".to_owned()]
         );
-        std::fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
     }
 }

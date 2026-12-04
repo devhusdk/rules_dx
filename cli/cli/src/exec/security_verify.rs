@@ -9,6 +9,11 @@ use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, reso
 use dx_output::{FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event};
 use dx_plan::args::Invocation;
 use std::path::{Path, PathBuf};
+use base64::engine::general_purpose::STANDARD;
+use serde_json::Value;
+use std::fs;
+use std::io::ErrorKind;
+use std::io::Write;
 
 pub(crate) const COSIGN_VAR: &str = "DX_COSIGN_BIN";
 pub(crate) const COSIGN_LABEL: &str = dx_families::COSIGN;
@@ -111,13 +116,13 @@ pub(crate) fn read_bundle(text: &str) -> Result<BundleInfo, String> {
 }
 
 fn certificate_der(value: &serde_json::Value) -> Option<Vec<u8>> {
-    let engine = base64::engine::general_purpose::STANDARD;
+    let engine = STANDARD;
     let raw = value
         .pointer("/verificationMaterial/certificate/rawBytes")
         .or_else(|| {
             value.pointer("/verificationMaterial/x509CertificateChain/certificates/0/rawBytes")
         })
-        .and_then(serde_json::Value::as_str);
+        .and_then(Value::as_str);
     if let Some(raw) = raw {
         return engine.decode(raw).ok();
     }
@@ -184,7 +189,7 @@ fn absolute(path: &str) -> PathBuf {
     dx_process::current_directory().map_or_else(|_| path.to_path_buf(), |cwd| cwd.join(path))
 }
 
-fn emit_lines(output: OutputMode, out: &mut dyn std::io::Write, lines: &[String]) -> i32 {
+fn emit_lines(output: OutputMode, out: &mut dyn Write, lines: &[String]) -> i32 {
     if output == OutputMode::Json {
         for line in lines {
             let notice = notice_event(&NoticeEvent {
@@ -218,10 +223,10 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
         ..
     } = env;
     let output = invocation.output;
-    let usage = |out: &mut dyn std::io::Write, err: &mut dyn std::io::Write, error: &DxError| {
+    let usage = |out: &mut dyn Write, err: &mut dyn Write, error: &DxError| {
         report_dx_error(output, out, err, CODE_INVALID_ARGUMENTS, error)
     };
-    let failed = |out: &mut dyn std::io::Write, err: &mut dyn std::io::Write, message: String| {
+    let failed = |out: &mut dyn Write, err: &mut dyn Write, message: String| {
         report_dx_error(
             output,
             out,
@@ -250,7 +255,7 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
     if !file.is_file() {
         return failed(out, err, format!("{}: no such file", file.display()));
     }
-    let info = match std::fs::read_to_string(&bundle)
+    let info = match fs::read_to_string(&bundle)
         .map_err(|error| error.to_string())
         .and_then(|text| read_bundle(&text))
     {
@@ -329,7 +334,7 @@ pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
                 ),
             );
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        Err(error) if error.kind() == ErrorKind::NotFound => {
             return failed(
                 out,
                 err,

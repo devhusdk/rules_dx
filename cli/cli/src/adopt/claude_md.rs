@@ -2,13 +2,15 @@ use std::io;
 use std::path::Path;
 
 use super::agents::{FILE as AGENTS, eol, target};
+use io::ErrorKind;
+use std::fs;
 
-pub(crate) const FILE: &str = "CLAUDE.md";
+pub(in crate) const FILE: &str = "CLAUDE.md";
 const NESTED: &str = ".claude/CLAUDE.md";
 const IMPORT: &str = "@AGENTS.md";
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum State {
+pub(in crate) enum State {
     Imported,
     Linked,
     Missing,
@@ -55,32 +57,32 @@ fn has_token(text: &str, tokens: &[&str]) -> bool {
 }
 
 fn read(path: &Path) -> io::Result<Option<String>> {
-    match std::fs::read_to_string(path) {
+    match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
 }
 
 fn links_to_agents(workspace: &Path) -> bool {
     let path = workspace.join(FILE);
-    let Ok(meta) = std::fs::symlink_metadata(&path) else {
+    let Ok(meta) = fs::symlink_metadata(&path) else {
         return false;
     };
     if !meta.file_type().is_symlink() {
         return false;
     }
     match (
-        std::fs::canonicalize(&path),
-        std::fs::canonicalize(workspace.join(AGENTS)),
+        fs::canonicalize(&path),
+        fs::canonicalize(workspace.join(AGENTS)),
     ) {
         (Ok(a), Ok(b)) => a == b,
-        _ => std::fs::read_link(&path)
+        _ => fs::read_link(&path)
             .is_ok_and(|link| link == Path::new(AGENTS) || link == Path::new("./AGENTS.md")),
     }
 }
 
-pub(crate) fn state(workspace: &Path) -> io::Result<State> {
+pub(in crate) fn state(workspace: &Path) -> io::Result<State> {
     if links_to_agents(workspace) {
         return Ok(State::Linked);
     }
@@ -102,7 +104,7 @@ pub(crate) fn state(workspace: &Path) -> io::Result<State> {
     })
 }
 
-pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
+pub(in crate) fn write(workspace: &Path) -> io::Result<bool> {
     match state(workspace)? {
         State::Imported | State::Linked => return Ok(false),
         State::Missing | State::Absent => {}
@@ -122,8 +124,8 @@ pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
-pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
-    if std::fs::symlink_metadata(workspace.join(FILE)).is_err() {
+pub(in crate) fn refresh(workspace: &Path) -> io::Result<bool> {
+    if fs::symlink_metadata(workspace.join(FILE)).is_err() {
         return Ok(false);
     }
     write(workspace)
@@ -132,15 +134,16 @@ pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn refresh_leaves_an_absent_file_and_imports_into_an_existing_one() {
         let dir = scratch("dx-claude-md-refresh-").unwrap();
         assert!(!refresh(dir.path()).expect("absent"));
         assert!(!dir.path().join(FILE).exists());
-        std::fs::write(dir.path().join(FILE), "# Mine\n").expect("write");
+        fs::write(dir.path().join(FILE), "# Mine\n").expect("write");
         assert!(refresh(dir.path()).expect("existing"));
-        let text = std::fs::read_to_string(dir.path().join(FILE)).expect("read");
+        let text = fs::read_to_string(dir.path().join(FILE)).expect("read");
         assert!(text.contains(IMPORT), "{text}");
     }
 
@@ -148,12 +151,12 @@ mod tests {
 
     fn put(dir: &Path, rel: &str, text: &str) {
         let path = dir.join(rel);
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        std::fs::write(path, text).expect("write");
+        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        fs::write(path, text).expect("write");
     }
 
     fn get(dir: &Path, rel: &str) -> String {
-        std::fs::read_to_string(dir.join(rel)).expect("read")
+        fs::read_to_string(dir.join(rel)).expect("read")
     }
 
     #[test]
@@ -168,7 +171,7 @@ mod tests {
     #[test]
     fn a_directory_in_place_of_the_file_is_an_error() {
         let dir = scratch("dx-claude-md-dir-").unwrap();
-        std::fs::create_dir_all(dir.path().join(FILE)).expect("dir");
+        fs::create_dir_all(dir.path().join(FILE)).expect("dir");
         drop(state(dir.path()).expect_err("expected an error"));
     }
 
@@ -249,7 +252,7 @@ mod tests {
             "# Memory\n\n@AGENTS.md\n"
         );
         assert!(
-            std::fs::symlink_metadata(dir.path().join(FILE))
+            fs::symlink_metadata(dir.path().join(FILE))
                 .expect("meta")
                 .file_type()
                 .is_symlink()

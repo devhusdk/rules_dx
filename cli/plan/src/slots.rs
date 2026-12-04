@@ -1,3 +1,9 @@
+/// The admit module.
+pub mod admit;
+
+/// The pressure module.
+pub mod pressure;
+
 use alloc::collections::BTreeSet;
 use core::cell::RefCell;
 use core::ops::Range;
@@ -33,6 +39,8 @@ use std::env;
 use std::fs;
 use std::thread;
 
+use pressure::{HostPressure, NoSignal, PRESSURE_WAIT, Pressure, PressurePause};
+
 /// The waiting for build slot code.
 pub const WAITING_FOR_BUILD_SLOT_CODE: &str = "waiting_for_build_slot";
 /// The build slot skipped code.
@@ -46,49 +54,7 @@ pub const DISK_LOW_CODE: &str = "disk_low";
 
 pub(in crate) const SLOT_MAX_IDLE_SECS: u64 = 3600;
 
-#[must_use]
-/// Slot idle secs.
-#[inline]
-pub fn slot_idle_secs(workspace: &Path) -> Option<u64> {
-    dx_worktree::lease_for_dir(workspace).map(|_| SLOT_MAX_IDLE_SECS)
-}
-
 pub(in crate) const SLOT_MEMORY_ENV: &str = "DX_BUILD_SLOT_MEMORY";
-
-#[must_use]
-pub(in crate) fn parse_slot_memory(value: &str) -> Option<u64> {
-    let value = value.trim().to_ascii_lowercase();
-    let (digits, unit) = if let Some(digits) = value.strip_suffix('g') {
-        (digits, 30)
-    } else if let Some(digits) = value.strip_suffix('m') {
-        (digits, 20)
-    } else {
-        (value.as_str(), 20)
-    };
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let bytes = digits.parse::<u64>().ok()?.checked_mul(1 << unit)?;
-    (bytes > 0).then_some(bytes)
-}
-
-pub(in crate) fn slot_bytes(env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
-    env_get(SLOT_MEMORY_ENV)
-        .and_then(|value| parse_slot_memory(&value))
-        .unwrap_or(BYTES_PER_SLOT)
-}
-
-fn per_slot_scaled(bytes: u64, per_slot: u64) -> u64 {
-    let scaled = u128::from(bytes) * u128::from(BYTES_PER_SLOT) / u128::from(per_slot);
-    u64::try_from(scaled).unwrap_or(u64::MAX)
-}
-
-/// The admit module.
-pub mod admit;
-/// The pressure module.
-pub mod pressure;
-
-use pressure::{HostPressure, NoSignal, PRESSURE_WAIT, Pressure, PressurePause};
 
 /// The slot env var.
 pub const SLOT_ENV_VAR: &str = "DX_BUILD_SLOT";
@@ -107,6 +73,15 @@ const POLL: Duration = Duration::from_millis(200);
 const STALE: Duration = Duration::from_secs(30);
 
 const REAP_MIN_IDLE: Duration = Duration::from_secs(120);
+
+thread_local! {
+    static GATE: RefCell<Option<Gate>> = const { RefCell::new(None) };
+}
+
+struct Restore(Option<Gate>);
+
+#[cfg(test)]
+const SETTLE_LIMIT: Duration = Duration::from_secs(5);
 
 #[derive(Debug)]
 /// The slot type.
@@ -179,28 +154,6 @@ impl Slot {
             inner,
             sizing: self.sizing.clone(),
         }
-    }
-}
-
-fn slot_env<'e>(env: &[(&'e str, &'e str)], share: Option<&'e str>) -> Vec<(&'e str, &'e str)> {
-    let mut env = env.to_vec();
-    env.push((SLOT_ENV_VAR, "1"));
-    if let Some(share) = share {
-        env.push((SHARE_ENV_VAR, share));
-    }
-    env
-}
-
-/// Inherit share.
-#[inline]
-pub fn inherit_share(env_get: &dyn Fn(&str) -> Option<String>) {
-    if env_get(SLOT_ENV_VAR).is_none_or(|value| value.is_empty()) {
-        return;
-    }
-    if let Some(share) =
-        env_get(SHARE_ENV_VAR).and_then(|value| dx_process::LocalShare::parse(&value))
-    {
-        dx_process::set_share(Some(share));
     }
 }
 
@@ -282,56 +235,6 @@ impl dx_process::Runner for SlotEnv<'_> {
     }
 }
 
-#[must_use]
-/// Needs slot.
-#[inline]
-pub fn needs_slot(command: Command) -> bool {
-    matches!(
-        command,
-        Command::Build
-            | Command::Test
-            | Command::Coverage
-            | Command::Bench
-            | Command::Lint
-            | Command::Typecheck
-            | Command::Format
-            | Command::Check
-            | Command::Deploy
-            | Command::Generate
-            | Command::Sync
-            | Command::Security
-            | Command::License
-            | Command::Docs
-            | Command::Fetch
-    )
-}
-
-pub(in crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
-    if !workspace.join("cli/cli/BUILD.bazel").is_file() {
-        return 0;
-    }
-    let is_rules_dx = fs::read_to_string(workspace.join("MODULE.bazel")).is_ok_and(|text| {
-        text.lines()
-            .any(|line| line.trim_end_matches('\r') == "    name = \"rules_dx\",")
-    });
-    if !is_rules_dx {
-        return 0;
-    }
-    let read = rc::read_file;
-    let read_user_rc = dx_process::RcPolicy::from_env(env_get, workspace, &read).read_user_rc;
-    if !rc::nested_bazel_selected(env_get, workspace, &read, read_user_rc, &[], &[]) {
-        return 0;
-    }
-    u64::from(nested_bazel::SERVERS).saturating_mul(BYTES_PER_NESTED_BAZEL)
-}
-
-#[must_use]
-pub(in crate) fn remote_slot_count(memory: u64, reserved: u64) -> usize {
-    usize::try_from(memory.saturating_sub(reserved) / BYTES_PER_REMOTE_SLOT)
-        .unwrap_or(MAX_SLOTS)
-        .clamp(1, MAX_SLOTS)
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate) struct Sizing {
     pub count: usize,
@@ -345,57 +248,6 @@ impl Sizing {
     }
 }
 
-#[must_use]
-pub(in crate) fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<Sizing> {
-    match setting {
-        BuildSlots::Off => None,
-        BuildSlots::Auto => {
-            let count = slot_count(memory, reserved);
-            Some(Sizing {
-                count,
-                pool: slot_count(memory, 0).max(count),
-                extras: remote_slot_count(memory, reserved).saturating_sub(count),
-            })
-        }
-        BuildSlots::Count(count) => {
-            let count = count.get();
-            let width = slot_count(memory, 0).saturating_sub(slot_count(memory, reserved));
-            Some(Sizing {
-                count,
-                pool: count + width,
-                extras: 0,
-            })
-        }
-    }
-}
-
-#[must_use]
-/// Effective setting.
-#[inline]
-pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlots {
-    set.unwrap_or_else(|| {
-        if dx_worktree::lease_for_dir(workspace).is_some() {
-            BuildSlots::Auto
-        } else {
-            BuildSlots::Off
-        }
-    })
-}
-
-#[must_use]
-pub(in crate) fn local_share(
-    cpus: u64,
-    memory: u64,
-    reserved: u64,
-    held: usize,
-) -> dx_process::LocalShare {
-    let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
-    dx_process::LocalShare {
-        cpus: (cpus / held).max(2),
-        memory_mb: (memory.saturating_sub(reserved) / held / (1 << 20)).max(1),
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// The share report type.
 pub struct ShareReport {
@@ -405,132 +257,6 @@ pub struct ShareReport {
     pub count: usize,
     /// The next.
     pub next: dx_process::LocalShare,
-}
-
-/// Share report.
-#[inline]
-pub fn share_report(
-    workspace: &Path,
-    env_get: &dyn Fn(&str) -> Option<String>,
-    setting: BuildSlots,
-) -> Option<ShareReport> {
-    let dir = slots_dir(env_get)?;
-    let memory = available_memory()?;
-    let reserved = nested_reserve(workspace, env_get);
-    let per_slot = slot_bytes(env_get);
-    let size = sizing(
-        setting,
-        per_slot_scaled(memory, per_slot),
-        per_slot_scaled(reserved, per_slot),
-    )?;
-    let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    let cpus = u64::try_from(cpus).unwrap_or(1);
-    let with_new = held(&dir, size.counted(), usize::MAX);
-    Some(ShareReport {
-        held: with_new - 1,
-        count: size.count,
-        next: local_share(cpus, memory, reserved, with_new),
-    })
-}
-
-#[must_use]
-/// Unusable slot files.
-#[inline]
-pub fn unusable_slot_files(dir: &Path) -> Vec<(PathBuf, io::Error)> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut found: Vec<(PathBuf, io::Error)> = entries
-        .flatten()
-        .filter(|entry| {
-            let name = entry.file_name();
-            name.to_str()
-                .and_then(|n| n.strip_prefix("slot-")?.strip_suffix(".lock"))
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        })
-        .filter_map(|entry| {
-            let path = entry.path();
-            match OpenOptions::new().read(true).open(&path) {
-                Err(error) => Some((path, error)),
-                Ok(file) if !file.metadata().is_ok_and(|meta| meta.is_file()) => {
-                    Some((path, io::Error::other("not a regular file")))
-                }
-                Ok(_) => None,
-            }
-        })
-        .collect();
-    found.sort_by(|a, b| a.0.cmp(&b.0));
-    found
-}
-
-fn holder_path(dir: &Path, index: usize) -> PathBuf {
-    dir.join(format!("slot-{index}.holder"))
-}
-
-fn held(dir: &Path, indices: impl Iterator<Item = usize>, own: usize) -> usize {
-    let others = indices
-        .filter(|&index| index != own && slot_path(dir, index).exists())
-        .filter(|&index| matches!(lock_slot(&slot_path(dir, index), true), Ok(None)))
-        .count();
-    1 + others
-}
-
-fn holder(dir: &Path, indices: impl Iterator<Item = usize>, ahead: usize) -> String {
-    let names: Vec<String> = indices
-        .filter(|&index| slot_path(dir, index).exists())
-        .filter(|&index| matches!(lock_slot(&slot_path(dir, index), true), Ok(None)))
-        .filter_map(|index| fs::read_to_string(holder_path(dir, index)).ok())
-        .map(|text| text.trim().to_owned())
-        .filter(|text| !text.is_empty())
-        .collect();
-    let first = names.first().map_or("another build", String::as_str);
-    let others = match names.len() {
-        0 | 1 => String::new(),
-        n => format!(" and {} more", n - 1),
-    };
-    let line = match ahead {
-        0 => String::new(),
-        n => format!(", {n} ahead in line"),
-    };
-    format!("{first}{others}{line}")
-}
-
-fn kept_workspaces(dir: &Path, indices: impl Iterator<Item = usize>, own: &str) -> Vec<PathBuf> {
-    let read = |path: &Path| fs::read_to_string(path).ok();
-    let holders = indices
-        .map(|index| holder_path(dir, index))
-        .filter(|path| path.exists())
-        .filter_map(|path| read(&path));
-    let waiters = tickets(dir)
-        .into_iter()
-        .filter(|(_, path)| waiting(path))
-        .filter_map(|(_, path)| read(&label_path(&path)).or_else(|| read(&path)));
-    let mut kept: Vec<PathBuf> = Vec::new();
-    for label in iter::once(own.to_owned()).chain(holders).chain(waiters) {
-        let label = label.trim();
-        if !label.is_empty() && !kept.iter().any(|seen| seen == Path::new(label)) {
-            kept.push(PathBuf::from(label));
-        }
-    }
-    kept
-}
-
-fn queue_dir(dir: &Path) -> PathBuf {
-    dir.join("queue")
-}
-
-fn tickets(dir: &Path) -> Vec<(u64, PathBuf)> {
-    fs::read_dir(queue_dir(dir))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let path = entry.path();
-            let name = path.file_name()?.to_str()?;
-            let number = name.strip_prefix("ticket-")?.strip_suffix(".lock")?;
-            Some((number.parse().ok()?, path))
-        })
-        .collect()
 }
 
 struct Ticket {
@@ -660,167 +386,6 @@ impl Want {
     }
 }
 
-fn want_path(ticket: &Path) -> PathBuf {
-    ticket.with_extension("want")
-}
-
-fn label_path(ticket: &Path) -> PathBuf {
-    ticket.with_extension("label")
-}
-
-fn is_forbidden(forbidden: &[Range<usize>], index: usize) -> bool {
-    forbidden.iter().any(|range| range.contains(&index))
-}
-
-fn age(time: SystemTime) -> Duration {
-    time.elapsed().unwrap_or(Duration::MAX)
-}
-
-fn waiting(path: &Path) -> bool {
-    let fresh = fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .is_ok_and(|time| age(time) < STALE);
-    fresh && matches!(lease::try_lock_file(path, false), Ok(None))
-}
-
-#[cfg(test)]
-fn enqueue(dir: &Path, label: &str) -> io::Result<Ticket> {
-    enqueue_wanting(dir, label, &Want::everything())
-}
-
-fn enqueue_wanting(dir: &Path, label: &str, want: &Want) -> io::Result<Ticket> {
-    let _lock = lease::acquire_exclusive_at(&queue_dir(dir).join("lock"), Duration::from_secs(5))?;
-    let mut next = 0;
-    for (number, path) in tickets(dir) {
-        match lease::try_lock_file(&path, false) {
-            Ok(Some(_dead)) => {
-                dx_atomic_fs::discard_file(&path);
-                dx_atomic_fs::discard_file(want_path(&path));
-            }
-            _ => next = next.max(number + 1),
-        }
-    }
-    sweep_orphan_wants(dir);
-    let path = queue_dir(dir).join(format!("ticket-{next:020}.lock"));
-    dx_atomic_fs::write_hint(want_path(&path), want.render());
-    dx_atomic_fs::write_hint(label_path(&path), label);
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(&path)?;
-    drop((&file).write_all(label.as_bytes()));
-    let locked = dx_atomic_fs::lock_exclusive(&file, Duration::from_secs(1));
-    let ticket = Ticket {
-        number: next,
-        file: Some(file),
-        path,
-    };
-    locked.map_err(|error| io::Error::new(io::ErrorKind::WouldBlock, error))?;
-    Ok(ticket)
-}
-
-fn sweep_orphan_wants(dir: &Path) {
-    let Ok(entries) = fs::read_dir(queue_dir(dir)) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path
-            .extension()
-            .is_some_and(|ext| ext == "want" || ext == "label")
-            && !path.with_extension("lock").exists()
-        {
-            dx_atomic_fs::discard_file(&path);
-        }
-    }
-}
-
-/// Try take.
-#[inline]
-pub fn try_take(dir: &Path, count: usize, label: &str) -> io::Result<Option<Slot>> {
-    scan(dir, 0..count, label, &|_| true).0
-}
-
-fn scan(
-    dir: &Path,
-    indices: Range<usize>,
-    label: &str,
-    allowed: &dyn Fn(usize) -> bool,
-) -> (io::Result<Option<Slot>>, Vec<(PathBuf, io::Error)>) {
-    let mut skipped: Vec<(PathBuf, io::Error)> = Vec::new();
-    let mut opened = false;
-    for index in indices.filter(|&index| allowed(index)) {
-        let path = slot_path(dir, index);
-        match lock_slot(&path, false) {
-            Ok(Some(file)) => {
-                let holder = holder_path(dir, index);
-                dx_atomic_fs::write_hint(&holder, label);
-                let slot = Slot {
-                    _file: file,
-                    reserve: Vec::new(),
-                    holder,
-                    index,
-                    sizing: None,
-                    token: None,
-                };
-                return (Ok(Some(slot)), skipped);
-            }
-            Ok(None) => opened = true,
-            Err(error) => skipped.push((path, error)),
-        }
-    }
-    if opened {
-        return (Ok(None), skipped);
-    }
-    match skipped.pop() {
-        Some((_, error)) => (Err(error), skipped),
-        None => (Ok(None), skipped),
-    }
-}
-
-/// Acquire.
-#[inline]
-pub fn acquire(
-    dir: &Path,
-    count: usize,
-    label: &str,
-    on_wait: &mut dyn FnMut(&str),
-) -> io::Result<Slot> {
-    acquire_with(
-        dir,
-        count,
-        label,
-        &mut |holder, _| on_wait(holder),
-        &mut || {},
-        &mut |_, _| {},
-    )
-}
-
-fn acquire_with(
-    dir: &Path,
-    count: usize,
-    label: &str,
-    on_wait: &mut dyn FnMut(&str, WaitReason),
-    on_poll: &mut dyn FnMut(),
-    on_skip: &mut dyn FnMut(&Path, &io::Error),
-) -> io::Result<Slot> {
-    let layout = Layout {
-        count,
-        reserve: count..count,
-        extras: count..count,
-    };
-    acquire_reserving(
-        dir,
-        &layout,
-        Admission::none(),
-        label,
-        on_wait,
-        on_poll,
-        on_skip,
-    )
-}
-
 #[derive(Clone, Debug)]
 struct Layout {
     count: usize,
@@ -836,38 +401,6 @@ impl Layout {
     fn named(&self) -> impl Iterator<Item = usize> {
         (0..self.reserve.end.max(self.count)).chain(self.extras.clone())
     }
-}
-
-fn extra_mark(dir: &Path) -> PathBuf {
-    dir.join("extra-granted")
-}
-
-fn extra_recent(dir: &Path) -> bool {
-    fs::metadata(extra_mark(dir))
-        .and_then(|meta| meta.modified())
-        .is_ok_and(|time| age(time) < EXTRA_SPACING)
-}
-
-fn extra_free(dir: &Path, extras: Range<usize>) -> bool {
-    extras
-        .into_iter()
-        .any(|index| matches!(lock_slot(&slot_path(dir, index), true), Ok(Some(_))))
-}
-
-fn take_extra(
-    dir: &Path,
-    extras: Range<usize>,
-    label: &str,
-    high: Option<bool>,
-    allowed: &dyn Fn(usize) -> bool,
-) -> Option<Slot> {
-    if extras.is_empty() || extra_recent(dir) || high != Some(false) {
-        return None;
-    }
-    let (taken, _) = scan(dir, extras, label, allowed);
-    let slot = taken.ok().flatten()?;
-    dx_atomic_fs::write_hint(extra_mark(dir), label);
-    Some(slot)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -935,176 +468,6 @@ impl<'a> Reading<'a> {
     }
 }
 
-fn base_held_back(
-    dir: &Path,
-    layout: &Layout,
-    admission: &mut Admission<'_>,
-    reading: &Reading<'_>,
-    allowed: &dyn Fn(usize) -> bool,
-) -> bool {
-    if admission.pressure.is_none() || admission.pause.expired() {
-        return false;
-    }
-    let free = (0..layout.count).any(|index| {
-        allowed(index) && matches!(lock_slot(&slot_path(dir, index), true), Ok(Some(_)))
-    });
-    if !free || held(dir, layout.counted(), usize::MAX) <= 1 {
-        return false;
-    }
-    let now = (admission.now)();
-    admission.pause.hold_back(reading.get(), now)
-}
-
-fn pass_ahead(
-    dir: &Path,
-    layout: &Layout,
-    admission: &mut Admission<'_>,
-    reading: &Reading<'_>,
-    label: &str,
-    allowed: &dyn Fn(usize) -> bool,
-    on_skip: &mut dyn FnMut(&Path, &io::Error),
-) -> Option<Slot> {
-    let mut held: Vec<File> = Vec::new();
-    for index in layout.reserve.clone() {
-        if !allowed(index) {
-            return None;
-        }
-        let path = slot_path(dir, index);
-        match lock_slot(&path, true) {
-            Ok(Some(file)) => held.push(file),
-            Ok(None) => return None,
-            Err(error) => on_skip(&path, &error),
-        }
-    }
-    if base_held_back(dir, layout, admission, reading, allowed) {
-        return None;
-    }
-    let (taken, skipped) = scan(dir, 0..layout.count, label, allowed);
-    for (path, error) in &skipped {
-        on_skip(path, error);
-    }
-    let taken = taken.ok().flatten().or_else(|| {
-        admission
-            .remote
-            .then(|| take_extra(dir, layout.extras.clone(), label, reading.get(), allowed))
-            .flatten()
-    });
-    let mut slot = taken?;
-    slot.reserve = held;
-    Some(slot)
-}
-
-fn acquire_reserving(
-    dir: &Path,
-    layout: &Layout,
-    mut admission: Admission<'_>,
-    label: &str,
-    on_wait: &mut dyn FnMut(&str, WaitReason),
-    on_poll: &mut dyn FnMut(),
-    on_skip: &mut dyn FnMut(&Path, &io::Error),
-) -> io::Result<Slot> {
-    let ticket = match enqueue_wanting(dir, label, &Want::of(layout, admission.remote)) {
-        Ok(ticket) => Some(ticket),
-        Err(error) => {
-            if dir.is_dir() {
-                on_skip(&queue_dir(dir), &error);
-            }
-            None
-        }
-    };
-    let mut pending: Vec<usize> = layout.reserve.clone().collect();
-    let mut held: Vec<File> = Vec::new();
-    let mut announced = false;
-    loop {
-        let reading = Reading::new(admission.pressure);
-        let mut held_back = false;
-        let (ahead, forbidden) = ticket
-            .as_ref()
-            .map_or((0, Vec::new()), |ticket| ticket.ahead(dir));
-        if ahead > 0 {
-            let allowed = |index: usize| !is_forbidden(&forbidden, index);
-            let passed = pass_ahead(
-                dir,
-                layout,
-                &mut admission,
-                &reading,
-                label,
-                &allowed,
-                on_skip,
-            );
-            if let Some(slot) = passed {
-                return Ok(slot);
-            }
-        } else {
-            pending.retain(|&index| {
-                let path = slot_path(dir, index);
-                match lock_slot(&path, true) {
-                    Ok(Some(file)) => {
-                        held.push(file);
-                        false
-                    }
-                    Ok(None) => true,
-                    Err(error) => {
-                        on_skip(&path, &error);
-                        false
-                    }
-                }
-            });
-            held_back = pending.is_empty()
-                && base_held_back(dir, layout, &mut admission, &reading, &|_| true);
-            if pending.is_empty() && !held_back {
-                let (taken, skipped) = scan(dir, 0..layout.count, label, &|_| true);
-                let taken = taken?;
-                for (path, error) in &skipped {
-                    on_skip(path, error);
-                }
-                let taken = taken.or_else(|| {
-                    admission.remote.then(|| {
-                        take_extra(dir, layout.extras.clone(), label, reading.get(), &|_| true)
-                    })?
-                });
-                if let Some(mut slot) = taken {
-                    slot.reserve = held;
-                    return Ok(slot);
-                }
-            }
-        }
-        if admission
-            .deadline
-            .is_some_and(|limit| (admission.now)() >= limit)
-        {
-            let names = holder(dir, layout.named(), ahead);
-            return Err(io::Error::new(io::ErrorKind::TimedOut, Busy(names)));
-        }
-        if !announced {
-            announced = true;
-            let names = holder(dir, layout.named(), ahead);
-            let extras_paused = admission.remote
-                && reading.get() == Some(true)
-                && extra_free(dir, layout.extras.clone());
-            let (message, reason) = if held_back {
-                (
-                    format!("{names}; paused under memory pressure"),
-                    WaitReason::Pressure,
-                )
-            } else if extras_paused {
-                (
-                    format!("{names}; extra slots paused under memory pressure"),
-                    WaitReason::Pressure,
-                )
-            } else {
-                (names, WaitReason::Held)
-            };
-            on_wait(&message, reason);
-        }
-        if let Some(signo) = dx_process::interrupted() {
-            return Err(stopped(signo));
-        }
-        on_poll();
-        thread::sleep(POLL);
-    }
-}
-
 #[derive(Debug)]
 struct Busy(String);
 
@@ -1129,29 +492,6 @@ pub enum Stop {
         /// The busy value.
         String,
     ),
-}
-
-fn stopped(signo: i32) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::Interrupted,
-        format!("stopped by signal {signo}"),
-    )
-}
-
-#[must_use]
-pub(in crate) fn wait_message(holder: &str) -> String {
-    format!(
-        "waiting for a build slot (held by {holder}); see dx status, or set --build-slots or DX_BUILD_SLOTS"
-    )
-}
-
-#[must_use]
-pub(in crate) fn parse_mem_available(text: &str) -> Option<u64> {
-    let line = text
-        .lines()
-        .find(|line| line.starts_with("MemAvailable:"))?;
-    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    kib.checked_mul(1024)
 }
 
 #[derive(Clone, Debug)]
@@ -1668,75 +1008,6 @@ struct Warmth {
     default_roots: Vec<PathBuf>,
 }
 
-fn reap_roots(defaults: &[PathBuf], paths: &rc::StartupPaths) -> Vec<PathBuf> {
-    let mut roots = defaults.to_vec();
-    roots.extend(paths.output_user_root.clone());
-    roots
-}
-
-fn own_startup_options(args: &[OsString]) -> Option<Vec<String>> {
-    let (_, tokens) = tokenizer::selected_identity(args)?;
-    tokens
-        .iter()
-        .map(|token| dx_process::validate_startup_option(token).ok())
-        .collect()
-}
-
-fn ping_interval(max_idle_secs: Option<u64>) -> Option<Duration> {
-    let idle = max_idle_secs.unwrap_or(10_800);
-    if idle == 0 {
-        return None;
-    }
-    Some(Duration::from_secs(idle / 3).clamp(Duration::from_secs(1), Duration::from_secs(60)))
-}
-
-fn idle_limit(cmdline: &str) -> Option<u64> {
-    cmdline
-        .split(['\0', '\n'])
-        .find_map(|arg| arg.strip_prefix("--max_idle_secs="))
-        .and_then(|value| value.trim().parse().ok())
-}
-
-fn default_output_base(dir: &Path, root: &Path) -> bool {
-    dir.parent()
-        .is_some_and(|parent| host::same_path(parent, root))
-        && dir
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit()))
-}
-
-fn own_server<'a>(
-    servers: &'a [Server],
-    workspace: &Path,
-    root: Option<&Path>,
-    base: Option<&Path>,
-    default_roots: &[PathBuf],
-) -> Option<&'a Server> {
-    let mut found = servers.iter().filter(|server| {
-        let (Some(dir), Some(output_base), Some(user_root)) = (
-            server.workspace.as_deref(),
-            server.output_base.as_deref(),
-            server.output_user_root.as_deref(),
-        ) else {
-            return false;
-        };
-        let root_matches = match root {
-            Some(root) => host::same_path(user_root, root),
-            None => default_roots
-                .iter()
-                .any(|default| host::same_path(user_root, default)),
-        };
-        let base_matches = match base {
-            Some(base) => host::same_path(output_base, base),
-            None => default_output_base(output_base, user_root),
-        };
-        host::same_path(dir, workspace) && root_matches && base_matches
-    });
-    let first = found.next()?;
-    found.next().is_none().then_some(first)
-}
-
 trait Warm {
     type Ping;
     fn own_server(&self) -> Option<(u32, Option<u64>)>;
@@ -1887,58 +1158,10 @@ impl<W: Warm> Drop for KeepWarm<W> {
     }
 }
 
-fn notice(events: &mut dyn Write, command: Command, notice: dx_output::NoticeEvent) {
-    write_notice(events, &notice_event(command, notice));
-}
-
-fn notice_event(command: Command, notice: dx_output::NoticeEvent) -> serde_json::Value {
-    dx_output::notice_value(&dx_output::NoticeEvent {
-        related_command: Some(command.name().to_owned()),
-        ..notice
-    })
-}
-
-fn write_notice(events: &mut dyn Write, event: &serde_json::Value) {
-    drop(lifecycle::write_event(&mut *events, event));
-    drop(events.flush());
-}
-
-fn reaped_suffix(reaped: usize) -> String {
-    match reaped {
-        0 => String::new(),
-        1 => "; stopped 1 idle Bazel server".to_owned(),
-        n => format!("; stopped {n} idle Bazel servers"),
-    }
-}
-
-thread_local! {
-    static GATE: RefCell<Option<Gate>> = const { RefCell::new(None) };
-}
-
-struct Restore(Option<Gate>);
-
 impl Drop for Restore {
     fn drop(&mut self) {
         let previous = self.0.take();
         GATE.with(|cell| cell.replace(previous));
-    }
-}
-
-/// Sets gate.
-#[inline]
-pub fn with_gate<R>(gate: Option<Gate>, f: impl FnOnce() -> R) -> R {
-    let _restore = Restore(GATE.with(|cell| cell.replace(gate)));
-    f()
-}
-
-fn take(
-    command: Command,
-    err: &mut dyn Write,
-    events: &mut dyn Write,
-) -> Result<Option<Slot>, Stop> {
-    match GATE.with(|cell| cell.borrow().clone()) {
-        Some(gate) => gate.take(command, err, events),
-        None => Ok(None),
     }
 }
 
@@ -2029,8 +1252,786 @@ impl<W: Write> Write for AfterFirstLine<W> {
     }
 }
 
+#[must_use]
+/// Slot idle secs.
+#[inline]
+pub fn slot_idle_secs(workspace: &Path) -> Option<u64> {
+    dx_worktree::lease_for_dir(workspace).map(|_| SLOT_MAX_IDLE_SECS)
+}
+
+#[must_use]
+pub(in crate) fn parse_slot_memory(value: &str) -> Option<u64> {
+    let value = value.trim().to_ascii_lowercase();
+    let (digits, unit) = if let Some(digits) = value.strip_suffix('g') {
+        (digits, 30)
+    } else if let Some(digits) = value.strip_suffix('m') {
+        (digits, 20)
+    } else {
+        (value.as_str(), 20)
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let bytes = digits.parse::<u64>().ok()?.checked_mul(1 << unit)?;
+    (bytes > 0).then_some(bytes)
+}
+
+pub(in crate) fn slot_bytes(env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
+    env_get(SLOT_MEMORY_ENV)
+        .and_then(|value| parse_slot_memory(&value))
+        .unwrap_or(BYTES_PER_SLOT)
+}
+
+fn per_slot_scaled(bytes: u64, per_slot: u64) -> u64 {
+    let scaled = u128::from(bytes) * u128::from(BYTES_PER_SLOT) / u128::from(per_slot);
+    u64::try_from(scaled).unwrap_or(u64::MAX)
+}
+
+fn slot_env<'e>(env: &[(&'e str, &'e str)], share: Option<&'e str>) -> Vec<(&'e str, &'e str)> {
+    let mut env = env.to_vec();
+    env.push((SLOT_ENV_VAR, "1"));
+    if let Some(share) = share {
+        env.push((SHARE_ENV_VAR, share));
+    }
+    env
+}
+
+/// Inherit share.
+#[inline]
+pub fn inherit_share(env_get: &dyn Fn(&str) -> Option<String>) {
+    if env_get(SLOT_ENV_VAR).is_none_or(|value| value.is_empty()) {
+        return;
+    }
+    if let Some(share) =
+        env_get(SHARE_ENV_VAR).and_then(|value| dx_process::LocalShare::parse(&value))
+    {
+        dx_process::set_share(Some(share));
+    }
+}
+
+#[must_use]
+/// Needs slot.
+#[inline]
+pub fn needs_slot(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Build
+            | Command::Test
+            | Command::Coverage
+            | Command::Bench
+            | Command::Lint
+            | Command::Typecheck
+            | Command::Format
+            | Command::Check
+            | Command::Deploy
+            | Command::Generate
+            | Command::Sync
+            | Command::Security
+            | Command::License
+            | Command::Docs
+            | Command::Fetch
+    )
+}
+
+pub(in crate) fn nested_reserve(workspace: &Path, env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
+    if !workspace.join("cli/cli/BUILD.bazel").is_file() {
+        return 0;
+    }
+    let is_rules_dx = fs::read_to_string(workspace.join("MODULE.bazel")).is_ok_and(|text| {
+        text.lines()
+            .any(|line| line.trim_end_matches('\r') == "    name = \"rules_dx\",")
+    });
+    if !is_rules_dx {
+        return 0;
+    }
+    let read = rc::read_file;
+    let read_user_rc = dx_process::RcPolicy::from_env(env_get, workspace, &read).read_user_rc;
+    if !rc::nested_bazel_selected(env_get, workspace, &read, read_user_rc, &[], &[]) {
+        return 0;
+    }
+    u64::from(nested_bazel::SERVERS).saturating_mul(BYTES_PER_NESTED_BAZEL)
+}
+
+#[must_use]
+pub(in crate) fn remote_slot_count(memory: u64, reserved: u64) -> usize {
+    usize::try_from(memory.saturating_sub(reserved) / BYTES_PER_REMOTE_SLOT)
+        .unwrap_or(MAX_SLOTS)
+        .clamp(1, MAX_SLOTS)
+}
+
+#[must_use]
+pub(in crate) fn sizing(setting: BuildSlots, memory: u64, reserved: u64) -> Option<Sizing> {
+    match setting {
+        BuildSlots::Off => None,
+        BuildSlots::Auto => {
+            let count = slot_count(memory, reserved);
+            Some(Sizing {
+                count,
+                pool: slot_count(memory, 0).max(count),
+                extras: remote_slot_count(memory, reserved).saturating_sub(count),
+            })
+        }
+        BuildSlots::Count(count) => {
+            let count = count.get();
+            let width = slot_count(memory, 0).saturating_sub(slot_count(memory, reserved));
+            Some(Sizing {
+                count,
+                pool: count + width,
+                extras: 0,
+            })
+        }
+    }
+}
+
+#[must_use]
+/// Effective setting.
+#[inline]
+pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlots {
+    set.unwrap_or_else(|| {
+        if dx_worktree::lease_for_dir(workspace).is_some() {
+            BuildSlots::Auto
+        } else {
+            BuildSlots::Off
+        }
+    })
+}
+
+#[must_use]
+pub(in crate) fn local_share(
+    cpus: u64,
+    memory: u64,
+    reserved: u64,
+    held: usize,
+) -> dx_process::LocalShare {
+    let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
+    dx_process::LocalShare {
+        cpus: (cpus / held).max(2),
+        memory_mb: (memory.saturating_sub(reserved) / held / (1 << 20)).max(1),
+    }
+}
+
+/// Share report.
+#[inline]
+pub fn share_report(
+    workspace: &Path,
+    env_get: &dyn Fn(&str) -> Option<String>,
+    setting: BuildSlots,
+) -> Option<ShareReport> {
+    let dir = slots_dir(env_get)?;
+    let memory = available_memory()?;
+    let reserved = nested_reserve(workspace, env_get);
+    let per_slot = slot_bytes(env_get);
+    let size = sizing(
+        setting,
+        per_slot_scaled(memory, per_slot),
+        per_slot_scaled(reserved, per_slot),
+    )?;
+    let cpus = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let cpus = u64::try_from(cpus).unwrap_or(1);
+    let with_new = held(&dir, size.counted(), usize::MAX);
+    Some(ShareReport {
+        held: with_new - 1,
+        count: size.count,
+        next: local_share(cpus, memory, reserved, with_new),
+    })
+}
+
+#[must_use]
+/// Unusable slot files.
+#[inline]
+pub fn unusable_slot_files(dir: &Path) -> Vec<(PathBuf, io::Error)> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut found: Vec<(PathBuf, io::Error)> = entries
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name();
+            name.to_str()
+                .and_then(|n| n.strip_prefix("slot-")?.strip_suffix(".lock"))
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .filter_map(|entry| {
+            let path = entry.path();
+            match OpenOptions::new().read(true).open(&path) {
+                Err(error) => Some((path, error)),
+                Ok(file) if !file.metadata().is_ok_and(|meta| meta.is_file()) => {
+                    Some((path, io::Error::other("not a regular file")))
+                }
+                Ok(_) => None,
+            }
+        })
+        .collect();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
+}
+
+fn holder_path(dir: &Path, index: usize) -> PathBuf {
+    dir.join(format!("slot-{index}.holder"))
+}
+
+fn held(dir: &Path, indices: impl Iterator<Item = usize>, own: usize) -> usize {
+    let others = indices
+        .filter(|&index| index != own && slot_path(dir, index).exists())
+        .filter(|&index| matches!(lock_slot(&slot_path(dir, index), true), Ok(None)))
+        .count();
+    1 + others
+}
+
+fn holder(dir: &Path, indices: impl Iterator<Item = usize>, ahead: usize) -> String {
+    let names: Vec<String> = indices
+        .filter(|&index| slot_path(dir, index).exists())
+        .filter(|&index| matches!(lock_slot(&slot_path(dir, index), true), Ok(None)))
+        .filter_map(|index| fs::read_to_string(holder_path(dir, index)).ok())
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+        .collect();
+    let first = names.first().map_or("another build", String::as_str);
+    let others = match names.len() {
+        0 | 1 => String::new(),
+        n => format!(" and {} more", n - 1),
+    };
+    let line = match ahead {
+        0 => String::new(),
+        n => format!(", {n} ahead in line"),
+    };
+    format!("{first}{others}{line}")
+}
+
+fn kept_workspaces(dir: &Path, indices: impl Iterator<Item = usize>, own: &str) -> Vec<PathBuf> {
+    let read = |path: &Path| fs::read_to_string(path).ok();
+    let holders = indices
+        .map(|index| holder_path(dir, index))
+        .filter(|path| path.exists())
+        .filter_map(|path| read(&path));
+    let waiters = tickets(dir)
+        .into_iter()
+        .filter(|(_, path)| waiting(path))
+        .filter_map(|(_, path)| read(&label_path(&path)).or_else(|| read(&path)));
+    let mut kept: Vec<PathBuf> = Vec::new();
+    for label in iter::once(own.to_owned()).chain(holders).chain(waiters) {
+        let label = label.trim();
+        if !label.is_empty() && !kept.iter().any(|seen| seen == Path::new(label)) {
+            kept.push(PathBuf::from(label));
+        }
+    }
+    kept
+}
+
+fn queue_dir(dir: &Path) -> PathBuf {
+    dir.join("queue")
+}
+
+fn tickets(dir: &Path) -> Vec<(u64, PathBuf)> {
+    fs::read_dir(queue_dir(dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let name = path.file_name()?.to_str()?;
+            let number = name.strip_prefix("ticket-")?.strip_suffix(".lock")?;
+            Some((number.parse().ok()?, path))
+        })
+        .collect()
+}
+
+fn want_path(ticket: &Path) -> PathBuf {
+    ticket.with_extension("want")
+}
+
+fn label_path(ticket: &Path) -> PathBuf {
+    ticket.with_extension("label")
+}
+
+fn is_forbidden(forbidden: &[Range<usize>], index: usize) -> bool {
+    forbidden.iter().any(|range| range.contains(&index))
+}
+
+fn age(time: SystemTime) -> Duration {
+    time.elapsed().unwrap_or(Duration::MAX)
+}
+
+fn waiting(path: &Path) -> bool {
+    let fresh = fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .is_ok_and(|time| age(time) < STALE);
+    fresh && matches!(lease::try_lock_file(path, false), Ok(None))
+}
+
 #[cfg(test)]
-const SETTLE_LIMIT: Duration = Duration::from_secs(5);
+fn enqueue(dir: &Path, label: &str) -> io::Result<Ticket> {
+    enqueue_wanting(dir, label, &Want::everything())
+}
+
+fn enqueue_wanting(dir: &Path, label: &str, want: &Want) -> io::Result<Ticket> {
+    let _lock = lease::acquire_exclusive_at(&queue_dir(dir).join("lock"), Duration::from_secs(5))?;
+    let mut next = 0;
+    for (number, path) in tickets(dir) {
+        match lease::try_lock_file(&path, false) {
+            Ok(Some(_dead)) => {
+                dx_atomic_fs::discard_file(&path);
+                dx_atomic_fs::discard_file(want_path(&path));
+            }
+            _ => next = next.max(number + 1),
+        }
+    }
+    sweep_orphan_wants(dir);
+    let path = queue_dir(dir).join(format!("ticket-{next:020}.lock"));
+    dx_atomic_fs::write_hint(want_path(&path), want.render());
+    dx_atomic_fs::write_hint(label_path(&path), label);
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+    drop((&file).write_all(label.as_bytes()));
+    let locked = dx_atomic_fs::lock_exclusive(&file, Duration::from_secs(1));
+    let ticket = Ticket {
+        number: next,
+        file: Some(file),
+        path,
+    };
+    locked.map_err(|error| io::Error::new(io::ErrorKind::WouldBlock, error))?;
+    Ok(ticket)
+}
+
+fn sweep_orphan_wants(dir: &Path) {
+    let Ok(entries) = fs::read_dir(queue_dir(dir)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path
+            .extension()
+            .is_some_and(|ext| ext == "want" || ext == "label")
+            && !path.with_extension("lock").exists()
+        {
+            dx_atomic_fs::discard_file(&path);
+        }
+    }
+}
+
+/// Try take.
+#[inline]
+pub fn try_take(dir: &Path, count: usize, label: &str) -> io::Result<Option<Slot>> {
+    scan(dir, 0..count, label, &|_| true).0
+}
+
+fn scan(
+    dir: &Path,
+    indices: Range<usize>,
+    label: &str,
+    allowed: &dyn Fn(usize) -> bool,
+) -> (io::Result<Option<Slot>>, Vec<(PathBuf, io::Error)>) {
+    let mut skipped: Vec<(PathBuf, io::Error)> = Vec::new();
+    let mut opened = false;
+    for index in indices.filter(|&index| allowed(index)) {
+        let path = slot_path(dir, index);
+        match lock_slot(&path, false) {
+            Ok(Some(file)) => {
+                let holder = holder_path(dir, index);
+                dx_atomic_fs::write_hint(&holder, label);
+                let slot = Slot {
+                    _file: file,
+                    reserve: Vec::new(),
+                    holder,
+                    index,
+                    sizing: None,
+                    token: None,
+                };
+                return (Ok(Some(slot)), skipped);
+            }
+            Ok(None) => opened = true,
+            Err(error) => skipped.push((path, error)),
+        }
+    }
+    if opened {
+        return (Ok(None), skipped);
+    }
+    match skipped.pop() {
+        Some((_, error)) => (Err(error), skipped),
+        None => (Ok(None), skipped),
+    }
+}
+
+/// Acquire.
+#[inline]
+pub fn acquire(
+    dir: &Path,
+    count: usize,
+    label: &str,
+    on_wait: &mut dyn FnMut(&str),
+) -> io::Result<Slot> {
+    acquire_with(
+        dir,
+        count,
+        label,
+        &mut |holder, _| on_wait(holder),
+        &mut || {},
+        &mut |_, _| {},
+    )
+}
+
+fn acquire_with(
+    dir: &Path,
+    count: usize,
+    label: &str,
+    on_wait: &mut dyn FnMut(&str, WaitReason),
+    on_poll: &mut dyn FnMut(),
+    on_skip: &mut dyn FnMut(&Path, &io::Error),
+) -> io::Result<Slot> {
+    let layout = Layout {
+        count,
+        reserve: count..count,
+        extras: count..count,
+    };
+    acquire_reserving(
+        dir,
+        &layout,
+        Admission::none(),
+        label,
+        on_wait,
+        on_poll,
+        on_skip,
+    )
+}
+
+fn extra_mark(dir: &Path) -> PathBuf {
+    dir.join("extra-granted")
+}
+
+fn extra_recent(dir: &Path) -> bool {
+    fs::metadata(extra_mark(dir))
+        .and_then(|meta| meta.modified())
+        .is_ok_and(|time| age(time) < EXTRA_SPACING)
+}
+
+fn extra_free(dir: &Path, extras: Range<usize>) -> bool {
+    extras
+        .into_iter()
+        .any(|index| matches!(lock_slot(&slot_path(dir, index), true), Ok(Some(_))))
+}
+
+fn take_extra(
+    dir: &Path,
+    extras: Range<usize>,
+    label: &str,
+    high: Option<bool>,
+    allowed: &dyn Fn(usize) -> bool,
+) -> Option<Slot> {
+    if extras.is_empty() || extra_recent(dir) || high != Some(false) {
+        return None;
+    }
+    let (taken, _) = scan(dir, extras, label, allowed);
+    let slot = taken.ok().flatten()?;
+    dx_atomic_fs::write_hint(extra_mark(dir), label);
+    Some(slot)
+}
+
+fn base_held_back(
+    dir: &Path,
+    layout: &Layout,
+    admission: &mut Admission<'_>,
+    reading: &Reading<'_>,
+    allowed: &dyn Fn(usize) -> bool,
+) -> bool {
+    if admission.pressure.is_none() || admission.pause.expired() {
+        return false;
+    }
+    let free = (0..layout.count).any(|index| {
+        allowed(index) && matches!(lock_slot(&slot_path(dir, index), true), Ok(Some(_)))
+    });
+    if !free || held(dir, layout.counted(), usize::MAX) <= 1 {
+        return false;
+    }
+    let now = (admission.now)();
+    admission.pause.hold_back(reading.get(), now)
+}
+
+fn pass_ahead(
+    dir: &Path,
+    layout: &Layout,
+    admission: &mut Admission<'_>,
+    reading: &Reading<'_>,
+    label: &str,
+    allowed: &dyn Fn(usize) -> bool,
+    on_skip: &mut dyn FnMut(&Path, &io::Error),
+) -> Option<Slot> {
+    let mut held: Vec<File> = Vec::new();
+    for index in layout.reserve.clone() {
+        if !allowed(index) {
+            return None;
+        }
+        let path = slot_path(dir, index);
+        match lock_slot(&path, true) {
+            Ok(Some(file)) => held.push(file),
+            Ok(None) => return None,
+            Err(error) => on_skip(&path, &error),
+        }
+    }
+    if base_held_back(dir, layout, admission, reading, allowed) {
+        return None;
+    }
+    let (taken, skipped) = scan(dir, 0..layout.count, label, allowed);
+    for (path, error) in &skipped {
+        on_skip(path, error);
+    }
+    let taken = taken.ok().flatten().or_else(|| {
+        admission
+            .remote
+            .then(|| take_extra(dir, layout.extras.clone(), label, reading.get(), allowed))
+            .flatten()
+    });
+    let mut slot = taken?;
+    slot.reserve = held;
+    Some(slot)
+}
+
+fn acquire_reserving(
+    dir: &Path,
+    layout: &Layout,
+    mut admission: Admission<'_>,
+    label: &str,
+    on_wait: &mut dyn FnMut(&str, WaitReason),
+    on_poll: &mut dyn FnMut(),
+    on_skip: &mut dyn FnMut(&Path, &io::Error),
+) -> io::Result<Slot> {
+    let ticket = match enqueue_wanting(dir, label, &Want::of(layout, admission.remote)) {
+        Ok(ticket) => Some(ticket),
+        Err(error) => {
+            if dir.is_dir() {
+                on_skip(&queue_dir(dir), &error);
+            }
+            None
+        }
+    };
+    let mut pending: Vec<usize> = layout.reserve.clone().collect();
+    let mut held: Vec<File> = Vec::new();
+    let mut announced = false;
+    loop {
+        let reading = Reading::new(admission.pressure);
+        let mut held_back = false;
+        let (ahead, forbidden) = ticket
+            .as_ref()
+            .map_or((0, Vec::new()), |ticket| ticket.ahead(dir));
+        if ahead > 0 {
+            let allowed = |index: usize| !is_forbidden(&forbidden, index);
+            let passed = pass_ahead(
+                dir,
+                layout,
+                &mut admission,
+                &reading,
+                label,
+                &allowed,
+                on_skip,
+            );
+            if let Some(slot) = passed {
+                return Ok(slot);
+            }
+        } else {
+            pending.retain(|&index| {
+                let path = slot_path(dir, index);
+                match lock_slot(&path, true) {
+                    Ok(Some(file)) => {
+                        held.push(file);
+                        false
+                    }
+                    Ok(None) => true,
+                    Err(error) => {
+                        on_skip(&path, &error);
+                        false
+                    }
+                }
+            });
+            held_back = pending.is_empty()
+                && base_held_back(dir, layout, &mut admission, &reading, &|_| true);
+            if pending.is_empty() && !held_back {
+                let (taken, skipped) = scan(dir, 0..layout.count, label, &|_| true);
+                let taken = taken?;
+                for (path, error) in &skipped {
+                    on_skip(path, error);
+                }
+                let taken = taken.or_else(|| {
+                    admission.remote.then(|| {
+                        take_extra(dir, layout.extras.clone(), label, reading.get(), &|_| true)
+                    })?
+                });
+                if let Some(mut slot) = taken {
+                    slot.reserve = held;
+                    return Ok(slot);
+                }
+            }
+        }
+        if admission
+            .deadline
+            .is_some_and(|limit| (admission.now)() >= limit)
+        {
+            let names = holder(dir, layout.named(), ahead);
+            return Err(io::Error::new(io::ErrorKind::TimedOut, Busy(names)));
+        }
+        if !announced {
+            announced = true;
+            let names = holder(dir, layout.named(), ahead);
+            let extras_paused = admission.remote
+                && reading.get() == Some(true)
+                && extra_free(dir, layout.extras.clone());
+            let (message, reason) = if held_back {
+                (
+                    format!("{names}; paused under memory pressure"),
+                    WaitReason::Pressure,
+                )
+            } else if extras_paused {
+                (
+                    format!("{names}; extra slots paused under memory pressure"),
+                    WaitReason::Pressure,
+                )
+            } else {
+                (names, WaitReason::Held)
+            };
+            on_wait(&message, reason);
+        }
+        if let Some(signo) = dx_process::interrupted() {
+            return Err(stopped(signo));
+        }
+        on_poll();
+        thread::sleep(POLL);
+    }
+}
+
+fn stopped(signo: i32) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::Interrupted,
+        format!("stopped by signal {signo}"),
+    )
+}
+
+#[must_use]
+pub(in crate) fn wait_message(holder: &str) -> String {
+    format!(
+        "waiting for a build slot (held by {holder}); see dx status, or set --build-slots or DX_BUILD_SLOTS"
+    )
+}
+
+#[must_use]
+pub(in crate) fn parse_mem_available(text: &str) -> Option<u64> {
+    let line = text
+        .lines()
+        .find(|line| line.starts_with("MemAvailable:"))?;
+    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    kib.checked_mul(1024)
+}
+
+fn reap_roots(defaults: &[PathBuf], paths: &rc::StartupPaths) -> Vec<PathBuf> {
+    let mut roots = defaults.to_vec();
+    roots.extend(paths.output_user_root.clone());
+    roots
+}
+
+fn own_startup_options(args: &[OsString]) -> Option<Vec<String>> {
+    let (_, tokens) = tokenizer::selected_identity(args)?;
+    tokens
+        .iter()
+        .map(|token| dx_process::validate_startup_option(token).ok())
+        .collect()
+}
+
+fn ping_interval(max_idle_secs: Option<u64>) -> Option<Duration> {
+    let idle = max_idle_secs.unwrap_or(10_800);
+    if idle == 0 {
+        return None;
+    }
+    Some(Duration::from_secs(idle / 3).clamp(Duration::from_secs(1), Duration::from_secs(60)))
+}
+
+fn idle_limit(cmdline: &str) -> Option<u64> {
+    cmdline
+        .split(['\0', '\n'])
+        .find_map(|arg| arg.strip_prefix("--max_idle_secs="))
+        .and_then(|value| value.trim().parse().ok())
+}
+
+fn default_output_base(dir: &Path, root: &Path) -> bool {
+    dir.parent()
+        .is_some_and(|parent| host::same_path(parent, root))
+        && dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn own_server<'a>(
+    servers: &'a [Server],
+    workspace: &Path,
+    root: Option<&Path>,
+    base: Option<&Path>,
+    default_roots: &[PathBuf],
+) -> Option<&'a Server> {
+    let mut found = servers.iter().filter(|server| {
+        let (Some(dir), Some(output_base), Some(user_root)) = (
+            server.workspace.as_deref(),
+            server.output_base.as_deref(),
+            server.output_user_root.as_deref(),
+        ) else {
+            return false;
+        };
+        let root_matches = match root {
+            Some(root) => host::same_path(user_root, root),
+            None => default_roots
+                .iter()
+                .any(|default| host::same_path(user_root, default)),
+        };
+        let base_matches = match base {
+            Some(base) => host::same_path(output_base, base),
+            None => default_output_base(output_base, user_root),
+        };
+        host::same_path(dir, workspace) && root_matches && base_matches
+    });
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
+}
+
+fn notice(events: &mut dyn Write, command: Command, notice: dx_output::NoticeEvent) {
+    write_notice(events, &notice_event(command, notice));
+}
+
+fn notice_event(command: Command, notice: dx_output::NoticeEvent) -> serde_json::Value {
+    dx_output::notice_value(&dx_output::NoticeEvent {
+        related_command: Some(command.name().to_owned()),
+        ..notice
+    })
+}
+
+fn write_notice(events: &mut dyn Write, event: &serde_json::Value) {
+    drop(lifecycle::write_event(&mut *events, event));
+    drop(events.flush());
+}
+
+fn reaped_suffix(reaped: usize) -> String {
+    match reaped {
+        0 => String::new(),
+        1 => "; stopped 1 idle Bazel server".to_owned(),
+        n => format!("; stopped {n} idle Bazel servers"),
+    }
+}
+
+/// Sets gate.
+#[inline]
+pub fn with_gate<R>(gate: Option<Gate>, f: impl FnOnce() -> R) -> R {
+    let _restore = Restore(GATE.with(|cell| cell.replace(gate)));
+    f()
+}
+
+fn take(
+    command: Command,
+    err: &mut dyn Write,
+    events: &mut dyn Write,
+) -> Result<Option<Slot>, Stop> {
+    match GATE.with(|cell| cell.borrow().clone()) {
+        Some(gate) => gate.take(command, err, events),
+        None => Ok(None),
+    }
+}
 
 #[cfg(test)]
 fn slot_settles_free(dir: &Path, count: usize) -> bool {

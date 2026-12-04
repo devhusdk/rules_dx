@@ -1,5 +1,6 @@
 use crate::discover::Candidate;
 use crate::pr::GroupPlan;
+use dx_semver::Version;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 /// The level type.
@@ -33,7 +34,7 @@ fn numbers(version: &str) -> Option<(u64, u64)> {
         .find(|ch: char| !ch.is_ascii_digit() && ch != '.')
         .unwrap_or(tail.len());
     let dotted = tail.get(..end)?.trim_end_matches('.');
-    let parsed = dx_semver::Version::parse(dotted).ok()?;
+    let parsed = Version::parse(dotted).ok()?;
     Some((parsed.major(), parsed.minor()))
 }
 

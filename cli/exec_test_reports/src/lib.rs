@@ -40,6 +40,8 @@ use dx_plan::resolve::QueryRunner;
 use std::collections::BTreeMap;
 use std::io::{BufReader, Write};
 use std::path::Path;
+use crate::changed_coverage::ChangedGate;
+use dx_output::Severity;
 
 mod account;
 mod changed_coverage;
@@ -347,7 +349,7 @@ fn emit_phase(
         .map_err(|exit| kept_child(err, bazel_code, exit))?;
     announce_empty_coverage(invocation.output, out, err, *empty_coverage)
         .map_err(|exit| kept_child(err, bazel_code, exit))?;
-    let strict = dx_output::meets_threshold(dx_output::Severity::Warning, invocation.fail_on);
+    let strict = dx_output::meets_threshold(Severity::Warning, invocation.fail_on);
     let collector_ok = announce_no_collector(invocation.output, out, err, no_collector, strict)
         .map_err(|exit| kept_child(err, bazel_code, exit))?;
     let inputs = CoverageInputs {
@@ -602,7 +604,7 @@ fn coverage_gates(
         )?;
     }
     let changed_ok = if coverage {
-        let gate = crate::changed_coverage::ChangedGate {
+        let gate = ChangedGate {
             minimum: invocation.coverage_minimums.min_changed_lines,
             since: invocation.since.as_deref(),
             base: invocation.base.as_deref(),

@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
+use dx_plan::disk::WARN_BELOW_ENV;
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
@@ -88,7 +89,7 @@ fn run(
         .env("PATH", bin.as_os_str())
         .env("HOME", &base)
         .env("TMPDIR", &tmp)
-        .env(dx_plan::disk::WARN_BELOW_ENV, "0")
+        .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BEP", bep)
         .env("FAKE_EXIT", exit.to_string())
         .stdin(Stdio::null())

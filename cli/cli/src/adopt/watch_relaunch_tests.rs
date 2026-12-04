@@ -1,3 +1,6 @@
+use fs::File;
+use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -60,13 +63,13 @@ impl Watch {
             .env("PROCESS_PROBE_BAZEL_DIR", &state)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(fs::File::create(base.join("stderr")).expect("stderr file"));
+            .stderr(File::create(base.join("stderr")).expect("stderr file"));
         if let Some(app_args) = tree {
             command
                 .env("PROCESS_PROBE_APP_ARGS", app_args)
                 .env("PROCESS_PROBE_APP_DESCENDANT", "1");
         }
-        if let Some(root) = std::env::var_os("SystemRoot") {
+        if let Some(root) = env::var_os("SystemRoot") {
             command.env("SystemRoot", root);
         }
         #[cfg(windows)]
@@ -130,12 +133,12 @@ impl Drop for Watch {
     }
 }
 
-fn path_with(bin: &Path) -> std::ffi::OsString {
+fn path_with(bin: &Path) -> OsString {
     let mut dirs = vec![bin.to_path_buf()];
     if cfg!(unix) {
         dirs.extend(["/usr/bin", "/bin"].map(PathBuf::from));
     }
-    std::env::join_paths(dirs).expect("path")
+    env::join_paths(dirs).expect("path")
 }
 
 #[test]

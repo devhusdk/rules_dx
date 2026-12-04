@@ -1,12 +1,14 @@
 use super::super::delivery_sink::{Fault, Sink};
 use super::super::test_support::*;
 use std::io;
+use io::ErrorKind;
+use std::fs;
 
 const SOURCE: &str = "rust/tests/fixtures/hello/BUILD.bazel";
 
 const KINDS: [(io::ErrorKind, i32); 2] = [
-    (io::ErrorKind::BrokenPipe, 141),
-    (io::ErrorKind::PermissionDenied, 1),
+    (ErrorKind::BrokenPipe, 141),
+    (ErrorKind::PermissionDenied, 1),
 ];
 
 fn run(harness: &Harness, words: &[&str], sink: &mut Sink) -> i32 {
@@ -20,7 +22,7 @@ fn launches(harness: &Harness) -> usize {
 }
 
 fn source(harness: &Harness) -> Vec<u8> {
-    std::fs::read(harness.workspace.join(SOURCE)).expect("source")
+    fs::read(harness.workspace.join(SOURCE)).expect("source")
 }
 
 #[test]

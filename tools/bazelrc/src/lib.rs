@@ -1,25 +1,19 @@
-//! The vendored Bazel execution preset that dx renders into `.dx/bazelrc`.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-extern crate alloc;
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
-use alloc::collections::BTreeSet;
-use core::error::Error;
-use core::fmt::{self, Display, Formatter, Write as _};
-
-/// The Bazel version the preset pins.
 pub const PRESET_BAZEL_VERSION: &str = env!("DX_PRESET_BAZEL_VERSION");
 
-/// The pin of that Bazel version.
 pub const PRESET_BAZEL_PIN: &str = env!("DX_PRESET_BAZEL_PIN");
 
-/// The dx version the preset records.
 pub const PRESET_DX_VERSION: &str = "0.0.0";
 
-/// Workspace path of the vendored preset file.
 pub const PRESET_FILE: &str = ".dx/bazelrc";
 
 const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
+
+type Flag = (&'static str, &'static str);
 
 const PATCHED_BAZEL_FLAGS: [Flag; 1] = [(
     "common --rules_dx_requires_patched_bazel",
@@ -393,71 +387,8 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
     ),
 ];
 
-/// Repository name the preset labels use by default.
 pub const DEFAULT_REPO: &str = "rules_dx";
 
-const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
-
-const CC_OFF_FLAGS: [&str; 5] = [
-    "common:linux --repo_env=DX_CC_TOOLCHAINS=off",
-    "common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "common:macos --repo_env=DX_CC_TOOLCHAINS=off",
-    "common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
-];
-
-const USER_BAZELRC: &str = "user.bazelrc";
-const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
-
-/// The comment line above the preset import in a root bazelrc.
-pub const IMPORT_COMMENT: &str = "# dx Bazel preset; comment out the import to drop it.";
-
-type Flag = (&'static str, &'static str);
-
-/// Whether a bazelrc imports the preset file.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum ImportState {
-    /// The import line is absent.
-    Absent,
-    /// The import line is live.
-    Active,
-    /// The import line is commented out.
-    CommentedOut,
-}
-
-/// A failure while reconciling the preset with a root bazelrc.
-#[derive(Clone, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum PresetError {
-    /// The root bazelrc repeats lines the preset owns.
-    OwnedCollision {
-        /// The duplicated lines.
-        lines: String,
-    },
-}
-
-impl Display for PresetError {
-    #[inline]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::OwnedCollision { ref lines } => write!(
-                f,
-                "preset.update: root .bazelrc duplicates preset lines; reconcile (remove owned duplicates, keep project overrides explicit): {lines}"
-            ),
-        }
-    }
-}
-
-impl Error for PresetError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        None
-    }
-}
-
-/// Renders the preset with labels for `repo`.
-#[inline]
 #[must_use]
 pub fn render(repo: &str) -> String {
     render_with(repo, None)
@@ -467,8 +398,8 @@ fn warnings_flag(repo: &str, on: bool) -> String {
     format!("common --@{repo}//config:warnings_as_errors={on}")
 }
 
-/// Renders the preset, pinning warnings-as-errors when given.
-#[inline]
+const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
+
 #[must_use]
 pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     let mut out = format!(
@@ -477,7 +408,7 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     );
     for (title, groups) in SECTIONS {
         writeln!(out, "\n# {title}").unwrap_or_default();
-        for &(flag, comment) in groups.iter().flat_map(|group| group.iter()) {
+        for (flag, comment) in groups.iter().flat_map(|group| group.iter()) {
             writeln!(
                 out,
                 "\n# {comment}\n{}",
@@ -487,13 +418,24 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
         }
     }
     if let Some(on) = warnings_as_errors {
-        writeln!(out, "\n# {WARNINGS_COMMENT}\n{}", warnings_flag(repo, on)).unwrap_or_default();
+        writeln!(
+            out,
+            "\n# {WARNINGS_COMMENT}\n{}",
+            warnings_flag(repo, on)
+        )
+        .unwrap_or_default();
     }
     out
 }
 
-/// Renders the flags that turn the C and C++ toolchains off.
-#[inline]
+const CC_OFF_FLAGS: [&str; 5] = [
+    "common:linux --repo_env=DX_CC_TOOLCHAINS=off",
+    "common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
+    "common:macos --repo_env=DX_CC_TOOLCHAINS=off",
+    "common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
+    "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
+];
+
 #[must_use]
 pub fn render_cc_off(repo: &str) -> String {
     let mut out = String::from("\n# No family needs a C or C++ toolchain.\n");
@@ -504,8 +446,6 @@ pub fn render_cc_off(repo: &str) -> String {
     out
 }
 
-/// Reads the warnings-as-errors pin out of a rendered preset.
-#[inline]
 #[must_use]
 pub fn warnings_as_errors(text: &str) -> Option<bool> {
     normalized(text).lines().find_map(|line| {
@@ -515,12 +455,15 @@ pub fn warnings_as_errors(text: &str) -> Option<bool> {
     })
 }
 
-/// The line that imports the preset file.
-#[inline]
 #[must_use]
 pub fn import_line() -> String {
     format!("try-import %workspace%/{PRESET_FILE}")
 }
+
+const USER_BAZELRC: &str = "user.bazelrc";
+const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
+
+pub const IMPORT_COMMENT: &str = "# dx Bazel preset; comment out the import to drop it.";
 
 fn normalized(text: &str) -> String {
     text.strip_prefix('\u{feff}')
@@ -528,13 +471,12 @@ fn normalized(text: &str) -> String {
         .replace('\r', "")
 }
 
-/// Puts the preset import and the user import ahead of a bazelrc's text.
-#[inline]
 #[must_use]
 pub fn prepend_import(text: &str) -> String {
-    let (bom, rest) = text
-        .strip_prefix('\u{feff}')
-        .map_or(("", text), |rest| ("\u{feff}", rest));
+    let (bom, rest) = match text.strip_prefix('\u{feff}') {
+        Some(rest) => ("\u{feff}", rest),
+        None => ("", text),
+    };
     let eol = if rest.contains("\r\n") { "\r\n" } else { "\n" };
     let mut out = String::from(bom);
     out.push_str(IMPORT_COMMENT);
@@ -556,6 +498,13 @@ pub fn prepend_import(text: &str) -> String {
     out
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImportState {
+    Active,
+    CommentedOut,
+    Absent,
+}
+
 fn unquote(word: &str) -> &str {
     ['"', '\'']
         .into_iter()
@@ -570,8 +519,6 @@ fn joined_lines(text: &str) -> String {
         .replace("\\\n", "")
 }
 
-/// The workspace-relative target of an `import` or `try-import` line.
-#[inline]
 #[must_use]
 pub fn workspace_import(line: &str) -> Option<String> {
     let rest = line
@@ -586,8 +533,6 @@ pub fn workspace_import(line: &str) -> Option<String> {
         .map(|rel| rel.trim_start_matches('/').to_owned())
 }
 
-/// The workspace-relative targets a bazelrc imports.
-#[inline]
 #[must_use]
 pub fn bazelrc_imports(text: &str) -> Vec<String> {
     joined_lines(text)
@@ -596,18 +541,15 @@ pub fn bazelrc_imports(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether a bazelrc imports the preset file.
-#[inline]
 #[must_use]
 pub fn import_state(text: &str) -> ImportState {
     let mut state = ImportState::Absent;
     for raw in joined_lines(text).lines() {
         let line = raw.trim();
-        let (body, found) = line
-            .strip_prefix('#')
-            .map_or((line, ImportState::Active), |body| {
-                (body.trim(), ImportState::CommentedOut)
-            });
+        let (body, found) = match line.strip_prefix('#') {
+            Some(body) => (body.trim(), ImportState::CommentedOut),
+            None => (line, ImportState::Active),
+        };
         if body.split_whitespace().next() != Some("try-import")
             || workspace_import(body).as_deref() != Some(PRESET_FILE)
         {
@@ -621,8 +563,6 @@ pub fn import_state(text: &str) -> ImportState {
     state
 }
 
-/// The flag lines of a rendered preset, without comments and blanks.
-#[inline]
 #[must_use]
 pub fn rendered_flag_lines(rendered: &str) -> BTreeSet<String> {
     rendered
@@ -637,8 +577,6 @@ pub fn rendered_flag_lines(rendered: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The preset lines a root bazelrc must not repeat.
-#[inline]
 #[must_use]
 pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
     let mut lines = rendered_flag_lines(rendered);
@@ -649,17 +587,12 @@ pub fn collision_lines(rendered: &str) -> BTreeSet<String> {
         &CI_PERFORMANCE_FLAGS,
         &CI_RESOURCE_FLAGS,
     ];
-    lines.retain(|line| {
-        !exempt
-            .iter()
-            .flat_map(|group| group.iter())
-            .any(|&(flag, _)| flag == line.as_str())
-    });
+    for (line, _) in exempt.iter().flat_map(|group| group.iter()) {
+        lines.remove(*line);
+    }
     lines
 }
 
-/// The preset-owned lines that a root bazelrc repeats.
-#[inline]
 #[must_use]
 pub fn owned_collisions_in_content(root_content: &str, rendered: &str) -> Vec<String> {
     let owned = collision_lines(rendered);
@@ -681,6 +614,24 @@ pub fn owned_collisions_in_content(root_content: &str, rendered: &str) -> Vec<St
     collisions.dedup();
     collisions
 }
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PresetError {
+    OwnedCollision { lines: String },
+}
+
+impl std::fmt::Display for PresetError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::OwnedCollision { lines } => write!(
+                formatter,
+                "preset.update: root .bazelrc duplicates preset lines; reconcile (remove owned duplicates, keep project overrides explicit): {lines}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for PresetError {}
 
 #[cfg(test)]
 mod tests {
@@ -706,12 +657,14 @@ mod tests {
     }
 
     fn option_value(option: &str) -> (&str, &str) {
-        let trimmed = option.trim_start_matches('-');
-        trimmed.split_once('=').unwrap_or_else(|| {
-            trimmed
-                .strip_prefix("no")
-                .map_or((trimmed, "true"), |name| (name, "false"))
-        })
+        let option = option.trim_start_matches('-');
+        match option.split_once('=') {
+            Some((name, value)) => (name, value),
+            None => match option.strip_prefix("no") {
+                Some(name) => (name, "false"),
+                None => (option, "true"),
+            },
+        }
     }
 
     #[test]
@@ -721,7 +674,7 @@ mod tests {
             .into_iter()
             .filter_map(|line| line.split_once(' '))
             .collect();
-        for &(command, option) in &lines {
+        for (command, option) in &lines {
             let Some((_, host)) = command.split_once(':') else {
                 continue;
             };
@@ -729,7 +682,7 @@ mod tests {
                 continue;
             }
             let (name, value) = option_value(option);
-            let clash = lines.iter().find(|&&(other_command, other_option)| {
+            let clash = lines.iter().find(|(other_command, other_option)| {
                 let (other_name, other_value) = option_value(other_option);
                 !other_command.contains(':') && other_name == name && other_value != value
             });
@@ -788,14 +741,14 @@ mod tests {
         let rendered = render(DEFAULT_REPO);
         let expected: Vec<&str> = SECTIONS
             .iter()
-            .flat_map(|&(_, groups)| groups.iter().flat_map(|group| group.iter()))
-            .map(|&(flag, _)| flag)
+            .flat_map(|(_, groups)| groups.iter().flat_map(|group| group.iter()))
+            .map(|(flag, _)| *flag)
             .collect();
         assert_eq!(flag_sequence(&rendered), expected);
         let titles: Vec<&str> = rendered
             .lines()
             .filter_map(|line| line.strip_prefix("# "))
-            .filter(|line| SECTIONS.iter().any(|&(title, _)| title == *line))
+            .filter(|line| SECTIONS.iter().any(|(title, _)| title == line))
             .collect();
         assert_eq!(titles, SECTIONS.map(|(title, _)| title));
     }
@@ -833,7 +786,7 @@ mod tests {
             assert!(!below.starts_with('#'), "{line} comment is below");
         }
         for (_, groups) in SECTIONS {
-            for &(_, comment) in groups.iter().flat_map(|group| group.iter()) {
+            for (_, comment) in groups.iter().flat_map(|group| group.iter()) {
                 assert!(!comment.contains('\n'), "{comment}");
                 assert!(!comment.contains(':'), "{comment}");
             }
@@ -937,12 +890,12 @@ mod tests {
         let clean = "import %workspace%/.dx/bazelrc\nbuild --jobs=2\n";
         assert_eq!(
             owned_collisions_in_content(clean, &rendered),
-            Vec::<String>::new()
+            [] as [String; 0]
         );
         let blank = "# only\n\n";
         assert_eq!(
             owned_collisions_in_content(blank, &rendered),
-            Vec::<String>::new()
+            [] as [String; 0]
         );
     }
 
@@ -956,7 +909,7 @@ mod tests {
         ] {
             assert_eq!(
                 owned_collisions_in_content(root, &rendered),
-                Vec::<String>::new(),
+                [] as [String; 0],
                 "{root}"
             );
         }
@@ -969,7 +922,7 @@ mod tests {
             &CI_PERFORMANCE_FLAGS,
             &CI_RESOURCE_FLAGS,
         ];
-        for &(line, _) in ci.iter().flat_map(|group| group.iter()) {
+        for (line, _) in ci.iter().flat_map(|group| group.iter()) {
             let command = line.split_once(' ').expect("flag").0;
             assert!(
                 command == "common:ci" || command == "common:ci-pr",

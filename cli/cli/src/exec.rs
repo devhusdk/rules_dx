@@ -1,7 +1,13 @@
 use crate::adopt;
+use crate::adopt::AdoptEnv;
 use crate::adopt::watch;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common;
+use dx_exec_core::common::LatchedOut;
+use dx_generate::Mode;
+use dx_output::OutputMode;
+use dx_process::Holding;
+use dx_worktree::Who;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use std::env;
 use std::path::Path;
@@ -38,7 +44,7 @@ mod fuzz;
 mod generate;
 #[cfg(test)]
 mod help_launcher_tests;
-pub(crate) mod ide_refresh;
+pub(in crate) mod ide_refresh;
 #[cfg(test)]
 mod link_check_tests;
 mod lock;
@@ -77,7 +83,7 @@ mod test_filter;
 #[cfg(test)]
 mod test_reports_tests;
 #[cfg(test)]
-pub(crate) mod test_support;
+pub(in crate) mod test_support;
 #[cfg(test)]
 mod text_output_tests;
 mod umbrella;
@@ -105,9 +111,9 @@ pub use dx_exec_core::failure::{
 };
 pub use dx_exec_update::COMMIT_JSON_ENV as EDIT_COMMIT_JSON_ENV;
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
-pub(crate) use managed_env::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
+pub(in crate) use managed_env::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
 
-pub(crate) fn execute_until(
+pub(in crate) fn execute_until(
     invocation: &Invocation,
     env: Env<'_>,
     withdraw: &dyn Fn() -> bool,
@@ -119,8 +125,7 @@ pub(crate) fn execute_until(
 }
 
 fn lease_refusal(invocation: &Invocation, workspace: &Path) -> Option<String> {
-    let who =
-        dx_worktree::Who::from_env(&|name| env::var(name).ok().filter(|value| !value.is_empty()));
+    let who = Who::from_env(&|name| env::var(name).ok().filter(|value| !value.is_empty()));
     lease_refusal_for(invocation.command, workspace, &who)
 }
 
@@ -173,7 +178,7 @@ pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let mut latched = dx_exec_core::common::LatchedOut::new(out);
+    let mut latched = LatchedOut::new(out);
     let code = dispatch(
         invocation,
         Env {
@@ -201,7 +206,7 @@ pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
 
 fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(
-        invocation.output != dx_output::OutputMode::Diff || invocation.command.supports_diff(),
+        invocation.output != OutputMode::Diff || invocation.command.supports_diff(),
         "{} rejects --diff",
         invocation.command.name()
     );
@@ -227,7 +232,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     let holding = busy
         .as_ref()
-        .map(|file| dx_process::Holding::new(env.runner, vec![file]));
+        .map(|file| Holding::new(env.runner, vec![file]));
     match &holding {
         Some(holding) => dispatch_command(
             invocation,
@@ -284,7 +289,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     } = env;
     let code = adopt::execute_adoption(
         invocation,
-        crate::adopt::AdoptEnv {
+        AdoptEnv {
             workspace,
             runner,
             query_runner: Some(query_runner),
@@ -321,11 +326,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     if code != 0 {
         return code;
     }
-    match dx_generate::sync(
-        &root,
-        dx_generate::Mode::Full,
-        &mut dx_adopt::detected_families,
-    ) {
+    match dx_generate::sync(&root, Mode::Full, &mut dx_adopt::detected_families) {
         Ok(_) => 0,
         Err(error) => {
             dx_output::write_stderr(
@@ -360,7 +361,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             } = env;
             adopt::execute_adoption(
                 invocation,
-                crate::adopt::AdoptEnv {
+                AdoptEnv {
                     workspace,
                     runner,
                     query_runner: Some(query_runner),
@@ -403,8 +404,10 @@ mod tests {
     use super::{hold_slot, lease_refusal_for};
     use core::time::Duration;
     use dx_atomic_fs::lease;
+    use dx_ecosystems::Ecosystem;
     use dx_plan::args::Command;
     use dx_plan::resolve::QueryResult;
+    use dx_worktree::Who;
     use dx_worktree::pool::Record;
     use std::fs;
     use std::io::ErrorKind;
@@ -602,7 +605,7 @@ mod tests {
             let argv = vec!["security"];
             let name = format!("exec-deferred-{}", argv[0]);
             let harness = Harness::new(&name);
-            let lock = dx_ecosystems::Ecosystem::Maven.lockfiles()[0].as_str();
+            let lock = Ecosystem::Maven.lockfiles()[0].as_str();
             harness.write_source(
                 "MODULE.bazel",
                 &format!("bazel_dep(name = \"rules_jvm_external\", version = \"7.1\")\nmaven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", lock_file = \"//third_party/jvm:{lock}\")\n"),
@@ -833,7 +836,7 @@ mod tests {
         let scratch = leased_slot(Some("s1"), true);
         let slot = scratch.path().join("pool").join("1");
         let guarded = |session: &'static str| {
-            dx_worktree::Who::from_env(&move |name: &str| {
+            Who::from_env(&move |name: &str| {
                 (name == "DX_WORKTREE_SESSION").then(|| session.to_owned())
             })
         };

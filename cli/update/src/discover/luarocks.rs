@@ -1,6 +1,7 @@
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use dx_error::DxError;
 use std::cmp::Ordering;
+use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://luarocks.org";
 
@@ -38,7 +39,7 @@ pub fn outdated(
         let Some(versions) = manifest
             .get("repository")
             .and_then(|repository| repository.get(name.as_str()))
-            .and_then(serde_json::Value::as_object)
+            .and_then(Value::as_object)
         else {
             found.errors.push(LookupError {
                 set: set.to_owned(),

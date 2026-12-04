@@ -5,6 +5,26 @@ use std::cell::RefCell;
 use std::io;
 use std::path::Path;
 use std::rc::Rc;
+use dx_adopt::lock_hubs;
+use dx_audit::advisory;
+use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
+use dx_audit::secrets;
+use dx_audit::secrets::TOOL_ENV_VAR;
+use dx_exec_reports::pinned_tool::QueryBazel;
+use dx_plan::args;
+use dx_plan::args::AffectedHandoff;
+use dx_plan::resolve::QueryResult;
+use dx_plan::resolve::QueryRunner;
+use dx_process::BinaryRunner;
+use dx_process::PinnedVar;
+use dx_process::capture;
+use dx_process::capture::DEFAULT_TIMEOUT;
+use serde_json::Value;
+use std::fs;
+use std::path;
+use std::path::PathBuf;
+use std::process;
+use std::thread;
 
 pub(super) fn hermetic_gitleaks() -> String {
     if cfg!(windows) {
@@ -66,7 +86,7 @@ impl Runner for AuditRunner {
                 if arg == "--report-path"
                     && let Some(path) = argv.get(index + 1)
                 {
-                    std::fs::write(path, sarif.as_bytes()).expect("write the fake report");
+                    fs::write(path, sarif.as_bytes()).expect("write the fake report");
                 }
             }
         }
@@ -75,15 +95,15 @@ impl Runner for AuditRunner {
             && let Some(cache) = argv.get(at + 1)
         {
             let db = Path::new(cache).join("db");
-            std::fs::create_dir_all(&db).expect("fake trivy db");
-            std::fs::write(db.join("metadata.json"), "{}").expect("fake trivy metadata");
+            fs::create_dir_all(&db).expect("fake trivy db");
+            fs::write(db.join("metadata.json"), "{}").expect("fake trivy metadata");
         }
         if let Some(report) = &self.trivy_report {
             for (index, arg) in argv.iter().enumerate() {
                 if arg == "--output"
                     && let Some(path) = argv.get(index + 1)
                 {
-                    std::fs::write(path, report.as_bytes()).expect("write the fake report");
+                    fs::write(path, report.as_bytes()).expect("write the fake report");
                 }
             }
         }
@@ -103,12 +123,12 @@ impl Runner for AuditRunner {
     }
 
     fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-        if var == dx_audit::secrets::TOOL_ENV_VAR {
-            dx_process::PinnedVar::Path(std::path::PathBuf::from(hermetic_gitleaks()))
+        if var == TOOL_ENV_VAR {
+            PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
         } else if var == "DX_TRIVY" && self.trivy_report.is_some() {
-            dx_process::PinnedVar::Path(std::path::PathBuf::from(hermetic_trivy()))
+            PinnedVar::Path(PathBuf::from(hermetic_trivy()))
         } else {
-            dx_process::PinnedVar::Unset
+            PinnedVar::Unset
         }
     }
 }
@@ -187,7 +207,7 @@ fn run_on(
     let invocation = parse(&words).expect("parse");
     let mut harness = Harness::new(&format!(
         "audit-live-{}-{}-{}",
-        std::thread::current()
+        thread::current()
             .name()
             .unwrap_or("test")
             .replace(':', "_"),
@@ -276,7 +296,7 @@ pub(super) fn write_nuget_lock(harness: &Harness) {
     harness.write_source(
         &format!(
             "third_party/dotnet/{}",
-            dx_adopt::lock_hubs::state_of("nuget").expect("hub")
+            lock_hubs::state_of("nuget").expect("hub")
         ),
         "NUGET\n  remote: https://api.nuget.org/v3/index.json\n",
     );
@@ -322,7 +342,7 @@ pub(super) fn write_npm_locks(harness: &Harness) {
 }
 
 pub(super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
-    let family = dx_audit::advisory::advisory_family(set).expect("supported set needs a family");
+    let family = advisory::advisory_family(set).expect("supported set needs a family");
     write_cached(harness, family, TEST_AUDIT_TODAY, json);
 }
 
@@ -331,7 +351,7 @@ pub(super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &s
 }
 
 fn yanked_rel(key: &str) -> String {
-    let family = dx_audit::advisory::yanked_family(key).expect("a set with yanked versions");
+    let family = advisory::yanked_family(key).expect("a set with yanked versions");
     format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/{family}.json")
 }
 
@@ -341,12 +361,12 @@ fn edit_yanked(
     edit: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>),
 ) {
     let rel = yanked_rel(key);
-    let mut map = std::fs::read_to_string(harness.workspace.join(&rel))
+    let mut map = fs::read_to_string(harness.workspace.join(&rel))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
     edit(&mut map);
-    harness.write_source(&rel, &serde_json::Value::Object(map).to_string());
+    harness.write_source(&rel, &Value::Object(map).to_string());
 }
 
 pub(super) fn seed_yanked(harness: &Harness, key: &str, names: &[&str]) {
@@ -386,7 +406,7 @@ pub(super) fn audit_live_yanked_cargo_version_fails_the_audit() {
 #[test]
 pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
     for (extra, code_word) in [
-        (None, dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED),
+        (None, CODE_ADVISORY_REFRESH_FAILED),
         (Some("--offline"), "offline_required"),
     ] {
         let mut argv = vec!["security", "--output=json"];
@@ -441,7 +461,7 @@ fn run_affected_handoff(name: &str, argv: &[&str], runner: &AuditRunner) -> (i32
     use dx_testing::cli::strings;
     let mut invocation = parse(&strings(argv)).expect("parse");
     invocation.targets = Vec::new();
-    invocation.affected_handoff = Some(dx_plan::args::AffectedHandoff::default());
+    invocation.affected_handoff = Some(AffectedHandoff::default());
     let harness = Harness::new(name);
     write_hubs(&harness);
     harness.execute_with(&invocation, runner)
@@ -549,7 +569,7 @@ fn run_unpinned(
     use dx_testing::cli::strings;
     assert!(
         runner
-            .pinned_tool(dx_audit::secrets::TOOL_ENV_VAR)
+            .pinned_tool(TOOL_ENV_VAR)
             .path()
             .is_none()
     );
@@ -578,7 +598,7 @@ fn script_cquery(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
         .query
         .outputs
         .borrow_mut()
-        .push(dx_plan::resolve::QueryResult {
+        .push(QueryResult {
             code: Some(code),
             stdout: stdout.as_bytes().to_vec(),
             stderr: stderr.as_bytes().to_vec(),
@@ -587,7 +607,7 @@ fn script_cquery(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
 
 #[test]
 fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
-    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::NotAbsolute);
+    let runner = UnpinnedRunner(AuditRunner::clean(), PinnedVar::NotAbsolute);
     let (code, _out, err, calls, info_calls) = run_unpinned("audit-relative", &runner, &|_| {});
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("must be an absolute path"), "{err}");
@@ -599,7 +619,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
 
 #[test]
 pub(super) fn audit_live_without_hermetic_tool_fails_closed() {
-    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let runner = UnpinnedRunner(AuditRunner::clean(), PinnedVar::Unset);
     let (code, _out, err, calls, info_calls) = run_unpinned("audit-no-tool", &runner, &|harness| {
         script_cquery(harness, 1, "", "ERROR: no such repository '@dx_tools'\n");
     });
@@ -609,7 +629,7 @@ pub(super) fn audit_live_without_hermetic_tool_fails_closed() {
     assert!(err.contains("ambient PATH lookup is rejected"), "{err}");
     assert!(err.contains("DX_GITLEAKS_BIN"), "{err}");
     assert!(err.contains("no such repository"), "{err}");
-    assert!(err.contains(&dx_audit::secrets::resolve_command()), "{err}");
+    assert!(err.contains(&secrets::resolve_command()), "{err}");
     assert_eq!(calls.len(), 1, "{calls:?}");
     for word in ["cquery", "--output=files", dx_audit::secrets::TOOL_LABEL] {
         assert!(calls[0].contains(&word.to_owned()), "{calls:?}");
@@ -622,10 +642,10 @@ pub(super) fn audit_live_without_hermetic_tool_fails_closed() {
 pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset() {
     let base = temp_dir("audit-gitleaks-base");
     let tool = base.path().join("external").join("x").join("gitleaks");
-    std::fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
-    std::fs::write(&tool, b"").expect("tool");
+    fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
+    fs::write(&tool, b"").expect("tool");
     let base_text = base.path().to_string_lossy().into_owned();
-    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let runner = UnpinnedRunner(AuditRunner::clean(), PinnedVar::Unset);
     let (code, out, err, calls, info_calls) =
         run_unpinned("audit-resolve-tool", &runner, &|harness| {
             script_cquery(harness, 0, "external/x/gitleaks\n", "");
@@ -645,7 +665,7 @@ pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset()
 pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
     let base = temp_dir("audit-gitleaks-missing");
     let base_text = base.path().to_string_lossy().into_owned();
-    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let runner = UnpinnedRunner(AuditRunner::clean(), PinnedVar::Unset);
     let (code, _out, err, _calls, _info_calls) =
         run_unpinned("audit-missing-tool", &runner, &|harness| {
             script_cquery(harness, 0, "external/x/gitleaks\n", "");
@@ -655,7 +675,7 @@ pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
     assert!(err.contains("audit_failed"), "{err}");
     assert!(err.contains("no file is there"), "{err}");
     assert!(err.contains("gitleaks"), "{err}");
-    assert!(err.contains(&dx_audit::secrets::resolve_command()), "{err}");
+    assert!(err.contains(&secrets::resolve_command()), "{err}");
     assert!(runner.0.calls.borrow().is_empty(), "no launch");
 }
 
@@ -970,7 +990,7 @@ pub(super) fn audit_live_missing_advisory_json_error_code_is_advisory_refresh_fa
         .expect("error event");
     assert_eq!(
         error["code"],
-        serde_json::json!(dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED),
+        serde_json::json!(CODE_ADVISORY_REFRESH_FAILED),
         "{out}"
     );
 }
@@ -1165,7 +1185,7 @@ pub(super) fn audit_live_target_scopes_to_owning_set_only() {
 }
 
 struct RealGitleaks {
-    tool: std::path::PathBuf,
+    tool: PathBuf,
 }
 
 impl Runner for RealGitleaks {
@@ -1179,31 +1199,31 @@ impl Runner for RealGitleaks {
         cwd: &Path,
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
-        dx_process::BinaryRunner::new(false, |_| {}).run_hermetic(argv, cwd, env)
+        BinaryRunner::new(false, |_| {}).run_hermetic(argv, cwd, env)
     }
 
     fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-        if var == dx_audit::secrets::TOOL_ENV_VAR {
-            dx_process::PinnedVar::Path(self.tool.clone())
+        if var == TOOL_ENV_VAR {
+            PinnedVar::Path(self.tool.clone())
         } else {
-            dx_process::PinnedVar::Unset
+            PinnedVar::Unset
         }
     }
 }
 
 struct RealGit;
 
-impl dx_plan::resolve::QueryRunner for RealGit {
-    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<dx_plan::resolve::QueryResult> {
+impl QueryRunner for RealGit {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         if argv.first().map(String::as_str) != Some("git") {
             return Err(io::Error::other(format!("unexpected query {argv:?}")));
         }
-        let output = dx_process::capture::run_captured(
-            dx_process::capture::git(cwd).args(&argv[1..]),
-            dx_process::capture::DEFAULT_TIMEOUT,
+        let output = capture::run_captured(
+            capture::git(cwd).args(&argv[1..]),
+            DEFAULT_TIMEOUT,
         )
         .map_err(io::Error::other)?;
-        Ok(dx_plan::resolve::QueryResult {
+        Ok(QueryResult {
             code: output.code,
             stdout: output.stdout,
             stderr: output.stderr,
@@ -1213,9 +1233,9 @@ impl dx_plan::resolve::QueryRunner for RealGit {
 
 fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {
     let tool = dx_testing::env_file("DX_TEST_GITLEAKS");
-    let tool = std::path::absolute(tool).expect("absolute gitleaks path");
+    let tool = path::absolute(tool).expect("absolute gitleaks path");
     let runner = RealGitleaks { tool };
-    let bazel = dx_exec_reports::pinned_tool::QueryBazel {
+    let bazel = QueryBazel {
         query_runner: &RealGit,
         workspace: &harness.workspace,
         startup: &[],
@@ -1226,7 +1246,7 @@ fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {
         &RealGit,
         &bazel,
         &harness.temp,
-        std::process::id(),
+        process::id(),
         1,
         false,
     );
@@ -1275,12 +1295,12 @@ fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files()
 pub(super) fn audit_live_consumer_without_dependency_sets_gets_a_hub_example() {
     let runner = AuditRunner::clean();
     let harness = Harness::new("audit-live-no-sets");
-    std::fs::write(
+    fs::write(
         harness.workspace.join("MODULE.bazel"),
         "module(name = \"app\")\n",
     )
     .expect("write MODULE.bazel");
-    let invocation = dx_plan::args::parse(&["security".to_owned()]).expect("parse");
+    let invocation = args::parse(&["security".to_owned()]).expect("parse");
     let (code, out, err) = harness.execute_with(&invocation, &runner);
     assert_ne!(code, 0, "{out}{err}");
     let text = format!("{out}{err}");

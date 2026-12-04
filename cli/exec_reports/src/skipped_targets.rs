@@ -8,6 +8,7 @@ use dx_plan::resolve::{GraphCache, QueryRunner, SelectionContext};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
+use serde_json::Value;
 
 const UNSUPPORTED_JSON: &str = include_str!("unsupported.json");
 
@@ -37,7 +38,7 @@ pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
     };
     let mut ledger = EventLedger::default();
     for line in BufReader::new(file).lines().map_while(Result::ok) {
-        if let Ok(serde_json::Value::Object(object)) = serde_json::from_str(&line) {
+        if let Ok(Value::Object(object)) = serde_json::from_str(&line) {
             ledger.observe(&object);
         }
     }
@@ -49,19 +50,19 @@ pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
 }
 
 fn known_languages(json: &str) -> Vec<(String, String, String)> {
-    let Ok(serde_json::Value::Object(map)) = serde_json::from_str(json) else {
+    let Ok(Value::Object(map)) = serde_json::from_str(json) else {
         return Vec::new();
     };
     map.into_iter()
         .map(|(constraint, entry)| {
             let title = entry
                 .get("title")
-                .and_then(serde_json::Value::as_str)
+                .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
             let reasons: Vec<(&String, &str)> = entry
                 .get("platforms")
-                .and_then(serde_json::Value::as_object)
+                .and_then(Value::as_object)
                 .map(|platforms| {
                     platforms
                         .iter()

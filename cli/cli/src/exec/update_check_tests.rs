@@ -1,4 +1,5 @@
 use super::test_support::*;
+use dx_ecosystems::Ecosystem;
 
 #[test]
 fn update_without_dependency_sets_reports_none() {
@@ -12,7 +13,7 @@ fn update_without_dependency_sets_reports_none() {
 fn update_names_a_manifest_without_a_lock() {
     let harness = Harness::new("update-unlocked");
     harness.write_source(
-        dx_ecosystems::Ecosystem::Cargo.manifest_name(),
+        Ecosystem::Cargo.manifest_name(),
         "[package]\nname = \"app\"\n",
     );
     let (code, _, err) = harness.run(&["update"]);
@@ -20,7 +21,7 @@ fn update_names_a_manifest_without_a_lock() {
     assert!(
         err.contains(&format!(
             "no lock yet for {}; run dx generate --apply",
-            dx_ecosystems::Ecosystem::Cargo.manifest_name()
+            Ecosystem::Cargo.manifest_name()
         )),
         "{err}"
     );

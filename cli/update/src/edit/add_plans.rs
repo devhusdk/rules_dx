@@ -1,6 +1,11 @@
 use dx_error::DxError;
 
 use crate::edit::request::plans::{JsonScan, NPM_SECTIONS, paket_tokens};
+use serde_json::Map;
+use serde_json::Value;
+use std::slice::SliceIndex;
+use toml_edit::Array;
+use toml_edit::Item;
 
 fn line_ending(content: &str) -> &'static str {
     if content.contains("\r\n") {
@@ -140,14 +145,14 @@ pub(super) fn insert_npm_dependency(
     let mut expected = root_object.clone();
     let deps = expected
         .entry("dependencies")
-        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+        .or_insert_with(|| Value::Object(Map::new()));
     if let Some(deps) = deps.as_object_mut() {
         drop(deps.insert(
             package.to_owned(),
-            serde_json::Value::String(version.to_owned()),
+            Value::String(version.to_owned()),
         ));
     }
-    if reparsed != serde_json::Value::Object(expected) {
+    if reparsed != Value::Object(expected) {
         return Err(DxError::failure("edit did not round-trip"));
     }
     let declared = NPM_SECTIONS
@@ -176,7 +181,7 @@ fn leading_whitespace(line: &str) -> Result<&str, DxError> {
         .ok_or_else(|| DxError::failure("line has no indent prefix"))
 }
 
-fn part<R: std::slice::SliceIndex<str, Output = str>>(
+fn part<R: SliceIndex<str, Output = str>>(
     content: &str,
     range: R,
 ) -> Result<&str, DxError> {
@@ -245,11 +250,11 @@ pub(super) fn insert_pyproject_dependency(
         .map_err(|error| DxError::failure(format!("manifest is not valid TOML: {error}")))?;
     let project = doc
         .get_mut("project")
-        .and_then(toml_edit::Item::as_table_like_mut)
+        .and_then(Item::as_table_like_mut)
         .ok_or_else(|| DxError::failure("no [project] table"))?;
     let item = project
         .entry("dependencies")
-        .or_insert_with(|| toml_edit::value(toml_edit::Array::new()));
+        .or_insert_with(|| toml_edit::value(Array::new()));
     let Some(array) = item.as_array_mut() else {
         return Err(DxError::failure("[project].dependencies is not an array"));
     };

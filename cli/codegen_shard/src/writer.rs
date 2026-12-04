@@ -1,7 +1,6 @@
 //! The `--producer`/`--language`/`--entry` command line of the codegen shard writer.
 
 use crate::proto::{DxCodegenEntry, DxCodegenShard};
-use OsString;
 use dx_shard_writer::{ShardKind, WriterError};
 use std::ffi::OsString;
 use std::io;
@@ -55,7 +54,6 @@ pub fn utf8_args(args: &[OsString]) -> Result<Vec<String>, WriterError> {
 /// Runs the writer on text arguments and returns the process exit code.
 #[inline]
 #[must_use]
-#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     dx_shard_writer::run_process::<CodegenKind>(args)
 }
@@ -186,7 +184,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("scratch");
         let error = run::<CodegenKind>(&minimal(&dir, &["--entry=src/a.rs|src|other"]))
             .expect_err("a duplicate logical path is rejected");
-        let expected = CodegenShardError::DuplicateLogicalPath {
+        let expected = crate::Error::DuplicateLogicalPath {
             producer: "//gen:alpha".into(),
             path: "src/a.rs".into(),
         };

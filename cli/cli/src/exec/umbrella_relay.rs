@@ -8,6 +8,10 @@ use dx_output::{
 use dx_process::stdout_io_code;
 use serde_json::Value;
 use std::io::{self, Write};
+use dx_output::OutputError;
+use io::ErrorKind;
+use std::mem;
+use std::str;
 
 pub(super) struct Relay<'a> {
     out: &'a mut dyn Write,
@@ -60,10 +64,10 @@ impl<'a> Relay<'a> {
             return Ok(());
         }
         let nested = self.nest(
-            std::str::from_utf8(line)
+            str::from_utf8(line)
                 .map_err(|error| {
                     tracing::info!(%error, "phase stdout line is not UTF-8");
-                    dx_output::OutputError::NotAnEvent
+                    OutputError::NotAnEvent
                 })
                 .and_then(read_event),
         );
@@ -107,7 +111,7 @@ impl<'a> Relay<'a> {
             }
             return Ok(true);
         }
-        let rest = std::mem::take(&mut self.pending);
+        let rest = mem::take(&mut self.pending);
         self.line(&rest)?;
         if let Some(phase_err) = selection_stop.filter(|_| !self.saw_error) {
             let message = selection_stop_message(self.phase, code, phase_err);
@@ -118,7 +122,7 @@ impl<'a> Relay<'a> {
                 None,
                 Some(self.phase),
             )) {
-                let held = std::mem::take(&mut self.held);
+                let held = mem::take(&mut self.held);
                 self.forward(event)?;
                 self.held = held;
             }
@@ -146,7 +150,7 @@ impl<'a> Relay<'a> {
                 .and_then(|event| with_correlation(event, &correlation)),
             )?;
         }
-        for event in std::mem::take(&mut self.held) {
+        for event in mem::take(&mut self.held) {
             emit_event(self.out, &event)?;
         }
         if !self.finished {
@@ -160,7 +164,7 @@ impl<'a> Relay<'a> {
 impl Write for Relay<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.failed.is_some() {
-            return Err(io::ErrorKind::BrokenPipe.into());
+            return Err(ErrorKind::BrokenPipe.into());
         }
         if self.output != OutputMode::Json {
             return self.out.write(buf).inspect_err(|error| {
@@ -172,7 +176,7 @@ impl Write for Relay<'_> {
             let line: Vec<u8> = self.pending.drain(..=end).collect();
             if let Err(exit) = self.line(line.strip_suffix(b"\n").unwrap_or(&line)) {
                 self.failed = Some(exit);
-                return Err(io::ErrorKind::BrokenPipe.into());
+                return Err(ErrorKind::BrokenPipe.into());
             }
         }
         Ok(buf.len())

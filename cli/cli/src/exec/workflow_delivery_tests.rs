@@ -1,6 +1,7 @@
 use super::super::delivery_sink::{Fault, Sink};
 use super::super::test_support::*;
 use std::io;
+use io::ErrorKind;
 
 fn run(name: &str, words: &[&str], codes: &[Option<i32>], sink: &mut Sink) -> (ProbeRun, String) {
     let harness = Harness::new(name);
@@ -13,8 +14,8 @@ fn run(name: &str, words: &[&str], codes: &[Option<i32>], sink: &mut Sink) -> (P
 #[test]
 fn a_failed_start_event_schedules_no_work() {
     for (kind, want) in [
-        (io::ErrorKind::BrokenPipe, 141),
-        (io::ErrorKind::PermissionDenied, 1),
+        (ErrorKind::BrokenPipe, 141),
+        (ErrorKind::PermissionDenied, 1),
     ] {
         let mut sink = Sink::new(Fault::WriteFails(kind), 1);
         let (run, _) = run(
@@ -31,7 +32,7 @@ fn a_failed_start_event_schedules_no_work() {
 
 #[test]
 fn a_failed_text_summary_schedules_no_work() {
-    let mut sink = Sink::new(Fault::WriteFails(io::ErrorKind::BrokenPipe), 1);
+    let mut sink = Sink::new(Fault::WriteFails(ErrorKind::BrokenPipe), 1);
     let (run, _) = run(
         "wf-summary-fails",
         &["build", "--output=text"],
@@ -45,8 +46,8 @@ fn a_failed_text_summary_schedules_no_work() {
 #[test]
 fn a_failed_final_event_never_returns_success() {
     for (kind, want) in [
-        (io::ErrorKind::BrokenPipe, 141),
-        (io::ErrorKind::StorageFull, 1),
+        (ErrorKind::BrokenPipe, 141),
+        (ErrorKind::StorageFull, 1),
     ] {
         let mut sink = Sink::new(Fault::WriteFails(kind), 2);
         let (run, _) = run(
@@ -64,8 +65,8 @@ fn a_failed_final_event_never_returns_success() {
 #[test]
 fn a_flush_failure_after_the_final_event_never_returns_success() {
     for (kind, want) in [
-        (io::ErrorKind::BrokenPipe, 141),
-        (io::ErrorKind::PermissionDenied, 1),
+        (ErrorKind::BrokenPipe, 141),
+        (ErrorKind::PermissionDenied, 1),
     ] {
         let mut sink = Sink::new(Fault::FlushFails(kind), 0);
         let (run, _) = run(
@@ -81,7 +82,7 @@ fn a_flush_failure_after_the_final_event_never_returns_success() {
 
 #[test]
 fn a_child_failure_keeps_its_status_when_delivery_also_fails() {
-    for kind in [io::ErrorKind::BrokenPipe, io::ErrorKind::PermissionDenied] {
+    for kind in [ErrorKind::BrokenPipe, ErrorKind::PermissionDenied] {
         let mut sink = Sink::new(Fault::WriteFails(kind), 2);
         let (run, err) = run(
             "wf-child-failed",

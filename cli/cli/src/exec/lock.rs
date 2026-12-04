@@ -5,6 +5,9 @@ use dx_exec_core::common::{
 use dx_output::{FinishedCounts, NoticeEvent, command_finished, notice_event};
 use dx_plan::args::Invocation;
 use dx_process::root_lock::{Freshness, ROOT_LOCK, RootLock};
+use dx_output::OutputMode;
+use dx_process::BazelHead;
+use dx_process::root_lock;
 
 enum Outcome {
     Done(&'static str, String),
@@ -21,16 +24,16 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
         err,
         ..
     } = env;
-    let json = invocation.output == dx_output::OutputMode::Json;
+    let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
     let head = dx_process::BazelHead {
         startup: invocation.bazel_head().startup,
-        ..dx_process::BazelHead::default()
+        ..BazelHead::default()
     };
     let outcome = if invocation.check {
-        match dx_process::root_lock::check(runner, workspace, &head) {
+        match root_lock::check(runner, workspace, &head) {
             Ok(Freshness::Current) => {
                 Outcome::Done(CODE_LOCK_CURRENT, format!("{ROOT_LOCK} is current"))
             }
@@ -39,7 +42,7 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
             Err(error) => Outcome::Failed(format!("{ROOT_LOCK} not checked: {error}")),
         }
     } else {
-        match dx_process::root_lock::refresh(runner, workspace, &head) {
+        match root_lock::refresh(runner, workspace, &head) {
             Ok(RootLock::Rewritten) => {
                 Outcome::Done(CODE_LOCK_UPDATED, format!("updated {ROOT_LOCK}"))
             }
@@ -96,6 +99,7 @@ pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
+    use std::fs;
 
     fn lock_workspace(name: &str, recorded: &str) -> Harness {
         let mut harness = Harness::new(name);
@@ -116,7 +120,7 @@ mod tests {
     }
 
     fn lock_text(harness: &Harness) -> String {
-        std::fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
+        fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
     }
 
     fn codes(out: &str) -> Vec<String> {

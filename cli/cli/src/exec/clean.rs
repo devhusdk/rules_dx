@@ -13,9 +13,14 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::time::Duration;
+use dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
+use dx_exec_core::common;
+use dx_output::OutputMode;
+use dx_worktree::bazel;
+use io::ErrorKind;
 
 #[cfg(not(test))]
-const CLEAN_LOCK_TIMEOUT: Duration = dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
+const CLEAN_LOCK_TIMEOUT: Duration = DEFAULT_COMMIT_LOCK_TIMEOUT;
 #[cfg(test)]
 const CLEAN_LOCK_TIMEOUT: Duration = Duration::from_millis(200);
 
@@ -48,11 +53,11 @@ pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
     let bazel_clean = bazel_clean_argv(invocation);
     if let Some(argv) = &bazel_clean
         && let Some(reason) =
-            dx_worktree::bazel::refusal(workspace, argv.get(1..).unwrap_or_default())
+            bazel::refusal(workspace, argv.get(1..).unwrap_or_default())
     {
-        return dx_exec_core::common::refusal(invocation.output, out, err, reason);
+        return common::refusal(invocation.output, out, err, reason);
     }
-    let json = invocation.output == dx_output::OutputMode::Json;
+    let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
@@ -171,7 +176,7 @@ fn remove_empty_dir(path: &Path) {
         return;
     };
     let kind = error.kind();
-    if kind != io::ErrorKind::NotFound && kind != io::ErrorKind::DirectoryNotEmpty {
+    if kind != ErrorKind::NotFound && kind != ErrorKind::DirectoryNotEmpty {
         tracing::info!(%error, path = %path.display(), "cannot remove lease directory");
     }
 }
@@ -223,15 +228,19 @@ mod tests {
     use super::super::test_support::*;
     use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
     use std::time::Duration;
+    use dx_atomic_fs::lease::GenerationUse;
+    use dx_worktree::bazel::SLOT_CLEAN;
+    use dx_worktree::pool::Record;
+    use std::path::PathBuf;
 
-    fn local(harness: &Harness, name: &str) -> std::path::PathBuf {
+    fn local(harness: &Harness, name: &str) -> PathBuf {
         harness.workspace.join(".dx/local").join(name)
     }
 
     fn fill(harness: &Harness, name: &str) {
         let dir = local(harness, name);
-        std::fs::create_dir_all(&dir).expect("dir");
-        std::fs::write(dir.join("data"), "x").expect("data");
+        fs::create_dir_all(&dir).expect("dir");
+        fs::write(dir.join("data"), "x").expect("data");
     }
 
     #[test]
@@ -244,8 +253,8 @@ mod tests {
         for name in ["fuzz", "bench", "advisory", "launcher"] {
             fill(&harness, name);
         }
-        std::fs::write(local(&harness, "results.json"), "{}").expect("results");
-        std::fs::write(local(&harness, "fingerprint"), "f").expect("fingerprint");
+        fs::write(local(&harness, "results.json"), "{}").expect("results");
+        fs::write(local(&harness, "fingerprint"), "f").expect("fingerprint");
         let (code, out, err) = harness.run(&["clean"]);
         assert_eq!(code, 0, "{out}{err}");
         for name in [
@@ -262,7 +271,7 @@ mod tests {
             "fingerprint",
         ] {
             assert!(
-                std::fs::symlink_metadata(local(&harness, name)).is_err(),
+                fs::symlink_metadata(local(&harness, name)).is_err(),
                 "{name} survived"
             );
         }
@@ -287,7 +296,7 @@ mod tests {
         let harness = Harness::new("clean-outside");
         fill(&harness, "bin");
         let committed = harness.workspace.join(".dx/advisory.toml");
-        std::fs::write(&committed, "keep").expect("committed file");
+        fs::write(&committed, "keep").expect("committed file");
         let (code, out, err) = harness.run(&["clean"]);
         assert_eq!(code, 0, "{out}{err}");
         assert!(committed.exists());
@@ -299,17 +308,17 @@ mod tests {
         let root = local(&harness, "");
         let held = "a".repeat(64);
         let dead = "b".repeat(64);
-        let _lease = dx_atomic_fs::lease::acquire_shared(
+        let _lease = lease::acquire_shared(
             &root,
-            dx_atomic_fs::lease::GenerationUse::Environment,
+            GenerationUse::Environment,
             &held,
             Duration::ZERO,
         )
         .expect("live lease");
         drop(
-            dx_atomic_fs::lease::try_acquire_exclusive(
+            lease::try_acquire_exclusive(
                 &root,
-                dx_atomic_fs::lease::GenerationUse::Environment,
+                GenerationUse::Environment,
                 &dead,
             )
             .expect("dead lease"),
@@ -347,7 +356,7 @@ mod tests {
             Duration::from_secs(10),
         )
         .expect("hold the lock");
-        std::fs::write(local(&harness, ".commit.lock.holder"), "dx sync (pid 7)").expect("holder");
+        fs::write(local(&harness, ".commit.lock.holder"), "dx sync (pid 7)").expect("holder");
         let (code, out, err) = harness.run(&["clean", "--output=json"]);
         assert_eq!(code, 1, "{out}{err}");
         assert!(out.contains("clean_failed"), "{out}");
@@ -385,8 +394,8 @@ mod tests {
         let scratch = dx_test_scratch::scratch("clean-slot-").unwrap();
         let main = scratch.path().join("main");
         let slot = scratch.path().join("pool").join("1");
-        std::fs::create_dir_all(&main).expect("main");
-        std::fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");
+        fs::create_dir_all(&main).expect("main");
+        fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");
         let git = |args: &[&str]| dx_test_scratch::git(&main, scratch.path(), args).expect("git");
         git(&["init", "--quiet", "--initial-branch=main"]);
         git(&["commit", "--quiet", "--allow-empty", "-m", "base"]);
@@ -397,7 +406,7 @@ mod tests {
             "--detach",
             slot.to_str().expect("utf8"),
         ]);
-        let record = dx_worktree::pool::Record {
+        let record = Record {
             slot: 1,
             held: true,
             branch: Some("feature/a".to_owned()),
@@ -415,7 +424,7 @@ mod tests {
             last_used: 0,
             lock_digest: None,
         };
-        std::fs::write(
+        fs::write(
             scratch.path().join("pool").join(".dx").join("1.json"),
             serde_json::to_vec(&record).expect("json"),
         )
@@ -427,7 +436,7 @@ mod tests {
         let startup = "--bazel-startup-option=--output_base=/slot/ob";
         let (code, out, err) = harness.run(&["clean", "--bazel", startup]);
         assert_eq!(code, 2, "{out}{err}");
-        assert!(err.contains(dx_worktree::bazel::SLOT_CLEAN), "{err}");
+        assert!(err.contains(SLOT_CLEAN), "{err}");
         assert!(harness.build_argv.borrow().is_empty());
         assert!(
             local(&harness, "bin").exists(),

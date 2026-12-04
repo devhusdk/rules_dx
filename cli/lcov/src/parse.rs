@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use super::LcovError;
 use lcov::record::ParseRecordError;
+use lcov::Record;
 
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 /// The file hits type.
@@ -82,7 +83,7 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
             continue;
         }
         match line.parse::<lcov::Record>() {
-            Ok(lcov::Record::SourceFile { path }) => {
+            Ok(Record::SourceFile { path }) => {
                 let path_str = path.to_string_lossy().into_owned();
                 if path_str.is_empty() {
                     return Err(LcovError::EmptySfPath);
@@ -92,7 +93,7 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                 branch_declared = None;
                 files.entry(path_str).or_default();
             }
-            Ok(lcov::Record::LineData {
+            Ok(Record::LineData {
                 line: lineno,
                 count: hits,
                 ..
@@ -116,10 +117,10 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                     *slot = hits;
                 }
             }
-            Ok(lcov::Record::EndOfRecord) => {
+            Ok(Record::EndOfRecord) => {
                 continue;
             }
-            Ok(lcov::Record::BranchData {
+            Ok(Record::BranchData {
                 line: lineno,
                 block,
                 branch,
@@ -140,14 +141,14 @@ pub fn parse_lcov(report: &str) -> Result<BTreeMap<String, FileHits>, LcovError>
                 *cell = union_taken(*cell, taken);
                 branch_recorded += 1;
             }
-            Ok(lcov::Record::BranchesFound { found }) => {
+            Ok(Record::BranchesFound { found }) => {
                 let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
                     line: line.to_owned(),
                 })?;
                 files.entry(path).or_default().branch_data = true;
                 branch_declared = Some(found);
             }
-            Ok(lcov::Record::BranchesHit { .. }) => {
+            Ok(Record::BranchesHit { .. }) => {
                 let path = current.clone().ok_or_else(|| LcovError::BranchOutsideSf {
                     line: line.to_owned(),
                 })?;
@@ -250,7 +251,7 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
             continue;
         }
         match line.parse::<lcov::Record>() {
-            Ok(lcov::Record::SourceFile { path }) => {
+            Ok(Record::SourceFile { path }) => {
                 let path_str = path.to_string_lossy().into_owned();
                 if path_str.is_empty() {
                     return Err(LcovError::EmptySfPath);
@@ -264,7 +265,7 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
                 branch_recorded = 0;
                 branch_declared = None;
             }
-            Ok(lcov::Record::LineData { line: lineno, .. }) => {
+            Ok(Record::LineData { line: lineno, .. }) => {
                 if !open {
                     return Err(LcovError::DaOutsideSf {
                         line: line.to_owned(),
@@ -278,7 +279,7 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
                     });
                 }
             }
-            Ok(lcov::Record::BranchData { line: lineno, .. }) => {
+            Ok(Record::BranchData { line: lineno, .. }) => {
                 if !open {
                     return Err(LcovError::BranchOutsideSf {
                         line: line.to_owned(),
@@ -293,7 +294,7 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
                 }
                 branch_recorded += 1;
             }
-            Ok(lcov::Record::BranchesFound { found }) => {
+            Ok(Record::BranchesFound { found }) => {
                 if !open {
                     return Err(LcovError::BranchOutsideSf {
                         line: line.to_owned(),
@@ -301,14 +302,14 @@ pub fn validate_lcov_report(report: &str) -> Result<(), LcovError> {
                 }
                 branch_declared = Some(found);
             }
-            Ok(lcov::Record::BranchesHit { .. }) => {
+            Ok(Record::BranchesHit { .. }) => {
                 if !open {
                     return Err(LcovError::BranchOutsideSf {
                         line: line.to_owned(),
                     });
                 }
             }
-            Ok(lcov::Record::EndOfRecord) => {
+            Ok(Record::EndOfRecord) => {
                 continue;
             }
             Ok(_) => {}

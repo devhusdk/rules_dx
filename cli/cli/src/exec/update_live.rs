@@ -4,6 +4,11 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 use std::rc::Rc;
+use dx_process::PinnedVar;
+use dx_update::backend;
+use dx_update::backend::UV_VERSION_LINE;
+use std::fs;
+use std::path::PathBuf;
 
 pub(super) struct ScriptRunner {
     pub(super) calls: Rc<RefCell<Vec<Vec<String>>>>,
@@ -13,14 +18,14 @@ pub(super) struct ScriptRunner {
     pub(super) pinned: bool,
     pub(super) version: Option<String>,
     pub(super) launches: RefCell<Vec<Launch>>,
-    pub(super) writes: RefCell<Vec<(std::path::PathBuf, Vec<u8>)>>,
+    pub(super) writes: RefCell<Vec<(PathBuf, Vec<u8>)>>,
     pub(super) staged_outputs: RefCell<Vec<(String, Vec<u8>)>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Launch {
     pub(super) argv: Vec<String>,
-    pub(super) cwd: std::path::PathBuf,
+    pub(super) cwd: PathBuf,
     pub(super) env: Vec<(String, String)>,
     pub(super) hermetic: bool,
 }
@@ -51,7 +56,7 @@ impl ScriptRunner {
             io_error: false,
             hermetic_envs: RefCell::new(Vec::new()),
             pinned: true,
-            version: Some(dx_update::backend::UV_VERSION_LINE.to_owned()),
+            version: Some(UV_VERSION_LINE.to_owned()),
             launches: RefCell::new(Vec::new()),
             writes: RefCell::new(Vec::new()),
             staged_outputs: RefCell::new(Vec::new()),
@@ -79,7 +84,7 @@ impl ScriptRunner {
         });
         self.calls.borrow_mut().push(argv.to_vec());
         for (path, bytes) in self.writes.borrow_mut().drain(..) {
-            std::fs::write(&path, bytes)?;
+            fs::write(&path, bytes)?;
         }
         let folder = argv
             .iter()
@@ -95,7 +100,7 @@ impl ScriptRunner {
             });
         if let Some(folder) = folder {
             for (name, bytes) in self.staged_outputs.borrow_mut().drain(..) {
-                std::fs::write(Path::new(&folder).join(name), bytes)?;
+                fs::write(Path::new(&folder).join(name), bytes)?;
             }
         }
         let key = Self::key_for(argv);
@@ -113,7 +118,7 @@ impl ScriptRunner {
                 .unwrap_or_default();
             format!("consumer-uv:{dir}")
         } else if let Some(dir) = argv
-            .contains(&dx_update::backend::pnpm_label())
+            .contains(&backend::pnpm_label())
             .then(|| argv.iter().skip_while(|arg| *arg != "--dir").nth(1))
             .flatten()
             .filter(|dir| dx_path::posix_str(dir).contains("/consumer-npm/"))
@@ -131,13 +136,13 @@ impl ScriptRunner {
             format!("consumer-cargo:{repository}")
         } else if argv.contains(&"//rust/tests/fixtures/hello:hello".to_owned()) {
             "cargo".to_owned()
-        } else if argv.contains(&dx_update::backend::pnpm_label())
+        } else if argv.contains(&backend::pnpm_label())
             && argv
                 .iter()
                 .any(|arg| arg.contains("javascript/private/quality"))
         {
             "npm-tools".to_owned()
-        } else if argv.contains(&dx_update::backend::pnpm_label()) {
+        } else if argv.contains(&backend::pnpm_label()) {
             "npm".to_owned()
         } else if argv.contains(&maven_pin()) {
             "maven".to_owned()
@@ -213,12 +218,12 @@ impl Runner for ScriptRunner {
         let name = match var {
             "DX_UV_BIN" => "uv",
             "DX_UV_PYTHON" => "python3",
-            _ => return dx_process::PinnedVar::Unset,
+            _ => return PinnedVar::Unset,
         };
         if self.pinned {
-            dx_process::PinnedVar::Path(fake_pinned(name).into())
+            PinnedVar::Path(fake_pinned(name).into())
         } else {
-            dx_process::PinnedVar::Unset
+            PinnedVar::Unset
         }
     }
 

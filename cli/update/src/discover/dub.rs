@@ -2,6 +2,7 @@ use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
 use std::cmp::Ordering;
+use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://code.dlang.org";
 
@@ -66,7 +67,7 @@ fn pinned(text: &str) -> Result<Vec<(String, String)>, DxError> {
         .map_err(|error| DxError::failure(format!("invalid dub selections file: {error}")))?;
     let versions = root
         .get("versions")
-        .and_then(serde_json::Value::as_object)
+        .and_then(Value::as_object)
         .ok_or_else(|| DxError::failure("invalid dub selections file: missing versions"))?;
     Ok(versions
         .iter()

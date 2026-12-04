@@ -1,4 +1,10 @@
 use super::*;
+use quality_result::proto::{Diagnostic, Severity};
+
+static LAUNCHER_SPAWNS: SpawnCount = SpawnCount::new();
+static RUFF_EQUAL_SPAWNS: SpawnCount = SpawnCount::new();
+static RUFF_SPAWNS: SpawnCount = SpawnCount::new();
+static TY_SPAWNS: SpawnCount = SpawnCount::new();
 
 #[test]
 fn ruff_lint_reports_and_fix_rereads_on_exit_one() {
@@ -9,10 +15,7 @@ fn ruff_lint_reports_and_fix_rereads_on_exit_one() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "ruff");
     assert_eq!(findings[0].rule_id, "F401");
-    assert_eq!(
-        findings[0].severity,
-        quality_result::proto::Severity::Warning as i32
-    );
+    assert_eq!(findings[0].severity, i32::from(Severity::Warning));
     let fixed = backend
         .apply_fix("ruff", "a.py", "import os\n# UNFIXABLE\n", "lint")
         .expect("fixed");
@@ -21,7 +24,7 @@ fn ruff_lint_reports_and_fix_rereads_on_exit_one() {
         backend
             .diagnose("ruff", "lint", &single("a.py", "x = 1\n"))
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
 }
 
@@ -42,10 +45,10 @@ fn ruff_format_reports_and_rewrites() {
 #[test]
 fn ruff_fix_follows_the_running_capability() {
     let backend = backend_for("ruff", plain_tool(), roundtrip_ruff);
-    let fixed = backend
+    let linted = backend
         .apply_fix("ruff", "a.py", "import os\nx = 1  \n", "lint")
         .expect("fixed");
-    assert_eq!(fixed, "x = 1  \n");
+    assert_eq!(linted, "x = 1  \n");
     let fixed = backend
         .apply_fix("ruff", "a.py", "import os\nx = 1  \n", "format")
         .expect("fixed");
@@ -72,7 +75,9 @@ fn ruff_in_config_dir(
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    assert!(cwd.ends_with("services/api"), "{cwd:?}");
+    if !cwd.ends_with("services/api") {
+        return Err(io::Error::other(format!("unexpected cwd {cwd:?}")));
+    }
     roundtrip_ruff_hinted(argv, cwd, env)
 }
 
@@ -81,7 +86,9 @@ fn ruff_at_scratch_root(
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    assert!(!cwd.ends_with("services/api"), "{cwd:?}");
+    if cwd.ends_with("services/api") {
+        return Err(io::Error::other(format!("unexpected cwd {cwd:?}")));
+    }
     roundtrip_ruff(argv, cwd, env)
 }
 
@@ -102,10 +109,10 @@ fn ruff_nested_config_runs_in_its_directory() {
         .diagnose("ruff", "format", &single(path, "x = 1  \n"))
         .expect("diagnosed");
     assert_eq!(format.len(), 1);
-    let fixed = backend
+    let linted = backend
         .apply_fix("ruff", path, "import os\nx = 1\n", "lint")
         .expect("fixed");
-    assert_eq!(fixed, "x = 1\n");
+    assert_eq!(linted, "x = 1\n");
     let fixed = backend
         .apply_fix("ruff", path, "x = 1  \n", "format")
         .expect("fixed");
@@ -115,7 +122,7 @@ fn ruff_nested_config_runs_in_its_directory() {
 #[test]
 fn ruff_unhinted_runs_at_scratch_root() {
     let backend = backend_for("ruff", plain_tool(), ruff_at_scratch_root);
-    backend
+    let _found = backend
         .diagnose("ruff", "lint", &single("services/api/a.py", "x = 1\n"))
         .expect("diagnosed");
 }
@@ -138,11 +145,16 @@ fn ty_search_path_argv(
     _cwd: &Path,
     _env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    assert!(
-        argv.windows(2)
-            .any(|pair| pair[0] == "--extra-search-path" && pair[1] == "/wheels/site-packages"),
-        "tool search path reaches ty"
-    );
+    let reached = argv.windows(2).any(|pair| {
+        matches!(
+            (pair.first(), pair.get(1)),
+            (Some(flag), Some(path))
+                if flag == "--extra-search-path" && path == "/wheels/site-packages"
+        )
+    });
+    if !reached {
+        return Err(io::Error::other("tool search path reaches ty"));
+    }
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -157,7 +169,7 @@ fn ty_receives_tool_search_paths() {
         ..plain_tool()
     };
     let backend = backend_for("ty", tool, ty_search_path_argv);
-    backend
+    let _found = backend
         .diagnose("ty", "typecheck", &single("a.py", "x: int = 1\n"))
         .expect("diagnosed");
 }
@@ -171,15 +183,12 @@ fn ty_reports_and_is_check_only() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "ty");
     assert_eq!(findings[0].rule_id, "invalid-assignment");
-    assert_eq!(
-        findings[0].severity,
-        quality_result::proto::Severity::Error as i32
-    );
+    assert_eq!(findings[0].severity, i32::from(Severity::Error));
     assert_eq!(
         backend
             .diagnose("ty", "typecheck", &single("a.py", "x: int = 1\n"))
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
     let text = "x: int = BADTYPE\n";
     assert_eq!(
@@ -212,7 +221,7 @@ fn pydoclint_reports_and_is_check_only() {
                 &single("a.py", "\"\"\"Module.\"\"\"\n")
             )
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
     let text = "def foo():\n    NODOC\n";
     assert_eq!(
@@ -245,10 +254,9 @@ fn ty_garbage(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    assert!(
-        argv.iter().any(|arg| arg == "--no-respect-ignore-files"),
-        "ty never observes VCS state"
-    );
+    if !argv.iter().any(|arg| arg == "--no-respect-ignore-files") {
+        return Err(io::Error::other("ty never observes VCS state"));
+    }
     Ok(ChildOutput {
         code: Some(1),
         stdout: b"garbage\n".to_vec(),
@@ -263,7 +271,7 @@ fn ruff_format_clean_and_unterminated_fix() {
         backend
             .diagnose("ruff", "format", &single("a.py", "x = 1\n"))
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
     let fixed = backend
         .apply_fix("ruff", "a.py", "x = 1  ", "format")
@@ -295,71 +303,68 @@ fn ty_output_failure_aborts_diagnose() {
     let err = backend
         .diagnose("ty", "typecheck", &single("a.py", "x: int = 1\n"))
         .expect_err("parse fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolOutput {
+            tool_id: _,
+            detail: _
+        }
+    ));
 }
 
 fn python_selection(count: usize, pad: usize) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     for index in 0..count {
         let name = format!("pkg/mod_{index:04}_{}.py", "p".repeat(pad));
-        let body = if index % 2 == 0 {
+        let body = if index.is_multiple_of(2) {
             "import os \n"
         } else {
             "\"\"\"Module.\"\"\"\n"
         };
-        files.insert(name, body.to_owned());
+        let _prev = files.insert(name, body.to_owned());
     }
     files
 }
-
-static RUFF_SPAWNS: SpawnCount = SpawnCount::new();
 
 fn batched_ruff(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    RUFF_SPAWNS.bump();
+    let _spawn = RUFF_SPAWNS.bump();
     assert_within_budget(argv);
     ruff_multi_behavior(argv, cwd, env)
 }
-
-static RUFF_EQUAL_SPAWNS: SpawnCount = SpawnCount::new();
 
 fn batched_ruff_equal(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    RUFF_EQUAL_SPAWNS.bump();
+    let _spawn = RUFF_EQUAL_SPAWNS.bump();
     assert_within_budget(argv);
     ruff_multi_behavior(argv, cwd, env)
 }
-
-static LAUNCHER_SPAWNS: SpawnCount = SpawnCount::new();
 
 fn batched_launcher(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    LAUNCHER_SPAWNS.bump();
-    assert_eq!(
-        commands::argv_budget(&argv[0]),
-        commands::LAUNCHER_BATCH_BUDGET
-    );
+    let _spawn = LAUNCHER_SPAWNS.bump();
+    if commands::argv_budget(&argv[0]) != commands::LAUNCHER_BATCH_BUDGET {
+        return Err(io::Error::other("launcher batch budget differs"));
+    }
     assert_within_budget(argv);
     ruff_multi_behavior(argv, cwd, env)
 }
-
-static TY_SPAWNS: SpawnCount = SpawnCount::new();
 
 fn counting_ty(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    TY_SPAWNS.bump();
+    let _spawn = TY_SPAWNS.bump();
     roundtrip_ty(argv, cwd, env)
 }
 
@@ -393,8 +398,8 @@ fn ruff_large_selection_runs_batched() {
 #[test]
 fn ruff_batches_count_the_source_roots_they_add() {
     let mut files = BTreeMap::new();
-    for index in 0..200 {
-        files.insert(
+    for index in 0_u32..200_u32 {
+        let _prev = files.insert(
             format!("dir_{index:04}_{}/mod.py", "d".repeat(60)),
             "import os \n".to_owned(),
         );
@@ -442,7 +447,13 @@ fn ty_over_budget_selection_fails_before_spawn() {
     let err = backend
         .diagnose("ty", "lint", &files)
         .expect_err("oversized ty selection fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(
         err.to_string()
             .contains("selection too large for one ty spawn"),
@@ -481,7 +492,10 @@ fn ruff_notebook_findings_name_the_cell_and_file_line() {
         findings[0].message
     );
     let os_at = NOTEBOOK_DIRTY.find("import os").expect("import") + "import ".len();
-    assert_eq!(findings[0].start_byte, Some(os_at as u64));
+    assert_eq!(
+        findings[0].start_byte,
+        Some(u64::try_from(os_at).expect("offset fits"))
+    );
     assert_eq!(before["n.ipynb"], NOTEBOOK_DIRTY, "check mode never writes");
 }
 
@@ -496,12 +510,12 @@ fn ruff_notebook_fix_splices_only_the_edited_cell() {
         "\"source\": [\n        \"print('hi')\"\n      ]",
     );
     assert_eq!(fixed, expected);
-    assert!(serde_json::from_str::<serde_json::Value>(&fixed).is_ok());
+    let _parsed: serde_json::Value = serde_json::from_str(&fixed).expect("fixed is json");
     assert_eq!(
         backend
             .diagnose("ruff", "lint", &single("n.ipynb", &fixed))
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
 }
 
@@ -546,27 +560,30 @@ fn ruff_notebook_in_another_language_fails_instead_of_reporting_clean() {
         "{\"language_info\": {\"name\": \"python\"}}",
         "{\"kernelspec\": {\"language\": \"R\"}}",
     );
-    let err = backend
+    let lint_err = backend
         .diagnose("ruff", "lint", &single("n.ipynb", &r_notebook))
         .expect_err("rejected");
-    assert!(err.to_string().contains("only Python notebooks"), "{err}");
-    let err = backend
+    assert!(
+        lint_err.to_string().contains("only Python notebooks"),
+        "{lint_err}"
+    );
+    let format_err = backend
         .diagnose("ruff", "format", &single("n.ipynb", "{ not json"))
         .expect_err("rejected");
-    assert!(err.to_string().contains("n.ipynb"), "{err}");
+    assert!(format_err.to_string().contains("n.ipynb"), "{format_err}");
 }
 
 #[test]
 fn notebooks_only_settle_through_ruff() {
-    let err =
+    let refused =
         RealBackend::settle("prettier", "n.ipynb", "{}", "{}".to_owned()).expect_err("refused");
-    let text = err.to_string();
+    let text = refused.to_string();
     assert!(
         text.contains("prettier") && text.contains("n.ipynb"),
         "{text}"
     );
-    let err = RealBackend::settle("ruff", "n.ipynb", "{}", "{}".to_owned()).expect_err("splice");
-    assert!(err.to_string().contains("n.ipynb"), "{err}");
+    let splice = RealBackend::settle("ruff", "n.ipynb", "{}", "{}".to_owned()).expect_err("splice");
+    assert!(splice.to_string().contains("n.ipynb"), "{splice}");
     assert_eq!(
         RealBackend::settle("prettier", "a.md", "x", "y".to_owned()).expect("passes"),
         "y"

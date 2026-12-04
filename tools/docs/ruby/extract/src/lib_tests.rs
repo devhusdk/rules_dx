@@ -1,8 +1,9 @@
 use super::*;
+use core::str::from_utf8;
 use serde_json::json;
 use std::fs;
 
-const P: &str = "ruby:geo:";
+const PREFIX: &str = "ruby:geo:";
 
 fn obj(kind: &str, path: &str, name: &str, namespace: &str) -> Value {
     json!({
@@ -48,25 +49,25 @@ fn convert_all(objects: &[Value]) -> DocIr {
     convert(&document(objects).to_string(), "geo").unwrap()
 }
 
-fn symbol<'a>(shard: &'a DocIr, qualified: &str) -> &'a Symbol {
-    let id = format!("{P}{qualified}");
+fn symbol<'shard>(shard: &'shard DocIr, qualified: &str) -> &'shard Symbol {
+    let id = format!("{PREFIX}{qualified}");
     shard
         .symbols
         .iter()
-        .find(|s| s.id == id)
+        .find(|sym| sym.id == id)
         .unwrap_or_else(|| panic!("{id} is missing: {:?}", ids(shard)))
 }
 
 fn ids(shard: &DocIr) -> Vec<&str> {
-    shard.symbols.iter().map(|s| s.id.as_str()).collect()
+    shard.symbols.iter().map(|sym| sym.id.as_str()).collect()
 }
 
-fn extension<'a>(symbol: &'a Symbol, key: &str) -> Option<&'a str> {
+fn extension<'sym>(symbol: &'sym Symbol, key: &str) -> Option<&'sym str> {
     symbol
         .extensions
         .iter()
-        .find(|e| e.key == key)
-        .map(|e| std::str::from_utf8(&e.value).unwrap())
+        .find(|ext| ext.key == key)
+        .map(|ext| from_utf8(&ext.value).unwrap())
 }
 
 #[test]
@@ -132,7 +133,7 @@ fn every_kind_maps_with_its_display_name() {
     let unit = symbol(&shard, "Geo.Circle.self.unit");
     assert_eq!(
         unit.relations.as_ref().unwrap().member_of,
-        vec![format!("{P}Geo.Circle")]
+        vec![format!("{PREFIX}Geo.Circle")]
     );
     let sorted: Vec<&str> = {
         let mut sorted = ids(&shard);
@@ -181,7 +182,7 @@ fn attribute_pairs_become_one_property() {
     let secret = symbol(&shard, "Geo.Circle.secret~3D");
     assert_eq!(secret.signature_text, "attr_writer :secret");
     assert_eq!(secret.display_name, "Geo::Circle#secret=");
-    assert_eq!(secret.params, [] as [Param; 0]);
+    assert_eq!(secret.params, Vec::<Param>::new());
     assert_eq!(extension(secret, KEY_INCOMPLETE), None);
 }
 
@@ -259,7 +260,13 @@ fn missing_facts_are_listed_as_incomplete() {
     let names: Vec<(&str, &str, &str)> = shift
         .params
         .iter()
-        .map(|p| (p.name.as_str(), p.r#type.as_str(), p.doc.as_str()))
+        .map(|param| {
+            (
+                param.name.as_str(),
+                param.r#type.as_str(),
+                param.doc.as_str(),
+            )
+        })
         .collect();
     assert_eq!(
         names,
@@ -322,7 +329,10 @@ fn mixins_resolve_only_to_own_or_dependency_namespaces() {
             .as_ref()
             .unwrap()
             .implements,
-        vec!["ruby:dep:Dep.Mixin".to_owned(), format!("{P}Geo.Sized")]
+        vec![
+            "ruby:dep:Dep.Mixin".to_owned(),
+            format!("{PREFIX}Geo.Sized")
+        ]
     );
 }
 
@@ -345,7 +355,7 @@ fn every_malformed_document_is_rejected() {
     let good = document(&base());
     let cases = [
         (
-            with(good.clone(), "format", json!(2)).to_string(),
+            with(good.clone(), "format", json!(2_u32)).to_string(),
             "format 2 is not supported",
         ),
         (
@@ -398,7 +408,7 @@ fn run_writes_no_shard_on_failure() {
     let out = dir.join("out.ir.pb");
     fs::write(
         &json,
-        with(document(&base()), "format", json!(2)).to_string(),
+        with(document(&base()), "format", json!(2_u32)).to_string(),
     )
     .unwrap();
     let options = Options {
@@ -411,7 +421,7 @@ fn run_writes_no_shard_on_failure() {
     fs::write(&json, document(&base()).to_string()).unwrap();
     run(&options).unwrap();
     let shard = documentation_ir::decode_shard(&fs::read(&out).unwrap()).unwrap();
-    assert!(!shard.symbols.is_empty());
+    assert!(shard.symbols.first().is_some());
 }
 
 #[test]

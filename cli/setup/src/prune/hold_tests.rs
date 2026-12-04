@@ -53,7 +53,7 @@ fn exclusive_free(workspace: &Path, kind: GenerationUse, hex: &str) -> bool {
         .is_some()
 }
 
-fn prune(workspace: &Path) -> crate::prune::PruneOutcome {
+fn prune(workspace: &Path) -> crate::prune::apply::PruneOutcome {
     let plan = collect_inventory(workspace, &[], &[])
         .expect("collect")
         .plan();
@@ -113,7 +113,7 @@ fn hold_current_without_selection_is_none() {
     assert!(hold_current(&workspace, WAIT).expect("hold").is_none());
     assert!(matches!(
         hold_current(&workspace.join("missing"), WAIT),
-        Err(HoldError::Prune(PruneError::WorkspaceRoot { .. }))
+        Err(HoldError::Prune(Failure::WorkspaceRoot { .. }))
     ));
 }
 
@@ -290,7 +290,7 @@ fn hold_vs_apply_race_never_sees_partial_generation() {
     };
     for round in 1..=ROUNDS {
         select(&workspace, &iteration_pair(round));
-        let _: crate::prune::PruneOutcome = prune(&workspace);
+        let _: crate::prune::apply::PruneOutcome = prune(&workspace);
     }
     done.store(true, Ordering::SeqCst);
     assert!(reader.join().expect("reader") > 0);
@@ -394,6 +394,6 @@ fn hold_current_refuses_a_file_where_the_state_dir_belongs() {
     fs::write(&dx_dir, "foreign").expect("file state dir");
     assert!(matches!(
         hold_current(&workspace, WAIT),
-        Err(HoldError::Prune(PruneError::CurrentInvalid { .. }))
+        Err(HoldError::Prune(Failure::CurrentInvalid { .. }))
     ));
 }

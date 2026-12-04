@@ -7,7 +7,7 @@ use crate::{
     GenerationId, SETUPS_DIR_NAME,
 };
 
-use crate::prune::PruneError;
+use crate::prune::Failure;
 use crate::prune::planning::{GenerationView, PruneInputs, PrunePlan, plan_prune};
 use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
@@ -59,16 +59,16 @@ impl CollectedInventory {
     }
 }
 
-fn entry_names(dir: &Path) -> Result<Vec<String>, PruneError> {
+fn entry_names(dir: &Path) -> Result<Vec<String>, Failure> {
     match fs::metadata(dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => {
-            return Err(PruneError::Install {
+            return Err(Failure::Install {
                 reason: format!("cannot list {}: {e}", dir.display()),
             });
         }
         Ok(meta) if !meta.is_dir() => {
-            return Err(PruneError::Install {
+            return Err(Failure::Install {
                 reason: format!("{} is not a directory", dir.display()),
             });
         }
@@ -76,7 +76,7 @@ fn entry_names(dir: &Path) -> Result<Vec<String>, PruneError> {
     }
     let mut names = Vec::new();
     for entry in walkdir::WalkDir::new(dir).max_depth(1).min_depth(1) {
-        let entry = entry.map_err(|e| PruneError::Install {
+        let entry = entry.map_err(|e| Failure::Install {
             reason: format!("cannot list {}: {e}", dir.display()),
         })?;
         names.push(entry.file_name().to_string_lossy().into_owned());
@@ -103,9 +103,9 @@ pub fn collect_inventory(
     workspace_root: &Path,
     active_setup_hexes: &[String],
     active_generation_hexes: &[String],
-) -> Result<CollectedInventory, PruneError> {
+) -> Result<CollectedInventory, Failure> {
     if !workspace_root.is_dir() {
-        return Err(PruneError::WorkspaceRoot {
+        return Err(Failure::WorkspaceRoot {
             path: workspace_root.to_path_buf(),
         });
     }
@@ -121,25 +121,25 @@ pub fn collect_inventory(
     match fs::symlink_metadata(&current_link) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => {
-            return Err(PruneError::CurrentInvalid {
+            return Err(Failure::CurrentInvalid {
                 reason: format!("cannot inspect {}: {e}", current_link.display()),
             });
         }
         Ok(meta) => {
             if !meta.file_type().is_symlink() {
-                return Err(PruneError::CurrentInvalid {
+                return Err(Failure::CurrentInvalid {
                     reason: format!(
                         "{} is not a symlink; refusing to adopt foreign state",
                         current_link.display()
                     ),
                 });
             }
-            let target = fs::read_link(&current_link).map_err(|e| PruneError::CurrentInvalid {
+            let target = fs::read_link(&current_link).map_err(|e| Failure::CurrentInvalid {
                 reason: format!("cannot read {}: {e}", current_link.display()),
             })?;
             let hex = target.to_str().unwrap_or_default().to_owned();
             if GenerationId::new(&hex).is_err() {
-                return Err(PruneError::CurrentInvalid {
+                return Err(Failure::CurrentInvalid {
                     reason: format!(
                         "{} points at {target:?}, want a setup digest beside it; refusing foreign or digest-spoofed state",
                         current_link.display()
@@ -283,7 +283,7 @@ mod tests {
         fs::write(dx_dir.join("environments"), "not a directory").expect("file root");
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(PruneError::Install { .. })
+            Err(Failure::Install { .. })
         ));
     }
 
@@ -301,7 +301,7 @@ mod tests {
         symlink_dir(&foreign, &current);
         assert!(matches!(
             collect_inventory(&workspace, &[], &[]),
-            Err(PruneError::CurrentInvalid { .. })
+            Err(Failure::CurrentInvalid { .. })
         ));
     }
 

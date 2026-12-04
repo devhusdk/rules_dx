@@ -1,4 +1,6 @@
 use core::time::Duration;
+use std::env;
+use std::fs::{self, Permissions};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -7,77 +9,13 @@ use dx_process::capture::run_checked;
 const BAZEL: &str = "bazel";
 const CODESIGN: &str = "codesign";
 const CONFIG: &str = "--config=dx_build_release";
-const PURE: &str = "--@rules_go//go/config:pure";
-const RELEASE: &str = "//deploy/private/release";
 const GAZELLE: &str = "@dx_gazelle//:gazelle";
 const LAUNCHER: &str = "//cli/launcher:exec_launcher";
-const NATIVE_TOOLS: [Tool; 5] = [
-    Tool {
-        tool: "capnp",
-        label: "@dx_capnproto//src/capnp:capnp_tool",
-        licenses: &["@dx_capnproto//:LICENSE.txt"],
-    },
-    Tool {
-        tool: "flatc",
-        label: "@dx_flatbuffers//:flatc",
-        licenses: &["@dx_flatbuffers//:LICENSE"],
-    },
-    Tool {
-        tool: "ldoc-main",
-        label: "//tools/docs/lua:ldoc_main",
-        licenses: &[
-            "//lua/private:lua_LICENSE.txt",
-            "@dx_luafilesystem//:LICENSE",
-        ],
-    },
-    Tool {
-        tool: "runtime",
-        label: "//cli/runtime:dx_runtime",
-        licenses: &[],
-    },
-    Tool {
-        tool: "thrift",
-        label: "@dx_thrift//:thrift_compiler",
-        licenses: &["@dx_thrift//:LICENSE", "@dx_thrift//:NOTICE"],
-    },
-];
-const WINDOWS_TOOLS: [Tool; 1] = [Tool {
-    tool: "msvc-link",
-    label: "//rust/private/tools/msvc_paths:msvc_link",
-    licenses: &[],
-}];
 const LICENSE_CELL: &str = "dx-linux-x86_64";
-struct Tool {
-    tool: &'static str,
-    label: &'static str,
-    licenses: &'static [&'static str],
-}
-
-const WINDOWS_ARM64_LIBRARIES: [Tool; 2] = [
-    Tool {
-        tool: "tree-sitter",
-        label: "@jvm_tree_sitter//:tree-sitter.dll",
-        licenses: &["@jvm_tree_sitter//:LICENSE"],
-    },
-    Tool {
-        tool: "tree-sitter-pkl",
-        label: "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll",
-        licenses: &[
-            "@jvm_tree_sitter_pkl//:LICENSE.txt",
-            "@jvm_tree_sitter_pkl//:NOTICE.txt",
-        ],
-    },
-];
-const PCOV_LIBRARY: Tool = Tool {
-    tool: "pcov",
-    label: "@dx_php_pcov//:pcov.so",
-    licenses: &["@dx_php_pcov//:pcov-1.0.12/LICENSE"],
-};
-const PCOV: [Tool; 1] = [PCOV_LIBRARY];
 const LINUX_X86_64_LIBRARIES: [Tool; 2] = [
     PCOV_LIBRARY,
     Tool {
-        tool: "julia-internal",
+        name: "julia-internal",
         label: "//julia/private/runtime:libjulia_internal",
         licenses: &[
             "@julia_src//:LICENSE.md",
@@ -87,57 +25,139 @@ const LINUX_X86_64_LIBRARIES: [Tool; 2] = [
         ],
     },
 ];
+const NATIVE_TOOLS: [Tool; 5] = [
+    Tool {
+        name: "capnp",
+        label: "@dx_capnproto//src/capnp:capnp_tool",
+        licenses: &["@dx_capnproto//:LICENSE.txt"],
+    },
+    Tool {
+        name: "flatc",
+        label: "@dx_flatbuffers//:flatc",
+        licenses: &["@dx_flatbuffers//:LICENSE"],
+    },
+    Tool {
+        name: "ldoc-main",
+        label: "//tools/docs/lua:ldoc_main",
+        licenses: &[
+            "//lua/private:lua_LICENSE.txt",
+            "@dx_luafilesystem//:LICENSE",
+        ],
+    },
+    Tool {
+        name: "runtime",
+        label: "//cli/runtime:dx_runtime",
+        licenses: &[],
+    },
+    Tool {
+        name: "thrift",
+        label: "@dx_thrift//:thrift_compiler",
+        licenses: &["@dx_thrift//:LICENSE", "@dx_thrift//:NOTICE"],
+    },
+];
+const PCOV: [Tool; 1] = [PCOV_LIBRARY];
+const PCOV_LIBRARY: Tool = Tool {
+    name: "pcov",
+    label: "@dx_php_pcov//:pcov.so",
+    licenses: &["@dx_php_pcov//:pcov-1.0.12/LICENSE"],
+};
+const PURE: &str = "--@rules_go//go/config:pure";
 const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
+const RELEASE: &str = "//deploy/private/release";
 const TOOL_TIMEOUT: Duration = Duration::from_mins(5);
-
-struct Env {
-    cell: String,
-    workflow_ref: String,
-    workflow_sha: String,
-    run_id: String,
-    job: String,
-    sha: String,
-    accept_licenses: String,
-    temp: PathBuf,
-    workspace: PathBuf,
-}
-
-fn var(name: &str) -> Result<String, String> {
-    std::env::var(name).map_err(|error| format!("release-cell: set {name}: {error}"))
-}
-
-impl Env {
-    fn read() -> Result<Self, String> {
-        let env = Self {
-            cell: var("CELL")?,
-            workflow_ref: var("WORKFLOW_REF")?,
-            workflow_sha: var("WORKFLOW_SHA")?,
-            run_id: var("RUN_ID")?,
-            job: var("JOB")?,
-            sha: var("SHA")?,
-            accept_licenses: std::env::var("ACCEPT_LICENSES").unwrap_or_default(),
-            temp: PathBuf::from(var("RUNNER_TEMP")?),
-            workspace: PathBuf::from(var("GITHUB_WORKSPACE")?),
-        };
-        if env.workflow_ref.is_empty() || env.workflow_sha.is_empty() {
-            return Err("job.workflow_ref or job.workflow_sha is empty".to_owned());
-        }
-        Ok(env)
-    }
-}
+const WINDOWS_ARM64_LIBRARIES: [Tool; 2] = [
+    Tool {
+        name: "tree-sitter",
+        label: "@jvm_tree_sitter//:tree-sitter.dll",
+        licenses: &["@jvm_tree_sitter//:LICENSE"],
+    },
+    Tool {
+        name: "tree-sitter-pkl",
+        label: "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll",
+        licenses: &[
+            "@jvm_tree_sitter_pkl//:LICENSE.txt",
+            "@jvm_tree_sitter_pkl//:NOTICE.txt",
+        ],
+    },
+];
+const WINDOWS_TOOLS: [Tool; 1] = [Tool {
+    name: "msvc-link",
+    label: "//rust/private/tools/msvc_paths:msvc_link",
+    licenses: &[],
+}];
 
 struct Bazel {
     base: Option<PathBuf>,
 }
 
+struct Env {
+    accept_licenses: String,
+    cell: String,
+    job: String,
+    run_id: String,
+    sha: String,
+    temp: PathBuf,
+    workflow_ref: String,
+    workflow_sha: String,
+    workspace: PathBuf,
+}
+
+struct QualifyInputs<'inputs> {
+    archive: &'inputs Path,
+    matrix: &'inputs Path,
+    qualify_symbols: &'inputs [String],
+    rebuilt_archive: &'inputs Path,
+    tool: &'inputs Path,
+    version: &'inputs str,
+}
+
+struct Tool {
+    label: &'static str,
+    licenses: &'static [&'static str],
+    name: &'static str,
+}
+
 impl Bazel {
+    fn build(&self, flags: &[&str], targets: &[&str]) -> Result<(), String> {
+        let mut args = vec!["build", CONFIG];
+        args.extend_from_slice(flags);
+        args.extend_from_slice(targets);
+        self.run(&args)
+    }
+
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(BAZEL);
-        if let Some(base) = &self.base {
-            command.arg(format!("--output_base={}", base.display()));
+        if let Some(base) = self.base.as_ref() {
+            let _configured: &mut Command =
+                command.arg(format!("--output_base={}", base.display()));
         }
-        command.args(args);
+        let _configured: &mut Command = command.args(args);
         command
+    }
+
+    fn exec_path(&self, flags: &[&str], target: &str) -> Result<String, String> {
+        let mut args = vec!["cquery", CONFIG];
+        args.extend_from_slice(flags);
+        args.extend_from_slice(&["--output=files", target]);
+        self.output(&args)
+    }
+
+    fn execution_root(&self) -> Result<PathBuf, String> {
+        self.output(&["info", CONFIG, "execution_root"])
+            .map(PathBuf::from)
+    }
+
+    fn file(&self, root: &Path, flags: &[&str], target: &str) -> Result<PathBuf, String> {
+        Ok(root.join(self.exec_path(flags, &format!("config({target}, target)"))?))
+    }
+
+    fn output(&self, args: &[&str]) -> Result<String, String> {
+        run_output(&mut self.command(args), QUERY_TIMEOUT)
+    }
+
+    fn output_base(&self) -> Result<PathBuf, String> {
+        self.output(&["info", CONFIG, "output_base"])
+            .map(PathBuf::from)
     }
 
     fn run(&self, args: &[&str]) -> Result<(), String> {
@@ -152,46 +172,38 @@ impl Bazel {
         }
     }
 
-    fn output(&self, args: &[&str]) -> Result<String, String> {
-        run_output(&mut self.command(args), QUERY_TIMEOUT)
-    }
-
-    fn build(&self, flags: &[&str], targets: &[&str]) -> Result<(), String> {
-        let mut args = vec!["build", CONFIG];
-        args.extend_from_slice(flags);
-        args.extend_from_slice(targets);
-        self.run(&args)
-    }
-
-    fn execution_root(&self) -> Result<PathBuf, String> {
-        self.output(&["info", CONFIG, "execution_root"])
-            .map(PathBuf::from)
-    }
-
-    fn output_base(&self) -> Result<PathBuf, String> {
-        self.output(&["info", CONFIG, "output_base"])
-            .map(PathBuf::from)
+    fn source(&self, output_base: &Path, workspace: &Path, label: &str) -> Result<PathBuf, String> {
+        source_file(output_base, workspace, &self.exec_path(&[], label)?)
     }
 
     fn workspace(&self) -> Result<PathBuf, String> {
         self.output(&["info", CONFIG, "workspace"])
             .map(PathBuf::from)
     }
+}
 
-    fn exec_path(&self, flags: &[&str], target: &str) -> Result<String, String> {
-        let mut args = vec!["cquery", CONFIG];
-        args.extend_from_slice(flags);
-        args.extend_from_slice(&["--output=files", target]);
-        self.output(&args)
+impl Env {
+    fn read() -> Result<Self, String> {
+        let env = Self {
+            cell: var("CELL")?,
+            workflow_ref: var("WORKFLOW_REF")?,
+            workflow_sha: var("WORKFLOW_SHA")?,
+            run_id: var("RUN_ID")?,
+            job: var("JOB")?,
+            sha: var("SHA")?,
+            accept_licenses: env::var("ACCEPT_LICENSES").unwrap_or_default(),
+            temp: PathBuf::from(var("RUNNER_TEMP")?),
+            workspace: PathBuf::from(var("GITHUB_WORKSPACE")?),
+        };
+        if env.workflow_ref.is_empty() || env.workflow_sha.is_empty() {
+            return Err("job.workflow_ref or job.workflow_sha is empty".to_owned());
+        }
+        Ok(env)
     }
+}
 
-    fn file(&self, root: &Path, flags: &[&str], target: &str) -> Result<PathBuf, String> {
-        Ok(root.join(self.exec_path(flags, &format!("config({target}, target)"))?))
-    }
-
-    fn source(&self, output_base: &Path, workspace: &Path, label: &str) -> Result<PathBuf, String> {
-        source_file(output_base, workspace, &self.exec_path(&[], label)?)
-    }
+fn var(name: &str) -> Result<String, String> {
+    env::var(name).map_err(|error| format!("release-cell: set {name}: {error}"))
 }
 
 fn source_file(output_base: &Path, workspace: &Path, exec_path: &str) -> Result<PathBuf, String> {
@@ -205,7 +217,7 @@ fn source_file(output_base: &Path, workspace: &Path, exec_path: &str) -> Result<
 }
 
 fn copy(from: &Path, to: &Path) -> Result<(), String> {
-    std::fs::copy(from, to)
+    fs::copy(from, to)
         .map(|_| ())
         .map_err(|error| format!("copy {} to {}: {error}", from.display(), to.display()))
 }
@@ -229,11 +241,11 @@ fn is_macos(cell: &str) -> bool {
 #[cfg(unix)]
 fn make_writable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt as _;
-    let mode = std::fs::metadata(path)
+    let mode = fs::metadata(path)
         .map_err(|error| format!("stat {}: {error}", path.display()))?
         .permissions()
         .mode();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode | 0o200))
+    fs::set_permissions(path, Permissions::from_mode(mode | 0o200))
         .map_err(|error| format!("chmod u+w {}: {error}", path.display()))
 }
 
@@ -256,7 +268,7 @@ fn checksum_line(file: &Path, name: &str) -> Result<String, String> {
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
-    std::fs::write(path, text).map_err(|error| format!("write {}: {error}", path.display()))
+    fs::write(path, text).map_err(|error| format!("write {}: {error}", path.display()))
 }
 
 fn name_of(path: &Path) -> Result<String, String> {
@@ -330,7 +342,7 @@ fn write_license(
     let mut text = String::new();
     for label in tool.licenses {
         let path = bazel.source(output_base, workspace, label)?;
-        let part = std::fs::read_to_string(&path)
+        let part = fs::read_to_string(&path)
             .map_err(|error| format!("read {}: {error}", path.display()))?;
         if !text.is_empty() {
             text.push('\n');
@@ -340,13 +352,12 @@ fn write_license(
             text.push('\n');
         }
     }
-    write(&out.join(format!("dx-{}-LICENSE", tool.tool)), &text)
+    write(&out.join(format!("dx-{}-LICENSE", tool.name)), &text)
 }
 
 fn same_bytes(left: &Path, right: &Path) -> Result<bool, String> {
-    let read = |path: &Path| {
-        std::fs::read(path).map_err(|error| format!("read {}: {error}", path.display()))
-    };
+    let read =
+        |path: &Path| fs::read(path).map_err(|error| format!("read {}: {error}", path.display()));
     Ok(read(left)? == read(right)?)
 }
 
@@ -360,26 +371,26 @@ fn rebuild_cell(
     archive_name: &str,
 ) -> Result<(PathBuf, Vec<String>), String> {
     let rebuild_base = env.temp.join("rebuild-base");
-    std::fs::remove_dir_all(&rebuild_base).unwrap_or_default();
+    fs::remove_dir_all(&rebuild_base).unwrap_or_default();
     let rebuild = Bazel {
         base: Some(rebuild_base),
     };
     let no_cache = ["--disk_cache=", "--remote_cache="];
-    let mut rebuilt_targets = vec![format!("{RELEASE}:dx_host_cell"), LAUNCHER.to_owned()];
-    rebuilt_targets.extend(
+    let mut target_labels = vec![format!("{RELEASE}:dx_host_cell"), LAUNCHER.to_owned()];
+    target_labels.extend(
         cell_tools(&env.cell)
             .iter()
             .map(|tool| tool.label.to_owned()),
     );
-    rebuilt_targets.extend(
+    target_labels.extend(
         libraries(&env.cell)
             .iter()
             .map(|library| library.label.to_owned()),
     );
     if symbols.is_some() {
-        rebuilt_targets.push(pdb.to_owned());
+        target_labels.push(pdb.to_owned());
     }
-    let rebuilt_targets: Vec<&str> = rebuilt_targets.iter().map(String::as_str).collect();
+    let rebuilt_targets: Vec<&str> = target_labels.iter().map(String::as_str).collect();
     rebuild.build(&no_cache, &rebuilt_targets)?;
     let rebuild_root = rebuild.execution_root()?;
     let rebuilt_archive = env.temp.join(format!("rebuilt-{archive_name}"));
@@ -397,36 +408,41 @@ fn rebuild_cell(
         return Err(format!("{launcher_asset} differs between two builds"));
     }
     for tool in cell_tools(&env.cell) {
-        let asset = tool_asset_name(tool.tool, &env.cell);
-        let rebuilt = env.temp.join(format!("rebuilt-{asset}"));
+        let asset = tool_asset_name(tool.name, &env.cell);
+        let rebuilt_tool = env.temp.join(format!("rebuilt-{asset}"));
         release_copy(
             &env.cell,
             &rebuild.file(&rebuild_root, &[], tool.label)?,
-            &rebuilt,
+            &rebuilt_tool,
         )?;
-        if !same_bytes(&out.join(&asset), &rebuilt)? {
+        if !same_bytes(&out.join(&asset), &rebuilt_tool)? {
             return Err(format!("{asset} differs between two builds"));
         }
     }
     for library in libraries(&env.cell) {
-        let asset = library_asset_name(library.tool, &env.cell);
-        let rebuilt = env.temp.join(format!("rebuilt-{asset}"));
-        copy(&rebuild.file(&rebuild_root, &[], library.label)?, &rebuilt)?;
-        if !same_bytes(&out.join(&asset), &rebuilt)? {
+        let asset = library_asset_name(library.name, &env.cell);
+        let rebuilt_library = env.temp.join(format!("rebuilt-{asset}"));
+        copy(
+            &rebuild.file(&rebuild_root, &[], library.label)?,
+            &rebuilt_library,
+        )?;
+        if !same_bytes(&out.join(&asset), &rebuilt_library)? {
             return Err(format!("{asset} differs between two builds"));
         }
     }
-    let mut qualify_symbols = Vec::new();
-    if let Some(symbols) = symbols {
-        let rebuilt_symbols = env.temp.join(format!("rebuilt-{symbols}"));
-        copy(&rebuild.file(&rebuild_root, &[], pdb)?, &rebuilt_symbols)?;
-        qualify_symbols = vec![
-            "--symbols".to_owned(),
-            out.join(symbols).display().to_string(),
-            "--symbols-rebuild".to_owned(),
-            rebuilt_symbols.display().to_string(),
-        ];
-    }
+    let qualify_symbols = match symbols {
+        Some(asset) => {
+            let rebuilt_symbols = env.temp.join(format!("rebuilt-{asset}"));
+            copy(&rebuild.file(&rebuild_root, &[], pdb)?, &rebuilt_symbols)?;
+            vec![
+                "--symbols".to_owned(),
+                out.join(asset).display().to_string(),
+                "--symbols-rebuild".to_owned(),
+                rebuilt_symbols.display().to_string(),
+            ]
+        }
+        None => Vec::new(),
+    };
     let mut gazelle_build = vec![PURE];
     gazelle_build.extend_from_slice(&no_cache);
     rebuild.build(&gazelle_build, &[GAZELLE])?;
@@ -441,6 +457,31 @@ fn rebuild_cell(
     }
     rebuild.run(&["shutdown"])?;
     Ok((rebuilt_archive, qualify_symbols))
+}
+
+fn copy_tools(main: &Bazel, env: &Env, out: &Path, root: &Path) -> Result<(), String> {
+    let output_base = main.output_base()?;
+    let workspace = main.workspace()?;
+    for tool in cell_tools(&env.cell) {
+        release_copy(
+            &env.cell,
+            &main.file(root, &[], tool.label)?,
+            &out.join(tool_asset_name(tool.name, &env.cell)),
+        )?;
+    }
+    for tool in native_licenses(&env.cell) {
+        write_license(main, &output_base, &workspace, tool, out)?;
+    }
+    for library in libraries(&env.cell) {
+        copy(
+            &main.file(root, &[], library.label)?,
+            &out.join(library_asset_name(library.name, &env.cell)),
+        )?;
+    }
+    for library in library_licenses(&env.cell) {
+        write_license(main, &output_base, &workspace, library, out)?;
+    }
+    Ok(())
 }
 
 fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
@@ -465,8 +506,6 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
     let gazelle_flags = [PURE];
     main.build(&gazelle_flags, &[GAZELLE])?;
     let root = main.execution_root()?;
-    let output_base = main.output_base()?;
-    let workspace = main.workspace()?;
     let gazelle_asset = tool_asset_name("gazelle", &env.cell);
     release_copy(
         &env.cell,
@@ -479,25 +518,7 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         &main.file(&root, &[], LAUNCHER)?,
         &out.join(&launcher_asset),
     )?;
-    for tool in cell_tools(&env.cell) {
-        release_copy(
-            &env.cell,
-            &main.file(&root, &[], tool.label)?,
-            &out.join(tool_asset_name(tool.tool, &env.cell)),
-        )?;
-    }
-    for tool in native_licenses(&env.cell) {
-        write_license(&main, &output_base, &workspace, tool, out)?;
-    }
-    for library in libraries(&env.cell) {
-        copy(
-            &main.file(&root, &[], library.label)?,
-            &out.join(library_asset_name(library.tool, &env.cell)),
-        )?;
-    }
-    for library in library_licenses(&env.cell) {
-        write_license(&main, &output_base, &workspace, library, out)?;
-    }
+    copy_tools(&main, env, out, &root)?;
     let dx = main.file(&root, &[], "//cli/cli:dx")?;
     if is_macos(&env.cell) && !codesign(&["--verify", "--strict"], &dx)? {
         return Err(format!(
@@ -523,16 +544,16 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         &out.join(format!("{archive_name}.sha256")),
         &checksum_line(&archive, &archive_name)?,
     )?;
-    if let Some(symbols) = &symbols {
-        let target = out.join(symbols);
+    if let Some(asset) = symbols.as_ref() {
+        let target = out.join(asset);
         copy(&main.file(&root, &[], &pdb)?, &target)?;
         copy(
             &main.file(&root, &[], &pdb_sbom)?,
-            &out.join(format!("{symbols}.spdx.json")),
+            &out.join(format!("{asset}.spdx.json")),
         )?;
         write(
-            &out.join(format!("{symbols}.sha256")),
-            &checksum_line(&target, symbols)?,
+            &out.join(format!("{asset}.sha256")),
+            &checksum_line(&target, asset)?,
         )?;
     }
 
@@ -546,20 +567,32 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         &archive_name,
     )?;
 
-    let mut qualify = Command::new(&tool);
-    qualify
+    let inputs = QualifyInputs {
+        archive: &archive,
+        matrix: &matrix,
+        qualify_symbols: &qualify_symbols,
+        rebuilt_archive: &rebuilt_archive,
+        tool: &tool,
+        version: &version,
+    };
+    qualify_cell(env, out, &inputs)
+}
+
+fn qualify_cell(env: &Env, out: &Path, inputs: &QualifyInputs<'_>) -> Result<(), String> {
+    let mut qualify = Command::new(inputs.tool);
+    let _configured: &mut Command = qualify
         .arg("qualify")
         .arg("--matrix")
-        .arg(&matrix)
+        .arg(inputs.matrix)
         .args(["--cell", &env.cell])
         .arg("--archive")
-        .arg(&archive)
+        .arg(inputs.archive)
         .arg("--rebuild")
-        .arg(&rebuilt_archive)
+        .arg(inputs.rebuilt_archive)
         .arg("--work")
         .arg(env.temp.join("qualify-work"))
         .args(["--sha", &env.sha])
-        .args(["--version", &version])
+        .args(["--version", inputs.version])
         .args(["--workflow-ref", &env.workflow_ref])
         .args(["--workflow-sha", &env.workflow_sha])
         .args(["--run-id", &env.run_id])
@@ -569,15 +602,15 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         .arg("--checkout")
         .arg(&env.workspace);
     if !env.accept_licenses.is_empty() {
-        qualify.args(["--accept-licenses", &env.accept_licenses]);
+        let _accepted: &mut Command = qualify.args(["--accept-licenses", &env.accept_licenses]);
     }
-    qualify
+    let _finished: &mut Command = qualify
         .arg("--out")
         .arg(out.join(format!("{}.json", env.cell)))
-        .args(&qualify_symbols);
+        .args(inputs.qualify_symbols);
     let status = qualify
         .status()
-        .map_err(|error| format!("spawn {}: {error}", tool.display()))?;
+        .map_err(|error| format!("spawn {}: {error}", inputs.tool.display()))?;
     if status.success() {
         Ok(())
     } else {
@@ -591,13 +624,13 @@ fn run_output(command: &mut Command, timeout: Duration) -> Result<String, String
 }
 
 pub(crate) fn cell(args: &[String]) -> Result<(), String> {
-    let [out] = args else {
+    let (Some(target), 1) = (args.first(), args.len()) else {
         return Err("usage: producers_bin --release-cell OUT".to_owned());
     };
     let env = Env::read()?;
-    let out = PathBuf::from(out);
-    std::fs::remove_dir_all(&out).unwrap_or_default();
-    std::fs::create_dir_all(&out).map_err(|error| format!("create {}: {error}", out.display()))?;
+    let out = PathBuf::from(target);
+    fs::remove_dir_all(&out).unwrap_or_default();
+    fs::create_dir_all(&out).map_err(|error| format!("create {}: {error}", out.display()))?;
     build_cell(&env, &out)
 }
 
@@ -621,11 +654,14 @@ mod tests {
             source_file(base, workspace, "lua/private/lua_LICENSE.txt"),
             Ok(workspace.join("lua/private/lua_LICENSE.txt"))
         );
-        assert!(source_file(base, workspace, "bazel-out/x64_windows-opt/bin/a.dll").is_err());
+        assert_eq!(
+            source_file(base, workspace, "bazel-out/x64_windows-opt/bin/a.dll"),
+            Err("bazel-out/x64_windows-opt/bin/a.dll is not a source file".to_owned())
+        );
     }
 
     fn names(tools: &[super::Tool]) -> Vec<&str> {
-        tools.iter().map(|tool| tool.tool).collect()
+        tools.iter().map(|tool| tool.name).collect()
     }
 
     #[test]
@@ -724,7 +760,7 @@ mod tests {
         let tools = |cell| {
             cell_tools(cell)
                 .iter()
-                .map(|tool| tool.tool)
+                .map(|tool| tool.name)
                 .collect::<Vec<_>>()
         };
         for cell in ["dx-windows-arm64", "dx-windows-x86_64"] {
@@ -755,7 +791,7 @@ mod tests {
         let tools = |cell| {
             native_licenses(cell)
                 .iter()
-                .map(|tool| tool.tool)
+                .map(|tool| tool.name)
                 .collect::<Vec<_>>()
         };
         assert_eq!(
@@ -777,7 +813,7 @@ mod tests {
         let unlicensed: Vec<_> = NATIVE_TOOLS
             .iter()
             .filter(|tool| tool.licenses.is_empty())
-            .map(|tool| tool.tool)
+            .map(|tool| tool.name)
             .collect();
         assert_eq!(unlicensed, ["runtime"]);
     }

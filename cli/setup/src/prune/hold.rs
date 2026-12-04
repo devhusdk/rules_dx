@@ -7,7 +7,7 @@ use crate::{SetupPair, read_current_pair};
 use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
 use dx_atomic_fs::lease::{self, GenerationUse, SharedLease};
 
-use crate::prune::PruneError;
+use crate::prune::Failure;
 use crate::prune::apply::map_lock_error;
 use dx_path::state;
 
@@ -16,7 +16,7 @@ use dx_path::state;
 pub enum HoldError {
     /// Prune.
     #[error(transparent)]
-    Prune(#[from] PruneError),
+    Prune(#[from] Failure),
     /// Str.
     /// Str.
     /// Str.
@@ -75,7 +75,7 @@ pub fn hold_current(
     timeout: Duration,
 ) -> Result<Option<HeldSelection>, HoldError> {
     if !workspace_root.is_dir() {
-        return Err(PruneError::WorkspaceRoot {
+        return Err(Failure::WorkspaceRoot {
             path: workspace_root.to_path_buf(),
         }
         .into());
@@ -84,13 +84,13 @@ pub fn hold_current(
     match fs::metadata(&dx_dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {
-            return Err(PruneError::CurrentInvalid {
+            return Err(Failure::CurrentInvalid {
                 reason: format!("cannot inspect {}: {e}", dx_dir.display()),
             }
             .into());
         }
         Ok(meta) if !meta.is_dir() => {
-            return Err(PruneError::CurrentInvalid {
+            return Err(Failure::CurrentInvalid {
                 reason: format!("{} is not a directory", dx_dir.display()),
             }
             .into());
@@ -99,7 +99,7 @@ pub fn hold_current(
     }
     let _lock =
         acquire_commit_lock(&ManagedRoot::new(dx_dir.clone()), timeout).map_err(map_lock_error)?;
-    let pair = read_current_pair(workspace_root).map_err(|e| PruneError::CurrentInvalid {
+    let pair = read_current_pair(workspace_root).map_err(|e| Failure::CurrentInvalid {
         reason: e.to_string(),
     })?;
     let Some(pair) = pair else {

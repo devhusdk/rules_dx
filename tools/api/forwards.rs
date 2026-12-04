@@ -1,14 +1,16 @@
-use std::collections::BTreeSet;
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
 
 use serde::Serialize;
 use serde_json::Value;
 
 #[derive(Serialize)]
 struct Forward {
-    label: String,
-    kind: String,
-    function: String,
     attrs: BTreeSet<String>,
+    function: String,
+    kind: String,
+    label: String,
 }
 
 pub(crate) fn forwards_json(query: &str) -> Result<String, String> {
@@ -38,23 +40,23 @@ pub(crate) fn forwards_json(query: &str) -> Result<String, String> {
             .as_str()
             .ok_or_else(|| format!("bazel query: {name} has no ruleClass"))?;
         forwards.push(Forward {
-            label: format!(
-                "//{}",
-                name.split_once("//").map_or(name, |(_, label)| label)
-            ),
-            kind: kind.to_owned(),
-            function: function.to_owned(),
             attrs: attrs
                 .iter()
                 .filter(|attr| attr["explicitlySpecified"] == true)
                 .filter_map(|attr| attr["name"].as_str())
-                .filter(|name| {
-                    !name.starts_with(['$', ':'])
-                        && *name != "name"
-                        && !name.starts_with("generator_")
+                .filter(|attr_name| {
+                    !attr_name.starts_with(['$', ':'])
+                        && *attr_name != "name"
+                        && !attr_name.starts_with("generator_")
                 })
                 .map(str::to_owned)
                 .collect(),
+            function: function.to_owned(),
+            kind: kind.to_owned(),
+            label: format!(
+                "//{}",
+                name.split_once("//").map_or(name, |(_, label)| label)
+            ),
         });
     }
     forwards.sort_by(|left, right| left.label.cmp(&right.label));

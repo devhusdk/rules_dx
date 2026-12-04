@@ -2,13 +2,13 @@ use super::{AggregateError, ArgsError, Options, api_path, code, parse, relative,
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind};
 
 fn args(list: &[&str]) -> Vec<String> {
-    list.iter().map(ToString::to_string).collect()
+    list.iter().copied().map(str::to_owned).collect()
 }
 
 fn symbol(id: &str, signature: &str, doc: &str, line: u64) -> Symbol {
     Symbol {
         id: id.to_owned(),
-        kind: SymbolKind::Function as i32,
+        kind: i32::from(SymbolKind::Function),
         signature_text: signature.to_owned(),
         doc_markdown: doc.to_owned(),
         source: Some(SourceRef {
@@ -99,18 +99,18 @@ fn parse_needs_a_shard_and_every_output() {
             records: "r".to_owned(),
         }
     );
-    let error = parse(&full[4..]).unwrap_err();
-    assert!(matches!(&error, ArgsError::Required { flag } if flag == "--shard"));
-    assert_eq!(error.to_string(), "--shard is required");
-    let error = parse(&full[..12]).unwrap_err();
-    assert!(matches!(&error, ArgsError::Required { flag } if flag == "--records"));
-    assert_eq!(error.to_string(), "--records is required");
-    let error = parse(&args(&["--x", "y"])).unwrap_err();
-    assert!(matches!(&error, ArgsError::Unknown { flag } if flag == "--x"));
-    assert_eq!(error.to_string(), "unknown argument '--x'");
-    let error = parse(&args(&["--shard"])).unwrap_err();
-    assert!(matches!(error, ArgsError::MissingValue { flag: _ }));
-    assert_eq!(error.to_string(), "--shard needs a value");
+    let no_shard = parse(&full[4..]).unwrap_err();
+    assert!(matches!(&no_shard, ArgsError::Required { flag } if flag == "--shard"));
+    assert_eq!(no_shard.to_string(), "--shard is required");
+    let no_records = parse(&full[..12]).unwrap_err();
+    assert!(matches!(&no_records, ArgsError::Required { flag } if flag == "--records"));
+    assert_eq!(no_records.to_string(), "--records is required");
+    let unknown = parse(&args(&["--x", "y"])).unwrap_err();
+    assert!(matches!(&unknown, ArgsError::Unknown { flag } if flag == "--x"));
+    assert_eq!(unknown.to_string(), "unknown argument '--x'");
+    let no_value = parse(&args(&["--shard"])).unwrap_err();
+    assert!(matches!(&no_value, ArgsError::MissingValue { flag: _ }));
+    assert_eq!(no_value.to_string(), "--shard needs a value");
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn every_symbol_and_alias_gets_a_page_index_entry_summary_line_and_record() {
         .as_array()
         .expect("array")
         .iter()
-        .map(|r| r["url"].as_str().expect("url"))
+        .map(|record| record["url"].as_str().expect("url"))
         .collect();
     assert_eq!(
         urls,
@@ -275,9 +275,9 @@ fn duplicate_pages_and_empty_shards_fail() {
     );
     let mut empty = shard();
     empty.symbols.clear();
-    let error = render(&[empty], "").unwrap_err();
-    assert!(matches!(error, AggregateError::NoSymbols));
-    assert_eq!(error.to_string(), "the shards name no symbols");
+    let no_symbols = render(&[empty], "").unwrap_err();
+    assert!(matches!(no_symbols, AggregateError::NoSymbols));
+    assert_eq!(no_symbols.to_string(), "the shards name no symbols");
 }
 
 #[test]
@@ -288,7 +288,7 @@ fn go_symbols_render_with_a_go_fence_under_their_import_path() {
         "Deposit adds money.",
         47,
     );
-    deposit.kind = SymbolKind::Method as i32;
+    deposit.kind = i32::from(SymbolKind::Method);
     deposit.relations = Some(Relations {
         member_of: vec!["go:example.com/ledger/money:Account".to_owned()],
         ..Relations::default()
@@ -420,7 +420,7 @@ fn display_names_title_ruby_pages_links_and_records() {
         .as_array()
         .expect("records")
         .iter()
-        .map(|r| r["title"].as_str().expect("title"))
+        .map(|record| record["title"].as_str().expect("title"))
         .collect();
     assert!(titles.contains(&"Geometry::Circle#empty?"), "{titles:?}");
 }
@@ -495,11 +495,11 @@ fn pages_that_differ_only_in_case_fail() {
             second: _
         }
     ));
-    let error = error.to_string();
-    assert!(error.contains("differ only in case"), "{error}");
+    let message = error.to_string();
+    assert!(message.contains("differ only in case"), "{message}");
     assert!(
-        error.contains("a.Circle") && error.contains("a.circle"),
-        "{error}"
+        message.contains("a.Circle") && message.contains("a.circle"),
+        "{message}"
     );
 }
 
@@ -523,17 +523,17 @@ fn dotnet_pages_that_differ_only_in_case_fail() {
 
 fn vue_shard() -> DocIr {
     let member = |name: &str, kind: SymbolKind, signature: &str| {
-        let mut s = symbol(&format!("vue:ui:Button.{name}"), signature, "", 5);
-        s.kind = kind as i32;
-        s.display_name = format!("Button.vue {name}");
-        s.relations = Some(Relations {
+        let mut member = symbol(&format!("vue:ui:Button.{name}"), signature, "", 5);
+        member.kind = i32::from(kind);
+        member.display_name = format!("Button.vue {name}");
+        member.relations = Some(Relations {
             member_of: vec!["vue:ui:Button".to_owned()],
             ..Relations::default()
         });
-        s
+        member
     };
     let mut button = symbol("vue:ui:Button", "component Button", "A button.", 1);
-    button.kind = SymbolKind::Component as i32;
+    button.kind = i32::from(SymbolKind::Component);
     button.display_name = "Button.vue".to_owned();
     DocIr {
         language: "vue".to_owned(),

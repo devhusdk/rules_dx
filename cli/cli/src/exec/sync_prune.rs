@@ -3,7 +3,8 @@ use std::path::Path;
 
 use dx_error::DxError;
 use dx_output::{NoticeEvent, OutputMode, notice_event};
-use dx_setup::prune::{apply_plan, collect_inventory_with_scan_from};
+use dx_setup::prune::apply::apply_plan;
+use dx_setup::prune::live::collect_inventory_with_scan_from;
 
 use dx_exec_core::common::{emit_built, flush_out};
 use dx_exec_core::notice_codes::CODE_PRUNE_FAILED;

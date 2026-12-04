@@ -1,3 +1,9 @@
+use std::process;
+use std::thread;
+
+use COMMIT_LOCK_FILE_NAME;
+use dx_error::{DxError, ErrorKind};
+
 use super::*;
 
 #[test]
@@ -9,7 +15,7 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
     fs::create_dir_all(&record).expect("record");
     assert!(matches!(
         ensure_setup_record(&setups, &setup),
-        Err(CommitError::RecordMismatch { reason: _ })
+        Err(CommitError::RecordMismatch { .. })
     ));
     create_pointer(
         Path::new(&expected_environment_target(&setup)),
@@ -19,17 +25,17 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
     .expect("environment link");
     assert!(matches!(
         ensure_setup_record(&setups, &setup),
-        Err(CommitError::RecordMismatch { reason: _ })
+        Err(CommitError::RecordMismatch { .. })
     ));
     let file = scratch.path().join("foreign");
     fs::write(&file, "foreign").expect("file");
     assert!(matches!(
         ensure_setup_record(&file, &setup),
-        Err(CommitError::Install { reason: _ })
+        Err(CommitError::Install { .. })
     ));
     assert!(matches!(
         install_and_swap(&file, None, &setup),
-        Err(CommitError::Install { reason: _ })
+        Err(CommitError::Install { .. })
     ));
     assert_eq!(
         map_commit_error(StageError::Foreign {
@@ -53,7 +59,7 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
             path: file.clone(),
             holder: None
         }),
-        CommitError::Busy { path: _, holder: _ }
+        CommitError::Busy { .. }
     ));
     let sides = || PreparedSides {
         prepared_environment: Some(setup.environment.clone()),
@@ -63,20 +69,20 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
     };
     assert!(matches!(
         commit_prepared(&file, sides()),
-        Err(CommitError::WorkspaceRoot { path: _ })
+        Err(CommitError::WorkspaceRoot { .. })
     ));
     fs::write(scratch.path().join(".dx"), "foreign").expect("dx collision");
     assert!(matches!(
         commit_pair(scratch.path(), &setup),
-        Err(CommitError::Install { reason: _ })
+        Err(CommitError::Install { .. })
     ));
     assert!(matches!(
         commit_prepared(scratch.path(), sides()),
-        Err(CommitError::Install { reason: _ })
+        Err(CommitError::Install { .. })
     ));
     assert!(matches!(
         read_current_pair(scratch.path()),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     assert_eq!(
         fs::read_to_string(file).expect("foreign preserved"),
@@ -148,7 +154,12 @@ fn pair_inputs(
 #[test]
 fn generation_ids_validate_digest_shape() {
     assert_eq!(generation('a').as_str(), &"a".repeat(64));
-    assert!(GenerationId::new(&"0".repeat(64)).is_ok());
+    assert_eq!(
+        GenerationId::new(&"0".repeat(64))
+            .expect("valid digest")
+            .as_str(),
+        "0".repeat(64)
+    );
     for bad in [
         String::new(),
         "a".repeat(63),
@@ -272,7 +283,7 @@ fn setup_hex_is_deterministic_lowercase_64() {
     let second = setup_hex(&pair('1', '2'));
     assert_eq!(first, second);
     assert_eq!(first.len(), 64);
-    assert!(first.chars().all(|c| c.is_ascii_hexdigit()));
+    assert!(first.chars().all(|digit| digit.is_ascii_hexdigit()));
     assert_eq!(first, first.to_lowercase());
     assert_ne!(first, setup_hex(&pair('1', '3')));
     assert_ne!(first, setup_hex(&pair('3', '2')));
@@ -363,8 +374,8 @@ fn prepared_commits_carry_forward_under_one_lock() {
     let (first, outcome) = commit_prepared(&workspace, sides(Some('1'), None)).expect("env");
     assert_eq!(outcome, CommitOutcome::InstalledFresh);
     assert_eq!(first, pair('1', '0'));
-    let (second, outcome) = commit_prepared(&workspace, sides(None, Some('2'))).expect("gen");
-    assert_eq!(outcome, CommitOutcome::InstalledReplacement);
+    let (second, second_outcome) = commit_prepared(&workspace, sides(None, Some('2'))).expect("gen");
+    assert_eq!(second_outcome, CommitOutcome::InstalledReplacement);
     assert_eq!(second, pair('1', '2'));
     assert_eq!(
         read_current_pair(&workspace).expect("read"),
@@ -427,7 +438,7 @@ fn record_mismatch_preserves_current() {
     )
     .expect("right link");
     let error = commit_pair(&workspace, &spoofed).unwrap_err();
-    assert!(matches!(error, CommitError::RecordMismatch { reason: _ }));
+    assert!(matches!(error, CommitError::RecordMismatch { .. }));
     assert_eq!(
         read_current_pair(&workspace).expect("read"),
         Some(pair('1', '2'))
@@ -456,18 +467,18 @@ fn unmanaged_current_states_fail_closed() {
     fs::write(&current, "not a symlink").expect("file pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     assert!(matches!(
         commit_pair(&workspace, &pair('3', '4')),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     fs::remove_file(&current).expect("remove file pointer");
 
     fs::create_dir_all(&current).expect("dir pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     fs::remove_dir(&current).expect("remove dir pointer");
 
@@ -475,7 +486,7 @@ fn unmanaged_current_states_fail_closed() {
         .expect("dangling pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     dx_test_scratch::remove_directory_link(&current).expect("remove dangling");
     create_pointer(Path::new(&pointed), &current, PointerKind::Directory).expect("restore pointer");
@@ -519,7 +530,7 @@ fn digest_spoofed_pointer_fails_closed() {
     create_pointer(Path::new(&other), &current, PointerKind::Directory).expect("spoofed pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -560,11 +571,11 @@ fn workspace_missing_fails() {
     let missing = root.join("no-such-dir");
     assert!(matches!(
         read_current_pair(&missing),
-        Err(CommitError::WorkspaceRoot { path: _ })
+        Err(CommitError::WorkspaceRoot { .. })
     ));
     assert!(matches!(
         commit_pair(&missing, &pair('1', '2')),
-        Err(CommitError::WorkspaceRoot { path: _ })
+        Err(CommitError::WorkspaceRoot { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -580,16 +591,19 @@ fn busy_lock_fails_after_deadline() {
     let workspace = workspace_of(&root);
     let dx_dir = state::local_dir(&workspace);
     fs::create_dir_all(&dx_dir).expect("dx dir");
-    let _held = acquire_commit_lock(&ManagedRoot::new(dx_dir), Duration::from_secs(10))
-        .expect("hold commit lock");
+    let held = acquire_commit_lock(
+        &ManagedRoot::new(dx_dir),
+        Duration::from_secs(10),
+    )
+    .expect("hold commit lock");
     let error = commit_pair_with_timeout(&workspace, &pair('1', '2'), Duration::from_millis(1))
         .unwrap_err();
-    assert!(matches!(error, CommitError::Busy { path: _, holder: _ }));
-    let pid = format!("pid {}", std::process::id());
+    assert!(matches!(error, CommitError::Busy { .. }));
+    let pid = format!("pid {}", process::id());
     let text = error.to_string();
     assert!(text.contains(&pid), "{text}");
     assert!(text.contains("retry"), "{text}");
-    drop(_held);
+    drop(held);
     dx_atomic_fs::discard_dir(&root);
 }
 
@@ -604,11 +618,11 @@ fn lock_open_failure_aborts() {
     let workspace = workspace_of(&root);
     let dx_dir = state::local_dir(&workspace);
     fs::create_dir_all(&dx_dir).expect("dx dir");
-    fs::create_dir_all(dx_dir.join(dx_atomic_fs::commit::COMMIT_LOCK_FILE_NAME))
+    fs::create_dir_all(dx_dir.join(COMMIT_LOCK_FILE_NAME))
         .expect("lock is a directory");
     assert!(matches!(
         commit_pair_with_timeout(&workspace, &pair('1', '2'), Duration::from_secs(1)),
-        Err(CommitError::LockFailed { path: _, reason: _ })
+        Err(CommitError::LockFailed { .. })
     ));
     dx_atomic_fs::discard_dir(&root);
 }
@@ -623,16 +637,14 @@ fn concurrent_commits_serialize_with_idempotent_reuse() {
     let root = scratch.path().to_path_buf();
     let workspace = workspace_of(&root);
     let wanted: Vec<SetupPair> = (0..4)
-        .map(|i| pair((b'1' + i) as char, (b'a' + i) as char))
+        .map(|i| pair(char::from(b'1'.saturating_add(i)), char::from(b'a'.saturating_add(i))))
         .collect();
-    let outcomes = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..8)
-            .map(|i| {
-                let workspace_ref = &workspace;
-                let candidate = wanted[i % wanted.len()].clone();
-                scope.spawn(move || commit_pair(workspace_ref, &candidate))
-            })
-            .collect();
+    let outcomes = thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for candidate in wanted.iter().cycle().take(8) {
+            let workspace_ref = &workspace;
+            handles.push(scope.spawn(move || commit_pair(workspace_ref, candidate)));
+        }
         handles
             .into_iter()
             .map(|handle| handle.join().expect("worker panics fail the test"))
@@ -722,8 +734,8 @@ fn commit_errors_display() {
 
 #[test]
 fn resolve_error_maps_to_a_failure() {
-    let error = dx_error::DxError::from(ResolveError::NoCapability);
-    assert_eq!(error.kind(), dx_error::ErrorKind::Failure);
+    let error = DxError::from(ResolveError::NoCapability);
+    assert_eq!(error.kind(), ErrorKind::Failure);
 }
 
 #[test]
@@ -732,7 +744,10 @@ fn current_links_outside_the_layout_fail_closed() {
     let workspace = workspace_of(scratch.path());
     fs::create_dir_all(&workspace).expect("workspace");
     let selected = pair('1', '2');
-    commit_ok(&workspace, &selected);
+    assert_eq!(
+        commit_ok(&workspace, &selected),
+        CommitOutcome::InstalledFresh
+    );
     let record = state::local_dir(&workspace)
         .join(SETUPS_DIR_NAME)
         .join(setup_hex(&selected));
@@ -747,7 +762,7 @@ fn current_links_outside_the_layout_fail_closed() {
     .expect("outside link");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
 }
 
@@ -757,7 +772,10 @@ fn current_pointer_outside_setups_fails_closed() {
     let workspace = workspace_of(scratch.path());
     fs::create_dir_all(&workspace).expect("workspace");
     let selected = pair('1', '2');
-    commit_ok(&workspace, &selected);
+    assert_eq!(
+        commit_ok(&workspace, &selected),
+        CommitOutcome::InstalledFresh
+    );
     let foreign = scratch.path().join("foreign").join(setup_hex(&selected));
     fs::create_dir_all(&foreign).expect("foreign record");
     for (link, target) in [
@@ -781,7 +799,7 @@ fn current_pointer_outside_setups_fails_closed() {
     create_pointer(&foreign, &current, PointerKind::Directory).expect("foreign pointer");
     assert!(matches!(
         read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _ })
+        Err(CommitError::CurrentInvalid { .. })
     ));
 }
 
@@ -791,7 +809,10 @@ fn missing_current_link_names_the_link() {
     let workspace = workspace_of(scratch.path());
     fs::create_dir_all(&workspace).expect("workspace");
     let selected = pair('1', '2');
-    commit_ok(&workspace, &selected);
+    assert_eq!(
+        commit_ok(&workspace, &selected),
+        CommitOutcome::InstalledFresh
+    );
     let record = state::local_dir(&workspace)
         .join(SETUPS_DIR_NAME)
         .join(setup_hex(&selected));

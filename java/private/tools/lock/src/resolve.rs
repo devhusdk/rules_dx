@@ -233,6 +233,7 @@ fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {
     Ok((Tools { java, jar }, args))
 }
 
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let (tools, args) = match parse(args) {
         Ok(parsed) => parsed,

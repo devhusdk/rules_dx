@@ -1,6 +1,6 @@
 """Pinned 7-Zip extractors that unpack the Qt SDK .7z archives."""
 
-load("//core:host.bzl", "host_cell")
+load("//core:host.bzl", "host_cell", "host_cell_of")
 load("//core:repo.bzl", "fetch_pinned")
 
 def seven_zip_extractors(pins):
@@ -38,13 +38,24 @@ def seven_zip_reads_rpm(extractor):
 
     return extractor.binary.removesuffix(".exe") != "7zr"
 
+def seven_zip_host_error(extractors, os_name, arch):
+    """Returns why no pinned extractor runs on the host, or "" when one does."""
+    if host_cell_of(os_name, arch) in extractors:
+        return ""
+    return "the pinned 7-Zip extractor runs on " + ", ".join(sorted(extractors.keys())) + " hosts only, not " + os_name + " " + arch
+
+def seven_zip_host_unsupported(rctx):
+    """Returns why no pinned extractor runs on the repository host, or "" when one does."""
+    extractors = seven_zip_extractors(json.decode(rctx.read(Label("//qt:pins.json"))))
+    return seven_zip_host_error(extractors, rctx.os.name, rctx.os.arch)
+
 def seven_zip_host(rctx):
     """Returns the pinned extractor of the repository host."""
     extractors = seven_zip_extractors(json.decode(rctx.read(Label("//qt:pins.json"))))
-    host = host_cell(rctx)
-    if host not in extractors:
-        fail("the pinned 7-Zip extractor runs on " + ", ".join(sorted(extractors.keys())) + " hosts only, not " + rctx.os.name + " " + rctx.os.arch)
-    return extractors[host]
+    error = seven_zip_host_error(extractors, rctx.os.name, rctx.os.arch)
+    if error:
+        fail(error)
+    return extractors[host_cell(rctx)]
 
 def seven_zip_extract(rctx, binary, archive, output, args = []):
     """Extracts one .7z archive into output with the fetched extractor, failing with its output."""

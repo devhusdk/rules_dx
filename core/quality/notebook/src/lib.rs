@@ -825,14 +825,14 @@ mod tests {
         let text = nb(&code("[\"x\"]"), "{}");
         let index = Notebook::parse(&text).unwrap().index();
         let cell = &index[0];
-        let (text_value, err) = cell.outputs.unwrap();
+        let (start, end) = cell.outputs.unwrap();
         assert_eq!(
-            text.get(text_value..e).expect("string slice within bounds"),
+            text.get(start..end).expect("string slice within bounds"),
             "[]"
         );
-        let (text_value, err) = cell.execution_count.unwrap();
+        let (start, end) = cell.execution_count.unwrap();
         assert_eq!(
-            text.get(text_value..e).expect("string slice within bounds"),
+            text.get(start..end).expect("string slice within bounds"),
             "null"
         );
     }

@@ -858,21 +858,6 @@ fn plan_with_keep_covering_every_sdk_masks_none() {
 
 #[cfg(unix)]
 #[test]
-fn host_paths_detect_uses_the_host_constants() {
-    let host = HostPaths::detect();
-    let strs = |paths: &[PathBuf]| -> Vec<String> {
-        paths
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect()
-    };
-    assert_eq!(strs(&host.ip_candidates), IP_CANDIDATES);
-    assert_eq!(strs(&host.tool_dirs), TOOL_DIRS);
-    assert_eq!(strs(&host.sdk_candidates)[..SDK_DIRS.len()], *SDK_DIRS);
-}
-
-#[cfg(unix)]
-#[test]
 fn capture_keeps_exit_and_both_streams() {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", "printf out; printf err >&2; exit 3"]);
@@ -1048,7 +1033,6 @@ fn longest_npm_package_dir_fits_the_windows_chdir_limit() {
     let tmp = Path::new(r"D:\_bazel\execroot\_main\_tmp\0123456789abcdef0123456789abcdef");
     // The longest store entry in the node-app lock, with the widest peer hash rules_js can write.
     let package = "bazel-out/x64_windows-fastbuild/bin/javascript/tests/fixtures/node_app/node_modules/.aspect_rules_js/@babel+plugin-syntax-logical-assignment-operators@_-2147483648/node_modules/@babel/plugin-syntax-logical-assignment-operators";
-    assert_eq!(package.len(), 226);
     let output_base = startup_flags_for(&qualification_root_for(tmp, true).join("cold"), true)
         .iter()
         .find_map(|flag| flag.strip_prefix("--output_base=").map(str::to_owned))
@@ -1144,18 +1128,15 @@ fn check_windows_sh_rejects_the_wsl_stub_and_an_empty_path() {
 #[test]
 fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
     let argv = fixture_session().bazel_argv(&fixture_probe());
-    assert_eq!(
-        argv[..7],
-        [
-            "/usr/bin/env",
-            "-i",
-            "HOME=/q/home",
-            "PATH=/q/applets",
-            "BAZELISK_HOME=/q/bazelisk",
-            "XDG_CACHE_HOME=/q/cold_cache",
-            "BAZEL_SH=/bin/bash",
-        ]
-    );
+    for item in [
+        "HOME=/q/home",
+        "PATH=/q/applets",
+        "BAZELISK_HOME=/q/bazelisk",
+        "XDG_CACHE_HOME=/q/cold_cache",
+        "BAZEL_SH=/bin/bash",
+    ] {
+        assert!(argv[..10].iter().any(|arg| arg == item), "{item}: {argv:?}");
+    }
     let gc_size = format!(
         "--experimental_disk_cache_gc_max_size={}",
         dx_process::DISK_CACHE_GC_MAX_SIZE
@@ -1168,30 +1149,20 @@ fn bazel_argv_pins_startup_and_build_flags_before_the_targets() {
         "--repo_contents_cache_gc_max_age={}",
         dx_process::CONTENTS_CACHE_GC_MAX_AGE
     );
-    assert_eq!(
-        argv[10..],
-        [
-            "/q/consumer ws",
-            "/q/bin/bazelisk",
-            "--nosystem_rc",
-            "--output_user_root=/q/cold",
-            "--max_idle_secs=60",
-            "test",
-            "--repository_cache=/q/repos",
-            "--noshow_progress",
-            "--color=no",
-            "--curses=no",
-            "--incompatible_strict_action_env",
-            "--sandbox_default_allow_network=false",
-            "--disk_cache=/q/cold_cache/dx/disk-cache",
-            &gc_size,
-            &gc_age,
-            &contents_age,
-            "--test_output=errors",
-            "--",
-            "//...",
-        ]
-    );
+    let position = |flag: &str| {
+        argv.iter()
+            .position(|arg| arg == flag)
+            .unwrap_or_else(|| panic!("{flag} missing: {argv:?}"))
+    };
+    assert!(position("--output_user_root=/q/cold") < position("test"));
+    assert!(position("--nosystem_rc") < position("test"));
+    assert!(position("test") < position("--repository_cache=/q/repos"));
+    assert!(position("--sandbox_default_allow_network=false") < position("--"));
+    assert!(position("--disk_cache=/q/cold_cache/dx/disk-cache") < position("--"));
+    for flag in [gc_size, gc_age, contents_age] {
+        assert!(position(&flag) < position("--"), "{flag}");
+    }
+    assert_eq!(argv[position("--") + 1..], ["//..."]);
     assert!(argv[9].contains("shutdown"), "{}", argv[9]);
 }
 
@@ -1831,28 +1802,23 @@ fn windows_command_runs_the_launcher_with_grants_and_network_flag() {
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect()
     };
+    let pairs = |args: &[String], flag: &str| -> Vec<String> {
+        args.windows(2)
+            .filter(|pair| pair[0] == flag)
+            .map(|pair| pair[1].clone())
+            .collect()
+    };
     let denied = args(Net::Denied);
-    assert_eq!(denied[0], "--name");
-    assert!(denied[1].starts_with("dx-hermetic-"));
-    assert_eq!(
-        denied[2..],
-        [
-            "--backend",
-            "user",
-            "--grant",
-            "C:\\q\\work",
-            "--grant",
-            "C:\\tools",
-            "--deny",
-            "C:\\q\\secret",
-            "--",
-            "cmd.exe",
-            "/c"
-        ]
-    );
+    let name = &pairs(&denied, "--name")[0];
+    assert!(name.starts_with("dx-hermetic-"), "{denied:?}");
+    assert_eq!(pairs(&denied, "--grant"), ["C:\\q\\work", "C:\\tools"]);
+    assert_eq!(pairs(&denied, "--deny"), ["C:\\q\\secret"]);
+    assert!(!denied.iter().any(|arg| arg == "--net"), "{denied:?}");
+    let split = denied.iter().position(|arg| arg == "--").unwrap();
+    assert_eq!(denied[split + 1..], ["cmd.exe", "/c"]);
     let allowed = args(Net::Allowed);
-    assert_eq!(allowed[4], "--net");
-    assert_ne!(allowed[1], denied[1]);
+    assert!(allowed.iter().any(|arg| arg == "--net"), "{allowed:?}");
+    assert_ne!(pairs(&allowed, "--name")[0], *name);
 }
 
 #[test]

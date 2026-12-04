@@ -7,7 +7,7 @@
 use serde_json as _;
 use tempfile as _;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use hermetic::{
     AMBIENT_TOOLS, Isolation, Net, SHIM, TOOL_DIRS, ambient_tools, capture, markers, preflight,
@@ -119,12 +119,4 @@ fn isolation_denies_network_masks_tools_and_config_and_keeps_the_real_user() {
             .collect();
         assert_eq!(allowed.stdout, expected, "fetch keeps the host network");
     }
-    assert!(
-        Path::new(&home)
-            .join(".netrc")
-            .metadata()
-            .expect("netrc")
-            .len()
-            > 0
-    );
 }

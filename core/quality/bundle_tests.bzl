@@ -65,27 +65,27 @@ def bundle_unit_tests(name):
     )
 
 def _summary(env):
-    """Lists each quality action as its mnemonic, argv basenames and output basenames."""
+    """Lists each quality action as its mnemonic, shard and output basenames."""
     rows = []
     for action in analysistest.target_under_test(env).actions:
         if action.mnemonic.startswith("DxRealQuality"):
-            argv = [arg.rsplit("/", 1)[-1] for arg in action.argv]
+            shard = action.argv[action.argv.index("--shard") + 1]
             outputs = [f.basename for f in action.outputs.to_list()]
-            rows.append(action.mnemonic + " " + " ".join(argv) + " -> " + ",".join(outputs))
+            rows.append(action.mnemonic + " " + shard + " -> " + ",".join(outputs))
     return sorted(rows)
 
 def _results(env):
     return sorted([f.basename for f in analysistest.target_under_test(env)[OutputGroupInfo].dx_results.to_list()])
 
 FORMAT_ROWS = [
-    "DxRealQualityFormat quality_runner --request fixture_real_mixed-real-format-request.json --output fixture_real_mixed-real-format.pb --shard real_format -> fixture_real_mixed-real-format.pb",
-    "DxRealQualityFormat quality_runner --request fixture_real_mixed-real-format-rust-request.json --output fixture_real_mixed-real-format-rust.pb --shard real_rust_format -> fixture_real_mixed-real-format-rust.pb",
+    "DxRealQualityFormat real_format -> fixture_real_mixed-real-format.pb",
+    "DxRealQualityFormat real_rust_format -> fixture_real_mixed-real-format-rust.pb",
 ]
 
 LINT_ROWS = [
-    "DxRealQualityLint quality_runner --request fixture_real_mixed-real-lint-request.json --output fixture_real_mixed-real-lint.pb --shard real_lint -> fixture_real_mixed-real-lint.pb",
-    "DxRealQualityLint quality_runner --request fixture_real_mixed-real-lint-rust-request.json --output fixture_real_mixed-real-lint-rust.pb --shard real_rust_lint -> fixture_real_mixed-real-lint-rust.pb",
-    "DxRealQualityLint quality_runner --request fixture_real_mixed-real-lint-text-request.json --output fixture_real_mixed-real-lint-text.pb --shard real_text_lint -> fixture_real_mixed-real-lint-text.pb",
+    "DxRealQualityLint real_lint -> fixture_real_mixed-real-lint.pb",
+    "DxRealQualityLint real_rust_lint -> fixture_real_mixed-real-lint-rust.pb",
+    "DxRealQualityLint real_text_lint -> fixture_real_mixed-real-lint-text.pb",
 ]
 
 def _results_of(rows):

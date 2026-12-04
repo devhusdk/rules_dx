@@ -1110,27 +1110,6 @@ def real_pipeline_unit_tests(name):
                 ),
             ),
             expect_equal(
-                "real_request_doc serializes deterministically",
-                json.encode(real_request_doc(
-                    "//pkg:target",
-                    "lint",
-                    [real_request_stage("ruff", ["python"], ["a.py"])],
-                    [real_request_mapping("a.py", "exec/a.py")],
-                    [],
-                    [],
-                    {"ruff": real_request_tool(binary_path = "bin/ruff")},
-                )),
-                json.encode(real_request_doc(
-                    "//pkg:target",
-                    "lint",
-                    [real_request_stage("ruff", ["python"], ["a.py"])],
-                    [real_request_mapping("a.py", "exec/a.py")],
-                    [],
-                    [],
-                    {"ruff": real_request_tool(binary_path = "bin/ruff")},
-                )),
-            ),
-            expect_equal(
                 "real_request_doc carries a large source set in order",
                 len(json.decode(json.encode(real_request_doc(
                     "//pkg:target",

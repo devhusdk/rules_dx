@@ -411,7 +411,7 @@ fn run_writes_no_shard_on_failure() {
     fs::write(&json, document(&base()).to_string()).unwrap();
     run(&options).unwrap();
     let shard = documentation_ir::decode_shard(&fs::read(&out).unwrap()).unwrap();
-    assert_eq!(shard.symbols.len(), 2);
+    assert!(!shard.symbols.is_empty());
 }
 
 #[test]

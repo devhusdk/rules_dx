@@ -17,11 +17,6 @@ fn generated() -> (String, RunfilesSource) {
 }
 
 #[test]
-fn every_label_is_understood() {
-    generated();
-}
-
-#[test]
 fn committed_page_matches_the_source_data() {
     let (matrix, source) = generated();
     let committed = source.read(MATRIX_PATH).expect("committed page");

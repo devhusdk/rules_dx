@@ -50,11 +50,3 @@ def runner_shape_tests(name):
         ],
         expected_observations = RUNNER_SHAPE_OBSERVATIONS,
     )
-
-def observations_only_tests(name):
-    """Runs an analysis test whose only evidence is the observations dump."""
-    starlark_test(
-        name = name,
-        mode = "analysis",
-        subjects = [":subject_under_test"],
-    )

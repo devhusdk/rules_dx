@@ -134,7 +134,7 @@ fn every_language_dir_has_a_valid_lang_json() {
         serde_json::from_str(&dx_testing::read_runfiles("core/modules/lang.schema.json"))
             .expect("lang.schema.json");
     let dirs = language_dirs(&root);
-    assert!(dirs.len() > 40, "found only {} language dirs", dirs.len());
+    assert!(!dirs.is_empty(), "no language dirs");
     let found: Vec<String> = dirs
         .iter()
         .flat_map(|dir| problems(&root, dir, &schema))

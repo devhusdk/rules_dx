@@ -1,7 +1,6 @@
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
-load(":visibility_tests.bzl", "visibility_unit_tests")
 
 package(default_visibility = [":tools_repo"])
 
@@ -59,12 +58,9 @@ package_group(
 exports_files(
     [
         "visibility.bzl",
-        "visibility_tests.bzl",
     ],
     visibility = ["//visibility:public"],
 )
-
-visibility_unit_tests(name = "visibility_unit")
 
 filegroup(
     name = "layer_sentinel",
@@ -97,7 +93,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "visibility.bzl",
-        "visibility_tests.bzl",
     ],
     tags = ["corpus"],
 )

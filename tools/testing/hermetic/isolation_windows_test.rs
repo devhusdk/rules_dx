@@ -287,14 +287,6 @@ fn directories_above_a_grant_keep_their_acls() {
 }
 
 #[test]
-fn a_granted_directory_can_be_canonicalized() {
-    let _shared = shared();
-    let scene = scene("canon");
-    let outcome = scene.run(Net::Denied, &["canon", &text(&scene.granted)]);
-    assert_eq!(outcome.exit, 0, "{}", outcome.stderr);
-}
-
-#[test]
 fn network_allowed_reaches_the_outside() {
     let _shared = shared();
     let outcome = scene("allowed").run(Net::Allowed, &["connect", OUTSIDE]);

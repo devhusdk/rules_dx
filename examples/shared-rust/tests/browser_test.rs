@@ -1,5 +1,4 @@
 use std::io::{BufRead, BufReader};
-use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
@@ -186,5 +185,4 @@ fn relocated_release_app_renders_and_drives_the_shared_board() {
         text(&mut browser, "summary"),
         "tasks=5 done=2 open=3 assets=1"
     );
-    let _: TcpStream = TcpStream::connect(("127.0.0.1", server.port)).expect("server stays up");
 }

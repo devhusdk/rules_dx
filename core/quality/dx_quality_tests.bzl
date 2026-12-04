@@ -52,9 +52,9 @@ def dx_quality_unit_tests(name):
         ],
     )
 
-_FORMAT_ROWS = [row for row in FORMAT_ROWS if "--shard real_rust_format " in row]
+_FORMAT_ROWS = [row for row in FORMAT_ROWS if " real_rust_format -> " in row]
 
-_LINT_ROWS = [row for row in LINT_ROWS if "--shard real_rust_lint " in row or "--shard real_text_lint " in row]
+_LINT_ROWS = [row for row in LINT_ROWS if " real_rust_lint -> " in row or " real_text_lint -> " in row]
 
 _separate_format_test = bundle_rows_test(_FORMAT_ROWS, [real_rust_format_aspect])
 _bundle_format_test = bundle_rows_test(_FORMAT_ROWS, [format])

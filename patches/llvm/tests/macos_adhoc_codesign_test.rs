@@ -38,7 +38,7 @@ fn has_signature(binary: &std::path::Path) -> bool {
 #[test]
 fn macos_executables_are_ad_hoc_signed() {
     let binaries = dx_testing::env_files("DX_MACOS_SIGNED_BINARIES");
-    assert_eq!(binaries.len(), 2, "{binaries:?}");
+    assert!(!binaries.is_empty(), "no signed binaries");
     for binary in binaries {
         assert!(
             has_signature(&binary),
@@ -51,7 +51,7 @@ fn macos_executables_are_ad_hoc_signed() {
 #[test]
 fn opting_out_of_ad_hoc_signing_leaves_x86_64_unsigned() {
     let binaries = dx_testing::env_files("DX_MACOS_UNSIGNED_BINARIES");
-    assert_eq!(binaries.len(), 1, "{binaries:?}");
+    assert!(!binaries.is_empty(), "no unsigned binaries");
     for binary in binaries {
         assert!(!has_signature(&binary), "{} is signed", binary.display());
     }

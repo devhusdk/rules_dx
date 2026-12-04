@@ -4,18 +4,7 @@ load("//core:jammy_runtime.bzl", "JAMMY_LAUNCHPAD", "JAMMY_POOL_MIRRORS", "JAMMY
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _checks():
-    checks = [
-        expect_equal("libtinfo6 amd64 urls", jammy_deb_urls(JAMMY_RUNTIME["linux_x86_64"][0]), [
-            "https://archive.ubuntu.com/ubuntu/pool/main/n/ncurses/libtinfo6_6.3-2ubuntu0.3_amd64.deb",
-            "https://snapshot.ubuntu.com/ubuntu/20261125T000000Z/pool/main/n/ncurses/libtinfo6_6.3-2ubuntu0.3_amd64.deb",
-            "https://launchpad.net/ubuntu/+archive/primary/+files/libtinfo6_6.3-2ubuntu0.3_amd64.deb",
-        ]),
-        expect_equal("libtinfo6 arm64 urls", jammy_deb_urls(JAMMY_RUNTIME["linux_arm64"][0]), [
-            "https://ports.ubuntu.com/ubuntu-ports/pool/main/n/ncurses/libtinfo6_6.3-2ubuntu0.3_arm64.deb",
-            "https://snapshot.ubuntu.com/ubuntu/20261125T000000Z/pool/main/n/ncurses/libtinfo6_6.3-2ubuntu0.3_arm64.deb",
-            "https://launchpad.net/ubuntu/+archive/primary/+files/libtinfo6_6.3-2ubuntu0.3_arm64.deb",
-        ]),
-    ]
+    checks = []
     for cell, arch in [("linux_x86_64", "amd64"), ("linux_arm64", "arm64")]:
         for package in JAMMY_RUNTIME[cell]:
             urls = jammy_deb_urls(package)

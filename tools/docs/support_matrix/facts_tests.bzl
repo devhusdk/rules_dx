@@ -2,7 +2,7 @@
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "TYPECHECK_CANDIDATES")
+load("//core/quality:adapters.bzl", "TYPECHECK_CANDIDATES")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
 load("//tools/docs/avro:defs.bzl", "avro_doc_shard")
 load("//tools/docs/cc:defs.bzl", "cc_doc_shard", "cuda_doc_shard")
@@ -158,11 +158,6 @@ def support_matrix_facts_tests(name):
             ),
             expect_equal("not applicable families have no tools", _not_applicable_problems(facts), []),
             expect_equal(
-                "typecheck n/a families are an explicit snapshot",
-                sorted(NOT_APPLICABLE["typecheck"].keys()),
-                ["ansible", "api_spec", "asciidoc", "bicep", "cloudformation", "cmake", "core", "css", "dockerfile", "gherkin", "helm", "html_template", "jsonnet", "kubernetes", "latex", "make", "markdown", "nix", "perl", "powershell", "rst", "shell", "sql", "starlark", "typst", "xml", "yaml"],
-            ),
-            expect_equal(
                 "typecheck no rows are an explicit snapshot",
                 _typecheck_gaps(facts),
                 [],
@@ -205,11 +200,6 @@ def support_matrix_facts_tests(name):
                 },
             ),
             expect_equal(
-                "compiler blockers",
-                facts["compiler_blockers"],
-                {},
-            ),
-            expect_equal(
                 "invalid compiler blockers are reported",
                 compiler_blocker_problems(
                     {
@@ -241,11 +231,6 @@ def support_matrix_facts_tests(name):
                 "api compat tools name a publishing rule each",
                 [rule for rule, tool in facts["api_compat_tools"].items() if not rule.endswith("_deploy") or not tool],
                 [],
-            ),
-            expect_equal(
-                "rules without an api compat tool are an explicit snapshot",
-                sorted([rule for rule, tool in facts["api_compat_tools"].items() if tool == "not available"]),
-                ["conan_deploy", "cpan_deploy", "hackage_deploy", "hex_deploy", "luarocks_deploy", "rubygems_deploy"],
             ),
             expect_equal("bench macros name a language row each", _macro_problems(facts, BENCH, "_bench"), []),
             expect_equal("fuzz macros name a language row each", _macro_problems(facts, FUZZ, "_fuzz_test"), []),

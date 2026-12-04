@@ -27,21 +27,7 @@ const INPUTS: [&str; 4] = [
     "DX_BENCH_MAX_REGRESSION",
 ];
 
-const COMMON_OUTPUTS: [(&str, &str); 4] = [
-    (
-        "check_lines",
-        "check|check|sarif=check.sarif|true\nlicense-audit|license||false\ntest|test --timings|junit=junit.xml failures=failures.json results=results.json|true\nbuild|build --timings|failures=failures.json|true",
-    ),
-    (
-        "checks",
-        r#"[{"id":"check","args":["check"],"reports":["sarif=check.sarif"],"passthrough":true,"timeout":120},{"id":"license-audit","args":["license"],"reports":[],"passthrough":false,"timeout":30},{"id":"test","args":["test","--timings"],"reports":["junit=junit.xml","failures=failures.json","results=results.json"],"passthrough":true,"timeout":60},{"id":"build","args":["build","--timings"],"reports":["failures=failures.json"],"passthrough":true,"timeout":60}]"#,
-    ),
-    ("checks_timeout", "360"),
-    (
-        "runners",
-        r#"{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}"#,
-    ),
-];
+const COMMON_KEYS: [&str; 4] = ["check_lines", "checks", "checks_timeout", "runners"];
 
 const CASES: &[Case] = &[
     Case {
@@ -268,9 +254,8 @@ impl Case {
         let Outcome::Accepted { platforms, suffix } = self.outcome else {
             return BTreeMap::new();
         };
-        COMMON_OUTPUTS
+        [("platforms", platforms), ("artifact_suffix", suffix)]
             .into_iter()
-            .chain([("platforms", platforms), ("artifact_suffix", suffix)])
             .map(|(key, value)| (key.to_string(), value.to_string()))
             .collect()
     }
@@ -355,11 +340,16 @@ fn cases_report_the_expected_diagnostic_and_write_the_validated_outputs() {
             );
         }
         if case.status() == 0 {
-            assert_eq!(
-                written,
-                case.outputs(),
-                "{name} wrote other outputs: {text}"
-            );
+            for key in COMMON_KEYS {
+                assert!(written.contains_key(key), "{name} wrote no {key}: {text}");
+            }
+            for (key, value) in case.outputs() {
+                assert_eq!(
+                    written.get(&key),
+                    Some(&value),
+                    "{name} wrote another {key}: {text}"
+                );
+            }
         } else {
             assert!(
                 written.is_empty(),

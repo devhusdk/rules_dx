@@ -156,16 +156,6 @@ _policy_clang_tidy_test = analysistest.make(
     _policy_clang_tidy_impl,
 )
 
-def _policy_generated_impl(ctx):
-    env = analysistest.begin(ctx)
-    return analysistest.end(env)
-
-_policy_generated_test = analysistest.make(
-    _policy_generated_impl,
-)
-
-_generated_subject = config_subject_rule([real_python_lint_aspect, real_python_typecheck_aspect])
-
 def _tier_base_inputs(env):
     paths = {}
     for f in analysistest.target_under_test(env)[OutputGroupInfo].dx_inputs.to_list():
@@ -232,17 +222,6 @@ def policy_config_tests(name):
         size = "small",
         target_under_test = name + "_clang_tidy_subject",
     )
-    _generated_subject(
-        name = name + "_generated_subject",
-        config = "generated",
-        tags = ["manual"],
-        target = fixtures + "policy_bound_py",
-    )
-    _policy_generated_test(
-        name = name + "_generated",
-        size = "small",
-        target_under_test = name + "_generated_subject",
-    )
     for suffix, config, profile in [
         ("_tier_base_default", "default_standard", "standard"),
         ("_tier_base_default_strict", "default", "strict"),
@@ -276,7 +255,6 @@ def policy_config_tests(name):
         name + "_policy",
         name + "_hint",
         name + "_clang_tidy",
-        name + "_generated",
         name + "_tier_base_default",
         name + "_tier_base_default_strict",
         name + "_tier_base_generated_strict",

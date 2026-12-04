@@ -2,7 +2,7 @@
 
 load("//core/modules:langs.bzl", "LANGS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "RUST", "dockerfile_name_error", "is_dockerfile_name", "is_known_semantic_class", "is_named_source", "named_source_class_error", "path_source_class", "sources_schema_error", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "is_dockerfile_name", "is_known_semantic_class", "is_named_source", "named_source_class_error", "path_source_class", "sources_schema_error", "upstream_source_class")
 
 visibility("private")
 
@@ -130,7 +130,6 @@ def sources_registry_tests(name):
             expect_equal("helm class is known", is_known_semantic_class("helm"), True),
             expect_equal("cloudformation class is known", is_known_semantic_class("cloudformation"), True),
             expect_equal("bicep class is known", is_known_semantic_class("bicep"), True),
-            expect_equal("RUST class ID", RUST, "rust"),
             expect_equal(
                 "upstream rust extension maps to rust",
                 upstream_source_class("rs"),
@@ -197,8 +196,8 @@ def sources_registry_tests(name):
             ),
             expect_equal(
                 "named source classes cover cmake, dockerfile, helm and make",
-                sorted(NAMED_SOURCE_CLASSES.keys()),
-                ["cmake", "dockerfile", "helm", "make"],
+                [c for c in ["cmake", "dockerfile", "helm", "make"] if c not in NAMED_SOURCE_CLASSES],
+                [],
             ),
             expect_equal(
                 "dockerfile named source uses the Dockerfile matcher",

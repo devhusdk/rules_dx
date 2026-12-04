@@ -255,7 +255,7 @@ fn clippy_config_scope_reports_its_crate() {
         "//pkg:lib".to_owned(),
         harness.valid_result(
             vec![Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                i32::from(proto::Severity::Warning),
                 "clippy",
                 "pkg/src/lib.rs",
                 "needless",
@@ -284,7 +284,7 @@ fn workspace_clippy_config_scope_lints_every_crate() {
         "//pkg:lib".to_owned(),
         harness.valid_result(
             vec![Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                i32::from(proto::Severity::Warning),
                 "clippy",
                 "pkg/src/lib.rs",
                 "needless",
@@ -622,7 +622,7 @@ fn mixed_applied_and_not_applied_fail_together() {
         vec![
             Harness::diagnostic("unused", true),
             Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                i32::from(proto::Severity::Warning),
                 "lint-tool",
                 "src/b.py",
                 "unused",
@@ -783,7 +783,7 @@ fn refusal_fails_even_when_findings_stay_below_the_threshold() {
     let mut harness = Harness::new("refused-below-threshold");
     harness.write_source("src/a.py", "x = 1\n");
     let info = Harness::diagnostic_with(
-        proto::Severity::Info as i32,
+        i32::from(proto::Severity::Info),
         "lint-tool",
         "src/a.py",
         "note",

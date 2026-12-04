@@ -2357,7 +2357,7 @@ fn run_generate_request(
     }
     let next_kind = generate_kind(code, gazelle, projected.results_complete);
     *effects = PhaseEffects {
-        changes: projected.files.len() as u64,
+        changes: u64::try_from(projected.files.len()).unwrap_or(u64::MAX),
         applied: projected.applied(),
         not_applied: projected.not_applied(),
     };

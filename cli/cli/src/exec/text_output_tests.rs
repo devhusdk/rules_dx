@@ -288,7 +288,7 @@ fn nonconvergence_text_and_json_agree_and_suggest_a_check_rerun() {
         harness.write_source("src/a.py", "x = 1\n");
         let bytes = harness.valid_result(vec![], vec![]);
         let mut result = decode_validated(&bytes).expect("valid");
-        result.convergence = Convergence::Oscillation as i32;
+        result.convergence = i32::from(Convergence::Oscillation);
         result.completed_rounds = 3;
         drop(harness.results.insert(
             "//test:corpus".to_owned(),

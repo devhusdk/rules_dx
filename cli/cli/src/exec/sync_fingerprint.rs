@@ -103,7 +103,7 @@ pub(in crate) fn check(workspace: &Path) -> Check {
 fn digest(workspace: &Path, record: &Record) -> String {
     let mut buf = Vec::new();
     let mut field = |bytes: &[u8]| {
-        buf.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+        buf.extend_from_slice(&u64::try_from(bytes.len()).unwrap_or(u64::MAX).to_le_bytes());
         buf.extend_from_slice(bytes);
     };
     field(VERSION.as_bytes());

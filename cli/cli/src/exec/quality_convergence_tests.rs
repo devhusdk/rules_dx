@@ -11,7 +11,7 @@ const UNSTABLE: [(Convergence, u32); 2] = [
 
 fn settle(bytes: &[u8], convergence: Convergence, rounds: u32) -> Vec<u8> {
     let mut result = decode_validated(bytes).expect("valid result");
-    result.convergence = convergence as i32;
+    result.convergence = i32::from(convergence);
     result.completed_rounds = rounds;
     encode_validated(&result).expect("encode")
 }
@@ -104,7 +104,7 @@ fn json_names_the_unstable_producer_and_keeps_the_result_set_complete() {
 #[test]
 fn severity_cannot_hide_nonconvergence() {
     let info = Harness::diagnostic_with(
-        proto::Severity::Info as i32,
+        i32::from(proto::Severity::Info),
         "lint-tool",
         "src/a.py",
         "minor",
@@ -187,7 +187,7 @@ fn unstable_apply_sarif_keeps_the_finding_at_its_checked_position() {
         }],
     );
     let mut result = decode_validated(&bytes).expect("valid result");
-    result.convergence = Convergence::Oscillation as i32;
+    result.convergence = i32::from(Convergence::Oscillation);
     result.completed_rounds = 3;
     result.terminal_snapshot[0].digest = dx_digest::blake3(b"x = missing\n").to_vec();
     drop(harness.results.insert(

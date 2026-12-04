@@ -144,7 +144,7 @@ fn unknown_tool_finding_fails_sarif_render() {
         "//test:corpus".to_owned(),
         harness.valid_result(
             vec![Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                i32::from(proto::Severity::Warning),
                 "other-tool",
                 "src/a.py",
                 "stray",
@@ -297,14 +297,14 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
         vec![
             Harness::diagnostic("unused", true),
             Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                i32::from(proto::Severity::Warning),
                 "lint-tool",
                 "src/b.py",
                 "unused",
                 true,
             ),
             Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                i32::from(proto::Severity::Warning),
                 "lint-tool",
                 "src/c.py",
                 "unused",
@@ -452,7 +452,7 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
         vec![
             Harness::diagnostic("unused", true),
             Harness::diagnostic_with(
-                proto::Severity::Warning as i32,
+                i32::from(proto::Severity::Warning),
                 "lint-tool",
                 "src/b.py",
                 "unused",

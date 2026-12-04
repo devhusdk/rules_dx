@@ -3525,7 +3525,7 @@ fn explicit_results_report_carries_the_run_id() {
 #[test]
 fn case_detail_is_bounded_and_says_so() {
     let harness = Harness::new("test-case-bounds");
-    let long = "é".repeat(3000);
+    let long = "\u{e9}".repeat(3000);
     let mut xml = String::from("<testsuites><testsuite name=\"s\">");
     xml.push_str(&format!(
         "<testcase name=\"long\"><failure message=\"{long}\"/></testcase>"
@@ -3558,7 +3558,7 @@ fn case_detail_is_bounded_and_says_so() {
     assert_eq!(failing.len(), 1);
     let message = failing[0]["message"].as_str().expect("message");
     assert_eq!(message.len(), dx_output::EVENT_MESSAGE_LIMIT);
-    assert!(message.chars().all(|ch| ch == 'é'));
+    assert!(message.chars().all(|ch| ch == '\u{e9}'));
     assert!(outcome.get("failing_cases_omitted").is_none(), "{out}");
     let document: serde_json::Value = serde_json::from_slice(
         &fs::read(harness_19.workspace.join("res.json")).expect("results report"),

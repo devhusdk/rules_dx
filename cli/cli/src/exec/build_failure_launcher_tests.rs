@@ -39,8 +39,8 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
     fs::write(&stderr_file, format!("{DIAGNOSTIC}\n")).expect("stderr");
     let bep = serde_json::json!({
         "id": {"actionCompleted": {
-            "primaryOutput": "bazel-out/k8-fastbuild/bin/ünï/bin",
-            "label": "//ünï:bin",
+            "primaryOutput": "bazel-out/k8-fastbuild/bin/\u{fc}n\u{ef}/bin",
+            "label": "//\u{fc}n\u{ef}:bin",
             "configuration": {"id": "cfg1"},
         }},
         "action": {
@@ -48,7 +48,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
             "type": "Rustc",
             "exitCode": 1_i32,
             "stderr": {"uri": format!("file://{}", stderr_file.display())},
-            "label": "//ünï:bin",
+            "label": "//\u{fc}n\u{ef}:bin",
             "configuration": {"id": "cfg1"},
         },
     })
@@ -92,7 +92,7 @@ fn the_launcher_reports_a_failed_rust_action_in_a_renamed_consumer() {
             .filter(|event| event["event"] == "build_failure")
             .collect();
         assert_eq!(failures.len(), 1, "{verb}\n{out}\n{err}");
-        assert_eq!(failures[0]["target"], "//ünï:bin");
+        assert_eq!(failures[0]["target"], "//\u{fc}n\u{ef}:bin");
         assert_eq!(failures[0]["stage"], "compilation");
         assert_eq!(failures[0]["diagnostics"]["items"][0]["code"], "E0425");
         let related = &failures[0]["diagnostics"]["items"][0]["related"];
@@ -124,7 +124,7 @@ fn the_launcher_writes_the_failures_report_in_a_renamed_consumer() {
             serde_json::from_str(&report.expect("report file")).expect("JSON");
         assert_eq!(report_2["exit_code"], 1_i32, "{verb}");
         assert_eq!(report_2["complete"], true);
-        assert_eq!(report_2["failures"][0]["target"], "//ünï:bin");
+        assert_eq!(report_2["failures"][0]["target"], "//\u{fc}n\u{ef}:bin");
         assert_eq!(report_2["failures"][0]["stage"], "compilation");
         assert_eq!(
             report_2["failures"][0]["diagnostics"]["items"][0]["code"],

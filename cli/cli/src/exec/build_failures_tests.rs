@@ -298,14 +298,14 @@ fn text_output_for_one_target_in_two_configurations_has_no_comma() {
 fn non_ascii_paths_reach_the_record() {
     let harness = Harness::new("bf-unicode");
     let uri = stderr_file(&harness, "e1", &format!("{ERROR_LINE}\n"));
-    let line = failed_action("//ünï:bin", "c1", "Rustc", "bazel-out/ünï/日本", &uri);
+    let line = failed_action("//\u{fc}n\u{ef}:bin", "c1", "Rustc", "bazel-out/\u{fc}n\u{ef}/\u{65e5}\u{672c}", &uri);
     let harness_7 = with_bep("bf-unicode", 1, vec![line]);
     let (_, out, _) = harness_7.run(&["build", "--output=json"]);
     let failures = failures_of(&out);
-    assert_eq!(failures[0]["target"], "//ünï:bin");
+    assert_eq!(failures[0]["target"], "//\u{fc}n\u{ef}:bin");
     assert_eq!(
         failures[0]["action"]["primary_output"],
-        "bazel-out/ünï/日本"
+        "bazel-out/\u{fc}n\u{ef}/\u{65e5}\u{672c}"
     );
 }
 

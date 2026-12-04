@@ -133,7 +133,7 @@ fn out_of_bounds_edit_is_invalid() {
 #[test]
 fn multibyte_split_edit_is_invalid() {
     let mut harness = Harness::new("multibyte-split");
-    harness.write_source("src/a.py", "héllo\n");
+    harness.write_source("src/a.py", "h\u{e9}llo\n");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
     let change = harness.replacement_at(
         "src/a.py",
@@ -278,7 +278,7 @@ fn diff_unappliable_edit_fails() {
 #[test]
 fn diff_non_utf8_candidate_fails() {
     let mut harness = Harness::new("diff-candidate");
-    harness.write_source("src/a.py", "héllo\n");
+    harness.write_source("src/a.py", "h\u{e9}llo\n");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
     let change = harness.replacement_at(
         "src/a.py",
@@ -532,14 +532,14 @@ fn json_counts_cover_all_severities() {
         harness.valid_result(
             vec![
                 Harness::diagnostic_with(
-                    proto::Severity::Info as i32,
+                    i32::from(proto::Severity::Info),
                     "lint-tool",
                     "src/a.py",
                     "note",
                     false,
                 ),
                 Harness::diagnostic_with(
-                    proto::Severity::Error as i32,
+                    i32::from(proto::Severity::Error),
                     "lint-tool",
                     "src/a.py",
                     "broken",

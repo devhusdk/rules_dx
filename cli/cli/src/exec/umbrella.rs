@@ -828,7 +828,7 @@ fn verify_fix(
                 query_runner: context.query_runner,
                 temp_dir: context.temp_dir,
                 pid: context.pid,
-                nonce: context.nonce.wrapping_add(index as u64),
+                nonce: context.nonce.wrapping_add(u64::try_from(index).unwrap_or(u64::MAX)),
                 out: &mut phase_out,
                 err: &mut phase_err,
                 ci: context.ci,
@@ -1169,7 +1169,7 @@ fn run_step(
     let (phase, label) = current;
     let output = base.request.common.output;
     let index = run.index;
-    let phase_nonce = base.nonce.wrapping_add(index as u64);
+    let phase_nonce = base.nonce.wrapping_add(u64::try_from(index).unwrap_or(u64::MAX));
     let reports = if base.request.selects_nothing(phase) {
         Some((Vec::new(), None))
     } else {
@@ -1476,7 +1476,7 @@ fn finish_umbrella(
     };
     if let Some(through) = verify_through {
         memo.invalidate();
-        let context = base.verify_context(base.nonce.wrapping_add(run.phases.len() as u64));
+        let context = base.verify_context(base.nonce.wrapping_add(u64::try_from(run.phases.len()).unwrap_or(u64::MAX)));
         let verification = verify_fix(request, &context, through, &run.failed_phases);
         run.reports_ok &= verification.readable;
         verification_failed = verification.failed_phase.is_some();

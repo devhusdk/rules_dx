@@ -456,6 +456,7 @@ fn selection_context(invocation: &Invocation) -> Option<SelectionContext> {
         | Command::Deploy
         | Command::Check
         | Command::Clean
+        | Command::Lock
         | Command::Update
         | Command::Sync
         | Command::Init

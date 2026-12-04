@@ -336,6 +336,7 @@ pub struct Invocation {
     pub outdated: bool,
     pub prune: bool,
     pub clean_bazel: bool,
+    pub check: bool,
     pub expunge: bool,
     pub add_missing: bool,
     pub pr: bool,
@@ -435,7 +436,7 @@ impl Invocation {
 
     #[must_use]
     pub fn operation(&self) -> OperationMode {
-        if self.apply || self.command == Command::Sync {
+        if self.apply || self.command == Command::Sync || self.command == Command::Lock && !self.check {
             OperationMode::Apply
         } else {
             OperationMode::Check
@@ -883,6 +884,7 @@ mod tests {
             outdated: false,
             prune: false,
             clean_bazel: false,
+            check: false,
             expunge: false,
             add_missing: false,
             pr: false,

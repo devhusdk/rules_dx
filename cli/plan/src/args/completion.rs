@@ -640,6 +640,7 @@ mod tests {
                     assert!(labels);
                 }
                 Command::Clean
+                | Command::Lock
                 | Command::Init
                 | Command::Upgrade
                 | Command::Status

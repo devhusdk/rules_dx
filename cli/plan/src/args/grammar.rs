@@ -142,6 +142,7 @@ pub(crate) struct Flags {
     pub(crate) outdated: bool,
     pub(crate) prune: bool,
     pub(crate) clean_bazel: bool,
+    pub(crate) check: bool,
     pub(crate) expunge: bool,
     pub(crate) add_missing: bool,
     pub(crate) pr: bool,
@@ -620,6 +621,14 @@ flag_group! {
     CleanBazelFlag, {
         #[arg(long = "bazel", overrides_with = "clean_bazel")]
         clean_bazel: bool,
+    }
+}
+
+flag_group! {
+    /// Only check: exit 1 if the lock is stale; never write.
+    CheckFlag, {
+        #[arg(long, overrides_with = "check")]
+        check: bool,
     }
 }
 
@@ -1228,6 +1237,7 @@ command_args! {
         since: SinceFlag,
         base: BaseFlag,
     };
+    Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
 }
 
 #[derive(Parser)]

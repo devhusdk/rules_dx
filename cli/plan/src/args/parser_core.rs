@@ -54,6 +54,7 @@ fn plain_words(command: Command) -> Vec<String> {
         | Command::Bench
         | Command::Check
         | Command::Clean
+        | Command::Lock
         | Command::Update
         | Command::Sync
         | Command::Init
@@ -74,13 +75,20 @@ fn bare_commands_check_by_default_and_check_spelling_agrees() {
         let command = *command;
         let bare = parse(&plain_words(command)).unwrap_or_else(|error| panic!("parse: {error}"));
         assert!(!bare.apply, "dx {} must not apply unasked", command.name());
-        let want = if command == Command::Sync {
+        let want = if matches!(command, Command::Sync | Command::Lock) {
             OperationMode::Apply
         } else {
             OperationMode::Check
         };
         assert_eq!(bare.operation(), want, "dx {}", command.name());
     }
+}
+
+#[test]
+fn lock_check_never_applies() {
+    let check = parse(&strings(&["lock", "--check"])).expect("lock --check parses");
+    assert_eq!(check.operation(), OperationMode::Check);
+    assert!(!check.applies());
 }
 
 #[test]

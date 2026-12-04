@@ -3257,6 +3257,84 @@
           "values": []
         }
       ]
+    },
+    {
+      "command": "dx lock",
+      "exit_codes": [
+        "0",
+        "2",
+        "1"
+      ],
+      "flags": [
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--bazel-startup-option",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--build-slots",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--build-slots-wait",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--check",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--color",
+          "values": [
+            "auto",
+            "always",
+            "never"
+          ]
+        },
+        {
+          "aliases": [
+            "-o"
+          ],
+          "defaults": [],
+          "name": "--output",
+          "values": [
+            "text",
+            "json"
+          ]
+        },
+        {
+          "aliases": [
+            "-q"
+          ],
+          "defaults": [],
+          "name": "--quiet",
+          "values": []
+        },
+        {
+          "aliases": [
+            "-v"
+          ],
+          "defaults": [],
+          "name": "--verbose",
+          "values": []
+        },
+        {
+          "aliases": [],
+          "defaults": [],
+          "name": "--workspace",
+          "values": []
+        }
+      ],
+      "positionals": []
     }
   ],
   "environment": [

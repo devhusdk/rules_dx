@@ -359,6 +359,7 @@ fn parse_inner<S: AsRef<OsStr>>(
         outdated,
         prune,
         clean_bazel,
+        check,
         expunge,
         add_missing,
         pr,
@@ -497,7 +498,7 @@ fn parse_inner<S: AsRef<OsStr>>(
         }
         fail_on = Threshold::Warning;
     }
-    if command == Command::Clean
+    if matches!(command, Command::Clean | Command::Lock)
         && let Some(scope) = targets.first()
     {
         return Err(unsupported(command, scope.clone()));
@@ -726,6 +727,7 @@ fn parse_inner<S: AsRef<OsStr>>(
             | Command::Deploy
             | Command::Check
             | Command::Clean
+            | Command::Lock
             | Command::Update
             | Command::Sync
             | Command::Upgrade
@@ -803,6 +805,7 @@ fn parse_inner<S: AsRef<OsStr>>(
         outdated,
         prune,
         clean_bazel,
+        check,
         expunge,
         add_missing,
         pr,

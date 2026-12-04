@@ -26,6 +26,7 @@ pub enum Command {
     Fuzz,
     Config,
     Fetch,
+    Lock,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,7 +115,7 @@ pub struct OutputCaps {
     pub streamed: bool,
 }
 
-pub static COMMANDS: [&CommandMeta; 26] = [
+pub static COMMANDS: [&CommandMeta; 27] = [
     &SECURITY,
     &LICENSE,
     &LINT,
@@ -141,6 +142,7 @@ pub static COMMANDS: [&CommandMeta; 26] = [
     &FUZZ,
     &CONFIG,
     &FETCH,
+    &LOCK,
 ];
 
 static SECURITY: CommandMeta = CommandMeta {
@@ -533,6 +535,21 @@ static FETCH: CommandMeta = CommandMeta {
     labels: LabelsPolicy::Always,
 };
 
+static LOCK: CommandMeta = CommandMeta {
+    command: Command::Lock,
+    name: "lock",
+    scope_policy: "reject",
+    describe: "update MODULE.bazel.lock now; --check only reports whether it is stale and never writes",
+    usage: "Usage: dx lock [--check]",
+    scopes: "Scopes: none (lock takes no scopes).",
+    is_managed: false,
+    is_adoption: false,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::None,
+    labels: LabelsPolicy::Never,
+};
+
 impl Command {
     #[must_use]
     pub fn meta(self) -> &'static CommandMeta {
@@ -563,6 +580,7 @@ impl Command {
             Command::Fuzz => &FUZZ,
             Command::Config => &CONFIG,
             Command::Fetch => &FETCH,
+            Command::Lock => &LOCK,
         }
     }
 
@@ -611,14 +629,14 @@ impl Command {
     pub fn output_caps(self) -> OutputCaps {
         use Command::{
             Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Fetch, Format,
-            Fuzz, Generate, Init, License, Lint, Run, Security, Status, Sync, Test, Typecheck,
-            Update, Upgrade, Watch, Worktree,
+            Fuzz, Generate, Init, License, Lint, Lock, Run, Security, Status, Sync, Test,
+            Typecheck, Update, Upgrade, Watch, Worktree,
         };
         let (json, streamed) = match self {
             Completion | Deploy => (false, false),
             Lint | Typecheck | Format | Generate | Build | Test | Coverage | Bench | Run
             | Check | Update | Sync | Watch | Docs | Fuzz | Fetch => (true, true),
-            Security | License | Clean | Init | Upgrade | Status | Worktree | Config => {
+            Security | License | Clean | Lock | Init | Upgrade | Status | Worktree | Config => {
                 (true, false)
             }
         };
@@ -903,6 +921,7 @@ mod tests {
             Command::Fuzz,
             Command::Config,
             Command::Fetch,
+            Command::Lock,
         ];
         assert_eq!(commands.len(), Command::value_variants().len());
         for command in commands {
@@ -990,7 +1009,7 @@ mod tests {
         }
         assert_eq!(
             list,
-            "security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch",
+            "security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock",
             "pipe_list order must match declaration order"
         );
     }

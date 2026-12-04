@@ -123,6 +123,7 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
         | Command::Deploy
         | Command::Check
         | Command::Clean
+        | Command::Lock
         | Command::Update
         | Command::Sync
         | Command::Watch

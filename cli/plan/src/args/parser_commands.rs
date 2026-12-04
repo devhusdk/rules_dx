@@ -252,6 +252,7 @@ fn an_output_mode_is_gated_exactly_where_the_registry_declares_it() {
                 | Command::Deploy
                 | Command::Check
                 | Command::Clean
+                | Command::Lock
                 | Command::Update
                 | Command::Sync
                 | Command::Init

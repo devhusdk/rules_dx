@@ -26,6 +26,7 @@ pub fn sync_preset_layers(invocation: &Invocation, workspace: &Path, err: &mut d
         | Command::Run
         | Command::Deploy
         | Command::Clean
+        | Command::Lock
         | Command::Update
         | Command::Sync
         | Command::Init

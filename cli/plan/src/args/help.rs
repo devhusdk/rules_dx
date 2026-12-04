@@ -271,6 +271,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
     ),
     (Command::Check, &["check --affected", "check --apply"]),
     (Command::Clean, &["clean", "clean --bazel"]),
+    (Command::Lock, &["lock", "lock --check --output json"]),
     (Command::Update, &["update --outdated", "update --apply"]),
     (Command::Sync, &["sync", "sync //proto:api"]),
     (Command::Init, &["init", "init --apply"]),
@@ -600,6 +601,7 @@ mod tests {
             | Command::Deploy
             | Command::Check
             | Command::Clean
+            | Command::Lock
             | Command::Update
             | Command::Sync
             | Command::Init

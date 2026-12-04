@@ -1,93 +1,50 @@
+//! Parsers for each ecosystem's manifest and lock formats.
+
+/// Parsers for the ansible ecosystem.
 pub mod ansible;
+/// Parsers for the beam ecosystem.
 pub mod beam;
+/// Parsers for the cc ecosystem.
 pub mod cc;
+/// Helpers shared by the per-ecosystem parsers.
+pub mod common;
+/// Parsers for the dart ecosystem.
 pub mod dart;
+/// Parsers for the dlang ecosystem.
 pub mod dlang;
+/// Parsers for the dotnet ecosystem.
 pub mod dotnet;
+/// Parsers for the fortran ecosystem.
 pub mod fortran;
+/// Parsers for the go ecosystem.
 pub mod go;
+/// Parsers for the haskell ecosystem.
 pub mod haskell;
+/// Parsers for the js ecosystem.
 pub mod js;
+/// Parsers for the julia ecosystem.
 pub mod julia;
+/// Parsers for the jvm ecosystem.
 pub mod jvm;
+/// Parsers for the lua ecosystem.
 pub mod lua;
+/// Parsers for the ocaml ecosystem.
 pub mod ocaml;
+/// Parsers for the perl ecosystem.
 pub mod perl;
+/// Parsers for the php ecosystem.
 pub mod php;
+/// Parsers for the powershell ecosystem.
 pub mod powershell;
+/// Parsers for the python ecosystem.
 pub mod python;
+/// Parsers for the ruby ecosystem.
 pub mod ruby;
+/// Parsers for the rust ecosystem.
 pub mod rust;
+/// Parsers for the swift ecosystem.
 pub mod swift;
+/// Parsers for the zig ecosystem.
 pub mod zig;
 
-use std::collections::BTreeMap;
-use std::path::Path;
-
-use crate::{DepInfo, DepcheckError};
-
-fn rank(cat: &str) -> u8 {
-    match cat {
-        "prod" => 3,
-        "build" => 2,
-        _ => 1,
-    }
-}
-
-pub(crate) fn put(deps: &mut BTreeMap<String, DepInfo>, key: String, info: DepInfo) {
-    match deps.get(&key) {
-        Some(old) if rank(&info.category) <= rank(&old.category) => {}
-        _ => {
-            deps.insert(key, info);
-        }
-    }
-}
-
-pub(crate) fn push_version(pkgs: &mut crate::LockVersions, name: String, ver: String) {
-    let versions = pkgs.entry(name).or_default();
-    if !versions.contains(&ver) {
-        versions.push(ver);
-    }
-}
-
-pub(crate) fn lock_packages(path: &Path) -> Result<Vec<(String, Option<String>)>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: serde_json::Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
-    Ok(data
-        .get("packages")
-        .and_then(serde_json::Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|package| {
-            let name = package.get("name")?.as_str()?.to_owned();
-            let version = package
-                .get("version")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned);
-            Some((name, version))
-        })
-        .collect())
-}
-
-#[must_use]
-pub fn normalize_lower(name: &str) -> String {
-    name.to_lowercase()
-}
-
-#[must_use]
-pub fn normalize_snake(name: &str) -> String {
-    name.to_lowercase().replace('-', "_")
-}
-
-pub fn parse_paren_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let re = regex::Regex::new(r"^    ([A-Za-z0-9_.\-]+) \(([^)]+)\)")
-        .map_err(DepcheckError::LockRegex)?;
-    let mut pkgs = BTreeMap::new();
-    for line in text.lines() {
-        if let Some(caps) = re.captures(line) {
-            pkgs.insert(normalize_lower(&caps[1]), caps[2].trim().to_owned());
-        }
-    }
-    Ok(pkgs)
-}
+pub(crate) use common::{lock_packages, normalize_lower, normalize_snake, push_version, put};

@@ -1,13 +1,18 @@
+use core::fmt::Write as _;
+use core::time::Duration;
+use std::fs;
+use std::io::ErrorKind;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{Duration, Instant};
+use std::process::{Child, Command, Stdio};
+use std::time::Instant;
 
 use super::{
     ACTIVE_PORT_FILE, Browser, BrowserError, Frame, Launch, active_port, firefox_executable,
     missing_libraries, wait_for_control,
 };
 
-fn running_child() -> std::process::Child {
+fn running_child() -> Child {
     let (stdin_reader, args): (&str, &[&str]) = if cfg!(windows) {
         ("findstr", &["x"])
     } else {
@@ -15,26 +20,26 @@ fn running_child() -> std::process::Child {
     };
     Command::new(stdin_reader)
         .args(args)
-        .stdin(std::process::Stdio::piped())
+        .stdin(Stdio::piped())
         .spawn()
         .expect("a running child")
 }
 
 fn fake_firefox(dir: &Path, stderr: &[&str], code: u8) -> PathBuf {
     let (path, body) = if cfg!(windows) {
-        let lines: String = stderr
-            .iter()
-            .map(|line| format!("1>&2 echo {line}\r\n"))
-            .collect();
+        let lines = stderr.iter().fold(String::new(), |mut text, line| {
+            write!(text, "1>&2 echo {line}\r\n").unwrap_or_default();
+            text
+        });
         (
             dir.join("firefox.cmd"),
             format!("@echo off\r\n{lines}exit /b {code}\r\n"),
         )
     } else {
-        let lines: String = stderr
-            .iter()
-            .map(|line| format!("echo '{line}' >&2\n"))
-            .collect();
+        let lines = stderr.iter().fold(String::new(), |mut text, line| {
+            writeln!(text, "echo '{line}' >&2").unwrap_or_default();
+            text
+        });
         (
             dir.join("firefox"),
             format!("#!/bin/sh\n{lines}exit {code}\n"),
@@ -52,7 +57,7 @@ fn a_frame_reports_completion_once_the_declared_length_arrives() {
     assert_eq!(frame.push(b'h').expect("the first body byte"), None);
     assert_eq!(
         frame.push(b'i').expect("the last body byte"),
-        Some("hi".to_string())
+        Some("hi".to_owned())
     );
 }
 
@@ -68,7 +73,7 @@ fn a_frame_reports_an_empty_body_and_resets_for_the_next_one() {
     }
     assert_eq!(
         frame.push(b'c').expect("the last body byte"),
-        Some("abc".to_string())
+        Some("abc".to_owned())
     );
 }
 
@@ -81,13 +86,13 @@ fn a_frame_counts_body_bytes_so_multibyte_text_finishes_at_its_declared_length()
     for byte in "h\u{2192}i".bytes() {
         last = frame.push(byte).expect("a body byte");
     }
-    assert_eq!(last, Some("h\u{2192}i".to_string()));
+    assert_eq!(last, Some("h\u{2192}i".to_owned()));
     assert_eq!(frame.push(b'2').expect("the next length digit"), None);
     assert_eq!(frame.push(b':').expect("the next colon"), None);
     assert_eq!(frame.push(b'o').expect("a body byte"), None);
     assert_eq!(
         frame.push(b'k').expect("the last body byte"),
-        Some("ok".to_string())
+        Some("ok".to_owned())
     );
 }
 
@@ -110,11 +115,11 @@ fn the_active_port_is_read_from_the_profile() {
     let scratch_tmp = dx_test_scratch::scratch("browser-active-port").unwrap();
     let home = scratch_tmp.path();
     let missing = active_port(home).expect_err("no file yet");
-    assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
-    std::fs::write(home.join(ACTIVE_PORT_FILE), "not a port").expect("a port file");
+    assert_eq!(missing.kind(), ErrorKind::NotFound);
+    fs::write(home.join(ACTIVE_PORT_FILE), "not a port").expect("a port file");
     let garbled = active_port(home).expect_err("a garbled file");
-    assert_eq!(garbled.kind(), std::io::ErrorKind::InvalidData);
-    std::fs::write(home.join(ACTIVE_PORT_FILE), "40123\n").expect("a port file");
+    assert_eq!(garbled.kind(), ErrorKind::InvalidData);
+    fs::write(home.join(ACTIVE_PORT_FILE), "40123\n").expect("a port file");
     assert_eq!(active_port(home).expect("a port"), 40123);
 }
 
@@ -122,9 +127,9 @@ fn the_active_port_is_read_from_the_profile() {
 fn a_browser_connects_to_the_port_its_profile_names() {
     let scratch_tmp = dx_test_scratch::scratch("browser-connects").unwrap();
     let home = scratch_tmp.path();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a listener");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a listener");
     let port = listener.local_addr().expect("an address").port();
-    std::fs::write(home.join(ACTIVE_PORT_FILE), port.to_string()).expect("a port file");
+    fs::write(home.join(ACTIVE_PORT_FILE), port.to_string()).expect("a port file");
     let mut child = running_child();
     let result = wait_for_control(
         &mut child,
@@ -146,8 +151,8 @@ fn the_acquired_firefox_layout_names_the_browser_binary() {
     let root = scratch.path().to_path_buf();
     assert_eq!(firefox_executable(&root), "");
     let browser = root.join("extracted/firefox/firefox");
-    std::fs::create_dir_all(browser.parent().expect("a parent")).expect("a tree");
-    std::fs::write(&browser, b"binary").expect("a browser file");
+    fs::create_dir_all(browser.parent().expect("a parent")).expect("a tree");
+    fs::write(&browser, b"binary").expect("a browser file");
     assert_eq!(firefox_executable(&root), browser.to_string_lossy());
 }
 
@@ -170,16 +175,25 @@ fn a_browser_that_exits_at_launch_fails_with_its_log() {
     let Err(error) = Browser::start(&firefox, &profile) else {
         panic!("a browser that exits must not start");
     };
-    assert!(matches!(error, BrowserError::Exited { .. }), "{error:?}");
-    let error = error.to_string();
-    assert!(error.contains("exited"), "{error}");
     assert!(
-        error.contains("browser: missing shared library libfake.so.2 "),
-        "{error}"
+        matches!(
+            error,
+            BrowserError::Exited {
+                report: ref _report,
+                status: ref _status
+            }
+        ),
+        "{error:?}"
     );
-    assert_eq!(error.matches("libfake.so.2").count(), 2, "{error}");
+    let message = error.to_string();
+    assert!(message.contains("exited"), "{message}");
+    assert!(
+        message.contains("browser: missing shared library libfake.so.2 "),
+        "{message}"
+    );
+    assert_eq!(message.matches("libfake.so.2").count(), 2, "{message}");
     assert!(profile.join("attempt-0").is_dir());
-    assert!(!profile.join("attempt-1").exists(), "{error}");
+    assert!(!profile.join("attempt-1").exists(), "{message}");
 }
 
 #[test]
@@ -199,19 +213,19 @@ fn a_browser_missing_system_libraries_names_each_one_once() {
     let Err(error) = Browser::start(&firefox, &profile) else {
         panic!("a browser that exits must not start");
     };
-    let error = error.to_string();
+    let message = error.to_string();
     assert!(
-        error.contains("browser: missing shared library libasound.so.2 "),
-        "{error}"
+        message.contains("browser: missing shared library libasound.so.2 "),
+        "{message}"
     );
     assert!(
-        error.contains("browser: missing shared library libgtk-3.so.0 "),
-        "{error}"
+        message.contains("browser: missing shared library libgtk-3.so.0 "),
+        "{message}"
     );
     assert_eq!(
-        error.matches("browser: missing shared library").count(),
+        message.matches("browser: missing shared library").count(),
         2,
-        "{error}"
+        "{message}"
     );
 }
 
@@ -219,7 +233,7 @@ fn a_browser_missing_system_libraries_names_each_one_once() {
 fn a_log_without_a_loader_error_names_no_library() {
     let scratch_tmp = dx_test_scratch::scratch("browser-no-loader").unwrap();
     let log = scratch_tmp.path().join("browser.log");
-    std::fs::write(&log, "Segmentation fault\nexit\n").expect("a browser log");
+    fs::write(&log, "Segmentation fault\nexit\n").expect("a browser log");
     assert_eq!(missing_libraries(&log), "");
 }
 
@@ -228,7 +242,7 @@ fn a_browser_that_never_opens_its_port_reports_the_timeout() {
     let scratch_tmp = dx_test_scratch::scratch("browser-silent").unwrap();
     let scratch = scratch_tmp.path().to_path_buf();
     let log = scratch.join("browser.log");
-    std::fs::write(&log, "still starting\n").expect("a browser log");
+    fs::write(&log, "still starting\n").expect("a browser log");
     let mut child = running_child();
     let result = wait_for_control(
         &mut child,
@@ -242,10 +256,16 @@ fn a_browser_that_never_opens_its_port_reports_the_timeout() {
         panic!("a silent browser must time out as retryable");
     };
     assert!(
-        matches!(error, BrowserError::NoControlPort { .. }),
+        matches!(
+            error,
+            BrowserError::NoControlPort {
+                last: ref _last,
+                tail: ref _tail
+            }
+        ),
         "{error:?}"
     );
-    let error = error.to_string();
-    assert!(error.contains("opened no control port"), "{error}");
-    assert!(error.contains("still starting"), "{error}");
+    let message = error.to_string();
+    assert!(message.contains("opened no control port"), "{message}");
+    assert!(message.contains("still starting"), "{message}");
 }

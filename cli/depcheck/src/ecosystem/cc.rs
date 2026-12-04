@@ -1,4 +1,8 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the cc ecosystem.
+
+use alloc::collections::BTreeMap;
+use serde_json::Value;
+use std::fs;
 use std::path::Path;
 
 use crate::toml_util::{toml_bool, toml_string};
@@ -6,13 +10,19 @@ use crate::{DepInfo, DepcheckError};
 
 use super::normalize_snake;
 
+/// Parses the cc manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::ManifestToml)?;
     let mut deps = BTreeMap::new();
     let items = data
         .get("dep")
-        .and_then(|v| v.as_array())
+        .and_then(|found| found.as_array())
         .cloned()
         .unwrap_or_default();
     for item in items {
@@ -48,7 +58,7 @@ pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depch
         } else {
             "prod"
         };
-        deps.insert(
+        let _previous = deps.insert(
             normalize_snake(&name),
             DepInfo {
                 spec: if ver.is_empty() { "*".to_owned() } else { ver },
@@ -65,40 +75,50 @@ pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depch
     Ok(deps)
 }
 
+/// Parses the cc lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_cc_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: serde_json::Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
+    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
     let mut pkgs = BTreeMap::new();
-    if let Some(map) = data.get("packages").and_then(|v| v.as_object()) {
+    if let Some(map) = data.get("packages").and_then(|found| found.as_object()) {
         for (name, info) in map {
             let ver = info
                 .get("version")
-                .and_then(|v| v.as_str())
+                .and_then(|found| found.as_str())
                 .unwrap_or("")
                 .to_owned();
-            pkgs.insert(normalize_snake(name), ver);
+            let _previous = pkgs.insert(normalize_snake(name), ver);
         }
     }
     Ok(pkgs)
 }
 
+/// Reads the `sha256` recorded for each package in the cc lock file at `path`.
+///
+/// The map is empty when the file cannot be read or decoded.
+#[inline]
 #[must_use]
 pub fn parse_cc_lock_sha(path: &Path) -> BTreeMap<String, String> {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(text) = fs::read_to_string(path) else {
         return BTreeMap::new();
     };
-    let Ok(data): Result<serde_json::Value, _> = serde_json::from_str(&text) else {
+    let Ok(data): Result<Value, _> = serde_json::from_str(&text) else {
         return BTreeMap::new();
     };
     let mut out = BTreeMap::new();
-    if let Some(map) = data.get("packages").and_then(|v| v.as_object()) {
+    if let Some(map) = data.get("packages").and_then(|found| found.as_object()) {
         for (name, info) in map {
             let sha = info
                 .get("sha256")
-                .and_then(|v| v.as_str())
+                .and_then(|found| found.as_str())
                 .unwrap_or("")
                 .to_owned();
-            out.insert(normalize_snake(name), sha);
+            let _previous = out.insert(normalize_snake(name), sha);
         }
     }
     out

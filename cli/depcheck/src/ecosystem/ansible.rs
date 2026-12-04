@@ -1,43 +1,50 @@
-use std::collections::BTreeMap;
+//! Dependency parsing for the ansible ecosystem.
+
+use alloc::collections::BTreeMap;
+use std::fs;
 use std::path::Path;
+use yaml_serde::Value as Yaml;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
-fn manifest_error(message: String) -> DepcheckError {
+const fn manifest_error(message: String) -> DepcheckError {
     DepcheckError::ManifestParse(message)
 }
 
+/// Parses the ansible manifest at `path` into its declared dependencies.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the manifest cannot be read or is malformed.
+#[inline]
 pub fn parse_ansible_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = std::fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let root: yaml_serde::Value = yaml_serde::from_str(&text)
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let root: Yaml = yaml_serde::from_str(&text)
         .map_err(|error| manifest_error(format!("invalid {}: {error}", path.display())))?;
-    let entries = match root.get("collections") {
-        None | Some(yaml_serde::Value::Null) => return Ok(BTreeMap::new()),
-        Some(yaml_serde::Value::Sequence(entries)) => entries,
-        Some(_) => return Err(manifest_error("collections must be a list".to_owned())),
+    let Some(collections) = root.get("collections").filter(|value| !value.is_null()) else {
+        return Ok(BTreeMap::new());
     };
+    let entries = collections
+        .as_sequence()
+        .ok_or_else(|| manifest_error("collections must be a list".to_owned()))?;
     let mut deps = BTreeMap::new();
     for entry in entries {
-        let (name, version) = match entry {
-            yaml_serde::Value::String(name) => (name.as_str(), None),
-            yaml_serde::Value::Mapping(_) => (
+        let (name, version) = if let Some(label) = entry.as_str() {
+            (label, None)
+        } else if entry.is_mapping() {
+            (
                 entry
                     .get("name")
-                    .and_then(yaml_serde::Value::as_str)
+                    .and_then(Yaml::as_str)
                     .ok_or_else(|| manifest_error("a collection entry has no name".to_owned()))?,
-                entry.get("version").and_then(yaml_serde::Value::as_str),
-            ),
-            yaml_serde::Value::Null
-            | yaml_serde::Value::Bool(_)
-            | yaml_serde::Value::Number(_)
-            | yaml_serde::Value::Sequence(_)
-            | yaml_serde::Value::Tagged(_) => {
-                return Err(manifest_error(
-                    "a collection entry is neither a name nor a mapping".to_owned(),
-                ));
-            }
+                entry.get("version").and_then(Yaml::as_str),
+            )
+        } else {
+            return Err(manifest_error(
+                "a collection entry is neither a name nor a mapping".to_owned(),
+            ));
         };
         let spec = version.map_or("", str::trim);
         put(
@@ -58,6 +65,12 @@ pub fn parse_ansible_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
     Ok(deps)
 }
 
+/// Parses the ansible lock file at `path` into package versions.
+///
+/// # Errors
+///
+/// Returns a [`DepcheckError`] when the lock file cannot be read or is malformed.
+#[inline]
 pub fn parse_ansible_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
     Ok(super::lock_packages(path)?
         .into_iter()

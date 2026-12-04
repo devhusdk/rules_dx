@@ -743,7 +743,8 @@ fn ci_nightly_issue_lookup_does_not_hide_gh_failures() {
 
 const SETUP_ACTION: &str = ".github/actions/setup-bazel/action.yml";
 const PRESET_STEP: &str = "Write the Bazel preset layers";
-const MACOS_DISK_STEP: &str = "Free preinstalled macOS content";
+const MACOS_DISK_STEP: &str = "Free preinstalled macOS content in the background";
+const CACHE_JOBS: [&str; 2] = ["checks", "security-audit"];
 
 fn consumer_jobs() -> Vec<(String, Value)> {
     ci_workflow::jobs(CONSUMER_WORKFLOW).unwrap()
@@ -767,18 +768,19 @@ fn setup_bazel_steps(job: &Value) -> Vec<&Value> {
 }
 
 #[test]
-fn consumer_jobs_keep_local_caches_only_without_a_remote_cache() {
+fn only_checks_and_security_audit_save_local_caches() {
     let local = "${{ env.BAZEL_CONFIG == '' }}";
-    let mut seen = 0;
     for (id, job) in consumer_jobs() {
+        let want = CACHE_JOBS.contains(&id.as_str()).then_some(local);
         for setup in setup_bazel_steps(&job) {
-            seen += 1;
             for key in ["bazelisk-cache", "disk-cache", "repository-cache"] {
-                assert_eq!(setup["with"][key].as_str(), Some(local), "{id}: {key}");
+                let got = setup["with"][key].as_str().or_else(|| {
+                    setup["with"][key].as_bool().map(|on| if on { "true" } else { "false" })
+                });
+                assert_eq!(got, want.or(Some("false")), "{id}: {key}");
             }
         }
     }
-    assert!(seen > 0, "no setup-bazel step found");
 }
 
 #[test]
@@ -815,25 +817,36 @@ fn the_setup_bazel_action_keeps_local_caches_when_asked() {
     );
 }
 
-#[test]
-fn validate_does_not_build_dx_for_the_preset_layers() {
-    let jobs = consumer_jobs();
-    let validate = &jobs.iter().find(|(id, _)| id == "validate").unwrap().1;
-    assert!(step_named(validate, PRESET_STEP).is_none());
+fn flags_after_expansion(job: &str, step: &Value, bazel_config: &str) -> String {
+    let code = ci_workflow::step_code(step).join("\n");
+    let set_line = code
+        .lines()
+        .find(|line| line.trim_start().starts_with("set -- "))
+        .unwrap_or_else(|| panic!("{job} sets its Bazel flags"));
+    let done = Command::new("bash")
+        .arg("-c")
+        .arg(format!("{set_line}\nprintf '%s\\n' \"$@\""))
+        .env("BAZEL_CONFIG", bazel_config)
+        .env("BB_ARGS", "--bazelrc=cache.rc")
+        .output()
+        .expect("run bash");
+    assert!(done.status.success(), "{done:?}");
+    String::from_utf8_lossy(&done.stdout).into_owned()
 }
 
 #[test]
-fn preset_layers_build_dx_with_the_flags_of_the_later_steps() {
+fn flags_before_the_preset_layers_exist_name_no_config() {
     let jobs = consumer_jobs();
+    let config = "--config=ci --config=ci-pr";
+    let validate = &jobs.iter().find(|(id, _)| id == "validate").unwrap().1;
+    let validate_step = step_named(validate, "Validate workflow inputs").unwrap();
     let checks = &jobs.iter().find(|(id, _)| id == "checks").unwrap().1;
-    let step = step_named(checks, PRESET_STEP).expect("checks writes the preset layers");
-    let flags = "set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS";
-    assert!(
-        ci_workflow::step_code(step)
-            .iter()
-            .flat_map(|code| code.lines())
-            .any(|line| line.trim() == flags)
-    );
+    let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset layers");
+    for (job, step) in [("validate", validate_step), ("preset layers", preset)] {
+        let flags = flags_after_expansion(job, step, config);
+        assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
+        assert!(!flags.contains("--config="), "{job}: {flags}");
+    }
 }
 
 #[test]

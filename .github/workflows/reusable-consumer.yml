@@ -105,9 +105,9 @@ jobs:
         uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-cache: ${{ env.BAZEL_CONFIG == '' }}
-          disk-cache: ${{ env.BAZEL_CONFIG == '' }}
-          repository-cache: ${{ env.BAZEL_CONFIG == '' }}
+          bazelisk-cache: false
+          disk-cache: false
+          repository-cache: false
           external-cache: false
       - &remote-cache-helper
         name: Configure the remote cache credential helper
@@ -121,7 +121,7 @@ jobs:
           DX_BENCH_MAX_REGRESSION: ${{ inputs.bench_max_regression }}
         run: |
           # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          set -- --lockfile_mode=error $BB_ARGS
           bazel run "$@" @rules_dx//tools/ci/input_validation:input_validation_bin
   checks:
     name: checks (${{ matrix.platform }})
@@ -159,21 +159,36 @@ jobs:
             git -C "$GITHUB_WORKSPACE" -c http.extraheader="AUTHORIZATION: basic $auth" fetch --unshallow --no-tags origin "$GITHUB_SHA" "$DX_PR_BASE"
           fi
       - &free-macos-disk
-        name: Free preinstalled macOS content
+        name: Free preinstalled macOS content in the background
         if: ${{ runner.os == 'macOS' }}
         run: |
-          df -h /
-          keep="$(cd "$(xcode-select -p)/../.." && pwd -P)"
-          for app in /Applications/Xcode*.app; do
-            if [ ! -L "$app" ] && [ "$(cd "$app" && pwd -P)" != "$keep" ]; then
-              sudo rm -rf "$app" &
-            fi
+          state="$RUNNER_TEMP/dx-free-disk"
+          mkdir -p "$state"
+          (
+            set +e
+            (
+              set -e
+              df -h /
+              keep="$(cd "$(xcode-select -p)/../.." && pwd -P)"
+              for app in /Applications/Xcode*.app; do
+                if [ ! -L "$app" ] && [ "$(cd "$app" && pwd -P)" != "$keep" ]; then
+                  sudo rm -rf "$app" &
+                fi
+              done
+              if [ -n "${ANDROID_HOME:-}" ]; then
+                sudo rm -rf "$ANDROID_HOME" &
+              fi
+              wait
+              find /Applications -maxdepth 1 -name 'Xcode*.app' -type l ! -exec test -e {} \; -exec sudo rm -f {} +
+              echo "kept $keep"
+              df -h /
+            )
+            echo "$?" > "$state/status"
+          ) > "$state/log" 2>&1 < /dev/null &
+          echo "$!" > "$state/pid"
+          for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
+            echo "$var=" >> "$GITHUB_ENV"
           done
-          if [ -n "${ANDROID_HOME:-}" ]; then
-            sudo rm -rf "$ANDROID_HOME" &
-          fi
-          wait
-          df -h /
       - name: Pin the base for --affected and the changed-line minimum
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
@@ -204,16 +219,21 @@ jobs:
           bazelrc: |
             build --notrack_incremental_state
             build --nokeep_state_after_build
+            ${{ env.BAZEL_CONFIG == '' && 'common --experimental_disk_cache_gc_max_size=2G' || '' }}
             ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
+      - &free-disk-report
+        name: Wait for the macOS disk cleanup
+        if: ${{ runner.os == 'macOS' }}
+        uses: devhusdk/rules_dx/.github/actions/free-disk-report@1197f38e48c108d54feb909e38bbd566c0e42122 # main
       - &preset-layers
         name: Write the Bazel preset layers
         # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
         run: |
           # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          set -- --lockfile_mode=error $BB_ARGS
           if [ -s .dx/pins ] && [ -f tools/dx ]; then
-            export DX_LAUNCHER_BAZEL_FLAGS="$*"
+            export DX_LAUNCHER_BAZEL_FLAGS="$* $BAZEL_CONFIG"
             launcher=(tools/dx)
             if [ "$RUNNER_OS" = Windows ]; then
               launcher=(env MSYS2_ARG_CONV_EXCL='*' cmd.exe /c 'tools\dx.cmd')
@@ -558,6 +578,7 @@ jobs:
           external-cache: false
           bazelrc: ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
+      - *free-disk-report
       - *preset-layers
       - name: Resolve hermetic Gitleaks
         run: |

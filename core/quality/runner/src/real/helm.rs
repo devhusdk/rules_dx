@@ -8,8 +8,6 @@ use quality_adapter::{TextPosition, commands, parsers};
 use super::check::ToolDef;
 use super::kubeconform::preflight_finding;
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
-use std::fs;
-use std::slice;
 
 const CONTEXT_REL: &str = "dx-helm/context.json";
 const STATE_REL: &str = "dx-helm";
@@ -38,7 +36,7 @@ fn moved_finding(mut found: FileFinding, rendered: &str) -> FileFinding {
     found
 }
 
-const fn reset_position(mut found: FileFinding) -> FileFinding {
+fn reset_position(mut found: FileFinding) -> FileFinding {
     found.finding.start = TextPosition { line: 1, column: 1 };
     found.finding.end = None;
     found
@@ -70,7 +68,7 @@ fn helm_tool(tool_id: &str, tool: &RealTool, scratch: &Scratch) -> Result<RealTo
     let state_dir = scratch
         .resolve(Path::new(STATE_REL))
         .map_err(|err| execution(tool_id, format!("helm state: {err}")))?;
-    fs::create_dir_all(&state_dir)
+    std::fs::create_dir_all(&state_dir)
         .map_err(|err| execution(tool_id, format!("helm state: {err}")))?;
     let mut helm = RealTool {
         binary: tool.binary.clone(),
@@ -161,8 +159,8 @@ fn kube_inputs(
     tool: &RealTool,
     config_path: &Path,
 ) -> Result<(commands::KubeconformConfig, PathBuf), RunnerError> {
-    let config_bytes =
-        fs::read(config_path).map_err(|err| execution(tool_id, format!("read config: {err}")))?;
+    let config_bytes = std::fs::read(config_path)
+        .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
     let kube = commands::kubeconform_config(config_path, &config_bytes)
         .map_err(|err| execution(tool_id, err))?;
     let binary = tool
@@ -203,7 +201,7 @@ fn chart_paths(
     Ok((chart_abs, value_paths))
 }
 
-const fn kubeconform_tool(binary: PathBuf) -> RealTool {
+fn kubeconform_tool(binary: PathBuf) -> RealTool {
     RealTool {
         binary,
         extra_env: Vec::new(),
@@ -278,7 +276,7 @@ impl RealBackend {
             &kube.kubernetes_version,
         );
         let out = self.run(tool_id, &helm, &template, scratch)?;
-        if out.code != Some(0_i32) {
+        if out.code != Some(0) {
             findings.extend(parsed(
                 tool_id,
                 parsers::parse_helm_template_error(&out.stderr, &context.chart_root, &names),
@@ -307,7 +305,7 @@ impl RealBackend {
                 &kubeconform,
                 scratch,
                 config_path,
-                slice::from_ref(&entry),
+                std::slice::from_ref(&entry),
             )?;
             findings.extend(found.into_iter().map(|found| moved_finding(found, &path)));
         }

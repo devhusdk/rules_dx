@@ -3,11 +3,10 @@
     reason = "fakes implement the spawn function-pointer signature"
 )]
 
-use core::cell::{Cell, RefCell};
+use std::cell::{Cell, RefCell};
 
 use super::real_fixtures::*;
 use super::*;
-use quality_result::proto::Diagnostic;
 
 const CONFIG_REL: &str = "charts/schemas.kubeconform.json";
 const CONFIG: &str = r#"{"kubernetes_version":"1.31.0","skip_kinds":[],"core_dir":"schemas.kubeconform/core","crd_dir":"schemas.kubeconform/crd"}"#;
@@ -50,7 +49,7 @@ fn helm_fake(
     });
     let mode = MODE.with(Cell::get);
     let ok = |stdout: Vec<u8>| ChildOutput {
-        code: Some(0_i32),
+        code: Some(0),
         stdout,
         stderr: Vec::new(),
     };
@@ -141,7 +140,7 @@ fn chart() -> BTreeMap<String, String> {
     files
 }
 
-fn run(mode: u8, tool: RealTool) -> Result<Vec<Diagnostic>, RunnerError> {
+fn run(mode: u8, tool: RealTool) -> Result<Vec<quality_result::proto::Diagnostic>, RunnerError> {
     MODE.with(|m| m.set(mode));
     LOG.with(|log| log.borrow_mut().clear());
     ENVS.with(|envs| envs.borrow_mut().clear());
@@ -155,7 +154,7 @@ fn log() -> Vec<Vec<String>> {
 #[test]
 fn helm_runs_lint_template_then_kubeconform_offline() {
     let findings = run(0, helm_tool(Some(CONTEXT), true)).expect("diagnosed");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
     let calls = log();
     let verbs: Vec<&str> = calls.iter().map(|call| call[1].as_str()).collect();
     assert_eq!(verbs, ["lint", "template", "-output"]);

@@ -5,13 +5,9 @@ use quality_adapter::{commands, parsers};
 
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
-    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED, config_lines,
-    dependency_failure, execution, parsed, spawn_argv,
+    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED,
+    dependency_failure, execution, parsed, spawn_argv, config_lines,
 };
-use std::collections::BTreeSet;
-use std::env;
-use std::fs;
-use std::path::MAIN_SEPARATOR;
 
 pub(super) struct CheckCall<'a> {
     pub tool_id: &'a str,
@@ -122,15 +118,15 @@ impl RealBackend {
             return Ok(Vec::new());
         }
         let dir = scratch.root().join("dx-zanuda");
-        fs::create_dir_all(&dir)
+        std::fs::create_dir_all(&dir)
             .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
         let list = dir.join("list.tsv");
         let report = dir.join("out.jsonl");
-        fs::write(&list, format!("{}\n", lines.join("\n")))
+        std::fs::write(&list, format!("{}\n", lines.join("\n")))
             .map_err(|err| execution(tool_id, format!("write {}: {err}", list.display())))?;
         let invocation = commands::zanuda_check(&tool.binary, &list, &report, &disabled);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
-        if out.code != Some(0_i32) {
+        if out.code != Some(0) {
             let tail = String::from_utf8_lossy(&out.stderr);
             return Err(execution(
                 tool_id,
@@ -142,7 +138,7 @@ impl RealBackend {
                 ),
             ));
         }
-        let bytes = fs::read(&report)
+        let bytes = std::fs::read(&report)
             .map_err(|err| execution(tool_id, format!("read {}: {err}", report.display())))?;
         let names: Vec<String> = pairs
             .iter()
@@ -171,7 +167,8 @@ impl RealBackend {
                 }
             })
             .collect();
-        let mut groups: std::collections::BTreeSet<(String, String, String)> = BTreeSet::new();
+        let mut groups: std::collections::BTreeSet<(String, String, String)> =
+            std::collections::BTreeSet::new();
         for (ws, absolute) in &staged.pairs {
             if ws.starts_with("cue.mod/") || ws.contains("/cue.mod/") {
                 continue;
@@ -185,7 +182,7 @@ impl RealBackend {
                 .max_by_key(|root| root.len())
                 .cloned()
                 .unwrap_or_else(|| dir.clone());
-            let text = fs::read_to_string(absolute)
+            let text = std::fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
             let package = cue_package_clause(&text);
             groups.insert((root, dir, package));
@@ -273,7 +270,7 @@ impl RealBackend {
         let mut findings: Vec<FileFinding> = Vec::new();
         let mut reported = Vec::new();
         for (ws, absolute) in &staged.pairs {
-            let text = fs::read_to_string(absolute)
+            let text = std::fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
             let load_only = text
                 .lines()
@@ -312,8 +309,8 @@ impl RealBackend {
         staged: &StagedScratch,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         let scratch = &staged.scratch;
-        let cwd =
-            env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
+        let cwd = std::env::current_dir()
+            .map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
         let mut mirrors: Vec<PathBuf> = tool
             .extra_env
             .iter()
@@ -324,7 +321,7 @@ impl RealBackend {
             .collect();
         if mirrors.is_empty() {
             let empty = scratch.root().join(TERRAFORM_EMPTY_MIRROR_REL);
-            fs::create_dir_all(&empty)
+            std::fs::create_dir_all(&empty)
                 .map_err(|err| execution(tool_id, format!("empty mirror: {err}")))?;
             mirrors.push(empty);
         }
@@ -478,7 +475,7 @@ pub(super) fn without_scratch_url(message: &str, root: &Path) -> String {
 }
 
 pub(super) fn without_scratch_root(message: &str, root: &Path) -> String {
-    let native = format!("{}{}", root.display(), MAIN_SEPARATOR);
+    let native = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
     let forward = native.replace('\\', "/");
     message.replace(&native, "").replace(&forward, "")
 }
@@ -494,19 +491,16 @@ pub(super) fn in_file(err: RunnerError, name: &str) -> RunnerError {
             detail: format!("{name}: {detail}"),
         },
         other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { capability: _ }
+        | RunnerError::UnknownCapability { .. }
         | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { stage: _ }
-        | RunnerError::UnknownTool { tool_id: _ }
-        | RunnerError::EmptyClassIds { stage: _ }
-        | RunnerError::EmptyStageSources { stage: _ }
-        | RunnerError::DuplicateFile { path: _ }
-        | RunnerError::InvalidUtf8 { path: _, reason: _ }
-        | RunnerError::MissingFile { path: _ }
-        | RunnerError::UnplaceableFinding {
-            tool_id: _,
-            detail: _,
-        }) => other,
+        | RunnerError::EmptyToolId { .. }
+        | RunnerError::UnknownTool { .. }
+        | RunnerError::EmptyClassIds { .. }
+        | RunnerError::EmptyStageSources { .. }
+        | RunnerError::DuplicateFile { .. }
+        | RunnerError::InvalidUtf8 { .. }
+        | RunnerError::MissingFile { .. }
+        | RunnerError::UnplaceableFinding { .. }) => other,
     }
 }
 
@@ -524,19 +518,16 @@ fn in_batch(err: RunnerError, index: usize, total: usize) -> RunnerError {
             detail: format!("batch {index}/{total}: {detail}"),
         },
         other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { capability: _ }
+        | RunnerError::UnknownCapability { .. }
         | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { stage: _ }
-        | RunnerError::UnknownTool { tool_id: _ }
-        | RunnerError::EmptyClassIds { stage: _ }
-        | RunnerError::EmptyStageSources { stage: _ }
-        | RunnerError::DuplicateFile { path: _ }
-        | RunnerError::InvalidUtf8 { path: _, reason: _ }
-        | RunnerError::MissingFile { path: _ }
-        | RunnerError::UnplaceableFinding {
-            tool_id: _,
-            detail: _,
-        }) => other,
+        | RunnerError::EmptyToolId { .. }
+        | RunnerError::UnknownTool { .. }
+        | RunnerError::EmptyClassIds { .. }
+        | RunnerError::EmptyStageSources { .. }
+        | RunnerError::DuplicateFile { .. }
+        | RunnerError::InvalidUtf8 { .. }
+        | RunnerError::MissingFile { .. }
+        | RunnerError::UnplaceableFinding { .. }) => other,
     }
 }
 
@@ -584,10 +575,10 @@ fn cue_package_clause(text: &str) -> String {
 }
 
 pub(super) fn real_launcher(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).map_or_else(
-        |_| path.to_path_buf(),
-        |real| dx_path::without_verbatim(&real),
-    )
+    match std::fs::canonicalize(path) {
+        Ok(real) => dx_path::without_verbatim(&real),
+        Err(_) => path.to_path_buf(),
+    }
 }
 
 #[cfg(test)]
@@ -609,7 +600,6 @@ mod cue_package_clause_tests {
 #[cfg(test)]
 mod scratch_root_tests {
     use super::without_scratch_root;
-    use std::path::MAIN_SEPARATOR;
     use std::path::Path;
 
     #[test]
@@ -619,7 +609,7 @@ mod scratch_root_tests {
         } else {
             "/s/dx-scratch-a"
         };
-        let sep = MAIN_SEPARATOR;
+        let sep = std::path::MAIN_SEPARATOR;
         let message = format!("originally at: {root}{sep}m{sep}a.fbs:2");
         assert_eq!(
             without_scratch_root(&message, Path::new(root)),

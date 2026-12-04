@@ -9,7 +9,6 @@ use super::{
     Invocation, ParseError, Path, RealBackend, RealTool, RunnerError, Scratch, StagedPair,
     StagedScratch, execution, missing_base, parsed,
 };
-use std::fs;
 
 const TOOL_ID: &str = "rustfmt";
 
@@ -21,7 +20,7 @@ fn absolute_names(pairs: &[StagedPair]) -> Vec<String> {
 }
 
 fn resolved_name(name: &str) -> Option<String> {
-    let canonical = fs::canonicalize(name).ok()?;
+    let canonical = std::fs::canonicalize(name).ok()?;
     let plain = dx_path::without_verbatim(&canonical)
         .to_string_lossy()
         .into_owned();
@@ -82,7 +81,7 @@ fn parse_staged(
     }) {
         Ok(found) => Ok(found),
         Err(err) if out.code != Some(0) => {
-            let detail = (matches!(err, ParseError::UnknownFile { tool: _, path: _ })
+            let detail = (matches!(err, ParseError::UnknownFile { .. })
                 || !out.stdout.trim_ascii().is_empty())
             .then(|| err.to_string());
             Err(failure(root, out, detail))
@@ -164,7 +163,7 @@ impl RealBackend {
 }
 
 pub(super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> Outcome {
-    if out.code == Some(0_i32) {
+    if out.code == Some(0) {
         return Outcome::Fixed;
     }
     match parse_staged(root, names, out) {

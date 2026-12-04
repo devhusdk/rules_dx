@@ -6,10 +6,6 @@ use super::{
     Invocation, Path, PathBuf, RealBackend, RunnerError, commands, execution, fortran_free_form,
     hint_dir, parsed,
 };
-use quality_adapter::exec::ChildOutput;
-use std::fs;
-use std::path::MAIN_SEPARATOR;
-use std::str;
 
 fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
     let refs = call
@@ -31,7 +27,7 @@ fn run(
     backend: &RealBackend,
     call: &CheckCall<'_>,
     invocation: &Invocation,
-) -> Result<ChildOutput, RunnerError> {
+) -> Result<quality_adapter::exec::ChildOutput, RunnerError> {
     backend.run(call.tool_id, call.tool, invocation, &call.staged.scratch)
 }
 
@@ -48,7 +44,7 @@ fn per_file(
     backend: &RealBackend,
     call: &CheckCall<'_>,
     build: impl Fn(&Path) -> Invocation,
-    parse: impl Fn(&ChildOutput, &str) -> Result<Vec<FileFinding>, RunnerError>,
+    parse: impl Fn(&quality_adapter::exec::ChildOutput, &str) -> Result<Vec<FileFinding>, RunnerError>,
 ) -> Result<Vec<FileFinding>, RunnerError> {
     let (refs, names) = paths(call);
     let mut merged = Vec::new();
@@ -76,9 +72,9 @@ fn zig_ast_check(
     )?;
     let (refs, names) = paths(call);
     for (name, path) in names.iter().zip(refs) {
-        let bytes =
-            fs::read(path).map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
-        if let Ok(source) = str::from_utf8(&bytes) {
+        let bytes = std::fs::read(path)
+            .map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
+        if let Ok(source) = std::str::from_utf8(&bytes) {
             findings.extend(zig_guard::zig_guard(name, source));
         }
     }
@@ -124,7 +120,7 @@ fn qmlformat(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFind
         let invocation =
             commands::qmlformat_check(&call.tool.binary, &[absolute.as_path()], call.config);
         let out = run(backend, call, &invocation)?;
-        let input = fs::read(absolute)
+        let input = std::fs::read(absolute)
             .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
         let stdout = if input.contains(&b'\r') {
             out.stdout.clone()
@@ -195,12 +191,12 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
             parsers::parse_dart_format(&out.stdout, &out.stderr, out.code, &strs),
         );
     }
-    let root = fs::canonicalize(call.staged.scratch.root())
+    let root = std::fs::canonicalize(call.staged.scratch.root())
         .map(|real| dx_path::without_verbatim(&real))
         .map_err(|err| execution(tool_id, format!("canonicalize scratch root: {err}")))?;
     let mut files: Vec<(String, PathBuf)> = Vec::with_capacity(call.staged.pairs.len());
     for (workspace, absolute) in &call.staged.pairs {
-        let file = fs::canonicalize(absolute)
+        let file = std::fs::canonicalize(absolute)
             .map(|real| dx_path::without_verbatim(&real))
             .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
         files.push((workspace.clone(), file));
@@ -231,7 +227,7 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
             view,
         ),
     )?;
-    let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
+    let scratch_prefix = format!("{}{}", root.display(), std::path::MAIN_SEPARATOR);
     let mut owned = Vec::with_capacity(found.len());
     for mut item in found {
         if let Some(name) = file_names
@@ -396,7 +392,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     config.as_deref(),
                 );
                 let out = run(backend, call, &invocation)?;
-                let input = fs::read(absolute)
+                let input = std::fs::read(absolute)
                     .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
                 let name = absolute.to_string_lossy();
                 findings.extend(parsed(
@@ -539,7 +535,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
 ];
 
 fn clamp_to_text(found: &mut FileFinding) {
-    let Ok(text) = fs::read_to_string(&found.file) else {
+    let Ok(text) = std::fs::read_to_string(&found.file) else {
         return;
     };
     let start = found.finding.start;
@@ -561,12 +557,11 @@ mod clamp_tests {
     use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
     use super::{FileFinding, clamp_to_text};
-    use std::fs;
 
     fn clamped(text: &str, encoding: ColumnEncoding) -> (TextPosition, Option<u64>) {
         let dir = tempfile::tempdir().expect("scratch");
         let path = dir.path().join("BUILD.bazel");
-        fs::write(&path, text).expect("write");
+        std::fs::write(&path, text).expect("write");
         let mut found = FileFinding {
             file: path.to_string_lossy().into_owned(),
             finding: Finding {

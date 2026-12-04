@@ -1,6 +1,4 @@
 use super::*;
-use quality_result::proto::Diagnostic;
-use quality_result::proto::Severity;
 
 #[test]
 fn ruff_lint_reports_and_fix_rereads_on_exit_one() {
@@ -11,7 +9,10 @@ fn ruff_lint_reports_and_fix_rereads_on_exit_one() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "ruff");
     assert_eq!(findings[0].rule_id, "F401");
-    assert_eq!(findings[0].severity, Severity::Warning as i32);
+    assert_eq!(
+        findings[0].severity,
+        quality_result::proto::Severity::Warning as i32
+    );
     let fixed = backend
         .apply_fix("ruff", "a.py", "import os\n# UNFIXABLE\n", "lint")
         .expect("fixed");
@@ -20,7 +21,7 @@ fn ruff_lint_reports_and_fix_rereads_on_exit_one() {
         backend
             .diagnose("ruff", "lint", &single("a.py", "x = 1\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -170,12 +171,15 @@ fn ty_reports_and_is_check_only() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].tool_id, "ty");
     assert_eq!(findings[0].rule_id, "invalid-assignment");
-    assert_eq!(findings[0].severity, Severity::Error as i32);
+    assert_eq!(
+        findings[0].severity,
+        quality_result::proto::Severity::Error as i32
+    );
     assert_eq!(
         backend
             .diagnose("ty", "typecheck", &single("a.py", "x: int = 1\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let text = "x: int = BADTYPE\n";
     assert_eq!(
@@ -208,7 +212,7 @@ fn pydoclint_reports_and_is_check_only() {
                 &single("a.py", "\"\"\"Module.\"\"\"\n")
             )
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let text = "def foo():\n    NODOC\n";
     assert_eq!(
@@ -259,7 +263,7 @@ fn ruff_format_clean_and_unterminated_fix() {
         backend
             .diagnose("ruff", "format", &single("a.py", "x = 1\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
         .apply_fix("ruff", "a.py", "x = 1  ", "format")
@@ -291,13 +295,7 @@ fn ty_output_failure_aborts_diagnose() {
     let err = backend
         .diagnose("ty", "typecheck", &single("a.py", "x: int = 1\n"))
         .expect_err("parse fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolOutput {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolOutput { .. }));
 }
 
 fn python_selection(count: usize, pad: usize) -> BTreeMap<String, String> {
@@ -395,7 +393,7 @@ fn ruff_large_selection_runs_batched() {
 #[test]
 fn ruff_batches_count_the_source_roots_they_add() {
     let mut files = BTreeMap::new();
-    for index in 0_i32..200_i32 {
+    for index in 0..200 {
         files.insert(
             format!("dir_{index:04}_{}/mod.py", "d".repeat(60)),
             "import os \n".to_owned(),
@@ -444,13 +442,7 @@ fn ty_over_budget_selection_fails_before_spawn() {
     let err = backend
         .diagnose("ty", "lint", &files)
         .expect_err("oversized ty selection fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(
         err.to_string()
             .contains("selection too large for one ty spawn"),
@@ -509,7 +501,7 @@ fn ruff_notebook_fix_splices_only_the_edited_cell() {
         backend
             .diagnose("ruff", "lint", &single("n.ipynb", &fixed))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 

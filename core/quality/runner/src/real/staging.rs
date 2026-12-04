@@ -5,12 +5,9 @@ use quality_adapter::exec::{MirrorContents, MirrorFile};
 
 use super::{
     BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, SELENE_STD_BYTES,
-    SELENE_STD_FILE, Scratch, StagedPair, StagedScratch, execution, fresh_scratch, missing_base,
-    parent_rel, write_all,
+    SELENE_STD_FILE, Scratch, StagedPair, StagedScratch, execution, fresh_scratch,
+    missing_base, parent_rel, write_all,
 };
-use std::collections::BTreeSet;
-use std::fs;
-use std::io::ErrorKind;
 
 pub(super) const BASE_TOOLS: &[&str] = &[
     "bicep",
@@ -409,7 +406,8 @@ impl RealBackend {
         scratch: &Scratch,
     ) -> Result<PathBuf, RunnerError> {
         let dir = scratch.root().join(".dx-latexindent");
-        fs::create_dir_all(&dir).map_err(|err| execution(tool_id, format!("cruft dir: {err}")))?;
+        std::fs::create_dir_all(&dir)
+            .map_err(|err| execution(tool_id, format!("cruft dir: {err}")))?;
         Ok(dir)
     }
 
@@ -453,7 +451,7 @@ pub(super) fn ansible_collections_roots<'a>(
     rels: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<String>, String> {
     let mut owners: BTreeMap<(String, String), String> = BTreeMap::new();
-    let mut roots = BTreeSet::new();
+    let mut roots = std::collections::BTreeSet::new();
     for rel in rels {
         let parts: Vec<&str> = rel.split('/').collect();
         let Some(at) = parts.iter().position(|part| *part == "ansible_collections") else {
@@ -495,7 +493,7 @@ pub(super) fn qml_import_roots(
         if absolute.file_name().and_then(|name| name.to_str()) != Some("qmldir") {
             continue;
         }
-        let text = fs::read_to_string(absolute)
+        let text = std::fs::read_to_string(absolute)
             .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
         let Some(uri) = text
             .lines()
@@ -546,9 +544,9 @@ pub(super) fn place_qmllint_settings(
 }
 
 fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
-    match fs::remove_dir_all(into) {
+    match std::fs::remove_dir_all(into) {
         Ok(()) => {}
-        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
         Err(err) => return Err(format!("clearing {}: {err}", into.display())),
     }
     dx_archive::extract_matching(
@@ -565,16 +563,14 @@ fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod semanticdb_tests {
     use super::{RealBackend, RealTool, extract_semanticdb};
-    use quality_adapter::exec;
-    use std::fs;
 
-    fn jar(dir: &Path, members: &[&str]) -> PathBuf {
+    fn jar(dir: &std::path::Path, members: &[&str]) -> std::path::PathBuf {
         let path = dir.join("owned.jar");
         let mut writer = dx_archive_testing::RawZip::new();
         for name in members {
             writer.add_file(name, name.as_bytes()).expect("add");
         }
-        fs::write(&path, writer.finish().expect("finish")).expect("jar");
+        std::fs::write(&path, writer.finish().expect("finish")).expect("jar");
         path
     }
 
@@ -601,14 +597,14 @@ mod semanticdb_tests {
     #[test]
     fn scalafix_classpath_is_repeatable_on_one_scratch() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let scratch = exec::Scratch::create(dir.path()).expect("scratch");
+        let scratch = quality_adapter::exec::Scratch::create(dir.path()).expect("scratch");
         let rel = "dx-scalafix/owned/a.jar";
         let source = jar(dir.path(), &["META-INF/semanticdb/src/A.scala.semanticdb"]);
         let target = scratch.root().join(rel);
-        fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
-        fs::copy(&source, &target).expect("copy");
+        std::fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
+        std::fs::copy(&source, &target).expect("copy");
         let tool = RealTool {
-            binary: PathBuf::new(),
+            binary: std::path::PathBuf::new(),
             extra_env: Vec::new(),
             config_rel: None,
             edition: None,

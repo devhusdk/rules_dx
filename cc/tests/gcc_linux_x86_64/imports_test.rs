@@ -1,14 +1,11 @@
-//! Crate root.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
 use dx_testing::env_file;
-use std::path::Path;
 use std::process::Command;
-use std::process::Output;
 
-fn archiver(scratch: &Path, args: &[&str]) -> Output {
+fn archiver(scratch: &std::path::Path, args: &[&str]) -> std::process::Output {
     let tool = env_file("ARCHIVER");
     Command::new(tool)
         .args(["archiver", "--imports"])

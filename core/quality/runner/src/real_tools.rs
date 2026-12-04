@@ -7,13 +7,13 @@ use super::real_core::*;
 use super::real_fixtures::*;
 use super::*;
 use crate::{full_selection, run_convergence, synthetic::per_path};
-use core::cell::RefCell;
-use core::fmt::Write as _;
 use quality_adapter::exec::{MirrorContents, MirrorFile};
 use quality_adapter::parsers;
 use quality_result::MAX_COMPLETED_ROUNDS;
 use quality_result::encode_validated;
 use quality_result::proto::Convergence;
+use std::cell::RefCell;
+use std::fmt::Write as _;
 
 #[path = "real/tests/common.rs"]
 mod common;
@@ -29,14 +29,6 @@ mod shell;
 mod tombi;
 
 use common::*;
-use quality_result::proto::Diagnostic;
-use quality_result::proto::Severity;
-use std::env;
-use std::fs;
-use std::fs::Permissions;
-use std::mem;
-use std::str;
-use std::sync::Mutex;
 
 #[test]
 fn escaping_paths_fail_the_action() {
@@ -44,23 +36,11 @@ fn escaping_paths_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("../evil.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     let err = backend
         .apply_fix("rustfmt", "../evil.rs", "x\n", "format")
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -74,13 +54,7 @@ fn escaping_tool_files_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("materialize"));
 }
 
@@ -98,24 +72,12 @@ fn unusable_scratch_parent_fails_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("scratch fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("scratch"));
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("scratch fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -128,13 +90,7 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("taplo", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("scratch config"));
     let tool = RealTool {
         config_rel: Some("../evil.toml".to_owned()),
@@ -145,13 +101,7 @@ fn escaping_configs_fail_the_action() {
     let err = backend
         .diagnose("rustfmt", "format", &single("src/main.rs", "x\n"))
         .expect_err("escape fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
 }
 
 #[test]
@@ -160,13 +110,7 @@ fn unexpected_rustfmt_fix_failure_surfaces_status_and_stderr() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x  \n", "format")
         .expect_err("rustfmt failure surfaces");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(
         err.to_string()
             .ends_with("rustfmt failed with exit 1: syntax error"),
@@ -180,13 +124,7 @@ fn fix_without_output_file_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("re-read fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("re-read"));
 }
 
@@ -196,13 +134,7 @@ fn non_utf8_fix_fails_the_action() {
     let err = backend
         .apply_fix("rustfmt", "src/main.rs", "x\n", "format")
         .expect_err("encoding fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolOutput {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolOutput { .. }));
 }
 
 fn rubocop_crash(
@@ -225,16 +157,7 @@ fn rubocop_fix_fails_on_a_cop_crash_despite_exit_one() {
     let err = backend
         .apply_fix("rubocop", "a.rb", "x = 1\n", "format")
         .expect_err("crash fails the fix");
-    assert!(
-        matches!(
-            err,
-            RunnerError::ToolExecution {
-                tool_id: _,
-                detail: _
-            }
-        ),
-        "{err}"
-    );
+    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     assert!(err.to_string().contains("cop crashed"), "{err}");
 }
 
@@ -244,7 +167,7 @@ fn buildifier_fix_ok(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    fs::write(last_file(argv), "fixed\n").expect("fix writes back");
+    std::fs::write(last_file(argv), "fixed\n").expect("fix writes back");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -258,7 +181,7 @@ fn taplo_fix_ok(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    fs::write(last_file(argv), "a = 1\n").expect("fix writes back");
+    std::fs::write(last_file(argv), "a = 1\n").expect("fix writes back");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -290,7 +213,7 @@ fn check_ok_fix_poisons(
     assert_hermetic(env);
     let file = last_file(argv);
     if argv.iter().any(|arg| arg == "--check") {
-        let bytes = fs::read(&file).expect("checked file is materialized");
+        let bytes = std::fs::read(&file).expect("checked file is materialized");
         if bytes == b"POISON\n" {
             return Err(io::Error::other("poisoned terminal"));
         }
@@ -300,7 +223,7 @@ fn check_ok_fix_poisons(
             stderr: Vec::new(),
         });
     }
-    fs::write(&file, b"POISON\n").expect("fix writes back");
+    std::fs::write(&file, b"POISON\n").expect("fix writes back");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -355,7 +278,7 @@ fn gplint_reports_findings_with_the_bound_config_and_never_fixes() {
                 &single("features/a.feature", "Feature: a\n  Scenario: s\n")
             )
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let dirty = "Feature:\n  Scenario: s\n    Given x\n";
     assert_eq!(
@@ -382,7 +305,7 @@ fn gplint_consumer_config_replaces_the_defaults() {
                 &single("features/a.feature", "Feature:\n  Scenario: s\n")
             )
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -524,14 +447,14 @@ fn tools_without_a_bound_config_never_get_a_runner_default() {
 
 #[test]
 fn selene_embedded_std_is_the_merged_file() {
-    let std = str::from_utf8(SELENE_STD_BYTES).expect("utf8");
+    let std = std::str::from_utf8(SELENE_STD_BYTES).expect("utf8");
     assert!(!std.lines().any(|line| line.starts_with("base:")));
     assert!(std.contains("lua54"));
 }
 
 #[test]
 fn pmd_shipped_config_covers_unused_code() {
-    let text = str::from_utf8(include_bytes!("../../configs/pmd/config.xml")).expect("utf8");
+    let text = std::str::from_utf8(include_bytes!("../../configs/pmd/config.xml")).expect("utf8");
     for rule in [
         "UnusedPrivateMethod",
         "UnusedPrivateField",
@@ -552,16 +475,7 @@ fn gplint_crashes_are_never_clean() {
     let err = backend
         .diagnose("gplint", "lint", &single("features/a.feature", "BROKEN\n"))
         .expect_err("empty stdout fails");
-    assert!(
-        matches!(
-            err,
-            RunnerError::ToolExecution {
-                tool_id: _,
-                detail: _
-            }
-        ),
-        "{err}"
-    );
+    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     assert!(err.to_string().contains("Error running gplint"), "{err}");
 }
 
@@ -572,13 +486,7 @@ fn fix_failure_aborts_real_convergence() {
     let files = vec![file("src/main.rs", "x  \n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("fix fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -589,13 +497,7 @@ fn check_spawn_failure_aborts_initial_diagnose() {
     let files = vec![file("src/main.rs", "x\n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("check spawn fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -606,13 +508,7 @@ fn terminal_check_failure_aborts_the_pipeline() {
     let files = vec![file("src/main.rs", "x\n")];
     let err = run_real_pipeline("//core/quality:test", "format", &stages, &files, &backend)
         .expect_err("terminal check fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("spawn"));
 }
 
@@ -620,13 +516,7 @@ fn terminal_check_failure_aborts_the_pipeline() {
 fn reanchor_reports_unstaged_file_without_panicking() {
     let pairs = vec![("a.py".to_owned(), PathBuf::from("/scratch/a.py"))];
     let err = reanchor("ty", &pairs, "b.py").expect_err("unknown path fails");
-    assert!(matches!(
-        err,
-        RunnerError::UnplaceableFinding {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::UnplaceableFinding { .. }));
 }
 
 /// The fixtures that report a path inside JSON must escape it, because a Windows path holds
@@ -635,15 +525,15 @@ fn reanchor_reports_unstaged_file_without_panicking() {
 fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
     let dir = tempfile::Builder::new()
         .prefix("dx-backslash-")
-        .tempdir_in(env::temp_dir())
+        .tempdir_in(std::env::temp_dir())
         .expect("claim backslash fixture");
     let file = dir.path().join("a\\b.py");
     if let Some(parent) = file.parent() {
-        fs::create_dir_all(parent).expect("claim backslash fixture parent");
+        std::fs::create_dir_all(parent).expect("claim backslash fixture parent");
     }
-    fs::write(&file, "import os\nlet unusedVar = 1;\n").expect("write backslash fixture");
+    std::fs::write(&file, "import os\nlet unusedVar = 1;\n").expect("write backslash fixture");
     let absolute = file.to_string_lossy().into_owned();
-    let ambient: Vec<(OsString, OsString)> = env::vars_os().collect();
+    let ambient: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     let env = exec::hermetic_env(dir.path(), &[], &ambient);
     let path = file.as_os_str().to_owned();
     let buildifier_argv = [OsString::from("buildifier"), path.clone()];
@@ -665,7 +555,7 @@ fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
     let reports = [
         (
             "eslint",
-            parsers::parse_eslint(&eslint.stdout, Some(1_i32), &[absolute.as_str()]),
+            parsers::parse_eslint(&eslint.stdout, Some(1), &[absolute.as_str()]),
             absolute.as_str(),
         ),
         (
@@ -675,7 +565,7 @@ fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
         ),
         (
             "ruff",
-            parsers::parse_ruff(&ruff.stdout, Some(1_i32), &[absolute.as_str()], &[]),
+            parsers::parse_ruff(&ruff.stdout, Some(1), &[absolute.as_str()], &[]),
             absolute.as_str(),
         ),
     ];
@@ -692,30 +582,33 @@ fn qmllint_settings_replace_read_only_copies_and_links() {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().expect("scratch");
     let config = dir.path().join("qmllint.ini");
-    fs::write(&config, b"[General]\n").expect("config");
-    fs::set_permissions(&config, Permissions::from_mode(0o444)).expect("chmod");
+    std::fs::write(&config, b"[General]\n").expect("config");
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o444)).expect("chmod");
     let source = dir.path().join("app").join("Main.qml");
-    fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
+    std::fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
     let sources = vec![("app/Main.qml".to_owned(), source.clone())];
     let target = dir.path().join("app").join(".qmllint.ini");
-    for _ in 0_i32..2_i32 {
+    for _ in 0..2 {
         staging::place_qmllint_settings("qmllint", &config, &sources).expect("place");
-        let mode = fs::metadata(&target).expect("meta").permissions().mode();
+        let mode = std::fs::metadata(&target)
+            .expect("meta")
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o644);
     }
     let outside = dir.path().join("outside.ini");
-    fs::write(&outside, b"keep\n").expect("outside");
-    fs::remove_file(&target).expect("remove");
+    std::fs::write(&outside, b"keep\n").expect("outside");
+    std::fs::remove_file(&target).expect("remove");
     std::os::unix::fs::symlink(&outside, &target).expect("plant link");
     staging::place_qmllint_settings("qmllint", &config, &sources).expect("place over link");
-    assert_eq!(fs::read(&outside).expect("outside"), b"keep\n");
+    assert_eq!(std::fs::read(&outside).expect("outside"), b"keep\n");
     assert!(
-        !fs::symlink_metadata(&target)
+        !std::fs::symlink_metadata(&target)
             .expect("target")
             .file_type()
             .is_symlink()
     );
-    assert_eq!(fs::read(&target).expect("target"), b"[General]\n");
+    assert_eq!(std::fs::read(&target).expect("target"), b"[General]\n");
 }
 
 #[test]
@@ -723,8 +616,8 @@ fn qml_import_roots_come_from_declared_module_uris() {
     let dir = tempfile::tempdir().expect("scratch");
     let write = |rel: &str, text: &str| {
         let path = dir.path().join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-        fs::write(&path, text).expect("write");
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        std::fs::write(&path, text).expect("write");
         (rel.to_owned(), path)
     };
     let context = vec![
@@ -781,16 +674,7 @@ fn buf_lint_names_a_broken_import() {
             &resolve,
         )
         .expect_err("broken import fails");
-    assert!(
-        matches!(
-            err,
-            RunnerError::ToolExecution {
-                tool_id: _,
-                detail: _
-            }
-        ),
-        "{err}"
-    );
+    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     let text = err.to_string();
     assert!(!text.contains("invalid tool output"), "{text}");
     assert!(text.contains("item/v1/item.proto:5:19"), "{text}");
@@ -835,7 +719,7 @@ fn buf_format_in_scratch_cache(
         .expect("--path");
     Ok(ChildOutput {
         code: Some(0),
-        stdout: fs::read(file)?,
+        stdout: std::fs::read(file)?,
         stderr: Vec::new(),
     })
 }
@@ -860,7 +744,7 @@ fn buf_breaking_fake(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let clean = ChildOutput {
-        code: Some(0_i32),
+        code: Some(0),
         stdout: Vec::new(),
         stderr: Vec::new(),
     };
@@ -868,12 +752,12 @@ fn buf_breaking_fake(
         return Ok(clean);
     };
     assert!(Path::new(&argv[at + 1]).is_absolute(), "{argv:?}");
-    let base = fs::read_to_string(&argv[at + 1])?;
+    let base = std::fs::read_to_string(&argv[at + 1])?;
     let head_path = PathBuf::from(argv.last().expect("root"))
         .join("hello")
         .join("v1")
         .join("hello.proto");
-    let head = fs::read_to_string(&head_path)?;
+    let head = std::fs::read_to_string(&head_path)?;
     if !base.contains("string name = 2;") || head.contains("name") {
         return Ok(clean);
     }
@@ -896,7 +780,7 @@ fn buf_breaking_runs_only_with_a_base_image_and_honours_reserved() {
     const RESERVED: &str = "syntax = \"proto3\";\n\npackage hello.v1;\n\nmessage Hello {\n  reserved 2;\n  reserved \"name\";\n}\n";
     let image = tempfile::tempdir().expect("scratch");
     let image = image.path().join("base.binpb");
-    fs::write(&image, BASE).expect("write base image");
+    std::fs::write(&image, BASE).expect("write base image");
     let run = |head: &str, base: Option<&Path>| {
         let mut tool = plain_tool();
         if let Some(base) = base {
@@ -912,8 +796,14 @@ fn buf_breaking_runs_only_with_a_base_image_and_honours_reserved() {
     let found = run(REMOVED, Some(&image));
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].rule_id, "FIELD_NO_DELETE");
-    assert_eq!(run(RESERVED, Some(&image)), [] as [Diagnostic; 0]);
-    assert_eq!(run(REMOVED, None), [] as [Diagnostic; 0]);
+    assert_eq!(
+        run(RESERVED, Some(&image)),
+        [] as [quality_result::proto::Diagnostic; 0]
+    );
+    assert_eq!(
+        run(REMOVED, None),
+        [] as [quality_result::proto::Diagnostic; 0]
+    );
 }
 
 fn hadolint_config_arg(argv: &[OsString]) -> PathBuf {
@@ -935,16 +825,16 @@ fn hadolint_report(argv: &[OsString], env: &[(OsString, OsString)]) -> io::Resul
     }
     let file = last_file(argv);
     assert_eq!(argv[argv.len() - 2], OsString::from("--"));
-    let dirty = fs::read_to_string(&file)
+    let dirty = std::fs::read_to_string(&file)
         .expect("read staged Dockerfile")
         .contains("| tar");
     let stdout = if dirty {
         serde_json::json!([{
             "code": "DL4006",
-            "column": 1_i32,
+            "column": 1,
             "file": file,
             "level": "warning",
-            "line": 2_i32,
+            "line": 2,
             "message": "Set the SHELL option -o pipefail before RUN with a pipe in it.",
         }])
         .to_string()
@@ -968,7 +858,7 @@ fn hadolint_defaults(
         config.ends_with("cfg/.hadolint.yaml"),
         "hadolint reads the bound config, got {config:?}"
     );
-    let staged = fs::read(&config).expect("default hadolint config is staged");
+    let staged = std::fs::read(&config).expect("default hadolint config is staged");
     assert_eq!(staged, b"");
     hadolint_report(argv, env)
 }
@@ -980,7 +870,7 @@ fn hadolint_bound(
 ) -> io::Result<ChildOutput> {
     let config = hadolint_config_arg(argv);
     assert!(config.ends_with("cfg/.hadolint.yaml"), "{config:?}");
-    let staged = fs::read(&config).expect("bound hadolint config is staged");
+    let staged = std::fs::read(&config).expect("bound hadolint config is staged");
     assert_eq!(staged, b"ignored:\n  - DL3008\n");
     hadolint_report(argv, env)
 }
@@ -1022,7 +912,7 @@ fn hadolint_check_runs_with_the_bound_config_and_is_check_only() {
                 )
             )
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -1067,7 +957,10 @@ fn hadolint_runs_the_dockerfile_guard() {
     assert_eq!(rules, ["DL4006", "guard/unpinned_image"], "{findings:?}");
     let guard = &findings[1];
     assert_eq!(guard.path, "Dockerfile");
-    assert_eq!(guard.severity, Severity::Error as i32);
+    assert_eq!(
+        guard.severity,
+        quality_result::proto::Severity::Error as i32
+    );
 }
 
 fn checkmake_config_arg(argv: &[OsString]) -> PathBuf {
@@ -1094,7 +987,7 @@ fn checkmake_report(
     assert_eq!(&argv[1..4], ["--debug", "--output", "json"]);
     let file = last_file(argv);
     assert_eq!(argv[argv.len() - 2], OsString::from("--"));
-    let dirty = fs::read_to_string(&file)
+    let dirty = std::fs::read_to_string(&file)
         .expect("read staged Makefile")
         .contains("all:");
     let stdout = if dirty {
@@ -1102,7 +995,7 @@ fn checkmake_report(
             "rule": "minphony",
             "violation": "Required target \"all\" must be declared PHONY.",
             "file_name": file,
-            "line_number": 1_i32,
+            "line_number": 1,
         }])
         .to_string()
     } else {
@@ -1134,7 +1027,10 @@ fn checkmake_defaults(
         config.ends_with("cfg/checkmake.ini"),
         "checkmake reads the bound config, got {config:?}"
     );
-    assert_eq!(fs::read(&config).expect("default config is staged"), b"");
+    assert_eq!(
+        std::fs::read(&config).expect("default config is staged"),
+        b""
+    );
     checkmake_report(argv, env, true)
 }
 
@@ -1146,7 +1042,7 @@ fn checkmake_bound(
     let config = checkmake_config_arg(argv);
     assert!(config.ends_with("cfg/checkmake.ini"), "{config:?}");
     assert_eq!(
-        fs::read(&config).expect("bound config is staged"),
+        std::fs::read(&config).expect("bound config is staged"),
         b"[default]\n"
     );
     checkmake_report(argv, env, true)
@@ -1180,7 +1076,7 @@ fn checkmake_check_runs_with_the_bound_config_and_is_check_only() {
         backend
             .diagnose("checkmake", "lint", &single("Makefile", "X = 1\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -1239,7 +1135,10 @@ fn gersemi_run(
     }
     let config = gersemi_config_arg(argv);
     assert!(config.ends_with(config_tail), "{config:?}");
-    assert_eq!(fs::read(&config).expect("config is staged"), config_bytes);
+    assert_eq!(
+        std::fs::read(&config).expect("config is staged"),
+        config_bytes
+    );
     let flags: Vec<String> = argv[1..]
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -1249,11 +1148,11 @@ fn gersemi_run(
     }
     assert_eq!(argv[argv.len() - 2], OsString::from("--"));
     let file = last_file(argv);
-    let text = fs::read_to_string(&file).expect("read staged file");
+    let text = std::fs::read_to_string(&file).expect("read staged file");
     let dirty = text.contains("BAD");
     if flags.iter().any(|arg| arg == "-i") {
         assert!(!flags.iter().any(|arg| arg == "--check"));
-        fs::write(&file, text.replace("BAD", "GOOD")).expect("fix writes back");
+        std::fs::write(&file, text.replace("BAD", "GOOD")).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),
@@ -1315,7 +1214,7 @@ fn gersemi_check_runs_with_the_bound_config_and_check_never_writes() {
         backend
             .diagnose("gersemi", "format", &single("CMakeLists.txt", "GOOD\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -1334,7 +1233,7 @@ fn gersemi_fix_rewrites_and_a_recheck_is_clean() {
         backend
             .diagnose("gersemi", "format", &single("CMakeLists.txt", &fixed))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -1428,11 +1327,14 @@ fn mbake_run(
         .expect("mbake always gets --config");
     let config = PathBuf::from(&argv[at + 1]);
     assert!(config.ends_with(config_tail), "{config:?}");
-    assert_eq!(fs::read(&config).expect("config is staged"), config_bytes);
+    assert_eq!(
+        std::fs::read(&config).expect("config is staged"),
+        config_bytes
+    );
     let file = last_file(argv);
-    let text = fs::read_to_string(&file).expect("read staged file");
+    let text = std::fs::read_to_string(&file).expect("read staged file");
     if !flags.iter().any(|arg| arg == "--check") {
-        fs::write(&file, text.replace("BAD", "GOOD")).expect("fix writes back");
+        std::fs::write(&file, text.replace("BAD", "GOOD")).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: format!("Formatted: {file}\n").into_bytes(),
@@ -1497,7 +1399,7 @@ fn mbake_check_never_writes_fix_rewrites_and_a_recheck_is_clean() {
         backend
             .diagnose("mbake", "format", &single("Makefile", "GOOD\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
         .apply_fix("mbake", "Makefile", "BAD\n", "format")
@@ -1536,7 +1438,7 @@ fn elvis_report(argv: &[OsString], cwd: &Path, config_tail: &str) -> io::Result<
         file.is_relative(),
         "elvis globs match cwd-relative paths: {file:?}"
     );
-    let text = fs::read_to_string(cwd.join(&file)).expect("read staged module");
+    let text = std::fs::read_to_string(cwd.join(&file)).expect("read staged module");
     if !text.contains("io:format") {
         return Ok(ChildOutput {
             code: Some(0),
@@ -1565,7 +1467,7 @@ fn elvis_defaults(
         .iter()
         .position(|arg| arg == "--config")
         .expect("config");
-    let staged = fs::read_to_string(&argv[at + 1]).expect("bound elvis config");
+    let staged = std::fs::read_to_string(&argv[at + 1]).expect("bound elvis config");
     assert!(staged.contains("\"**/*.erl\""), "{staged}");
     elvis_report(argv, cwd, "cfg/elvis.config")
 }
@@ -1601,7 +1503,7 @@ fn elvis_check_runs_with_the_bound_config_and_is_check_only() {
         backend
             .diagnose("elvis", "lint", &single("lib/src/a.erl", "-module(a).\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -1646,7 +1548,7 @@ fn redocly_reports_root_findings_and_never_fixes() {
         backend
             .diagnose("redocly", "lint", &redocly_files(REDOCLY_ROOT))
             .expect("clean"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let dupe = format!("{REDOCLY_ROOT}# dupe\n");
     let findings = backend
@@ -1750,16 +1652,7 @@ fn redocly_rejects_unsafe_configs_before_running() {
         let err = backend
             .diagnose("redocly", "lint", &redocly_files(REDOCLY_ROOT))
             .expect_err("unsafe config fails");
-        assert!(
-            matches!(
-                err,
-                RunnerError::ToolExecution {
-                    tool_id: _,
-                    detail: _
-                }
-            ),
-            "{err}"
-        );
+        assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err}");
     }
 }
 
@@ -1777,13 +1670,7 @@ fn redocly_config_errors_are_never_clean() {
             &redocly_files(&format!("{REDOCLY_ROOT}# BROKEN\n")),
         )
         .expect_err("exit 2 fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("exit 2"), "{err}");
     assert!(err.to_string().contains("Unknown rule"), "{err}");
 }
@@ -1831,20 +1718,20 @@ fn multi_rustfmt(log: &SpawnLog, argv: &[OsString], cwd: &Path) -> io::Result<Ch
         .push((check, cwd.to_path_buf(), files.len()));
     let mut stdout = String::new();
     for file in &files {
-        let bytes = fs::read(file).expect("file is materialized");
+        let bytes = std::fs::read(file).expect("file is materialized");
         let fixed = trimmed(&bytes);
         if fixed != bytes {
             if check {
                 write!(stdout, "Diff in {}:1:\n-x  \n+x\n", file.display()).unwrap();
             } else {
-                fs::write(file, fixed).expect("fix writes back");
+                std::fs::write(file, fixed).expect("fix writes back");
             }
         }
     }
     ok_output(i32::from(!stdout.is_empty()), stdout)
 }
 
-static RUSTFMT_SESSION_LOG: SpawnLog = Mutex::new(Vec::new());
+static RUSTFMT_SESSION_LOG: SpawnLog = std::sync::Mutex::new(Vec::new());
 
 fn session_rustfmt(
     argv: &[OsString],
@@ -1856,9 +1743,7 @@ fn session_rustfmt(
 
 #[test]
 fn rustfmt_fix_spawns_once_per_stage_per_round_in_one_scratch() {
-    let names: Vec<String> = (0_i32..20_i32)
-        .map(|index| format!("src/m{index:02}.rs"))
-        .collect();
+    let names: Vec<String> = (0..20).map(|index| format!("src/m{index:02}.rs")).collect();
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let stages = vec![stage("rustfmt", &["rust"], &refs)];
     let files: Vec<crate::FileInput> = names
@@ -1912,7 +1797,9 @@ fn assert_keeps_without_scratch(tool_id: &str, tool: RealTool, capability: &str)
         .expect("kept");
     session.close().expect("session closes");
     assert_eq!(fixed, current, "{tool_id} keeps its input");
-    let left = fs::read_dir(parent.path()).expect("list parent").count();
+    let left = std::fs::read_dir(parent.path())
+        .expect("list parent")
+        .count();
     assert_eq!(left, 0, "{tool_id} made no scratch");
 }
 
@@ -1945,7 +1832,7 @@ fn trivy_config_tool(
     let file = last_file(argv);
     assert_eq!(argv[argv.len() - 2], OsString::from("--"));
     assert_eq!(argv[1], OsString::from("config"));
-    let body = fs::read_to_string(&file).expect("read staged Dockerfile");
+    let body = std::fs::read_to_string(&file).expect("read staged Dockerfile");
     let misconfigurations = if body.contains("USER ") {
         Vec::new()
     } else {
@@ -1953,11 +1840,11 @@ fn trivy_config_tool(
             "ID": "DS-0002",
             "Title": "Image user should not be 'root'",
             "Severity": "HIGH",
-            "CauseMetadata": {"StartLine": 1_i32, "EndLine": 1_i32},
+            "CauseMetadata": {"StartLine": 1, "EndLine": 1},
         })]
     };
     let report = serde_json::json!({
-        "SchemaVersion": 2_i32,
+        "SchemaVersion": 2,
         "Results": [{"Target": Path::new(&file).file_name().unwrap().to_string_lossy(), "Misconfigurations": misconfigurations}],
     });
     Ok(ChildOutput {
@@ -1989,7 +1876,7 @@ fn trivy_config_reports_a_dockerfile_without_a_user() {
                 &single("Dockerfile", "FROM scratch\nUSER 1000\n")
             )
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -2019,12 +1906,12 @@ fn trivy_chart_tool(
         "trivy scans the chart directory"
     );
     let report = serde_json::json!({
-        "SchemaVersion": 2_i32,
+        "SchemaVersion": 2,
         "Results": [{"Target": "templates/pod.yaml", "Misconfigurations": [{
             "ID": "KSV-0017",
             "Title": "Privileged",
             "Severity": "HIGH",
-            "CauseMetadata": {"StartLine": 8_i32, "EndLine": 9_i32},
+            "CauseMetadata": {"StartLine": 8, "EndLine": 9},
         }]}],
     });
     Ok(ChildOutput {
@@ -2076,17 +1963,17 @@ fn deadnix_tool(
     let edit = argv.iter().any(|arg| arg == "--edit");
     let mut lines = Vec::new();
     for file in &files {
-        let body = fs::read_to_string(file).expect("read staged nix file");
+        let body = std::fs::read_to_string(file).expect("read staged nix file");
         if !body.contains("a = 1;") {
             continue;
         }
         if edit {
-            fs::write(file, body.replace("  a = 1;\n", "")).expect("rewrite nix file");
+            std::fs::write(file, body.replace("  a = 1;\n", "")).expect("rewrite nix file");
         } else {
             lines.push(
                 serde_json::json!({
                     "file": file,
-                    "results": [{"column": 3_i32, "endColumn": 4_i32, "line": 2_i32, "message": "Unused let binding: a"}],
+                    "results": [{"column": 3, "endColumn": 4, "line": 2, "message": "Unused let binding: a"}],
                 })
                 .to_string(),
             );
@@ -2209,7 +2096,7 @@ fn kubeconform_fake(
     assert_ne!(docs, [] as [&String; 0]);
     let mut resources = Vec::new();
     for doc in docs {
-        let body = fs::read_to_string(doc).expect("read staged document");
+        let body = std::fs::read_to_string(doc).expect("read staged document");
         assert!(!body.contains("\n---"), "one document per file: {body:?}");
         if body.contains("replicas: \"2\"") {
             resources.push(serde_json::json!({
@@ -2238,7 +2125,7 @@ fn kubeconform_exit_zero_with_failures(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     let mut out = kubeconform_fake(argv, cwd, env)?;
-    out.code = Some(0_i32);
+    out.code = Some(0);
     Ok(out)
 }
 
@@ -2292,7 +2179,7 @@ fn kubeconform_clean_manifests_are_clean() {
             &single("k8s/pod.yaml", "apiVersion: v1\nkind: Pod\n"),
         )
         .expect("diagnosed");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -2378,7 +2265,7 @@ fn cfn_lint_fake(
     assert_eq!(words[6], "--");
     let mut entries = Vec::new();
     for name in &words[7..] {
-        if fs::read_to_string(name)?.contains("Bogus") {
+        if std::fs::read_to_string(name)?.contains("Bogus") {
             entries.push(format!(
                 r#"{{"Filename":"{name}","Level":"Error","Location":{{"End":{{"ColumnNumber":12,"LineNumber":6}},"Path":null,"Start":{{"ColumnNumber":7,"LineNumber":6}}}},"Message":"Additional properties are not allowed ('Bogus' was unexpected)","Rule":{{"Id":"E3002"}}}}"#,
 name = json_escape(name)
@@ -2468,7 +2355,7 @@ fn cfn_lint_always_passes_a_config_file() {
     let findings = backend
         .diagnose("cfn_lint", "lint", &single("infra/a.yaml", CFN_CLEAN))
         .expect("the shipped config is written when none is bound");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -2568,7 +2455,7 @@ fn bicep_scratch(env: &[(OsString, OsString)]) -> PathBuf {
     assert!(home.is_dir(), "HOME exists");
     assert_eq!(value("USERPROFILE"), Some(home.clone()));
     assert_eq!(
-        fs::read_dir(&home).expect("home").count(),
+        std::fs::read_dir(&home).expect("home").count(),
         0,
         "the module cache starts empty"
     );
@@ -2596,7 +2483,7 @@ fn bicep_fake(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     let root = bicep_scratch(env);
-    let config = fs::read_to_string(root.join("bicepconfig.json"))?;
+    let config = std::fs::read_to_string(root.join("bicepconfig.json"))?;
     assert!(config.contains("cacheRootDirectory"), "{config}");
     assert!(config.contains("dx-bicep"), "{config}");
     let words: Vec<String> = argv
@@ -2606,10 +2493,10 @@ fn bicep_fake(
         .collect();
     let file = words.last().expect("one file").clone();
     assert!(Path::new(&file).starts_with(&root), "file in scratch");
-    let text = fs::read_to_string(&file)?;
+    let text = std::fs::read_to_string(&file)?;
     let ok = |stdout: String| {
         Ok(ChildOutput {
-            code: Some(0_i32),
+            code: Some(0),
             stdout: stdout.into_bytes(),
             stderr: Vec::new(),
         })
@@ -2620,7 +2507,7 @@ fn bicep_fake(
             if words.iter().any(|arg| arg == "--stdout") {
                 ok(formatted)
             } else {
-                fs::write(&file, formatted)?;
+                std::fs::write(&file, formatted)?;
                 ok(String::new())
             }
         }
@@ -2755,7 +2642,7 @@ fn bicep_staged_registry_file_lands_in_the_home_cache() {
             .map(|(_, value)| PathBuf::from(value))
             .expect("HOME is pinned");
         let file = home.join(".bicep/br/example/m$/main.json");
-        assert_eq!(fs::read_to_string(file)?, "{}");
+        assert_eq!(std::fs::read_to_string(file)?, "{}");
         assert_eq!(argv[1], "lint");
         Ok(ChildOutput {
             code: Some(0),
@@ -2775,7 +2662,7 @@ fn bicep_staged_registry_file_lands_in_the_home_cache() {
     let findings = backend_for("bicep", tool, cached)
         .diagnose("bicep", "lint", &single("infra/a.bicep", BICEP_CLEAN))
         .expect("diagnosed");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -2786,7 +2673,7 @@ fn bicep_bound_config_is_written_at_the_scratch_root() {
         env: &[(OsString, OsString)],
     ) -> io::Result<ChildOutput> {
         let root = bicep_scratch(env);
-        let config = fs::read_to_string(root.join("bicepconfig.json"))?;
+        let config = std::fs::read_to_string(root.join("bicepconfig.json"))?;
         assert!(config.contains("bound-marker"), "{config}");
         bicep_fake(argv, cwd, env)
     }
@@ -2794,7 +2681,7 @@ fn bicep_bound_config_is_written_at_the_scratch_root() {
     let findings = backend
         .diagnose("bicep", "lint", &single("infra/a.bicep", BICEP_CLEAN))
         .expect("diagnosed");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -2808,7 +2695,7 @@ fn bicep_format_compares_stdout_and_fix_rewrites_the_file() {
         backend
             .diagnose("bicep", "format", &single("infra/a.bicep", BICEP_CLEAN))
             .expect("clean"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let findings = backend
         .diagnose("bicep", "format", &single("infra/a.bicep", BICEP_DIRTY))
@@ -2846,7 +2733,7 @@ fn bicep_format_fails_on_a_syntax_error_but_not_on_other_lint_errors() {
         backend
             .diagnose("bicep", "format", &single("infra/a.bicep", BICEP_REGISTRY))
             .expect("registry"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -2910,23 +2797,23 @@ fn cmakelint_fake(
     let config = words[0].strip_prefix("--config=").expect("config flag");
     assert!(Path::new(config).is_file(), "config file exists");
     assert_eq!(words[1], "--");
-    let configured = fs::read_to_string(config)?;
+    let configured = std::fs::read_to_string(config)?;
     let mut stdout = String::new();
-    let mut total = 0_i32;
+    let mut total = 0;
     for name in &words[2..] {
-        if fs::read_to_string(name)?.contains("SET(") {
+        if std::fs::read_to_string(name)?.contains("SET(") {
             writeln!(
                 stdout,
                 "{name}:2: Command must be lowercase [readability/wonkycase]"
             )
             .unwrap();
-            total += 1_i32;
+            total += 1;
         }
     }
     // A bound config's marker reaches the tool through the file it names.
     if configured.contains("filter=-readability/wonkycase") {
         stdout.clear();
-        total = 0_i32;
+        total = 0;
     }
     Ok(ChildOutput {
         code: Some(i32::from(total > 0)),
@@ -3011,7 +2898,7 @@ fn cmakelint_unbound_config_uses_the_shipped_config() {
             &single("CMakeLists.txt", CMAKELINT_CLEAN),
         )
         .expect("the shipped config is written when none is bound");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -3133,7 +3020,7 @@ fn sqlfluff_fake(
     let mut entries = Vec::new();
     let mut dirty = false;
     for name in &words[separator + 1..] {
-        let violations = if fs::read_to_string(name)?.contains("a,b") {
+        let violations = if std::fs::read_to_string(name)?.contains("a,b") {
             dirty = true;
             r#"{"start_line_no":1,"start_line_pos":9,"code":"LT01","description":"Expected single whitespace.","name":"layout.spacing","warning":false}"#
         } else {
@@ -3302,8 +3189,8 @@ fn sqlfluff_format_fake(
     assert_eq!(words[5], "--ignore-local-config");
     let separator = words.iter().position(|arg| arg == "--").expect("separator");
     for name in &words[separator + 1..] {
-        let text = fs::read_to_string(name)?;
-        fs::write(name, text.replace("a,b", "a, b"))?;
+        let text = std::fs::read_to_string(name)?;
+        std::fs::write(name, text.replace("a,b", "a, b"))?;
     }
     Ok(ChildOutput {
         code: Some(0),
@@ -3334,7 +3221,7 @@ fn sqlfluff_format_check_lints_with_only_the_format_rules() {
     let clean = backend
         .diagnose("sqlfluff", "format", &single("db/a.sql", SQL_CLEAN))
         .expect("diagnosed");
-    assert_eq!(clean, [] as [Diagnostic; 0]);
+    assert_eq!(clean, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 thread_local! {
@@ -3657,7 +3544,7 @@ fn typstyle_tool(
     assert!(!argv.iter().any(|arg| arg == "-q"), "-q hides the listing");
     let mut stdout = String::new();
     let mut stderr = String::new();
-    let mut code = 0_i32;
+    let mut code = 0;
     for arg in argv
         .iter()
         .skip(1)
@@ -3669,7 +3556,7 @@ fn typstyle_tool(
             .unwrap_or(path)
             .to_string_lossy()
             .into_owned();
-        let body = fs::read_to_string(path).expect("read staged typst file");
+        let body = std::fs::read_to_string(path).expect("read staged typst file");
         if body.contains("erroneous") {
             writeln!(
                 stderr,
@@ -3678,10 +3565,10 @@ fn typstyle_tool(
             .unwrap();
         } else if body.contains("   ") {
             if write {
-                fs::write(path, body.replace("   ", " ")).expect("rewrite typst file");
+                std::fs::write(path, body.replace("   ", " ")).expect("rewrite typst file");
             } else {
                 writeln!(stdout, "Would reformat: {shown}").unwrap();
-                code = 1_i32;
+                code = 1;
             }
         }
     }
@@ -3731,7 +3618,7 @@ fn typstyle_check_reports_dirty_files_by_workspace_path() {
         backend
             .diagnose("typstyle", "format", &single("docs/b.typ", TYPST_CLEAN))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -3746,7 +3633,7 @@ fn typstyle_apply_rewrites_the_owned_file_and_the_recheck_is_clean() {
         backend
             .diagnose("typstyle", "format", &single("docs/a.typ", &fixed))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -3793,14 +3680,14 @@ fn fake_nixfmt(
     let mut stderr = String::new();
     for file in argv.iter().skip(1).filter(|arg| *arg != "--check") {
         let name = file.to_string_lossy().into_owned();
-        let text = fs::read_to_string(file)?;
+        let text = std::fs::read_to_string(file)?;
         if text.contains("BROKEN") {
             write!(stderr, "{name}:1:7:\n  |\n1 | {{ a = ; }}\n  |       ^^^^\nunexpected \";\"\nexpecting expression\n\n").unwrap();
         } else if text != NIXFMT_CLEAN {
             if check {
                 writeln!(stderr, "{name}: not formatted").unwrap();
             } else {
-                fs::write(file, NIXFMT_CLEAN)?;
+                std::fs::write(file, NIXFMT_CLEAN)?;
             }
         }
     }
@@ -3826,12 +3713,12 @@ fn fake_topiary(
     let mut stderr = String::new();
     for file in argv.iter().skip(1).filter(|arg| *arg != "--write") {
         let name = file.to_string_lossy().into_owned();
-        let text = fs::read_to_string(file)?;
+        let text = std::fs::read_to_string(file)?;
         if text.contains("BROKEN") {
             writeln!(stderr, "{name}:1:5: syntax error").unwrap();
         } else if text != TOPIARY_CLEAN {
             if write {
-                fs::write(file, TOPIARY_CLEAN)?;
+                std::fs::write(file, TOPIARY_CLEAN)?;
             } else {
                 writeln!(dirty, "{name}").unwrap();
             }
@@ -3840,7 +3727,7 @@ fn fake_topiary(
     let code = if stderr.is_empty() {
         i32::from(!dirty.is_empty())
     } else {
-        2_i32
+        2
     };
     Ok(ChildOutput {
         code: Some(code),
@@ -3862,7 +3749,7 @@ fn topiary_reports_a_dirty_file_and_fix_rewrites_it() {
         backend
             .diagnose("topiary", "format", &single("a.mli", TOPIARY_CLEAN))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
         .apply_fix("topiary", "a.ml", "let   x=1\n", "format")
@@ -3903,7 +3790,7 @@ fn tflint_fake(
     let plugins = value("TFLINT_PLUGIN_DIR").expect("plugin dir is pinned");
     assert!(value("HOME").is_none(), "HOME never reaches tflint");
     assert!(plugins.is_dir());
-    assert_eq!(fs::read_dir(&plugins).expect("plugin dir").count(), 0);
+    assert_eq!(std::fs::read_dir(&plugins).expect("plugin dir").count(), 0);
     assert!(value("TFLINT_CONFIG_FILE").is_none());
     if cfg!(unix) {
         let tmp = value("TMPDIR").expect("TMPDIR is pinned");
@@ -3921,7 +3808,7 @@ fn tflint_fake(
         config.ends_with("cfg/.tflint.hcl"),
         "tflint reads the bound config, got {config:?}"
     );
-    let text = fs::read_to_string(&config).expect("default config is staged");
+    let text = std::fs::read_to_string(&config).expect("default config is staged");
     assert!(text.contains("call_module_type = \"none\""));
     assert!(text.contains("preset  = \"recommended\""));
     for flag in ["--format=json", "--no-color", "--call-module-type=none"] {
@@ -3932,7 +3819,7 @@ fn tflint_fake(
     let issues: Vec<serde_json::Value> = filters
         .iter()
         .filter(|name| {
-            fs::read_to_string(cwd.join(&dir).join(name))
+            std::fs::read_to_string(cwd.join(&dir).join(name))
                 .expect("staged source")
                 .contains("bad")
         })
@@ -3942,13 +3829,13 @@ fn tflint_fake(
                 "message": "variable has no type",
                 "range": {
                     "filename": format!("{dir}/{name}"),
-                    "start": {"line": 1_i32, "column": 1_i32},
-                    "end": {"line": 1_i32, "column": 3_i32},
+                    "start": {"line": 1, "column": 1},
+                    "end": {"line": 1, "column": 3},
                 },
             })
         })
         .collect();
-    let code = if issues.is_empty() { 0_i32 } else { 2_i32 };
+    let code = if issues.is_empty() { 0 } else { 2 };
     Ok(ChildOutput {
         code: Some(code),
         stdout: serde_json::json!({"issues": issues, "errors": []})
@@ -3971,7 +3858,7 @@ fn nixfmt_reports_a_dirty_file_and_fix_rewrites_it() {
         backend
             .diagnose("nixfmt", "format", &single("a.nix", NIXFMT_CLEAN))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
         .apply_fix("nixfmt", "a.nix", "{a=1;}\n", "format")
@@ -3981,7 +3868,7 @@ fn nixfmt_reports_a_dirty_file_and_fix_rewrites_it() {
         backend
             .diagnose("nixfmt", "format", &single("a.nix", &fixed))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -4121,15 +4008,15 @@ fn latexindent_tool(
         "a bare -l would auto-load settings from the source directory"
     );
     let path = Path::new(argv.last().expect("file argument"));
-    let body = fs::read_to_string(path).expect("read staged latex file");
+    let body = std::fs::read_to_string(path).expect("read staged latex file");
     let formatted = body.replace("\n\\item", "\n\t\\item");
-    let mut code = 0_i32;
+    let mut code = 0;
     let mut stdout = String::new();
     if write {
-        fs::write(path, &formatted).expect("rewrite latex file");
+        std::fs::write(path, &formatted).expect("rewrite latex file");
     } else if formatted != body {
         stdout = formatted;
-        code = 1_i32;
+        code = 1;
     } else {
         stdout = body;
     }
@@ -4204,7 +4091,7 @@ fn latexindent_check_reports_dirty_files_by_workspace_path() {
         backend
             .diagnose("latexindent", "format", &single("docs/b.tex", LATEX_CLEAN))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -4219,7 +4106,7 @@ fn latexindent_apply_rewrites_the_owned_file_and_the_recheck_is_clean() {
         backend
             .diagnose("latexindent", "format", &single("docs/a.tex", &fixed))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -4280,7 +4167,7 @@ fn chktex_tool(
         OsString::from(commands::CHKTEX_FORMAT)
     );
     let file = PathBuf::from(argv.last().expect("one file"));
-    let dirty = fs::read_to_string(&file)?.contains("\\ref");
+    let dirty = std::fs::read_to_string(&file)?.contains("\\ref");
     if !dirty {
         return Ok(ChildOutput {
             code: Some(0),
@@ -4351,7 +4238,7 @@ fn chktex_clean_file_has_no_findings() {
         backend
             .diagnose("chktex", "lint", &single("docs/b.tex", LATEX_CLEAN))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -4390,7 +4277,7 @@ fn detekt_fake(
     let report = value("--report");
     let report = report.strip_prefix("xml:").expect("xml report");
     let input = value("--input");
-    let unused = fs::read_to_string(&input)
+    let unused = std::fs::read_to_string(&input)
         .expect("read staged file")
         .contains("private fun unused");
     let body = if unused {
@@ -4401,7 +4288,7 @@ fn detekt_fake(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<checkstyle version=\"4.3\">\n</checkstyle>\n"
             .to_owned()
     };
-    fs::write(report, body).expect("write report");
+    std::fs::write(report, body).expect("write report");
     Ok(ChildOutput {
         code: Some(if unused { 2 } else { 0 }),
         stdout: Vec::new(),
@@ -4421,11 +4308,14 @@ fn detekt_reports_an_unused_private_function_as_warning() {
         .expect("detekt diagnose");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].rule_id, "UnusedPrivateMember");
-    assert_eq!(findings[0].severity, Severity::Warning as i32);
+    assert_eq!(
+        findings[0].severity,
+        quality_result::proto::Severity::Warning as i32
+    );
     let clean = backend
         .diagnose("detekt", "lint", &single("src/A.kt", "package a\n"))
         .expect("detekt clean");
-    assert_eq!(clean, [] as [Diagnostic; 0]);
+    assert_eq!(clean, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 fn credo_fake(
@@ -4445,7 +4335,7 @@ fn credo_fake(
         !Path::new(&file).is_absolute(),
         "credo gets cwd-relative paths"
     );
-    let text = fs::read_to_string(cwd.join(&file)).expect("read staged file");
+    let text = std::fs::read_to_string(cwd.join(&file)).expect("read staged file");
     let (issues, invalid) = if text.contains("broken") {
         (
             String::new(),
@@ -4485,7 +4375,7 @@ fn credo_reports_findings_as_warnings_with_the_bound_config() {
     let clean = backend
         .diagnose("credo", "lint", &single("lib/a.ex", "ok\n"))
         .expect("clean");
-    assert_eq!(clean, [] as [Diagnostic; 0]);
+    assert_eq!(clean, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -4548,7 +4438,7 @@ fn notebook_outputs_fix_strips_only_outputs_and_counts() {
         backend
             .diagnose("notebook_outputs", "lint", &single("n.ipynb", &fixed))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -4631,7 +4521,7 @@ fn dialyzer_listed_beams(text: &[String]) -> Vec<String> {
         .position(|a| a == "--input_list_file")
         .expect("input list flag");
     assert_eq!(flag + 2, text.len(), "{text:?}");
-    fs::read_to_string(&text[flag + 1])
+    std::fs::read_to_string(&text[flag + 1])
         .expect("input list written before the spawn")
         .lines()
         .map(str::to_owned)
@@ -4726,7 +4616,7 @@ fn dialyzer_many_aux_report(
 #[test]
 fn dialyzer_many_aux_beams_fit_one_windows_spawn() {
     let mut tool = dialyzer_tool();
-    tool.tool_files.extend((0_i32..600_i32).map(|n| {
+    tool.tool_files.extend((0..600).map(|n| {
         (
             format!("dx-dialyzer/aux/{n}/{}{n:04}.beam", "m".repeat(55)),
             b"d".to_vec(),
@@ -4834,7 +4724,7 @@ fn dialyzer_skips_an_app_without_beams() {
     let findings = backend
         .diagnose("dialyzer", "typecheck", &single("lib/a.ex", "x\n"))
         .expect("skipped");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -4898,7 +4788,7 @@ fn phpcs_passes_the_default_standard_and_maps_paths_back() {
         backend
             .diagnose("phpcs", "lint", &single("lib/clean.php", "<?php\n"))
             .expect("clean"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -4929,7 +4819,7 @@ fn luals_report(
             .to_owned()
     };
     let root = flag("--check=");
-    let luarc = fs::read_to_string(flag("--configpath=")).expect("generated luarc");
+    let luarc = std::fs::read_to_string(flag("--configpath=")).expect("generated luarc");
     assert!(luarc.contains("dx-luals/mod"), "{luarc}");
     assert!(luarc.contains("\"Lua 5.4\""), "{luarc}");
     assert!(flag("--logpath=").contains(".dx-luals"));
@@ -4938,7 +4828,7 @@ fn luals_report(
         r#"{{"file://{root}/lib/bad.lua":[{{"code":"param-type-mismatch","message":"Cannot assign","range":{{"start":{{"line":2,"character":4}}}},"severity":2}}],"file://{root}/dx-luals/mod/dep.lua":[{{"code":"x","message":"dep","range":{{"start":{{"line":0,"character":0}}}},"severity":2}}]}}"#,
         root = json_escape(&root)
     );
-    fs::write(flag("--check_out_path="), body)?;
+    std::fs::write(flag("--check_out_path="), body)?;
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -5020,7 +4910,7 @@ fn jet_report(
         text[at + 1].clone()
     };
     let root = after("--scratch");
-    let config = fs::read_to_string(after("--config")).expect("staged config");
+    let config = std::fs::read_to_string(after("--config")).expect("staged config");
     assert!(config.contains("roots"), "{config}");
     assert!(after("--report").contains(".dx-jet"));
     let body = format!(
@@ -5045,7 +4935,7 @@ fn jet_report(
                 .to_string_lossy()
         )
     );
-    fs::write(after("--report"), body)?;
+    std::fs::write(after("--report"), body)?;
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -5214,7 +5104,7 @@ fn phpstan_report(
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let config = text.iter().position(|a| a == "-c").expect("config flag");
-    let neon = fs::read_to_string(&text[config + 1]).expect("generated neon");
+    let neon = std::fs::read_to_string(&text[config + 1]).expect("generated neon");
     assert!(neon.contains("maximumNumberOfProcesses: 1"), "{neon}");
     assert!(neon.contains("tmpDir"), "{neon}");
     assert!(neon.contains("dx-phpstan/scan"), "{neon}");
@@ -5274,7 +5164,7 @@ fn phpstan_writes_its_config_keeps_owned_findings_and_maps_paths_back() {
         backend
             .diagnose("phpstan", "typecheck", &single("lib/clean.php", "<?php\n"))
             .expect("clean"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -5313,7 +5203,7 @@ fn ansible_expects_external_root(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     assert_eq!(argv[1], "--dx-collections-path", "{argv:?}");
-    let roots: Vec<PathBuf> = env::split_paths(&argv[2]).collect();
+    let roots: Vec<PathBuf> = std::env::split_paths(&argv[2]).collect();
     assert_eq!(roots.len(), 1, "{roots:?}");
     assert!(roots[0].ends_with("_external/dx_hub"), "{roots:?}");
     assert!(
@@ -5349,7 +5239,7 @@ fn ansible_lint_collection_roots_reach_argv_from_external_repos() {
     let findings = backend
         .diagnose("ansible_lint", "lint", &single("site.yml", "---\n"))
         .expect("diagnosed");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -5358,7 +5248,7 @@ fn ansible_lint_without_collections_gets_no_flag() {
     let findings = backend
         .diagnose("ansible_lint", "lint", &single("site.yml", "---\n"))
         .expect("diagnosed");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -5413,7 +5303,7 @@ fn cue_vet_fake(
     let dir = targets[0].split(':').next().expect("dir");
     assert!(dir == "." || dir.starts_with("./"), "{targets:?}");
     let main = cwd.join(dir).join("main.cue");
-    let text = fs::read_to_string(&main).unwrap_or_default();
+    let text = std::fs::read_to_string(&main).unwrap_or_default();
     if text.contains("BAD") {
         return Ok(ChildOutput {
             code: Some(1),
@@ -5454,7 +5344,7 @@ fn pkl_eval_fake(
             "{key} never reaches pkl"
         );
     }
-    let text = fs::read_to_string(&module).unwrap_or_default();
+    let text = std::fs::read_to_string(&module).unwrap_or_default();
     if text.contains("abstract module") {
         assert!(load_only, "abstract modules are only loaded");
     }
@@ -5537,7 +5427,7 @@ thread_local! {
 }
 
 fn terraform_calls() -> Vec<Vec<String>> {
-    TERRAFORM_CALLS.with(|calls| mem::take(&mut *calls.borrow_mut()))
+    TERRAFORM_CALLS.with(|calls| std::mem::take(&mut *calls.borrow_mut()))
 }
 
 /// Stands in for `terraform`: `init -json` and `validate -json`, decided by the module text.
@@ -5566,7 +5456,7 @@ fn terraform_fake(
         assert!(value(key).is_none(), "{key} never reaches terraform");
     }
     let config = value("TF_CLI_CONFIG_FILE").expect("cli config is pinned");
-    assert_eq!(fs::read(&config).expect("cli config exists").len(), 0);
+    assert_eq!(std::fs::read(&config).expect("cli config exists").len(), 0);
     if cfg!(unix) {
         let tmp = value("TMPDIR").expect("TMPDIR is pinned");
         assert!(
@@ -5575,7 +5465,7 @@ fn terraform_fake(
         );
     }
     let dir = PathBuf::from(words[0].strip_prefix("-chdir=").expect("chdir comes first"));
-    let text = fs::read_to_string(dir.join("main.tf")).unwrap_or_default();
+    let text = std::fs::read_to_string(dir.join("main.tf")).unwrap_or_default();
     let located = |severity: &str, file: &str| {
         format!(
             r#"{{"severity":"{severity}","summary":"Boom","detail":"d","range":{{"filename":"{file}","start":{{"line":2,"column":3,"byte":1}},"end":{{"line":2,"column":6,"byte":4}}}}}}"#,
@@ -5697,7 +5587,7 @@ fn terraform_typecheck_passes_each_mirror_root_absolute_and_in_order() {
         .diagnose("terraform", "typecheck", &single("app/main.tf", "# ok\n"))
         .expect("diagnosed");
     let calls = terraform_calls();
-    let cwd = env::current_dir().expect("cwd");
+    let cwd = std::env::current_dir().expect("cwd");
     let mirrors: Vec<String> = calls[0]
         .iter()
         .filter_map(|a| a.strip_prefix("-plugin-dir=").map(str::to_owned))
@@ -5831,7 +5721,7 @@ fn typos_lint_reports_and_fix_corrects() {
         backend
             .diagnose("typos", "lint", &single("notes.txt", "say the word\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
         .apply_fix("typos", "notes.txt", &misspelled, "lint")
@@ -5853,7 +5743,7 @@ fn lychee_fake(
     let root = argv[at + 1].to_string_lossy().replace('\\', "/");
     let mut broken = String::new();
     for file in &argv[at + 2..] {
-        let text = fs::read_to_string(file).expect("checked file is materialized");
+        let text = std::fs::read_to_string(file).expect("checked file is materialized");
         if text.contains("BROKEN") {
             let name = file.to_string_lossy().replace('\\', "/");
             let slashes = if root.starts_with('/') { "//" } else { "///" };
@@ -5861,7 +5751,7 @@ fn lychee_fake(
 name = json_escape(&name), root = json_escape(&root)).unwrap();
         }
     }
-    let code = if broken.is_empty() { 0_i32 } else { 2_i32 };
+    let code = if broken.is_empty() { 0 } else { 2 };
     Ok(ChildOutput {
         code: Some(code),
         stdout: format!("{{\"error_map\":{{{broken}}},\"timeout_map\":{{}}}}").into_bytes(),
@@ -5883,7 +5773,7 @@ fn lychee_reports_broken_links_with_scratch_free_messages() {
         backend
             .diagnose("lychee", "lint", &single("docs/a.md", "fine\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -5894,7 +5784,7 @@ fn actionlint_fake(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let file = argv.last().expect("file");
-    let text = fs::read_to_string(file).expect("checked file is materialized");
+    let text = std::fs::read_to_string(file).expect("checked file is materialized");
     let name = file.to_string_lossy().replace('\\', "/");
     if text.contains("env.foo") {
         return Ok(ChildOutput {
@@ -5934,7 +5824,7 @@ fn actionlint_reports_an_undefined_context_property() {
         backend
             .diagnose("actionlint", "lint", &single(path, "name: ci\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -5946,7 +5836,7 @@ fn zizmor_fake(
     assert_hermetic(env);
     assert!(argv.iter().any(|arg| arg == "--offline"), "{argv:?}");
     let file = argv.last().expect("file");
-    let text = fs::read_to_string(file).expect("checked file is materialized");
+    let text = std::fs::read_to_string(file).expect("checked file is materialized");
     let name = file.to_string_lossy().replace('\\', "/");
     if text.contains("actions/checkout@v4") {
         return Ok(ChildOutput {
@@ -5982,7 +5872,7 @@ fn zizmor_reports_an_unpinned_action() {
         backend
             .diagnose("zizmor", "lint", &single(path, "name: ci\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -6008,7 +5898,7 @@ fn lychee_goes_online_when_the_request_sets_the_env() {
         backend
             .diagnose("lychee", "lint", &single("docs/a.md", "fine\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -6124,7 +6014,7 @@ fn trivy_image_config_tool(
     assert!(!Path::new(&layout).is_absolute(), "{layout}");
     assert!(cwd.join(&layout).join("oci-layout").is_file(), "{layout}");
     let report = serde_json::json!({
-        "SchemaVersion": 2_i32,
+        "SchemaVersion": 2,
         "Results": [{
             "Target": layout,
             "Class": "config",
@@ -6146,10 +6036,10 @@ fn trivy_image_config_tool(
 fn trivy_image_config_reports_the_image_on_the_build_file() {
     let layout = tempfile::tempdir().expect("layout");
     let image = layout.path().join("image");
-    fs::create_dir_all(image.join("blobs/sha256")).expect("blobs");
-    fs::write(image.join("oci-layout"), "{}").expect("marker");
+    std::fs::create_dir_all(image.join("blobs/sha256")).expect("blobs");
+    std::fs::write(image.join("oci-layout"), "{}").expect("marker");
     let blob = layout.path().join("real-blob");
-    fs::write(&blob, "layer").expect("blob");
+    std::fs::write(&blob, "layer").expect("blob");
     #[cfg(unix)]
     std::os::unix::fs::symlink(&blob, image.join("blobs/sha256/abc")).expect("symlink");
     let tool = RealTool {
@@ -6197,7 +6087,7 @@ fn container_structure_test_tool(
         .collect();
     let at = |flag: &str| text.iter().position(|arg| arg == flag).expect(flag);
     assert_eq!(text[at("--driver") + 1], "tar");
-    let archive = fs::read(&text[at("--image") + 1]).expect("archive");
+    let archive = std::fs::read(&text[at("--image") + 1]).expect("archive");
     assert_eq!(&archive[..13], b"manifest.json");
     assert_eq!(&archive[257..262], b"ustar");
     let body = String::from_utf8_lossy(&archive).into_owned();
@@ -6205,9 +6095,9 @@ fn container_structure_test_tool(
     assert!(body.contains("layer-bytes"));
     assert!(text[at("--config") + 1].ends_with("test.yaml"));
     let report = serde_json::json!({
-        "Pass": 0_i32,
-        "Fail": 1_i32,
-        "Total": 1_i32,
+        "Pass": 0,
+        "Fail": 1,
+        "Total": 1,
         "Results": [{
             "Name": "Metadata Test",
             "Pass": false,
@@ -6224,13 +6114,13 @@ fn container_structure_test_tool(
 fn structure_test_layout(root: &Path) -> PathBuf {
     let image = root.join("image");
     let blobs = image.join("blobs/sha256");
-    fs::create_dir_all(&blobs).expect("blobs");
+    std::fs::create_dir_all(&blobs).expect("blobs");
     let layer = format!("{}{}", "dd", "0".repeat(62));
     let config = format!("{}{}", "cc", "0".repeat(62));
     let manifest = format!("{}{}", "aa", "0".repeat(62));
-    fs::write(blobs.join(&layer), "layer-bytes").expect("layer");
-    fs::write(blobs.join(&config), "{}").expect("config");
-    fs::write(
+    std::fs::write(blobs.join(&layer), "layer-bytes").expect("layer");
+    std::fs::write(blobs.join(&config), "{}").expect("config");
+    std::fs::write(
         blobs.join(&manifest),
         serde_json::json!({
             "config": {"digest": format!("sha256:{config}")},
@@ -6239,7 +6129,7 @@ fn structure_test_layout(root: &Path) -> PathBuf {
         .to_string(),
     )
     .expect("manifest");
-    fs::write(
+    std::fs::write(
         image.join("index.json"),
         serde_json::json!({"manifests": [{"digest": format!("sha256:{manifest}")}]}).to_string(),
     )
@@ -6252,7 +6142,7 @@ fn container_structure_test_reports_failed_tests_on_the_build_file() {
     let root = tempfile::tempdir().expect("root");
     let image = structure_test_layout(root.path());
     let config = root.path().join("test.yaml");
-    fs::write(&config, "schemaVersion: \"2.0.0\"\n").expect("config");
+    std::fs::write(&config, "schemaVersion: \"2.0.0\"\n").expect("config");
     let tool = RealTool {
         args: vec![
             image.to_string_lossy().into_owned(),

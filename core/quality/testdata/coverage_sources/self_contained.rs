@@ -1,7 +1,4 @@
-/// Called.
-//! Crate root.
-#[inline]
-pub const fn called() -> u32 {
+pub fn called() -> u32 {
     1
 }
 

@@ -3,11 +3,10 @@
     reason = "fakes implement the spawn function-pointer signature"
 )]
 
-use core::cell::RefCell;
+use std::cell::RefCell;
 
 use super::real_fixtures::*;
 use super::*;
-use quality_result::proto::Diagnostic;
 
 const HIE_FILE: &str = "weeder.hie/0/Weeds.hie";
 const REPORT: &str = "weeds-0.1-inplace: pkg/Weeds.hs:5:1: unused\n";
@@ -46,7 +45,7 @@ fn weeder_tool(with_hie: bool) -> RealTool {
     }
 }
 
-fn scan(tool: RealTool) -> Result<Vec<Diagnostic>, RunnerError> {
+fn scan(tool: RealTool) -> Result<Vec<quality_result::proto::Diagnostic>, RunnerError> {
     backend_for("weeder", tool, weeder_fake).diagnose(
         "weeder",
         "lint",

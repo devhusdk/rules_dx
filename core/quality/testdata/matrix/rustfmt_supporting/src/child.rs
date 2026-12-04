@@ -1,2 +1,2 @@
 mod grand;
-pub fn child() {}
+pub fn child( ) {}

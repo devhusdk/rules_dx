@@ -1,4 +1,3 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -17,18 +16,12 @@ use quality_result::{
         Capability, Convergence, Diagnostic, Edit, FileEdits, FileSnapshot, QualityResult, Stage,
     },
 };
-use std::str;
 
-/// Entry.
 pub mod entry;
-/// Real.
 pub mod real;
-/// Request.
 pub mod request;
 
-/// Max rounds for capability.
 #[must_use]
-#[inline]
 pub fn max_rounds_for_capability(capability: &str) -> u32 {
     if matches!(capability, "audit" | "typecheck") {
         1
@@ -37,66 +30,45 @@ pub fn max_rounds_for_capability(capability: &str) -> u32 {
     }
 }
 
-/// Stage spec.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StageSpec {
-    /// Tool id.
     pub tool_id: String,
-    /// Class ids.
     pub class_ids: Vec<String>,
-    /// Source paths.
     pub source_paths: Vec<String>,
 }
 
-/// File input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileInput {
-    /// Path.
     pub path: String,
-    /// Bytes.
     pub bytes: Vec<u8>,
 }
 
-/// Runner error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RunnerError {
-    /// Empty producer.
     #[error("empty producer: want a non-empty producer")]
     EmptyProducer,
-    /// Unknown capability.
     #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
     UnknownCapability { capability: String },
-    /// Empty stages.
     #[error("empty stages: want at least one stage")]
     EmptyStages,
-    /// Empty tool id.
     #[error("empty tool id at stage {stage}")]
     EmptyToolId { stage: usize },
-    /// Unknown tool.
     #[error("unknown tool {tool_id:?}")]
     UnknownTool { tool_id: String },
-    /// Empty class ids.
     #[error("empty class ids at stage {stage}")]
     EmptyClassIds { stage: usize },
-    /// Empty stage sources.
     #[error("empty stage sources at stage {stage}")]
     EmptyStageSources { stage: usize },
-    /// Duplicate file.
     #[error("duplicate file {path:?}")]
     DuplicateFile { path: String },
-    /// Invalid utf8.
     #[error("invalid UTF-8 for {path:?}: {reason}")]
     InvalidUtf8 { path: String, reason: String },
-    /// Missing file.
     #[error("missing file {path:?}")]
     MissingFile { path: String },
-    /// Tool execution.
     #[error("tool execution failed for {tool_id}: {detail}")]
     ToolExecution { tool_id: String, detail: String },
-    /// Tool output.
     #[error("invalid tool output for {tool_id}: {detail}")]
     ToolOutput { tool_id: String, detail: String },
-    /// Unplaceable finding.
     #[error("unplaceable finding for {tool_id}: {detail}")]
     UnplaceableFinding { tool_id: String, detail: String },
 }
@@ -313,7 +285,7 @@ fn validate_request(
                 path: file.path.clone(),
             });
         }
-        let text = str::from_utf8(&file.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+        let text = std::str::from_utf8(&file.bytes).map_err(|error| RunnerError::InvalidUtf8 {
             path: file.path.clone(),
             reason: error.to_string(),
         })?;

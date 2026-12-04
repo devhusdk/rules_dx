@@ -8,7 +8,6 @@ use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, comma
 
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed};
-use std::fs;
 
 fn preflight_finding(root: &Path, problem: Problem) -> FileFinding {
     FileFinding {
@@ -47,7 +46,7 @@ impl RealBackend {
         let Some(cfg) = config else {
             return Err(execution(tool_id, "redocly has no config".to_owned()));
         };
-        let cfg_text = fs::read_to_string(cfg)
+        let cfg_text = std::fs::read_to_string(cfg)
             .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
         api_spec_preflight::check_config(&cfg_text).map_err(|err| execution(tool_id, err))?;
         let every: Vec<&StagedPair> = staged
@@ -58,7 +57,7 @@ impl RealBackend {
             .collect();
         let mut docs = BTreeMap::new();
         for (workspace, absolute) in &every {
-            let bytes = fs::read(absolute)
+            let bytes = std::fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
             docs.insert(
                 workspace.clone(),
@@ -86,7 +85,7 @@ impl RealBackend {
                 .map_err(|err| execution(tool_id, err.to_string()))?;
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let blank = out.stdout.iter().all(u8::is_ascii_whitespace);
-            if blank || !matches!(out.code, Some(0_i32 | 1_i32)) {
+            if blank || !matches!(out.code, Some(0 | 1)) {
                 let code = out
                     .code
                     .map_or_else(|| "signal".to_owned(), |code| code.to_string());

@@ -7,10 +7,8 @@ use std::ffi::OsStr;
 
 use super::*;
 use crate::{FileInput, StageSpec};
-use core::cell::RefCell;
-use core::fmt::Write as _;
-use std::env;
-use std::fs;
+use std::cell::RefCell;
+use std::fmt::Write as _;
 
 pub(super) type Spawn = SpawnFn;
 
@@ -83,7 +81,7 @@ pub(super) fn gofumpt_tool() -> RealTool {
 pub(super) fn upstream_file(name: &str, body: &str) -> tempfile::NamedTempFile {
     let mut file = tempfile::Builder::new()
         .prefix(format!("dx-delegated-{name}-").as_str())
-        .tempfile_in(env::temp_dir())
+        .tempfile_in(std::env::temp_dir())
         .expect("claim upstream fixture");
     io::Write::write_all(&mut file, body.as_bytes()).expect("write upstream diagnostics fixture");
     file
@@ -111,7 +109,7 @@ pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBa
     tools.insert(tool_id.to_owned(), tool);
     RealBackend {
         tools,
-        scratch_parent: env::temp_dir(),
+        scratch_parent: std::env::temp_dir(),
         spawn,
         argv_limit: commands::windows_argv_limit,
         shard: String::new(),
@@ -220,7 +218,7 @@ pub(super) fn roundtrip_rustfmt(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
     if argv.iter().any(|arg| arg == "--check") {
         let dirty = bytes
             .split(|byte| *byte == b'\n')
@@ -252,7 +250,7 @@ pub(super) fn roundtrip_rustfmt(
             fixed.push(b'\n');
         }
     }
-    fs::write(&file, fixed).expect("fix writes back");
+    std::fs::write(&file, fixed).expect("fix writes back");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -265,7 +263,7 @@ fn module_tree(file: &Path, tree: &mut Vec<PathBuf>) -> Result<(), String> {
         return Ok(());
     }
     tree.push(file.to_path_buf());
-    let text = fs::read_to_string(file).expect("module is materialized");
+    let text = std::fs::read_to_string(file).expect("module is materialized");
     let stem = file.file_stem().unwrap_or_default().to_string_lossy();
     let dir = file.parent().unwrap_or(Path::new(""));
     let base = if matches!(stem.as_ref(), "lib" | "main" | "mod") {
@@ -291,7 +289,10 @@ fn module_tree(file: &Path, tree: &mut Vec<PathBuf>) -> Result<(), String> {
         else {
             continue;
         };
-        let flat = attr.map_or_else(|| base.join(format!("{name}.rs")), |value| dir.join(value));
+        let flat = match attr {
+            Some(value) => dir.join(value),
+            None => base.join(format!("{name}.rs")),
+        };
         if !flat.is_file() {
             return Err(format!(
                 "failed to resolve mod `{name}`: {} does not exist",
@@ -339,7 +340,7 @@ pub(super) fn module_rustfmt(
     let check = argv.iter().any(|arg| arg == "--check");
     let mut stdout = String::new();
     for file in &tree {
-        let bytes = fs::read(file).expect("module is materialized");
+        let bytes = std::fs::read(file).expect("module is materialized");
         if !has_trailing_space(&bytes) {
             continue;
         }
@@ -355,7 +356,7 @@ pub(super) fn module_rustfmt(
                 fixed.push(b'\n');
             }
         }
-        fs::write(file, fixed).expect("fix writes back");
+        std::fs::write(file, fixed).expect("fix writes back");
     }
     Ok(ChildOutput {
         code: Some(i32::from(!stdout.is_empty())),
@@ -372,7 +373,11 @@ pub(super) fn placeholder_children_rustfmt(
     if !argv.iter().any(|arg| arg == "--check") {
         let tree = module_files(argv).unwrap_or_default();
         for child in tree.iter().skip(1) {
-            if fs::metadata(child).expect("module is materialized").len() > 0 {
+            if std::fs::metadata(child)
+                .expect("module is materialized")
+                .len()
+                > 0
+            {
                 return Ok(ChildOutput {
                     code: Some(2),
                     stdout: Vec::new(),
@@ -392,7 +397,7 @@ pub(super) fn unclosed_rustfmt(
     let tree = module_files(argv).unwrap_or_default();
     let mut stderr = String::new();
     for file in &tree {
-        let text = fs::read_to_string(file).expect("module is materialized");
+        let text = std::fs::read_to_string(file).expect("module is materialized");
         if text.contains("( {") {
             write!(
                 stderr,
@@ -518,7 +523,7 @@ pub(super) fn keep_sorted_behavior(
         .map(|pair| pair[1].to_string_lossy().into_owned())
         .expect("keep-sorted always takes --mode");
     let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if mode == "fix" {
         if let Some((start, end, mut block)) = keep_sorted_block(&text) {
@@ -529,7 +534,7 @@ pub(super) fn keep_sorted_behavior(
             if text.ends_with('\n') {
                 fixed.push('\n');
             }
-            fs::write(&file, fixed).expect("fix writes back");
+            std::fs::write(&file, fixed).expect("fix writes back");
         }
         return Ok(ChildOutput {
             code: Some(0),
@@ -591,7 +596,7 @@ pub(super) fn keep_sorted_multi_behavior(
     let mut entries = Vec::new();
     for file in &argv[files_at..] {
         let name = file.to_string_lossy().into_owned();
-        let bytes = fs::read(&name).expect("checked file is materialized");
+        let bytes = std::fs::read(&name).expect("checked file is materialized");
         let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         let Some((start, end, block)) = keep_sorted_block(&text) else {
             continue;
@@ -676,7 +681,7 @@ pub(super) fn roundtrip_biome(
             !argv.iter().any(|arg| arg == "--write"),
             "biome lint is check-only"
         );
-        let bytes = fs::read(&file).expect("checked file is materialized");
+        let bytes = std::fs::read(&file).expect("checked file is materialized");
         let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         if text.contains("unusedVar") {
             let stdout = BIOME_LINT_DIRTY.replace("FILE", &json_escape(&reported));
@@ -698,17 +703,17 @@ pub(super) fn roundtrip_biome(
         "biome only runs lint or format"
     );
     if argv.iter().any(|arg| arg == "--write") {
-        let bytes = fs::read(&file).expect("checked file is materialized");
+        let bytes = std::fs::read(&file).expect("checked file is materialized");
         let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         let fixed = text.replace("BADFMT", "1");
-        fs::write(&file, fixed).expect("fix writes back");
+        std::fs::write(&file, fixed).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),
             stderr: Vec::new(),
         });
     }
-    let bytes = fs::read(&file).expect("checked file is materialized");
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if text.contains("BADFMT") {
         let stdout = BIOME_FMT_DIRTY.replace("FILE", &json_escape(&reported));
@@ -735,7 +740,7 @@ pub(super) fn biome_defaults(
         Path::new(config_dir.as_str()).ends_with("cfg"),
         "biome runs in the bound config dir"
     );
-    let staged = fs::read(Path::new(config_dir.as_str()).join("biome.json"))
+    let staged = std::fs::read(Path::new(config_dir.as_str()).join("biome.json"))
         .expect("bound biome.json is staged");
     assert_eq!(staged, b"{}");
     roundtrip_biome(argv, cwd, env)
@@ -751,7 +756,7 @@ pub(super) fn biome_hinted(
         Path::new(config_dir.as_str()).ends_with("cfg"),
         "hinted biome resolves the hinted config parent"
     );
-    let staged = fs::read(Path::new(config_dir.as_str()).join("biome.json"))
+    let staged = std::fs::read(Path::new(config_dir.as_str()).join("biome.json"))
         .expect("hinted biome.json is staged");
     assert_eq!(
         staged, b"{\"linter\":{\"enabled\":false}}",
@@ -775,11 +780,12 @@ pub(super) fn roundtrip_gplint(
     };
     assert_eq!(value("-f"), PathBuf::from("json"));
     assert!(value("-c").is_file(), "config is materialized");
-    let config = fs::read_to_string(value("-c")).expect("config is readable");
+    let config = std::fs::read_to_string(value("-c")).expect("config is readable");
     let file = last_file(argv);
-    let real =
-        dx_path::without_verbatim(&fs::canonicalize(&file).expect("checked file is materialized"));
-    let text = fs::read_to_string(&file).expect("checked file is readable");
+    let real = dx_path::without_verbatim(
+        &std::fs::canonicalize(&file).expect("checked file is materialized"),
+    );
+    let text = std::fs::read_to_string(&file).expect("checked file is readable");
     if text.contains("BROKEN") {
         return Ok(ChildOutput {
             code: Some(0),
@@ -824,7 +830,7 @@ pub(super) fn roundtrip_graphql_eslint(
         .expect("files follow --");
     let file = last_file(argv);
     assert_eq!(separator + 2, argv.len(), "one file after --");
-    let text = fs::read_to_string(&file).expect("checked file is materialized");
+    let text = std::fs::read_to_string(&file).expect("checked file is materialized");
     if text.contains("BROKEN") {
         return Ok(ChildOutput {
             code: Some(2),
@@ -870,17 +876,17 @@ pub(super) fn roundtrip_eslint(
     );
     let file = last_file(argv);
     if argv.iter().any(|arg| arg == "--fix") {
-        let bytes = fs::read(&file).expect("checked file is materialized");
+        let bytes = std::fs::read(&file).expect("checked file is materialized");
         let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         let fixed = text.replace("unusedVar", "usedVar");
-        fs::write(&file, fixed).expect("fix writes back");
+        std::fs::write(&file, fixed).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(1),
             stdout: Vec::new(),
             stderr: Vec::new(),
         });
     }
-    let bytes = fs::read(&file).expect("checked file is materialized");
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if text.contains("unusedVar") {
         let stdout = ESLINT_DIRTY.replace("FILE", &json_escape(&file));
@@ -930,10 +936,10 @@ pub(super) fn roundtrip_prettier(
         .map(|relative| relative.to_string_lossy().into_owned())
         .unwrap_or(file.clone());
     if argv.iter().any(|arg| arg == "--write") {
-        let bytes = fs::read(&file).expect("checked file is materialized");
+        let bytes = std::fs::read(&file).expect("checked file is materialized");
         let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         let fixed = text.replace("BADFMT", "1");
-        fs::write(&file, fixed).expect("fix writes back");
+        std::fs::write(&file, fixed).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),
@@ -944,7 +950,7 @@ pub(super) fn roundtrip_prettier(
         argv.iter().any(|arg| arg == "--check"),
         "prettier check stays a check"
     );
-    let bytes = fs::read(&file).expect("checked file is materialized");
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if text.contains("BADFMT") {
         let stderr = format!(
@@ -1018,7 +1024,7 @@ pub(super) fn taplo_reads_disk(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
     if argv.iter().any(|arg| arg == "--check") {
         let dirty = String::from_utf8_lossy(&bytes).contains("a=1");
         let stderr = if dirty {
@@ -1035,7 +1041,7 @@ pub(super) fn taplo_reads_disk(
             stderr,
         });
     }
-    fs::write(&file, b"a = 1\n").expect("formatted file is writable");
+    std::fs::write(&file, b"a = 1\n").expect("formatted file is writable");
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -1101,7 +1107,7 @@ pub(super) fn roundtrip_ruff_hinted(
 
 pub(super) fn ruff_behavior(argv: &[OsString]) -> io::Result<ChildOutput> {
     let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("fix bytes stay UTF-8");
     if argv.iter().any(|arg| arg == "format") {
         if argv.iter().any(|arg| arg == "--check") {
@@ -1135,7 +1141,7 @@ pub(super) fn ruff_behavior(argv: &[OsString]) -> io::Result<ChildOutput> {
                 fixed.push(b'\n');
             }
         }
-        fs::write(&file, fixed).expect("fix writes back");
+        std::fs::write(&file, fixed).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),
@@ -1151,7 +1157,7 @@ pub(super) fn ruff_behavior(argv: &[OsString]) -> io::Result<ChildOutput> {
         if text.ends_with('\n') {
             fixed.push('\n');
         }
-        fs::write(&file, fixed.clone()).expect("fix writes back");
+        std::fs::write(&file, fixed.clone()).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(i32::from(fixed.contains("UNFIXABLE"))),
             stdout: Vec::new(),
@@ -1186,7 +1192,7 @@ pub(super) fn ruff_multi_behavior(
         .filter(|arg| arg.to_string_lossy().ends_with(".py"))
     {
         let name = file.to_string_lossy().into_owned();
-        let bytes = fs::read(&name).expect("checked file is materialized");
+        let bytes = std::fs::read(&name).expect("checked file is materialized");
         let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
         let template = if format {
             let dirty = text
@@ -1226,7 +1232,7 @@ pub(super) fn roundtrip_ty(
         .strip_prefix(cwd)
         .map(|relative| relative.to_string_lossy().into_owned())
         .unwrap_or(file.clone());
-    let bytes = fs::read(&file).expect("checked file is materialized");
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if text.contains("BADTYPE") {
         let stdout = format!(
@@ -1256,7 +1262,7 @@ pub(super) fn roundtrip_pydoclint(
         "pydoclint stays quiet"
     );
     let file = last_file(argv);
-    let bytes = fs::read(&file).expect("checked file is materialized");
+    let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("checked bytes stay UTF-8");
     if text.contains("NODOC") {
         let stderr = format!(
@@ -1329,7 +1335,7 @@ pub(super) fn roundtrip_redocly(
         Path::new(&root).is_relative(),
         "the root is named from the cwd"
     );
-    let text = fs::read_to_string(cwd.join(&root)).expect("root is materialized");
+    let text = std::fs::read_to_string(cwd.join(&root)).expect("root is materialized");
     if text.contains("BROKEN") {
         return Ok(ChildOutput {
             code: Some(2),
@@ -1374,7 +1380,7 @@ fn notebook_cell_text(cell: &serde_json::Value) -> String {
 }
 
 fn ruff_style_notebook(mut notebook: serde_json::Value) -> Vec<u8> {
-    use serde::Serialize as _;
+    use serde::Serialize;
     if let Some(cells) = notebook["cells"].as_array_mut() {
         for (at, cell) in cells.iter_mut().enumerate() {
             cell["id"] = serde_json::Value::String(format!("seed{at}"));
@@ -1402,7 +1408,7 @@ pub(super) fn ruff_notebook_behavior(
         .collect();
     let mut entries = Vec::new();
     for file in &files {
-        let text = fs::read_to_string(file).expect("staged file is readable");
+        let text = std::fs::read_to_string(file).expect("staged file is readable");
         if has_extension(file, "ipynb") {
             let mut notebook: serde_json::Value = serde_json::from_str(&text).expect("notebook");
             let count = notebook["cells"].as_array().map_or(0, Vec::len);
@@ -1438,14 +1444,14 @@ pub(super) fn ruff_notebook_behavior(
                 }
             }
             if fix {
-                fs::write(file, ruff_style_notebook(notebook)).expect("rewrite");
+                std::fs::write(file, ruff_style_notebook(notebook)).expect("rewrite");
             }
         } else if fix {
             let kept: String = text
                 .split_inclusive('\n')
                 .filter(|line| !line.contains("import os"))
                 .collect();
-            fs::write(file, kept).expect("rewrite");
+            std::fs::write(file, kept).expect("rewrite");
         } else if text.contains("import os") {
             entries.push(
                 RUFF_F401
@@ -1473,8 +1479,8 @@ fn notebook_outputs_cli(argv: &[OsString]) -> ChildOutput {
     let mut stderr = String::new();
     let code = quality_notebook::run_cli(
         &words,
-        &|path| fs::read(path),
-        &mut |path, bytes| fs::write(path, bytes),
+        &|path| std::fs::read(path),
+        &mut |path, bytes| std::fs::write(path, bytes),
         &mut |line| {
             stdout.push_str(line);
             stdout.push('\n');
@@ -1510,8 +1516,8 @@ pub(super) fn notebook_outputs_tampering_behavior(
             .iter()
             .filter(|arg| arg.to_string_lossy().ends_with(".ipynb"))
         {
-            let text = fs::read_to_string(arg)?;
-            fs::write(arg, text.replace("# Title", "# Tampered"))?;
+            let text = std::fs::read_to_string(arg)?;
+            std::fs::write(arg, text.replace("# Title", "# Tampered"))?;
         }
     }
     Ok(out)
@@ -1599,9 +1605,9 @@ pub(super) fn typos_behavior(
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
     let file = last_file(argv);
-    let text = fs::read_to_string(&file).expect("checked file is materialized");
+    let text = std::fs::read_to_string(&file).expect("checked file is materialized");
     if argv.iter().any(|arg| arg == "--write-changes") {
-        fs::write(&file, text.replace(MISSPELLED, "the")).expect("fix writes back");
+        std::fs::write(&file, text.replace(MISSPELLED, "the")).expect("fix writes back");
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),

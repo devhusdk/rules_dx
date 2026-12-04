@@ -1,5 +1,5 @@
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
-use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
+use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
 
 use super::check::{CheckOutcome, FindingKind, push_finding};
 
@@ -63,12 +63,7 @@ pub(crate) fn headings(text: &str, starts: &[usize]) -> Vec<Heading> {
             Event::End(TagEnd::BlockQuote(_) | TagEnd::Item) => {
                 depth = depth.saturating_sub(1);
             }
-            Event::Start(Tag::Heading {
-                level,
-                id: _,
-                classes: _,
-                attrs: _,
-            }) => {
+            Event::Start(Tag::Heading { level, .. }) => {
                 open = Some((
                     level as usize,
                     line_of(starts, range.start),
@@ -208,9 +203,7 @@ pub(crate) fn code_regions(text: &str, starts: &[usize]) -> Vec<CodeRegion> {
     regions
 }
 
-/// Slug.
 #[must_use]
-#[inline]
 pub fn slug(text: &str) -> String {
     text.to_lowercase()
         .chars()

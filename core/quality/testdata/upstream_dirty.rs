@@ -1,2 +1,1 @@
-//! Crate root.
-const fn main() {}
+fn main( )  {}

@@ -1,4 +1,3 @@
-//! Crate root.
 #![cfg_attr(
     not(test),
     deny(
@@ -8,6 +7,7 @@
         clippy::todo
     )
 )]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -16,172 +16,13 @@ use dx_lock::{
     Archive, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use serde_json::{Value, json};
-use std::env::consts::EXE_SUFFIX;
-use std::fs;
-use std::fs::File;
-use std::io;
-use std::io::ErrorKind;
 
-/// Hackage.
 pub const HACKAGE: &str = "https://hackage.haskell.org";
 
-/// Stack lock.
-pub const STACK_LOCK: &str = "stack.yaml.lock";
-
-/// Revisions.
 pub type Revisions = BTreeMap<(String, String, String), u64>;
-
-/// Fetched.
-pub type Fetched = BTreeMap<String, Tarball>;
-
-/// Tarball.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Tarball {
-    /// Path.
-    pub path: PathBuf,
-    /// Sha256.
-    pub sha256: String,
-}
-
-/// Stack package.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StackPackage {
-    /// Cabal sha256.
-    pub cabal_sha256: Option<String>,
-    /// Name.
-    pub name: String,
-    /// Version.
-    pub version: String,
-}
-
-/// Stack lock.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct StackLock {
-    /// Packages.
-    pub packages: Vec<StackPackage>,
-    /// Snapshots.
-    pub snapshots: Vec<(String, String)>,
-}
-
-#[derive(Default)]
-struct Entry {
-    cabal: String,
-    components: BTreeSet<String>,
-    deps: BTreeSet<String>,
-    sdist: String,
-    source: String,
-    tools: BTreeSet<String>,
-    url: String,
-}
-
-/// Cabal.
-pub struct Cabal {
-    /// Cabal.
-    pub cabal: PathBuf,
-    /// Ghc.
-    pub ghc: PathBuf,
-}
-
-impl Cabal {
-    fn run(&self, scratch: &Scratch, args: &[&str]) -> Result<(), Error> {
-        let bin = self
-            .ghc
-            .parent()
-            .ok_or_else(|| Error::new("ghc has no directory"))?;
-        let pkg = bin.join(format!("ghc-pkg{EXE_SUFFIX}"));
-        let mut command = scratch.command(&self.cabal);
-        command
-            .env("PATH", bin)
-            .env("CABAL_DIR", cabal_dir(scratch))
-            .arg(format!("--with-compiler={}", self.ghc.display()))
-            .arg(format!("--with-hc-pkg={}", pkg.display()))
-            .args(args);
-        Scratch::run(&mut command, RESOLVER_TIMEOUT).map(drop)
-    }
-    /// Spec.
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-}
-
-impl Resolver for Cabal {
-    #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-        let set = scratch.set();
-        let read = |path: PathBuf| {
-            fs::read(&path).map_err(|error| Error::new(format!("{}: {error}", path.display())))
-        };
-        let hub =
-            dx_families::hub("cabal").ok_or_else(|| Error::new("cabal has no registry entry"))?;
-        let project = String::from_utf8_lossy(&read(set.join(&hub.manifest))?).into_owned();
-        let state = index_state(&project)?;
-        let http = HttpFetch::new();
-        let (localized, fetched) = fetch_packages(
-            &project,
-            &scratch.tmp().with_file_name("packages"),
-            old,
-            &|url| http.bytes(url),
-        )?;
-        fs::write(set.join(&hub.manifest), localized)
-            .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
-        let stack = match fs::read(set.join(STACK_LOCK)) {
-            Ok(bytes) => Some(stack_lock(&String::from_utf8_lossy(&bytes))?),
-            Err(error) if error.kind() == ErrorKind::NotFound => None,
-            Err(error) => return Err(Error::new(format!("{STACK_LOCK}: {error}"))),
-        };
-        let state_file = hub
-            .state
-            .as_deref()
-            .ok_or_else(|| Error::new("the hub names no state file"))?;
-        let freeze = set.join(state_file);
-        let write = |text: String| {
-            fs::write(&freeze, text)
-                .map_err(|error| Error::new(format!("{}: {error}", freeze.display())))
-        };
-        self.run(scratch, &["update", &format!("--index-state={state}")])?;
-        if let Some(stack) = &stack {
-            write(freeze_text(
-                &stack_pins(stack, &|url| http.bytes(url))?,
-                None,
-            ))?;
-        } else {
-            self.run(scratch, &["freeze"])?;
-        }
-        self.run(scratch, &["build", "--dry-run", "all"])?;
-        let mut plan: Value =
-            serde_json::from_slice(&read(set.join("dist-newstyle/cache/plan.json"))?)
-                .map_err(|error| Error::new(format!("plan.json: {error}")))?;
-        if let Some(stack) = &stack {
-            check_stack_pins(&plan, stack)?;
-            write(freeze_text(&plan_pins(&plan), Some(&state)))?;
-        }
-        remote_tarballs(&mut plan, &fetched);
-        let index = cabal_dir(scratch).join("packages/hackage.haskell.org/01-index.tar");
-        let file = File::open(&index)
-            .map_err(|error| Error::new(format!("{}: {error}", index.display())))?;
-        let found = revisions(file, &hackage_pairs(&plan))?;
-        fs::remove_dir_all(set.join("dist-newstyle"))
-            .map_err(|error| Error::new(format!("dist-newstyle: {error}")))?;
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages: packages(&plan, &found)?,
-        })
-    }
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        vec!["*.cabal".to_owned(), STACK_LOCK.to_owned()]
-    }
-}
 
 /// # Errors
 /// Fails when the project pins none.
-#[inline]
 pub fn index_state(project: &str) -> Result<String, Error> {
     project
         .lines()
@@ -194,12 +35,11 @@ pub fn index_state(project: &str) -> Result<String, Error> {
 
 /// # Errors
 /// Fails when the archive cannot be read.
-#[inline]
 pub fn revisions(
     index: impl Read,
     wanted: &BTreeSet<(String, String)>,
 ) -> Result<Revisions, Error> {
-    let fail = |error: io::Error| Error::new(format!("01-index.tar: {error}"));
+    let fail = |error: std::io::Error| Error::new(format!("01-index.tar: {error}"));
     let paths: BTreeMap<String, &(String, String)> = wanted
         .iter()
         .map(|pair| (format!("{0}/{1}/{0}.cabal", pair.0, pair.1), pair))
@@ -228,11 +68,19 @@ pub fn revisions(
     Ok(found)
 }
 
+pub type Fetched = BTreeMap<String, Tarball>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Tarball {
+    pub path: PathBuf,
+    pub sha256: String,
+}
+
 fn is_url(token: &str) -> bool {
     token.starts_with("https://")
 }
 
-const fn is_separator(c: char) -> bool {
+fn is_separator(c: char) -> bool {
     matches!(c, ' ' | '\t' | ',' | '\r' | '\n')
 }
 
@@ -266,9 +114,7 @@ fn map_packages(project: &str, mut each: impl FnMut(&str) -> Option<String>) -> 
     out
 }
 
-/// Remote packages.
 #[must_use]
-#[inline]
 pub fn remote_packages(project: &str) -> Vec<String> {
     let mut urls: Vec<String> = Vec::new();
     map_packages(project, |token| {
@@ -281,7 +127,7 @@ pub fn remote_packages(project: &str) -> Vec<String> {
 }
 
 fn unpack(bytes: &[u8], dir: &Path) -> Result<PathBuf, Error> {
-    let fail = |error: io::Error| Error::new(format!("{}: {error}", dir.display()));
+    let fail = |error: std::io::Error| Error::new(format!("{}: {error}", dir.display()));
     dx_archive::extract_bytes(
         bytes,
         dx_archive::Format::TarGz,
@@ -290,7 +136,7 @@ fn unpack(bytes: &[u8], dir: &Path) -> Result<PathBuf, Error> {
     )
     .map_err(fail)?;
     let mut tops = Vec::new();
-    for entry in fs::read_dir(dir).map_err(fail)? {
+    for entry in std::fs::read_dir(dir).map_err(fail)? {
         tops.push(entry.map_err(fail)?.path());
     }
     match tops.as_slice() {
@@ -304,7 +150,6 @@ fn unpack(bytes: &[u8], dir: &Path) -> Result<PathBuf, Error> {
 
 /// # Errors
 /// Fails when the `packages:` field names an `http://` URL, a download fails, a tarball does not match the sha256 that `old` locks for its URL, or a file cannot be written.
-#[inline]
 pub fn fetch_packages(
     project: &str,
     dir: &Path,
@@ -360,8 +205,6 @@ fn same_directory(plan: &str, fetched: &Path) -> bool {
     Path::new(plan.trim_end_matches(['/', '\\'])).ends_with(tail)
 }
 
-/// Remote tarballs.
-#[inline]
 pub fn remote_tarballs(plan: &mut Value, fetched: &Fetched) {
     let Some(entries) = plan.get_mut("install-plan").and_then(Value::as_array_mut) else {
         return;
@@ -388,6 +231,21 @@ pub fn remote_tarballs(plan: &mut Value, fetched: &Fetched) {
             object.insert("pkg-src-sha256".to_owned(), json!(tarball.sha256));
         }
     }
+}
+
+pub const STACK_LOCK: &str = "stack.yaml.lock";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StackPackage {
+    pub name: String,
+    pub version: String,
+    pub cabal_sha256: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct StackLock {
+    pub snapshots: Vec<(String, String)>,
+    pub packages: Vec<StackPackage>,
 }
 
 fn stack_hackage(line: &str) -> Option<StackPackage> {
@@ -429,7 +287,6 @@ fn yaml_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 
 /// # Errors
 /// Fails when a snapshot entry has no https URL, a pin is not a sha256, or the file names no snapshot.
-#[inline]
 pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
     let mut lock = StackLock::default();
     let mut section = "";
@@ -506,7 +363,6 @@ pub fn stack_lock(text: &str) -> Result<StackLock, Error> {
 
 /// # Errors
 /// Fails when a download fails or a snapshot does not match its sha256.
-#[inline]
 pub fn stack_pins(
     lock: &StackLock,
     download: &dyn Fn(&str) -> Result<Vec<u8>, Error>,
@@ -533,9 +389,7 @@ pub fn stack_pins(
     Ok(pins)
 }
 
-/// Freeze text.
 #[must_use]
-#[inline]
 pub fn freeze_text(pins: &BTreeMap<String, String>, state: Option<&str>) -> String {
     let body = pins
         .iter()
@@ -549,9 +403,7 @@ pub fn freeze_text(pins: &BTreeMap<String, String>, state: Option<&str>) -> Stri
     out
 }
 
-/// Plan pins.
 #[must_use]
-#[inline]
 pub fn plan_pins(plan: &Value) -> BTreeMap<String, String> {
     plan.get("install-plan")
         .and_then(Value::as_array)
@@ -569,7 +421,6 @@ pub fn plan_pins(plan: &Value) -> BTreeMap<String, String> {
 
 /// # Errors
 /// Fails when the plan resolves an extra-dep to a `.cabal` file of another sha256.
-#[inline]
 pub fn check_stack_pins(plan: &Value, lock: &StackLock) -> Result<(), Error> {
     let entries = plan
         .get("install-plan")
@@ -624,9 +475,19 @@ fn dependency(package: &str, component: &str) -> String {
     )
 }
 
+#[derive(Default)]
+struct Entry {
+    source: String,
+    url: String,
+    sdist: String,
+    cabal: String,
+    components: BTreeSet<String>,
+    deps: BTreeSet<String>,
+    tools: BTreeSet<String>,
+}
+
 /// # Errors
 /// Fails when the plan is malformed or a Hackage package has no revision in `revisions`.
-#[inline]
 pub fn packages(plan: &Value, revisions: &Revisions) -> Result<Vec<Package>, Error> {
     let entries = plan
         .get("install-plan")
@@ -753,6 +614,106 @@ pub fn packages(plan: &Value, revisions: &Revisions) -> Result<Vec<Package>, Err
     Ok(out)
 }
 
+pub struct Cabal {
+    pub cabal: PathBuf,
+    pub ghc: PathBuf,
+}
+
+impl Cabal {
+    #[must_use]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
+    }
+
+    fn run(&self, scratch: &Scratch, args: &[&str]) -> Result<(), Error> {
+        let bin = self
+            .ghc
+            .parent()
+            .ok_or_else(|| Error::new("ghc has no directory"))?;
+        let pkg = bin.join(format!("ghc-pkg{}", std::env::consts::EXE_SUFFIX));
+        let mut command = scratch.command(&self.cabal);
+        command
+            .env("PATH", bin)
+            .env("CABAL_DIR", cabal_dir(scratch))
+            .arg(format!("--with-compiler={}", self.ghc.display()))
+            .arg(format!("--with-hc-pkg={}", pkg.display()))
+            .args(args);
+        Scratch::run(&mut command, RESOLVER_TIMEOUT).map(drop)
+    }
+}
+
+impl Resolver for Cabal {
+    fn sources(&self) -> Vec<String> {
+        vec!["*.cabal".to_owned(), STACK_LOCK.to_owned()]
+    }
+
+    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+        let set = scratch.set();
+        let read = |path: PathBuf| {
+            std::fs::read(&path).map_err(|error| Error::new(format!("{}: {error}", path.display())))
+        };
+        let hub =
+            dx_families::hub("cabal").ok_or_else(|| Error::new("cabal has no registry entry"))?;
+        let project = String::from_utf8_lossy(&read(set.join(&hub.manifest))?).into_owned();
+        let state = index_state(&project)?;
+        let http = HttpFetch::new();
+        let (localized, fetched) = fetch_packages(
+            &project,
+            &scratch.tmp().with_file_name("packages"),
+            old,
+            &|url| http.bytes(url),
+        )?;
+        std::fs::write(set.join(&hub.manifest), localized)
+            .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
+        let stack = match std::fs::read(set.join(STACK_LOCK)) {
+            Ok(bytes) => Some(stack_lock(&String::from_utf8_lossy(&bytes))?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(Error::new(format!("{STACK_LOCK}: {error}"))),
+        };
+        let state_file = hub
+            .state
+            .as_deref()
+            .ok_or_else(|| Error::new("the hub names no state file"))?;
+        let freeze = set.join(state_file);
+        let write = |text: String| {
+            std::fs::write(&freeze, text)
+                .map_err(|error| Error::new(format!("{}: {error}", freeze.display())))
+        };
+        self.run(scratch, &["update", &format!("--index-state={state}")])?;
+        if let Some(stack) = &stack {
+            write(freeze_text(
+                &stack_pins(stack, &|url| http.bytes(url))?,
+                None,
+            ))?;
+        } else {
+            self.run(scratch, &["freeze"])?;
+        }
+        self.run(scratch, &["build", "--dry-run", "all"])?;
+        let mut plan: Value =
+            serde_json::from_slice(&read(set.join("dist-newstyle/cache/plan.json"))?)
+                .map_err(|error| Error::new(format!("plan.json: {error}")))?;
+        if let Some(stack) = &stack {
+            check_stack_pins(&plan, stack)?;
+            write(freeze_text(&plan_pins(&plan), Some(&state)))?;
+        }
+        remote_tarballs(&mut plan, &fetched);
+        let index = cabal_dir(scratch).join("packages/hackage.haskell.org/01-index.tar");
+        let file = std::fs::File::open(&index)
+            .map_err(|error| Error::new(format!("{}: {error}", index.display())))?;
+        let found = revisions(file, &hackage_pairs(&plan))?;
+        std::fs::remove_dir_all(set.join("dist-newstyle"))
+            .map_err(|error| Error::new(format!("dist-newstyle: {error}")))?;
+        Ok(Resolution {
+            groups: BTreeMap::new(),
+            packages: packages(&plan, &found)?,
+        })
+    }
+}
+
 fn cabal_dir(scratch: &Scratch) -> PathBuf {
     scratch.tmp().with_file_name("cabal")
 }
@@ -772,8 +733,6 @@ fn hackage_pairs(plan: &Value) -> BTreeSet<(String, String)> {
         .collect()
 }
 
-/// Run process.
-#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--cabal", "--ghc"]) {
         Ok(split) => split,

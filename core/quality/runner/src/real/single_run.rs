@@ -2,7 +2,6 @@ use quality_adapter::parsers;
 
 use super::check::{CheckCall, ToolDef};
 use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, parsed};
-use quality_adapter::exec::ChildOutput;
 
 pub(super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
     let refs = call
@@ -24,7 +23,7 @@ fn run(
     backend: &RealBackend,
     call: &CheckCall<'_>,
     invocation: &Invocation,
-) -> Result<ChildOutput, RunnerError> {
+) -> Result<quality_adapter::exec::ChildOutput, RunnerError> {
     backend.run(call.tool_id, call.tool, invocation, &call.staged.scratch)
 }
 

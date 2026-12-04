@@ -1,6 +1,4 @@
 use super::*;
-use quality_result::proto::Diagnostic;
-use std::fs;
 
 #[test]
 fn keep_sorted_lint_reports_and_fix_sorts() {
@@ -29,7 +27,7 @@ fn keep_sorted_lint_reports_and_fix_sorts() {
                 &single("notes.txt", KEEP_SORTED_CLEAN)
             )
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     let fixed = backend
         .apply_fix("keep_sorted", "notes.txt", KEEP_SORTED_DIRTY, "lint")
@@ -39,7 +37,7 @@ fn keep_sorted_lint_reports_and_fix_sorts() {
         backend
             .diagnose("keep_sorted", "lint", &single("notes.txt", &fixed))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -54,7 +52,10 @@ fn keep_sorted_lint_pipeline_fixes_dirty_files_to_stable() {
     assert_eq!(result.completed_rounds, 2);
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert_eq!(result.initial_diagnostics[0].tool_id, "keep_sorted");
-    assert_eq!(result.terminal_diagnostics, [] as [Diagnostic; 0]);
+    assert_eq!(
+        result.terminal_diagnostics,
+        [] as [quality_result::proto::Diagnostic; 0]
+    );
     assert_eq!(result.replacements.len(), 1);
     assert_eq!(result.replacements[0].path, "notes.txt");
     assert!(encode_validated(&result).is_ok());
@@ -115,7 +116,7 @@ fn keep_sorted_delegated_fix_is_check_only() {
     let patched = backend
         .apply_fix("keep_sorted", "notes.txt", KEEP_SORTED_DIRTY, "lint")
         .expect("check-only keeps input");
-    fs::remove_file(&path).expect("remove upstream fixture");
+    std::fs::remove_file(&path).expect("remove upstream fixture");
     assert_eq!(patched, KEEP_SORTED_DIRTY);
 }
 
@@ -137,13 +138,7 @@ fn keep_sorted_direct_failures_fail_the_action() {
         assert!(
             matches!(
                 err,
-                RunnerError::ToolOutput {
-                    tool_id: _,
-                    detail: _
-                } | RunnerError::UnplaceableFinding {
-                    tool_id: _,
-                    detail: _
-                }
+                RunnerError::ToolOutput { .. } | RunnerError::UnplaceableFinding { .. }
             ),
             "unexpected error: {err}"
         );
@@ -261,13 +256,7 @@ fn keep_sorted_middle_batch_spawn_failure_aborts() {
     let err = backend
         .diagnose("keep_sorted", "lint", &files)
         .expect_err("middle batch fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("batch 2/"), "{err}");
 }
 
@@ -279,12 +268,6 @@ fn keep_sorted_middle_batch_garbage_aborts() {
     let err = backend
         .diagnose("keep_sorted", "lint", &files)
         .expect_err("middle batch fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolOutput {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolOutput { .. }));
     assert!(err.to_string().contains("batch 2/"), "{err}");
 }

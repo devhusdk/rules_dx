@@ -1,6 +1,4 @@
 use super::*;
-use quality_result::proto::Diagnostic;
-use std::fs;
 
 #[test]
 fn biome_lint_runs_with_the_bound_config() {
@@ -20,7 +18,7 @@ fn biome_lint_runs_with_the_bound_config() {
         backend
             .diagnose("biome", "lint", &single("src/a.js", "const x = 1;\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
 }
 
@@ -68,7 +66,7 @@ fn biome_format_reports_and_fix_rewrites() {
         backend
             .diagnose("biome", "format", &single("src/a.js", "const x = 1;\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -107,7 +105,7 @@ fn eslint_reports_and_fix_rereads_on_exit_1() {
         backend
             .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -123,13 +121,7 @@ fn eslint_without_config_fails_the_action() {
     let err = backend
         .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
         .expect_err("missing config fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("invariant"));
     let err = backend
         .apply_fix("eslint", "src/a.js", "const x = 1;\n", "lint")
@@ -177,7 +169,7 @@ fn graphql_eslint_reports_findings_and_never_fixes() {
                 &single("api/query.graphql", "{ user { id } }\n")
             )
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -202,13 +194,7 @@ fn graphql_eslint_without_config_fails_the_action() {
             &single("api/q.graphql", "{ a }\n"),
         )
         .expect_err("missing config fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("invariant"));
     let err = backend
         .apply_fix("graphql_eslint", "api/q.graphql", "{ a }\n", "lint")
@@ -230,13 +216,7 @@ fn graphql_eslint_usage_errors_are_never_clean() {
             &single("api/q.graphql", "BROKEN\n"),
         )
         .expect_err("exit 2 fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("exit 2"), "{err}");
     assert!(err.to_string().contains("matches no file"), "{err}");
 }
@@ -281,8 +261,8 @@ fn recording_eslint(
 fn eslint_launch_keeps_argv_cwd_env_runfiles_and_diagnostics() {
     let dir = tempfile::TempDir::new().expect("tempdir");
     let binary = dir.path().join("eslint");
-    fs::write(&binary, "launcher\n").expect("stage launcher");
-    fs::write(
+    std::fs::write(&binary, "launcher\n").expect("stage launcher");
+    std::fs::write(
         dir.path().join("eslint.runfiles_manifest"),
         "_main/node/node /node\n",
     )
@@ -316,13 +296,7 @@ fn eslint_without_a_program_fails_before_any_spawn() {
     let err = backend
         .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
         .expect_err("no program fails");
-    assert!(matches!(
-        err,
-        RunnerError::ToolExecution {
-            tool_id: _,
-            detail: _
-        }
-    ));
+    assert!(matches!(err, RunnerError::ToolExecution { .. }));
     assert!(err.to_string().contains("names no executable"));
 }
 
@@ -377,7 +351,7 @@ fn prettier_reports_relative_and_fix_rewrites() {
         backend
             .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
             .expect("diagnosed"),
-        [] as [Diagnostic; 0]
+        [] as [quality_result::proto::Diagnostic; 0]
     );
     assert_eq!(
         backend
@@ -516,7 +490,7 @@ fn prettier_hinted_config_reaches_the_tool() {
     let findings = backend
         .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
         .expect("diagnosed");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]
@@ -531,7 +505,7 @@ fn prettier_external_config_reaches_the_tool() {
     let findings = backend
         .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
         .expect("diagnosed");
-    assert_eq!(findings, [] as [Diagnostic; 0]);
+    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
 }
 
 #[test]

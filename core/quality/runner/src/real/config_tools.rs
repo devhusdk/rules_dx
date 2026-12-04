@@ -9,12 +9,6 @@ use super::{
     DEADNIX_SHIPPED, Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines,
     dependency_failure, execution, parsed, reanchor, staging, yamlfmt_document_start,
 };
-use std::env;
-use std::fs;
-use std::fs::File;
-use std::io::BufWriter;
-use std::io::Error;
-use std::io::ErrorKind;
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -49,10 +43,10 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let Some(config) = config else {
                 return Err(execution(tool_id, "regal needs a config path".to_owned()));
             };
-            let text = fs::read_to_string(config)
+            let text = std::fs::read_to_string(config)
                 .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
             regal_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
-            fs::create_dir_all(scratch.root().join(".regal"))
+            std::fs::create_dir_all(scratch.root().join(".regal"))
                 .map_err(|err| execution(tool_id, format!("stage .regal: {err}")))?;
             let relative: Vec<&Path> = pairs
                 .iter()
@@ -92,7 +86,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 for (workspace, absolute) in pairs {
                     let invocation = commands::opa_fmt_check(&tool.binary, absolute);
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                    let input = fs::read(absolute)
+                    let input = std::fs::read(absolute)
                         .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
                     let file = absolute.to_string_lossy();
                     findings.extend(parsed(
@@ -339,7 +333,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     "trivy_image_config needs the image layout path".to_owned(),
                 ));
             };
-            let source = env::current_dir()
+            let source = std::env::current_dir()
                 .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
                 .join(layout);
             let layout = scratch.root().join(OCI_LAYOUT_DIR_REL);
@@ -383,7 +377,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             if configs.is_empty() {
                 return Ok(Vec::new());
             }
-            let cwd = env::current_dir()
+            let cwd = std::env::current_dir()
                 .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
             let source = cwd.join(layout);
             let archive = scratch.root().join(DOCKER_ARCHIVE_REL);
@@ -678,7 +672,7 @@ fn scan_chart(
     cache: &Path,
     severities: &[&str],
     chart_root: &str,
-) -> Result<Vec<FileFinding>, RunnerError> {
+) -> Result<Vec<parsers::FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let scratch = &call.staged.scratch;
     let chart_abs = if chart_root.is_empty() {
@@ -793,8 +787,8 @@ const ARM_DIR_REL: &str = "dx-bicep-arm";
 
 const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
 
-fn invalid(detail: String) -> Error {
-    Error::new(ErrorKind::InvalidData, detail)
+fn invalid(detail: String) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, detail)
 }
 
 fn layout_blob(layout: &Path, digest: &str) -> std::io::Result<(String, PathBuf)> {
@@ -817,7 +811,7 @@ fn digest_of<'a>(value: &'a serde_json::Value, what: &str) -> std::io::Result<&'
 
 fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()> {
     let read_json = |path: &Path| -> std::io::Result<serde_json::Value> {
-        serde_json::from_slice(&fs::read(path)?)
+        serde_json::from_slice(&std::fs::read(path)?)
             .map_err(|err| invalid(format!("{}: {err}", path.display())))
     };
     let mut document = read_json(&layout.join("index.json"))?;
@@ -860,7 +854,8 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
             .collect::<std::io::Result<Vec<_>>>()?,
     }])
     .to_string();
-    let mut out = dx_archive::TarStream::new(BufWriter::new(File::create(archive)?));
+    let mut out =
+        dx_archive::TarStream::new(std::io::BufWriter::new(std::fs::File::create(archive)?));
     out.add_file_from(
         "manifest.json",
         listing.len() as u64,
@@ -868,8 +863,8 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
         0o644,
     )?;
     for (name, path) in &members {
-        let size = fs::metadata(path)?.len();
-        out.add_file_from(name, size, &mut File::open(path)?, 0o644)?;
+        let size = std::fs::metadata(path)?.len();
+        out.add_file_from(name, size, &mut std::fs::File::open(path)?, 0o644)?;
     }
     out.finish()?;
     Ok(())
@@ -879,14 +874,14 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
 const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
 
 fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)? {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let target = to.join(entry.file_name());
-        if fs::metadata(entry.path())?.is_dir() {
+        if std::fs::metadata(entry.path())?.is_dir() {
             copy_layout(&entry.path(), &target)?;
         } else {
-            fs::copy(entry.path(), &target)?;
+            std::fs::copy(entry.path(), &target)?;
         }
     }
     Ok(())
@@ -898,19 +893,20 @@ fn scan_bicep(
     cache: &Path,
     severities: &[&str],
     bicep: &Path,
-) -> Result<Vec<FileFinding>, RunnerError> {
+) -> Result<Vec<parsers::FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let scratch = &call.staged.scratch;
     let arm_dir = scratch.root().join(ARM_DIR_REL);
-    fs::create_dir_all(&arm_dir).map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
+    std::fs::create_dir_all(&arm_dir)
+        .map_err(|err| execution(tool_id, format!("arm dir: {err}")))?;
     let mut built: Vec<(String, &Path)> = Vec::new();
     for (index, (workspace, absolute)) in call.staged.pairs.iter().enumerate() {
         let invocation = commands::bicep_build_stdout(bicep, absolute);
         let out = backend.run(tool_id, call.tool, &invocation, scratch)?;
-        if out.code != Some(0_i32) && parsers::bicep_build_compile_error(&out.stderr) {
+        if out.code != Some(0) && parsers::bicep_build_compile_error(&out.stderr) {
             continue;
         }
-        if out.code != Some(0_i32) {
+        if out.code != Some(0) {
             return Err(execution(
                 tool_id,
                 format!(
@@ -920,7 +916,7 @@ fn scan_bicep(
             ));
         }
         let name = format!("{index}.json");
-        fs::write(arm_dir.join(&name), &out.stdout)
+        std::fs::write(arm_dir.join(&name), &out.stdout)
             .map_err(|err| execution(tool_id, format!("write {name}: {err}")))?;
         built.push((name, absolute.as_path()));
     }

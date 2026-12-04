@@ -1,6 +1,3 @@
-//! Crate root.
-use std::env;
-use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,9 +140,10 @@ fn warn_rel(cwd: &Path, file: &str) -> String {
 }
 
 fn is_dirty(path: &str) -> bool {
-    std::fs::read(path).map_or(false, |bytes| {
-        bytes.windows(MARKER.len()).any(|win| win == MARKER)
-    })
+    match std::fs::read(path) {
+        Ok(bytes) => bytes.windows(MARKER.len()).any(|win| win == MARKER),
+        Err(_) => false,
+    }
 }
 
 /// Escapes a path for embedding in a JSON string literal.
@@ -167,34 +165,35 @@ fn json_escape(raw: &str) -> String {
 const MARKER: &[u8] = b"BADFMT";
 const FIXED: &[u8] = b"fixed";
 
-/// The 1-based line and column of the dirty marker, the way `RuboCop` reports an offense.
+/// The 1-based line and column of the dirty marker, the way RuboCop reports an offense.
 fn marker_position(bytes: &[u8]) -> Option<(u64, u64)> {
     let at = bytes.windows(MARKER.len()).position(|win| win == MARKER)?;
     let (before, _) = bytes.split_at_checked(at)?;
     let line = 1 + before.iter().filter(|byte| **byte == b'\n').count() as u64;
-    let column =
-        before
-            .iter()
-            .rposition(|byte| *byte == b'\n')
-            .map_or(before.len() as u64, |newline| {
-                before.get(newline + 1..).map_or(0, |tail| {
-                    String::from_utf8_lossy(tail).chars().count() as u64
-                })
-            });
+    let column = match before.iter().rposition(|byte| *byte == b'\n') {
+        Some(newline) => before.get(newline + 1..).map_or(0, |tail| {
+            String::from_utf8_lossy(tail).chars().count() as u64
+        }),
+        None => before.len() as u64,
+    };
     Some((line, column + 1))
 }
 
-/// The `RuboCop` JSON report that `rubocop --format json` writes.
+/// The RuboCop JSON report that `rubocop --format json` writes.
 ///
-/// `RuboCop` reports each path as it was handed on the command line, so the fake keeps the
+/// RuboCop reports each path as it was handed on the command line, so the fake keeps the
 /// argument instead of shortening it.
 fn emit_offenses(files: &[String]) -> i32 {
     let mut entries = Vec::new();
-    let mut offenses = 0_i32;
+    let mut offenses = 0;
     for file in files {
-        let offense = match fs::read(file).ok().as_deref().and_then(marker_position) {
+        let offense = match std::fs::read(file)
+            .ok()
+            .as_deref()
+            .and_then(marker_position)
+        {
             Some((line, column)) => {
-                offenses += 1_i32;
+                offenses += 1;
                 let last = column + MARKER.len() as u64;
                 format!(
                     concat!(
@@ -247,7 +246,7 @@ fn fixed_bytes(bytes: &[u8]) -> Vec<u8> {
 }
 
 fn rewrite_fixed(path: &str) {
-    let bytes = match fs::read(path) {
+    let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(_) => return,
     };
@@ -275,10 +274,8 @@ fn emit_diff(file: &str, header: Header) {
     );
 }
 
-/// Run.
-#[inline]
 pub fn run(argv: &[String]) -> i32 {
-    let cwd = match env::current_dir() {
+    let cwd = match std::env::current_dir() {
         Ok(cwd) => cwd,
         Err(_) => return 2,
     };
@@ -370,11 +367,10 @@ pub fn run(argv: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
 
     #[test]
     fn warn_rel_names_a_file_under_the_working_directory_relative_to_it() {
-        let cwd = env::temp_dir().join("scratch");
+        let cwd = std::env::temp_dir().join("scratch");
         let file = cwd.join("matrix").join("dirty.xml");
         let rel = warn_rel(&cwd, &file.to_string_lossy());
         assert_eq!(Path::new(&rel), Path::new("matrix").join("dirty.xml"));
@@ -382,8 +378,8 @@ mod tests {
 
     #[test]
     fn warn_rel_names_an_outside_file_by_its_base_name() {
-        let cwd = env::temp_dir().join("scratch");
-        let file = env::temp_dir().join("other").join("dirty.xml");
+        let cwd = std::env::temp_dir().join("scratch");
+        let file = std::env::temp_dir().join("other").join("dirty.xml");
         assert_eq!(warn_rel(&cwd, &file.to_string_lossy()), "dirty.xml");
     }
 

@@ -1,10 +1,8 @@
-//! Crate root.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
 use dx_testing::exit_codes::{stderr, text};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
@@ -13,9 +11,9 @@ static SPAWN: Mutex<()> = Mutex::new(());
 
 fn isolated(binary: PathBuf, scratch: &Path) -> PathBuf {
     let dir = scratch.join("isolated");
-    fs::create_dir_all(&dir).expect("isolated dir");
+    std::fs::create_dir_all(&dir).expect("isolated dir");
     let copy = dir.join(binary.file_name().expect("binary name"));
-    fs::copy(&binary, &copy).expect("binary copies");
+    std::fs::copy(&binary, &copy).expect("binary copies");
     copy
 }
 
@@ -47,7 +45,7 @@ fn pantry(args: &[&str], working_dir: Option<&PathBuf>, runfiles: bool) -> Outpu
 fn malformed_menu_exits_4() {
     let bad = dx_testing::env_file("PANTRY_BAD_MENU");
     let run = pantry(&[bad.to_str().expect("utf-8 path")], None, true);
-    assert_eq!(run.status.code(), Some(4i32));
+    assert_eq!(run.status.code(), Some(4));
     assert!(
         stderr(&run).contains("line 2: bad price"),
         "{}",
@@ -58,20 +56,20 @@ fn malformed_menu_exits_4() {
 #[test]
 fn missing_menu_exits_4() {
     let run = pantry(&["absent.csv"], None, true);
-    assert_eq!(run.status.code(), Some(4i32));
+    assert_eq!(run.status.code(), Some(4));
     assert_eq!(stderr(&run), "pantry: cannot open absent.csv\n");
 }
 
 #[test]
 fn unavailable_runfiles_exit_3() {
     let run = pantry(&[], None, false);
-    assert_eq!(run.status.code(), Some(3i32), "{}", stderr(&run));
+    assert_eq!(run.status.code(), Some(3), "{}", stderr(&run));
 }
 
 #[test]
 fn packaged_menu_is_found_from_any_directory() {
     let run = pantry(&[], None, true);
-    assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
+    assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
     assert!(text(&run.stdout).contains("total dessert 790\n"));
 }
 
@@ -80,6 +78,6 @@ fn relative_menu_resolves_against_the_invoking_directory() {
     let menu = dx_testing::env_file("PANTRY_MENU");
     let dir = menu.parent().expect("parent").to_path_buf();
     let run = pantry(&["menu.csv"], Some(&dir), true);
-    assert_eq!(run.status.code(), Some(0i32), "{}", stderr(&run));
+    assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
     assert!(text(&run.stdout).contains("total main 3830\n"));
 }

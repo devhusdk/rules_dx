@@ -11,16 +11,9 @@ use crate::{
 
 use super::real_fix::FixSession;
 use super::{RealBackend, StagedScratch, cleaned, delegated};
-use std::str;
 
 impl RealBackend {
-    /// Diagnose.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[cfg(test)]
-    #[inline]
     pub fn diagnose(
         &self,
         tool_id: &str,
@@ -30,13 +23,7 @@ impl RealBackend {
         self.diagnose_with_siblings(tool_id, capability, files, &BTreeMap::new())
     }
 
-    /// Diagnose with siblings.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     #[cfg(test)]
-    #[inline]
     pub fn diagnose_with_siblings(
         &self,
         tool_id: &str,
@@ -47,12 +34,6 @@ impl RealBackend {
         self.diagnose_with_resolve(tool_id, capability, files, siblings, &BTreeMap::new())
     }
 
-    /// Diagnose with resolve.
-    #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn diagnose_with_resolve(
         &self,
         tool_id: &str,
@@ -118,13 +99,7 @@ impl RealBackend {
     }
 }
 
-/// Run real pipeline.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[cfg(test)]
-#[inline]
 pub fn run_real_pipeline(
     producer: &str,
     capability: &str,
@@ -135,13 +110,7 @@ pub fn run_real_pipeline(
     run_real_pipeline_with_siblings(producer, capability, stages, files, &[], backend)
 }
 
-/// Run real pipeline with siblings.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 #[cfg(test)]
-#[inline]
 pub fn run_real_pipeline_with_siblings(
     producer: &str,
     capability: &str,
@@ -153,12 +122,6 @@ pub fn run_real_pipeline_with_siblings(
     run_real_pipeline_with_resolve(producer, capability, stages, files, siblings, &[], backend)
 }
 
-/// Run real pipeline with resolve.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn run_real_pipeline_with_resolve(
     producer: &str,
     capability: &str,
@@ -194,10 +157,11 @@ fn run_stages(
                 path: sibling.path.clone(),
             });
         }
-        let text = str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
-            path: sibling.path.clone(),
-            reason: error.to_string(),
-        })?;
+        let text =
+            std::str::from_utf8(&sibling.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+                path: sibling.path.clone(),
+                reason: error.to_string(),
+            })?;
         sibling_texts.insert(sibling.path.clone(), text.to_owned());
     }
     let mut resolve_texts = BTreeMap::new();
@@ -210,7 +174,7 @@ fn run_stages(
                 path: item.path.clone(),
             });
         }
-        let text = str::from_utf8(&item.bytes).map_err(|error| RunnerError::InvalidUtf8 {
+        let text = std::str::from_utf8(&item.bytes).map_err(|error| RunnerError::InvalidUtf8 {
             path: item.path.clone(),
             reason: error.to_string(),
         })?;

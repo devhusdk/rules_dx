@@ -1,60 +1,26 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+
 use std::path::{Path, PathBuf};
 
 use dx_lock::{RESOLVER_TIMEOUT, Scratch};
-use std::env;
-use std::fs;
 
-/// Marker.
-pub const MARKER: &str = "# dx inputs sha256: ";
-
-/// Upgrade all.
-pub const UPGRADE_ALL: &str = "--upgrade-all";
-
-/// Request.
 pub struct Request {
-    /// Check.
-    pub check: bool,
-    /// Dir.
     pub dir: PathBuf,
-    /// Lock.
-    pub lock: String,
-    /// Manifest.
     pub manifest: String,
-    /// Path.
+    pub lock: String,
+    pub check: bool,
     pub path: Option<PathBuf>,
-    /// Upgrade.
     pub upgrade: Option<Vec<String>>,
 }
 
-/// Outcome.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Fresh.
     Fresh,
-    /// Stale.
-    Stale,
-    /// Written.
     Written,
+    Stale,
 }
 
-/// Parsed.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Parsed {
-    /// Args.
-    pub args: dx_lock::Args,
-    /// Chmod.
-    pub chmod: PathBuf,
-    /// Dart.
-    pub dart: PathBuf,
-    /// Upgrade.
-    pub upgrade: Option<Vec<String>>,
-}
-
-/// Pub args.
 #[must_use]
-#[inline]
 pub fn pub_args(upgrade: Option<&[String]>) -> Vec<&str> {
     let mut args = vec!["--suppress-analytics", "pub"];
     match upgrade {
@@ -67,6 +33,8 @@ pub fn pub_args(upgrade: Option<&[String]>) -> Vec<&str> {
     args.push("--no-precompile");
     args
 }
+
+pub const MARKER: &str = "# dx inputs sha256: ";
 
 fn recorded(lock: &str) -> Option<&str> {
     lock.lines().find_map(|line| line.strip_prefix(MARKER))
@@ -97,14 +65,13 @@ fn with_marker(lock: &str, digest: &str) -> String {
 /// # Errors
 /// Fails when the manifest cannot be read, `pub` fails, the request both checks and upgrades, or
 /// the lock cannot be written.
-#[inline]
 pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     let manifest_path = request.dir.join(&request.manifest);
-    let manifest = fs::read(&manifest_path)
+    let manifest = std::fs::read(&manifest_path)
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
     let digest = dx_digest::sha256_hex(&manifest);
     let lock_path = request.dir.join(&request.lock);
-    let current = fs::read_to_string(&lock_path).ok();
+    let current = std::fs::read_to_string(&lock_path).ok();
     let upgrade = request.upgrade.as_deref();
     if request.check && upgrade.is_some() {
         return Err("--check and --upgrade cannot be combined".to_owned());
@@ -116,10 +83,10 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
         return Ok(Outcome::Stale);
     }
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
-    fs::write(scratch.set().join(&request.manifest), &manifest)
+    std::fs::write(scratch.set().join(&request.manifest), &manifest)
         .map_err(|error| format!("{}: {error}", request.manifest))?;
     if let Some(text) = &current {
-        fs::write(scratch.set().join(&request.lock), without_marker(text))
+        std::fs::write(scratch.set().join(&request.lock), without_marker(text))
             .map_err(|error| format!("{}: {error}", request.lock))?;
     }
     let mut command = scratch.command(dart);
@@ -127,7 +94,7 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     if let Some(path) = &request.path {
         command.env("PATH", path);
     }
-    if let Some(root) = env::var_os("SYSTEMROOT") {
+    if let Some(root) = std::env::var_os("SYSTEMROOT") {
         command.env("SYSTEMROOT", root);
     }
     let args = pub_args(upgrade);
@@ -136,17 +103,26 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     Scratch::run(&mut command, RESOLVER_TIMEOUT)
         .map_err(|error| format!("dart pub {verb} failed: {error}"))?;
     let resolved_path = scratch.set().join(&request.lock);
-    let resolved = fs::read_to_string(&resolved_path)
+    let resolved = std::fs::read_to_string(&resolved_path)
         .map_err(|error| format!("dart pub {verb} wrote no {}: {error}", request.lock))?;
     let resolved = with_marker(&without_marker(&resolved), &digest);
-    fs::write(&lock_path, &resolved)
+    std::fs::write(&lock_path, &resolved)
         .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }
 
+pub const UPGRADE_ALL: &str = "--upgrade-all";
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Parsed {
+    pub dart: PathBuf,
+    pub chmod: PathBuf,
+    pub args: dx_lock::Args,
+    pub upgrade: Option<Vec<String>>,
+}
+
 /// # Errors
 /// Fails on a missing tool path, a bad shared flag, or `--upgrade-all` beside `--upgrade`.
-#[inline]
 pub fn parse(args: &[String]) -> Result<Parsed, dx_lock::Error> {
     let (paths, rest) = dx_lock::tool_paths(args, &["--dart", "--chmod"])?;
     let mut paths = paths.into_iter();
@@ -173,8 +149,6 @@ pub fn parse(args: &[String]) -> Result<Parsed, dx_lock::Error> {
     })
 }
 
-/// Run process.
-#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let Parsed {
         dart,

@@ -2426,7 +2426,8 @@ fn kubeconform_pins_local_schema_locations() {
     );
     let loose = r#"{"kubernetes_version":"1.31.0","core_dir":"c","crd_dir":"d"}"#;
     let config = kubeconform_config(config_path, loose.as_bytes()).expect("defaults");
-    let argv = argv_strings(&kubeconform_check(Path::new(BIN), &config, &[doc]).expect("argv"));
+    let argv =
+        argv_strings(&kubeconform_check(Path::new(BIN), &config, &[doc]).expect("argv"));
     assert!(!argv.contains(&"-skip".to_owned()));
     assert!(argv.contains(&"-schema-location".to_owned()));
 }

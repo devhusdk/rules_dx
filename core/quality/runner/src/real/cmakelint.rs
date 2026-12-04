@@ -5,7 +5,6 @@ use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
-use std::fs;
 
 const DEFAULT_CONFIG_REL: &str = "dx-cmakelint-default/.cmakelintrc";
 const DEFAULT_CONFIG_BYTES: &[u8] = include_bytes!("../../../configs/cmakelint/config.cmakelintrc");
@@ -59,7 +58,7 @@ impl RealBackend {
         }
         let scratch = &staged.scratch;
         let config_path = if let Some(path) = config {
-            let text = fs::read_to_string(path)
+            let text = std::fs::read_to_string(path)
                 .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
             check_config(&text).map_err(|err| execution(tool_id, err))?;
             path.to_path_buf()
@@ -68,10 +67,10 @@ impl RealBackend {
                 .resolve(Path::new(DEFAULT_CONFIG_REL))
                 .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             if let Some(parent) = default.parent() {
-                fs::create_dir_all(parent)
+                std::fs::create_dir_all(parent)
                     .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             }
-            fs::write(&default, DEFAULT_CONFIG_BYTES)
+            std::fs::write(&default, DEFAULT_CONFIG_BYTES)
                 .map_err(|err| execution(tool_id, format!("scratch config: {err}")))?;
             default
         };

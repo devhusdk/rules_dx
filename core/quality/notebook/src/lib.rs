@@ -1,37 +1,27 @@
-//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::fmt;
 
 mod cli;
-/// Entry.
 pub mod entry;
 mod outputs;
 
 pub use cli::run_cli;
 pub use outputs::{CELL_OUTPUTS, EXECUTION_COUNT, OutputFinding, output_findings, strip_outputs};
-use std::cmp::Reverse;
-use std::error::Error;
 
 pub(crate) type Span = (usize, usize);
 
 const MAX_DEPTH: usize = 128;
 
-/// Notebook error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotebookError {
-    /// Json.
     Json(String),
-    /// Format.
     Format(String),
-    /// Language.
     Language(String),
-    /// Splice.
     Splice(String),
 }
 
 impl fmt::Display for NotebookError {
-    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Json(detail) => write!(f, "invalid notebook JSON: {detail}"),
@@ -45,38 +35,31 @@ impl fmt::Display for NotebookError {
     }
 }
 
-impl Error for NotebookError {}
+impl std::error::Error for NotebookError {}
 
-/// Info.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Info {
-    /// Cells.
     pub cells: usize,
 }
 
-/// Cell index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellIndex {
-    /// Kind.
     pub kind: String,
-    /// Source.
     pub source: Option<(usize, usize)>,
-    /// Outputs.
     pub outputs: Option<(usize, usize)>,
-    /// Execution count.
     pub execution_count: Option<(usize, usize)>,
 }
 
 #[derive(Debug, Clone)]
 enum Node {
-    Object(Span, Vec<(String, Self)>),
-    Array(Span, Vec<Self>),
+    Object(Span, Vec<(String, Node)>),
+    Array(Span, Vec<Node>),
     Str(Span),
     Lit(Span),
 }
 
 impl Node {
-    const fn span(&self) -> Span {
+    fn span(&self) -> Span {
         match self {
             Self::Object(span, _) | Self::Array(span, _) | Self::Str(span) | Self::Lit(span) => {
                 *span
@@ -161,7 +144,7 @@ impl Scanner<'_> {
                 return self.fail("expected a key");
             }
             let key_span = self.string()?;
-            let text = core::str::from_utf8(self.bytes)
+            let text = std::str::from_utf8(self.bytes)
                 .map_err(|err| NotebookError::Json(err.to_string()))?;
             let key: String = decode_string(text, key_span)
                 .into_iter()
@@ -256,9 +239,9 @@ fn decode_string(text: &str, span: Span) -> Vec<(char, usize)> {
     out
 }
 
-fn take_hex4(iter: &mut core::iter::Peekable<core::str::CharIndices<'_>>) -> Option<u32> {
+fn take_hex4(iter: &mut std::iter::Peekable<std::str::CharIndices<'_>>) -> Option<u32> {
     let mut value = 0u32;
-    for _ in 0_i32..4_i32 {
+    for _ in 0..4 {
         let (_, digit) = iter.next()?;
         value = value * 16 + digit.to_digit(16)?;
     }
@@ -279,7 +262,6 @@ pub(crate) struct Cell {
     pub(crate) execution_count: Option<Span>,
 }
 
-/// Notebook.
 #[derive(Debug)]
 pub struct Notebook<'a> {
     pub(crate) text: &'a str,
@@ -299,12 +281,6 @@ fn member<'n>(node: &'n Node, key: &str) -> Option<&'n Node> {
 }
 
 impl<'a> Notebook<'a> {
-    /// Parse.
-    #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn parse(text: &'a str) -> Result<Self, NotebookError> {
         serde_json::from_str::<serde_json::Value>(text)
             .map_err(|err| NotebookError::Json(err.to_string()))?;
@@ -432,9 +408,7 @@ impl<'a> Notebook<'a> {
         })
     }
 
-    /// Index.
     #[must_use]
-    #[inline]
     pub fn index(&self) -> Vec<CellIndex> {
         self.cells
             .iter()
@@ -466,9 +440,7 @@ impl<'a> Notebook<'a> {
             .map(|(chars, _)| chars.into_iter().map(|(c, _)| c).collect())
     }
 
-    /// Python script.
     #[must_use]
-    #[inline]
     pub fn python_script(&self) -> Option<PythonScript> {
         let mut source = String::from(PYTHON_PRELUDE);
         source.push('\n');
@@ -504,9 +476,7 @@ impl<'a> Notebook<'a> {
         Some(PythonScript { source, cells })
     }
 
-    /// Locate.
     #[must_use]
-    #[inline]
     pub fn locate(&self, cell: u64, row: u64, column: u64) -> Option<(u64, u64)> {
         let index = usize::try_from(cell.checked_sub(1)?).ok()?;
         let target = self.cells.get(index)?;
@@ -554,18 +524,12 @@ impl<'a> Notebook<'a> {
     }
 }
 
-const fn source_span(source: &Source) -> Span {
+fn source_span(source: &Source) -> Span {
     match source {
         Source::Single(span) | Source::Lines(span, _) => *span,
     }
 }
 
-/// Validate.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn validate(text: &str) -> Result<Info, NotebookError> {
     let notebook = Notebook::parse(text)?;
     Ok(Info {
@@ -573,12 +537,6 @@ pub fn validate(text: &str) -> Result<Info, NotebookError> {
     })
 }
 
-/// Preflight.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn preflight(text: &str) -> Result<Info, NotebookError> {
     let notebook = Notebook::parse(text)?;
     if let Some(language) = notebook.python {
@@ -589,9 +547,7 @@ pub fn preflight(text: &str) -> Result<Info, NotebookError> {
     })
 }
 
-/// Locate.
 #[must_use]
-#[inline]
 pub fn locate(text: &str, cell: u64, row: u64, column: u64) -> Option<(u64, u64)> {
     Notebook::parse(text).ok()?.locate(cell, row, column)
 }
@@ -655,19 +611,16 @@ fn render_lines(original: &str, source: &Source, new_text: &str, eol: &str) -> S
             .get(span.0..first.0)
             .is_some_and(|gap| gap.contains('\n'))
     });
-    let (elem, close) = multiline_first.map_or_else(
-        || {
-            let key = line_indent(original, span.0).to_owned();
-            (format!("{key}{}", indent_unit(original)), key)
-        },
-        |first| {
-            let closing = line_indent(original, span.1 - 1);
-            (
-                line_indent(original, first.0).to_owned(),
-                closing.to_owned(),
-            )
-        },
-    );
+    let (elem, close) = if let Some(first) = multiline_first {
+        let closing = line_indent(original, span.1 - 1);
+        (
+            line_indent(original, first.0).to_owned(),
+            closing.to_owned(),
+        )
+    } else {
+        let key = line_indent(original, span.0).to_owned();
+        (format!("{key}{}", indent_unit(original)), key)
+    };
     let body: Vec<String> = lines_new
         .iter()
         .map(|line| format!("{elem}{}", encode_string(line)))
@@ -675,12 +628,6 @@ fn render_lines(original: &str, source: &Source, new_text: &str, eol: &str) -> S
     format!("[{eol}{}{eol}{close}]", body.join(&format!(",{eol}")))
 }
 
-/// Splice sources.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn splice_sources(original: &str, rewritten: &str) -> Result<String, NotebookError> {
     let before = Notebook::parse(original)?;
     let after = Notebook::parse(rewritten)?;
@@ -733,7 +680,7 @@ pub fn splice_sources(original: &str, rewritten: &str) -> Result<String, Noteboo
         expected.push(Some(new_text));
     }
     let mut out = original.to_owned();
-    edits.sort_by_key(|(span, _)| Reverse(span.0));
+    edits.sort_by_key(|(span, _)| std::cmp::Reverse(span.0));
     for ((start, end), replacement) in edits {
         out.replace_range(start..end, &replacement);
     }
@@ -754,28 +701,20 @@ pub fn splice_sources(original: &str, rewritten: &str) -> Result<String, Noteboo
 
 const PYTHON_PRELUDE: &str = "from typing import Any; get_ipython: Any; display: Any";
 
-/// Script cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScriptCell {
-    /// Cell.
     pub cell: u64,
-    /// First line.
     pub first_line: u64,
 }
 
-/// Python script.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PythonScript {
-    /// Source.
     pub source: String,
-    /// Cells.
     pub cells: Vec<ScriptCell>,
 }
 
 impl PythonScript {
-    /// Cell row.
     #[must_use]
-    #[inline]
     pub fn cell_row(&self, line: u64) -> Option<(u64, u64)> {
         let cell = self.cells.iter().rev().find(|c| c.first_line <= line)?;
         Some((cell.cell, line - cell.first_line + 1))

@@ -1,23 +1,14 @@
 use crate::{Cell, Notebook, NotebookError, Span};
-use std::cmp::Reverse;
 
-/// Cell outputs.
 pub const CELL_OUTPUTS: &str = "cell-outputs";
-/// Execution count.
 pub const EXECUTION_COUNT: &str = "execution-count";
 
-/// Output finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputFinding {
-    /// Cell.
     pub cell: usize,
-    /// Line.
     pub line: u64,
-    /// Column.
     pub column: u64,
-    /// Str.
     pub rule: &'static str,
-    /// Message.
     pub message: String,
 }
 
@@ -60,12 +51,6 @@ fn dirty_fields(notebook: &Notebook<'_>) -> Vec<(usize, &'static str, Span)> {
     found
 }
 
-/// Output findings.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn output_findings(text: &str) -> Result<Vec<OutputFinding>, NotebookError> {
     let notebook = Notebook::parse(text)?;
     crate::validate(text)?;
@@ -89,12 +74,6 @@ pub fn output_findings(text: &str) -> Result<Vec<OutputFinding>, NotebookError> 
         .collect())
 }
 
-/// Strip outputs.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn strip_outputs(text: &str) -> Result<String, NotebookError> {
     let notebook = Notebook::parse(text)?;
     crate::validate(text)?;
@@ -102,7 +81,7 @@ pub fn strip_outputs(text: &str) -> Result<String, NotebookError> {
         .into_iter()
         .map(|(_, rule, span)| (span, if rule == CELL_OUTPUTS { "[]" } else { "null" }))
         .collect();
-    edits.sort_by_key(|(span, _)| Reverse(span.0));
+    edits.sort_by_key(|(span, _)| std::cmp::Reverse(span.0));
     let mut out = text.to_owned();
     for ((start, end), replacement) in edits {
         out.replace_range(start..end, replacement);

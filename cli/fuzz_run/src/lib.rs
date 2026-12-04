@@ -1,8 +1,6 @@
 //! Fuzz run.
 
-use std::env;
-use std::process;
-use std::process::ExitCode;
+#![deny(
     clippy::indexing_slicing,
     clippy::print_stderr,
     clippy::print_stdout,
@@ -12,6 +10,10 @@ use std::process::ExitCode;
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
+
+use std::env;
+use std::process;
+use std::process::ExitCode;
 
 mod run;
 #[cfg(test)]

@@ -1261,12 +1261,18 @@ use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 use std::fs::Permissions;
+#[cfg(test)]
+use std::io::BufReader;
 use std::io::Error;
 use std::path;
 use std::process;
 use std::process::ExitStatus;
 use std::process::Stdio;
 use std::sync::TryLockError;
+#[cfg(test)]
+use std::sync::mpsc;
+#[cfg(test)]
+use std::thread;
 use std::time::UNIX_EPOCH;
 
 /// Max idle secs.

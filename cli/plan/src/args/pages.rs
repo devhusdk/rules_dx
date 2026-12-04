@@ -7,14 +7,14 @@ pub const ROOT_PAGE: &str = "README.md";
 /// Help flag.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct HelpFlag {
-    /// Name.
-    pub name: String,
     /// Aliases.
     pub aliases: Vec<String>,
-    /// Values.
-    pub values: Vec<String>,
     /// Defaults.
     pub defaults: Vec<String>,
+    /// Name.
+    pub name: String,
+    /// Values.
+    pub values: Vec<String>,
 }
 
 /// Help positional.

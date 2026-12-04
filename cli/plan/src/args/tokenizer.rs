@@ -11,11 +11,11 @@ use core::iter;
 pub(crate) struct Tokenized {
     pub command: Command,
     pub flags: Flags,
-    pub targets: Vec<OsString>,
     pub passthrough: Vec<String>,
+    pub targets: Vec<OsString>,
 }
 
-pub(in crate) fn without_usage(text: &str) -> String {
+pub(crate) fn without_usage(text: &str) -> String {
     let mut out = String::new();
     let mut skipping = false;
     for line in text.lines() {

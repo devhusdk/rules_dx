@@ -1000,60 +1000,60 @@ static LOCK: CommandMeta = CommandMeta {
 /// Command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Command {
-    /// Security.
-    Security,
-    /// License.
-    License,
-    /// Lint.
-    Lint,
-    /// Typecheck.
-    Typecheck,
-    /// Format.
-    Format,
-    /// Generate.
-    Generate,
-    /// Build.
-    Build,
-    /// Test.
-    Test,
-    /// Coverage.
-    Coverage,
     /// Bench.
     Bench,
-    /// Run.
-    Run,
-    /// Deploy.
-    Deploy,
+    /// Build.
+    Build,
     /// Check.
     Check,
     /// Clean.
     Clean,
-    /// Update.
-    Update,
-    /// Sync.
-    Sync,
-    /// Init.
-    Init,
-    /// Upgrade.
-    Upgrade,
-    /// Status.
-    Status,
-    /// Watch.
-    Watch,
     /// Completion.
     Completion,
-    /// Docs.
-    Docs,
-    /// Worktree.
-    Worktree,
-    /// Fuzz.
-    Fuzz,
     /// Config.
     Config,
+    /// Coverage.
+    Coverage,
+    /// Deploy.
+    Deploy,
+    /// Docs.
+    Docs,
     /// Fetch.
     Fetch,
+    /// Format.
+    Format,
+    /// Fuzz.
+    Fuzz,
+    /// Generate.
+    Generate,
+    /// Init.
+    Init,
+    /// License.
+    License,
+    /// Lint.
+    Lint,
     /// Lock.
     Lock,
+    /// Run.
+    Run,
+    /// Security.
+    Security,
+    /// Status.
+    Status,
+    /// Sync.
+    Sync,
+    /// Test.
+    Test,
+    /// Typecheck.
+    Typecheck,
+    /// Update.
+    Update,
+    /// Upgrade.
+    Upgrade,
+    /// Watch.
+    Watch,
+    /// Worktree.
+    Worktree,
 }
 
 /// First slot.

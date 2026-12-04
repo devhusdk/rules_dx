@@ -55,7 +55,7 @@ RUNTIME_RESET_CARRIED = {
     Label("@rules_ocaml//cfg/ns:submodules"): [str(Label("//ocaml/tests/fixtures/runtime:greet"))],
     Label("@rules_ocaml//toolchain:toolchain"): "ocamlc.opt",
     Label("@rules_py//py/private/interpreter:python_version"): "3.13",
-    Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//tools/workspace:clippy.toml")),
+    Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
     Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
     Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],

@@ -328,6 +328,7 @@ rust_test(
         "//:MODULE.bazel",
         "//:MODULE.bazel.lock",
         "//:biome.json",
+        "//:clippy.toml",
         "//:dx.toml",
         "//.github:actions",
         "//.github:workflows",
@@ -366,7 +367,6 @@ rust_test(
         "//deploy/private:config.bzl",
         "//deploy/private/offline/bootstrap:src/lib.rs",
         "//tools/bazelisk:pin.env",
-        "//tools/workspace:clippy.toml",
     ],
     env = {
         "DX_ACTIONS": "$(rootpaths //.github:actions)",

@@ -22,7 +22,6 @@ startup:windows --output_user_root=C:/bz
 startup:windows --windows_enable_symlinks
 
 build --@rules_rust//rust/settings:extra_rustc_flags=--deny=warnings
-build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml
 common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_untyped
 common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes
 common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes_without_reason

@@ -323,6 +323,7 @@ exports_files([
     "biome.json",
     "ruff.toml",
     "rustfmt.toml",
+    "clippy.toml",
     "pnpm-workspace.yaml",
     "license.toml",
     "security.toml",
@@ -1184,6 +1185,7 @@ real_source_target(
         "deny.toml",
         "typos.toml",
         "lychee.toml",
+        "clippy.toml",
     ],
 )
 

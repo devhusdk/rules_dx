@@ -316,6 +316,9 @@ common --@rules_dx//config:clippy_flag=-Dunsafe_op_in_unsafe_fn
 common --@rules_dx//config:clippy_flag=-Dunused_must_use
 common --@rules_dx//config:clippy_flag=-Dwarnings
 
+# The workspace clippy config.
+common --@rules_dx//config:clippy_toml=//:clippy.toml
+
 # The python setup flags.
 common --modify_execution_info=PySdist.*=+block-network
 

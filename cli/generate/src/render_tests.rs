@@ -1157,6 +1157,35 @@ fn policy_families_survives_odd_input() {
 }
 
 #[test]
+fn a_root_clippy_toml_is_bound_and_exported_for_rust() {
+    let bound = |files: &[&str], roots: &[&str]| {
+        let out = rendered(&inputs(None, files, roots));
+        let rc = text(&out, dx_preset::PRESET_FILE);
+        let lines: Vec<String> = rc
+            .lines()
+            .filter(|line| line.contains("config:clippy_toml="))
+            .map(str::to_owned)
+            .collect();
+        (lines, out.contains_key("BUILD.bazel"))
+    };
+    assert_eq!(
+        bound(&["rust"], &["clippy.toml"]),
+        (
+            vec!["common --@rules_dx//config:clippy_toml=//:clippy.toml".to_owned()],
+            true
+        )
+    );
+    assert_eq!(
+        bound(&["rust"], &["clippy.toml", ".clippy.toml"]),
+        (
+            vec!["common --@rules_dx//config:clippy_toml=//:.clippy.toml".to_owned()],
+            true
+        )
+    );
+    assert_eq!(bound(&["python"], &["clippy.toml"]), (Vec::new(), false));
+}
+
+#[test]
 fn a_detected_language_writes_its_setup_flags() {
     let flag = "common --modify_execution_info=PySdist.*=+block-network";
     let with = text(

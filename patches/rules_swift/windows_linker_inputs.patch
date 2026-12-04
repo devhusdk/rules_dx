@@ -1,4 +1,4 @@
-Upstream: none (rules_swift pull request pending: pass linker_inputs to Windows link actions)
+Upstream: bazelbuild/rules_swift#2043
 diff --git a/swift/toolchains/swift_toolchain.bzl b/swift/toolchains/swift_toolchain.bzl
 --- a/swift/toolchains/swift_toolchain.bzl
 +++ b/swift/toolchains/swift_toolchain.bzl

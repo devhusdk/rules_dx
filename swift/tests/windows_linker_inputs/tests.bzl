@@ -5,13 +5,16 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 def _impl(ctx):
     env = analysistest.begin(ctx)
     links = [a for a in analysistest.target_actions(env) if a.mnemonic == "CppLink"]
-    asserts.equals(env, 1, len(links))
-    inputs = [f.basename for f in links[0].inputs.to_list()]
-    asserts.true(
-        env,
-        ctx.attr.expected_input in inputs,
-        "link inputs lack {}: {}".format(ctx.attr.expected_input, inputs),
-    )
+    if not links:
+        analysistest.fail(env, "no CppLink action")
+        return analysistest.end(env)
+    for link in links:
+        inputs = [f.basename for f in link.inputs.to_list()]
+        asserts.true(
+            env,
+            ctx.attr.expected_input in inputs,
+            "link inputs lack {}: {}".format(ctx.attr.expected_input, inputs),
+        )
     return analysistest.end(env)
 
 _test = analysistest.make(

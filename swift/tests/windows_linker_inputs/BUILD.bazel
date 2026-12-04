@@ -22,17 +22,6 @@ platform(
     ],
 )
 
-genrule(
-    name = "fake_tools",
-    outs = [
-        "swiftc.exe",
-        "swift-symbolgraph-extract.exe",
-        "swift.version",
-        "windows_sdk.lib",
-    ],
-    cmd = "touch $(OUTS)",
-)
-
 swift_tools(
     name = "tools",
     additional_inputs = [],

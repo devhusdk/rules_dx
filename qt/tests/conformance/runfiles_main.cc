@@ -6,18 +6,18 @@
 
 #include "rules_cc/cc/runfiles/runfiles.h"
 
-int main(int argc, char **argv) {
+int main(int argc, char *const *argv) {
   using rules_cc::cc::runfiles::Runfiles;
   std::string error;
   std::unique_ptr<Runfiles> runfiles(
       Runfiles::Create(argv[0], BAZEL_CURRENT_REPOSITORY, &error));
   if (runfiles == nullptr || argc < 2) {
-    std::cerr << error << std::endl;
+    std::cerr << error << "\n";
     return 1;
   }
-  std::ifstream data(runfiles->Rlocation(argv[1]));
+  const std::ifstream data(runfiles->Rlocation(argv[1]));
   if (!data) {
-    std::cerr << "cannot open " << argv[1] << std::endl;
+    std::cerr << "cannot open " << argv[1] << "\n";
     return 1;
   }
   std::stringstream content;

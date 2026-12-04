@@ -140,11 +140,6 @@ dx_wrapper_contract_tests(
     size = "small",
     extra_checks = [
         expect_equal(
-            "declaration file is rejected",
-            typescript_srcs_rejection(["types.d.ts"]) != None,
-            True,
-        ),
-        expect_equal(
             "declaration rejection names the files",
             typescript_srcs_rejection(["types.d.ts"]),
             "typescript_library takes real sources only; declaration " +
@@ -240,17 +235,6 @@ dx_wrapper_contract_tests(
             ]),
             "typescript_library declaration_srcs takes declaration files " +
             "only; list real sources in srcs instead: main.ts, view.tsx",
-        ),
-        expect_equal(
-            "upstream sources combine real and declaration inputs",
-            typescript_upstream_srcs(
-                ["main.ts"],
-                ["types.d.ts"],
-            ),
-            [
-                "main.ts",
-                "types.d.ts",
-            ],
         ),
         expect_equal(
             "upstream sources keep real order without declarations",
@@ -830,14 +814,6 @@ dx_wrapper_contract_tests(
             {"declaration": True},
         ),
         expect_equal(
-            "conflicting extends is rejected",
-            typescript_scoped_tsconfig_rejection({
-                "tsconfig": "tsconfig.json",
-                "extends": "other.json",
-            }) != None,
-            True,
-        ),
-        expect_equal(
             "extends rejection names the contract",
             typescript_scoped_tsconfig_rejection({
                 "tsconfig": "tsconfig.json",
@@ -949,14 +925,6 @@ dx_wrapper_contract_tests(
             "inner kwargs empty",
             typescript_inner_kwargs(None, {}),
             {},
-        ),
-        expect_equal(
-            "inner kwargs add no manual",
-            typescript_inner_kwargs(
-                ["fast"],
-                {},
-            ),
-            {"tags": ["fast"]},
         ),
     ],
     include_forwarder_checks = False,

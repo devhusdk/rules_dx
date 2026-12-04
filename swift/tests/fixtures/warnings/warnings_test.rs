@@ -40,12 +40,15 @@ mod tests {
         let tmp = PathBuf::from(env::var("TEST_TMPDIR").expect("TEST_TMPDIR"));
         let source = tmp.join("warn.swift");
         let module_cache = tmp.join("module-cache");
-        drop(fs::copy(&fixture, &source).expect("copy the fixture"));
+        let _copied = fs::copy(&fixture, &source).expect("copy the fixture");
         let (plain_ok, plain) = compile(&swift, &source, &module_cache, &[]);
         assert!(plain_ok, "the warning alone failed the compile\n{plain}");
         assert!(plain.contains(&format!("warning: {WARNING}")), "{plain}");
         let (strict_ok, strict) = compile(&swift, &source, &module_cache, &["-warnings-as-errors"]);
-        assert!(!strict_ok, "-warnings-as-errors compiled a warning\n{strict}");
+        assert!(
+            !strict_ok,
+            "-warnings-as-errors compiled a warning\n{strict}"
+        );
         assert!(strict.contains(&format!("error: {WARNING}")), "{strict}");
     }
 }

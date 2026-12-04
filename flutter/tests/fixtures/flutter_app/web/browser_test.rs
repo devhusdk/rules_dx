@@ -19,7 +19,7 @@ mod tests {
             if fs::metadata(entry.path()).expect("metadata").is_dir() {
                 copy_tree(&entry.path(), &target);
             } else {
-                drop(fs::copy(entry.path(), target).expect("copy file"));
+                let _copied = fs::copy(entry.path(), target).expect("copy file");
             }
         }
     }

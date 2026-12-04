@@ -7,12 +7,12 @@ use super::{
     test_outcome_event, write_report_document,
 };
 use core::iter;
-use dx_exec_core::common::check_stdout_write;
-use std::fs;
-use std::fs::File;
 use dx_error::DxError;
+use dx_exec_core::common::check_stdout_write;
 use dx_lcov::Disposition;
 use dx_lcov::LcovError;
+use std::fs;
+use std::fs::File;
 
 pub(super) fn emit_outcomes(
     output: OutputMode,
@@ -50,7 +50,7 @@ pub(super) fn emit_outcomes(
             }
         }
         filtered_notice(output, out, err, filtered)?;
-    } else if matches!(output, OutputMode::Text { .. }) {
+    } else if matches!(output, OutputMode::Text { quiet: _ }) {
         filtered_notice(output, out, err, filtered)?;
         for outcome in reported
             .iter()
@@ -75,7 +75,7 @@ pub(super) fn emit_outcome(
         if !quiet {
             emit_built(out, test_outcome_event(outcome))?;
         }
-    } else if matches!(output, OutputMode::Text { .. }) {
+    } else if matches!(output, OutputMode::Text { quiet: _ }) {
         if outcome.outcome == "passed_after_retry" {
             let attempt = outcome
                 .attempt
@@ -151,7 +151,7 @@ impl ReportSink<'_> {
                 self.out,
                 report_event(name, destination.display(), complete),
             )?;
-        } else if matches!(self.output, OutputMode::Text { .. }) && !self.stdout_report {
+        } else if matches!(self.output, OutputMode::Text { quiet: _ }) && !self.stdout_report {
             check_stdout_write(writeln!(
                 self.out,
                 "Wrote {name} report to {}.",
@@ -412,10 +412,10 @@ pub(super) fn coverage_sources(
             OutputMode::Json => {
                 emit_built(out, notice_event(&notice(code, message.clone())))?;
             }
-            OutputMode::Text { .. } if code == CODE_COVERAGE_SOURCES => {
+            OutputMode::Text { quiet: _ } if code == CODE_COVERAGE_SOURCES => {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _ } => {
                 dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
             }
             OutputMode::Diff => {}
@@ -482,9 +482,9 @@ pub(super) fn read_events(
         Some(output_locations(invocation, workspace, verb, query_runner))
     }) {
         Ok(events) => match events.problem.clone() {
-            Some(problem) if bazel_code == 0 => Err(DxError::failure(format!(
-                "invalid build events: {problem}"
-            ))),
+            Some(problem) if bazel_code == 0 => {
+                Err(DxError::failure(format!("invalid build events: {problem}")))
+            }
             Some(problem) => Ok((events, Some(format!("build events end early: {problem}")))),
             None => Ok((events, None)),
         },
@@ -492,8 +492,6 @@ pub(super) fn read_events(
             TestEvents::default(),
             Some(format!("invalid build events: {error}")),
         )),
-        Err(error) => Err(DxError::failure(format!(
-            "invalid build events: {error}"
-        ))),
+        Err(error) => Err(DxError::failure(format!("invalid build events: {error}"))),
     }
 }

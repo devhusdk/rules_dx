@@ -6,6 +6,7 @@
     clippy::wildcard_enum_match_arm
 )]
 
+use crate::changed_coverage::ChangedGate;
 use crate::coverage_candidate::{Candidate, Unavailable, candidate, tracked_orphans};
 use dx_bep::{
     ArtifactReader, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
@@ -26,6 +27,7 @@ use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::{group_skipped, skipped_notice};
 use dx_lcov::{CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, parse_source_manifest};
+use dx_output::Severity;
 use dx_output::{
     ActionCounts, FinishedCounts, NoticeEvent, OutputMode, TestCase, TestCounts, TestOutcome,
     command_finished, notice_event, report_event, test_outcome_event, test_result_record,
@@ -40,8 +42,6 @@ use dx_plan::resolve::QueryRunner;
 use std::collections::BTreeMap;
 use std::io::{BufReader, Write};
 use std::path::Path;
-use crate::changed_coverage::ChangedGate;
-use dx_output::Severity;
 
 mod account;
 mod changed_coverage;
@@ -187,7 +187,7 @@ fn gather(
         bazel_code,
         query_runner,
         whole_repo,
-        ..
+        streamed: _,
     } = *ctx;
     let read = read_events(invocation, workspace, verb, bep, bazel_code, query_runner);
     let sources = if verb == WorkflowVerb::Coverage
@@ -275,7 +275,7 @@ fn emit_phase(
         query_runner,
         whole_repo,
         streamed,
-        ..
+        bep: _,
     } = *ctx;
     let Gathered {
         events,
@@ -381,7 +381,12 @@ fn finish(
     let Ctx {
         invocation,
         bazel_code,
-        ..
+        bep: _,
+        query_runner: _,
+        streamed: _,
+        verb: _,
+        whole_repo: _,
+        workspace: _,
     } = *ctx;
     let reported = &gathered.reported;
     let counts = &emitted.counts;
@@ -696,7 +701,7 @@ fn no_tests_in_workspace(
                 return exit;
             }
         }
-        OutputMode::Text { .. } => {
+        OutputMode::Text { quiet: _ } => {
             dx_output::write_stderr(err, format_args!("dx: {message}\n"));
         }
         OutputMode::Diff => {}

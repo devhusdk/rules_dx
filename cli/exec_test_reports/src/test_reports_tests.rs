@@ -1,4 +1,15 @@
+use super::Evidence;
+use super::LiveTests;
+use super::Sources;
+use super::Streamed;
+use super::account;
+use super::account::LOG_TAIL_BYTES;
+use super::live::PROGRESS_EVERY;
 use super::stable_exec_path;
+use dx_bep::TestEvents;
+use dx_lcov::CellAccount;
+use dx_output::OutputMode;
+use dx_output::TestOutcome;
 use dx_plan::plan::WorkflowVerb;
 use dx_plan::reports;
 use dx_plan::reports::Destination;
@@ -7,17 +18,6 @@ use std::io;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Instant;
-use dx_bep::TestEvents;
-use dx_lcov::CellAccount;
-use dx_output::OutputMode;
-use dx_output::TestOutcome;
-use super::Evidence;
-use super::LiveTests;
-use super::Sources;
-use super::Streamed;
-use super::account;
-use super::account::LOG_TAIL_BYTES;
-use super::live::PROGRESS_EVERY;
 
 #[test]
 fn log_tail_keeps_last_forty_lines() {
@@ -26,18 +26,12 @@ fn log_tail_keeps_last_forty_lines() {
         .collect::<Vec<_>>()
         .concat();
     let want: Vec<String> = (11..=50).map(|num| format!("line {num}")).collect();
-    assert_eq!(
-        account::log_tail(text.as_bytes()),
-        Some(want.join("\n"))
-    );
+    assert_eq!(account::log_tail(text.as_bytes()), Some(want.join("\n")));
 }
 
 #[test]
 fn log_tail_returns_short_logs_whole() {
-    assert_eq!(
-        account::log_tail(b"a\nb\nc\n"),
-        Some("a\nb\nc".to_owned())
-    );
+    assert_eq!(account::log_tail(b"a\nb\nc\n"), Some("a\nb\nc".to_owned()));
 }
 
 #[test]
@@ -486,12 +480,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
         "testSummary": {"overallStatus": "FAILED"},
     })));
     fs::write(&bep, &stream).expect("bep");
-    live.poll(
-        &mut out,
-        &mut err,
-        start + PROGRESS_EVERY,
-        false,
-    );
+    live.poll(&mut out, &mut err, start + PROGRESS_EVERY, false);
     let events: Vec<serde_json::Value> = String::from_utf8(out.clone())
         .expect("utf-8")
         .lines()
@@ -506,12 +495,7 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
         "{progress}"
     );
     assert!(!progress.contains("interrupted"), "{progress}");
-    live.poll(
-        &mut out,
-        &mut err,
-        start + PROGRESS_EVERY,
-        true,
-    );
+    live.poll(&mut out, &mut err, start + PROGRESS_EVERY, true);
     let interrupted = String::from_utf8_lossy(&err).into_owned();
     assert!(interrupted.contains("(interrupted)"), "{interrupted}");
     assert!(

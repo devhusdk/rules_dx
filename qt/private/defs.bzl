@@ -348,8 +348,12 @@ def _tidy_profile(kwargs, test):
 def _gate(kwargs):
     kwargs["target_compatible_with"] = kwargs.get("target_compatible_with", []) + QT_COMPATIBLE_WITH
 
+def _system_headers(kwargs):
+    kwargs["features"] = kwargs.get("features", []) + ["external_include_paths"]
+
 def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True, static = False):
     _gate(kwargs)
+    _system_headers(kwargs)
     _tidy_profile(kwargs, "test" in modules)
     effective_deps = _qt_deps(qt, deps, modules, forms)
     tags = kwargs.pop("tags", None)
@@ -461,6 +465,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
     tags = kwargs.get("tags", None)
     _generate(name, qt, effective_deps, hdrs, moc_hdrs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), resources, resource_prefix, translations, [], None, [], "1.0", tags, True if test else kwargs.get("testonly", None), kwargs.get("target_compatible_with", None))
     upstream_kwargs = dict(kwargs)
+    _system_headers(upstream_kwargs)
     upstream_kwargs.setdefault("linkstatic", select({"@platforms//os:windows": True, "//conditions:default": False}))
     upstream_kwargs["linkopts"] = upstream_kwargs.get("linkopts", []) + _no_object_linkopts()
     if not test:

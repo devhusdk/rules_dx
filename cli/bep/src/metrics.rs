@@ -3,11 +3,17 @@ use std::io::BufRead;
 use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// Action summary.
 pub struct ActionSummary {
+    /// The created.
     pub created: u64,
+    /// The executed.
     pub executed: u64,
+    /// The disk cache hits.
     pub disk_cache_hits: u64,
+    /// The remote cache hits.
     pub remote_cache_hits: u64,
+    /// The local cache hits.
     pub local_cache_hits: u64,
 }
 
@@ -16,7 +22,12 @@ const REMOTE_RUNNER: &str = "remote cache hit";
 const TOTAL_RUNNER: &str = "total";
 const INTERNAL_RUNNER: &str = "internal";
 
-pub fn collect_action_summary(reader: impl BufRead) -> Option<ActionSummary> {
+/// Collect action summary.
+#[inline]
+pub fn collect_action_summary<R>(reader: R) -> Option<ActionSummary>
+where
+    R: BufRead,
+{
     let mut found = None;
     for line in crate::readable_lines(reader) {
         if !line.contains("\"buildMetrics\"") {
@@ -35,7 +46,12 @@ pub fn collect_action_summary(reader: impl BufRead) -> Option<ActionSummary> {
     found
 }
 
-pub fn collect_bytes_received(reader: impl BufRead) -> Option<u64> {
+/// Collect bytes received.
+#[inline]
+pub fn collect_bytes_received<R>(reader: R) -> Option<u64>
+where
+    R: BufRead,
+{
     let mut found = None;
     for line in crate::readable_lines(reader) {
         if !line.contains("\"bytesRecv\"") {
@@ -54,21 +70,35 @@ pub fn collect_bytes_received(reader: impl BufRead) -> Option<u64> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Mnemonic time.
 pub struct MnemonicTime {
+    /// The mnemonic.
     pub mnemonic: String,
+    /// The executed.
     pub executed: u64,
+    /// The cpu ms.
     pub cpu_ms: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Build totals.
 pub struct BuildTotals {
+    /// The wall ms.
     pub wall_ms: Option<u64>,
+    /// The peak heap bytes.
     pub peak_heap_bytes: Option<u64>,
+    /// The critical path ms.
     pub critical_path_ms: Option<u64>,
+    /// The mnemonics.
     pub mnemonics: Vec<MnemonicTime>,
 }
 
-pub fn collect_build_totals(reader: impl BufRead) -> Option<BuildTotals> {
+/// Collect build totals.
+#[inline]
+pub fn collect_build_totals<R>(reader: R) -> Option<BuildTotals>
+where
+    R: BufRead,
+{
     let mut found = None;
     for line in crate::readable_lines(reader) {
         if !line.contains("\"buildMetrics\"") {
@@ -105,10 +135,11 @@ fn parse_totals(metrics: &Value) -> BuildTotals {
                 .collect()
         })
         .unwrap_or_default();
-    mnemonics.sort_by(|a, b| {
-        b.cpu_ms
-            .cmp(&a.cpu_ms)
-            .then_with(|| a.mnemonic.cmp(&b.mnemonic))
+    mnemonics.sort_by(|left, right| {
+        right
+            .cpu_ms
+            .cmp(&left.cpu_ms)
+            .then_with(|| left.mnemonic.cmp(&right.mnemonic))
     });
     BuildTotals {
         wall_ms: present("/timingMetrics/wallTimeInMs"),
@@ -145,17 +176,17 @@ fn parse_summary(summary: &Value) -> ActionSummary {
 }
 
 fn duration_ms(value: Option<&Value>) -> u64 {
-    let Some(Value::String(text)) = value else {
+    let Some(text) = value.and_then(Value::as_str) else {
         return 0;
     };
     let Some(seconds) = text.strip_suffix('s') else {
         return 0;
     };
-    let (whole, fraction) = seconds.split_once('.').unwrap_or((seconds, ""));
-    let Ok(whole) = whole.parse::<u64>() else {
+    let (whole_text, fraction) = seconds.split_once('.').unwrap_or((seconds, ""));
+    let Ok(whole) = whole_text.parse::<u64>() else {
         return 0;
     };
-    if !fraction.bytes().all(|b| b.is_ascii_digit()) {
+    if !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
         return 0;
     }
     let millis: String = fraction.chars().chain("000".chars()).take(3).collect();
@@ -165,11 +196,10 @@ fn duration_ms(value: Option<&Value>) -> u64 {
 }
 
 fn count_of(value: Option<&Value>) -> u64 {
-    match value {
-        Some(Value::String(text)) => text.parse().unwrap_or(0),
-        Some(Value::Number(number)) => number.as_u64().unwrap_or(0),
-        _ => 0,
-    }
+    value.map_or(0, |inner| match inner.as_str() {
+        Some(text) => text.parse().unwrap_or(0),
+        None => inner.as_u64().unwrap_or(0),
+    })
 }
 
 #[cfg(test)]
@@ -209,14 +239,14 @@ mod tests {
         let line = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"timingMetrics":{"wallTimeInMs":"4200","criticalPathTime":"3.500s"},"memoryMetrics":{"peakPostGcHeapSize":"1048576"},"actionSummary":{"actionData":[{"mnemonic":"Genrule","actionsExecuted":"1","userTime":"0.010s","systemTime":"0.005s"},{"mnemonic":"CppCompile","actionsExecuted":"7","userTime":"0.900s","systemTime":"0.100s"}]}}}"#;
         let totals = collect_build_totals(line.as_bytes()).expect("totals");
         assert_eq!(totals.wall_ms, Some(4200));
-        assert_eq!(totals.peak_heap_bytes, Some(1_048_576));
+        assert_eq!(totals.peak_heap_bytes, Some(0x10_0000));
         assert_eq!(totals.critical_path_ms, Some(3500));
         assert_eq!(totals.mnemonics[0].mnemonic, "CppCompile");
         assert_eq!(totals.mnemonics[0].executed, 7);
         assert_eq!(totals.mnemonics[0].cpu_ms, 1000);
         assert_eq!(totals.mnemonics[1].cpu_ms, 15);
         assert_eq!(
-            collect_build_totals(r#"{"id":{"started":{}}}"#.as_bytes()),
+            collect_build_totals(br#"{"id":{"started":{}}}"#.as_slice()),
             None
         );
     }
@@ -280,15 +310,15 @@ mod tests {
         assert_eq!(summary.created, 2400);
         assert_eq!(summary.executed, 0);
         let with_tests = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsExecuted":"2015","runnerCount":[{"name":"total","count":2015},{"name":"internal","count":2005},{"name":"remote cache hit","count":2},{"name":"linux-sandbox","count":5,"execKind":"Local"},{"name":"remote","count":3,"execKind":"Remote"}]}}}"#;
-        let summary = collect(&[with_tests]).expect("summary");
-        assert_eq!(summary.executed, 8);
-        assert_eq!(summary.remote_cache_hits, 2);
+        let tested = collect(&[with_tests]).expect("summary");
+        assert_eq!(tested.executed, 8);
+        assert_eq!(tested.remote_cache_hits, 2);
     }
 
     #[test]
     fn metrics_skips_cut_off_action_counts_line() {
         let cut = FULL
-            .get(..FULL.len() / 2)
+            .get(..FULL.len().saturating_div(2))
             .expect("string slice within bounds");
         assert_eq!(collect(&[r#"{"id":{"started":{}}}"#, cut]), None);
         assert!(collect(&[FULL, cut]).is_some());

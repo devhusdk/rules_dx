@@ -1,15 +1,22 @@
+use std::fs;
+use std::io::Error;
 use std::path::Path;
 
 use crate::util::{Failure, Outcome, has_extension, reject, usage};
 use crate::xcode::{Tools, components};
 
 #[derive(Debug, Default, PartialEq, Eq)]
+/// The declared.
 pub struct Declared {
+    /// The platforms.
     pub platforms: Vec<String>,
+    /// The versions.
     pub versions: Vec<String>,
 }
 
 #[must_use]
+/// Implements declared.
+#[inline]
 pub fn declared(loads: &str, version_min: &str) -> Declared {
     let mut found = Declared::default();
     let mut command = "";
@@ -59,6 +66,7 @@ fn newest(versions: &[String]) -> &str {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
     let [
         kind,
@@ -139,8 +147,7 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
             "{key}={name} arch={arch} platform={sdk} minos={newest}\n"
         ));
     }
-    std::fs::write(Path::new(report), text).map_err(|error: std::io::Error| -> Failure {
-        usage(format!("cannot write {report}: {error}"))
-    })?;
+    fs::write(Path::new(report), text)
+        .map_err(|error: Error| -> Failure { usage(format!("cannot write {report}: {error}")) })?;
     Ok(0)
 }

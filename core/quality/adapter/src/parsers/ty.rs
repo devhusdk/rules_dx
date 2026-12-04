@@ -1,11 +1,13 @@
-use super::{FileFinding, ParseError, finding, lines, located, missing, require_findings};
+//! Parser for ty output.
+
+use super::common::{FileFinding, ParseError, finding, lines, located, missing, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-fn ty_diagnostic<'a>(
-    line: &'a str,
-    files: &[&'a str],
-) -> Result<(&'a str, u64, u64, ToolSeverity, &'a str, String), ParseError> {
+fn ty_diagnostic<'input>(
+    line: &'input str,
+    files: &[&'input str],
+) -> Result<(&'input str, u64, u64, ToolSeverity, &'input str, String), ParseError> {
     const TOOL: &str = "ty";
     let (path, rest) = located(TOOL, line, files)?;
     let mut parts = rest.splitn(3, ':');
@@ -55,6 +57,12 @@ fn ty_diagnostic<'a>(
     }
 }
 
+/// Parses ty.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_ty(
     stdout: &[u8],
     code: Option<i32>,
@@ -99,7 +107,7 @@ mod tests {
             "/s/dirty.py:1:10: error[invalid-assignment] Object of type `Literal[\"hello\"]` is not assignable to `int`\n",
             "Found 1 diagnostic\n",
         );
-        let findings = parse_ty(stdout.as_bytes(), Some(1), &["/s/dirty.py"]).expect("parsed");
+        let findings = parse_ty(stdout.as_bytes(), Some(1_i32), &["/s/dirty.py"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/dirty.py");
         assert_eq!(findings[0].finding.tool_id, "ty");
@@ -117,11 +125,24 @@ mod tests {
         );
         let actual = &findings[0].finding.suggestions;
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_ty(b"All checks passed!\n", Some(0), &["/s/dirty.py"]).expect("parsed");
+        let actual =
+            parse_ty(b"All checks passed!\n", Some(0_i32), &["/s/dirty.py"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_ty(b"All checks passed!\n", Some(1), &["/s/dirty.py"]).is_err());
-        assert!(parse_ty(b"garbage\n", Some(1), &["/s/dirty.py"]).is_err());
-        assert!(parse_ty(stdout.as_bytes(), Some(1), &["/s/other.py"]).is_err());
+        assert!(
+            parse_ty(b"All checks passed!\n", Some(1_i32), &["/s/dirty.py"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ty(b"garbage\n", Some(1_i32), &["/s/dirty.py"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ty(stdout.as_bytes(), Some(1_i32), &["/s/other.py"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -132,7 +153,7 @@ mod tests {
         );
         let findings = parse_ty(
             stdout.as_bytes(),
-            Some(1),
+            Some(1_i32),
             &["core/quality/testdata/real_dirty.py"],
         )
         .expect("parsed");
@@ -153,9 +174,17 @@ mod tests {
 
     #[test]
     fn ty_grammar_mismatches_are_fail_closed() {
-        assert!(parse_ty(b"/s/a.py:1:1: info[rule] msg\n", Some(1), &["/s/a.py"]).is_err());
-        assert!(parse_ty(b"/s/a.py:0:1: error[rule] msg\n", Some(1), &["/s/a.py"]).is_err());
-        assert!(parse_ty(&[0xff], Some(1), &["/s/a.py"]).is_err());
+        assert!(
+            parse_ty(b"/s/a.py:1:1: info[rule] msg\n", Some(1_i32), &["/s/a.py"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_ty(b"/s/a.py:0:1: error[rule] msg\n", Some(1_i32), &["/s/a.py"])
+                .err()
+                .is_some()
+        );
+        assert!(parse_ty(&[0xff], Some(1_i32), &["/s/a.py"]).err().is_some());
     }
 
     #[test]
@@ -163,7 +192,7 @@ mod tests {
         let file = "C:\\tmp\\a.py";
         let findings = parse_ty(
             "C:\\tmp\\a.py:3:1: error[invalid-assignment] bad\n".as_bytes(),
-            Some(1),
+            Some(1_i32),
             &[file],
         )
         .expect("parsed");

@@ -1,3 +1,4 @@
+use std::fs;
 use super::*;
 use dx_test_scratch::{scratch, write};
 use dx_user_patches::Patch;
@@ -56,11 +57,11 @@ fn apply(root: &Path, plan: &UserPatches) {
         write(root, &edit.path, &edit.new).unwrap();
     }
     for path in &plan.removals {
-        std::fs::remove_file(root.join(path)).unwrap();
+        fs::remove_file(root.join(path)).unwrap();
     }
 }
 
-fn edited<'a>(plan: &'a UserPatches, path: &str) -> &'a str {
+fn edited<'src>(plan: &'src UserPatches, path: &str) -> &'src str {
     &plan
         .edits
         .iter()
@@ -164,8 +165,8 @@ fn removes_files_it_did_not_write() {
 fn plans_nothing_outside_a_consumer() {
     let (_dir, plan) = plan_for("module(name = \"rules_dx\")\n", &[FOO]);
     assert_eq!(plan, UserPatches::default());
-    let (_dir, plan) = plan_for("module(name = \"app\")\n", &[FOO]);
-    assert_eq!(plan, UserPatches::default());
+    let (_dir_2, plan_2) = plan_for("module(name = \"app\")\n", &[FOO]);
+    assert_eq!(plan_2, UserPatches::default());
 }
 
 #[test]
@@ -173,8 +174,8 @@ fn skips_an_opt_in_module_the_consumer_does_not_depend_on() {
     let (_dir, plan) = plan_for(CONSUMER, &[BAR]);
     assert_eq!(plan, UserPatches::default());
     let module = format!("{CONSUMER}bazel_dep(name = \"bar\", version = \"1.0.0\")\n");
-    let (_dir, plan) = plan_for(&module, &[BAR]);
-    assert!(edited(&plan, INCLUDE).contains("module_name = \"bar\""));
+    let (_dir_3, plan_3) = plan_for(&module, &[BAR]);
+    assert!(edited(&plan_3, INCLUDE).contains("module_name = \"bar\""));
 }
 
 #[test]
@@ -224,9 +225,9 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
     let (dir, plan) = plan_for(&format!("{CONSUMER}{mine}"), &[FOO, GO]);
     apply(dir.path(), &plan);
     assert!(module_text(&plan).contains("include(\""));
-    let plan = plan_with(dir.path(), &[]).expect("plan");
+    let plan_4 = plan_with(dir.path(), &[]).expect("plan");
     assert_eq!(
-        plan.removals,
+        plan_4.removals,
         [
             "third_party/rules_dx/.gitattributes",
             "third_party/rules_dx/BUILD.bazel",
@@ -235,7 +236,7 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
             "third_party/rules_dx/rules_go.root_sdk_toolchains.patch",
         ]
     );
-    assert_eq!(module_text(&plan), format!("{CONSUMER}{mine}"));
+    assert_eq!(module_text(&plan_4), format!("{CONSUMER}{mine}"));
 }
 
 #[test]

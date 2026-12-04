@@ -52,7 +52,7 @@ def dx_framework_jest_config_rule(config, doc):
 def dx_framework_forward_rule(language, ext):
     """Creates the forwarding rule for one JS-framework wrapper."""
     return dx_library_forward_rule(
-        dx_language_spec(what = language + "_*", quality_specs = [(language, language)], allow_files = [ext]),
+        dx_language_spec(what = language + "_*", quality_specs = [(language, language)], allow_files = [ext, ".d.ts"]),
         dx_forward_spec(
             provides = [_JsInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
             required_providers = [(_JsInfo, "JsInfo")],

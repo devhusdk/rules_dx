@@ -15,6 +15,7 @@ load("//javascript/private/quality:defs.bzl", "js_tool_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":aspect_tools.bzl", "aspect_tools_json")
+load(":cache_key_tests.bzl", "quality_cache_key_test")
 load(":config_subject.bzl", "config_subject")
 load(":foreign_hint.bzl", "foreign_hint")
 load(":js_node_fixture.bzl", "ambiguous_nodes", "windows_failure_test")
@@ -1492,6 +1493,12 @@ rmeta_typecheck_test(
     target_under_test = ":fixture_upstream_rust",
 )
 
+quality_cache_key_test(
+    name = "quality_cache_key_test",
+    size = "small",
+    target_under_test = ":fixture_real_javascript",
+)
+
 pipelined_rmeta_paths_test(
     name = "fixture_upstream_rust_rmeta_paths_test",
     size = "small",
@@ -1707,6 +1714,7 @@ test_suite(
         ":fixture_upstream_rust_rmeta_paths_test",
         ":fixture_upstream_rust_rmeta_typecheck_test",
         ":pulldown_cmark_no_pipelining_test",
+        ":quality_cache_key_test",
         ":real_aspect_presence",
         ":real_docs_shards",
         ":real_result_check_spaces_test",

@@ -1,13 +1,13 @@
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::parsers::FileFinding;
 use quality_adapter::{commands, parsers, sqlfluff_config, sqlfluff_preflight};
 
 use super::check::ToolDef;
 use super::{
-    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_base,
-    parsed,
+    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_base, parsed,
 };
 
 struct ConfigRun {
@@ -206,7 +206,7 @@ impl RealBackend {
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_sqlfluff(&out.stdout, &out.stderr, out.code, &strs),
+                parse_sqlfluff(&out.stdout, &out.stderr, out.code, &strs),
             )?);
         }
         Ok(findings)

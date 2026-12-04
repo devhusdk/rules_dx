@@ -5,6 +5,8 @@
     reason = "the Starlark syntax tree has dozens of variants and each match names the few it reads"
 )]
 
+/// The `build_edit` module.
+pub mod build_edit;
 /// The `flow` module.
 pub mod flow;
 /// The `identity` module.

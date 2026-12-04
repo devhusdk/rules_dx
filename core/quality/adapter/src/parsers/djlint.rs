@@ -1,11 +1,21 @@
+//! Parser for djlint output.
+
 use crate::{ColumnEncoding, TextPosition};
 use std::path::Path;
 
-use super::{FileFinding, ParseError, as_text, code_name, finding, missing, unformatted_at};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, missing, unformatted_at,
+};
 use crate::ToolSeverity;
 
 const TOOL: &str = "djlint";
 
+/// Djlint ran.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn djlint_ran(stderr: &[u8]) -> Result<(), ParseError> {
     let text = String::from_utf8_lossy(stderr);
     if let Some(line) = text
@@ -23,6 +33,12 @@ pub fn djlint_ran(stderr: &[u8]) -> Result<(), ParseError> {
     Ok(())
 }
 
+/// Parses djlint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_djlint(
     stdout: &[u8],
     code: Option<i32>,
@@ -62,6 +78,12 @@ pub fn parse_djlint(
     Ok(findings)
 }
 
+/// Parses djlint format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_djlint_format(
     stdout: &[u8],
     code: Option<i32>,
@@ -141,7 +163,7 @@ fn updated_count(line: &str) -> Option<usize> {
     count.parse().ok()
 }
 
-fn named<'a>(files: &[&'a str], name: &str) -> Result<&'a str, ParseError> {
+fn named<'input>(files: &[&'input str], name: &str) -> Result<&'input str, ParseError> {
     let unknown = || ParseError::UnknownFile {
         tool: TOOL,
         path: name.to_owned(),
@@ -169,14 +191,14 @@ mod tests {
     #[test]
     fn a_configuration_that_failed_to_load_or_skipped_the_file_is_an_error() {
         let line = b"Failed to load config file /w/x.djlint.toml. Expected ']' (at line 1)\n";
-        assert!(djlint_ran(line).is_err());
-        assert!(djlint_ran(b"").is_ok());
-        assert!(djlint_ran(b"No files to check!\n").is_err());
+        assert!(djlint_ran(line).err().is_some());
+        assert!(djlint_ran(b"").ok().is_some());
+        assert!(djlint_ran(b"No files to check!\n").err().is_some());
     }
 
     #[test]
     fn lint_reports_rule_message_and_position() {
-        let found = parse_djlint(LINT_DIRTY.as_bytes(), Some(1), FILES).expect("parsed");
+        let found = parse_djlint(LINT_DIRTY.as_bytes(), Some(1_i32), FILES).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].file, "/s/templates/base.html");
         assert_eq!(found[0].finding.rule_id, "H030");
@@ -185,47 +207,93 @@ mod tests {
         assert_eq!(found[1].file, "/s/templates/page.html");
         assert_eq!(found[1].finding.severity, ToolSeverity::Warning);
         assert_eq!(found[1].finding.start.line, 2);
-        let actual = parse_djlint(b"", Some(0), FILES).expect("clean");
+        let actual = parse_djlint(b"", Some(0_i32), FILES).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
     #[test]
     fn lint_rejects_output_outside_the_grammar() {
-        assert!(parse_djlint(b"", Some(1), FILES).is_err());
-        assert!(parse_djlint(b"", Some(2), FILES).is_err());
-        assert!(parse_djlint(LINT_DIRTY.as_bytes(), Some(0), FILES).is_err());
-        assert!(parse_djlint(b"other.html:1:1: H001 x\n", Some(1), FILES).is_err());
-        assert!(parse_djlint(b"page.html:1:1: lowercase x\n", Some(1), FILES).is_err());
-        assert!(parse_djlint(b"page.html:1:1: H001\n", Some(1), FILES).is_err());
-        assert!(parse_djlint(b"Error: bad profile\n", Some(2), FILES).is_err());
-        assert!(parse_djlint(&[0xff], Some(1), FILES).is_err());
+        assert!(parse_djlint(b"", Some(1_i32), FILES).err().is_some());
+        assert!(parse_djlint(b"", Some(2_i32), FILES).err().is_some());
+        assert!(
+            parse_djlint(LINT_DIRTY.as_bytes(), Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_djlint(b"other.html:1:1: H001 x\n", Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_djlint(b"page.html:1:1: lowercase x\n", Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_djlint(b"page.html:1:1: H001\n", Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_djlint(b"Error: bad profile\n", Some(2_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_djlint(&[0xff], Some(1_i32), FILES).err().is_some());
     }
     #[test]
     fn a_name_that_fits_two_files_is_refused() {
         let files = ["/s/a/page.html", "/s/b/page.html"];
-        assert!(parse_djlint(b"page.html:1:1: H001 x\n", Some(1), &files).is_err());
-        let found = parse_djlint(b"a/page.html:1:1: H001 x\n", Some(1), &files).expect("parsed");
+        assert!(
+            parse_djlint(b"page.html:1:1: H001 x\n", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        let found =
+            parse_djlint(b"a/page.html:1:1: H001 x\n", Some(1_i32), &files).expect("parsed");
         assert_eq!(found[0].file, "/s/a/page.html");
     }
     #[test]
     fn format_names_each_file_it_would_change() {
-        let found = parse_djlint_format(CHECK_DIRTY.as_bytes(), Some(1), FILES).expect("parsed");
+        let found =
+            parse_djlint_format(CHECK_DIRTY.as_bytes(), Some(1_i32), FILES).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/s/templates/page.html");
         assert_eq!(found[0].finding.message, "file is not formatted");
         let clean = b"Checking 2/2 files\n\n\n0 files would be updated.\n\n";
-        let actual = parse_djlint_format(clean, Some(0), FILES).expect("clean");
+        let actual = parse_djlint_format(clean, Some(0_i32), FILES).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
     #[test]
     fn format_rejects_output_outside_the_grammar() {
-        assert!(parse_djlint_format(b"", Some(0), FILES).is_err());
-        assert!(parse_djlint_format(CHECK_DIRTY.as_bytes(), Some(0), FILES).is_err());
+        assert!(parse_djlint_format(b"", Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_djlint_format(CHECK_DIRTY.as_bytes(), Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
         let clean = b"0 files would be updated.\n";
-        assert!(parse_djlint_format(clean, Some(1), FILES).is_err());
+        assert!(
+            parse_djlint_format(clean, Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
         let miscounted = CHECK_DIRTY.replace("1 file would", "2 files would");
-        assert!(parse_djlint_format(miscounted.as_bytes(), Some(1), FILES).is_err());
+        assert!(
+            parse_djlint_format(miscounted.as_bytes(), Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
         let unknown = CHECK_DIRTY.replace("templates/page.html", "templates/other.html");
-        assert!(parse_djlint_format(unknown.as_bytes(), Some(1), FILES).is_err());
-        assert!(parse_djlint_format(&[0xff], Some(1), FILES).is_err());
+        assert!(
+            parse_djlint_format(unknown.as_bytes(), Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_djlint_format(&[0xff], Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
     }
 }

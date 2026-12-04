@@ -1,12 +1,20 @@
+//! Parser for chktex output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding, located, missing};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, located, missing};
 
 const TOOL: &str = "chktex";
 const UNREADABLE: &str = "Unable to open the TeX file";
 const FIELDS: usize = 6;
 
+/// Parses chktex.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_chktex(
     stdout: &[u8],
     stderr: &[u8],
@@ -33,7 +41,7 @@ pub fn parse_chktex(
         ));
     }
     let mut out = Vec::new();
-    let mut worst = 0;
+    let mut worst = 0_i32;
     for line in as_text(TOOL, stdout)?
         .lines()
         .filter(|l| !l.trim().is_empty())
@@ -69,9 +77,9 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<(FileFinding, i32), ParseErr
     let column = number(column, 1)?;
     let length = number(length, 0)?;
     let (severity, level) = match kind {
-        "Error" => (ToolSeverity::Error, 3),
-        "Warning" => (ToolSeverity::Warning, 2),
-        "Message" => (ToolSeverity::Warning, 0),
+        "Error" => (ToolSeverity::Error, 3_i32),
+        "Warning" => (ToolSeverity::Warning, 2_i32),
+        "Message" => (ToolSeverity::Warning, 0_i32),
         _ => return Err(missing(TOOL, "kind", line)),
     };
     let message = message.trim();
@@ -119,13 +127,13 @@ mod tests {
 
     #[test]
     fn chktex_clean_run() {
-        let actual = run("", "", Some(0)).expect("parsed");
+        let actual = run("", "", Some(0_i32)).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn chktex_warning_keeps_rule_position_end_and_colons() {
-        let found = run(WARN, "", Some(2)).expect("parsed");
+        let found = run(WARN, "", Some(2_i32)).expect("parsed");
         assert_eq!(found.len(), 1);
         let item = &found[0].finding;
         assert_eq!(found[0].file, "/s/doc/a.tex");
@@ -139,7 +147,7 @@ mod tests {
 
     #[test]
     fn chktex_error_at_exit_three() {
-        let found = run(&format!("{WARN}{ERR}"), "", Some(3)).expect("parsed");
+        let found = run(&format!("{WARN}{ERR}"), "", Some(3_i32)).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[1].finding.severity, ToolSeverity::Error);
         assert_eq!(found[1].finding.end, None);
@@ -147,8 +155,8 @@ mod tests {
 
     #[test]
     fn chktex_message_only_output_is_exit_zero() {
-        assert_eq!(run(NOTE, "", Some(0)).expect("parsed").len(), 1);
-        assert!(run(NOTE, "", Some(2)).is_err());
+        assert_eq!(run(NOTE, "", Some(0_i32)).expect("parsed").len(), 1);
+        assert!(run(NOTE, "", Some(2_i32)).err().is_some());
     }
 
     #[test]
@@ -156,43 +164,63 @@ mod tests {
         let error = run(
             "",
             "ChkTeX: Unable to open the TeX file `a.tex'.\n",
-            Some(0),
+            Some(0_i32),
         )
         .expect_err("unreadable");
         assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
         assert!(matches!(
-            run("", "other\n", Some(0)),
+            run("", "other\n", Some(0_i32)),
             Err(ParseError::Shape { .. })
         ));
     }
 
     #[test]
     fn chktex_unknown_exits_are_never_clean() {
-        for code in [Some(1), Some(4), None] {
-            assert!(run("", "", code).is_err());
-            assert!(run(WARN, "", code).is_err());
+        for code in [Some(1_i32), Some(4_i32), None] {
+            assert!(run("", "", code).err().is_some());
+            assert!(run(WARN, "", code).err().is_some());
         }
     }
 
     #[test]
     fn chktex_exit_must_match_the_printed_level() {
-        assert!(run("", "", Some(2)).is_err());
-        assert!(run(ERR, "", Some(2)).is_err());
-        assert!(run(WARN, "", Some(0)).is_err());
+        assert!(run("", "", Some(2_i32)).err().is_some());
+        assert!(run(ERR, "", Some(2_i32)).err().is_some());
+        assert!(run(WARN, "", Some(0_i32)).err().is_some());
     }
 
     #[test]
     fn chktex_rejects_malformed_lines() {
-        assert!(run("junk\n", "", Some(2)).is_err());
-        assert!(run("/other.tex:1:1:0:Warning:1:m\n", "", Some(2)).is_err());
-        assert!(run("/s/doc/a.tex:1:1:0:Fatal:1:m\n", "", Some(2)).is_err());
-        assert!(run("/s/doc/a.tex:0:1:0:Warning:1:m\n", "", Some(2)).is_err());
-        assert!(run("/s/doc/a.tex:1:1:0:Warning::m\n", "", Some(2)).is_err());
+        assert!(run("junk\n", "", Some(2_i32)).err().is_some());
+        assert!(
+            run("/other.tex:1:1:0:Warning:1:m\n", "", Some(2_i32))
+                .err()
+                .is_some()
+        );
+        assert!(
+            run("/s/doc/a.tex:1:1:0:Fatal:1:m\n", "", Some(2_i32))
+                .err()
+                .is_some()
+        );
+        assert!(
+            run("/s/doc/a.tex:0:1:0:Warning:1:m\n", "", Some(2_i32))
+                .err()
+                .is_some()
+        );
+        assert!(
+            run("/s/doc/a.tex:1:1:0:Warning::m\n", "", Some(2_i32))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn chktex_checks_exactly_one_file() {
-        assert!(parse_chktex(b"", b"", Some(0), &[]).is_err());
-        assert!(parse_chktex(b"", b"", Some(0), &["a.tex", "b.tex"]).is_err());
+        assert!(parse_chktex(b"", b"", Some(0_i32), &[]).err().is_some());
+        assert!(
+            parse_chktex(b"", b"", Some(0_i32), &["a.tex", "b.tex"])
+                .err()
+                .is_some()
+        );
     }
 }

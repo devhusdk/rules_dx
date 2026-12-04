@@ -1,7 +1,15 @@
+//! Julia Documenter JSON extractor.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeSet;
-use std::fmt;
+extern crate alloc;
+
+#[cfg(test)]
+mod lib_tests;
+
+use alloc::collections::BTreeSet;
+use core::error::Error;
+use core::fmt;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
@@ -17,60 +25,66 @@ const KEY_CONFIG: &str = "julia.config";
 const KEY_INCOMPLETE: &str = "julia.incomplete";
 
 #[derive(Debug)]
-pub enum JuliaExtractError {
-    Read(PathIoError),
+enum JuliaExtractError {
+    EmptyPathOrName { at: String },
+    InvalidIr(documentation_ir::Error),
     InvalidPackage { package: String },
+    Json(JsonError),
     Malformed(serde_json::Error),
+    NoPublicApi { package: String },
     NotObject { at: String },
     ObjectsNotList,
-    Json(JsonError),
-    UnsupportedFormat { found: u64 },
+    Read(PathIoError),
     UnknownKind { at: String, kind: String },
-    EmptyPathOrName { at: String },
-    NoPublicApi { package: String },
-    InvalidIr(documentation_ir::Error),
+    UnsupportedFormat { found: u64 },
     Write(WriteShardError),
 }
 
 impl fmt::Display for JuliaExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(error) => error.fmt(f),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(error) => write!(f, "Documenter JSON is malformed: {error}"),
-            Self::NotObject { at } => write!(f, "{at} is not an object"),
+        match *self {
+            Self::Read(ref error) => fmt::Display::fmt(error, f),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::Malformed(ref error) => write!(f, "Documenter JSON is malformed: {error}"),
+            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
             Self::ObjectsNotList => f.write_str("Documenter JSON 'objects' is not a list"),
-            Self::Json(error) => error.fmt(f),
+            Self::Json(ref error) => fmt::Display::fmt(error, f),
             Self::UnsupportedFormat { found } => write!(
                 f,
                 "Documenter JSON format {found} is not supported, expected {FORMAT}"
             ),
-            Self::UnknownKind { at, kind } => write!(f, "{at} has unknown kind '{kind}'"),
-            Self::EmptyPathOrName { at } => write!(f, "{at} has an empty path or name"),
-            Self::NoPublicApi { package } => write!(
+            Self::UnknownKind { ref at, ref kind } => {
+                write!(f, "{at} has unknown kind '{kind}'")
+            }
+            Self::EmptyPathOrName { ref at } => write!(f, "{at} has an empty path or name"),
+            Self::NoPublicApi { ref package } => write!(
                 f,
                 "Documenter JSON lists no public Julia API of package '{package}'"
             ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => fmt::Display::fmt(error, f),
         }
     }
 }
 
-impl std::error::Error for JuliaExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Read(error) => Some(error),
-            Self::Malformed(error) => Some(error),
-            Self::Json(error) => Some(error),
-            Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
+impl Error for JuliaExtractError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref error) => Some(error),
+            Self::Malformed(ref error) => Some(error),
+            Self::Json(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
             | Self::ObjectsNotList
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownKind { .. }
-            | Self::EmptyPathOrName { .. }
-            | Self::NoPublicApi { .. }
+            | Self::UnsupportedFormat { found: _ }
+            | Self::UnknownKind { at: _, kind: _ }
+            | Self::EmptyPathOrName { at: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -83,23 +97,37 @@ impl From<JsonError> for JuliaExtractError {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub json: String,
-    pub package: String,
-    pub out: String,
+struct Options {
+    json: String,
+    out: String,
+    package: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Object {
+    doc: String,
+    file: String,
+    generated: bool,
+    kind: SymbolKind,
+    line: u64,
+    module: String,
+    name: String,
+    path: String,
+    signatures: Vec<String>,
+}
+
+/// Runs the extractor with command line arguments.
+#[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("julia_extract", usage(), parse, run, args)
 }
 
-#[must_use]
-pub fn usage() -> &'static str {
+const fn usage() -> &'static str {
     "usage: julia_extract --json FILE --package NAME --out FILE"
 }
 
-pub fn parse(args: &[String]) -> Result<Options, FlagError> {
+fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
     Ok(Options {
         json: flags.one("--json")?,
@@ -108,24 +136,11 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
-pub fn run(options: &Options) -> Result<(), JuliaExtractError> {
+fn run(options: &Options) -> Result<(), JuliaExtractError> {
     let json =
         path_io::read_to_string(Path::new(&options.json)).map_err(JuliaExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
     documentation_ir::tool::write_shard(&options.out, &shard).map_err(JuliaExtractError::Write)
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Object {
-    path: String,
-    name: String,
-    module: String,
-    kind: SymbolKind,
-    signatures: Vec<String>,
-    doc: String,
-    file: String,
-    generated: bool,
-    line: u64,
 }
 
 fn kind_of(name: &str, at: &str) -> Result<SymbolKind, JuliaExtractError> {
@@ -237,7 +252,7 @@ fn symbol(object: &Object, modules: &BTreeSet<&str>, prefix: &str, config: &str)
     }
     Symbol {
         id: format!("{prefix}{}", qualified(&object.path)),
-        kind: object.kind as i32,
+        kind: i32::from(object.kind),
         signature_text,
         doc_markdown: doc,
         source: Some(SourceRef {
@@ -245,7 +260,7 @@ fn symbol(object: &Object, modules: &BTreeSet<&str>, prefix: &str, config: &str)
             line: object.line,
             generated: object.generated,
         }),
-        visibility: Visibility::Public as i32,
+        visibility: i32::from(Visibility::Public),
         relations,
         extensions,
         display_name: object.name.clone(),
@@ -253,15 +268,15 @@ fn symbol(object: &Object, modules: &BTreeSet<&str>, prefix: &str, config: &str)
     }
 }
 
-pub fn convert(json: &str, package: &str) -> Result<DocIr, JuliaExtractError> {
+fn convert(json: &str, package: &str) -> Result<DocIr, JuliaExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
         return Err(JuliaExtractError::InvalidPackage {
             package: package.to_owned(),
         });
     }
-    let root: Value = serde_json::from_str(json).map_err(JuliaExtractError::Malformed)?;
+    let parsed: Value = serde_json::from_str(json).map_err(JuliaExtractError::Malformed)?;
     let at = "Documenter JSON";
-    let root = root
+    let root = parsed
         .as_object()
         .ok_or_else(|| JuliaExtractError::NotObject { at: at.to_owned() })?;
     match number(root, "format", at)? {
@@ -283,8 +298,8 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, JuliaExtractError> {
 
     let modules: BTreeSet<&str> = objects
         .iter()
-        .filter(|o| o.kind == SymbolKind::Module)
-        .map(|o| o.path.as_str())
+        .filter(|obj| obj.kind == SymbolKind::Module)
+        .map(|obj| obj.path.as_str())
         .collect();
     let prefix = format!("{LANGUAGE}:{package}:");
     let mut symbols = Vec::new();
@@ -296,7 +311,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, JuliaExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
     let shard = DocIr {
         language: LANGUAGE.to_owned(),
         package: package.to_owned(),
@@ -305,6 +320,3 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, JuliaExtractError> {
     documentation_ir::validate_shard(&shard).map_err(JuliaExtractError::InvalidIr)?;
     Ok(shard)
 }
-
-#[cfg(test)]
-mod lib_tests;

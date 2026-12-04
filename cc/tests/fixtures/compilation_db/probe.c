@@ -5,7 +5,7 @@ int classify(int value) {
   if (value < 0) {
     return -1;
   }
-#if DX_ENABLE_LEGACY_BRANCH
+#ifdef DX_ENABLE_LEGACY_BRANCH
   else if (value == 0) {
     return DX_ZERO_RESULT;
   }

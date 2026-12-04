@@ -1,14 +1,9 @@
 use core::time::Duration;
 use std::fs::{File, OpenOptions};
 use std::io;
-#[cfg(not(windows))]
-use std::os::unix::fs as unix_fs;
-#[cfg(windows)]
-use std::os::windows::fs as windows_fs;
 use std::path::{Path, PathBuf};
 
 use super::managed::{EntryKind, PointerKind, classify, create_pointer, remove_managed};
-use core::cell::Cell;
 use core::str;
 use dx_path::state;
 use std::env;
@@ -305,6 +300,11 @@ fn publish_tree_swap_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::Cell;
+    #[cfg(not(windows))]
+    use std::os::unix::fs as unix_fs;
+    #[cfg(windows)]
+    use std::os::windows::fs as windows_fs;
 
     fn root_at(dir: &Path) -> ManagedRoot {
         ManagedRoot::new(dir.to_path_buf())

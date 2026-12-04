@@ -1,3 +1,4 @@
+//! Crate root.
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -9,11 +10,11 @@ const CPP_MAIN: &str = "#include \"probe_generated.h\"\n\nint main() {\n    int 
 
 struct CppFixture {
     _scratch: dx_test_scratch::TempDir,
-    root: PathBuf,
     directory: PathBuf,
-    main_uri: String,
     header_uri: String,
     main_text: String,
+    main_uri: String,
+    root: PathBuf,
 }
 
 fn stage_cpp(tag: &str, clang: &Path) -> CppFixture {
@@ -75,7 +76,7 @@ fn clangd_reports_diagnostic_and_definition_for_generated_sources() {
                 "textDocument": {
                     "uri": fixture.main_uri,
                     "languageId": "cpp",
-                    "version": 1,
+                    "version": 1i32,
                     "text": fixture.main_text,
                 },
             }),
@@ -155,7 +156,7 @@ fn clangd_missing_context_is_explicit() {
                 "textDocument": {
                     "uri": main_uri,
                     "languageId": "cpp",
-                    "version": 1,
+                    "version": 1i32,
                     "text": staged.main_text,
                 },
             }),
@@ -216,7 +217,7 @@ fn clangd_wrong_target_reports_server_error() {
             "textDocument/definition",
             serde_json::json!({
                 "textDocument": {"uri": "file:///never-opened-dx-probe.cc"},
-                "position": {"line": 0, "character": 0},
+                "position": {"line": 0i32, "character": 0i32},
             }),
         )
         .expect("request sends");

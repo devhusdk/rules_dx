@@ -1,10 +1,29 @@
+//! Crate root.
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use dx_lsp::*;
+use std::env;
+use std::fs;
+
+const RUST_LIB: &str = "mod typed;\n\n#[cfg(feature = \"dx_probe\")]\npub fn feature_helper(value: i32) -> i32 {\n    value * 2\n}\n\npub fn base_helper(value: i32) -> i32 {\n    value + 1\n}\n\npub fn describe(value: i32) -> i32 {\n    let stepped = base_helper(value);\n    #[cfg(feature = \"dx_probe\")]\n    let stepped = feature_helper(stepped);\n    stepped\n}\n";
+
+const RUST_TYPED: &str =
+    "pub fn typed() -> i32 {\n    let mismatch: i32 = \"not an integer\";\n    mismatch\n}\n";
+
+const RUST_BROKEN: &str = "fn broken( {\n    let x =\n}\n";
+
+struct RustFixture {
+    _scratch: dx_test_scratch::TempDir,
+    broken_uri: String,
+    lib_text: String,
+    lib_uri: String,
+    root: PathBuf,
+    typed_uri: String,
+}
 
 fn toolchain_pick(variable: &str, suffix: &str) -> PathBuf {
-    let rels = std::env::var(variable)
+    let rels = env::var(variable)
         .unwrap_or_else(|_| panic!("{variable} must list managed toolchain files"));
     let mut found = Vec::new();
     for rel in rels.split_whitespace() {
@@ -19,22 +38,6 @@ fn toolchain_pick(variable: &str, suffix: &str) -> PathBuf {
         found.len()
     );
     found.pop().expect("exactly one match")
-}
-
-const RUST_LIB: &str = "mod typed;\n\n#[cfg(feature = \"dx_probe\")]\npub fn feature_helper(value: i32) -> i32 {\n    value * 2\n}\n\npub fn base_helper(value: i32) -> i32 {\n    value + 1\n}\n\npub fn describe(value: i32) -> i32 {\n    let stepped = base_helper(value);\n    #[cfg(feature = \"dx_probe\")]\n    let stepped = feature_helper(stepped);\n    stepped\n}\n";
-
-const RUST_TYPED: &str =
-    "pub fn typed() -> i32 {\n    let mismatch: i32 = \"not an integer\";\n    mismatch\n}\n";
-
-const RUST_BROKEN: &str = "fn broken( {\n    let x =\n}\n";
-
-struct RustFixture {
-    _scratch: dx_test_scratch::TempDir,
-    root: PathBuf,
-    lib_uri: String,
-    lib_text: String,
-    typed_uri: String,
-    broken_uri: String,
 }
 
 fn stage_rust(tag: &str, feature: bool) -> RustFixture {
@@ -96,7 +99,7 @@ fn rust_project_definition_resolves_through_selected_features() {
                 "textDocument": {
                     "uri": fixture.lib_uri,
                     "languageId": "rust",
-                    "version": 1,
+                    "version": 1i32,
                     "text": fixture.lib_text,
                 },
             }),
@@ -169,7 +172,7 @@ fn rust_project_hides_feature_gated_items_without_the_feature() {
                 "textDocument": {
                     "uri": fixture.lib_uri,
                     "languageId": "rust",
-                    "version": 1,
+                    "version": 1i32,
                     "text": fixture.lib_text,
                 },
             }),
@@ -221,7 +224,7 @@ fn rust_project_syntax_diagnostic_publishes_without_check_runner() {
             deadline,
         )
         .expect("rust-analyzer initializes");
-    let broken = std::fs::read_to_string(fixture.root.join("src").join("broken.rs"))
+    let broken = fs::read_to_string(fixture.root.join("src").join("broken.rs"))
         .expect("broken fixture reads");
     session
         .notify(
@@ -230,7 +233,7 @@ fn rust_project_syntax_diagnostic_publishes_without_check_runner() {
                 "textDocument": {
                     "uri": fixture.broken_uri,
                     "languageId": "rust",
-                    "version": 1,
+                    "version": 1i32,
                     "text": broken,
                 },
             }),
@@ -253,7 +256,7 @@ fn rust_project_syntax_diagnostic_publishes_without_check_runner() {
                 "textDocument": {
                     "uri": fixture.typed_uri,
                     "languageId": "rust",
-                    "version": 1,
+                    "version": 1i32,
                     "text": RUST_TYPED,
                 },
             }),

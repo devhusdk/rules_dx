@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 
 use super::{ReportError, finding_identity};
 use dx_fingerprint::finding::finding_fingerprint;
@@ -11,6 +11,12 @@ use serde_sarif::sarif::{
     Result as SarifResult, ResultLevel, Run, Sarif, Tool, ToolComponent,
 };
 
+/// Byte to line.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn byte_to_line(path: &str, text: &str, offset: u64) -> Result<(u64, u64), ReportError> {
     let bad = || ReportError::BadOffset {
         path: path.to_owned(),
@@ -179,7 +185,7 @@ fn machine_fix(
         edits.sort_unstable();
         if edits
             .windows(2)
-            .any(|pair| matches!(pair, [a, b] if b.0 < a.1 || b.0 == a.0))
+            .any(|pair| matches!(pair, [left, right] if right.0 < left.1 || right.0 == left.0))
         {
             return None;
         }
@@ -265,6 +271,12 @@ fn result(
     Ok(built)
 }
 
+/// Render sarif.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn render_sarif(
     tools: &[String],
     findings: &[DiagnosticEvent],
@@ -274,6 +286,12 @@ pub fn render_sarif(
     render_sarif_with_failures(tools, findings, snapshots, complete, &BTreeMap::new())
 }
 
+/// Render sarif with failures.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn render_sarif_with_failures(
     tools: &[String],
     findings: &[DiagnosticEvent],
@@ -361,7 +379,7 @@ pub fn render_sarif_with_failures(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use alloc::collections::BTreeMap;
 
     use super::*;
     use serde_json::{Value, json};

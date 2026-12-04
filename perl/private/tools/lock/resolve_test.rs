@@ -77,7 +77,7 @@ fn a_fresh_lock_downloads_nothing() {
     assert_eq!(lock(dir.path(), &archives()), Ok(Outcome::Written));
     let archives = archives();
     assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Fresh));
-    assert!(archives.asked().is_empty());
+    assert_eq!(archives.asked(), [] as [std::string::String; 0]);
 }
 
 #[test]

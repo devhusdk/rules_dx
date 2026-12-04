@@ -16,7 +16,7 @@ fn perlcritic(source: &str, cwd: &Path) -> Run {
         "--verbose=%f\t%l\t%p\t%m\n",
         &source,
     ]);
-    run_command(&mut command, std::time::Duration::from_secs(120)).expect("perlcritic runs")
+    run_command(&mut command, core::time::Duration::from_secs(120)).expect("perlcritic runs")
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn config_findings(name: &str, text: &str) -> Run {
         "--verbose=%l\t%p\n",
         &path_text(&source),
     ]);
-    run_command(&mut command, std::time::Duration::from_secs(120)).expect("perlcritic runs")
+    run_command(&mut command, core::time::Duration::from_secs(120)).expect("perlcritic runs")
 }
 
 const GUARDED: &str = "package Guard;

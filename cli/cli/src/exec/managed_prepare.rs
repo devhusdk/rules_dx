@@ -26,14 +26,14 @@ use dx_exec_core::common::{
 };
 use ic_fs::lease::SharedLease;
 
-pub(in crate) struct PreparedSync {
+pub(crate) struct PreparedSync {
     pub sides: dx_setup::PreparedSides,
     pub leases: Vec<dx_atomSharedLease>,
     pub artifacts: Vec<PathBuf>,
     pub sources: Vec<PathBuf>,
 }
 
-pub(in crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxError {
+pub(crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxError {
     match error {
         dx_setup::CommitError::NoCapability => dx_error::DxError::failure(
             "selected scope provides neither environment nor codegen capability",
@@ -47,7 +47,7 @@ pub(in crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxE
     }
 }
 
-pub(in crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
+pub(crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
     let message = error.message();
     if message.starts_with("failed to read build events: ") {
         CODE_UNREADABLE_BEP
@@ -63,7 +63,7 @@ pub(in crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
     }
 }
 
-pub(in crate) fn prepare_managed_sides(
+pub(crate) fn prepare_managed_sides(
     workspace: &Path,
     state_root: &Path,
     bep: &Path,

@@ -89,8 +89,8 @@ use std::path::PathBuf;
 use alloc::rc::Rc;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
-pub(in crate) use crate::test_support::parsed as invocation;
-pub(in crate) use dx_testing::cli::{
+pub(crate) use crate::test_support::parsed as invocation;
+pub(crate) use dx_testing::cli::{
     event, event_kinds, events_of_kind, graph_rule, graph_rule_of_kind, json_events,
 };
 use dx_audit::secrets::BASE_CONFIG_PATH;
@@ -102,10 +102,10 @@ use dx_plan::plan;
 use dx_testing::cli;
 use std::os::unix::fs::PermissionsExt;
 use std::process;
-pub(in crate) use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
+pub(crate) use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
 
-pub(in crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
-pub(in crate) const RENDERED_E0308: &str =
+pub(crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
+pub(crate) const RENDERED_E0308: &str =
     "\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror[E0308]\u{1b}[0m\u{1b}[1m: mismatched types\u{1b}[0m
 \u{1b}[0m \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m--> \u{1b}[0mapp/src/main.rs:4:26
 \u{1b}[0m  \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m
@@ -114,18 +114,18 @@ pub(in crate) const RENDERED_E0308: &str =
 
 \u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror\u{1b}[0m\u{1b}[1m: aborting due to 1 previous error\u{1b}[0m
 ";
-pub(in crate) const FORMAT_ASPECT: &str =
+pub(crate) const FORMAT_ASPECT: &str =
     r#"@@+dx_quality+dx_quality//:bundles.bzl%format[unsafe_fixes="false"]"#;
-pub(in crate) const LINT_ASPECT: &str =
+pub(crate) const LINT_ASPECT: &str =
     r#"@@+dx_quality+dx_quality//:bundles.bzl%lint[unsafe_fixes="false"]"#;
-pub(in crate) const TYPECHECK_ASPECT: &str =
+pub(crate) const TYPECHECK_ASPECT: &str =
     r#"@@+dx_quality+dx_quality//:bundles.bzl%typecheck[unsafe_fixes="false"]"#;
 
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each flag switches one fake behavior"
 )]
-pub(in crate) struct Harness {
+pub(crate) struct Harness {
     pub workspace: PathBuf,
     pub temp: PathBuf,
     pub cwd: PathBuf,
@@ -162,7 +162,7 @@ pub(in crate) struct Harness {
 }
 
 #[derive(Default)]
-pub(in crate) struct ScriptQuery {
+pub(crate) struct ScriptQuery {
     pub calls: RefCell<Vec<Vec<String>>>,
     pub expressions: RefCell<Vec<String>>,
     pub outputs: RefCell<Vec<QueryResult>>,
@@ -715,7 +715,7 @@ impl Harness {
 }
 
 #[derive(Debug)]
-pub(in crate) struct ProbeRun {
+pub(crate) struct ProbeRun {
     pub code: i32,
     pub out: String,
     pub argv: Vec<Vec<String>>,
@@ -750,7 +750,7 @@ impl Runner for ArgvProbe {
     }
 }
 
-pub(in crate) struct FakeRunner {
+pub(crate) struct FakeRunner {
     pub code: Option<i32>,
     pub generate_code: Option<i32>,
     pub app_signal: Option<i32>,
@@ -850,7 +850,7 @@ impl Runner for FakeRunner {
     }
 }
 
-pub(in crate) struct ManagedStageFixture {
+pub(crate) struct ManagedStageFixture {
     pub workspace_guard: tempfile::TempDir,
     pub _artifacts_guard: tempfile::TempDir,
     pub first: PathBuf,
@@ -863,7 +863,7 @@ impl ManagedStageFixture {
     }
 }
 
-pub(in crate) struct AspectRunner<R> {
+pub(crate) struct AspectRunner<R> {
     pub inner: R,
     pub events: Vec<(Option<&'static str>, String)>,
     pub builds: RefCell<Vec<Vec<String>>>,
@@ -920,7 +920,7 @@ impl<R: Runner> Runner for AspectRunner<R> {
     }
 }
 
-pub(in crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
+pub(crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
     dx_test_scratch::scratch(&format!("dx-exec-test-{prefix}-")).unwrap()
 }
 
@@ -931,7 +931,7 @@ fn bazel_subcommand(argv: &[String]) -> Option<&str> {
         .find(|word| !word.starts_with('-'))
 }
 
-pub(in crate) fn intended_witness(mode: &str, complete: bool, files: &str, ignored: &str) -> Vec<u8> {
+pub(crate) fn intended_witness(mode: &str, complete: bool, files: &str, ignored: &str) -> Vec<u8> {
     let result = if files.trim().is_empty() {
         "clean"
     } else {
@@ -940,7 +940,7 @@ pub(in crate) fn intended_witness(mode: &str, complete: bool, files: &str, ignor
     intended_witness_with_result(mode, result, complete, files, ignored)
 }
 
-pub(in crate) fn intended_witness_failed(mode: &str, errors: &str) -> Vec<u8> {
+pub(crate) fn intended_witness_failed(mode: &str, errors: &str) -> Vec<u8> {
     let errors_value: Vec<serde_json::Value> =
         serde_json::from_str(&format!("[{errors}]")).expect("errors JSON");
     serde_json::to_vec(&serde_json::json!({
@@ -952,7 +952,7 @@ pub(in crate) fn intended_witness_failed(mode: &str, errors: &str) -> Vec<u8> {
     .expect("witness JSON")
 }
 
-pub(in crate) fn intended_witness_with_result(
+pub(crate) fn intended_witness_with_result(
     mode: &str,
     result: &str,
     complete: bool,
@@ -979,7 +979,7 @@ pub(in crate) fn intended_witness_with_result(
     .expect("witness JSON")
 }
 
-pub(in crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) -> String {
+pub(crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) -> String {
     serde_json::json!({
         "path": path,
         "scope_index": 0,
@@ -993,7 +993,7 @@ pub(in crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) 
     .to_string()
 }
 
-pub(in crate) fn intended_create(path: &str, content: &[u8]) -> String {
+pub(crate) fn intended_create(path: &str, content: &[u8]) -> String {
     serde_json::json!({
         "path": path,
         "scope_index": 0,
@@ -1002,7 +1002,7 @@ pub(in crate) fn intended_create(path: &str, content: &[u8]) -> String {
     .to_string()
 }
 
-pub(in crate) fn intended_ignored(path: &str, language: &str, import: &str) -> String {
+pub(crate) fn intended_ignored(path: &str, language: &str, import: &str) -> String {
     serde_json::json!({
         "path": path,
         "language": language,
@@ -1012,13 +1012,13 @@ pub(in crate) fn intended_ignored(path: &str, language: &str, import: &str) -> S
     .to_string()
 }
 
-pub(in crate) fn write_bep_artifact(harness: &Harness, name: &str, bytes: &[u8]) -> String {
+pub(crate) fn write_bep_artifact(harness: &Harness, name: &str, bytes: &[u8]) -> String {
     let path = harness.temp.join(name);
     std::fs::write(&path, bytes).expect("artifact");
     format!("file://{}", path.display())
 }
 
-pub(in crate) fn write_manifest_sources(harness: &Harness, manifest: &str) {
+pub(crate) fn write_manifest_sources(harness: &Harness, manifest: &str) {
     for path in manifest.lines().filter_map(|line| {
         line.strip_prefix("prod source ")
             .or_else(|| line.strip_prefix("test source "))
@@ -1032,7 +1032,7 @@ pub(in crate) fn write_manifest_sources(harness: &Harness, manifest: &str) {
     }
 }
 
-pub(in crate) fn build_metrics_line(
+pub(crate) fn build_metrics_line(
     created: u64,
     executed_raw: u64,
     disk: u64,
@@ -1057,7 +1057,7 @@ pub(in crate) fn build_metrics_line(
     .to_string()
 }
 
-pub(in crate) fn finished_actions(out: &str) -> Option<serde_json::Value> {
+pub(crate) fn finished_actions(out: &str) -> Option<serde_json::Value> {
     out.lines()
         .rev()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -1065,11 +1065,11 @@ pub(in crate) fn finished_actions(out: &str) -> Option<serde_json::Value> {
         .and_then(|event| event.get("actions").cloned())
 }
 
-pub(in crate) fn test_result_line(label: &str, entries: &[(String, String)]) -> String {
+pub(crate) fn test_result_line(label: &str, entries: &[(String, String)]) -> String {
     test_result_identity_line(label, 1, 1, 1, entries)
 }
 
-pub(in crate) fn test_result_identity_line(
+pub(crate) fn test_result_identity_line(
     label: &str,
     run: u32,
     shard: u32,
@@ -1091,7 +1091,7 @@ pub(in crate) fn test_result_identity_line(
     clippy::too_many_arguments,
     reason = "each argument is a distinct input"
 )]
-pub(in crate) fn test_result_full_line(
+pub(crate) fn test_result_full_line(
     label: &str,
     run: u32,
     shard: u32,
@@ -1121,7 +1121,7 @@ pub(in crate) fn test_result_full_line(
     serde_json::json!({"id": {"testResult": id}, "testResult": body}).to_string()
 }
 
-pub(in crate) fn test_summary_line(label: &str, shard_count: u32) -> String {
+pub(crate) fn test_summary_line(label: &str, shard_count: u32) -> String {
     serde_json::json!({
         "id": {"testSummary": {"label": label}},
         "testSummary": {"overallStatus": "PASSED", "shardCount": shard_count},
@@ -1129,7 +1129,7 @@ pub(in crate) fn test_summary_line(label: &str, shard_count: u32) -> String {
     .to_string()
 }
 
-pub(in crate) fn test_flaky_summary_line(label: &str) -> String {
+pub(crate) fn test_flaky_summary_line(label: &str) -> String {
     serde_json::json!({
         "id": {"testSummary": {"label": label}},
         "testSummary": {"overallStatus": "FLAKY", "attemptCount": 2},
@@ -1137,14 +1137,14 @@ pub(in crate) fn test_flaky_summary_line(label: &str) -> String {
     .to_string()
 }
 
-pub(in crate) fn coverage_minimums(harness: &Harness, table: &str) {
+pub(crate) fn coverage_minimums(harness: &Harness, table: &str) {
     harness.write_source(
         "dx.toml",
         &format!("schema_version = 1\n[coverage]\n{table}\n"),
     );
 }
 
-pub(in crate) fn coverage_harness(name: &str, tracefile: &[u8]) -> Harness {
+pub(crate) fn coverage_harness(name: &str, tracefile: &[u8]) -> Harness {
     let harness = Harness::new(name);
     let uri = write_bep_artifact(&harness, "coverage.dat", tracefile);
     Harness {
@@ -1156,7 +1156,7 @@ pub(in crate) fn coverage_harness(name: &str, tracefile: &[u8]) -> Harness {
     }
 }
 
-pub(in crate) fn generate_witness(workspace_text: &str, name: &str) -> Harness {
+pub(crate) fn generate_witness(workspace_text: &str, name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("rust/tests/fixtures/hello/BUILD.bazel", workspace_text);
     harness.intended = Some(intended_witness(
@@ -1168,7 +1168,7 @@ pub(in crate) fn generate_witness(workspace_text: &str, name: &str) -> Harness {
     harness
 }
 
-pub(in crate) fn commit_clean_pair(harness: &Harness, env: char, gen_id: char) -> String {
+pub(crate) fn commit_clean_pair(harness: &Harness, env: char, gen_id: char) -> String {
     let pair = SetupPair {
         environment: GenerationId::new(&env.to_string().repeat(64)).expect("environment digest"),
         generated: GenerationId::new(&gen_id.to_string().repeat(64)).expect("generated digest"),
@@ -1185,7 +1185,7 @@ pub(in crate) fn commit_clean_pair(harness: &Harness, env: char, gen_id: char) -
     setup_hex(&pair)
 }
 
-pub(in crate) fn managed_shard_bep(shard: &Path, group: &str) -> Vec<String> {
+pub(crate) fn managed_shard_bep(shard: &Path, group: &str) -> Vec<String> {
     vec![
         serde_json::json!({
             "id": {"namedSet": {"id": "0"}},
@@ -1203,7 +1203,7 @@ pub(in crate) fn managed_shard_bep(shard: &Path, group: &str) -> Vec<String> {
     ]
 }
 
-pub(in crate) fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
+pub(crate) fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
     let workspace_guard = temp_dir(&format!("{name}-ws"));
     let artifacts_guard = temp_dir(&format!("{name}-artifacts"));
     let first = artifacts_guard.path().join("first.txt");
@@ -1218,7 +1218,7 @@ pub(in crate) fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
     }
 }
 
-pub(in crate) fn codegen_entry(logical: &str, artifact: &Path) -> dx_codegen::ProjectionEntry {
+pub(crate) fn codegen_entry(logical: &str, artifact: &Path) -> dx_codegen::ProjectionEntry {
     dx_codegen::ProjectionEntry {
         logical_path: logical.to_owned(),
         artifact: artifact.to_string_lossy().into_owned(),
@@ -1228,7 +1228,7 @@ pub(in crate) fn codegen_entry(logical: &str, artifact: &Path) -> dx_codegen::Pr
     }
 }
 
-pub(in crate) fn codegen_replacement_entry(
+pub(crate) fn codegen_replacement_entry(
     logical: &str,
     artifact: &Path,
 ) -> dx_codegen::ProjectionEntry {
@@ -1241,7 +1241,7 @@ pub(in crate) fn codegen_replacement_entry(
     }
 }
 
-pub(in crate) fn env_entry(key: &str, value: &str, artifact: &Path) -> dx_env_plan::ProjectionEntry {
+pub(crate) fn env_entry(key: &str, value: &str, artifact: &Path) -> dx_env_plan::ProjectionEntry {
     dx_env_plan::ProjectionEntry {
         key: key.to_owned(),
         value: value.to_owned(),
@@ -1250,7 +1250,7 @@ pub(in crate) fn env_entry(key: &str, value: &str, artifact: &Path) -> dx_env_pl
 }
 
 #[cfg(unix)]
-pub(in crate) fn set_mode(path: &Path, mode: u32) {
+pub(crate) fn set_mode(path: &Path, mode: u32) {
     let mut permissions = std::fs::metadata(path)
         .expect("mode metadata")
         .permissions();
@@ -1258,7 +1258,7 @@ pub(in crate) fn set_mode(path: &Path, mode: u32) {
     std::fs::set_permissions(path, permissions).expect("set mode");
 }
 
-pub(in crate) fn umbrella_clean(name: &str) -> Harness {
+pub(crate) fn umbrella_clean(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.query.stand_sources(0, &["//src:a.py"]);
     harness.write_source("src/a.py", "x = 1\n");
@@ -1270,7 +1270,7 @@ pub(in crate) fn umbrella_clean(name: &str) -> Harness {
     harness
 }
 
-pub(in crate) fn umbrella_findings(name: &str) -> Harness {
+pub(crate) fn umbrella_findings(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.query.stand_sources(0, &["//src:a.py"]);
     harness.write_source("src/a.py", "x = 1\n");
@@ -1284,7 +1284,7 @@ pub(in crate) fn umbrella_findings(name: &str) -> Harness {
     harness
 }
 
-pub(in crate) fn two_file_replacements(name: &str) -> Harness {
+pub(crate) fn two_file_replacements(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("src/a.py", "x = 1\n");
     harness.write_source("src/b.py", "a = 1\n");
@@ -1297,7 +1297,7 @@ pub(in crate) fn two_file_replacements(name: &str) -> Harness {
     harness
 }
 
-pub(in crate) fn unused_build_dep(name: &str) -> Harness {
+pub(crate) fn unused_build_dep(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source(
         "p/BUILD.bazel",
@@ -1318,7 +1318,7 @@ pub(in crate) fn unused_build_dep(name: &str) -> Harness {
     harness
 }
 
-pub(in crate) fn stderr_file(harness: &Harness, name: &str, text: &str) -> String {
+pub(crate) fn stderr_file(harness: &Harness, name: &str, text: &str) -> String {
     let dir = harness.temp.join("stderr");
     std::fs::create_dir_all(&dir).expect("dir");
     let path = dir.join(name);
@@ -1326,7 +1326,7 @@ pub(in crate) fn stderr_file(harness: &Harness, name: &str, text: &str) -> Strin
     format!("file://{}", path.to_string_lossy())
 }
 
-pub(in crate) fn failed_action(
+pub(crate) fn failed_action(
     label: &str,
     config: &str,
     mnemonic: &str,
@@ -1357,12 +1357,12 @@ pub(in crate) fn failed_action(
 
 #[cfg(unix)]
 #[cfg(unix)]
-pub(in crate) fn reader_gone(writer: &io::PipeWriter, wait: Duration) -> bool {
+pub(crate) fn reader_gone(writer: &io::PipeWriter, wait: Duration) -> bool {
     fd::wait_readable(writer, wait).expect("poll")
 }
 
 #[cfg(unix)]
-pub(in crate) fn hang_up(reader: io::PipeReader, writer: &io::PipeWriter) {
+pub(crate) fn hang_up(reader: io::PipeReader, writer: &io::PipeWriter) {
     drop(reader);
     let deadline = Instant::now() + Duration::from_secs(30);
     while !reader_gone(writer, Duration::from_secs(1)) {
@@ -1371,7 +1371,7 @@ pub(in crate) fn hang_up(reader: io::PipeReader, writer: &io::PipeWriter) {
 }
 
 #[cfg(unix)]
-pub(in crate) fn closed_pipe() -> io::PipeWriter {
+pub(crate) fn closed_pipe() -> io::PipeWriter {
     let (reader, writer) = io::pipe().expect("pipe");
     hang_up(reader, &writer);
     writer
@@ -1384,20 +1384,20 @@ pub(crate) fn closed_pipe() -> io::PipeWriter {
     writer
 }
 
-pub(in crate) fn quiet_proc(harness: &Harness) -> PathBuf {
+pub(crate) fn quiet_proc(harness: &Harness) -> PathBuf {
     let proc_root = harness.workspace.join("quiet-proc");
     std::fs::create_dir_all(&proc_root).expect("empty process table");
     proc_root
 }
 
-pub(in crate) fn build_labels(argv: &[String]) -> Vec<String> {
+pub(crate) fn build_labels(argv: &[String]) -> Vec<String> {
     argv.iter()
         .filter(|arg| !arg.starts_with('-') && arg.contains("//"))
         .cloned()
         .collect()
 }
 
-pub(in crate) fn aspect_events(
+pub(crate) fn aspect_events(
     harness: &Harness,
     aspect: &'static str,
     finding: &str,
@@ -1406,7 +1406,7 @@ pub(in crate) fn aspect_events(
     target_aspect_events(harness, "//test:corpus", aspect, finding, success)
 }
 
-pub(in crate) fn target_aspect_events(
+pub(crate) fn target_aspect_events(
     harness: &Harness,
     label: &str,
     aspect: &'static str,
@@ -1464,7 +1464,7 @@ pub(in crate) fn target_aspect_events(
         .collect()
 }
 
-pub(in crate) fn failed_target(label: &str, aspect: &str) -> String {
+pub(crate) fn failed_target(label: &str, aspect: &str) -> String {
     serde_json::json!({
         "id": {"targetCompleted": {"label": label, "aspect": aspect}},
         "completed": {"success": false},

@@ -23,10 +23,10 @@ use std::process;
 use std::thread;
 
 const NPM_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
-pub(in super) const GO_ADVISORY: &str = r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#;
+pub(super) const GO_ADVISORY: &str = r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#;
 const GO_PACKAGE: &str = "github.com/google/go-cmp";
 
-pub(in super) struct AuditRunner {
+pub(super) struct AuditRunner {
     pub calls: Rc<RefCell<Vec<Vec<String>>>>,
     #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
     pub envs: Rc<RefCell<Vec<Vec<(String, String)>>>>,
@@ -185,7 +185,7 @@ impl QueryRunner for RealGit {
     }
 }
 
-pub(in super) fn hermetic_gitleaks() -> String {
+pub(super) fn hermetic_gitleaks() -> String {
     if cfg!(windows) {
         r"C:\hermetic\gitleaks.exe".to_owned()
     } else {
@@ -193,7 +193,7 @@ pub(in super) fn hermetic_gitleaks() -> String {
     }
 }
 
-pub(in super) fn hermetic_trivy() -> String {
+pub(super) fn hermetic_trivy() -> String {
     if cfg!(windows) {
         r"C:\hermetic\trivy.exe".to_owned()
     } else {
@@ -201,7 +201,7 @@ pub(in super) fn hermetic_trivy() -> String {
     }
 }
 
-pub(in super) fn run_with(
+pub(super) fn run_with(
     argv: &[&str],
     runner: &AuditRunner,
     setup: &dyn Fn(&Harness),
@@ -209,7 +209,7 @@ pub(in super) fn run_with(
     run_on(argv, runner, TEST_AUDIT_TODAY, setup)
 }
 
-pub(in super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+pub(super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {
     ecosystem.manifest_name()
 }
 
@@ -257,7 +257,7 @@ nuget.lock(name = "nuget", lock = "//third_party/dotnet:{nuget_lock}")
     )
 }
 
-pub(in super) fn write_hubs(harness: &Harness) {
+pub(super) fn write_hubs(harness: &Harness) {
     harness.write_source("MODULE.bazel", &hubs_module());
 }
 
@@ -288,18 +288,18 @@ fn run_on(
     harness.execute_with(&invocation, runner)
 }
 
-pub(in super) fn clean_workspace(harness: &Harness) {
+pub(super) fn clean_workspace(harness: &Harness) {
     write_all_lock_families(harness);
     write_cargo_license_lock(harness);
     write_mit_licenses(harness);
 }
 
-pub(in super) fn clean_workspace_with_advisories(harness: &Harness) {
+pub(super) fn clean_workspace_with_advisories(harness: &Harness) {
     clean_workspace(harness);
     write_all_empty_advisories(harness);
 }
 
-pub(in super) fn write_all_lock_families(harness: &Harness) {
+pub(super) fn write_all_lock_families(harness: &Harness) {
     write_cargo_lock(harness);
     write_npm_locks(harness);
     write_maven_lock(harness);
@@ -314,18 +314,18 @@ pub(in super) fn write_all_lock_families(harness: &Harness) {
     );
 }
 
-pub(in super) fn write_all_lock_families_with_advisories(harness: &Harness) {
+pub(super) fn write_all_lock_families_with_advisories(harness: &Harness) {
     write_all_lock_families(harness);
     write_all_empty_advisories(harness);
 }
 
-pub(in super) fn write_cargo_license_set(harness: &Harness) {
+pub(super) fn write_cargo_license_set(harness: &Harness) {
     write_cargo_lock(harness);
     write_cargo_license_lock(harness);
     write_cargo_inventory_licenses(harness);
 }
 
-pub(in super) fn write_cargo_lock(harness: &Harness) {
+pub(super) fn write_cargo_lock(harness: &Harness) {
     harness.write_source("cargo-bazel-lock.json", r#"{"packages": {}}"#);
     harness.write_source(
         &format!("cc/private/tools/context/{}", Ecosystem::Cargo.lockfile()),
@@ -342,21 +342,21 @@ fn write_empty_cargo_lock(harness: &Harness) {
     );
 }
 
-pub(in super) fn write_cargo_license_lock(harness: &Harness) {
+pub(super) fn write_cargo_license_lock(harness: &Harness) {
     harness.write_source(
         "cargo-bazel-lock.json",
         r#"{"packages": {"serde 1.0.100": {"license": "MIT"}}}"#,
     );
 }
 
-pub(in super) fn write_maven_lock(harness: &Harness) {
+pub(super) fn write_maven_lock(harness: &Harness) {
     harness.write_source(
         &format!("third_party/jvm/{}", Ecosystem::Maven.lockfile()),
         r#"{"artifacts": {}}"#,
     );
 }
 
-pub(in super) fn write_nuget_lock(harness: &Harness) {
+pub(super) fn write_nuget_lock(harness: &Harness) {
     harness.write_source(
         &format!("third_party/dotnet/{}", Ecosystem::Nuget.lockfile()),
         "{}\n",
@@ -370,21 +370,21 @@ pub(in super) fn write_nuget_lock(harness: &Harness) {
     );
 }
 
-pub(in super) fn write_mit_licenses(harness: &Harness) {
+pub(super) fn write_mit_licenses(harness: &Harness) {
     harness.write_source(
         "license.toml",
         "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n",
     );
 }
 
-pub(in super) fn write_cargo_inventory_licenses(harness: &Harness) {
+pub(super) fn write_cargo_inventory_licenses(harness: &Harness) {
     harness.write_source(
         "license.toml",
         "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"serde\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.100\"\ntext_present = true\n",
     );
 }
 
-pub(in super) fn write_go_mod(harness: &Harness) {
+pub(super) fn write_go_mod(harness: &Harness) {
     harness.write_source(
         &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
         "module rules_dx/third_party/go\n\ngo 1.24.12\n\nrequire (\n\tgithub.com/bazelbuild/buildtools v0.0.0-20250930140053-2eb4fccefb52 // indirect\n\tgithub.com/google/go-cmp v0.6.0\n\tgithub.com/pmezard/go-difflib v1.0.0\n)\n",
@@ -400,19 +400,19 @@ fn npm_family_locks() -> [String; 3] {
     ]
 }
 
-pub(in super) fn write_npm_locks(harness: &Harness) {
+pub(super) fn write_npm_locks(harness: &Harness) {
     harness.write_source(Ecosystem::Npm.lockfile(), NPM_LOCK);
     for rel in npm_family_locks() {
         harness.write_source(&rel, NPM_LOCK);
     }
 }
 
-pub(in super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
+pub(super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
     let family = advisory::advisory_family(set).expect("supported set needs a family");
     write_cached(harness, family, TEST_AUDIT_TODAY, json);
 }
 
-pub(in super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &str) {
+pub(super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &str) {
     harness.write_source(&format!(".dx/local/advisory/{date}/{family}.json"), json);
 }
 
@@ -435,7 +435,7 @@ fn edit_yanked(
     harness.write_source(&rel, &serde_json::Value::Object(map).to_string());
 }
 
-pub(in super) fn seed_yanked(harness: &Harness, key: &str, names: &[&str]) {
+pub(super) fn seed_yanked(harness: &Harness, key: &str, names: &[&str]) {
     edit_yanked(harness, key, &|map| {
         for name in names {
             map.entry((*name).to_owned())
@@ -444,14 +444,14 @@ pub(in super) fn seed_yanked(harness: &Harness, key: &str, names: &[&str]) {
     });
 }
 
-pub(in super) fn write_yanked(harness: &Harness, key: &str, name: &str, versions: &[&str]) {
+pub(super) fn write_yanked(harness: &Harness, key: &str, name: &str, versions: &[&str]) {
     edit_yanked(harness, key, &|map| {
         drop(map.insert(name.to_owned(), serde_json::json!(versions)));
     });
 }
 
 #[test]
-pub(in super) fn audit_live_yanked_cargo_version_fails_the_audit() {
+pub(super) fn audit_live_yanked_cargo_version_fails_the_audit() {
     let (code, out, err) = run_with(
         &["security", "//cc/private/tools/context:hello"],
         &AuditRunner::clean(),
@@ -470,7 +470,7 @@ pub(in super) fn audit_live_yanked_cargo_version_fails_the_audit() {
 }
 
 #[test]
-pub(in super) fn audit_live_missing_yanked_data_is_never_clean() {
+pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
     for (extra, code_word) in [
         (None, CODE_ADVISORY_REFRESH_FAILED),
         (Some("--offline"), "offline_required"),
@@ -489,7 +489,7 @@ pub(in super) fn audit_live_missing_yanked_data_is_never_clean() {
     }
 }
 
-pub(in super) fn write_all_empty_advisories(harness: &Harness) {
+pub(super) fn write_all_empty_advisories(harness: &Harness) {
     for set in ["cargo", "npm", "maven", "nuget", "go"] {
         write_advisory(harness, set, "[]");
     }
@@ -497,7 +497,7 @@ pub(in super) fn write_all_empty_advisories(harness: &Harness) {
 }
 
 #[test]
-pub(in super) fn audit_live_clean_runs_gitleaks_and_exits_zero() {
+pub(super) fn audit_live_clean_runs_gitleaks_and_exits_zero() {
     let runner = AuditRunner::clean();
     let (code, out, err) = run_with(&["security", "//..."], &runner, &|harness| {
         write_all_lock_families_with_advisories(harness);
@@ -534,7 +534,7 @@ fn run_affected_handoff(name: &str, argv: &[&str], runner: &AuditRunner) -> (i32
 }
 
 #[test]
-pub(in super) fn audit_live_affected_handoff_with_no_owned_sets_runs_only_the_secrets_scan() {
+pub(super) fn audit_live_affected_handoff_with_no_owned_sets_runs_only_the_secrets_scan() {
     let runner = AuditRunner::clean();
     let (code, out, err) =
         run_affected_handoff("audit-live-affected-none", &["security", "//..."], &runner);
@@ -567,7 +567,7 @@ pub(in super) fn audit_live_affected_handoff_with_no_owned_sets_runs_only_the_se
 }
 
 #[test]
-pub(in super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
+pub(super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
     let github = format!("{}{}", "ghp_", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8");
     let generic = format!("{}{}", "sk-live-", "51H7x9yQ2wE4rT6yU8iO0p");
     let sarif = format!(
@@ -663,7 +663,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
 }
 
 #[test]
-pub(in super) fn audit_live_without_hermetic_tool_fails_closed() {
+pub(super) fn audit_live_without_hermetic_tool_fails_closed() {
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (code, _out, err, calls, info_calls) = run_unpinned("audit-no-tool", &runner, &|harness| {
         script_cquery(harness, 1, "", "ERROR: no such repository '@dx_tools'\n");
@@ -684,7 +684,7 @@ pub(in super) fn audit_live_without_hermetic_tool_fails_closed() {
 }
 
 #[test]
-pub(in super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset() {
+pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset() {
     let base = temp_dir("audit-gitleaks-base");
     let tool = base.path().join("external").join("x").join("gitleaks");
     fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
@@ -707,7 +707,7 @@ pub(in super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unse
 }
 
 #[test]
-pub(in super) fn audit_live_missing_resolved_artifact_fails_closed() {
+pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
     let base = temp_dir("audit-gitleaks-missing");
     let base_text = base.path().to_string_lossy().into_owned();
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
@@ -725,7 +725,7 @@ pub(in super) fn audit_live_missing_resolved_artifact_fails_closed() {
 }
 
 #[test]
-pub(in super) fn audit_live_vuln_findings_fail_and_git_is_incomplete() {
+pub(super) fn audit_live_vuln_findings_fail_and_git_is_incomplete() {
     let runner = AuditRunner::clean();
     let (code, _out, err) = run_with(&["security"], &runner, &|harness| {
         harness.write_source("cargo-bazel-lock.json", r#"{"packages": {}}"#);
@@ -745,7 +745,7 @@ pub(in super) fn audit_live_vuln_findings_fail_and_git_is_incomplete() {
 }
 
 #[test]
-pub(in super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
+pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
     let runner = AuditRunner::clean();
     let (code, _out, err) = run_with(&["security"], &runner, &|harness| {
         write_cargo_lock(harness);
@@ -765,7 +765,7 @@ pub(in super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
 }
 
 #[test]
-pub(in super) fn audit_live_npm_family_locks_are_assessed_against_the_shared_npm_snapshot() {
+pub(super) fn audit_live_npm_family_locks_are_assessed_against_the_shared_npm_snapshot() {
     for (scope, rel) in [
         (
             "javascript/tests/fixtures/adopt_js_ts/app",
@@ -805,7 +805,7 @@ pub(in super) fn audit_live_npm_family_locks_are_assessed_against_the_shared_npm
 }
 
 #[test]
-pub(in super) fn audit_live_npm_family_locks_are_clean_when_no_advisory_matches() {
+pub(super) fn audit_live_npm_family_locks_are_clean_when_no_advisory_matches() {
     let runner = AuditRunner::clean();
     let (code, out, err) = run_with(&["security", "//..."], &runner, &|harness| {
         clean_workspace_with_advisories(harness);
@@ -819,7 +819,7 @@ pub(in super) fn audit_live_npm_family_locks_are_clean_when_no_advisory_matches(
 }
 
 #[test]
-pub(in super) fn audit_live_go_advisory_findings_fail_instead_of_empty_clean() {
+pub(super) fn audit_live_go_advisory_findings_fail_instead_of_empty_clean() {
     let runner = AuditRunner::clean();
     let (code, _out, err) = run_with(&["security", "//third_party/go:go"], &runner, &|harness| {
         write_go_mod(harness);
@@ -835,7 +835,7 @@ pub(in super) fn audit_live_go_advisory_findings_fail_instead_of_empty_clean() {
 }
 
 #[test]
-pub(in super) fn audit_live_unmaintained_advisory_fails_the_audit() {
+pub(super) fn audit_live_unmaintained_advisory_fails_the_audit() {
     let unmaintained =
         GO_ADVISORY.replace("\"set\":\"go\"", "\"set\":\"go\",\"kind\":\"unmaintained\"");
     let (code, out, err) = run_with(
@@ -887,7 +887,7 @@ fn security_with_go_advisory_file(security_toml: &str) -> (i32, String, String) 
 }
 
 #[test]
-pub(in super) fn audit_live_security_toml_exempts_only_a_matching_live_finding() {
+pub(super) fn audit_live_security_toml_exempts_only_a_matching_live_finding() {
     for (name, security_toml, expected, detail) in [
         (
             "cover",
@@ -924,7 +924,7 @@ pub(in super) fn audit_live_security_toml_exempts_only_a_matching_live_finding()
 }
 
 #[test]
-pub(in super) fn audit_live_security_toml_exceptions_outside_the_scope_stay_unreported() {
+pub(super) fn audit_live_security_toml_exceptions_outside_the_scope_stay_unreported() {
     let security_toml = format!(
         "{}{}",
         go_exception(">=v0.6.0, <v0.7.0", "2999-01-01"),
@@ -940,7 +940,7 @@ pub(in super) fn audit_live_security_toml_exceptions_outside_the_scope_stay_unre
 }
 
 #[test]
-pub(in super) fn audit_live_invalid_security_toml_fails_without_assessing() {
+pub(super) fn audit_live_invalid_security_toml_fails_without_assessing() {
     for (text, detail) in [
         (
             "schema_version = 99\n",
@@ -959,7 +959,7 @@ pub(in super) fn audit_live_invalid_security_toml_fails_without_assessing() {
 }
 
 #[test]
-pub(in super) fn audit_live_obsolete_security_toml_exception_fails_the_run() {
+pub(super) fn audit_live_obsolete_security_toml_exception_fails_the_run() {
     let obsolete = security_exception("go", "github.com/spf13/cobra", ">=v1.0.0", "2999-01-01");
     let (code, out, err) = security_with_go_advisory(&obsolete);
     assert_eq!(code, 1_i32, "{out}{err}");
@@ -967,7 +967,7 @@ pub(in super) fn audit_live_obsolete_security_toml_exception_fails_the_run() {
 }
 
 #[test]
-pub(in super) fn audit_live_missing_advisory_fails_never_empty_clean() {
+pub(super) fn audit_live_missing_advisory_fails_never_empty_clean() {
     let runner = AuditRunner::clean();
     let (code, out, err) = run_with(
         &["security", "//cc/private/tools/context:hello"],
@@ -985,7 +985,7 @@ pub(in super) fn audit_live_missing_advisory_fails_never_empty_clean() {
 }
 
 #[test]
-pub(in super) fn audit_live_offline_uses_the_newest_cached_day() {
+pub(super) fn audit_live_offline_uses_the_newest_cached_day() {
     let serde = r#"[{"id":"RUSTSEC-2020-0001","package":"serde","versions":">=1.0.0","severity":"high","fixed":[],"set":"cargo"}]"#;
     let setup = |harness: &Harness| {
         write_cargo_lock(harness);
@@ -1012,7 +1012,7 @@ pub(in super) fn audit_live_offline_uses_the_newest_cached_day() {
 }
 
 #[test]
-pub(in super) fn audit_live_missing_advisory_json_error_code_is_advisory_refresh_failed() {
+pub(super) fn audit_live_missing_advisory_json_error_code_is_advisory_refresh_failed() {
     let (code, out, err) = run_with(
         &[
             "security",
@@ -1038,7 +1038,7 @@ pub(in super) fn audit_live_missing_advisory_json_error_code_is_advisory_refresh
 }
 
 #[test]
-pub(in super) fn audit_live_unreadable_cached_advisory_fails() {
+pub(super) fn audit_live_unreadable_cached_advisory_fails() {
     let (code, out, err) = run_with(
         &["security", "//cc/private/tools/context:hello"],
         &AuditRunner::clean(),
@@ -1056,7 +1056,7 @@ pub(in super) fn audit_live_unreadable_cached_advisory_fails() {
 }
 
 #[test]
-pub(in super) fn audit_live_license_clean_and_denied() {
+pub(super) fn audit_live_license_clean_and_denied() {
     let runner = AuditRunner::clean();
     let (code, out, err) = run_with(&["license"], &runner, &clean_workspace);
     assert_eq!(
@@ -1089,7 +1089,7 @@ fn write_junit_exception(harness: &Harness) {
 }
 
 #[test]
-pub(in super) fn audit_live_license_exception_expiry_follows_the_audit_date() {
+pub(super) fn audit_live_license_exception_expiry_follows_the_audit_date() {
     let runner = AuditRunner::clean();
     let (code, _out, err) = run_on(
         &["license", "//third_party/jvm:maven_install"],
@@ -1105,7 +1105,7 @@ pub(in super) fn audit_live_license_exception_expiry_follows_the_audit_date() {
 }
 
 #[test]
-pub(in super) fn audit_live_license_skips_exceptions_for_sets_outside_the_run() {
+pub(super) fn audit_live_license_skips_exceptions_for_sets_outside_the_run() {
     let runner = AuditRunner::clean();
     let (code, out, err) = run_with(&["license", "//:demo"], &runner, &|harness| {
         harness.write_source(
@@ -1123,7 +1123,7 @@ pub(in super) fn audit_live_license_skips_exceptions_for_sets_outside_the_run() 
 }
 
 #[test]
-pub(in super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
+pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
     let runner = AuditRunner::clean();
     let (code, out, err) = run_with(&["license", "//:demo"], &runner, &|harness| {
         harness.write_source(
@@ -1212,7 +1212,7 @@ pub(in super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
 }
 
 #[test]
-pub(in super) fn audit_live_target_scopes_to_owning_set_only() {
+pub(super) fn audit_live_target_scopes_to_owning_set_only() {
     let runner = AuditRunner::clean();
     let (code, out, err) = run_with(&["license", "//third_party/go:go"], &runner, &|harness| {
         write_go_mod(harness);
@@ -1287,7 +1287,7 @@ fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files()
 }
 
 #[test]
-pub(in super) fn audit_live_consumer_without_dependency_sets_gets_a_hub_example() {
+pub(super) fn audit_live_consumer_without_dependency_sets_gets_a_hub_example() {
     let runner = AuditRunner::clean();
     let harness = Harness::new("audit-live-no-sets");
     fs::write(

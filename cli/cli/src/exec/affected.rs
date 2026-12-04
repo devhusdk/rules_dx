@@ -1656,7 +1656,7 @@ const SUMMARY_WIDENED_LIMIT: usize = 3;
 const BAZEL_LOCK: &str = "MODULE.bazel.lock";
 const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 
-pub(in crate) struct AffectedPlan {
+pub(crate) struct AffectedPlan {
     pub base: String,
     pub changed_files: Vec<String>,
     pub targets: Vec<String>,
@@ -1743,7 +1743,7 @@ impl AffectedPlan {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate) enum LintScope {
+pub(crate) enum LintScope {
     DirectUsers,
     Dependents,
 }
@@ -1930,7 +1930,7 @@ fn scope_to_graph(
     Ok(())
 }
 
-pub(in crate) fn plan(
+pub(crate) fn plan(
     command: Command,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -2127,7 +2127,7 @@ fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
     dx_plan::plan::generate_package_scope(&labels)
 }
 
-pub(in crate) fn no_affected_targets(
+pub(crate) fn no_affected_targets(
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -2334,7 +2334,7 @@ fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
     }
 }
 
-pub(in crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
+pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
     let mut paths = changed_files.to_vec();
     for file in changed_files {
         if workspace.join(file).is_dir() {
@@ -2358,7 +2358,7 @@ pub(in crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> V
     paths
 }
 
-pub(in crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,

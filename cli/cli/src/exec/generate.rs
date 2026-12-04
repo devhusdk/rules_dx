@@ -1950,7 +1950,7 @@ fn lock_sets(
     }
 }
 
-pub(in super) fn exit_text(code: Option<i32>) -> String {
+pub(super) fn exit_text(code: Option<i32>) -> String {
     code.map_or_else(|| "by signal".to_owned(), |code| code.to_string())
 }
 
@@ -2274,7 +2274,7 @@ fn wire(
     }
 }
 
-pub(in crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let request = match invocation.generate_request() {
         Ok(request) => request,
         Err(message) => {
@@ -2285,7 +2285,7 @@ pub(in crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 
     execute_generate_request(&request, env)
 }
 
-pub(in crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) -> i32 {
+pub(crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) -> i32 {
     run_generate_request(
         request,
         env,
@@ -2294,7 +2294,7 @@ pub(in crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_
     )
 }
 
-pub(in crate) fn execute_generate_phase(request: &GenerateRequest, env: Env<'_>) -> PhaseRun {
+pub(crate) fn execute_generate_phase(request: &GenerateRequest, env: Env<'_>) -> PhaseRun {
     let mut kind = PhaseKind::Selection;
     let mut effects = PhaseEffects::default();
     let code = run_generate_request(request, env, &mut kind, &mut effects);

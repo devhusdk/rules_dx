@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::io::{self, Write};
 use std::mem;
 
-pub(in super) struct Relay<'a> {
+pub(super) struct Relay<'a> {
     command: &'a str,
     failed: Option<i32>,
     finished: bool,
@@ -184,7 +184,7 @@ impl Write for Relay<'_> {
     }
 }
 
-pub(in super) struct Tee<'a> {
+pub(super) struct Tee<'a> {
     pub copy: Vec<u8>,
     err: &'a mut dyn Write,
 }

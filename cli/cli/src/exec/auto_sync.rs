@@ -15,7 +15,7 @@ use std::io;
     clippy::needless_pass_by_value,
     reason = "the bundle is built for this one call"
 )]
-pub(in crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
+pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
     let builds = matches!(
         invocation.command,
         Command::Build | Command::Test | Command::Coverage | Command::Run | Command::Check

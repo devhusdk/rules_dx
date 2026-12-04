@@ -40,7 +40,7 @@ fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {
     Some(argv)
 }
 
-pub(in crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,

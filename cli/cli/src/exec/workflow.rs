@@ -979,11 +979,11 @@ struct BuildTail<'a> {
     failure_reports: &'a [PlannedReport],
 }
 
-pub(in crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_workflow(invocation, env, &mut false, &mut false)
 }
 
-pub(in crate) fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
+pub(crate) fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
     let mut complete = false;
     let mut host = false;
     let code = run_workflow(invocation, env, &mut complete, &mut host);
@@ -1525,7 +1525,7 @@ fn finish_build(
     code
 }
 
-pub(in super) fn prepare_trace(
+pub(super) fn prepare_trace(
     workspace: &Path,
     run_id: &str,
 ) -> Result<String, dx_error::DxError> {
@@ -1543,7 +1543,7 @@ pub(in super) fn prepare_trace(
         .ok_or_else(|| dx_error::DxError::failure("profile path is not UTF-8"))
 }
 
-pub(in super) fn announce_profile(
+pub(super) fn announce_profile(
     invocation: &Invocation,
     workspace: &Path,
     out: &mut dyn Write,

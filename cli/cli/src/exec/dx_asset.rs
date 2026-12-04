@@ -10,7 +10,7 @@ use std::env;
 use std::fs;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate) enum Cached {
+pub(crate) enum Cached {
     Mismatch { version: String, asset: String },
     NoCacheDir { home: &'static str },
     NotPinned { asset: String },
@@ -19,7 +19,7 @@ pub(in crate) enum Cached {
     Unsupported { os: String, arch: String },
 }
 
-pub(in crate) struct Host<'a> {
+pub(crate) struct Host<'a> {
     pub arch: &'a str,
     pub env_get: protocol::EnvGet<'a>,
     pub exe: &'a Path,
@@ -39,7 +39,7 @@ fn annotate(path: &Path, error: &io::Error) -> String {
     format!("{}: {error}", path.display())
 }
 
-pub(in crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
+pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
     let module = host.workspace.join("MODULE.bazel");
     let version = read_optional(&module)
         .map_err(|error| annotate(&module, &error))?
@@ -93,7 +93,7 @@ pub(in crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
     Ok(Cached::Placed { version: version_2, path })
 }
 
-pub(in crate) fn notice(cached: &Cached) -> NoticeEvent {
+pub(crate) fn notice(cached: &Cached) -> NoticeEvent {
     match cached {
         Cached::NotPinned { asset } => NoticeEvent::info(
             CODE_DX_NOT_CACHED,
@@ -128,7 +128,7 @@ pub(in crate) fn notice(cached: &Cached) -> NoticeEvent {
     }
 }
 
-pub(in crate) fn cache_running_dx(
+pub(crate) fn cache_running_dx(
     workspace: &Path,
     output: OutputMode,
     out: &mut dyn Write,

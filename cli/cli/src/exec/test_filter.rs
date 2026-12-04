@@ -61,7 +61,7 @@ use std::path::Path;
 use dx_codegen::quote_label;
 use dx_plan::resolve::{QueryFailure, QueryRunner, ResolveError, SelectionContext};
 
-pub(in crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_test"];
+pub(crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_test"];
 const RULE_ATTRS: &str = "--proto:output_rule_attrs=upstream,use_libtest_harness";
 
 struct QueriedRule {
@@ -71,7 +71,7 @@ struct QueriedRule {
     harness_off: bool,
 }
 
-pub(in crate) fn last_test_filter(options: &[String]) -> Option<String> {
+pub(crate) fn last_test_filter(options: &[String]) -> Option<String> {
     let mut found = None;
     let mut index = 0;
     while let Some(arg) = options.get(index) {
@@ -86,7 +86,7 @@ pub(in crate) fn last_test_filter(options: &[String]) -> Option<String> {
     found.filter(|value| !value.is_empty())
 }
 
-pub(in crate) fn tests_expression(targets: &[String]) -> Option<String> {
+pub(crate) fn tests_expression(targets: &[String]) -> Option<String> {
     let mut include = Vec::new();
     let mut exclude = Vec::new();
     for target in targets {
@@ -106,7 +106,7 @@ pub(in crate) fn tests_expression(targets: &[String]) -> Option<String> {
     Some(format!("tests({expr})"))
 }
 
-pub(in crate) fn rust_filter_args(
+pub(crate) fn rust_filter_args(
     options: &[String],
     targets: &[String],
     workspace: &Path,

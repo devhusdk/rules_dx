@@ -16,21 +16,21 @@ const INPUTS: [&str; 6] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) struct Record {
+pub(crate) struct Record {
     pub artifacts: Vec<PathBuf>,
     pub sources: Vec<PathBuf>,
     pub targets: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate) enum Check {
+pub(crate) enum Check {
     Changed(Record),
     Missing,
     Same,
     SameFailed(String),
 }
 
-pub(in crate) fn record(
+pub(crate) fn record(
     workspace: &Path,
     record: &Record,
     error: Option<&str>,
@@ -61,7 +61,7 @@ pub(in crate) fn record(
     )
 }
 
-pub(in crate) fn check(workspace: &Path) -> Check {
+pub(crate) fn check(workspace: &Path) -> Check {
     let Ok(text) = fs::read_to_string(state::sync_fingerprint_path(workspace)) else {
         return Check::Missing;
     };

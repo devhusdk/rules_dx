@@ -15,7 +15,7 @@ fn prune(workspace: &Path, proc_root: &Path, previous: Option<&str>) -> Result<(
     Ok(())
 }
 
-pub(in crate) fn prune_and_warn(
+pub(crate) fn prune_and_warn(
     workspace: &Path,
     proc_root: &Path,
     previous: Option<&str>,

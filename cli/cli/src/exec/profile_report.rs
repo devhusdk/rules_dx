@@ -215,8 +215,8 @@ use std::io::Error;
 use std::io::ErrorKind;
 use std::time::SystemTime;
 
-pub(in crate) const CODE_PROFILE_REPORT: &str = "timings_report";
-pub(in crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
+pub(crate) const CODE_PROFILE_REPORT: &str = "timings_report";
+pub(crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
 const TRACE_SUFFIX: &str = ".json.gz";
 const KEPT_TRACES: usize = 5;
 const CRITICAL_SHOWN: usize = 5;
@@ -249,7 +249,7 @@ struct EventArgs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) struct Timed {
+pub(crate) struct Timed {
     pub name: String,
     pub mnemonic: Option<String>,
     pub micros: u64,
@@ -265,7 +265,7 @@ impl Timed {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate) struct CacheUse {
+pub(crate) struct CacheUse {
     pub executed: u64,
     pub disk: u64,
     pub remote: u64,
@@ -273,7 +273,7 @@ pub(in crate) struct CacheUse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) struct Report {
+pub(crate) struct Report {
     pub wall_micros: u64,
     pub critical_micros: u64,
     pub critical: Vec<Timed>,
@@ -419,15 +419,15 @@ impl Report {
     }
 }
 
-pub(in crate) fn dir(workspace: &Path) -> PathBuf {
+pub(crate) fn dir(workspace: &Path) -> PathBuf {
     state::local_dir(workspace).join(TIMINGS)
 }
 
-pub(in crate) fn profile_path(workspace: &Path, run_id: &str) -> PathBuf {
+pub(crate) fn profile_path(workspace: &Path, run_id: &str) -> PathBuf {
     dir(workspace).join(format!("{run_id}{TRACE_SUFFIX}"))
 }
 
-pub(in crate) fn prune(workspace: &Path) {
+pub(crate) fn prune(workspace: &Path) {
     let Ok(entries) = fs::read_dir(dir(workspace)) else {
         return;
     };
@@ -443,7 +443,7 @@ pub(in crate) fn prune(workspace: &Path) {
     }
 }
 
-pub(in crate) fn read_trace(path: &Path) -> std::io::Result<String> {
+pub(crate) fn read_trace(path: &Path) -> std::io::Result<String> {
     let bytes = fs::read(path)?;
     if !bytes.starts_with(&[0x1f, 0x8b]) {
         return String::from_utf8(bytes)
@@ -454,12 +454,12 @@ pub(in crate) fn read_trace(path: &Path) -> std::io::Result<String> {
     Ok(text)
 }
 
-pub(in crate) fn report_path(workspace: &Path) -> PathBuf {
+pub(crate) fn report_path(workspace: &Path) -> PathBuf {
     dir(workspace).join("report.json")
 }
 
 #[expect(clippy::cast_sign_loss, reason = "display only")]
-pub(in crate) fn build(
+pub(crate) fn build(
     trace: &str,
     cache: Option<CacheUse>,
     bytes_downloaded: Option<u64>,

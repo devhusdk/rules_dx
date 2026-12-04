@@ -9,7 +9,7 @@ use dx_update::backend::UV_VERSION_LINE;
 use std::fs;
 use th::PathBuf;
 
-pub(in super) struct ScriptRunner {
+pub(super) struct ScriptRunner {
     pub calls: Rc<RefCell<Vec<Vec<String>>>>,
     pub codes: RefCell<HashMap<String, Option<i32>>>,
     pub io_error: bool,
@@ -22,7 +22,7 @@ pub(in super) struct ScriptRunner {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(in super) struct Launch {
+pub(super) struct Launch {
     pub argv: Vec<String>,
     pub cwd: std::paPathBuf,
     pub env: Vec<(String, String)>,
@@ -223,7 +223,7 @@ fn maven_pin() -> String {
     format!("@{}//:pin", hub.hub)
 }
 
-pub(in super) fn fake_pinned(name: &str) -> String {
+pub(super) fn fake_pinned(name: &str) -> String {
     if cfg!(windows) {
         format!("C:\\hermetic\\{name}")
     } else {

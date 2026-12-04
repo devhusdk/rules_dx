@@ -186,6 +186,11 @@ test_suite(
 )
 
 test_suite(
+    name = "runtime_msvc_crt_test",
+    tests = ["@llvm//tests/runtime_consumers:runtime_msvc_crt_test"],
+)
+
+test_suite(
     name = "runtime_reset_test",
     tests = ["@llvm//tests/runtime_reset:runtime_reset_test"],
 )

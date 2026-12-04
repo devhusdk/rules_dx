@@ -1,7 +1,5 @@
 use super::{licenses_schema, security_schema};
 
-const SECURITY_SCHEMA: &str = include_str!("../schema/security.schema.json");
-const LICENSES_SCHEMA: &str = include_str!("../schema/license.schema.json");
 const SECURITY_TOML: &str = include_str!("../../../security.toml");
 const LICENSES_TOML: &str = include_str!("../../../license.toml");
 
@@ -14,39 +12,25 @@ fn toml_value(text: &str) -> serde_json::Value {
 }
 
 #[test]
-fn checked_in_schemas_are_current() {
-    assert_eq!(
-        security_schema(),
-        SECURITY_SCHEMA,
-        "run `bazel run //cli/audit:config_schemas`"
-    );
-    assert_eq!(
-        licenses_schema(),
-        LICENSES_SCHEMA,
-        "run `bazel run //cli/audit:config_schemas`"
-    );
-}
-
-#[test]
 fn repo_files_match_their_schemas() {
-    let security = validator(SECURITY_SCHEMA);
+    let security = validator(&security_schema());
     assert!(security.is_valid(&toml_value(SECURITY_TOML)));
-    let licenses = validator(LICENSES_SCHEMA);
+    let licenses = validator(&licenses_schema());
     assert!(licenses.is_valid(&toml_value(LICENSES_TOML)));
 }
 
 #[test]
 fn typo_key_is_rejected() {
-    let security = validator(SECURITY_SCHEMA);
+    let security = validator(&security_schema());
     assert!(!security.is_valid(&toml_value("schema_verzion = 1")));
-    let licenses = validator(LICENSES_SCHEMA);
+    let licenses = validator(&licenses_schema());
     assert!(!licenses.is_valid(&toml_value("[plicy]\nblocked = []")));
 }
 
 #[test]
 fn schema_version_is_required_and_extends_is_unknown() {
-    for schema in [SECURITY_SCHEMA, LICENSES_SCHEMA] {
-        let schema = validator(schema);
+    for schema in [security_schema(), licenses_schema()] {
+        let schema = validator(&schema);
         assert!(schema.is_valid(&toml_value("schema_version = 1")));
         assert!(!schema.is_valid(&toml_value("")));
         assert!(!schema.is_valid(&toml_value("schema_version = 1\nextends = \"base.toml\"")));

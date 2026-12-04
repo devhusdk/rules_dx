@@ -6,7 +6,6 @@ filegroup(
     srcs = [
         "cli.json",
         "labels.txt",
-        "schemas.txt",
         "starlark.json",
     ],
     visibility = ["//tools/api:__pkg__"],

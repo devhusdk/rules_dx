@@ -162,7 +162,7 @@ struct SpdxEnum {
 }
 
 static SCHEMA_LICENSE_IDS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
-    serde_json::from_str::<SpdxEnum>(include_str!("../schema/spdx.schema.json"))
+    serde_json::from_str::<SpdxEnum>(include_str!(env!("DX_CYCLONEDX_SPDX_SCHEMA")))
         .map(|schema| schema.ids)
         .unwrap_or_default()
 });

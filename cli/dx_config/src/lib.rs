@@ -2,7 +2,9 @@
 
 pub mod config;
 pub mod conventions;
-mod curated_defaults_gen;
+mod curated_defaults_gen {
+    include!(env!("DX_CURATED_DEFAULTS_GEN"));
+}
 pub mod schema;
 pub mod select;
 

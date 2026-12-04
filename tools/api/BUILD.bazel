@@ -10,7 +10,6 @@ load(":public_builds.bzl", "public_builds", "public_bzl")
 package(default_visibility = VIS_TOOLS)
 
 _DEPS = [
-    "//cli/digest:dx_digest",
     "//cli/dx_config",
     "//cli/families:dx_families",
     "//cli/module_bazel:dx_module_bazel",
@@ -23,8 +22,6 @@ _DEPS = [
 ]
 
 _SNAPSHOT_SRCS = [
-    "//cli/dx_config:schema/dx.schema.json",
-    "//cli/output:schema/events.schema.json",
     "//config:BUILD.bazel",
 ]
 

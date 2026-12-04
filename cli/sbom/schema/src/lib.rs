@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-pub const SPDX_2_3_SCHEMA: &str = include_str!("../spdx-schema.json");
+pub const SPDX_2_3_SCHEMA: &str = include_str!(env!("DX_SPDX_2_3_SCHEMA"));
 
 #[must_use]
 pub fn schema_errors(instance: &Value) -> Vec<String> {
@@ -34,11 +34,11 @@ pub fn spdx_errors(text: &str) -> Vec<String> {
     errors
 }
 
-pub const CYCLONEDX_1_6_SCHEMA: &str = include_str!("../bom-1.6.schema.json");
+pub const CYCLONEDX_1_6_SCHEMA: &str = include_str!(env!("DX_CYCLONEDX_1_6_SCHEMA"));
 
-const CYCLONEDX_SPDX_SCHEMA: &str = include_str!("../spdx.schema.json");
+const CYCLONEDX_SPDX_SCHEMA: &str = include_str!(env!("DX_CYCLONEDX_SPDX_SCHEMA"));
 
-const CYCLONEDX_JSF_SCHEMA: &str = include_str!("../jsf-0.82.schema.json");
+const CYCLONEDX_JSF_SCHEMA: &str = include_str!(env!("DX_CYCLONEDX_JSF_SCHEMA"));
 
 #[must_use]
 pub fn cyclonedx_schema_errors(instance: &Value) -> Vec<String> {

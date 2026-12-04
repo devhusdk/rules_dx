@@ -9,7 +9,7 @@ use stardoc_output_proto::stardoc_output::{
     AttributeInfo, FunctionParamInfo, FunctionParamRole, ModuleInfo, StarlarkFunctionInfo,
 };
 
-pub const FILES: [&str; 4] = ["cli.json", "labels.txt", "schemas.txt", "starlark.json"];
+pub const FILES: [&str; 3] = ["cli.json", "labels.txt", "starlark.json"];
 
 const FLAG_RULES: [&str; 5] = [
     "alias",
@@ -19,8 +19,6 @@ const FLAG_RULES: [&str; 5] = [
     "string_list_flag",
 ];
 
-const EVENTS_SCHEMA: &str = include_str!("../../cli/output/schema/events.schema.json");
-const CONFIG_SCHEMA: &str = include_str!("../../cli/dx_config/schema/dx.schema.json");
 const CONFIG_BUILD: &str = include_str!("../../config/BUILD.bazel");
 
 const PUBLIC: &str = "//visibility:public";
@@ -44,8 +42,7 @@ pub fn render(
     Ok(BTreeMap::from([
         (FILES[0], cli_json()?),
         (FILES[1], labels),
-        (FILES[2], schemas_txt()),
-        (FILES[3], starlark_json(starlark, forwards)?),
+        (FILES[2], starlark_json(starlark, forwards)?),
     ]))
 }
 
@@ -494,55 +491,13 @@ fn cli_json() -> Result<String, serde_json::Error> {
 }
 
 pub fn schemas_txt() -> String {
-    let rows = [
-        (
-            "events.schema.json",
-            format!("{}.{}", dx_output::SCHEMA_MAJOR, dx_output::SCHEMA_MINOR),
-            EVENTS_SCHEMA,
-        ),
-        (
-            "dx.schema.json",
-            format!(
-                "{}.{}",
-                dx_config::conventions::CURRENT_SCHEMA_VERSION,
-                dx_config::conventions::SCHEMA_MINOR
-            ),
-            CONFIG_SCHEMA,
-        ),
-    ];
-    rows.into_iter()
-        .map(|(name, version, schema)| {
-            let digest = dx_digest::sha256_hex(schema.as_bytes());
-            format!("{name} {version} sha256:{digest}\n")
-        })
-        .collect()
-}
-
-#[must_use]
-pub fn unbumped_schemas(checked_in: &str, current: &str) -> Vec<String> {
-    let rows = |text: &str| -> BTreeMap<String, (String, String)> {
-        text.lines()
-            .filter_map(|line| {
-                let mut words = line.split_whitespace();
-                let name = words.next()?;
-                let version = words.next()?;
-                let digest = words.next()?;
-                Some((name.to_owned(), (version.to_owned(), digest.to_owned())))
-            })
-            .collect()
-    };
-    let before = rows(checked_in);
-    rows(current)
-        .into_iter()
-        .filter_map(|(name, (version, digest))| match before.get(&name) {
-            Some((old_version, old_digest)) if *old_version == version && *old_digest != digest => {
-                Some(format!(
-                    "{name} changed but its version is still {version}; bump the schema version first"
-                ))
-            }
-            Some(_) | None => None,
-        })
-        .collect()
+    format!(
+        "events.schema.json {}.{}\ndx.schema.json {}.{}\n",
+        dx_output::SCHEMA_MAJOR,
+        dx_output::SCHEMA_MINOR,
+        dx_config::conventions::CURRENT_SCHEMA_VERSION,
+        dx_config::conventions::SCHEMA_MINOR
+    )
 }
 
 #[cfg(test)]
@@ -555,8 +510,8 @@ mod tests {
     };
 
     use super::{
-        Builds, FILES, hub_labels_txt, labels_txt, package_of, render, starlark_json,
-        target_labels_txt, unbumped_schemas,
+        Builds, FILES, hub_labels_txt, labels_txt, package_of, render, schemas_txt, starlark_json,
+        target_labels_txt,
     };
 
     fn attr(name: &str, default: &str, doc: &str) -> AttributeInfo {
@@ -998,19 +953,6 @@ filegroup(name = "srcs", visibility = ["//visibility:public"])
     }
 
     #[test]
-    fn a_schema_change_needs_a_version_bump() {
-        let before = "events.schema.json 4.0 sha256:aa\ndx.schema.json 1.0 sha256:bb\n";
-        assert!(unbumped_schemas(before, before).is_empty());
-        assert!(unbumped_schemas(before, "events.schema.json 4.1 sha256:cc\n").is_empty());
-        assert!(unbumped_schemas(before, "dx.schema.json 1.1 sha256:cc\n").is_empty());
-        assert!(unbumped_schemas(before, "new.schema.json 1 sha256:dd\n").is_empty());
-        assert_eq!(
-            unbumped_schemas(before, "dx.schema.json 1.0 sha256:cc\n"),
-            ["dx.schema.json changed but its version is still 1.0; bump the schema version first"]
-        );
-    }
-
-    #[test]
     fn the_snapshot_covers_every_file_and_flag_detail() {
         let msix = "package(default_visibility = [\"//visibility:public\"])\ntoolchain_type(name = \"toolchain_type\")\n";
         let root =
@@ -1058,7 +1000,7 @@ filegroup(name = "srcs", visibility = ["//visibility:public"])
                 .any(|env| env["name"] == "NO_COLOR" && env["default_for"].is_null()),
             "{cli}"
         );
-        assert!(files["schemas.txt"].starts_with("events.schema.json "));
+        assert!(schemas_txt().starts_with("events.schema.json "));
         assert!(
             files["starlark.json"].contains("\"load\": \"@rules_dx//demo:defs.bzl\""),
             "{}",

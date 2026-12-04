@@ -772,6 +772,9 @@ dx_licenses_dev.accept(ids = [
     "windows-sdk-buildtools",
 ])
 
+sbom_schemas = use_extension("//cli/sbom/schema:extensions.bzl", "sbom_schemas")
+use_repo(sbom_schemas, "dx_sbom_schemas")
+
 inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", "inventory_texts", dev_dependency = True)
 use_repo(inventory_texts, "dx_inventory_texts")
 

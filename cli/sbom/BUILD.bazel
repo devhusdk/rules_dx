@@ -20,9 +20,12 @@ rust_library(
         package_name = "cli/dx_sbom",
         normal = True,
     ),
-    compile_data = ["//cli/sbom/schema:spdx.schema.json"],
+    compile_data = ["@dx_sbom_schemas//:spdx.schema.json"],
     crate_name = "dx_sbom",
     crate_root = "src/lib.rs",
+    rustc_env = {
+        "DX_CYCLONEDX_SPDX_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx.schema.json)",
+    },
     deps = all_crate_deps(
         package_name = "cli/dx_sbom",
         normal = True,
@@ -42,10 +45,13 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
-    compile_data = ["//cli/sbom/schema:spdx.schema.json"],
+    compile_data = ["@dx_sbom_schemas//:spdx.schema.json"],
     coverage_lib = ":dx_sbom",
     crate_name = "dx_sbom",
     crate_root = "src/lib.rs",
+    rustc_env = {
+        "DX_CYCLONEDX_SPDX_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx.schema.json)",
+    },
     deps = all_crate_deps(
         package_name = "cli/dx_sbom",
         normal = True,

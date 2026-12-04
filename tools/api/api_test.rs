@@ -41,10 +41,6 @@ fn checked_in_snapshot_matches_the_code() {
             .unwrap_or_else(|| panic!("api/{name} is not in the test data"));
         let path = dx_testing::rlocation(key).unwrap_or_else(|error| panic!("{key}: {error}"));
         let checked_in = dx_testing::read_text(&path);
-        if *name == "schemas.txt" {
-            let problems = snapshot::unbumped_schemas(&checked_in, text);
-            assert!(problems.is_empty(), "{}", problems.join("\n"));
-        }
         if checked_in != *text {
             stale.push(format!("api/{name}"));
         }

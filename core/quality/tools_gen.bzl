@@ -1,6 +1,5 @@
 """Renders the Rust tables generated from tools.bzl: the tool ids and the dx config metadata."""
 
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load(":tools.bzl", "TOOLS")
 
@@ -12,21 +11,16 @@ pub const REAL_TOOLS: &[&str] = &[
 """
 
 def tools_rust():
-    """Returns the full text of core/quality/runner/src/real/tools_gen.rs."""
+    """Returns the full text of the generated runner tool list."""
     ids = sorted([tool.id for tool in TOOLS])
     return _HEADER + "".join(['    "%s",\n' % id for id in ids]) + "];\n"
 
-def tools_gen(name):
-    """Declares the generated tool list, its update target and its currency test."""
+def tools_gen(name, out):
+    """Declares the generated tool list as a build output."""
     write_file(
-        name = name + "_generated",
-        out = name + ".rs",
-        content = tools_rust().splitlines() + [""],
-    )
-    write_source_files(
         name = name,
-        files = {"src/real/tools_gen.rs": ":" + name + "_generated"},
-        additional_update_targets = ["//cli/generate:update_tools", "//core/quality/adapter:update_severity"],
+        out = out,
+        content = tools_rust().splitlines() + [""],
     )
 
 _CONFIG_HEADER = """// Generated from core/quality/tools.bzl.
@@ -99,7 +93,7 @@ def _shipped(tool):
         ext = "txt"
     if not ext:
         return '""'
-    path = "../../../core/quality/configs/%s/config.%s" % (config.config_dir or tool.id, ext)
+    path = "../../../../../core/quality/configs/%s/config.%s" % (config.config_dir or tool.id, ext)
     return 'include_str!("%s")' % path
 
 def _config_row(tool):
@@ -132,20 +126,16 @@ def _config_row(tool):
     return "    ToolConfig {\n" + "".join([_field(name, value) for name, value in fields]) + "    },\n"
 
 def config_rust():
-    """Returns the full text of cli/generate/src/tools_gen.rs."""
+    """Returns the full text of the generated dx tool-config table."""
     tools = sorted([tool for tool in TOOLS if tool.config.kind != "none"], key = lambda tool: (tool.config.init_order == 0, tool.config.init_order, tool.id))
     return _CONFIG_HEADER + "".join([_config_row(tool) for tool in tools]) + "];\n"
 
-def config_tools_gen(name, visibility):
-    """Declares the generated dx tool-config table and its update target."""
+def config_tools_gen(name, out, visibility):
+    """Declares the generated dx tool-config table as a build output."""
     write_file(
-        name = name + "_generated",
-        out = name + ".rs",
-        content = config_rust().splitlines() + [""],
-    )
-    write_source_files(
         name = name,
-        files = {"src/tools_gen.rs": ":" + name + "_generated"},
+        out = out,
+        content = config_rust().splitlines() + [""],
         visibility = visibility,
     )
 
@@ -155,7 +145,7 @@ pub const TOOL_SEVERITIES: &[(&str, crate::severity::ToolSeverityMap)] = &[
 """
 
 def severity_rust():
-    """Returns the full text of core/quality/adapter/src/severity_gen.rs."""
+    """Returns the full text of the generated severity table."""
     out = _SEVERITY_HEADER
     mapped = [tool for tool in TOOLS if _has_map(tool.severity)]
     if not mapped:
@@ -191,15 +181,10 @@ def _optional_level(level):
 def _level(level):
     return {"error": "crate::ToolSeverity::Error", "info": "crate::ToolSeverity::Info", "warning": "crate::ToolSeverity::Warning"}[level]
 
-def severity_gen(name):
-    """Declares the generated severity table and its update target."""
+def severity_gen(name, out):
+    """Declares the generated severity table as a build output."""
     write_file(
-        name = name + "_generated",
-        out = name + ".rs",
-        content = severity_rust().splitlines() + [""],
-    )
-    write_source_files(
         name = name,
-        files = {"src/severity_gen.rs": ":" + name + "_generated"},
-        visibility = ["//core/quality/runner:__pkg__"],
+        out = out,
+        content = severity_rust().splitlines() + [""],
     )

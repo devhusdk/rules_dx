@@ -1,4 +1,4 @@
-#:schema https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/audit/schema/security.schema.json
+#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json
 schema_version = 1
 
 [[exception]]

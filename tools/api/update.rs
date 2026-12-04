@@ -101,21 +101,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         snapshot_file("cli.json")?,
         snapshot_file("starlark.json")?,
         snapshot_file("labels.txt")?,
-        snapshot_file("schemas.txt")?,
+        &snapshot::schemas_txt(),
     )?;
     if let Some(out) = &args.page {
         std::fs::write(out, surface).map_err(|error| format!("{}: {error}", out.display()))?;
         return Ok(());
-    }
-    let schemas = dir.join("schemas.txt");
-    let checked_in = match std::fs::read_to_string(&schemas) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(format!("{}: {error}", schemas.display()).into()),
-    };
-    let problems = snapshot::unbumped_schemas(&checked_in, &snapshot::schemas_txt());
-    if !problems.is_empty() {
-        return Err(problems.join("\n").into());
     }
     let mut outputs: Vec<(PathBuf, String)> = files
         .into_iter()

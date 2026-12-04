@@ -10,7 +10,7 @@
 mod references;
 mod root_block;
 mod sync;
-pub mod tools_gen;
+pub use dx_tool_configs as tools_gen;
 
 use std::collections::{BTreeMap, BTreeSet};
 

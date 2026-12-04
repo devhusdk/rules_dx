@@ -146,7 +146,7 @@ const DX_TOML_PATTERN: &str = "/dx\\.toml$";
 
 fn dx_toml_schema_url() -> String {
     format!(
-        "https://raw.githubusercontent.com/devhusdk/rules_dx/v{DX_VERSION}/cli/dx_config/schema/dx.schema.json"
+        "https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json"
     )
 }
 
@@ -1970,10 +1970,7 @@ mod tests {
             .as_str()
             .expect("url");
         assert!(url.contains(&format!("/v{DX_VERSION}/")), "{url}");
-        assert!(
-            url.ends_with("cli/dx_config/schema/dx.schema.json"),
-            "{url}"
-        );
+        assert!(url.ends_with("/dx.schema.json"), "{url}");
         let user = r#"{"evenBetterToml.schema.associations": {"mine": "x"}}"#;
         let merged = merge_owned(FileKind::VscodeKeys, user, &settings).expect("merge");
         let merged: serde_json::Value = serde_json::from_str(&merged).expect("json");

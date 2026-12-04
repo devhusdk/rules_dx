@@ -10,20 +10,21 @@ package(default_visibility = VIS_CLI)
 exports_files(
     [
         "Cargo.toml",
-        "schema/dx.schema.json",
         "src/lib.rs",
     ],
     visibility = ["//visibility:public"],
 )
 
-dx_config_gen(name = "update_curated_defaults")
+dx_config_gen(
+    name = "curated_defaults_gen",
+    out = "src/curated_defaults_gen.rs",
+)
 
 rust_library(
     name = "dx_config",
     srcs = [
         "src/config.rs",
         "src/conventions.rs",
-        "src/curated_defaults_gen.rs",
         "src/lib.rs",
         "src/schema.rs",
         "src/select.rs",
@@ -32,9 +33,12 @@ rust_library(
         package_name = "cli/dx_config",
         normal = True,
     ),
-    compile_data = ["schema/dx.schema.json"],
+    compile_data = [":curated_defaults_gen"],
     crate_name = "dx_config",
     crate_root = "src/lib.rs",
+    rustc_env = {
+        "DX_CURATED_DEFAULTS_GEN": "$(execpath :curated_defaults_gen)",
+    },
     visibility = VIS_CLI + ["//tools/api:__pkg__"],
     deps = all_crate_deps(
         package_name = "cli/dx_config",
@@ -54,7 +58,6 @@ rust_test(
         "src/config_tests.rs",
         "src/conventions.rs",
         "src/conventions_tests.rs",
-        "src/curated_defaults_gen.rs",
         "src/lib.rs",
         "src/schema.rs",
         "src/schema_tests.rs",
@@ -66,10 +69,13 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
-    compile_data = ["schema/dx.schema.json"],
+    compile_data = [":curated_defaults_gen"],
     coverage_lib = ":dx_config",
     crate_name = "dx_config",
     crate_root = "src/lib.rs",
+    rustc_env = {
+        "DX_CURATED_DEFAULTS_GEN": "$(execpath :curated_defaults_gen)",
+    },
     deps = all_crate_deps(
         package_name = "cli/dx_config",
         normal = True,
@@ -82,13 +88,20 @@ rust_test(
     ],
 )
 
-# keep
 rust_binary(
-    name = "update_schema",
+    name = "dx_schema",
     srcs = ["src/bin_schema.rs"],
-    crate_name = "update_schema",
+    crate_name = "dx_schema",
     crate_root = "src/bin_schema.rs",
     deps = [":dx_config"],
+)
+
+genrule(
+    name = "schema",
+    outs = ["schema/dx.schema.json"],
+    cmd = "$(location :dx_schema) $(OUTS)",
+    tools = [":dx_schema"],
+    visibility = ["//visibility:public"],
 )
 
 real_source_target(

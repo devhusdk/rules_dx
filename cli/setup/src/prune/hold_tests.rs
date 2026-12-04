@@ -7,7 +7,8 @@ use dx_atomic_fs::commit;
 use dx_atomic_fs::commit::ManagedRoot;
 use dx_atomic_fs::lease::GenerationUse;
 use dx_path::state;
-use std::os::unix::fs;
+use std::fs;
+use std::os::unix::fs as unix_fs;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
@@ -123,7 +124,7 @@ fn link_dir(target: &Path, link: &Path) {
 
 #[cfg(not(windows))]
 fn link_dir(target: &Path, link: &Path) {
-    fs::symlink(target, link).expect("link");
+    unix_fs::symlink(target, link).expect("link");
 }
 
 #[test]

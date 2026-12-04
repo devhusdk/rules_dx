@@ -115,13 +115,11 @@ def _shipped_inventory_impl(ctx):
         inputs.extend(c.texts)
         texts.append(ctx.actions.declare_file(inventory_text_path(ctx.label.name, c.crate, c.version)))
     document = {"crates": records, "schema": INVENTORY_SCHEMA}
-    vendored = {}
-    for target in ctx.attr.vendored_texts:
-        for f in target[DefaultInfo].files.to_list():
-            owner = f.owner.package + "/" if f.owner.package else ""
-            vendored[owner + f.owner.name] = f.path
-            inputs.append(f)
-    document["vendored"] = vendored
+    fetched = {}
+    for f in ctx.files.inventory_texts:
+        fetched[f.basename] = f.path
+        inputs.append(f)
+    document["inventory_texts"] = fetched
     runtime_records = []
     runtime_inputs = []
     for target in ctx.attr.runtimes:
@@ -182,10 +180,10 @@ _shipped_inventory = rule(
             doc = "native_runtime targets the archive ships next to the app.",
             providers = [NativeRuntimeInfo],
         ),
-        "vendored_texts": attr.label_list(
-            doc = "Files a license.toml [[inventory]] text names, read for crates that ship no license text.",
+        "inventory_texts": attr.label_list(
+            doc = "Fetched license.toml [[inventory]] texts, each named by its sha256, read for crates that ship no license text.",
             allow_files = True,
-            default = [Label("//:license_texts")],
+            default = [Label("@dx_inventory_texts//:texts")],
         ),
         "_licenses": attr.label(default = Label("//:license.toml"), allow_single_file = True),
         "_lock": attr.label(default = Label("//:cargo-bazel-lock.json"), allow_single_file = True),

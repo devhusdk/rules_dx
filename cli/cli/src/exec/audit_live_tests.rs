@@ -438,7 +438,11 @@ pub(super) fn audit_live_clean_runs_gitleaks_and_exits_zero() {
     assert_eq!(runner.calls.borrow().len(), 1);
     assert_eq!(runner.calls.borrow()[0][0], hermetic_gitleaks());
     assert!(runner.calls.borrow()[0].contains(&"--redact".to_owned()));
-    assert!(runner.envs.borrow()[0].iter().any(|(key, _)| key == "TMPDIR"));
+    assert!(
+        runner.envs.borrow()[0]
+            .iter()
+            .any(|(key, _)| key == "TMPDIR")
+    );
     assert!(!runner.envs.borrow()[0].iter().any(|(key, _)| key == "PATH"));
     assert!(
         !runner.envs.borrow()[0]

@@ -196,7 +196,23 @@ pub struct LicenseInventory {
     #[serde(default)]
     pub text_present: bool,
     #[serde(default)]
-    pub text: Option<String>,
+    pub copyright: Vec<String>,
+    #[serde(default)]
+    pub texts: Vec<InventoryText>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InventoryText {
+    pub url: String,
+    pub sha256: String,
+}
+
+impl InventoryText {
+    #[must_use]
+    pub fn file_name(&self) -> &str {
+        self.url.rsplit('/').next().unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -229,13 +245,32 @@ pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), Policy
             field: "inventory.versions",
         });
     }
-    if let Some(text) = &entry.text {
-        crate::notice_manifest::notice_text_path_error(text).map_err(|message| {
-            PolicyProblem::InventoryText {
-                package: entry.package.clone(),
-                message: message.to_string(),
-            }
-        })?;
+    let problem = |message: String| PolicyProblem::InventoryText {
+        package: entry.package.clone(),
+        message,
+    };
+    if entry.texts.is_empty() && !entry.copyright.is_empty() {
+        return Err(problem(
+            "copyright needs at least one texts entry".to_owned(),
+        ));
+    }
+    for text in &entry.texts {
+        let named = text
+            .url
+            .strip_prefix("https://")
+            .is_some_and(|rest| rest.contains('/') && !text.file_name().is_empty());
+        if !named {
+            return Err(problem(format!(
+                "url {:?} must be https:// and end in a file name",
+                text.url
+            )));
+        }
+        if !dx_digest::is_lower_hex(&text.sha256, 32) {
+            return Err(problem(format!(
+                "sha256 of {} must be 64 lowercase hex characters",
+                text.url
+            )));
+        }
     }
     Ok(())
 }
@@ -404,7 +439,8 @@ impl LicenseInventory {
             license,
             versions,
             text_present,
-            text
+            copyright,
+            texts
         })
     }
 }

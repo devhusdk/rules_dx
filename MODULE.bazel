@@ -772,6 +772,9 @@ dx_licenses_dev.accept(ids = [
     "windows-sdk-buildtools",
 ])
 
+inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", "inventory_texts", dev_dependency = True)
+use_repo(inventory_texts, "dx_inventory_texts")
+
 dx_pins = use_extension("//core:extensions.bzl", "dx_pins")
 dx_pins.pin(
     name = "dx_sorbet",

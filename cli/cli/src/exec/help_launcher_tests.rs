@@ -87,10 +87,7 @@ fn clap_renders_the_error_and_supplies_the_suggestion() {
         String::from_utf8(output).expect("stderr is utf-8")
     };
     for (argv, needle) in [
-        (
-            vec!["lintt"],
-            "'lint'",
-        ),
+        (vec!["lintt"], "'lint'"),
         (
             vec!["lint", "--outpt=json"],
             "a similar argument exists: '--output'",

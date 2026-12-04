@@ -3,6 +3,20 @@
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
 load(":inventory.bzl", "ShippedCratesInfo", "crate_name_tag", "inventory_text_path", "license_text_member", "license_text_name", "shipped_crates_aspect", "shipped_inventory")
+load(":inventory_texts.bzl", "inventory_text_pins")
+
+_SHA_A = "a" * 64
+
+_SHA_B = "b" * 64
+
+_PINNED = """[[inventory]]
+package = "x"
+texts = [
+    { url = "https://a.example/LICENSE-MIT", sha256 = "%s" },
+    { sha256 = "%s", url = "https://b.example/LICENSE" },
+    { url = "https://mirror.example/LICENSE-MIT", sha256 = "%s" }
+]
+""" % (_SHA_A, _SHA_B, _SHA_A)
 
 def inventory_unit_tests(name):
     starlark_test(
@@ -38,6 +52,20 @@ def inventory_unit_tests(name):
                 "crate_name_tag is empty without the tag",
                 crate_name_tag(["manual"]),
                 "",
+            ),
+            expect_equal(
+                "inventory_text_pins groups the urls of each pinned sha256",
+                inventory_text_pins(_PINNED),
+                ({_SHA_A: ["https://a.example/LICENSE-MIT", "https://mirror.example/LICENSE-MIT"], _SHA_B: ["https://b.example/LICENSE"]}, []),
+            ),
+            expect_equal(
+                "inventory_text_pins reports a texts entry it cannot read",
+                [inventory_text_pins(line)[1] for line in [
+                    '{ url = "https://a.example/LICENSE" }',
+                    '{ url = "https://a.example/LICENSE", sha256 = "%s", extra = "x" }' % _SHA_A,
+                    '{ url = "https://a.example/LICENSE" sha256 = "%s" }' % _SHA_A,
+                ]],
+                [["license.toml:1: a texts entry is one line: { url = \"<https url>\", sha256 = \"<hex>\" }"]] * 3,
             ),
             expect_equal(
                 "inventory_text_path keys texts by crate and version",

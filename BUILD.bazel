@@ -335,11 +335,6 @@ filegroup(
 )
 
 filegroup(
-    name = "license_texts",
-    srcs = glob(["third_party/licenses/**"]),
-)
-
-filegroup(
     name = "lang_json",
     srcs = [
         "//android:lang.json",
@@ -414,7 +409,6 @@ filegroup(
         "license.toml",
         "security.toml",
         ":lang_json",
-        ":license_texts",
         "//.devcontainer:module_srcs",
         "//.github:module_srcs",
         "//android:module_srcs",

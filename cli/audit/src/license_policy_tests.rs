@@ -662,25 +662,45 @@ fn loader_rejects_empty_inventory_fields_and_unknown_keys() {
 }
 
 #[test]
-fn inventory_text_parses_validates_and_implies_present() {
-    let ok = "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext = \"vendor/react/LICENSE\"\n";
-    let policy = load(ok).expect("text loads");
+fn inventory_texts_parse_validate_and_imply_present() {
+    let entry = |extra: &str| {
+        format!(
+            "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\n{extra}"
+        )
+    };
+    let sha = "ab".repeat(32);
+    let url = "https://example.com/react/v18.2.0/LICENSE";
+    let policy = load(&entry(&format!(
+        "copyright = [\"Copyright Meta\"]\ntexts = [{{ url = \"{url}\", sha256 = \"{sha}\" }}]\n"
+    )))
+    .expect("texts load");
     assert_eq!(
-        policy.inventory[0].text.as_deref(),
-        Some("vendor/react/LICENSE")
+        policy.inventory[0].texts,
+        [InventoryText {
+            url: url.to_owned(),
+            sha256: sha.clone(),
+        }]
     );
+    assert_eq!(policy.inventory[0].texts[0].file_name(), "LICENSE");
     let pkg =
         crate::vuln::LockedPackage::new("npm".to_owned(), "react".to_owned(), "18.2.0".to_owned());
     assert!(crate::locks::inventory_text_present(
         &pkg,
         &policy.inventory
     ));
-    for bad in ["../x", "/abs", "a\\\\b", "a//b", "a/"] {
-        let text = format!(
-            "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext = \"{bad}\"\n"
-        );
+    for bad in [
+        format!("texts = [{{ url = \"http://example.com/LICENSE\", sha256 = \"{sha}\" }}]\n"),
+        format!("texts = [{{ url = \"https://example.com/\", sha256 = \"{sha}\" }}]\n"),
+        format!("texts = [{{ url = \"https://example.com\", sha256 = \"{sha}\" }}]\n"),
+        format!(
+            "texts = [{{ url = \"{url}\", sha256 = \"{}\" }}]\n",
+            "AB".repeat(32)
+        ),
+        format!("texts = [{{ url = \"{url}\", sha256 = \"abc\" }}]\n"),
+        "copyright = [\"Copyright Meta\"]\n".to_owned(),
+    ] {
         assert!(
-            matches!(load(&text), Err(PolicyProblem::InventoryText { .. })),
+            matches!(load(&entry(&bad)), Err(PolicyProblem::InventoryText { .. })),
             "{bad:?} must be rejected"
         );
     }

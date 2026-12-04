@@ -58,7 +58,9 @@ fn find_list(
     None
 }
 
+/// Locate.
 #[must_use]
+#[inline]
 pub fn locate(text: &str, target: &str, dependency: &str) -> Option<(usize, usize)> {
     let (rule, rule_end) = find_rule(text, target)?;
     let (_, open, close) = find_list(text, rule, rule_end, "deps")?;
@@ -67,7 +69,9 @@ pub fn locate(text: &str, target: &str, dependency: &str) -> Option<(usize, usiz
         .find(|(start, end)| target_name(sub(text, start + 1, end - 1)) == dependency)
 }
 
+/// Has keep tag.
 #[must_use]
+#[inline]
 pub fn has_keep_tag(text: &str, target: &str) -> bool {
     let Some((rule, rule_end)) = find_rule(text, target) else {
         return false;
@@ -110,7 +114,9 @@ fn target_name(label: &str) -> &str {
     }
 }
 
+/// Removal.
 #[must_use]
+#[inline]
 pub fn removal(text: &str, start: usize, end: usize) -> (usize, usize) {
     let mut cut_end = end;
     if from_(text, cut_end).starts_with(',') {
@@ -132,7 +138,9 @@ pub fn removal(text: &str, start: usize, end: usize) -> (usize, usize) {
     (start, cut_end + spaces)
 }
 
+/// Locate deps list.
 #[must_use]
+#[inline]
 pub fn locate_deps_list(text: &str, target: &str) -> Option<(usize, usize)> {
     let (rule, rule_end) = find_rule(text, target)?;
     if let Some((key, open, _)) = find_list(text, rule, rule_end, "deps") {
@@ -145,7 +153,9 @@ pub fn locate_deps_list(text: &str, target: &str) -> Option<(usize, usize)> {
     Some((line_start, line_end))
 }
 
+/// Insertion.
 #[must_use]
+#[inline]
 pub fn insertion(text: &str, target: &str, label: &str) -> Option<(usize, String)> {
     let (rule, rule_end) = find_rule(text, target)?;
     let (_, open, close) = find_list(text, rule, rule_end, "deps")?;
@@ -183,14 +193,18 @@ pub fn insertion(text: &str, target: &str, label: &str) -> Option<(usize, String
     }
 }
 
+/// Canonical repo.
 #[must_use]
+#[inline]
 pub fn canonical_repo(label: &str) -> Option<&str> {
     let rest = label.strip_prefix("@@")?;
     let (repo, _) = rest.split_once("//")?;
     (!repo.is_empty()).then_some(repo)
 }
 
+/// Short label.
 #[must_use]
+#[inline]
 pub fn short_label(
     package: &str,
     label: &str,
@@ -206,10 +220,10 @@ pub fn short_label(
         .or_else(|| label.strip_prefix('@'))
         .unwrap_or(label);
     let rest = rest.strip_prefix("//")?;
-    let (pkg, name) = match rest.split_once(':') {
-        Some(parts) => parts,
-        None => (rest, rest.rsplit('/').next().unwrap_or(rest)),
-    };
+    let (pkg, name) = rest.split_once(':').map_or_else(
+        || (rest, rest.rsplit('/').next().unwrap_or(rest)),
+        |parts| parts,
+    );
     if pkg == package {
         Some(format!(":{name}"))
     } else {

@@ -6,9 +6,9 @@ use quality_adapter::{commands, parsers, sqlfluff_config, sqlfluff_preflight};
 
 use super::check::ToolDef;
 use super::{
-    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_base,
-    parsed,
+    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, missing_base, parsed,
 };
+use std::fs;
 
 struct ConfigRun {
     config: PathBuf,
@@ -33,11 +33,9 @@ fn file_dialect(tool_id: &str, tool: &RealTool, file: &Path) -> Result<&'static 
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("");
-    match sqlfluff_preflight::suffix_dialect(basename) {
-        Some(suffix) => sqlfluff_preflight::dialect_from_sql_library(suffix)
-            .map_err(|err| execution(tool_id, err)),
-        None => Ok("ansi"),
-    }
+    sqlfluff_preflight::suffix_dialect(basename).map_or(Ok("ansi"), |suffix| {
+        sqlfluff_preflight::dialect_from_sql_library(suffix).map_err(|err| execution(tool_id, err))
+    })
 }
 
 pub(super) fn plan_sqlfluff(
@@ -75,7 +73,7 @@ fn plan_configs(
     bound: &Path,
     files: &[&Path],
 ) -> Result<Vec<ConfigRun>, RunnerError> {
-    let text = std::fs::read_to_string(bound)
+    let text = fs::read_to_string(bound)
         .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
     sqlfluff_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
     let mut nested = Vec::new();
@@ -113,7 +111,7 @@ fn plan_configs(
     let groups = sqlfluff_config::group(&text, &nested, &rels)
         .map_err(|err| execution(tool_id, format!("merge nested sqlfluff configs: {err}")))?;
     let dir = scratch.root().join(".dx-sqlfluff");
-    std::fs::create_dir_all(&dir)
+    fs::create_dir_all(&dir)
         .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
     let mut runs = Vec::with_capacity(groups.len());
     for (index, group) in groups.iter().enumerate() {
@@ -131,7 +129,7 @@ fn plan_configs(
                     )
                 })?;
                 let path = dir.join(format!("{index}.sqlfluff"));
-                std::fs::write(&path, merged).map_err(|err| {
+                fs::write(&path, merged).map_err(|err| {
                     execution(tool_id, format!("write {}: {err}", path.display()))
                 })?;
                 path
@@ -151,15 +149,19 @@ fn plan_configs(
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "sqlfluff",
-    run: |backend, call| match call.config {
-        Some(bound) => backend.check_sqlfluff(
-            call.tool_id,
-            call.tool,
-            call.staged,
-            bound,
-            call.capability == "format",
-        ),
-        None => Err(missing_base(call.tool_id)),
+    run: |backend, call| {
+        call.config.map_or_else(
+            || Err(missing_base(call.tool_id)),
+            |bound| {
+                backend.check_sqlfluff(
+                    call.tool_id,
+                    call.tool,
+                    call.staged,
+                    bound,
+                    call.capability == "format",
+                )
+            },
+        )
     },
 };
 
@@ -185,7 +187,7 @@ impl RealBackend {
             .collect();
         let runs = plan_sqlfluff(tool_id, tool, &staged.scratch, config, &files)?;
         for file in &files {
-            if let Ok(text) = std::fs::read_to_string(file) {
+            if let Ok(text) = fs::read_to_string(file) {
                 sqlfluff_preflight::check_inline_config(&text)
                     .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
             }

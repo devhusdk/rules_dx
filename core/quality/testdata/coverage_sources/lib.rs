@@ -1,5 +1,9 @@
+/// Split.
+//! Crate root.
 pub mod split;
 
-pub fn called() -> u32 {
+/// Called.
+#[inline]
+pub const fn called() -> u32 {
     1
 }

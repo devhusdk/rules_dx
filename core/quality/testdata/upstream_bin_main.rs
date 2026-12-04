@@ -1,3 +1,6 @@
+//! Crate root.
+
+use std::process;
 fn main() {
-    std::process::exit(fixture_upstream_rust::upstream_answer() - 42);
+    process::exit(fixture_upstream_rust::upstream_answer() - 42);
 }

@@ -1,3 +1,5 @@
+//! Crate root.
+use dx_plan::plan;
 use dx_preset::{DEFAULT_REPO, render};
 
 #[test]
@@ -8,7 +10,7 @@ fn dx_settings_are_the_rust_setup_flags() {
         .collect();
     let preset = render(DEFAULT_REPO);
     for verb in ["build", "test", "coverage", "run"] {
-        for setting in dx_plan::plan::settings_for(DEFAULT_REPO, verb) {
+        for setting in plan::settings_for(DEFAULT_REPO, verb) {
             let line = format!("build {setting}");
             assert!(
                 rust.contains(&line),

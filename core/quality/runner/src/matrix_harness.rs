@@ -1,3 +1,4 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::BTreeMap;
@@ -5,8 +6,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_path::Resolver;
+use dx_process_core::capture;
 use quality_result::{decode_validated, proto};
+use std::env;
+use std::fs;
+use std::path::Component;
+use std::process;
+use std::time::Duration;
 
+/// Manifest env.
 pub const MANIFEST_ENV: &str = "MATRIX_HARNESS_MANIFEST";
 const REQUEST_SCHEMA_VERSION: u32 = 1;
 const UPDATE_ENV: &str = "UPDATE_EXPECT";
@@ -18,135 +26,205 @@ const TEST_SRCDIR_TOKEN: &str = "$TEST_SRCDIR";
 const SCRATCH_TOKEN: &str = "$SCRATCH";
 const MAX_DIFF_LINES: usize = 60;
 
+/// Harness error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HarnessError {
+    /// Missing env.
     #[error("missing environment {name}: {detail}")]
     MissingEnv { name: String, detail: String },
+    /// No runfiles.
     #[error("no runfiles beside {binary}: {detail}")]
     NoRunfiles { binary: String, detail: String },
+    /// Missing runfile.
     #[error("missing runfile {key}: {detail}")]
     MissingRunfile { key: String, detail: String },
+    /// Bad manifest.
     #[error("invalid manifest {path}: {detail}")]
     BadManifest { path: String, detail: String },
+    /// Unwritable workdir.
     #[error("cannot create {path}: {detail}")]
     UnwritableWorkdir { path: String, detail: String },
+    /// Runner failed.
     #[error("runner failed: {detail}")]
     RunnerFailed { detail: String },
+    /// Printer failed.
     #[error("printer failed: {detail}")]
     PrinterFailed { detail: String },
+    /// Invalid result.
     #[error("invalid result protobuf: {detail}")]
     InvalidResult { detail: String },
+    /// Bad result.
     #[error("result rejected: {detail}")]
     BadResult { detail: String },
+    /// Bad print.
     #[error("printed result rejected: {detail}")]
     BadPrint { detail: String },
+    /// Golden mismatch.
     #[error("golden snapshot mismatch for {name}")]
     GoldenMismatch { name: String },
+    /// Unwritable update.
     #[error("cannot stage snapshot update at {path}: {detail}")]
     UnwritableUpdate { path: String, detail: String },
+    /// Unreadable expected.
     #[error("cannot read expected file {path}: {detail}")]
     UnreadableExpected { path: String, detail: String },
 }
 
+/// Mapping.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mapping {
+    /// Workspace.
     pub workspace: String,
+    /// Key.
     pub key: String,
 }
 
+/// Tool file.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ToolFile {
+    /// Mirror rel.
     pub mirror_rel: String,
+    /// Key.
     pub key: String,
 }
 
+/// Env entry.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvEntry {
+    /// Key.
     pub key: String,
+    /// Value.
     pub value: String,
 }
 
+/// Manifest stage.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestStage {
+    /// Tool.
     pub tool: String,
+    /// Classes.
     pub classes: Vec<String>,
+    /// Sources.
     pub sources: Vec<String>,
 }
 
+/// Manifest tool.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestTool {
+    /// Binary key.
     #[serde(default)]
     pub binary_key: Option<String>,
+    /// Files.
     #[serde(default)]
     pub files: Vec<ToolFile>,
+    /// Config.
     #[serde(default)]
     pub config: Option<String>,
+    /// Edition.
     #[serde(default)]
     pub edition: Option<String>,
+    /// Dialect.
     #[serde(default)]
     pub dialect: Option<String>,
+    /// Args.
     #[serde(default)]
     pub args: Vec<String>,
+    /// Env.
     #[serde(default)]
     pub env: Vec<EnvEntry>,
+    /// Upstream keys.
     #[serde(default)]
     pub upstream_keys: Vec<String>,
+    /// Path tools.
     #[serde(default)]
     pub path_tools: Vec<ManifestPathTool>,
 }
 
+/// Manifest path tool.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestPathTool {
+    /// Name.
     pub name: String,
+    /// Binary key.
     pub binary_key: String,
+    /// Args.
     #[serde(default)]
     pub args: Vec<String>,
 }
 
+/// Manifest.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
+    /// Name.
     pub name: String,
+    /// Producer.
     pub producer: String,
+    /// Capability.
     pub capability: String,
+    /// Stages.
     pub stages: Vec<ManifestStage>,
+    /// Sources.
     pub sources: Vec<Mapping>,
+    /// Siblings.
     pub siblings: Vec<Mapping>,
+    /// Tools.
     #[serde(default)]
     pub tools: BTreeMap<String, ManifestTool>,
+    /// Runner failure.
     #[serde(default)]
     pub runner_failure: bool,
+    /// Drop messages.
     #[serde(default)]
     pub drop_messages: bool,
+    /// Ambient files.
     #[serde(default)]
     pub ambient_files: BTreeMap<String, String>,
+    /// Runner key.
     pub runner_key: String,
+    /// Printer key.
     pub printer_key: String,
+    /// Expected key.
     pub expected_key: String,
+    /// Update file.
     pub update_file: String,
+    /// Update hint.
     pub update_hint: String,
 }
 
+/// Resolved.
 pub struct Resolved {
+    /// Manifest.
     pub manifest: Manifest,
+    /// Runner.
     pub runner: PathBuf,
+    /// Printer.
     pub printer: PathBuf,
+    /// Expected.
     pub expected: PathBuf,
+    /// Sources.
     pub sources: Vec<(String, PathBuf)>,
+    /// Siblings.
     pub siblings: Vec<(String, PathBuf)>,
+    /// Tools.
     pub tools: BTreeMap<String, ResolvedTool>,
 }
 
+/// Resolved tool.
 pub struct ResolvedTool {
+    /// Binary.
     pub binary: Option<PathBuf>,
+    /// Files.
     pub files: Vec<(String, PathBuf)>,
+    /// Upstream.
     pub upstream: Vec<PathBuf>,
+    /// Path tools.
     pub path_tools: Vec<(String, PathBuf, Vec<String>)>,
 }
 
@@ -159,6 +237,12 @@ fn lookup(resolver: &Resolver, key: &str) -> Result<PathBuf, HarnessError> {
         })
 }
 
+/// Parse manifest.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn parse_manifest(bytes: &[u8], path: &str) -> Result<Manifest, HarnessError> {
     let manifest: Manifest =
         serde_json::from_slice(bytes).map_err(|error| HarnessError::BadManifest {
@@ -182,6 +266,12 @@ pub fn parse_manifest(bytes: &[u8], path: &str) -> Result<Manifest, HarnessError
     Ok(manifest)
 }
 
+/// Resolve manifest.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve_manifest(resolver: &Resolver, manifest: Manifest) -> Result<Resolved, HarnessError> {
     let runner = lookup(resolver, &manifest.runner_key)?;
     let printer = lookup(resolver, &manifest.printer_key)?;
@@ -242,7 +332,9 @@ fn display(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// Substitute test srcdir.
 #[must_use]
+#[inline]
 pub fn substitute_test_srcdir(value: &str, test_srcdir: &str) -> String {
     value.replace(TEST_SRCDIR_TOKEN, test_srcdir)
 }
@@ -323,6 +415,12 @@ fn request_mappings(mappings: &[(String, PathBuf)]) -> Vec<RequestMapping> {
         .collect()
 }
 
+/// Build request.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn build_request(
     resolved: &Resolved,
     scratch_parent: &Path,
@@ -402,23 +500,32 @@ pub fn build_request(
     })
 }
 
-const CHILD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3600);
+const CHILD_TIMEOUT: Duration = Duration::from_secs(3600);
 
+/// Child output.
 pub struct ChildOutput {
+    /// Status.
     pub status: String,
+    /// Stdout.
     pub stdout: Vec<u8>,
+    /// Stderr.
     pub stderr: String,
 }
 
+/// Run child.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn run_child(program: &Path, argv: &[String], role: &str) -> Result<ChildOutput, HarnessError> {
     let mut command = Command::new(program);
     command.args(argv);
-    let output =
-        dx_process_core::capture::run_captured(&mut command, CHILD_TIMEOUT).map_err(|error| {
-            HarnessError::RunnerFailed {
-                detail: format!("cannot launch {role} {}: {error}", program.display()),
-            }
-        })?;
+    let output = capture::run_captured(&mut command, CHILD_TIMEOUT).map_err(|error| {
+        HarnessError::RunnerFailed {
+            detail: format!("cannot launch {role} {}: {error}", program.display()),
+        }
+    })?;
     Ok(ChildOutput {
         status: status_text(output.code),
         stdout: output.stdout,
@@ -427,10 +534,10 @@ pub fn run_child(program: &Path, argv: &[String], role: &str) -> Result<ChildOut
 }
 
 fn status_text(code: Option<i32>) -> String {
-    match code {
-        Some(code) => format!("exit {code}"),
-        None => "terminated by signal".to_owned(),
-    }
+    code.map_or_else(
+        || "terminated by signal".to_owned(),
+        |code| format!("exit {code}"),
+    )
 }
 
 fn capability_value(capability: &str) -> Option<i32> {
@@ -442,6 +549,12 @@ fn capability_value(capability: &str) -> Option<i32> {
     }
 }
 
+/// Validate result.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn validate_result(bytes: &[u8], manifest: &Manifest) -> Result<(), HarnessError> {
     let result = decode_validated(bytes).map_err(|error| HarnessError::InvalidResult {
         detail: error.to_string(),
@@ -504,6 +617,12 @@ fn body_rows(lines: &[&str], prefix: &str) -> usize {
         .count()
 }
 
+/// Check printed.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn check_printed(text: &str, stages: usize) -> Result<(), HarnessError> {
     let lines: Vec<&str> = text.split('\n').collect();
     let body: Vec<&str> = if text.ends_with('\n') {
@@ -586,7 +705,9 @@ pub fn check_printed(text: &str, stages: usize) -> Result<(), HarnessError> {
     Ok(())
 }
 
+/// Render diff.
 #[must_use]
+#[inline]
 pub fn render_diff(expected: &[u8], actual: &[u8]) -> String {
     let expected_text = String::from_utf8_lossy(expected);
     let actual_text = String::from_utf8_lossy(actual);
@@ -643,7 +764,7 @@ pub fn render_diff(expected: &[u8], actual: &[u8]) -> String {
 }
 
 fn env_value(name: &str) -> Result<String, HarnessError> {
-    std::env::var(name).map_err(|error| HarnessError::MissingEnv {
+    env::var(name).map_err(|error| HarnessError::MissingEnv {
         name: name.to_owned(),
         detail: format!("the test environment must set it: {error}"),
     })
@@ -651,7 +772,7 @@ fn env_value(name: &str) -> Result<String, HarnessError> {
 
 fn update_dir() -> PathBuf {
     for name in [UNDECLARED_ENV, TMPDIR_ENV] {
-        if let Ok(dir) = std::env::var(name)
+        if let Ok(dir) = env::var(name)
             && !dir.is_empty()
         {
             return PathBuf::from(dir);
@@ -660,14 +781,20 @@ fn update_dir() -> PathBuf {
     PathBuf::from("/tmp")
 }
 
+/// Stage update.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn stage_update(actual: &[u8], update_file: &str) -> Result<PathBuf, HarnessError> {
     let dir = update_dir();
-    std::fs::create_dir_all(&dir).map_err(|error| HarnessError::UnwritableUpdate {
+    fs::create_dir_all(&dir).map_err(|error| HarnessError::UnwritableUpdate {
         path: display(&dir),
         detail: error.to_string(),
     })?;
     let path = dir.join(update_file);
-    std::fs::write(&path, actual).map_err(|error| HarnessError::UnwritableUpdate {
+    fs::write(&path, actual).map_err(|error| HarnessError::UnwritableUpdate {
         path: display(&path),
         detail: error.to_string(),
     })?;
@@ -684,7 +811,7 @@ fn work_paths() -> Result<Paths, HarnessError> {
     let tmpdir = env_value(TEST_TMPDIR_ENV)?;
     let work = PathBuf::from(tmpdir).join("matrix_work");
     let scratch_parent = work.join("scratch");
-    std::fs::create_dir_all(&scratch_parent).map_err(|error| HarnessError::UnwritableWorkdir {
+    fs::create_dir_all(&scratch_parent).map_err(|error| HarnessError::UnwritableWorkdir {
         path: display(&scratch_parent),
         detail: error.to_string(),
     })?;
@@ -706,7 +833,7 @@ fn plant_ambient_files(
             || rel.as_bytes().get(1) == Some(&b':')
             || rel_path
                 .components()
-                .any(|part| !matches!(part, std::path::Component::Normal(_)));
+                .any(|part| !matches!(part, Component::Normal(_)));
         if escapes {
             return Err(HarnessError::BadManifest {
                 path: "ambient_files".to_owned(),
@@ -716,8 +843,8 @@ fn plant_ambient_files(
         let target = parent.join(rel_path);
         let written = target
             .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&target, text));
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(&target, text));
         written.map_err(|error| HarnessError::UnwritableWorkdir {
             path: display(&target),
             detail: error.to_string(),
@@ -735,24 +862,22 @@ fn runfiles_root(resolver: &Resolver) -> PathBuf {
 }
 
 fn test_srcdir(resolver: &Resolver) -> String {
-    match std::env::var(TEST_SRCDIR_ENV) {
+    match env::var(TEST_SRCDIR_ENV) {
         Ok(dir) if !dir.is_empty() => dir,
         _ => display(&runfiles_root(resolver)),
     }
 }
 
 fn invoked_exe() -> Result<PathBuf, HarnessError> {
-    let argv0 = std::env::args()
-        .next()
-        .ok_or_else(|| HarnessError::NoRunfiles {
-            binary: "the test executable".to_owned(),
-            detail: "no argv[0]".to_owned(),
-        })?;
+    let argv0 = env::args().next().ok_or_else(|| HarnessError::NoRunfiles {
+        binary: "the test executable".to_owned(),
+        detail: "no argv[0]".to_owned(),
+    })?;
     let path = PathBuf::from(argv0);
     if path.is_absolute() {
         return Ok(path);
     }
-    std::env::current_dir()
+    env::current_dir()
         .map(|cwd| cwd.join(path))
         .map_err(|error| HarnessError::NoRunfiles {
             binary: "the test executable".to_owned(),
@@ -763,7 +888,7 @@ fn invoked_exe() -> Result<PathBuf, HarnessError> {
 fn run() -> Result<(), HarnessError> {
     let exe = match invoked_exe() {
         Ok(exe) => exe,
-        Err(_) => std::env::current_exe().map_err(|error| HarnessError::NoRunfiles {
+        Err(_) => env::current_exe().map_err(|error| HarnessError::NoRunfiles {
             binary: "the test executable".to_owned(),
             detail: error.to_string(),
         })?,
@@ -774,7 +899,7 @@ fn run() -> Result<(), HarnessError> {
     })?;
     let key = env_value(MANIFEST_ENV)?;
     let manifest_path = lookup(&resolver, &key)?;
-    let bytes = std::fs::read(&manifest_path).map_err(|error| HarnessError::BadManifest {
+    let bytes = fs::read(&manifest_path).map_err(|error| HarnessError::BadManifest {
         path: display(&manifest_path),
         detail: error.to_string(),
     })?;
@@ -785,7 +910,7 @@ fn run() -> Result<(), HarnessError> {
     let paths = work_paths()?;
     plant_ambient_files(&paths.scratch_parent, &manifest_ref.ambient_files)?;
     let request = build_request(&plan, &paths.scratch_parent, &test_srcdir(&resolver))?;
-    std::fs::write(&paths.request, request).map_err(|error| HarnessError::UnwritableWorkdir {
+    fs::write(&paths.request, request).map_err(|error| HarnessError::UnwritableWorkdir {
         path: display(&paths.request),
         detail: error.to_string(),
     })?;
@@ -823,7 +948,7 @@ fn run() -> Result<(), HarnessError> {
             detail: format!("printer {}: {}", printer_out.status, printer_out.stderr),
         });
     }
-    let out_bytes = std::fs::read(&paths.out_pb).map_err(|error| HarnessError::InvalidResult {
+    let out_bytes = fs::read(&paths.out_pb).map_err(|error| HarnessError::InvalidResult {
         detail: format!("cannot read {}: {error}", display(&paths.out_pb)),
     })?;
     validate_result(&out_bytes, manifest_ref)?;
@@ -835,7 +960,9 @@ fn run() -> Result<(), HarnessError> {
     compare_golden(&plan, &name, &printer_out.stdout)
 }
 
+/// Drop messages.
 #[must_use]
+#[inline]
 pub fn drop_messages(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
@@ -852,7 +979,9 @@ pub fn drop_messages(text: &str) -> String {
     out
 }
 
+/// Runner error text.
 #[must_use]
+#[inline]
 pub fn runner_error_text(stderr: &str) -> Option<String> {
     const MARKER: &str = "quality_runner: ";
     let line = stderr.lines().rev().find(|line| line.contains(MARKER))?;
@@ -860,7 +989,9 @@ pub fn runner_error_text(stderr: &str) -> Option<String> {
     Some(format!("{}\n", message.trim_end()))
 }
 
+/// Normalize scratch.
 #[must_use]
+#[inline]
 pub fn normalize_scratch(text: &str, scratch_parent: &str) -> String {
     let flat = text.replace('\\', "/");
     let prefix = format!(
@@ -893,7 +1024,7 @@ pub fn normalize_scratch(text: &str, scratch_parent: &str) -> String {
 
 fn compare_golden(resolved: &Resolved, name: &str, actual: &[u8]) -> Result<(), HarnessError> {
     let manifest_ref = &resolved.manifest;
-    if std::env::var(UPDATE_ENV).as_deref() == Ok("1") {
+    if env::var(UPDATE_ENV).as_deref() == Ok("1") {
         let staged = stage_update(actual, &manifest_ref.update_file)?;
         println!(
             "snapshot UPDATE_EXPECT: staged fresh actual at {}",
@@ -907,7 +1038,7 @@ fn compare_golden(resolved: &Resolved, name: &str, actual: &[u8]) -> Result<(), 
         return Ok(());
     }
     let expected =
-        std::fs::read(&resolved.expected).map_err(|error| HarnessError::UnreadableExpected {
+        fs::read(&resolved.expected).map_err(|error| HarnessError::UnreadableExpected {
             path: display(&resolved.expected),
             detail: error.to_string(),
         })?;
@@ -926,6 +1057,8 @@ fn compare_golden(resolved: &Resolved, name: &str, actual: &[u8]) -> Result<(), 
     Ok(())
 }
 
+/// Printable failure.
+#[inline]
 pub fn printable_failure(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -941,24 +1074,26 @@ pub fn printable_failure(text: &str) -> String {
 fn main() {
     if let Err(error) = run() {
         let text = error.to_string();
-        if let Ok(dir) = std::env::var(UNDECLARED_ENV)
+        if let Ok(dir) = env::var(UNDECLARED_ENV)
             && !dir.is_empty()
         {
             let path = PathBuf::from(dir).join("matrix_failure.txt");
-            if let Err(write_error) = std::fs::write(&path, &text) {
+            if let Err(write_error) = fs::write(&path, &text) {
                 println!("cannot write {}: {write_error}", display(&path));
             }
         }
         println!("matrix FAIL: {}", printable_failure(&text));
         eprintln!("matrix FAIL: {}", printable_failure(&text));
-        std::process::exit(1);
+        process::exit(1);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prost::Message;
+    use prost::Message as _;
+    use quality_runner::request;
+    use std::fs;
 
     #[test]
     fn printable_failure_escapes_control_characters() {
@@ -1030,7 +1165,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-ambient-plant").unwrap();
         let dir = scratch.path().to_path_buf();
         plant_ambient_files(&dir, &manifest.ambient_files).expect("planted");
-        let text = std::fs::read_to_string(dir.join(".shellcheckrc")).expect("rc");
+        let text = fs::read_to_string(dir.join(".shellcheckrc")).expect("rc");
         assert_eq!(text, "disable=all\n");
     }
 
@@ -1106,7 +1241,7 @@ mod tests {
     fn manifest_unknown_keys_rejected() {
         for stages in [
             serde_json::json!(["rustfmt;rust;matrix/dirty.rs"]),
-            serde_json::json!([{"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"], "bogus": 1}]),
+            serde_json::json!([{"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"], "bogus": 1_i32}]),
         ] {
             assert!(
                 parse_manifest(&skeleton(serde_json::json!({"stages": stages})), "skeleton")
@@ -1146,7 +1281,7 @@ mod tests {
     }
 
     #[test]
-    fn test_srcdir_substitution_replaces_only_the_token() {
+    fn srcdir_substitution_replaces_only_the_token() {
         assert_eq!(
             substitute_test_srcdir("RUNFILES_DIR=$TEST_SRCDIR", "/runfiles"),
             "RUNFILES_DIR=/runfiles"
@@ -1234,7 +1369,7 @@ mod tests {
         let resolved = resolved_fixture(two_tool_manifest());
         let bytes =
             build_request(&resolved, Path::new("/tmp/scratch"), "/runfiles").expect("request");
-        let request = quality_runner::request::parse_real_request(&bytes).expect("runner parses");
+        let request = request::parse_real_request(&bytes).expect("runner parses");
         assert_eq!(request.producer, "//core/quality/testdata:matrix_probe");
         assert_eq!(request.capability, "format");
         let stages: Vec<(&str, &[String], &[String])> = request
@@ -1295,7 +1430,7 @@ mod tests {
     fn build_request_substitutes_test_srcdir_in_env() {
         let resolved = resolved_fixture(two_tool_manifest());
         let bytes = build_request(&resolved, Path::new("/s"), "/runfiles").expect("request");
-        let request = quality_runner::request::parse_real_request(&bytes).expect("runner parses");
+        let request = request::parse_real_request(&bytes).expect("runner parses");
         assert_eq!(
             request.tools["rustfmt"].env,
             [
@@ -1325,7 +1460,7 @@ mod tests {
         let manifest = valid();
         let error = validate_result(&[0xFF, 0xFF, 0xFF], &manifest).expect_err("garbage must fail");
         assert!(
-            matches!(error, HarnessError::InvalidResult { .. }),
+            matches!(error, HarnessError::InvalidResult { detail: _ }),
             "{error}"
         );
     }

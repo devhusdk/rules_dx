@@ -1,6 +1,7 @@
-//! SpotBugs reports missing classes without the dependency on the aux classpath and succeeds with it.
+//! `SpotBugs` reports missing classes without the dependency on the aux classpath and succeeds with it.
 
 use dx_testing::{env_file, env_files, path_text, run};
+use std::env;
 use std::path::PathBuf;
 
 fn class_jar(var: &str) -> PathBuf {
@@ -30,7 +31,7 @@ fn aux_classpath_completes_the_analysis() {
     let mut aux = vec![class_jar("DEP")];
     aux.extend(env_files("JACOCO"));
     let aux = path_text(&PathBuf::from(
-        std::env::join_paths(aux).expect("join aux classpath"),
+        env::join_paths(aux).expect("join aux classpath"),
     ));
     let missing = sarif(&["-textui", "-effort:default", "-sarif", &app]);
     let complete = sarif(&[

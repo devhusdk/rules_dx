@@ -6,24 +6,39 @@ use serde::Deserialize;
 use crate::StageSpec;
 use crate::real::{PathTool, REAL_TOOLS};
 
+/// Request schema version.
 pub const REQUEST_SCHEMA_VERSION: u32 = 1;
 
+/// Request tool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestTool {
+    /// Binary.
     pub binary: Option<PathBuf>,
+    /// Config rel.
     pub config_rel: Option<String>,
+    /// Edition.
     pub edition: Option<String>,
+    /// Dialect.
     pub dialect: Option<String>,
+    /// Args.
     pub args: Vec<String>,
+    /// Files.
     pub files: Vec<(String, String)>,
+    /// File lists.
     pub file_lists: Vec<PathBuf>,
+    /// Dep lists.
     pub dep_lists: Vec<PathBuf>,
+    /// Env.
     pub env: Vec<(String, String)>,
+    /// Upstream.
     pub upstream: Vec<PathBuf>,
+    /// Search paths.
     pub search_paths: Vec<PathBuf>,
+    /// Path tools.
     pub path_tools: Vec<PathTool>,
 }
 
+/// Path tool allowlist.
 pub const PATH_TOOL_ALLOWLIST: &[(&str, &[&str])] = &[
     ("vale", &["rst2html", "asciidoctor"]),
     ("helm", &["kubeconform"]),
@@ -33,69 +48,107 @@ pub const PATH_TOOL_ALLOWLIST: &[(&str, &[&str])] = &[
     ("actionlint", &["shellcheck"]),
 ];
 
+/// Real request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RealRequest {
+    /// Producer.
     pub producer: String,
+    /// Capability.
     pub capability: String,
+    /// Stages.
     pub stages: Vec<StageSpec>,
+    /// Sources.
     pub sources: Vec<(String, String)>,
+    /// Siblings.
     pub siblings: Vec<(String, String)>,
+    /// Resolves.
     pub resolves: Vec<(String, String)>,
+    /// Resolve lists.
     pub resolve_lists: Vec<ResolveList>,
+    /// Tools.
     pub tools: BTreeMap<String, RequestTool>,
+    /// Scratch parent.
     pub scratch_parent: Option<String>,
+    /// Unsafe fixes.
     pub unsafe_fixes: bool,
 }
 
+/// Resolve list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolveList {
+    /// List.
     pub list: PathBuf,
+    /// Extensions.
     pub extensions: Vec<String>,
+    /// Strip roots.
     pub strip_roots: Option<PathBuf>,
 }
 
+/// Request error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RequestError {
+    /// Json.
     #[error("malformed request: {detail}")]
     Json { detail: String },
+    /// Unsupported schema.
     #[error("unsupported request schema {found}: want {REQUEST_SCHEMA_VERSION}")]
     UnsupportedSchema { found: u32 },
+    /// Empty producer.
     #[error("empty producer: want a non-empty producer")]
     EmptyProducer,
+    /// Unknown capability.
     #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
     UnknownCapability { capability: String },
+    /// Empty stages.
     #[error("empty stages: want at least one stage")]
     EmptyStages,
+    /// Empty tool id.
     #[error("empty tool id at stage {stage}")]
     EmptyToolId { stage: usize },
+    /// Unknown tool.
     #[error("unknown tool {tool:?}: want a real adapter tool")]
     UnknownTool { tool: String },
+    /// Duplicate stage.
     #[error("duplicate stage for tool {tool:?}")]
     DuplicateStage { tool: String },
+    /// Empty class ids.
     #[error("empty class ids at stage {stage}")]
     EmptyClassIds { stage: usize },
+    /// Empty stage sources.
     #[error("empty stage sources at stage {stage}")]
     EmptyStageSources { stage: usize },
+    /// Bad path.
     #[error("invalid {role} {path:?}: {reason}")]
     BadPath {
+        /// Role.
         role: String,
+        /// Path.
         path: String,
+        /// Reason.
         reason: String,
     },
+    /// Unknown path tool.
     #[error("tool {tool:?} may not be given {name:?} on its PATH")]
     UnknownPathTool { tool: String, name: String },
+    /// Empty exec.
     #[error("empty exec path for {role} {workspace:?}")]
     EmptyExec { role: String, workspace: String },
+    /// Duplicate mapping.
     #[error("duplicate {role} {path:?}")]
     DuplicateMapping { role: String, path: String },
+    /// Shadowed mapping.
     #[error("{role} {path:?} shadows a checked source")]
     ShadowedMapping { role: String, path: String },
+    /// Missing source.
     #[error("stage source {path:?} has no declared source input")]
     MissingSource { path: String },
+    /// Missing tool.
     #[error("stage tool {tool:?} has no declared tool entry")]
     MissingTool { tool: String },
+    /// Unreferenced tool.
     #[error("tool entry {tool:?} is used by no stage")]
     UnreferencedTool { tool: String },
+    /// Tool without binary.
     #[error("tool entry {tool:?} has neither a binary nor upstream diagnostics")]
     ToolWithoutBinary { tool: String },
 }
@@ -409,6 +462,12 @@ fn check_tool(
     })
 }
 
+/// Parse real request.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn parse_real_request(bytes: &[u8]) -> Result<RealRequest, RequestError> {
     let doc: RequestDoc = serde_json::from_slice(bytes).map_err(|error| RequestError::Json {
         detail: error.to_string(),
@@ -515,7 +574,7 @@ mod tests {
         tools: serde_json::Value,
     ) -> Vec<u8> {
         let mut document = json!({
-            "schema_version": 1,
+            "schema_version": 1_i32,
             "producer": "//pkg:target",
             "capability": "lint",
             "siblings": [],
@@ -575,7 +634,7 @@ mod tests {
         let (stages, sources, tools) = one_source();
         let request =
             parse_skeleton(stages.clone(), sources.clone(), tools.clone()).expect("parses");
-        assert!(request.resolve_lists.is_empty());
+        assert_eq!(request.resolve_lists, [] as [request::ResolveList; 0]);
 
         let mut doc: serde_json::Value =
             serde_json::from_slice(&skeleton(stages, sources, tools)).expect("decodes");
@@ -611,7 +670,10 @@ mod tests {
             doc["resolve_lists"] = json!([bad]);
             assert!(matches!(
                 parse_real_request(&serde_json::to_vec(&doc).expect("encodes")),
-                Err(RequestError::EmptyExec { .. })
+                Err(RequestError::EmptyExec {
+                    role: _,
+                    workspace: _
+                })
             ));
         }
     }
@@ -671,7 +733,7 @@ mod tests {
         let mut raw: serde_json::Value =
             serde_json::from_slice(&skeleton(stages.clone(), sources.clone(), tools.clone()))
                 .expect("skeleton decodes");
-        raw["schema_version"] = json!(2);
+        raw["schema_version"] = json!(2_i32);
         assert_eq!(
             parse_real_request(&serde_json::to_vec(&raw).expect("encodes")).expect_err("v2"),
             RequestError::UnsupportedSchema { found: 2 }
@@ -680,7 +742,7 @@ mod tests {
         assert!(
             matches!(
                 parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
-                Err(RequestError::Json { .. })
+                Err(RequestError::Json { detail: _ })
             ),
             "a string schema version must fail"
         );
@@ -690,14 +752,14 @@ mod tests {
         assert!(
             matches!(
                 parse_real_request(&serde_json::to_vec(&raw).expect("encodes")),
-                Err(RequestError::Json { .. })
+                Err(RequestError::Json { detail: _ })
             ),
             "an unknown field must fail"
         );
         assert!(
             matches!(
                 parse_real_request(b"{not json"),
-                Err(RequestError::Json { .. })
+                Err(RequestError::Json { detail: _ })
             ),
             "non-JSON must fail"
         );
@@ -776,7 +838,7 @@ mod tests {
             }
         );
         let bytes = serde_json::to_vec(&json!({
-            "schema_version": 1,
+            "schema_version": 1_i32,
             "producer": "//pkg:target",
             "capability": "lint",
             "stages": stages,
@@ -856,7 +918,7 @@ mod tests {
                     json!([mapping("../escape.py", "exec/escape.py")]),
                     tools.clone(),
                 ),
-                Err(RequestError::BadPath { role, .. }) if role == "stage source"
+                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "stage source"
             ),
             "a '..' stage source must fail"
         );
@@ -868,7 +930,7 @@ mod tests {
                     json!([mapping("/abs.py", "exec/abs.py")]),
                     tools,
                 ),
-                Err(RequestError::BadPath { role, .. }) if role == "source"
+                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "source"
             ),
             "an absolute source must fail"
         );
@@ -885,7 +947,7 @@ mod tests {
                         "upstream": [],
                     }}),
                 ),
-                Err(RequestError::BadPath { role, .. }) if role == "tool file"
+                Err(RequestError::BadPath { role, path: _, reason: _ }) if role == "tool file"
             ),
             "a backslash tool file must fail"
         );
@@ -902,7 +964,10 @@ mod tests {
                         "upstream": [],
                     }}),
                 ),
-                Err(RequestError::EmptyExec { .. })
+                Err(RequestError::EmptyExec {
+                    role: _,
+                    workspace: _
+                })
             ),
             "an empty binary must fail"
         );
@@ -928,7 +993,7 @@ mod tests {
     fn tools_carry_allowlisted_path_helpers_only() {
         let doc = |tool: &str, helpers: serde_json::Value| {
             serde_json::to_vec(&json!({
-                "schema_version": 1,
+                "schema_version": 1_i32,
                 "producer": "//pkg:target",
                 "capability": "lint",
                 "stages": [{"tool": tool, "classes": ["rst"], "sources": ["a.rst"]}],
@@ -990,7 +1055,7 @@ mod tests {
     fn tools_carry_a_dialect_and_reject_an_empty_one() {
         let doc = |dialect: &str| {
             serde_json::to_vec(&json!({
-                "schema_version": 1,
+                "schema_version": 1_i32,
                 "producer": "//pkg:target",
                 "capability": "format",
                 "stages": [{"tool": "prettier", "classes": ["sql"], "sources": ["a.sql"]}],
@@ -1013,7 +1078,7 @@ mod tests {
     fn tools_carry_args() {
         let doc = |tool: serde_json::Value| {
             serde_json::to_vec(&json!({
-                "schema_version": 1,
+                "schema_version": 1_i32,
                 "producer": "//pkg:target",
                 "capability": "lint",
                 "stages": [{"tool": "clang_tidy", "classes": ["c"], "sources": ["a.c"]}],
@@ -1042,7 +1107,7 @@ mod tests {
     #[test]
     fn tools_carry_search_paths() {
         let bytes = serde_json::to_vec(&json!({
-            "schema_version": 1,
+            "schema_version": 1_i32,
             "producer": "//pkg:target",
             "capability": "typecheck",
             "stages": [{"tool": "ty", "classes": ["python"], "sources": ["a.py"]}],
@@ -1062,7 +1127,7 @@ mod tests {
     #[test]
     fn delegated_tools_carry_upstream_diagnostics_without_a_binary() {
         let bytes = serde_json::to_vec(&json!({
-            "schema_version": 1,
+            "schema_version": 1_i32,
             "producer": "//pkg:target",
             "capability": "lint",
             "stages": [{"tool": "clippy", "classes": ["rust"], "sources": ["src/lib.rs"]}],

@@ -1,3 +1,6 @@
-pub fn answer() -> u32 {
+/// Answer.
+//! Crate root.
+#[inline]
+pub const fn answer() -> u32 {
     42
 }

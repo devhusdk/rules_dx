@@ -1,6 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use crate::real;
+use crate::real::PathTool;
+use crate::request;
+use crate::request::RealRequest;
 use crate::{
     FileInput,
     real::{RealBackend, RealTool},
@@ -8,43 +12,63 @@ use crate::{
 };
 use clap::Parser;
 use quality_result::encode_validated;
+use std::cmp::Reverse;
+use std::env;
+use std::fs;
+use std::fs::DirEntry;
+use std::io::Error;
+use std::iter;
 
+/// Runner error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RunnerError {
+    /// Args.
     #[error("{message}")]
     Args { message: String },
+    /// Unreadable source.
     #[error("cannot read {workspace:?}: {detail}")]
     UnreadableSource { workspace: String, detail: String },
+    /// Unreadable sibling.
     #[error("cannot read sibling {workspace:?}: {detail}")]
     UnreadableSibling { workspace: String, detail: String },
+    /// Unreadable resolve.
     #[error("cannot read resolve {workspace:?}: {detail}")]
     UnreadableResolve { workspace: String, detail: String },
+    /// Pipeline failed.
     #[error("pipeline failed: {detail}")]
     PipelineFailed { detail: String },
+    /// Invalid result.
     #[error("invalid result: {detail}")]
     InvalidResult { detail: String },
+    /// Unwritable output.
     #[error("cannot write {output:?}: {detail}")]
     UnwritableOutput { output: String, detail: String },
+    /// Unreadable tool file.
     #[error("cannot read tool file {rel:?} for {tool:?}: {detail}")]
     UnreadableToolFile {
+        /// Rel.
         rel: String,
+        /// Tool.
         tool: String,
+        /// Detail.
         detail: String,
     },
+    /// Unreadable request.
     #[error("cannot read request {path:?}: {detail}")]
     UnreadableRequest { path: String, detail: String },
+    /// Bad request.
     #[error("invalid request: {detail}")]
     BadRequest { detail: String },
 }
 
 fn parse_args(args: &[String]) -> Result<Cli, RunnerError> {
-    Cli::try_parse_from(std::iter::once("quality_runner").chain(args.iter().map(|arg| arg as &str)))
+    Cli::try_parse_from(iter::once("quality_runner").chain(args.iter().map(|arg| arg as &str)))
         .map_err(|error| RunnerError::Args {
             message: dx_output::parse_error(&error, args),
         })
 }
 
-fn unreadable_source(workspace: String, detail: String) -> RunnerError {
+const fn unreadable_source(workspace: String, detail: String) -> RunnerError {
     RunnerError::UnreadableSource { workspace, detail }
 }
 
@@ -53,15 +77,14 @@ fn read_tool_directory(
     dir: &Path,
     out: &mut Vec<(String, Vec<u8>)>,
 ) -> std::io::Result<()> {
-    let mut children: Vec<std::fs::DirEntry> =
-        std::fs::read_dir(dir)?.collect::<std::io::Result<_>>()?;
-    children.sort_by_key(std::fs::DirEntry::file_name);
+    let mut children: Vec<DirEntry> = fs::read_dir(dir)?.collect::<std::io::Result<_>>()?;
+    children.sort_by_key(DirEntry::file_name);
     for child in children {
         let child_rel = format!("{rel}/{}", child.file_name().to_string_lossy());
         if child.path().is_dir() {
             read_tool_directory(&child_rel, &child.path(), out)?;
         } else {
-            out.push((child_rel, std::fs::read(child.path())?));
+            out.push((child_rel, fs::read(child.path())?));
         }
     }
     Ok(())
@@ -73,7 +96,7 @@ fn stage_tool_file(
     exec: &str,
     out: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<(), RunnerError> {
-    let unreadable = |error: std::io::Error| RunnerError::UnreadableToolFile {
+    let unreadable = |error: Error| RunnerError::UnreadableToolFile {
         rel: rel.to_owned(),
         tool: tool_id.to_owned(),
         detail: error.to_string(),
@@ -81,7 +104,7 @@ fn stage_tool_file(
     if Path::new(exec).is_dir() {
         read_tool_directory(rel, Path::new(exec), out).map_err(unreadable)
     } else {
-        out.push((rel.to_owned(), std::fs::read(exec).map_err(unreadable)?));
+        out.push((rel.to_owned(), fs::read(exec).map_err(unreadable)?));
         Ok(())
     }
 }
@@ -107,7 +130,7 @@ fn read_tool_list(tool_id: &str, list: &Path) -> Result<Vec<(String, String)>, R
         tool: tool_id.to_owned(),
         detail,
     };
-    let text = std::fs::read_to_string(list).map_err(|error| unreadable(error.to_string()))?;
+    let text = fs::read_to_string(list).map_err(|error| unreadable(error.to_string()))?;
     text.lines()
         .filter(|line| !line.is_empty())
         .map(|line| {
@@ -173,7 +196,7 @@ fn real_tool(
         path_tools: entry
             .path_tools
             .iter()
-            .map(|helper| crate::real::PathTool {
+            .map(|helper| PathTool {
                 binary: absolute(cwd, helper.binary.clone()),
                 ..helper.clone()
             })
@@ -186,20 +209,25 @@ fn real_tool(
     })
 }
 
+/// Run request.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn run_request(
     request_path: &str,
     output: &str,
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
-    let bytes = std::fs::read(request_path).map_err(|error| RunnerError::UnreadableRequest {
+    let bytes = fs::read(request_path).map_err(|error| RunnerError::UnreadableRequest {
         path: request_path.to_owned(),
         detail: error.to_string(),
     })?;
-    let request =
-        crate::request::parse_real_request(&bytes).map_err(|error| RunnerError::BadRequest {
-            detail: error.to_string(),
-        })?;
-    let cwd = std::env::current_dir().ok();
+    let request = request::parse_real_request(&bytes).map_err(|error| RunnerError::BadRequest {
+        detail: error.to_string(),
+    })?;
+    let cwd = env::current_dir().ok();
     let files = read_inputs(&request.sources, unreadable_source)?;
     let sibling_files = read_inputs(&request.siblings, unreadable_sibling)?;
     let resolves = listed_resolves(&request)?;
@@ -214,11 +242,11 @@ pub fn run_request(
     }
     let scratch_parent = request
         .scratch_parent
-        .map_or_else(std::env::temp_dir, PathBuf::from);
+        .map_or_else(env::temp_dir, PathBuf::from);
     let backend = RealBackend::new(tools, scratch_parent)
         .with_shard(shard.unwrap_or_default())
         .with_unsafe_fixes(request.unsafe_fixes);
-    let result = crate::real::run_real_pipeline_with_resolve(
+    let result = real::run_real_pipeline_with_resolve(
         &request.producer,
         &request.capability,
         &request.stages,
@@ -242,16 +270,16 @@ pub fn run_request(
     Ok(())
 }
 
-fn unreadable_sibling(workspace: String, detail: String) -> RunnerError {
+const fn unreadable_sibling(workspace: String, detail: String) -> RunnerError {
     RunnerError::UnreadableSibling { workspace, detail }
 }
 
-fn unreadable_resolve(workspace: String, detail: String) -> RunnerError {
+const fn unreadable_resolve(workspace: String, detail: String) -> RunnerError {
     RunnerError::UnreadableResolve { workspace, detail }
 }
 
 fn read_strip_roots(path: &Path) -> Result<Vec<String>, RunnerError> {
-    let text = std::fs::read_to_string(path).map_err(|error| RunnerError::UnreadableResolve {
+    let text = fs::read_to_string(path).map_err(|error| RunnerError::UnreadableResolve {
         workspace: path.display().to_string(),
         detail: error.to_string(),
     })?;
@@ -260,13 +288,11 @@ fn read_strip_roots(path: &Path) -> Result<Vec<String>, RunnerError> {
         .filter(|line| !line.is_empty())
         .map(|root| format!("{root}/"))
         .collect();
-    roots.sort_by_key(|root| std::cmp::Reverse(root.len()));
+    roots.sort_by_key(|root| Reverse(root.len()));
     Ok(roots)
 }
 
-fn listed_resolves(
-    request: &crate::request::RealRequest,
-) -> Result<Vec<(String, String)>, RunnerError> {
+fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, String)>, RunnerError> {
     let mut taken: BTreeSet<String> = request
         .sources
         .iter()
@@ -284,7 +310,7 @@ fn listed_resolves(
             Some(path) => read_strip_roots(path)?,
             None => Vec::new(),
         };
-        let text = std::fs::read_to_string(&resolve_list.list)
+        let text = fs::read_to_string(&resolve_list.list)
             .map_err(|error| unreadable(error.to_string()))?;
         for line in text.lines().filter(|line| !line.is_empty()) {
             let (listed, exec) = line
@@ -318,8 +344,8 @@ fn read_inputs(
 ) -> Result<Vec<FileInput>, RunnerError> {
     let mut inputs = Vec::with_capacity(mappings.len());
     for (workspace, exec) in mappings {
-        let bytes = std::fs::read(exec)
-            .map_err(|error| unreadable(workspace.clone(), error.to_string()))?;
+        let bytes =
+            fs::read(exec).map_err(|error| unreadable(workspace.clone(), error.to_string()))?;
         inputs.push(FileInput {
             path: workspace.clone(),
             bytes,
@@ -341,7 +367,7 @@ fn absolute(cwd: Option<&Path>, path: PathBuf) -> PathBuf {
 
 fn site_packages(dir: PathBuf) -> PathBuf {
     let lib = dir.join("lib");
-    if let Ok(entries) = std::fs::read_dir(&lib) {
+    if let Ok(entries) = fs::read_dir(&lib) {
         let mut found: Vec<PathBuf> = entries
             .filter_map(Result::ok)
             .map(|entry| entry.path().join("site-packages"))
@@ -367,6 +393,8 @@ struct Cli {
     shard: Option<String>,
 }
 
+/// Run cli.
+#[inline]
 pub fn run_cli(args: &[String]) -> i32 {
     dx_output::init_diagnostics(false);
     match parse_args(args)
@@ -384,6 +412,10 @@ pub fn run_cli(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::request::RealRequest;
+    use crate::request::ResolveList;
+    use std::env;
+    use std::fs;
 
     fn owned(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()
@@ -421,22 +453,38 @@ mod tests {
             };
             match error {
                 RunnerError::Args { message } => assert!(!message.is_empty(), "{message}"),
-                other @ (RunnerError::UnreadableSource { .. }
-                | RunnerError::UnreadableSibling { .. }
-                | RunnerError::UnreadableResolve { .. }
-                | RunnerError::PipelineFailed { .. }
-                | RunnerError::InvalidResult { .. }
-                | RunnerError::UnwritableOutput { .. }
-                | RunnerError::UnreadableToolFile { .. }
-                | RunnerError::UnreadableRequest { .. }
-                | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
+                other @ (RunnerError::UnreadableSource {
+                    workspace: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableSibling {
+                    workspace: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableResolve {
+                    workspace: _,
+                    detail: _,
+                }
+                | RunnerError::PipelineFailed { detail: _ }
+                | RunnerError::InvalidResult { detail: _ }
+                | RunnerError::UnwritableOutput {
+                    output: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableToolFile {
+                    rel: _,
+                    tool: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableRequest { path: _, detail: _ }
+                | RunnerError::BadRequest { detail: _ }) => panic!("unexpected error: {other:?}"),
             }
         }
     }
 
     #[test]
     fn request_failures_name_the_request() {
-        let missing = std::env::temp_dir().join("quality_runner_absent_request.json");
+        let missing = env::temp_dir().join("quality_runner_absent_request.json");
         match run_request(
             &missing.display().to_string(),
             &missing.display().to_string(),
@@ -451,19 +499,35 @@ mod tests {
                 );
                 assert!(!detail.is_empty(), "{path}");
             }
-            other @ (RunnerError::Args { .. }
-            | RunnerError::UnreadableSource { .. }
-            | RunnerError::UnreadableSibling { .. }
-            | RunnerError::UnreadableResolve { .. }
-            | RunnerError::PipelineFailed { .. }
-            | RunnerError::InvalidResult { .. }
-            | RunnerError::UnwritableOutput { .. }
-            | RunnerError::UnreadableToolFile { .. }
-            | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
+            other @ (RunnerError::Args { message: _ }
+            | RunnerError::UnreadableSource {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableSibling {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableResolve {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::PipelineFailed { detail: _ }
+            | RunnerError::InvalidResult { detail: _ }
+            | RunnerError::UnwritableOutput {
+                output: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableToolFile {
+                rel: _,
+                tool: _,
+                detail: _,
+            }
+            | RunnerError::BadRequest { detail: _ }) => panic!("unexpected error: {other:?}"),
         }
         let dir = tempfile::tempdir().expect("scratch");
         let malformed = dir.path().join("malformed.json");
-        std::fs::write(&malformed, b"{not json").expect("request file");
+        fs::write(&malformed, b"{not json").expect("request file");
         match run_request(
             &malformed.display().to_string(),
             &dir.path().join("out.pb").display().to_string(),
@@ -472,15 +536,31 @@ mod tests {
         .expect_err("malformed request")
         {
             RunnerError::BadRequest { detail } => assert!(!detail.is_empty(), "{detail}"),
-            other @ (RunnerError::Args { .. }
-            | RunnerError::UnreadableSource { .. }
-            | RunnerError::UnreadableSibling { .. }
-            | RunnerError::UnreadableResolve { .. }
-            | RunnerError::PipelineFailed { .. }
-            | RunnerError::InvalidResult { .. }
-            | RunnerError::UnwritableOutput { .. }
-            | RunnerError::UnreadableToolFile { .. }
-            | RunnerError::UnreadableRequest { .. }) => {
+            other @ (RunnerError::Args { message: _ }
+            | RunnerError::UnreadableSource {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableSibling {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableResolve {
+                workspace: _,
+                detail: _,
+            }
+            | RunnerError::PipelineFailed { detail: _ }
+            | RunnerError::InvalidResult { detail: _ }
+            | RunnerError::UnwritableOutput {
+                output: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableToolFile {
+                rel: _,
+                tool: _,
+                detail: _,
+            }
+            | RunnerError::UnreadableRequest { path: _, detail: _ }) => {
                 panic!("unexpected error: {other:?}")
             }
         }
@@ -490,12 +570,12 @@ mod tests {
     fn directory_tool_files_are_staged_file_by_file_in_sorted_order() {
         let dir = tempfile::tempdir().expect("scratch");
         let tree = dir.path().join("ebin");
-        std::fs::create_dir_all(tree.join("sub")).expect("layout");
-        std::fs::write(tree.join("b.beam"), b"b").expect("file");
-        std::fs::write(tree.join("a.app"), b"a").expect("file");
-        std::fs::write(tree.join("sub/c.beam"), b"c").expect("file");
+        fs::create_dir_all(tree.join("sub")).expect("layout");
+        fs::write(tree.join("b.beam"), b"b").expect("file");
+        fs::write(tree.join("a.app"), b"a").expect("file");
+        fs::write(tree.join("sub/c.beam"), b"c").expect("file");
         let empty = dir.path().join("empty");
-        std::fs::create_dir_all(&empty).expect("empty");
+        fs::create_dir_all(&empty).expect("empty");
         let entry = RequestTool {
             binary: None,
             config_rel: None,
@@ -528,19 +608,19 @@ mod tests {
     fn resolve_lists_keep_extensions_and_skip_taken_paths() {
         let dir = tempfile::tempdir().expect("scratch");
         let list = dir.path().join("opa-resolves.txt");
-        std::fs::write(
+        fs::write(
             &list,
             "pkg/a.rego\tx/a.rego\npkg/b.rego\tx/b.rego\npkg/data.json\tx/data.json\npkg/c.rego\tx/c.rego\npkg/b.rego\ty/b.rego\n",
         )
         .expect("list");
-        let request = crate::request::RealRequest {
+        let request = RealRequest {
             producer: "//pkg:policy".to_owned(),
             capability: "typecheck".to_owned(),
             stages: Vec::new(),
             sources: vec![("pkg/a.rego".to_owned(), "x/a.rego".to_owned())],
             siblings: Vec::new(),
             resolves: vec![("pkg/c.rego".to_owned(), "z/c.rego".to_owned())],
-            resolve_lists: vec![crate::request::ResolveList {
+            resolve_lists: vec![ResolveList {
                 list: list.clone(),
                 extensions: vec!["rego".to_owned()],
                 strip_roots: None,
@@ -556,8 +636,8 @@ mod tests {
                 ("pkg/b.rego".to_owned(), "x/b.rego".to_owned()),
             ]
         );
-        let every = crate::request::RealRequest {
-            resolve_lists: vec![crate::request::ResolveList {
+        let every = RealRequest {
+            resolve_lists: vec![ResolveList {
                 list,
                 extensions: Vec::new(),
                 strip_roots: None,
@@ -566,9 +646,9 @@ mod tests {
         };
         assert_eq!(listed_resolves(&every).expect("resolves").len(), 3);
         let bad = dir.path().join("bad.txt");
-        std::fs::write(&bad, b"../escape.rego\tx/escape.rego\n").expect("list");
-        let escaping = crate::request::RealRequest {
-            resolve_lists: vec![crate::request::ResolveList {
+        fs::write(&bad, b"../escape.rego\tx/escape.rego\n").expect("list");
+        let escaping = RealRequest {
+            resolve_lists: vec![ResolveList {
                 list: bad,
                 extensions: Vec::new(),
                 strip_roots: None,
@@ -577,7 +657,10 @@ mod tests {
         };
         assert!(matches!(
             listed_resolves(&escaping),
-            Err(RunnerError::UnreadableResolve { .. })
+            Err(RunnerError::UnreadableResolve {
+                workspace: _,
+                detail: _
+            })
         ));
     }
 
@@ -585,7 +668,7 @@ mod tests {
     fn resolve_lists_strip_the_longest_root() {
         let dir = tempfile::tempdir().expect("scratch");
         let list = dir.path().join("buf-resolves.txt");
-        std::fs::write(
+        fs::write(
             &list,
             "bin/api/_virtual_imports/api/v1/a.proto\tbin/api/_virtual_imports/api/v1/a.proto\n\
              external/wkt/src/google/any.proto\texternal/wkt/src/google/any.proto\n\
@@ -594,19 +677,19 @@ mod tests {
         )
         .expect("list");
         let roots = dir.path().join("buf-roots.txt");
-        std::fs::write(
+        fs::write(
             &roots,
             "bin\nexternal/wkt/src\nbin/api/_virtual_imports/api\n",
         )
         .expect("roots");
-        let request = crate::request::RealRequest {
+        let request = RealRequest {
             producer: "//api:api".to_owned(),
             capability: "lint".to_owned(),
             stages: Vec::new(),
             sources: vec![("c.proto".to_owned(), "c.proto".to_owned())],
             siblings: Vec::new(),
             resolves: Vec::new(),
-            resolve_lists: vec![crate::request::ResolveList {
+            resolve_lists: vec![ResolveList {
                 list,
                 extensions: Vec::new(),
                 strip_roots: Some(roots),
@@ -629,8 +712,8 @@ mod tests {
                 ("pkg/b.proto".to_owned(), "pkg/b.proto".to_owned()),
             ]
         );
-        let missing = crate::request::RealRequest {
-            resolve_lists: vec![crate::request::ResolveList {
+        let missing = RealRequest {
+            resolve_lists: vec![ResolveList {
                 strip_roots: Some(dir.path().join("absent.txt")),
                 ..request.resolve_lists[0].clone()
             }],
@@ -638,7 +721,10 @@ mod tests {
         };
         assert!(matches!(
             listed_resolves(&missing),
-            Err(RunnerError::UnreadableResolve { .. })
+            Err(RunnerError::UnreadableResolve {
+                workspace: _,
+                detail: _
+            })
         ));
     }
 
@@ -646,11 +732,11 @@ mod tests {
     fn file_lists_stage_each_rel_once_and_skip_sources() {
         let dir = tempfile::tempdir().expect("scratch");
         let types = dir.path().join("dep.d.ts");
-        std::fs::write(&types, b"export {};").expect("file");
+        fs::write(&types, b"export {};").expect("file");
         let config = dir.path().join("tsconfig.json");
-        std::fs::write(&config, b"{}").expect("file");
+        fs::write(&config, b"{}").expect("file");
         let list = dir.path().join("eslint-staged.txt");
-        std::fs::write(
+        fs::write(
             &list,
             format!(
                 "pkg/a.ts\t{config}\npkg/dep.d.ts\t{types}\npkg/tsconfig.json\t{config}\npkg/dep.d.ts\t{config}\n",
@@ -688,14 +774,18 @@ mod tests {
             ]
         );
         let bad = dir.path().join("bad.txt");
-        std::fs::write(&bad, b"no-tab\n").expect("list");
+        fs::write(&bad, b"no-tab\n").expect("list");
         let entry = RequestTool {
             file_lists: vec![bad],
             files: Vec::new(),
             ..entry
         };
         match real_tool("eslint", &entry, None, &SourcePaths::default()) {
-            Err(RunnerError::UnreadableToolFile { detail, .. }) => {
+            Err(RunnerError::UnreadableToolFile {
+                detail,
+                rel: _,
+                tool: _,
+            }) => {
                 assert!(detail.contains("no-tab"), "{detail}");
             }
             Err(other) => panic!("unexpected error: {other:?}"),
@@ -707,13 +797,13 @@ mod tests {
     fn dep_lists_stage_each_exec_once_and_skip_source_execs() {
         let dir = tempfile::tempdir().expect("scratch");
         let owned = dir.path().join("owned.php");
-        std::fs::write(&owned, b"owned").expect("file");
+        fs::write(&owned, b"owned").expect("file");
         let dep = dir.path().join("dep.php");
-        std::fs::write(&dep, b"dep").expect("file");
+        fs::write(&dep, b"dep").expect("file");
         let other = dir.path().join("other.php");
-        std::fs::write(&other, b"other").expect("file");
+        fs::write(&other, b"other").expect("file");
         let scan = dir.path().join("scan.txt");
-        std::fs::write(
+        fs::write(
             &scan,
             format!(
                 "dx-phpstan/scan/pkg/owned.php\t{owned}\ndx-phpstan/scan/pkg/dep.php\t{dep}\n",
@@ -723,7 +813,7 @@ mod tests {
         )
         .expect("list");
         let pkg = dir.path().join("pkg.txt");
-        std::fs::write(
+        fs::write(
             &pkg,
             format!(
                 "dx-phpstan/pkg/pkg/dep.php\t{dep}\ndx-phpstan/pkg/pkg/other.php\t{other}\n",
@@ -762,10 +852,10 @@ mod tests {
     fn request_tools_become_real_tools() {
         let dir = tempfile::tempdir().expect("scratch");
         let file = dir.path().join("ruff.toml");
-        std::fs::write(&file, b"line-length = 1\n").expect("tool file");
+        fs::write(&file, b"line-length = 1\n").expect("tool file");
         let venv = dir.path().join("venv");
         let site = venv.join("lib/python3.12/site-packages");
-        std::fs::create_dir_all(&site).expect("layout");
+        fs::create_dir_all(&site).expect("layout");
         let cwd = Some(PathBuf::from("/work"));
         let entry = RequestTool {
             binary: Some(PathBuf::from("bin/ruff")),
@@ -866,7 +956,7 @@ mod tests {
     fn site_packages_prefers_the_wheel_install_layout() {
         let root = tempfile::tempdir().expect("tempdir");
         let site = root.path().join("lib/python3.12/site-packages");
-        std::fs::create_dir_all(&site).expect("layout");
+        fs::create_dir_all(&site).expect("layout");
         assert_eq!(site_packages(root.path().to_path_buf()), site);
         let bare = tempfile::tempdir().expect("tempdir");
         assert_eq!(
@@ -879,7 +969,7 @@ mod tests {
     fn inputs_are_read_from_the_exec_path_under_the_workspace_name() {
         let dir = tempfile::tempdir().expect("scratch");
         let exec = dir.path().join("a.py");
-        std::fs::write(&exec, b"x = 1\n").expect("source file");
+        fs::write(&exec, b"x = 1\n").expect("source file");
         let mappings = [("a.py".to_owned(), exec.display().to_string())];
         let inputs = read_inputs(&mappings, unreadable_source).expect("inputs");
         assert_eq!(inputs.len(), 1);
@@ -899,7 +989,7 @@ mod tests {
     #[test]
     fn a_missing_input_names_the_role_that_could_not_read_it() {
         type Unreadable = fn(String, String) -> RunnerError;
-        let missing = std::env::temp_dir().join("quality_runner_absent_input.py");
+        let missing = env::temp_dir().join("quality_runner_absent_input.py");
         let mappings = [("a.py".to_owned(), missing.display().to_string())];
         let cases: [(Unreadable, &str); 3] = [
             (unreadable_source, "cannot read \"a.py\""),
@@ -915,13 +1005,20 @@ mod tests {
                     assert_eq!(workspace, "a.py");
                     assert!(!detail.is_empty(), "{error:?}");
                 }
-                other @ (RunnerError::Args { .. }
-                | RunnerError::PipelineFailed { .. }
-                | RunnerError::InvalidResult { .. }
-                | RunnerError::UnwritableOutput { .. }
-                | RunnerError::UnreadableToolFile { .. }
-                | RunnerError::UnreadableRequest { .. }
-                | RunnerError::BadRequest { .. }) => panic!("unexpected error: {other:?}"),
+                other @ (RunnerError::Args { message: _ }
+                | RunnerError::PipelineFailed { detail: _ }
+                | RunnerError::InvalidResult { detail: _ }
+                | RunnerError::UnwritableOutput {
+                    output: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableToolFile {
+                    rel: _,
+                    tool: _,
+                    detail: _,
+                }
+                | RunnerError::UnreadableRequest { path: _, detail: _ }
+                | RunnerError::BadRequest { detail: _ }) => panic!("unexpected error: {other:?}"),
             }
             assert!(error.to_string().starts_with(expected), "{error}");
         }

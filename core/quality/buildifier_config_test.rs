@@ -1,3 +1,4 @@
+//! Crate root.
 use dx_testing::{env_file, env_files, path_text, run, scratch_dir, write};
 
 #[test]

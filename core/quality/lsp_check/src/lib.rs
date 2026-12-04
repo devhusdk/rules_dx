@@ -1,33 +1,54 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+/// Entry.
 pub mod entry;
 
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::fs;
+use std::io::BufReader;
+use std::io::Error;
+use std::io::ErrorKind;
 use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process;
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
 use std::time::{Duration, Instant};
 
+/// Options.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {
+    /// Quiet.
     pub quiet: Duration,
+    /// Timeout.
     pub timeout: Duration,
+    /// Language id.
     pub language_id: String,
 }
 
+/// Diagnostic.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Diagnostic {
+    /// File.
     pub file: PathBuf,
+    /// Line.
     pub line: u64,
+    /// Col.
     pub col: u64,
+    /// Severity.
     pub severity: u64,
+    /// Code.
     pub code: String,
+    /// Message.
     pub message: String,
 }
 
 impl Diagnostic {
+    /// To json.
     #[must_use]
+    #[inline]
     pub fn to_json(&self) -> Value {
         json!({
             "file": self.file.to_string_lossy(),
@@ -40,7 +61,9 @@ impl Diagnostic {
     }
 }
 
+/// File uri.
 #[must_use]
+#[inline]
 pub fn file_uri(path: &Path) -> String {
     let text = dx_path::without_verbatim(path)
         .to_string_lossy()
@@ -62,7 +85,7 @@ pub fn file_uri(path: &Path) -> String {
             _ => {
                 uri.push('%');
                 uri.extend(
-                    [byte >> 4, byte & 0x0F]
+                    [byte >> 4_i32, byte & 0x0F]
                         .into_iter()
                         .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
                         .map(|digit| digit.to_ascii_uppercase()),
@@ -73,7 +96,9 @@ pub fn file_uri(path: &Path) -> String {
     uri
 }
 
+/// Exception headers.
 #[must_use]
+#[inline]
 pub fn exception_headers(stderr: &str, limit: usize) -> Vec<String> {
     let mut headers: Vec<String> = Vec::new();
     for line in stderr.lines() {
@@ -83,7 +108,7 @@ pub fn exception_headers(stderr: &str, limit: usize) -> Vec<String> {
             || (!line.starts_with(char::is_whitespace)
                 && (trimmed.contains("Exception") || trimmed.contains("Error")));
         if header && !trimmed.starts_with("at ") && !headers.iter().any(|seen| seen == trimmed) {
-            headers.push(trimmed.to_string());
+            headers.push(trimmed.to_owned());
             if headers.len() == limit {
                 break;
             }
@@ -92,12 +117,24 @@ pub fn exception_headers(stderr: &str, limit: usize) -> Vec<String> {
     headers
 }
 
+/// Write message.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn write_message(out: &mut impl Write, message: &Value) -> std::io::Result<()> {
     let body = message.to_string();
     write!(out, "Content-Length: {}\r\n\r\n{}", body.len(), body)?;
     out.flush()
 }
 
+/// Read message.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn read_message(input: &mut impl BufRead) -> std::io::Result<Option<Value>> {
     let mut length = None;
     loop {
@@ -112,8 +149,8 @@ pub fn read_message(input: &mut impl BufRead) -> std::io::Result<Option<Value>> 
         if let Some(value) = line.strip_prefix("Content-Length:") {
             length = value.trim().parse::<usize>().ok();
         } else if !line.to_ascii_lowercase().starts_with("content-type:") {
-            let mut text = line.to_string();
-            for _ in 0..3 {
+            let mut text = line.to_owned();
+            for _ in 0_i32..3_i32 {
                 let mut more = String::new();
                 if input.read_line(&mut more).unwrap_or(0) == 0 {
                     break;
@@ -125,8 +162,8 @@ pub fn read_message(input: &mut impl BufRead) -> std::io::Result<Option<Value>> 
             while !text.is_char_boundary(end) {
                 end -= 1;
             }
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
+            return Err(Error::new(
+                ErrorKind::InvalidData,
                 format!(
                     "server wrote non-LSP output: {}",
                     text.get(..end).unwrap_or_default()
@@ -135,8 +172,8 @@ pub fn read_message(input: &mut impl BufRead) -> std::io::Result<Option<Value>> 
         }
     }
     let Some(length) = length else {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
+        return Err(Error::new(
+            ErrorKind::InvalidData,
             "message without Content-Length",
         ));
     };
@@ -144,7 +181,7 @@ pub fn read_message(input: &mut impl BufRead) -> std::io::Result<Option<Value>> 
     input.read_exact(&mut body)?;
     serde_json::from_slice(&body)
         .map(Some)
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+        .map_err(|error| Error::new(ErrorKind::InvalidData, error))
 }
 
 fn diagnostics_from(file: &Path, params: &Value) -> Vec<Diagnostic> {
@@ -176,11 +213,17 @@ fn diagnostics_from(file: &Path, params: &Value) -> Vec<Diagnostic> {
                     other.to_string()
                 }
             },
-            message: item["message"].as_str().unwrap_or("").to_string(),
+            message: item["message"].as_str().unwrap_or("").to_owned(),
         })
         .collect()
 }
 
+/// Check.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn check<R, W>(
     server_out: R,
     mut server_in: W,
@@ -192,8 +235,8 @@ where
     W: Write,
 {
     let (sender, receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut reader = std::io::BufReader::new(server_out);
+    thread::spawn(move || {
+        let mut reader = BufReader::new(server_out);
         loop {
             match read_message(&mut reader) {
                 Ok(Some(message)) => {
@@ -220,15 +263,15 @@ where
             Ok(Ok(message)) => Ok(Some(message)),
             Ok(Err(error)) => Err(format!("read from server: {error}")),
             Err(RecvTimeoutError::Timeout) => Ok(None),
-            Err(RecvTimeoutError::Disconnected) => Err("server closed its output".to_string()),
+            Err(RecvTimeoutError::Disconnected) => Err("server closed its output".to_owned()),
         }
     };
     let timed_out = || started.elapsed() >= options.timeout;
 
     send(
         &mut server_in,
-        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-            "processId": std::process::id(),
+        json!({"jsonrpc": "2.0", "id": 1_i32, "method": "initialize", "params": {
+            "processId": process::id(),
             "rootUri": Value::Null,
             "capabilities": {
                 "textDocument": {"publishDiagnostics": {}},
@@ -239,7 +282,7 @@ where
     loop {
         match recv(Duration::from_millis(100))? {
             Some(message)
-                if message.get("id") == Some(&json!(1)) && message.get("method").is_none() =>
+                if message.get("id") == Some(&json!(1_i32)) && message.get("method").is_none() =>
             {
                 if message.get("error").is_some() {
                     return Err(format!(
@@ -250,7 +293,7 @@ where
                 break;
             }
             Some(message) => answer_request(&mut server_in, &message)?,
-            None if timed_out() => return Err("timed out waiting for initialize".to_string()),
+            None if timed_out() => return Err("timed out waiting for initialize".to_owned()),
             None => {}
         }
     }
@@ -261,7 +304,7 @@ where
 
     let mut by_uri = BTreeMap::new();
     for file in files {
-        let text = std::fs::read_to_string(file)
+        let text = fs::read_to_string(file)
             .map_err(|error| format!("read {}: {error}", file.display()))?;
         let uri = file_uri(file);
         by_uri.insert(uri.clone(), file.clone());
@@ -271,7 +314,7 @@ where
                 "textDocument": {
                     "uri": uri,
                     "languageId": options.language_id,
-                    "version": 1,
+                    "version": 1_i32,
                     "text": text,
                 },
             }}),
@@ -299,7 +342,7 @@ where
             let params = message.get("params").unwrap_or(&Value::Null);
             let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
             if let Some(file) = by_uri.get(uri) {
-                latest.insert(uri.to_string(), diagnostics_from(file, params));
+                latest.insert(uri.to_owned(), diagnostics_from(file, params));
                 last_publish = Instant::now();
             }
         } else {
@@ -309,7 +352,7 @@ where
 
     drop(send(
         &mut server_in,
-        json!({"jsonrpc": "2.0", "id": 2, "method": "shutdown"}),
+        json!({"jsonrpc": "2.0", "id": 2_i32, "method": "shutdown"}),
     ));
     drop(send(
         &mut server_in,

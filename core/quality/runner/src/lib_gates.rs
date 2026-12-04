@@ -3,6 +3,7 @@ use crate::synthetic::{self, apply_synthetic, per_path};
 use quality_result::{
     assert_all_equal, decode_validated, encode_validated, proto::Severity, validate,
 };
+use std::cell::RefCell;
 
 fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
     StageSpec {
@@ -135,7 +136,7 @@ fn quality_originated_file_creates_emit_no_replacements() {
 #[test]
 fn file_modes_do_not_alter_pipeline_outputs() {
     let stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
-    let modes = [0o644, 0o755, 0o600];
+    let modes = [0o644_i32, 0o755_i32, 0o600_i32];
     let mut manifests = Vec::with_capacity(modes.len());
     for mode in modes {
         let _: i32 = mode;
@@ -201,7 +202,7 @@ fn permutation_ranking_prefers_stable_fewer_rounds() {
         (non_converged, result.completed_rounds)
     };
     assert_eq!(rank_key(&first), rank_key(&second));
-    assert_eq!(rank_key(&first), (0, 2));
+    assert_eq!(rank_key(&first), (0_i32, 2));
 }
 
 #[test]
@@ -276,9 +277,9 @@ fn permutation_ranking_orders_convergence_outcomes() {
     )
     .unwrap();
     assert_eq!(grow_conv, Convergence::IterationLimit);
-    let stable_rank = (0, fast_rounds);
-    let oscillation_rank = (1, 2);
-    let limit_rank = (1, 3);
+    let stable_rank = (0_i32, fast_rounds);
+    let oscillation_rank = (1_i32, 2);
+    let limit_rank = (1_i32, 3);
     assert!(stable_rank < oscillation_rank);
     assert!(stable_rank < limit_rank);
     let fix_stages = vec![stage("lint-a", &["rust"], &["src/lib.rs"])];
@@ -435,7 +436,7 @@ fn permutation_ranking_uses_process_starts_then_wall_time_tiebreak() {
     ];
     let mut initial = BTreeMap::new();
     initial.insert("src/lib.rs".to_owned(), "BAD\n".to_owned());
-    let single_calls = std::cell::RefCell::new(0u32);
+    let single_calls = RefCell::new(0u32);
     let single_counting = |tool: &str, _: &str, text: &str| {
         *single_calls.borrow_mut() += 1;
         Ok(apply_synthetic(tool, text))
@@ -448,7 +449,7 @@ fn permutation_ranking_uses_process_starts_then_wall_time_tiebreak() {
         per_path(single_counting),
     )
     .unwrap();
-    let doubled_calls = std::cell::RefCell::new(0u32);
+    let doubled_calls = RefCell::new(0u32);
     let doubled_counting = |tool: &str, _: &str, text: &str| {
         *doubled_calls.borrow_mut() += 1;
         Ok(apply_synthetic(tool, text))
@@ -492,7 +493,7 @@ fn permutation_ranking_uses_process_starts_then_wall_time_tiebreak() {
         fast_rank < slow_rank,
         "smaller wall time ranks first on full tie"
     );
-    assert_eq!(fast_rank, (0, 2, 2, 10));
+    assert_eq!(fast_rank, (0_i32, 2, 2, 10));
 }
 
 #[test]
@@ -504,7 +505,7 @@ fn each_stage_runs_once_per_round_without_hidden_passes() {
     let mut initial = BTreeMap::new();
     initial.insert("src/a.rs".to_owned(), "BAD   \n".to_owned());
     initial.insert("src/b.rs".to_owned(), "BAD\n".to_owned());
-    let calls = std::cell::RefCell::new(BTreeMap::new());
+    let calls = RefCell::new(BTreeMap::new());
     let counting = |tool: &str, path: &str, text: &str| {
         *calls
             .borrow_mut()
@@ -751,5 +752,11 @@ fn batch_fixers_must_return_exactly_their_targets() {
         &full_selection(&stages),
         |_, _, current, _| Ok(current.clone()),
     );
-    assert!(matches!(extra, Err(RunnerError::ToolOutput { .. })));
+    assert!(matches!(
+        extra,
+        Err(RunnerError::ToolOutput {
+            tool_id: _,
+            detail: _
+        })
+    ));
 }

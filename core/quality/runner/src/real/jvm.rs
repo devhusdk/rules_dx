@@ -2,6 +2,7 @@ use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
 use super::{Path, PathBuf, RealBackend, execution, missing_base, parsed, reanchor};
+use std::fs;
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -320,12 +321,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     return Err(execution(tool_id, "detekt needs a config path".to_owned()));
                 };
                 let work = scratch.root().join(".dx-detekt");
-                std::fs::create_dir_all(&work)
+                fs::create_dir_all(&work)
                     .map_err(|err| execution(tool_id, format!("stage detekt work dir: {err}")))?;
                 let report = work.join("report.xml");
                 let invocation = commands::detekt_check(&tool.binary, &refs, cfg, &report);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let body = std::fs::read(&report).map_err(|err| {
+                let body = fs::read(&report).map_err(|err| {
                     execution(
                         tool_id,
                         format!(

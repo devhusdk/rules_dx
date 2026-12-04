@@ -2,6 +2,7 @@ use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
 use super::{Path, PathBuf, RealBackend, RunnerError, execution, parsed, reanchor};
+use std::fs;
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -112,7 +113,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     let mut script_path = absolute.clone().into_os_string();
                     script_path.push(".py");
                     let script_path = PathBuf::from(script_path);
-                    std::fs::write(&script_path, &script.source).map_err(|err| {
+                    fs::write(&script_path, &script.source).map_err(|err| {
                         execution(tool_id, format!("{workspace}: write cell script: {err}"))
                     })?;
                     checked_pairs.push((format!("{workspace}.py"), script_path));
@@ -249,7 +250,7 @@ impl RealBackend {
             if absolute.extension().and_then(|ext| ext.to_str()) != Some("ipynb") {
                 continue;
             }
-            let bytes = std::fs::read(absolute)
+            let bytes = fs::read(absolute)
                 .map_err(|err| execution(tool_id, format!("{workspace}: read notebook: {err}")))?;
             let text = String::from_utf8(bytes).map_err(|err| {
                 execution(

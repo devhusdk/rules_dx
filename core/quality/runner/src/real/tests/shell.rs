@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 
 static SHFMT_FALLBACK_SPAWNS: SpawnCount = SpawnCount::new();
 
@@ -10,18 +11,18 @@ fn partial_shfmt(
     SHFMT_FALLBACK_SPAWNS.bump();
     let files = file_args(argv, "sh");
     let broken = files.iter().any(|file| {
-        std::fs::read_to_string(file)
+        fs::read_to_string(file)
             .expect("file is materialized")
             .contains("BROKEN")
     });
     for file in &files {
-        let bytes = std::fs::read(file).expect("file is materialized");
+        let bytes = fs::read(file).expect("file is materialized");
         let written = if broken {
             b"PARTIAL\n".to_vec()
         } else {
             trimmed(&bytes)
         };
-        std::fs::write(file, written).expect("fix writes back");
+        fs::write(file, written).expect("fix writes back");
     }
     ok_output(i32::from(broken), String::new())
 }

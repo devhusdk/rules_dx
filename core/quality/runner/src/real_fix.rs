@@ -8,6 +8,12 @@ use super::{
     BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
     Scratch, cleaned, execution, fresh_scratch, hint_dir, missing_base, write_all,
 };
+use quality_adapter::parsers;
+use quality_adapter::sqlfluff_preflight;
+use std::fs;
+use std::io::ErrorKind;
+use std::mem;
+use std::slice;
 
 #[cfg(test)]
 pub(super) fn placeholders(
@@ -294,7 +300,7 @@ const FIX_SPECS: &[FixSpec] = &[
         tool: "rubocop",
         config: FixConfig::Optional,
         keep_exit_one: true,
-        crash_stderr: Some(quality_adapter::parsers::rubocop_crash),
+        crash_stderr: Some(parsers::rubocop_crash),
     },
     FixSpec {
         tool: "djlint",
@@ -508,18 +514,21 @@ fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, 
 }
 
 impl Route {
-    fn placeholder_extensions(self) -> &'static [&'static str] {
+    const fn placeholder_extensions(self) -> &'static [&'static str] {
         match self {
-            Route::Spec { placeholders, .. } => placeholders,
-            Route::Rustfmt => &["rs"],
-            Route::Keep
-            | Route::Scalafix
-            | Route::AnsibleLint
-            | Route::Sqlfluff
-            | Route::SwiftFormat
-            | Route::Perltidy
-            | Route::MixFormat
-            | Route::Rewrite(_) => &[],
+            Self::Spec {
+                placeholders,
+                format: _,
+            } => placeholders,
+            Self::Rustfmt => &["rs"],
+            Self::Keep
+            | Self::Scalafix
+            | Self::AnsibleLint
+            | Self::Sqlfluff
+            | Self::SwiftFormat
+            | Self::Perltidy
+            | Self::MixFormat
+            | Self::Rewrite(_) => &[],
         }
     }
 }
@@ -538,7 +547,7 @@ impl SessionScratch {
         targets: &[String],
     ) -> Result<(), RunnerError> {
         let mut mirrors = Vec::with_capacity(self.live.len() + targets.len());
-        for path in std::mem::take(&mut self.live) {
+        for path in mem::take(&mut self.live) {
             if targets.contains(&path) {
                 continue;
             }
@@ -550,9 +559,9 @@ impl SessionScratch {
                 continue;
             }
             let absolute = self.scratch.root().join(&path);
-            match std::fs::remove_file(&absolute) {
+            match fs::remove_file(&absolute) {
                 Ok(()) => {}
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) if err.kind() == ErrorKind::NotFound => {}
                 Err(err) => return Err(execution(&self.tool_id, format!("unstage {path}: {err}"))),
             }
         }
@@ -619,7 +628,7 @@ fn run_batches(
             Outcome::Failed(err) if batch.len() == 1 => return Err(err),
             Outcome::Kept | Outcome::Failed(_) => {
                 for (path, file) in batch_targets.iter().zip(&batch) {
-                    session.stage(current, std::slice::from_ref(path))?;
+                    session.stage(current, slice::from_ref(path))?;
                     let alone = [*file];
                     let text = match backend.spawn_fix(
                         route,
@@ -659,7 +668,7 @@ pub(super) struct FixSession<'a> {
 }
 
 impl<'a> FixSession<'a> {
-    pub(super) fn new(
+    pub(super) const fn new(
         backend: &'a RealBackend,
         capability: &'a str,
         known: &'a BTreeSet<String>,
@@ -793,7 +802,13 @@ impl<'a> FixSession<'a> {
 }
 
 impl RealBackend {
+    /// Apply fix.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[cfg(test)]
+    #[inline]
     pub fn apply_fix(
         &self,
         tool_id: &str,
@@ -804,7 +819,13 @@ impl RealBackend {
         self.apply_fix_in_context(tool_id, path, text, capability, &BTreeSet::new())
     }
 
+    /// Apply fix in context.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     #[cfg(test)]
+    #[inline]
     pub fn apply_fix_in_context(
         &self,
         tool_id: &str,
@@ -861,7 +882,7 @@ impl RealBackend {
     }
 
     pub(super) fn reread_fixed(tool_id: &str, absolute: &Path) -> Result<String, RunnerError> {
-        let fixed = std::fs::read(absolute)
+        let fixed = fs::read(absolute)
             .map_err(|err| execution(tool_id, format!("re-read fixed file: {err}")))?;
         String::from_utf8(fixed).map_err(|err| RunnerError::ToolOutput {
             tool_id: tool_id.to_owned(),
@@ -915,7 +936,10 @@ impl RealBackend {
     ) -> Result<Invocation, RunnerError> {
         match route {
             Route::Keep => Err(execution(tool_id, format!("{tool_id} has no fixer"))),
-            Route::Spec { format, .. } => {
+            Route::Spec {
+                format,
+                placeholders: _,
+            } => {
                 let Some(spec) = fix_spec(tool_id, format) else {
                     return Err(execution(
                         tool_id,
@@ -991,8 +1015,8 @@ impl RealBackend {
         };
         let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, &config, refs)?;
         for file in refs {
-            if let Ok(text) = std::fs::read_to_string(file) {
-                quality_adapter::sqlfluff_preflight::check_inline_config(&text)
+            if let Ok(text) = fs::read_to_string(file) {
+                sqlfluff_preflight::check_inline_config(&text)
                     .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
             }
         }
@@ -1002,7 +1026,7 @@ impl RealBackend {
             let invocation =
                 commands::sqlfluff_format_fix(&tool.binary, &files, &run.config, run.dialect);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
-            fixed &= matches!(out.code, Some(0 | 1));
+            fixed &= matches!(out.code, Some(0_i32 | 1_i32));
         }
         Ok(if fixed { Outcome::Fixed } else { Outcome::Kept })
     }
@@ -1023,7 +1047,10 @@ impl RealBackend {
         let out = self.run(tool_id, tool, &invocation, scratch)?;
         Ok(match route {
             Route::Keep | Route::Sqlfluff => Outcome::Kept,
-            Route::Spec { format, .. } => {
+            Route::Spec {
+                format,
+                placeholders: _,
+            } => {
                 let crash = fix_spec(tool_id, format)
                     .and_then(|spec| spec.crash_stderr)
                     .and_then(|find| find(&out.stderr));
@@ -1121,10 +1148,10 @@ impl RealBackend {
                     "latexindent fixes one file at a time".to_owned(),
                 )),
             },
-            "gersemi" => match config {
-                Some(config) => Ok(commands::gersemi_fix(&tool.binary, refs, config)),
-                None => Err(execution(tool_id, "gersemi needs a config path".to_owned())),
-            },
+            "gersemi" => config.map_or_else(
+                || Err(execution(tool_id, "gersemi needs a config path".to_owned())),
+                |config| Ok(commands::gersemi_fix(&tool.binary, refs, config)),
+            ),
             _ => self.optional_fix_more(tool_id, tool, refs, config, format),
         }
     }
@@ -1138,17 +1165,19 @@ impl RealBackend {
         format: bool,
     ) -> Result<Invocation, RunnerError> {
         match tool_id {
-            "docstrfmt" => match config {
-                Some(config) => Ok(commands::docstrfmt_fix(&tool.binary, refs, config)),
-                None => Err(execution(
-                    tool_id,
-                    "docstrfmt needs a config path".to_owned(),
-                )),
-            },
-            "mbake" => match config {
-                Some(config) => Ok(commands::mbake_fix(&tool.binary, refs, config)),
-                None => Err(execution(tool_id, "mbake needs a config path".to_owned())),
-            },
+            "docstrfmt" => config.map_or_else(
+                || {
+                    Err(execution(
+                        tool_id,
+                        "docstrfmt needs a config path".to_owned(),
+                    ))
+                },
+                |config| Ok(commands::docstrfmt_fix(&tool.binary, refs, config)),
+            ),
+            "mbake" => config.map_or_else(
+                || Err(execution(tool_id, "mbake needs a config path".to_owned())),
+                |config| Ok(commands::mbake_fix(&tool.binary, refs, config)),
+            ),
             "stylua" => Ok(commands::stylua_fix(&tool.binary, refs, config)),
             "yamlfmt" => Ok(commands::yamlfmt_fix(
                 &tool.binary,

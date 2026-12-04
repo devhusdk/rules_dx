@@ -1,6 +1,9 @@
 use super::*;
+use std::fs;
 use std::io::{BufReader, Cursor};
+use std::slice;
 use std::sync::mpsc::Sender;
+use std::thread;
 
 struct ChannelReader {
     receiver: mpsc::Receiver<Vec<u8>>,
@@ -49,7 +52,7 @@ fn options() -> Options {
     Options {
         quiet: Duration::from_millis(100),
         timeout: Duration::from_secs(5),
-        language_id: "pkl".to_string(),
+        language_id: "pkl".to_owned(),
     }
 }
 
@@ -63,12 +66,12 @@ fn fake_server(
 ) {
     let (to_server, from_client) = pipe();
     let (to_client, from_server) = pipe();
-    let handle = std::thread::spawn(move || {
+    let handle = thread::spawn(move || {
         let mut input = BufReader::new(from_client);
         let mut out = to_client;
         let mut seen = Vec::new();
         while let Ok(Some(message)) = read_message(&mut input) {
-            let method = message["method"].as_str().unwrap_or("").to_string();
+            let method = message["method"].as_str().unwrap_or("").to_owned();
             seen.push(method.clone());
             if method == "initialize" {
                 drop(write_message(
@@ -77,7 +80,7 @@ fn fake_server(
                 ));
                 drop(write_message(
                     &mut out,
-                    &json!({"jsonrpc": "2.0", "id": 99, "method": "client/registerCapability", "params": {}}),
+                    &json!({"jsonrpc": "2.0", "id": 99_i32, "method": "client/registerCapability", "params": {}}),
                 ));
                 if crash_after_initialize {
                     break;
@@ -103,7 +106,7 @@ fn fake_server(
 fn temp_file(name: &str, text: &str) -> (dx_test_scratch::TempDir, PathBuf) {
     let scratch = dx_test_scratch::scratch(&format!("lsp_check_{name}")).unwrap();
     let path = scratch.path().join("a b.pkl");
-    std::fs::write(&path, text).unwrap();
+    fs::write(&path, text).unwrap();
     (scratch, path)
 }
 
@@ -121,13 +124,13 @@ fn collects_diagnostics_and_shuts_down() {
         |uri| {
             note(
                 uri,
-                json!([{"range": {"start": {"line": 2, "character": 4}},
-                    "severity": 2, "code": "unused", "message": "unused local"}]),
+                json!([{"range": {"start": {"line": 2_i32, "character": 4_i32}},
+                    "severity": 2_i32, "code": "unused", "message": "unused local"}]),
             )
         },
         false,
     );
-    let found = check(reader, writer, std::slice::from_ref(&file), &options()).unwrap();
+    let found = check(reader, writer, slice::from_ref(&file), &options()).unwrap();
     assert_eq!(
         found,
         vec![Diagnostic {
@@ -135,8 +138,8 @@ fn collects_diagnostics_and_shuts_down() {
             line: 3,
             col: 5,
             severity: 2,
-            code: "unused".to_string(),
-            message: "unused local".to_string(),
+            code: "unused".to_owned(),
+            message: "unused local".to_owned(),
         }]
     );
     let seen = handle.join().unwrap();
@@ -273,10 +276,13 @@ kotlin.UninitializedPropertyAccessException: lateinit\n";
     assert_eq!(
         exception_headers(stderr, 2),
         vec![
-            "java.lang.IllegalStateException: boom".to_string(),
-            "Caused by: java.nio.file.InvalidPathException: bad path".to_string(),
+            "java.lang.IllegalStateException: boom".to_owned(),
+            "Caused by: java.nio.file.InvalidPathException: bad path".to_owned(),
         ]
     );
     assert_eq!(exception_headers(stderr, 8).len(), 3);
-    assert!(exception_headers("\tat x.Error(E.kt:1)\n", 8).is_empty());
+    assert_eq!(
+        exception_headers("\tat x.Error(E.kt:1)\n", 8),
+        [] as [std::string::String; 0]
+    );
 }

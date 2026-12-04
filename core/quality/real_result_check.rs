@@ -1,9 +1,12 @@
+//! Crate root.
 use std::process::ExitCode;
 
 use dx_testing::{contains_bytes, resolve_runfiles};
+use std::env;
+use std::fs;
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = env::args().skip(1).collect();
     let split = args
         .iter()
         .position(|a| a.starts_with('+') || a.starts_with('-'))
@@ -12,7 +15,7 @@ fn main() -> ExitCode {
     let mut files: Vec<(String, Vec<u8>)> = Vec::with_capacity(names.len());
     for rel in names {
         let path = resolve_runfiles(rel);
-        match std::fs::read(&path) {
+        match fs::read(&path) {
             Ok(bytes) => files.push((rel.clone(), bytes)),
             Err(e) => {
                 eprintln!("read {}: {e}", path.display());

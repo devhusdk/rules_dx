@@ -4,6 +4,8 @@ use quality_result::proto::{BuildDep, Diagnostic, Severity};
 
 use super::check::ToolDef;
 use super::{PathBuf, RealBackend, RealTool, RunnerError, execution, parsed, reanchor};
+use std::fs;
+use std::path::Path;
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -238,7 +240,7 @@ fn rust_unused(
     let mut stream = Vec::new();
     for path in &tool.upstream_diagnostics {
         stream.extend(
-            std::fs::read(path)
+            fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
         );
         stream.push(b'\n');
@@ -301,8 +303,7 @@ fn jvm_inputs(tool_id: &str, tool: &RealTool) -> Result<JvmInputs, RunnerError> 
         return Ok(None);
     };
     let read = |path: &PathBuf| {
-        std::fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
+        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
     };
     Ok(Some((name, read(map)?, read(jdeps)?)))
 }
@@ -338,8 +339,7 @@ fn scalac_inputs(tool_id: &str, tool: &RealTool) -> Result<ScalacInputs, RunnerE
         return Ok(None);
     };
     let read = |path: &PathBuf| {
-        std::fs::read(path)
-            .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
+        fs::read(path).map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))
     };
     Ok(Some((read(map)?, read(log)?)))
 }
@@ -357,7 +357,7 @@ fn csharp_unused(
         let Some((_, map)) = tool.tool_files.iter().find(|(rel, _)| *rel == key) else {
             continue;
         };
-        let sarif = std::fs::read(path)
+        let sarif = fs::read(path)
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
         let unused = parsed(tool_id, parsers::parse_unused_references(&sarif, map))?;
         common = Some(match common {
@@ -388,11 +388,11 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_clippy(&bytes, Some(0), &workspaces),
+                parsers::parse_clippy(&bytes, Some(0_i32), &workspaces),
             )?);
         }
         for found in &mut findings {
@@ -418,11 +418,11 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_rustc(&bytes, Some(0), &workspaces),
+                parsers::parse_rustc(&bytes, Some(0_i32), &workspaces),
             )?);
         }
         for found in &mut findings {
@@ -540,7 +540,7 @@ impl RealBackend {
         }
         let mut pivots = Vec::with_capacity(tool.upstream_diagnostics.len());
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let tfm = path
                 .file_stem()
@@ -559,7 +559,7 @@ impl RealBackend {
                 .tool_files
                 .iter()
                 .find(|(rel, _)| *rel == key)
-                .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
                 .and_then(|text| text.trim().parse::<i32>().ok())
                 .ok_or_else(|| {
                     execution(
@@ -622,11 +622,11 @@ impl RealBackend {
                 ),
             ));
         };
-        let bytes = std::fs::read(path)
+        let bytes = fs::read(path)
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
         let mut findings = parsed(
             tool_id,
-            parsers::parse_jvm_diagnostics(name, &bytes, Some(0), &owned),
+            parsers::parse_jvm_diagnostics(name, &bytes, Some(0_i32), &owned),
         )?;
         for found in &mut findings {
             let absolute = reanchor(tool_id, pairs, &found.file)?;
@@ -657,14 +657,16 @@ impl RealBackend {
                 ),
             ));
         };
-        let bytes = std::fs::read(path)
+        let bytes = fs::read(path)
             .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
         let mut findings = parsed(
             tool_id,
             match tool_id {
-                "gotype" => parsers::parse_gotype("gotype", &bytes, Some(0), &workspaces),
-                "errcheck" => parsers::parse_go_analysis("errcheck", &bytes, Some(0), &workspaces),
-                _ => parsers::parse_go_analysis("govet", &bytes, Some(0), &workspaces),
+                "gotype" => parsers::parse_gotype("gotype", &bytes, Some(0_i32), &workspaces),
+                "errcheck" => {
+                    parsers::parse_go_analysis("errcheck", &bytes, Some(0_i32), &workspaces)
+                }
+                _ => parsers::parse_go_analysis("govet", &bytes, Some(0_i32), &workspaces),
             },
         )?;
         for found in &mut findings {
@@ -700,7 +702,7 @@ impl RealBackend {
             .iter()
             .filter(|(rel, _)| rel.starts_with("dx-tsc/exit/"))
             .filter_map(|(_, bytes)| {
-                std::str::from_utf8(bytes)
+                core::str::from_utf8(bytes)
                     .ok()
                     .and_then(|text| text.trim().parse::<i32>().ok())
             })
@@ -719,7 +721,7 @@ impl RealBackend {
         let mut bytes = Vec::new();
         for path in &tool.upstream_diagnostics {
             bytes.extend(
-                std::fs::read(path)
+                fs::read(path)
                     .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?,
             );
         }
@@ -747,11 +749,11 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_fsharplint(&bytes, Some(0), &workspaces),
+                parsers::parse_fsharplint(&bytes, Some(0_i32), &workspaces),
             )?);
         }
         for found in &mut findings {
@@ -778,7 +780,7 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
@@ -808,11 +810,11 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_clang_tidy(&bytes, Some(0), &workspaces),
+                parsers::parse_clang_tidy(&bytes, Some(0_i32), &workspaces),
             )?);
         }
         for found in &mut findings {
@@ -881,7 +883,7 @@ impl RealBackend {
         }
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let stem = path
                 .file_stem()
@@ -897,7 +899,7 @@ impl RealBackend {
                 .tool_files
                 .iter()
                 .find(|(rel, _)| *rel == key)
-                .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
                 .and_then(|text| text.trim().parse::<i32>().ok())
                 .ok_or_else(|| {
                     execution(
@@ -915,7 +917,7 @@ impl RealBackend {
                         .tool_files
                         .iter()
                         .find(|(rel, _)| *rel == key)
-                        .and_then(|(_, bytes)| std::str::from_utf8(bytes).ok())
+                        .and_then(|(_, bytes)| core::str::from_utf8(bytes).ok())
                         .map(str::trim);
                     match driver {
                         Some("gnu" | "unknown") => gnu,
@@ -993,12 +995,12 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let report = if is_unit_report(&bytes) {
-                parsers::parse_go_analysis("staticcheck", &bytes, Some(0), &workspaces)
+                parsers::parse_go_analysis("staticcheck", &bytes, Some(0_i32), &workspaces)
             } else {
-                parsers::parse_staticcheck(&bytes, Some(0), &workspaces)
+                parsers::parse_staticcheck(&bytes, Some(0_i32), &workspaces)
             };
             findings.extend(parsed(tool_id, report)?);
         }
@@ -1025,21 +1027,19 @@ impl RealBackend {
             .collect();
         let mut findings = Vec::new();
         for path in &tool.upstream_diagnostics {
-            let bytes = std::fs::read(path)
+            let bytes = fs::read(path)
                 .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
             let report = match tool_id {
-                "rubocop" => parsers::parse_rubocop(
-                    &bytes,
-                    &[],
-                    Some(0),
-                    &workspaces,
-                    std::path::Path::new(""),
-                ),
-                "yamllint" => parsers::parse_yamllint(&bytes, Some(0), &workspaces),
-                "shellcheck" => parsers::parse_shellcheck(&bytes, Some(0), &workspaces),
-                "checkmake" => parsers::parse_checkmake(&bytes, &[], Some(0), &workspaces, None),
-                "hadolint" => parsers::parse_hadolint(&bytes, &[], Some(0), &workspaces),
-                "deadnix" => parsers::parse_deadnix(&bytes, &[], Some(0), &workspaces),
+                "rubocop" => {
+                    parsers::parse_rubocop(&bytes, &[], Some(0_i32), &workspaces, Path::new(""))
+                }
+                "yamllint" => parsers::parse_yamllint(&bytes, Some(0_i32), &workspaces),
+                "shellcheck" => parsers::parse_shellcheck(&bytes, Some(0_i32), &workspaces),
+                "checkmake" => {
+                    parsers::parse_checkmake(&bytes, &[], Some(0_i32), &workspaces, None)
+                }
+                "hadolint" => parsers::parse_hadolint(&bytes, &[], Some(0_i32), &workspaces),
+                "deadnix" => parsers::parse_deadnix(&bytes, &[], Some(0_i32), &workspaces),
                 "kubeconform" => {
                     let targets: Vec<parsers::KubeconformTarget<'_>> = workspaces
                         .iter()
@@ -1054,8 +1054,8 @@ impl RealBackend {
                         text.contains("\"statusInvalid\"") || text.contains("\"statusError\"");
                     parsers::parse_kubeconform(&bytes, &[], Some(i32::from(failing)), &targets)
                 }
-                "keep_sorted" => parsers::parse_keep_sorted(&bytes, Some(0), &workspaces),
-                "djlint" => parsers::parse_djlint(&bytes, Some(0), &workspaces),
+                "keep_sorted" => parsers::parse_keep_sorted(&bytes, Some(0_i32), &workspaces),
+                "djlint" => parsers::parse_djlint(&bytes, Some(0_i32), &workspaces),
                 _ => {
                     return Err(execution(
                         tool_id,

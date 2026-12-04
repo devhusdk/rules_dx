@@ -1,4 +1,8 @@
 use super::*;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::thread;
+use std::thread::ThreadId;
 
 pub(super) fn oversized_selection(count: usize) -> BTreeMap<String, String> {
     padded_selection(count, 96)
@@ -18,25 +22,23 @@ pub(super) fn padded_selection(count: usize, pad: usize) -> BTreeMap<String, Str
     files
 }
 
-pub(super) struct SpawnCount(std::sync::Mutex<Vec<(std::thread::ThreadId, usize)>>);
+pub(super) struct SpawnCount(std::sync::Mutex<Vec<(ThreadId, usize)>>);
 
 impl SpawnCount {
     pub(super) const fn new() -> Self {
-        Self(std::sync::Mutex::new(Vec::new()))
+        Self(Mutex::new(Vec::new()))
     }
 
     fn with<T>(&self, act: impl FnOnce(&mut usize) -> T) -> T {
-        let me = std::thread::current().id();
-        let mut all = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let at = if let Some(at) = all.iter().position(|(id, _)| *id == me) {
-            at
-        } else {
-            all.push((me, 0));
-            all.len() - 1
-        };
+        let me = thread::current().id();
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = all.iter().position(|(id, _)| *id == me).map_or_else(
+            || {
+                all.push((me, 0));
+                all.len() - 1
+            },
+            |at| at,
+        );
         act(&mut all[at].1)
     }
 

@@ -1,1 +1,2 @@
+//! Crate root.
 fn main() {}

@@ -2,6 +2,8 @@ use crate::{output_findings, strip_outputs};
 
 const USAGE: &str = "usage: quality_notebook outputs [--fix] FILE...";
 
+/// Run cli.
+#[inline]
 pub fn run_cli(
     args: &[String],
     read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>,
@@ -89,8 +91,9 @@ pub fn run_cli(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
     use std::collections::HashMap;
+    use std::io::Error;
 
     const DIRTY: &str = "{\"cells\": [{\"cell_type\": \"code\", \"execution_count\": 1, \"metadata\": {}, \"outputs\": [{\"output_type\": \"stream\"}], \"source\": []}], \"metadata\": {}, \"nbformat\": 4}";
 
@@ -114,7 +117,7 @@ mod tests {
                     .borrow()
                     .get(path)
                     .map(|s| s.clone().into_bytes())
-                    .ok_or_else(|| std::io::Error::other("missing"))
+                    .ok_or_else(|| Error::other("missing"))
             },
             &mut |path, bytes| {
                 store
@@ -131,7 +134,7 @@ mod tests {
     #[test]
     fn findings_exit_one_and_print_json_lines() {
         let (code, out, _, _) = run(&["outputs", "a.ipynb"], &[("a.ipynb", DIRTY)]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert_eq!(out.len(), 2);
         assert!(out[0].contains("\"rule\":\"execution-count\""));
     }
@@ -139,9 +142,9 @@ mod tests {
     #[test]
     fn clean_exits_zero_and_fix_rewrites() {
         let (code, _, _, files) = run(&["outputs", "--fix", "a.ipynb"], &[("a.ipynb", DIRTY)]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         let (code, out, _, _) = run(&["outputs", "a.ipynb"], &[("a.ipynb", &files["a.ipynb"])]);
-        assert_eq!((code, out.len()), (0, 0));
+        assert_eq!((code, out.len()), (0_i32, 0));
     }
 
     #[test]
@@ -156,8 +159,8 @@ mod tests {
             vec!["outputs", "bad.ipynb"],
         ] {
             let (code, _, err, _) = run(&args, &[("bad.ipynb", "{")]);
-            assert_eq!(code, 2, "{args:?}");
-            assert!(!err.is_empty());
+            assert_eq!(code, 2_i32, "{args:?}");
+            assert_ne!(err, [] as [std::string::String; 0]);
         }
     }
 }

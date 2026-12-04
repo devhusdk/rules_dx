@@ -1,3 +1,4 @@
+//! Crate root.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -6,11 +7,14 @@
 use dx_testing::env_file;
 use std::path::{Path, PathBuf};
 
+use dx_testing::serde_json;
 use dx_testing::serde_json::Value;
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::launch::ResolvedTool;
 use quality_adapter::parsers::{self, FileFinding};
 use quality_adapter::{ColumnEncoding, place_finding};
+use std::fs;
+use std::process::Command;
 
 struct Run {
     code: Option<i32>,
@@ -20,7 +24,7 @@ struct Run {
 
 fn run(invocation: &Invocation, cwd: &Path) -> Run {
     let program = Path::new(&invocation.argv[0]);
-    let mut command = std::process::Command::new(program);
+    let mut command = Command::new(program);
     command
         .args(&invocation.argv[1..])
         .current_dir(cwd)
@@ -43,7 +47,7 @@ fn run(invocation: &Invocation, cwd: &Path) -> Run {
 
 fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
     let path = dir.join(name);
-    std::fs::write(&path, text).expect("write fixture");
+    fs::write(&path, text).expect("write fixture");
     path
 }
 
@@ -67,7 +71,7 @@ fn byte_of(text: &str, marker: &str) -> u64 {
 }
 
 fn sarif_facts(stdout: &str) -> (String, Option<String>) {
-    let log: Value = dx_testing::serde_json::from_str(stdout).expect("SARIF output");
+    let log: Value = serde_json::from_str(stdout).expect("SARIF output");
     let run = &log["runs"][0];
     let version = run["tool"]["driver"]["version"]
         .as_str()
@@ -103,7 +107,7 @@ fn assert_sarif_lands(
     };
     for (found, marker) in found.into_iter().zip(markers) {
         let encoding = match found.finding.encoding {
-            ColumnEncoding::ScalarsTabs { .. } => ColumnEncoding::Scalars,
+            ColumnEncoding::ScalarsTabs { width: _ } => ColumnEncoding::Scalars,
             other @ ColumnEncoding::Scalars
             | other @ ColumnEncoding::Utf16
             | other @ ColumnEncoding::Utf8 => other,

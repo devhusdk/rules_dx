@@ -1,5 +1,8 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use std::env;
+use std::fs::OpenOptions;
 use std::io::Write;
 use std::process::ExitCode;
 
@@ -9,7 +12,7 @@ fn fail(message: &str) -> ExitCode {
 }
 
 fn get(name: &str) -> String {
-    std::env::var(name).unwrap_or_default()
+    env::var(name).unwrap_or_default()
 }
 
 fn deployables() -> ExitCode {
@@ -25,7 +28,7 @@ fn deployables() -> ExitCode {
 }
 
 fn main() -> ExitCode {
-    if std::env::args().nth(1).as_deref() == Some("deployables") {
+    if env::args().nth(1).as_deref() == Some("deployables") {
         return deployables();
     }
     let validated = match input_validation::validate(get) {
@@ -52,7 +55,7 @@ fn main() -> ExitCode {
             }
         })
         .collect();
-    let written = std::fs::OpenOptions::new()
+    let written = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)

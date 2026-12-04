@@ -31,7 +31,7 @@ pub extern "C" fn native_lib_offset() -> i32 {
 #[cfg(feature = "neon")]
 #[unsafe(no_mangle)]
 /// Implements native lib accelerated.
-pub extern "C" const fn native_lib_accelerated() -> u32 {
+pub const extern "C" fn native_lib_accelerated() -> u32 {
     1
 }
 

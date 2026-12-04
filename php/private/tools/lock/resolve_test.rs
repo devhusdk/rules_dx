@@ -6,6 +6,7 @@ mod tests {
     use md5 as _;
     use serde_json as _;
     use std::fs;
+    use std::io;
     use std::path::Path;
 
     use dx_lock::{Args, Download, Error, Outcome, run};
@@ -139,7 +140,7 @@ mod tests {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             match url {
                 FACTORY_ZIP | MESSAGE_ZIP => {
-                    let failed = |error: Error| Error::new(error.to_string());
+                    let failed = |error: io::Error| Error::new(error.to_string());
                     let mut writer = dx_archive_testing::RawZip::new();
                     writer.add_file("../composer.json", b"{}").map_err(failed)?;
                     writer.finish().map_err(failed)

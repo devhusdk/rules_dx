@@ -42,8 +42,8 @@ use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, command_roots,
     compiled_binaries, drop_jar_launchers, drop_rule_set_repos, foreign_docs_labels, guard_aspects,
     jvm_sources_query, missing_target_repos, problems, release_platform, resolver_roots,
-    stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
-    upstream_rust_repos, wrapper_build, wrapper_bzl,
+    stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl, upstream_rust_repos,
+    wrapper_build, wrapper_bzl,
 };
 
 /// The consumer languages whose fixture roots the jar tools.

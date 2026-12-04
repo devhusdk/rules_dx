@@ -463,10 +463,44 @@ func TestHandwrittenLibraryKeptWhenNamedDifferently(t *testing.T) {
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
 		File:         f,
-		RegularFiles: []string{"demo.cc"},
+		RegularFiles: []string{"demo.cc", "facts.cc"},
 	})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Errorf("emptied %d rules, want only the stale old", len(result.Empty))
+	}
+	var demo *rule.Rule
+	for _, r := range result.Gen {
+		if r.Name() == "demo" {
+			demo = r
+		}
+	}
+	if demo == nil {
+		t.Fatal("demo library not generated")
+	}
+	if got := demo.AttrStrings("srcs"); !slices.Equal(got, []string{"demo.cc"}) {
+		t.Errorf("demo srcs = %v, want only demo.cc", got)
+	}
+}
+
+func TestHandwrittenLibraryOwningEverySourceSurvives(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "pkg/demo/facts.cc", "int y;\n")
+	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
+		[]byte("cc_library(name = \"facts\", srcs = [\"facts.cc\"])\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := NewLanguage().GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          filepath.Join(root, "pkg", "demo"),
+		Rel:          "pkg/demo",
+		File:         f,
+		RegularFiles: []string{"facts.cc"},
+	})
+	for _, r := range result.Empty {
+		if r.Name() == "facts" {
+			t.Errorf("hand-written facts library was emptied")
+		}
 	}
 }
 

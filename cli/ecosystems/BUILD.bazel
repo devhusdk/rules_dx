@@ -1,4 +1,4 @@
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@crates//:crates.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
@@ -74,7 +74,6 @@ exports_files(
     [
         "Cargo.toml",
         "ecosystems.json",
-        "languages.json",
     ],
     visibility = ["//visibility:public"],
 )
@@ -92,8 +91,9 @@ filegroup(
     visibility = ["//:__subpackages__"],
 )
 
-write_source_files(
-    name = "update_languages",
-    files = {"languages.json": "//core/modules:generated/ecosystems_languages.json"},
-    visibility = ["//core/modules:__pkg__"],
+copy_file(
+    name = "languages_json",
+    src = "//core/modules:generated/ecosystems_languages.json",
+    out = "languages.json",
+    visibility = ["//visibility:public"],
 )

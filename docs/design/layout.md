@@ -119,7 +119,7 @@ examples/   tested examples
 - Its `quality` entry names the aspect file and its aspects. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
 - `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`.
 - Its `commands` entry maps a tool name to the `@rules_dx` label a dx command runs for the language.
-- `cli/families/languages.json` is generated from the `quality`, `docs`, `setup` and `commands` entries, with `core/quality/core_aspects.json` as its `core` section, and read by the dx plan registry.
+- `cli/families/languages.json` is generated at build time from the `quality`, `docs`, `setup` and `commands` entries, with `core/quality/core_aspects.json` as its `core` section, and read by the dx plan registry.
 
 ## Tool pins
 

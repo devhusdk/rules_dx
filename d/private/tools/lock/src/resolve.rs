@@ -1,10 +1,10 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::cmp::Ordering;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
 use serde_json::{Value, json};
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const BASE: &str = "https://code.dlang.org";
@@ -599,6 +599,7 @@ impl Resolver for Dub<'_> {
     }
 }
 
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("dub") else {
         eprintln!("dub has no registry entry");

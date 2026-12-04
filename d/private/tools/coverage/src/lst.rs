@@ -1,4 +1,4 @@
-pub fn lst_to_lcov(text: &str) -> Option<String> {
+pub(crate) fn lst_to_lcov(text: &str) -> Option<String> {
     let mut lines: Vec<&str> = text.lines().collect();
     let summary = lines.pop()?;
     let path = summary

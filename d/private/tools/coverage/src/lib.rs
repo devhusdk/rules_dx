@@ -82,7 +82,8 @@ fn run() -> Result<i32, String> {
     Ok(status.code().unwrap_or(1))
 }
 
-pub fn main() -> std::process::ExitCode {
+#[must_use]
+pub fn main() -> process::ExitCode {
     let code = run().unwrap_or_else(|message| {
         eprintln!("dx: {message}");
         1

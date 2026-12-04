@@ -1,5 +1,5 @@
+use core::cell::RefCell;
 use serde_json as _;
-use std::cell::RefCell;
 
 use dub_lock::Dub;
 use dx_lock::{Args, Download, Error, Outcome, run};

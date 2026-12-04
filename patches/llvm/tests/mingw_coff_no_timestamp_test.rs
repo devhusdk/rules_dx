@@ -1,4 +1,4 @@
-//! A mingw COFF object has a zero TimeDateStamp in its file header.
+//! A mingw COFF object has a zero `TimeDateStamp` in its file header.
 
 #[test]
 fn mingw_coff_objects_have_zero_timestamp() {

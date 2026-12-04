@@ -1,7 +1,7 @@
-//! The Go toolchains hub declares one SDK per exec platform. Each SDK repository rules_go names after
+//! The Go toolchains hub declares one SDK per exec platform. Each SDK repository `rules_go` names after
 //! a download tag keeps the `_<goos>_<goarch>` suffix of its exec platform, the host's too, and the
 //! host compatible SDK is the host's toolchain SDK, so SDK paths and action keys match upstream
-//! rules_go on every host.
+//! `rules_go` on every host.
 
 use std::collections::BTreeMap;
 

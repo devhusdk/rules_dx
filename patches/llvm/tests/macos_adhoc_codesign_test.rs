@@ -1,4 +1,4 @@
-//! Every macOS executable the toolchain links carries an LC_CODE_SIGNATURE load command, the Xcode toolchain's x86_64 links included.
+//! Every macOS executable the toolchain links carries an `LC_CODE_SIGNATURE` load command, the Xcode toolchain's `x86_64` links included.
 
 const MH_MAGIC_64: u32 = 0xfeed_facf;
 const LC_CODE_SIGNATURE: u32 = 0x1d;

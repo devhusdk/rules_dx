@@ -37,7 +37,7 @@ impl CommandError {
     /// Kind.
     #[inline]
     #[must_use]
-    pub fn kind(&self) -> &'static str {
+    pub const fn kind(&self) -> &'static str {
         match *self {
             Self::Empty => "empty_command",
             Self::Unknown(_) => "unknown_command",

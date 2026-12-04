@@ -63,7 +63,7 @@ pub fn parse_cfn_lint(
             tool: TOOL,
             detail: format!("stdout must be one JSON array ({err})"),
         })?;
-    let mut seen = 0_usize;
+    let mut seen = 0_i32;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
         let filename = entry

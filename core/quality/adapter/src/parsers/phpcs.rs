@@ -56,7 +56,7 @@ pub fn parse_phpcs(
         for message in messages {
             let (found, is_error) = one(path, message)?;
             if is_error {
-                errors += 1_usize;
+                errors += 1_u64;
             } else {
                 warnings += 1;
             }

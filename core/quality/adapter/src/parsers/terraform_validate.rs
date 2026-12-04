@@ -215,7 +215,7 @@ pub fn parse_terraform_validate(
         match diagnostic(diag, "validate", dir, known)? {
             Diagnostic::Located(found) => {
                 if found.finding.severity == ToolSeverity::Error {
-                    errors += 1_usize;
+                    errors += 1_u64;
                 }
                 findings.push(found);
             }

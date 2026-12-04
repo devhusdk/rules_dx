@@ -1684,6 +1684,7 @@
     "kind": "_qt_forward_test",
     "function": "qt_cc_test",
     "attrs": [
+      "aspect_hints",
       "deps",
       "fonts",
       "hdrs",
@@ -1768,6 +1769,7 @@
     "kind": "cc_test",
     "function": "qt_cc_test",
     "attrs": [
+      "aspect_hints",
       "copts",
       "deps",
       "linkopts",

@@ -8,6 +8,8 @@ exports_files([
     "cc_toolchain_config_info.patch",
     "coverage_wrapper_no_report.patch",
     "prune_dropped_files.patch",
+    "cc_toolchain_inputs.patch",
+    "cc_wrapper_external_cc.patch",
     "hermetic_haskell.patch",
     "cabal_llvm_ar.patch",
     "cc_wrapper_darwin_ffi.patch",

@@ -510,6 +510,15 @@ mod sh {
             std::fs::read_to_string(state(&self.root()).join("inputs")).expect("inputs")
         }
 
+        fn assert_inputs_filtered(&self) {
+            let inputs = self.inputs();
+            assert!(
+                inputs.lines().any(|l| l == "//cli/cli:BUILD.bazel"),
+                "{inputs}"
+            );
+            assert!(inputs.lines().all(|l| l.starts_with("//")), "{inputs}");
+        }
+
         fn state_files(&self) -> Vec<String> {
             let mut names: Vec<String> = std::fs::read_dir(state(&self.root()))
                 .expect("state dir")
@@ -668,6 +677,12 @@ mod sh {
             !calls.lines().any(|l| l == "hook build"),
             "the self-build ran the worktree hook it is started from: {calls}"
         );
+        for verb in ["cquery", "query"] {
+            assert!(
+                calls.lines().any(|l| l == format!("hook {verb}")),
+                "{verb} bypassed the hook: {calls}"
+            );
+        }
     }
 
     #[test]
@@ -1161,10 +1176,11 @@ mod sh {
             let builds = calls_of(&logged, "build");
             assert!(!builds.is_empty(), "{name}: {logged}");
             let build = &builds[0];
+            let build_at = position(build, "build");
             for flag in policy_flags(&policy) {
                 assert!(
-                    build.contains(&flag.as_str()),
-                    "{name}: {flag} not in {build:?}"
+                    position(build, &flag) > build_at,
+                    "{name}: {flag} not after build in {build:?}"
                 );
             }
             assert_eq!(
@@ -1208,7 +1224,15 @@ mod sh {
     fn calls_of<'a>(logged: &'a str, verb: &str) -> Vec<Vec<&'a str>> {
         logged
             .lines()
-            .map(|line| line.split('\t').filter(|arg| !arg.is_empty()).collect())
+            .map(|line| {
+                let mut args: Vec<&str> = line.split('\t').collect();
+                assert_eq!(args.pop(), Some(""), "unterminated argv: {line:?}");
+                assert!(
+                    args.iter().all(|arg| !arg.is_empty()),
+                    "empty argument: {line:?}"
+                );
+                args
+            })
             .filter(|call: &Vec<&str>| call.contains(&verb))
             .collect()
     }
@@ -1219,8 +1243,6 @@ mod sh {
             .unwrap_or_else(|| panic!("{flag} missing: {call:?}"))
     }
 
-    // The later of two repeated flags wins, so the user's flags must come after the launcher's
-    // defaults and before the flags the launcher forces.
     fn assert_user_flags_between(call: &[&str], defaults: &[&str], forced: &[&str]) {
         let user: Vec<usize> = LAUNCHER_FLAGS.iter().map(|f| position(call, f)).collect();
         let (first, last) = (user.iter().min().unwrap(), user.iter().max().unwrap());
@@ -1232,15 +1254,21 @@ mod sh {
         }
     }
 
+    fn build_defaults<'a>(call: &[&'a str]) -> Vec<&'a str> {
+        let mut defaults = vec![
+            "--curses=no",
+            "--ui_event_filters=-info",
+            "--spawn_strategy=worker,sandboxed,local",
+        ];
+        defaults.extend(call.iter().filter(|arg| arg.starts_with("--disk_cache=")));
+        defaults
+    }
+
     fn assert_launcher_flags(logged: &str) {
         let builds = calls_of(logged, "build");
         assert!(!builds.is_empty(), "{logged}");
         for call in &builds {
-            assert_user_flags_between(
-                call,
-                &["--curses=no", "--ui_event_filters=-info"],
-                &["//cli/cli:dx"],
-            );
+            assert_user_flags_between(call, &build_defaults(call), &["//cli/cli:dx"]);
         }
         let cqueries = calls_of(logged, "cquery");
         assert!(!cqueries.is_empty(), "{logged}");
@@ -1351,7 +1379,7 @@ mod sh {
         let repo = source_repo("dx-launcher-source-");
         repo.run_ok();
         assert_eq!(repo.builds(), 1, "a missing dx is built");
-        assert!(repo.inputs().contains("//cli/cli:BUILD.bazel"));
+        repo.assert_inputs_filtered();
         repo.run_ok();
         assert_eq!(repo.builds(), 1, "an unchanged tree runs dx without Bazel");
         touch_later(&repo.root().join("cli/cli/tests/new_test.rs"));
@@ -1603,11 +1631,7 @@ mod sh {
         }
         assert_eq!(repo.builds(), 4, "all four runs really built concurrently");
         repo.assert_state(&["built", "dx", "inputs"], &[]);
-        assert!(
-            repo.inputs().contains("//cli/cli:BUILD.bazel"),
-            "{}",
-            repo.inputs()
-        );
+        repo.assert_inputs_filtered();
         let before = repo.builds();
         repo.touch_build_file();
         repo.run_ok();
@@ -1622,7 +1646,7 @@ mod sh {
         std::fs::write(state(&repo.root()).join("inputs"), "").expect("truncate");
         repo.run_ok();
         assert_eq!(repo.builds(), 2, "an empty input list rebuilds dx");
-        assert!(repo.inputs().contains("//cli/cli:BUILD.bazel"));
+        repo.assert_inputs_filtered();
     }
     #[test]
     fn source_launcher_runs_the_fresh_dx_when_the_inputs_query_fails() {
@@ -1647,14 +1671,14 @@ mod sh {
         std::fs::remove_file(&flag).expect("clear flag");
         repo.run_ok();
         assert_eq!(repo.builds(), 3);
-        assert!(repo.inputs().contains("//cli/cli:BUILD.bazel"));
+        repo.assert_inputs_filtered();
         repo.run_ok();
         assert_eq!(repo.builds(), 3, "a recorded stamp skips Bazel");
         std::fs::write(&flag, "").expect("flag");
         repo.touch_build_file();
         repo.run_ok();
         assert_eq!(repo.builds(), 4);
-        assert!(repo.inputs().contains("//cli/cli:BUILD.bazel"));
+        repo.assert_inputs_filtered();
         repo.assert_state(&["built", "dx", "inputs"], &[]);
         repo.run_ok();
         assert_eq!(repo.builds(), 5, "the stamp did not move, so it is stale");
@@ -1678,7 +1702,7 @@ mod sh {
             !err.contains("failed; running the fresh dx anyway"),
             "{err}"
         );
-        assert!(repo.inputs().contains("//cli/cli:BUILD.bazel"));
+        repo.assert_inputs_filtered();
         run(&repo);
         assert_eq!(repo.builds(), 1, "the recorded inputs skip the rebuild");
     }
@@ -1722,7 +1746,7 @@ mod sh {
         std::fs::remove_file(&flag).expect("clear flag");
         repo.run_ok();
         assert_eq!(repo.builds(), 2, "the failed cquery left dx stale");
-        assert!(repo.inputs().contains("//cli/cli:BUILD.bazel"));
+        repo.assert_inputs_filtered();
     }
 
     #[test]
@@ -2351,6 +2375,8 @@ mod cmd {
                 )
                 .env_remove("CI")
                 .env_remove("BAZEL_TEST")
+                .env("USERPROFILE", self.base.join("userprofile"))
+                .env("ProgramData", self.base.join("programdata"))
                 .env_remove("DX_LAUNCHER_BAZEL_FLAGS")
                 .env_remove("BAZELISK_BASE_URL")
                 .env_remove("USE_BAZEL_VERSION")
@@ -2420,6 +2446,17 @@ mod cmd {
 
         fn inputs(&self) -> String {
             std::fs::read_to_string(state(&self.root()).join("inputs")).expect("inputs")
+        }
+
+        fn assert_inputs_filtered(&self) {
+            let inputs = self.inputs();
+            assert!(
+                inputs
+                    .lines()
+                    .any(|l| l.trim_end() == "//cli/cli:BUILD.bazel"),
+                "{inputs}"
+            );
+            assert!(inputs.lines().all(|l| l.starts_with("//")), "{inputs}");
         }
     }
 
@@ -2583,11 +2620,7 @@ mod cmd {
             );
         }
         repo.assert_state(&["built", "dx.exe", "inputs"], &[]);
-        assert!(
-            repo.inputs().contains("//cli/cli:BUILD.bazel"),
-            "{}",
-            repo.inputs()
-        );
+        repo.assert_inputs_filtered();
     }
 
     fn system32() -> std::path::PathBuf {
@@ -3005,8 +3038,13 @@ mod cmd {
                 .lines()
                 .find(|line| line.starts_with("cquery ") || line.contains(" cquery "))
                 .expect("cquery argv");
+            let build_at = build.find("build ").expect("build verb");
             for flag in &flags {
-                assert!(build.contains(flag.as_str()), "{name}: {flag}: {logged}");
+                let at = build.find(flag.as_str());
+                assert!(
+                    at.is_some_and(|at| at > build_at),
+                    "{name}: {flag}: {logged}"
+                );
             }
             let bounded = build.contains("--experimental_disk_cache_gc_max_size=");
             assert_eq!(bounded, expected.is_some() && !rc.rc_gc, "{name}: {logged}");
@@ -3036,8 +3074,6 @@ mod cmd {
             .unwrap_or_else(|| panic!("{flag} missing: {call:?}"))
     }
 
-    // The later of two repeated flags wins, so the user's flags must come after the launcher's
-    // defaults and before the flags the launcher forces.
     fn assert_user_flags_between(call: &[&str], user: &[&str], defaults: &[&str], forced: &[&str]) {
         let at: Vec<usize> = user.iter().map(|f| position(call, f)).collect();
         let (first, last) = (at.iter().min().unwrap(), at.iter().max().unwrap());
@@ -3047,6 +3083,16 @@ mod cmd {
         for flag in forced {
             assert!(*last < position(call, flag), "{flag}: {call:?}");
         }
+    }
+
+    fn build_defaults<'a>(call: &[&'a str]) -> Vec<&'a str> {
+        let mut defaults = vec![
+            "--curses=no",
+            "--ui_event_filters=-info",
+            "--spawn_strategy=worker,local",
+        ];
+        defaults.extend(call.iter().filter(|arg| arg.starts_with("\"--disk_cache=")));
+        defaults
     }
 
     #[test]
@@ -3068,12 +3114,7 @@ mod cmd {
         let builds = calls_of(&logged, "build");
         assert!(!builds.is_empty(), "{logged}");
         for call in &builds {
-            assert_user_flags_between(
-                call,
-                &flags,
-                &["--curses=no", "--ui_event_filters=-info"],
-                &["//cli/cli:dx"],
-            );
+            assert_user_flags_between(call, &flags, &build_defaults(call), &["//cli/cli:dx"]);
         }
         let cqueries = calls_of(&logged, "cquery");
         assert!(!cqueries.is_empty(), "{logged}");
@@ -3243,8 +3284,13 @@ mod cmd {
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ");
+            let build_at = build.find("build ").expect("build verb");
             for flag in &flags {
-                assert!(build.contains(flag.as_str()), "{name}: {flag}: {logged}");
+                let at = build.find(flag.as_str());
+                assert!(
+                    at.is_some_and(|at| at > build_at),
+                    "{name}: {flag}: {logged}"
+                );
             }
             let bounded = build.contains("--experimental_disk_cache_gc_max_size=");
             assert_eq!(bounded, expected.is_some(), "{name}: {logged}");
@@ -3345,11 +3391,7 @@ mod cmd {
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         assert_eq!(repo.builds(), 2, "an empty input list rebuilds dx");
-        assert!(
-            repo.inputs().contains("//cli/cli:BUILD.bazel"),
-            "{}",
-            repo.inputs()
-        );
+        repo.assert_inputs_filtered();
     }
 
     #[test]
@@ -3375,11 +3417,7 @@ mod cmd {
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         assert_eq!(repo.builds(), 3);
-        assert!(
-            repo.inputs().contains("//cli/cli:BUILD.bazel"),
-            "{}",
-            repo.inputs()
-        );
+        repo.assert_inputs_filtered();
         let (code, out) = repo.run(&[]);
         assert_eq!(code, Some(0), "{out}");
         assert_eq!(repo.builds(), 3, "a recorded stamp skips Bazel");

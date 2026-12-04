@@ -143,7 +143,13 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     let finished = events.last().expect("events");
     assert_eq!(finished["event"], json!("command_finished"));
     assert_eq!(finished["results_complete"], json!(true));
-    for (count, want) in [("passed", 1), ("failed", 1), ("cached", 1)] {
+    for (count, want) in [
+        ("passed", 1),
+        ("failed", 1),
+        ("cached", 1),
+        ("skipped", 0),
+        ("no_cases", 0),
+    ] {
         assert_eq!(finished["tests"][count], json!(want), "{count}: {finished}");
     }
     let results = results.expect("results report");
@@ -166,15 +172,18 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    for (target, name, outcome) in [
+    let mut want: Vec<(String, String, String)> = [
         ("//io:warm", "parses", "passed"),
         ("//io:warm", "later", "skipped"),
         ("//math:fresh", "adds", "passed"),
         ("//math:fresh", "divides", "failed"),
-    ] {
-        let want = (target.to_owned(), name.to_owned(), outcome.to_owned());
-        assert!(cases.contains(&want), "{want:?} missing: {results}");
-    }
+    ]
+    .map(|(target, name, outcome)| (target.to_owned(), name.to_owned(), outcome.to_owned()))
+    .to_vec();
+    let mut cases = cases;
+    want.sort();
+    cases.sort();
+    assert_eq!(cases, want, "{results}");
     let report = report.expect("junit report");
     for name in ["parses", "later", "adds", "divides"] {
         assert!(report.contains(&format!("name=\"{name}\"")), "{report}");

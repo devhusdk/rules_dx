@@ -1,7 +1,6 @@
 use crate::prune::records::SetupRecordView;
 use dx_atomic_fs::lease::GenerationUse;
 use std::mem;
-use std::string::String;
 
 /// GenerationView.
 #[derive(Debug, Clone, PartialEq, Eq)]

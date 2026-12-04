@@ -1,480 +1,5 @@
+//! Generation result types.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-
-use proto::{
-    AncestorOwned, FileResult, GenerationManifest, IgnoredImport, Mode, Modification, Scope,
-    file_result,
-};
-pub use result_proto::dx::generation::v1 as proto;
-
-pub use dx_digest::DIGEST_LEN;
-
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    #[error("cannot decode generation result: {0}")]
-    Decode(String),
-    #[error("invalid mode {found}: want default or check")]
-    InvalidMode { found: i32 },
-    #[error("empty scopes: want at least one scope")]
-    EmptyScopes,
-    #[error("empty scope at scope[{index}]: want a non-empty scope")]
-    EmptyScope { index: usize },
-    #[error("duplicate scope {value:?}")]
-    DuplicateScope { value: String },
-    #[error("incomplete scope at scope[{index}]: check runs require completed scopes")]
-    ScopeCompletion { index: usize },
-    #[error("invalid path at {at} {path:?}: {reason}")]
-    BadPath {
-        at: String,
-        path: String,
-        reason: &'static str,
-    },
-    #[error("invalid build basename for {path:?}: want a BUILD.bazel path")]
-    BadBuildBasename { path: String },
-    #[error("invalid scope index at {at}: found {found}")]
-    ScopeIndex { at: String, found: u32 },
-    #[error("duplicate file {path:?}")]
-    DuplicateFile { path: String },
-    #[error("missing change for {path:?}")]
-    MissingChange { path: String },
-    #[error("invalid UTF-8 at {at}: {reason}")]
-    InvalidUtf8 { at: String, reason: String },
-    #[error("invalid digest length for {path:?}: found {found} bytes, want {len}", len = DIGEST_LEN)]
-    BadDigestLen { path: String, found: usize },
-    #[error("digest mismatch for {path:?}: original digest does not match content")]
-    DigestMismatch { path: String },
-    #[error("empty edits for {path:?}: want at least one edit")]
-    EmptyEdits { path: String },
-    #[error("inverted edit at {path:?}[{index}]: start must not exceed end")]
-    InvertedEdit { path: String, index: usize },
-    #[error("edit out of bounds at {path:?}[{index}]")]
-    EditOutOfBounds { path: String, index: usize },
-    #[error("edit not on UTF-8 boundary at {path:?}[{index}]")]
-    EditNotUtf8Boundary { path: String, index: usize },
-    #[error("invalid UTF-8 replacement at {path:?}[{index}]: {reason}")]
-    InvalidUtf8Replacement {
-        path: String,
-        index: usize,
-        reason: String,
-    },
-    #[error("no-op edit at {path:?}[{index}]: replacement is identical")]
-    NoopEdit { path: String, index: usize },
-    #[error("unordered edit at {path:?}[{index}]: edits must be ordered and non-overlapping")]
-    EditOrder { path: String, index: usize },
-    #[error("unchanged candidate for {path:?}: candidate is identical to original")]
-    UnchangedCandidate { path: String },
-    #[error("unexpected check outcome for {path:?}: check runs carry no write outcome")]
-    CheckOutcome { path: String },
-    #[error("missing write outcome for {path:?}")]
-    MissingOutcome { path: String },
-    #[error("invalid write outcome {found} for {path:?}")]
-    InvalidOutcome { path: String, found: i32 },
-    #[error("unexpected failure code for applied {path:?}: applied files carry no failure code")]
-    AppliedFailureCode { path: String },
-    #[error("missing failure code for not-applied {path:?}")]
-    MissingFailureCode { path: String },
-    #[error("empty language at ignored_import[{index}]: want a non-empty language")]
-    EmptyIgnoredLanguage { index: usize },
-    #[error("empty import at ignored_import[{index}]: want a non-empty import")]
-    EmptyIgnoredImport { index: usize },
-    #[error("unordered ignored import at index {index}")]
-    IgnoredOrder { index: usize },
-    #[error("duplicate ignored import at index {index}")]
-    DuplicateIgnoredImport { index: usize },
-    #[error("empty package at ancestor_owned[{index}]: want a non-empty package")]
-    EmptyAncestorPackage { index: usize },
-    #[error("empty rule at ancestor_owned[{index}]: want a non-empty rule")]
-    EmptyAncestorRule { index: usize },
-    #[error("unordered ancestor_owned at index {index}")]
-    AncestorOrder { index: usize },
-    #[error("duplicate ancestor_owned at index {index}")]
-    DuplicateAncestor { index: usize },
-    #[error("empty language at error[{index}]: want a non-empty language")]
-    EmptyErrorLanguage { index: usize },
-    #[error("empty message at error[{index}]: want a non-empty message")]
-    EmptyErrorMessage { index: usize },
-    #[error("unordered error at index {index}")]
-    ErrorOrder { index: usize },
-    #[error("duplicate error at index {index}")]
-    DuplicateError { index: usize },
-    #[error("files with errors: failed runs carry no files")]
-    ErrorsWithFiles,
-    #[error("complete scope at scope[{index}] with errors: failed runs have incomplete scopes")]
-    CompleteScopeWithErrors { index: usize },
-}
-
-#[must_use]
-pub fn digest(bytes: &[u8]) -> [u8; DIGEST_LEN] {
-    dx_digest::blake3(bytes)
-}
-
-fn check_path(at: &str, path: &str) -> Result<(), Error> {
-    match dx_path::reject_reason(path) {
-        Some(reason) => Err(Error::BadPath {
-            at: at.to_owned(),
-            path: path.to_owned(),
-            reason,
-        }),
-        None => Ok(()),
-    }
-}
-
-fn check_scope_index(at: &str, scope_index: u32, count: usize) -> Result<(), Error> {
-    if usize::try_from(scope_index).map_or(true, |index| index >= count) {
-        return Err(Error::ScopeIndex {
-            at: at.to_owned(),
-            found: scope_index,
-        });
-    }
-    Ok(())
-}
-
-fn validate_scopes(scopes: &[Scope]) -> Result<(), Error> {
-    if scopes.is_empty() {
-        return Err(Error::EmptyScopes);
-    }
-    let mut seen = std::collections::BTreeSet::new();
-    for (index, scope) in scopes.iter().enumerate() {
-        if scope.value.is_empty() {
-            return Err(Error::EmptyScope { index });
-        }
-        dx_path::proto_validate::check_unique_insert(&mut seen, &scope.value, |existing| {
-            Error::DuplicateScope {
-                value: (*existing).clone(),
-            }
-        })?;
-    }
-    Ok(())
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Replacement<'a> {
-    pub start_byte: u64,
-    pub end_byte: u64,
-    pub text: &'a str,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ModificationText<'a> {
-    pub original: &'a str,
-    pub original_digest: &'a [u8],
-    pub edits: Vec<Replacement<'a>>,
-    pub candidate: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FileText<'a> {
-    Created { content: &'a str },
-    Modified(ModificationText<'a>),
-}
-
-fn modification_text<'a>(
-    path: &str,
-    modification: &'a Modification,
-) -> Result<ModificationText<'a>, Error> {
-    let original =
-        str::from_utf8(&modification.original_content).map_err(|error| Error::InvalidUtf8 {
-            at: path.to_owned(),
-            reason: error.to_string(),
-        })?;
-    if modification.original_digest.len() != DIGEST_LEN {
-        return Err(Error::BadDigestLen {
-            path: path.to_owned(),
-            found: modification.original_digest.len(),
-        });
-    }
-    if modification.original_digest.as_slice() != digest(original.as_bytes()) {
-        return Err(Error::DigestMismatch {
-            path: path.to_owned(),
-        });
-    }
-    if modification.edits.is_empty() {
-        return Err(Error::EmptyEdits {
-            path: path.to_owned(),
-        });
-    }
-
-    let mut previous_end = 0_u64;
-    let mut previous_start = None;
-    let mut edits = Vec::with_capacity(modification.edits.len());
-    let mut ranges = Vec::with_capacity(modification.edits.len());
-    for (index, edit) in modification.edits.iter().enumerate() {
-        if edit.start_byte > edit.end_byte {
-            return Err(Error::InvertedEdit {
-                path: path.to_owned(),
-                index,
-            });
-        }
-        let bounds = usize::try_from(edit.start_byte)
-            .ok()
-            .zip(usize::try_from(edit.end_byte).ok())
-            .filter(|&(_, end)| end <= original.len());
-        let Some((start, end)) = bounds else {
-            return Err(Error::EditOutOfBounds {
-                path: path.to_owned(),
-                index,
-            });
-        };
-        if !original.is_char_boundary(start) || !original.is_char_boundary(end) {
-            return Err(Error::EditNotUtf8Boundary {
-                path: path.to_owned(),
-                index,
-            });
-        }
-        let text =
-            str::from_utf8(&edit.replacement).map_err(|error| Error::InvalidUtf8Replacement {
-                path: path.to_owned(),
-                index,
-                reason: error.to_string(),
-            })?;
-        if original.as_bytes().get(start..end) == Some(edit.replacement.as_slice()) {
-            return Err(Error::NoopEdit {
-                path: path.to_owned(),
-                index,
-            });
-        }
-        if previous_start.is_some_and(|start| start >= edit.start_byte)
-            || (index > 0 && previous_end > edit.start_byte)
-        {
-            return Err(Error::EditOrder {
-                path: path.to_owned(),
-                index,
-            });
-        }
-        previous_start = Some(edit.start_byte);
-        previous_end = edit.end_byte;
-        ranges.push((start, end));
-        edits.push(Replacement {
-            start_byte: edit.start_byte,
-            end_byte: edit.end_byte,
-            text,
-        });
-    }
-
-    let capacity = original.len()
-        + modification
-            .edits
-            .iter()
-            .map(|edit| edit.replacement.len())
-            .sum::<usize>();
-    let mut candidate = String::with_capacity(capacity);
-    let mut cursor = 0;
-    for ((start, end), replacement) in ranges.into_iter().zip(&edits) {
-        candidate.push_str(original.get(cursor..start).unwrap_or_default());
-        candidate.push_str(replacement.text);
-        cursor = end;
-    }
-    candidate.push_str(original.get(cursor..).unwrap_or_default());
-    if candidate == original {
-        return Err(Error::UnchangedCandidate {
-            path: path.to_owned(),
-        });
-    }
-    Ok(ModificationText {
-        original,
-        original_digest: &modification.original_digest,
-        edits,
-        candidate,
-    })
-}
-
-pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
-    let change = file.change.as_ref().ok_or_else(|| Error::MissingChange {
-        path: file.path.clone(),
-    })?;
-    match change {
-        file_result::Change::CreateContent(content) => Ok(FileText::Created {
-            content: str::from_utf8(content).map_err(|error| Error::InvalidUtf8 {
-                at: file.path.clone(),
-                reason: error.to_string(),
-            })?,
-        }),
-        file_result::Change::Modification(modification) => Ok(FileText::Modified(
-            modification_text(&file.path, modification)?,
-        )),
-    }
-}
-
-pub fn candidate(file: &FileResult) -> Result<Vec<u8>, Error> {
-    Ok(match file_text(file)? {
-        FileText::Created { content } => content.as_bytes().to_vec(),
-        FileText::Modified(text) => text.candidate.into_bytes(),
-    })
-}
-
-fn validate_file(file: &FileResult, mode: Mode, scope_count: usize) -> Result<(), Error> {
-    check_path("file", &file.path)?;
-    if !matches!(file.path.rsplit('/').next(), Some("BUILD" | "BUILD.bazel")) {
-        return Err(Error::BadBuildBasename {
-            path: file.path.clone(),
-        });
-    }
-    check_scope_index("file", file.scope_index, scope_count)?;
-    candidate(file)?;
-
-    if mode == Mode::Check {
-        if file.outcome != 0 || !file.failure_code.is_empty() {
-            return Err(Error::CheckOutcome {
-                path: file.path.clone(),
-            });
-        }
-        return Ok(());
-    }
-    match proto::WriteOutcome::try_from(file.outcome) {
-        Ok(proto::WriteOutcome::Applied) if file.failure_code.is_empty() => Ok(()),
-        Ok(proto::WriteOutcome::Applied) => Err(Error::AppliedFailureCode {
-            path: file.path.clone(),
-        }),
-        Ok(proto::WriteOutcome::NotApplied) if !file.failure_code.is_empty() => Ok(()),
-        Ok(proto::WriteOutcome::NotApplied) => Err(Error::MissingFailureCode {
-            path: file.path.clone(),
-        }),
-        Ok(proto::WriteOutcome::Unspecified) => Err(Error::MissingOutcome {
-            path: file.path.clone(),
-        }),
-        Err(_) => Err(Error::InvalidOutcome {
-            path: file.path.clone(),
-            found: file.outcome,
-        }),
-    }
-}
-
-fn validate_ignored(ignored: &[IgnoredImport], scope_count: usize) -> Result<(), Error> {
-    let mut previous: Option<(&str, &str, &str)> = None;
-    for (index, item) in ignored.iter().enumerate() {
-        check_path(&format!("ignored_imports[{index}]"), &item.path)?;
-        check_scope_index("ignored_import", item.scope_index, scope_count)?;
-        if item.language.is_empty() {
-            return Err(Error::EmptyIgnoredLanguage { index });
-        }
-        if item.import.is_empty() {
-            return Err(Error::EmptyIgnoredImport { index });
-        }
-        let key = (
-            item.path.as_str(),
-            item.language.as_str(),
-            item.import.as_str(),
-        );
-        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
-            Ok(()) => {}
-            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
-                return Err(Error::DuplicateIgnoredImport { index });
-            }
-            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
-                return Err(Error::IgnoredOrder { index });
-            }
-        }
-        previous = Some(key);
-    }
-    Ok(())
-}
-
-fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
-    if manifest.errors.is_empty() {
-        return Ok(());
-    }
-    if !manifest.files.is_empty() {
-        return Err(Error::ErrorsWithFiles);
-    }
-    for (index, scope) in manifest.scopes.iter().enumerate() {
-        if scope.results_complete == Some(true) {
-            return Err(Error::CompleteScopeWithErrors { index });
-        }
-    }
-    let mut previous: Option<(&str, Option<&str>, &str)> = None;
-    for (index, item) in manifest.errors.iter().enumerate() {
-        if item.language.is_empty() {
-            return Err(Error::EmptyErrorLanguage { index });
-        }
-        if item.message.is_empty() {
-            return Err(Error::EmptyErrorMessage { index });
-        }
-        if let Some(package) = item.package.as_deref().filter(|p| !p.is_empty()) {
-            check_path(&format!("errors[{index}]"), package)?;
-        }
-        let key = (
-            item.language.as_str(),
-            item.package.as_deref(),
-            item.message.as_str(),
-        );
-        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
-            Ok(()) => {}
-            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
-                return Err(Error::DuplicateError { index });
-            }
-            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
-                return Err(Error::ErrorOrder { index });
-            }
-        }
-        previous = Some(key);
-    }
-    Ok(())
-}
-
-fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
-    let mut previous: Option<(&str, &str)> = None;
-    for (index, item) in items.iter().enumerate() {
-        if item.package.is_empty() {
-            return Err(Error::EmptyAncestorPackage { index });
-        }
-        check_path(&format!("ancestor_owned[{index}]"), &item.package)?;
-        if item.rule.is_empty() {
-            return Err(Error::EmptyAncestorRule { index });
-        }
-        let key = (item.package.as_str(), item.rule.as_str());
-        match dx_path::proto_validate::check_sorted_next(previous.as_ref(), &key) {
-            Ok(()) => {}
-            Err(dx_path::proto_validate::OrderViolation::Duplicate) => {
-                return Err(Error::DuplicateAncestor { index });
-            }
-            Err(dx_path::proto_validate::OrderViolation::Unsorted) => {
-                return Err(Error::AncestorOrder { index });
-            }
-        }
-        previous = Some(key);
-    }
-    Ok(())
-}
-
-pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
-    let mode = Mode::try_from(manifest.mode)
-        .ok()
-        .ok_or(Error::InvalidMode {
-            found: manifest.mode,
-        })?;
-    if mode == Mode::Unspecified {
-        return Err(Error::InvalidMode {
-            found: manifest.mode,
-        });
-    }
-    validate_scopes(&manifest.scopes)?;
-    validate_errors(manifest)?;
-    if mode == Mode::Check && manifest.errors.is_empty() {
-        for (index, scope) in manifest.scopes.iter().enumerate() {
-            if scope.results_complete != Some(true) {
-                return Err(Error::ScopeCompletion { index });
-            }
-        }
-    }
-    let mut files = std::collections::BTreeSet::new();
-    for file in &manifest.files {
-        validate_file(file, mode, manifest.scopes.len())?;
-        dx_path::proto_validate::check_unique_insert(&mut files, &file.path, |existing| {
-            Error::DuplicateFile {
-                path: (*existing).clone(),
-            }
-        })?;
-    }
-    validate_ignored(&manifest.ignored_imports, manifest.scopes.len())?;
-    validate_ancestor_owned(&manifest.ancestor_owned)
-}
-
-pub fn encode_validated(manifest: &GenerationManifest) -> Result<Vec<u8>, Error> {
-    dx_path::proto_validate::encode_with_validation(manifest, validate)
-}
-
-pub fn decode_validated(bytes: &[u8]) -> Result<GenerationManifest, Error> {
-    dx_path::proto_validate::decode_with_validation(bytes, validate, Error::Decode)
-}
 
 #[cfg(test)]
 mod tests {
@@ -1125,4 +650,580 @@ mod tests {
     fn display_names_the_error() {
         assert!(Error::EmptyScopes.to_string().contains("empty scopes"));
     }
+}
+
+use proto::{
+    AncestorOwned, FileResult, GenerationManifest, IgnoredImport, Mode, Modification, Scope,
+    file_result,
+};
+use dx_path::proto_validate;
+use dx_path::proto_validate::OrderViolation;
+use std::collections::BTreeSet;
+pub use result_proto::dx::generation::v1 as proto;
+
+/// Item.
+pub use dx_digest::DIGEST_LEN;
+
+/// Item.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// Item.
+    #[error("cannot decode generation result: {0}")]
+    Decode(String),
+    /// Item.
+    #[error("invalid mode {found}: want default or check")]
+    InvalidMode { found: i32 },
+    /// Item.
+    #[error("empty scopes: want at least one scope")]
+    EmptyScopes,
+    /// Item.
+    #[error("empty scope at scope[{index}]: want a non-empty scope")]
+    EmptyScope { index: usize },
+    /// Item.
+    #[error("duplicate scope {value:?}")]
+    DuplicateScope { value: String },
+    /// Item.
+    /// The scope completion.
+    #[error("incomplete scope at scope[{index}]: check runs require completed scopes")]
+    ScopeCompletion { index: usize },
+    /// Item.
+    /// The bad path.
+    #[error("invalid path at {at} {path:?}: {reason}")]
+    BadPath {
+        at: String,
+        path: String,
+        /// Reason.
+        reason: &'static str,
+    },
+    /// Item.
+    #[error("invalid build basename for {path:?}: want a BUILD.bazel path")]
+    BadBuildBasename { path: String },
+    /// Item.
+    #[error("invalid scope index at {at}: found {found}")]
+    ScopeIndex { at: String, found: u32 },
+    /// Item.
+    #[error("duplicate file {path:?}")]
+    DuplicateFile { path: String },
+    /// Item.
+    #[error("missing change for {path:?}")]
+    MissingChange { path: String },
+    /// Item.
+    #[error("invalid UTF-8 at {at}: {reason}")]
+    InvalidUtf8 { at: String, reason: String },
+    /// Item.
+    #[error("invalid digest length for {path:?}: found {found} bytes, want {len}", len = DIGEST_LEN)]
+    BadDigestLen { path: String, found: usize },
+    /// Item.
+    #[error("digest mismatch for {path:?}: original digest does not match content")]
+    DigestMismatch { path: String },
+    /// Item.
+    #[error("empty edits for {path:?}: want at least one edit")]
+    EmptyEdits { path: String },
+    /// Item.
+    #[error("inverted edit at {path:?}[{index}]: start must not exceed end")]
+    InvertedEdit { path: String, index: usize },
+    /// Item.
+    #[error("edit out of bounds at {path:?}[{index}]")]
+    EditOutOfBounds { path: String, index: usize },
+    /// Item.
+    /// The edit not utf8 boundary.
+    #[error("edit not on UTF-8 boundary at {path:?}[{index}]")]
+    EditNotUtf8Boundary { path: String, index: usize },
+    /// Item.
+    /// The invalid utf8 replacement.
+    #[error("invalid UTF-8 replacement at {path:?}[{index}]: {reason}")]
+    InvalidUtf8Replacement {
+        path: String,
+        index: usize,
+        /// Reason.
+        reason: String,
+    },
+    /// Item.
+    #[error("no-op edit at {path:?}[{index}]: replacement is identical")]
+    NoopEdit { path: String, index: usize },
+    /// Item.
+    #[error("unordered edit at {path:?}[{index}]: edits must be ordered and non-overlapping")]
+    EditOrder { path: String, index: usize },
+    /// Item.
+    #[error("unchanged candidate for {path:?}: candidate is identical to original")]
+    UnchangedCandidate { path: String },
+    /// Item.
+    #[error("unexpected check outcome for {path:?}: check runs carry no write outcome")]
+    CheckOutcome { path: String },
+    /// Item.
+    #[error("missing write outcome for {path:?}")]
+    MissingOutcome { path: String },
+    /// Item.
+    #[error("invalid write outcome {found} for {path:?}")]
+    InvalidOutcome { path: String, found: i32 },
+    /// Item.
+    #[error("unexpected failure code for applied {path:?}: applied files carry no failure code")]
+    AppliedFailureCode { path: String },
+    /// Item.
+    #[error("missing failure code for not-applied {path:?}")]
+    MissingFailureCode { path: String },
+    /// Item.
+    #[error("empty language at ignored_import[{index}]: want a non-empty language")]
+    EmptyIgnoredLanguage { index: usize },
+    /// Item.
+    #[error("empty import at ignored_import[{index}]: want a non-empty import")]
+    EmptyIgnoredImport { index: usize },
+    /// Item.
+    #[error("unordered ignored import at index {index}")]
+    IgnoredOrder { index: usize },
+    /// Item.
+    #[error("duplicate ignored import at index {index}")]
+    DuplicateIgnoredImport { index: usize },
+    /// Item.
+    #[error("empty package at ancestor_owned[{index}]: want a non-empty package")]
+    EmptyAncestorPackage { index: usize },
+    /// Item.
+    #[error("empty rule at ancestor_owned[{index}]: want a non-empty rule")]
+    EmptyAncestorRule { index: usize },
+    /// Item.
+    #[error("unordered ancestor_owned at index {index}")]
+    AncestorOrder { index: usize },
+    /// Item.
+    #[error("duplicate ancestor_owned at index {index}")]
+    DuplicateAncestor { index: usize },
+    /// Item.
+    #[error("empty language at error[{index}]: want a non-empty language")]
+    EmptyErrorLanguage { index: usize },
+    /// Item.
+    #[error("empty message at error[{index}]: want a non-empty message")]
+    EmptyErrorMessage { index: usize },
+    /// Item.
+    #[error("unordered error at index {index}")]
+    ErrorOrder { index: usize },
+    /// Item.
+    #[error("duplicate error at index {index}")]
+    DuplicateError { index: usize },
+    /// Item.
+    #[error("files with errors: failed runs carry no files")]
+    ErrorsWithFiles,
+    #[error("complete scope at scope[{index}] with errors: failed runs have incomplete scopes")]
+    CompleteScopeWithErrors { index: usize },
+/// Item.
+#[inline]
+}
+/// Item.
+
+/// Item.
+/// The replacement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Replacement<'a> {
+    pub start_byte: u64,
+    pub end_byte: u64,
+    pub text: &'a str,
+/// Item.
+}
+/// Item.
+
+/// Item.
+/// The modification text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModificationText<'a> {
+    /// The original.
+    pub original: &'a str,
+    pub original_digest: &'a [u8],
+    pub edits: Vec<Replacement<'a>>,
+    pub candidate: String,
+/// Item.
+}
+/// Item.
+
+/// Item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileText<'a> {
+    Created { content: &'a str },
+    Modified(ModificationText<'a>),
+}
+
+#[must_use]
+pub fn digest(bytes: &[u8]) -> [u8; DIGEST_LEN] {
+    dx_digest::blake3(bytes)
+}
+
+fn check_path(at: &str, path: &str) -> Result<(), Error> {
+    match dx_path::reject_reason(path) {
+        Some(reason) => Err(Error::BadPath {
+            at: at.to_owned(),
+            path: path.to_owned(),
+            reason,
+        }),
+        None => Ok(()),
+    }
+}
+
+fn check_scope_index(at: &str, scope_index: u32, count: usize) -> Result<(), Error> {
+    if usize::try_from(scope_index).map_or(true, |index| index >= count) {
+        return Err(Error::ScopeIndex {
+            at: at.to_owned(),
+            found: scope_index,
+        });
+    }
+    Ok(())
+}
+
+fn validate_scopes(scopes: &[Scope]) -> Result<(), Error> {
+    if scopes.is_empty() {
+        return Err(Error::EmptyScopes);
+    }
+    let mut seen = BTreeSet::new();
+    for (index, scope) in scopes.iter().enumerate() {
+        if scope.value.is_empty() {
+            return Err(Error::EmptyScope { index });
+        }
+        proto_validate::check_unique_insert(&mut seen, &scope.value, |existing| {
+            Error::DuplicateScope {
+                value: (*existing).clone(),
+            }
+        })?;
+    }
+    Ok(())
+/// Item.
+}
+
+fn modification_text<'a>(
+    path: &str,
+    modification: &'a Modification,
+) -> Result<ModificationText<'a>, Error> {
+    let original =
+        str::from_utf8(&modification.original_content).map_err(|error| Error::InvalidUtf8 {
+            at: path.to_owned(),
+            reason: error.to_string(),
+        })?;
+    if modification.original_digest.len() != DIGEST_LEN {
+        return Err(Error::BadDigestLen {
+            path: path.to_owned(),
+            found: modification.original_digest.len(),
+        });
+    }
+    if modification.original_digest.as_slice() != digest(original.as_bytes()) {
+        return Err(Error::DigestMismatch {
+            path: path.to_owned(),
+        });
+    }
+    if modification.edits.is_empty() {
+        return Err(Error::EmptyEdits {
+            path: path.to_owned(),
+        });
+    }
+
+    let mut previous_end = 0_u64;
+    let mut previous_start = None;
+    let mut edits = Vec::with_capacity(modification.edits.len());
+    let mut ranges = Vec::with_capacity(modification.edits.len());
+    for (index, edit) in modification.edits.iter().enumerate() {
+        if edit.start_byte > edit.end_byte {
+            return Err(Error::InvertedEdit {
+                path: path.to_owned(),
+                index,
+            });
+        }
+        let bounds = usize::try_from(edit.start_byte)
+            .ok()
+            .zip(usize::try_from(edit.end_byte).ok())
+            .filter(|&(_, end)| end <= original.len());
+        let Some((start, end)) = bounds else {
+            return Err(Error::EditOutOfBounds {
+                path: path.to_owned(),
+                index,
+            });
+        };
+        if !original.is_char_boundary(start) || !original.is_char_boundary(end) {
+            return Err(Error::EditNotUtf8Boundary {
+                path: path.to_owned(),
+                index,
+            });
+        }
+        let text =
+            str::from_utf8(&edit.replacement).map_err(|error| Error::InvalidUtf8Replacement {
+                path: path.to_owned(),
+                index,
+                reason: error.to_string(),
+            })?;
+        if original.as_bytes().get(start..end) == Some(edit.replacement.as_slice()) {
+            return Err(Error::NoopEdit {
+                path: path.to_owned(),
+                index,
+            });
+        }
+        if previous_start.is_some_and(|start| start >= edit.start_byte)
+            || (index > 0 && previous_end > edit.start_byte)
+        {
+            return Err(Error::EditOrder {
+                path: path.to_owned(),
+                index,
+            });
+        }
+        previous_start = Some(edit.start_byte);
+        previous_end = edit.end_byte;
+        ranges.push((start, end));
+        edits.push(Replacement {
+            start_byte: edit.start_byte,
+            end_byte: edit.end_byte,
+            text,
+        });
+    }
+
+    let capacity = original.len()
+        + modification
+            .edits
+            .iter()
+            .map(|edit| edit.replacement.len())
+            .sum::<usize>();
+    let mut candidate = String::with_capacity(capacity);
+    let mut cursor = 0;
+    for ((start, end), replacement) in ranges.into_iter().zip(&edits) {
+        candidate.push_str(original.get(cursor..start).unwrap_or_default());
+        candidate.push_str(replacement.text);
+        cursor = end;
+    }
+    candidate.push_str(original.get(cursor..).unwrap_or_default());
+    if candidate == original {
+        return Err(Error::UnchangedCandidate {
+            path: path.to_owned(),
+        });
+    }
+    Ok(ModificationText {
+        original,
+        original_digest: &modification.original_digest,
+        edits,
+        candidate,
+    /// Item.
+    ///
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    })
+}
+
+pub fn file_text(file: &FileResult) -> Result<FileText<'_>, Error> {
+    let change = file.change.as_ref().ok_or_else(|| Error::MissingChange {
+        path: file.path.clone(),
+    })?;
+    match change {
+        file_result::Change::CreateContent(content) => Ok(FileText::Created {
+            content: str::from_utf8(content).map_err(|error| Error::InvalidUtf8 {
+                at: file.path.clone(),
+                reason: error.to_string(),
+            })?,
+        }),
+        file_result::Change::Modification(modification) => Ok(FileText::Modified(
+            modification_text(&file.path, modification)?,
+        )),
+    /// Item.
+    ///
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    }
+}
+
+pub fn candidate(file: &FileResult) -> Result<Vec<u8>, Error> {
+    Ok(match file_text(file)? {
+        FileText::Created { content } => content.as_bytes().to_vec(),
+        FileText::Modified(text) => text.candidate.into_bytes(),
+    })
+}
+
+fn validate_file(file: &FileResult, mode: Mode, scope_count: usize) -> Result<(), Error> {
+    check_path("file", &file.path)?;
+    if !matches!(file.path.rsplit('/').next(), Some("BUILD" | "BUILD.bazel")) {
+        return Err(Error::BadBuildBasename {
+            path: file.path.clone(),
+        });
+    }
+    check_scope_index("file", file.scope_index, scope_count)?;
+    candidate(file)?;
+
+    if mode == Mode::Check {
+        if file.outcome != 0 || !file.failure_code.is_empty() {
+            return Err(Error::CheckOutcome {
+                path: file.path.clone(),
+            });
+        }
+        return Ok(());
+    }
+    match proto::WriteOutcome::try_from(file.outcome) {
+        Ok(proto::WriteOutcome::Applied) if file.failure_code.is_empty() => Ok(()),
+        Ok(proto::WriteOutcome::Applied) => Err(Error::AppliedFailureCode {
+            path: file.path.clone(),
+        }),
+        Ok(proto::WriteOutcome::NotApplied) if !file.failure_code.is_empty() => Ok(()),
+        Ok(proto::WriteOutcome::NotApplied) => Err(Error::MissingFailureCode {
+            path: file.path.clone(),
+        }),
+        Ok(proto::WriteOutcome::Unspecified) => Err(Error::MissingOutcome {
+            path: file.path.clone(),
+        }),
+        Err(_) => Err(Error::InvalidOutcome {
+            path: file.path.clone(),
+            found: file.outcome,
+        }),
+    }
+}
+
+fn validate_ignored(ignored: &[IgnoredImport], scope_count: usize) -> Result<(), Error> {
+    let mut previous: Option<(&str, &str, &str)> = None;
+    for (index, item) in ignored.iter().enumerate() {
+        check_path(&format!("ignored_imports[{index}]"), &item.path)?;
+        check_scope_index("ignored_import", item.scope_index, scope_count)?;
+        if item.language.is_empty() {
+            return Err(Error::EmptyIgnoredLanguage { index });
+        }
+        if item.import.is_empty() {
+            return Err(Error::EmptyIgnoredImport { index });
+        }
+        let key = (
+            item.path.as_str(),
+            item.language.as_str(),
+            item.import.as_str(),
+        );
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
+            Ok(()) => {}
+            Err(OrderViolation::Duplicate) => {
+                return Err(Error::DuplicateIgnoredImport { index });
+            }
+            Err(OrderViolation::Unsorted) => {
+                return Err(Error::IgnoredOrder { index });
+            }
+        }
+        previous = Some(key);
+    }
+    Ok(())
+}
+
+fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
+    if manifest.errors.is_empty() {
+        return Ok(());
+    }
+    if !manifest.files.is_empty() {
+        return Err(Error::ErrorsWithFiles);
+    }
+    for (index, scope) in manifest.scopes.iter().enumerate() {
+        if scope.results_complete == Some(true) {
+            return Err(Error::CompleteScopeWithErrors { index });
+        }
+    }
+    let mut previous: Option<(&str, Option<&str>, &str)> = None;
+    for (index, item) in manifest.errors.iter().enumerate() {
+        if item.language.is_empty() {
+            return Err(Error::EmptyErrorLanguage { index });
+        }
+        if item.message.is_empty() {
+            return Err(Error::EmptyErrorMessage { index });
+        }
+        if let Some(package) = item.package.as_deref().filter(|p| !p.is_empty()) {
+            check_path(&format!("errors[{index}]"), package)?;
+        }
+        let key = (
+            item.language.as_str(),
+            item.package.as_deref(),
+            item.message.as_str(),
+        );
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
+            Ok(()) => {}
+            Err(OrderViolation::Duplicate) => {
+                return Err(Error::DuplicateError { index });
+            }
+            Err(OrderViolation::Unsorted) => {
+                return Err(Error::ErrorOrder { index });
+            }
+        }
+        previous = Some(key);
+    }
+    Ok(())
+}
+
+fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
+    let mut previous: Option<(&str, &str)> = None;
+    for (index, item) in items.iter().enumerate() {
+        if item.package.is_empty() {
+            return Err(Error::EmptyAncestorPackage { index });
+        }
+        check_path(&format!("ancestor_owned[{index}]"), &item.package)?;
+        if item.rule.is_empty() {
+            return Err(Error::EmptyAncestorRule { index });
+        }
+        let key = (item.package.as_str(), item.rule.as_str());
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
+            Ok(()) => {}
+            Err(OrderViolation::Duplicate) => {
+                return Err(Error::DuplicateAncestor { index });
+            }
+            Err(OrderViolation::Unsorted) => {
+                return Err(Error::AncestorOrder { index });
+            }
+        }
+        previous = Some(key);
+    }
+    /// Ok.
+    ///
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    Ok(())
+}
+
+pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
+    let mode = Mode::try_from(manifest.mode)
+        .ok()
+        .ok_or(Error::InvalidMode {
+            found: manifest.mode,
+        })?;
+    if mode == Mode::Unspecified {
+        return Err(Error::InvalidMode {
+            found: manifest.mode,
+        });
+    }
+    validate_scopes(&manifest.scopes)?;
+    validate_errors(manifest)?;
+    if mode == Mode::Check && manifest.errors.is_empty() {
+        for (index, scope) in manifest.scopes.iter().enumerate() {
+            if scope.results_complete != Some(true) {
+                return Err(Error::ScopeCompletion { index });
+            }
+        }
+    }
+    let mut files = BTreeSet::new();
+    for file in &manifest.files {
+        validate_file(file, mode, manifest.scopes.len())?;
+        proto_validate::check_unique_insert(&mut files, &file.path, |existing| {
+            Error::DuplicateFile {
+                path: (*existing).clone(),
+            }
+        })?;
+    }
+    validate_ignored(&manifest.ignored_imports, manifest.scopes.len())?;
+    /// Validate ancestor owned.
+    ///
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    validate_ancestor_owned(&manifest.ancestor_owned)
+}
+
+pub fn encode_validated(manifest: &GenerationManifest) -> Result<Vec<u8>, Error> {
+    /// Proto validate.
+    ///
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    proto_validate::encode_with_validation(manifest, validate)
+}
+
+pub fn decode_validated(bytes: &[u8]) -> Result<GenerationManifest, Error> {
+    proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }

@@ -1,3 +1,6 @@
+//! The crate.
+use core::slice;
+use std::env;
 fn zig(args: &[&str]) -> dx_testing::Run {
     let scratch = dx_test_scratch::scratch("zig-diagnostics").unwrap();
     let tmp = scratch.path();
@@ -61,14 +64,14 @@ fn unformatted_source_fails_the_format_check() {
     let path = dx_testing::env_file("DX_UNFORMATTED")
         .to_string_lossy()
         .into_owned();
-    let run = fmt_check(std::slice::from_ref(&path));
+    let run = fmt_check(slice::from_ref(&path));
     assert_eq!(run.status.code(), Some(1), "{}", run.combined());
     assert_eq!(run.stdout.trim(), path);
 }
 
 #[test]
 fn example_sources_are_formatted() {
-    let srcs = std::env::var("DX_FORMAT_SRCS").expect("DX_FORMAT_SRCS is set");
+    let srcs = env::var("DX_FORMAT_SRCS").expect("DX_FORMAT_SRCS is set");
     let paths: Vec<String> = srcs
         .split_whitespace()
         .map(|rel| {

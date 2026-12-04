@@ -504,8 +504,8 @@ mod tests {
     use std::fs;
     use std::io;
     use std::path::Path;
-    use std::sync::atomic::AtomicUsize;
-    use std::sync::atomic::Ordering;
+    use core::sync::atomic::AtomicUsize;
+    use core::sync::atomic::Ordering;
     use std::sync::mpsc;
     use std::thread;
 
@@ -756,11 +756,11 @@ mod tests {
     fn each_watch_iteration_reclaims() {
         let scratch = dx_test_scratch::scratch("dx-watch-slot-reclaim-").unwrap();
         let dir = scratch.path().join("slots");
-        let calls = Arc::new(core::sync::atomic::AtomicUsize::new(0));
+        let calls = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&calls);
         let gate =
             Gate::new(dir.clone(), 1, "watch-tree".to_owned(), false).reclaiming(move || {
-                counter.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+                counter.fetch_add(1, Ordering::SeqCst);
                 Some("low disk: reclaimed".to_owned())
             });
         let (code, busy, err) = slot_watch_through(
@@ -773,7 +773,7 @@ mod tests {
         assert_eq!(code, 0, "{err}");
         assert_eq!(busy.len(), 2);
         assert_eq!(
-            calls.load(core::sync::atomic::Ordering::SeqCst),
+            calls.load(Ordering::SeqCst),
             2,
             "one reclaim per iteration"
         );

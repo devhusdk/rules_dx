@@ -61,8 +61,8 @@ use std::fs::Permissions;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process;
-use std::sync::atomic::AtomicUsize;
-use std::sync::atomic::Ordering;
+use core::sync::atomic::AtomicUsize;
+use core::sync::atomic::Ordering;
 
 const ALWAYS_OWN_MANIFEST: &[&str] = &["pydoclint", "rst2html"];
 
@@ -595,14 +595,14 @@ fn resolves_launcher(tool_id: &str) -> bool {
     reason = "a fresh socket dir must not already exist"
 )]
 fn short_socket_dir() -> io::Result<SocketDir> {
-    static NEXT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let base = if Path::new("/tmp").is_dir() {
         PathBuf::from("/tmp")
     } else {
         env::temp_dir()
     };
     loop {
-        let n = NEXT.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+        let n = NEXT.fetch_add(1, Ordering::SeqCst);
         let dir = base.join(format!("dxtfl-{}-{n}", process::id()));
         match fs::create_dir(&dir) {
             Ok(()) => return Ok(SocketDir(dir)),

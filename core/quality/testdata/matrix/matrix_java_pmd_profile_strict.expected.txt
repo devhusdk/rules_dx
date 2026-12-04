@@ -4,13 +4,17 @@ stages 1
 stage pmd classes=java sources=core/quality/testdata/profiles/java/Strict.java
 completed_rounds 1
 convergence STABLE
-initial 4
+initial 6
+initial WARNING pmd MethodArgumentCouldBeFinal core/quality/testdata/profiles/java/Strict.java 518 522 fixable=false "Parameter 'text' is not assigned and could be declared final"
 initial WARNING pmd AvoidCatchingGenericException core/quality/testdata/profiles/java/Strict.java 577 597 fixable=false "Avoid catching NullPointerException in try-catch block"
+initial WARNING pmd MethodArgumentCouldBeFinal core/quality/testdata/profiles/java/Strict.java 808 812 fixable=false "Parameter 'text' is not assigned and could be declared final"
 initial WARNING pmd UseLocaleWithCaseConversions core/quality/testdata/profiles/java/Strict.java 827 845 fixable=false "When doing a String.toLowerCase()/toUpperCase() call, use a Locale"
 initial WARNING pmd LiteralsFirstInComparisons core/quality/testdata/profiles/java/Strict.java 827 860 fixable=false "Position literals first in String comparisons"
 initial WARNING pmd UnnecessaryCaseChange core/quality/testdata/profiles/java/Strict.java 827 860 fixable=false "Using equalsIgnoreCase() is cleaner than using toUpperCase/toLowerCase().equals()."
-terminal 4
+terminal 6
+terminal WARNING pmd MethodArgumentCouldBeFinal core/quality/testdata/profiles/java/Strict.java 518 522 fixable=false "Parameter 'text' is not assigned and could be declared final"
 terminal WARNING pmd AvoidCatchingGenericException core/quality/testdata/profiles/java/Strict.java 577 597 fixable=false "Avoid catching NullPointerException in try-catch block"
+terminal WARNING pmd MethodArgumentCouldBeFinal core/quality/testdata/profiles/java/Strict.java 808 812 fixable=false "Parameter 'text' is not assigned and could be declared final"
 terminal WARNING pmd UseLocaleWithCaseConversions core/quality/testdata/profiles/java/Strict.java 827 845 fixable=false "When doing a String.toLowerCase()/toUpperCase() call, use a Locale"
 terminal WARNING pmd LiteralsFirstInComparisons core/quality/testdata/profiles/java/Strict.java 827 860 fixable=false "Position literals first in String comparisons"
 terminal WARNING pmd UnnecessaryCaseChange core/quality/testdata/profiles/java/Strict.java 827 860 fixable=false "Using equalsIgnoreCase() is cleaner than using toUpperCase/toLowerCase().equals()."

@@ -216,6 +216,7 @@ impl From<PolicyError> for AuditError {
 impl AuditError {
     /// Code.
     #[inline]
+    #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
             Self::AdvisoryUnsupported { .. }
@@ -871,7 +872,7 @@ fn package_ref(
     let valid = !name.is_empty()
         && !version.is_empty()
         && fixed.iter().flatten().all(|item| !item.is_empty())
-        && license.is_none_or(|license| !license.is_empty());
+        && license.is_none_or(|text| !text.is_empty());
     valid.then(|| PackageRef {
         name: name.to_owned(),
         version: version.to_owned(),
@@ -894,6 +895,7 @@ pub fn load_license_policy(workspace: &Path) -> Result<LicensePolicy, AuditError
 
 /// Tier for roots.
 #[inline]
+#[must_use]
 pub fn tier_for_roots(policy: &LicensePolicy, roots: &[String]) -> Tier {
     use dx_audit::license_expr::Tier;
     for root in roots {
@@ -949,6 +951,7 @@ fn gitleaks_path(
 
 /// Excluded dirs.
 #[inline]
+#[must_use]
 pub fn excluded_dirs(excludes: &[String]) -> Vec<String> {
     excludes
         .iter()
@@ -982,7 +985,7 @@ fn scoped_secrets_config(
             "{BASE_CONFIG_PATH} is missing; run `dx generate` to render it"
         )));
     }
-    let base = path::absolute(&base).unwrap_or(base);
+    let base_abs = path::absolute(&base).unwrap_or(base);
     let user_path = workspace.join(CONFIG_FILE_NAME);
     let user = if user_path.is_file() {
         Some(fs::read_to_string(&user_path).map_err(|error| {
@@ -991,7 +994,7 @@ fn scoped_secrets_config(
     } else {
         None
     };
-    let text = scoped_config(user.as_deref(), &patterns, &base.to_string_lossy())?;
+    let text = scoped_config(user.as_deref(), &patterns, &base_abs.to_string_lossy())?;
     let path = temp_dir.join(format!("audit-gitleaks-{pid}-{nonce}.toml"));
     dx_atomic_fs::write_scratch(&path, text.as_bytes()).map_err(|error| {
         DxError::from_io(
@@ -999,8 +1002,8 @@ fn scoped_secrets_config(
             &error,
         )
     })?;
-    let path = path::absolute(&path).unwrap_or(path);
-    Ok(path.to_string_lossy().into_owned())
+    let absolute = path::absolute(&path).unwrap_or(path);
+    Ok(absolute.to_string_lossy().into_owned())
 }
 
 #[expect(
@@ -1057,7 +1060,7 @@ pub fn run_secrets(
     let (argv, extra) = plan;
     let env_refs: Vec<(&str, &str)> = extra
         .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
         .collect();
     let status = match runner.run_hermetic(&argv, workspace, &env_refs) {
         Err(error) => {
@@ -1177,7 +1180,7 @@ fn collect_target(
         return Ok(None);
     }
     let label = target.name().to_owned();
-    let (locks, key) = match target {
+    let (locks, key) = match *target {
         AuditTarget::Configured(set) => (
             lock_texts_for_configured(workspace, set),
             set.ecosystem
@@ -1186,14 +1189,14 @@ fn collect_target(
                 .to_owned(),
         ),
     };
-    let locks = locks.map_err(|error| {
+    let texts = locks.map_err(|error| {
         (
             CODE_AUDIT_FAILED,
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     })?;
-    let parsed = match target {
-        AuditTarget::Configured(set) => parse_locked_for_configured(set, &locks),
+    let parsed = match *target {
+        AuditTarget::Configured(set) => parse_locked_for_configured(set, &texts),
     };
     let (packages, lock_paths) =
         parsed.map_err(|error| (CODE_AUDIT_FAILED, DxError::from(&error)))?;
@@ -1212,15 +1215,15 @@ fn collect_target(
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     };
-    let base = advisory::source_base();
-    let base = base.as_deref();
+    let source = advisory::source_base();
+    let base = source.as_deref();
     let mut advisories =
         load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
     advisories.append(
         &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
             .map_err(fail)?,
     );
-    let exception_set = match target {
+    let exception_set = match *target {
         AuditTarget::Configured(set) => set.ecosystem.name().to_owned(),
     };
     Ok(Some(Assessable {
@@ -1335,7 +1338,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         today,
         offline,
     } = *ctx;
-    let AuditTarget::Configured(set) = target;
+    let AuditTarget::Configured(set) = *target;
     if set.ecosystem == Ecosystem::Bazel {
         assess_bazel_set(workspace, set, acc);
         return;
@@ -1371,9 +1374,9 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         .iter()
         .filter(|exception| exception.set == label)
         .map(|exception| {
-            let mut exception = (*exception).clone();
-            exception.set.clone_from(&exception_set);
-            exception
+            let mut renamed = (*exception).clone();
+            renamed.set.clone_from(&exception_set);
+            renamed
         })
         .collect();
     let (mut unexempted, problems) = vuln::apply_exceptions(&findings, &set_exceptions, today);
@@ -1527,7 +1530,7 @@ fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
             policy.fails_on(finding.kind) && meets_audit_threshold(finding.level, fail_on)
         })
         .count()
-        + images.failing;
+        .saturating_add(images.failing);
     let has_incomplete = acc.incomplete.is_some() || !acc.unassessed.is_empty();
     let (status, base_detail) = status_and_detail(
         acc.incomplete.as_deref(),
@@ -1630,32 +1633,32 @@ const fn audit_family_of(command: Command) -> Option<dx_audit::AuditFamily> {
     }
 }
 
-fn run_security_family(invocation: &Invocation, a: &AuditInputs<'_>, run: &mut FamilyRun) {
+fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mut FamilyRun) {
     let result = run_security(&SecurityInputs {
-        workspace: a.workspace,
-        runner: a.runner,
-        temp_dir: a.temp_dir,
-        pid: a.pid,
-        nonce: a.nonce,
-        sets: a.sets,
-        scopes: a.effective,
-        excludes: a.excludes,
+        workspace: audit.workspace,
+        runner: audit.runner,
+        temp_dir: audit.temp_dir,
+        pid: audit.pid,
+        nonce: audit.nonce,
+        sets: audit.sets,
+        scopes: audit.effective,
+        excludes: audit.excludes,
         fail_on: invocation.fail_on,
-        unowned: a.unowned,
-        today: a.today,
+        unowned: audit.unowned,
+        today: audit.today,
         offline: invocation.offline,
-        query_runner: a.query_runner,
+        query_runner: audit.query_runner,
         startup: &invocation.bazel_startup_options,
         bazel_options: invocation.raw_bazel_options(),
     });
     if let Some((specs, reason, expires)) = accept_request(invocation) {
         run.accepted = Some(accept_security(
-            a.workspace,
+            audit.workspace,
             &Acceptance {
                 specs,
                 reason,
                 expires,
-                today: a.today,
+                today: audit.today,
             },
             &result.candidates,
             &result.uncovered_sets,
@@ -1673,22 +1676,22 @@ fn run_security_family(invocation: &Invocation, a: &AuditInputs<'_>, run: &mut F
     );
 }
 
-fn run_license_family(invocation: &Invocation, a: &AuditInputs<'_>, run: &mut FamilyRun) {
+fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mut FamilyRun) {
     let result = run_license(
-        a.workspace,
-        a.sets,
-        a.effective,
+        audit.workspace,
+        audit.sets,
+        audit.effective,
         invocation.fail_on,
-        a.today,
+        audit.today,
     );
     if let Some((specs, reason, expires)) = accept_request(invocation) {
         run.accepted = Some(accept_license(
-            a.workspace,
+            audit.workspace,
             &Acceptance {
                 specs,
                 reason,
                 expires,
-                today: a.today,
+                today: audit.today,
             },
             &result.candidates,
         ));
@@ -1870,21 +1873,25 @@ fn write_reports(
     Ok(reports_ok)
 }
 
-fn json_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) -> Result<(), i32> {
-    for outcome in &s.report.outcomes {
+fn json_summary(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    summary: &AuditSummary<'_>,
+) -> Result<(), i32> {
+    for outcome in &summary.report.outcomes {
         let family_name = outcome.family.as_str();
-        let message = s.message(family_name, "audit complete");
+        let message = summary.message(family_name, "audit complete");
         match outcome.status {
             FamilyStatus::Clean => emit_built(
                 out,
                 notice_event(&NoticeEvent {
-                    related_command: Some(s.invocation.command.name().to_owned()),
-                    scope: Some(s.effective.to_vec()),
+                    related_command: Some(summary.invocation.command.name().to_owned()),
+                    scope: Some(summary.effective.to_vec()),
                     ..NoticeEvent::info(audit_clean_code(outcome.family), message)
                 }),
             )?,
             FamilyStatus::Findings | FamilyStatus::Incomplete => {
-                let code = s.failure_code(family_name);
+                let code = summary.failure_code(family_name);
                 emit_built(
                     out,
                     error_event(
@@ -1905,28 +1912,32 @@ fn json_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) 
         }
     }
     let finished = command_finished(
-        s.exit,
+        summary.exit,
         &FinishedCounts {
-            results_complete: Some(s.complete),
-            diagnostics: Some(s.counts),
+            results_complete: Some(summary.complete),
+            diagnostics: Some(summary.counts),
             ..FinishedCounts::default()
         },
     );
     emit_event(out, &finished)
 }
 
-fn text_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) -> Result<(), i32> {
-    for outcome in &s.report.outcomes {
+fn text_summary(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    summary: &AuditSummary<'_>,
+) -> Result<(), i32> {
+    for outcome in &summary.report.outcomes {
         let family_name = outcome.family.as_str();
-        let message = s.message(family_name, "clean");
+        let message = summary.message(family_name, "clean");
         match outcome.status {
             FamilyStatus::Clean => {
-                if s.verbose {
+                if summary.verbose {
                     check_stdout_write(writeln!(out, "audit {family_name}: {message}"))?;
                 }
             }
             FamilyStatus::Findings | FamilyStatus::Incomplete => {
-                let code = s.failure_code(family_name);
+                let code = summary.failure_code(family_name);
                 for line in message.lines() {
                     dx_output::write_stderr(
                         err,
@@ -1936,14 +1947,14 @@ fn text_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) 
             }
         }
     }
-    if s.verbose {
-        let clean = s
+    if summary.verbose {
+        let clean = summary
             .report
             .outcomes
             .iter()
             .filter(|outcome| outcome.status == FamilyStatus::Clean)
             .count();
-        let failed = s.report.outcomes.len().saturating_sub(clean);
+        let failed = summary.report.outcomes.len().saturating_sub(clean);
         check_stdout_write(writeln!(
             out,
             "dx security/license: {clean} clean, {failed} failed"
@@ -1956,9 +1967,9 @@ fn severity_counts(diagnostics: &[DiagnosticEvent]) -> [u64; 3] {
     let mut counts = [0u64; 3];
     for diagnostic in diagnostics {
         match diagnostic.severity {
-            Severity::Info => counts[0] += 1,
-            Severity::Warning => counts[1] += 1,
-            Severity::Error => counts[2] += 1,
+            Severity::Info => counts[0] = counts[0].saturating_add(1),
+            Severity::Warning => counts[1] = counts[1].saturating_add(1),
+            Severity::Error => counts[2] = counts[2].saturating_add(1),
         }
     }
     counts
@@ -1994,8 +2005,8 @@ fn load_audit(
     workspace: &Path,
     effective: &[String],
 ) -> Result<LoadedAudit, String> {
-    let registry = dependency_sets::load(workspace).map_err(|error| error.to_string())?;
-    let Some(registry) = registry else {
+    let maybe_registry = dependency_sets::load(workspace).map_err(|error| error.to_string())?;
+    let Some(registry) = maybe_registry else {
         return Err(no_dependency_sets());
     };
     let excludes = exclude::load(workspace).map_err(|error| error.to_string())?;
@@ -2132,7 +2143,7 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
 
 fn conclude_audit(
     invocation: &Invocation,
-    a: &AuditInputs<'_>,
+    audit: &AuditInputs<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
     mut run: FamilyRun,
@@ -2156,10 +2167,10 @@ fn conclude_audit(
     }
     let ctx = ReportCtx {
         invocation,
-        workspace: a.workspace,
+        workspace: audit.workspace,
         verbose: flags.verbose,
-        today: a.today,
-        effective: a.effective,
+        today: audit.today,
+        effective: audit.effective,
         run: &run,
         sarif_complete,
     };
@@ -2173,7 +2184,7 @@ fn conclude_audit(
     }
     let summary = AuditSummary {
         invocation,
-        effective: a.effective,
+        effective: audit.effective,
         run: &run,
         report: &report,
         exit,

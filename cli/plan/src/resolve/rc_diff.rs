@@ -66,7 +66,7 @@ fn no_build_effect(flag: &str) -> bool {
     NO_BUILD_EFFECT.contains(&name)
         || name
             .strip_prefix("no")
-            .is_some_and(|name| NO_BUILD_EFFECT.contains(&name))
+            .is_some_and(|stem| NO_BUILD_EFFECT.contains(&stem))
 }
 
 fn effective(text: &str) -> Vec<Vec<String>> {

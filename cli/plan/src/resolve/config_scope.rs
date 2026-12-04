@@ -138,8 +138,8 @@ pub fn widen_config_scopes(
             if graph.is_none() {
                 graph = Some(RuleGraph::load(workspace, runner, startup_options).ok()?);
             }
-            graph.as_ref().is_some_and(|graph| {
-                graph
+            graph.as_ref().is_some_and(|loaded| {
+                loaded
                     .reached_rules(slice::from_ref(&label))
                     .iter()
                     .any(|rule| flagged.contains(rule))

@@ -142,18 +142,33 @@ mod tests {
         let got = map(&query, &["//pkg:lib"], &SelectionContext::unconfigured(&[]));
         assert_eq!(got, strings(&["//other:t", "//pkg:flaky", "//pkg:unit"]));
 
-        let query = FakeQuery::new(vec![suite_graph(&["-flaky"])]);
-        let got = map(&query, &["//pkg:lib"], &SelectionContext::unconfigured(&[]));
-        assert_eq!(got, strings(&["//other:t", "//pkg:unit"]));
+        let query_second = FakeQuery::new(vec![suite_graph(&["-flaky"])]);
+        let got_second = map(
+            &query_second,
+            &["//pkg:lib"],
+            &SelectionContext::unconfigured(&[]),
+        );
+        assert_eq!(got_second, strings(&["//other:t", "//pkg:unit"]));
 
-        let query = FakeQuery::new(vec![suite_graph(&["medium", "manual"])]);
-        let got = map(&query, &["//pkg:lib"], &SelectionContext::unconfigured(&[]));
-        assert_eq!(got, strings(&["//other:t", "//pkg:flaky", "//pkg:unit"]));
-
-        let query = FakeQuery::new(vec![suite_graph(&["small"])]);
-        let got = map(&query, &["//pkg:lib"], &SelectionContext::unconfigured(&[]));
+        let query_third = FakeQuery::new(vec![suite_graph(&["medium", "manual"])]);
+        let got_third = map(
+            &query_third,
+            &["//pkg:lib"],
+            &SelectionContext::unconfigured(&[]),
+        );
         assert_eq!(
-            got,
+            got_third,
+            strings(&["//other:t", "//pkg:flaky", "//pkg:unit"])
+        );
+
+        let query_fourth = FakeQuery::new(vec![suite_graph(&["small"])]);
+        let got_fourth = map(
+            &query_fourth,
+            &["//pkg:lib"],
+            &SelectionContext::unconfigured(&[]),
+        );
+        assert_eq!(
+            got_fourth,
             strings(&["//other:t", "//pkg:unit"]),
             "unit uses the owner and the untagged nested suite keeps other:t"
         );

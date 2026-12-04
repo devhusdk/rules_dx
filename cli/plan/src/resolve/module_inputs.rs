@@ -588,13 +588,13 @@ pub(crate) fn lock_pins(
         return Ok(());
     }
     let unpinned = || dx_error::DxError::failure("workspace input MODULE.bazel.lock");
-    let lock = parse_lock(lock)?;
-    let Some(Json::Object(hashes)) = lock.get("registryFileHashes") else {
+    let lock_second = parse_lock(lock)?;
+    let Some(Json::Object(hashes)) = lock_second.get("registryFileHashes") else {
         return Err(unpinned());
     };
     let pinned: BTreeSet<(&str, &str)> = hashes
         .iter()
-        .filter(|(_, hash)| hash.as_str().is_some_and(|hash| hash != "not found"))
+        .filter(|(_, hash)| hash.as_str().is_some_and(|text| text != "not found"))
         .filter_map(|(url, _)| registry_url_parts(url))
         .filter(|(_, _, _, file)| *file == "MODULE.bazel")
         .map(|(_, name, version, _)| (name, version))
@@ -648,49 +648,50 @@ fn section<'a>(
 }
 
 fn same_extension_result(before: Option<&Json>, after: Option<&Json>) -> bool {
-    let (Some(Json::Object(before)), Some(Json::Object(after))) = (before, after) else {
+    let (Some(Json::Object(old_results)), Some(Json::Object(new_results))) = (before, after) else {
         return false;
     };
     let results = |evaluations: &Map<String, Json>| -> Option<Vec<(String, Map<String, Json>)>> {
         evaluations
             .iter()
             .map(|(platform, evaluation)| {
-                let mut evaluation = evaluation.as_object()?.clone();
+                let mut evaluation_second = evaluation.as_object()?.clone();
                 for digest in EXTENSION_INPUT_DIGESTS {
-                    evaluation.remove(*digest);
+                    drop(evaluation_second.remove(*digest));
                 }
-                Some((platform.clone(), evaluation))
+                Some((platform.clone(), evaluation_second))
             })
             .collect()
     };
-    match (results(before), results(after)) {
-        (Some(before), Some(after)) => before == after,
+    match (results(old_results), results(new_results)) {
+        (Some(old), Some(new)) => old == new,
         _ => false,
     }
 }
 
 pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_error::DxError> {
-    let base = parse_lock(base)?;
-    let head = parse_lock(head)?;
+    let base_second = parse_lock(base)?;
+    let head_second = parse_lock(head)?;
     let empty = Map::new();
     let mut changes = LockChanges::default();
-    let keys: BTreeSet<&String> = base.keys().chain(head.keys()).collect();
+    let keys: BTreeSet<&String> = base_second.keys().chain(head_second.keys()).collect();
     for key in keys {
-        let (before, after) = (base.get(key), head.get(key));
+        let (before, after) = (base_second.get(key), head_second.get(key));
         if !OWNED_SECTIONS.contains(&key.as_str()) {
             if before != after {
                 return Err(lock_changed(key));
             }
             continue;
         }
-        let (before, after) = (section(before, &empty, key)?, section(after, &empty, key)?);
-        let entries: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+        let (old_section, new_section) =
+            (section(before, &empty, key)?, section(after, &empty, key)?);
+        let entries: BTreeSet<&String> = old_section.keys().chain(new_section.keys()).collect();
         for entry in entries {
-            if before.get(entry) == after.get(entry) {
+            if old_section.get(entry) == new_section.get(entry) {
                 continue;
             }
             if key == "moduleExtensions"
-                && same_extension_result(before.get(entry), after.get(entry))
+                && same_extension_result(old_section.get(entry), new_section.get(entry))
             {
                 continue;
             }
@@ -698,7 +699,7 @@ pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_err
                 "registryFileHashes" => {
                     let (_, name, _, _) =
                         registry_url_parts(entry).ok_or_else(|| lock_changed(entry))?;
-                    changes.modules.insert(name.to_owned());
+                    let _inserted = changes.modules.insert(name.to_owned());
                 }
                 "selectedYankedVersions" => {
                     let name = entry
@@ -711,7 +712,7 @@ pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_err
                 _ => {
                     let scope =
                         extension_scope::from_lock_key(entry).ok_or_else(|| lock_changed(entry))?;
-                    changes.scopes.insert(scope);
+                    let _inserted = changes.scopes.insert(scope);
                 }
             }
         }
@@ -720,24 +721,25 @@ pub(crate) fn lock_changes(base: &str, head: &str) -> Result<LockChanges, dx_err
 }
 
 pub(crate) fn registry_files(lock: &str) -> Result<Vec<RegistryFile>, dx_error::DxError> {
-    let lock = parse_lock(lock)?;
-    let Some(Json::Object(hashes)) = lock.get("registryFileHashes") else {
+    let lock_second = parse_lock(lock)?;
+    let Some(Json::Object(hashes)) = lock_second.get("registryFileHashes") else {
         return Ok(Vec::new());
     };
     let mut files = Vec::new();
     for (url, hash) in hashes {
-        let (Some((_, name, version, file)), Some(hash)) = (registry_url_parts(url), hash.as_str())
+        let (Some((_, name, version, file)), Some(digest)) =
+            (registry_url_parts(url), hash.as_str())
         else {
             continue;
         };
-        if hash == "not found" {
+        if digest == "not found" {
             continue;
         }
         files.push(RegistryFile {
             name: name.to_owned(),
             version: version.to_owned(),
             file: file.to_owned(),
-            hash: hash.to_owned(),
+            hash: digest.to_owned(),
             url: url.clone(),
         });
     }
@@ -835,14 +837,14 @@ fn registered_scopes(module: &ModuleFile, name: &str) -> BTreeSet<Scope> {
             .into_iter()
             .map(|label| label.and_then(registered_repo))
         {
-            if let Some(scope) = repo.and_then(|repo| imported.get(repo)) {
-                scopes.insert(scope.clone());
+            if let Some(scope) = repo.and_then(|repo_name| imported.get(repo_name)) {
+                let _inserted = scopes.insert(scope.clone());
                 continue;
             }
-            if let Some(dep) = repo.and_then(|repo| deps.get(repo)) {
-                scopes.insert(Scope::Module(dep.clone()));
+            if let Some(dep) = repo.and_then(|repo_name| deps.get(repo_name)) {
+                let _inserted = scopes.insert(Scope::Module(dep.clone()));
             }
-            scopes.insert(Scope::Module(name.to_owned()));
+            let _inserted = scopes.insert(Scope::Module(name.to_owned()));
             scopes.extend(imported.values().cloned());
         }
     }
@@ -855,18 +857,20 @@ pub(crate) fn module_graph(
     multiple: &BTreeSet<String>,
 ) -> Result<ModuleGraph, dx_error::DxError> {
     let mut graph = ModuleGraph::default();
-    graph.deps.insert(
-        BUILTIN_TOOLS.to_owned(),
-        BUILTIN_TOOLS_DEPS
-            .iter()
-            .map(|name| (*name).to_owned())
-            .collect(),
+    drop(
+        graph.deps.insert(
+            BUILTIN_TOOLS.to_owned(),
+            BUILTIN_TOOLS_DEPS
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+        ),
     );
-    graph.registers.insert(BUILTIN_TOOLS.to_owned());
-    graph.registered.insert(
+    let _inserted = graph.registers.insert(BUILTIN_TOOLS.to_owned());
+    drop(graph.registered.insert(
         BUILTIN_TOOLS.to_owned(),
         BTreeSet::from([Scope::Module(BUILTIN_TOOLS.to_owned())]),
-    );
+    ));
     for file in files {
         let id = format!("{}@{}", file.name, file.version);
         let text = read(&file.hash).ok_or_else(|| {
@@ -885,14 +889,14 @@ pub(crate) fn module_graph(
                     "cannot read MODULE.bazel of {id}: computed bazel_dep"
                 ))
             })?;
-            deps.insert(name.to_owned());
+            let _inserted_second = deps.insert(name.to_owned());
         }
         if registers_toolchains(&module) {
-            graph.registers.insert(file.name.clone());
+            let _inserted_third = graph.registers.insert(file.name.clone());
         }
         let registered = registered_scopes(&module, &file.name);
         if !registered.is_empty() {
-            graph.registered.insert(file.name.clone(), registered);
+            drop(graph.registered.insert(file.name.clone(), registered));
         }
         let mut names = Names::of(slice::from_ref(&module), &file.name);
         names.multiple.clone_from(multiple);
@@ -911,17 +915,17 @@ pub(crate) fn module_graph(
             };
             match bzl
                 .zip(name)
-                .and_then(|(bzl, name)| names.extension(&bzl, name))
+                .and_then(|(file_bzl, ext_name)| names.extension(&file_bzl, ext_name))
             {
                 Some(scope) => {
-                    graph
+                    let _inserted_fourth = graph
                         .usages
                         .entry(file.name.clone())
                         .or_default()
                         .insert(scope);
                 }
                 None => {
-                    graph.opaque.insert(file.name.clone());
+                    let _inserted_fifth = graph.opaque.insert(file.name.clone());
                 }
             }
         }
@@ -984,7 +988,7 @@ pub(crate) fn closure(
         let before = affected.len();
         for (module, uses) in deps {
             if !affected.contains(module) && uses.iter().any(|dep| affected.contains(dep)) {
-                affected.insert(module.clone());
+                let _inserted = affected.insert(module.clone());
             }
         }
         if affected.len() == before {
@@ -1029,8 +1033,8 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
                 Some(Value::Str(literal)) => Some(literal.value.as_str()),
                 Some(_) => None,
             };
-            if let Some(repo) = repo {
-                deps.insert(repo.to_owned(), name.to_owned());
+            if let Some(target) = repo {
+                drop(deps.insert(target.to_owned(), name.to_owned()));
             }
         }
     }
@@ -1050,7 +1054,7 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
             let module = binding_label(call, key)
                 .map(|label| label_module(&label, &deps, &own))
                 .unwrap_or_default();
-            map.insert(binding, module);
+            drop(map.insert(binding, module));
         }
         for call in file.calls() {
             if call.name == "use_repo" {
@@ -1062,16 +1066,16 @@ pub(crate) fn repo_owners(files: &[ModuleFile]) -> BTreeMap<String, String> {
                 };
                 for value in call.positional.iter().skip(1) {
                     if let Value::Str(literal) = value {
-                        owners.insert(literal.value.clone(), module.clone());
+                        drop(owners.insert(literal.value.clone(), module.clone()));
                     }
                 }
                 for (name, _) in &call.named {
-                    owners.insert(name.clone(), module.clone());
+                    drop(owners.insert(name.clone(), module.clone()));
                 }
             } else if let Some(module) = rules.get(call.name.as_str())
                 && let Some(name) = call.str("name")
             {
-                owners.insert(name.to_owned(), module.clone());
+                drop(owners.insert(name.to_owned(), module.clone()));
             }
         }
     }
@@ -1103,7 +1107,7 @@ fn hunks(patch: &str) -> Vec<Hunk<'_>> {
                 .split_whitespace()
                 .next()
                 .and_then(|path| path.rsplit('/').next());
-            module = name.is_some_and(|name| name.ends_with("MODULE.bazel"));
+            module = name.is_some_and(|file| file.ends_with("MODULE.bazel"));
             root = name == Some("MODULE.bazel");
             hunks.push(Hunk {
                 module,
@@ -1174,10 +1178,10 @@ fn enclosing_statement<'b, 'a>(original: &'b [&'a str], anchor: usize) -> Option
 }
 
 fn module_file_edits<'a>(patch: &'a str, original: Option<&'a str>) -> Option<Vec<&'a str>> {
-    let original: Option<Vec<&str>> = original.map(|text| text.lines().collect());
+    let original_second: Option<Vec<&str>> = original.map(|text| text.lines().collect());
     let mut edits = Vec::new();
     for hunk in hunks(patch).iter().filter(|hunk| hunk.module) {
-        let mut old_index = original
+        let mut old_index = original_second
             .as_deref()
             .filter(|_| hunk.root)
             .and_then(|lines| locate(hunk, lines));
@@ -1203,7 +1207,7 @@ fn module_file_edits<'a>(patch: &'a str, original: Option<&'a str>) -> Option<Ve
                 continue;
             }
             let anchor = at?.checked_sub(usize::from(kind == '+'))?;
-            let statement = original
+            let statement = original_second
                 .as_deref()
                 .and_then(|lines| enclosing_statement(lines, anchor))?;
             edits.extend_from_slice(statement);
@@ -1251,14 +1255,14 @@ pub(crate) fn overrides_that_widen(
             let text = patch
                 .and_then(|label| dx_module_bazel::label_path(label).ok())
                 .and_then(|path| read(&path));
-            let Some(text) = text else {
+            let Some(patch_text) = text else {
                 return widen("has an unreadable patch");
             };
             let original = module_file(module);
-            let edits = module_file_edits(&text, original.as_deref());
+            let edits = module_file_edits(&patch_text, original.as_deref());
             let edits_any = |keys: &[&str]| {
-                edits.as_ref().is_none_or(|edits| {
-                    edits
+                edits.as_ref().is_none_or(|lines| {
+                    lines
                         .iter()
                         .any(|line| keys.iter().any(|key| line.contains(key)))
                 })

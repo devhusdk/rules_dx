@@ -262,16 +262,14 @@ mod tests {
         write(&workspace, "fresh/deep/a.txt", "x").unwrap();
         let got = resolve_for_generate(&strings(&["svc/new.py"]), &workspace).expect("file");
         assert_eq!(got.targets, strings(&["//svc:all"]));
-        let got = resolve_for_generate(&strings(&["top.py"]), &workspace).expect("root file");
-        assert_eq!(got.targets, strings(&["//:all"]));
-        let got = resolve_for_generate(&strings(&["fresh", "//other/..."]), &workspace)
+        let got_second =
+            resolve_for_generate(&strings(&["top.py"]), &workspace).expect("root file");
+        assert_eq!(got_second.targets, strings(&["//:all"]));
+        let got_third = resolve_for_generate(&strings(&["fresh", "//other/..."]), &workspace)
             .expect("dir and label");
-        assert_eq!(got.targets, strings(&["//fresh/...", "//other/..."]));
+        assert_eq!(got_third.targets, strings(&["//fresh/...", "//other/..."]));
         let err = resolve_for_generate(&strings(&["missing.py"]), &workspace).unwrap_err();
-        assert!(
-            matches!(err, ResolveError::PathNotFound { scope: _ }),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::PathNotFound { .. }), "{err:?}");
     }
 
     #[test]
@@ -352,14 +350,16 @@ mod tests {
             let query = Routed {
                 expressions: RefCell::new(Vec::new()),
             };
-            resolve_for_test_with_selection(
-                &strings(&["pkg/a.py"]),
-                &workspace,
-                &query,
-                &[],
-                &selection,
-            )
-            .expect("resolve");
+            drop(
+                resolve_for_test_with_selection(
+                    &strings(&["pkg/a.py"]),
+                    &workspace,
+                    &query,
+                    &[],
+                    &selection,
+                )
+                .expect("resolve"),
+            );
             let expressions = query.expressions.borrow();
             assert_eq!(*expressions, ["kind('rule', //...)"]);
         }

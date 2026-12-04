@@ -70,10 +70,7 @@ mod tests {
             FakeQuery::ok("@@//app:lib|False\n"),
         ]);
         let err = resolve_run(&[], &workspace, &query, &[]).expect_err("none");
-        assert!(
-            matches!(err, ResolveError::NoRunnable { scopes: _ }),
-            "{err}"
-        );
+        assert!(matches!(err, ResolveError::NoRunnable { .. }), "{err}");
     }
 
     #[test]
@@ -255,16 +252,7 @@ mod tests {
         let query = FakeQuery::new(vec![FakeQuery::failed("nope\n")]);
         let err =
             resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("fail");
-        assert!(
-            matches!(
-                err,
-                ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
-                }
-            ),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
     }
 
     #[test]
@@ -311,16 +299,21 @@ mod tests {
             strings(&["//b:one", "//b:two", "//a:one", "//a:two"]),
             "batches stay in input order, each sorted"
         );
-        let scratch = dx_test_scratch::scratch("dx-resolve-run-test-dedup-").unwrap();
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![
+        let scratch_second = dx_test_scratch::scratch("dx-resolve-run-test-dedup-").unwrap();
+        let workspace_second = scratch_second.path().to_path_buf();
+        let query_second = FakeQuery::new(vec![
             FakeQuery::ok("//a:bin\n//a:other\n"),
             FakeQuery::ok("@@//a:bin|True\n@@//a:other|True\n"),
         ]);
-        write(&workspace, "a/BUILD.bazel", "").unwrap();
-        let got =
-            resolve_run(&strings(&["//a:bin", "//a/..."]), &workspace, &query, &[]).expect("dedup");
-        assert_eq!(got, strings(&["//a:bin", "//a:other"]));
+        write(&workspace_second, "a/BUILD.bazel", "").unwrap();
+        let got_second = resolve_run(
+            &strings(&["//a:bin", "//a/..."]),
+            &workspace_second,
+            &query_second,
+            &[],
+        )
+        .expect("dedup");
+        assert_eq!(got_second, strings(&["//a:bin", "//a:other"]));
     }
 
     #[test]
@@ -406,16 +399,7 @@ mod tests {
             FakeQuery::failed("analysis failed\n"),
         ]);
         let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("probe");
-        assert!(
-            matches!(
-                err,
-                ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
-                }
-            ),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
     }
 
     #[test]
@@ -434,16 +418,7 @@ mod tests {
         ]);
         let err =
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("malformed");
-        assert!(
-            matches!(
-                err,
-                ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
-                }
-            ),
-            "{err:?}"
-        );
+        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
     }
 
     #[test]
@@ -585,11 +560,11 @@ fn filter_executables(
         .ok_or_else(|| malformed("query output is not UTF-8"))?;
     let mut executables: Vec<String> = Vec::new();
     for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
+        let line_second = line.trim();
+        if line_second.is_empty() {
             continue;
         }
-        let (raw_label, flag) = line
+        let (raw_label, flag) = line_second
             .rsplit_once('|')
             .ok_or_else(|| malformed("cquery returned a malformed executable observation"))?;
         match flag.trim() {

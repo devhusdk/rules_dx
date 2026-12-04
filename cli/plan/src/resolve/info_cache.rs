@@ -74,9 +74,9 @@ mod tests {
     fn other_startup_options_and_other_keys_are_not_shared() {
         let inner = Counting::new(Some(0i32));
         let cached = CachedInfo::new(&inner);
-        info(&cached, &["--output_base=/x"], &["output_base"]);
-        info(&cached, &["--output_base=/y"], &["output_base"]);
-        info(&cached, &[], &["bazel-testlogs", "execution_root"]);
+        drop(info(&cached, &["--output_base=/x"], &["output_base"]));
+        drop(info(&cached, &["--output_base=/y"], &["output_base"]));
+        drop(info(&cached, &[], &["bazel-testlogs", "execution_root"]));
         assert_eq!(inner.argv.borrow().len(), 3);
     }
 
@@ -85,7 +85,7 @@ mod tests {
         let inner = Counting::new(Some(1i32));
         let cached = CachedInfo::new(&inner);
         let first = info(&cached, &[], &["output_base"]);
-        info(&cached, &[], &["output_base"]);
+        drop(info(&cached, &[], &["output_base"]));
         assert_eq!(first.code, Some(1i32));
         assert_eq!(inner.argv.borrow().len(), 2);
     }

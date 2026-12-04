@@ -207,7 +207,7 @@ impl Scope {
             Self::Repo {
                 base,
                 extension,
-                name: _,
+                name: _name,
             } => (base.clone(), Some(extension)),
             Self::Module(module) => (module_base(module), None),
         }
@@ -253,7 +253,7 @@ impl Names {
                     "bazel_dep" => {
                         if let Some(name) = call.str("name") {
                             let repo = call.str("repo_name").unwrap_or(name);
-                            names.deps.insert(repo.to_owned(), name.to_owned());
+                            drop(names.deps.insert(repo.to_owned(), name.to_owned()));
                         }
                     }
                     "multiple_version_override" => {

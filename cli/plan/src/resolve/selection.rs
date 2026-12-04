@@ -541,9 +541,7 @@ fn option_in(arg: &str, allowed: &[&str]) -> bool {
         return false;
     };
     let bare = name.strip_prefix("no").unwrap_or(&name);
-    allowed
-        .iter()
-        .any(|allowed| *allowed == name || *allowed == bare)
+    allowed.iter().any(|entry| *entry == name || *entry == bare)
 }
 
 fn kept_options(options: &[String], keep: impl Fn(&str) -> bool) -> Vec<String> {

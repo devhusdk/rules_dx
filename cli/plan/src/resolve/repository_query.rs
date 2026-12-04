@@ -64,12 +64,16 @@ mod tests {
     fn runner_forwards_queries_with_options_and_info_as_is() {
         let fake = FakeQuery::new(vec![FakeQuery::ok("q"), FakeQuery::ok("i")]);
         let runner = RepositoryOptionsQuery::new(&fake, &strings(&USER));
-        runner
-            .run_query(&strings(&["bazel", "query", "--", "//a"]), Path::new("/w"))
-            .expect("query");
-        runner
-            .run_info(&strings(&["bazel", "info", "output_base"]), Path::new("/w"))
-            .expect("info");
+        drop(
+            runner
+                .run_query(&strings(&["bazel", "query", "--", "//a"]), Path::new("/w"))
+                .expect("query"),
+        );
+        drop(
+            runner
+                .run_info(&strings(&["bazel", "info", "output_base"]), Path::new("/w"))
+                .expect("info"),
+        );
         let argvs: Vec<Vec<String>> = fake.calls().into_iter().map(|(argv, _)| argv).collect();
         assert_eq!(
             argvs,
@@ -168,13 +172,13 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
 #[must_use]
 #[inline]
 pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<String> {
-    let verb = argv
+    let found = argv
         .iter()
         .enumerate()
         .skip(1)
         .find(|(_, arg)| !arg.starts_with('-'))
         .map(|(index, arg)| (index, arg.as_str()));
-    let Some((index, verb)) = verb else {
+    let Some((index, verb)) = found else {
         return argv.to_vec();
     };
     let present: Vec<String> = argv

@@ -56,7 +56,7 @@ impl PackageCache {
             workspace.join(dir)
         };
         let found = bazel_package::is_package_dir(&base);
-        self.is_package.insert(dir.to_owned(), found);
+        self.is_package.extend([(dir.to_owned(), found)]);
         found
     }
 }
@@ -100,13 +100,13 @@ mod tests {
                 .expect("label"),
             "//:top.py",
         );
-        let scratch = dx_test_scratch::scratch("dx-resolve-packages-missing-").unwrap();
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        let mut cache = PackageCache::default();
+        let scratch_second = dx_test_scratch::scratch("dx-resolve-packages-missing-").unwrap();
+        let workspace_second = scratch_second.path().to_path_buf();
+        write(&workspace_second, "pkg/a.py", "x = 1\n").unwrap();
+        let mut cache_second = PackageCache::default();
         assert!(matches!(
-            cache.file_label(&workspace, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { scope: _ })
+            cache_second.file_label(&workspace_second, "pkg/a.py", "pkg/a.py"),
+            Err(ResolveError::NotAPackage { .. })
         ));
     }
 
@@ -124,14 +124,15 @@ mod tests {
                 .expect("label"),
             "//:web/src/app.ts",
         );
-        let scratch = dx_test_scratch::scratch("dx-resolve-packages-build-dir-only-").unwrap();
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD/out.js", "").unwrap();
-        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        let mut cache = PackageCache::default();
+        let scratch_second =
+            dx_test_scratch::scratch("dx-resolve-packages-build-dir-only-").unwrap();
+        let workspace_second = scratch_second.path().to_path_buf();
+        write(&workspace_second, "pkg/BUILD/out.js", "").unwrap();
+        write(&workspace_second, "pkg/a.py", "x = 1\n").unwrap();
+        let mut cache_second = PackageCache::default();
         assert!(matches!(
-            cache.file_label(&workspace, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { scope: _ })
+            cache_second.file_label(&workspace_second, "pkg/a.py", "pkg/a.py"),
+            Err(ResolveError::NotAPackage { .. })
         ));
     }
 

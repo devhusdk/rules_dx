@@ -69,8 +69,10 @@ impl FakeQuery {
     }
 
     pub(crate) fn serving(mut self, url: &str, body: &str) -> Self {
-        self.registry
-            .insert(url.to_owned(), body.as_bytes().to_vec());
+        drop(
+            self.registry
+                .insert(url.to_owned(), body.as_bytes().to_vec()),
+        );
         self
     }
 
@@ -140,9 +142,11 @@ mod tests {
     #[test]
     fn calls_record_argv_and_cwd() {
         let query = FakeQuery::new(vec![FakeQuery::ok("")]);
-        query
-            .run_query(&strings(&["query", "//..."]), Path::new("/work"))
-            .expect("query");
+        drop(
+            query
+                .run_query(&strings(&["query", "//..."]), Path::new("/work"))
+                .expect("query"),
+        );
         assert_eq!(
             query.calls(),
             vec![(strings(&["query", "//..."]), PathBuf::from("/work"))]
@@ -159,10 +163,12 @@ mod tests {
             "query".to_owned(),
             format!("--query_file={}", file.display()),
         ];
-        query.run_query(&from_file, scratch.path()).expect("file");
-        query
-            .run_query(&strings(&["cquery", "//b"]), scratch.path())
-            .expect("argv");
+        drop(query.run_query(&from_file, scratch.path()).expect("file"));
+        drop(
+            query
+                .run_query(&strings(&["cquery", "//b"]), scratch.path())
+                .expect("argv"),
+        );
         assert_eq!(query.expressions(), strings(&["deps(//a)", "//b"]));
         assert_eq!(query.verbs(), strings(&["query", "cquery"]));
     }

@@ -5,12 +5,12 @@ use super::agents::{FILE as AGENTS, eol, target};
 use io::ErrorKind;
 use std::fs;
 
-pub(in crate) const FILE: &str = "CLAUDE.md";
+pub(crate) const FILE: &str = "CLAUDE.md";
 const NESTED: &str = ".claude/CLAUDE.md";
 const IMPORT: &str = "@AGENTS.md";
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate) enum State {
+pub(crate) enum State {
     Imported,
     Linked,
     Missing,
@@ -76,13 +76,13 @@ fn links_to_agents(workspace: &Path) -> bool {
         fs::canonicalize(&path),
         fs::canonicalize(workspace.join(AGENTS)),
     ) {
-        (Ok(first), secondOk(b)) => fsecondrst == b,
+        (Ok(lhs), Ok(rhs)) => lhs == rhs,
         _ => fs::read_link(&path)
             .is_ok_and(|link| link == Path::new(AGENTS) || link == Path::new("./AGENTS.md")),
     }
 }
 
-pub(in crate) fn state(workspace: &Path) -> io::Result<State> {
+pub(crate) fn state(workspace: &Path) -> io::Result<State> {
     if links_to_agents(workspace) {
         return Ok(State::Linked);
     }
@@ -104,7 +104,7 @@ pub(in crate) fn state(workspace: &Path) -> io::Result<State> {
     })
 }
 
-pub(in crate) fn write(workspace: &Path) -> io::Result<bool> {
+pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     match state(workspace)? {
         State::Imported | State::Linked => return Ok(false),
         State::Missing | State::Absent => {}
@@ -124,7 +124,7 @@ pub(in crate) fn write(workspace: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
-pub(in crate) fn refresh(workspace: &Path) -> io::Result<bool> {
+pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
     if fs::symlink_metadata(workspace.join(FILE)).is_err() {
         return Ok(false);
     }

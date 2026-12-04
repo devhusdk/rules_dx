@@ -16,21 +16,21 @@ const INPUTS: [&str; 6] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) struct Record {
-    pub(in crate) targets: Vec<String>,
-    pub(in crate) artifacts: Vec<PathBuf>,
-    pub(in crate) sources: Vec<PathBuf>,
+pub(crate) struct Record {
+    pub(crate) targets: Vec<String>,
+    pub(crate) artifacts: Vec<PathBuf>,
+    pub(crate) sources: Vec<PathBuf>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate) enum Check {
+pub(crate) enum Check {
     Missing,
     Changed(Record),
     Same,
     SameFailed(String),
 }
 
-pub(in crate) fn record(workspace: &Path, record: &Record, error: Option<&str>) -> io::Result<()> {
+pub(crate) fn record(workspace: &Path, record: &Record, error: Option<&str>) -> io::Result<()> {
     let mut text = format!("{VERSION} {}\n", digest(workspace, record));
     match error {
         None => text.push_str("ok\n"),
@@ -54,7 +54,7 @@ pub(in crate) fn record(workspace: &Path, record: &Record, error: Option<&str>) 
     dx_atomic_fs::write_atomic(&state::sync_fingerprint_path(workspace), text.as_bytes())
 }
 
-pub(in crate) fn check(workspace: &Path) -> Check {
+pub(crate) fn check(workspace: &Path) -> Check {
     let Ok(text) = fs::read_to_string(state::sync_fingerprint_path(workspace)) else {
         return Check::Missing;
     };

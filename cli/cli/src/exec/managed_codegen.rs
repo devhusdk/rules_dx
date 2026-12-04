@@ -9,9 +9,9 @@ use std::fmt::Display;
 use std::fs;
 use std::path::Path;
 
-pub(in crate) type ManagedCodegenCollection = (Vec<dx_bep::TargetOutput>, dx_codegen::CollectedPlan);
+pub(crate) type ManagedCodegenCollection = (Vec<dx_bep::TargetOutput>, dx_codegen::CollectedPlan);
 
-pub(in crate) fn collect_managed_codegen(
+pub(crate) fn collect_managed_codegen(
     bep: &Path,
     workspace: &Path,
 ) -> Result<ManagedCodegenCollection, dx_error::DxError> {
@@ -21,7 +21,7 @@ pub(in crate) fn collect_managed_codegen(
     Ok((outputs, plan))
 }
 
-pub(in crate) fn empty_generated_id() -> dx_setup::GenerationId {
+pub(crate) fn empty_generated_id() -> dx_setup::GenerationId {
     GenerationId::from_digest(dx_codegen::plan_digest("[]"))
 }
 
@@ -95,7 +95,7 @@ fn resolve_logical_entries(
     Ok(entries)
 }
 
-pub(in crate) fn stage_codegen_generation(
+pub(crate) fn stage_codegen_generation(
     state_root: &Path,
     workspace: &Path,
     id: &dx_setup::GenerationId,
@@ -160,7 +160,7 @@ pub(in crate) fn stage_codegen_generation(
     Ok(lease)
 }
 
-pub(in crate) fn stage_codegen_side(
+pub(crate) fn stage_codegen_side(
     state_root: &Path,
     workspace: &Path,
     plan: &dx_codegen::CollectedPlan,

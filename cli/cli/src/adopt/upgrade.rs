@@ -37,8 +37,8 @@ use init_files::Mode;
 use std::collections::BTreeSet;
 use std::fs;
 
-pub(in crate) const CODE_UPGRADE_FAILED: &str = "upgrade_failed";
-pub(in crate) const CODE_UPGRADE_PENDING: &str = "upgrade_pending";
+pub(crate) const CODE_UPGRADE_FAILED: &str = "upgrade_failed";
+pub(crate) const CODE_UPGRADE_PENDING: &str = "upgrade_pending";
 
 fn json_pin(
     invocation: &Invocation,
@@ -217,7 +217,7 @@ fn latest_release(fetch: &dyn Fetch) -> Result<String, DxError> {
         .map_err(|error| DxError::infra(error.to_string()))
 }
 
-pub(in crate) fn execute_upgrade(
+pub(crate) fn execute_upgrade(
     invocation: &Invocation,
     workspace: &Path,
     runner: &dyn Runner,

@@ -5,9 +5,9 @@ use super::agents::{FILE as AGENTS, eol, target};
 use io::ErrorKind;
 use std::fs;
 
-pub(in crate) const FILE: &str = ".github/copilot-instructions.md";
+pub(crate) const FILE: &str = ".github/copilot-instructions.md";
 
-pub(in crate) const BLOCK: &str = "Follow the rules in AGENTS.md. Run dx commands through tools/dx.\n";
+pub(crate) const BLOCK: &str = "Follow the rules in AGENTS.md. Run dx commands through tools/dx.\n";
 
 fn read(path: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(path) {
@@ -17,11 +17,11 @@ fn read(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-pub(in crate) fn imported(workspace: &Path) -> io::Result<bool> {
+pub(crate) fn imported(workspace: &Path) -> io::Result<bool> {
     Ok(read(&workspace.join(FILE))?.is_some_and(|text| text.contains(AGENTS)))
 }
 
-pub(in crate) fn write(workspace: &Path) -> io::Result<bool> {
+pub(crate) fn write(workspace: &Path) -> io::Result<bool> {
     if imported(workspace)? {
         return Ok(false);
     }
@@ -43,7 +43,7 @@ pub(in crate) fn write(workspace: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
-pub(in crate) fn refresh(workspace: &Path) -> io::Result<bool> {
+pub(crate) fn refresh(workspace: &Path) -> io::Result<bool> {
     if fs::symlink_metadata(workspace.join(FILE)).is_err() {
         return Ok(false);
     }

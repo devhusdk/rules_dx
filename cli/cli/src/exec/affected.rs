@@ -23,21 +23,21 @@ use std::io::Write;
 use std::mem;
 use std::path::Path;
 
-pub(in crate) struct AffectedPlan {
-    pub(in crate) base: String,
-    pub(in crate) changed_files: Vec<String>,
-    pub(in crate) targets: Vec<String>,
-    pub(in crate) tests: Vec<String>,
-    pub(in crate) coverage_tests: Option<Vec<String>>,
-    pub(in crate) generate: Vec<String>,
-    pub(in crate) format: Vec<String>,
-    pub(in crate) lint: Vec<String>,
-    pub(in crate) typecheck: Vec<String>,
-    pub(in crate) widened: Vec<WidenedScope>,
-    pub(in crate) whole_repo: bool,
-    pub(in crate) fallback: Option<String>,
-    pub(in crate) unscoped: bool,
-    pub(in crate) graph: Option<RuleGraph>,
+pub(crate) struct AffectedPlan {
+    pub(crate) base: String,
+    pub(crate) changed_files: Vec<String>,
+    pub(crate) targets: Vec<String>,
+    pub(crate) tests: Vec<String>,
+    pub(crate) coverage_tests: Option<Vec<String>>,
+    pub(crate) generate: Vec<String>,
+    pub(crate) format: Vec<String>,
+    pub(crate) lint: Vec<String>,
+    pub(crate) typecheck: Vec<String>,
+    pub(crate) widened: Vec<WidenedScope>,
+    pub(crate) whole_repo: bool,
+    pub(crate) fallback: Option<String>,
+    pub(crate) unscoped: bool,
+    pub(crate) graph: Option<RuleGraph>,
 }
 
 const SUMMARY_WIDENED_LIMIT: usize = 3;
@@ -131,7 +131,7 @@ fn audit_owned(workspace: &Path, target: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate) enum LintScope {
+pub(crate) enum LintScope {
     DirectUsers,
     Dependents,
 }
@@ -228,7 +228,7 @@ fn scope_to_graph(
     Ok(())
 }
 
-pub(in crate) fn plan(
+pub(crate) fn plan(
     command: Command,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -498,7 +498,7 @@ impl Write for InjectAffected<'_> {
     }
 }
 
-pub(in crate) fn no_affected_targets(
+pub(crate) fn no_affected_targets(
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -707,7 +707,7 @@ fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
 
 const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 
-pub(in crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
+pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
     let mut paths = changed_files.to_vec();
     for file in changed_files {
         if workspace.join(file).is_dir() {
@@ -731,7 +731,7 @@ pub(in crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> V
     paths
 }
 
-pub(in crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,

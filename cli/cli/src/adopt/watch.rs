@@ -66,7 +66,7 @@ fn git_status(query: &dyn QueryRunner, workspace: &Path) -> Vec<u8> {
     }
 }
 
-pub(in crate) fn execute_watch(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_watch(invocation: &Invocation, env: Env<'_>) -> i32 {
     watch(
         invocation,
         env,

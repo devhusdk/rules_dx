@@ -27,7 +27,7 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
-pub(in crate) const CODE_INIT_FAILED: &str = "init_failed";
+pub(crate) const CODE_INIT_FAILED: &str = "init_failed";
 
 fn invalid_module_code(
     invocation: &Invocation,
@@ -256,7 +256,7 @@ fn collect_init_notes(
     Ok(notes)
 }
 
-pub(in crate) fn execute_init(
+pub(crate) fn execute_init(
     invocation: &Invocation,
     workspace: &Path,
     out: &mut dyn Write,

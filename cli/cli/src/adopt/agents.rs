@@ -6,11 +6,11 @@ use io::ErrorKind;
 use std::fs;
 use std::path::PathBuf;
 
-pub(in crate) const FILE: &str = "AGENTS.md";
+pub(crate) const FILE: &str = "AGENTS.md";
 const BEGIN: &str = "<!-- dx:begin -->";
 const END: &str = "<!-- dx:end -->";
 
-pub(in crate) fn block() -> String {
+pub(crate) fn block() -> String {
     let dx = "tools/dx";
     let worktree = Command::Worktree.name();
     let check = Command::Check.name();
@@ -31,7 +31,7 @@ pub(in crate) fn block() -> String {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate) enum State {
+pub(crate) enum State {
     Missing,
     Stale,
     Current,
@@ -43,7 +43,7 @@ fn span(text: &str) -> Option<(usize, usize)> {
     dx_merge::block::span(text, BEGIN, END)
 }
 
-pub(in crate) fn state(text: &str) -> State {
+pub(crate) fn state(text: &str) -> State {
     match span(text) {
         None => State::Missing,
         Some((start, end))
@@ -57,7 +57,7 @@ pub(in crate) fn state(text: &str) -> State {
     }
 }
 
-pub(in crate) fn render(text: &str) -> io::Result<String> {
+pub(crate) fn render(text: &str) -> io::Result<String> {
     dx_merge::block::merge(text, BEGIN, END, &block())
         .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))
 }
@@ -71,11 +71,11 @@ fn read(workspace: &Path) -> io::Result<Option<String>> {
 }
 
 #[cfg(test)]
-pub(in crate) fn workspace_state(workspace: &Path) -> io::Result<State> {
+pub(crate) fn workspace_state(workspace: &Path) -> io::Result<State> {
     Ok(read(workspace)?.map_or(State::Missing, |text| state(&text)))
 }
 
-pub(in crate) fn planned(workspace: &Path, create: bool) -> io::Result<Option<String>> {
+pub(crate) fn planned(workspace: &Path, create: bool) -> io::Result<Option<String>> {
     let current = read(workspace)?;
     if current.is_none() && !create {
         return Ok(None);
@@ -95,7 +95,7 @@ pub(in crate) fn planned(workspace: &Path, create: bool) -> io::Result<Option<St
     render(&text).map(Some)
 }
 
-pub(in crate) fn write(workspace: &Path, create: bool) -> io::Result<bool> {
+pub(crate) fn write(workspace: &Path, create: bool) -> io::Result<bool> {
     let Some(text) = planned(workspace, create)? else {
         return Ok(false);
     };

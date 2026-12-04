@@ -16,7 +16,7 @@ enum Outcome {
     Failed(String),
 }
 
-pub(in crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,

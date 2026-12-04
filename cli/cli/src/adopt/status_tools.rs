@@ -44,7 +44,7 @@ fn leaf_problem(leaf: &Path, key: &str) -> Option<String> {
     }
 }
 
-pub(in crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
+pub(crate) fn managed_tools_check(workspace: &Path) -> StatusCheck {
     let pair = match dx_setup::read_current_pair(workspace) {
         Ok(Some(pair)) => pair,
         Ok(None) => {

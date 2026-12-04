@@ -18,11 +18,11 @@ use std::path::Path;
 
 const WITHDRAW_SIGNAL: i32 = 15;
 
-pub(in crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_app(invocation, env, None)
 }
 
-pub(in crate) fn execute_run_until(
+pub(crate) fn execute_run_until(
     invocation: &Invocation,
     env: Env<'_>,
     withdraw: &dyn Fn() -> bool,

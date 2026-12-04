@@ -35,11 +35,11 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Instant;
 
-pub(in crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_workflow(invocation, env, &mut false, &mut false)
 }
 
-pub(in crate) fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
+pub(crate) fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
     let mut complete = false;
     let mut host = false;
     let code = run_workflow(invocation, env, &mut complete, &mut host);

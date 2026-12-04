@@ -9,10 +9,10 @@ use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::path::Path;
 
-pub(in crate) use crate::test_support::parsed as invocation;
-pub(in crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events};
+pub(crate) use crate::test_support::parsed as invocation;
+pub(crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events};
 
-pub(in crate) struct NullQuery;
+pub(crate) struct NullQuery;
 
 impl QueryRunner for NullQuery {
     fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
@@ -24,7 +24,7 @@ impl QueryRunner for NullQuery {
     }
 }
 
-pub(in crate) struct NoRunner;
+pub(crate) struct NoRunner;
 
 impl Runner for NoRunner {
     fn run(&self, _argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
@@ -33,13 +33,13 @@ impl Runner for NoRunner {
 }
 
 #[derive(Default)]
-pub(in crate) struct Recorder {
-    pub(in crate) calls: RefCell<Vec<Vec<String>>>,
-    pub(in crate) codes: RefCell<VecDeque<i32>>,
+pub(crate) struct Recorder {
+    pub(crate) calls: RefCell<Vec<Vec<String>>>,
+    pub(crate) codes: RefCell<VecDeque<i32>>,
 }
 
 impl Recorder {
-    pub(in crate) fn scripted(codes: &[i32]) -> Self {
+    pub(crate) fn scripted(codes: &[i32]) -> Self {
         Self {
             calls: RefCell::default(),
             codes: RefCell::new(codes.iter().copied().collect()),
@@ -55,7 +55,7 @@ impl Runner for Recorder {
     }
 }
 
-pub(in crate) fn env<'a>(
+pub(crate) fn env<'a>(
     root: &'a Path,
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
@@ -69,11 +69,11 @@ pub(in crate) fn env<'a>(
     }
 }
 
-pub(in crate) fn run(inv: &Invocation, root: &Path) -> (i32, String, String) {
+pub(crate) fn run(inv: &Invocation, root: &Path) -> (i32, String, String) {
     run_with(inv, root, &NoRunner)
 }
 
-pub(in crate) fn run_with(
+pub(crate) fn run_with(
     inv: &Invocation,
     root: &Path,
     runner: &dyn Runner,
@@ -104,20 +104,20 @@ enum Unit {
     Lines,
 }
 
-pub(in crate) struct Truncated {
+pub(crate) struct Truncated {
     remaining: usize,
     unit: Unit,
 }
 
 impl Truncated {
-    pub(in crate) fn after_bytes(bytes: usize) -> Self {
+    pub(crate) fn after_bytes(bytes: usize) -> Self {
         Self {
             remaining: bytes,
             unit: Unit::Bytes,
         }
     }
 
-    pub(in crate) fn after_lines(lines: usize) -> Self {
+    pub(crate) fn after_lines(lines: usize) -> Self {
         Self {
             remaining: lines,
             unit: Unit::Lines,
@@ -147,7 +147,7 @@ impl Write for Truncated {
     }
 }
 
-pub(in crate) fn drift_of(root: &Path) -> Drift {
+pub(crate) fn drift_of(root: &Path) -> Drift {
     let files = init_files::plan(root, "refresh", dx_adopt::is_fresh_dir(root), &[]).expect("plan");
     init_files::drift(root, &files)
 }

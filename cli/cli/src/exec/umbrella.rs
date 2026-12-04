@@ -37,7 +37,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::str;
 
-pub(in crate) const UMBRELLA_PHASES: [Command; 4] = [
+pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
     Command::Format,
     Command::Lint,
@@ -834,7 +834,7 @@ fn announce_report(
     Ok(())
 }
 
-pub(in crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut request = match invocation.umbrella_request() {
         Ok(request) => request,
         Err(message) => {
@@ -857,7 +857,7 @@ pub(in crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 
     execute_umbrella_request(&request, env)
 }
 
-pub(in crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
+pub(crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,

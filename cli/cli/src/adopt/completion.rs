@@ -7,7 +7,7 @@ use super::pre_exec;
 use dx_plan::args;
 use dx_plan::args::COMPLETION_SHELLS;
 
-pub(in crate) fn execute_completion(
+pub(crate) fn execute_completion(
     invocation: &Invocation,
     out: &mut dyn Write,
     err: &mut dyn Write,

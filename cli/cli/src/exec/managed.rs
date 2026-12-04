@@ -29,7 +29,7 @@ struct CollectionPlan {
     op_scope: Option<Vec<String>>,
 }
 
-pub(in crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 {
+pub(crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     debug_assert!(
         invocation.command.is_managed(),
         "managed dispatch guards commands"

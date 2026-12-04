@@ -10,7 +10,7 @@ const PROBE_EXPR: &str = "--starlark:expr=str(target.label) + ' ' + ('incompatib
 const KEEP_ANALYSIS_STATE: [&str; 2] = ["--track_incremental_state", "--keep_state_after_build"];
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate) enum Resolver {
+pub(crate) enum Resolver {
     Incompatible,
     Unbuilt(String),
     Built(Option<String>),
@@ -22,7 +22,7 @@ enum Probe {
     Executable(String),
 }
 
-pub(in crate) fn ready<'a>(
+pub(crate) fn ready<'a>(
     query: &dyn QueryRunner,
     runner: &dyn Runner,
     workspace: &Path,
@@ -73,12 +73,12 @@ pub(in crate) fn ready<'a>(
     states
 }
 
-pub(in crate) fn keep_analysis_state(mut head: BazelHead) -> BazelHead {
+pub(crate) fn keep_analysis_state(mut head: BazelHead) -> BazelHead {
     head.options.extend(KEEP_ANALYSIS_STATE.map(str::to_owned));
     head
 }
 
-pub(in crate) fn incompatible(
+pub(crate) fn incompatible(
     query: &dyn QueryRunner,
     workspace: &Path,
     head: &BazelHead,
@@ -92,7 +92,7 @@ pub(in crate) fn incompatible(
     )
 }
 
-pub(in crate) fn run_argv(
+pub(crate) fn run_argv(
     head: &BazelHead,
     resolver: &str,
     launcher: Option<&str>,
@@ -109,7 +109,7 @@ pub(in crate) fn run_argv(
     argv
 }
 
-pub(in crate) fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
+pub(crate) fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
     [
         ("BUILD_WORKSPACE_DIRECTORY", workspace),
         ("BUILD_WORKING_DIRECTORY", workspace),

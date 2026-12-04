@@ -11,7 +11,7 @@ use dx_output::{
 use dx_plan::args::grammar::advertises_passthrough;
 use dx_plan::args::{Command, Invocation};
 
-pub(in crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
+pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
 
 use super::init_files;
 use super::init_files::Drift;
@@ -528,7 +528,7 @@ fn print_status_text(
     0
 }
 
-pub(in crate) fn execute_status(
+pub(crate) fn execute_status(
     invocation: &Invocation,
     workspace: &Path,
     out: &mut dyn Write,

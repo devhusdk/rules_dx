@@ -44,7 +44,7 @@ mod fuzz;
 mod generate;
 #[cfg(test)]
 mod help_launcher_tests;
-pub(in crate) mod ide_refresh;
+pub(crate) mod ide_refresh;
 #[cfg(test)]
 mod link_check_tests;
 mod lock;
@@ -83,7 +83,7 @@ mod test_filter;
 #[cfg(test)]
 mod test_reports_tests;
 #[cfg(test)]
-pub(in crate) mod test_support;
+pub(crate) mod test_support;
 #[cfg(test)]
 mod text_output_tests;
 mod umbrella;
@@ -111,9 +111,9 @@ pub use dx_exec_core::failure::{
 };
 pub use dx_exec_update::COMMIT_JSON_ENV as EDIT_COMMIT_JSON_ENV;
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
-pub(in crate) use managed_env::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
+pub(crate) use managed_env::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
 
-pub(in crate) fn execute_until(
+pub(crate) fn execute_until(
     invocation: &Invocation,
     env: Env<'_>,
     withdraw: &dyn Fn() -> bool,

@@ -15,25 +15,25 @@ use std::io::ErrorKind;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub(in crate) const COSIGN_VAR: &str = "DX_COSIGN_BIN";
-pub(in crate) const COSIGN_LABEL: &str = dx_families::COSIGN;
-pub(in crate) const ISSUER: &str = "https://token.actions.githubusercontent.com";
-pub(in crate) const PROVENANCE_TYPE: &str = "https://slsa.dev/provenance/v1";
-pub(in crate) const BUNDLE_SUFFIX: &str = ".sigstore.json";
+pub(crate) const COSIGN_VAR: &str = "DX_COSIGN_BIN";
+pub(crate) const COSIGN_LABEL: &str = dx_families::COSIGN;
+pub(crate) const ISSUER: &str = "https://token.actions.githubusercontent.com";
+pub(crate) const PROVENANCE_TYPE: &str = "https://slsa.dev/provenance/v1";
+pub(crate) const BUNDLE_SUFFIX: &str = ".sigstore.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate) enum BundleKind {
+pub(crate) enum BundleKind {
     Message,
     Attestation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) struct BundleInfo {
-    pub(in crate) kind: BundleKind,
-    pub(in crate) signer: Option<String>,
+pub(crate) struct BundleInfo {
+    pub(crate) kind: BundleKind,
+    pub(crate) signer: Option<String>,
 }
 
-pub(in crate) fn check_repo(repo: &str) -> Result<(&str, &str), DxError> {
+pub(crate) fn check_repo(repo: &str) -> Result<(&str, &str), DxError> {
     let valid = |part: &str| {
         !part.is_empty()
             && part
@@ -48,12 +48,12 @@ pub(in crate) fn check_repo(repo: &str) -> Result<(&str, &str), DxError> {
     }
 }
 
-pub(in crate) fn identity_regexp(owner: &str, name: &str) -> String {
+pub(crate) fn identity_regexp(owner: &str, name: &str) -> String {
     let escape = |part: &str| part.replace('.', "\\.");
     format!("^https://github\\.com/{}/{}/", escape(owner), escape(name))
 }
 
-pub(in crate) fn cosign_argv(
+pub(crate) fn cosign_argv(
     cosign: &Path,
     kind: BundleKind,
     bundle: &Path,
@@ -81,7 +81,7 @@ pub(in crate) fn cosign_argv(
     argv
 }
 
-pub(in crate) fn gh_argv(kind: BundleKind, bundle: &Path, repo: &str, file: &Path) -> Vec<String> {
+pub(crate) fn gh_argv(kind: BundleKind, bundle: &Path, repo: &str, file: &Path) -> Vec<String> {
     let mut argv = vec![
         "gh".to_owned(),
         "attestation".to_owned(),
@@ -98,7 +98,7 @@ pub(in crate) fn gh_argv(kind: BundleKind, bundle: &Path, repo: &str, file: &Pat
     argv
 }
 
-pub(in crate) fn read_bundle(text: &str) -> Result<BundleInfo, String> {
+pub(crate) fn read_bundle(text: &str) -> Result<BundleInfo, String> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|error| format!("not JSON: {error}"))?;
     let kind = if value.get("dsseEnvelope").is_some() {
@@ -157,7 +157,7 @@ fn der_element(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
 
 const SAN_OID: [u8; 5] = [0x06, 0x03, 0x55, 0x1d, 0x11];
 
-pub(in crate) fn san_identity(der: &[u8]) -> Option<String> {
+pub(crate) fn san_identity(der: &[u8]) -> Option<String> {
     let at = der
         .windows(SAN_OID.len())
         .position(|window| window == SAN_OID)?;
@@ -213,7 +213,7 @@ fn emit_lines(output: OutputMode, out: &mut dyn Write, lines: &[String]) -> i32 
     0
 }
 
-pub(in crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,

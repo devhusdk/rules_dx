@@ -2,8 +2,8 @@ use dx_error::DxError;
 use dx_plan::resolve::QueryRunner;
 use std::path::Path;
 
-pub(in crate) mod agents;
-pub(in crate) mod claude_md;
+pub(crate) mod agents;
+pub(crate) mod claude_md;
 mod completion;
 mod config;
 mod copilot_md;
@@ -14,7 +14,7 @@ mod status_tools;
 #[cfg(test)]
 mod test_support;
 mod upgrade;
-pub(in crate) mod watch;
+pub(crate) mod watch;
 mod wiring;
 
 use std::io::Write;
@@ -22,7 +22,7 @@ use std::io::Write;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
-pub(in crate) use dx_exec_core::common::{operational, pre_exec};
+pub(crate) use dx_exec_core::common::{operational, pre_exec};
 
 /// The adopt env type.
 pub struct AdoptEnv<'input> {
@@ -38,7 +38,7 @@ pub struct AdoptEnv<'input> {
     pub workspace: &'input Path,
 }
 
-pub(in crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error::DxError {
+pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error::DxError {
     use dx_adopt::AdoptError as E;
     let message = match error {
         E::NotADirectory { path } => format!("{prefix}{path} is not a directory"),

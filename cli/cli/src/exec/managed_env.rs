@@ -7,13 +7,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-pub(in crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
+pub(crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
 
-pub(in crate) const ENV_VALUES_FILE: &str = "values.json";
+pub(crate) const ENV_VALUES_FILE: &str = "values.json";
 
-pub(in crate) type ManagedEnvCollection = (Vec<dx_bep::TargetOutput>, dx_env_plan::CollectedPlan);
+pub(crate) type ManagedEnvCollection = (Vec<dx_bep::TargetOutput>, dx_env_plan::CollectedPlan);
 
-pub(in crate) fn collect_managed_env(
+pub(crate) fn collect_managed_env(
     bep: &Path,
     workspace: &Path,
 ) -> Result<ManagedEnvCollection, dx_error::DxError> {
@@ -23,7 +23,7 @@ pub(in crate) fn collect_managed_env(
     Ok((outputs, plan))
 }
 
-pub(in crate) fn empty_env_id() -> dx_setup::GenerationId {
+pub(crate) fn empty_env_id() -> dx_setup::GenerationId {
     GenerationId::from_digest(dx_env_plan::plan_digest("[]"))
 }
 
@@ -39,7 +39,7 @@ fn validate_env_key(key: &str) -> Result<(), ExecError> {
     Ok(())
 }
 
-pub(in crate) fn stage_env_generation(
+pub(crate) fn stage_env_generation(
     state_root: &Path,
     id: &dx_setup::GenerationId,
     projection: &[dx_env_plan::ProjectionEntry],
@@ -113,7 +113,7 @@ pub(in crate) fn stage_env_generation(
     Ok(lease)
 }
 
-pub(in crate) fn stage_env_side(
+pub(crate) fn stage_env_side(
     state_root: &Path,
     plan: &dx_env_plan::CollectedPlan,
 ) -> Result<(dx_setup::GenerationId, SharedLease), dx_error::DxError> {

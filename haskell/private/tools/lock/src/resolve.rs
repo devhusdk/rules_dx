@@ -733,6 +733,7 @@ fn hackage_pairs(plan: &Value) -> BTreeSet<(String, String)> {
         .collect()
 }
 
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--cabal", "--ghc"]) {
         Ok(split) => split,

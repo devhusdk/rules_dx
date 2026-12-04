@@ -572,13 +572,20 @@ fn the_monomorphic_group_flags_code_that_its_rewrite_breaks() {
 
 #[test]
 fn hlint_config_ignores_no_hint() {
-    assert!(entries_named("ignore", "name").is_empty());
+    assert_eq!(
+        entries_named("ignore", "name"),
+        [] as [std::string::String; 0]
+    );
 }
 
 #[test]
 fn hlint_config_reports_bugs_and_style() {
     for (name, source, hint) in [
-        ("Broken.hs", "module Broken where\nmain = = 1\n", "Error: Parse error"),
+        (
+            "Broken.hs",
+            "module Broken where\nmain = = 1\n",
+            "Error: Parse error",
+        ),
         ("Bug.hs", BUG_HLINT, "Error: Avoid restricted function"),
         ("Style.hs", STYLE_HLINT, "Use <>"),
     ] {

@@ -92,7 +92,10 @@ fn the_remote_packages_are_the_urls_of_the_packages_field() {
             "https://example.com/c-2.tar.gz"
         ]
     );
-    assert!(remote_packages("packages: .\n").is_empty());
+    assert_eq!(
+        remote_packages("packages: .\n"),
+        [] as [std::string::String; 0]
+    );
 }
 
 #[test]
@@ -156,7 +159,7 @@ fn a_tarball_that_differs_from_the_lock_fails() {
 #[test]
 fn an_http_package_is_not_fetched() {
     let project = "packages: http://example.com/a-1.tar.gz\nindex-state: 2026-10-01T00:00:00Z\n";
-    assert!(remote_packages(project).is_empty());
+    assert_eq!(remote_packages(project), [] as [std::string::String; 0]);
     let error = fetch_packages(project, &scratch("http"), None, &|url| {
         panic!("fetched {url}")
     })

@@ -113,7 +113,7 @@ fn resolve(argv0: &OsStr, args: Vec<OsString>) -> Result<Plan, String> {
 
 #[cfg(unix)]
 fn exec(plan: Plan) -> String {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     let error = std::process::Command::new(&plan.loader)
         .args(plan.args)
         .exec();

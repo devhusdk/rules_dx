@@ -206,6 +206,7 @@ _UPSTREAM_BZL = [
     "@rules_powershell//powershell:defs_bzl",
     "@rules_ocaml//:dx_bzl_srcs",
     "@rules_py//py:defs",
+    "@rules_py//py/private/interpreter:repository",
     "@rules_py//uv:extensions",
     "@rules_ruby//ruby:defs",
     "@rules_ruby//ruby:deps",

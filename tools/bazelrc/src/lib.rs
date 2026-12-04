@@ -49,10 +49,16 @@ const TOOLCHAIN_FLAGS: [Flag; 2] = [
 
 // The version must equal `default_version` in python/pins.json, the interpreter rules_dx registers.
 // Exec propagation matches the flag's own label, not the `//config:python_version` alias.
-const PYTHON_FLAGS: [Flag; 2] = [
+const PYTHON_FLAGS: [Flag; 3] = [
     (
         "common --@rules_dx//config:python_version=3.12",
         "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
+    ),
+    // rules_py's transition copies its version into rules_python's flag, so a different
+    // rules_python default would fork every Python target into a second configuration.
+    (
+        "common --@@rules_python+//python/config_settings:python_version=3.12",
+        "Keep rules_python's version flag on the same interpreter.",
     ),
     (
         "common --experimental_propagate_custom_flag=@@rules_py+//py/private/interpreter:python_version",
@@ -842,12 +848,13 @@ mod tests {
     #[test]
     fn python_version_is_the_pinned_interpreter() {
         let pins = include_str!("../../../python/pins.json");
-        let [(line, _), _] = PYTHON_FLAGS;
-        let version = line.rsplit('=').next().unwrap_or_default();
-        assert!(
-            pins.contains(&format!("\"default_version\": \"{version}\"")),
-            "{line} does not match python/pins.json"
-        );
+        for (line, _) in &PYTHON_FLAGS[..2] {
+            let version = line.rsplit('=').next().unwrap_or_default();
+            assert!(
+                pins.contains(&format!("\"default_version\": \"{version}\"")),
+                "{line} does not match python/pins.json"
+            );
+        }
     }
 
     #[test]
@@ -867,6 +874,7 @@ mod tests {
                 "common --@rules_dx//config:toolchains=true",
                 "common --experimental_propagate_custom_flag=@rules_dx//config:toolchains",
                 "common --@rules_dx//config:python_version=3.12",
+                "common --@@rules_python+//python/config_settings:python_version=3.12",
                 "common --experimental_propagate_custom_flag=@@rules_py+//py/private/interpreter:python_version",
                 "common --enable_platform_specific_config",
                 "coverage --test_env=GENERATE_LLVM_LCOV=1",
@@ -1003,8 +1011,8 @@ mod tests {
                 total += 1;
             }
         }
-        assert_eq!(total, 69);
-        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 69);
+        assert_eq!(total, 70);
+        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 70);
         let options = |layer: Layer| -> BTreeSet<String> {
             layer
                 .flags()
@@ -1128,7 +1136,7 @@ mod tests {
         let flags = rendered_flag_lines(&render_all(DEFAULT_REPO));
         assert!(flags.contains("build:dx_build_dev --compilation_mode=fastbuild"));
         assert!(flags.contains("build --host_compilation_mode=fastbuild"));
-        assert_eq!(flags.len(), 69);
+        assert_eq!(flags.len(), 70);
         assert!(!flags.iter().any(|line| line.starts_with('#')));
         assert!(!flags.iter().any(String::is_empty));
     }

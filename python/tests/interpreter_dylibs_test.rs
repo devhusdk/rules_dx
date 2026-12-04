@@ -8,7 +8,7 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-const REPO: &str = "python_interpreters+python_3_12_aarch64_apple_darwin";
+const REPO: &str = "+python+python_3_12_aarch64_apple_darwin";
 const MACHO_MAGIC: [[u8; 4]; 3] = [
     [0xcf, 0xfa, 0xed, 0xfe],
     [0xfe, 0xed, 0xfa, 0xcf],

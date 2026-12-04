@@ -1,7 +1,9 @@
 """The rules_dx python extension: one interpreter toolchain hub with no version target setting."""
 
+load("@rules_py//py/private/interpreter:repository.bzl", "python_interpreter")
 load("//core:root_only.bzl", "warn_dropped_tags")
 load("//core:toolchain.bzl", "toolchain_target")
+load("//core/modules:toolchain_indexes.bzl", "PBS_INDEX")
 
 _TOOLCHAINS_ON = str(Label("//config:toolchains_on"))
 
@@ -12,6 +14,12 @@ _PLATFORMS = {
     "x86_64-pc-windows-msvc": struct(os = "windows", cpu = "x86_64", sys_platform = "win32", platform_tag = "win_amd64"),
     "x86_64-unknown-linux-gnu": struct(os = "linux", cpu = "x86_64", sys_platform = "linux", platform_tag = "x86_64-linux-gnu"),
 }
+
+# The interpreter repos: every rules_dx host. macOS x86_64 is a host (dx update, the Haskell pins)
+# but no target platform, so the hub registers no toolchain for it.
+_INTERPRETER_TRIPLES = sorted(_PLATFORMS.keys() + ["x86_64-apple-darwin"])
+
+_PBS_BASE_URL = "https://github.com/astral-sh/python-build-standalone/releases/download"
 
 def _repo_name(version, triple):
     return "python_{}_{}".format(version.replace(".", "_"), triple.replace("-", "_"))
@@ -77,6 +85,21 @@ def _impl(module_ctx):
             version = tag.python_version
     if version not in pins["versions"]:
         fail("python_version {} is not pinned; pinned: {}".format(version, ", ".join(pins["versions"])))
+    # rules_dx creates its interpreter repos itself, one per host and only install_only builds,
+    # instead of asking rules_py's python_interpreters for the version: that would add every
+    # rules_py platform and the free-threaded builds, and their toolchains, to each consumer.
+    index = PBS_INDEX["release_index_v2_{}_{}_install_only".format(pins["release"], _PBS_BASE_URL)]
+    for triple in _INTERPRETER_TRIPLES:
+        filename, sha256 = index["{}/{}/default".format(version, triple)]
+        python_interpreter(
+            name = _repo_name(version, triple),
+            abi_flags = "",
+            platform = triple,
+            python_version = filename[len("cpython-"):filename.find("+")],
+            sha256 = sha256,
+            strip_prefix = "python",
+            url = "{}/{}/{}".format(_PBS_BASE_URL, pins["release"], filename),
+        )
     _hub(name = "dx_python_toolchains", python_version = version)
     return module_ctx.extension_metadata(reproducible = True)
 

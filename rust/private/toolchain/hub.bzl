@@ -37,9 +37,10 @@ def _platform_and_mobile_triples(rust_platforms):
     return triples
 
 def target_triples():
-    """Returns the sorted Rust target triples for every rules_dx host, their musl variants and every Android and iOS triple."""
+    """Returns the sorted Rust target triples for every rules_dx host, their musl variants and every Android, iOS and wasm triple."""
     triples = _platform_and_mobile_triples(HOST_PLATFORMS)
     triples.update({MUSL_TRIPLES[p]: True for p in HOST_PLATFORMS if p in MUSL_TRIPLES})
+    triples.update({t: True for t in WASM_TRIPLES.values()})
     return sorted(triples.keys())
 
 def crate_triples():

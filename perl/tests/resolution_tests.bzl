@@ -1,4 +1,6 @@
-"""Analysis tests that the Perl toolchains resolved for a platform, xs and distribution do not change."""
+"""Analysis tests that the Perl toolchains resolved for a platform, xs and distribution do not change.
+
+The tests resolve probe toolchains, which name their distribution without fetching it."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/modules:platforms.bzl", "PLATFORMS")
@@ -6,12 +8,12 @@ load("//core/modules:platforms.bzl", "PLATFORMS")
 _TARGET_TYPE = str(Label("//perl:toolchain_type"))
 _EXEC_TYPE = str(Label("//perl:exec_toolchain_type"))
 
-_ResolvedInfo = provider(doc = "The Perl toolchains a platform resolves to.", fields = {"exec": "Interpreter path of the exec toolchain.", "target": "Interpreter path of the target toolchain."})
+_ResolvedInfo = provider(doc = "The Perl toolchains a platform resolves to.", fields = {"exec": "Distribution of the exec toolchain.", "target": "Distribution of the target toolchain."})
 
 def _resolved_impl(ctx):
     return [_ResolvedInfo(
-        exec = ctx.toolchains[_EXEC_TYPE].perl_runtime.interpreter.path,
-        target = ctx.toolchains[_TARGET_TYPE].perl_runtime.interpreter.path,
+        exec = ctx.toolchains[_EXEC_TYPE].probe.distribution,
+        target = ctx.toolchains[_TARGET_TYPE].probe.distribution,
     )]
 
 _resolved = rule(
@@ -27,6 +29,7 @@ def _at_platform_impl(_settings, attr):
         str(Label("//config:toolchains")): True,
         str(Label("//perl:distribution")): attr.distribution,
         str(Label("//perl:xs")): attr.xs,
+        str(Label("//perl/private:probe_flag")): True,
     }
 
 _at_platform_transition = transition(
@@ -38,6 +41,7 @@ _at_platform_transition = transition(
         str(Label("//config:toolchains")),
         str(Label("//perl:distribution")),
         str(Label("//perl:xs")),
+        str(Label("//perl/private:probe_flag")),
     ],
 )
 
@@ -59,9 +63,8 @@ _forward = rule(
 def _test_impl(ctx):
     env = analysistest.begin(ctx)
     resolved = analysistest.target_under_test(env)[_ResolvedInfo]
-    want = "/+perl_repositories+perl_" + ctx.attr.want + "/"
-    asserts.true(env, want in resolved.exec, "exec " + resolved.exec + " is not in " + want)
-    asserts.true(env, want in resolved.target, "target " + resolved.target + " is not in " + want)
+    asserts.equals(env, ctx.attr.want, resolved.exec)
+    asserts.equals(env, ctx.attr.want, resolved.target)
     return analysistest.end(env)
 
 _test = analysistest.make(_test_impl, attrs = {"want": attr.string(mandatory = True)})

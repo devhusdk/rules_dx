@@ -2249,6 +2249,9 @@ use_repo(
     "perl_x86_64_windows_strawberry",
 )
 
+perl_toolchains = use_extension("//perl/private:hub.bzl", "perl_toolchains")
+use_repo(perl_toolchains, "dx_perl_toolchains")
+
 register_toolchains("//toolchains/perl:all")
 
 perl_pod = use_extension("//perl:extensions.bzl", "perl_pod")

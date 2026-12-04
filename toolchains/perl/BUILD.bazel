@@ -20,7 +20,7 @@ toolchain(
         "@rules_dx//perl:distribution_perl",
         "@rules_dx//perl:xs_enabled",
     ],
-    toolchain = "@perl_aarch64_linux_gnu//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_linux_gnu",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -35,7 +35,7 @@ toolchain(
         "@rules_dx//perl:distribution_perl",
         "@rules_dx//perl:xs_disabled",
     ],
-    toolchain = "@perl_aarch64_linux_musl_static//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_linux_musl_static",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -50,7 +50,7 @@ toolchain(
         "@rules_dx//perl:distribution_perl",
         "@rules_dx//perl:xs_enabled",
     ],
-    toolchain = "@perl_x86_64_linux_gnu//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_linux_gnu",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -65,7 +65,7 @@ toolchain(
         "@rules_dx//perl:distribution_perl",
         "@rules_dx//perl:xs_disabled",
     ],
-    toolchain = "@perl_x86_64_linux_musl_static//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_linux_musl_static",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -80,7 +80,7 @@ toolchain(
         "@rules_dx//perl:distribution_perl",
         "@rules_dx//perl:xs_enabled",
     ],
-    toolchain = "@perl_aarch64_linux_gnu//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_linux_gnu",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -95,7 +95,7 @@ toolchain(
         "@rules_dx//perl:distribution_perl",
         "@rules_dx//perl:xs_disabled",
     ],
-    toolchain = "@perl_aarch64_linux_musl_static//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_linux_musl_static",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -110,7 +110,7 @@ toolchain(
         "@rules_dx//perl:distribution_perl",
         "@rules_dx//perl:xs_enabled",
     ],
-    toolchain = "@perl_x86_64_linux_gnu//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_linux_gnu",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -125,7 +125,7 @@ toolchain(
         "@rules_dx//perl:distribution_perl",
         "@rules_dx//perl:xs_disabled",
     ],
-    toolchain = "@perl_x86_64_linux_musl_static//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_linux_musl_static",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -139,7 +139,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_aarch64_linux_musl//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_linux_musl",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -153,7 +153,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_x86_64_linux_musl//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_linux_musl",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -167,7 +167,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_aarch64_macos//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_macos",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -181,7 +181,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_x86_64_macos//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_macos",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -195,7 +195,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_aarch64_windows_msvc//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_windows_msvc",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -209,7 +209,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_x86_64_windows_msvc//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_windows_msvc",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -223,7 +223,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_x86_64_windows_gnu//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_windows_gnu",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -237,7 +237,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_strawberry",
     ],
-    toolchain = "@perl_x86_64_windows_strawberry//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_windows_strawberry",
     toolchain_type = "@rules_dx//perl:exec_toolchain_type",
 )
 
@@ -251,7 +251,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_aarch64_linux_musl//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_linux_musl",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -265,7 +265,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_x86_64_linux_musl//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_linux_musl",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -279,7 +279,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_aarch64_macos//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_macos",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -293,7 +293,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_x86_64_macos//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_macos",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -307,7 +307,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_aarch64_windows_msvc//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:aarch64_windows_msvc",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -321,7 +321,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_x86_64_windows_msvc//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_windows_msvc",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -335,7 +335,7 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl",
     ],
-    toolchain = "@perl_x86_64_windows_gnu//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_windows_gnu",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )
 
@@ -349,6 +349,6 @@ toolchain(
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_strawberry",
     ],
-    toolchain = "@perl_x86_64_windows_strawberry//:toolchain_impl",
+    toolchain = "@dx_perl_toolchains//:x86_64_windows_strawberry",
     toolchain_type = "@rules_dx//perl:toolchain_type",
 )

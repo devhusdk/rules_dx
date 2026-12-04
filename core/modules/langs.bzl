@@ -2787,7 +2787,7 @@ LANGS = json.decode("""{
             "linux_x86_64"
           ],
           "side": "exec",
-          "target": "@perl_{perl}_{flavor}//:toolchain_impl",
+          "target": "@dx_perl_toolchains//:{perl}_{flavor}",
           "type": "@rules_dx//perl:exec_toolchain_type",
           "variants": {
             "flavor": {
@@ -2812,7 +2812,7 @@ LANGS = json.decode("""{
             "macos_x86_64"
           ],
           "side": "target",
-          "target": "@perl_{perl}//:toolchain_impl",
+          "target": "@dx_perl_toolchains//:{perl}",
           "type": "@rules_dx//perl:toolchain_type"
         },
         {
@@ -2822,7 +2822,7 @@ LANGS = json.decode("""{
             "macos_x86_64"
           ],
           "side": "exec",
-          "target": "@perl_{perl}//:toolchain_impl",
+          "target": "@dx_perl_toolchains//:{perl}",
           "type": "@rules_dx//perl:exec_toolchain_type"
         },
         {
@@ -2832,7 +2832,7 @@ LANGS = json.decode("""{
             "windows_x86_64"
           ],
           "side": "target",
-          "target": "@perl_{perl}_msvc//:toolchain_impl",
+          "target": "@dx_perl_toolchains//:{perl}_msvc",
           "type": "@rules_dx//perl:toolchain_type"
         },
         {
@@ -2842,7 +2842,7 @@ LANGS = json.decode("""{
             "windows_x86_64"
           ],
           "side": "exec",
-          "target": "@perl_{perl}_msvc//:toolchain_impl",
+          "target": "@dx_perl_toolchains//:{perl}_msvc",
           "type": "@rules_dx//perl:exec_toolchain_type"
         },
         {
@@ -2851,7 +2851,7 @@ LANGS = json.decode("""{
             "windows_x86_64"
           ],
           "side": "target",
-          "target": "@perl_{perl}_gnu//:toolchain_impl",
+          "target": "@dx_perl_toolchains//:{perl}_gnu",
           "type": "@rules_dx//perl:toolchain_type"
         },
         {
@@ -2860,7 +2860,7 @@ LANGS = json.decode("""{
             "windows_x86_64"
           ],
           "side": "exec",
-          "target": "@perl_{perl}_gnu//:toolchain_impl",
+          "target": "@dx_perl_toolchains//:{perl}_gnu",
           "type": "@rules_dx//perl:exec_toolchain_type"
         },
         {
@@ -2869,7 +2869,7 @@ LANGS = json.decode("""{
             "windows_x86_64"
           ],
           "side": "target",
-          "target": "@perl_{perl}_strawberry//:toolchain_impl",
+          "target": "@dx_perl_toolchains//:{perl}_strawberry",
           "target_settings": [
             "@rules_dx//config:toolchains_on",
             "@rules_dx//perl:distribution_strawberry"
@@ -2882,7 +2882,7 @@ LANGS = json.decode("""{
             "windows_x86_64"
           ],
           "side": "exec",
-          "target": "@perl_{perl}_strawberry//:toolchain_impl",
+          "target": "@dx_perl_toolchains//:{perl}_strawberry",
           "target_settings": [
             "@rules_dx//config:toolchains_on",
             "@rules_dx//perl:distribution_strawberry"
@@ -2895,7 +2895,7 @@ LANGS = json.decode("""{
         "linux_x86_64"
       ],
       "side": "target",
-      "target": "@perl_{perl}_{flavor}//:toolchain_impl",
+      "target": "@dx_perl_toolchains//:{perl}_{flavor}",
       "target_settings": [
         "@rules_dx//config:toolchains_on",
         "@rules_dx//perl:distribution_perl"

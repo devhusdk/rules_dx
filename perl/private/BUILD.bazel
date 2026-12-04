@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_perl//perl:perl_library.bzl", _rules_perl_library = "perl_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
@@ -11,8 +12,22 @@ package(default_visibility = [
 
 exports_files([
     "defs.bzl",
+    "hub.bzl",
     "platforms.bzl",
+    "probe.bzl",
 ])
+
+bool_flag(
+    name = "probe_flag",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "probe",
+    flag_values = {":probe_flag": "True"},
+    visibility = ["//visibility:public"],
+)
 
 alias(
     name = "pod",
@@ -37,9 +52,11 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "hub.bzl",
         "platforms.bzl",
         "pod.bzl",
         "pod_dep.bzl",
+        "probe.bzl",
         "repositories.bzl",
     ],
     tags = ["corpus"],

@@ -124,10 +124,10 @@ fn init_in_an_empty_dir() {
         "a fresh consumer pins the patched Bazel"
     );
     assert!(
-        read(&root.join(".dx/bazelrc/correctness.bazelrc"))
+        read(&root.join(".dx/bazelrc"))
             .lines()
             .any(|line| line == "common --rules_dx_requires_patched_bazel"),
-        "the correctness layer requires the patched Bazel"
+        "the preset requires the patched Bazel"
     );
     let check = dx(&root, &home, &["init"]);
     assert_eq!(check.code, 0, "{}", check.stderr);
@@ -225,8 +225,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
     assert!(check.stderr.contains("upgrade_pending"), "{}", check.stderr);
     let kept = || {
         let mut files = BTreeMap::new();
-        tree(&root.join(".dx/bazelrc"), &root, &mut files);
-        for rel in [".bazelrc", ".gitignore"] {
+        for rel in [".bazelrc", ".gitignore", ".dx/bazelrc"] {
             files.insert(
                 PathBuf::from(rel),
                 std::fs::read(root.join(rel)).expect(rel),
@@ -235,7 +234,6 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
         files
     };
     let before = kept();
-    assert!(before.len() >= 5, "{:?}", before.keys());
     let apply = dx_with_env(&root, &home, &["upgrade", "--to", &built, "--apply"], &env);
     assert_eq!(apply.code, 0, "{}", apply.stderr);
     assert_eq!(read(&version_file), pins);
@@ -292,9 +290,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         paths,
         [
             ".dx/BUILD.bazel",
-            ".dx/bazelrc/correctness.bazelrc",
-            ".dx/bazelrc/performance.bazelrc",
-            ".dx/bazelrc/resources.bazelrc",
+            ".dx/bazelrc",
             ".dx/config/buildifier/base.json",
             ".dx/config/gitleaks/base.toml",
             ".dx/config/lychee/base.toml",

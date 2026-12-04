@@ -38,7 +38,7 @@ pub const IGNORE_LINES: [&str; 10] = [
     "*.pyc",
     ".gradle/",
     "/build/",
-    "/.dx/bazelrc/",
+    "/.dx/bazelrc",
     "/.dx/local/",
     "/.vscode/.rules_rust_analyzer/",
 ];
@@ -723,7 +723,7 @@ mod tests {
             assert!(IGNORE_LINES.contains(&format!("{dir}/").as_str()), "{dir}");
         }
         for line in [
-            "/.dx/bazelrc/",
+            "/.dx/bazelrc",
             "/.dx/local/",
             "/.vscode/.rules_rust_analyzer/",
         ] {

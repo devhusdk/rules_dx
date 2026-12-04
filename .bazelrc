@@ -1,7 +1,5 @@
-# dx Bazel preset; comment out an import to drop that layer.
-try-import %workspace%/.dx/bazelrc/correctness.bazelrc
-try-import %workspace%/.dx/bazelrc/performance.bazelrc
-try-import %workspace%/.dx/bazelrc/resources.bazelrc
+# dx Bazel preset; comment out the import to drop it.
+try-import %workspace%/.dx/bazelrc
 
 coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 

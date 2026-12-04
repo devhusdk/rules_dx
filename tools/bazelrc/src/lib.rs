@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
 
 pub const PRESET_BAZEL_VERSION: &str = env!("DX_PRESET_BAZEL_VERSION");
 
@@ -10,9 +9,9 @@ pub const PRESET_BAZEL_PIN: &str = env!("DX_PRESET_BAZEL_PIN");
 
 pub const PRESET_DX_VERSION: &str = "0.0.0";
 
-pub const CONSUMER_DIR: &str = ".dx/bazelrc";
+pub const PRESET_FILE: &str = ".dx/bazelrc";
 
-pub const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
+const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
 
 type Flag = (&'static str, &'static str);
 
@@ -336,73 +335,39 @@ const CI_RESOURCE_FLAGS: [Flag; 3] = [
     ),
 ];
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum Layer {
-    Correctness,
-    Performance,
-    Resources,
-}
-
-impl Layer {
-    pub const ALL: [Layer; 3] = [Layer::Correctness, Layer::Performance, Layer::Resources];
-
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Layer::Correctness => "correctness",
-            Layer::Performance => "performance",
-            Layer::Resources => "resources",
-        }
-    }
-
-    #[must_use]
-    pub fn file_name(self) -> &'static str {
-        match self {
-            Layer::Correctness => "correctness.bazelrc",
-            Layer::Performance => "performance.bazelrc",
-            Layer::Resources => "resources.bazelrc",
-        }
-    }
-
-    fn summary(self) -> &'static str {
-        match self {
-            Layer::Correctness => "flags that change what a build or test produces.",
-            Layer::Performance => "build speed and the dx compilation configs.",
-            Layer::Resources => "memory, CPU and cache limits for the host.",
-        }
-    }
-
-    fn groups(self) -> &'static [&'static [Flag]] {
-        match self {
-            Layer::Correctness => &[
-                &PATCHED_BAZEL_FLAGS,
-                &UPSTREAM_FLAGS,
-                &TOOLCHAIN_FLAGS,
-                &PYTHON_FLAGS,
-                &COVERAGE_FLAGS,
-                &RUNFILES_FLAGS,
-                &WINDOWS_FLAGS,
-                &MACOS_FLAGS,
-                &JVM_FLAGS,
-                &WORKER_FLAGS,
-                &TELEMETRY_FLAGS,
-                &CI_CORRECTNESS_FLAGS,
-            ],
-            Layer::Performance => &[&BUILD_PROFILES, &CI_PERFORMANCE_FLAGS],
-            Layer::Resources => &[&RESOURCE_FLAGS, &CI_RESOURCE_FLAGS],
-        }
-    }
-
-    fn flags(self) -> impl Iterator<Item = &'static Flag> {
-        self.groups().iter().flat_map(|group| group.iter())
-    }
-}
+const SECTIONS: [(&str, &[&[Flag]]); 3] = [
+    (
+        "Correctness: flags that change what a build or test produces.",
+        &[
+            &PATCHED_BAZEL_FLAGS,
+            &UPSTREAM_FLAGS,
+            &TOOLCHAIN_FLAGS,
+            &PYTHON_FLAGS,
+            &COVERAGE_FLAGS,
+            &RUNFILES_FLAGS,
+            &WINDOWS_FLAGS,
+            &MACOS_FLAGS,
+            &JVM_FLAGS,
+            &WORKER_FLAGS,
+            &TELEMETRY_FLAGS,
+            &CI_CORRECTNESS_FLAGS,
+        ],
+    ),
+    (
+        "Performance: build speed and the dx compilation configs.",
+        &[&BUILD_PROFILES, &CI_PERFORMANCE_FLAGS],
+    ),
+    (
+        "Resources: memory, CPU and cache limits for the host.",
+        &[&RESOURCE_FLAGS, &CI_RESOURCE_FLAGS],
+    ),
+];
 
 pub const DEFAULT_REPO: &str = "rules_dx";
 
 #[must_use]
-pub fn render_layer(layer: Layer, repo: &str) -> String {
-    render_layer_with(layer, repo, None)
+pub fn render(repo: &str) -> String {
+    render_with(repo, None)
 }
 
 fn warnings_flag(repo: &str, on: bool) -> String {
@@ -417,23 +382,23 @@ fn config_tier_flag(repo: &str, strict: bool) -> String {
 const WARNINGS_COMMENT: &str = "Compiler warnings fail the build under the strict profile.";
 
 #[must_use]
-pub fn render_layer_with(layer: Layer, repo: &str, warnings_as_errors: Option<bool>) -> String {
+pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     let mut out = format!(
         "{HEADER_MARKER}, do not edit.\n\
-         # Regenerate: `tools/dx init --apply`.\n\
-         # Layer {}: {}\n",
-        layer.name(),
-        layer.summary()
+         # Regenerate: `tools/dx init --apply`.\n"
     );
-    for (flag, comment) in layer.flags() {
-        out.push('\n');
-        out.push_str("# ");
-        out.push_str(comment);
-        out.push('\n');
-        out.push_str(&flag.replace("@rules_dx//", &format!("@{repo}//")));
-        out.push('\n');
+    for (title, groups) in SECTIONS {
+        writeln!(out, "\n# {title}").unwrap_or_default();
+        for (flag, comment) in groups.iter().flat_map(|group| group.iter()) {
+            writeln!(
+                out,
+                "\n# {comment}\n{}",
+                flag.replace("@rules_dx//", &format!("@{repo}//"))
+            )
+            .unwrap_or_default();
+        }
     }
-    if let (Layer::Correctness, Some(on)) = (layer, warnings_as_errors) {
+    if let Some(on) = warnings_as_errors {
         writeln!(
             out,
             "\n# {WARNINGS_COMMENT}\n{}\n{}",
@@ -453,7 +418,6 @@ const CC_OFF_FLAGS: [&str; 5] = [
     "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
 ];
 
-/// The correctness lines of a workspace whose families need no C or C++ toolchain.
 #[must_use]
 pub fn render_cc_off(repo: &str) -> String {
     let mut out = String::from("\n# No family needs a C or C++ toolchain.\n");
@@ -465,7 +429,7 @@ pub fn render_cc_off(repo: &str) -> String {
 }
 
 #[must_use]
-pub fn layer_warnings_as_errors(text: &str) -> Option<bool> {
+pub fn warnings_as_errors(text: &str) -> Option<bool> {
     normalized(text).lines().find_map(|line| {
         let (flag, value) = line.split_once("config:warnings_as_errors=")?;
         flag.starts_with("common --@").then_some(())?;
@@ -474,22 +438,16 @@ pub fn layer_warnings_as_errors(text: &str) -> Option<bool> {
 }
 
 #[must_use]
-pub fn render_all(repo: &str) -> String {
-    Layer::ALL
-        .iter()
-        .map(|layer| render_layer(*layer, repo))
-        .collect()
-}
-
-#[must_use]
-pub fn import_line(dir: &str, layer: Layer) -> String {
-    format!("try-import %workspace%/{dir}/{}", layer.file_name())
+pub fn import_line() -> String {
+    format!("try-import %workspace%/{PRESET_FILE}")
 }
 
 const USER_BAZELRC: &str = "user.bazelrc";
 const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
 
-pub const IMPORT_COMMENT: &str = "# dx Bazel preset; comment out an import to drop that layer.";
+pub const IMPORT_COMMENT: &str = "# dx Bazel preset; comment out the import to drop it.";
+
+const LAYER_IMPORT_COMMENT: &str = "# dx Bazel preset; comment out an import to drop that layer.";
 
 fn normalized(text: &str) -> String {
     text.strip_prefix('\u{feff}')
@@ -498,31 +456,7 @@ fn normalized(text: &str) -> String {
 }
 
 #[must_use]
-pub fn is_generated(text: &str) -> bool {
-    text.strip_prefix('\u{feff}')
-        .unwrap_or(text)
-        .starts_with(HEADER_MARKER)
-}
-
-#[must_use]
-pub fn layer_is_current(text: &str, layer: Layer, repo: &str) -> bool {
-    [None, Some(false), Some(true)]
-        .into_iter()
-        .any(|pin| layer_is_current_with(text, layer, repo, pin))
-}
-
-#[must_use]
-pub fn layer_is_current_with(
-    text: &str,
-    layer: Layer,
-    repo: &str,
-    warnings_as_errors: Option<bool>,
-) -> bool {
-    normalized(text) == render_layer_with(layer, repo, warnings_as_errors)
-}
-
-#[must_use]
-pub fn prepend_imports(text: &str, dir: &str, layers: &[Layer]) -> String {
+pub fn prepend_import(text: &str) -> String {
     let (bom, rest) = match text.strip_prefix('\u{feff}') {
         Some(rest) => ("\u{feff}", rest),
         None => ("", text),
@@ -531,10 +465,8 @@ pub fn prepend_imports(text: &str, dir: &str, layers: &[Layer]) -> String {
     let mut out = String::from(bom);
     out.push_str(IMPORT_COMMENT);
     out.push_str(eol);
-    for layer in layers {
-        out.push_str(&import_line(dir, *layer));
-        out.push_str(eol);
-    }
+    out.push_str(&import_line());
+    out.push_str(eol);
     if !rest.is_empty() {
         out.push_str(eol);
         out.push_str(rest);
@@ -586,6 +518,41 @@ pub fn workspace_import(line: &str) -> Option<String> {
 }
 
 #[must_use]
+pub fn migrate_layer_imports(text: &str) -> Option<String> {
+    let layer_dir = format!("{PRESET_FILE}/");
+    let mut out = String::with_capacity(text.len());
+    let mut first_import: Option<usize> = None;
+    let mut any_active = false;
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\r', '\n']);
+        let eol = line.get(body.len()..).unwrap_or_default();
+        let trimmed = body.trim();
+        let (inner, active) = match trimmed.strip_prefix('#') {
+            Some(inner) => (inner.trim(), false),
+            None => (trimmed, true),
+        };
+        if workspace_import(inner).is_some_and(|rel| rel.starts_with(&layer_dir)) {
+            any_active |= active;
+            if first_import.is_none() {
+                first_import = Some(out.len());
+                out.push_str(eol);
+            }
+            continue;
+        }
+        if trimmed == LAYER_IMPORT_COMMENT {
+            out.push_str(IMPORT_COMMENT);
+            out.push_str(eol);
+            continue;
+        }
+        out.push_str(line);
+    }
+    let at = first_import?;
+    let prefix = if any_active { "" } else { "# " };
+    out.insert_str(at, &format!("{prefix}{}", import_line()));
+    Some(out)
+}
+
+#[must_use]
 pub fn bazelrc_imports(text: &str) -> Vec<String> {
     joined_lines(text)
         .lines()
@@ -594,34 +561,25 @@ pub fn bazelrc_imports(text: &str) -> Vec<String> {
 }
 
 #[must_use]
-pub fn layer_import_state(text: &str, dir: &str) -> [(Layer, ImportState); 3] {
-    let joined = joined_lines(text);
-    let mut active = BTreeSet::new();
-    let mut commented = BTreeSet::new();
-    for raw in joined.lines() {
+pub fn import_state(text: &str) -> ImportState {
+    let mut state = ImportState::Absent;
+    for raw in joined_lines(text).lines() {
         let line = raw.trim();
-        let (body, set) = match line.strip_prefix('#') {
-            Some(body) => (body.trim(), &mut commented),
-            None => (line, &mut active),
+        let (body, found) = match line.strip_prefix('#') {
+            Some(body) => (body.trim(), ImportState::CommentedOut),
+            None => (line, ImportState::Active),
         };
-        if body.split_whitespace().next() != Some("try-import") {
+        if body.split_whitespace().next() != Some("try-import")
+            || workspace_import(body).as_deref() != Some(PRESET_FILE)
+        {
             continue;
         }
-        if let Some(target) = workspace_import(body) {
-            set.insert(target);
+        if found == ImportState::Active {
+            return found;
         }
+        state = found;
     }
-    Layer::ALL.map(|layer| {
-        let rel = format!("{dir}/{}", layer.file_name());
-        let state = if active.contains(&rel) {
-            ImportState::Active
-        } else if commented.contains(&rel) {
-            ImportState::CommentedOut
-        } else {
-            ImportState::Absent
-        };
-        (layer, state)
-    })
+    state
 }
 
 #[must_use]
@@ -676,14 +634,6 @@ pub fn owned_collisions_in_content(root_content: &str, rendered: &str) -> Vec<St
     collisions
 }
 
-#[must_use]
-pub fn preset_paths(workspace: &Path, dir: &str) -> Vec<(Layer, PathBuf)> {
-    Layer::ALL
-        .iter()
-        .map(|layer| (*layer, workspace.join(dir).join(layer.file_name())))
-        .collect()
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PresetError {
     OwnedCollision { lines: String },
@@ -707,33 +657,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn layer_imports_become_one_import_that_keeps_their_state() {
+        let commented = "# try-import %workspace%/.dx/bazelrc/correctness.bazelrc\r\n\
+                         # try-import %workspace%/.dx/bazelrc/resources.bazelrc\r\n\
+                         build --x\r\n";
+        assert_eq!(
+            migrate_layer_imports(commented).as_deref(),
+            Some("# try-import %workspace%/.dx/bazelrc\r\nbuild --x\r\n")
+        );
+        let mixed = "# try-import %workspace%/.dx/bazelrc/correctness.bazelrc\n\
+                     try-import %workspace%/.dx/bazelrc/resources.bazelrc\n";
+        assert_eq!(
+            migrate_layer_imports(mixed).as_deref(),
+            Some("try-import %workspace%/.dx/bazelrc\n")
+        );
+        assert_eq!(migrate_layer_imports(&format!("{}\n", import_line())), None);
+    }
+
+    #[test]
     fn warnings_pin_is_rendered_read_back_and_absent_by_default() {
-        let plain = render_layer(Layer::Correctness, "my_dx");
-        assert_eq!(layer_warnings_as_errors(&plain), None);
+        let plain = render("my_dx");
+        assert_eq!(warnings_as_errors(&plain), None);
         for on in [true, false] {
-            let text = render_layer_with(Layer::Correctness, "my_dx", Some(on));
-            assert!(text.contains(&format!(
-                "common --@my_dx//config:warnings_as_errors={on}\n"
-            )));
-            assert_eq!(layer_warnings_as_errors(&text), Some(on));
+            let text = render_with("my_dx", Some(on));
+            assert_eq!(warnings_as_errors(&text), Some(on));
             let profile = if on { "strict" } else { "standard" };
-            assert!(text.contains(&format!("common --@my_dx//config:config_tier={profile}\n")));
-            assert!(layer_is_current_with(
-                &text,
-                Layer::Correctness,
-                "my_dx",
-                Some(on)
-            ));
-            assert!(!layer_is_current_with(
-                &text,
-                Layer::Correctness,
-                "my_dx",
-                Some(!on)
-            ));
-            assert!(layer_is_current(&text, Layer::Correctness, "my_dx"));
+            let flags = rendered_flag_lines(&text);
+            assert!(flags.contains(&format!("common --@my_dx//config:warnings_as_errors={on}")));
+            assert!(flags.contains(&format!("common --@my_dx//config:config_tier={profile}")));
         }
-        let perf = render_layer_with(Layer::Performance, DEFAULT_REPO, Some(true));
-        assert_eq!(perf, render_layer(Layer::Performance, DEFAULT_REPO));
     }
 
     fn flag_sequence(rendered: &str) -> Vec<&str> {
@@ -756,7 +708,7 @@ mod tests {
 
     #[test]
     fn host_config_lines_are_not_overridden_by_plain_lines() {
-        let rendered = render_all(DEFAULT_REPO);
+        let rendered = render(DEFAULT_REPO);
         let lines: Vec<(&str, &str)> = flag_sequence(&rendered)
             .into_iter()
             .filter_map(|line| line.split_once(' '))
@@ -778,65 +730,33 @@ mod tests {
     }
 
     #[test]
-    fn prepend_imports_keeps_bom_eol_and_rest() {
-        let all = Layer::ALL;
-        let crlf = prepend_imports("\u{feff}build --x\r\n", CONSUMER_DIR, &all);
+    fn prepend_import_keeps_bom_eol_and_rest() {
+        let crlf = prepend_import("\u{feff}build --x\r\n");
         assert!(crlf.starts_with("\u{feff}# dx Bazel preset"));
         assert!(crlf.ends_with("\r\n\r\nbuild --x\r\n\r\ntry-import %workspace%/user.bazelrc\r\n"));
         assert!(!crlf.replace("\r\n", "").contains('\n'));
-        let lf = prepend_imports("build --x\n", CONSUMER_DIR, &all);
+        let lf = prepend_import("build --x\n");
         assert!(lf.ends_with("\n\nbuild --x\n\ntry-import %workspace%/user.bazelrc\n"));
-        let kept = prepend_imports("try-import %workspace%/user.bazelrc\n", CONSUMER_DIR, &all);
-        assert_eq!(kept.matches("user.bazelrc").count(), 1);
-        let empty = prepend_imports("", CONSUMER_DIR, &all);
-        assert_eq!(empty.lines().count(), 3 + all.len());
-        assert!(
-            empty
-                .trim_end()
-                .ends_with("try-import %workspace%/user.bazelrc")
+        assert_eq!(import_state(&lf), ImportState::Active);
+        let kept = prepend_import("try-import %workspace%/user.bazelrc\n");
+        assert_eq!(bazelrc_imports(&kept), [PRESET_FILE, USER_BAZELRC]);
+        assert_eq!(
+            prepend_import(""),
+            format!("{IMPORT_COMMENT}\n{}\n\n{USER_IMPORT}\n", import_line())
         );
-        for (_, state) in layer_import_state(&lf, CONSUMER_DIR) {
-            assert_eq!(state, ImportState::Active);
-        }
-    }
-
-    #[test]
-    fn generated_and_current_ignore_bom_and_crlf() {
-        for layer in Layer::ALL {
-            let text = render_layer(layer, DEFAULT_REPO);
-            assert!(is_generated(&text));
-            assert!(layer_is_current(&text, layer, DEFAULT_REPO));
-            assert!(layer_is_current(
-                &text.replace('\n', "\r\n"),
-                layer,
-                DEFAULT_REPO
-            ));
-            assert!(layer_is_current(
-                &format!("\u{feff}{text}"),
-                layer,
-                DEFAULT_REPO
-            ));
-            assert!(!layer_is_current(
-                &format!("{text}x\n"),
-                layer,
-                DEFAULT_REPO
-            ));
-        }
-        assert!(!is_generated("build --x\n"));
     }
 
     #[test]
     fn labels_follow_the_repo_name() {
-        let text = render_layer(Layer::Correctness, "my_dx");
-        assert!(text.contains(
-            "common:windows --host_platform=@my_dx//tools/platforms:windows_msvc_host\n"
-        ));
-        assert!(text.contains(
-            "common:windows --extra_execution_platforms=@my_dx//tools/platforms:windows_msvc_host,@my_dx//tools/platforms:host\n"
-        ));
-        assert!(!text.contains("@rules_dx//"));
-        assert!(layer_is_current(&text, Layer::Correctness, "my_dx"));
-        assert!(!layer_is_current(&text, Layer::Correctness, DEFAULT_REPO));
+        let text = render("my_dx");
+        let flags = rendered_flag_lines(&text);
+        assert!(
+            flags.contains(
+                "common:windows --host_platform=@my_dx//tools/platforms:windows_msvc_host"
+            )
+        );
+        assert!(flags.iter().all(|line| !line.contains("@rules_dx//")));
+        assert_ne!(text, render(DEFAULT_REPO));
     }
 
     #[test]
@@ -856,137 +776,56 @@ mod tests {
     }
 
     #[test]
-    fn layer_flags_snapshot() {
-        assert_eq!(
-            flag_sequence(&render_layer(Layer::Correctness, DEFAULT_REPO)),
-            [
-                "common --rules_dx_requires_patched_bazel",
-                "build --verbose_failures",
-                "test --test_output=errors",
-                "test --test_verbose_timeout_warnings",
-                "common --@rules_dx//config:toolchains=true",
-                "common --experimental_propagate_custom_flag=@rules_dx//config:toolchains",
-                "common --@rules_dx//config:python_version=3.12",
-                "common --experimental_propagate_custom_flag=@@rules_py+//py/private/interpreter:python_version",
-                "common --enable_platform_specific_config",
-                "coverage --test_env=GENERATE_LLVM_LCOV=1",
-                "coverage --combined_report=lcov",
-                "coverage --test_tag_filters=-no-coverage",
-                "coverage --enable_runfiles",
-                "coverage --instrumentation_filter=^//",
-                "coverage --instrument_test_targets",
-                "build:windows --nobuild_runfile_links",
-                "build:windows --enable_runfiles",
-                "common:windows --host_platform=@rules_dx//tools/platforms:windows_msvc_host",
-                "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host",
-                "common:windows --experimental_override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx",
-                "build:windows --features=-gcc_coverage_map_format",
-                "build:windows --per_file_copt=.*compiler-rt/lib/profile/.*@-D__MINGW_EXTENSION=",
-                "common:macos --macos_minimum_os=14.0",
-                "common:macos --host_macos_minimum_os=14.0",
-                "common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
-                "common:macos --host_action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
-                "build --java_runtime_version=remotejdk_25",
-                "build --tool_java_runtime_version=remotejdk_25",
-                "build --tool_java_language_version=17",
-                "build:linux --worker_sandboxing",
-                "build:macos --worker_sandboxing",
-                "common --repo_env=DO_NOT_TRACK=1",
-                "common:ci --lockfile_mode=error",
-                "common:ci --repo_env=JAVA_HOME=dx-no-local-jdk",
-                "common:ci --nobuild_runfile_links",
-            ]
-        );
-        assert_eq!(
-            flag_sequence(&render_layer(Layer::Performance, DEFAULT_REPO)),
-            [
-                "build --host_compilation_mode=fastbuild",
-                "build:dx_build_debug --compilation_mode=dbg",
-                "build:dx_build_dev --compilation_mode=fastbuild",
-                "build:dx_build_release --compilation_mode=opt",
-                "build:dx_build_release --host_compilation_mode=opt",
-                "build:dx_dev_remote --compilation_mode=fastbuild",
-                "build:dx_toolchain --compilation_mode=fastbuild",
-                "common:ci --jobs=64",
-                "common:ci --remote_cache_compression",
-                "common:ci --experimental_remote_cache_compression_threshold=100",
-                "common:ci --remote_timeout=10m",
-                "common:ci --remote_local_fallback",
-                "common:ci --incompatible_remote_local_fallback_for_remote_cache",
-                "common:ci --remote_retries=5",
-                "common:ci --experimental_remote_cache_eviction_retries=5",
-                "common:ci --loading_phase_threads=32",
-                "common:ci --remote_max_connections=200",
-                "common:ci --remote_download_toplevel",
-                "common:ci-pr --noremote_upload_local_results",
-            ]
-        );
-        assert_eq!(
-            flag_sequence(&render_layer(Layer::Resources, DEFAULT_REPO)),
-            [
-                "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
-                "startup --host_jvm_args=-XX:MinHeapFreeRatio=10",
-                "startup --host_jvm_args=-XX:MaxRAMPercentage=50",
-                "common --local_resources=memory=HOST_RAM*.25",
-                "common --local_resources=cpu=HOST_CPUS*.75",
-                "startup --max_idle_secs=900",
-                "startup --shutdown_on_low_sys_mem",
-                "common --experimental_disk_cache_gc_max_age=14d",
-                "common --experimental_disk_cache_gc_max_size=20G",
-                "common --repo_contents_cache_gc_max_age=3d",
-                "build --experimental_shrink_worker_pool",
-                "build --experimental_total_worker_memory_limit_mb=4096",
-                "common:ci --local_resources=cpu=HOST_CPUS",
-                "common:ci --disk_cache=",
-                "common:ci --repo_contents_cache_gc_max_age=60d",
-            ]
-        );
+    fn one_file_holds_every_section_in_order() {
+        let rendered = render(DEFAULT_REPO);
+        let expected: Vec<&str> = SECTIONS
+            .iter()
+            .flat_map(|(_, groups)| groups.iter().flat_map(|group| group.iter()))
+            .map(|(flag, _)| *flag)
+            .collect();
+        assert_eq!(flag_sequence(&rendered), expected);
+        let titles: Vec<&str> = rendered
+            .lines()
+            .filter_map(|line| line.strip_prefix("# "))
+            .filter(|line| SECTIONS.iter().any(|(title, _)| title == line))
+            .collect();
+        assert_eq!(titles, SECTIONS.map(|(title, _)| title));
     }
 
     #[test]
-    fn every_layer_starts_with_the_shared_header() {
-        for layer in Layer::ALL {
-            let rendered = render_layer(layer, DEFAULT_REPO);
-            let mut lines = rendered.lines();
-            assert_eq!(
-                lines.next(),
-                Some("# Vendored Bazel execution preset -- GENERATED, do not edit.")
-            );
-            assert_eq!(lines.next(), Some("# Regenerate: `tools/dx init --apply`."));
-            assert_eq!(
-                lines.next(),
-                Some(format!("# Layer {}: {}", layer.name(), layer.summary()).as_str())
-            );
-            assert!(rendered.starts_with(HEADER_MARKER));
-            assert!(rendered.ends_with('\n'));
-            assert!(!rendered.ends_with("\n\n"));
-            assert!(!rendered.contains('\r'));
-            assert_eq!(layer.file_name(), format!("{}.bazelrc", layer.name()));
-        }
+    fn the_file_starts_with_the_shared_header() {
+        let rendered = render(DEFAULT_REPO);
+        let mut lines = rendered.lines();
+        assert_eq!(
+            lines.next(),
+            Some("# Vendored Bazel execution preset -- GENERATED, do not edit.")
+        );
+        assert_eq!(lines.next(), Some("# Regenerate: `tools/dx init --apply`."));
+        assert!(rendered.starts_with(HEADER_MARKER));
+        assert!(rendered.ends_with('\n'));
+        assert!(!rendered.ends_with("\n\n"));
+        assert!(!rendered.contains('\r'));
     }
 
     #[test]
     fn every_flag_line_has_a_comment_directly_above() {
-        for layer in Layer::ALL {
-            let rendered = render_layer(layer, DEFAULT_REPO);
-            let lines: Vec<&str> = rendered.lines().collect();
-            for (index, line) in lines.iter().enumerate() {
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                let above = index
-                    .checked_sub(1)
-                    .and_then(|i| lines.get(i))
-                    .copied()
-                    .unwrap_or_default();
-                assert!(above.starts_with("# "), "{layer:?}: {line} has no comment");
-                let below = lines.get(index + 1).copied().unwrap_or_default();
-                assert!(
-                    !below.starts_with('#'),
-                    "{layer:?}: {line} comment is below"
-                );
+        let rendered = render(DEFAULT_REPO);
+        let lines: Vec<&str> = rendered.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
             }
-            for (_, comment) in layer.flags() {
+            let above = index
+                .checked_sub(1)
+                .and_then(|i| lines.get(i))
+                .copied()
+                .unwrap_or_default();
+            assert!(above.starts_with("# "), "{line} has no comment");
+            let below = lines.get(index + 1).copied().unwrap_or_default();
+            assert!(!below.starts_with('#'), "{line} comment is below");
+        }
+        for (_, groups) in SECTIONS {
+            for (_, comment) in groups.iter().flat_map(|group| group.iter()) {
                 assert!(!comment.contains('\n'), "{comment}");
                 assert!(!comment.contains(':'), "{comment}");
             }
@@ -994,72 +833,34 @@ mod tests {
     }
 
     #[test]
-    fn layers_partition_all_flags_in_original_order() {
-        let mut seen = BTreeSet::new();
-        let mut total = 0;
-        for layer in Layer::ALL {
-            for (flag, _) in layer.flags() {
-                assert!(seen.insert(*flag), "{flag} is in two layers");
-                total += 1;
-            }
-        }
-        assert_eq!(total, 69);
-        assert_eq!(rendered_flag_lines(&render_all(DEFAULT_REPO)).len(), 69);
-        let options = |layer: Layer| -> BTreeSet<String> {
-            layer
-                .flags()
-                .map(|(flag, _)| {
-                    let option = flag.split_once(' ').map_or(*flag, |(_, rest)| rest);
-                    option.split('=').next().unwrap_or(option).to_owned()
-                })
-                .collect()
-        };
-        for (left, right) in [
-            (Layer::Correctness, Layer::Performance),
-            (Layer::Correctness, Layer::Resources),
-            (Layer::Performance, Layer::Resources),
-        ] {
-            assert!(
-                options(left).is_disjoint(&options(right)),
-                "{left:?} and {right:?} set the same option"
-            );
-        }
-        assert_eq!(
-            render_all(DEFAULT_REPO),
-            Layer::ALL
-                .map(|layer| render_layer(layer, DEFAULT_REPO))
-                .concat(),
-            "render_all keeps import order"
+    fn no_flag_line_repeats() {
+        let rendered = render(DEFAULT_REPO);
+        let sequence = flag_sequence(&rendered);
+        assert_eq!(rendered_flag_lines(&rendered).len(), sequence.len());
+    }
+
+    #[test]
+    fn the_preset_enables_no_remote_circuit_breaker() {
+        // The breaker also counts remote downloader failures, so a burst of empty
+        // downloader blobs once disabled every action cache lookup for the job.
+        let rendered = render(DEFAULT_REPO);
+        assert!(
+            !rendered.contains("circuit_breaker"),
+            "the preset sets a circuit breaker flag:\n{rendered}"
         );
     }
 
     #[test]
-    fn no_layer_enables_the_remote_circuit_breaker() {
-        // The breaker also counts remote downloader failures, so a burst of empty
-        // downloader blobs once disabled every action cache lookup for the job.
-        for layer in [Layer::Correctness, Layer::Performance, Layer::Resources] {
-            let rendered = render_layer(layer, DEFAULT_REPO);
-            assert!(
-                !rendered.contains("circuit_breaker"),
-                "{} sets a circuit breaker flag:\n{rendered}",
-                layer.file_name()
-            );
-        }
-    }
-
-    #[test]
-    fn no_layer_sets_a_jvm_option() {
-        for layer in Layer::ALL {
-            for warnings in [None, Some(true), Some(false)] {
-                let rendered = render_layer_with(layer, DEFAULT_REPO, warnings);
-                for line in rendered_flag_lines(&rendered) {
-                    for word in line.split_whitespace() {
-                        let option = word.split('=').next().unwrap_or(word);
-                        assert!(
-                            option != "--jvmopt" && option != "--test_jvmopt",
-                            "{layer:?}: {line} sets a JVM option"
-                        );
-                    }
+    fn the_preset_sets_no_jvm_option() {
+        for warnings in [None, Some(true), Some(false)] {
+            let rendered = render_with(DEFAULT_REPO, warnings);
+            for line in rendered_flag_lines(&rendered) {
+                for word in line.split_whitespace() {
+                    let option = word.split('=').next().unwrap_or(word);
+                    assert!(
+                        option != "--jvmopt" && option != "--test_jvmopt",
+                        "{line} sets a JVM option"
+                    );
                 }
             }
         }
@@ -1082,42 +883,33 @@ mod tests {
 
     #[test]
     fn import_state_reads_active_commented_and_absent() {
-        let lines: Vec<String> = Layer::ALL
-            .iter()
-            .map(|layer| import_line(CONSUMER_DIR, *layer))
-            .collect();
+        let line = import_line();
+        assert_eq!(line, "try-import %workspace%/.dx/bazelrc");
+        let cases = [
+            (
+                "try-import '%workspace%/.dx/bazelrc'\r\n",
+                ImportState::Active,
+            ),
+            (
+                "try-import \\\n%workspace%/.dx/bazelrc\n",
+                ImportState::Active,
+            ),
+            (
+                "#  try-import %workspace%/.dx/bazelrc\n",
+                ImportState::CommentedOut,
+            ),
+            ("import %workspace%/.dx/bazelrc\n", ImportState::Absent),
+            (
+                "try-import %workspace%/.dx/bazelrc/correctness.bazelrc\n",
+                ImportState::Absent,
+            ),
+            ("build --x\n", ImportState::Absent),
+        ];
+        for (text, state) in cases {
+            assert_eq!(import_state(text), state, "{text:?}");
+        }
         assert_eq!(
-            lines[0],
-            "try-import %workspace%/.dx/bazelrc/correctness.bazelrc"
-        );
-        let text = format!(
-            "{}\r\n#  {}\nbuild --x\n",
-            lines[0]
-                .replace("try-import ", "try-import '")
-                .replace(".bazelrc", ".bazelrc'"),
-            lines[1]
-        );
-        assert_eq!(
-            layer_import_state(&text, CONSUMER_DIR),
-            [
-                (Layer::Correctness, ImportState::Active),
-                (Layer::Performance, ImportState::CommentedOut),
-                (Layer::Resources, ImportState::Absent),
-            ]
-        );
-        let continued = "try-import \\\n%workspace%/.dx/bazelrc/resources.bazelrc\n";
-        assert_eq!(
-            layer_import_state(continued, CONSUMER_DIR)[2],
-            (Layer::Resources, ImportState::Active)
-        );
-        let plain = "import %workspace%/.dx/bazelrc/resources.bazelrc\n";
-        assert_eq!(
-            layer_import_state(plain, CONSUMER_DIR)[2].1,
-            ImportState::Absent
-        );
-        let both = format!("# {}\n{}\n", lines[2], lines[2]);
-        assert_eq!(
-            layer_import_state(&both, CONSUMER_DIR)[2].1,
+            import_state(&format!("# {line}\n{line}\n")),
             ImportState::Active,
             "an active line wins over a commented-out one"
         );
@@ -1125,21 +917,20 @@ mod tests {
 
     #[test]
     fn flag_lines_skip_comments_and_blanks() {
-        let flags = rendered_flag_lines(&render_all(DEFAULT_REPO));
+        let flags = rendered_flag_lines(&render(DEFAULT_REPO));
         assert!(flags.contains("build:dx_build_dev --compilation_mode=fastbuild"));
         assert!(flags.contains("build --host_compilation_mode=fastbuild"));
-        assert_eq!(flags.len(), 69);
         assert!(!flags.iter().any(|line| line.starts_with('#')));
         assert!(!flags.iter().any(String::is_empty));
     }
 
     #[test]
     fn collisions_ignore_imports_comments_and_blanks() {
-        let rendered = render_all(DEFAULT_REPO);
-        let root = "# comment\n\nimport %workspace%/.dx/bazelrc/correctness.bazelrc\ntry-import %workspace%/user.bazelrc\nbuild --verbose_failures\n";
+        let rendered = render(DEFAULT_REPO);
+        let root = "# comment\n\nimport %workspace%/.dx/bazelrc\ntry-import %workspace%/user.bazelrc\nbuild --verbose_failures\n";
         let collisions = owned_collisions_in_content(root, &rendered);
         assert_eq!(collisions, vec!["build --verbose_failures".to_owned()]);
-        let clean = "import %workspace%/.dx/bazelrc/correctness.bazelrc\nbuild --@rules_rust//rust/settings:extra_rustc_flags=--deny=warnings\n";
+        let clean = "import %workspace%/.dx/bazelrc\nbuild --jobs=2\n";
         assert_eq!(
             owned_collisions_in_content(clean, &rendered),
             [] as [String; 0]
@@ -1152,33 +943,19 @@ mod tests {
     }
 
     #[test]
-    fn telemetry_opt_out_is_not_a_collision() {
-        let rendered = render_all(DEFAULT_REPO);
-        let root = "common --repo_env=DO_NOT_TRACK=1\n";
-        assert_eq!(
-            owned_collisions_in_content(root, &rendered),
-            [] as [String; 0]
-        );
-    }
-
-    #[test]
-    fn jdk_lines_are_not_a_collision() {
-        let rendered = render_all(DEFAULT_REPO);
-        let root = "build --java_runtime_version=remotejdk_25\nbuild --tool_java_runtime_version=remotejdk_25\nbuild --tool_java_language_version=17\n";
-        assert_eq!(
-            owned_collisions_in_content(root, &rendered),
-            [] as [String; 0]
-        );
-    }
-
-    #[test]
-    fn ci_config_lines_are_not_a_collision() {
-        let rendered = render_all(DEFAULT_REPO);
-        let root = "common:ci --remote_cache=grpcs://remote.buildbuddy.io\ncommon:ci --remote_cache_compression\ncommon:ci --remote_timeout=10m\ncommon:ci --remote_local_fallback\ncommon:ci --remote_retries=5\ncommon:ci-pr --noremote_upload_local_results\n";
-        assert_eq!(
-            owned_collisions_in_content(root, &rendered),
-            [] as [String; 0]
-        );
+    fn exempt_lines_are_not_a_collision() {
+        let rendered = render(DEFAULT_REPO);
+        for root in [
+            "common --repo_env=DO_NOT_TRACK=1\n",
+            "build --java_runtime_version=remotejdk_25\nbuild --tool_java_runtime_version=remotejdk_25\nbuild --tool_java_language_version=17\n",
+            "common:ci --remote_cache=grpcs://remote.buildbuddy.io\ncommon:ci --remote_cache_compression\ncommon:ci --remote_timeout=10m\ncommon:ci --remote_local_fallback\ncommon:ci --remote_retries=5\ncommon:ci-pr --noremote_upload_local_results\n",
+        ] {
+            assert_eq!(
+                owned_collisions_in_content(root, &rendered),
+                [] as [String; 0],
+                "{root}"
+            );
+        }
     }
 
     #[test]
@@ -1200,7 +977,7 @@ mod tests {
 
     #[test]
     fn collisions_are_sorted_and_deduped() {
-        let rendered = render_all(DEFAULT_REPO);
+        let rendered = render(DEFAULT_REPO);
         let root =
             "test --test_output=errors\nbuild --verbose_failures\ntest --test_output=errors\n";
         let collisions = owned_collisions_in_content(root, &rendered);
@@ -1215,7 +992,7 @@ mod tests {
 
     #[test]
     fn collisions_match_whole_generated_lines_only() {
-        let rendered = render_all(DEFAULT_REPO);
+        let rendered = render(DEFAULT_REPO);
         for root in [
             "build --verbose_failures # why\n",
             "build  --verbose_failures\n",

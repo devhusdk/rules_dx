@@ -391,3 +391,50 @@ fn plan_writes_nothing() {
     assert!(files.contains_key(RUFF_BASE), "{:?}", files.keys());
     assert!(!dir.path().join(".dx").exists());
 }
+
+#[test]
+fn split_preset_files_give_way_to_the_single_rc() {
+    let dir = synced();
+    let root = dir.path();
+    let rc = read(root, dx_preset::PRESET_FILE);
+    std::fs::remove_file(root.join(dx_preset::PRESET_FILE)).expect("remove");
+    let split = [
+        ".dx/bazelrc/correctness.bazelrc",
+        ".dx/bazelrc/performance.bazelrc",
+        ".dx/bazelrc/resources.bazelrc",
+    ];
+    for rel in split {
+        write(root, rel, "build --x\n").unwrap();
+    }
+    let report = run(root, Mode::Fast, &mut 0);
+    assert_eq!(report.deleted, split);
+    assert_eq!(report.written, [dx_preset::PRESET_FILE]);
+    assert_eq!(read(root, dx_preset::PRESET_FILE), rc);
+}
+
+#[test]
+fn sync_points_the_split_layer_imports_at_the_single_rc() {
+    let dir = synced();
+    let root = dir.path();
+    write(
+        root,
+        ".bazelrc",
+        "# dx Bazel preset; comment out an import to drop that layer.\n\
+         try-import %workspace%/.dx/bazelrc/correctness.bazelrc\n\
+         try-import %workspace%/.dx/bazelrc/performance.bazelrc\n\
+         try-import %workspace%/.dx/bazelrc/resources.bazelrc\n\
+         \n\
+         common --lockfile_mode=off\n",
+    )
+    .unwrap();
+    let report = run(root, Mode::Full, &mut 0);
+    assert_eq!(report.written, [".bazelrc"]);
+    assert_eq!(
+        read(root, ".bazelrc"),
+        "# dx Bazel preset; comment out the import to drop it.\n\
+         try-import %workspace%/.dx/bazelrc\n\
+         \n\
+         common --lockfile_mode=off\n"
+    );
+    assert!(run(root, Mode::Full, &mut 0).written.is_empty());
+}

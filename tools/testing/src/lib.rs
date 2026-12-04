@@ -496,15 +496,8 @@ pub fn must<T, E: std::fmt::Debug>(result: Result<T, E>, what: &str) -> T {
 }
 
 #[must_use]
-pub fn preset_layer(layer: dx_preset::Layer) -> String {
-    dx_preset::render_layer_with(layer, dx_preset::DEFAULT_REPO, Some(true))
-}
-
 pub fn preset_rc() -> String {
-    dx_preset::Layer::ALL
-        .into_iter()
-        .map(preset_layer)
-        .collect()
+    dx_preset::render_with(dx_preset::DEFAULT_REPO, Some(true))
 }
 
 #[must_use]

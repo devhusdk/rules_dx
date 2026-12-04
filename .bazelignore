@@ -6,7 +6,6 @@ javascript/tests/fixtures/node_app/registry/node_modules
 .opencode/
 .claude/worktrees
 .dx/local
-.dx/bazelrc
 # Disposable trees, also in .gitignore.
 .cache
 .direnv

@@ -694,14 +694,14 @@ fn bazel_args_of(job: &str, step: &Value, bazel_config: &str) -> String {
 
 #[cfg(unix)]
 #[test]
-fn flags_before_the_preset_layers_exist_name_no_config() {
+fn flags_before_the_preset_exists_name_no_config() {
     let jobs = consumer_jobs();
     let config = "--config=ci --config=ci-pr";
     let validate = &jobs.iter().find(|(id, _)| id == "validate").unwrap().1;
     let validate_step = step_named(validate, "Validate workflow inputs").unwrap();
     let checks = &jobs.iter().find(|(id, _)| id == "checks").unwrap().1;
-    let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset layers");
-    for (job, step) in [("validate", validate_step), ("preset layers", preset)] {
+    let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset");
+    for (job, step) in [("validate", validate_step), ("preset", preset)] {
         let flags = bazel_args_of(job, step, config);
         assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
         assert!(!flags.contains("--config="), "{job}: {flags}");

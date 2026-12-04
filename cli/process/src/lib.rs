@@ -406,8 +406,8 @@ pub fn head_settings(repo: &str) -> Vec<String> {
 }
 
 #[must_use]
-pub fn layer_sets_settings(layer: &str, repo: &str) -> bool {
-    let lines: Vec<&str> = layer.lines().map(str::trim).collect();
+pub fn preset_sets_settings(preset: &str, repo: &str) -> bool {
+    let lines: Vec<&str> = preset.lines().map(str::trim).collect();
     head_settings(repo)
         .iter()
         .all(|setting| lines.contains(&format!("build {setting}").as_str()))

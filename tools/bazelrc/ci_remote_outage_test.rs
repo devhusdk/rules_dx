@@ -1,7 +1,6 @@
 use std::net::TcpListener;
 
 use dx_nested as nested;
-use dx_preset::{Layer, render_layer};
 
 const ACTIONS: usize = 32;
 
@@ -49,13 +48,15 @@ fn a_failing_remote_cache_falls_back_to_local_builds_without_a_circuit_breaker()
         ));
     }
     case.write("MODULE.bazel", &module);
-    case.write(
-        "performance.bazelrc",
-        &render_layer(Layer::Performance, "rules_dx"),
-    );
+    let preset: String = dx_preset::render("rules_dx")
+        .lines()
+        .filter(|line| !line.contains('@'))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    case.write("preset.bazelrc", &preset);
     case.write(
         ".bazelrc",
-        "import %workspace%/performance.bazelrc\nstartup --experimental_remote_repo_contents_cache\n",
+        "import %workspace%/preset.bazelrc\nstartup --experimental_remote_repo_contents_cache\n",
     );
     case.write("chain.bzl", CHAIN_BZL);
     case.write("stamp.bzl", STAMP_BZL);

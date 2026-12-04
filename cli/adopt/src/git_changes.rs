@@ -169,7 +169,7 @@ mod tests {
         assert!(!super::is_dx_state(".dx"));
         assert!(!super::is_dx_state(".dx/pins"));
         assert!(super::is_dx_state(".dx/local"));
-        assert!(!super::is_dx_state(".dx/bazelrc/performance.bazelrc"));
+        assert!(!super::is_dx_state(".dx/bazelrc"));
         assert!(!super::is_dx_state(".dx/BUILD.bazel"));
         assert!(!super::is_dx_state(".dx/config"));
         assert!(!super::is_dx_state(".dx/config/ruff/extra.toml"));

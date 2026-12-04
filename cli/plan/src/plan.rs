@@ -65,16 +65,14 @@ pub fn set_rules_dx_repo(workspace: &Path) {
 
 pub fn set_rust_settings(workspace: &Path) {
     RUST_SETTINGS
-        .set(layer_sets_rust_settings(workspace, rules_dx_repo()))
+        .set(preset_sets_rust_settings(workspace, rules_dx_repo()))
         .unwrap_or(());
 }
 
 #[must_use]
-pub fn layer_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
-    let layer = workspace
-        .join(dx_preset::CONSUMER_DIR)
-        .join(dx_preset::Layer::Correctness.file_name());
-    std::fs::read_to_string(layer).is_ok_and(|text| dx_process::layer_sets_settings(&text, repo))
+pub fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
+    std::fs::read_to_string(workspace.join(dx_preset::PRESET_FILE))
+        .is_ok_and(|text| dx_process::preset_sets_settings(&text, repo))
 }
 
 pub(crate) fn rules_dx_repo() -> &'static str {
@@ -324,7 +322,7 @@ pub struct BuildPlan {
 #[cfg(test)]
 mod tests {
     use super::{
-        BAZEL_SETTINGS, bazel_argv_in, layer_sets_rust_settings, rules_dx_label, rules_dx_repo_of,
+        BAZEL_SETTINGS, bazel_argv_in, preset_sets_rust_settings, rules_dx_label, rules_dx_repo_of,
         settings_for, target_pattern_file,
     };
 
@@ -382,19 +380,18 @@ mod tests {
         assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 0);
     }
 
-    fn workspace(layer: Option<&str>) -> tempfile::TempDir {
+    fn workspace(preset: Option<&str>) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
-        if let Some(text) = layer {
-            let layers = dir.path().join(".dx/bazelrc");
-            std::fs::create_dir_all(&layers).expect("mkdir");
-            std::fs::write(layers.join("correctness.bazelrc"), text).expect("write layer");
+        if let Some(text) = preset {
+            let path = dir.path().join(dx_preset::PRESET_FILE);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            std::fs::write(path, text).expect("write preset");
         }
         dir
     }
 
-    fn layer_with(families: &[&str]) -> String {
-        let mut text =
-            dx_preset::render_layer_with(dx_preset::Layer::Correctness, "rules_dx", Some(true));
+    fn preset_with(families: &[&str]) -> String {
+        let mut text = dx_preset::render_with("rules_dx", Some(true));
         for (_, flags) in dx_families::setup_flags(families.iter().copied()) {
             for flag in flags {
                 text.push_str(&format!("{flag}\n"));
@@ -405,9 +402,9 @@ mod tests {
 
     #[test]
     fn a_workspace_without_rust_gets_no_rust_settings() {
-        for layer in [None, Some(layer_with(&[])), Some(layer_with(&["python"]))] {
-            let dir = workspace(layer.as_deref());
-            assert!(!layer_sets_rust_settings(dir.path(), "rules_dx"));
+        for preset in [None, Some(preset_with(&[])), Some(preset_with(&["python"]))] {
+            let dir = workspace(preset.as_deref());
+            assert!(!preset_sets_rust_settings(dir.path(), "rules_dx"));
         }
         let argv =
             bazel_argv_in("rules_dx", "build", &[], &[], &[], &[], &[], false).expect("plan");
@@ -423,9 +420,9 @@ mod tests {
 
     #[test]
     fn a_workspace_with_rust_gets_and_guards_the_rust_settings() {
-        let dir = workspace(Some(&layer_with(&["python", "rust"])));
-        assert!(layer_sets_rust_settings(dir.path(), "rules_dx"));
-        assert!(!layer_sets_rust_settings(dir.path(), "my_dx"));
+        let dir = workspace(Some(&preset_with(&["python", "rust"])));
+        assert!(preset_sets_rust_settings(dir.path(), "rules_dx"));
+        assert!(!preset_sets_rust_settings(dir.path(), "my_dx"));
         let argv = bazel_argv_in("rules_dx", "build", &[], &[], &[], &[], &[], true).expect("plan");
         for setting in BAZEL_SETTINGS {
             assert!(

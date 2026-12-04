@@ -178,14 +178,14 @@ pub fn workspace_finding(root: &Path) -> Option<Finding> {
 }
 
 fn bazelrc_conflicts(root: &Path) -> Vec<Finding> {
-    let owned = crate::preset_fragment::collision_lines(&crate::preset_fragment::render_all(
+    let owned = crate::preset_fragment::collision_lines(&crate::preset_fragment::render(
         &dx_module_bazel::rules_dx_repo(root),
     ));
     let mut out = Vec::new();
     let mut pending = vec![".bazelrc".to_owned()];
     let mut seen = std::collections::BTreeSet::new();
     while let Some(rel) = pending.pop() {
-        if rel.starts_with(".dx/bazelrc/") || !seen.insert(rel.clone()) {
+        if rel == crate::preset_fragment::PRESET_FILE || !seen.insert(rel.clone()) {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(root.join(&rel)) else {
@@ -213,7 +213,7 @@ fn bazelrc_conflicts(root: &Path) -> Vec<Finding> {
                     after: "dx preset".to_owned(),
                     file: rel.clone(),
                     line: index + 1,
-                    hint: "the dx preset layers set this flag; drop the line so dx can import them"
+                    hint: "the dx preset sets this flag; drop the line so dx can import it"
                         .to_owned(),
                     hard: false,
                 });

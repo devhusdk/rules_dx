@@ -623,7 +623,7 @@ fn a_user_resource_after_the_separator_suppresses_only_that_resource() {
 
 #[test]
 fn the_vendored_preset_suppresses_nothing() {
-    let preset = dx_preset::render_layer(dx_preset::Layer::Resources, dx_preset::DEFAULT_REPO);
+    let preset = dx_preset::render(dx_preset::DEFAULT_REPO);
     for value in PRESET_LOCAL_RESOURCES {
         assert!(
             preset.contains(&format!("common --local_resources={value}\n")),
@@ -636,15 +636,12 @@ fn the_vendored_preset_suppresses_nothing() {
     ] {
         assert!(preset.contains(&flag), "{flag}");
     }
-    let dir = ".dx/bazelrc";
+    let file = dx_preset::PRESET_FILE;
     let policy = Machine::local()
-        .file(
-            "/ws/.bazelrc",
-            &format!("import %workspace%/{dir}/resources.bazelrc\n"),
-        )
-        .file(&format!("/ws/{dir}/resources.bazelrc"), &preset)
+        .file("/ws/.bazelrc", &format!("import %workspace%/{file}\n"))
+        .file(&format!("/ws/{file}"), &preset)
         .policy();
-    assert_eq!(resources(&policy), (true, true), "{dir}");
+    assert_eq!(resources(&policy), (true, true), "{file}");
 }
 
 #[test]

@@ -452,7 +452,7 @@ tag_state() {
 stale() {
   [ -x "$bin" ] && [ -s "$state/inputs" ] && [ -f "$state/built" ] || return 0
   input_newer && return 0
-  for st_p in .bazelrc .bazelversion user.bazelrc .dx/bazelrc/correctness.bazelrc .dx/bazelrc/performance.bazelrc .dx/bazelrc/resources.bazelrc MODULE.bazel MODULE.bazel.lock cargo-bazel-lock.json; do
+  for st_p in .bazelrc .bazelversion user.bazelrc .dx/bazelrc MODULE.bazel MODULE.bazel.lock cargo-bazel-lock.json; do
     [ "$root/$st_p" -nt "$state/built" ] && return 0
   done
   return 1

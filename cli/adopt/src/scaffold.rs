@@ -57,7 +57,7 @@ pub const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
 
 pub const IDE_CHECK_OUTPUT_BASE: &str = ".dx/local/ide/rust_check";
 
-pub const BAZELIGNORE_LINES: [&str; 2] = [".dx/local", ".dx/bazelrc"];
+pub const BAZELIGNORE_LINES: [&str; 1] = [".dx/local"];
 
 pub(crate) fn with_header(ownership: Ownership, path: &str, body: &str) -> String {
     match ownership.header(path, None) {

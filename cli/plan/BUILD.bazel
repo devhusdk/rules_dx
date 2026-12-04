@@ -134,7 +134,6 @@ rust_library(
 rust_test(
     name = "dx_plan_test",
     size = "small",
-    shard_count = 4,
     srcs = [
         "src/args.rs",
         "src/args/affected_tests.rs",
@@ -232,6 +231,7 @@ rust_test(
     env = {
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
     },
+    shard_count = 4,
     visibility = VIS_QUALITY_CLI,
     # keep
     deps = [

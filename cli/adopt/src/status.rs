@@ -1115,16 +1115,13 @@ node.toolchain(node_version = pinned)
         )
         .expect("rc");
         assert_eq!(super::exec_tools_check(&dir).status, "ok");
-        let dir_rel = dx_preset::CONSUMER_DIR;
-        std::fs::create_dir_all(dir.join(dir_rel)).expect("preset dir");
-        std::fs::write(
-            dir.join(dir_rel).join("performance.bazelrc"),
-            dx_preset::render_layer(dx_preset::Layer::Performance, dx_preset::DEFAULT_REPO),
-        )
-        .expect("layer");
-        let import = dx_preset::import_line(dir_rel, dx_preset::Layer::Performance);
+        let preset = dx_preset::PRESET_FILE;
+        std::fs::create_dir_all(dir.join(".dx")).expect("preset dir");
+        std::fs::write(dir.join(preset), dx_preset::render(dx_preset::DEFAULT_REPO))
+            .expect("preset");
+        let import = dx_preset::import_line();
         std::fs::write(dir.join(".bazelrc"), format!("{import}\n")).expect("rc");
-        assert_eq!(super::exec_tools_check(&dir).status, "ok", "{dir_rel}");
+        assert_eq!(super::exec_tools_check(&dir).status, "ok", "{preset}");
         std::fs::write(
             dir.join(".bazelrc"),
             format!("{import}\nbuild --host_compilation_mode=opt\n"),
@@ -1133,10 +1130,10 @@ node.toolchain(node_version = pinned)
         assert_eq!(
             super::exec_tools_check(&dir).status,
             "warn",
-            "a root line after the import wins: {dir_rel}"
+            "a root line after the import wins: {preset}"
         );
         std::fs::write(dir.join(".bazelrc"), format!("# {import}\n")).expect("rc");
-        assert_eq!(super::exec_tools_check(&dir).status, "warn", "{dir_rel}");
+        assert_eq!(super::exec_tools_check(&dir).status, "warn", "{preset}");
     }
 
     #[test]

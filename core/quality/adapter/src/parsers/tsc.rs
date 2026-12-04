@@ -1,11 +1,11 @@
 use super::{FileFinding, ParseError, as_text, finding, missing, require_findings};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-struct Diagnostic<'a> {
-    path: &'a str,
+struct Diagnostic<'input> {
+    path: &'input str,
     line: u64,
     column: u64,
-    rule: &'a str,
+    rule: &'input str,
     message: String,
 }
 
@@ -13,7 +13,7 @@ fn malformed(tool: &'static str, line: &str) -> ParseError {
     ParseError::shape(tool, format!("malformed diagnostic: {line:?}"))
 }
 
-fn diagnostic<'a>(tool: &'static str, line: &'a str) -> Result<Diagnostic<'a>, ParseError> {
+fn diagnostic<'input>(tool: &'static str, line: &'input str) -> Result<Diagnostic<'input>, ParseError> {
     let (head, tail) = line
         .split_once("): ")
         .ok_or_else(|| missing(tool, "diagnostic location", line))?;

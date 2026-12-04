@@ -4,13 +4,13 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "fsc";
 
-struct Diagnostic<'a> {
-    file: &'a str,
+struct Diagnostic<'input> {
+    file: &'input str,
     line: u64,
     column: u64,
     severity: Option<ToolSeverity>,
-    code: &'a str,
-    message: &'a str,
+    code: &'input str,
+    message: &'input str,
 }
 
 fn head(text: &str) -> Option<(Option<ToolSeverity>, &str, &str)> {
@@ -85,7 +85,7 @@ fn tidy(message: &str) -> String {
         .join(" ")
 }
 
-fn owned<'a>(path: &str, files: &[&'a str]) -> Option<&'a str> {
+fn owned<'input>(path: &str, files: &[&'input str]) -> Option<&'input str> {
     let path = path.replace('\\', "/");
     files
         .iter()

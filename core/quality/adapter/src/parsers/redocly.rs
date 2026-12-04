@@ -30,7 +30,7 @@ fn lexical(path: &Path) -> Option<String> {
     Some(dx_path::posix(&clean))
 }
 
-fn staged_file<'a>(cwd: &Path, staged: &[&'a str], reference: &str) -> Option<&'a str> {
+fn staged_file<'input>(cwd: &Path, staged: &[&'input str], reference: &str) -> Option<&'input str> {
     let named = Path::new(reference);
     let absolute = if named.is_absolute() || dx_path::drive_rooted(reference) {
         named.to_path_buf()

@@ -7,7 +7,7 @@ const EXIT_ERROR: i32 = 2;
 const EXIT_WARNING: i32 = 4;
 const EXIT_INFO: i32 = 8;
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)

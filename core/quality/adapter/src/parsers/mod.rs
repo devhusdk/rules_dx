@@ -270,28 +270,64 @@ use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
+/// A finding with the file it was reported for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFinding {
+    /// The reported file.
     pub file: String,
+    /// The finding.
     pub finding: Finding,
 }
 
+/// A tool report that could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ParseError {
+    /// The report is not valid JSON.
     #[error("{tool} output is not the pinned JSON grammar: {detail}")]
-    Json { tool: &'static str, detail: String },
+    Json {
+        /// The tool id.
+        tool: &'static str,
+        /// What went wrong.
+        detail: String,
+    },
+    /// The report is outside the pinned grammar.
     #[error("{tool} output is outside the pinned grammar: {detail}")]
-    Shape { tool: &'static str, detail: String },
+    Shape {
+        /// The tool id.
+        tool: &'static str,
+        /// What went wrong.
+        detail: String,
+    },
+    /// The analysis was incomplete.
     #[error("{tool} analysis was incomplete: {detail}")]
-    Incomplete { tool: &'static str, detail: String },
+    Incomplete {
+        /// The tool id.
+        tool: &'static str,
+        /// What went wrong.
+        detail: String,
+    },
+    /// A file was not among the checked files.
     #[error("{tool} reported an unchecked file: {path}")]
-    UnknownFile { tool: &'static str, path: String },
+    UnknownFile {
+        /// The tool id.
+        tool: &'static str,
+        /// The unchecked path.
+        path: String,
+    },
+    /// The vale config is unusable.
     #[error("vale needs a usable config: {detail}")]
-    ValeConfig { detail: String },
+    ValeConfig {
+        /// What went wrong.
+        detail: String,
+    },
+    /// The output is too large.
     #[error("{tool} output exceeds max size {limit} bytes (got {bytes})")]
     TooLarge {
+        /// The tool id.
         tool: &'static str,
+        /// The output size.
         bytes: usize,
+        /// The size limit.
         limit: usize,
     },
 }
@@ -305,8 +341,15 @@ impl ParseError {
     }
 }
 
+/// Largest tool output accepted.
 pub const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 
+/// Check output size.
+///
+/// # Errors
+///
+/// Returns an error when the output exceeds the limit.
+#[inline]
 pub fn check_output_size(tool: &'static str, bytes: &[u8]) -> Result<(), ParseError> {
     if bytes.len() > MAX_OUTPUT_BYTES {
         return Err(ParseError::TooLarge {
@@ -318,7 +361,7 @@ pub fn check_output_size(tool: &'static str, bytes: &[u8]) -> Result<(), ParseEr
     Ok(())
 }
 
-pub(super) fn same_drive_path(a: &str, b: &str) -> bool {
+pub(in super) fn same_drive_path(a: &str, b: &str) -> bool {
     fn drive(path: &str) -> Option<(u8, &str)> {
         match path.as_bytes() {
             [letter, b':', ..] if letter.is_ascii_alphabetic() => path
@@ -344,7 +387,7 @@ pub(super) fn same_drive_path(a: &str, b: &str) -> bool {
     }
 }
 
-fn known<'a>(tool: &'static str, files: &[&'a str], path: &str) -> Result<&'a str, ParseError> {
+fn known<'input>(tool: &'static str, files: &[&'input str], path: &str) -> Result<&'input str, ParseError> {
     files
         .iter()
         .find(|file| same_drive_path(file, path))
@@ -355,12 +398,12 @@ fn known<'a>(tool: &'static str, files: &[&'a str], path: &str) -> Result<&'a st
         })
 }
 
-fn known_relative<'a>(
+fn known_relative<'input>(
     tool: &'static str,
-    files: &[&'a str],
+    files: &[&'input str],
     cwd: &Path,
     path: &str,
-) -> Result<&'a str, ParseError> {
+) -> Result<&'input str, ParseError> {
     use std::path::{Component, PathBuf};
     let wanted: PathBuf = Path::new(path)
         .components()
@@ -379,11 +422,11 @@ fn known_relative<'a>(
         })
 }
 
-fn known_spelled<'a>(
+fn known_spelled<'input>(
     tool: &'static str,
-    files: &[&'a str],
+    files: &[&'input str],
     path: &str,
-) -> Result<&'a str, ParseError> {
+) -> Result<&'input str, ParseError> {
     let wanted = dx_path::posix(Path::new(path));
     files
         .iter()
@@ -395,11 +438,11 @@ fn known_spelled<'a>(
         })
 }
 
-fn known_native<'a>(
+fn known_native<'input>(
     tool: &'static str,
-    files: &[&'a str],
+    files: &[&'input str],
     path: &str,
-) -> Result<&'a str, ParseError> {
+) -> Result<&'input str, ParseError> {
     if cfg!(windows) {
         known_spelled(tool, files, path)
     } else {
@@ -407,11 +450,11 @@ fn known_native<'a>(
     }
 }
 
-fn known_lexical<'a>(
+fn known_lexical<'input>(
     tool: &'static str,
-    files: &[&'a str],
+    files: &[&'input str],
     path: &str,
-) -> Result<&'a str, ParseError> {
+) -> Result<&'input str, ParseError> {
     use std::path::{Component, PathBuf};
     let mut clean = PathBuf::new();
     let mut valid = true;
@@ -435,7 +478,7 @@ fn known_lexical<'a>(
         })
 }
 
-fn lines<'a>(tool: &'static str, raw: &'a [u8]) -> Result<Vec<&'a str>, ParseError> {
+fn lines<'input>(tool: &'static str, raw: &'input [u8]) -> Result<Vec<&'input str>, ParseError> {
     Ok(as_text(tool, raw)?
         .lines()
         .map(str::trim)
@@ -443,11 +486,11 @@ fn lines<'a>(tool: &'static str, raw: &'a [u8]) -> Result<Vec<&'a str>, ParseErr
         .collect())
 }
 
-fn located<'a>(
+fn located<'input>(
     tool: &'static str,
-    line: &'a str,
-    files: &[&'a str],
-) -> Result<(&'a str, &'a str), ParseError> {
+    line: &'input str,
+    files: &[&'input str],
+) -> Result<(&'input str, &'input str), ParseError> {
     if let Some(found) = prefixed(line, files) {
         return Ok(found);
     }
@@ -465,7 +508,7 @@ fn located<'a>(
     })
 }
 
-fn prefixed<'a>(line: &'a str, files: &[&'a str]) -> Option<(&'a str, &'a str)> {
+fn prefixed<'input>(line: &'input str, files: &[&'input str]) -> Option<(&'input str, &'input str)> {
     files
         .iter()
         .copied()
@@ -497,11 +540,11 @@ fn path_row_col(text: &str) -> Option<(&str, u64, u64)> {
     Some((path, row.trim().parse().ok()?, col.trim().parse().ok()?))
 }
 
-fn columned<'a>(
+fn columned<'input>(
     tool: &'static str,
     line: &str,
-    rest: &'a str,
-) -> Result<(u64, u64, &'a str), ParseError> {
+    rest: &'input str,
+) -> Result<(u64, u64, &'input str), ParseError> {
     let mut parts = rest.splitn(3, ':');
     let line_no = numbered(tool, "line", line, parts.next())?;
     let column = numbered(tool, "column", line, parts.next())?;
@@ -672,11 +715,16 @@ fn diff_path(raw: &str, git: bool, orig: bool) -> Option<String> {
     Some(path.to_owned())
 }
 
+/// Which exit codes a diff tool may use.
 #[derive(Debug, Clone, Copy)]
 pub enum DiffExit {
+    /// Exit zero.
     Zero,
+    /// Any non-zero exit.
     NonZero,
+    /// Exit zero or one.
     ZeroOrOne,
+    /// Exit one.
     One,
 }
 
@@ -762,7 +810,7 @@ fn rubocop_offense(
     })
 }
 
-pub(super) fn rubocop_json(
+pub(in super) fn rubocop_json(
     tool: &'static str,
     stdout: &[u8],
     stderr: &[u8],
@@ -835,6 +883,8 @@ pub(super) fn rubocop_json(
     Ok(findings)
 }
 
+/// Rubocop crash.
+#[inline]
 #[must_use]
 pub fn rubocop_crash(stderr: &[u8]) -> Option<String> {
     let stderr = String::from_utf8_lossy(stderr);
@@ -887,12 +937,12 @@ fn diff_format(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Spelling<'a> {
+pub(in super) enum Spelling<'input> {
     Exact,
-    Below(&'a Path),
+    Below(&'input Path),
 }
 
-pub(super) fn listed_paths(
+pub(in super) fn listed_paths(
     tool: &'static str,
     bytes: &[u8],
     code: Option<i32>,
@@ -932,7 +982,7 @@ pub(super) fn listed_paths(
     Ok(findings)
 }
 
-pub(super) fn rewrite_format(
+pub(in super) fn rewrite_format(
     tool: &'static str,
     stdout: &[u8],
     code: Option<i32>,
@@ -956,7 +1006,7 @@ pub(super) fn rewrite_format(
     Ok(vec![unformatted_at(tool, file, 1, 1, encoding)])
 }
 
-fn as_text<'a>(tool: &'static str, bytes: &'a [u8]) -> Result<&'a str, ParseError> {
+fn as_text<'input>(tool: &'static str, bytes: &'input [u8]) -> Result<&'input str, ParseError> {
     check_output_size(tool, bytes)?;
     std::str::from_utf8(bytes).map_err(|err| ParseError::Shape {
         tool,
@@ -983,7 +1033,7 @@ fn unformatted(
         .collect()
 }
 
-pub(super) fn unformatted_at(
+pub(in super) fn unformatted_at(
     tool: &'static str,
     file: &str,
     line: u64,

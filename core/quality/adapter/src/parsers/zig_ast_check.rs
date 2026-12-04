@@ -45,7 +45,7 @@ pub fn parse_zig_ast_check(
     }
 }
 
-pub(super) fn zig_errors(
+pub(in super) fn zig_errors(
     tool: &'static str,
     stderr: &[u8],
     files: &[&str],

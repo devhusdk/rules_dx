@@ -3,7 +3,7 @@ use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "trivy_image_config";
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
@@ -23,10 +23,10 @@ fn severity(entry: &serde_json::Value) -> Result<ToolSeverity, ParseError> {
     }
 }
 
-fn entries<'a>(
-    result: &'a serde_json::Value,
+fn entries<'input>(
+    result: &'input serde_json::Value,
     key: &str,
-) -> Result<&'a [serde_json::Value], ParseError> {
+) -> Result<&'input [serde_json::Value], ParseError> {
     match result.get(key) {
         None | Some(serde_json::Value::Null) => Ok(&[]),
         Some(list) => list

@@ -90,7 +90,7 @@ fn failure(
     Ok(findings)
 }
 
-fn locate<'a>(line: &str, files: &[&'a str]) -> Option<(&'a str, u64, u64)> {
+fn locate<'input>(line: &str, files: &[&'input str]) -> Option<(&'input str, u64, u64)> {
     let file = files.iter().find(|file| {
         line.strip_prefix(**file)
             .is_some_and(|rest| rest.starts_with(':'))

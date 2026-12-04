@@ -10,7 +10,7 @@ const SEVERITIES: [(&str, Option<ToolSeverity>); 5] = [
     ("remark", None),
 ];
 
-pub(super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSeverity>, &str)> {
+pub(in super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSeverity>, &str)> {
     let (at, word, severity) = SEVERITIES
         .iter()
         .filter_map(|(word, severity)| {
@@ -25,7 +25,7 @@ pub(super) fn diagnostic(line: &str) -> Option<(&str, u64, u64, Option<ToolSever
     Some((file, line_no, column, severity, line.get(at + word..)?))
 }
 
-pub(super) fn include_entry(line: &str) -> Option<(&str, u64)> {
+pub(in super) fn include_entry(line: &str) -> Option<(&str, u64)> {
     let rest = line
         .strip_prefix("In file included from ")
         .or_else(|| line.trim_start().strip_prefix("from "))?;
@@ -34,14 +34,14 @@ pub(super) fn include_entry(line: &str) -> Option<(&str, u64)> {
     Some((path, line_no.parse().ok()?))
 }
 
-pub(super) fn locate<'a>(
-    file: &'a str,
+pub(in super) fn locate<'input>(
+    file: &'input str,
     line_no: u64,
     column: u64,
     message: &str,
-    included_from: &[(&'a str, u64)],
-    files: &[&'a str],
-) -> Option<(&'a str, u64, u64, String)> {
+    included_from: &[(&'input str, u64)],
+    files: &[&'input str],
+) -> Option<(&'input str, u64, u64, String)> {
     let file = file.strip_prefix("./").unwrap_or(file);
     if let Some(owned) = files.iter().copied().find(|f| *f == file) {
         return Some((owned, line_no, column, message.to_owned()));
@@ -58,7 +58,7 @@ pub(super) fn locate<'a>(
     ))
 }
 
-pub(super) fn split_rule(message: &str) -> (String, String) {
+pub(in super) fn split_rule(message: &str) -> (String, String) {
     match message
         .strip_suffix(']')
         .and_then(|inner| inner.rsplit_once(" ["))

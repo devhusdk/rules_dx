@@ -40,13 +40,13 @@ fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
     ParseError::shape(TOOL, detail)
 }
 
-struct Lint<'a> {
-    path: &'a str,
+struct Lint<'input> {
+    path: &'input str,
     line: u64,
     column: u64,
     severity: ToolSeverity,
-    rule: &'a str,
-    message: &'a str,
+    rule: &'input str,
+    message: &'input str,
 }
 
 fn lint_header(line: &str) -> Option<Lint<'_>> {

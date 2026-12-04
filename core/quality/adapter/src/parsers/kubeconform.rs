@@ -8,16 +8,16 @@ const ADDITIONAL: &str = "additional properties '";
 
 /// Kubeconform target.
 #[derive(Debug, Clone, Copy)]
-pub struct KubeconformTarget<'a> {
+pub struct KubeconformTarget<'input> {
     /// The reported.
-    pub reported: &'a str,
+    pub reported: &'input str,
     /// The file.
-    pub file: &'a str,
+    pub file: &'input str,
     /// The documents.
-    pub documents: &'a [Document],
+    pub documents: &'input [Document],
 }
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     match value.get(key) {
         None | Some(serde_json::Value::Null) => Ok(""),
         Some(raw) => raw
@@ -47,10 +47,10 @@ fn clean(message: &str, targets: &[KubeconformTarget<'_>]) -> String {
     out.trim().to_owned()
 }
 
-fn document<'a>(
-    target: &KubeconformTarget<'a>,
+fn document<'input>(
+    target: &KubeconformTarget<'input>,
     resource: &serde_json::Value,
-) -> Result<Option<&'a Document>, ParseError> {
+) -> Result<Option<&'input Document>, ParseError> {
     if let [only] = target.documents {
         return Ok(Some(only));
     }

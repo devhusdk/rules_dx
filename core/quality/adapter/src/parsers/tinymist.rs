@@ -62,12 +62,12 @@ pub fn parse_tinymist(
     }
 }
 
-struct Diagnostic<'a> {
-    path: &'a str,
+struct Diagnostic<'input> {
+    path: &'input str,
     line: u64,
     column: u64,
     severity: ToolSeverity,
-    message: &'a str,
+    message: &'input str,
 }
 
 fn split_diagnostic(text: &str) -> Option<Diagnostic<'_>> {

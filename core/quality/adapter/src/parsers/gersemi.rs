@@ -119,7 +119,7 @@ pub fn parse_gersemi(
     Ok(findings)
 }
 
-fn split_known<'a, 'b>(files: &[&'a str], line: &'b str) -> Option<(&'a str, &'b str)> {
+fn split_known<'input, 'b>(files: &[&'input str], line: &'b str) -> Option<(&'input str, &'b str)> {
     files.iter().find_map(|file| {
         line.strip_prefix(file)
             .and_then(|rest| rest.strip_prefix(": "))
@@ -137,8 +137,8 @@ fn located(rest: &str) -> (TextPosition, &str, bool) {
     (TextPosition { line: 1, column: 1 }, rest.trim(), false)
 }
 
-fn diff_files<'a>(diff: &str, files: &[&'a str]) -> Result<Vec<(&'a str, u64)>, ParseError> {
-    let mut found: Vec<(&'a str, u64)> = Vec::new();
+fn diff_files<'input>(diff: &str, files: &[&'input str]) -> Result<Vec<(&'input str, u64)>, ParseError> {
+    let mut found: Vec<(&'input str, u64)> = Vec::new();
     let mut lines = diff.lines().peekable();
     while let Some(line) = lines.next() {
         if line.is_empty() {

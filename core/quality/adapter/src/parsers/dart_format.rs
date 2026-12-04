@@ -137,7 +137,7 @@ fn syntax_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
     Ok(out)
 }
 
-fn split_path<'a>(text: &'a str, files: &[&'a str]) -> Option<(&'a str, &'a str)> {
+fn split_path<'input>(text: &'input str, files: &[&'input str]) -> Option<(&'input str, &'input str)> {
     let (spelled, message) = text.split_once(": ")?;
     let tail = {
         let mut rest = spelled;

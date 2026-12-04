@@ -62,7 +62,7 @@ const BICEP_SYNTAX_CODES: &[&str] = &[
 /// Bicep syntax error.
 #[must_use]
 #[inline]
-pub fn bicep_syntax_error<'a>(findings: &'a [FileFinding], file: &str) -> Option<&'a FileFinding> {
+pub fn bicep_syntax_error<'input>(findings: &'input [FileFinding], file: &str) -> Option<&'input FileFinding> {
     findings.iter().find(|found| {
         found.file == file
             && found.finding.severity == ToolSeverity::Error

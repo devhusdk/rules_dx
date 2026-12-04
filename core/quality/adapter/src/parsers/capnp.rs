@@ -4,12 +4,12 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 const TOOL: &str = "capnp";
 const CRASH_MARKER: &str = "*** Uncaught exception ***";
 
-struct Located<'a> {
-    path: &'a str,
+struct Located<'input> {
+    path: &'input str,
     line: u64,
     column: u64,
     severity: ToolSeverity,
-    message: &'a str,
+    message: &'input str,
 }
 
 fn number(text: &str) -> Option<u64> {

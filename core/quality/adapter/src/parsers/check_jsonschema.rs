@@ -10,13 +10,13 @@ pub const RULE_PARSE: &str = "parse-error";
 
 /// Check jsonschema target.
 #[derive(Debug, Clone, Copy)]
-pub struct CheckJsonschemaTarget<'a> {
+pub struct CheckJsonschemaTarget<'input> {
     /// The reported.
-    pub reported: &'a str,
+    pub reported: &'input str,
     /// The file.
-    pub file: &'a str,
+    pub file: &'input str,
     /// The bytes.
-    pub bytes: &'a [u8],
+    pub bytes: &'input [u8],
     /// The filetype.
     pub filetype: Filetype,
 }
@@ -43,10 +43,10 @@ fn strings(report: &serde_json::Value, key: &str) -> Result<Option<Vec<String>>,
         .map(Some)
 }
 
-fn objects<'a>(
-    report: &'a serde_json::Value,
+fn objects<'input>(
+    report: &'input serde_json::Value,
     key: &str,
-) -> Result<&'a [serde_json::Value], ParseError> {
+) -> Result<&'input [serde_json::Value], ParseError> {
     report
         .get(key)
         .and_then(serde_json::Value::as_array)
@@ -54,17 +54,17 @@ fn objects<'a>(
         .ok_or_else(|| shape(format!("missing {key} (the report needs -vv)")))
 }
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| shape(format!("{key} is missing or not a string")))
 }
 
-fn target<'a, 'b>(
-    targets: &'b [CheckJsonschemaTarget<'a>],
+fn target<'input, 'b>(
+    targets: &'b [CheckJsonschemaTarget<'input>],
     name: &str,
-) -> Result<&'b CheckJsonschemaTarget<'a>, ParseError> {
+) -> Result<&'b CheckJsonschemaTarget<'input>, ParseError> {
     targets
         .iter()
         .find(|target| target.reported == name)

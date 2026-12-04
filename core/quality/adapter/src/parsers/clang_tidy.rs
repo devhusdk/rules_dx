@@ -32,7 +32,7 @@ fn is_absolute(path: &str) -> bool {
     path.starts_with('/') || path.get(1..3).is_some_and(|s| s == ":\\" || s == ":/")
 }
 
-fn checked_file<'a>(files: &[&'a str], path: &str) -> Option<&'a str> {
+fn checked_file<'input>(files: &[&'input str], path: &str) -> Option<&'input str> {
     if let Some(file) = files.iter().copied().find(|f| *f == path) {
         return Some(file);
     }

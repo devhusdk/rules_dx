@@ -3,24 +3,24 @@ use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Disposition {
+pub(in super) enum Disposition {
     Report(ToolSeverity),
     Skip,
 }
 
-pub(super) struct Dialect {
+pub(in super) struct Dialect {
     pub tool: &'static str,
     pub encoding: ColumnEncoding,
     pub severity: fn(&str) -> Option<Disposition>,
     pub bracket_rule: bool,
 }
 
-struct Header<'a> {
-    file: &'a str,
+struct Header<'input> {
+    file: &'input str,
     line: u64,
     column: u64,
-    severity: &'a str,
-    message: &'a str,
+    severity: &'input str,
+    message: &'input str,
 }
 
 fn header(line: &str) -> Option<Header<'_>> {
@@ -60,7 +60,7 @@ fn header(line: &str) -> Option<Header<'_>> {
     None
 }
 
-pub(super) fn read(
+pub(in super) fn read(
     dialect: &Dialect,
     output: &[u8],
     code: Option<i32>,

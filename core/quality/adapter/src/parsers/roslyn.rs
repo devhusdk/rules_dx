@@ -26,7 +26,7 @@ fn outside_the_main_repository(prefix: &str) -> bool {
         .any(|segment| matches!(segment, "bazel-out" | "external" | "execroot"))
 }
 
-fn owned_file<'a>(uri: &str, files: &[&'a str]) -> Option<&'a str> {
+fn owned_file<'input>(uri: &str, files: &[&'input str]) -> Option<&'input str> {
     let spelled = file_url_path(&url::Url::parse(uri).ok()?).ok()?;
     let owned = files
         .iter()

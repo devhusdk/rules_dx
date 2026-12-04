@@ -5,7 +5,7 @@ const TOOL: &str = "hadolint";
 
 const CONFIG_ERROR: &str = "Error parsing your config file";
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)

@@ -5,17 +5,17 @@ const TOOL: &str = "credo";
 const SUMMARY_PREFIX: &str = "dx-credo: ";
 const CHECK_PREFIX: &str = "Elixir.";
 
-fn field<'a>(
-    value: &'a serde_json::Value,
+fn field<'input>(
+    value: &'input serde_json::Value,
     key: &str,
     what: &str,
-) -> Result<&'a serde_json::Value, ParseError> {
+) -> Result<&'input serde_json::Value, ParseError> {
     value
         .get(key)
         .ok_or_else(|| ParseError::shape(TOOL, format!("{what} without {key}")))
 }
 
-fn text<'a>(value: &'a serde_json::Value, key: &str, what: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str, what: &str) -> Result<&'input str, ParseError> {
     field(value, key, what)?
         .as_str()
         .ok_or_else(|| ParseError::shape(TOOL, format!("{what} {key} is not text")))

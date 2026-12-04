@@ -60,14 +60,14 @@ fn host_spelling(file: &str) -> String {
     dx_path::native(Path::new(file)).replace('/', MAIN_SEPARATOR_STR)
 }
 
-struct FileIndex<'a> {
-    spelled: Vec<(String, &'a str)>,
-    exact: HashMap<String, &'a str>,
+struct FileIndex<'input> {
+    spelled: Vec<(String, &'input str)>,
+    exact: HashMap<String, &'input str>,
 }
 
-impl<'a> FileIndex<'a> {
-    fn new(files: &[&'a str]) -> Self {
-        let spelled: Vec<(String, &'a str)> = files
+impl<'input> FileIndex<'input> {
+    fn new(files: &[&'input str]) -> Self {
+        let spelled: Vec<(String, &'input str)> = files
             .iter()
             .map(|file| (host_spelling(file), *file))
             .collect();
@@ -78,16 +78,16 @@ impl<'a> FileIndex<'a> {
         Self { spelled, exact }
     }
 
-    fn exact(&self, spelling: &str) -> Option<&'a str> {
+    fn exact(&self, spelling: &str) -> Option<&'input str> {
         self.exact.get(spelling).copied()
     }
 
-    fn matching(&self, path: &str) -> Option<&'a str> {
+    fn matching(&self, path: &str) -> Option<&'input str> {
         self.exact(path)
             .or_else(|| self.unique_suffix(&suffix_for(path)))
     }
 
-    fn unique_suffix(&self, suffix: &str) -> Option<&'a str> {
+    fn unique_suffix(&self, suffix: &str) -> Option<&'input str> {
         let mut hits = self
             .spelled
             .iter()
@@ -142,7 +142,7 @@ fn percent_decoded(path: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-pub(super) fn file_url_path(url: &Url) -> Result<String, dx_path::UriError> {
+pub(in super) fn file_url_path(url: &Url) -> Result<String, dx_path::UriError> {
     match url.host_str() {
         None | Some("") if url.query().is_none() && url.fragment().is_none() => {
             let path = percent_decoded(url.path());
@@ -156,13 +156,13 @@ pub(super) fn file_url_path(url: &Url) -> Result<String, dx_path::UriError> {
     }
 }
 
-fn resolve_file<'a>(
+fn resolve_file<'input>(
     tool: &'static str,
-    files: &FileIndex<'a>,
+    files: &FileIndex<'input>,
     uri: &str,
     base_id: Option<&str>,
     bases: &std::collections::BTreeMap<String, ArtifactLocation>,
-) -> Result<&'a str, ParseError> {
+) -> Result<&'input str, ParseError> {
     let root = Url::parse("file:///").map_err(|err| ParseError::Shape {
         tool,
         detail: format!("no root URL: {err}"),
@@ -327,7 +327,7 @@ pub fn parse_sarif(
     sarif_findings(tool, &log, code, files, absent)
 }
 
-pub(super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, ParseError> {
+pub(in super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, ParseError> {
     check_output_size(tool, stdout)?;
     serde_json::from_slice(stdout).map_err(|err| ParseError::Json {
         tool,
@@ -335,8 +335,8 @@ pub(super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, Par
     })
 }
 
-pub(super) fn suppressed<'a>(
-    statuses: impl IntoIterator<Item = Option<&'a serde_json::Value>>,
+pub(in super) fn suppressed<'input>(
+    statuses: impl IntoIterator<Item = Option<&'input serde_json::Value>>,
 ) -> bool {
     let mut any = false;
     for status in statuses {
@@ -387,7 +387,7 @@ fn related_locations(
     out
 }
 
-pub(super) fn sarif_findings(
+pub(in super) fn sarif_findings(
     tool: &'static str,
     log: &Sarif,
     code: Option<i32>,

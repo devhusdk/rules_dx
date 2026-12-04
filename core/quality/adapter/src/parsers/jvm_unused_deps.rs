@@ -279,7 +279,7 @@ fn used_jars(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
     Ok(used)
 }
 
-fn next_field<'a>(rest: &mut &'a [u8]) -> Result<(u64, u64, &'a [u8]), String> {
+fn next_field<'input>(rest: &mut &'input [u8]) -> Result<(u64, u64, &'input [u8]), String> {
     let (tag, used) = varint(rest)?;
     let (_, body) = split(rest, used)?;
     let (value, after) = match tag & 7 {

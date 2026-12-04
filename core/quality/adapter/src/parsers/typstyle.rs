@@ -104,7 +104,7 @@ pub fn parse_typstyle(
     Ok(findings)
 }
 
-fn known<'a>(files: &[&'a str], cwd: &Path, path: &str) -> Result<&'a str, ParseError> {
+fn known<'input>(files: &[&'input str], cwd: &Path, path: &str) -> Result<&'input str, ParseError> {
     match known_relative(TOOL, files, cwd, path) {
         Err(_) if path.contains('\\') => known_relative(TOOL, files, cwd, &path.replace('\\', "/")),
         other => other,

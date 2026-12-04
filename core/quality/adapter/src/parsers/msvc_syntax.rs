@@ -11,12 +11,12 @@ const SEVERITIES: [(&str, Option<ToolSeverity>); 4] = [
     ("note", None),
 ];
 
-struct Diagnostic<'a> {
-    file: &'a str,
+struct Diagnostic<'input> {
+    file: &'input str,
     position: Option<(u64, u64)>,
     severity: Option<ToolSeverity>,
-    code: &'a str,
-    message: &'a str,
+    code: &'input str,
+    message: &'input str,
 }
 
 fn location(head: &str) -> Option<(&str, Option<(u64, u64)>)> {
@@ -71,7 +71,7 @@ fn diagnostic(line: &str) -> Option<Diagnostic<'_>> {
     None
 }
 
-fn checked<'a>(file: &str, files: &[&'a str]) -> Option<&'a str> {
+fn checked<'input>(file: &str, files: &[&'input str]) -> Option<&'input str> {
     let file = file.replace('\\', "/");
     let file = file.strip_prefix("./").unwrap_or(&file);
     files

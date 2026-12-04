@@ -159,7 +159,7 @@ fn updated_count(line: &str) -> Option<usize> {
     count.parse().ok()
 }
 
-fn named<'a>(files: &[&'a str], name: &str) -> Result<&'a str, ParseError> {
+fn named<'input>(files: &[&'input str], name: &str) -> Result<&'input str, ParseError> {
     let unknown = || ParseError::UnknownFile {
         tool: TOOL,
         path: name.to_owned(),

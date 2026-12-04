@@ -91,7 +91,7 @@ pub fn parse_dialyzer(
     Ok(findings)
 }
 
-pub(super) fn resolve<'a>(owned: &[&'a str], reported: &str) -> Option<&'a str> {
+pub(in super) fn resolve<'input>(owned: &[&'input str], reported: &str) -> Option<&'input str> {
     let ends_with_path = |whole: &str, tail: &str| {
         whole == tail
             || whole

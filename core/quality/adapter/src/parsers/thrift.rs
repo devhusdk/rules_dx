@@ -12,10 +12,10 @@ pub struct ThriftReport {
     pub dependencies: Vec<String>,
 }
 
-struct Tagged<'a> {
-    path: &'a str,
+struct Tagged<'input> {
+    path: &'input str,
     line: u64,
-    rest: &'a str,
+    rest: &'input str,
 }
 
 fn number(text: &str) -> Option<u64> {
@@ -25,7 +25,7 @@ fn number(text: &str) -> Option<u64> {
     text.parse().ok()
 }
 
-fn tagged<'a>(line: &'a str, kind: &str) -> Option<Tagged<'a>> {
+fn tagged<'input>(line: &'input str, kind: &str) -> Option<Tagged<'input>> {
     let body = line
         .strip_prefix('[')?
         .strip_prefix(kind)?

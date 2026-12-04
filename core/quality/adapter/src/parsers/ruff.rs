@@ -50,20 +50,20 @@ fn ruff_position(
     })
 }
 
-struct Mapper<'a> {
-    notebooks: &'a [(&'a str, &'a str)],
-    parsed: Vec<(&'a str, Notebook<'a>)>,
+struct Mapper<'input> {
+    notebooks: &'input [(&'input str, &'input str)],
+    parsed: Vec<(&'input str, Notebook<'input>)>,
 }
 
-impl<'a> Mapper<'a> {
-    fn new(notebooks: &'a [(&'a str, &'a str)]) -> Self {
+impl<'input> Mapper<'input> {
+    fn new(notebooks: &'input [(&'input str, &'input str)]) -> Self {
         Self {
             notebooks,
             parsed: Vec::new(),
         }
     }
 
-    fn notebook(&mut self, tool: &'static str, path: &str) -> Result<&Notebook<'a>, ParseError> {
+    fn notebook(&mut self, tool: &'static str, path: &str) -> Result<&Notebook<'input>, ParseError> {
         let inconsistent = || ParseError::Shape {
             tool,
             detail: format!("{path}: notebook cache is inconsistent"),

@@ -5,7 +5,7 @@ const TOOL: &str = "cmakelint";
 
 const TOTAL: &str = "Total Errors: ";
 
-fn split_line<'a>(line: &'a str, files: &[&'a str]) -> Option<(&'a str, u64, &'a str, &'a str)> {
+fn split_line<'input>(line: &'input str, files: &[&'input str]) -> Option<(&'input str, u64, &'input str, &'input str)> {
     let mut best: Option<(&str, u64, &str, &str)> = None;
     for file in files {
         let Some(rest) = line.strip_prefix(file).and_then(|r| r.strip_prefix(':')) else {

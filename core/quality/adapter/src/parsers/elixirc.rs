@@ -16,7 +16,7 @@ const DIALECT: Dialect = Dialect {
 
 const LATIN1: &str = "native name encoding of latin1";
 
-fn checked_path<'a>(path: &'a str, files: &[&'a str]) -> &'a str {
+fn checked_path<'input>(path: &'input str, files: &[&'input str]) -> &'input str {
     if files.contains(&path) {
         return path;
     }

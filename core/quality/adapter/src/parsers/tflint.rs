@@ -30,10 +30,10 @@ fn position(value: &serde_json::Value) -> TextPosition {
     }
 }
 
-fn located<'a>(
-    files: &[&'a str],
+fn located<'input>(
+    files: &[&'input str],
     range: &serde_json::Value,
-) -> Result<(&'a str, TextPosition, Option<TextPosition>), ParseError> {
+) -> Result<(&'input str, TextPosition, Option<TextPosition>), ParseError> {
     let name = range
         .get("filename")
         .and_then(serde_json::Value::as_str)

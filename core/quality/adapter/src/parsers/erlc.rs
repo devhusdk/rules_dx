@@ -14,7 +14,7 @@ const DIALECT: Dialect = Dialect {
     bracket_rule: false,
 };
 
-fn checked_path<'a>(name: &'a str, files: &[&'a str]) -> &'a str {
+fn checked_path<'input>(name: &'input str, files: &[&'input str]) -> &'input str {
     if name.contains('/') {
         return name;
     }

@@ -121,7 +121,7 @@ fn summary(header: &str, reported: &str) -> String {
         .to_owned()
 }
 
-pub(super) fn strip_ansi(line: &str) -> String {
+pub(in super) fn strip_ansi(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     while let Some(ch) = chars.next() {

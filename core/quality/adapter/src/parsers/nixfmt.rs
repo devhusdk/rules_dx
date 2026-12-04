@@ -29,9 +29,9 @@ pub fn parse_nixfmt(
     }
 }
 
-enum Header<'a> {
-    Unformatted(&'a str),
-    Located(&'a str, u64, u64),
+enum Header<'input> {
+    Unformatted(&'input str),
+    Located(&'input str, u64, u64),
 }
 
 fn records(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
@@ -112,7 +112,7 @@ fn is_source_line(line: &str) -> bool {
             .is_some_and(|rest| rest.starts_with(" |"))
 }
 
-fn header<'a>(line: &str, files: &[&'a str]) -> Result<Option<Header<'a>>, ParseError> {
+fn header<'input>(line: &str, files: &[&'input str]) -> Result<Option<Header<'input>>, ParseError> {
     if let Some(path) = line.strip_suffix(": not formatted") {
         return Ok(Some(Header::Unformatted(known_native(TOOL, files, path)?)));
     }

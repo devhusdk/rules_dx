@@ -2,10 +2,10 @@ use super::{FileFinding, ParseError, finding, lines, located, missing, require_f
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-fn ty_diagnostic<'a>(
-    line: &'a str,
-    files: &[&'a str],
-) -> Result<(&'a str, u64, u64, ToolSeverity, &'a str, String), ParseError> {
+fn ty_diagnostic<'input>(
+    line: &'input str,
+    files: &[&'input str],
+) -> Result<(&'input str, u64, u64, ToolSeverity, &'input str, String), ParseError> {
     const TOOL: &str = "ty";
     let (path, rest) = located(TOOL, line, files)?;
     let mut parts = rest.splitn(3, ':');

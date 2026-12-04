@@ -45,7 +45,7 @@ fn severity_of(word: &str, tag: &str) -> Result<ToolSeverity, ParseError> {
     }
 }
 
-fn checked<'a>(files: &[&'a str], reported: &str) -> Result<&'a str, ParseError> {
+fn checked<'input>(files: &[&'input str], reported: &str) -> Result<&'input str, ParseError> {
     let reported = reported.replace('\\', "/");
     let found = files
         .iter()

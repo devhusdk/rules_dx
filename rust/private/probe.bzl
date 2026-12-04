@@ -36,12 +36,15 @@ _DX_MODULE = Label("//rust:extensions.bzl").repo_name.removesuffix("+")
 def _pinned(file):
     """Returns whether file comes from a repo that rules_rust's extensions or the rules_dx rust_toolchains extension created.
 
-    Extension repos are named `<module>+<extension>+<repo>`, so the decision reads the owner's repo name fields, not its path.
+    Extension repos are named `+<extension>+<repo>` for the root module and `<module>++<extension>+<repo>` for a dependency, so the decision reads the owner's repo name fields, not its path.
     """
     parts = file.owner.repo_name.split("+")
-    if len(parts) != 3:
+    if len(parts) == 4 and parts[1] == "":
+        module, extension = parts[0], parts[2]
+    elif len(parts) == 3:
+        module, extension = parts[0], parts[1]
+    else:
         return False
-    module, extension = parts[0], parts[1]
     return module == "rules_rust" or (module == _DX_MODULE and extension == "rust_toolchains")
 
 def _tool(ctx, name):

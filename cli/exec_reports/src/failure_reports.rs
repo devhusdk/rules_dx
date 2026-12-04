@@ -3,8 +3,10 @@ use dx_bep::{BuildFailure, StderrRef, collect_build_failures};
 use dx_exec_core::common::{check_stdout_write, emit_built, report_failed, write_report_document};
 use dx_output::{OutputMode, build_failure_event, report_event};
 use dx_plan::args::Invocation;
+use dx_plan::reports::Destination;
 use dx_plan::reports::PlannedReport;
 use serde_json::{Map, Value, json};
+use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
 
@@ -13,11 +15,11 @@ const STDERR_LIMIT: u64 = 64 * 1024;
 const TOTAL_LIMIT: u64 = 1024 * 1024;
 
 struct Capture {
-    status: &'static str,
     bytes: u64,
-    truncated: bool,
     redacted_lines: u64,
+    status: &'static str,
     text: Option<String>,
+    truncated: bool,
 }
 
 fn is_redacted(line: &str) -> bool {
@@ -41,7 +43,7 @@ fn capture_stderr(failure: &BuildFailure, structured: bool, budget: &mut u64) ->
         StderrRef::Absent => return unavailable("absent"),
         StderrRef::Local(path) => path,
     };
-    let Ok(file) = std::fs::File::open(path) else {
+    let Ok(file) = File::open(path) else {
         return unavailable("unreadable");
     };
     let size = file.metadata().map_or(0, |meta| meta.len());
@@ -112,7 +114,7 @@ fn document(bep: &Path, bazel_code: i32) -> (String, bool) {
     let mut records: Vec<Value> = Vec::new();
     let mut omitted = 0usize;
     if bazel_code != 0 {
-        match std::fs::File::open(bep) {
+        match File::open(bep) {
             Ok(file) => {
                 let collected = collect_build_failures(BufReader::new(file));
                 problem = collected.problem;
@@ -150,6 +152,12 @@ fn document(bep: &Path, bazel_code: i32) -> (String, bool) {
     (text, complete)
 }
 
+/// Write failure reports.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn write_failure_reports(
     invocation: &Invocation,
     workspace: &Path,
@@ -181,7 +189,7 @@ pub fn write_failure_reports(
                 report_event("failures", planned.destination.display(), complete),
             )?;
         } else if matches!(invocation.output, OutputMode::Text { .. })
-            && planned.destination != dx_plan::reports::Destination::Stdout
+            && planned.destination != Destination::Stdout
         {
             check_stdout_write(writeln!(
                 out,

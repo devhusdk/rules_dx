@@ -1,25 +1,42 @@
+use core::mem;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The action diagnostic type.
 pub struct ActionDiagnostic {
-    pub severity: &'static str,
+    /// The code field.
     pub code: Option<String>,
-    pub message: String,
-    pub file: Option<String>,
-    pub line: Option<u64>,
+    /// The column field.
     pub column: Option<u64>,
+    /// The file field.
+    pub file: Option<String>,
+    /// The line field.
+    pub line: Option<u64>,
+    /// The message field.
+    pub message: String,
+    /// The related field.
     pub related: Vec<ActionRelated>,
+    /// The severity field.
+    pub severity: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The action related type.
 pub struct ActionRelated {
-    pub role: &'static str,
-    pub message: String,
-    pub file: Option<String>,
-    pub line: Option<u64>,
-    pub column: Option<u64>,
-    pub replacement: Option<String>,
+    /// The applicability field.
     pub applicability: Option<String>,
+    /// The column field.
+    pub column: Option<u64>,
+    /// The file field.
+    pub file: Option<String>,
+    /// The line field.
+    pub line: Option<u64>,
+    /// The message field.
+    pub message: String,
+    /// The replacement field.
+    pub replacement: Option<String>,
+    /// The role field.
+    pub role: &'static str,
 }
 
 const MAX_RELATED: usize = 32;
@@ -30,13 +47,13 @@ const MAX_RELATED: usize = 32;
     reason = "field names mirror the rustc JSON diagnostic"
 )]
 struct Message {
-    message: String,
-    code: Option<Code>,
-    level: String,
-    #[serde(default)]
-    spans: Vec<Span>,
     #[serde(default)]
     children: Vec<serde_json::Value>,
+    code: Option<Code>,
+    level: String,
+    message: String,
+    #[serde(default)]
+    spans: Vec<Span>,
 }
 
 #[derive(Deserialize)]
@@ -46,23 +63,23 @@ struct Code {
 
 #[derive(Deserialize)]
 struct Span {
-    file_name: String,
-    line_start: u64,
     column_start: u64,
+    file_name: String,
     is_primary: bool,
     label: Option<String>,
+    line_start: u64,
     suggested_replacement: Option<String>,
     suggestion_applicability: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct Child {
-    message: String,
-    level: String,
-    #[serde(default)]
-    spans: Vec<Span>,
     #[serde(default)]
     children: Vec<serde_json::Value>,
+    level: String,
+    message: String,
+    #[serde(default)]
+    spans: Vec<Span>,
 }
 
 fn first_line(text: &str) -> &str {
@@ -141,6 +158,8 @@ fn collect_related(diagnostic: &Message) -> Vec<ActionRelated> {
     out
 }
 
+/// Parse.
+#[inline]
 pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
     let text = String::from_utf8_lossy(stderr);
     let mut found = Vec::new();
@@ -248,9 +267,9 @@ fn rendered_location(line: &str) -> Option<(String, u64, u64)> {
     Some((file.to_owned(), line, column))
 }
 
-struct Gutter<'a> {
+struct Gutter<'input> {
+    content: &'input str,
     number: Option<u64>,
-    content: &'a str,
 }
 
 fn gutter(line: &str) -> Option<Gutter<'_>> {
@@ -325,7 +344,7 @@ fn parse_rendered(text: &str) -> Vec<ActionDiagnostic> {
         let Some(last) = found.last_mut() else {
             continue;
         };
-        let was_connector = std::mem::take(&mut connector);
+        let was_connector = mem::take(&mut connector);
         if let Some((path, row, column)) = rendered_location(line) {
             file = Some(path.clone());
             source_line = None;

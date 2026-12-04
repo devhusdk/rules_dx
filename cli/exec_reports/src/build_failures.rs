@@ -7,7 +7,9 @@ use dx_output::{
     BuildFailureEvent, FailureDiagnostic, FailureRelated, NoticeEvent, OutputMode,
     build_failure_event, notice_event,
 };
+use std::collections::HashMap;
 use std::fmt;
+use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
 
@@ -17,13 +19,13 @@ const LINK_PREFIX: &str = "linking with";
 const NOT_BUILT: &str = "target_not_built";
 
 struct Diagnostics {
+    items: Vec<ActionDiagnostic>,
     status: &'static str,
     total: u64,
-    items: Vec<ActionDiagnostic>,
 }
 
 fn read_stderr(path: &Path) -> Option<Vec<u8>> {
-    let file = std::fs::File::open(path).ok()?;
+    let file = File::open(path).ok()?;
     let mut bytes = Vec::new();
     file.take(STDERR_LIMIT + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 > STDERR_LIMIT {
@@ -196,7 +198,7 @@ fn identity(event: &BuildFailureEvent) -> String {
 
 fn dedupe(events: Vec<BuildFailureEvent>) -> Vec<BuildFailureEvent> {
     let mut merged: Vec<BuildFailureEvent> = Vec::new();
-    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
     for event in events {
         let key = identity(&event);
         let Some(first) = seen.get(&key).and_then(|&at| merged.get_mut(at)) else {
@@ -228,7 +230,7 @@ fn add_skip_reason(event: &mut BuildFailureEvent) {
     }
 }
 
-struct Described<'a>(&'a BuildFailureEvent);
+struct Described<'input>(&'input BuildFailureEvent);
 
 impl fmt::Display for Described<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -313,12 +315,22 @@ fn unavailable(
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// The reported failures type.
 pub struct ReportedFailures {
-    pub count: usize,
-    pub compile_only: bool,
+    /// The build stage field.
     pub build_stage: bool,
+    /// The compile only field.
+    pub compile_only: bool,
+    /// The count field.
+    pub count: usize,
 }
 
+/// Report build failures.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn report_build_failures(
     bep: &Path,
     output: OutputMode,
@@ -328,6 +340,12 @@ pub fn report_build_failures(
     report_own_build_failures(bep, &dx_bep::Foreign::default(), output, out, err)
 }
 
+/// Report own build failures.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn report_own_build_failures(
     bep: &Path,
     foreign: &dx_bep::Foreign,
@@ -335,7 +353,7 @@ pub fn report_own_build_failures(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ReportedFailures, i32> {
-    let file = match std::fs::File::open(bep) {
+    let file = match File::open(bep) {
         Ok(file) => file,
         Err(error) => {
             unavailable(
@@ -397,6 +415,7 @@ pub fn report_own_build_failures(
 mod tests {
     use super::{BuildFailureEvent, FailureDiagnostic, FailureRelated, dedupe};
     use serde_json::Value;
+    use std::io::ErrorKind;
 
     #[test]
     fn events_that_differ_only_in_related_still_dedupe() {
@@ -490,7 +509,7 @@ mod tests {
         assert_eq!(
             super::unavailable(
                 dx_output::OutputMode::Json,
-                &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+                &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
                 &mut err,
                 "gone",
             ),

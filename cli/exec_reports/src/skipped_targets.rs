@@ -1,27 +1,38 @@
 use dx_bep::{EventGap, EventLedger};
 use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
 use dx_output::{NoticeEvent, OutputMode, notice_event};
+use dx_path::state::SKIPPED_TARGETS;
 use dx_plan::args::Invocation;
+use dx_plan::resolve;
 use dx_plan::resolve::{GraphCache, QueryRunner, SelectionContext};
+use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 
 const UNSUPPORTED_JSON: &str = include_str!("unsupported.json");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The skip group type.
 pub struct SkipGroup {
+    /// The count field.
     pub count: usize,
+    /// The language field.
     pub language: Option<SkipLanguage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The skip language type.
 pub struct SkipLanguage {
-    pub title: String,
+    /// The reason field.
     pub reason: String,
+    /// The title field.
+    pub title: String,
 }
 
+/// Read skipped.
+#[inline]
 pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
-    let Ok(file) = std::fs::File::open(bep) else {
+    let Ok(file) = File::open(bep) else {
         return Vec::new();
     };
     let mut ledger = EventLedger::default();
@@ -71,6 +82,8 @@ fn known_languages(json: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 
+/// Language in message.
+#[inline]
 pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
     if !message.contains("explicitly requested") {
         return None;
@@ -81,6 +94,8 @@ pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
         .map(|(_, title, reason)| SkipLanguage { title, reason })
 }
 
+/// Group skipped.
+#[inline]
 pub fn group_skipped(
     skipped: &[EventGap],
     invocation: &Invocation,
@@ -99,16 +114,15 @@ pub fn group_skipped(
             .collect();
         let expr = format!(
             "allpaths({}, {})",
-            dx_plan::resolve::set_expression(labels),
-            dx_plan::resolve::set_expression(&targets)
+            resolve::set_expression(labels),
+            resolve::set_expression(&targets)
         );
         selection
             .selection_argv("cquery", &["--output=label".to_owned()], &expr)
             .ok()
     };
     let cache = |constraints: &[&str], labels: &[String]| {
-        argv(constraints, labels)
-            .map(|argv| GraphCache::new(workspace, dx_path::state::SKIPPED_TARGETS, &argv))
+        argv(constraints, labels).map(|argv| GraphCache::new(workspace, SKIPPED_TARGETS, &argv))
     };
     group_with(skipped, UNSUPPORTED_JSON, cache, |constraints, labels| {
         let argv = argv(constraints, labels)?;
@@ -241,6 +255,12 @@ fn groups_for(
     groups
 }
 
+/// Skipped notice.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn skipped_notice(
     output: OutputMode,
     out: &mut dyn Write,
@@ -287,6 +307,12 @@ pub fn skipped_notice(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::Cell;
+    use core::cell::RefCell;
+    use dx_path::state::SKIPPED_TARGETS;
+    use std::env;
+    use std::fs;
+    use std::process;
 
     fn skipped_line(label: &str) -> String {
         serde_json::json!({
@@ -325,7 +351,7 @@ mod tests {
     }
 
     fn counted(
-        calls: &std::cell::RefCell<Vec<usize>>,
+        calls: &RefCell<Vec<usize>>,
     ) -> impl Fn(&[&str], &[String]) -> Option<Vec<String>> + '_ {
         move |constraints, labels| {
             calls.borrow_mut().push(constraints.len());
@@ -335,7 +361,7 @@ mod tests {
 
     #[test]
     fn one_query_when_no_language_explains_the_skips() {
-        let calls = std::cell::RefCell::new(Vec::new());
+        let calls = RefCell::new(Vec::new());
         let groups = group_with(
             &[gap("//b:z"), gap("//b:w")],
             JSON,
@@ -348,7 +374,7 @@ mod tests {
 
     #[test]
     fn languages_are_queried_only_after_the_union_hits() {
-        let calls = std::cell::RefCell::new(Vec::new());
+        let calls = RefCell::new(Vec::new());
         let groups = group_with(
             &[gap("//a:x"), gap("//b:z")],
             JSON,
@@ -362,8 +388,8 @@ mod tests {
 
     #[test]
     fn reads_only_skipped_targets() {
-        let dir = std::env::temp_dir().join(format!("dx-skipped-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = env::temp_dir().join(format!("dx-skipped-{}", process::id()));
+        fs::create_dir_all(&dir).unwrap();
         let bep = dir.join("bep.json");
         let done = serde_json::json!({
             "id": {"targetCompleted": {"label": "//a:ok", "configuration": {"id": "c"}}},
@@ -375,9 +401,9 @@ mod tests {
             skipped_line("//a:y"),
             done
         );
-        std::fs::write(&bep, text).unwrap();
+        fs::write(&bep, text).unwrap();
         assert_eq!(read_skipped(&bep).len(), 2);
-        std::fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -422,16 +448,12 @@ mod tests {
         move |constraints, labels| {
             let mut argv: Vec<String> = constraints.iter().map(|c| (*c).to_owned()).collect();
             argv.extend_from_slice(labels);
-            Some(GraphCache::new(
-                root,
-                dx_path::state::SKIPPED_TARGETS,
-                &argv,
-            ))
+            Some(GraphCache::new(root, SKIPPED_TARGETS, &argv))
         }
     }
 
     fn answering(
-        calls: &std::cell::RefCell<Vec<usize>>,
+        calls: &RefCell<Vec<usize>>,
     ) -> impl Fn(&[&str], &[String]) -> Option<Vec<String>> + '_ {
         move |constraints, labels| {
             calls.borrow_mut().push(constraints.len());
@@ -446,7 +468,7 @@ mod tests {
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         dx_test_scratch::write(root, "a/BUILD.bazel", "").unwrap();
         let skipped = [gap("//a:x"), gap("//b:z")];
-        let calls = std::cell::RefCell::new(Vec::new());
+        let calls = RefCell::new(Vec::new());
         let first = group_with(&skipped, JSON, cached_in(root), answering(&calls));
         let warm = group_with(&skipped, JSON, cached_in(root), answering(&calls));
         assert_eq!(warm, first);
@@ -467,7 +489,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-skipped-cache-").unwrap();
         let root = scratch.path();
         dx_test_scratch::write(root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
-        let calls = std::cell::Cell::new(0);
+        let calls = Cell::new(0);
         let flaky = |constraints: &[&str], labels: &[String]| {
             calls.set(calls.get() + 1);
             (constraints.len() > 1)

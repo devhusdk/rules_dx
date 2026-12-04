@@ -866,9 +866,8 @@ Source: dx. Native file: `.cmakelintrc`.
 ```diff
 --- a/core/quality/tiers/cmakelint/strict.cmakelintrc
 +++ b/core/quality/tiers/cmakelint/strict.cmakelintrc
-@@ -1,2 +1,2 @@
- # gersemi owns layout, so the whitespace and line length checks are off.
--filter=-linelength,-whitespace/eol,-whitespace/extra,-whitespace/indent,-whitespace/mismatch,-whitespace/newline,-whitespace/tabs,-convention/filename
+@@ -0,0 +1,2 @@
++# gersemi owns layout, so the whitespace and line length checks are off.
 +filter=-linelength,-whitespace/eol,-whitespace/extra,-whitespace/indent,-whitespace/mismatch,-whitespace/newline,-whitespace/tabs
 ```
 
@@ -1580,14 +1579,12 @@ Source: dx. Native file: `*.toml`.
 ```diff
 --- a/core/quality/tiers/pydoclint/strict.toml
 +++ b/core/quality/tiers/pydoclint/strict.toml
-@@ -1,5 +1,11 @@
--# Numpy-style docstrings. Short docstrings are not checked.
+@@ -1 +1,11 @@
 +# Numpy-style docstrings. Every docstring is checked, including class attributes and yields.
  [tool.pydoclint]
- style = "numpy"
--skip-checking-short-docstrings = true
++style = "numpy"
 +skip-checking-short-docstrings = false
- check-arg-order = true
++check-arg-order = true
 +check-class-attributes = true
 +check-yield-types = true
 +check-style-mismatch = true
@@ -1603,112 +1600,8 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 ```diff
 --- a/core/quality/tiers/ruff/strict.toml
 +++ b/core/quality/tiers/ruff/strict.toml
-@@ -1,108 +1,25 @@
- [lint]
--select = [
--  "S",
--  "PLE",
--  "PLW0120",
--  "PLW0127",
--  "PLW0128",
--  "PLW0129",
--  "PLW0131",
--  "PLW0133",
--  "PLW0177",
--  "PLW0245",
--  "PLW0406",
--  "PLW0602",
--  "PLW0642",
--  "PLW0711",
--  "PLW1501",
--  "PLW1507",
--  "PLW1508",
--  "PLW1509",
--  "PLW1510",
--  "PLW1641",
--  "PLW2101",
--  "PT010",
--  "PT011",
--  "PT015",
--  "PT017",
--  "PT025",
--  "PT026",
--  "PT030",
--  # syntax errors
--  "E902",
--  # pyflakes
--  "F401",
--  "F402",
--  "F403",
--  "F404",
--  "F405",
--  "F406",
--  "F407",
--  "F501",
--  "F502",
--  "F503",
--  "F504",
--  "F505",
--  "F506",
--  "F507",
--  "F508",
--  "F509",
--  "F521",
--  "F522",
--  "F523",
--  "F524",
--  "F525",
--  "F601",
--  "F602",
--  "F621",
--  "F622",
--  "F631",
--  "F632",
--  "F633",
--  "F634",
--  "F701",
--  "F702",
--  "F704",
--  "F706",
--  "F707",
--  "F722",
--  "F811",
--  "F821",
--  "F822",
--  "F823",
--  "F841",
--  "F842",
--  "F901",
--  # bugbear
--  "B002",
--  "B003",
--  "B004",
--  "B005",
--  "B006",
--  "B008",
--  "B012",
--  "B014",
--  "B015",
--  "B016",
--  "B017",
--  "B018",
--  "B019",
--  "B020",
--  "B021",
--  "B022",
--  "B023",
--  "B025",
--  "B026",
--  "B029",
--  "B030",
--  "B031",
--  "B032",
--  "B033",
--  "B034",
--  "B035",
--  "B039",
--  # deprecated APIs
--  "UP005",
+@@ -0,0 +1,25 @@
++[lint]
 +select = ["ALL"]
 +ignore = [
 +  "COM812",
@@ -1726,9 +1619,8 @@ Source: dx. Native file: `ruff.toml, .ruff.toml`.
 +  "Q004",
 +  "S603",
 +  "W191",
- ]
--ignore = ["S101", "S603"]
- preview = false
++]
++preview = false
 +
 +[lint.per-file-ignores]
 +"*_test.py" = ["S101", "ARG"]

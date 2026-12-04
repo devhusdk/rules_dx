@@ -59,7 +59,7 @@ func TestInherit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(cfg.Checks, "SA*") || cfg.Checks[len(cfg.Checks)-1] != "ST1003" {
+	if !slices.Contains(cfg.Checks, "all") || cfg.Checks[len(cfg.Checks)-1] != "ST1003" {
 		t.Errorf("checks = %v", cfg.Checks)
 	}
 	if !slices.Contains(names2(selectAnalyzers(cfg)), "ST1003") || slices.Contains(names2(selectAnalyzers(cfg)), "ST1000") {
@@ -101,7 +101,7 @@ func names2(list []*analysis.Analyzer) []string {
 	return out
 }
 
-func TestDefaultMatchesStandardProfile(t *testing.T) {
+func TestStandardProfileIsTheToolDefault(t *testing.T) {
 	conf := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), os.Getenv("STANDARD_CONF"))
 	profile, err := loadConfig(conf)
 	if err != nil {
@@ -110,14 +110,14 @@ func TestDefaultMatchesStandardProfile(t *testing.T) {
 	got := names2(selectAnalyzers(defaultConfig()))
 	want := names2(selectAnalyzers(profile))
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("default checks differ from standard.conf:\n%v\n%v", got, want)
+		t.Errorf("standard.conf changes the staticcheck default:\n%v\n%v", got, want)
 	}
-	for _, off := range []string{"S1000", "ST1000", "ST1005", "SA9003"} {
+	for _, off := range []string{"ST1000", "ST1003", "SA9003"} {
 		if slices.Contains(got, off) {
-			t.Errorf("%s should be off in standard", off)
+			t.Errorf("%s is off by default and should be off in standard", off)
 		}
 	}
-	for _, on := range []string{"SA1000", "SA4006", "U1000"} {
+	for _, on := range []string{"S1000", "ST1005", "SA1000", "SA4006", "U1000"} {
 		if !slices.Contains(got, on) {
 			t.Errorf("%s should run in standard", on)
 		}

@@ -37,6 +37,12 @@ fn main() -> Result<(), String> {
             None => analyses.insert(name, true),
         };
     }
+    let tier_names = quoted_names(govet)?.len() + quoted_names(staticcheck)?.len();
+    // A tier that lists nothing is the tool default, which gopls already runs.
+    if tier_names == 0 {
+        println!("{{}}");
+        return Ok(());
+    }
     println!("{{");
     println!("  \"ui.diagnostic.staticcheck\": true,");
     println!("  \"ui.diagnostic.analyses\": {{");

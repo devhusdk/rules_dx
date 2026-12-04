@@ -69,7 +69,12 @@ func position(fset *token.FileSet, at token.Position) token.Pos {
 
 func defaultConfig() config.Config {
 	cfg := config.DefaultConfig
-	cfg.Checks = []string{"SA*", "-SA9003", "U1000"}
+	cfg.Checks = []string{"all"}
+	for _, a := range allAnalyzers() {
+		if a.Doc.NonDefault {
+			cfg.Checks = append(cfg.Checks, "-"+a.Analyzer.Name)
+		}
+	}
 	return cfg
 }
 

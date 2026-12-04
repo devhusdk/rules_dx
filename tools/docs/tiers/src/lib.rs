@@ -124,13 +124,17 @@ pub fn standard_page(
 ) -> Result<String, TiersError> {
     let mut out = intro(
         "Standard tiers",
-        "This page shows the config each lint and format tool runs with when you opt down to the standard tier.",
+        "This page shows the config each lint and format tool runs with when you opt down to the standard tier. The standard tier is each tool's own default, so a tool with no config here runs with nothing added and nothing removed.",
         "standard",
         "Each section below shows the full standard config of one tool.",
     );
     for tier in tiers {
         let body = read(files, &tier.standard_path)?;
         out.push_str(&header(tier));
+        if body.trim().is_empty() {
+            out.push_str("No config file. The tool runs with its own defaults.\n\n");
+            continue;
+        }
         block(&mut out, extension(&tier.standard_path), body);
     }
     Ok(trim(out))
@@ -221,6 +225,14 @@ mod tests {
         assert!(strict.contains("Same as the standard tier."));
         let standard = standard_page(&[tier()], &files).expect("page");
         assert!(standard.contains("```json\n{}\n```"));
+    }
+
+    #[test]
+    fn empty_standard_config_says_the_tool_default_applies() {
+        let files = files("", "{\"a\": 2}\n");
+        let standard = standard_page(&[tier()], &files).expect("page");
+        assert!(standard.contains("runs with its own defaults"));
+        assert!(!standard.contains("```json"));
     }
 
     #[test]

@@ -9,7 +9,7 @@ dx_diagnostics_test(
         "--skip",
         "strict_profile_reports_modernize_and_standard_does_not",
         "--skip",
-        "standard_tier_fails_on_bug_checks_and_skips_style_checks",
+        "standard_tier_runs_only_the_tool_default_checks",
         "--skip",
         "strict_tier_fails_on_style_checks_too",
     ],

@@ -72,7 +72,7 @@ fn lint_finding_is_an_error() {
 }
 
 #[test]
-fn standard_tier_reports_unused_function_and_parameter() {
+fn standard_tier_reports_compiler_diagnostics_only() {
     let tool = file("DX_CLANG_TIDY");
     let policy = file("DX_TIDY_STANDARD").to_string_lossy().into_owned();
     let config = format!("--config-file={policy}");
@@ -91,8 +91,8 @@ fn standard_tier_reports_unused_function_and_parameter() {
     )
     .expect("clang-tidy runs");
     let out = run.combined();
-    assert!(out.contains("misc-unused-parameters"), "{out}");
     assert!(out.contains("clang-diagnostic-unused-function"), "{out}");
+    assert!(!out.contains("misc-unused-parameters"), "{out}");
 }
 
 fn profile_output_for(profile: &str, source: &str) -> String {
@@ -121,14 +121,13 @@ fn strict_profile_reports_modernize_and_standard_does_not() {
     assert!(strict.contains("misc-unused-parameters"), "{strict}");
     let standard = profile_output("DX_STANDARD");
     assert!(!standard.contains("modernize-use-using"), "{standard}");
-    assert!(standard.contains("misc-unused-parameters"), "{standard}");
+    assert!(!standard.contains("misc-unused-parameters"), "{standard}");
 }
 
 #[test]
-fn standard_tier_fails_on_bug_checks_and_skips_style_checks() {
+fn standard_tier_runs_only_the_tool_default_checks() {
     let out = profile_output_for("DX_STANDARD", "DX_TIERS");
-    assert!(out.contains("error: 'atoi' used to convert"), "{out}");
-    assert!(out.contains("cert-err34-c"), "{out}");
+    assert!(!out.contains("cert-err34-c"), "{out}");
     assert!(!out.contains("readability-magic-numbers"), "{out}");
     assert!(!out.contains("misc-use-internal-linkage"), "{out}");
 }

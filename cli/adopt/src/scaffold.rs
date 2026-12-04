@@ -1850,8 +1850,8 @@ mod tests {
         };
         let strict: serde_json::Value =
             serde_json::from_str(&render_editor_settings(&go, &strict_tools)).expect("json");
-        assert_eq!(standard["ui.diagnostic.staticcheck"], true);
-        assert_eq!(standard["ui.diagnostic.analyses"]["shadow"], false);
+        assert!(standard.get("ui.diagnostic.analyses").is_none());
+        assert_eq!(strict["ui.diagnostic.staticcheck"], true);
         assert_eq!(strict["ui.diagnostic.analyses"]["shadow"], true);
         assert!(standard.get("go.vetFlags").is_none());
         let none = render_editor_settings(&std::collections::BTreeSet::new(), &strict_tools);

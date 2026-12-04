@@ -1,6 +1,6 @@
 # Standard tiers
 
-This page shows the config each lint and format tool runs with when you opt down to the standard tier.
+This page shows the config each lint and format tool runs with when you opt down to the standard tier. The standard tier is each tool's own default, so a tool with no config here runs with nothing added and nothing removed.
 
 ## Pick the tier
 
@@ -325,10 +325,7 @@ disabled=false
 
 Source: dx. Native file: `.cmakelintrc`.
 
-```cmakelintrc
-# gersemi owns layout, so the whitespace and line length checks are off.
-filter=-linelength,-whitespace/eol,-whitespace/extra,-whitespace/indent,-whitespace/mismatch,-whitespace/newline,-whitespace/tabs,-convention/filename
-```
+No config file. The tool runs with its own defaults.
 
 ### dart
 
@@ -767,127 +764,14 @@ Source: dx. Native file: `PSScriptAnalyzerSettings.psd1`.
 Source: dx. Native file: `*.toml`.
 
 ```toml
-# Numpy-style docstrings. Short docstrings are not checked.
 [tool.pydoclint]
-style = "numpy"
-skip-checking-short-docstrings = true
-check-arg-order = true
 ```
 
 ### ruff
 
 Source: dx. Native file: `ruff.toml, .ruff.toml`.
 
-```toml
-[lint]
-select = [
-  "S",
-  "PLE",
-  "PLW0120",
-  "PLW0127",
-  "PLW0128",
-  "PLW0129",
-  "PLW0131",
-  "PLW0133",
-  "PLW0177",
-  "PLW0245",
-  "PLW0406",
-  "PLW0602",
-  "PLW0642",
-  "PLW0711",
-  "PLW1501",
-  "PLW1507",
-  "PLW1508",
-  "PLW1509",
-  "PLW1510",
-  "PLW1641",
-  "PLW2101",
-  "PT010",
-  "PT011",
-  "PT015",
-  "PT017",
-  "PT025",
-  "PT026",
-  "PT030",
-  # syntax errors
-  "E902",
-  # pyflakes
-  "F401",
-  "F402",
-  "F403",
-  "F404",
-  "F405",
-  "F406",
-  "F407",
-  "F501",
-  "F502",
-  "F503",
-  "F504",
-  "F505",
-  "F506",
-  "F507",
-  "F508",
-  "F509",
-  "F521",
-  "F522",
-  "F523",
-  "F524",
-  "F525",
-  "F601",
-  "F602",
-  "F621",
-  "F622",
-  "F631",
-  "F632",
-  "F633",
-  "F634",
-  "F701",
-  "F702",
-  "F704",
-  "F706",
-  "F707",
-  "F722",
-  "F811",
-  "F821",
-  "F822",
-  "F823",
-  "F841",
-  "F842",
-  "F901",
-  # bugbear
-  "B002",
-  "B003",
-  "B004",
-  "B005",
-  "B006",
-  "B008",
-  "B012",
-  "B014",
-  "B015",
-  "B016",
-  "B017",
-  "B018",
-  "B019",
-  "B020",
-  "B021",
-  "B022",
-  "B023",
-  "B025",
-  "B026",
-  "B029",
-  "B030",
-  "B031",
-  "B032",
-  "B033",
-  "B034",
-  "B035",
-  "B039",
-  # deprecated APIs
-  "UP005",
-]
-ignore = ["S101", "S603"]
-preview = false
-```
+No config file. The tool runs with its own defaults.
 
 ### shfmt
 

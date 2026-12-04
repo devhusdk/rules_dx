@@ -20,9 +20,9 @@ func has(list []*analysis.Analyzer, name string) bool {
 	return false
 }
 
-var strictNames = []string{"bodyclose", "errorlint", "exhaustive", "fieldalignment", "forvar", "noctx", "shadow", "sqlclosecheck"}
+var strictNames = []string{"atomicalign", "bodyclose", "deepequalerrors", "errorlint", "exhaustive", "fieldalignment", "forvar", "httpmux", "nilness", "noctx", "reflectvaluecompare", "shadow", "sortslice", "sqlclosecheck", "unusedwrite"}
 
-var standardNames = []string{"atomicalign", "deepequalerrors", "httpmux", "nilness", "printf", "reflectvaluecompare", "scannererr", "sortslice", "sqlrowserr", "unusedwrite"}
+var standardNames = []string{"printf", "scannererr", "sqlrowserr", "waitgroup"}
 
 func TestStandardRunsTheDefaults(t *testing.T) {
 	if err := configure([]string{"-profile=standard"}); err != nil {

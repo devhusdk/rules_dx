@@ -55,6 +55,7 @@ fn strict_enables_no_policy_family() {
         "bugprone-*",
         "cert-*",
         "clang-analyzer-*",
+        "clang-diagnostic-*",
         "performance-*",
         "readability-*",
     ] {
@@ -77,20 +78,14 @@ fn strict_enables_no_policy_family() {
 }
 
 #[test]
-fn both_tiers_fail_on_any_diagnostic() {
-    for tier in ["standard.clang-tidy", "strict.clang-tidy"] {
-        assert_eq!(warnings_as_errors(tier), "'*'", "{tier}");
-    }
+fn strict_fails_on_any_diagnostic() {
+    assert_eq!(warnings_as_errors("strict.clang-tidy"), "'*'");
 }
 
 #[test]
-fn standard_names_each_check_and_enables_no_family() {
+fn standard_runs_the_tool_default_checks() {
     let standard = checks("standard.clang-tidy");
-    assert!(!standard.is_empty());
-    for entry in &standard {
-        assert!(
-            !entry.contains('*') && !entry.starts_with('-'),
-            "standard lists only explicit checks: {entry}"
-        );
-    }
+    assert_eq!(standard, ["clang-diagnostic-*", "clang-analyzer-*"]);
+    let text = std::fs::read_to_string(tier_file("standard.clang-tidy")).expect("readable");
+    assert!(!text.contains("WarningsAsErrors"), "{text}");
 }

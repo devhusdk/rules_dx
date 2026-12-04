@@ -82,7 +82,7 @@ fn env_bootstrap() {
     ] {
         assert_eq!(
             host(tool),
-            format!("{tool}{}", EXE_SUFFIX),
+            format!("{tool}{EXE_SUFFIX}"),
             "generated host name is not native for {tool}"
         );
         assert!(

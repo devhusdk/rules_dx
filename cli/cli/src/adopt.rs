@@ -42,37 +42,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
     use dx_adopt::AdoptError as E;
     let message = match error {
         E::NotADirectory { path } => format!("{prefix}{path} is not a directory"),
-        E::CreateParent {
-            parent: _,
-            detail: _,
-        }
-        | E::WriteFile { path: _, detail: _ }
-        | E::ReadFile { path: _, detail: _ }
-        | E::ReadVersionPin { detail: _ }
-        | E::MissingVersionPin { command: _ }
-        | E::ReadModuleFile { detail: _ }
-        | E::LoadModuleFile { detail: _ }
-        | E::ModulePin { path: _, detail: _ }
-        | E::EmptyVersion
-        | E::InvalidVersionPin { version: _ }
-        | E::LauncherPins { .. }
-        | E::CreateDxDir { detail: _ }
-        | E::WriteVersionPin { detail: _ }
-        | E::WatchRefusesCi
-        | E::NotWatchable { command: _ }
-        | E::UnknownShell { shell: _ }
-        | E::WatchSpawn { detail: _ }
-        | E::WatchFailed { detail: _ }
-        | E::InitInvalidDir { dir: _, reason: _ }
-        | E::InitInvalidModule {
-            module: _,
-            reason: _,
-        }
-        | E::ScaffoldEscapesRoot { path: _ }
-        | E::WorkspaceScan { detail: _ }
-        | E::Generate { detail: _ }
-        | E::InvalidDefaults { detail: _ }
-        | E::DxConfig { .. } => error.to_string(),
+        _ => error.to_string(),
     };
     match error {
         E::InitInvalidDir { dir: _, reason: _ }
@@ -97,16 +67,7 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_error
         | E::WriteVersionPin { detail: _ }
         | E::WatchSpawn { detail: _ }
         | E::WorkspaceScan { detail: _ } => DxError::infra(message),
-        E::MissingVersionPin { command: _ }
-        | E::LoadModuleFile { detail: _ }
-        | E::ModulePin { path: _, detail: _ }
-        | E::InvalidVersionPin { version: _ }
-        | E::LauncherPins { .. }
-        | E::WatchFailed { detail: _ }
-        | E::ScaffoldEscapesRoot { path: _ }
-        | E::NotADirectory { path: _ }
-        | E::Generate { detail: _ }
-        | E::DxConfig { .. } => DxError::failure(message),
+        _ => DxError::failure(message),
     }
 }
 

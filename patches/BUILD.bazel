@@ -102,7 +102,7 @@ py_unittest_test(
         "upstream.py",
         "upstream_test.py",
     ],
-    dep_group = "dx-python-tools",
+    dep_group = "dx-python-tools-test",
     deps = ["@dx_quality_pypi//pytest"],
 )
 

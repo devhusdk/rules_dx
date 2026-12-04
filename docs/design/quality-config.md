@@ -84,4 +84,4 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 - Every config file has a required `schema_version`.
 - Adding a key does not change the version.
-- The current and the previous version are accepted.
+- Only the current version is accepted.

@@ -504,8 +504,7 @@ fn upgrade_with(
         Ok(paths) => wrote.extend(paths),
         Err(error) => return landed(out, err, &from_adopt("", &error)),
     }
-    let (bases, swaps) = dx_changes(&before, &dx_snapshot(workspace));
-    warn_swaps(workspace, swaps, err);
+    let bases = dx_adopt::base_changes(&before, &dx_snapshot(workspace));
     let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
     let ide_warning = query_runner.and_then(|runner| {
         crate::exec::ide_refresh::refresh(workspace, runner, &invocation.bazel_startup_options)
@@ -587,27 +586,8 @@ fn finish_upgrade(
     0
 }
 
-fn warn_swaps(workspace: &Path, swaps: Vec<dx_adopt::ToolSwap>, err: &mut dyn Write) {
-    let tracked = (!swaps.is_empty()).then(|| tracked_texts(workspace));
-    for swap in swaps {
-        write_stderr(err, format_args!("{}\n", swap.warning()));
-        let files = tracked
-            .iter()
-            .flatten()
-            .map(|(path, text)| (path.as_str(), text.as_str()));
-        for line in dx_adopt::suppression_lines(&swap.gone, files) {
-            write_stderr(err, format_args!("{line}\n"));
-        }
-    }
-}
-
-const DX_BUILD: &str = ".dx/BUILD.bazel";
-
 fn dx_snapshot(workspace: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut files = BTreeMap::new();
-    if let Ok(bytes) = std::fs::read(workspace.join(DX_BUILD)) {
-        files.insert(DX_BUILD.to_owned(), bytes);
-    }
     let Ok(dirs) = std::fs::read_dir(workspace.join(".dx/config")) else {
         return files;
     };
@@ -725,43 +705,6 @@ fn merge_overrides(
         }
     }
     conflicts
-}
-
-fn tracked_texts(workspace: &Path) -> Vec<(String, String)> {
-    let Some(listing) = git(workspace, &["ls-files", "-z"], None) else {
-        return Vec::new();
-    };
-    listing
-        .split(|byte| *byte == 0)
-        .filter_map(|path| {
-            let path = String::from_utf8(path.to_vec()).ok()?;
-            let text = std::fs::read_to_string(workspace.join(&path)).ok()?;
-            Some((path, text))
-        })
-        .collect()
-}
-
-fn dx_changes(
-    before: &BTreeMap<String, Vec<u8>>,
-    after: &BTreeMap<String, Vec<u8>>,
-) -> (Vec<String>, Vec<dx_adopt::ToolSwap>) {
-    let bases = |files: &BTreeMap<String, Vec<u8>>| {
-        files
-            .iter()
-            .filter(|(path, _)| path.as_str() != DX_BUILD)
-            .map(|(path, bytes)| (path.clone(), bytes.clone()))
-            .collect::<BTreeMap<_, _>>()
-    };
-    let families = |files: &BTreeMap<String, Vec<u8>>| {
-        files
-            .get(DX_BUILD)
-            .map(|bytes| dx_generate::policy_families(&String::from_utf8_lossy(bytes)))
-            .unwrap_or_default()
-    };
-    (
-        dx_adopt::base_changes(&bases(before), &bases(after)),
-        dx_adopt::tool_swaps(&families(before), &families(after)),
-    )
 }
 
 #[cfg(test)]
@@ -953,31 +896,6 @@ mod tests {
         assert!(
             out.contains("\nruff: base changed (.dx/config/ruff/base.toml)\n"),
             "{out}"
-        );
-        assert!(!err.contains("replaced by"), "{err}");
-    }
-
-    #[test]
-    fn upgrade_warns_when_a_family_swaps_its_tool() {
-        let (_scratch, root) = synced("dx-adopt-upgrade-swap-", "web/a.js");
-        let js = "a();\n// eslint-disable-next-line no-console\nb();\n// eslint-disable-next-line no-undef\n";
-        std::fs::write(root.join("web/a.js"), js).expect("a.js");
-        let git = |args: &[&str]| {
-            dx_process::capture::run_checked(
-                dx_process::capture::git(&root).args(args),
-                dx_process::capture::DEFAULT_TIMEOUT,
-            )
-            .expect("git");
-        };
-        git(&["init", "-q"]);
-        git(&["add", "web/a.js"]);
-        let old = "dx_generated_policy(\n    name = \"policy\",\n    families = {\n        \"javascript\": {\n            \"lint\": [\n                \"eslint\",\n                \"typos\",\n            ],\n        },\n    },\n)\n";
-        std::fs::write(root.join(".dx/BUILD.bazel"), old).expect("old build");
-        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(
-            err.contains("dx: warning: javascript lint: eslint replaced by biome; rule IDs eslint/<code> become biome/<code>, migrate native inline suppressions\n  web/a.js:2\n  web/a.js:4\n"),
-            "{err}"
         );
     }
 

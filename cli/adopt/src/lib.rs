@@ -90,9 +90,8 @@ pub use scaffold::{
 };
 pub use status::{StatusCheck, observed_status_checks, render_status_text};
 pub use upgrade::{
-    Selections, ToolSwap, UpgradeIntent, base_changes, merge_override, override_conflict_message,
-    override_missing_base_message, suppression_lines, tool_swaps, upgrade_recovery_message,
-    upgrade_retry_command,
+    UpgradeIntent, base_changes, merge_override, override_conflict_message,
+    override_missing_base_message, upgrade_recovery_message, upgrade_retry_command,
 };
 pub use user_patches::{UserPatches, plan_user_patches};
 pub use version::{

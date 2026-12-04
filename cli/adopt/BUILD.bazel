@@ -116,7 +116,6 @@ rust_test(
         "src/load_graph.rs",
         "src/load_graph/creators.rs",
         "src/loaded_deps.rs",
-        "src/local_paths_tests.rs",
         "src/lock_hubs.rs",
         "src/module_deps.rs",
         "src/module_lock.rs",

@@ -2009,7 +2009,7 @@ pub fn compare_module_versions(left_value: &str, b: &str) -> Ordering {
             (false, false) => left_value.cmp(second),
         }
     }
-    fn identifiers(left_value: &[&str], b: &[&str]) -> Ordering {
+    fn identifiers(left_value: &[&str], second: &[&str]) -> Ordering {
         for (x, y) in left_value.iter().zip(second) {
             let order = identifier(x, y);
             if order != Ordering::Equal {

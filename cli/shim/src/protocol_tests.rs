@@ -219,11 +219,7 @@ fn windows_cache_file_has_exe_but_asset_does_not() {
 
 #[test]
 fn cache_root_precedence() {
-    type Case<'case> = (
-        &'case [(&'case str, &'case str)],
-        bool,
-        Option<&'case str>,
-    );
+    type Case<'case> = (&'case [(&'case str, &'case str)], bool, Option<&'case str>);
     let all = [
         ("DX_CACHE_DIR", "/dx"),
         ("XDG_CACHE_HOME", "/xdg"),
@@ -348,10 +344,18 @@ fn non_utf8_pins_and_module_are_errors() {
     let dir = workspace(&module("1.2.3"), Some("1.2.3\n"));
     fs::write(dir.path().join(VERSION_FILE), [0xff, 0xfe]).expect("pins");
     let pins_err = resolve_version(&env(&[]), dir.path()).expect_err("bad pins");
-    assert!(pins_err.message.contains(VERSION_FILE), "{}", pins_err.message);
+    assert!(
+        pins_err.message.contains(VERSION_FILE),
+        "{}",
+        pins_err.message
+    );
     fs::write(dir.path().join("MODULE.bazel"), [0xff, 0xfe]).expect("module");
     let module_err = resolve_version(&env(&[]), dir.path()).expect_err("bad module");
-    assert!(module_err.message.contains("MODULE.bazel"), "{}", module_err.message);
+    assert!(
+        module_err.message.contains("MODULE.bazel"),
+        "{}",
+        module_err.message
+    );
 }
 
 #[test]

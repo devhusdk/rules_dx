@@ -25,7 +25,10 @@ pub(crate) struct Resolved {
     pub(crate) version: String,
 }
 
-pub(crate) fn resolve(env_get: protocol::EnvGet<'_>, cwd: &Path) -> Result<Option<Resolved>, LaunchError> {
+pub(crate) fn resolve(
+    env_get: protocol::EnvGet<'_>,
+    cwd: &Path,
+) -> Result<Option<Resolved>, LaunchError> {
     resolve_on(env_get, cwd, protocol::host_platform())
 }
 
@@ -75,7 +78,10 @@ pub(crate) fn resolve_on(
     }))
 }
 
-pub(crate) fn fetch(env_get: protocol::EnvGet<'_>, resolved: &Resolved) -> Result<PathBuf, LaunchError> {
+pub(crate) fn fetch(
+    env_get: protocol::EnvGet<'_>,
+    resolved: &Resolved,
+) -> Result<PathBuf, LaunchError> {
     if fetch::cached(&resolved.bin, resolved.checksum.as_ref()) {
         return Ok(resolved.bin.clone());
     }
@@ -117,10 +123,9 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
     {
         return shim_command(rest);
     }
-    let cwd = env::current_dir()
-        .map_err(|error| {
-            LaunchError::failure(format!("cannot read the current directory: {error}"))
-        })?;
+    let cwd = env::current_dir().map_err(|error| {
+        LaunchError::failure(format!("cannot read the current directory: {error}"))
+    })?;
     let Some(resolved) = resolve(&env_get, &cwd)? else {
         return via_bazel(args);
     };
@@ -200,10 +205,7 @@ fn via_bazel(args: Vec<OsString>) -> Result<i32, LaunchError> {
 #[cfg(unix)]
 fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
     use std::os::unix::process::CommandExt as _;
-    let error = Command::new(bin)
-        .args(args)
-        .env("DX_SHIM", "1")
-        .exec();
+    let error = Command::new(bin).args(args).env("DX_SHIM", "1").exec();
     Err(LaunchError::failure(format!(
         "cannot run {}: {error}",
         bin.display()

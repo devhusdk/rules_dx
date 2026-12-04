@@ -86,17 +86,23 @@ def _field(name, value):
 def _bool(value):
     return "true" if value else "false"
 
-def _shipped(tool):
+def configs_prefix(workspace_root, package):
+    """Returns the path from a generated file in package to the shipped configs, in any repo."""
+    depth = 3 + len(package.split("/")) + (len(workspace_root.split("/")) if workspace_root else 0)
+    root = workspace_root + "/" if workspace_root else ""
+    return "../" * depth + root + "core/quality/configs/"
+
+def _shipped(tool, prefix):
     config = tool.config
     ext = config.ext
     if not ext and config.kind == "flags":
         ext = "txt"
     if not ext:
         return '""'
-    path = "../../../../../core/quality/configs/%s/config.%s" % (config.config_dir or tool.id, ext)
+    path = "%s%s/config.%s" % (prefix, config.config_dir or tool.id, ext)
     return 'include_str!("%s")' % path
 
-def _config_row(tool):
+def _config_row(tool, prefix):
     config = tool.config
     fields = [
         ("id", _str(tool.id)),
@@ -119,23 +125,23 @@ def _config_row(tool):
         ("extensions", _strs(config.extensions)),
         ("init_order", str(config.init_order)),
         ("rule_keys", _strs(config.rule_keys)),
-        ("shipped", _shipped(tool)),
+        ("shipped", _shipped(tool, prefix)),
         ("suppressions", _strs(config.suppressions)),
         ("suppression_extensions", _strs(config.suppression_extensions)),
     ]
     return "    ToolConfig {\n" + "".join([_field(name, value) for name, value in fields]) + "    },\n"
 
-def config_rust():
+def config_rust(prefix):
     """Returns the full text of the generated dx tool-config table."""
     tools = sorted([tool for tool in TOOLS if tool.config.kind != "none"], key = lambda tool: (tool.config.init_order == 0, tool.config.init_order, tool.id))
-    return _CONFIG_HEADER + "".join([_config_row(tool) for tool in tools]) + "];\n"
+    return _CONFIG_HEADER + "".join([_config_row(tool, prefix) for tool in tools]) + "];\n"
 
 def config_tools_gen(name, out, visibility):
     """Declares the generated dx tool-config table as a build output."""
     write_file(
         name = name,
         out = out,
-        content = config_rust().splitlines() + [""],
+        content = config_rust(configs_prefix(Label("//:BUILD.bazel").workspace_root, native.package_name())).splitlines() + [""],
         visibility = visibility,
     )
 

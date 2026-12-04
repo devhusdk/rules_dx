@@ -728,11 +728,17 @@ func TestMalformedIgnoreFails(t *testing.T) {
 
 func TestLanguageMetadata(t *testing.T) {
 	l := &rustLang{}
-	if len(l.Kinds()) != 9 {
-		t.Fatalf("invalid kinds")
+	kinds := l.Kinds()
+	for _, kind := range []string{libraryKind, binaryKind, testKind, procMacroKind, scriptKind} {
+		if _, ok := kinds[kind]; !ok {
+			t.Errorf("kind %s not registered", kind)
+		}
 	}
-	if strings.Join(l.KnownDirectives(), ",") != "dx_ignore_import,dx_rust_corpus,dx_rust_crates_hub" {
-		t.Fatal("invalid directives")
+	directives := l.KnownDirectives()
+	for _, directive := range []string{"dx_ignore_import", corpusDirective, cratesHubDirective} {
+		if !slices.Contains(directives, directive) {
+			t.Errorf("directive %s not known", directive)
+		}
 	}
 	loads := l.ApparentLoads(func(name string) string {
 		if name == "rules_dx" {

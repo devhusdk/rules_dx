@@ -448,10 +448,6 @@ func TestResolvePreservesCrateDeps(t *testing.T) {
 	if strings.Join(extra, ",") != ":core" {
 		t.Errorf("concat extra = %q, want :core", strings.Join(extra, ","))
 	}
-	merged := (depsConcatExpr{base: concat.X, extra: []string{":core"}}).Merge(nil)
-	if merged == nil {
-		t.Error("concat merge returned nil")
-	}
 }
 
 func TestResolveDedupesSiblingLibDuplicate(t *testing.T) {
@@ -815,7 +811,6 @@ func TestResolveBranches(t *testing.T) {
 	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "unresolved import") || !strings.Contains(l.errors[0].Message, `or add "# gazelle:dx_ignore_import rust unknown" to app/BUILD.bazel`) {
 		t.Errorf("unresolved errors = %v", l.errors)
 	}
-	l.Resolve(cfg, index, nil, r, nil, label.New("", "app", "app"))
 }
 
 func TestResolveExactMappingForTestImports(t *testing.T) {

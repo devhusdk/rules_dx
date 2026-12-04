@@ -37,11 +37,6 @@ func TestDiscoverCrateRoots(t *testing.T) {
 	if strings.Join(roots.TestRoots, ",") != strings.Join(want, ",") {
 		t.Errorf("TestRoots = %v, want %v", roots.TestRoots, want)
 	}
-	for _, r := range roots.TestRoots {
-		if strings.Contains(r, "common/mod") || strings.Contains(r, "src/bin") {
-			t.Errorf("non-root classified as root: %s", r)
-		}
-	}
 }
 
 func TestDiscoverNoRoots(t *testing.T) {

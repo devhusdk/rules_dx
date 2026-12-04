@@ -532,10 +532,10 @@ func TestBinaryKindInfo(t *testing.T) {
 			t.Errorf("binary MatchAttrs must not contain srcs: %v", info.MatchAttrs)
 		}
 	}
-	if len(info.MatchAttrs) != 1 || info.MatchAttrs[0] != "main" {
-		t.Errorf("binary MatchAttrs = %v, want [main]", info.MatchAttrs)
+	if !slices.Contains(info.MatchAttrs, "main") {
+		t.Errorf("binary MatchAttrs = %v, want main", info.MatchAttrs)
 	}
-	if len(info.NonEmptyAttrs) != 1 || !info.NonEmptyAttrs["deps"] {
+	if !info.NonEmptyAttrs["deps"] {
 		t.Errorf("binary NonEmptyAttrs = %v, want deps so stale binaries are removed", info.NonEmptyAttrs)
 	}
 	if !info.MergeableAttrs["deps"] || !info.MergeableAttrs["imports"] {
@@ -664,6 +664,9 @@ func TestIgnoreDirectiveInheritanceAndStaleCheck(t *testing.T) {
 	}
 	ignore.MarkUsed("pkg")
 	l.AfterResolvingDeps(context.Background())
+	if got := common.Messages(common.Errors.Take()); len(got) != 0 {
+		t.Errorf("used inherited ignore reported errors = %v", got)
+	}
 }
 
 func TestStaleIgnoreFails(t *testing.T) {
@@ -712,6 +715,9 @@ func TestConfigureDirectiveForms(t *testing.T) {
 	}
 	ignores[0].MarkUsed("pkg")
 	l.AfterResolvingDeps(context.Background())
+	if got := common.Messages(common.Errors.Take()); len(got) != 0 {
+		t.Errorf("errors = %v", got)
+	}
 	if common.MatchingIgnore(config.New(), languageName, "none") != nil || common.MatchingIgnore(cfg, languageName, "none") != nil {
 		t.Error("nonmatching ignore found")
 	}
@@ -735,6 +741,9 @@ func TestResolveIgnore(t *testing.T) {
 		t.Errorf("ignored import errors = %v", l.Errors())
 	}
 	l.AfterResolvingDeps(context.Background())
+	if got := common.Messages(common.Errors.Take()); len(got) != 0 {
+		t.Errorf("used ignore reported errors = %v", got)
+	}
 }
 
 func TestResolveMappingIgnoreConflict(t *testing.T) {

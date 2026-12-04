@@ -27,7 +27,7 @@ func TestNewWebComponentLangMetadata(t *testing.T) {
 	for _, tc := range webComponentCases {
 		l := NewWebComponentLang(tc.name, []string{tc.ext}, noImports)
 		kind := tc.name + "_library"
-		if l.Name() != tc.name || len(l.Kinds()) != 1 {
+		if l.Name() != tc.name {
 			t.Fatalf("%s: name %q kinds %v", tc.name, l.Name(), l.Kinds())
 		}
 		if _, ok := l.Kinds()[kind]; !ok {

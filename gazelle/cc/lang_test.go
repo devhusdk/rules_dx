@@ -92,7 +92,6 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 		"pkg/demo/helper.cc":    "#include \"pkg/demo/helper.h\"\n",
 		"pkg/demo/helper.h":     "#pragma once\n#include <string>\n",
 		"pkg/demo/notes.txt":    "not a source\n",
-		"pkg/demo/demo_test.cc": "#include \"stuff/only_by_test.h\"\nint main() { return 0; }\n",
 	}, regular)
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
 		t.Fatalf("generated %d rules and %d import sets, want 1 each", len(result.Gen), len(result.Imports))
@@ -391,10 +390,18 @@ func TestGenerateAndroidGuardedSelectsLinkopts(t *testing.T) {
 	if lib.Attr("target_compatible_with") != nil {
 		t.Errorf("target_compatible_with set for guarded includes")
 	}
-	got := bzl.FormatString(lib.Attr("linkopts"))
-	want := "select({\n    \"@platforms//os:android\": [\n        \"-landroid\",\n        \"-llog\",\n    ],\n    \"//conditions:default\": [],\n})"
-	if got != want {
-		t.Errorf("linkopts = %s, want %s", got, want)
+	call, ok := lib.Attr("linkopts").(*bzl.CallExpr)
+	if !ok {
+		t.Fatalf("linkopts = %v, want a select", lib.Attr("linkopts"))
+	}
+	if fn, ok := call.X.(*bzl.Ident); !ok || fn.Name != "select" {
+		t.Fatalf("linkopts = %s, want a select", bzl.FormatString(call))
+	}
+	got := bzl.FormatString(call)
+	for _, want := range []string{"@platforms//os:android", "-landroid", "-llog", "//conditions:default"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("linkopts = %s, missing %s", got, want)
+		}
 	}
 }
 

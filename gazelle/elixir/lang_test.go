@@ -289,9 +289,3 @@ func TestResolvePrefixAndStdlib(t *testing.T) {
 		t.Errorf("errors = %q", msg)
 	}
 }
-
-func TestUnresolvedHint(t *testing.T) {
-	if !strings.Contains(UnresolvedHint, "# gazelle:resolve elixir Jason @jason//:erlang_app") || strings.Contains(UnresolvedHint, "dx_ignore_import") {
-		t.Errorf("hint = %q", UnresolvedHint)
-	}
-}

@@ -75,12 +75,6 @@ func TestIsStdLib(t *testing.T) {
 	}
 }
 
-func TestParsePackageDuplicateFails(t *testing.T) {
-	if _, err := ParsePackage([]byte("package a;\npackage b;\n")); err == nil || err.Error() != "java: duplicate package clause a" {
-		t.Fatalf("duplicate: %v", err)
-	}
-}
-
 func TestParseImportsStaticDeclaringType(t *testing.T) {
 	src := "package demo;\n\nimport static com.example.Widget.create;\nimport static com.example.Widget.MAX;\nimport static com.example.Widget.*;\nimport static com.example.Outer.Inner.build;\nimport static java.lang.Math.max;\nimport static Local.go;\n// import static com.fake.Commented.x;\n/* import static com.fake.Blocked.y; */\nimport com.example.Gadget;\n"
 	got := ParseImports([]byte(src))

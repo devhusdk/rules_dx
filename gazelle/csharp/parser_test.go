@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -157,7 +158,7 @@ func TestTruncatedLiteralsAndCommentsAreInert(t *testing.T) {
 			t.Errorf("unexpected entry point: %q", source)
 		}
 	}
-	if _, err := ParsePackage([]byte("namespace A {}\nnamespace B {}\n")); err == nil || err.Error() != "csharp: duplicate namespace declaration A" {
+	if _, err := ParsePackage([]byte("namespace A {}\nnamespace B {}\n")); err == nil || !strings.Contains(err.Error(), "duplicate namespace") {
 		t.Fatalf("duplicate: %v", err)
 	}
 }

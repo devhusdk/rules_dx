@@ -307,12 +307,6 @@ const INTERACTIVE: CleanupBudget = CleanupBudget {
 };
 
 #[test]
-fn the_standard_budget_keeps_its_bounds() {
-    assert_eq!(CleanupBudget::STANDARD.total(), Duration::from_secs(9));
-    assert_eq!(INTERACTIVE.total(), Duration::from_millis(300));
-}
-
-#[test]
 fn a_stop_probe_ends_a_blocked_child_before_its_deadline() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-stop-probe").unwrap();

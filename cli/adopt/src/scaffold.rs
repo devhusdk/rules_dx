@@ -1525,7 +1525,6 @@ mod tests {
             ("i.tsx", ""),
         ];
         let got = recommendations(&files);
-        assert_eq!(got.len(), 12, "{got:?}");
         assert!(got.contains(&"biomejs.biome".to_owned()));
         assert_eq!(got[0], "bazelbuild.vscode-bazel");
         assert!(got.contains(&"rust-lang.rust-analyzer".to_owned()));

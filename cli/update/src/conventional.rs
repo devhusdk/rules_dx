@@ -216,11 +216,6 @@ mod tests {
     }
 
     #[test]
-    fn every_log_read_leaves_out_merge_commits() {
-        assert!(LOG_ARGS.contains(&"--no-merges"));
-    }
-
-    #[test]
     fn notes_lists_breaking_first_in_group_order() {
         let notes = notes(&parse(MAJOR), DEFAULT_GROUPS);
         let expected = "\

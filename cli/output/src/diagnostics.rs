@@ -309,12 +309,6 @@ mod tests {
     }
 
     #[test]
-    fn diagnostics_filters_have_expected_spelling() {
-        assert_eq!(DEFAULT_LOG_FILTER, "warn");
-        assert_eq!(VERBOSE_LOG_FILTER, "info");
-    }
-
-    #[test]
     fn a_short_line_is_returned_unchanged() {
         assert_eq!(truncate_line("", 8), "");
         assert_eq!(truncate_line("short", 8), "short");

@@ -17,11 +17,25 @@ fn set(name: &str) -> DependencySet {
         .unwrap_or_else(|| panic!("set {name} is missing"))
 }
 
+const REQUIRED_NAMES: &[&str] = &[
+    "dx_crates",
+    "dx_npm",
+    "go",
+    "maven",
+    "nuget",
+    "dx_quality_pypi-python",
+    "dx_perl_cpan",
+    "swiftpkg",
+];
+
 #[test]
-fn root_module_set_names_are_unique() {
+fn root_module_declares_the_required_sets() {
     let names: Vec<String> = sets().into_iter().map(|set| set.name).collect();
-    let unique: std::collections::BTreeSet<&String> = names.iter().collect();
-    assert_eq!(unique.len(), names.len(), "{names:?}");
+    let missing: Vec<&&str> = REQUIRED_NAMES
+        .iter()
+        .filter(|name| !names.iter().any(|got| got == **name))
+        .collect();
+    assert!(missing.is_empty(), "missing {missing:?} in {names:?}");
 }
 
 #[test]

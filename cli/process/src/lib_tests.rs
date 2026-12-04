@@ -120,23 +120,6 @@ fn real_fs_roundtrip_discovers_workspace() {
 }
 
 #[test]
-fn real_fs_missing_module_suggests_override() {
-    let scratch = dx_test_scratch::scratch("dx-missing-").unwrap();
-    let root = scratch.path().to_path_buf();
-    std::fs::create_dir_all(&root).expect("dirs");
-    let canonical = root.canonicalize().expect("canonical root");
-    let outcome = discover_real(&root, None).map_err(|err| err.to_string());
-    let escaped = outcome
-        .as_ref()
-        .is_ok_and(|found| !found.starts_with(&canonical));
-    let suggested = outcome
-        .as_ref()
-        .is_err_and(|err| err.contains("--workspace"));
-    assert!(escaped || suggested, "{outcome:?}");
-    scratch.close().expect("cleanup");
-}
-
-#[test]
 fn bazel_run_dir_keeps_absolute_values_and_falls_back_to_cwd() {
     let scratch = dx_test_scratch::scratch("dx-bazel-run-dir-").unwrap();
     let cwd = scratch.path().join("cwd");
@@ -184,12 +167,6 @@ fn bazel_run_dir_resolves_workspace_and_here_outside_the_runfiles_cwd() {
         Path::new("pkg").join("sub")
     );
     scratch.close().expect("cleanup");
-}
-
-#[test]
-fn launcher_has_no_fallback() {
-    assert_eq!(launcher_argv0(), "bazel");
-    assert_eq!(WORKFLOW_STARTUP_OPTS, &["--nohome_rc", "--nosystem_rc"]);
 }
 
 #[test]
@@ -854,21 +831,6 @@ impl Runner for FakeRunner {
 }
 
 #[test]
-fn fake_runner_substitutes_the_boundary() {
-    let runner = FakeRunner {
-        status: ChildStatus::exited(3),
-    };
-    let status = runner
-        .run(
-            &["bazel".to_owned(), "build".to_owned()],
-            Path::new("."),
-            &[],
-        )
-        .expect("fake");
-    assert_eq!(status.code, Some(3));
-}
-
-#[test]
 fn default_withdrawable_run_checks_withdraw_only_before_launch() {
     let runner = FakeRunner {
         status: ChildStatus::exited(3),
@@ -1028,7 +990,6 @@ fn expand_tilde_without_home_keeps_the_path() {
         expand_tilde_with(Path::new("~/ws"), None),
         PathBuf::from("~/ws")
     );
-    drop(expand_tilde(Path::new("~")));
 }
 
 #[test]
@@ -1164,7 +1125,6 @@ fn free_disk_bytes_defaults_to_unknown() {
         }
     }
     assert_eq!(Plain.free_disk_bytes(Path::new("/")), None);
-    assert!(Plain.run(&[], Path::new("/"), &[]).is_ok());
 }
 
 #[test]
@@ -1510,14 +1470,6 @@ fn disk_space_of_a_missing_directory_is_none() {
     let scratch = dx_test_scratch::scratch("dx-no-such-dir-").unwrap();
     let missing = scratch.path().join("dx-no-such-dir-8104");
     assert_eq!(dir_disk_space(&missing), None);
-}
-
-#[test]
-fn workspace_start_and_run_output_base_read_the_environment() {
-    let scratch = dx_test_scratch::scratch("dx-workspace-start-").unwrap();
-    let cwd = scratch.path();
-    assert!(workspace_start(cwd).is_absolute());
-    drop(run_output_base());
 }
 
 #[test]

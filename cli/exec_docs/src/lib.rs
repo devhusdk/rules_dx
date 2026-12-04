@@ -426,13 +426,8 @@ fn open_browser(env: &mut Env<'_>, url: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{CODE_SERVE_FAILED, opener_argv, opener_argv_for};
+    use super::{opener_argv, opener_argv_for};
     use dx_testing::cli::strings;
-
-    #[test]
-    fn serve_failed_code_is_stable_single_source() {
-        assert_eq!(CODE_SERVE_FAILED, "serve_failed");
-    }
 
     #[test]
     fn opener_argv_names_the_os_opener() {

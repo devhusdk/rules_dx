@@ -157,15 +157,14 @@ fn bazel_env_sets_the_shell_and_orders_path() {
     };
     let existing = std::env::join_paths(["/win/System32", "/msvc"]).unwrap();
     let env = git.bazel_env(Some(existing)).unwrap();
-    assert_eq!(env.len(), 2);
+    let get = |name: &str| env.iter().find(|(key, _)| *key == name).map(|(_, v)| v);
     assert_eq!(
-        env[0],
-        ("BAZEL_SH", EnvChange::Set(git.bash().into_os_string()))
+        get("BAZEL_SH"),
+        Some(&EnvChange::Set(git.bash().into_os_string()))
     );
-    let EnvChange::Set(path) = &env[1].1 else {
+    let Some(EnvChange::Set(path)) = get("PATH") else {
         panic!("PATH must be set");
     };
-    assert_eq!(env[1].0, "PATH");
     let dirs: Vec<PathBuf> = std::env::split_paths(path).collect();
     assert_eq!(
         dirs,
@@ -184,7 +183,7 @@ fn bazel_env_works_without_an_existing_path() {
         root: PathBuf::from("/pg"),
     };
     let env = git.bazel_env(None).unwrap();
-    let EnvChange::Set(path) = &env[1].1 else {
+    let Some((_, EnvChange::Set(path))) = env.iter().find(|(key, _)| *key == "PATH") else {
         panic!("PATH must be set");
     };
     let dirs: Vec<PathBuf> = std::env::split_paths(path)

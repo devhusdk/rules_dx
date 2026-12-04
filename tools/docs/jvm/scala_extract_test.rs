@@ -1,8 +1,10 @@
+//! The crate.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -156,10 +158,10 @@ struct Driver {
 }
 
 impl Driver {
-    fn new(name: &str) -> Driver {
+    fn new(name: &str) -> Self {
         let scratch = dx_test_scratch::scratch(name).unwrap();
         let dir = scratch.path().to_path_buf();
-        Driver {
+        Self {
             _scratch: scratch,
             dir,
         }
@@ -172,7 +174,7 @@ impl Driver {
             .map(|file| format!("{}\t{}\t0\n", file.display(), file.display()))
             .collect::<Vec<_>>()
             .concat();
-        std::fs::write(&path, text).expect("write the manifest");
+        fs::write(&path, text).expect("write the manifest");
         path
     }
 
@@ -183,7 +185,7 @@ impl Driver {
             .map(|jar| format!("{jar}\n"))
             .collect::<Vec<_>>()
             .concat();
-        std::fs::write(&path, text).expect("write the classpath");
+        fs::write(&path, text).expect("write the classpath");
         path
     }
 
@@ -221,7 +223,7 @@ impl Driver {
             .map(|jar| format!("{jar}\n"))
             .collect::<Vec<_>>()
             .concat();
-        std::fs::write(&own_jars_file, text).expect("write the own jars");
+        fs::write(&own_jars_file, text).expect("write the own jars");
         let output = Command::new(dx_testing::env_file(tool))
             .arg("--srcs-manifest")
             .arg(manifest)

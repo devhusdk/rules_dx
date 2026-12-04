@@ -1,8 +1,10 @@
+//! The crate.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -204,7 +206,7 @@ struct Driver {
 }
 
 impl Driver {
-    fn new(name: &str) -> Driver {
+    fn new(name: &str) -> Self {
         let scratch = dx_test_scratch::scratch(name).unwrap();
         let dir = scratch.path().to_path_buf();
         let root = dx_testing::env_file("DX_CIRCLE_JAVA")
@@ -212,7 +214,7 @@ impl Driver {
             .nth(CIRCLE.matches('/').count() + 1)
             .expect("the repo root")
             .to_path_buf();
-        Driver {
+        Self {
             _scratch: scratch,
             dir,
             root,
@@ -226,7 +228,7 @@ impl Driver {
             .map(|file| format!("{}\t{}\t0\n", file.display(), file.display()))
             .collect::<Vec<_>>()
             .concat();
-        std::fs::write(&path, text).expect("write the manifest");
+        fs::write(&path, text).expect("write the manifest");
         path
     }
 
@@ -237,7 +239,7 @@ impl Driver {
             .map(|jar| format!("{jar}\n"))
             .collect::<Vec<_>>()
             .concat();
-        std::fs::write(&path, text).expect("write the classpath");
+        fs::write(&path, text).expect("write the classpath");
         path
     }
 
@@ -261,7 +263,7 @@ impl Driver {
             .map(|jar| format!("{jar}\n"))
             .collect::<Vec<_>>()
             .concat();
-        std::fs::write(&own_jars_file, text).expect("write the own jars");
+        fs::write(&own_jars_file, text).expect("write the own jars");
         let output = Command::new(dx_testing::env_file("DX_JAVADOC_EXTRACT"))
             .arg("--srcs-manifest")
             .arg(manifest)
@@ -290,7 +292,7 @@ fn the_adapter_documents_the_fixture_sources() {
     let manifest = driver.manifest(&[circle, shape]);
     let (code, stderr) = driver.run(&manifest, &driver.classpath(&[]));
     assert_eq!(code, 0, "{stderr}");
-    let json = std::fs::read_to_string(driver.out()).expect("the record file");
+    let json = fs::read_to_string(driver.out()).expect("the record file");
     assert!(
         json.contains("\"qualified\":\"dx.fixture.shapes.Circle\""),
         "{json}"
@@ -373,11 +375,10 @@ fn an_empty_public_api_fails_in_the_converter() {
 #[test]
 fn the_converter_rejects_bad_records() {
     let driver = Driver::new("java-convert");
-    let json =
-        std::fs::read_to_string(dx_testing::env_file("DX_SHAPES_JSON")).expect("adapter json");
+    let json = fs::read_to_string(dx_testing::env_file("DX_SHAPES_JSON")).expect("adapter json");
     assert!(json.starts_with("{\"format\":1,"), "{json}");
     let manifest = driver.dir.join("fixture.tsv");
-    std::fs::write(
+    fs::write(
         &manifest,
         format!("{CIRCLE}\t{CIRCLE}\t0\ntools/docs/jvm/fixture/java/dx/fixture/shapes/Shape.java\ttools/docs/jvm/fixture/java/dx/fixture/shapes/Shape.java\t0\ntools/docs/jvm/fixture/java/dx/fixture/shapes/package-info.java\ttools/docs/jvm/fixture/java/dx/fixture/shapes/package-info.java\t0\n"),
     )
@@ -402,17 +403,17 @@ fn the_converter_rejects_bad_records() {
             "not in the srcs manifest",
         ),
     ] {
-        std::fs::write(driver.dir.join(name), text).expect("write");
+        fs::write(driver.dir.join(name), text).expect("write");
         let (code, stderr) = convert(&driver.dir.join(name), &manifest, &out);
         assert_eq!(code, 1, "{stderr}");
         assert!(stderr.contains(needle), "{stderr}");
         assert!(!out.exists());
     }
-    std::fs::write(driver.dir.join("ok.json"), &json).expect("write");
+    fs::write(driver.dir.join("ok.json"), &json).expect("write");
     let (code, stderr) = convert(&driver.dir.join("ok.json"), &manifest, &out);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(
-        std::fs::read(&out).expect("shard"),
-        std::fs::read(dx_testing::env_file("DX_SHAPES_SHARD")).expect("fixture")
+        fs::read(&out).expect("shard"),
+        fs::read(dx_testing::env_file("DX_SHAPES_SHARD")).expect("fixture")
     );
 }

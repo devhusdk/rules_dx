@@ -1,11 +1,14 @@
 //! Asserts the opt-in bundle layout, its settings, and its serving.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use core::time::Duration;
+use std::env;
+use std::fs;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
-use std::time::Duration;
+use std::thread;
 
 const PACKAGE: &str = "javascript/tests/fixtures/web_app/bundle";
 const SERVE: &str = "DX_WEB_SERVE";
@@ -30,7 +33,7 @@ fn staged(name: &str) -> PathBuf {
 
 #[test]
 fn bundle_keeps_the_entry_name_with_banner() {
-    let js = std::fs::read_to_string(staged("wasm_hello_web.js")).expect("readable bundle");
+    let js = fs::read_to_string(staged("wasm_hello_web.js")).expect("readable bundle");
     assert!(js.contains("stub bundle"), "bundle banner is missing");
     assert!(js.contains("MODE=release"), "custom define is missing");
     assert!(js.contains("greet"), "bundle lost the entry");
@@ -38,7 +41,7 @@ fn bundle_keeps_the_entry_name_with_banner() {
 
 #[test]
 fn bundle_records_settings_in_meta() {
-    let meta = std::fs::read_to_string(staged("meta.json")).expect("readable meta");
+    let meta = fs::read_to_string(staged("meta.json")).expect("readable meta");
     assert!(meta.contains("\"minify\": true"), "minify flag is missing");
     assert!(meta.contains("MODE=release"), "define is missing");
     assert!(meta.contains("{\\\"mode"), "custom config is missing");
@@ -46,7 +49,7 @@ fn bundle_records_settings_in_meta() {
 
 #[test]
 fn bundle_serves_its_loader() {
-    let html = std::fs::read_to_string(staged("index.html")).expect("readable loader");
+    let html = fs::read_to_string(staged("index.html")).expect("readable loader");
     assert!(
         html.contains("./wasm_hello_web.js"),
         "loader must name the bundle"
@@ -55,7 +58,7 @@ fn bundle_serves_its_loader() {
 
 #[test]
 fn bundle_carries_the_wasm() {
-    let bytes = std::fs::read(staged("wasm_hello_web_bg.wasm")).expect("readable wasm");
+    let bytes = fs::read(staged("wasm_hello_web_bg.wasm")).expect("readable wasm");
     assert_eq!(&bytes[0..4], b"\0asm", "bundled wasm lost its magic");
 }
 
@@ -65,7 +68,7 @@ fn bundle_serves_over_http() {
         .parent()
         .expect("parent")
         .to_path_buf();
-    let rel = std::env::var(SERVE).expect("serve env is set");
+    let rel = env::var(SERVE).expect("serve env is set");
     let path = dx_testing::resolve_runfiles(&rel);
     let root_arg = format!("--root={}", root.to_string_lossy());
     let mut child = Command::new(&path)
@@ -76,7 +79,7 @@ fn bundle_serves_over_http() {
         .expect("spawn the server");
     let stdout = child.stdout.take().expect("piped stdout");
     let (done, ready) = channel();
-    std::thread::spawn(move || {
+    thread::spawn(move || {
         let mut line = String::new();
         let outcome = BufReader::new(stdout).read_line(&mut line);
         drop(done.send((outcome, line)));

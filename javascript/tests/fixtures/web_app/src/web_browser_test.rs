@@ -1,29 +1,19 @@
 //! Loads the relocated application in a real Firefox and runs it.
-
-use std::io::{BufRead, BufReader};
+use core::time::Duration;
+use std::io::{BufRead as _, BufReader};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
-use std::time::Duration;
 
 use dx_site_browser::{Browser, wait_for};
+use std::env;
+use std::fs;
+use std::thread;
 
 const APP: &str = "javascript/tests/fixtures/web_app/app";
 const FIREFOX: &str = "DX_FIREFOX";
 const SERVE: &str = "DX_WEB_SERVE";
-
-fn ready_port(line: &str) -> u16 {
-    let url = line.split("url=").nth(1).expect("ready url");
-    url.split(':')
-        .nth(2)
-        .expect("url port")
-        .split('/')
-        .next()
-        .expect("port value")
-        .parse()
-        .expect("numeric port")
-}
 
 struct Server {
     child: Child,
@@ -32,7 +22,7 @@ struct Server {
 
 impl Server {
     fn start(root: &Path) -> Self {
-        let rel = std::env::var(SERVE).expect("serve env is set");
+        let rel = env::var(SERVE).expect("serve env is set");
         let path = dx_testing::resolve_runfiles(&rel);
         let arg = format!("--root={}", root.to_string_lossy());
         let mut child = Command::new(&path)
@@ -43,7 +33,7 @@ impl Server {
             .expect("spawn the server");
         let stdout = child.stdout.take().expect("piped stdout");
         let (done, ready) = channel();
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             let mut line = String::new();
             let outcome = BufReader::new(stdout).read_line(&mut line);
             drop(done.send((outcome, line)));
@@ -53,7 +43,7 @@ impl Server {
             .expect("server ready");
         outcome.expect("read the ready line");
         let port = ready_port(&line);
-        Server { child, port }
+        Self { child, port }
     }
 
     fn url(&self, path: &str) -> String {
@@ -68,23 +58,32 @@ impl Drop for Server {
     }
 }
 
+fn ready_port(line: &str) -> u16 {
+    let url = line.split("url=").nth(1).expect("ready url");
+    url.split(':')
+        .nth(2)
+        .expect("url port")
+        .split('/')
+        .next()
+        .expect("port value")
+        .parse()
+        .expect("numeric port")
+}
+
 fn copy_tree(source: &Path, dest: &Path) {
-    std::fs::create_dir_all(dest).expect("create dest");
-    let mut entries: Vec<_> = std::fs::read_dir(source)
+    fs::create_dir_all(dest).expect("create dest");
+    let mut entries: Vec<_> = fs::read_dir(source)
         .expect("read source")
         .map(|entry| entry.expect("dir entry"))
         .collect();
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
         let target = dest.join(entry.file_name());
-        if std::fs::metadata(entry.path())
-            .expect("file metadata")
-            .is_dir()
-        {
+        if fs::metadata(entry.path()).expect("file metadata").is_dir() {
             copy_tree(&entry.path(), &target);
         } else {
-            let bytes = std::fs::read(entry.path()).expect("read file");
-            std::fs::write(target, bytes).expect("write file");
+            let bytes = fs::read(entry.path()).expect("read file");
+            fs::write(target, bytes).expect("write file");
         }
     }
 }

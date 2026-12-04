@@ -1,10 +1,12 @@
 //! Asserts a real bundler (esbuild) resolves the staged bindgen companion modules.
 
+use std::fs;
+
 const OUT: &str = "javascript/tests/fixtures/web_app/bundle_esbuild";
 
 fn output(name: &str) -> String {
     let path = dx_testing::resolve_runfiles(&format!("{OUT}/{name}"));
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("unreadable {name}: {e}"))
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("unreadable {name}: {e}"))
 }
 
 #[test]

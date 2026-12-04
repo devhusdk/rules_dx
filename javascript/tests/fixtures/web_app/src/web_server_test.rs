@@ -3,29 +3,19 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-
-use std::io::{BufRead, BufReader, Read, Write};
+use core::time::Duration;
+use std::env;
+use std::fs;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
-use std::time::Duration;
+use std::thread;
 
 const SERVE: &str = "DX_WEB_SERVE";
 const SERVE_ISOLATED: &str = "DX_WEB_SERVE_ISOLATED";
 const CONSUMER_SERVE: &str = "DX_WEB_CONSUMER_SERVE";
-
-fn ready_port(line: &str) -> u16 {
-    let url = line.split("url=").nth(1).expect("ready url");
-    url.split(':')
-        .nth(2)
-        .expect("url port")
-        .split('/')
-        .next()
-        .expect("port value")
-        .parse()
-        .expect("numeric port")
-}
 
 struct Server {
     child: Child,
@@ -34,7 +24,7 @@ struct Server {
 
 impl Server {
     fn start(env: &str, extra: &[&str]) -> Self {
-        let rel = std::env::var(env).expect("serve env is set");
+        let rel = env::var(env).expect("serve env is set");
         let path = dx_testing::resolve_runfiles(&rel);
         let mut child = Command::new(&path)
             .arg("--port=0")
@@ -45,7 +35,7 @@ impl Server {
             .expect("spawn the server");
         let stdout = child.stdout.take().expect("piped stdout");
         let (done, ready) = channel();
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             let mut line = String::new();
             let outcome = BufReader::new(stdout).read_line(&mut line);
             drop(done.send((outcome, line)));
@@ -63,7 +53,7 @@ impl Server {
             );
         }
         let port = ready_port(&line);
-        Server { child, port }
+        Self { child, port }
     }
 
     fn stop(self) {
@@ -81,9 +71,9 @@ impl Drop for Server {
 }
 
 struct Response {
-    status: u16,
-    headers: Vec<(String, String)>,
     body: Vec<u8>,
+    headers: Vec<(String, String)>,
+    status: u16,
 }
 
 impl Response {
@@ -97,6 +87,18 @@ impl Response {
     fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
     }
+}
+
+fn ready_port(line: &str) -> u16 {
+    let url = line.split("url=").nth(1).expect("ready url");
+    url.split(':')
+        .nth(2)
+        .expect("url port")
+        .split('/')
+        .next()
+        .expect("port value")
+        .parse()
+        .expect("numeric port")
 }
 
 fn request(port: u16, method: &str, path: &str) -> Response {
@@ -122,12 +124,12 @@ fn request(port: u16, method: &str, path: &str) -> Response {
     loop {
         let mut line = String::new();
         reader.read_line(&mut line).expect("header line");
-        let line = line.trim().to_string();
+        let line = line.trim().to_owned();
         if line.is_empty() {
             break;
         }
         let (name, value) = line.split_once(':').expect("header pair");
-        headers.push((name.trim().to_lowercase(), value.trim().to_string()));
+        headers.push((name.trim().to_lowercase(), value.trim().to_owned()));
     }
     let mut body = Vec::new();
     reader.read_to_end(&mut body).expect("response body");
@@ -139,7 +141,7 @@ fn request(port: u16, method: &str, path: &str) -> Response {
 }
 
 fn run_once(env: &str, extra: &[&str]) -> (Option<i32>, String) {
-    let rel = std::env::var(env).expect("serve env is set");
+    let rel = env::var(env).expect("serve env is set");
     let path: PathBuf = dx_testing::resolve_runfiles(&rel);
     let output = Command::new(&path)
         .args(extra)
@@ -287,7 +289,7 @@ fn colliding_port_fails() {
     let held = TcpListener::bind(("127.0.0.1", 0)).expect("hold a port");
     let port = held.local_addr().expect("held port").port();
     let (code, stderr) = run_once(SERVE, &[&format!("--port={port}")]);
-    assert_ne!(code, Some(0), "a colliding port must fail");
+    assert_ne!(code, Some(0i32), "a colliding port must fail");
     assert!(
         stderr.contains("cannot bind"),
         "names the bind failure: {stderr}"
@@ -297,7 +299,7 @@ fn colliding_port_fails() {
 #[test]
 fn non_loopback_host_is_refused() {
     let (code, stderr) = run_once(SERVE, &["--host=0.0.0.0"]);
-    assert_eq!(code, Some(2), "a public host must fail");
+    assert_eq!(code, Some(2i32), "a public host must fail");
     assert!(
         stderr.contains("refuses non-loopback"),
         "names the refusal: {stderr}"
@@ -307,14 +309,14 @@ fn non_loopback_host_is_refused() {
 #[test]
 fn bad_port_fails() {
     let (code, stderr) = run_once(SERVE, &["--port=99999"]);
-    assert_eq!(code, Some(2), "a bad port must fail");
+    assert_eq!(code, Some(2i32), "a bad port must fail");
     assert!(stderr.contains("bad port"), "names the port: {stderr}");
 }
 
 #[test]
 fn missing_root_fails() {
     let (code, stderr) = run_once(SERVE, &["--root=/nonexistent-dx-web-root"]);
-    assert_eq!(code, Some(2), "a missing root must fail");
+    assert_eq!(code, Some(2i32), "a missing root must fail");
     assert!(stderr.contains("no directory"), "names the root: {stderr}");
 }
 
@@ -323,7 +325,7 @@ fn missing_index_fails() {
     let empty = dx_test_scratch::scratch("web-empty").unwrap();
     let root = empty.path().to_string_lossy().into_owned();
     let (code, stderr) = run_once(SERVE, &[&format!("--root={root}")]);
-    assert_eq!(code, Some(2), "a missing index must fail");
+    assert_eq!(code, Some(2i32), "a missing index must fail");
     assert!(
         stderr.contains("no index.html"),
         "names the index: {stderr}"
@@ -334,15 +336,15 @@ fn missing_index_fails() {
 fn missing_wasm_fails() {
     let scratch = dx_test_scratch::scratch("web-broken").unwrap();
     let broken = scratch.path();
-    std::fs::write(broken.join("index.html"), "<html></html>").expect("write index");
-    std::fs::write(
+    fs::write(broken.join("index.html"), "<html></html>").expect("write index");
+    fs::write(
         broken.join("manifest.json"),
         "{\"entry\": \"nope.js\", \"wasm\": \"nope.wasm\", \"version\": 1}",
     )
     .expect("write manifest");
     let root = broken.to_string_lossy().into_owned();
     let (code, stderr) = run_once(SERVE, &[&format!("--root={root}")]);
-    assert_eq!(code, Some(2), "missing staged outputs must fail");
+    assert_eq!(code, Some(2i32), "missing staged outputs must fail");
     assert!(
         stderr.contains("missing nope.js"),
         "names the missing file: {stderr}"
@@ -357,8 +359,8 @@ fn foreign_manifest_is_not_checked() {
     ] {
         let scratch = dx_test_scratch::scratch(&format!("web-{name}")).unwrap();
         let app = scratch.path();
-        std::fs::write(app.join("index.html"), "<html></html>").expect("write index");
-        std::fs::write(app.join("manifest.json"), text).expect("write manifest");
+        fs::write(app.join("index.html"), "<html></html>").expect("write index");
+        fs::write(app.join("manifest.json"), text).expect("write manifest");
         let root = app.to_string_lossy().into_owned();
         let server = Server::start(SERVE, &[&format!("--root={root}")]);
         let response = request(server.port, "GET", "/");

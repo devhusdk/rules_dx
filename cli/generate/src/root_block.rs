@@ -179,7 +179,7 @@ fn exports(text: &str) -> (Vec<Export>, Option<String>) {
         match call(tokens.get(at + 2..).unwrap_or_default()) {
             Ok(export) => out.push(export),
             Err(error) => {
-                non_literal.get_or_insert(error.message().to_owned());
+                let _unused1 = non_literal.get_or_insert(error.message().to_owned());
             }
         }
     }

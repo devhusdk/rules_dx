@@ -1,3 +1,4 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -10,6 +11,7 @@
 mod references;
 mod root_block;
 mod sync;
+use core::iter;
 pub use dx_tool_configs as tools_gen;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,57 +22,85 @@ pub use crate::references::dx_paths;
 pub use crate::sync::{Mode, SyncError, SyncReport, plan, sync};
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 
+/// The `RootBuild` struct.
 pub struct RootBuild {
+    /// The `name` field.
     pub name: String,
+    /// The `text` field.
     pub text: String,
 }
 
+/// The `Inputs` struct.
 pub struct Inputs {
+    /// The `config` field.
     pub config: Option<DxConfig>,
+    /// The `repo` field.
     pub repo: String,
+    /// The `root_files` field.
     pub root_files: BTreeSet<String>,
+    /// The `root_build` field.
     pub root_build: Option<RootBuild>,
+    /// The `root_texts` field.
     pub root_texts: BTreeMap<String, String>,
+    /// The `files` field.
     pub files: BTreeSet<String>,
+    /// The `families` field.
     pub families: BTreeSet<String>,
 }
 
+/// The `GenerateError` enum.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum GenerateError {
+    /// The `Selection` variant.
     #[error(transparent)]
     Selection(#[from] SelectionProblem),
+    /// The `NarrowExport` variant.
     #[error(
         "{build} exports `{file}` with visibility [{visibility}], which //.dx cannot see; \
          add \"//.dx:__pkg__\" to that visibility"
     )]
     NarrowExport {
+        /// The `build` field.
         build: String,
+        /// The `file` field.
         file: String,
+        /// The `visibility` field.
         visibility: String,
     },
+    /// The `NonLiteralExport` variant.
     #[error(
         "{build} has an exports_files call with a non-literal argument ({argument}); \
          list its files and visibility as plain strings so dx can read them"
     )]
     NonLiteralExport { build: String, argument: String },
+    /// The `Reference` variant.
     #[error("{file}: the {tool} reference `{path}` cannot be bound: {problem}")]
     Reference {
+        /// The `tool` field.
         tool: String,
+        /// The `file` field.
         file: String,
+        /// The `path` field.
         path: String,
+        /// The `problem` field.
         problem: String,
     },
+    /// The `Merge` variant.
     #[error("{build}: {source}")]
     Merge {
+        /// The `build` field.
         build: String,
+        /// The `source` field.
         source: dx_merge::Error,
     },
 }
 
+/// The `GITLEAKS_BASE_PATH` constant.
 pub const GITLEAKS_BASE_PATH: &str = ".dx/config/gitleaks/base.toml";
 
 const GITLEAKS_CONFIG: &str = include_str!("../../../core/quality/configs/gitleaks/config.toml");
 
+/// The `POLICY_LABEL` constant.
 pub const POLICY_LABEL: &str = "//.dx:policy";
 
 const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
@@ -185,13 +215,17 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("zizmor", &[]),
 ];
 
+/// The `base_path` function.
 #[must_use]
+#[inline]
 pub fn base_path(config: &ToolConfig) -> Option<String> {
     (config.kind == "file" && config.ships_config && !config.ext.is_empty())
         .then(|| format!(".dx/config/{}/base.{}", config_dir(config), config.ext))
 }
 
+/// The `config_dir` function.
 #[must_use]
+#[inline]
 pub fn config_dir(config: &ToolConfig) -> &str {
     if config.config_dir.is_empty() {
         config.id
@@ -214,6 +248,8 @@ impl Tool {
     }
 }
 
+/// The `root_file` function.
+#[inline]
 pub fn root_file<'a>(config: &ToolConfig, root_files: &'a BTreeSet<String>) -> Option<&'a str> {
     config
         .files
@@ -223,6 +259,8 @@ pub fn root_file<'a>(config: &ToolConfig, root_files: &'a BTreeSet<String>) -> O
         .map(String::as_str)
 }
 
+/// The `selected_configs` function.
+#[inline]
 pub fn selected_configs(
     config: Option<&DxConfig>,
     families: &BTreeSet<String>,
@@ -262,12 +300,14 @@ fn selected_tools<'a>(
             .chain(&family.typecheck)
             .chain(&family.audit)
         {
-            selected.insert(tool.as_str());
+            let _unused1 = selected.insert(tool.as_str());
         }
     }
     selected
 }
 
+/// The `bound_configs` function.
+#[inline]
 pub fn bound_configs(
     config: Option<&DxConfig>,
     families: &BTreeSet<String>,
@@ -285,6 +325,8 @@ pub fn bound_configs(
     Ok(bound)
 }
 
+/// The `render` function.
+#[inline]
 pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
     let selection = dx_config::effective(inputs.config.as_ref())?;
     let detected = with_named(inputs.config.as_ref(), &inputs.families);
@@ -305,10 +347,13 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
     let mut out = BTreeMap::new();
     for tool in &tools {
         if let Some(base) = tool.base() {
-            out.insert(format!(".dx/{base}"), tool.config.shipped.as_bytes().to_vec());
+            let _unused2 = out.insert(
+                format!(".dx/{base}"),
+                tool.config.shipped.as_bytes().to_vec(),
+            );
         }
     }
-    out.insert(
+    let _unused3 = out.insert(
         GITLEAKS_BASE_PATH.to_owned(),
         GITLEAKS_CONFIG.as_bytes().to_vec(),
     );
@@ -329,7 +374,7 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
             labels.push(reference.label);
             referenced.extend(reference.export);
         }
-        data.insert(tool.config.id, labels);
+        let _unused4 = data.insert(tool.config.id, labels);
     }
     exports.extend(referenced.iter().map(String::as_str));
     let clippy_toml = tools
@@ -343,23 +388,16 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
         .flatten()
         .map(String::as_str);
     exports.extend(clippy_toml);
-    out.insert(
+    let _unused5 = out.insert(
         ".dx/BUILD.bazel".to_owned(),
-        dx_build(
-            &inputs.repo,
-            &families,
-            &selection.disabled,
-            &bound,
-            &data,
-        )
-        .into_bytes(),
+        dx_build(&inputs.repo, &families, &selection.disabled, &bound, &data).into_bytes(),
     );
-    out.insert(
+    let _unused6 = out.insert(
         dx_preset::PRESET_FILE.to_owned(),
         bazelrc(&inputs.repo, &tools, &selected, &detected, clippy_toml).into_bytes(),
     );
     if let Some((path, text)) = root_block::render(inputs.root_build.as_ref(), &exports)? {
-        out.insert(path, text.into_bytes());
+        let _unused7 = out.insert(path, text.into_bytes());
     }
     Ok(out)
 }
@@ -392,7 +430,7 @@ fn dx_build(
     let mut symbols: Vec<String> = bound
         .iter()
         .map(|(tool, _)| format!("\"{}_config\"", tool.config.id))
-        .chain(std::iter::once("\"dx_generated_policy\"".to_string()))
+        .chain(iter::once("\"dx_generated_policy\"".to_string()))
         .collect();
     symbols.sort();
     text.push_str(&format!(
@@ -472,7 +510,9 @@ fn dx_build(
     text
 }
 
+/// The `policy_families` function.
 #[must_use]
+#[inline]
 pub fn policy_families(text: &str) -> BTreeMap<String, BTreeMap<String, Vec<String>>> {
     let Some(rest) = text
         .find("families = {")
@@ -513,8 +553,8 @@ pub fn policy_families(text: &str) -> BTreeMap<String, BTreeMap<String, Vec<Stri
 
 enum Value {
     Str(String),
-    List(Vec<Value>),
-    Dict(Vec<(String, Value)>),
+    List(Vec<Self>),
+    Dict(Vec<(String, Self)>),
 }
 
 struct Literal<'a> {

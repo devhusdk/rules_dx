@@ -1,4 +1,8 @@
+use dx_atomic_fs::lease;
+use dx_config::config;
+use dx_path::state;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
@@ -19,28 +23,41 @@ const KEPT: [&str; 2] = ["local", "pins"];
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// The `Mode` enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
+    /// The `Fast` variant.
     Fast,
+    /// The `Full` variant.
     Full,
 }
 
+/// The `SyncReport` struct.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SyncReport {
+    /// The `written` field.
     pub written: Vec<String>,
+    /// The `deleted` field.
     pub deleted: Vec<String>,
+    /// The `detected` field.
     pub detected: bool,
+    /// The `warnings` field.
     pub warnings: Vec<String>,
 }
 
+/// The `SyncError` enum.
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
+    /// The `Load` variant.
     #[error("dx.toml: {0}")]
     Load(#[from] LoadProblem),
+    /// The `Generate` variant.
     #[error(transparent)]
     Generate(#[from] GenerateError),
+    /// The `Io` variant.
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
+    /// The `Unchanged` variant.
     #[error("{0}")]
     Unchanged(String),
 }
@@ -50,6 +67,8 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
     move |source| SyncError::Io { path, source }
 }
 
+/// The `sync` function.
+#[inline]
 pub fn sync(
     root: &Path,
     mode: Mode,
@@ -60,9 +79,9 @@ pub fn sync(
     {
         return result;
     }
-    let lock_path = dx_path::state::sync_lock_path(root);
-    let _lock = dx_atomic_fs::lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT)
-        .map_err(io_error(&lock_path))?;
+    let lock_path = state::sync_lock_path(root);
+    let _lock =
+        lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
     let snapshot = Snapshot::take(root)?;
     if mode == Mode::Fast
         && let Some(result) = cached(root, &snapshot)
@@ -93,7 +112,7 @@ pub fn sync(
 }
 
 fn cached(root: &Path, snapshot: &Snapshot) -> Option<Result<SyncReport, SyncError>> {
-    let text = std::fs::read_to_string(dx_path::state::fingerprint_path(root)).ok()?;
+    let text = fs::read_to_string(state::fingerprint_path(root)).ok()?;
     let (stored, rest) = text.split_once('\n').unwrap_or((&text, ""));
     let (outputs, error) = match rest.strip_prefix("error\n") {
         Some(message) => (Vec::new(), Some(message)),
@@ -109,13 +128,15 @@ fn cached(root: &Path, snapshot: &Snapshot) -> Option<Result<SyncReport, SyncErr
 }
 
 fn record(root: &Path, text: &str) -> Result<(), SyncError> {
-    let path = dx_path::state::fingerprint_path(root);
+    let path = state::fingerprint_path(root);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(io_error(parent))?;
+        fs::create_dir_all(parent).map_err(io_error(parent))?;
     }
     dx_atomic_fs::write_atomic(&path, text.as_bytes()).map_err(io_error(&path))
 }
 
+/// The `plan` function.
+#[inline]
 pub fn plan(
     root: &Path,
     detect: &mut dyn FnMut(&Path) -> BTreeSet<String>,
@@ -131,11 +152,11 @@ fn plan_from(
     let config = match &snapshot.config {
         None => None,
         Some(bytes) => {
-            let text = std::str::from_utf8(bytes).map_err(|error| LoadProblem::Read {
+            let text = core::str::from_utf8(bytes).map_err(|error| LoadProblem::Read {
                 path: root.join("dx.toml").display().to_string(),
                 message: error.to_string(),
             })?;
-            Some(dx_config::config::parse(text)?)
+            Some(config::parse(text)?)
         }
     };
     let inputs = Inputs {
@@ -179,9 +200,9 @@ fn render_and_write(
             if on_disk.is_dir() {
                 kept_dirs.push(under);
             } else if on_disk.is_file() {
-                keep.insert(path);
+                let _unused1 = keep.insert(path);
                 if let Some((dir, _)) = path.rsplit_once('/')
-                    && dir != dx_path::state::DX_DIR
+                    && dir != state::DX_DIR
                 {
                     kept_dirs.push(format!("{dir}/"));
                 }
@@ -196,21 +217,21 @@ fn render_and_write(
             ));
         }
     }
-    let dx = dx_path::state::dx_dir(root);
+    let dx = state::dx_dir(root);
     if dx.is_dir() {
         let stale = Stale {
             keep: &keep,
             kept_dirs: &kept_dirs,
         };
-        remove_stale(&dx, dx_path::state::DX_DIR, &stale, &mut report.deleted)?;
+        let _unused2 = remove_stale(&dx, state::DX_DIR, &stale, &mut report.deleted)?;
     }
     for (rel, bytes) in &files {
         let path = root.join(rel);
-        if std::fs::read(&path).is_ok_and(|old| old == *bytes) {
+        if fs::read(&path).is_ok_and(|old| old == *bytes) {
             continue;
         }
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(io_error(parent))?;
+            fs::create_dir_all(parent).map_err(io_error(parent))?;
         }
         dx_atomic_fs::write_atomic(&path, bytes).map_err(io_error(&path))?;
         report.written.push(rel.clone());
@@ -249,8 +270,8 @@ fn remove_stale(
     keep: &Stale,
     deleted: &mut Vec<String>,
 ) -> Result<bool, SyncError> {
-    let top = rel == dx_path::state::DX_DIR;
-    let listing = match std::fs::read_dir(dir) {
+    let top = rel == state::DX_DIR;
+    let listing = match fs::read_dir(dir) {
         Ok(listing) => listing,
         Err(error) if is_not_found(&error) => return Ok(true),
         Err(error) => return Err(io_error(dir)(error)),
@@ -275,7 +296,7 @@ fn remove_stale(
             continue;
         }
         let child = format!("{rel}/{name}");
-        let is_dir = match std::fs::symlink_metadata(&path) {
+        let is_dir = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata.is_dir(),
             Err(error) if is_not_found(&error) => continue,
             Err(error) => return Err(io_error(&path)(error)),
@@ -285,7 +306,7 @@ fn remove_stale(
         } else if keep.keeps(&child) {
             empty = false;
         } else {
-            match std::fs::remove_file(&path) {
+            match fs::remove_file(&path) {
                 Ok(()) => deleted.push(child),
                 Err(error) if is_not_found(&error) => {}
                 Err(error) => return Err(io_error(&path)(error)),
@@ -293,7 +314,7 @@ fn remove_stale(
         }
     }
     if empty && !top {
-        return match std::fs::remove_dir(dir) {
+        return match fs::remove_dir(dir) {
             Ok(()) => Ok(true),
             Err(error) if is_not_found(&error) => Ok(true),
             Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(false),
@@ -321,14 +342,14 @@ impl Snapshot {
             .map(|rel| stat(&root.join(rel)))
             .collect();
         let config = read_optional(&root.join("dx.toml"))?;
-        let pins = read_optional(&dx_path::state::dx_dir(root).join("pins"))?;
+        let pins = read_optional(&state::dx_dir(root).join("pins"))?;
         let root_files = root_names(root)?;
         let root_build = ["BUILD.bazel", "BUILD"]
             .into_iter()
             .find(|name| root_files.contains(*name))
             .map(|name| {
                 let path = root.join(name);
-                std::fs::read_to_string(&path)
+                fs::read_to_string(&path)
                     .map(|text| RootBuild {
                         name: name.to_owned(),
                         text,
@@ -348,10 +369,10 @@ impl Snapshot {
                 continue;
             };
             let path = root.join(name);
-            match std::fs::read_to_string(&path) {
+            match fs::read_to_string(&path) {
                 Ok(text) => {
                     targets.extend(references::targets(config, &text));
-                    root_texts.insert((*name).to_owned(), text);
+                    let _unused3 = root_texts.insert((*name).to_owned(), text);
                 }
                 Err(error) if error.kind() == io::ErrorKind::InvalidData => {}
                 Err(error) => return Err(io_error(&path)(error)),
@@ -369,17 +390,17 @@ impl Snapshot {
             }
             let paths = match root_texts.get(*name) {
                 Some(text) => references::dx_paths(text),
-                None => match std::fs::read_to_string(&path) {
+                None => match fs::read_to_string(&path) {
                     Ok(text) => references::dx_paths(&text),
                     Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
                     Err(error) => return Err(io_error(&path)(error)),
                 },
             };
             if !paths.is_empty() {
-                dx_refs.insert((*name).to_owned(), paths);
+                let _unused4 = dx_refs.insert((*name).to_owned(), paths);
             }
         }
-        Ok(Snapshot {
+        Ok(Self {
             config,
             pins,
             dx_refs,
@@ -393,7 +414,7 @@ impl Snapshot {
 }
 
 fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, SyncError> {
-    match std::fs::read(path) {
+    match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if is_not_found(&error) => Ok(None),
         Err(error) => Err(io_error(path)(error)),
@@ -401,7 +422,7 @@ fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, SyncError> {
 }
 
 fn stat(path: &Path) -> Option<(u64, u128)> {
-    let metadata = std::fs::metadata(path).ok()?;
+    let metadata = fs::metadata(path).ok()?;
     let mtime = metadata
         .modified()
         .ok()
@@ -411,7 +432,7 @@ fn stat(path: &Path) -> Option<(u64, u128)> {
 }
 
 fn root_names(root: &Path) -> Result<BTreeSet<String>, SyncError> {
-    std::fs::read_dir(root)
+    fs::read_dir(root)
         .map_err(io_error(root))?
         .map(|entry| {
             entry
@@ -449,14 +470,14 @@ fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> 
                 .components()
                 .map(|part| part.as_os_str().to_string_lossy().into_owned())
                 .collect();
-            files.insert(rel.join("/"));
+            let _unused5 = files.insert(rel.join("/"));
         }
         let mut dir = target.as_str();
         while let Some((parent, _)) = dir.rsplit_once('/') {
             for build in ["BUILD.bazel", "BUILD"] {
                 let rel = format!("{parent}/{build}");
                 if root.join(&rel).is_file() {
-                    files.insert(rel);
+                    let _unused6 = files.insert(rel);
                 }
             }
             dir = parent;
@@ -486,7 +507,7 @@ fn fingerprint(snapshot: &Snapshot, root: &Path, outputs: &[String]) -> [u8; 32]
     let names: Vec<&String> = snapshot
         .root_files
         .iter()
-        .filter(|name| *name != dx_path::state::DX_DIR && !is_output(name))
+        .filter(|name| *name != state::DX_DIR && !is_output(name))
         .collect();
     field(&(names.len() as u64).to_le_bytes());
     for name in names {

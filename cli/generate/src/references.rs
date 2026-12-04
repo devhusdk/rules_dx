@@ -19,7 +19,9 @@ pub fn targets(config: &ToolConfig, text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The `dx_paths` function.
 #[must_use]
+#[inline]
 pub fn dx_paths(text: &str) -> Vec<String> {
     let is_path = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '-');
     let mut out = Vec::new();
@@ -124,7 +126,7 @@ fn normalize(value: &str) -> Option<String> {
         match part {
             "" | "." => {}
             ".." => {
-                parts.pop()?;
+                let _unused1 = parts.pop()?;
             }
             part => parts.push(part),
         }

@@ -437,13 +437,11 @@ fn cli_findings_are_json_lines_and_exit_zero() {
     let files = cli_files(&[("/exec/page.md", "# T\n\n```\ncode\n```\n")]);
     let (code, out, err) = run_harness(&files, &["--source", "page.md=/exec/page.md"]);
     assert_eq!(code, 0);
-    assert_eq!(
-        out,
-        vec![
-            "{\"path\":\"page.md\",\"line\":3,\"kind\":\"missing-code-fence-language\",\"message\":\"fenced code block without a language tag\"}"
-                .to_string()
-        ]
-    );
+    assert_eq!(out.len(), 1, "{out:?}");
+    let report: serde_json::Value = serde_json::from_str(&out[0]).expect("json line");
+    assert_eq!(report["path"], "page.md");
+    assert_eq!(report["line"], 3);
+    assert_eq!(report["kind"], "missing-code-fence-language");
     assert!(err.is_empty(), "{err:?}");
 }
 

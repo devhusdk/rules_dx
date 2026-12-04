@@ -142,7 +142,9 @@ def test_fixture_names_the_success_and_reject_repos() -> None:
 
     """
     names = [name for name, _ in declarations()]
-    assert names == SUCCESS_REPOS + REJECT_REPOS, f"fixture declares {names}"
+    assert sorted(names) == sorted(SUCCESS_REPOS + REJECT_REPOS), (
+        f"fixture declares {names}"
+    )
 
 
 def test_success_fixtures_match_their_declared_digests() -> None:

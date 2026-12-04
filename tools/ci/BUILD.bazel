@@ -32,7 +32,6 @@ rust_test(
     crate_root = "input_validation_test.rs",
     data = [
         "//.github:actionlint.yaml",
-        "//.github:actions",
         "//.github:workflows/ci.yml",
         "//.github:workflows/evidence.yml",
         "//.github:workflows/hosts.yml",
@@ -72,12 +71,10 @@ rust_test(
     crate_root = "evidence_inputs_test.rs",
     data = [
         "//.github:workflows/evidence.yml",
-        "//android/tests/fixtures/rust_starter:MODULE.bazel.fixture",
     ],
     deps = [
         "//tools/ci/ci_workflow",
         "//tools/ci/evidence_inputs",
-        "//tools/ci/input_validation",
         "@crates//:serde_json",
     ],
 )
@@ -357,8 +354,6 @@ rust_test(
         "//core/quality:corpus_vale.ini",
         "//core/quality:native_config.bzl",
         "//core/quality/artifacts:lock.json",
-        "//core/quality/private:native_config_impl.bzl",
-        "//core/quality/runner:real_srcs",
         "//core/quality/runner:src/real/staging.rs",
         "//core/quality/testdata:biome_cfg/biome.json",
         "//core/quality/testdata:buildifier_cfg/.buildifier.json",

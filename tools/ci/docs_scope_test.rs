@@ -104,7 +104,10 @@ fn the_binary_runs_bazel_without_a_shell() {
     let recorded = std::fs::read_to_string(&log).unwrap();
     let lines: Vec<&str> = recorded.lines().collect();
     let lint = lines.iter().position(|arg| *arg == "lint").expect("lint");
-    assert_eq!(lines.get(lint + 1..lint + 3), Some(&["//...", "//docs:all"][..]));
+    assert_eq!(
+        lines.get(lint + 1..lint + 3),
+        Some(&["//...", "//docs:all"][..])
+    );
     assert_eq!(lines.last(), Some(&"--config=ci"));
     let bad = std::process::Command::new(
         dx_testing::runfiles_root().join(std::env::var("DX_DOCS_SCOPE_BIN").unwrap()),

@@ -152,27 +152,39 @@ func TestResolveReportsCPANImportWithHint(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsUnreadableDirectories(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root reads every directory")
+func TestGenerateReportsDirectoriesThatCannotBeRead(t *testing.T) {
+	cases := map[string]map[string]string{
+		"lib": {"lib": "not a directory\n", "t/a.t": "1;\n"},
+		"t":   {"lib/Foo/Bar.pm": "1;\n", "t": "not a directory\n"},
 	}
-	for _, dir := range []string{"lib/Foo", "t"} {
+	for blocked, files := range cases {
 		l := NewLanguage().(*perlLang)
 		l.Before(context.Background())
 		root := t.TempDir()
-		writeFixture(t, root, map[string]string{
-			"lib/Foo/Bar.pm": "1;\n",
-			"t/a.t":          "1;\n",
-		})
-		blocked := filepath.Join(root, filepath.FromSlash(dir))
-		if err := os.Chmod(blocked, 0); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+		writeFixture(t, root, files)
 		result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
 		if len(result.Gen) != 0 || !l.Failed() {
-			t.Errorf("%s: gen = %d failed = %v, want a failure and no rules", dir, len(result.Gen), l.Failed())
+			t.Errorf("%s: gen = %d failed = %v, want a failure and no rules", blocked, len(result.Gen), l.Failed())
 		}
+	}
+}
+
+func TestGenerateReportsNestedDirectoriesWithoutPermission(t *testing.T) {
+	l := NewLanguage().(*perlLang)
+	l.Before(context.Background())
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
+	blocked := filepath.Join(root, "lib", "Foo")
+	if err := os.Chmod(blocked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(blocked, 0o755) })
+	if _, err := os.ReadDir(blocked); err == nil {
+		t.Skip("directory permissions are not enforced for this user")
+	}
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
+	if len(result.Gen) != 0 || !l.Failed() {
+		t.Errorf("gen = %d failed = %v, want a failure and no rules", len(result.Gen), l.Failed())
 	}
 }
 

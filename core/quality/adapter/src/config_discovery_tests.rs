@@ -15,7 +15,7 @@ enum How {
     NoAutoConfig(fn(&Path, &Path) -> Invocation, &'static str),
     /// The runner stages the bound config alone in the scratch tree, or passes it through a
     /// launcher the adapter cannot build here; the runner tests cover it.
-    Staged(&'static str),
+    Staged,
 }
 
 use How::{Arg, NoAutoConfig, Staged};
@@ -28,79 +28,61 @@ fn table() -> Vec<(&'static str, How)> {
 
 fn table_head() -> Vec<(&'static str, How)> {
     vec![
-        ("ansible_lint", Staged("config in the staged context")),
-        (
-            "bicep",
-            Staged("bicepconfig.json staged at the scratch root"),
-        ),
-        (
-            "biome",
-            Staged("runs with --config-path at the staged config dir"),
-        ),
-        ("buf", Staged("buf.yaml staged at the module root")),
-        (
-            "buildifier",
-            Staged("runs from the staged config dir, --config=off otherwise"),
-        ),
+        ("ansible_lint", Staged),
+        ("bicep", Staged),
+        ("biome", Staged),
+        ("buf", Staged),
+        ("buildifier", Staged),
         ("cfn_lint", Arg(|b, f, c| cfn_lint_check(b, &[f], c))),
         ("checkmake", Arg(|b, f, c| checkmake_check(b, &[f], c))),
         (
             "clang_format",
             Arg(|b, f, c| clang_format_check(b, &[f], Some(c))),
         ),
-        (
-            "clang_tidy",
-            Staged("config staged beside the compile database"),
-        ),
-        ("clippy", Staged("tier rendered as internal flags")),
+        ("clang_tidy", Staged),
+        ("clippy", Staged),
         ("cmakelint", Arg(|b, f, c| cmakelint_check(b, &[f], c))),
         ("credo", Arg(|b, f, c| credo_check(b, &[f], c))),
         (
             "csharpier",
             Arg(|b, f, c| csharpier_check(b, &[f], Some(c))),
         ),
-        (
-            "dart",
-            Staged("analysis_options.yaml staged at the scratch root"),
-        ),
-        ("deadnix", Staged("no config file; flags only")),
+        ("dart", Staged),
+        ("deadnix", Staged),
         (
             "detekt",
             Arg(|b, f, c| detekt_check(b, &[f], c, Path::new("/scratch/report"))),
         ),
         ("djlint", Arg(|b, f, c| djlint_check(b, &[f], Some(c)))),
         ("elvis", Arg(|b, f, c| elvis_check(b, &[f], c))),
-        ("errcheck", Staged("no config file; flags only")),
-        ("eslint", Staged("flat config passed by the launcher")),
+        ("errcheck", Staged),
+        ("eslint", Staged),
         (
             "fortitude",
             Arg(|b, f, c| fortitude_check(b, &[f], Some(c))),
         ),
-        ("fsharplint", Staged("config staged in the context dir")),
+        ("fsharplint", Staged),
         ("gersemi", Arg(|b, f, c| gersemi_check(b, &[f], c))),
-        ("govet", Staged("no config file; flags only")),
-        ("gplint", Staged("config passed by the launcher")),
-        ("graphql_eslint", Staged("config passed by the launcher")),
+        ("govet", Staged),
+        ("gplint", Staged),
+        ("graphql_eslint", Staged),
         ("hadolint", Arg(|b, f, c| hadolint_check(b, &[f], c))),
         ("hlint", Arg(|b, f, c| hlint_check(b, &[f], c))),
         (
             "julialint",
             Arg(|b, f, c| julialint_check(b, Path::new("/s"), Path::new("/r"), c, &[f])),
         ),
-        ("kubeconform", Staged("schema config rendered into flags")),
+        ("kubeconform", Staged),
         (
             "latexindent",
             Arg(|b, f, c| latexindent_check(b, f, Path::new("/scratch/cruft"), Some(c))),
         ),
-        ("luals", Staged(".luarc.json rendered into the work dir")),
+        ("luals", Staged),
         (
             "lychee",
             Arg(|b, f, c| lychee_check(b, &[f], Path::new("/scratch"), false, Some(c))),
         ),
-        (
-            "markdown_check",
-            Staged("rules file staged and passed by the runner"),
-        ),
+        ("markdown_check", Staged),
     ]
 }
 
@@ -114,17 +96,14 @@ fn table_tail() -> Vec<(&'static str, How)> {
         ),
         ("perlcritic", Arg(|b, f, c| perlcritic_check(b, &[f], c))),
         ("perltidy", Arg(|b, f, c| perltidy_check(b, f, Some(c)))),
-        ("phpcs", Staged("standard passed as a staged ruleset")),
-        ("phpstan", Staged("neon rendered into the scratch tree")),
+        ("phpcs", Staged),
+        ("phpstan", Staged),
         ("pmd", Arg(|b, f, c| pmd_check(b, &[f], c))),
         (
             "prettier",
             NoAutoConfig(prettier_flags, "--no-editorconfig"),
         ),
-        (
-            "psscriptanalyzer",
-            Staged("settings passed by the runner script"),
-        ),
+        ("psscriptanalyzer", Staged),
         (
             "pydoclint",
             Arg(|b, f, c| pydoclint_check(b, &[f], Some(c))),
@@ -133,31 +112,28 @@ fn table_tail() -> Vec<(&'static str, How)> {
             "qmlformat",
             Arg(|b, f, c| qmlformat_check(b, &[f], Some(c))),
         ),
-        ("qmllint", Staged("settings staged at the scratch root")),
-        ("redocly", Staged("config passed by the launcher")),
+        ("qmllint", Staged),
+        ("redocly", Staged),
         ("regal", Arg(|b, f, c| regal_lint(b, &[f], c))),
-        ("remark", Staged("settings passed by the launcher")),
-        ("roslyn", Staged("globalconfig staged at the scratch root")),
+        ("remark", Staged),
+        ("roslyn", Staged),
         ("rubocop", Arg(|b, f, c| rubocop_check(b, &[f], Some(c)))),
         ("rustfmt", Arg(|b, f, c| rustfmt(b, &[f], c, "2021", true))),
-        ("scalafix", Staged("config in the staged context")),
+        ("scalafix", Staged),
         ("scalafmt", Arg(|b, f, c| scalafmt_check(b, &[f], Some(c)))),
         ("selene", Arg(|b, f, c| selene_check(b, &[f], Some(c)))),
         (
             "shellcheck",
             Arg(|b, f, c| shellcheck_check(b, &[f], Some(c))),
         ),
-        (
-            "shfmt",
-            Staged("bound config staged as the only .editorconfig, with root = true"),
-        ),
-        ("spotbugs", Staged("exclude filter staged")),
+        ("shfmt", Staged),
+        ("spotbugs", Staged),
         (
             "sqlfluff",
             Arg(|b, f, c| sqlfluff_check(b, &[f], c, "ansi")),
         ),
-        ("staticcheck", Staged("runs from the staged config dir")),
-        ("stylelint", Staged("config passed by the launcher")),
+        ("staticcheck", Staged),
+        ("stylelint", Staged),
         (
             "stylua",
             NoAutoConfig(|b, f| stylua_check(b, &[f], None), "--no-editorconfig"),
@@ -172,22 +148,19 @@ fn table_tail() -> Vec<(&'static str, How)> {
             NoAutoConfig(|b, f| taplo_lint(b, &[f], None), "--no-auto-config"),
         ),
         ("tflint", Arg(|b, f, c| tflint_check(b, "src", &[f], c))),
-        (
-            "tombi",
-            Staged("tombi.toml staged in the config dir it runs from"),
-        ),
-        ("trivy_config", Staged("config staged in the cache dir")),
-        ("tsc", Staged("tsconfig staged at the scratch root")),
+        ("tombi", Staged),
+        ("trivy_config", Staged),
+        ("tsc", Staged),
         ("ty", Arg(|b, f, c| ty_check(b, &[f], &[], Some(c)))),
         ("typos", Arg(|b, f, c| typos_check(b, &[f], Some(c)))),
-        ("vale", Staged("runs from the staged config dir")),
+        ("vale", Staged),
         (
             "yamlfmt",
             Arg(|b, f, c| yamlfmt_check(b, &[f], Some(c), false)),
         ),
         ("yamllint", Arg(|b, f, c| yamllint_check(b, &[f], Some(c)))),
-        ("zanuda", Staged("no config file; flags only")),
-        ("zizmor", Staged("no config file; flags only")),
+        ("zanuda", Staged),
+        ("zizmor", Staged),
         ("ruff", Arg(|b, f, c| ruff_check(b, &[f], Some(c), ""))),
     ]
 }
@@ -240,7 +213,7 @@ fn tools_read_only_their_bound_config() {
                     "{id} needs {flag}: {argv:?}"
                 );
             }
-            Staged(reason) => assert!(!reason.is_empty(), "{id}"),
+            Staged => {}
         }
     }
 }

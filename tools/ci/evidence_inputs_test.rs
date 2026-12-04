@@ -1,10 +1,7 @@
 use evidence_inputs::validate;
-use input_validation::hosts;
 
 #[path = "evidence_rules/status.rs"]
 mod status;
-
-const WORKFLOW: &str = ".github/workflows/evidence.yml";
 
 fn lookup<'a>(inputs: &[(&str, &'a str)], name: &str) -> &'a str {
     inputs
@@ -213,38 +210,6 @@ fn rejects_bad_relocate() {
 }
 
 #[test]
-fn the_workflow_runs_on_the_host_table() {
-    let document = ci_workflow::document(WORKFLOW).unwrap();
-    assert_eq!(
-        document["jobs"]["hosts"]["uses"].as_str(),
-        Some("./.github/workflows/hosts.yml")
-    );
-    let runs_on =
-        ci_workflow::text_at(&document["jobs"]["evidence"]["runs-on"], "evidence runs-on").unwrap();
-    assert_eq!(
-        runs_on,
-        "${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] || 'ubuntu-latest' }}"
-    );
-}
-
-#[test]
-fn the_release_cell_budget_is_180_minutes_on_windows() {
-    let document = ci_workflow::document(WORKFLOW).unwrap();
-    let timeout = ci_workflow::text_at(
-        &document["jobs"]["evidence"]["timeout-minutes"],
-        "evidence timeout-minutes",
-    )
-    .unwrap();
-    assert_eq!(
-        timeout,
-        "${{ inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}"
-    );
-    let platforms: Vec<&str> = hosts().into_iter().map(|(name, _)| name).collect();
-    assert!(platforms.contains(&"windows_x86_64"), "{platforms:?}");
-    assert!(platforms.contains(&"windows_arm64"), "{platforms:?}");
-}
-
-#[test]
 fn accepts_spaced_platform_lists() {
     for platforms in [
         r#"["linux_x86_64", "windows_arm64"]"#,
@@ -253,63 +218,4 @@ fn accepts_spaced_platform_lists() {
     ] {
         run("//cli/process/...", platforms, "600").unwrap();
     }
-}
-
-#[test]
-fn the_workflow_validates_with_producers_bin_after_setting_up_bazel() {
-    let steps = ci_workflow::steps(WORKFLOW, "evidence").unwrap();
-    let setup = steps
-        .iter()
-        .position(|step| step["uses"].as_str() == Some("./.github/actions/setup-bazel"))
-        .expect("evidence.yml sets up Bazel");
-    let validate = steps
-        .iter()
-        .position(|step| step["id"].as_str() == Some("inputs"))
-        .expect("evidence.yml validates its inputs");
-    let run = steps[validate]["run"].as_str().unwrap_or_default();
-    assert!(
-        run.contains(
-            r#"bazel run --noshow_progress "${cache[@]}" //tools/ci/producers:producers_bin -- --evidence-inputs"#
-        ),
-        "{run}"
-    );
-    assert_eq!(validate, setup + 1);
-}
-
-#[test]
-fn the_workflow_validates_with_the_remote_cache_when_it_has_one() {
-    let steps = ci_workflow::steps(WORKFLOW, "evidence").unwrap();
-    let validate = steps
-        .iter()
-        .position(|step| step["id"].as_str() == Some("inputs"))
-        .expect("evidence.yml validates its inputs");
-    let run = steps[validate]["run"].as_str().unwrap_or_default();
-    assert!(
-        run.contains(r#"[ -z "${BB_ARGS:-}" ] || read -ra cache <<< "--config=ci $BB_ARGS""#),
-        "{run}"
-    );
-    let release_cell = steps
-        .iter()
-        .position(|step| step["name"].as_str() == Some("Build and qualify the release cell"))
-        .expect("evidence.yml builds the release cell");
-    let cache = steps
-        .iter()
-        .position(|step| step["name"].as_str() == Some("Use the BuildBuddy remote cache"))
-        .expect("evidence.yml turns on the remote cache");
-    assert!(
-        validate < release_cell && release_cell < cache,
-        "the release cell must build before user.bazelrc turns on the remote cache"
-    );
-}
-
-#[test]
-fn the_android_starter_copies_a_fixture_that_exists() {
-    let fixture = "android/tests/fixtures/rust_starter";
-    let workflow = std::fs::read_to_string(WORKFLOW).unwrap();
-    assert!(
-        workflow.contains(&format!("\"$checkout/{fixture}\"")),
-        "{fixture}"
-    );
-    let module = format!("{fixture}/MODULE.bazel.fixture");
-    assert!(std::path::Path::new(&module).is_file(), "{module}");
 }

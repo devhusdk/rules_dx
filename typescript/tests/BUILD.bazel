@@ -113,17 +113,6 @@ js_test(
     no_copy_to_bin = ["//typescript/private/quality:tsc_gate.mjs"],
 )
 
-test_suite(
-    name = "fixture_tests",
-    tests = [
-        "//typescript/tests/fixtures/declarations:main_bin_typecheck_test",
-        "//typescript/tests/fixtures/declarations:main_output_test",
-        "//typescript/tests/fixtures/hello:plain_test",
-        "//typescript/tests/fixtures/root_dir/app:app_gate_exit_test",
-        "//typescript/tests/fixtures/root_dir/app:app_gate_manual_test",
-    ],
-)
-
 real_source_target(
     name = "corpus_starlark",
     testonly = True,

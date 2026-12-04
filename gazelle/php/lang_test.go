@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -146,37 +145,43 @@ func TestGenerateRejectsDuplicateTestNames(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsUnreadableSourceTrees(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("directory permissions are not enforced here")
+func generateFailing(t *testing.T, root, locked string) {
+	t.Helper()
+	lang := NewLanguage().(*phpLang)
+	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
+	if !lang.Failed() {
+		t.Fatal("unreadable directory was dropped without an error")
 	}
-	for _, c := range []struct{ file, locked string }{
-		{"src/Models/A.php", "src/Models"},
-		{"tests/Unit/XTest.php", "tests/Unit"},
-		{"test/Unit/XTest.php", "test/Unit"},
-	} {
-		t.Run(c.locked, func(t *testing.T) {
-			root := t.TempDir()
-			writeFixture(t, root, map[string]string{"pkg/" + c.file: "<?php\n"})
-			dir := filepath.Join(root, "pkg", filepath.FromSlash(c.locked))
-			if err := os.Chmod(dir, 0); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if msg := strings.Join(lang.Errors(), "\n"); !strings.Contains(msg, "pkg") || !strings.Contains(msg, locked) {
+		t.Errorf("error %q does not name the package and %s", msg, locked)
+	}
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %d rules for a failed walk, want none", len(result.Gen))
+	}
+}
 
-			lang := NewLanguage().(*phpLang)
-			result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
-			if !lang.Failed() {
-				t.Fatal("unreadable directory was dropped without an error")
-			}
-			if msg := strings.Join(lang.Errors(), "\n"); !strings.Contains(msg, "pkg") || !strings.Contains(msg, c.locked) {
-				t.Errorf("error %q does not name the package and %s", msg, c.locked)
-			}
-			if len(result.Gen) != 0 {
-				t.Errorf("generated %d rules for a failed walk, want none", len(result.Gen))
-			}
+func TestGenerateReportsSourceTreesThatCannotBeRead(t *testing.T) {
+	for _, locked := range []string{"src", "tests", "test"} {
+		t.Run(locked, func(t *testing.T) {
+			root := t.TempDir()
+			writeFixture(t, root, map[string]string{"pkg/" + locked: "not a directory\n"})
+			generateFailing(t, root, locked)
 		})
 	}
+}
+
+func TestGenerateReportsNestedSourceTreesWithoutPermission(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, map[string]string{"pkg/src/Models/A.php": "<?php\n"})
+	dir := filepath.Join(root, "pkg", "src", "Models")
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if _, err := os.ReadDir(dir); err == nil {
+		t.Skip("directory permissions are not enforced for this user")
+	}
+	generateFailing(t, root, "src/Models")
 }
 
 func TestGenerateAllowsMissingSourceTrees(t *testing.T) {

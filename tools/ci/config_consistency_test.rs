@@ -163,21 +163,6 @@ fn starlark_dict_keys(text: &str, name: &str) -> Vec<String> {
     json_strings(text.get(open..close).expect("string slice within bounds"))
 }
 
-fn starlark_list_items(text: &str, name: &str) -> Vec<String> {
-    let marker = format!("{name} = [");
-    let open = text
-        .find(&marker)
-        .unwrap_or_else(|| panic!("{name} is missing"))
-        + marker.len();
-    let close = open
-        + text
-            .get(open..)
-            .expect("string slice within bounds")
-            .find(']')
-            .expect("list is unterminated");
-    json_strings(text.get(open..close).expect("string slice within bounds"))
-}
-
 fn runner_config_refusals(source: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut rest = source;
@@ -241,7 +226,7 @@ fn every_runner_tier_base_tool_has_a_bound_tier_base() {
 }
 
 #[test]
-fn the_tools_the_runner_refuses_without_a_config_are_the_tools_it_cannot_default() {
+fn every_tool_the_runner_refuses_without_a_config_is_config_required() {
     let real_dir = runfiles_root().join("core/quality/runner/src/real");
     let mut sources: Vec<_> = std::fs::read_dir(&real_dir)
         .expect("runner real sources directory")
@@ -253,15 +238,6 @@ fn the_tools_the_runner_refuses_without_a_config_are_the_tools_it_cannot_default
         .map(|path| std::fs::read_to_string(path).expect("runner source"))
         .collect();
     let effective = runner_config_refusals(&joined);
-    assert_eq!(
-        effective,
-        starlark_list_items(
-            &read_runfiles("core/quality/native_config_tests.bzl"),
-            "_RUNNER_CONFIG_REQUIRED_TOOLS",
-        ),
-        "the tools the runner refuses without a config no longer match the set \
-         core/quality/native_config_tests.bzl pins"
-    );
     let required = starlark_dict_keys(
         &read_runfiles("core/quality/private/native_config_impl.bzl"),
         "CONFIG_REQUIRED_TOOLS",

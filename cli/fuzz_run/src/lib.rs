@@ -1,3 +1,8 @@
+//! Fuzz run.
+use std::env;
+use std::process;
+use std::process::ExitCode;
+
 #![deny(
     clippy::indexing_slicing,
     clippy::print_stderr,
@@ -13,9 +18,11 @@ mod run;
 #[cfg(test)]
 mod run_tests;
 
-pub fn main() -> std::process::ExitCode {
-    std::process::exit(run::main_code(
-        &std::env::args_os()
+/// Main.
+#[inline]
+pub fn main() -> ExitCode {
+    process::exit(run::main_code(
+        &env::args_os()
             .skip(1)
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect::<Vec<_>>(),

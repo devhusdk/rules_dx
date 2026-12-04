@@ -1,8 +1,9 @@
 use super::run::*;
+use std::fs;
 use std::path::Path;
 
 fn strings(values: &[&str]) -> Vec<String> {
-    values.iter().map(|v| (*v).to_owned()).collect()
+    values.iter().map(|value| (*value).to_owned()).collect()
 }
 
 #[test]
@@ -81,7 +82,7 @@ fn crowbar_runs_five_hundred_cases_from_one_seed() {
 fn crowbar_repro_reads_the_seed_file() {
     let scratch = dx_test_scratch::scratch("dx-crowbar-seed-").unwrap();
     let file = scratch.path().join("seed");
-    std::fs::write(&file, "123").expect("write");
+    fs::write(&file, "123").expect("write");
     let args = repro_args(Engine::Crowbar, "", &file);
     assert_eq!(args, strings(&["-s", "123", "-r", "500"]));
 }
@@ -96,7 +97,7 @@ fn crowbar_takes_no_fuzz_flags_of_its_own() {
         Path::new("/w"),
         Path::new("/c"),
     );
-    assert_eq!(args, [] as [String; 0]);
+    assert_eq!(args, Vec::<String>::new());
 }
 
 #[test]
@@ -104,7 +105,7 @@ fn go_rejects_a_seed_corpus_before_fuzzing() {
     let scratch = dx_test_scratch::scratch("dx-fuzz-corpus-").unwrap();
     let out = scratch.path().join("out");
     let seeds = scratch.path().join("seeds");
-    std::fs::create_dir_all(&seeds).expect("seeds");
+    fs::create_dir_all(&seeds).expect("seeds");
     let bin = scratch.path().join("absent");
     let code = main_code(&strings(&[
         "go",

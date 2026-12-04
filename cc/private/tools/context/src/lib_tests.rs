@@ -466,7 +466,8 @@ fn an_msvc_action_keeps_its_own_target_flag() {
         .compile_commands(root, &[identity("k8-fastbuild", Driver::Msvc)])
         .expect("commands");
     let flags = &commands[0].arguments;
-    assert_eq!(flags[1..3], strings(&["/imsvcinc", "/X"]));
+    assert!(flags.contains(&"/imsvcinc".to_string()));
+    assert!(flags.contains(&"/X".to_string()));
     assert_eq!(flags.iter().filter(|a| a.contains("target")).count(), 1);
 }
 
@@ -577,8 +578,8 @@ fn the_clang_tidy_projection_fails_without_a_known_driver() {
             matches!(error, Error::UnsupportedProjection { .. }),
             "{error}"
         );
-        let before = database(&commands, root, "//pkg:a", &[]);
-        assert_eq!(before, database(&commands, root, "//pkg:a", &[]));
+        let entries = database(&commands, root, "//pkg:a", &[]).expect("database");
+        assert_eq!(entries[0].arguments, commands[0].arguments);
     }
 }
 

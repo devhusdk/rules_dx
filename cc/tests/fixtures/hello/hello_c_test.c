@@ -1,10 +1,15 @@
 // Seed C test; consumer of cc_test.
-#include <assert.h>
+#include <stdlib.h>
 
 #include "cc/tests/fixtures/hello/hello_c.h"
 
+#define DX_CHECK(condition) \
+  do {                      \
+    if (!(condition)) abort(); \
+  } while (0)
+
 int main(void) {
-  assert(AddC(2, 3) == 5);
-  assert(AddC(-1, 1) == 0);
+  DX_CHECK(AddC(2, 3) == 5);
+  DX_CHECK(AddC(-1, 1) == 0);
   return 0;
 }

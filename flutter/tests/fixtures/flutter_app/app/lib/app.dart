@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_app/l10n/app_localizations.dart';
 import 'package:flutter_app/src/home_page.dart';
 import 'package:flutter_app/src/parts_model.dart';
@@ -11,7 +10,7 @@ Future<PartsModel> loadModel(AssetBundle bundle) async {
   final data = jsonDecode(
     await bundle.loadString('assets/items.json'),
   ) as Map<String, Object?>;
-  return PartsModel((data['items'] as List<Object?>).cast<String>());
+  return PartsModel((data['items']! as List<Object?>).cast<String>());
 }
 
 class PartsApp extends StatelessWidget {

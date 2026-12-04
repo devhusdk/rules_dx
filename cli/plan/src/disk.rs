@@ -6,7 +6,6 @@ pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
 pub const WARN_BELOW_BYTES: u64 = 20 << 30;
 
-/// Overrides the free-space floor of the low-disk notice, so a test does not depend on the host disk.
 pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
 
 #[must_use]

@@ -1,6 +1,8 @@
 """Unit and analysis tests for platform names, platform_select, the hub and platform_transition."""
 
+load("@dx_platforms//:host.bzl", "HOST")
 load("//core:failure_test.bzl", "failure_test_rule")
+load("//core:platform_support.bzl", "lang_cells")
 load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//platforms:defs.bzl", "PLATFORM_NAMES", "platform_select")
@@ -178,6 +180,12 @@ _SELECT = {
     "default": "host",
 }
 
+_TRANSITION_SUBJECTS = ["android", "min_os", "os_key", "os_only", "stay", "wasi", "web", "web_os"]
+
+def transition_subjects(host):
+    """Returns the subjects a host analyzes; android needs an NDK cc toolchain that runs on the host."""
+    return [subject for subject in _TRANSITION_SUBJECTS if subject != "android" or host in lang_cells("android")]
+
 def transition_analysis_tests(name, size):
     """Moves subjects with platform_transition and reads the flags and a platform_select value."""
     moved_subject(name = name + "_stay", value = platform_select(_SELECT))
@@ -185,11 +193,12 @@ def transition_analysis_tests(name, size):
     moved_subject(name = name + "_wasi", platforms = ["wasip1_wasm32"], value = platform_select(_SELECT))
     moved_subject(name = name + "_web", platforms = ["web_wasm32"], value = platform_select(_SELECT))
     moved_subject(name = name + "_min_os", min_os = {"android": "29"}, value = platform_select(_SELECT))
-    moved_subject(name = name + "_android", platforms = ["android"], value = platform_select(_SELECT))
+    subjects = transition_subjects(HOST)
+    if "android" in subjects:
+        moved_subject(name = name + "_android", platforms = ["android"], value = platform_select(_SELECT))
     moved_subject(name = name + "_web_os", platforms = ["web"], value = platform_select(_SELECT))
 
     moved_subject(name = name + "_os_key", value = platform_select({"linux": "os", "macos": "os", "windows": "os"}))
-    subjects = ["android", "min_os", "os_key", "os_only", "stay", "wasi", "web", "web_os"]
     observations = []
     for subject, fields in [
         ("android", {"current": "android_arm64", "min_os_android": "", "value": "host"}),
@@ -201,6 +210,8 @@ def transition_analysis_tests(name, size):
         ("web", {"current": "web_wasm32", "min_os_android": "", "value": "web_wasm32"}),
         ("web_os", {"current": "web_wasm32", "min_os_android": "", "value": "web_wasm32"}),
     ]:
+        if subject not in subjects:
+            continue
         label = "//platforms/tests:{}_{}".format(name, subject)
         observations.append("subject " + label)
         for key in ["current", "min_os_android", "runner", "value"]:

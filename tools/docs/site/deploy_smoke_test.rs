@@ -1,4 +1,8 @@
+//! The crate.
 use dx_site_check::rendered::asset;
+use dx_testing::serde_json;
+use std::env;
+use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -25,7 +29,7 @@ struct Fetched {
 }
 
 fn fetch(browser: &mut Browser, url: &str) -> Fetched {
-    let encoded = dx_testing::serde_json::to_string(url).expect("encode one smoke URL");
+    let encoded = serde_json::to_string(url).expect("encode one smoke URL");
     let source = format!(
         "window.__dxSmoke = null; \
          fetch({encoded}).then(function (response) {{ \
@@ -38,7 +42,7 @@ fn fetch(browser: &mut Browser, url: &str) -> Fetched {
          }}); \
          return 1;"
     );
-    browser
+    let _unused1 = browser
         .script(&source)
         .unwrap_or_else(|error| panic!("probe {url}: {error}"));
     let settled = wait_for(
@@ -106,7 +110,7 @@ fn smoke(browser: &mut Browser, base: &str, staged: &Path) {
         let url = format!("{base}{route}");
         let served = fetch(browser, &url);
         assert_eq!(served.status, 200, "{url} served status {}", served.status);
-        let expected = std::fs::read_to_string(staged.join(route))
+        let expected = fs::read_to_string(staged.join(route))
             .unwrap_or_else(|error| panic!("read the staged {route}: {error}"));
         assert_eq!(
             served.body, expected,
@@ -185,7 +189,7 @@ fn the_served_site_matches_the_staged_artifact_and_searches() {
     let local = server.url("/rules_dx/");
     smoke(&mut browser, &local, &staged);
 
-    let Ok(deployed) = std::env::var(DEPLOYED_URL) else {
+    let Ok(deployed) = env::var(DEPLOYED_URL) else {
         return;
     };
     assert!(

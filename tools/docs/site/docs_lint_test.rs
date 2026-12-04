@@ -1,4 +1,6 @@
+//! The crate.
 use quality_result::proto::{QualityResult, Severity};
+use std::fs;
 
 const RESULTS: &str = "DX_DOCS_LINT_RESULTS";
 
@@ -43,7 +45,7 @@ fn the_docs_prose_has_no_lint_finding() {
     for rel in paths.split_whitespace() {
         let path = dx_testing::resolve_runfiles(rel);
         let bytes =
-            std::fs::read(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+            fs::read(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
         let result = quality_result::decode_validated(&bytes)
             .unwrap_or_else(|error| panic!("decode {}: {error}", path.display()));
         results += 1;

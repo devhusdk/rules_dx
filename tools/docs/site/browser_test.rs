@@ -1,4 +1,9 @@
+//! The crate.
+use core::ops::Deref;
+use core::ops::DerefMut;
 use dx_site_browser::{Browser, wait_for};
+use std::collections::BTreeSet;
+use std::path::Path;
 
 mod preview_server;
 use preview_server::{Server, firefox_binary, search_query, user_site};
@@ -12,14 +17,14 @@ struct ProfiledBrowser {
     _profile: dx_test_scratch::TempDir,
 }
 
-impl std::ops::Deref for ProfiledBrowser {
+impl Deref for ProfiledBrowser {
     type Target = Browser;
     fn deref(&self) -> &Browser {
         &self.browser
     }
 }
 
-impl std::ops::DerefMut for ProfiledBrowser {
+impl DerefMut for ProfiledBrowser {
     fn deref_mut(&mut self) -> &mut Browser {
         &mut self.browser
     }
@@ -49,7 +54,7 @@ fn sidebar_routes(browser: &mut Browser) -> Vec<String> {
                 .iter()
                 .filter_map(|item| item.as_str())
                 .filter(|href| {
-                    std::path::Path::new(href)
+                    Path::new(href)
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
                 })
@@ -94,7 +99,7 @@ fn the_site_navigates_searches_and_reaches_every_command_page_in_a_browser() {
         "the sidebar names {} rendered pages",
         routes.len()
     );
-    let mut crates = std::collections::BTreeSet::new();
+    let mut crates = BTreeSet::new();
     let routes: Vec<String> = routes
         .into_iter()
         .filter(|route| match route.strip_prefix("api/") {
@@ -135,7 +140,7 @@ fn the_site_navigates_searches_and_reaches_every_command_page_in_a_browser() {
         .expect("the first result");
     let route = first.split(['?', '#']).next().unwrap_or_default();
     assert!(
-        std::path::Path::new(route)
+        Path::new(route)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("html")),
         "a search hit must link a page: {first}"
@@ -221,7 +226,7 @@ fn the_sidebar_toggle_hides_the_navigation_and_focus_is_visible() {
             .expect("the open sidebar box"),
         "the sidebar must start on screen"
     );
-    browser
+    let _unused1 = browser
         .script("document.getElementById('mdbook-sidebar-toggle').click(); return 1")
         .expect("toggle the sidebar");
     assert!(
@@ -339,7 +344,7 @@ fn a_phone_sized_viewport_collapses_the_navigation() {
         "none",
         "a phone must still be able to open the navigation"
     );
-    browser
+    let _unused2 = browser
         .script("document.getElementById('mdbook-sidebar-toggle').click(); return 1")
         .expect("open the navigation on a phone");
     assert!(

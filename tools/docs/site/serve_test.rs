@@ -1,6 +1,8 @@
+//! The crate.
 use dx_docs_serve::{Handle, Site};
 use dx_site_check::rendered::asset;
 use std::collections::BTreeSet;
+use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -16,7 +18,7 @@ impl Server {
     fn start(root: PathBuf, base: &'static str) -> Self {
         let site = Site::bind("127.0.0.1", 0, root, base).expect("bind a loopback port");
         let port = site.local_addr().expect("local addr").port();
-        Server {
+        Self {
             port,
             _site: site.spawn().expect("spawn the server"),
         }
@@ -45,7 +47,7 @@ fn request(port: u16, path: &str) -> Response {
         TcpStream::connect(("127.0.0.1", port)).expect("connect to the preview server");
     writeln!(stream, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r").expect("send request");
     let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).expect("read response");
+    let _unused1 = stream.read_to_end(&mut raw).expect("read response");
     let text = String::from_utf8_lossy(&raw).into_owned();
     let (head, body) = text.split_once("\r\n\r\n").unwrap_or((text.as_str(), ""));
     let status = head
@@ -69,7 +71,7 @@ fn routes(root: &Path) -> Vec<String> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let entries = std::fs::read_dir(&dir).expect("read dir");
+        let entries = fs::read_dir(&dir).expect("read dir");
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -101,11 +103,11 @@ fn the_site_serves_every_page_and_asset_from_the_domain_root() {
     let server = Server::start(root.clone(), "");
     for route in served_routes(&root) {
         let response = server.get(&format!("/{route}"));
-        response.expect_ok(&route);
+        let _unused2 = response.expect_ok(&route);
     }
-    server.get("/").expect_ok("/");
-    server.get("/index.html").expect_ok("/index.html");
-    server
+    let _unused3 = server.get("/").expect_ok("/");
+    let _unused4 = server.get("/index.html").expect_ok("/index.html");
+    let _unused5 = server
         .get("/docs/cli/commands/docs.html")
         .expect_ok("nested command page");
     assert_eq!(
@@ -119,10 +121,10 @@ fn the_site_serves_every_page_and_asset_from_the_domain_root() {
 fn the_same_build_serves_from_a_project_subdirectory() {
     let root = site();
     let server = Server::start(root.clone(), "rules_dx");
-    server.get("/rules_dx/").expect_ok("subdirectory root");
+    let _unused6 = server.get("/rules_dx/").expect_ok("subdirectory root");
     for route in served_routes(&root) {
         let response = server.get(&format!("/rules_dx/{route}"));
-        response.expect_ok(&route);
+        let _unused7 = response.expect_ok(&route);
     }
     assert_eq!(
         server.get("/docs/cli/commands/docs.html").status,
@@ -136,7 +138,7 @@ fn a_deep_nested_command_page_resolves_its_own_relative_assets() {
     let root = site();
     let server = Server::start(root.clone(), "rules_dx");
     let page = server.get("/rules_dx/docs/cli/commands/docs.html");
-    page.expect_ok("nested command page");
+    let _unused8 = page.expect_ok("nested command page");
     for logical in [
         "css/general.css",
         "css/chrome.css",
@@ -148,7 +150,7 @@ fn a_deep_nested_command_page_resolves_its_own_relative_assets() {
         let relative = found.strip_prefix(&root).expect("asset under the site");
         let target = format!("/rules_dx/{}", relative.to_string_lossy());
         let response = server.get(&target);
-        response.expect_ok(&target);
+        let _unused9 = response.expect_ok(&target);
     }
 }
 
@@ -164,7 +166,7 @@ fn every_sidebar_and_page_link_resolves_over_http() {
     let mut visited: BTreeSet<String> = BTreeSet::new();
     for page in pages {
         let response = server.get(&format!("/rules_dx/{page}"));
-        response.expect_ok(&page);
+        let _unused10 = response.expect_ok(&page);
         for target in links(&response.body) {
             if target.starts_with("http") || target.starts_with('#') || target.starts_with("data:")
             {
@@ -182,7 +184,7 @@ fn every_sidebar_and_page_link_resolves_over_http() {
                 "{page} links to {target}, which served {}",
                 linked.status
             );
-            visited.insert(resolved);
+            let _unused11 = visited.insert(resolved);
         }
     }
     assert!(
@@ -204,13 +206,13 @@ fn the_search_index_is_served_at_both_bases() {
         .to_string_lossy()
         .into_owned();
     let body = at_root.get(&format!("/{index}"));
-    body.expect_ok("search index");
+    let _unused12 = body.expect_ok("search index");
     assert!(
         body.body.contains("window.search"),
         "the index is not the mdBook index"
     );
     let nested = at_sub.get(&format!("/rules_dx/{index}"));
-    nested.expect_ok("search index");
+    let _unused13 = nested.expect_ok("search index");
     assert_eq!(
         nested.body, body.body,
         "the index must be identical at both bases"
@@ -238,7 +240,7 @@ fn resolve(from: &str, target: &str) -> String {
         match part {
             "" | "." => {}
             ".." => {
-                segments.pop();
+                let _unused14 = segments.pop();
             }
             other => segments.push(other),
         }

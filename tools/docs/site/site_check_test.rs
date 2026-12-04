@@ -1,7 +1,10 @@
+//! The crate.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
+use documentation_ir::proto::Relations;
+use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -97,10 +100,9 @@ impl Site {
         let parent = path
             .parent()
             .unwrap_or_else(|| panic!("{} has a parent", path.display()));
-        std::fs::create_dir_all(parent)
+        fs::create_dir_all(parent)
             .unwrap_or_else(|error| panic!("create {}: {error}", parent.display()));
-        std::fs::write(&path, bytes)
-            .unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+        fs::write(&path, bytes).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     }
 
     fn check(&self, args: &[&str]) -> Run {
@@ -133,7 +135,7 @@ impl Site {
 #[test]
 fn the_whole_site_passes() {
     let site = Site::new("dx-site-check");
-    site.standard().expect_ok();
+    let _unused1 = site.standard().expect_ok();
 }
 
 #[test]
@@ -160,32 +162,33 @@ fn every_link_form_a_real_site_uses_resolves() {
         "symbol.md",
         "# Symbols\n\n[symbol]: api/rust/docs_fixture/shapes.Circle.area.md\n",
     );
-    site.check(&[
-        "--book",
-        "book.toml",
-        "--api",
-        "api.md",
-        "--shard",
-        "shard.ir.pb",
-        "--prose",
-        "guide.md",
-        "--prose",
-        "other.md",
-        "--prose",
-        "cli/README.md",
-        "--prose",
-        "symbol.md",
-        "--data",
-        "LICENSE",
-    ])
-    .expect_ok();
+    let _unused2 = site
+        .check(&[
+            "--book",
+            "book.toml",
+            "--api",
+            "api.md",
+            "--shard",
+            "shard.ir.pb",
+            "--prose",
+            "guide.md",
+            "--prose",
+            "other.md",
+            "--prose",
+            "cli/README.md",
+            "--prose",
+            "symbol.md",
+            "--data",
+            "LICENSE",
+        ])
+        .expect_ok();
 }
 
 #[test]
 fn a_dangling_page_fails_with_the_target_named() {
     let site = Site::new("dx-site-check-page");
     site.write("guide.md", "# Guide\n\nSee [gone](missing.md).\n");
-    site.standard().expect_refusal("dangling link 'missing.md'");
+    let _unused3 = site.standard().expect_refusal("dangling link 'missing.md'");
 }
 
 #[test]
@@ -195,7 +198,8 @@ fn a_dangling_symbol_page_fails_even_when_the_api_lists_another_symbol() {
         "guide.md",
         "# Guide\n\nSee [gone](api/rust/docs_fixture/shapes.Circle.gone.md).\n",
     );
-    site.standard()
+    let _unused4 = site
+        .standard()
         .expect_refusal("dangling link 'api/rust/docs_fixture/shapes.Circle.gone.md'");
 }
 
@@ -203,7 +207,8 @@ fn a_dangling_symbol_page_fails_even_when_the_api_lists_another_symbol() {
 fn a_dangling_anchor_fails() {
     let site = Site::new("dx-site-check-anchor");
     site.write("guide.md", "# Guide\n\nSee [gone](#nothing-here).\n");
-    site.standard()
+    let _unused5 = site
+        .standard()
         .expect_refusal("dangling anchor '#nothing-here'");
 }
 
@@ -214,7 +219,8 @@ fn a_dangling_fragment_fails() {
         "guide.md",
         "# Guide\n\nSee [gone](guide.md#nothing-here).\n",
     );
-    site.standard()
+    let _unused6 = site
+        .standard()
         .expect_refusal("dangling fragment 'guide.md#nothing-here'");
 }
 
@@ -225,47 +231,49 @@ fn a_reference_style_dangling_link_fails() {
         "guide.md",
         "# Guide\n\nSee [gone][ref].\n\n[ref]: missing.md\n",
     );
-    site.standard().expect_refusal("dangling link 'missing.md'");
+    let _unused7 = site.standard().expect_refusal("dangling link 'missing.md'");
 }
 
 #[test]
 fn an_empty_link_target_fails() {
     let site = Site::new("dx-site-check-empty");
     site.write("guide.md", "# Guide\n\nSee [gone]().\n");
-    site.standard().expect_refusal("empty link target");
+    let _unused8 = site.standard().expect_refusal("empty link target");
 }
 
 #[test]
 fn prose_without_a_title_fails_even_beside_titled_prose() {
     let site = Site::new("dx-site-check-prose");
     site.write("other.md", "No title here.\n");
-    site.check(&[
-        "--book",
-        "book.toml",
-        "--api",
-        "api.md",
-        "--shard",
-        "shard.ir.pb",
-        "--prose",
-        "guide.md",
-        "--prose",
-        "other.md",
-    ])
-    .expect_refusal("prose missing title 'other.md'");
+    let _unused9 = site
+        .check(&[
+            "--book",
+            "book.toml",
+            "--api",
+            "api.md",
+            "--shard",
+            "shard.ir.pb",
+            "--prose",
+            "guide.md",
+            "--prose",
+            "other.md",
+        ])
+        .expect_refusal("prose missing title 'other.md'");
 }
 
 #[test]
 fn a_book_without_a_title_fails() {
     let site = Site::new("dx-site-check-book");
     site.write("book.toml", "[book]\nauthors = [\"rules_dx\"]\n");
-    site.standard().expect_refusal("book has no title");
+    let _unused10 = site.standard().expect_refusal("book has no title");
 }
 
 #[test]
 fn an_api_page_missing_a_symbol_fails() {
     let site = Site::new("dx-site-check-api");
     site.write("api.md", "# API Reference\n");
-    site.standard()
+    let _unused11 = site
+        .standard()
         .expect_refusal(&format!("missing API page for {ID}"));
 }
 
@@ -273,14 +281,15 @@ fn an_api_page_missing_a_symbol_fails() {
 fn a_shard_without_symbols_fails() {
     let site = Site::new("dx-site-check-shard");
     site.write_bytes("shard.ir.pb", &shard(&[]));
-    site.standard().expect_refusal("shard names no symbols");
+    let _unused12 = site.standard().expect_refusal("shard names no symbols");
 }
 
 #[test]
 fn a_shard_that_does_not_decode_fails() {
     let site = Site::new("dx-site-check-bad-shard");
     site.write("shard.ir.pb", "not a shard\n");
-    site.standard()
+    let _unused13 = site
+        .standard()
         .expect_refusal("shard 'shard.ir.pb' is not a valid DocIr shard");
 }
 
@@ -294,7 +303,7 @@ fn a_reexport_without_its_own_api_page_fails() {
     };
     ir.symbols.push(Symbol {
         id: ID.to_string(),
-        relations: Some(documentation_ir::proto::Relations {
+        relations: Some(Relations {
             reexported_as: vec!["rust:docs_fixture:area".to_string()],
             ..Default::default()
         }),
@@ -302,30 +311,36 @@ fn a_reexport_without_its_own_api_page_fails() {
     });
     let bytes = encode_shard(&ir).unwrap_or_else(|error| panic!("encode shard: {error:?}"));
     site.write_bytes("shard.ir.pb", &bytes);
-    site.standard()
+    let _unused14 = site
+        .standard()
         .expect_refusal("missing API page for rust:docs_fixture:area");
 }
 
 #[test]
 fn an_unusable_invocation_is_rejected_before_any_check() {
     let site = Site::new("dx-site-check-usage");
-    site.check(&["--nope", "book.toml"])
+    let _unused15 = site
+        .check(&["--nope", "book.toml"])
         .expect_rejection("unknown argument '--nope'");
-    site.check(&["--book"])
+    let _unused16 = site
+        .check(&["--book"])
         .expect_rejection("--book needs a FILE");
-    site.check(&["--api", "api.md"])
+    let _unused17 = site
+        .check(&["--api", "api.md"])
         .expect_rejection("--book FILE is required");
-    site.check(&["--book", "book.toml", "--api", "api.md"])
+    let _unused18 = site
+        .check(&["--book", "book.toml", "--api", "api.md"])
         .expect_rejection("--shard FILE is required");
-    site.check(&[
-        "--book",
-        "book.toml",
-        "--api",
-        "api.md",
-        "--shard",
-        "shard.ir.pb",
-    ])
-    .expect_rejection("--prose FILE is required");
+    let _unused19 = site
+        .check(&[
+            "--book",
+            "book.toml",
+            "--api",
+            "api.md",
+            "--shard",
+            "shard.ir.pb",
+        ])
+        .expect_rejection("--prose FILE is required");
 }
 
 fn api_args() -> Vec<&'static str> {
@@ -346,7 +361,7 @@ fn a_link_to_a_page_in_another_directory_fails() {
     site.write("docs/b/setup.md", "# Setup\n");
     let mut args = api_args();
     args.extend(["--prose", "docs/a/guide.md", "--prose", "docs/b/setup.md"]);
-    site.check(&args).expect_refusal("dangling link 'setup.md'");
+    let _unused20 = site.check(&args).expect_refusal("dangling link 'setup.md'");
 }
 
 #[test]
@@ -364,7 +379,8 @@ fn a_parent_link_to_a_missing_root_file_fails() {
         "--prose",
         "top.md",
     ]);
-    site.check(&args)
+    let _unused21 = site
+        .check(&args)
         .expect_refusal("dangling link '../README.md'");
 }
 
@@ -378,6 +394,7 @@ fn a_fragment_only_on_another_page_fails() {
     args.extend([
         "--prose", "guide.md", "--prose", "other.md", "--prose", "third.md",
     ]);
-    site.check(&args)
+    let _unused22 = site
+        .check(&args)
         .expect_refusal("dangling fragment 'other.md#install'");
 }

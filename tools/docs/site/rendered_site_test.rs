@@ -1,3 +1,4 @@
+//! The crate.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
@@ -5,6 +6,7 @@
 
 use dx_site_check::rendered::asset;
 use std::collections::BTreeSet;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -86,21 +88,19 @@ fn check_rendered(root: &Path, extra: &[&str]) -> Run {
 }
 
 fn read(root: &Path, route: &str) -> String {
-    std::fs::read_to_string(root.join(route))
-        .unwrap_or_else(|error| panic!("read {route}: {error}"))
+    fs::read_to_string(root.join(route)).unwrap_or_else(|error| panic!("read {route}: {error}"))
 }
 
 fn read_asset(root: &Path, logical: &str) -> String {
     let path = asset(root, logical).unwrap_or_else(|error| panic!("{error}"));
-    std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
 fn every_html(root: &Path) -> Vec<String> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let entries = std::fs::read_dir(&dir).unwrap_or_else(|error| panic!("read dir: {error}"));
+        let entries = fs::read_dir(&dir).unwrap_or_else(|error| panic!("read dir: {error}"));
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -123,12 +123,12 @@ fn every_html(root: &Path) -> Vec<String> {
 
 #[test]
 fn the_rendered_user_site_passes_the_rendered_output_check() {
-    check_rendered(&site(USER_SITE), &["--landing"]).expect_ok();
+    let _unused1 = check_rendered(&site(USER_SITE), &["--landing"]).expect_ok();
 }
 
 #[test]
 fn the_rendered_demo_site_passes_the_rendered_output_check() {
-    check_rendered(&site(DEMO_SITE), &[]).expect_ok();
+    let _unused2 = check_rendered(&site(DEMO_SITE), &[]).expect_ok();
 }
 
 #[test]
@@ -224,7 +224,7 @@ fn markdown_is_rendered_not_dumped() {
 #[test]
 fn no_agent_instructions_or_demo_api_are_published() {
     let root = site(USER_SITE);
-    check_rendered(
+    let _unused3 = check_rendered(
         &root,
         &[
             "--forbid",
@@ -272,10 +272,7 @@ fn the_site_carries_its_own_styles_scripts_and_fonts() {
         assert!(root.join(exact).is_file(), "missing asset {exact}");
     }
     assert!(
-        std::fs::read_dir(root.join("fonts"))
-            .expect("fonts dir")
-            .count()
-            >= 2,
+        fs::read_dir(root.join("fonts")).expect("fonts dir").count() >= 2,
         "the site must ship its font files"
     );
 }
@@ -582,7 +579,7 @@ fn a_ruby_api_page_renders_its_signature_docs_source_and_relations() {
     for (start, _) in index.match_indices("\"api/ruby/") {
         let rest = index.get(start + 1..).expect("string slice within bounds");
         let end = rest.find('"').expect("closed string");
-        urls.insert(
+        let _unused4 = urls.insert(
             rest.get(..end)
                 .expect("string slice within bounds")
                 .split('#')
@@ -657,7 +654,7 @@ fn a_java_api_page_renders_its_signature_docs_source_and_relations() {
     for (start, _) in index.match_indices("\"api/java/") {
         let rest = index.get(start + 1..).expect("string slice within bounds");
         let end = rest.find('"').expect("closed string");
-        urls.insert(
+        let _unused5 = urls.insert(
             rest.get(..end)
                 .expect("string slice within bounds")
                 .split('#')
@@ -679,7 +676,7 @@ fn a_changed_signature_changes_the_rendered_page() {
     assert!(before.contains("pub fn add(left: u64, right: u64) -&gt; u64"));
     assert!(after.contains("pub fn add(left: u64, right: u64, carry: u32) -&gt; u64"));
     assert!(after.contains("Adds two lengths and a carry, wrapping on overflow."));
-    check_rendered(&site(DEMO_CHANGED_SITE), &[]).expect_ok();
+    let _unused6 = check_rendered(&site(DEMO_CHANGED_SITE), &[]).expect_ok();
 }
 
 #[test]
@@ -742,7 +739,7 @@ fn every_api_url_in_the_search_index_is_a_page() {
             .next()
             .expect("url")
             .to_string();
-        urls.insert(url);
+        let _unused7 = urls.insert(url);
     }
     assert!(!urls.is_empty(), "the search index names no API page");
     for url in urls {
@@ -753,7 +750,7 @@ fn every_api_url_in_the_search_index_is_a_page() {
 #[test]
 fn a_consumer_crate_renders_its_own_api_reference() {
     let root = site(CONSUMER_SITE);
-    check_rendered(&root, &[]).expect_ok();
+    let _unused8 = check_rendered(&root, &[]).expect_ok();
     let greet = read(&root, "api/rust/consumer_greeting/greet.html");
     assert!(greet.contains("pub fn greet(name: &amp;str) -&gt; String"));
     assert!(greet.contains("Greets one name with a fixed salutation."));
@@ -786,15 +783,14 @@ fn a_site_missing_a_route_is_refused_by_the_rendered_check() {
     let scratch = scratch_tmp.path().to_path_buf();
     copy_tree(&site(USER_SITE), &scratch);
     let commands = scratch.join("docs/cli/commands/README.html");
-    let body = std::fs::read_to_string(&commands).expect("read the command reference");
+    let body = fs::read_to_string(&commands).expect("read the command reference");
     assert!(
         body.contains("docs.html"),
         "the command reference must link its own pages: {}",
         body.len()
     );
-    std::fs::remove_file(scratch.join("docs/cli/commands/docs.html"))
-        .expect("remove a command page");
-    check_rendered(&scratch, &["--landing"]).expect_refusal("links to missing");
+    fs::remove_file(scratch.join("docs/cli/commands/docs.html")).expect("remove a command page");
+    let _unused9 = check_rendered(&scratch, &["--landing"]).expect_refusal("links to missing");
 }
 
 #[test]
@@ -802,13 +798,14 @@ fn a_site_with_a_dangling_anchor_is_refused_by_the_rendered_check() {
     let scratch_tmp = dx_test_scratch::scratch("rendered-missing-anchor").unwrap();
     let scratch = scratch_tmp.path().to_path_buf();
     copy_tree(&site(USER_SITE), &scratch);
-    let index = std::fs::read_to_string(scratch.join("index.html")).expect("read index");
-    std::fs::write(
+    let index = fs::read_to_string(scratch.join("index.html")).expect("read index");
+    fs::write(
         scratch.join("index.html"),
         index.replace("docs/README.html", "docs/index.html#no-such-anchor"),
     )
     .expect("write index");
-    check_rendered(&scratch, &["--landing"]).expect_refusal("links to missing anchor");
+    let _unused10 =
+        check_rendered(&scratch, &["--landing"]).expect_refusal("links to missing anchor");
 }
 
 #[test]
@@ -816,15 +813,15 @@ fn a_site_that_demotes_its_navigation_widgets_is_refused() {
     let scratch_tmp = dx_test_scratch::scratch("rendered-missing-widgets").unwrap();
     let scratch = scratch_tmp.path().to_path_buf();
     copy_tree(&site(USER_SITE), &scratch);
-    let index = std::fs::read_to_string(scratch.join("index.html")).expect("read index");
-    std::fs::write(
+    let index = fs::read_to_string(scratch.join("index.html")).expect("read index");
+    fs::write(
         scratch.join("index.html"),
         index
             .replace("id=\"mdbook-search-toggle\"", "class=\"gone\"")
             .replace("id=\"mdbook-sidebar-toggle\"", "class=\"gone\""),
     )
     .expect("write index");
-    check_rendered(&scratch, &["--landing"]).expect_refusal("has no search toggle");
+    let _unused11 = check_rendered(&scratch, &["--landing"]).expect_refusal("has no search toggle");
 }
 
 #[test]
@@ -832,9 +829,10 @@ fn a_site_without_its_stylesheet_is_refused() {
     let scratch_tmp = dx_test_scratch::scratch("rendered-missing-css").unwrap();
     let scratch = scratch_tmp.path().to_path_buf();
     copy_tree(&site(USER_SITE), &scratch);
-    std::fs::remove_file(asset(&scratch, "css/general.css").expect("find the stylesheet"))
+    fs::remove_file(asset(&scratch, "css/general.css").expect("find the stylesheet"))
         .expect("remove the stylesheet");
-    check_rendered(&scratch, &["--landing"]).expect_refusal("has no css/general.css");
+    let _unused12 =
+        check_rendered(&scratch, &["--landing"]).expect_refusal("has no css/general.css");
 }
 
 #[test]
@@ -842,8 +840,8 @@ fn a_site_with_a_root_relative_link_is_refused() {
     let scratch_tmp = dx_test_scratch::scratch("rendered-root-relative").unwrap();
     let scratch = scratch_tmp.path().to_path_buf();
     copy_tree(&site(USER_SITE), &scratch);
-    let index = std::fs::read_to_string(scratch.join("index.html")).expect("read index");
-    std::fs::write(
+    let index = fs::read_to_string(scratch.join("index.html")).expect("read index");
+    fs::write(
         scratch.join("index.html"),
         index.replace(
             "href=\"docs/README.html\"",
@@ -851,7 +849,7 @@ fn a_site_with_a_root_relative_link_is_refused() {
         ),
     )
     .expect("write index");
-    check_rendered(&scratch, &["--landing"])
+    let _unused13 = check_rendered(&scratch, &["--landing"])
         .expect_refusal("references missing asset '/rules_dx/docs/README.html'");
 }
 
@@ -862,14 +860,14 @@ fn the_rendered_output_is_a_function_of_its_sources() {
     let mut digests: BTreeSet<u64> = BTreeSet::new();
     for root in [&user, &demo] {
         for route in every_html(root) {
-            digests.insert(read(root, &route).len() as u64);
+            let _unused14 = digests.insert(read(root, &route).len() as u64);
         }
     }
     assert!(
         digests.len() > 5,
         "the rendered sites are suspiciously small"
     );
-    let repeat = std::fs::read_to_string(user.join("index.html")).expect("read index");
+    let repeat = fs::read_to_string(user.join("index.html")).expect("read index");
     assert_eq!(
         repeat,
         read(&user, "index.html"),
@@ -882,8 +880,8 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 fn copy_readonly(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap_or_else(|error| panic!("create {}: {error}", to.display()));
-    for entry in std::fs::read_dir(from)
+    fs::create_dir_all(to).unwrap_or_else(|error| panic!("create {}: {error}", to.display()));
+    for entry in fs::read_dir(from)
         .unwrap_or_else(|error| panic!("read {}: {error}", from.display()))
         .flatten()
     {
@@ -898,9 +896,8 @@ fn copy_readonly(from: &Path, to: &Path) {
 }
 
 fn write_copy(from: &Path, to: &Path) {
-    let body =
-        std::fs::read(from).unwrap_or_else(|error| panic!("read {}: {error}", from.display()));
-    std::fs::write(to, body).unwrap_or_else(|error| panic!("write {}: {error}", to.display()));
+    let body = fs::read(from).unwrap_or_else(|error| panic!("read {}: {error}", from.display()));
+    fs::write(to, body).unwrap_or_else(|error| panic!("write {}: {error}", to.display()));
 }
 
 #[test]
@@ -921,7 +918,7 @@ fn a_powershell_api_page_renders_every_parameter_set_docs_and_source() {
         ),
         "{add}"
     );
-    let mut pages: Vec<String> = std::fs::read_dir(root.join("api/powershell/Ledger"))
+    let mut pages: Vec<String> = fs::read_dir(root.join("api/powershell/Ledger"))
         .unwrap_or_else(|error| panic!("read the PowerShell pages: {error}"))
         .map(|entry| {
             entry

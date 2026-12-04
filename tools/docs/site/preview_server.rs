@@ -16,7 +16,7 @@ impl Server {
     pub fn start(root: PathBuf, base: &str) -> Self {
         let site = Site::bind("127.0.0.1", 0, root, base).expect("bind a loopback port");
         let port = site.local_addr().expect("local addr").port();
-        Server {
+        Self {
             port,
             _site: site.spawn().expect("spawn"),
         }

@@ -1,3 +1,4 @@
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 mod cc;
@@ -10,13 +11,16 @@ mod rust_analyzer;
 mod typescript;
 
 use dx_error::DxError;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub use link::link;
 
+/// IDE DIR.
 pub const IDE_DIR: &str = ".dx/local/ide";
+/// STATE FILE.
 pub const STATE_FILE: &str = ".dx/local/ide/state.json";
+/// OUTPUTS.
 pub const OUTPUTS: [&str; 9] = [
     "cc",
     "cc/clangd",
@@ -29,22 +33,39 @@ pub const OUTPUTS: [&str; 9] = [
     "typescript/lib",
 ];
 
+/// Ctx.
 pub struct Ctx<'a> {
+    /// Workspace.
     pub workspace: &'a Path,
+    /// Dir.
     pub dir: &'a Path,
+    /// Outputs.
     pub outputs: &'a [PathBuf],
+    /// Runner.
     pub runner: &'a dyn Runner,
 }
 
+/// Plugin.
 pub struct Plugin {
+    /// Str.
     pub name: &'static str,
+    /// Str.
     pub extensions: &'static [&'static str],
+    /// Str.
     pub commands: &'static [(&'static str, &'static str)],
+    /// Str.
     pub outputs: &'static [&'static str],
+    /// Write.
     pub write: fn(&Ctx<'_>) -> Result<(), DxError>,
 }
 
 impl Plugin {
+    /// Labels.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn labels(&self) -> Result<Vec<&'static str>, DxError> {
         self.commands
             .iter()
@@ -59,21 +80,47 @@ impl Plugin {
     }
 }
 
+/// Runner.
 pub trait Runner {
+    /// Build.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError>;
+    /// Build group.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError>;
+    /// Aquery.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn aquery(&self, expr: &str) -> Result<String, DxError>;
+    /// Execution root.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn execution_root(&self) -> Result<PathBuf, DxError>;
 }
 
+/// Report.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct Report {
+    /// Ran.
     pub ran: bool,
+    /// Failed.
     pub failed: Vec<(String, String)>,
 }
 
 impl Report {
+    /// Warning.
     #[must_use]
+    #[inline]
     pub fn warning(&self) -> Option<String> {
         if self.failed.is_empty() {
             return None;
@@ -97,6 +144,12 @@ const PLUGINS: &[&Plugin] = &[
     &rust_analyzer::PLUGIN,
 ];
 
+/// Refresh.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn refresh(workspace: &Path, runner: &dyn Runner) -> Result<Report, DxError> {
     refresh_with(workspace, runner, PLUGINS)
 }
@@ -288,7 +341,9 @@ fn remove_stale(workspace: &Path, all: &[&Plugin], active: &[&Plugin]) {
     }
 }
 
+/// Failed plugins.
 #[must_use]
+#[inline]
 pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
     let value: serde_json::Value =
         serde_json::from_slice(&std::fs::read(workspace.join(STATE_FILE)).ok()?).ok()?;
@@ -311,7 +366,9 @@ fn missing_outputs_of(workspace: &Path, plugin: &Plugin) -> Vec<String> {
         .collect()
 }
 
+/// Missing outputs.
 #[must_use]
+#[inline]
 pub fn missing_outputs(workspace: &Path) -> Vec<String> {
     let Some(state) = read_state(&workspace.join(STATE_FILE)) else {
         return Vec::new();
@@ -326,7 +383,7 @@ pub fn missing_outputs(workspace: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use core::cell::Cell;
     use std::ffi::OsStr;
 
     #[test]

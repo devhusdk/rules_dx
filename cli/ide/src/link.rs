@@ -5,6 +5,12 @@ use std::path::Path;
 use dx_atomic_fs::{PointerKind, replace_pointer};
 use std::fs::Permissions;
 
+/// Link.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn link(dir: &Path, name: impl AsRef<OsStr>, target: &Path) -> io::Result<()> {
     let name = name.as_ref();
     let kind = if target.is_dir() {
@@ -22,7 +28,7 @@ pub fn link(dir: &Path, name: impl AsRef<OsStr>, target: &Path) -> io::Result<()
 }
 
 #[cfg(unix)]
-pub(crate) fn make_executable(path: &Path) -> io::Result<()> {
+pub(in crate) fn make_executable(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, Permissions::from_mode(0o755))
 }

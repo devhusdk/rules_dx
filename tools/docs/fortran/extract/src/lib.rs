@@ -1,7 +1,8 @@
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeSet;
-use std::fmt;
+use alloc::collections::BTreeSet;
+use alloc::fmt;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, array, field, number, string};
@@ -17,24 +18,49 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "fortran.config";
 const KEY_INCOMPLETE: &str = "fortran.incomplete";
 
+/// FortranExtractError.
 #[derive(Debug)]
 pub enum FortranExtractError {
+    /// Read.
     Read(PathIoError),
+    /// InvalidPackage.
+    /// InvalidPackage.
     InvalidPackage { package: String },
+    /// Malformed.
     Malformed(serde_json::Error),
+    /// NotObject.
+    /// NotObject.
     NotObject { at: String },
+    /// Json.
     Json(JsonError),
+    /// UnsupportedFormat.
+    /// UnsupportedFormat.
     UnsupportedFormat { found: u64 },
+    /// UnknownKind.
+    /// UnknownKind.
+    /// UnknownKind.
     UnknownKind { at: String, kind: String },
+    /// ReturnsNotObject.
+    /// ReturnsNotObject.
     ReturnsNotObject { at: String },
+    /// EmptyPathOrName.
+    /// EmptyPathOrName.
     EmptyPathOrName { at: String },
+    /// RepeatedPath.
+    /// RepeatedPath.
+    /// RepeatedPath.
     RepeatedPath { at: String, path: String },
+    /// NoPublicApi.
+    /// NoPublicApi.
     NoPublicApi { package: String },
+    /// InvalidIr.
     InvalidIr(documentation_ir::Error),
+    /// Write.
     Write(WriteShardError),
 }
 
 impl fmt::Display for FortranExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
@@ -63,6 +89,7 @@ impl fmt::Display for FortranExtractError {
 }
 
 impl Error for FortranExtractError {
+    #[inline]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
@@ -83,28 +110,43 @@ impl Error for FortranExtractError {
 }
 
 impl From<JsonError> for FortranExtractError {
+    #[inline]
     fn from(error: JsonError) -> Self {
         Self::Json(error)
     }
 }
 
+/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// Json.
     pub json: String,
+    /// Package.
     pub package: String,
+    /// Out.
     pub out: String,
 }
 
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("fortran_extract", usage(), parse, run, args)
 }
 
+/// Usage.
 #[must_use]
+#[inline]
 pub fn usage() -> &'static str {
     "usage: fortran_extract --json FILE --package NAME --out FILE"
 }
 
+/// Parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
     Ok(Options {
@@ -114,6 +156,12 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+/// Run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn run(options: &Options) -> Result<(), FortranExtractError> {
     let json =
         path_io::read_to_string(Path::new(&options.json)).map_err(FortranExtractError::Read)?;
@@ -213,6 +261,12 @@ fn returns(
     }
 }
 
+/// Convert.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, FortranExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
         return Err(FortranExtractError::InvalidPackage {

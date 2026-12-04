@@ -1,5 +1,5 @@
 use dx_error::DxError;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 
 use std::path::PathBuf;
 

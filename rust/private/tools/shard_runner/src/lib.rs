@@ -1,3 +1,4 @@
+/// Item.
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
@@ -11,6 +12,8 @@ use std::process::{Command, ExitCode};
 
 const BATCH_BYTES: usize = 24 * 1024;
 
+/// Main.
+#[inline]
 pub fn main() -> ExitCode {
     match run() {
         Ok(code) => code,

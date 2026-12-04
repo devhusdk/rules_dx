@@ -6,12 +6,18 @@ use std::fs;
 const UNIT_DEPTH: usize = 3;
 const REFRESH: &str = "tools/dx check --apply";
 
+/// LockError.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum LockError {
+    /// Str.
+    /// Str.
     #[error("{side} is not a JSON object")]
     NotObject { side: &'static str },
+    /// Collision.
+    /// Collision.
     #[error("both sides changed {path}")]
     Collision { path: String },
+    /// Invalid.
     #[error("the merge is not valid JSON: {0}")]
     Invalid(String),
 }
@@ -194,6 +200,12 @@ fn render(members: &[(&str, String)], depth: usize) -> String {
     out
 }
 
+/// Merge lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn merge_lock(base: &str, ours: &str, theirs: &str) -> Result<(String, usize), LockError> {
     let base = if base.trim().is_empty() { "{}" } else { base };
     for (side, text) in [("base", base), ("ours", ours), ("theirs", theirs)] {
@@ -258,7 +270,9 @@ fn merge_files(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     match merge_files(args) {
         Ok(()) => 0,

@@ -1,82 +1,119 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 use std::iter;
 
+/// BOM FORMAT.
 pub const BOM_FORMAT: &str = "CycloneDX";
 
+/// SPEC VERSION.
 pub const SPEC_VERSION: &str = "1.6";
 
+/// CdxLicense.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxLicense {
+    /// Id.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
 }
 
+/// CdxLicenseChoice.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CdxLicenseChoice {
+    /// License.
+    /// License.
     License { license: CdxLicense },
+    /// Expression.
+    /// Expression.
     Expression { expression: String },
 }
 
+/// CdxComponent.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxComponent {
+    /// Kind.
     #[serde(rename = "type")]
     pub kind: String,
+    /// Bom ref.
     #[serde(rename = "bom-ref")]
     pub bom_ref: String,
+    /// Name.
     pub name: String,
+    /// Version.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub version: String,
+    /// Purl.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub purl: String,
+    /// Licenses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub licenses: Vec<CdxLicenseChoice>,
 }
 
+/// CdxTool.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxTool {
+    /// Kind.
     #[serde(rename = "type")]
     pub kind: String,
+    /// Name.
     pub name: String,
 }
 
+/// CdxTools.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxTools {
+    /// Components.
     pub components: Vec<CdxTool>,
 }
 
+/// CdxMetadata.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxMetadata {
+    /// Timestamp.
     pub timestamp: String,
+    /// Tools.
     pub tools: CdxTools,
+    /// Component.
     pub component: CdxComponent,
 }
 
+/// CdxDependency.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CdxDependency {
+    /// Reference.
     #[serde(rename = "ref")]
     pub reference: String,
+    /// Depends on.
     #[serde(rename = "dependsOn", default, skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
 }
 
+/// CycloneDxDocument.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CycloneDxDocument {
+    /// Bom format.
     #[serde(rename = "bomFormat")]
     pub bom_format: String,
+    /// Spec version.
     #[serde(rename = "specVersion")]
     pub spec_version: String,
+    /// Version.
     pub version: u32,
+    /// Metadata.
     pub metadata: CdxMetadata,
+    /// Components.
     pub components: Vec<CdxComponent>,
+    /// Dependencies.
     pub dependencies: Vec<CdxDependency>,
 }
 
 impl CycloneDxDocument {
+    /// New.
     #[must_use]
+    #[inline]
     pub fn new(root_name: &str, timestamp: &str, tool: &str) -> Self {
         Self {
             bom_format: BOM_FORMAT.to_owned(),
@@ -101,6 +138,8 @@ impl CycloneDxDocument {
         }
     }
 
+    /// Add library.
+    #[inline]
     pub fn add_library(&mut self, component: CdxComponent) {
         let root = &self.metadata.component.bom_ref;
         if !self
@@ -131,9 +170,12 @@ impl CycloneDxDocument {
     }
 }
 
+/// ROOT REF.
 pub const ROOT_REF: &str = "root";
 
+/// License choices.
 #[must_use]
+#[inline]
 pub fn license_choices(expression: &str) -> Vec<CdxLicenseChoice> {
     let expression = expression.trim();
     if crate::license_error("license", expression).is_some()
@@ -168,7 +210,9 @@ static SCHEMA_LICENSE_IDS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
         .unwrap_or_default()
 });
 
+/// Reference errors.
 #[must_use]
+#[inline]
 pub fn reference_errors(document: &CycloneDxDocument) -> Vec<String> {
     let mut errors = Vec::new();
     let mut known = BTreeSet::new();

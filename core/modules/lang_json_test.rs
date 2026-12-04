@@ -1,4 +1,5 @@
-use std::collections::BTreeSet;
+/// Use.
+use alloc::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;

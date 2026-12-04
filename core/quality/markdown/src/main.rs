@@ -1,3 +1,4 @@
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 // LCOV_EXCL_START - reason: thin shim, issue: 1055

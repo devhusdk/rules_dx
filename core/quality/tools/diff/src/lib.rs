@@ -1,3 +1,4 @@
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::ffi::OsString;
@@ -6,14 +7,20 @@ use std::path::Path;
 use std::fs;
 use std::str;
 
+/// USAGE.
 pub const USAGE: &str = "usage: diff -u OLD NEW";
+/// SAME.
 pub const SAME: i32 = 0;
+/// DIFFERENT.
 pub const DIFFERENT: i32 = 1;
+/// TROUBLE.
 pub const TROUBLE: i32 = 2;
 
 const CONTEXT: usize = 3;
 
+/// Unified.
 #[must_use]
+#[inline]
 pub fn unified(old_name: &str, new_name: &str, old: &[u8], new: &[u8]) -> Vec<u8> {
     if old == new {
         return Vec::new();
@@ -31,6 +38,12 @@ pub fn unified(old_name: &str, new_name: &str, old: &[u8], new: &[u8]) -> Vec<u8
         .into_bytes()
 }
 
+/// Run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
     let [flag, old, new] = args else {
         return Err(USAGE.to_owned());
@@ -56,6 +69,8 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
     Ok(DIFFERENT)
 }
 
+/// Run process.
+#[inline]
 pub fn run_process(args: &[OsString]) -> i32 {
     let mut stdout = std::io::stdout().lock();
     match run(args, &mut stdout).and_then(|code| {

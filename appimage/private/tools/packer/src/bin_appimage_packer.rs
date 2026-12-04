@@ -2,6 +2,7 @@ use std::env;
 use std::ffi::OsStr;
 use std::path::Path;
 use std::process;
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 const SUBCOMMAND: &str = "appimage_packer";

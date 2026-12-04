@@ -19,7 +19,7 @@ fn hub_name() -> &'static str {
     dx_families::hub("uv").map_or_else(Default::default, |hub| hub.hub.as_str())
 }
 
-pub(crate) fn lock_name() -> &'static str {
+pub(in crate) fn lock_name() -> &'static str {
     dx_families::hub("uv")
         .and_then(|hub| hub.lock.as_deref())
         .unwrap_or_default()

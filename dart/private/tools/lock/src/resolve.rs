@@ -1,3 +1,4 @@
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::path::{Path, PathBuf};
@@ -6,23 +7,36 @@ use dx_lock::{RESOLVER_TIMEOUT, Scratch};
 use std::env;
 use std::fs;
 
+/// Request.
 pub struct Request {
+    /// Dir.
     pub dir: PathBuf,
+    /// Manifest.
     pub manifest: String,
+    /// Lock.
     pub lock: String,
+    /// Check.
     pub check: bool,
+    /// Path.
     pub path: Option<PathBuf>,
+    /// Upgrade.
     pub upgrade: Option<Vec<String>>,
 }
 
+/// Outcome.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// Fresh.
     Fresh,
+    /// Written.
     Written,
+    /// Stale.
     Stale,
 }
 
+/// Pub args.
 #[must_use]
+#[inline]
 pub fn pub_args(upgrade: Option<&[String]>) -> Vec<&str> {
     let mut args = vec!["--suppress-analytics", "pub"];
     match upgrade {
@@ -36,6 +50,7 @@ pub fn pub_args(upgrade: Option<&[String]>) -> Vec<&str> {
     args
 }
 
+/// MARKER.
 pub const MARKER: &str = "# dx inputs sha256: ";
 
 fn recorded(lock: &str) -> Option<&str> {
@@ -67,6 +82,7 @@ fn with_marker(lock: &str, digest: &str) -> String {
 /// # Errors
 /// Fails when the manifest cannot be read, `pub` fails, the request both checks and upgrades, or
 /// the lock cannot be written.
+#[inline]
 pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     let manifest_path = request.dir.join(&request.manifest);
     let manifest = fs::read(&manifest_path)
@@ -113,18 +129,25 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     Ok(Outcome::Written)
 }
 
+/// UPGRADE ALL.
 pub const UPGRADE_ALL: &str = "--upgrade-all";
 
+/// Parsed.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Parsed {
+    /// Dart.
     pub dart: PathBuf,
+    /// Chmod.
     pub chmod: PathBuf,
+    /// Args.
     pub args: dx_lock::Args,
+    /// Upgrade.
     pub upgrade: Option<Vec<String>>,
 }
 
 /// # Errors
 /// Fails on a missing tool path, a bad shared flag, or `--upgrade-all` beside `--upgrade`.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Parsed, dx_lock::Error> {
     let (paths, rest) = dx_lock::tool_paths(args, &["--dart", "--chmod"])?;
     let mut paths = paths.into_iter();
@@ -151,6 +174,8 @@ pub fn parse(args: &[String]) -> Result<Parsed, dx_lock::Error> {
     })
 }
 
+/// Run process.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let Parsed {
         dart,

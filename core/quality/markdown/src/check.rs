@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 
 use clap::Parser as ClapParser;
 use clap::error::ErrorKind;
@@ -7,38 +7,54 @@ use serde::Serialize;
 use super::frontmatter::{check_headings, code_regions, headings, line_starts};
 use std::iter;
 
+/// FindingKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FindingKind {
+    /// HeadingHierarchy.
     HeadingHierarchy,
+    /// MissingCodeFenceLanguage.
     MissingCodeFenceLanguage,
+    /// UnclosedCodeFence.
     UnclosedCodeFence,
 }
 
+/// Finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
+    /// Line.
     pub line: u32,
+    /// Kind.
     pub kind: FindingKind,
+    /// Message.
     pub message: String,
 }
 
+/// CheckOutcome.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CheckOutcome {
+    /// Findings.
     pub findings: Vec<Finding>,
 }
 
+/// MarkdownError.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MarkdownError {
+    /// Io.
+    /// Io.
     #[error("{message}")]
     Io { message: String },
 }
 
 impl From<String> for MarkdownError {
+    #[inline]
     fn from(message: String) -> Self {
         Self::Io { message }
     }
 }
 
+/// Check markdown.
 #[must_use]
+#[inline]
 pub fn check_markdown(text: &str) -> CheckOutcome {
     let mut outcome = CheckOutcome::default();
 
@@ -71,7 +87,7 @@ pub fn check_markdown(text: &str) -> CheckOutcome {
     outcome
 }
 
-pub(crate) fn push_finding(
+pub(in crate) fn push_finding(
     outcome: &mut CheckOutcome,
     line: u32,
     kind: FindingKind,
@@ -80,18 +96,20 @@ pub(crate) fn push_finding(
     outcome.findings.push(Finding {
         line,
         kind,
-        message: message.to_string(),
+        message: message.to_owned(),
     });
 }
 
 #[derive(Serialize)]
-pub(crate) struct FindingLine<'a> {
+pub(in crate) struct FindingLine<'a> {
     pub(crate) path: &'a str,
     pub(crate) line: u32,
     pub(crate) kind: &'static str,
     pub(crate) message: &'a str,
 }
+/// Kind id.
 #[must_use]
+#[inline]
 pub fn kind_id(kind: FindingKind) -> &'static str {
     match kind {
         FindingKind::HeadingHierarchy => "heading-hierarchy",
@@ -220,8 +238,8 @@ fn parse_args(args: &[String]) -> Result<Cli, Vec<String>> {
 fn parse_mapping(flag: &'static str, raw: &str) -> Result<Mapping, String> {
     match raw.split_once('=') {
         Some((ws, exec)) if !ws.is_empty() && !exec.is_empty() => Ok(Mapping {
-            ws: ws.to_string(),
-            exec: exec.to_string(),
+            ws: ws.to_owned(),
+            exec: exec.to_owned(),
         }),
         _ => Err(format!("malformed {flag} {raw:?}, want WS_PATH=EXEC_PATH")),
     }
@@ -255,6 +273,8 @@ fn parse_sibling_mapping(raw: &str) -> Result<Mapping, String> {
     parse_mapping("--sibling", raw)
 }
 
+/// Run cli.
+#[inline]
 pub fn run_cli(
     args: &[String],
     read_file: &dyn Fn(&str) -> Result<Vec<u8>, MarkdownError>,

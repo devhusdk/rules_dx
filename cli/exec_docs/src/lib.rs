@@ -1,3 +1,4 @@
+/// Item.
 #![deny(
     clippy::indexing_slicing,
     clippy::let_underscore_must_use,
@@ -27,6 +28,7 @@ const DOCS_DEFAULT_PORT: u16 = 8000;
 
 const DOCS_DEFAULT_HOST: &str = "127.0.0.1";
 
+/// CODE SERVE FAILED.
 pub const CODE_SERVE_FAILED: &str = "serve_failed";
 
 fn preview_url(host: &str, port: u16) -> String {
@@ -48,11 +50,23 @@ fn opener_argv(url: &str) -> Vec<String> {
     opener_argv_for(consts::OS, url)
 }
 
+/// PreviewServer.
 pub trait PreviewServer {
+    /// Bind.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn bind(&self, host: &str, port: u16, root: &Path) -> Result<Box<dyn RunningPreview>>;
 }
 
+/// RunningPreview.
 pub trait RunningPreview {
+    /// Run.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     fn run(self: Box<Self>) -> Result<()>;
 }
 
@@ -113,6 +127,8 @@ fn serve_tree(
     Ok(dir.clone())
 }
 
+/// Execute docs.
+#[inline]
 pub fn execute_docs(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_docs_with(invocation, env, &StdPreview)
 }
@@ -126,6 +142,8 @@ struct DocsPlan {
 
 type BuiltSites = Result<Vec<PathBuf>, dx_error::DxError>;
 
+/// Execute docs with.
+#[inline]
 pub fn execute_docs_with(
     invocation: &Invocation,
     mut env: Env<'_>,

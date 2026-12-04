@@ -12,16 +12,26 @@ use crate::prune::planning::GenerationView;
 use dx_path::state;
 use std::ffi::OsStr;
 
+/// LiveHexes.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LiveHexes {
+    /// Setup.
     pub setup: Vec<String>,
+    /// Generations.
     pub generations: Vec<GenerationView>,
 }
 
+/// LiveObservation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveObservation {
+    /// Known.
     Known(LiveHexes),
+    /// Unknown.
+    /// Unknown.
+    /// Unknown.
     Unknown { partial: LiveHexes, reason: String },
+    /// Unavailable.
+    /// Unavailable.
     Unavailable { reason: String },
 }
 
@@ -187,7 +197,9 @@ fn observe_process(
     }
 }
 
+/// Scan live observation.
 #[must_use]
+#[inline]
 pub fn scan_live_observation(proc_root: &Path, dx_dir: &Path) -> LiveObservation {
     scan_with(&RealProcFs, proc_root, dx_dir)
 }
@@ -276,6 +288,12 @@ fn leased_generation_hexes(
     Ok(leased)
 }
 
+/// Collect inventory with scan from.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn collect_inventory_with_scan_from(
     workspace_root: &Path,
     proc_root: &Path,

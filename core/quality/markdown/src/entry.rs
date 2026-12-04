@@ -1,6 +1,8 @@
 use std::fs;
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     dx_output::init_diagnostics(false);
     crate::run_cli(

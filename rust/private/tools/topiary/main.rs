@@ -1,3 +1,4 @@
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::path::Path;

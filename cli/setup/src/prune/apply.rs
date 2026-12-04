@@ -1,7 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::time::Duration;
+use core::time::Duration;
 
 use crate::{GenerationId, SETUPS_DIR_NAME, read_current_pair};
 use dx_atomic_fs::commit::{LockError, ManagedRoot, acquire_commit_lock};
@@ -12,24 +12,40 @@ use crate::prune::inventory::collect_inventory;
 use crate::prune::planning::{GenerationView, PrunePlan};
 use dx_path::state;
 
-pub(crate) fn map_lock_error(error: LockError) -> PruneError {
+pub(in crate) fn map_lock_error(error: LockError) -> PruneError {
     match error {
         LockError::Busy { path, holder } => PruneError::Busy { path, holder },
         LockError::LockFailed { path, reason } => PruneError::LockFailed { path, reason },
     }
 }
 
+/// PruneOutcome.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PruneOutcome {
+    /// Removed setup records.
     pub removed_setup_records: Vec<String>,
+    /// Removed generations.
     pub removed_generations: Vec<GenerationView>,
+    /// Skipped leased generations.
     pub skipped_leased_generations: Vec<GenerationView>,
 }
 
+/// Apply plan.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn apply_plan(workspace_root: &Path, plan: &PrunePlan) -> Result<PruneOutcome, PruneError> {
     apply_plan_with_timeout(workspace_root, plan, crate::COMMIT_LOCK_TIMEOUT)
 }
 
+/// Apply plan with timeout.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn apply_plan_with_timeout(
     workspace_root: &Path,
     plan: &PrunePlan,
@@ -507,13 +523,13 @@ mod tests {
             },
             PruneError::LockFailed {
                 path: PathBuf::from("/ws/.dx/local/.commit.lock"),
-                reason: "r".to_string(),
+                reason: "r".to_owned(),
             },
             PruneError::CurrentInvalid {
-                reason: "r".to_string(),
+                reason: "r".to_owned(),
             },
             PruneError::Install {
-                reason: "r".to_string(),
+                reason: "r".to_owned(),
             },
         ];
         for error in &errors {

@@ -1,5 +1,6 @@
 use std::env;
 use std::process;
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 const SUBCOMMAND: &str = "rust_extract";

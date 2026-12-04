@@ -2,8 +2,8 @@
 
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::fmt::Write as _;
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
+use core::fmt::Write as _;
 use std::fs;
 
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
@@ -18,24 +18,34 @@ use std::collections::btree_map::Entry;
 /// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// Json.
     pub json: String,
+    /// Package.
     pub package: String,
+    /// Krate.
     pub krate: String,
+    /// Srcs file.
     pub srcs_file: String,
+    /// Generated.
     pub generated: Vec<String>,
+    /// Out.
     pub out: String,
 }
 
 /// One crate source as the build sees it and as the docs show it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
+    /// Exec path.
     pub exec_path: String,
+    /// File.
     pub file: String,
+    /// Generated.
     pub generated: bool,
 }
 
 /// Runs `rust_extract` with the arguments after its name and returns the exit code.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     tool::run_process(
         "rust_extract",
@@ -51,6 +61,7 @@ pub fn run_process(args: &[String]) -> i32 {
 
 /// The usage line shown for a rejected invocation.
 #[must_use]
+#[inline]
 pub fn usage() -> &'static str {
     "usage: rust_extract --json FILE --package NAME --crate NAME --srcs-file FILE [--generated PATH]... --out FILE"
 }
@@ -60,6 +71,7 @@ pub fn usage() -> &'static str {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut flags = tool::flags(
         args,
@@ -87,6 +99,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[inline]
 pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
     let mut sources = Vec::new();
     for line in text.lines().filter(|line| !line.is_empty()) {
@@ -110,6 +123,7 @@ pub fn parse_sources(text: &str) -> Result<Vec<Source>, String> {
 
 /// Flags every source whose docs path is in `generated`; rules_rust symlinks plain srcs next to generated ones, so the file alone cannot tell them apart.
 #[must_use]
+#[inline]
 pub fn mark_generated(sources: Vec<Source>, generated: &[String]) -> Vec<Source> {
     sources
         .into_iter()
@@ -122,6 +136,7 @@ pub fn mark_generated(sources: Vec<Source>, generated: &[String]) -> Vec<Source>
 
 /// Maps one rustdoc span file to its docs path, or None when the crate does not own it.
 #[must_use]
+#[inline]
 pub fn map_source(sources: &[Source], span_file: &str) -> Option<(String, bool)> {
     let file = span_file.replace('\\', "/");
     let file = file.strip_prefix("./").unwrap_or(&file);
@@ -148,6 +163,7 @@ pub fn map_source(sources: &[Source], span_file: &str) -> Option<(String, bool)>
 
 /// Reads, converts and writes one shard, returning "" on success.
 #[must_use]
+#[inline]
 pub fn run(options: &Options) -> String {
     let json = match fs::read_to_string(&options.json) {
         Ok(json) => json,
@@ -176,6 +192,7 @@ pub fn run(options: &Options) -> String {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
+#[inline]
 pub fn extract(
     json: &str,
     package: &str,
@@ -198,7 +215,7 @@ pub fn extract(
     let root = parsed
         .index
         .get(&parsed.root)
-        .ok_or_else(|| "rustdoc JSON has no root module".to_string())?;
+        .ok_or_else(|| "rustdoc JSON has no root module".to_owned())?;
     if root.name.as_deref() != Some(krate) {
         return Err(format!(
             "rustdoc JSON documents '{}', not crate '{krate}'",
@@ -223,8 +240,8 @@ pub fn extract(
         return Err(format!("crate '{krate}' has no public API"));
     }
     Ok(DocIr {
-        language: "rust".to_string(),
-        package: package.to_string(),
+        language: "rust".to_owned(),
+        package: package.to_owned(),
         symbols,
     })
 }
@@ -360,7 +377,7 @@ fn assign_ids(entries: &[Entry], aliases: &[AliasCand]) -> Result<FinalIds, Stri
             for (n, cand) in group.iter().enumerate() {
                 let tag = key_of(cand).2;
                 let id = if plain_first && n == 0 {
-                    base.to_string()
+                    base.to_owned()
                 } else {
                     let count = counts.entry(tag).or_insert(0);
                     *count += 1;
@@ -466,7 +483,7 @@ impl<'a> Walker<'a> {
             | ItemEnum::ProcMacro(_)
             | ItemEnum::Primitive(_)
             | ItemEnum::AssocConst { .. }
-            | ItemEnum::AssocType { .. } => name.to_string(),
+            | ItemEnum::AssocType { .. } => name.to_owned(),
         };
         let mut qualified = path.to_vec();
         qualified.push(segment);
@@ -580,7 +597,7 @@ impl<'a> Walker<'a> {
             return Ok(());
         }
         let mut qualified = path.to_vec();
-        qualified.push(name.to_string());
+        qualified.push(name.to_owned());
         let base = self.id(&qualified);
         let namespace = member_namespace(kind);
         let idx = self.push(item, base, namespace, kind, signature(item, name), owner)?;
@@ -731,7 +748,7 @@ impl<'a> Walker<'a> {
         let last = source.rsplit("::").next().unwrap_or("");
         let last = if last.is_empty() { "glob" } else { last };
         let mut qualified = path.to_vec();
-        qualified.push(last.to_string());
+        qualified.push(last.to_owned());
         let base = self.id(&qualified);
         let idx = self.push(
             item,
@@ -820,7 +837,7 @@ impl<'a> Walker<'a> {
         } = self;
         let (final_entry, final_alias) = assign_ids(&entries, &aliases)?;
         if final_entry.len() != entries.len() {
-            return Err("an entry was left without a final id".to_string());
+            return Err("an entry was left without a final id".to_owned());
         }
         let resolve = |id: &Id| {
             canonical
@@ -1030,6 +1047,7 @@ fn summary_kind(kind: rustdoc_types::ItemKind) -> SymbolKind {
 
 /// Returns the declaration text shown for one item.
 #[must_use]
+#[inline]
 pub fn signature(item: &Item, name: &str) -> String {
     let vis = if is_public(item) { "pub " } else { "" };
     match &item.inner {
@@ -1060,7 +1078,7 @@ pub fn signature(item: &Item, name: &str) -> String {
             let body = match &variant.kind {
                 VariantKind::Plain => String::new(),
                 VariantKind::Tuple(fields) => format!("({})", tuple_fields(item_fields(fields))),
-                VariantKind::Struct { .. } => " { .. }".to_string(),
+                VariantKind::Struct { .. } => " { .. }".to_owned(),
             };
             let discriminant = variant
                 .discriminant
@@ -1112,7 +1130,7 @@ pub fn signature(item: &Item, name: &str) -> String {
         ItemEnum::ExternCrate { .. }
         | ItemEnum::Use(_)
         | ItemEnum::Impl(_)
-        | ItemEnum::Primitive(_) => name.to_string(),
+        | ItemEnum::Primitive(_) => name.to_owned(),
     }
 }
 
@@ -1136,7 +1154,7 @@ fn function_signature(vis: &str, name: &str, function: &rustdoc_types::Function)
         .inputs
         .iter()
         .map(|(arg, ty)| input(arg, ty))
-        .chain(function.sig.is_c_variadic.then(|| "...".to_string()))
+        .chain(function.sig.is_c_variadic.then(|| "...".to_owned()))
         .collect();
     write!(
         text,
@@ -1216,14 +1234,14 @@ fn abi(abi: &rustdoc_types::Abi) -> Option<String> {
     Some(if unwind {
         format!("{name}-unwind")
     } else {
-        name.to_string()
+        name.to_owned()
     })
 }
 
 fn input(name: &str, type_: &Type) -> String {
     if name == "self" {
         match type_ {
-            Type::Generic(generic) if generic == "Self" => return "self".to_string(),
+            Type::Generic(generic) if generic == "Self" => return "self".to_owned(),
             Type::BorrowedRef {
                 lifetime,
                 is_mutable,
@@ -1384,7 +1402,7 @@ fn generic_args(args: &GenericArgs) -> String {
                     GenericArg::Lifetime(lifetime) => lifetime.clone(),
                     GenericArg::Type(type_) => ty(type_),
                     GenericArg::Const(constant) => constant.expr.clone(),
-                    GenericArg::Infer => "_".to_string(),
+                    GenericArg::Infer => "_".to_owned(),
                 })
                 .collect();
             for constraint in constraints {
@@ -1415,7 +1433,7 @@ fn generic_args(args: &GenericArgs) -> String {
                 None => format!("({})", inputs.join(", ")),
             }
         }
-        GenericArgs::ReturnTypeNotation => "(..)".to_string(),
+        GenericArgs::ReturnTypeNotation => "(..)".to_owned(),
     }
 }
 
@@ -1427,6 +1445,7 @@ fn term(value: &Term) -> String {
 }
 
 /// Returns the source text of one type.
+#[inline]
 pub fn ty(type_: &Type) -> String {
     match type_ {
         Type::ResolvedPath(resolved) => path(resolved),
@@ -1476,7 +1495,7 @@ pub fn ty(type_: &Type) -> String {
         Type::Array { type_, len } => format!("[{}; {len}]", ty(type_)),
         Type::Pat { type_, .. } => ty(type_),
         Type::ImplTrait(list) => format!("impl {}", bounds(list)),
-        Type::Infer => "_".to_string(),
+        Type::Infer => "_".to_owned(),
         Type::RawPointer { is_mutable, type_ } => {
             format!(
                 "*{} {}",

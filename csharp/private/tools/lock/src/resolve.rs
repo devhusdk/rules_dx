@@ -1,6 +1,7 @@
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
 use std::io::Cursor;
 
 use base64::Engine as _;
@@ -14,21 +15,29 @@ use std::fmt::Display;
 use std::fs;
 use std::path::PathBuf;
 
+/// SOURCE.
 pub const SOURCE: &str = "https://api.nuget.org/v3/index.json";
 
+/// FLAT.
 pub const FLAT: &str = "https://api.nuget.org/v3-flatcontainer";
 
+/// MAIN.
 pub const MAIN: &str = "main";
 
+/// Pinned.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Pinned {
+    /// Name.
     pub name: String,
+    /// Version.
     pub version: String,
+    /// Deps.
     pub deps: Vec<String>,
 }
 
 /// # Errors
 /// Fails on a source other than [`SOURCE`] and on a group named twice.
+#[inline]
 pub fn manifest_groups(text: &str) -> Result<Vec<String>, Error> {
     let mut groups = vec![MAIN.to_owned()];
     for line in text.lines().map(str::trim) {
@@ -54,7 +63,9 @@ pub fn manifest_groups(text: &str) -> Result<Vec<String>, Error> {
     Ok(groups)
 }
 
+/// Manifest frameworks.
 #[must_use]
+#[inline]
 pub fn manifest_frameworks(text: &str) -> BTreeMap<String, Vec<String>> {
     let mut frameworks: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut group = MAIN.to_owned();
@@ -75,7 +86,9 @@ pub fn manifest_frameworks(text: &str) -> BTreeMap<String, Vec<String>> {
     frameworks
 }
 
+/// Normalize version.
 #[must_use]
+#[inline]
 pub fn normalize_version(version: &str) -> String {
     let (release, label) = match version.find(['-', '+']) {
         Some(at) => version.split_at(at),
@@ -98,6 +111,7 @@ pub fn normalize_version(version: &str) -> String {
 
 /// # Errors
 /// Fails on a section other than `NUGET`, a remote other than [`SOURCE`] and a line outside a package.
+#[inline]
 pub fn lock_groups(text: &str) -> Result<BTreeMap<String, Vec<Pinned>>, Error> {
     let mut groups: BTreeMap<String, Vec<Pinned>> = BTreeMap::new();
     let mut group = MAIN.to_owned();
@@ -166,7 +180,9 @@ fn package_line(body: &str) -> Option<(&str, &str)> {
     Some((name.trim(), version.trim()))
 }
 
+/// Archive url.
 #[must_use]
+#[inline]
 pub fn archive_url(name: &str, version: &str) -> String {
     let id = name.to_ascii_lowercase();
     let version = version.to_ascii_lowercase();
@@ -175,6 +191,7 @@ pub fn archive_url(name: &str, version: &str) -> String {
 
 /// # Errors
 /// Fails when the bytes are not a zip archive.
+#[inline]
 pub fn assemblies(bytes: &[u8]) -> Result<Vec<String>, Error> {
     let mut names = Vec::new();
     for path in members(bytes, |_| false)?.keys() {
@@ -227,15 +244,20 @@ fn elements(text: &str, tag: &str) -> Vec<BTreeMap<String, String>> {
     found
 }
 
+/// Tool.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Tool {
+    /// Name.
     pub name: String,
+    /// Entrypoint.
     pub entrypoint: String,
+    /// Runner.
     pub runner: String,
 }
 
 /// # Errors
 /// Fails when the bytes are not a zip archive or a tool settings file is unreadable.
+#[inline]
 pub fn tools(bytes: &[u8]) -> Result<BTreeMap<String, Vec<Tool>>, Error> {
     let files = members(bytes, |name| {
         is_nuspec(name) || tool_settings(name).is_some()
@@ -337,7 +359,9 @@ fn tool_settings(name: &str) -> Option<&str> {
     }
 }
 
+/// Sha512.
 #[must_use]
+#[inline]
 pub fn sha512(bytes: &[u8]) -> String {
     format!(
         "sha512-{}",
@@ -345,15 +369,19 @@ pub fn sha512(bytes: &[u8]) -> String {
     )
 }
 
+/// Paket.
 #[derive(Clone, Debug)]
 pub struct Paket {
+    /// Dotnet.
     pub dotnet: PathBuf,
+    /// Nupkg.
     pub nupkg: PathBuf,
 }
 
 impl Paket {
     /// # Errors
     /// Fails when the package cannot be unpacked or Paket fails.
+    #[inline]
     pub fn install(&self, scratch: &Scratch) -> Result<(), Error> {
         let failed = |error: &dyn Display| Error::new(format!("paket: {error}"));
         let root = scratch.tmp().join("paket");
@@ -385,6 +413,7 @@ impl Paket {
     }
 }
 
+/// Nuget.
 pub struct Nuget<'a> {
     manifest: String,
     state: String,
@@ -393,7 +422,9 @@ pub struct Nuget<'a> {
 }
 
 impl<'a> Nuget<'a> {
+    /// New.
     #[must_use]
+    #[inline]
     pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
         Self {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
@@ -403,13 +434,17 @@ impl<'a> Nuget<'a> {
         }
     }
 
+    /// With paket.
     #[must_use]
+    #[inline]
     pub fn with_paket(mut self, paket: Paket) -> Self {
         self.paket = Some(paket);
         self
     }
 
+    /// Spec.
     #[must_use]
+    #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
@@ -502,6 +537,7 @@ impl<'a> Nuget<'a> {
 }
 
 impl Resolver for Nuget<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let read = |name: &str| {
             fs::read_to_string(scratch.set().join(name))
@@ -554,6 +590,8 @@ impl Resolver for Nuget<'_> {
     }
 }
 
+/// Run process.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--dotnet", "--paket"]) {
         Ok(split) => split,

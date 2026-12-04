@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::fs;
 
-pub(crate) const CODE_INDEX_FAILED: &str = "docs_index_failed";
+pub(in crate) const CODE_INDEX_FAILED: &str = "docs_index_failed";
 
 const INDEX_DIR: &str = ".dx/local/docs";
 
@@ -20,7 +20,7 @@ fn failed(detail: String) -> dx_error::DxError {
     dx_error::DxError::failure(detail)
 }
 
-pub(crate) fn built_shards(
+pub(in crate) fn built_shards(
     bep: &Path,
     workspace: &Path,
 ) -> Result<Vec<PathBuf>, dx_error::DxError> {
@@ -46,7 +46,7 @@ fn tool_path(workspace: &Path, execution_root: Option<&Path>, path: &str) -> Pat
 }
 
 #[expect(clippy::disallowed_methods, reason = "info takes no build settings")]
-pub(crate) fn execution_root(
+pub(in crate) fn execution_root(
     query_runner: &dyn QueryRunner,
     workspace: &Path,
     startup: &[String],
@@ -116,7 +116,7 @@ fn refused<E: Display>(
     result.map_err(|refusal| failed(format!("{tool}: {refusal}")))
 }
 
-pub(crate) fn build_index(
+pub(in crate) fn build_index(
     bep: &Path,
     workspace: &Path,
     execution_root: Option<&Path>,

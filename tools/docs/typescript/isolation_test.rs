@@ -1,3 +1,4 @@
+/// Use.
 use documentation_ir::{decode_shard, validate_shard};
 use documentation_ir::proto::Symbol;
 use std::fs;

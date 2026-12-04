@@ -1,3 +1,4 @@
+/// Item.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -117,6 +118,8 @@ fn run(args: &[OsString]) -> Result<u8, String> {
     Ok(code)
 }
 
+/// Main.
+#[inline]
 pub fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match run(&args) {

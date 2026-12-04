@@ -1,8 +1,14 @@
+//! The extract crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::fmt::Write as _;
+use core::mem;
+use documentation_ir::tool;
+use quick_xml::escape;
+use quick_xml::events::BytesStart;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::fs;
+use std::path::Path;
 
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
@@ -13,26 +19,42 @@ use quick_xml::reader::Reader;
 const FORMAT: u64 = 1;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The options.
 pub struct Options {
+    /// The xml.
     pub xml: String,
+    /// The srcs.
     pub srcs: String,
+    /// The package.
     pub package: String,
+    /// The language.
     pub language: String,
+    /// The out.
     pub out: String,
 }
 
 #[must_use]
+/// Implements run process.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("cc_extract", usage(), parse, run, args)
+    tool::run_process("cc_extract", usage(), parse, run, args)
 }
 
 #[must_use]
-pub fn usage() -> &'static str {
+/// Implements usage.
+#[inline]
+pub const fn usage() -> &'static str {
     "usage: cc_extract --xml DIR --srcs FILE --package NAME --language cc|cuda --out FILE"
 }
 
+/// Implements parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut flags = documentation_ir::tool::flags(
+    let mut flags = tool::flags(
         args,
         &["--xml", "--srcs", "--package", "--language", "--out"],
     )?;
@@ -45,6 +67,12 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     })
 }
 
+/// Implements run.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn run(options: &Options) -> Result<(), String> {
     let mut documents = Vec::new();
     let entries = fs::read_dir(&options.xml)
@@ -58,7 +86,7 @@ pub fn run(options: &Options) -> Result<(), String> {
             .and_then(|n| n.to_str())
             .unwrap_or_default()
             .to_owned();
-        if !std::path::Path::new(&name)
+        if !Path::new(&name)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("xml"))
             || name == "index.xml"
@@ -75,7 +103,7 @@ pub fn run(options: &Options) -> Result<(), String> {
         .map_err(|error| format!("cannot read {}: {error}", options.srcs))?;
     let docs: Vec<&str> = documents.iter().map(|(_, text)| text.as_str()).collect();
     let shard = convert(&docs, &manifest, &options.package, &options.language)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(String::from)
+    tool::write_shard(&options.out, &shard).map_err(String::from)
 }
 
 pub use documentation_ir::escape_segment;
@@ -101,18 +129,18 @@ impl Node {
             .map_or("", |(_, v)| v.as_str())
     }
 
-    fn nodes(&self) -> impl Iterator<Item = &Node> {
+    fn nodes(&self) -> impl Iterator<Item = &Self> {
         self.children.iter().filter_map(|child| match child {
             Child::Node(node) => Some(node),
             Child::Text(_) => None,
         })
     }
 
-    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Node> {
+    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Self> {
         self.nodes().filter(move |node| node.name == name)
     }
 
-    fn first(&self, name: &str) -> Option<&Node> {
+    fn first(&self, name: &str) -> Option<&Self> {
         self.nodes().find(|node| node.name == name)
     }
 
@@ -128,7 +156,7 @@ impl Node {
     }
 }
 
-fn element(start: &quick_xml::events::BytesStart<'_>) -> Result<Node, String> {
+fn element(start: &BytesStart<'_>) -> Result<Node, String> {
     let mut node = Node {
         name: String::from_utf8_lossy(start.local_name().as_ref()).into_owned(),
         ..Node::default()
@@ -201,7 +229,7 @@ fn parse_xml(text: &str) -> Result<Node, String> {
                     let name = reference
                         .decode()
                         .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
-                    quick_xml::escape::resolve_predefined_entity(&name)
+                    escape::resolve_predefined_entity(&name)
                         .ok_or_else(|| format!("Doxygen XML uses unknown entity &{name};"))?
                         .to_owned()
                 };
@@ -300,7 +328,8 @@ fn block(node: &Node, blocks: &mut Vec<String>, described: &mut Described) {
                     for names in item.all("parameternamelist") {
                         for name in names.all("parametername") {
                             for one in name.text().split(',') {
-                                described.params.insert(one.trim().to_owned(), doc.clone());
+                                let _unused1 =
+                                    described.params.insert(one.trim().to_owned(), doc.clone());
                             }
                         }
                     }
@@ -385,7 +414,7 @@ struct Sources {
 }
 
 impl Sources {
-    fn parse(manifest: &str) -> Result<Sources, String> {
+    fn parse(manifest: &str) -> Result<Self, String> {
         let mut by_path = BTreeMap::new();
         for line in manifest.lines().filter(|l| !l.is_empty()) {
             let mut parts = line.split('\t');
@@ -394,9 +423,9 @@ impl Sources {
             else {
                 return Err(format!("bad srcs manifest line '{line}'"));
             };
-            by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
+            let _unused2 = by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
         }
-        Ok(Sources { by_path })
+        Ok(Self { by_path })
     }
 
     fn find(&self, file: &str) -> Option<&(String, bool)> {
@@ -426,7 +455,7 @@ fn segments(name: &str) -> Vec<String> {
             _ => {}
         }
         if depth == 0 && c == ':' && bytes.get(index + 1) == Some(&':') {
-            parts.push(std::mem::take(&mut current));
+            parts.push(mem::take(&mut current));
             index += 2;
             continue;
         }
@@ -976,6 +1005,12 @@ fn compound_drafts(
     drafts
 }
 
+/// Implements convert.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn convert(
     documents: &[&str],
     manifest: &str,
@@ -1005,7 +1040,7 @@ pub fn convert(
     let mut namespaces: BTreeMap<Vec<String>, &Node> = BTreeMap::new();
     for compound in compounds.iter().filter(|c| c.attr("kind") == "namespace") {
         if let Some(path) = compound_names.get(compound.attr("id")) {
-            namespaces.insert(path.clone(), compound);
+            let _unused3 = namespaces.insert(path.clone(), compound);
         }
     }
     let mut used: BTreeSet<Vec<String>> = BTreeSet::new();
@@ -1017,9 +1052,9 @@ pub fn convert(
             .to_vec();
         while !path.is_empty() {
             if namespaces.contains_key(&path) {
-                used.insert(path.clone());
+                let _unused4 = used.insert(path.clone());
             }
-            path.pop();
+            let _unused5 = path.pop();
         }
     }
     for path in used {

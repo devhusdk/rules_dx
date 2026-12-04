@@ -250,3 +250,118 @@ rust_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
+
+load(
+    ":msvc_analysis.bzl",
+    "asan_rejected_test",
+    "coverage_features_test",
+    "coverage_flags_test",
+    "features_probe",
+    "fuzzer_accepted_test",
+    "libfuzzer_headers_test",
+    "no_copy_test",
+    "staged_coverage_test",
+    "staged_fuzzer_test",
+    "staged_plain_test",
+)
+
+platform(
+    name = "windows_msvc_x86_64",
+    constraint_values = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)
+
+cc_library(
+    name = "msvc_fixture",
+    srcs = ["msvc_fixture.cc"],
+)
+
+features_probe(
+    name = "msvc_features",
+    requested = [
+        "coverage",
+        "gcc_coverage_map_format",
+        "llvm_coverage_map_format",
+    ],
+)
+
+asan_rejected_test(
+    name = "msvc_asan_rejected_test",
+    size = "small",
+    message = "asan",
+    target_under_test = ":msvc_fixture",
+)
+
+fuzzer_accepted_test(
+    name = "msvc_fuzzer_accepted_test",
+    size = "small",
+    target_under_test = ":msvc_fixture",
+)
+
+coverage_flags_test(
+    name = "msvc_coverage_flags_test",
+    size = "small",
+    target_under_test = ":msvc_fixture",
+)
+
+coverage_features_test(
+    name = "msvc_coverage_features_test",
+    size = "small",
+    target_under_test = ":msvc_features",
+)
+
+staged_coverage_test(
+    name = "msvc_profile_runtime_staged_test",
+    size = "small",
+    present = ["clang_rt.profile"],
+    target_under_test = "@llvm//runtimes:resource_directory_default",
+)
+
+staged_plain_test(
+    name = "msvc_profile_runtime_unstaged_test",
+    size = "small",
+    absent = [
+        "clang_rt.fuzzer",
+        "clang_rt.profile",
+    ],
+    target_under_test = "@llvm//runtimes:resource_directory_default",
+)
+
+staged_fuzzer_test(
+    name = "msvc_fuzzer_runtimes_staged_test",
+    size = "small",
+    absent = ["libclang_rt.fuzzer"],
+    present = [
+        "clang_rt.fuzzer",
+        "clang_rt.fuzzer_interceptors",
+        "clang_rt.fuzzer_no_main",
+    ],
+    target_under_test = "@llvm//runtimes:resource_directory_default",
+)
+
+libfuzzer_headers_test(
+    name = "msvc_libfuzzer_headers_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/compiler-rt:clang_rt.fuzzer.static",
+)
+
+no_copy_test(
+    name = "msvc_runtime_subsets_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_vcruntime_headers",
+)
+
+no_copy_test(
+    name = "msvc_runtime_com_subsets_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_com_support_headers",
+)
+
+no_copy_test(
+    name = "msvc_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_com_support_libraries",
+)

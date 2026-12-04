@@ -393,6 +393,28 @@ rust_test(
 )
 
 rust_test(
+    name = "release_assets_test",
+    size = "small",
+    srcs = ["release_assets_test.rs"],
+    aliases = aliases(
+        package_name = "tools/ci_tests",
+        normal = True,
+        normal_dev = True,
+    ),
+    crate_name = "release_assets_test",
+    crate_root = "release_assets_test.rs",
+    data = [
+        "//:MODULE.bazel",
+        "//cli/prebuilt:pins.bzl",
+    ],
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/module_bazel:dx_module_bazel",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "workflow_pins_test",
     size = "small",
     srcs = ["workflow_pins_test.rs"],

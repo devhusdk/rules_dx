@@ -1,8 +1,12 @@
+//! Deploy tools: staging, signing and publishing to package registries.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
+
+extern crate alloc;
 
 mod api_compat;
 mod archive;
@@ -37,7 +41,7 @@ mod run;
 pub mod signing;
 mod stage;
 #[cfg(test)]
-pub(crate) mod test_support;
+pub(in crate) mod test_support;
 
 pub use api_compat::*;
 pub use archive::*;
@@ -70,6 +74,10 @@ pub use stage::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::collections::BTreeSet;
+    use std::collections::HashMap;
+    use std::env;
+    use std::fs;
     use crate::run::OwnerGate;
     use crate::test_support::*;
     use dx_ecosystems::Ecosystem;
@@ -98,14 +106,14 @@ mod tests {
             space_default: "",
             url_default: "https://octopus.example.invalid",
         };
-        assert_eq!(archive_main("a", "b", "c", &argv), 1);
-        assert_eq!(pypi_main("a", "b", "c", "https://pypi.invalid", &argv), 1);
+        assert_eq!(archive_main("a", "b", "c", &argv), 1_i32);
+        assert_eq!(pypi_main("a", "b", "c", "https://pypi.invalid", &argv), 1_i32);
         assert_eq!(
             nuget_main("a", "b", "", "", "https://nuget.invalid", &argv),
-            1
+            1_i32
         );
-        assert_eq!(crates_main(&["a".to_owned()], "b", "1.0.0", &argv), 1);
-        assert_eq!(github_main(&["a".to_owned()], "b", "v1.0.0", &argv), 1);
+        assert_eq!(crates_main(&["a".to_owned()], "b", "1.0.0", &argv), 1_i32);
+        assert_eq!(github_main(&["a".to_owned()], "b", "v1.0.0", &argv), 1_i32);
         assert_eq!(
             maven_main(
                 &MavenLaunch {
@@ -122,7 +130,7 @@ mod tests {
                 },
                 &argv
             ),
-            1
+            1_i32
         );
         assert_eq!(
             oci_main(
@@ -134,10 +142,10 @@ mod tests {
                 &OciChecks::default(),
                 &argv
             ),
-            1
+            1_i32
         );
-        assert_eq!(octopus_main(&spec, &argv), 1);
-        assert_eq!(npm_deploy_main(&argv, "a", "b"), 1);
+        assert_eq!(octopus_main(&spec, &argv), 1_i32);
+        assert_eq!(npm_deploy_main(&argv, "a", "b"), 1_i32);
     }
 
     #[test]
@@ -154,22 +162,22 @@ mod tests {
             ],
             || {
                 let missing = "dx-absent-pinned-input-xyz";
-                assert_eq!(archive_main(missing, missing, missing, &argv), 1);
+                assert_eq!(archive_main(missing, missing, missing, &argv), 1_i32);
                 assert_eq!(
                     pypi_main(missing, missing, "demo", "https://pypi.invalid", &argv),
-                    1
+                    1_i32
                 );
                 assert_eq!(
                     nuget_main(missing, "demo", "", "", "https://nuget.invalid", &argv),
-                    1
+                    1_i32
                 );
                 assert_eq!(
                     crates_main(&[missing.to_owned()], "demo", "1.0.0", &argv),
-                    1
+                    1_i32
                 );
                 assert_eq!(
                     github_main(&[missing.to_owned()], "demo", "v1.0.0", &argv),
-                    1
+                    1_i32
                 );
                 assert_eq!(
                     maven_main(
@@ -187,7 +195,7 @@ mod tests {
                         },
                         &argv
                     ),
-                    1
+                    1_i32
                 );
                 assert_eq!(
                     oci_main(
@@ -199,7 +207,7 @@ mod tests {
                         &OciChecks::default(),
                         &argv
                     ),
-                    1
+                    1_i32
                 );
                 let spec = OctopusLaunch {
                     package_rloc: missing,
@@ -212,17 +220,17 @@ mod tests {
                     space_default: "",
                     url_default: "https://octopus.example.invalid",
                 };
-                assert_eq!(octopus_main(&spec, &argv), 1);
+                assert_eq!(octopus_main(&spec, &argv), 1_i32);
                 let mismatch = OctopusLaunch {
                     package_rloc: "octopus_demo.1.0.0.tar.gz",
                     package: "octopus_demo",
                     version: "2.0.0",
                     ..spec
                 };
-                assert_eq!(octopus_main(&mismatch, &argv), 1);
+                assert_eq!(octopus_main(&mismatch, &argv), 1_i32);
             },
         );
-        std::fs::remove_dir_all(&outdir).expect("cleanup");
+        fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
     #[test]
@@ -230,30 +238,30 @@ mod tests {
         let gates = [
             &PYPI_GATE,
             &NUGET_GATE,
-            &conan::CONAN_GATE,
-            &cpan::CPAN_GATE,
-            &hackage::HACKAGE_GATE,
-            &luarocks::LUAROCKS_GATE,
-            &opam::OPAM_GATE,
-            &packagist::PACKAGIST_GATE,
+            &CONAN_GATE,
+            &CPAN_GATE,
+            &HACKAGE_GATE,
+            &LUAROCKS_GATE,
+            &OPAM_GATE,
+            &PACKAGIST_GATE,
             &CRATES_GATE,
             &HEX_GATE,
             &RUBYGEMS_GATE,
             &GITHUB_GATE,
-            &maven::MAVEN_GATE,
+            &MAVEN_GATE,
             &OCI_GATE,
             &OCTOPUS_GATE,
             &NPM_GATE,
         ];
-        let tools: std::collections::BTreeSet<&str> = gates.iter().map(|gate| gate.tool).collect();
-        let approvals: std::collections::BTreeSet<&str> =
+        let tools: BTreeSet<&str> = gates.iter().map(|gate| gate.tool).collect();
+        let approvals: BTreeSet<&str> =
             gates.iter().map(|gate| gate.approved).collect();
         assert_eq!(tools.len(), gates.len());
         assert_eq!(approvals.len(), gates.len());
         for gate in gates {
-            let base: std::collections::HashMap<&str, &str> =
+            let base: HashMap<&str, &str> =
                 gate.credentials.iter().map(|key| (*key, "x")).collect();
-            let run = |env: &std::collections::HashMap<&str, &str>| {
+            let run = |env: &HashMap<&str, &str>| {
                 gate.refusal(|key| env.get(key).copied().unwrap_or_default().to_owned())
             };
             let approval_text = format!("{}=1 (owner approval)", gate.approved);
@@ -290,7 +298,7 @@ mod tests {
                     "{message}"
                 );
             }
-            let lookup = |env: &std::collections::HashMap<&str, &str>, key: &str| {
+            let lookup = |env: &HashMap<&str, &str>, key: &str| {
                 env.get(key).copied().unwrap_or_default().to_owned()
             };
             for env in [base.clone(), env.clone()] {
@@ -328,7 +336,7 @@ mod tests {
         let outdir = tempfile_stage_dir("dx-deploy-live-").expect("outdir");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles = outdir.join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
+        fs::create_dir_all(&runfiles).expect("runfiles");
         assert!(runfiles.is_dir());
         let missing = "dx-absent-pinned-input-xyz";
         with_env(
@@ -345,7 +353,7 @@ mod tests {
             || {
                 assert_eq!(
                     pypi_main(missing, missing, "demo", "https://pypi.invalid", &argv),
-                    1,
+                    1_i32,
                     "pypi needs a resolvable wheel before the token gate"
                 );
             },
@@ -358,7 +366,7 @@ mod tests {
             || {
                 assert_eq!(
                     nuget_main(missing, "demo", "", "", "https://nuget.invalid", &argv),
-                    1
+                    1_i32
                 );
             },
         );
@@ -370,7 +378,7 @@ mod tests {
             || {
                 assert_eq!(
                     github_main(&[missing.to_owned()], "demo", "v0.0.0-dryrun", &argv),
-                    1
+                    1_i32
                 );
             },
         );
@@ -396,7 +404,7 @@ mod tests {
                         },
                         &argv
                     ),
-                    1
+                    1_i32
                 );
             },
         );
@@ -416,7 +424,7 @@ mod tests {
                         &OciChecks::default(),
                         &argv
                     ),
-                    1
+                    1_i32
                 );
             },
         );
@@ -428,7 +436,7 @@ mod tests {
             || {
                 assert_eq!(
                     crates_main(&[missing.to_owned()], "demo", "0.0.0", &argv),
-                    1
+                    1_i32
                 );
             },
         );
@@ -457,7 +465,7 @@ mod tests {
                         "1.0.0",
                         &argv
                     ),
-                    1,
+                    1_i32,
                     "CRATES_ALLOW_DIRTY=1 must refuse a live publish"
                 );
             },
@@ -475,10 +483,10 @@ mod tests {
                 ("NPM_PUBLISH_DRY_RUN", None),
             ],
             || {
-                assert_eq!(npm_deploy_main(&argv, missing, missing), 1);
+                assert_eq!(npm_deploy_main(&argv, missing, missing), 1_i32);
             },
         );
-        std::fs::remove_dir_all(&outdir).expect("cleanup");
+        fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
     #[cfg(unix)]
@@ -495,7 +503,7 @@ mod tests {
             Ecosystem::Cargo.manifest_name(),
             "[package]\nname = \"demo\"\nversion = \"1.2.0\"\n",
         );
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
+        fs::create_dir_all(&runfiles).expect("runfiles");
         for args in [
             &["init", "-q"][..],
             &["add", "."],
@@ -506,13 +514,13 @@ mod tests {
         }
         let wheel =
             zip_archive(&[("demo-1.3.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
-        std::fs::write(runfiles.join("demo-1.3.0-py3-none-any.whl"), wheel).expect("wheel");
-        std::fs::write(
+        fs::write(runfiles.join("demo-1.3.0-py3-none-any.whl"), wheel).expect("wheel");
+        fs::write(
             runfiles.join(Ecosystem::Cargo.manifest_name()),
             "[package]\nname = \"demo\"\nversion = \"1.3.0\"\n",
         )
         .expect("manifest");
-        std::fs::write(runfiles.join("lib.rs"), "\n").expect("lib");
+        fs::write(runfiles.join("lib.rs"), "\n").expect("lib");
         let marker = |name: &str| scratch.path().join(name);
         for (tool, output) in [
             (
@@ -563,7 +571,7 @@ mod tests {
                         &pypi,
                         &argv
                     ),
-                    1
+                    1_i32
                 );
                 assert!(marker("griffe").exists(), "pypi live run skipped the check");
                 let crates = CratesApiCheck {
@@ -586,7 +594,7 @@ mod tests {
                         &crates,
                         &argv
                     ),
-                    1
+                    1_i32
                 );
                 assert!(
                     marker("semver").exists(),
@@ -603,15 +611,15 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
+        fs::create_dir_all(&runfiles).expect("runfiles");
         let app = runfiles.join("app_name.txt");
-        std::fs::write(&app, b"demo_app\n").expect("write app");
+        fs::write(&app, b"demo_app\n").expect("write app");
         let tarball = runfiles.join("release_demo.tar.gz");
         let tarball_bytes = archive_bytes(b"payload", "release_demo.tar.gz", false).expect("tar");
-        std::fs::write(&tarball, &tarball_bytes).expect("write tarball");
+        fs::write(&tarball, &tarball_bytes).expect("write tarball");
         let digest = dx_digest::sha256_file_hex(&tarball).expect("digest");
         let checksum = runfiles.join("release_demo.tar.gz.sha256");
-        std::fs::write(&checksum, format!("{digest}  release_demo.tar.gz\n")).expect("write sum");
+        fs::write(&checksum, format!("{digest}  release_demo.tar.gz\n")).expect("write sum");
 
         with_env(
             &[
@@ -630,17 +638,17 @@ mod tests {
                         "release_demo.tar.gz.sha256",
                         &argv
                     ),
-                    0
+                    0_i32
                 );
                 assert!(outdir.join("release_demo.tar.gz").is_file());
-                std::fs::remove_dir_all(&outdir).expect("cleanup");
+                fs::remove_dir_all(&outdir).expect("cleanup");
             },
         );
     }
 
     fn stage_runfiles_inputs(root: &Path) {
-        std::fs::create_dir_all(root).expect("runfiles");
-        let maven_pom = crate::maven::tests::central_pom("com.example", "maven_demo", "1.0.0");
+        fs::create_dir_all(root).expect("runfiles");
+        let maven_pom = central_pom("com.example", "maven_demo", "1.0.0");
         let wheel =
             zip_archive(&[("pypi_demo-0.0.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
         for (name, body) in [
@@ -659,10 +667,10 @@ mod tests {
                 &b"pub fn hello() -> &'static str { \"hello\" }\n"[..],
             ),
         ] {
-            std::fs::write(root.join(name), body).expect("write runfile input");
+            fs::write(root.join(name), body).expect("write runfile input");
         }
         let layer = root.join("oci_demo_layer.tar");
-        std::fs::write(&layer, oci_test_layer(true)).expect("write oci layer");
+        fs::write(&layer, oci_test_layer(true)).expect("write oci layer");
         archive_image(
             &[layer.as_path()],
             "linux/amd64",
@@ -703,7 +711,7 @@ mod tests {
                         "https://pypi.invalid",
                         &argv
                     ),
-                    0
+                    0_i32
                 );
                 assert_eq!(
                     nuget_main(
@@ -714,7 +722,7 @@ mod tests {
                         "https://nuget.invalid",
                         &argv
                     ),
-                    0
+                    0_i32
                 );
                 assert_eq!(
                     crates_main(
@@ -726,7 +734,7 @@ mod tests {
                         "1.0.0",
                         &argv
                     ),
-                    0
+                    0_i32
                 );
                 assert_eq!(
                     github_main(
@@ -735,7 +743,7 @@ mod tests {
                         "v1.0.0",
                         &argv
                     ),
-                    0
+                    0_i32
                 );
                 assert_eq!(
                     maven_main(
@@ -753,7 +761,7 @@ mod tests {
                         },
                         &argv
                     ),
-                    0
+                    0_i32
                 );
                 assert_eq!(
                     oci_main(
@@ -765,7 +773,7 @@ mod tests {
                         &OciChecks::default(),
                         &argv
                     ),
-                    0
+                    0_i32
                 );
                 let spec = OctopusLaunch {
                     package_rloc: "octopus_demo.1.0.0.tar.gz",
@@ -778,7 +786,7 @@ mod tests {
                     space_default: "Spaces",
                     url_default: "https://octopus.example.invalid",
                 };
-                assert_eq!(octopus_main(&spec, &argv), 0);
+                assert_eq!(octopus_main(&spec, &argv), 0_i32);
             },
         );
         assert!(outdir.join("pypi_demo-wheelhouse").is_dir());
@@ -788,7 +796,7 @@ mod tests {
         assert!(outdir.join("nuget_demo-feed").is_dir());
         assert!(outdir.join("octopus_demo-drop").is_dir());
         assert!(outdir.join("app-oci-layout").is_dir());
-        std::fs::remove_dir_all(&outdir).expect("cleanup");
+        fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
     #[test]
@@ -801,9 +809,9 @@ mod tests {
         stage_runfiles_inputs(&runfiles);
         let cwd = scratch.path().join("cwd");
         let invocation = scratch.path().join("inv");
-        std::fs::create_dir_all(&cwd).expect("cwd");
-        std::fs::create_dir_all(&invocation).expect("inv");
-        std::env::set_current_dir(&cwd).expect("chdir");
+        fs::create_dir_all(&cwd).expect("cwd");
+        fs::create_dir_all(&invocation).expect("inv");
+        env::set_current_dir(&cwd).expect("chdir");
         let argv = vec!["prog".to_owned(), "dist".to_owned()];
         with_env(
             &[
@@ -818,7 +826,7 @@ mod tests {
             || {
                 assert_eq!(
                     github_main(&["release_demo.tar.gz".to_owned()], "demo", "v1.0.0", &argv),
-                    0
+                    0_i32
                 );
             },
         );
@@ -827,7 +835,7 @@ mod tests {
         #[cfg(unix)]
         {
             let workspace = scratch.path().join("ws");
-            std::fs::create_dir_all(&workspace).expect("ws");
+            fs::create_dir_all(&workspace).expect("ws");
             let log = scratch.path().join("gh.log");
             let env_log = scratch.path().join("gh.env");
             dx_testing::executable_script(
@@ -839,7 +847,7 @@ mod tests {
                     env_log.display()
                 ),
             );
-            std::env::set_current_dir(scratch.path()).expect("chdir");
+            env::set_current_dir(scratch.path()).expect("chdir");
             with_env(
                 &[
                     ("RUNFILES_DIR", Some("runfiles")),
@@ -884,13 +892,13 @@ mod tests {
                             },
                             &argv,
                         ),
-                        0
+                        0_i32
                     );
                 },
             );
-            let logged = std::fs::read_to_string(&log).expect("gh log");
+            let logged = fs::read_to_string(&log).expect("gh log");
             let lines: Vec<&str> = logged.lines().collect();
-            let workspace_real = std::fs::canonicalize(&workspace).expect("canonical ws");
+            let workspace_real = fs::canonicalize(&workspace).expect("canonical ws");
             assert_eq!(lines[0], workspace_real.to_string_lossy(), "{logged}");
             assert_eq!(&lines[1..4], ["release", "create", "v1.0.0"], "{logged}");
             let asset = lines[4..]
@@ -900,13 +908,13 @@ mod tests {
                 .unwrap_or_else(|| panic!("no asset argument: {logged}"));
             assert!(asset.is_absolute(), "{logged}");
             assert_eq!(
-                std::fs::canonicalize(asset).expect("canonical asset"),
-                std::fs::canonicalize(runfiles.join("release_demo.tar.gz")).expect("canonical"),
+                fs::canonicalize(asset).expect("canonical asset"),
+                fs::canonicalize(runfiles.join("release_demo.tar.gz")).expect("canonical"),
                 "{logged}"
             );
             assert!(lines.contains(&"--draft"), "{logged}");
             assert!(lines.contains(&"--verify-tag"), "{logged}");
-            let env = std::fs::read_to_string(&env_log).expect("gh env");
+            let env = fs::read_to_string(&env_log).expect("gh env");
             assert!(env.lines().any(|line| line == "GH_TOKEN=gh-sekret"));
             assert!(!env.contains("DX_LEAK_PROBE"), "{env}");
             assert!(!logged.contains("gh-sekret"), "{logged}");
@@ -917,9 +925,9 @@ mod tests {
     fn build_helpers_reject_unusable_inputs() {
         let scratch = scratch_dir();
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let image = scratch.path().join("oci_demo.bin");
-        std::fs::write(&image, b"image").expect("write image");
+        fs::write(&image, b"image").expect("write image");
         let error = oci_build_layout(
             &image,
             &outdir,
@@ -932,7 +940,7 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
 
         let package = scratch.path().join("release_demo.zip");
-        std::fs::write(&package, b"package").expect("write package");
+        fs::write(&package, b"package").expect("write package");
         let error = octopus_build_drop(
             &package,
             &outdir,

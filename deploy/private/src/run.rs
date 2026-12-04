@@ -1,48 +1,69 @@
 use std::path::{Path, PathBuf};
-
 use crate::{deploy_outdir, resolve_runfile, resolve_runfile_anchored};
+use std::io;
+use std::io::Write as _;
+use std::fs;
+use std::env;
+use dx_process::capture::Captured;
+use dx_process::capture;
+use dx_process::capture::RunError;
+use std::process::Command;
+use core::time::Duration;
+use alloc::collections::BTreeMap;
 
-pub(crate) struct OwnerGate {
-    pub(crate) tool: &'static str,
-    pub(crate) action: &'static str,
-    pub(crate) credentials: &'static [&'static str],
-    pub(crate) approved: &'static str,
+pub(in crate) const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
+
+const SECRET_WORDS: [&str; 5] = ["TOKEN", "PASSWORD", "SECRET", "JWT", "KEY"];
+
+pub(in crate) const PUBLISH_CHILD_ENV_KEEP: &[&str] = &[
+    "HOME",
+    "LANG",
+    "LC_ALL",
+    "PATH",
+    "TMPDIR",
+    "USER",
+    "LOGNAME",
+    "SystemRoot",
+    "SystemDrive",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramFiles",
+    "ProgramData",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+];
+
+pub(in crate) const DOTNET_CHILD_ENV_EXTRA: &[&str] = &[
+    "DOTNET_ROOT",
+    "DOTNET_CLI_HOME",
+    "NUGET_PACKAGES",
+    "DOTNET_CLI_TELEMETRY_OPTOUT",
+    "DOTNET_NOLOGO",
+];
+
+pub(in crate) const PUBLISH_TIMEOUT: Duration = Duration::from_mins(15);
+
+pub(in crate) struct OwnerGate {
+    pub(in crate) action: &'static str,
+    pub(in crate) approved: &'static str,
+    pub(in crate) credentials: &'static [&'static str],
+    pub(in crate) tool: &'static str,
 }
 
-pub(crate) const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
-
-pub(crate) fn env_or_empty(key: &str) -> String {
-    std::env::var(key).unwrap_or_default()
-}
-
-pub(crate) fn placeholder_refusal(tool: &str, value: &str) -> Option<String> {
-    let bare = value.strip_prefix('v').unwrap_or(value);
-    (bare == "0.0.0" || bare == "0.0.0-dryrun").then(|| {
-        format!("{tool}: live publish refuses placeholder version {value}; set a real version")
-    })
-}
-
-pub(crate) fn resolve_version(
-    tool: &str,
-    file: &str,
-    declared: Option<&str>,
-    expected: &str,
-) -> Result<String, String> {
-    let Some(declared) = declared else {
-        return Err(format!("{tool}: {file} declares no plain version"));
-    };
-    if expected.is_empty() || declared == expected {
-        return Ok(declared.to_owned());
-    }
-    Err(format!(
-        "{tool}: {file} declares version {declared}, BUILD declares {expected}; refusing"
-    ))
-}
-
-pub(crate) struct Secrets(Vec<(&'static str, String)>);
+pub(in crate) struct Secrets(Vec<(&'static str, String)>);
 
 impl Secrets {
-    pub(crate) fn get(&self, key: &str) -> &str {
+    pub(in crate) fn get(&self, key: &str) -> &str {
         self.0
             .iter()
             .find(|(name, _)| *name == key)
@@ -51,11 +72,19 @@ impl Secrets {
 }
 
 impl OwnerGate {
-    pub(crate) fn requested(var: impl Fn(&str) -> String) -> bool {
-        var(DEPLOY_LIVE_ENV) == "1"
+    pub(in crate) fn authorize(&self, var: impl Fn(&str) -> String) -> Result<Secrets, String> {
+        if let Some(error) = self.refusal(&var) {
+            return Err(error);
+        }
+        Ok(Secrets(
+            self.credentials
+                .iter()
+                .map(|key| (*key, var(key)))
+                .collect(),
+        ))
     }
 
-    pub(crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<String> {
+    pub(in crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<String> {
         let (tool, action, approved) = (self.tool, self.action, self.approved);
         if self.credentials.iter().any(|key| var(key).is_empty()) {
             let creds = self.credentials.join(" plus ");
@@ -71,20 +100,125 @@ impl OwnerGate {
         None
     }
 
-    pub(crate) fn authorize(&self, var: impl Fn(&str) -> String) -> Result<Secrets, String> {
-        if let Some(error) = self.refusal(&var) {
-            return Err(error);
-        }
-        Ok(Secrets(
-            self.credentials
-                .iter()
-                .map(|key| (*key, var(key)))
-                .collect(),
-        ))
+    pub(in crate) fn requested(var: impl Fn(&str) -> String) -> bool {
+        var(DEPLOY_LIVE_ENV) == "1"
     }
 }
 
-const SECRET_WORDS: [&str; 5] = ["TOKEN", "PASSWORD", "SECRET", "JWT", "KEY"];
+pub(in crate) enum IdentityMismatch {
+    Package { actual: String, expected: String },
+    Version { actual: String, expected: String },
+}
+
+/// State of one deploy command.
+#[derive(Debug)]
+pub struct DeployRun {
+    outdir: PathBuf,
+    tool: &'static str,
+}
+
+impl DeployRun {
+    /// Creates a run for `tool` that writes to `outdir`.
+    #[inline]
+    #[must_use]
+    pub fn new(tool: &'static str, outdir: PathBuf) -> Self {
+        Self { tool, outdir }
+    }
+
+    /// Returns the output directory.
+    #[inline]
+    #[must_use]
+    pub fn outdir(&self) -> &Path {
+        &self.outdir
+    }
+
+    /// Resolves a runfile and prints the error when it fails.
+    #[inline]
+    #[must_use]
+    pub fn resolve(&self, rloc: &str) -> Option<PathBuf> {
+        match resolve_runfile(rloc) {
+            Ok(path) => Some(path),
+            Err(error) => {
+                drop(writeln!(io::stderr(), "{}: {error}", self.tool));
+                None
+            }
+        }
+    }
+
+    /// Resolves a runfile next to an anchor and prints the error when it fails.
+    #[inline]
+    #[must_use]
+    pub fn resolve_anchored(&self, rloc: &str, anchor: &str) -> Option<PathBuf> {
+        match resolve_runfile_anchored(rloc, anchor) {
+            Ok(path) => Some(path),
+            Err(error) => {
+                drop(writeln!(io::stderr(), "{}: {error}", self.tool));
+                None
+            }
+        }
+    }
+
+    /// Resolves a runfile, or returns an empty answer when `rloc` is empty.
+    #[inline]
+    #[must_use]
+    pub fn resolve_optional(&self, rloc: &str) -> Option<Option<PathBuf>> {
+        if rloc.is_empty() {
+            return Some(None);
+        }
+        self.resolve(rloc).map(Some)
+    }
+
+    /// Starts a run from the command line, or prints why it cannot.
+    #[inline]
+    #[must_use]
+    pub fn start(tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
+        if argv.len() > 2 {
+            drop(writeln!(io::stderr(), "{tool}: this deploy target takes at most an output directory; {pinned}"));
+            return None;
+        }
+        let outdir = deploy_outdir(argv);
+        if fs::create_dir_all(&outdir).is_err() {
+            drop(writeln!(io::stderr(), "{tool}: cannot create {}", outdir.display()));
+            return None;
+        }
+        Some(Self::new(tool, outdir))
+    }
+
+    /// Returns the tool name.
+    #[inline]
+    #[must_use]
+    pub fn tool(&self) -> &'static str {
+        self.tool
+    }
+}
+
+pub(in crate) fn env_or_empty(key: &str) -> String {
+    env::var(key).unwrap_or_default()
+}
+
+pub(in crate) fn placeholder_refusal(tool: &str, value: &str) -> Option<String> {
+    let bare = value.strip_prefix('v').unwrap_or(value);
+    (bare == "0.0.0" || bare == "0.0.0-dryrun").then(|| {
+        format!("{tool}: live publish refuses placeholder version {value}; set a real version")
+    })
+}
+
+pub(in crate) fn resolve_version(
+    tool: &str,
+    file: &str,
+    declared: Option<&str>,
+    expected: &str,
+) -> Result<String, String> {
+    let Some(declared) = declared else {
+        return Err(format!("{tool}: {file} declares no plain version"));
+    };
+    if expected.is_empty() || declared == expected {
+        return Ok(declared.to_owned());
+    }
+    Err(format!(
+        "{tool}: {file} declares version {declared}, BUILD declares {expected}; refusing"
+    ))
+}
 
 fn keeps(keep: &[&str], name: &str) -> bool {
     keeps_in(keep, name, cfg!(windows))
@@ -113,88 +247,50 @@ fn keeps_in(keep: &[&str], name: &str, ignore_case: bool) -> bool {
 fn minimal_env(
     keep: &[&str],
     extra: &[(&str, &str)],
-) -> std::collections::BTreeMap<String, String> {
-    let mut env = std::collections::BTreeMap::new();
-    for (key, value) in std::env::vars_os() {
+) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::new();
+    for (key, value) in env::vars_os() {
         let (Some(key), Some(value)) = (key.to_str(), value.to_str()) else {
             continue;
         };
         if keeps(keep, key) {
-            env.insert(key.to_owned(), value.to_owned());
+            let _unused4 = env.insert(key.to_owned(), value.to_owned());
         }
     }
     for (key, value) in extra {
-        env.insert((*key).to_owned(), (*value).to_owned());
+        let _unused3 = env.insert((*key).to_owned(), (*value).to_owned());
     }
     env
 }
 
-pub(crate) const PUBLISH_CHILD_ENV_KEEP: &[&str] = &[
-    "HOME",
-    "LANG",
-    "LC_ALL",
-    "PATH",
-    "TMPDIR",
-    "USER",
-    "LOGNAME",
-    "SystemRoot",
-    "SystemDrive",
-    "PATHEXT",
-    "TEMP",
-    "TMP",
-    "USERPROFILE",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "ProgramFiles",
-    "ProgramData",
-    "http_proxy",
-    "https_proxy",
-    "no_proxy",
-    "HTTP_PROXY",
-    "HTTPS_PROXY",
-    "NO_PROXY",
-    "SSL_CERT_FILE",
-    "SSL_CERT_DIR",
-];
-
-pub(crate) const DOTNET_CHILD_ENV_EXTRA: &[&str] = &[
-    "DOTNET_ROOT",
-    "DOTNET_CLI_HOME",
-    "NUGET_PACKAGES",
-    "DOTNET_CLI_TELEMETRY_OPTOUT",
-    "DOTNET_NOLOGO",
-];
-
-pub(crate) fn scrubbed_command(
+pub(in crate) fn scrubbed_command(
     program: &Path,
     keep: &[&[&str]],
     extra: &[(&str, &str)],
-) -> std::process::Command {
+) -> Command {
     let names: Vec<&str> = keep.iter().flat_map(|list| list.iter().copied()).collect();
-    let mut cmd = std::process::Command::new(program);
-    cmd.env_clear();
+    let mut cmd = Command::new(program);
+    let _unused2 = cmd.env_clear();
     for (key, value) in &minimal_env(&names, extra) {
-        cmd.env(key, value);
+        let _unused1 = cmd.env(key, value);
     }
     cmd
 }
 
-pub(crate) const PUBLISH_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(15);
-
-pub(crate) fn run_publish(
-    cmd: &mut std::process::Command,
-) -> Result<dx_process::capture::Captured, dx_process::capture::RunError> {
-    dx_process::capture::run_captured(cmd, PUBLISH_TIMEOUT)
+pub(in crate) fn run_publish(
+    cmd: &mut Command,
+) -> Result<Captured, RunError> {
+    capture::run_captured(cmd, PUBLISH_TIMEOUT)
 }
 
-pub(crate) fn exit_text(out: &dx_process::capture::Captured) -> String {
+pub(in crate) fn exit_text(out: &Captured) -> String {
     match out.code {
         Some(code) => format!("exit status: {code}"),
         None => "signal".to_owned(),
     }
 }
 
-pub(crate) fn pages_redact(text: &str, token: &str) -> String {
+pub(in crate) fn pages_redact(text: &str, token: &str) -> String {
     let cleaned: String = text
         .chars()
         .filter(|c| *c == '\n' || !c.is_control())
@@ -206,7 +302,7 @@ pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     }
 }
 
-pub(crate) fn tail_lines<'a>(lines: impl Iterator<Item = &'a str>, keep: usize) -> Vec<String> {
+pub(in crate) fn tail_lines<'a>(lines: impl Iterator<Item = &'a str>, keep: usize) -> Vec<String> {
     let lines: Vec<&str> = lines.collect();
     lines
         .iter()
@@ -215,12 +311,7 @@ pub(crate) fn tail_lines<'a>(lines: impl Iterator<Item = &'a str>, keep: usize) 
         .collect()
 }
 
-pub(crate) enum IdentityMismatch {
-    Package { actual: String, expected: String },
-    Version { actual: String, expected: String },
-}
-
-pub(crate) fn check_package_version(
+pub(in crate) fn check_package_version(
     actual: &(String, String),
     expected_package: &str,
     expected_version: &str,
@@ -241,36 +332,39 @@ pub(crate) fn check_package_version(
     Ok(())
 }
 
-pub(crate) fn print_redacted(out: &dx_process::capture::Captured, secret: &str) {
+pub(in crate) fn print_redacted(out: &Captured, secret: &str) {
     let (stdout, stderr) = redacted_streams(out, secret);
-    print!("{stdout}");
-    eprint!("{stderr}");
+    drop(write!(io::stdout(), "{stdout}"));
+    drop(write!(io::stderr(), "{stderr}"));
 }
 
-fn redacted_streams(out: &dx_process::capture::Captured, secret: &str) -> (String, String) {
+fn redacted_streams(out: &Captured, secret: &str) -> (String, String) {
     (
         pages_redact(&String::from_utf8_lossy(&out.stdout), secret),
         pages_redact(&String::from_utf8_lossy(&out.stderr), secret),
     )
 }
 
+/// Returns the build mode of this deploy, or `<unset>`.
+#[inline]
+#[must_use]
 pub fn deploy_build_mode() -> String {
-    std::env::var("DX_BUILD_MODE").unwrap_or_else(|_| "<unset>".to_owned())
+    env::var("DX_BUILD_MODE").unwrap_or_else(|_| "<unset>".to_owned())
 }
 
-pub(crate) fn tree_bytes(path: &Path) -> std::io::Result<u64> {
-    let meta = std::fs::metadata(path)?;
+pub(in crate) fn tree_bytes(path: &Path) -> io::Result<u64> {
+    let meta = fs::metadata(path)?;
     if !meta.is_dir() {
         return Ok(meta.len());
     }
     let mut total = 0;
-    for entry in std::fs::read_dir(path)? {
+    for entry in fs::read_dir(path)? {
         total += tree_bytes(&entry?.path())?;
     }
     Ok(total)
 }
 
-pub(crate) fn check_size_budget(
+pub(in crate) fn check_size_budget(
     tool: &str,
     what: &str,
     bytes: u64,
@@ -284,6 +378,12 @@ pub(crate) fn check_size_budget(
     ))
 }
 
+/// Returns the total size of the files when it fits the budget.
+///
+/// # Errors
+///
+/// Returns an error when a file cannot be sized or the total is over `budget`.
+#[inline]
 pub fn check_files_size_budget(paths: &[PathBuf], budget: u64) -> Result<u64, String> {
     let mut bytes = 0;
     for path in paths {
@@ -294,70 +394,18 @@ pub fn check_files_size_budget(paths: &[PathBuf], budget: u64) -> Result<u64, St
     Ok(bytes)
 }
 
-pub struct DeployRun {
-    tool: &'static str,
-    outdir: PathBuf,
-}
-
-impl DeployRun {
-    pub fn new(tool: &'static str, outdir: PathBuf) -> Self {
-        Self { tool, outdir }
-    }
-
-    pub fn start(tool: &'static str, pinned: &str, argv: &[String]) -> Option<Self> {
-        if argv.len() > 2 {
-            eprintln!("{tool}: this deploy target takes at most an output directory; {pinned}");
-            return None;
-        }
-        let outdir = deploy_outdir(argv);
-        if std::fs::create_dir_all(&outdir).is_err() {
-            eprintln!("{tool}: cannot create {}", outdir.display());
-            return None;
-        }
-        Some(Self::new(tool, outdir))
-    }
-
-    pub fn tool(&self) -> &'static str {
-        self.tool
-    }
-
-    pub fn outdir(&self) -> &Path {
-        &self.outdir
-    }
-
-    pub fn resolve(&self, rloc: &str) -> Option<PathBuf> {
-        match resolve_runfile(rloc) {
-            Ok(path) => Some(path),
-            Err(error) => {
-                eprintln!("{}: {error}", self.tool);
-                None
-            }
-        }
-    }
-
-    pub fn resolve_anchored(&self, rloc: &str, anchor: &str) -> Option<PathBuf> {
-        match resolve_runfile_anchored(rloc, anchor) {
-            Ok(path) => Some(path),
-            Err(error) => {
-                eprintln!("{}: {error}", self.tool);
-                None
-            }
-        }
-    }
-
-    pub fn resolve_optional(&self, rloc: &str) -> Option<Option<PathBuf>> {
-        if rloc.is_empty() {
-            return Some(None);
-        }
-        self.resolve(rloc).map(Some)
-    }
-}
-
 #[cfg(test)]
 #[cfg(unix)]
 mod tests {
     use super::*;
     use crate::test_support::{env_test_in_child, scratch_dir, with_env};
+
+    const TEST_GATE: OwnerGate = OwnerGate {
+        tool: "test_deploy",
+        action: "publish",
+        credentials: &["TEST_USER", "TEST_TOKEN"],
+        approved: "TEST_APPROVED",
+    };
 
     fn env_dumper(dir: &Path) -> PathBuf {
         let path = dir.join("dump-env");
@@ -365,7 +413,7 @@ mod tests {
         path
     }
 
-    fn child_env(cmd: &mut std::process::Command) -> Vec<String> {
+    fn child_env(cmd: &mut Command) -> Vec<String> {
         let out = cmd.output().expect("run dumper");
         assert!(out.status.success());
         String::from_utf8_lossy(&out.stdout)
@@ -436,7 +484,7 @@ mod tests {
 
     #[test]
     fn publisher_output_never_shows_the_secret() {
-        let out = dx_process::capture::Captured {
+        let out = Captured {
             command: "publisher".to_owned(),
             code: Some(0),
             stdout: b"key-sekret\n".to_vec(),
@@ -548,13 +596,6 @@ mod tests {
         );
     }
 
-    const TEST_GATE: OwnerGate = OwnerGate {
-        tool: "test_deploy",
-        action: "publish",
-        credentials: &["TEST_USER", "TEST_TOKEN"],
-        approved: "TEST_APPROVED",
-    };
-
     fn lookup<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> String + 'a {
         move |key| {
             vars.iter()
@@ -653,6 +694,7 @@ mod tests {
 mod size_budget_tests {
     use super::*;
     use crate::test_support::scratch_dir;
+    use core::slice;
 
     #[test]
     fn check_size_budget_names_both_sizes() {
@@ -675,8 +717,8 @@ mod size_budget_tests {
     fn check_files_size_budget_fails_a_two_megabyte_file_over_one_megabyte() {
         let scratch = scratch_dir();
         let big = scratch.path().join("big.bin");
-        std::fs::write(&big, vec![0u8; 2_000_000]).expect("big");
-        let error = check_files_size_budget(std::slice::from_ref(&big), 1_000_000)
+        fs::write(&big, vec![0u8; 2_000_000]).expect("big");
+        let error = check_files_size_budget(slice::from_ref(&big), 1_000_000)
             .expect_err("over budget");
         assert!(error.contains("2000000 bytes"), "{error}");
         assert!(error.contains("1000000 bytes"), "{error}");
@@ -687,9 +729,9 @@ mod size_budget_tests {
     fn tree_bytes_sums_a_directory_tree() {
         let scratch = scratch_dir();
         let layout = scratch.path().join("layout");
-        std::fs::create_dir_all(layout.join("blobs")).expect("layout");
-        std::fs::write(layout.join("blobs/a"), [0u8; 3]).expect("blob");
-        std::fs::write(layout.join("index.json"), [0u8; 5]).expect("index");
+        fs::create_dir_all(layout.join("blobs")).expect("layout");
+        fs::write(layout.join("blobs/a"), [0u8; 3]).expect("blob");
+        fs::write(layout.join("index.json"), [0u8; 5]).expect("index");
         assert_eq!(tree_bytes(&layout).expect("tree"), 8);
         assert_eq!(tree_bytes(&layout.join("index.json")).expect("file"), 5);
     }

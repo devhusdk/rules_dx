@@ -1,47 +1,70 @@
+use crate::config::{stderr_line, stdout_line};
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
     placeholder_refusal, print_redacted, resolve_version, run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{
+    StageError, copy_verified, package_relative_paths, stage_mapped, tempfile_stage_dir,
+};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
-use std::fmt;
+use core::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use core::error::Error;
+use std::fs;
+
+pub(in crate) const CONAN_GATE: OwnerGate = OwnerGate {
+    tool: "conan_deploy",
+    action: "upload",
+    credentials: &["CONAN_LOGIN_USERNAME", "CONAN_PASSWORD"],
+    approved: "CONAN_PUBLISH_APPROVED",
+};
 
 #[derive(Debug)]
-pub enum ConanError {
+pub(in crate) enum ConanError {
+    ConanFailed { step: String, status: String },
+    Export(io::Error),
+    Io(PathIoError),
+    NameMismatch { declared: String, target: String },
+    NoConan,
+    NoVersion,
     Paths(io::Error),
+    Refused(String),
+    Run(RunError),
     Stage(StageError),
     TempDir(io::Error),
-    Io(PathIoError),
-    Run(RunError),
-    NameMismatch { declared: String, target: String },
-    NoVersion,
-    Refused(String),
-    ConanFailed { step: String, status: String },
-    NoConan,
-    Export(io::Error),
+}
+
+pub(in crate) struct ConanLaunch<'input> {
+    pub(in crate) conan_rloc: &'input str,
+    pub(in crate) deploy_name: &'input str,
+    pub(in crate) package: &'input str,
+    pub(in crate) recipe_rlocs: &'input [String],
+    pub(in crate) remote: &'input str,
+    pub(in crate) remote_url: &'input str,
+    pub(in crate) version: &'input str,
 }
 
 impl fmt::Display for ConanError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Paths(source) | Self::TempDir(source) | Self::Export(source) => {
+        match *self {
+            Self::Paths(ref source) | Self::TempDir(ref source) | Self::Export(ref source) => {
                 write!(f, "conan_deploy: {source}")
             }
-            Self::Stage(source) => write!(f, "conan_deploy: {source}"),
-            Self::Io(source) => write!(f, "conan_deploy: {source}"),
-            Self::Run(source) => write!(f, "conan_deploy: {source}"),
-            Self::NameMismatch { declared, target } => write!(
+            Self::Stage(ref source) => write!(f, "conan_deploy: {source}"),
+            Self::Io(ref source) => write!(f, "conan_deploy: {source}"),
+            Self::Run(ref source) => write!(f, "conan_deploy: {source}"),
+            Self::NameMismatch { ref declared, ref target } => write!(
                 f,
                 "conan_deploy: conanfile.py declares name {declared}, target is {target}; refusing"
             ),
             Self::NoVersion => f.write_str(
                 "conan_deploy: conanfile.py declares no plain version and BUILD sets none",
             ),
-            Self::Refused(message) => f.write_str(message),
-            Self::ConanFailed { step, status } => {
+            Self::Refused(ref message) => f.write_str(message),
+            Self::ConanFailed { ref step, ref status } => {
                 write!(f, "conan_deploy: conan {step} failed with {status}")
             }
             Self::NoConan => f.write_str("conan_deploy: no conan executable"),
@@ -49,48 +72,33 @@ impl fmt::Display for ConanError {
     }
 }
 
-impl std::error::Error for ConanError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Paths(source) | Self::TempDir(source) | Self::Export(source) => Some(source),
-            Self::Stage(source) => Some(source),
-            Self::Io(source) => Some(source),
-            Self::Run(source) => Some(source),
-            Self::NameMismatch { .. }
-            | Self::NoVersion
-            | Self::Refused(_)
-            | Self::ConanFailed { .. }
-            | Self::NoConan => None,
+impl Error for ConanError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Paths(ref source) | Self::TempDir(ref source) | Self::Export(ref source) => Some(source),
+            Self::Stage(ref source) => Some(source),
+            Self::Io(ref source) => Some(source),
+            Self::Run(ref source) => Some(source),
+            Self::NameMismatch { declared: ref _declared, target: ref _target } => None,
+            Self::ConanFailed { step: ref _step, status: ref _status } => None,
+            Self::NoVersion | Self::Refused(_) | Self::NoConan => None,
         }
+    }
+
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
     }
 }
 
-pub(crate) const CONAN_GATE: OwnerGate = OwnerGate {
-    tool: "conan_deploy",
-    action: "upload",
-    credentials: &["CONAN_LOGIN_USERNAME", "CONAN_PASSWORD"],
-    approved: "CONAN_PUBLISH_APPROVED",
-};
-
-pub struct ConanLaunch<'a> {
-    pub recipe_rlocs: &'a [String],
-    pub deploy_name: &'a str,
-    pub package: &'a str,
-    pub version: &'a str,
-    pub remote: &'a str,
-    pub remote_url: &'a str,
-    pub conan_rloc: &'a str,
-}
-
-fn recipe_string<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    text.lines().find_map(|line| {
-        let line = line.trim();
-        let (name, value) = line.split_once('=')?;
+fn recipe_string<'input>(text: &'input str, key: &str) -> Option<&'input str> {
+    text.lines().find_map(|raw_line| {
+        let line = raw_line.trim();
+        let (name, raw_value) = line.split_once('=')?;
         if name.trim_end() != key {
             return None;
         }
-        let value = value.trim();
-        let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        let value = raw_value.trim();
+        let quote = value.chars().next().filter(|ch| matches!(ch, '"' | '\''))?;
         value.strip_prefix(quote)?.strip_suffix(quote)
     })
 }
@@ -119,16 +127,16 @@ fn conan_run(
     args: &[&str],
     secrets: &[(&str, &str)],
 ) -> Result<(), ConanError> {
-    let home = home.to_string_lossy();
-    let mut extra = vec![("CONAN_HOME", home.as_ref())];
+    let home_text = home.to_string_lossy();
+    let mut extra = vec![("CONAN_HOME", home_text.as_ref())];
     extra.extend_from_slice(secrets);
     let mut cmd = scrubbed_command(conan, &[PUBLISH_CHILD_ENV_KEEP], &extra);
-    cmd.current_dir(dir).args(args);
+    let _: &mut Command = cmd.current_dir(dir).args(args);
     let out = run_publish(&mut cmd).map_err(ConanError::Run)?;
     let password = secrets
         .iter()
-        .find(|(key, _)| *key == "CONAN_PASSWORD")
-        .map_or("", |(_, value)| *value);
+        .find(|pair| pair.0 == "CONAN_PASSWORD")
+        .map_or("", |pair| pair.1);
     print_redacted(&out, password);
     if out.success() {
         return Ok(());
@@ -166,7 +174,7 @@ fn conan_publish(
     Ok(())
 }
 
-pub fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
+pub(in crate) fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
         "conan_deploy",
         "the recipe is exactly the files pinned at analysis time",
@@ -175,7 +183,7 @@ pub fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
         return 1;
     };
     let mut files = Vec::new();
-    for rloc in spec.recipe_rlocs.iter().filter(|s| !s.is_empty()) {
+    for rloc in spec.recipe_rlocs.iter().filter(|text| !text.is_empty()) {
         let Some(path) = run.resolve(rloc) else {
             return 1;
         };
@@ -184,7 +192,7 @@ pub fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
     let staging = match tempfile_stage_dir("conan-") {
         Ok(dir) => dir,
         Err(error) => {
-            eprintln!("{}", ConanError::TempDir(error));
+            stderr_line(format_args!("{}", ConanError::TempDir(error)));
             return 1;
         }
     };
@@ -192,11 +200,11 @@ pub fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
     dx_atomic_fs::discard_dir(&staging);
     match result {
         Ok(message) => {
-            println!("{message}");
+            stdout_line(format_args!("{message}"));
             0
         }
         Err(message) => {
-            eprintln!("{message}");
+            stderr_line(format_args!("{message}"));
             1
         }
     }
@@ -239,11 +247,12 @@ fn conan_deploy_checked(
         ));
     }
     let dest = run.outdir().join(format!("{}-recipe", spec.deploy_name));
-    for (_, rel) in &mapped {
+    for entry in &mapped {
+        let rel = &entry.1;
         let to = dest.join(rel);
         let staged = to
             .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
+            .map_or(Ok(()), fs::create_dir_all)
             .and_then(|()| copy_verified(&source.join(rel), &to).map(|_| ()));
         staged.map_err(ConanError::Export)?;
     }
@@ -273,7 +282,13 @@ mod tests {
         );
         let error = recipe_version(RECIPE, "other", "").expect_err("name");
         assert!(
-            matches!(error, ConanError::NameMismatch { .. }),
+            matches!(
+                error,
+                ConanError::NameMismatch {
+                    declared: ref _declared,
+                    target: ref _target
+                }
+            ),
             "{error:?}"
         );
         assert!(
@@ -282,13 +297,13 @@ mod tests {
                 .contains("declares name demo, target is other"),
             "{error}"
         );
-        let error = recipe_version(RECIPE, "demo", "2.0.0").expect_err("version");
-        assert!(matches!(error, ConanError::Refused(_)), "{error:?}");
+        let refused = recipe_version(RECIPE, "demo", "2.0.0").expect_err("version");
+        assert!(matches!(refused, ConanError::Refused(_)), "{refused:?}");
         assert!(
-            error
+            refused
                 .to_string()
                 .contains("declares version 1.2.0, BUILD declares 2.0.0"),
-            "{error}"
+            "{refused}"
         );
         let bare = "class Demo(ConanFile):\n    pass\n";
         assert_eq!(
@@ -310,9 +325,9 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
-        std::fs::create_dir_all(runfiles.join("src")).expect("runfiles");
-        std::fs::write(runfiles.join("conanfile.py"), RECIPE).expect("recipe");
-        std::fs::write(runfiles.join("src/demo.c"), "int x;\n").expect("source");
+        fs::create_dir_all(runfiles.join("src")).expect("runfiles");
+        fs::write(runfiles.join("conanfile.py"), RECIPE).expect("recipe");
+        fs::write(runfiles.join("src/demo.c"), "int x;\n").expect("source");
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
@@ -339,10 +354,10 @@ mod tests {
                 || conan_main(&spec, &argv),
             )
         };
-        assert_eq!(launch(None), 0);
+        assert_eq!(launch(None), 0_i32);
         assert!(outdir.join("demo-recipe/conanfile.py").is_file());
         assert!(outdir.join("demo-recipe/src/demo.c").is_file());
-        assert_eq!(launch(Some("1")), 1);
+        assert_eq!(launch(Some("1")), 1_i32);
     }
 
     #[cfg(unix)]
@@ -359,7 +374,7 @@ mod tests {
             ),
         );
         let source = scratch.path().join("staging/recipe");
-        std::fs::create_dir_all(&source).expect("recipe dir");
+        fs::create_dir_all(&source).expect("recipe dir");
         let spec = ConanLaunch {
             recipe_rlocs: &[],
             deploy_name: "demo",
@@ -381,7 +396,7 @@ mod tests {
             &secrets,
         )
         .expect("publish");
-        let seen = std::fs::read_to_string(&log).expect("log");
+        let seen = fs::read_to_string(&log).expect("log");
         assert_eq!(
             seen.lines().collect::<Vec<_>>(),
             [

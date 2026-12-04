@@ -358,11 +358,7 @@ fn bcr_submit_record_needs_success_and_a_bcr_pull_request() {
 #[test]
 fn signing_dry_run_matches_shell() {
     let assets = ["/tmp/a.bin".to_owned()];
-    let pin = CosignPin {
-        path: "/nonexistent/cosign",
-        version: "v9.8.7",
-        sha256: "0",
-    };
+    let pin = CosignPin::new("/nonexistent/cosign", "v9.8.7", "0");
     let outdir = Path::new("/out");
     let out = render_signing_dry_run("IDENT", "ISSUER", &assets, pin.version, outdir);
     assert!(
@@ -1847,11 +1843,7 @@ fn signing_live_enforces_pinned_cosign() {
             SIGNING_ISSUER_DEFAULT,
             &assets,
             false,
-            &CosignPin {
-                path: &path,
-                version: "v9.8.7",
-                sha256: sha.unwrap_or(&actual),
-            },
+            &CosignPin::new(&path, "v9.8.7", sha.unwrap_or(&actual)),
             &outdir,
         )
     };
@@ -1945,11 +1937,7 @@ fn signing_outdir_error_keeps_source() {
         "ISS",
         &assets,
         false,
-        &CosignPin {
-            path: &path,
-            version: "v9.8.7",
-            sha256: &sha256,
-        },
+        &CosignPin::new(&path, "v9.8.7", &sha256),
         &blocker.join("out"),
     )
     .expect_err("outdir under a file");
@@ -1979,11 +1967,7 @@ fn signing_records_track_failure_and_partial() {
             &fake_cosign(good, "touch \"$4\"; exit 0", verify),
         );
         let path = script.to_string_lossy().into_owned();
-        let pin = CosignPin {
-            path: &path,
-            version: "v9.8.7",
-            sha256: "",
-        };
+        let pin = CosignPin::new(&path, "v9.8.7", "");
         signing_sign_assets("ID", "ISS", &assets, &pin, &scratch.path().join("out"))
     };
     let states = |records: &[OpRecord]| records.iter().map(|r| r.state).collect::<Vec<_>>();

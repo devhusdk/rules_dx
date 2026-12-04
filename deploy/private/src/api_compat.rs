@@ -1,19 +1,26 @@
-use std::fmt;
+use core::error::Error;
+use core::fmt;
+use std::env;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_process::capture::RunError;
+use dx_process::capture::{self, RunError};
 use dx_semver::Version;
 
+use crate::http;
+
+const REPORT_LINES: usize = 40;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ApiCheckMode {
+pub(in crate) enum ApiCheckMode {
+    Fail,
     Off,
     Warn,
-    Fail,
 }
 
 impl ApiCheckMode {
-    #[must_use]
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(in crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "off" => Some(Self::Off),
             "warn" => Some(Self::Warn),
@@ -24,14 +31,104 @@ impl ApiCheckMode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Bump {
+enum Bump {
     Major,
     Minor,
     Patch,
 }
 
-#[must_use]
-pub fn required_bump(previous: &str, next: &str) -> Option<Bump> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate) enum Baseline {
+    Git,
+    Registry,
+}
+
+impl Baseline {
+    pub(in crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "registry" => Some(Self::Registry),
+            "git" => Some(Self::Git),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate) enum Outcome {
+    Compared {
+        previous: String,
+        changes: Vec<String>,
+    },
+    FirstRelease,
+    Skipped(String),
+}
+
+#[derive(Debug)]
+pub(in crate) enum ApiCheckError {
+    Breaking {
+        rule: String,
+        reason: String,
+        previous: String,
+        next: String,
+    },
+    Client {
+        source: dx_http::Error,
+    },
+    Export {
+        source: PathIoError,
+    },
+    Git {
+        source: RunError,
+    },
+    Query {
+        url: String,
+        source: dx_http::Error,
+    },
+}
+
+impl fmt::Display for ApiCheckError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Breaking {
+                ref rule,
+                ref reason,
+                ref previous,
+                ref next,
+            } => write!(
+                formatter,
+                "{rule}: api compat: {reason} ({previous} -> {next})"
+            ),
+            Self::Client { ref source } => write!(formatter, "{source}"),
+            Self::Query { ref url, ref source } => {
+                write!(formatter, "cannot query {url}: {source}")
+            }
+            Self::Git { ref source } => write!(formatter, "{source}"),
+            Self::Export { ref source } => write!(formatter, "{source}"),
+        }
+    }
+}
+
+impl Error for ApiCheckError {
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Breaking {
+                rule: _,
+                reason: _,
+                previous: _,
+                next: _,
+            } => None,
+            Self::Client { ref source } | Self::Query { ref source, url: _ } => Some(source),
+            Self::Git { ref source } => Some(source),
+            Self::Export { ref source } => Some(source),
+        }
+    }
+}
+
+fn required_bump(previous: &str, next: &str) -> Option<Bump> {
     let old = Version::parse(previous).ok()?;
     let new = Version::parse(next).ok()?;
     let bump = if old.major() != new.major() || (old.major() == 0 && old.minor() != new.minor()) {
@@ -44,8 +141,7 @@ pub fn required_bump(previous: &str, next: &str) -> Option<Bump> {
     Some(bump)
 }
 
-#[must_use]
-pub fn breaking_refusal(mode: ApiCheckMode, bump: Option<Bump>, breaking: usize) -> Option<String> {
+fn breaking_refusal(mode: ApiCheckMode, bump: Option<Bump>, breaking: usize) -> Option<String> {
     if mode != ApiCheckMode::Fail || breaking == 0 || bump == Some(Bump::Major) {
         return None;
     }
@@ -54,40 +150,23 @@ pub fn breaking_refusal(mode: ApiCheckMode, bump: Option<Bump>, breaking: usize)
     ))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Baseline {
-    Registry,
-    Git,
-}
-
-impl Baseline {
-    #[must_use]
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "registry" => Some(Self::Registry),
-            "git" => Some(Self::Git),
-            _ => None,
-        }
-    }
-}
-
-pub fn highest_below<'a>(
-    versions: impl IntoIterator<Item = &'a str>,
+pub(in crate) fn highest_below<'input, Versions: IntoIterator<Item = &'input str>>(
+    versions: Versions,
     next: &str,
 ) -> Option<String> {
-    let next = Version::parse(next).ok()?;
+    let limit = Version::parse(next).ok()?;
     versions
         .into_iter()
         .map(str::trim)
         .filter_map(|version| {
             let parsed = Version::parse(version).ok()?;
-            (!parsed.is_prerelease() && parsed < next).then(|| (parsed, version.to_owned()))
+            (!parsed.is_prerelease() && parsed < limit).then(|| (parsed, version.to_owned()))
         })
         .max()
         .map(|(_, version)| version)
 }
 
-pub fn latest_published(index_body: &str, next: &str) -> Option<String> {
+pub(in crate) fn latest_published(index_body: &str, next: &str) -> Option<String> {
     let versions: Vec<String> = index_body
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -102,8 +181,7 @@ pub fn latest_published(index_body: &str, next: &str) -> Option<String> {
     highest_below(versions.iter().map(String::as_str), next)
 }
 
-#[must_use]
-pub fn previous_tag(tags: &str, next: &str) -> Option<String> {
+fn previous_tag(tags: &str, next: &str) -> Option<String> {
     highest_below(
         tags.lines().filter_map(|tag| tag.trim().strip_prefix('v')),
         next,
@@ -111,8 +189,7 @@ pub fn previous_tag(tags: &str, next: &str) -> Option<String> {
     .map(|version| format!("v{version}"))
 }
 
-#[must_use]
-pub fn previous_release(metadata: &str, next: &str) -> Option<String> {
+pub(in crate) fn previous_release(metadata: &str, next: &str) -> Option<String> {
     let versions = metadata
         .split("<version>")
         .skip(1)
@@ -120,70 +197,7 @@ pub fn previous_release(metadata: &str, next: &str) -> Option<String> {
     highest_below(versions, next)
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Outcome {
-    FirstRelease,
-    Skipped(String),
-    Compared {
-        previous: String,
-        changes: Vec<String>,
-    },
-}
-
-#[derive(Debug)]
-pub enum ApiCheckError {
-    Breaking {
-        rule: String,
-        reason: String,
-        previous: String,
-        next: String,
-    },
-    Client {
-        source: dx_http::Error,
-    },
-    Query {
-        url: String,
-        source: dx_http::Error,
-    },
-    Git {
-        source: RunError,
-    },
-    Export {
-        source: PathIoError,
-    },
-}
-
-impl fmt::Display for ApiCheckError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Breaking {
-                rule,
-                reason,
-                previous,
-                next,
-            } => write!(f, "{rule}: api compat: {reason} ({previous} -> {next})"),
-            Self::Client { source } => write!(f, "{source}"),
-            Self::Query { url, source } => write!(f, "cannot query {url}: {source}"),
-            Self::Git { source } => write!(f, "{source}"),
-            Self::Export { source } => write!(f, "{source}"),
-        }
-    }
-}
-
-impl std::error::Error for ApiCheckError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Breaking { .. } => None,
-            Self::Client { source } | Self::Query { source, .. } => Some(source),
-            Self::Git { source } => Some(source),
-            Self::Export { source } => Some(source),
-        }
-    }
-}
-
-const REPORT_LINES: usize = 40;
-
-pub fn conclude(
+pub(in crate) fn conclude(
     rule: &str,
     mode: ApiCheckMode,
     next: &str,
@@ -194,39 +208,48 @@ pub fn conclude(
     }
     let (previous, changes) = match outcome {
         Outcome::FirstRelease => {
-            println!("api compat: no earlier release; passed (first release)");
+            drop(writeln!(
+                io::stdout(),
+                "api compat: no earlier release; passed (first release)"
+            ));
             return Ok(());
         }
         Outcome::Skipped(why) => {
-            println!("api compat: skipped: {why}");
+            drop(writeln!(io::stdout(), "api compat: skipped: {why}"));
             return Ok(());
         }
         Outcome::Compared { previous, changes } => (previous, changes),
     };
     let count = changes.len();
-    println!("api compat: {count} breaking change(s) against {previous} ({previous} -> {next})");
+    drop(writeln!(
+        io::stdout(),
+        "api compat: {count} breaking change(s) against {previous} ({previous} -> {next})"
+    ));
     for change in changes.iter().take(REPORT_LINES) {
-        println!("api compat: - {change}");
+        drop(writeln!(io::stdout(), "api compat: - {change}"));
     }
     if count > REPORT_LINES {
-        println!("api compat: - ... and {} more", count - REPORT_LINES);
+        drop(writeln!(
+            io::stdout(),
+            "api compat: - ... and {} more",
+            count.saturating_sub(REPORT_LINES)
+        ));
     }
     let bump = required_bump(
         previous.trim_start_matches('v'),
         next.trim_start_matches('v'),
     );
-    match breaking_refusal(mode, bump, count) {
-        Some(reason) => Err(ApiCheckError::Breaking {
+    breaking_refusal(mode, bump, count).map_or(Ok(()), |reason| {
+        Err(ApiCheckError::Breaking {
             rule: rule.to_owned(),
             reason,
             previous,
             next: next.to_owned(),
-        }),
-        None => Ok(()),
-    }
+        })
+    })
 }
 
-pub fn changes_or_failure(
+pub(in crate) fn changes_or_failure(
     changes: Vec<String>,
     success: bool,
     tool: &str,
@@ -235,45 +258,44 @@ pub fn changes_or_failure(
     if success || !changes.is_empty() {
         return changes;
     }
-    let tail: Vec<&str> = output
+    let lines: Vec<&str> = output
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect();
-    let tail = tail
+    let tail = lines
         .iter()
-        .skip(tail.len().saturating_sub(5))
+        .skip(lines.len().saturating_sub(5))
         .copied()
         .collect::<Vec<_>>()
         .join(" | ");
     vec![format!("{tool} failed: {tail}")]
 }
 
-#[must_use]
-pub fn workspace_dir() -> std::path::PathBuf {
-    std::env::var("BUILD_WORKSPACE_DIRECTORY")
+pub(in crate) fn workspace_dir() -> PathBuf {
+    env::var("BUILD_WORKSPACE_DIRECTORY")
         .unwrap_or_else(|_| ".".to_owned())
         .into()
 }
 
-pub fn previous_git_tag(
-    workspace: &std::path::Path,
+pub(in crate) fn previous_git_tag(
+    workspace: &Path,
     next: &str,
 ) -> Result<Option<String>, ApiCheckError> {
-    let output = dx_process::capture::run_checked(
-        dx_process::capture::git(workspace).args(["tag", "--list", "v*"]),
-        dx_process::capture::DEFAULT_TIMEOUT,
+    let output = capture::run_checked(
+        capture::git(workspace).args(["tag", "--list", "v*"]),
+        capture::DEFAULT_TIMEOUT,
     )
     .map_err(|source| ApiCheckError::Git { source })?;
     Ok(previous_tag(&output.stdout_text(), next))
 }
 
-pub fn fetch(url: &str, limit: u64) -> Result<Option<Vec<u8>>, ApiCheckError> {
-    let client = crate::http::client().map_err(|source| ApiCheckError::Client { source })?;
+pub(in crate) fn fetch(url: &str, limit: u64) -> Result<Option<Vec<u8>>, ApiCheckError> {
+    let client = http::client().map_err(|source| ApiCheckError::Client { source })?;
     fetch_with(&client, url, limit)
 }
 
-pub fn fetch_with(
+pub(in crate) fn fetch_with(
     client: &dx_http::Client,
     url: &str,
     limit: u64,
@@ -281,7 +303,8 @@ pub fn fetch_with(
     match client.bytes(url, &[], limit) {
         Ok(body) => Ok(Some(body)),
         Err(dx_http::Error::Status {
-            code: 404 | 410, ..
+            code: 404 | 410,
+            url: _,
         }) => Ok(None),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),
@@ -290,21 +313,22 @@ pub fn fetch_with(
     }
 }
 
-pub fn fetch_to(url: &str, dest: &std::path::Path, limit: u64) -> Result<bool, ApiCheckError> {
-    let client = crate::http::client().map_err(|source| ApiCheckError::Client { source })?;
+pub(in crate) fn fetch_to(url: &str, dest: &Path, limit: u64) -> Result<bool, ApiCheckError> {
+    let client = http::client().map_err(|source| ApiCheckError::Client { source })?;
     fetch_to_with(&client, url, dest, limit)
 }
 
-pub fn fetch_to_with(
+pub(in crate) fn fetch_to_with(
     client: &dx_http::Client,
     url: &str,
-    dest: &std::path::Path,
+    dest: &Path,
     limit: u64,
 ) -> Result<bool, ApiCheckError> {
     match client.download_to(url, &[], dest, limit) {
         Ok(_) => Ok(true),
         Err(dx_http::Error::Status {
-            code: 404 | 410, ..
+            code: 404 | 410,
+            url: _,
         }) => Ok(false),
         Err(source) => Err(ApiCheckError::Query {
             url: url.to_owned(),
@@ -313,17 +337,17 @@ pub fn fetch_to_with(
     }
 }
 
-pub fn export_git_dir(
-    workspace: &std::path::Path,
+pub(in crate) fn export_git_dir(
+    workspace: &Path,
     rel_dir: &str,
     rev: &str,
-    dest: &std::path::Path,
+    dest: &Path,
     marker: &str,
 ) -> Result<bool, ApiCheckError> {
     let git = |args: &[&str]| -> Result<Vec<u8>, ApiCheckError> {
-        dx_process::capture::run_checked(
-            dx_process::capture::git(workspace).args(args),
-            dx_process::capture::DEFAULT_TIMEOUT,
+        capture::run_checked(
+            capture::git(workspace).args(args),
+            capture::DEFAULT_TIMEOUT,
         )
         .map(|output| output.stdout)
         .map_err(|source| ApiCheckError::Git { source })
@@ -332,8 +356,11 @@ pub fn export_git_dir(
     let spec = if dir.is_empty() { "." } else { dir };
     let listing = git(&["ls-tree", "-r", "-z", "--full-name", rev, "--", spec])?;
     let mut found = false;
-    for entry in listing.split(|b| *b == 0).filter(|e| !e.is_empty()) {
-        let entry = String::from_utf8_lossy(entry);
+    for raw in listing
+        .split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty())
+    {
+        let entry = String::from_utf8_lossy(raw);
         let Some((meta, path)) = entry.split_once('\t') else {
             continue;
         };
@@ -344,13 +371,19 @@ pub fn export_git_dir(
         let rel = if dir.is_empty() {
             path
         } else {
-            match path.strip_prefix(dir).and_then(|r| r.strip_prefix('/')) {
+            match path
+                .strip_prefix(dir)
+                .and_then(|stripped| stripped.strip_prefix('/'))
+            {
                 Some(rel) => rel,
                 None => continue,
             }
         };
         if mode == "120000" || mode == "160000" {
-            println!("api compat: skipped {path} at {rev} (symlink or submodule)");
+            drop(writeln!(
+                io::stdout(),
+                "api compat: skipped {path} at {rev} (symlink or submodule)"
+            ));
             continue;
         }
         let blob = git(&["cat-file", "blob", oid])?;
@@ -369,6 +402,8 @@ pub fn export_git_dir(
 mod tests {
     use super::*;
     use dx_ecosystems::Ecosystem;
+    use std::fs;
+    use std::process;
 
     #[test]
     fn bump_follows_semver() {
@@ -452,7 +487,7 @@ mod tests {
     fn compared(previous: &str, changes: &[&str]) -> Outcome {
         Outcome::Compared {
             previous: previous.to_owned(),
-            changes: changes.iter().map(|c| (*c).to_owned()).collect(),
+            changes: changes.iter().map(|change| (*change).to_owned()).collect(),
         }
     }
 
@@ -478,19 +513,24 @@ mod tests {
             "1.3.0",
             compared("1.2.0", &["gone"]),
         );
-        assert!(matches!(refused, Err(ApiCheckError::Breaking { .. })));
+        assert!(matches!(refused, Err(ApiCheckError::Breaking {
+                rule: _,
+                reason: _,
+                previous: _,
+                next: _
+            })));
         let message = refused.expect_err("refused").to_string();
         assert!(
             message.contains("1 breaking API change(s)") && message.contains("(1.2.0 -> 1.3.0)"),
             "{message}"
         );
-        let tags = conclude(
+        let refused_tags = conclude(
             "x_deploy",
             ApiCheckMode::Fail,
             "v1.3.0",
             compared("v1.2.0", &["a", "b"]),
         );
-        let tags = tags.expect_err("refused").to_string();
+        let tags = refused_tags.expect_err("refused").to_string();
         assert!(tags.contains("2 breaking API change(s)") && tags.contains("(v1.2.0 -> v1.3.0)"));
     }
 
@@ -538,27 +578,27 @@ mod tests {
 
     #[test]
     fn export_git_dir_writes_only_the_directory() {
-        let root = std::env::temp_dir().join(format!("export-git-dir-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("export-git-dir-{}", process::id()));
         dx_atomic_fs::discard_dir(&root);
         let repo = root.join("repo");
-        std::fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
-        std::fs::create_dir_all(repo.join("other")).expect("dirs");
-        std::fs::write(
+        fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
+        fs::create_dir_all(repo.join("other")).expect("dirs");
+        fs::write(
             repo.join("pkg").join(Ecosystem::Cargo.manifest_name()),
             "[package]\n",
         )
         .expect("write");
-        std::fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
-        std::fs::write(repo.join("other/x.txt"), "x").expect("write");
-        std::fs::write(
+        fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
+        fs::write(repo.join("other/x.txt"), "x").expect("write");
+        fs::write(
             repo.join("other").join(Ecosystem::Pub.manifest_name()),
             "name: x\n",
         )
         .expect("write");
-        dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap();
-        dx_test_scratch::git(&repo, &repo, &["add", "."]).unwrap();
-        dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "x"]).unwrap();
-        dx_test_scratch::git(&repo, &repo, &["tag", "v1.0.0"]).unwrap();
+        drop(dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "x"]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["tag", "v1.0.0"]).unwrap());
         let dest = root.join("dest");
         assert!(
             export_git_dir(
@@ -571,7 +611,7 @@ mod tests {
             .expect("export")
         );
         assert_eq!(
-            std::fs::read_to_string(dest.join("src/lib.rs")).expect("lib"),
+            fs::read_to_string(dest.join("src/lib.rs")).expect("lib"),
             "pub fn a() {}\n"
         );
         assert!(dest.join(Ecosystem::Cargo.manifest_name()).exists());
@@ -607,9 +647,9 @@ mod tests {
             )
             .expect("export")
         );
-        let status = dx_process::capture::run_checked(
-            dx_process::capture::git(&repo).args(["status", "--porcelain"]),
-            dx_process::capture::DEFAULT_TIMEOUT,
+        let status = capture::run_checked(
+            capture::git(&repo).args(["status", "--porcelain"]),
+            capture::DEFAULT_TIMEOUT,
         )
         .expect("status");
         assert!(status.stdout.is_empty(), "{:?}", status.stdout);
@@ -618,16 +658,16 @@ mod tests {
 
     #[test]
     fn export_git_dir_reports_an_unwritable_dest() {
-        let root = std::env::temp_dir().join(format!("export-git-dir-file-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("export-git-dir-file-{}", process::id()));
         dx_atomic_fs::discard_dir(&root);
         let repo = root.join("repo");
-        std::fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
-        std::fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
-        dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap();
-        dx_test_scratch::git(&repo, &repo, &["add", "."]).unwrap();
-        dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "x"]).unwrap();
+        fs::create_dir_all(repo.join("pkg/src")).expect("dirs");
+        fs::write(repo.join("pkg/src/lib.rs"), "pub fn a() {}\n").expect("write");
+        drop(dx_test_scratch::git(&repo, &repo, &["init", "-q"]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(&repo, &repo, &["commit", "-q", "-m", "x"]).unwrap());
         let blocker = root.join("blocker");
-        std::fs::write(&blocker, "x").expect("write");
+        fs::write(&blocker, "x").expect("write");
         let error = export_git_dir(
             &repo,
             "pkg",
@@ -636,7 +676,7 @@ mod tests {
             Ecosystem::Cargo.manifest_name(),
         )
         .expect_err("dest under a file");
-        assert!(matches!(error, ApiCheckError::Export { .. }), "{error:?}");
+        assert!(matches!(error, ApiCheckError::Export { source: _ }), "{error:?}");
         assert!(error.to_string().starts_with("cannot create "), "{error}");
         dx_atomic_fs::discard_dir(&root);
     }

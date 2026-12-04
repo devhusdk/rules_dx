@@ -4,12 +4,18 @@ use crate::run::{
     deploy_build_mode, env_or_empty, exit_text, pages_redact, placeholder_refusal, print_redacted,
     run_publish, scrubbed_command,
 };
-use crate::stage::*;
+use crate::stage::{PrivateConfigDir, copy_verified, plain_token_refusal, which_on_path};
 use dx_atomic_fs::path_io::{self, PathIoError};
-use std::fmt;
+use alloc::fmt;
 use std::path::Path;
+use std::io;
+use std::io::Write as _;
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use core::error::Error;
 
-pub(crate) const LUAROCKS_GATE: OwnerGate = OwnerGate {
+pub(in crate) const LUAROCKS_GATE: OwnerGate = OwnerGate {
     tool: "luarocks_deploy",
     action: "upload",
     credentials: &["LUAROCKS_API_TOKEN"],
@@ -26,26 +32,26 @@ const LUAROCKS_CHILD_ENV_EXTRA: &[&str] = &[
 ];
 
 #[derive(Debug)]
-pub enum LuarocksError {
-    NotRockspec {
+pub(in crate) enum LuarocksError {
+    FileName {
         file_name: String,
+        package: String,
+        version: String,
     },
-    Read(PathIoError),
     NoPackage {
         file_name: String,
     },
     NoVersion {
         file_name: String,
     },
-    FileName {
+    NotRockspec {
         file_name: String,
-        package: String,
-        version: String,
     },
     PackageMismatch {
         actual: String,
         expected: String,
     },
+    Read(PathIoError),
     VersionMismatch {
         actual: String,
         expected: String,
@@ -83,8 +89,14 @@ impl fmt::Display for LuarocksError {
     }
 }
 
-impl std::error::Error for LuarocksError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for LuarocksError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(source) => Some(source),
             Self::NotRockspec { .. }
@@ -93,6 +105,19 @@ impl std::error::Error for LuarocksError {
             | Self::FileName { .. }
             | Self::PackageMismatch { .. }
             | Self::VersionMismatch { .. } => None,
+        }
+    }
+}
+
+impl From<IdentityMismatch> for LuarocksError {
+    fn from(mismatch: IdentityMismatch) -> Self {
+        match mismatch {
+            IdentityMismatch::Package { actual, expected } => {
+                Self::PackageMismatch { actual, expected }
+            }
+            IdentityMismatch::Version { actual, expected } => {
+                Self::VersionMismatch { actual, expected }
+            }
         }
     }
 }
@@ -109,7 +134,7 @@ fn rockspec_string<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-pub fn luarocks_read_identity(rockspec: &Path) -> Result<(String, String), LuarocksError> {
+pub(in crate) fn luarocks_read_identity(rockspec: &Path) -> Result<(String, String), LuarocksError> {
     let file_name = rockspec
         .file_name()
         .and_then(|name| name.to_str())
@@ -136,7 +161,7 @@ pub fn luarocks_read_identity(rockspec: &Path) -> Result<(String, String), Luaro
     Ok((package.to_owned(), version.to_owned()))
 }
 
-pub fn luarocks_check_identity(
+pub(in crate) fn luarocks_check_identity(
     actual: &(String, String),
     expected_package: &str,
     expected_version: &str,
@@ -153,36 +178,23 @@ pub fn luarocks_check_identity(
     .map_err(Into::into)
 }
 
-impl From<IdentityMismatch> for LuarocksError {
-    fn from(mismatch: IdentityMismatch) -> Self {
-        match mismatch {
-            IdentityMismatch::Package { actual, expected } => {
-                Self::PackageMismatch { actual, expected }
-            }
-            IdentityMismatch::Version { actual, expected } => {
-                Self::VersionMismatch { actual, expected }
-            }
-        }
-    }
-}
-
 fn luarocks_upload_command(
     luarocks: &Path,
     rockspec: &Path,
     config: &Path,
-) -> std::process::Command {
+) -> Command {
     let config = config.to_string_lossy();
     let mut cmd = scrubbed_command(
         luarocks,
         &[PUBLISH_CHILD_ENV_KEEP, LUAROCKS_CHILD_ENV_EXTRA],
         &[("LUAROCKS_CONFIG", config.as_ref())],
     );
-    cmd.arg("upload").arg(rockspec);
+    let _unused4 = cmd.arg("upload").arg(rockspec);
     cmd
 }
 
-fn write_luarocks_config(dir: &PrivateConfigDir, key: &str) -> std::io::Result<std::path::PathBuf> {
-    dir.write("upload_config.lua", &format!("key = \"{key}\"\n"))?;
+fn write_luarocks_config(dir: &PrivateConfigDir, key: &str) -> io::Result<PathBuf> {
+    let _unused3 = dir.write("upload_config.lua", &format!("key = \"{key}\"\n"))?;
     dir.write("config.lua", "-- dx_deploy private config\n")
 }
 
@@ -194,20 +206,20 @@ fn luarocks_live_upload(
     version: &str,
 ) -> i32 {
     if let Some(refusal) = plain_token_refusal("luarocks_deploy", key, &['"', '\\']) {
-        eprintln!("{refusal}");
+        drop(writeln!(io::stderr(), "{refusal}"));
         return 1;
     }
     let dir = match PrivateConfigDir::create("dx-luarocks-") {
         Ok(dir) => dir,
         Err(error) => {
-            eprintln!("luarocks_deploy: cannot create the private config dir: {error}");
+            drop(writeln!(io::stderr(), "luarocks_deploy: cannot create the private config dir: {error}"));
             return 1;
         }
     };
     let config = match write_luarocks_config(&dir, key) {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("luarocks_deploy: cannot write the private config: {error}");
+            drop(writeln!(io::stderr(), "luarocks_deploy: cannot write the private config: {error}"));
             return 1;
         }
     };
@@ -215,22 +227,22 @@ fn luarocks_live_upload(
     match run_publish(&mut cmd) {
         Ok(out) if out.success() => {
             print_redacted(&out, key);
-            println!("luarocks_deploy: uploaded {package} {version}");
+            drop(writeln!(io::stdout(), "luarocks_deploy: uploaded {package} {version}"));
             0
         }
         Ok(out) => {
             print_redacted(&out, key);
-            eprintln!("luarocks_deploy: luarocks failed with {}", exit_text(&out));
+            drop(writeln!(io::stderr(), "luarocks_deploy: luarocks failed with {}", exit_text(&out)));
             1
         }
         Err(error) => {
-            eprintln!("luarocks_deploy: {}", pages_redact(&error.to_string(), key));
+            drop(writeln!(io::stderr(), "luarocks_deploy: {}", pages_redact(&error.to_string(), key)));
             1
         }
     }
 }
 
-pub fn luarocks_main(
+pub(in crate) fn luarocks_main(
     rockspec_rloc: &str,
     target_name: &str,
     expected_package: &str,
@@ -252,7 +264,7 @@ pub fn luarocks_main(
     }) {
         Ok(identity) => identity,
         Err(error) => {
-            eprintln!("luarocks_deploy: {target_name}: {error}");
+            drop(writeln!(io::stderr(), "luarocks_deploy: {target_name}: {error}"));
             return 1;
         }
     };
@@ -260,18 +272,18 @@ pub fn luarocks_main(
     if OwnerGate::requested(env_or_empty) {
         let upstream = version.rsplit_once('-').map_or(version, |(v, _)| v);
         if let Some(refusal) = placeholder_refusal("luarocks_deploy", upstream) {
-            eprintln!("{refusal}");
+            drop(writeln!(io::stderr(), "{refusal}"));
             return 1;
         }
         let secrets = match LUAROCKS_GATE.authorize(env_or_empty) {
             Ok(secrets) => secrets,
             Err(error) => {
-                eprintln!("{error}");
+                drop(writeln!(io::stderr(), "{error}"));
                 return 1;
             }
         };
         let Some(luarocks) = which_on_path("luarocks") else {
-            eprintln!("luarocks_deploy: 'luarocks' CLI not found on PATH");
+            drop(writeln!(io::stderr(), "luarocks_deploy: 'luarocks' CLI not found on PATH"));
             return 1;
         };
         return luarocks_live_upload(
@@ -284,22 +296,22 @@ pub fn luarocks_main(
     }
     let staged = basename(&rockspec).and_then(|base| {
         let dir = run.outdir().join(format!("{target_name}-rock"));
-        std::fs::create_dir_all(&dir)?;
+        fs::create_dir_all(&dir)?;
         let dest = dir.join(base);
-        copy_verified(&rockspec, &dest)?;
+        let _unused2 = copy_verified(&rockspec, &dest)?;
         Ok(dest)
     });
     match staged {
         Ok(dest) => {
-            println!(
+            drop(writeln!(io::stdout(), 
                 "luarocks_deploy: staged {package} {version} (build_mode: {})",
                 deploy_build_mode()
-            );
-            println!("  rockspec: {}", dest.display());
+            ));
+            drop(writeln!(io::stdout(), "  rockspec: {}", dest.display()));
             0
         }
         Err(error) => {
-            eprintln!("luarocks_deploy: {error}");
+            drop(writeln!(io::stderr(), "luarocks_deploy: {error}"));
             1
         }
     }
@@ -309,6 +321,8 @@ pub fn luarocks_main(
 mod tests {
     use super::*;
     use crate::test_support::*;
+
+    const ROCKSPEC: &str = "package = \"demo\"\nversion = \"1.2.0-1\"\nsource = {\n  url = \"x\",\n}\ndescription = {\n  version = \"9\",\n}\n";
 
     #[test]
     fn upload_keeps_the_key_off_argv_and_errors() {
@@ -331,12 +345,12 @@ mod tests {
             .and_then(|(_, value)| value)
             .unwrap();
         assert_eq!(Path::new(env), config);
-        let upload = std::fs::read_to_string(private.path().join("upload_config.lua")).unwrap();
+        let upload = fs::read_to_string(private.path().join("upload_config.lua")).unwrap();
         assert!(upload.contains(key));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(private.path().join("upload_config.lua"))
+            let mode = fs::metadata(private.path().join("upload_config.lua"))
                 .unwrap()
                 .permissions()
                 .mode();
@@ -374,11 +388,9 @@ mod tests {
         assert!(!shown.contains(key));
     }
 
-    const ROCKSPEC: &str = "package = \"demo\"\nversion = \"1.2.0-1\"\nsource = {\n  url = \"x\",\n}\ndescription = {\n  version = \"9\",\n}\n";
-
-    fn write_rockspec(dir: &Path, file_name: &str, body: &str) -> std::path::PathBuf {
+    fn write_rockspec(dir: &Path, file_name: &str, body: &str) -> PathBuf {
         let path = dir.join(file_name);
-        std::fs::write(&path, body).expect("write rockspec");
+        fs::write(&path, body).expect("write rockspec");
         path
     }
 
@@ -446,8 +458,8 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
-        write_rockspec(&runfiles, "demo-1.2.0-1.rockspec", ROCKSPEC);
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        let _unused1 = write_rockspec(&runfiles, "demo-1.2.0-1.rockspec", ROCKSPEC);
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();

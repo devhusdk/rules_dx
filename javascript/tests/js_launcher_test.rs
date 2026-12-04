@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use dx_js_launcher::{Descriptor, descriptor, descriptor_path, plan, plan_in};
+use dx_js_launcher::{descriptor, descriptor_path, plan, plan_in};
 use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -83,16 +83,12 @@ fn a_descriptor_names_every_launch_input() {
         "tool.launcher.txt",
         "entry=_main/a/entry.mjs\nnode=_main/a/node\nrequire=_main/a/patches\nwrapper=_main/a/wrap\nnode_option=--preserve-symlinks-main\n",
     );
-    assert_eq!(
-        descriptor(&path).expect("descriptor"),
-        Descriptor {
-            entry: "_main/a/entry.mjs".to_owned(),
-            node: "_main/a/node".to_owned(),
-            require: "_main/a/patches".to_owned(),
-            wrapper: "_main/a/wrap".to_owned(),
-            node_options: vec!["--preserve-symlinks-main".to_owned()],
-        }
-    );
+    let parsed = descriptor(&path).expect("descriptor");
+    assert_eq!(parsed.entry, "_main/a/entry.mjs");
+    assert_eq!(parsed.node, "_main/a/node");
+    assert_eq!(parsed.require, "_main/a/patches");
+    assert_eq!(parsed.wrapper, "_main/a/wrap");
+    assert_eq!(parsed.node_options, ["--preserve-symlinks-main"]);
 }
 
 #[test]

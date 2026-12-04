@@ -349,28 +349,35 @@ diff --git a/haskell/cc.bzl b/haskell/cc.bzl
 diff --git a/haskell/experimental/private/module.bzl b/haskell/experimental/private/module.bzl
 --- a/haskell/experimental/private/module.bzl
 +++ b/haskell/experimental/private/module.bzl
-@@ -298,8 +298,8 @@ def _build_haskell_module(
-         # assume `otool` and `install_name_tool` are available at the same location as `ar`
-         ar_bindir = paths.dirname(cc.tools.ar)
+@@ -295,11 +295,8 @@ def _build_haskell_module(
+     args.add_all(user_ghcopts)
  
+     if hs.toolchain.is_darwin:
+-        # assume `otool` and `install_name_tool` are available at the same location as `ar`
+-        ar_bindir = paths.dirname(cc.tools.ar)
+-
 -        args.add(paths.join(ar_bindir, "otool"), format = "-pgmotool=%s")
 -        args.add(paths.join(ar_bindir, "install_name_tool"), format = "-pgminstall_name_tool=%s")
-+        args.add(paths.join(ar_bindir, "llvm-otool"), format = "-pgmotool=%s")
-+        args.add(paths.join(ar_bindir, "llvm-install-name-tool"), format = "-pgminstall_name_tool=%s")
++        args.add("/usr/bin/otool", format = "-pgmotool=%s")
++        args.add("/usr/bin/install_name_tool", format = "-pgminstall_name_tool=%s")
  
      if plugin_infos and not enable_th:
          # For #1681. These suppresses bogus warnings about missing libraries which
 diff --git a/haskell/private/actions/compile.bzl b/haskell/private/actions/compile.bzl
 --- a/haskell/private/actions/compile.bzl
 +++ b/haskell/private/actions/compile.bzl
-@@ -128,8 +128,8 @@ def _compilation_defaults(
-         ar_bindir = paths.dirname(cc.tools.ar)
+@@ -124,12 +124,9 @@ def _compilation_defaults(
+     compile_flags += user_compile_flags
  
+     if hs.toolchain.is_darwin:
+-        # assume `otool` and `install_name_tool` are available at the same location as `ar`
+-        ar_bindir = paths.dirname(cc.tools.ar)
+-
          compile_flags += [
 -            "-pgmotool=" + paths.join(ar_bindir, "otool"),
 -            "-pgminstall_name_tool=" + paths.join(ar_bindir, "install_name_tool"),
-+            "-pgmotool=" + paths.join(ar_bindir, "llvm-otool"),
-+            "-pgminstall_name_tool=" + paths.join(ar_bindir, "llvm-install-name-tool"),
++            "-pgmotool=/usr/bin/otool",
++            "-pgminstall_name_tool=/usr/bin/install_name_tool",
          ]
  
      package_ids = []

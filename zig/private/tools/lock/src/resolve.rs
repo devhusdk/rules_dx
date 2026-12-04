@@ -10,7 +10,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::io::Cursor;
-use std::io::Error;
 use std::io::Read;
 use std::io::Write;
 
@@ -342,7 +341,7 @@ impl Write for CappedTar {
         let total = u64::try_from(self.bytes.len() + buf.len()).unwrap_or(u64::MAX);
         if total > XZ_TAR_LIMIT {
             self.exceeded = true;
-            return Err(Error::other(format!(
+            return Err(io::Error::other(format!(
                 "xz stream exceeds {XZ_TAR_LIMIT} bytes"
             )));
         }

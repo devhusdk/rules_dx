@@ -6,7 +6,6 @@ mod tests {
     use md5 as _;
     use serde_json as _;
     use std::fs;
-    use std::io::Error;
     use std::path::Path;
 
     use dx_lock::{Args, Download, Error, Outcome, run};

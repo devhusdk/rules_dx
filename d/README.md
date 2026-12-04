@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//d:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [D page](../docs/languages/d.md) shows
+The tests live in `tests/`. The [D page](https://devhusdk.github.io/rules_dx/docs/languages/d.html) shows
 setup, every rule and the tools dx runs.
 
 Run the D tests from a rules_dx checkout:
@@ -111,5 +111,5 @@ API reference.
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms. On
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
 Windows arm64, the x64 LDC runs under emulation.

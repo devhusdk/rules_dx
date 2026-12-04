@@ -61,7 +61,7 @@ Already have a Bazel repo? Read
 New to Bazel and moving an existing project? Read
 [adopting rules_dx without Bazel experience](docs/adopting-without-bazel.md).
 You can also browse the [examples](examples/README.md), set up
-[CI](docs/github-ci.md), check the [support matrix](docs/support-matrix.md),
+[CI](docs/github-ci.md), check the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html),
 or read everything on the [docs site](https://devhusdk.github.io/rules_dx/).
 
 ## What rules_dx replaces
@@ -167,7 +167,7 @@ version in `.dx/pins` without Bazel. See
 
 ## C and C++ toolchains
 
-- Microsoft `cl.exe` (`--//cc:compiler=msvc`): the Visual Studio Build Tools come from the hermetic `@dx_msvc` repo, not an installed Visual Studio. The download needs the Visual Studio Build Tools license, accepted with `dx_licenses.accept(ids = ["visual-studio-build-tools"])`. See the [support matrix](docs/support-matrix.md).
+- Microsoft `cl.exe` (`--//cc:compiler=msvc`): the Visual Studio Build Tools come from the hermetic `@dx_msvc` repo, not an installed Visual Studio. The download needs the Visual Studio Build Tools license, accepted with `dx_licenses.accept(ids = ["visual-studio-build-tools"])`. See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
 - GCC (`--//cc:compiler=gcc`): GCC 16.2.0 on `linux_x86_64` and `linux_arm64`, with no install.
 
 ## Contributing

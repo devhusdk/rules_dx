@@ -1,7 +1,7 @@
-"""Renders docs/quality-configs.md from core/quality/tools.bzl."""
+"""Renders the quality configs page from core/quality/tools.bzl."""
 
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core/quality:tool_config_docs.bzl", "tool_config_table")
 load("//core/quality:tools.bzl", "TOOLS")
 
 _UNGENERATED_EXT = {"biome": "json"}
@@ -9,10 +9,18 @@ _UNGENERATED_EXT = {"biome": "json"}
 _INTRO = [
     "# Quality configs",
     "",
-    "rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's native file at your repo root. The [quality page](cli/commands/quality.md) lists the file each tool reads.",
+    "rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's native file at your repo root. The Native files table lists the file each tool reads.",
     "",
     "| Tool | Source | Native file | Shipped config |",
     "| --- | --- | --- | --- |",
+]
+
+_NATIVE_FILES = [
+    "",
+    "## Native files",
+    "",
+    "Edit the tool's root file to change a rule. Where the Base column says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.",
+    "",
 ]
 
 def _native(config):
@@ -20,7 +28,7 @@ def _native(config):
     return ", ".join(["`%s`" % name for name in names])
 
 def quality_configs_page():
-    """Returns the lines of docs/quality-configs.md."""
+    """Returns the lines of the quality configs page."""
     rows = []
     for tool in sorted(TOOLS, key = lambda tool: tool.id):
         config = tool.config
@@ -34,16 +42,12 @@ def quality_configs_page():
             config.config_dir or tool.id,
             ext,
         ))
-    return _INTRO + rows
+    return _INTRO + rows + _NATIVE_FILES + tool_config_table()
 
 def quality_configs_docs(name, page):
-    """Declares the update target and currency test for the quality configs page."""
+    """Declares the generated quality configs page."""
     write_file(
-        name = name + "_page",
-        out = name + "_page.md",
-        content = quality_configs_page() + [""],
-    )
-    write_source_files(
         name = name,
-        files = {page: ":" + name + "_page"},
+        out = page,
+        content = quality_configs_page() + [""],
     )

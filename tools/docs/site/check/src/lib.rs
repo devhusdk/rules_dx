@@ -449,9 +449,17 @@ impl Site {
     }
 }
 
+fn source_path(path: &str) -> &str {
+    let mut parts = path.splitn(4, '/');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some("bazel-out"), Some(_), Some("bin"), Some(rest)) => rest,
+        _ => path,
+    }
+}
+
 fn common_root(paths: &[String]) -> String {
     let mut dirs = paths.iter().map(|p| {
-        let mut parts: Vec<&str> = p.split('/').collect();
+        let mut parts: Vec<&str> = source_path(p).split('/').collect();
         parts.pop();
         parts
     });
@@ -466,6 +474,7 @@ fn common_root(paths: &[String]) -> String {
 }
 
 fn route_under(root: &str, path: &str) -> String {
+    let path = source_path(path);
     if root.is_empty() {
         return path.to_string();
     }

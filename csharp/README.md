@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//csharp:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [C# page](../docs/languages/csharp.md) shows
+The tests live in `tests/`. The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) shows
 setup, every rule and the tools dx runs.
 
 Run the C# tests from a rules_dx checkout:
@@ -83,4 +83,4 @@ The test assembly counts only with `--instrument_test_targets`. Tag a test
 
 ## Platforms
 
-See the [support matrix](https://github.com/devhusdk/rules_dx/blob/main/docs/support-matrix.md).
+See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//haskell:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Haskell page](../docs/languages/haskell.md) shows
+The tests live in `tests/`. The [Haskell page](https://devhusdk.github.io/rules_dx/docs/languages/haskell.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Haskell tests from a rules_dx checkout:
@@ -154,7 +154,7 @@ string flag.
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms. GHC
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. GHC
 9.10.3 has no Windows arm64 build.
 
 On other platforms, Haskell targets fail toolchain resolution: Bazel finds

@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//typescript:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [TypeScript page](../docs/languages/typescript.md) shows
+The tests live in `tests/`. The [TypeScript page](https://devhusdk.github.io/rules_dx/docs/languages/typescript.html) shows
 setup, every rule and the tools dx runs.
 
 Run the TypeScript tests from a rules_dx checkout:
@@ -101,4 +101,4 @@ and [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands
 
 ## Platforms
 
-See the [support matrix](https://github.com/devhusdk/rules_dx/blob/main/docs/support-matrix.md).
+See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

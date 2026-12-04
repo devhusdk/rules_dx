@@ -1,5 +1,6 @@
 """The curated user documentation book."""
 
+load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load(":render.bzl", "mdbook_index", "mdbook_page", "mdbook_section")
 
 BOOK_TITLE = "rules_dx"
@@ -116,6 +117,11 @@ USER_BOOK = [
     mdbook_page("Support Matrix", "docs/support-matrix.md", "//docs:support-matrix.md"),
     mdbook_page("Supported Surface", "docs/supported-surface.md", "//docs:supported-surface.md"),
     mdbook_page("Quality Configs", "docs/quality-configs.md", "//docs:quality-configs.md"),
+    mdbook_section("Languages"),
+] + [
+    mdbook_page(title, "docs/languages/%s.md" % lang, "//docs:languages/%s.md" % lang)
+    for lang, title in LANGUAGE_TITLES.items()
+] + [
     mdbook_section("Examples"),
     mdbook_page("Examples", "examples/README.md", "//examples:README.md"),
     mdbook_page("Docs CI", "examples/docs-ci/README.md", "//examples:docs-ci/README.md"),

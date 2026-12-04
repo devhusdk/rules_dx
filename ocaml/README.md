@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//ocaml:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [OCaml page](../docs/languages/ocaml.md) shows
+The tests live in `tests/`. The [OCaml page](https://devhusdk.github.io/rules_dx/docs/languages/ocaml.html) shows
 setup, every rule and the tools dx runs.
 
 Run the OCaml tests from a rules_dx checkout:
@@ -248,6 +248,6 @@ native cell builds.
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms. On other
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On other
 platforms, OCaml targets fail toolchain resolution: Bazel finds no OCaml
 toolchain for that platform.

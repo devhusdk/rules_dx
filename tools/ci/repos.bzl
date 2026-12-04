@@ -54,7 +54,7 @@ def _data(path, name):
         return True
     if path.startswith(".github/workflows/") and name.endswith((".yml", ".yaml")):
         return True
-    return path == "docs/cli/commands/README.md" or (path.startswith("docs/languages/") and name.endswith(".md"))
+    return path == "docs/cli/commands/README.md"
 
 def consumer_fixture_paths(paths):
     """Returns the text files among the consumer fixture paths, grouped by language."""

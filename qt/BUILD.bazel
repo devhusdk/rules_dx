@@ -97,9 +97,6 @@ qt_corpus(
 
 qt_corpus(
     name = "corpus_markdown",
-    markdown_siblings = [
-        "//docs:languages/qt.md",
-    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

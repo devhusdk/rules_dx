@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//perl:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Perl page](../docs/languages/perl.md) shows
+The tests live in `tests/`. The [Perl page](https://devhusdk.github.io/rules_dx/docs/languages/perl.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Perl tests from a rules_dx checkout:
@@ -77,7 +77,7 @@ every Perl the test starts. It writes LCOV for the instrumented sources to
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms.
 
 rules_perl has no toolchain for other platforms. The rules mark their
 targets incompatible there, so a build fails instead of running the host

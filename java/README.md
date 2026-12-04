@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//java:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Java page](../docs/languages/java.md) shows
+The tests live in `tests/`. The [Java page](https://devhusdk.github.io/rules_dx/docs/languages/java.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Java tests from a rules_dx checkout:
@@ -103,4 +103,4 @@ compiles `srcs`. `tags` and `target_compatible_with` go to both.
 
 ## Platforms
 
-See the [support matrix](https://github.com/devhusdk/rules_dx/blob/main/docs/support-matrix.md).
+See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

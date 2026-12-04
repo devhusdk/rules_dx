@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//php:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [PHP page](../docs/languages/php.md) shows
+The tests live in `tests/`. The [PHP page](https://devhusdk.github.io/rules_dx/docs/languages/php.html) shows
 setup, every rule and the tools dx runs.
 
 Run the PHP tests from a rules_dx checkout:
@@ -172,7 +172,7 @@ phar reads the library's own `srcs` on the pinned PHP.
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms. There
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. There
 is no Windows arm64 build of PHP 8.5.
 
 Elsewhere the rules mark their targets incompatible, so a build fails

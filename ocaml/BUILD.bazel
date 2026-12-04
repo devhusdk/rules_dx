@@ -34,8 +34,6 @@ alias(
 real_source_target(
     name = "corpus_markdown",
     markdown_siblings = [
-        "//docs:languages/ocaml.md",
-        "//docs:support-matrix.md",
         "//ocaml/tests/fixtures/ocaml_app:README.md",
     ],
     markdown_srcs = ["README.md"],

@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//go:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Go page](../docs/languages/go.md) shows
+The tests live in `tests/`. The [Go page](https://devhusdk.github.io/rules_dx/docs/languages/go.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Go tests from a rules_dx checkout:
@@ -70,4 +70,4 @@ runs anything. So a package never builds without cgo by mistake.
 
 ## Platforms
 
-See the [support matrix](../docs/support-matrix.md).
+See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

@@ -75,6 +75,7 @@ rust_docs_site(
 
 rust_docs_api(
     name = "user_api",
+    testonly = True,
     book_toml = "user/book.toml",
     libraries = PUBLIC_RUST_CRATES,
     prose = [page for page in mdbook_page_list(USER_BOOK)[1] if page],
@@ -83,6 +84,7 @@ rust_docs_api(
 
 mdbook_book(
     name = "user_site",
+    testonly = True,
     api = ":user_api",
     book_toml = "user/book.toml",
     chapters = USER_BOOK,

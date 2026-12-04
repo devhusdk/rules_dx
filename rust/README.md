@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//rust:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Rust page](../docs/languages/rust.md) shows
+The tests live in `tests/`. The [Rust page](https://devhusdk.github.io/rules_dx/docs/languages/rust.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Rust tests from a rules_dx checkout:

@@ -11,8 +11,8 @@ use dx_atomic_fs::path_io::{self, PathIoError};
 
 use support_matrix::runfiles_source::RunfilesSource;
 use support_matrix::{
-    Facts, MATRIX_PATH, Source, SupportMatrixError, UNSUPPORTED_PATH, UPDATE_COMMAND, generate,
-    parse_facts, unsupported_json,
+    Facts, Source, SupportMatrixError, UNSUPPORTED_PATH, UPDATE_COMMAND, generate, parse_facts,
+    unsupported_json,
 };
 
 const FACTS: &str = "tools/docs/support_matrix/facts.json";
@@ -36,7 +36,10 @@ impl fmt::Display for UpdateError {
                 f,
                 "top-level dirs {dirs:?} are neither rows nor NOT_LANGUAGES in tools/docs/support_matrix/languages.bzl"
             ),
-            Self::Usage(got) => write!(f, "usage: support_matrix --write (got {got:?})"),
+            Self::Usage(got) => write!(
+                f,
+                "usage: support_matrix --write | --matrix OUT (got {got:?})"
+            ),
         }
     }
 }
@@ -93,7 +96,8 @@ fn unlisted_dirs(workspace: &Path, facts: &Facts) -> Result<Vec<String>, PathIoE
 }
 
 fn run() -> Result<ExitCode, UpdateError> {
-    let mode = std::env::args().nth(1).unwrap_or_default();
+    let mut args = std::env::args().skip(1);
+    let mode = args.next().unwrap_or_default();
     let source = RunfilesSource::create()?;
     let facts = source.read(FACTS)?;
     let matrix = generate(&facts, &source)?;
@@ -108,8 +112,14 @@ fn run() -> Result<ExitCode, UpdateError> {
             if !unlisted.is_empty() {
                 return Err(UpdateError::Unlisted(unlisted));
             }
-            write(workspace, MATRIX_PATH, &matrix)?;
             write(workspace, UNSUPPORTED_PATH, &unsupported_json(&facts))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        "--matrix" => {
+            let out = args
+                .next()
+                .ok_or_else(|| UpdateError::Usage(mode.clone()))?;
+            write(Path::new("."), &out, &matrix)?;
             Ok(ExitCode::SUCCESS)
         }
         other => Err(UpdateError::Usage(other.to_owned())),

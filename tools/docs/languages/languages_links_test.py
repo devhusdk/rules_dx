@@ -67,18 +67,18 @@ class RebaseLinksTest(unittest.TestCase):
             == f"[bench]({BLOB}haskell/tests/fixtures/bench/BUILD.bazel)"
         )
 
-    def test_markdown_outside_docs_stays_relative(self) -> None:
-        """Keep markdown links relative."""
+    def test_markdown_outside_docs_becomes_blob_url(self) -> None:
+        """Rewrite a markdown link outside docs to a blob URL."""
         assert (
             languages.rebase_links("[x](tests/fixtures/x/README.md)", "ocaml")
-            == "[x](../../ocaml/tests/fixtures/x/README.md)"
+            == f"[x]({BLOB}ocaml/tests/fixtures/x/README.md)"
         )
 
-    def test_root_readme_anchor_stays_relative(self) -> None:
-        """Keep root README anchors relative."""
+    def test_root_readme_anchor_becomes_blob_url(self) -> None:
+        """Rewrite a root README anchor to a blob URL."""
         assert (
             languages.rebase_links("[q](../README.md#quickstart)", "go")
-            == "[q](../../README.md#quickstart)"
+            == f"[q]({BLOB}README.md#quickstart)"
         )
 
     def test_docs_link_stays_relative(self) -> None:

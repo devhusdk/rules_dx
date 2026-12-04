@@ -4,7 +4,7 @@ This directory helps you build, run and test Kotlin code with rules_dx.
 
 Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//kotlin:defs.bzl`.
-The tests live in `tests/`. The [Kotlin page](../docs/languages/kotlin.md) shows
+The tests live in `tests/`. The [Kotlin page](https://devhusdk.github.io/rules_dx/docs/languages/kotlin.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Kotlin tests from a rules_dx checkout:
@@ -82,4 +82,4 @@ in an `object` and mark it `@JvmStatic`.
 
 ## Platforms
 
-See the [support matrix](https://github.com/devhusdk/rules_dx/blob/main/docs/support-matrix.md).
+See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

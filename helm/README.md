@@ -4,7 +4,7 @@ This directory helps you format and check Helm charts with rules_dx.
 
 Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//helm:defs.bzl`.
-The tests live in `tests/`. The [Helm page](../docs/languages/helm.md) shows
+The tests live in `tests/`. The [Helm page](https://devhusdk.github.io/rules_dx/docs/languages/helm.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Helm tests from a rules_dx checkout:

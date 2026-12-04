@@ -31,8 +31,6 @@ real_source_target(
     name = "corpus_markdown",
     markdown_siblings = [
         "//docs:cli/commands/config.md",
-        "//docs:languages/lua.md",
-        "//docs:support-matrix.md",
     ],
     markdown_srcs = ["//lua:README.md"],
     tags = ["corpus"],

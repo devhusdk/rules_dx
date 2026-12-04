@@ -30,6 +30,9 @@ load(":providers.bzl", "QtInfo")
 load(":rust_bridge.bzl", _qt_rust_bridge = "qt_rust_bridge", _qt_rust_crate = "qt_rust_crate", _qt_rust_runtime_files = "qt_rust_runtime_files")
 load(":text.bzl", _qt_framework_path = "qt_framework_path", _qt_identifier = "qt_identifier", _qt_module_path = "qt_module_path", _qt_package_path = "qt_package_path", _qt_qmldir = "qt_qmldir", _qt_qrc = "qt_qrc", _qt_version_parts = "qt_version_parts")
 
+_QT_TIDY_PROFILE = Label("//qt/private:clang_tidy_profile")
+_QT_TIDY_PROFILE_TEST = Label("//qt/private:clang_tidy_profile_test")
+
 QT_CONF = _QT_CONF
 qt_bundle = _qt_bundle
 qt_bundle_members = _qt_bundle_members
@@ -338,11 +341,16 @@ def _qt_deps(qt, deps, modules, forms):
     wanted = modules + ["widgets"] if forms and "widgets" not in modules else modules
     return deps + [qt + "//:" + module for module in wanted]
 
+def _tidy_profile(kwargs, test):
+    profile = _QT_TIDY_PROFILE_TEST if test else _QT_TIDY_PROFILE
+    kwargs["aspect_hints"] = kwargs.get("aspect_hints", []) + [profile]
+
 def _gate(kwargs):
     kwargs["target_compatible_with"] = kwargs.get("target_compatible_with", []) + QT_COMPATIBLE_WITH
 
 def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True, static = False):
     _gate(kwargs)
+    _tidy_profile(kwargs, "test" in modules)
     effective_deps = _qt_deps(qt, deps, modules, forms)
     tags = kwargs.pop("tags", None)
     testonly = kwargs.get("testonly", None)
@@ -443,6 +451,7 @@ def _windows_console(test, modules):
 
 def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)
+    _tidy_profile(kwargs, rule_kind == "test" or "test" in modules)
     platforms = [str(native.package_relative_label(p)) for p in kwargs.pop("platforms", [])]
     for plugin in plugins:
         if plugin not in RUNTIME_PLUGINS:

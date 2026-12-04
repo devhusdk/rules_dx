@@ -416,6 +416,12 @@ cc_toolchain_binary(
     target_compatible_with = _WINDOWS_X86_64,
 )
 
+cc_library(
+    name = "plain",
+    srcs = ["plain.cc"],
+    tags = ["manual"],
+)
+
 qt_cc_library(
     name = "selected",
     srcs = ["fixtures/widgets/selected.cc"],

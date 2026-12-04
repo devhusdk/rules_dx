@@ -2,9 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:msvc_crt.bzl", "DxMsvcCrtInfo", "dx_msvc_crt_aspect")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//qt/private:defs.bzl", "QT_BUNDLE_COMPATIBLE_WITH", "QT_BUNDLE_MACOS_RUNPATH", "QT_COMPATIBLE_WITH", "QT_CONF", "qt_bundle_members", "qt_consumer_identity", "qt_framework_path", "qt_identifier", "qt_library_stem", "qt_module_path", "qt_package_path", "qt_qmldir", "qt_qrc", "qt_runtime_members")
 load("//qt/private:platform.bzl", "QT_PLATFORMS", "qt_host_cell", "qt_platform_settings", "qt_platforms")
@@ -602,12 +604,47 @@ def _macos_bundle_test_impl(ctx):
 
 _macos_bundle_test = analysistest.make(_macos_bundle_test_impl)
 
+def _tidy_profile_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    want = ctx.attr.profile[DxClangTidyProfileInfo] if ctx.attr.profile else None
+    if want:
+        asserts.equals(env, want.config.path, info.tidy_config)
+        asserts.equals(env, want.disabled_checks, info.tidy_disabled_checks)
+    else:
+        asserts.true(env, info.tidy_config != "", "want the tier base")
+        asserts.false(env, info.tidy_config.endswith("tidy_strict.clang-tidy"), info.tidy_config)
+        asserts.equals(env, [], info.tidy_disabled_checks)
+    return analysistest.end(env)
+
+_tidy_profile_test = analysistest.make(
+    _tidy_profile_test_impl,
+    attrs = {"profile": attr.label(providers = [DxClangTidyProfileInfo])},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
 def qt_rules_tests(name):
     """Declares the Qt rules unit and analysis tests."""
     starlark_test(
         name = name + "_unit",
         mode = "unit",
         checks = _unit_checks(),
+    )
+    _tidy_profile_test(
+        name = name + "_tidy_profile_qt",
+        profile = "//qt/private:clang_tidy_profile",
+        target_under_test = ":selected",
+        target_compatible_with = QT_COMPATIBLE_WITH,
+    )
+    _tidy_profile_test(
+        name = name + "_tidy_profile_qt_test",
+        profile = "//qt/private:clang_tidy_profile_test",
+        target_under_test = ":gui",
+        target_compatible_with = QT_COMPATIBLE_WITH,
+    )
+    _tidy_profile_test(
+        name = name + "_tidy_profile_plain",
+        target_under_test = ":plain",
     )
     _module_test(
         name = name + "_module",
@@ -748,5 +785,5 @@ def qt_rules_tests(name):
         )
     native.test_suite(
         name = name,
-        tests = [":" + name + "_" + suffix for suffix in ["unit", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "macos_library_link", "linux_library_link"] + sorted(failures.keys())],
+        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "macos_library_link", "linux_library_link"] + sorted(failures.keys())],
     )

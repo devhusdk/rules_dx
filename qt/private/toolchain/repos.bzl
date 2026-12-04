@@ -638,6 +638,7 @@ def _library(name, spec, layout, closures, prefix):
         "    hdrs = glob([%s])," % ", ".join(['"include/%s/**"' % headers for headers in spec.headers]),
         "    includes = [%s]," % ", ".join(['"include"'] + ['"include/%s"' % headers for headers in spec.headers]),
         '    defines = ["%s"],' % spec.define,
+        '    features = ["external_include_paths"],',
         "    deps = [%s]," % ", ".join(['"%s"' % dep for dep in deps]),
         ")",
         "",

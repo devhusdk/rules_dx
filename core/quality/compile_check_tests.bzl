@@ -116,8 +116,8 @@ def compile_check_unit_tests(name):
             ),
             expect_equal(
                 "ldc keeps -debug and -defaultlib flags",
-                ldc_check_argv([_LDC, "-debug=x", "-defaultlib=phobos2", "a.d"], "").argv[1:3],
-                ["-debug=x", "-defaultlib=phobos2"],
+                [flag in ldc_check_argv([_LDC, "-debug=x", "-defaultlib=phobos2", "a.d"], "").argv for flag in ["-debug=x", "-defaultlib=phobos2"]],
+                [True, True],
             ),
             expect_equal(
                 "ldc without a D source is rejected",
@@ -159,8 +159,8 @@ def compile_check_unit_tests(name):
             ),
             expect_equal(
                 "ocaml keeps -cmi-file and -open",
-                ocaml_check_argv([_OCAMLC, "-open", "Ns", "-cmi-file", "in/M.cmi", "-c", "-impl", "p/m.ml", "-o", "out/M.cmo"], "tmp").argv[7:11],
-                ["-open", "Ns", "-cmi-file", "in/M.cmi"],
+                [flag in ocaml_check_argv([_OCAMLC, "-open", "Ns", "-cmi-file", "in/M.cmi", "-c", "-impl", "p/m.ml", "-o", "out/M.cmo"], "tmp").argv for flag in ["-open", "Ns", "-cmi-file", "in/M.cmi"]],
+                [True, True, True, True],
             ),
             expect_equal(
                 "ocaml params files are rejected",

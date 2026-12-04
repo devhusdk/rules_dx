@@ -7,13 +7,19 @@ use super::{
 };
 use crate::resolve::ResolvedScope;
 
+use crate::args;
+use crate::args::BuildMode;
 pub use crate::args::WorkflowVerb;
 
+/// Coverage combined report flag.
 pub const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
 
+/// Coverage sources group flag.
 pub const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
+/// Coverage all targets flag.
 pub const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
 
+/// Bench flags.
 pub const BENCH_FLAGS: [&str; 5] = [
     "--runs_per_test=1",
     "--nocache_test_results",
@@ -22,7 +28,9 @@ pub const BENCH_FLAGS: [&str; 5] = [
     "--test_env=DX_BENCH=1",
 ];
 
+/// Coverage sources aspect flag.
 #[must_use]
+#[inline]
 pub fn coverage_sources_aspect_flag() -> String {
     format!(
         "--aspects={}",
@@ -30,7 +38,7 @@ pub fn coverage_sources_aspect_flag() -> String {
     )
 }
 
-fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
+const fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
     match verb {
         WorkflowVerb::Build
         | WorkflowVerb::Test
@@ -42,6 +50,8 @@ fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
     }
 }
 
+/// Workflow options.
+#[inline]
 pub fn workflow_options(
     verb: WorkflowVerb,
     bazel_options: &[String],
@@ -66,6 +76,8 @@ pub fn workflow_options(
     required
 }
 
+/// Workflow protected.
+#[inline]
 pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     let mut protected = Vec::new();
     if verb == WorkflowVerb::Coverage {
@@ -105,12 +117,18 @@ pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     protected
 }
 
+/// Plan workflow.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_workflow(
     verb: WorkflowVerb,
     resolved: &ResolvedScope,
     bazel_options: &[String],
     bep_path: Option<&str>,
-    build_mode: Option<crate::args::BuildMode>,
+    build_mode: Option<BuildMode>,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
     let required = workflow_options(verb, bazel_options, bep_path);
@@ -119,10 +137,7 @@ pub fn plan_workflow(
         .iter()
         .map(ToString::to_string)
         .collect();
-    options.extend(crate::args::filter_build_mode_configs(
-        bazel_options,
-        build_mode,
-    )?);
+    options.extend(args::filter_build_mode_configs(bazel_options, build_mode)?);
     let bazel_options = build_mode_options(build_mode, &options);
     let (scope, labels) = workflow_bazel_labels(resolved);
     let argv = bazel_argv(
@@ -141,6 +156,10 @@ pub fn plan_workflow(
 mod tests {
     use super::*;
     use crate::args::BuildMode;
+    use crate::plan::CLIPPY_DIAGNOSTICS_FLAG;
+    use crate::plan::DOWNLOAD_ALL_FLAG;
+    use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
+    use crate::plan::RUSTC_DIAGNOSTICS_FLAG;
     use dx_error::ErrorKind;
     use dx_process::Scope;
     use dx_testing::cli::strings;
@@ -257,7 +276,7 @@ mod tests {
         let plan = plan_workflow(
             WorkflowVerb::Build,
             &resolved(&[]),
-            &strings(&[same, crate::plan::CLIPPY_DIAGNOSTICS_FLAG]),
+            &strings(&[same, CLIPPY_DIAGNOSTICS_FLAG]),
             None,
             Some(BuildMode::Dev),
             &[],
@@ -683,13 +702,13 @@ mod tests {
         let remote = position("--config=remote");
         for flag in [
             COVERAGE_COMBINED_REPORT_FLAG,
-            crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+            DOWNLOAD_TOPLEVEL_FLAG,
             "--build_event_json_file=/tmp/bep.json",
             "--build_event_json_file_path_conversion=false",
         ] {
             assert!(position(flag) > remote, "{flag}: {plan:?}");
         }
-        assert!(position("--jobs=4") < position(crate::plan::DOWNLOAD_TOPLEVEL_FLAG));
+        assert!(position("--jobs=4") < position(DOWNLOAD_TOPLEVEL_FLAG));
     }
 
     #[test]
@@ -715,9 +734,9 @@ mod tests {
                 SKIP_INCOMPATIBLE_FLAG,
                 "--config=remote",
                 "--jobs=4",
-                crate::plan::CLIPPY_DIAGNOSTICS_FLAG,
-                crate::plan::RUSTC_DIAGNOSTICS_FLAG,
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                CLIPPY_DIAGNOSTICS_FLAG,
+                RUSTC_DIAGNOSTICS_FLAG,
+                DOWNLOAD_TOPLEVEL_FLAG,
                 "//...",
             ]
         );
@@ -766,25 +785,16 @@ mod tests {
         };
         for verb in [WorkflowVerb::Test, WorkflowVerb::Coverage] {
             for (options, expected) in [
-                (
-                    vec!["--remote_download_toplevel"],
-                    crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
-                ),
+                (vec!["--remote_download_toplevel"], DOWNLOAD_TOPLEVEL_FLAG),
                 (
                     vec!["--remote_download_outputs=toplevel"],
-                    crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                    DOWNLOAD_TOPLEVEL_FLAG,
                 ),
-                (
-                    vec!["--remote_download_all"],
-                    crate::plan::DOWNLOAD_ALL_FLAG,
-                ),
-                (
-                    vec!["--remote_download_outputs=all"],
-                    crate::plan::DOWNLOAD_ALL_FLAG,
-                ),
+                (vec!["--remote_download_all"], DOWNLOAD_ALL_FLAG),
+                (vec!["--remote_download_outputs=all"], DOWNLOAD_ALL_FLAG),
                 (
                     vec!["--remote_download_all", "--remote_download_toplevel"],
-                    crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                    DOWNLOAD_TOPLEVEL_FLAG,
                 ),
             ] {
                 let plan = plan_workflow(verb, &resolved(&[]), &strings(&options), None, None, &[])
@@ -834,8 +844,8 @@ mod tests {
                     "build",
                     flag,
                     SKIP_INCOMPATIBLE_FLAG,
-                    crate::plan::CLIPPY_DIAGNOSTICS_FLAG,
-                    crate::plan::RUSTC_DIAGNOSTICS_FLAG,
+                    CLIPPY_DIAGNOSTICS_FLAG,
+                    RUSTC_DIAGNOSTICS_FLAG,
                 ],
                 "{build_mode:?}: {plan:?}"
             );

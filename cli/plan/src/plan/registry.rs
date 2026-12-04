@@ -1,253 +1,3 @@
-use super::rules_dx_label;
-use crate::args::Command;
-use crate::reports::StandardFormat;
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CommandSpec {
-    pub command: Command,
-    pub aspects: &'static [&'static str],
-    pub reports: &'static [StandardFormat],
-}
-
-impl CommandSpec {
-    #[must_use]
-    pub fn accepts_report(&self, format: &str) -> bool {
-        StandardFormat::parse(format).is_some_and(|parsed| self.reports.contains(&parsed))
-    }
-}
-
-fn leak(label: String) -> &'static str {
-    Box::leak(label.into_boxed_str())
-}
-
-fn core_labels(command: &str) -> Vec<String> {
-    if command == "docs" {
-        return dx_families::core_docs()
-            .iter()
-            .flat_map(dx_families::DocsFiles::labels)
-            .collect();
-    }
-    dx_families::core_quality()
-        .iter()
-        .flat_map(|files| files.labels(command))
-        .collect()
-}
-
-fn with_languages(command: &'static str) -> &'static [&'static str] {
-    static ALL: OnceLock<BTreeMap<&'static str, &'static [&'static str]>> = OnceLock::new();
-    let all = ALL.get_or_init(|| {
-        let mut all = BTreeMap::new();
-        for command in ["lint", "typecheck", "format", "docs"] {
-            let mut labels: Vec<&'static str> =
-                core_labels(command).into_iter().map(leak).collect();
-            for language in dx_families::quality_languages() {
-                labels.extend(language.labels(command).into_iter().map(leak));
-            }
-            if command == "docs" {
-                for language in dx_families::docs_languages() {
-                    labels.extend(language.labels().into_iter().map(leak));
-                }
-            }
-            all.insert(command, &*Box::leak(labels.into_boxed_slice()));
-        }
-        all
-    });
-    all.get(command).copied().unwrap_or_default()
-}
-
-#[must_use]
-#[expect(
-    clippy::match_same_arms,
-    reason = "one arm per command keeps each command spec independent"
-)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear sequence of steps read top to bottom"
-)]
-pub fn spec(command: Command) -> CommandSpec {
-    match command {
-        Command::Lint => CommandSpec {
-            command,
-            aspects: with_languages("lint"),
-            reports: &[StandardFormat::Sarif],
-        },
-        Command::Typecheck => CommandSpec {
-            command,
-            aspects: with_languages("typecheck"),
-            reports: &[StandardFormat::Sarif],
-        },
-        Command::Format => CommandSpec {
-            command,
-            aspects: with_languages("format"),
-            reports: &[],
-        },
-        Command::Generate => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Build => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[StandardFormat::Failures],
-        },
-        Command::Test => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[
-                StandardFormat::Junit,
-                StandardFormat::Failures,
-                StandardFormat::Results,
-            ],
-        },
-        Command::Coverage => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[
-                StandardFormat::Lcov,
-                StandardFormat::Sources,
-                StandardFormat::Failures,
-                StandardFormat::Results,
-            ],
-        },
-        Command::Run => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Deploy => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Check => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[
-                StandardFormat::Sarif,
-                StandardFormat::Lcov,
-                StandardFormat::Sources,
-            ],
-        },
-        Command::Clean => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Sync => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Bench
-        | Command::Lock
-        | Command::Init
-        | Command::Upgrade
-        | Command::Worktree
-        | Command::Fuzz
-        | Command::Status
-        | Command::Config
-        | Command::Fetch
-        | Command::Watch
-        | Command::Completion => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Security => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[StandardFormat::Sarif],
-        },
-        Command::License => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[
-                StandardFormat::Sarif,
-                StandardFormat::Spdx,
-                StandardFormat::Cyclonedx,
-            ],
-        },
-        Command::Update => CommandSpec {
-            command,
-            aspects: &[],
-            reports: &[],
-        },
-        Command::Docs => CommandSpec {
-            command,
-            aspects: with_languages("docs"),
-            reports: &[],
-        },
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct Consumer<'a> {
-    pub extensions: &'a BTreeSet<String>,
-}
-
-#[must_use]
-pub fn aspects_for(command: Command, consumer: Consumer<'_>) -> Vec<&'static str> {
-    spec(command)
-        .aspects
-        .iter()
-        .copied()
-        .filter(|aspect| wanted(aspect, consumer))
-        .collect()
-}
-
-fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
-    let (file, name) = label.split_once('%').unwrap_or((label, ""));
-    if let Some(row) = dx_families::core_scoped_quality()
-        .iter()
-        .find(|row| row.bzl == file && row.aspects.values().flatten().any(|aspect| aspect == name))
-    {
-        return row.wanted(consumer.extensions);
-    }
-    if let Some(language) = quality_owner(file) {
-        return language.wanted(consumer.extensions);
-    }
-    dx_families::docs_languages()
-        .iter()
-        .find(|language| language.bzl == file)
-        .is_none_or(|language| {
-            language
-                .file_extensions
-                .iter()
-                .any(|extension| consumer.extensions.contains(extension))
-        })
-}
-
-#[must_use]
-pub fn runs_on(label: &str, platform: &str) -> bool {
-    let file = label.split_once('%').map_or(label, |(file, _)| file);
-    quality_owner(file).is_none_or(|language| language.runs_on(platform))
-}
-
-fn quality_owner(file: &str) -> Option<&'static dx_families::QualityFiles> {
-    dx_families::quality_languages()
-        .iter()
-        .find(|language| language.bzl == file && !language.aspects.is_empty())
-}
-
-pub fn all_aspect_labels() -> Vec<String> {
-    use clap::ValueEnum;
-    let mut labels: Vec<String> = Command::value_variants()
-        .iter()
-        .flat_map(|command| {
-            let entry = spec(*command);
-            entry.aspects.iter().copied()
-        })
-        .map(rules_dx_label)
-        .collect();
-    labels.extend(super::managed::managed_aspects());
-    labels.sort();
-    labels.dedup();
-    labels
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,7 +22,7 @@ mod tests {
 
     #[test]
     fn labels_point_at_the_file_that_defines_the_aspect() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let entry = spec(*command);
             for label in entry.aspects {
@@ -481,7 +231,7 @@ mod tests {
 
     #[test]
     fn every_non_core_aspect_label_maps_to_one_language_file() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let entry = spec(*command);
             for label in entry.aspects {
@@ -586,7 +336,7 @@ mod tests {
 
     #[test]
     fn every_language_file_has_aspects() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for language in dx_families::quality_languages() {
             let used = Command::value_variants().iter().any(|command| {
                 let entry = spec(*command);
@@ -610,7 +360,7 @@ mod tests {
 
     #[test]
     fn registry_aspects_are_relative_to_rules_dx() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let entry = spec(*command);
             for aspect in entry.aspects {
@@ -756,7 +506,7 @@ mod tests {
 
     #[test]
     fn every_standard_format_reaches_at_least_one_command() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for format in [
             StandardFormat::Sarif,
             StandardFormat::Junit,
@@ -775,4 +525,269 @@ mod tests {
             );
         }
     }
+}
+use super::rules_dx_label;
+use crate::args::Command;
+use crate::reports::StandardFormat;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+/// Command spec.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandSpec {
+    /// Str.
+    pub aspects: &'static [&'static str],
+    /// Command.
+    pub command: Command,
+    /// Reports.
+    pub reports: &'static [StandardFormat],
+}
+
+impl CommandSpec {
+    /// Accepts report.
+    #[must_use]
+    #[inline]
+    pub fn accepts_report(&self, format: &str) -> bool {
+        StandardFormat::parse(format).is_some_and(|parsed| self.reports.contains(&parsed))
+    }
+}
+
+/// Consumer.
+#[derive(Debug, Clone, Copy)]
+pub struct Consumer<'a> {
+    /// Extensions.
+    pub extensions: &'a BTreeSet<String>,
+}
+
+fn leak(label: String) -> &'static str {
+    Box::leak(label.into_boxed_str())
+}
+
+fn core_labels(command: &str) -> Vec<String> {
+    if command == "docs" {
+        return dx_families::core_docs()
+            .iter()
+            .flat_map(dx_families::DocsFiles::labels)
+            .collect();
+    }
+    dx_families::core_quality()
+        .iter()
+        .flat_map(|files| files.labels(command))
+        .collect()
+}
+
+fn with_languages(command: &'static str) -> &'static [&'static str] {
+    static ALL: OnceLock<BTreeMap<&'static str, &'static [&'static str]>> = OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        let mut all = BTreeMap::new();
+        for command in ["lint", "typecheck", "format", "docs"] {
+            let mut labels: Vec<&'static str> =
+                core_labels(command).into_iter().map(leak).collect();
+            for language in dx_families::quality_languages() {
+                labels.extend(language.labels(command).into_iter().map(leak));
+            }
+            if command == "docs" {
+                for language in dx_families::docs_languages() {
+                    labels.extend(language.labels().into_iter().map(leak));
+                }
+            }
+            all.insert(command, &*Box::leak(labels.into_boxed_slice()));
+        }
+        all
+    });
+    all.get(command).copied().unwrap_or_default()
+}
+
+#[must_use]
+#[expect(
+    clippy::match_same_arms,
+    reason = "one arm per command keeps each command spec independent"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one linear sequence of steps read top to bottom"
+)]
+/// Spec.
+#[inline]
+pub fn spec(command: Command) -> CommandSpec {
+    match command {
+        Command::Lint => CommandSpec {
+            command,
+            aspects: with_languages("lint"),
+            reports: &[StandardFormat::Sarif],
+        },
+        Command::Typecheck => CommandSpec {
+            command,
+            aspects: with_languages("typecheck"),
+            reports: &[StandardFormat::Sarif],
+        },
+        Command::Format => CommandSpec {
+            command,
+            aspects: with_languages("format"),
+            reports: &[],
+        },
+        Command::Generate => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[],
+        },
+        Command::Build => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[StandardFormat::Failures],
+        },
+        Command::Test => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[
+                StandardFormat::Junit,
+                StandardFormat::Failures,
+                StandardFormat::Results,
+            ],
+        },
+        Command::Coverage => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[
+                StandardFormat::Lcov,
+                StandardFormat::Sources,
+                StandardFormat::Failures,
+                StandardFormat::Results,
+            ],
+        },
+        Command::Run => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[],
+        },
+        Command::Deploy => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[],
+        },
+        Command::Check => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[
+                StandardFormat::Sarif,
+                StandardFormat::Lcov,
+                StandardFormat::Sources,
+            ],
+        },
+        Command::Clean => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[],
+        },
+        Command::Sync => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[],
+        },
+        Command::Bench
+        | Command::Lock
+        | Command::Init
+        | Command::Upgrade
+        | Command::Worktree
+        | Command::Fuzz
+        | Command::Status
+        | Command::Config
+        | Command::Fetch
+        | Command::Watch
+        | Command::Completion => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[],
+        },
+        Command::Security => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[StandardFormat::Sarif],
+        },
+        Command::License => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[
+                StandardFormat::Sarif,
+                StandardFormat::Spdx,
+                StandardFormat::Cyclonedx,
+            ],
+        },
+        Command::Update => CommandSpec {
+            command,
+            aspects: &[],
+            reports: &[],
+        },
+        Command::Docs => CommandSpec {
+            command,
+            aspects: with_languages("docs"),
+            reports: &[],
+        },
+    }
+}
+
+/// Aspects for.
+#[must_use]
+#[inline]
+pub fn aspects_for(command: Command, consumer: Consumer<'_>) -> Vec<&'static str> {
+    spec(command)
+        .aspects
+        .iter()
+        .copied()
+        .filter(|aspect| wanted(aspect, consumer))
+        .collect()
+}
+
+fn wanted(label: &str, consumer: Consumer<'_>) -> bool {
+    let (file, name) = label.split_once('%').unwrap_or((label, ""));
+    if let Some(row) = dx_families::core_scoped_quality()
+        .iter()
+        .find(|row| row.bzl == file && row.aspects.values().flatten().any(|aspect| aspect == name))
+    {
+        return row.wanted(consumer.extensions);
+    }
+    if let Some(language) = quality_owner(file) {
+        return language.wanted(consumer.extensions);
+    }
+    dx_families::docs_languages()
+        .iter()
+        .find(|language| language.bzl == file)
+        .is_none_or(|language| {
+            language
+                .file_extensions
+                .iter()
+                .any(|extension| consumer.extensions.contains(extension))
+        })
+}
+
+/// Runs on.
+#[must_use]
+#[inline]
+pub fn runs_on(label: &str, platform: &str) -> bool {
+    let file = label.split_once('%').map_or(label, |(file, _)| file);
+    quality_owner(file).is_none_or(|language| language.runs_on(platform))
+}
+
+fn quality_owner(file: &str) -> Option<&'static dx_families::QualityFiles> {
+    dx_families::quality_languages()
+        .iter()
+        .find(|language| language.bzl == file && !language.aspects.is_empty())
+}
+
+/// All aspect labels.
+#[inline]
+pub fn all_aspect_labels() -> Vec<String> {
+    use clap::ValueEnum as _;
+    let mut labels: Vec<String> = Command::value_variants()
+        .iter()
+        .flat_map(|command| {
+            let entry = spec(*command);
+            entry.aspects.iter().copied()
+        })
+        .map(rules_dx_label)
+        .collect();
+    labels.extend(super::managed::managed_aspects());
+    labels.sort();
+    labels.dedup();
+    labels
 }

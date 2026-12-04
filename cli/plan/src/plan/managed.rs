@@ -4,6 +4,12 @@ use dx_process::ProtectedFlag;
 use super::{BuildPlan, bep_guards, bep_options};
 use crate::args::Command;
 
+/// Plan managed.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_managed(
     command: Command,
     scope: &dx_setup::SetupScope,
@@ -37,6 +43,12 @@ pub fn plan_managed(
     Ok(BuildPlan { argv, summary })
 }
 
+/// Plan managed with roots.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn plan_managed_with_roots(
     command: Command,
     roots: &[String],
@@ -49,7 +61,9 @@ pub fn plan_managed_with_roots(
     Ok(BuildPlan { argv, summary })
 }
 
+/// Managed aspects.
 #[must_use]
+#[inline]
 pub fn managed_aspects() -> [String; 2] {
     let repo = super::rules_dx_repo();
     [
@@ -107,6 +121,8 @@ fn managed_argv(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan::DOWNLOAD_ALL_FLAG;
+    use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
     use dx_error::ErrorKind;
     use dx_testing::cli::strings;
 
@@ -216,12 +232,12 @@ mod tests {
                 let download = plan
                     .argv
                     .iter()
-                    .position(|arg| arg == crate::plan::DOWNLOAD_TOPLEVEL_FLAG)
+                    .position(|arg| arg == DOWNLOAD_TOPLEVEL_FLAG)
                     .expect("toplevel forced");
                 assert!(config < download, "{command:?}: {plan:?}");
                 assert_eq!(
                     last_download_flag(&plan.argv),
-                    Some(crate::plan::DOWNLOAD_TOPLEVEL_FLAG),
+                    Some(DOWNLOAD_TOPLEVEL_FLAG),
                     "{command:?}: {plan:?}"
                 );
             }
@@ -233,26 +249,17 @@ mod tests {
         use dx_setup::SetupScope;
 
         for (option, expected) in [
-            (
-                "--remote_download_outputs=toplevel",
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
-            ),
-            (
-                "--remote_download_toplevel",
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
-            ),
-            (
-                "--remote_download_outputs=all",
-                crate::plan::DOWNLOAD_ALL_FLAG,
-            ),
-            ("--remote_download_all", crate::plan::DOWNLOAD_ALL_FLAG),
+            ("--remote_download_outputs=toplevel", DOWNLOAD_TOPLEVEL_FLAG),
+            ("--remote_download_toplevel", DOWNLOAD_TOPLEVEL_FLAG),
+            ("--remote_download_outputs=all", DOWNLOAD_ALL_FLAG),
+            ("--remote_download_all", DOWNLOAD_ALL_FLAG),
             (
                 "--nobuild_event_json_file_path_conversion",
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                DOWNLOAD_TOPLEVEL_FLAG,
             ),
             (
                 "--build_event_json_file_path_conversion=false",
-                crate::plan::DOWNLOAD_TOPLEVEL_FLAG,
+                DOWNLOAD_TOPLEVEL_FLAG,
             ),
         ] {
             let plan = plan_managed(
@@ -276,7 +283,7 @@ mod tests {
         .expect("last download choice wins");
         assert_eq!(
             last_download_flag(&plan.argv),
-            Some(crate::plan::DOWNLOAD_TOPLEVEL_FLAG),
+            Some(DOWNLOAD_TOPLEVEL_FLAG),
             "{plan:?}"
         );
     }

@@ -21,10 +21,20 @@ go_bench(
 
 sh_test(
     name = "parse_bench_run_test",
-    srcs = ["run_test.sh"],
+    srcs = ["//tools/testing:bench_output_test.sh"],
     args = [
-        "$(rootpath :parse_bench_bin)",
         "$(rootpath //tools/testing:bench_json_check)",
+        "'BenchmarkParse ns/op'",
+        "'BenchmarkParse B/op'",
+        "'BenchmarkParse allocs/op'",
+        "--",
+        "$(rootpath //go/private:bench_run.sh)",
+        "$(rootpath :parse_bench_bin)",
+        "-test.bench=.",
+        "-test.run=^$$",
+        "-test.benchmem",
+        "-test.benchtime=10x",
+        "-test.count=1",
     ],
     data = [
         "//tools/testing:bench_json_check",

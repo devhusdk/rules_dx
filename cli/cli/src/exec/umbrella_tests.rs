@@ -2257,23 +2257,13 @@ fn check_merged_document_is_deterministic() {
 
 #[test]
 fn umbrella_broken_pipe_stdout_fails_with_141() {
-    struct BrokenPipe;
-    impl Write for BrokenPipe {
-        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-            Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
-        }
-    }
-
     let harness = umbrella_clean("umbrella-broken-pipe");
     let inv = umbrella_invocation(
         &harness,
         &["check", "--output=text", "--report=sarif=out.sarif"],
     );
     let runner = harness.runner();
-    let mut out = BrokenPipe;
+    let mut out = dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe);
     let mut err = Vec::new();
     assert_eq!(harness.run_streams(&inv, &runner, &mut out, &mut err), 141);
     assert_eq!(

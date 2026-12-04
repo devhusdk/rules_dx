@@ -1,3 +1,0 @@
-input {"DX_PLATFORMS": "{\"a\":1}"}
-exit 1
-says dx-ci: DX_PLATFORMS is a JSON object, not an array.

@@ -1,5 +1,5 @@
 {
-  "checksum": "ce4d8d1ccceb499a68e33a9fdf319b9c1ff91c7e621143bbdd568043eed0d37c",
+  "checksum": "a52feb0165722619ffcd231da65db2607091443301183cac25fbcf34ed984c4c",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -15301,19 +15301,6 @@
       ],
       "version": "1.0.18"
     },
-    "java_app_cli_fixture 0.0.0": {
-      "common_attrs": {
-        "edition": "2024"
-      },
-      "license": "Apache-2.0",
-      "license_ids": [
-        "Apache-2.0"
-      ],
-      "name": "java_app_cli_fixture",
-      "repository": null,
-      "targets": [],
-      "version": "0.0.0"
-    },
     "jni 0.22.4": {
       "build_script_attrs": {
         "build_script_env": {
@@ -16166,19 +16153,6 @@
         }
       ],
       "version": "0.1.6"
-    },
-    "kotlin_app_cli_fixture 0.0.0": {
-      "common_attrs": {
-        "edition": "2024"
-      },
-      "license": "Apache-2.0",
-      "license_ids": [
-        "Apache-2.0"
-      ],
-      "name": "kotlin_app_cli_fixture",
-      "repository": null,
-      "targets": [],
-      "version": "0.0.0"
     },
     "kqueue 1.2.1": {
       "common_attrs": {
@@ -34439,14 +34413,12 @@
     "hex_lock 0.0.0": "elixir/private/tools/hex_lock",
     "ide_tests 0.0.0": "tools/ide_tests",
     "image_demo 0.0.0": "deploy/private/image_demo",
-    "java_app_cli_fixture 0.0.0": "java/tests/fixtures/java_app/java_app_cli_fixture",
     "julia_extract 0.0.0": "tools/docs/julia/julia_extract",
     "julia_jet 0.0.0": "julia/private/tools/julia_jet",
     "julia_lint 0.0.0": "julia/private/tools/julia_lint",
     "julia_tools 0.0.0": "julia/private/julia_tools",
     "jvm_convert 0.0.0": "tools/docs/jvm/jvm_convert",
     "jvm_docs_tests 0.0.0": "tools/docs/jvm_docs_tests",
-    "kotlin_app_cli_fixture 0.0.0": "kotlin/tests/fixtures/kotlin_app/kotlin_app_cli_fixture",
     "lua_extract 0.0.0": "tools/docs/lua/lua_extract",
     "lua_lock 0.0.0": "lua/private/tools/lua_lock",
     "maven_lock 0.0.0": "java/private/tools/maven_lock",

@@ -470,6 +470,70 @@ pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
         .collect())
 }
 
+#[track_caller]
+#[expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test helper: a failed setup fails the test"
+)]
+pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
+    let archives = std::env::var("DX_CUDA_ARCHIVES").unwrap();
+    let mut checked = 0;
+    for path in archives
+        .split_whitespace()
+        .filter(|path| suffixes.iter().any(|suffix| path.ends_with(suffix)))
+    {
+        let bytes = dx_testing::read_runfile(path);
+        let entries = sorted(device_code(&bytes).unwrap());
+        if entries != sorted(expected.to_vec()) {
+            let members: Vec<_> = archive_members(&bytes)
+                .unwrap()
+                .iter()
+                .map(|(name, data)| (name.clone(), data.len(), data.get(..8).map(<[u8]>::to_vec)))
+                .collect();
+            panic!(
+                "{path}: {entries:?} != {:?}: {members:?}",
+                sorted(expected.to_vec())
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked > 0, "no static archive in {archives}");
+}
+
+#[must_use]
+#[track_caller]
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper: a failed setup fails the test"
+)]
+pub fn binary_with_device_code(expected: &[Entry]) -> Vec<u8> {
+    let binary = dx_testing::read_runfile(&std::env::var("DX_CUDA_BINARY").unwrap());
+    assert_eq!(
+        sorted(device_code(&binary).unwrap()),
+        sorted(expected.to_vec())
+    );
+    binary
+}
+
+#[must_use]
+#[track_caller]
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper: a failed setup fails the test"
+)]
+pub fn static_runtime_needed(binary: &[u8], what: &str) -> Vec<String> {
+    let needed = needed_libraries(binary).unwrap();
+    assert!(!needed.is_empty(), "the {what} links libc dynamically");
+    assert!(
+        needed
+            .iter()
+            .all(|lib| !lib.to_ascii_lowercase().contains("cudart")),
+        "static runtime must not need libcudart: {needed:?}"
+    );
+    needed
+}
+
 #[cfg(test)]
 #[expect(
     clippy::cast_possible_truncation,

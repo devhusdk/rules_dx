@@ -1,4 +1,4 @@
-use dx_testing_image::fatbin::{self, Entry, Kind, sorted};
+use dx_testing_image::fatbin::{self, Entry, Kind};
 
 /// `compute_80:compute_80,sm_80` gives PTX and SASS for 8.0; `sm_90` gives SASS only.
 fn expected() -> Vec<Entry> {
@@ -20,27 +20,11 @@ fn expected() -> Vec<Entry> {
 
 #[test]
 fn kernels_archive_holds_device_code_for_each_arch() {
-    let archives = std::env::var("DX_CUDA_ARCHIVES").unwrap();
-    let mut checked = 0;
-    for path in archives.split_whitespace().filter(|p| p.ends_with(".a")) {
-        let entries = fatbin::device_code(&dx_testing::read_runfile(path)).unwrap();
-        assert_eq!(sorted(entries), sorted(expected()), "{path}");
-        checked += 1;
-    }
-    assert!(checked > 0, "no static archive in {archives}");
+    fatbin::assert_archives_hold(&expected(), &[".a"]);
 }
 
 #[test]
 fn app_holds_device_code_and_links_the_static_runtime() {
-    let binary = dx_testing::read_runfile(&std::env::var("DX_CUDA_BINARY").unwrap());
-    assert_eq!(
-        sorted(fatbin::device_code(&binary).unwrap()),
-        sorted(expected())
-    );
-    let needed = fatbin::needed_libraries(&binary).unwrap();
-    assert!(!needed.is_empty(), "the app links libc dynamically");
-    assert!(
-        needed.iter().all(|lib| !lib.starts_with("libcudart")),
-        "static runtime must not need libcudart: {needed:?}"
-    );
+    let binary = fatbin::binary_with_device_code(&expected());
+    let _needed = fatbin::static_runtime_needed(&binary, "app");
 }

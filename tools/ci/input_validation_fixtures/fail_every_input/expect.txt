@@ -1,6 +1,0 @@
-input {"DX_BENCH_MAX_REGRESSION": "101", "DX_FUZZ_TIME": "soon", "DX_INVOCATION_ID": "a/b", "DX_PLATFORMS": "[\"plan9_x86_64\"]"}
-exit 1
-says dx-ci: DX_PLATFORMS names unknown platform 'plan9_x86_64'.
-says dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens.
-says dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h.
-says dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100.

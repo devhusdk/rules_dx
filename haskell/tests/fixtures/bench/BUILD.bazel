@@ -24,10 +24,15 @@ haskell_bench(
 sh_test(
     name = "sum_bench_run_test",
     timeout = "short",
-    srcs = ["run_test.sh"],
+    srcs = ["//tools/testing:bench_output_test.sh"],
     args = [
-        "$(rootpath :sum_bench_bin)",
         "$(rootpath //tools/testing:bench_json_check)",
+        "'All.sum ns/op'",
+        "--",
+        "$(rootpath //haskell/private:bench_run.sh)",
+        "$(rootpath :sum_bench_bin)",
+        "--stdev",
+        "100",
     ],
     data = [
         ":sum_bench_bin",

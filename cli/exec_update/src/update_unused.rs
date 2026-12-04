@@ -956,9 +956,7 @@ mod tests {
     }
 
     fn write(root: &Path, rel: &str, text: &str) {
-        let path = root.join(rel);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
+        dx_test_scratch::write(root, rel, text).unwrap();
     }
 
     #[test]

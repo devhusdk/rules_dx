@@ -17,11 +17,16 @@ rust_bench(
 
 sh_test(
     name = "parse_bench_run_test",
-    srcs = ["run_test.sh"],
+    srcs = ["@rules_dx//tools/testing:bench_output_test.sh"],
     args = [
-        "$(rootpath :parse_bench_bin)",
-        "$(rootpath @rules_dx//cli/runtime:dx_runtime)",
         "$(rootpath @rules_dx//tools/testing:bench_json_check)",
+        "parse_small",
+        "--",
+        "$(rootpath @rules_dx//cli/runtime:dx_runtime)",
+        "$(rootpath :parse_bench_bin)",
+        "--bench",
+        "--output-format",
+        "bencher",
     ],
     data = [
         "@rules_dx//tools/testing:bench_json_check",

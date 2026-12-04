@@ -1,3 +1,0 @@
-input {"DX_BENCH_MAX_REGRESSION": "eighty"}
-exit 1
-says dx-ci: DX_BENCH_MAX_REGRESSION='eighty' is not a whole percent from 0 to 100.

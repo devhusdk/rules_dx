@@ -258,18 +258,6 @@ fn the_report_shares_a_run_with_junit_and_may_go_to_stdout() {
     assert_eq!(code, 2, "{err}");
 }
 
-struct BrokenPipe;
-
-impl std::io::Write for BrokenPipe {
-    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-        Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
-    }
-}
-
 #[test]
 fn a_broken_stdout_keeps_bazels_code() {
     let harness = with_bep("fr-broken", 5, vec![action("//c:bin", "CppLink", None)]);
@@ -279,7 +267,12 @@ fn a_broken_stdout_keeps_bazels_code() {
     ] {
         let inv = invocation(words);
         let runner = harness.runner();
-        let code = harness.run_streams(&inv, &runner, &mut BrokenPipe, &mut Vec::new());
+        let code = harness.run_streams(
+            &inv,
+            &runner,
+            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            &mut Vec::new(),
+        );
         assert_eq!(code, 5, "{words:?}");
     }
 }

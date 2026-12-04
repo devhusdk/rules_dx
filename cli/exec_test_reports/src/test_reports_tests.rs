@@ -66,7 +66,7 @@ fn coverage_sources_returns_the_write_code_when_stdout_fails() {
         &account,
         dx_output::OutputMode::Json,
         false,
-        &mut BrokenPipe,
+        &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
         &mut Vec::new(),
     );
     assert_eq!(got, Err(dx_process::broken_pipe_code()));
@@ -261,31 +261,13 @@ fn coverage_threshold_passes_without_minimum_and_fails_on_incomplete_evidence() 
     assert!(out.is_empty() && err.is_empty());
 }
 
-struct BrokenPipe;
-
-impl std::io::Write for BrokenPipe {
-    fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::BrokenPipe,
-            "broken pipe",
-        ))
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::BrokenPipe,
-            "broken pipe",
-        ))
-    }
-}
-
 #[test]
 fn announce_incomplete_returns_the_stdout_code_when_stdout_breaks() {
     let mut err = Vec::new();
     assert_eq!(
         super::announce_incomplete(
             dx_output::OutputMode::Json,
-            &mut BrokenPipe,
+            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
             &mut err,
             "no test.xml"
         ),
@@ -303,7 +285,7 @@ fn coverage_threshold_returns_the_stdout_code_when_stdout_breaks() {
             Some(&account),
             &super::Sources::default(),
             dx_output::OutputMode::Json,
-            &mut BrokenPipe,
+            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
             &mut err,
         ),
         Err(dx_process::broken_pipe_code())
@@ -315,7 +297,7 @@ fn a_text_report_announcement_returns_the_stdout_code_when_stdout_breaks() {
     let dir = dx_test_scratch::scratch("dx-exec-test-report-sink-broken-").expect("scratch");
     let mut err = Vec::new();
     let mut sink = super::ReportSink {
-        out: &mut BrokenPipe,
+        out: &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
         err: &mut err,
         output: dx_output::OutputMode::Text { quiet: false },
         workspace: dir.path(),

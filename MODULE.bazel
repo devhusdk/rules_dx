@@ -3261,8 +3261,6 @@ crate.from_cargo(
         "//tools/docs/components:Cargo.toml",
         "//tools/docs/powershell:Cargo.toml",
         "//tools/docs/rust:Cargo.toml",
-        "//kotlin/tests/fixtures/kotlin_app/cli:Cargo.toml",
-        "//java/tests/fixtures/java_app/cli:Cargo.toml",
         "//typescript/tests/fixtures/scoped:Cargo.toml",
         "//cuda/tests:Cargo.toml",
         "//tools/ci:Cargo.toml",

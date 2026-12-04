@@ -599,7 +599,6 @@ mod tests {
     use super::*;
     use crate::adopt::test_support::{event, event_kinds, invocation, json_events, run};
     use dx_adopt::{DX_VERSION, MODULE_VERSION};
-    use std::io;
 
     #[test]
     fn owned_list_covers_launcher_preset_and_override_paths() {
@@ -1348,18 +1347,6 @@ mod tests {
         assert_eq!(kinds[kinds.len() - 1], "command_finished");
     }
 
-    struct BrokenPipeWriter;
-
-    impl Write for BrokenPipeWriter {
-        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-            Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
-        }
-    }
-
     #[test]
     fn status_broken_pipe_returns_141() {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
@@ -1370,7 +1357,12 @@ mod tests {
             std::fs::write(root.join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
             write_module(&root);
             let mut err = Vec::new();
-            let code = execute_status(&inv, &root, &mut BrokenPipeWriter, &mut err);
+            let code = execute_status(
+                &inv,
+                &root,
+                &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+                &mut err,
+            );
             assert_eq!(code, 128 + 13, "words: {words:?}");
         }
     }

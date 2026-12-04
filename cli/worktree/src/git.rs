@@ -5,7 +5,6 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_until,
@@ -28,6 +27,7 @@ fn base(cwd: &Path) -> Command {
 fn command(cwd: &Path) -> Command {
     #[cfg(test)]
     {
+        use std::sync::OnceLock;
         static SANDBOX: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
         let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::scratch("worktree-git").unwrap());
         let mut command = base(cwd);

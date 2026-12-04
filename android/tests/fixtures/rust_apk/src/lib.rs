@@ -5,7 +5,8 @@
     reason = "the activity loads unmangled C entry points and reads an asset buffer"
 )]
 
-use std::sync::atomic::{AtomicI32, Ordering};
+use core::sync::atomic::{AtomicI32, Ordering};
+use std::slice;
 
 const ASSET_TEXT: &str = "hello from the packaged asset";
 
@@ -17,28 +18,22 @@ static KEYS: AtomicI32 = AtomicI32::new(0);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum Lifecycle {
+    /// Created.
     Created = 0,
+    /// Started.
     Started = 1,
+    /// Resumed.
     Resumed = 2,
+    /// Paused.
     Paused = 3,
+    /// Stopped.
     Stopped = 4,
+    /// Destroyed.
     Destroyed = 5,
 }
 
 impl Lifecycle {
-    fn from_code(code: i32) -> Option<Self> {
-        match code {
-            0 => Some(Self::Created),
-            1 => Some(Self::Started),
-            2 => Some(Self::Resumed),
-            3 => Some(Self::Paused),
-            4 => Some(Self::Stopped),
-            5 => Some(Self::Destroyed),
-            _ => None,
-        }
-    }
-
-    fn allows(self, next: Self) -> bool {
+    const fn allows(self, next: Self) -> bool {
         matches!(
             (self, next),
             (Self::Created, Self::Started)
@@ -52,9 +47,20 @@ impl Lifecycle {
                 | (Self::Created, Self::Destroyed)
         )
     }
+    const fn from_code(code: i32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Created),
+            1 => Some(Self::Started),
+            2 => Some(Self::Resumed),
+            3 => Some(Self::Paused),
+            4 => Some(Self::Stopped),
+            5 => Some(Self::Destroyed),
+            _ => None,
+        }
+    }
 }
 
-/// Status reported to the NativeActivity entry point after startup.
+/// Status reported to the `NativeActivity` entry point after startup.
 #[unsafe(no_mangle)]
 pub extern "C" fn app_main() -> i32 {
     LIFECYCLE.store(Lifecycle::Created as i32, Ordering::SeqCst);
@@ -101,18 +107,20 @@ pub unsafe extern "C" fn app_asset_check(data: *const u8, len: usize) -> i32 {
         return 1;
     }
     // SAFETY: the pointer and length describe a live byte buffer, or the pointer is null and checked first.
-    let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+    let bytes = unsafe { slice::from_raw_parts(data, len) };
     i32::from(bytes.trim_ascii_end() != ASSET_TEXT.as_bytes())
 }
 
 /// Asset path the application loads at startup.
-pub fn asset_name() -> &'static str {
+#[inline]
+pub const fn asset_name() -> &'static str {
     "message.txt"
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::ptr;
     use std::sync::Mutex;
 
     static SERIAL: Mutex<()> = Mutex::new(());
@@ -120,7 +128,7 @@ mod tests {
     #[test]
     fn startup_reports_ready_status() {
         let _guard = SERIAL.lock().unwrap();
-        assert_eq!(app_main(), 42);
+        assert_eq!(app_main(), 42i32);
     }
 
     #[test]
@@ -132,36 +140,36 @@ mod tests {
     fn lifecycle_follows_the_activity_order() {
         let _guard = SERIAL.lock().unwrap();
         app_main();
-        assert_eq!(app_lifecycle(1), 1);
-        assert_eq!(app_lifecycle(2), 2);
-        assert_eq!(app_lifecycle(3), 3);
-        assert_eq!(app_lifecycle(2), 2);
-        assert_eq!(app_lifecycle(3), 3);
-        assert_eq!(app_lifecycle(4), 4);
-        assert_eq!(app_lifecycle(1), 1);
-        assert_eq!(app_lifecycle(4), 4);
-        assert_eq!(app_lifecycle(5), 5);
+        assert_eq!(app_lifecycle(1), 1i32);
+        assert_eq!(app_lifecycle(2), 2i32);
+        assert_eq!(app_lifecycle(3), 3i32);
+        assert_eq!(app_lifecycle(2), 2i32);
+        assert_eq!(app_lifecycle(3), 3i32);
+        assert_eq!(app_lifecycle(4), 4i32);
+        assert_eq!(app_lifecycle(1), 1i32);
+        assert_eq!(app_lifecycle(4), 4i32);
+        assert_eq!(app_lifecycle(5), 5i32);
     }
 
     #[test]
     fn lifecycle_rejects_out_of_order_and_unknown_events() {
         let _guard = SERIAL.lock().unwrap();
         app_main();
-        assert_eq!(app_lifecycle(2), -1);
-        assert_eq!(app_lifecycle(9), -1);
-        assert_eq!(app_lifecycle(-1), -1);
-        assert_eq!(app_lifecycle(1), 1);
+        assert_eq!(app_lifecycle(2), -1i32);
+        assert_eq!(app_lifecycle(9), -1i32);
+        assert_eq!(app_lifecycle(-1), -1i32);
+        assert_eq!(app_lifecycle(1), 1i32);
     }
 
     #[test]
     fn input_events_are_counted_per_kind() {
         let _guard = SERIAL.lock().unwrap();
         app_main();
-        assert_eq!(app_touch(), 1);
-        assert_eq!(app_touch(), 2);
-        assert_eq!(app_key(), 1);
+        assert_eq!(app_touch(), 1i32);
+        assert_eq!(app_touch(), 2i32);
+        assert_eq!(app_key(), 1i32);
         app_main();
-        assert_eq!(app_touch(), 1);
+        assert_eq!(app_touch(), 1i32);
     }
 
     #[test]
@@ -169,10 +177,10 @@ mod tests {
         let good = b"hello from the packaged asset\n";
         let bad = b"something else";
         // SAFETY: the pointer and length describe a live byte buffer, or the pointer is null and checked first.
-        assert_eq!(unsafe { app_asset_check(good.as_ptr(), good.len()) }, 0);
+        assert_eq!(unsafe { app_asset_check(good.as_ptr(), good.len()) }, 0i32);
         // SAFETY: the pointer and length describe a live byte buffer, or the pointer is null and checked first.
-        assert_eq!(unsafe { app_asset_check(bad.as_ptr(), bad.len()) }, 1);
+        assert_eq!(unsafe { app_asset_check(bad.as_ptr(), bad.len()) }, 1i32);
         // SAFETY: the pointer and length describe a live byte buffer, or the pointer is null and checked first.
-        assert_eq!(unsafe { app_asset_check(std::ptr::null(), 0) }, 1);
+        assert_eq!(unsafe { app_asset_check(ptr::null(), 0) }, 1i32);
     }
 }

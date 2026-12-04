@@ -907,7 +907,7 @@ pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
             }
             code
         }
-        DeployConfig::Octopus(octopus) => crate::octopus_main(
+        DeployConfig::Octopus(ref octopus) => crate::octopus_main(
             &crate::OctopusLaunch {
                 package_rloc: &octopus.package_rloc,
                 package: &octopus.package,

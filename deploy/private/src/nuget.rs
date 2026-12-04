@@ -20,7 +20,6 @@ use crate::http;
 use quick_xml::encoding;
 use std::fs::File;
 use std::fs;
-use std::path;
 
 #[derive(Debug)]
 pub(crate) enum NugetError {

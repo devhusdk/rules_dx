@@ -25,7 +25,7 @@ use core::error::Error;
 use core::iter;
 use core::str;
 use core::str::Utf8Error;
-use pgp::errors::Error;
+use pgp::errors::Error as PgpError;
 use pgp::packet::SecretKey;
 use pgp::packet::SecretSubkey;
 use quick_xml::escape;
@@ -63,7 +63,7 @@ pub enum MavenError {
     /// Failure: no deployment id.
     NoDeploymentId(String),
     /// Failure: passphrase.
-    Passphrase(Error),
+    Passphrase(PgpError),
     /// Failure: passphrase without key.
     PassphraseWithoutKey,
     /// Failure: pom entity.
@@ -81,17 +81,17 @@ pub enum MavenError {
     /// Failure: pom xml.
     PomXml(quick_xml::Error),
     /// Failure: public key.
-    PublicKey(Error),
+    PublicKey(PgpError),
     /// Failure: read pom.
     ReadPom(PathIoError),
     /// Failure: refused.
     Refused(String),
     /// Failure: signature.
-    Signature(Error),
+    Signature(PgpError),
     /// Failure: signature mismatch.
     SignatureMismatch,
     /// Failure: signing key.
-    SigningKey(Error),
+    SigningKey(PgpError),
     /// Failure: snapshot.
     Snapshot,
     /// Failure: temp dir.

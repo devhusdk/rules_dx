@@ -817,7 +817,7 @@ fn oci_index_image(
         .cloned()
         .ok_or_else(|| oci_invalid("malformed index.json: want a manifests array"))?;
     let mut images: Vec<serde_json::Value> = Vec::new();
-    let mut depth = 0;
+    let mut depth = 0_usize;
     loop {
         let mut nested: Vec<serde_json::Value> = Vec::new();
         for descriptor in level {

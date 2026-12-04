@@ -5,6 +5,7 @@ use crate::archive::archive_extract;
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, exit_text, run_publish, scrubbed_command};
 use crate::stage::tempfile_stage_dir;
 use dx_ecosystems::Ecosystem;
+use dx_process::capture;
 use dx_process::capture::RunError;
 use core::fmt;
 use std::io;

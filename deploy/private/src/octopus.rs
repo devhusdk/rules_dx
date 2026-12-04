@@ -619,14 +619,14 @@ pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
         return octopus_live_main(&package, &drop_spec);
     }
     match octopus_build_drop(&package, outdir, &drop_spec) {
-        Ok(drop) => {
+        Ok(drop_dir) => {
             let build_mode = deploy_build_mode();
             drop(writeln!(io::stdout(), 
                 "octopus_deploy: staged {} {} (build_mode: {build_mode})",
                 spec.project, version
             ));
-            drop(writeln!(io::stdout(), "  drop: {}", drop.display()));
-            drop(writeln!(io::stdout(), "  manifest: {}", drop.join("would-run.txt").display()));
+            drop(writeln!(io::stdout(), "  drop: {}", drop_dir.display()));
+            drop(writeln!(io::stdout(), "  manifest: {}", drop_dir.join("would-run.txt").display()));
             0
         }
         Err(error) => {
@@ -838,9 +838,9 @@ mod tests {
             space: "",
             server: "https://octopus.example.invalid",
         };
-        let drop = octopus_build_drop(&package, &outdir, &spec).expect("drop");
-        assert!(drop.join("release_demo.tar.gz").is_file());
-        let manifest = fs::read_to_string(drop.join("would-run.txt")).expect("manifest");
+        let drop_dir = octopus_build_drop(&package, &outdir, &spec).expect("drop");
+        assert!(drop_dir.join("release_demo.tar.gz").is_file());
+        let manifest = fs::read_to_string(drop_dir.join("would-run.txt")).expect("manifest");
         let lines: Vec<&str> = manifest.lines().collect();
         assert_eq!(
             lines[1..5],

@@ -255,7 +255,7 @@ pub(crate) fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {
     dx_archive::visit(
         file,
         dx_archive::Format::TarGz,
-        archive::LISTING_LIMITS,
+        LISTING_LIMITS,
         |name, _, _| {
             members.push(name.to_owned());
             Ok(())

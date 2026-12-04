@@ -1,5 +1,5 @@
 use crate::config::{stderr_line, stdout_line};
-use crate::archive::basename;
+use crate::archive::{LISTING_LIMITS, basename};
 use crate::run::{
     DeployRun, IdentityMismatch, OwnerGate, PUBLISH_CHILD_ENV_KEEP, check_package_version,
     deploy_build_mode, env_or_empty, exit_text, pages_redact, placeholder_refusal, print_redacted,
@@ -77,11 +77,11 @@ impl fmt::Display for HackageError {
                 write!(f, "{file_name} is not a valid sdist: {source}")
             }
             Self::CabalMismatch {
-                member,
-                name,
-                declared,
-                package,
-                version,
+                ref member,
+                ref name,
+                ref declared,
+                ref package,
+                ref version,
             } => write!(
                 f,
                 "{member} declares {name} {declared}, but the sdist is named {package} {version}"
@@ -164,7 +164,7 @@ pub(crate) fn hackage_read_identity(sdist: &Path) -> Result<(String, String), Ha
     dx_archive::visit(
         open,
         dx_archive::Format::TarGz,
-        archive::LISTING_LIMITS,
+        LISTING_LIMITS,
         |path, _, body| {
             if text.is_some() || path != member {
                 return Ok(());

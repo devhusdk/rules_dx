@@ -1,7 +1,7 @@
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    placeholder_refusal, resolve_version, run_publish, scrubbed_command,
+    placeholder_refusal, resolve_version, run_publish, scrubbed_command, tail_lines,
 };
 use crate::stage::{
     StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
@@ -60,9 +60,9 @@ impl fmt::Display for HexError {
             Self::Io(ref source) => write!(f, "hex_deploy: {source}"),
             Self::Run(ref source) => write!(f, "hex_deploy: {source}"),
             Self::ToolFailed {
-                command,
-                status,
-                lines,
+                ref command,
+                ref status,
+                ref lines,
             } => {
                 write!(f, "hex_deploy: {command} failed with {status}")?;
                 for line in lines {
@@ -164,7 +164,7 @@ fn hex_failure_lines(out: &Captured, key: &str) -> Vec<String> {
         ),
         key,
     );
-    run::tail_lines(
+    tail_lines(
         text.lines().filter(|line| !line.is_empty()),
         HEX_FAILURE_LINES,
     )

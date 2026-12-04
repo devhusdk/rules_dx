@@ -8,11 +8,8 @@ use std::path::{Path, PathBuf};
 use core::error;
 use dx_process::capture;
 use std::env;
-use std::ffi::OsStr;
-use std::fs::File;
 use std::fs;
 use std::io::Error;
-use std::io::ErrorKind;
 use std::process::Command;
 use std::process::Stdio;
 

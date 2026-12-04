@@ -544,7 +544,7 @@ FILE_FAMILY_CASES = [
         binary = "//haskell/private/tools/hlint/bin",
         source_class = "haskell",
         generated = {
-            "matrix/haskell_lint_dirty.hs": "module Dirty where\n\nf :: [Int]\nf = map (\\x -> x) []\n",
+            "matrix/haskell_lint_dirty.hs": "module Dirty where\n\nf :: Int\nf = head []\n",
         },
     ),
     matrix_case(
@@ -565,7 +565,7 @@ FILE_FAMILY_CASES = [
         source_class = "haskell",
         generated = {
             "matrix/haskell_lint_multi/Clean.hs": "module Clean where\n\nmain :: IO ()\nmain = putStrLn \"hello\"\n",
-            "matrix/haskell_lint_multi/Dirty.hs": "module Dirty where\n\nf :: [Int]\nf = map (\\x -> x) []\n",
+            "matrix/haskell_lint_multi/Dirty.hs": "module Dirty where\n\nf :: Int\nf = head []\n",
         },
     ),
     matrix_case(

@@ -10,26 +10,45 @@ PLATFORM_SUPPORT = lang_support("haskell", CELLS, HASKELL_CELLS, "//haskell/priv
 
 HASKELL_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
-STANDARD_GHCOPTS = ["-Wall"]
-
-STRICT_GHCOPTS = [
-    "-Wall",
-    "-Wcompat",
-    "-Wredundant-constraints",
-    "-Widentities",
-    "-Wredundant-bang-patterns",
-    "-Wunticked-promoted-constructors",
-    "-Woperator-whitespace",
+STANDARD_GHCOPTS = [
+    "-Wincomplete-patterns",
     "-Wincomplete-uni-patterns",
     "-Wincomplete-record-updates",
-    "-Wx-partial",
-    "-Wpartial-fields",
-    "-Wmissing-deriving-strategies",
-    "-Wunused-packages",
-    "-Wmissing-home-modules",
+    "-Woverlapping-patterns",
+    "-Wmissing-fields",
+    "-Wmissing-methods",
+    "-Woverflowed-literals",
+    "-Wempty-enumerations",
+    "-Wunused-do-bind",
+    "-Wwrong-do-bind",
+    "-Wunbanged-strict-patterns",
+    "-Winaccessible-code",
+    "-Wtyped-holes",
+    "-Wnoncanonical-monad-instances",
+    "-Wnoncanonical-monoid-instances",
+    "-Wunrecognised-pragmas",
+    "-Wmisplaced-pragmas",
 ]
 
-STRICT_LIBRARY_GHCOPTS = STRICT_GHCOPTS + ["-Wmissing-export-lists"]
+STRICT_GHCOPTS_OFF = [
+    "-Wno-implicit-prelude",
+    "-Wno-missing-safe-haskell-mode",
+    "-Wno-unsafe",
+    "-Wno-safe",
+    "-Wno-trustworthy-safe",
+    "-Wno-inferred-safe-imports",
+    "-Wno-missed-specialisations",
+    "-Wno-all-missed-specialisations",
+    "-Wno-missing-kind-signatures",
+    "-Wno-missing-role-annotations",
+    "-Wno-prepositive-qualified-module",
+    "-Wno-missing-local-signatures",
+    "-Wno-monomorphism-restriction",
+]
+
+STRICT_LIBRARY_GHCOPTS = ["-Weverything"] + STRICT_GHCOPTS_OFF
+
+STRICT_GHCOPTS = STRICT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"]
 
 DEFAULT_GHCOPTS = select({
     Label("//config:config_tier_strict"): STRICT_GHCOPTS,

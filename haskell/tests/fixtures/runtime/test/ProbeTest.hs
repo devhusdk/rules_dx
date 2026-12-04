@@ -5,7 +5,7 @@ import Probe (add, bigPower, platform)
 import System.Exit (exitFailure)
 
 check :: String -> Bool -> IO ()
-check name ok = unless ok (putStrLn ("FAIL: " ++ name) >> exitFailure)
+check name ok = unless ok (putStrLn ("FAIL: " <> name) >> exitFailure)
 
 main :: IO ()
 main = do

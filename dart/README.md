@@ -120,6 +120,19 @@ include it cannot load or an unknown lint is an error. Without a
 `dart_config`, you get only the analyzer's default warnings and no lint
 rules.
 
+### Tiers
+
+`dart_config` extends the tier file of `config_tier`. Both tiers are the analyzer's
+own lint names, listed in `core/quality/tiers/dart/`.
+
+| Tier | Language modes | Lints |
+| --- | --- | --- |
+| `standard` | Analyzer defaults | Only lints that find bugs, such as `unawaited_futures`, `close_sinks` and `cancel_subscriptions` |
+| `strict` | `strict-casts`, `strict-inference` and `strict-raw-types` | Every lint of the pinned analyzer except pairs the analyzer marks as incompatible, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos` |
+
+A test reads the pinned analyzer's lint list, so a lint added by an SDK upgrade
+fails until it is enabled or excluded with a reason.
+
 ## API docs
 
 `dx docs` runs the pinned `dart doc` on every Dart library with a `lib/`

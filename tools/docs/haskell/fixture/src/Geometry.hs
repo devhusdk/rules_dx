@@ -8,7 +8,7 @@ module Geometry
   ) where
 
 -- | A circle.
-data Circle = Circle
+newtype Circle = Circle
   { radius :: Double
   -- ^ The radius.
   }

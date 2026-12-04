@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:colorize_lumberdash/colorize_lumberdash.dart';
 import 'package:dart_apitool/api_tool_cli.dart';
@@ -22,16 +23,16 @@ A set of utilities for Package APIs.
         ..addCommand(DiffCommand())
         ..addCommand(ExtractCommand());
   try {
-    final argParseResult = runner.argParser.parse(arguments);
-    if (argParseResult['version']) {
-      print(await getOwnVersion());
+    final ArgResults argParseResult = runner.argParser.parse(arguments);
+    if (argParseResult['version'] as bool) {
+      stdout.writeln(await getOwnVersion());
       exit(0);
     }
-    final exitCode = await runner.run(arguments);
+    final int? exitCode = await runner.run(arguments);
     exit(exitCode ?? -1);
-  } catch (e) {
-    final errorMessage = ColorUtils.redError(e.toString());
-    final errorPrefix = ColorUtils.boldRedError('Error:');
+  } on Exception catch (e) {
+    final String errorMessage = ColorUtils.redError(e.toString());
+    final String errorPrefix = ColorUtils.boldRedError('Error:');
     stderr.writeln('$errorPrefix $errorMessage');
     exit(1);
   }

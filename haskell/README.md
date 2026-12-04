@@ -67,13 +67,30 @@ flags and family setup.
 `config_tier` warning set ahead of your `ghcopts`. Warnings are errors unless
 `warnings_as_errors = False`.
 
-The `strict` tier, the default, passes `-Wall`, `-Wcompat`,
-`-Wredundant-constraints`, `-Widentities`, `-Wredundant-bang-patterns`,
-`-Wunticked-promoted-constructors`, `-Woperator-whitespace`,
-`-Wincomplete-uni-patterns`, `-Wincomplete-record-updates`, `-Wx-partial`,
-`-Wpartial-fields`, `-Wmissing-deriving-strategies`, `-Wunused-packages` and
-`-Wmissing-home-modules`. Libraries also get `-Wmissing-export-lists`. The
-`standard` tier passes `-Wall`.
+The `strict` tier, the default, passes `-Weverything` and turns off
+`-Wimplicit-prelude`, `-Wmissing-safe-haskell-mode`, `-Wunsafe`, `-Wsafe`,
+`-Wtrustworthy-safe`, `-Winferred-safe-imports`, `-Wmissed-specialisations`,
+`-Wall-missed-specialisations`, `-Wmissing-kind-signatures`,
+`-Wmissing-role-annotations`, `-Wprepositive-qualified-module`,
+`-Wmissing-local-signatures` and `-Wmonomorphism-restriction`.
+`-Wmissing-poly-kind-signatures` stays on. Binaries also turn off
+`-Wmissing-export-lists`. The `standard` tier passes `-Wincomplete-patterns`,
+`-Wincomplete-uni-patterns`, `-Wincomplete-record-updates`,
+`-Woverlapping-patterns`, `-Wmissing-fields`, `-Wmissing-methods`,
+`-Woverflowed-literals`, `-Wempty-enumerations`, `-Wunused-do-bind`,
+`-Wwrong-do-bind`, `-Wunbanged-strict-patterns`, `-Winaccessible-code`,
+`-Wtyped-holes`, `-Wnoncanonical-monad-instances`,
+`-Wnoncanonical-monoid-instances`, `-Wunrecognised-pragmas` and
+`-Wmisplaced-pragmas`.
+
+The same split applies to `dx lint`. The `strict` hlint tier enables every hint
+group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`,
+`partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and
+bans the partial functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`,
+`read`, `error`, `undefined`, `foldl1`, `foldr1`, `maximum`, `minimum` and
+`genericIndex`, the unsafe and debug modules, and per-file `OPTIONS_GHC` flags.
+The `standard` tier reports only hlint hints that are bugs and the partial and
+unsafe functions.
 
 ## Coverage
 

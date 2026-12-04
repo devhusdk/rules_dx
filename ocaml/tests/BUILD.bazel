@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:rlocation.bzl", "runfiles_path")
@@ -69,6 +70,8 @@ rust_test(
     size = "small",
     srcs = ["zanuda_test.rs"],
     data = [
+        "//core/quality/tiers/zanuda:standard.txt",
+        "//core/quality/tiers/zanuda:strict.txt",
         "//ocaml/private/quality:clean_cmts",
         "//ocaml/private/quality:dirty_cmts",
         "//ocaml/private/quality:zanuda",
@@ -78,11 +81,80 @@ rust_test(
     env = {
         "CLEAN_LIST": "$(rootpath //ocaml/private/quality:clean_cmts)",
         "DIRTY_LIST": "$(rootpath //ocaml/private/quality:dirty_cmts)",
+        "STANDARD_TIER": "$(rootpath //core/quality/tiers/zanuda:standard.txt)",
         "STDLIB_CMI": "$(rootpath @dx_ocaml_toolchains//:stdlib_cmi)",
+        "STRICT_TIER": "$(rootpath //core/quality/tiers/zanuda:strict.txt)",
         "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda)",
     },
     tags = ["no-coverage"],
     deps = ["//tools/testing:dx_testing"],
+)
+
+config_setting(
+    name = "linux_arm64_exec",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "linux_x86_64_exec",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "macos_arm64_exec",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+alias(
+    name = "ocamlc",
+    testonly = True,
+    actual = select({
+        ":linux_arm64_exec": "@dx_ocaml_toolchains__linux_arm64//:bin/ocamlc.opt",
+        ":linux_x86_64_exec": "@dx_ocaml_toolchains__linux_x86_64//:bin/ocamlc.opt",
+        ":macos_arm64_exec": "@dx_ocaml_toolchains__macos_arm64//:bin/ocamlc.opt",
+    }),
+)
+
+write_file(
+    name = "tier_opts_json",
+    out = "tier_opts.json",
+    content = [json.encode({
+        "standard": STANDARD_WARNING_OPTS,
+        "strict": STRICT_WARNING_OPTS,
+    })],
+)
+
+rust_test(
+    name = "ocaml_tiers_test",
+    size = "small",
+    srcs = ["ocaml_tiers_test.rs"],
+    crate_name = "ocaml_tiers_test",
+    crate_root = "ocaml_tiers_test.rs",
+    data = [
+        ":ocamlc",
+        ":tier_opts_json",
+        "@dx_ocaml_toolchains//:stdlib_cmi",
+        "@dx_ocaml_toolchains//:stdlib_cmis",
+    ],
+    env = {
+        "OCAMLC": "$(rootpath :ocamlc)",
+        "STDLIB_CMI": "$(rootpath @dx_ocaml_toolchains//:stdlib_cmi)",
+        "TIER_OPTS": "$(rootpath :tier_opts_json)",
+    },
+    tags = ["no-coverage"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@crates//:serde_json",
+    ],
 )
 
 real_source_target(
@@ -301,19 +373,19 @@ dx_wrapper_contract_tests(
             ["-no-bin-annot"],
         ),
         expect_equal(
-            "standard keeps the usual set and drops shadowing and missing-interface warnings",
+            "standard enables only the warnings that point at bugs",
             STANDARD_WARNING_OPTS,
             [
                 "-w",
-                "+a-4-40-42-44-70",
+                "-a+5+8+10+11+14+16+21+23+26+51+53+57+71+73",
             ],
         ),
         expect_equal(
-            "strict enables shadowing warnings and keeps the deprecated alert",
+            "strict enables every warning except the documented exclusions",
             STRICT_WARNING_OPTS,
             [
                 "-w",
-                "+a-4-70",
+                "+a-4-42-70",
             ],
         ),
         expect_equal(

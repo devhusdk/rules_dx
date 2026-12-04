@@ -1,10 +1,13 @@
 import 'package:benchmark_harness/benchmark_harness.dart';
 import 'package:dx_bench/dx_bench.dart';
 
+/// Adds the first thousand integers.
 class SumBench extends BenchmarkBase {
-  SumBench() : super('sum');
+  /// Creates the benchmark.
+  new() : super('sum');
 
-  var total = 0;
+  /// The running sum.
+  int total = 0;
 
   @override
   void run() {

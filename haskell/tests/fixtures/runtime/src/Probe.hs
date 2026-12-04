@@ -2,7 +2,7 @@
 
 module Probe (add, bigPower, platform) where
 
-import Foreign.C.Types (CInt (..))
+import Foreign.C.Types (CInt (CInt))
 
 foreign import ccall unsafe "dx_probe_add" c_add :: CInt -> CInt -> CInt
 

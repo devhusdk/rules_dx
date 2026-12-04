@@ -14,7 +14,7 @@ module Stock
 import Data.List.Split (splitOn)
 import Data.Word (Word32)
 import Foreign.C.String (CStringLen, withCStringLen)
-import Foreign.C.Types (CChar, CSize (..))
+import Foreign.C.Types (CChar, CSize (CSize))
 import Foreign.Ptr (Ptr)
 import Text.Read (readMaybe)
 
@@ -38,19 +38,19 @@ parseItems = mapM parseLine . filter (not . null . snd) . zip [1 :: Int ..] . li
       [name, q, p]
         | not (null name), Just qty <- readMaybe q, Just price <- readMaybe p ->
             Right (Item name qty price)
-      _ -> Left ("malformed line " ++ show n)
+      _ -> Left ("malformed line " <> show n)
 
 lineTotal :: Item -> Int
 lineTotal i = itemQty i * itemPrice i
 
 grandTotal :: [Item] -> Int
-grandTotal = sum . map lineTotal
+grandTotal = sum . fmap lineTotal
 
 render :: [Item] -> String
 render items =
   unlines
-    ([name ++ " " ++ show q ++ " x " ++ show p ++ " = " ++ show (q * p) | Item name q p <- items]
-       ++ ["total " ++ show (grandTotal items)])
+    ([name <> " " <> show q <> " x " <> show p <> " = " <> show (q * p) | Item name q p <- items]
+       <> ["total " <> show (grandTotal items)])
 
 -- | Adler-32 checksum computed by the C library.
 checksumOf :: String -> IO Word32

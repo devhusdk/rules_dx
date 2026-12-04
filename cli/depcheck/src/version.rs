@@ -1,9 +1,52 @@
-use dx_semver::Version;
-
 use crate::ecosystem::python;
 use dx_ecosystems::Language;
+use dx_semver::Version;
 
+const PRERELEASE_MARKERS: [&str; 9] = [
+    "alpha",
+    "beta",
+    "rc",
+    "cr",
+    "pre",
+    "preview",
+    "snapshot",
+    "dev",
+    "milestone",
+];
+
+fn dart_range(spec: &str) -> String {
+    let mut out = String::new();
+    for word in spec.split_whitespace() {
+        let bound = word.starts_with(['<', '>', '=']);
+        if !out.is_empty() && bound {
+            out.push_str(", ");
+        } else if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+fn is_full_version(text: &str) -> bool {
+    version_of(text).is_some_and(|version| version.parts() >= 3)
+}
+
+fn normalize(spec: &str) -> String {
+    let mut text = spec
+        .trim()
+        .trim_matches(|ch| ch == '"' || ch == '\'')
+        .trim()
+        .to_owned();
+    if let Some(head) = text.split(';').next() {
+        text = head.trim().to_owned();
+    }
+    strip_v_prefix(&text)
+}
+
+/// Satisfies for.
 #[must_use]
+#[inline]
 pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
     if eco == Language::Python
         && let Some(matched) = python::satisfies_py(spec, locked)
@@ -23,81 +66,45 @@ pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
     satisfies_non_semver(spec, locked)
 }
 
-fn dart_range(spec: &str) -> String {
-    let mut out = String::new();
-    for word in spec.split_whitespace() {
-        let bound = word.starts_with(['<', '>', '=']);
-        if !out.is_empty() && bound {
-            out.push_str(", ");
-        } else if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(word);
+pub(crate) fn satisfies_non_semver(spec: &str, locked: &str) -> bool {
+    let mut text = normalize(spec);
+    let locked_norm = strip_v_prefix(locked.trim());
+    let mut exact = false;
+    if let Some(rest) = text.strip_prefix("==") {
+        text = rest.trim().to_owned();
+        exact = true;
+    } else if let Some(rest) = text.strip_prefix('=') {
+        text = rest.trim().to_owned();
+        exact = true;
+    } else if let Some(rest) = text.strip_prefix('^') {
+        text = rest.trim().to_owned();
+    } else if let Some(rest) = text.strip_prefix('~') {
+        let rest = rest.trim().to_owned();
+        return version_of(&locked_norm)
+            .and_then(|locked| satisfies_tilde(&rest, &locked))
+            .unwrap_or(rest == locked_norm);
+    } else if text.starts_with(['<', '>', '!']) {
+        return version_of(&locked_norm)
+            .and_then(|locked| satisfies_range(&text, &locked))
+            .unwrap_or(text == locked_norm);
     }
-    out
-}
-
-fn satisfies_semver(spec: &str, locked: &str) -> Option<bool> {
-    let requirement = semver::VersionReq::parse(normalize(spec).as_str()).ok()?;
-    let version = semver::Version::parse(strip_v_prefix(locked.trim()).as_str()).ok()?;
-    Some(requirement.matches(&version))
-}
-
-fn strip_v_prefix(value: &str) -> String {
-    match value.strip_prefix('v') {
-        Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) => rest.to_owned(),
-        _ => value.to_owned(),
+    if text == "*" || text.is_empty() {
+        return true;
     }
-}
-
-fn normalize(spec: &str) -> String {
-    let mut text = spec
-        .trim()
-        .trim_matches(|c| c == '"' || c == '\'')
+    if exact || is_full_version(&text) {
+        return versions_equal(&text, locked_norm.trim());
+    }
+    let smajor = text.split('.').next().unwrap_or("").trim().to_owned();
+    let lmajor = locked_norm
+        .split('.')
+        .next()
+        .unwrap_or("")
         .trim()
         .to_owned();
-    if let Some(head) = text.split(';').next() {
-        text = head.trim().to_owned();
+    if !smajor.is_empty() && smajor.chars().all(|ch| ch.is_ascii_digit()) {
+        return smajor == lmajor;
     }
-    strip_v_prefix(&text)
-}
-
-const PRERELEASE_MARKERS: [&str; 9] = [
-    "alpha",
-    "beta",
-    "rc",
-    "cr",
-    "pre",
-    "preview",
-    "snapshot",
-    "dev",
-    "milestone",
-];
-
-fn version_of(value: &str) -> Option<Version> {
-    let base = value.split('+').next().unwrap_or(value);
-    let mut numbers = Vec::new();
-    let mut suffix = "";
-    for segment in base.split(['.', '-']) {
-        let tail = segment.trim_start_matches(|c: char| c.is_ascii_digit());
-        let digits = segment.strip_suffix(tail).unwrap_or_default();
-        if !digits.is_empty() {
-            numbers.push(digits);
-        }
-        if digits.is_empty() || !tail.is_empty() {
-            suffix = tail;
-            break;
-        }
-    }
-    let release = numbers.join(".");
-    let suffix = suffix.to_ascii_lowercase();
-    match PRERELEASE_MARKERS
-        .iter()
-        .find(|marker| suffix.starts_with(**marker))
-    {
-        Some(marker) => Version::parse(&format!("{release}-{marker}")).ok(),
-        None => Version::parse(&release).ok(),
-    }
+    smajor == lmajor
 }
 
 fn satisfies_range(spec: &str, locked: &Version) -> Option<bool> {
@@ -121,6 +128,12 @@ fn satisfies_range(spec: &str, locked: &Version) -> Option<bool> {
     Some(true)
 }
 
+fn satisfies_semver(spec: &str, locked: &str) -> Option<bool> {
+    let requirement = semver::VersionReq::parse(normalize(spec).as_str()).ok()?;
+    let version = semver::Version::parse(strip_v_prefix(locked.trim()).as_str()).ok()?;
+    Some(requirement.matches(&version))
+}
+
 fn satisfies_tilde(spec: &str, locked: &Version) -> Option<bool> {
     let (pessimistic, rest) = match spec.strip_prefix('>') {
         Some(rest) => (true, rest),
@@ -135,54 +148,42 @@ fn satisfies_tilde(spec: &str, locked: &Version) -> Option<bool> {
     Some(*locked >= want && locked.same_prefix(&want, keep))
 }
 
+fn strip_v_prefix(value: &str) -> String {
+    match value.strip_prefix('v') {
+        Some(rest) if rest.starts_with(|ch: char| ch.is_ascii_digit()) => rest.to_owned(),
+        _ => value.to_owned(),
+    }
+}
+
+fn version_of(value: &str) -> Option<Version> {
+    let base = value.split('+').next().unwrap_or(value);
+    let mut numbers = Vec::new();
+    let mut suffix = "";
+    for segment in base.split(['.', '-']) {
+        let tail = segment.trim_start_matches(|ch: char| ch.is_ascii_digit());
+        let digits = segment.strip_suffix(tail).unwrap_or_default();
+        if !digits.is_empty() {
+            numbers.push(digits);
+        }
+        if digits.is_empty() || !tail.is_empty() {
+            suffix = tail;
+            break;
+        }
+    }
+    let release = numbers.join(".");
+    let suffix = suffix.to_ascii_lowercase();
+    match PRERELEASE_MARKERS
+        .iter()
+        .find(|marker| suffix.starts_with(**marker))
+    {
+        Some(marker) => Version::parse(&format!("{release}-{marker}")).ok(),
+        None => Version::parse(&release).ok(),
+    }
+}
+
 pub(crate) fn versions_equal(spec: &str, locked: &str) -> bool {
     match (Version::parse(spec), Version::parse(locked)) {
         (Ok(left), Ok(right)) => left == right && left.build() == right.build(),
         (Ok(_) | Err(_), _) => spec == locked,
     }
-}
-
-fn is_full_version(text: &str) -> bool {
-    version_of(text).is_some_and(|version| version.parts() >= 3)
-}
-
-pub(crate) fn satisfies_non_semver(spec: &str, locked: &str) -> bool {
-    let mut s = normalize(spec);
-    let locked_norm = strip_v_prefix(locked.trim());
-    let mut exact = false;
-    if let Some(rest) = s.strip_prefix("==") {
-        s = rest.trim().to_owned();
-        exact = true;
-    } else if let Some(rest) = s.strip_prefix('=') {
-        s = rest.trim().to_owned();
-        exact = true;
-    } else if let Some(rest) = s.strip_prefix('^') {
-        s = rest.trim().to_owned();
-    } else if let Some(rest) = s.strip_prefix('~') {
-        let rest = rest.trim().to_owned();
-        return version_of(&locked_norm)
-            .and_then(|locked| satisfies_tilde(&rest, &locked))
-            .unwrap_or(rest == locked_norm);
-    } else if s.starts_with(['<', '>', '!']) {
-        return version_of(&locked_norm)
-            .and_then(|locked| satisfies_range(&s, &locked))
-            .unwrap_or(s == locked_norm);
-    }
-    if s == "*" || s.is_empty() {
-        return true;
-    }
-    if exact || is_full_version(&s) {
-        return versions_equal(&s, locked_norm.trim());
-    }
-    let smajor = s.split('.').next().unwrap_or("").trim().to_owned();
-    let lmajor = locked_norm
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_owned();
-    if !smajor.is_empty() && smajor.chars().all(|c| c.is_ascii_digit()) {
-        return smajor == lmajor;
-    }
-    smajor == lmajor
 }

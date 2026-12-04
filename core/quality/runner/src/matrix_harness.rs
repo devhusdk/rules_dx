@@ -1,269 +1,232 @@
+//! Matrix harness.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::collections::BTreeMap;
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
+use core::time::Duration;
+use dx_path::Resolver;
+use dx_process_core::capture;
+use quality_result::{decode_validated, proto};
+use std::env;
+use std::fs;
+use std::path::Component;
 use std::path::{Path, PathBuf};
+use std::process;
 use std::process::Command;
 
-use dx_path::Resolver;
-use quality_result::{decode_validated, proto};
+const CHILD_TIMEOUT: Duration = Duration::from_secs(3600);
 
+/// Manifest env.
 pub const MANIFEST_ENV: &str = "MATRIX_HARNESS_MANIFEST";
-const REQUEST_SCHEMA_VERSION: u32 = 1;
-const UPDATE_ENV: &str = "UPDATE_EXPECT";
-const UNDECLARED_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
-const TMPDIR_ENV: &str = "TMPDIR";
-const TEST_TMPDIR_ENV: &str = "TEST_TMPDIR";
-const TEST_SRCDIR_ENV: &str = "TEST_SRCDIR";
-const TEST_SRCDIR_TOKEN: &str = "$TEST_SRCDIR";
-const SCRATCH_TOKEN: &str = "$SCRATCH";
+
 const MAX_DIFF_LINES: usize = 60;
 
+const REQUEST_SCHEMA_VERSION: u32 = 1;
+
+const SCRATCH_TOKEN: &str = "$SCRATCH";
+
+const TEST_SRCDIR_ENV: &str = "TEST_SRCDIR";
+
+const TEST_SRCDIR_TOKEN: &str = "$TEST_SRCDIR";
+
+const TEST_TMPDIR_ENV: &str = "TEST_TMPDIR";
+
+const TMPDIR_ENV: &str = "TMPDIR";
+
+const UNDECLARED_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
+
+const UPDATE_ENV: &str = "UPDATE_EXPECT";
+
+/// Harness error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HarnessError {
-    #[error("missing environment {name}: {detail}")]
-    MissingEnv { name: String, detail: String },
-    #[error("no runfiles beside {binary}: {detail}")]
-    NoRunfiles { binary: String, detail: String },
-    #[error("missing runfile {key}: {detail}")]
-    MissingRunfile { key: String, detail: String },
+    /// Bad manifest.
     #[error("invalid manifest {path}: {detail}")]
     BadManifest { path: String, detail: String },
-    #[error("cannot create {path}: {detail}")]
-    UnwritableWorkdir { path: String, detail: String },
-    #[error("runner failed: {detail}")]
-    RunnerFailed { detail: String },
-    #[error("printer failed: {detail}")]
-    PrinterFailed { detail: String },
-    #[error("invalid result protobuf: {detail}")]
-    InvalidResult { detail: String },
-    #[error("result rejected: {detail}")]
-    BadResult { detail: String },
+    /// Bad print.
     #[error("printed result rejected: {detail}")]
     BadPrint { detail: String },
+    /// Bad result.
+    #[error("result rejected: {detail}")]
+    BadResult { detail: String },
+    /// Golden mismatch.
     #[error("golden snapshot mismatch for {name}")]
     GoldenMismatch { name: String },
-    #[error("cannot stage snapshot update at {path}: {detail}")]
-    UnwritableUpdate { path: String, detail: String },
+    /// Invalid result.
+    #[error("invalid result protobuf: {detail}")]
+    InvalidResult { detail: String },
+    /// Missing env.
+    #[error("missing environment {name}: {detail}")]
+    MissingEnv { name: String, detail: String },
+    /// Missing runfile.
+    #[error("missing runfile {key}: {detail}")]
+    MissingRunfile { key: String, detail: String },
+    /// No runfiles.
+    #[error("no runfiles beside {binary}: {detail}")]
+    NoRunfiles { binary: String, detail: String },
+    /// Printer failed.
+    #[error("printer failed: {detail}")]
+    PrinterFailed { detail: String },
+    /// Runner failed.
+    #[error("runner failed: {detail}")]
+    RunnerFailed { detail: String },
+    /// Unreadable expected.
     #[error("cannot read expected file {path}: {detail}")]
     UnreadableExpected { path: String, detail: String },
+    /// Unwritable update.
+    #[error("cannot stage snapshot update at {path}: {detail}")]
+    UnwritableUpdate { path: String, detail: String },
+    /// Unwritable workdir.
+    #[error("cannot create {path}: {detail}")]
+    UnwritableWorkdir { path: String, detail: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Mapping {
-    pub workspace: String,
-    pub key: String,
+/// Child output.
+pub struct ChildOutput {
+    /// Status.
+    pub status: String,
+    /// Stderr.
+    pub stderr: String,
+    /// Stdout.
+    pub stdout: Vec<u8>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ToolFile {
-    pub mirror_rel: String,
-    pub key: String,
-}
-
+/// Env entry.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvEntry {
+    /// Key.
     pub key: String,
+    /// Value.
     pub value: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ManifestStage {
-    pub tool: String,
-    pub classes: Vec<String>,
-    pub sources: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ManifestTool {
-    #[serde(default)]
-    pub binary_key: Option<String>,
-    #[serde(default)]
-    pub files: Vec<ToolFile>,
-    #[serde(default)]
-    pub config: Option<String>,
-    #[serde(default)]
-    pub edition: Option<String>,
-    #[serde(default)]
-    pub dialect: Option<String>,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub env: Vec<EnvEntry>,
-    #[serde(default)]
-    pub upstream_keys: Vec<String>,
-    #[serde(default)]
-    pub path_tools: Vec<ManifestPathTool>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ManifestPathTool {
-    pub name: String,
-    pub binary_key: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-}
-
+/// Manifest.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
-    pub name: String,
-    pub producer: String,
-    pub capability: String,
-    pub stages: Vec<ManifestStage>,
-    pub sources: Vec<Mapping>,
-    pub siblings: Vec<Mapping>,
-    #[serde(default)]
-    pub tools: BTreeMap<String, ManifestTool>,
-    #[serde(default)]
-    pub runner_failure: bool,
-    #[serde(default)]
-    pub drop_messages: bool,
+    /// Ambient files.
     #[serde(default)]
     pub ambient_files: BTreeMap<String, String>,
-    pub runner_key: String,
-    pub printer_key: String,
+    /// Capability.
+    pub capability: String,
+    /// Drop messages.
+    #[serde(default)]
+    pub drop_messages: bool,
+    /// Expected key.
     pub expected_key: String,
+    /// Name.
+    pub name: String,
+    /// Printer key.
+    pub printer_key: String,
+    /// Producer.
+    pub producer: String,
+    /// Runner failure.
+    #[serde(default)]
+    pub runner_failure: bool,
+    /// Runner key.
+    pub runner_key: String,
+    /// Siblings.
+    pub siblings: Vec<Mapping>,
+    /// Sources.
+    pub sources: Vec<Mapping>,
+    /// Stages.
+    pub stages: Vec<ManifestStage>,
+    /// Tools.
+    #[serde(default)]
+    pub tools: BTreeMap<String, ManifestTool>,
+    /// Update file.
     pub update_file: String,
+    /// Update hint.
     pub update_hint: String,
 }
 
-pub struct Resolved {
-    pub manifest: Manifest,
-    pub runner: PathBuf,
-    pub printer: PathBuf,
-    pub expected: PathBuf,
-    pub sources: Vec<(String, PathBuf)>,
-    pub siblings: Vec<(String, PathBuf)>,
-    pub tools: BTreeMap<String, ResolvedTool>,
+/// Manifest path tool.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManifestPathTool {
+    /// Args.
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// Binary key.
+    pub binary_key: String,
+    /// Name.
+    pub name: String,
 }
 
-pub struct ResolvedTool {
-    pub binary: Option<PathBuf>,
-    pub files: Vec<(String, PathBuf)>,
-    pub upstream: Vec<PathBuf>,
-    pub path_tools: Vec<(String, PathBuf, Vec<String>)>,
+/// Manifest stage.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManifestStage {
+    /// Classes.
+    pub classes: Vec<String>,
+    /// Sources.
+    pub sources: Vec<String>,
+    /// Tool.
+    pub tool: String,
 }
 
-fn lookup(resolver: &Resolver, key: &str) -> Result<PathBuf, HarnessError> {
-    resolver
-        .lookup_from(key, "")
-        .map_err(|error| HarnessError::MissingRunfile {
-            key: key.to_owned(),
-            detail: error.to_string(),
-        })
+/// Manifest tool.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManifestTool {
+    /// Args.
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// Binary key.
+    #[serde(default)]
+    pub binary_key: Option<String>,
+    /// Config.
+    #[serde(default)]
+    pub config: Option<String>,
+    /// Dialect.
+    #[serde(default)]
+    pub dialect: Option<String>,
+    /// Edition.
+    #[serde(default)]
+    pub edition: Option<String>,
+    /// Env.
+    #[serde(default)]
+    pub env: Vec<EnvEntry>,
+    /// Files.
+    #[serde(default)]
+    pub files: Vec<ToolFile>,
+    /// Path tools.
+    #[serde(default)]
+    pub path_tools: Vec<ManifestPathTool>,
+    /// Upstream keys.
+    #[serde(default)]
+    pub upstream_keys: Vec<String>,
 }
 
-pub fn parse_manifest(bytes: &[u8], path: &str) -> Result<Manifest, HarnessError> {
-    let manifest: Manifest =
-        serde_json::from_slice(bytes).map_err(|error| HarnessError::BadManifest {
-            path: path.to_owned(),
-            detail: error.to_string(),
-        })?;
-    for field in [
-        ("name", &manifest.name),
-        ("producer", &manifest.producer),
-        ("capability", &manifest.capability),
-        ("update_file", &manifest.update_file),
-        ("update_hint", &manifest.update_hint),
-    ] {
-        if field.1.is_empty() {
-            return Err(HarnessError::BadManifest {
-                path: path.to_owned(),
-                detail: format!("empty manifest field {}", field.0),
-            });
-        }
-    }
-    Ok(manifest)
+/// Mapping.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mapping {
+    /// Key.
+    pub key: String,
+    /// Workspace.
+    pub workspace: String,
 }
 
-pub fn resolve_manifest(resolver: &Resolver, manifest: Manifest) -> Result<Resolved, HarnessError> {
-    let runner = lookup(resolver, &manifest.runner_key)?;
-    let printer = lookup(resolver, &manifest.printer_key)?;
-    let expected = lookup(resolver, &manifest.expected_key)?;
-    let mut sources = Vec::with_capacity(manifest.sources.len());
-    for mapping in &manifest.sources {
-        sources.push((mapping.workspace.clone(), lookup(resolver, &mapping.key)?));
-    }
-    let mut siblings = Vec::with_capacity(manifest.siblings.len());
-    for mapping in &manifest.siblings {
-        siblings.push((mapping.workspace.clone(), lookup(resolver, &mapping.key)?));
-    }
-    let mut tools = BTreeMap::new();
-    for (tool, entry) in &manifest.tools {
-        let binary = entry
-            .binary_key
-            .as_deref()
-            .map(|key| lookup(resolver, key))
-            .transpose()?;
-        let mut files = Vec::with_capacity(entry.files.len());
-        for file in &entry.files {
-            files.push((file.mirror_rel.clone(), lookup(resolver, &file.key)?));
-        }
-        let mut upstream = Vec::with_capacity(entry.upstream_keys.len());
-        for key in &entry.upstream_keys {
-            upstream.push(lookup(resolver, key)?);
-        }
-        let mut path_tools = Vec::with_capacity(entry.path_tools.len());
-        for helper in &entry.path_tools {
-            path_tools.push((
-                helper.name.clone(),
-                lookup(resolver, &helper.binary_key)?,
-                helper.args.clone(),
-            ));
-        }
-        tools.insert(
-            tool.clone(),
-            ResolvedTool {
-                binary,
-                files,
-                upstream,
-                path_tools,
-            },
-        );
-    }
-    Ok(Resolved {
-        manifest,
-        runner,
-        printer,
-        expected,
-        sources,
-        siblings,
-        tools,
-    })
-}
-
-fn display(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
-
-#[must_use]
-pub fn substitute_test_srcdir(value: &str, test_srcdir: &str) -> String {
-    value.replace(TEST_SRCDIR_TOKEN, test_srcdir)
+struct Paths {
+    out_pb: PathBuf,
+    request: PathBuf,
+    scratch_parent: PathBuf,
 }
 
 #[derive(serde::Serialize)]
-struct RequestStage<'a> {
-    tool: &'a str,
-    classes: &'a [String],
-    sources: &'a [String],
-}
-
-#[derive(serde::Serialize)]
-struct RequestMapping {
-    workspace: String,
-    exec: String,
-}
-
-#[derive(serde::Serialize)]
-struct RequestToolFile {
-    mirror_rel: String,
-    exec: String,
+struct Request<'a> {
+    capability: &'a str,
+    producer: &'a str,
+    resolves: Vec<RequestMapping>,
+    schema_version: u32,
+    scratch_parent: String,
+    siblings: Vec<RequestMapping>,
+    sources: Vec<RequestMapping>,
+    stages: Vec<RequestStage<'a>>,
+    tools: BTreeMap<&'a str, RequestTool>,
 }
 
 #[derive(serde::Serialize)]
@@ -273,56 +236,105 @@ struct RequestEnv {
 }
 
 #[derive(serde::Serialize)]
+struct RequestMapping {
+    exec: String,
+    workspace: String,
+}
+
+#[derive(serde::Serialize)]
 struct RequestPathTool {
-    name: String,
-    binary: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     args: Vec<String>,
+    binary: String,
+    name: String,
+}
+
+#[derive(serde::Serialize)]
+struct RequestStage<'a> {
+    classes: &'a [String],
+    sources: &'a [String],
+    tool: &'a str,
 }
 
 #[derive(serde::Serialize)]
 struct RequestTool {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    args: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     binary: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     config: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    edition: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     dialect: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    args: Vec<String>,
-    files: Vec<RequestToolFile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edition: Option<String>,
     env: Vec<RequestEnv>,
-    upstream: Vec<String>,
-    search_paths: Vec<String>,
+    files: Vec<RequestToolFile>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     path_tools: Vec<RequestPathTool>,
+    search_paths: Vec<String>,
+    upstream: Vec<String>,
 }
 
 #[derive(serde::Serialize)]
-struct Request<'a> {
-    schema_version: u32,
-    producer: &'a str,
-    capability: &'a str,
-    stages: Vec<RequestStage<'a>>,
-    sources: Vec<RequestMapping>,
-    siblings: Vec<RequestMapping>,
-    resolves: Vec<RequestMapping>,
-    tools: BTreeMap<&'a str, RequestTool>,
-    scratch_parent: String,
+struct RequestToolFile {
+    exec: String,
+    mirror_rel: String,
 }
 
-fn request_mappings(mappings: &[(String, PathBuf)]) -> Vec<RequestMapping> {
-    mappings
+/// Resolved.
+pub struct Resolved {
+    /// Expected.
+    pub expected: PathBuf,
+    /// Manifest.
+    pub manifest: Manifest,
+    /// Printer.
+    pub printer: PathBuf,
+    /// Runner.
+    pub runner: PathBuf,
+    /// Siblings.
+    pub siblings: Vec<(String, PathBuf)>,
+    /// Sources.
+    pub sources: Vec<(String, PathBuf)>,
+    /// Tools.
+    pub tools: BTreeMap<String, ResolvedTool>,
+}
+
+/// Resolved tool.
+pub struct ResolvedTool {
+    /// Binary.
+    pub binary: Option<PathBuf>,
+    /// Files.
+    pub files: Vec<(String, PathBuf)>,
+    /// Path tools.
+    pub path_tools: Vec<(String, PathBuf, Vec<String>)>,
+    /// Upstream.
+    pub upstream: Vec<PathBuf>,
+}
+
+/// Tool file.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolFile {
+    /// Key.
+    pub key: String,
+    /// Mirror rel.
+    pub mirror_rel: String,
+}
+
+fn body_rows(lines: &[&str], prefix: &str) -> usize {
+    lines
         .iter()
-        .map(|(workspace, path)| RequestMapping {
-            workspace: workspace.clone(),
-            exec: display(path),
-        })
-        .collect()
+        .filter(|line| line.starts_with(prefix) && line.split_whitespace().count() > 2)
+        .count()
 }
 
+/// Build request.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn build_request(
     resolved: &Resolved,
     scratch_parent: &Path,
@@ -332,7 +344,7 @@ pub fn build_request(
     let mut tools = BTreeMap::new();
     for (tool, entry) in &manifest.tools {
         let paths = resolved.tools.get(tool);
-        tools.insert(
+        let _unused = tools.insert(
             tool.as_str(),
             RequestTool {
                 binary: paths.and_then(|paths| paths.binary.as_deref()).map(display),
@@ -402,37 +414,6 @@ pub fn build_request(
     })
 }
 
-const CHILD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3600);
-
-pub struct ChildOutput {
-    pub status: String,
-    pub stdout: Vec<u8>,
-    pub stderr: String,
-}
-
-pub fn run_child(program: &Path, argv: &[String], role: &str) -> Result<ChildOutput, HarnessError> {
-    let mut command = Command::new(program);
-    command.args(argv);
-    let output =
-        dx_process_core::capture::run_captured(&mut command, CHILD_TIMEOUT).map_err(|error| {
-            HarnessError::RunnerFailed {
-                detail: format!("cannot launch {role} {}: {error}", program.display()),
-            }
-        })?;
-    Ok(ChildOutput {
-        status: status_text(output.code),
-        stdout: output.stdout,
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-    })
-}
-
-fn status_text(code: Option<i32>) -> String {
-    match code {
-        Some(code) => format!("exit {code}"),
-        None => "terminated by signal".to_owned(),
-    }
-}
-
 fn capability_value(capability: &str) -> Option<i32> {
     match capability {
         "lint" => Some(proto::Capability::Lint as i32),
@@ -442,68 +423,12 @@ fn capability_value(capability: &str) -> Option<i32> {
     }
 }
 
-pub fn validate_result(bytes: &[u8], manifest: &Manifest) -> Result<(), HarnessError> {
-    let result = decode_validated(bytes).map_err(|error| HarnessError::InvalidResult {
-        detail: error.to_string(),
-    })?;
-    if !manifest.producer.is_empty() && result.producer != manifest.producer {
-        return Err(HarnessError::BadResult {
-            detail: format!(
-                "producer {:?} does not match manifest {:?}",
-                result.producer, manifest.producer
-            ),
-        });
-    }
-    match capability_value(&manifest.capability) {
-        Some(want) if result.capability == want => {}
-        _ => {
-            return Err(HarnessError::BadResult {
-                detail: format!(
-                    "capability {} does not match manifest {:?}",
-                    result.capability, manifest.capability
-                ),
-            });
-        }
-    }
-    if result.stages.len() != manifest.stages.len() {
-        return Err(HarnessError::BadResult {
-            detail: format!(
-                "stages {} does not match manifest stages {}",
-                result.stages.len(),
-                manifest.stages.len()
-            ),
-        });
-    }
-    if result.convergence != proto::Convergence::Stable as i32 {
-        return Err(HarnessError::BadResult {
-            detail: format!("convergence {} is not STABLE", result.convergence),
-        });
-    }
-    Ok(())
-}
-
-fn header_count(lines: &[&str], prefix: &str) -> Result<usize, HarnessError> {
-    for line in lines {
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if let [name, value] = parts.as_slice()
-            && *name == prefix
-            && let Ok(count) = value.parse::<usize>()
-        {
-            return Ok(count);
-        }
-    }
-    Err(HarnessError::BadPrint {
-        detail: format!("missing header {prefix}"),
-    })
-}
-
-fn body_rows(lines: &[&str], prefix: &str) -> usize {
-    lines
-        .iter()
-        .filter(|line| line.starts_with(prefix) && line.split_whitespace().count() > 2)
-        .count()
-}
-
+/// Check printed.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_printed(text: &str, stages: usize) -> Result<(), HarnessError> {
     let lines: Vec<&str> = text.split('\n').collect();
     let body: Vec<&str> = if text.ends_with('\n') {
@@ -586,17 +511,249 @@ pub fn check_printed(text: &str, stages: usize) -> Result<(), HarnessError> {
     Ok(())
 }
 
+fn compare_golden(resolved: &Resolved, name: &str, actual: &[u8]) -> Result<(), HarnessError> {
+    let manifest_ref = &resolved.manifest;
+    if env::var(UPDATE_ENV).as_deref() == Ok("1") {
+        let staged = stage_update(actual, &manifest_ref.update_file)?;
+        println!(
+            "snapshot UPDATE_EXPECT: staged fresh actual at {}",
+            display(&staged)
+        );
+        println!(
+            "copy it to {}, then review before pinning.",
+            manifest_ref.update_hint
+        );
+        println!("matrix PASS (updated): {name}");
+        return Ok(());
+    }
+    let expected =
+        fs::read(&resolved.expected).map_err(|error| HarnessError::UnreadableExpected {
+            path: display(&resolved.expected),
+            detail: error.to_string(),
+        })?;
+    if expected.as_slice() != actual {
+        println!("{}", render_diff(&expected, actual));
+        println!("--- actual:");
+        println!("{}", String::from_utf8_lossy(actual));
+        println!(
+            "re-run with UPDATE_EXPECT=1 to stage the fresh golden (bazel test --test_env=UPDATE_EXPECT), then review before pinning."
+        );
+        return Err(HarnessError::GoldenMismatch {
+            name: name.to_owned(),
+        });
+    }
+    println!("matrix PASS: {name}");
+    Ok(())
+}
+
+fn display(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// Drop messages.
 #[must_use]
+#[inline]
+pub fn drop_messages(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let body = line.strip_suffix('\n').unwrap_or(line);
+        let row = body.starts_with("initial ") || body.starts_with("terminal ");
+        let kept = body.find(" fixable=").filter(|_| row).and_then(|at| {
+            let flag = at + 1;
+            let end = body.get(flag..)?.find(' ')?;
+            body.get(..flag + end)
+        });
+        out.push_str(kept.unwrap_or(body));
+        out.push_str(line.get(body.len()..).unwrap_or_default());
+    }
+    out
+}
+
+fn env_value(name: &str) -> Result<String, HarnessError> {
+    env::var(name).map_err(|error| HarnessError::MissingEnv {
+        name: name.to_owned(),
+        detail: format!("the test environment must set it: {error}"),
+    })
+}
+
+fn header_count(lines: &[&str], prefix: &str) -> Result<usize, HarnessError> {
+    for line in lines {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if let [name, value] = parts.as_slice()
+            && *name == prefix
+            && let Ok(count) = value.parse::<usize>()
+        {
+            return Ok(count);
+        }
+    }
+    Err(HarnessError::BadPrint {
+        detail: format!("missing header {prefix}"),
+    })
+}
+
+fn invoked_exe() -> Result<PathBuf, HarnessError> {
+    let argv0 = env::args().next().ok_or_else(|| HarnessError::NoRunfiles {
+        binary: "the test executable".to_owned(),
+        detail: "no argv[0]".to_owned(),
+    })?;
+    let path = PathBuf::from(argv0);
+    if path.is_absolute() {
+        return Ok(path);
+    }
+    env::current_dir()
+        .map(|cwd| cwd.join(path))
+        .map_err(|error| HarnessError::NoRunfiles {
+            binary: "the test executable".to_owned(),
+            detail: error.to_string(),
+        })
+}
+
+fn lookup(resolver: &Resolver, key: &str) -> Result<PathBuf, HarnessError> {
+    resolver
+        .lookup_from(key, "")
+        .map_err(|error| HarnessError::MissingRunfile {
+            key: key.to_owned(),
+            detail: error.to_string(),
+        })
+}
+
+fn main() {
+    if let Err(error) = run() {
+        let text = error.to_string();
+        if let Ok(dir) = env::var(UNDECLARED_ENV)
+            && !dir.is_empty()
+        {
+            let path = PathBuf::from(dir).join("matrix_failure.txt");
+            if let Err(write_error) = fs::write(&path, &text) {
+                println!("cannot write {}: {write_error}", display(&path));
+            }
+        }
+        println!("matrix FAIL: {}", printable_failure(&text));
+        eprintln!("matrix FAIL: {}", printable_failure(&text));
+        process::exit(1);
+    }
+}
+
+/// Normalize scratch.
+#[must_use]
+#[inline]
+pub fn normalize_scratch(text: &str, scratch_parent: &str) -> String {
+    let flat = text.replace('\\', "/");
+    let prefix = format!(
+        "{}/",
+        scratch_parent.replace('\\', "/").trim_end_matches('/')
+    );
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while let Some(found) = flat.get(at..).unwrap_or_default().find(&prefix) {
+        let start = at + found;
+        out.push_str(text.get(at..start).unwrap_or_default());
+        out.push_str(SCRATCH_TOKEN);
+        let after = start + prefix.len();
+        let dir_end = flat
+            .get(after..)
+            .unwrap_or_default()
+            .find('/')
+            .map_or(flat.len(), |i| after + i);
+        let path_end = flat
+            .get(dir_end..)
+            .unwrap_or_default()
+            .find([' ', ':', '\n'])
+            .map_or(flat.len(), |i| dir_end + i);
+        out.push_str(flat.get(dir_end..path_end).unwrap_or_default());
+        at = path_end;
+    }
+    out.push_str(text.get(at..).unwrap_or_default());
+    out
+}
+
+/// Parse manifest.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn parse_manifest(bytes: &[u8], path: &str) -> Result<Manifest, HarnessError> {
+    let manifest: Manifest =
+        serde_json::from_slice(bytes).map_err(|error| HarnessError::BadManifest {
+            path: path.to_owned(),
+            detail: error.to_string(),
+        })?;
+    for field in [
+        ("name", &manifest.name),
+        ("producer", &manifest.producer),
+        ("capability", &manifest.capability),
+        ("update_file", &manifest.update_file),
+        ("update_hint", &manifest.update_hint),
+    ] {
+        if field.1.is_empty() {
+            return Err(HarnessError::BadManifest {
+                path: path.to_owned(),
+                detail: format!("empty manifest field {}", field.0),
+            });
+        }
+    }
+    Ok(manifest)
+}
+
+fn plant_ambient_files(
+    parent: &Path,
+    files: &BTreeMap<String, String>,
+) -> Result<(), HarnessError> {
+    for (rel, text) in files {
+        let rel_path = Path::new(rel);
+        let escapes = rel.is_empty()
+            || rel.starts_with(['/', '\\'])
+            || rel.as_bytes().get(1) == Some(&b':')
+            || rel_path
+                .components()
+                .any(|part| !matches!(part, Component::Normal(_)));
+        if escapes {
+            return Err(HarnessError::BadManifest {
+                path: "ambient_files".to_owned(),
+                detail: format!("key {rel:?} must be a relative path without '..'"),
+            });
+        }
+        let target = parent.join(rel_path);
+        let written = target
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(&target, text));
+        written.map_err(|error| HarnessError::UnwritableWorkdir {
+            path: display(&target),
+            detail: error.to_string(),
+        })?;
+    }
+    Ok(())
+}
+
+/// Printable failure.
+#[inline]
+pub fn printable_failure(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if ch == '\n' || ch == '\t' || !ch.is_control() {
+            out.push(ch);
+        } else {
+            out.extend(ch.escape_default());
+        }
+    }
+    out
+}
+
+/// Render diff.
+#[must_use]
+#[inline]
 pub fn render_diff(expected: &[u8], actual: &[u8]) -> String {
     let expected_text = String::from_utf8_lossy(expected);
     let actual_text = String::from_utf8_lossy(actual);
     let mut expected_lines: Vec<&str> = expected_text.split('\n').collect();
     let mut actual_lines: Vec<&str> = actual_text.split('\n').collect();
     if expected_lines.last() == Some(&"") {
-        expected_lines.pop();
+        let _unused = expected_lines.pop();
     }
     if actual_lines.last() == Some(&"") {
-        actual_lines.pop();
+        let _unused = actual_lines.pop();
     }
     let mut prefix = 0;
     while prefix < expected_lines.len()
@@ -642,128 +799,82 @@ pub fn render_diff(expected: &[u8], actual: &[u8]) -> String {
     out
 }
 
-fn env_value(name: &str) -> Result<String, HarnessError> {
-    std::env::var(name).map_err(|error| HarnessError::MissingEnv {
-        name: name.to_owned(),
-        detail: format!("the test environment must set it: {error}"),
-    })
-}
-
-fn update_dir() -> PathBuf {
-    for name in [UNDECLARED_ENV, TMPDIR_ENV] {
-        if let Ok(dir) = std::env::var(name)
-            && !dir.is_empty()
-        {
-            return PathBuf::from(dir);
-        }
-    }
-    PathBuf::from("/tmp")
-}
-
-pub fn stage_update(actual: &[u8], update_file: &str) -> Result<PathBuf, HarnessError> {
-    let dir = update_dir();
-    std::fs::create_dir_all(&dir).map_err(|error| HarnessError::UnwritableUpdate {
-        path: display(&dir),
-        detail: error.to_string(),
-    })?;
-    let path = dir.join(update_file);
-    std::fs::write(&path, actual).map_err(|error| HarnessError::UnwritableUpdate {
-        path: display(&path),
-        detail: error.to_string(),
-    })?;
-    Ok(path)
-}
-
-struct Paths {
-    out_pb: PathBuf,
-    request: PathBuf,
-    scratch_parent: PathBuf,
-}
-
-fn work_paths() -> Result<Paths, HarnessError> {
-    let tmpdir = env_value(TEST_TMPDIR_ENV)?;
-    let work = PathBuf::from(tmpdir).join("matrix_work");
-    let scratch_parent = work.join("scratch");
-    std::fs::create_dir_all(&scratch_parent).map_err(|error| HarnessError::UnwritableWorkdir {
-        path: display(&scratch_parent),
-        detail: error.to_string(),
-    })?;
-    Ok(Paths {
-        out_pb: work.join("out.pb"),
-        request: work.join("request.json"),
-        scratch_parent,
-    })
-}
-
-fn plant_ambient_files(
-    parent: &Path,
-    files: &BTreeMap<String, String>,
-) -> Result<(), HarnessError> {
-    for (rel, text) in files {
-        let rel_path = Path::new(rel);
-        let escapes = rel.is_empty()
-            || rel.starts_with(['/', '\\'])
-            || rel.as_bytes().get(1) == Some(&b':')
-            || rel_path
-                .components()
-                .any(|part| !matches!(part, std::path::Component::Normal(_)));
-        if escapes {
-            return Err(HarnessError::BadManifest {
-                path: "ambient_files".to_owned(),
-                detail: format!("key {rel:?} must be a relative path without '..'"),
-            });
-        }
-        let target = parent.join(rel_path);
-        let written = target
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&target, text));
-        written.map_err(|error| HarnessError::UnwritableWorkdir {
-            path: display(&target),
-            detail: error.to_string(),
-        })?;
-    }
-    Ok(())
-}
-
-fn runfiles_root(resolver: &Resolver) -> PathBuf {
-    let source = resolver.source();
-    if source.is_dir() {
-        return source.to_path_buf();
-    }
-    source.parent().map(Path::to_path_buf).unwrap_or_default()
-}
-
-fn test_srcdir(resolver: &Resolver) -> String {
-    match std::env::var(TEST_SRCDIR_ENV) {
-        Ok(dir) if !dir.is_empty() => dir,
-        _ => display(&runfiles_root(resolver)),
-    }
-}
-
-fn invoked_exe() -> Result<PathBuf, HarnessError> {
-    let argv0 = std::env::args()
-        .next()
-        .ok_or_else(|| HarnessError::NoRunfiles {
-            binary: "the test executable".to_owned(),
-            detail: "no argv[0]".to_owned(),
-        })?;
-    let path = PathBuf::from(argv0);
-    if path.is_absolute() {
-        return Ok(path);
-    }
-    std::env::current_dir()
-        .map(|cwd| cwd.join(path))
-        .map_err(|error| HarnessError::NoRunfiles {
-            binary: "the test executable".to_owned(),
-            detail: error.to_string(),
+fn request_mappings(mappings: &[(String, PathBuf)]) -> Vec<RequestMapping> {
+    mappings
+        .iter()
+        .map(|(workspace, path)| RequestMapping {
+            workspace: workspace.clone(),
+            exec: display(path),
         })
+        .collect()
+}
+
+/// Resolve manifest.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn resolve_manifest(resolver: &Resolver, manifest: Manifest) -> Result<Resolved, HarnessError> {
+    let runner = lookup(resolver, &manifest.runner_key)?;
+    let printer = lookup(resolver, &manifest.printer_key)?;
+    let expected = lookup(resolver, &manifest.expected_key)?;
+    let mut sources = Vec::with_capacity(manifest.sources.len());
+    for mapping in &manifest.sources {
+        sources.push((mapping.workspace.clone(), lookup(resolver, &mapping.key)?));
+    }
+    let mut siblings = Vec::with_capacity(manifest.siblings.len());
+    for mapping in &manifest.siblings {
+        siblings.push((mapping.workspace.clone(), lookup(resolver, &mapping.key)?));
+    }
+    let mut tools = BTreeMap::new();
+    for (tool, entry) in &manifest.tools {
+        let binary = entry
+            .binary_key
+            .as_deref()
+            .map(|key| lookup(resolver, key))
+            .transpose()?;
+        let mut files = Vec::with_capacity(entry.files.len());
+        for file in &entry.files {
+            files.push((file.mirror_rel.clone(), lookup(resolver, &file.key)?));
+        }
+        let mut upstream = Vec::with_capacity(entry.upstream_keys.len());
+        for key in &entry.upstream_keys {
+            upstream.push(lookup(resolver, key)?);
+        }
+        let mut path_tools = Vec::with_capacity(entry.path_tools.len());
+        for helper in &entry.path_tools {
+            path_tools.push((
+                helper.name.clone(),
+                lookup(resolver, &helper.binary_key)?,
+                helper.args.clone(),
+            ));
+        }
+        let _unused = tools.insert(
+            tool.clone(),
+            ResolvedTool {
+                binary,
+                files,
+                upstream,
+                path_tools,
+            },
+        );
+    }
+    Ok(Resolved {
+        manifest,
+        runner,
+        printer,
+        expected,
+        sources,
+        siblings,
+        tools,
+    })
 }
 
 fn run() -> Result<(), HarnessError> {
     let exe = match invoked_exe() {
         Ok(exe) => exe,
-        Err(_) => std::env::current_exe().map_err(|error| HarnessError::NoRunfiles {
+        Err(_) => env::current_exe().map_err(|error| HarnessError::NoRunfiles {
             binary: "the test executable".to_owned(),
             detail: error.to_string(),
         })?,
@@ -774,7 +885,7 @@ fn run() -> Result<(), HarnessError> {
     })?;
     let key = env_value(MANIFEST_ENV)?;
     let manifest_path = lookup(&resolver, &key)?;
-    let bytes = std::fs::read(&manifest_path).map_err(|error| HarnessError::BadManifest {
+    let bytes = fs::read(&manifest_path).map_err(|error| HarnessError::BadManifest {
         path: display(&manifest_path),
         detail: error.to_string(),
     })?;
@@ -785,7 +896,7 @@ fn run() -> Result<(), HarnessError> {
     let paths = work_paths()?;
     plant_ambient_files(&paths.scratch_parent, &manifest_ref.ambient_files)?;
     let request = build_request(&plan, &paths.scratch_parent, &test_srcdir(&resolver))?;
-    std::fs::write(&paths.request, request).map_err(|error| HarnessError::UnwritableWorkdir {
+    fs::write(&paths.request, request).map_err(|error| HarnessError::UnwritableWorkdir {
         path: display(&paths.request),
         detail: error.to_string(),
     })?;
@@ -823,7 +934,7 @@ fn run() -> Result<(), HarnessError> {
             detail: format!("printer {}: {}", printer_out.status, printer_out.stderr),
         });
     }
-    let out_bytes = std::fs::read(&paths.out_pb).map_err(|error| HarnessError::InvalidResult {
+    let out_bytes = fs::read(&paths.out_pb).map_err(|error| HarnessError::InvalidResult {
         detail: format!("cannot read {}: {error}", display(&paths.out_pb)),
     })?;
     validate_result(&out_bytes, manifest_ref)?;
@@ -835,24 +946,38 @@ fn run() -> Result<(), HarnessError> {
     compare_golden(&plan, &name, &printer_out.stdout)
 }
 
-#[must_use]
-pub fn drop_messages(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        let body = line.strip_suffix('\n').unwrap_or(line);
-        let row = body.starts_with("initial ") || body.starts_with("terminal ");
-        let kept = body.find(" fixable=").filter(|_| row).and_then(|at| {
-            let flag = at + 1;
-            let end = body.get(flag..)?.find(' ')?;
-            body.get(..flag + end)
-        });
-        out.push_str(kept.unwrap_or(body));
-        out.push_str(line.get(body.len()..).unwrap_or_default());
-    }
-    out
+/// Run child.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn run_child(program: &Path, argv: &[String], role: &str) -> Result<ChildOutput, HarnessError> {
+    let mut command = Command::new(program);
+    let _unused = command.args(argv);
+    let output = capture::run_captured(&mut command, CHILD_TIMEOUT).map_err(|error| {
+        HarnessError::RunnerFailed {
+            detail: format!("cannot launch {role} {}: {error}", program.display()),
+        }
+    })?;
+    Ok(ChildOutput {
+        status: status_text(output.code),
+        stdout: output.stdout,
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    })
 }
 
+fn runfiles_root(resolver: &Resolver) -> PathBuf {
+    let source = resolver.source();
+    if source.is_dir() {
+        return source.to_path_buf();
+    }
+    source.parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+/// Runner error text.
 #[must_use]
+#[inline]
 pub fn runner_error_text(stderr: &str) -> Option<String> {
     const MARKER: &str = "quality_runner: ";
     let line = stderr.lines().rev().find(|line| line.contains(MARKER))?;
@@ -860,164 +985,125 @@ pub fn runner_error_text(stderr: &str) -> Option<String> {
     Some(format!("{}\n", message.trim_end()))
 }
 
-#[must_use]
-pub fn normalize_scratch(text: &str, scratch_parent: &str) -> String {
-    let flat = text.replace('\\', "/");
-    let prefix = format!(
-        "{}/",
-        scratch_parent.replace('\\', "/").trim_end_matches('/')
-    );
-    let mut out = String::with_capacity(text.len());
-    let mut at = 0;
-    while let Some(found) = flat.get(at..).unwrap_or_default().find(&prefix) {
-        let start = at + found;
-        out.push_str(text.get(at..start).unwrap_or_default());
-        out.push_str(SCRATCH_TOKEN);
-        let after = start + prefix.len();
-        let dir_end = flat
-            .get(after..)
-            .unwrap_or_default()
-            .find('/')
-            .map_or(flat.len(), |i| after + i);
-        let path_end = flat
-            .get(dir_end..)
-            .unwrap_or_default()
-            .find([' ', ':', '\n'])
-            .map_or(flat.len(), |i| dir_end + i);
-        out.push_str(flat.get(dir_end..path_end).unwrap_or_default());
-        at = path_end;
-    }
-    out.push_str(text.get(at..).unwrap_or_default());
-    out
+/// Stage update.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn stage_update(actual: &[u8], update_file: &str) -> Result<PathBuf, HarnessError> {
+    let dir = update_dir();
+    fs::create_dir_all(&dir).map_err(|error| HarnessError::UnwritableUpdate {
+        path: display(&dir),
+        detail: error.to_string(),
+    })?;
+    let path = dir.join(update_file);
+    fs::write(&path, actual).map_err(|error| HarnessError::UnwritableUpdate {
+        path: display(&path),
+        detail: error.to_string(),
+    })?;
+    Ok(path)
 }
 
-fn compare_golden(resolved: &Resolved, name: &str, actual: &[u8]) -> Result<(), HarnessError> {
-    let manifest_ref = &resolved.manifest;
-    if std::env::var(UPDATE_ENV).as_deref() == Ok("1") {
-        let staged = stage_update(actual, &manifest_ref.update_file)?;
-        println!(
-            "snapshot UPDATE_EXPECT: staged fresh actual at {}",
-            display(&staged)
-        );
-        println!(
-            "copy it to {}, then review before pinning.",
-            manifest_ref.update_hint
-        );
-        println!("matrix PASS (updated): {name}");
-        return Ok(());
+fn status_text(code: Option<i32>) -> String {
+    match code {
+        Some(code) => format!("exit {code}"),
+        None => "terminated by signal".to_owned(),
     }
-    let expected =
-        std::fs::read(&resolved.expected).map_err(|error| HarnessError::UnreadableExpected {
-            path: display(&resolved.expected),
-            detail: error.to_string(),
-        })?;
-    if expected.as_slice() != actual {
-        println!("{}", render_diff(&expected, actual));
-        println!("--- actual:");
-        println!("{}", String::from_utf8_lossy(actual));
-        println!(
-            "re-run with UPDATE_EXPECT=1 to stage the fresh golden (bazel test --test_env=UPDATE_EXPECT), then review before pinning."
-        );
-        return Err(HarnessError::GoldenMismatch {
-            name: name.to_owned(),
+}
+
+/// Substitute test srcdir.
+#[must_use]
+#[inline]
+pub fn substitute_test_srcdir(value: &str, test_srcdir: &str) -> String {
+    value.replace(TEST_SRCDIR_TOKEN, test_srcdir)
+}
+
+fn test_srcdir(resolver: &Resolver) -> String {
+    match env::var(TEST_SRCDIR_ENV) {
+        Ok(dir) if !dir.is_empty() => dir,
+        _ => display(&runfiles_root(resolver)),
+    }
+}
+
+fn update_dir() -> PathBuf {
+    for name in [UNDECLARED_ENV, TMPDIR_ENV] {
+        if let Ok(dir) = env::var(name)
+            && !dir.is_empty()
+        {
+            return PathBuf::from(dir);
+        }
+    }
+    PathBuf::from("/tmp")
+}
+
+/// Validate result.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn validate_result(bytes: &[u8], manifest: &Manifest) -> Result<(), HarnessError> {
+    let result = decode_validated(bytes).map_err(|error| HarnessError::InvalidResult {
+        detail: error.to_string(),
+    })?;
+    if !manifest.producer.is_empty() && result.producer != manifest.producer {
+        return Err(HarnessError::BadResult {
+            detail: format!(
+                "producer {:?} does not match manifest {:?}",
+                result.producer, manifest.producer
+            ),
         });
     }
-    println!("matrix PASS: {name}");
+    match capability_value(&manifest.capability) {
+        Some(want) if result.capability == want => {}
+        _ => {
+            return Err(HarnessError::BadResult {
+                detail: format!(
+                    "capability {} does not match manifest {:?}",
+                    result.capability, manifest.capability
+                ),
+            });
+        }
+    }
+    if result.stages.len() != manifest.stages.len() {
+        return Err(HarnessError::BadResult {
+            detail: format!(
+                "stages {} does not match manifest stages {}",
+                result.stages.len(),
+                manifest.stages.len()
+            ),
+        });
+    }
+    if result.convergence != proto::Convergence::Stable as i32 {
+        return Err(HarnessError::BadResult {
+            detail: format!("convergence {} is not STABLE", result.convergence),
+        });
+    }
     Ok(())
 }
 
-pub fn printable_failure(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        if ch == '\n' || ch == '\t' || !ch.is_control() {
-            out.push(ch);
-        } else {
-            out.extend(ch.escape_default());
-        }
-    }
-    out
-}
-
-fn main() {
-    if let Err(error) = run() {
-        let text = error.to_string();
-        if let Ok(dir) = std::env::var(UNDECLARED_ENV)
-            && !dir.is_empty()
-        {
-            let path = PathBuf::from(dir).join("matrix_failure.txt");
-            if let Err(write_error) = std::fs::write(&path, &text) {
-                println!("cannot write {}: {write_error}", display(&path));
-            }
-        }
-        println!("matrix FAIL: {}", printable_failure(&text));
-        eprintln!("matrix FAIL: {}", printable_failure(&text));
-        std::process::exit(1);
-    }
+fn work_paths() -> Result<Paths, HarnessError> {
+    let tmpdir = env_value(TEST_TMPDIR_ENV)?;
+    let work = PathBuf::from(tmpdir).join("matrix_work");
+    let scratch_parent = work.join("scratch");
+    fs::create_dir_all(&scratch_parent).map_err(|error| HarnessError::UnwritableWorkdir {
+        path: display(&scratch_parent),
+        detail: error.to_string(),
+    })?;
+    Ok(Paths {
+        out_pb: work.join("out.pb"),
+        request: work.join("request.json"),
+        scratch_parent,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use prost::Message;
-
-    #[test]
-    fn printable_failure_escapes_control_characters() {
-        assert_eq!(
-            printable_failure("a\u{0}b\r\n\tc\u{1b}[0m"),
-            "a\\u{0}b\\r\n\tc\\u{1b}[0m"
-        );
-    }
-
-    fn mapping(workspace: &str, key: &str) -> serde_json::Value {
-        serde_json::json!({"workspace": workspace, "key": key})
-    }
-
-    fn skeleton(extra: serde_json::Value) -> Vec<u8> {
-        let mut doc = serde_json::json!({
-            "name": "matrix_probe",
-            "producer": "//core/quality/testdata:matrix_probe",
-            "capability": "format",
-            "stages": [{"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"]}],
-            "sources": [mapping("matrix/dirty.rs", "rules_dx/core/quality/testdata/matrix_dirty.rs")],
-            "siblings": [],
-            "tools": {
-                "rustfmt": {
-                    "binary_key": "rules_dx/rustfmt",
-                    "files": [],
-                    "edition": "2021",
-                    "env": [],
-                    "upstream_keys": [],
-                }
-            },
-            "runner_key": "rules_dx/quality_runner",
-            "printer_key": "rules_dx/print_result",
-            "expected_key": "rules_dx/expected.txt",
-            "update_file": "matrix_probe.expected.update",
-            "update_hint": "core/quality/testdata/matrix/matrix_probe.expected.txt",
-        });
-        let serde_json::Value::Object(extra) = extra else {
-            panic!("extra is an object");
-        };
-        for (key, value) in extra {
-            doc[key] = value;
-        }
-        serde_json::to_vec(&doc).expect("skeleton encodes")
-    }
-
-    fn valid() -> Manifest {
-        parse_manifest(&skeleton(serde_json::json!({})), "skeleton").expect("valid manifest")
-    }
-
-    #[test]
-    fn runner_failure_defaults_off_and_parses_when_set() {
-        assert!(!valid().runner_failure);
-        let manifest = parse_manifest(
-            &skeleton(serde_json::json!({"runner_failure": true})),
-            "skeleton",
-        )
-        .expect("runner_failure parses");
-        assert!(manifest.runner_failure);
-    }
+    use quality_runner::request;
+    use std::fs;
 
     #[test]
     fn ambient_files_parse_and_land_under_the_scratch_parent() {
@@ -1030,7 +1116,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-ambient-plant").unwrap();
         let dir = scratch.path().to_path_buf();
         plant_ambient_files(&dir, &manifest.ambient_files).expect("planted");
-        let text = std::fs::read_to_string(dir.join(".shellcheckrc")).expect("rc");
+        let text = fs::read_to_string(dir.join(".shellcheckrc")).expect("rc");
         assert_eq!(text, "disable=all\n");
     }
 
@@ -1048,193 +1134,11 @@ mod tests {
     }
 
     #[test]
-    fn drop_messages_keeps_the_stable_columns_of_diagnostic_rows() {
-        let printed = "initial 1\ninitial ERROR sqlfluff PRS a.sql 0 12 fixable=false \"Line 1: x\"\nterminal 1\nterminal WARNING typos - b.rs 3 3 fixable=false \"a fixable=true \\\"b\\\"\"\nreplacement b.rs 6 8 \"ei\"\n";
-        assert_eq!(
-            drop_messages(printed),
-            "initial 1\ninitial ERROR sqlfluff PRS a.sql 0 12 fixable=false\nterminal 1\nterminal WARNING typos - b.rs 3 3 fixable=false\nreplacement b.rs 6 8 \"ei\"\n"
-        );
-        assert_eq!(drop_messages("stages 1\n"), "stages 1\n");
-    }
-
-    #[test]
-    fn drop_messages_defaults_off_and_parses_when_set() {
-        assert!(!valid().drop_messages);
-        let manifest = parse_manifest(
-            &skeleton(serde_json::json!({"drop_messages": true})),
-            "skeleton",
-        )
-        .expect("drop_messages parses");
-        assert!(manifest.drop_messages);
-    }
-
-    #[test]
-    fn normalize_scratch_replaces_the_per_run_directory() {
-        let text = "Error reading /t/scratch/dx-scratch-Ab12/cfg/.clang-format: Unsuitable\n";
-        assert_eq!(
-            normalize_scratch(text, "/t/scratch"),
-            "Error reading $SCRATCH/cfg/.clang-format: Unsuitable\n"
-        );
-        assert_eq!(normalize_scratch("no path\n", "/t/scratch"), "no path\n");
-        assert_eq!(
-            normalize_scratch(
-                "C:\\t\\scratch\\dx-scratch-Ab12\\matrix\\a.go:4:41: bad\n",
-                "C:\\t\\scratch"
-            ),
-            "$SCRATCH/matrix/a.go:4:41: bad\n"
-        );
-        assert_eq!(
-            normalize_scratch(
-                "x C:\\t\\scratch\\dx-scratch-Ab12\\m\\a.go:4: bad \\n\n",
-                "C:/t/scratch"
-            ),
-            "x $SCRATCH/m/a.go:4: bad \\n\n"
-        );
-    }
-
-    #[test]
-    fn runner_error_text_strips_the_log_prefix() {
-        let stderr = "note\n\u{1b}[31mERROR\u{1b}[0m quality_runner: quality_runner: pipeline failed: boom  \n";
-        assert_eq!(
-            runner_error_text(stderr).as_deref(),
-            Some("pipeline failed: boom\n")
-        );
-        assert_eq!(runner_error_text("panicked at main.rs\n"), None);
-    }
-
-    #[test]
-    fn manifest_unknown_keys_rejected() {
-        for stages in [
-            serde_json::json!(["rustfmt;rust;matrix/dirty.rs"]),
-            serde_json::json!([{"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"], "bogus": 1}]),
-        ] {
-            assert!(
-                parse_manifest(&skeleton(serde_json::json!({"stages": stages})), "skeleton")
-                    .is_err(),
-                "a string or unknown-field stage must fail"
-            );
-        }
-
-        for key in ["schema_version", "bogus"] {
-            let mut raw: serde_json::Value =
-                serde_json::from_slice(&skeleton(serde_json::json!({}))).expect("decodes");
-            raw[key] = serde_json::json!(true);
-            assert!(
-                parse_manifest(&serde_json::to_vec(&raw).expect("encodes"), "skeleton").is_err(),
-                "an unknown key {key} must fail"
-            );
-        }
-        assert!(
-            parse_manifest(b"{not json", "skeleton").is_err(),
-            "non-JSON must fail"
-        );
-    }
-
-    #[test]
-    fn empty_manifest_fields_fail() {
-        for field in [
-            "name",
-            "producer",
-            "capability",
-            "update_file",
-            "update_hint",
-        ] {
-            let error = parse_manifest(&skeleton(serde_json::json!({field: ""})), "skeleton")
-                .expect_err("empty field must fail");
-            assert!(error.to_string().contains(field), "{error}");
-        }
-    }
-
-    #[test]
-    fn test_srcdir_substitution_replaces_only_the_token() {
-        assert_eq!(
-            substitute_test_srcdir("RUNFILES_DIR=$TEST_SRCDIR", "/runfiles"),
-            "RUNFILES_DIR=/runfiles"
-        );
-        assert_eq!(
-            substitute_test_srcdir("JS_BINARY__NO_CD_BINDIR=1", "/runfiles"),
-            "JS_BINARY__NO_CD_BINDIR=1"
-        );
-        assert_eq!(
-            substitute_test_srcdir("$TEST_SRCDIR/x=$TEST_SRCDIR", "/r"),
-            "/r/x=/r"
-        );
-    }
-
-    fn resolved_fixture(manifest: Manifest) -> Resolved {
-        let tools = BTreeMap::from([
-            (
-                "rustfmt".to_owned(),
-                ResolvedTool {
-                    binary: Some(PathBuf::from("/runfiles/rustfmt")),
-                    files: vec![(
-                        "rustfmt.toml".to_owned(),
-                        PathBuf::from("/runfiles/rustfmt.toml"),
-                    )],
-                    upstream: Vec::new(),
-                    path_tools: Vec::new(),
-                },
-            ),
-            (
-                "clippy".to_owned(),
-                ResolvedTool {
-                    binary: None,
-                    files: Vec::new(),
-                    upstream: vec![PathBuf::from("/runfiles/clippy.diag")],
-                    path_tools: Vec::new(),
-                },
-            ),
-        ]);
-        Resolved {
-            manifest,
-            runner: PathBuf::from("/runfiles/quality_runner"),
-            printer: PathBuf::from("/runfiles/print_result"),
-            expected: PathBuf::from("/runfiles/expected.txt"),
-            sources: vec![(
-                "matrix/dirty.rs".to_owned(),
-                PathBuf::from("/runfiles/matrix_dirty.rs"),
-            )],
-            siblings: vec![(
-                "matrix/lib.rs".to_owned(),
-                PathBuf::from("/runfiles/matrix_lib.rs"),
-            )],
-            tools,
-        }
-    }
-
-    fn two_tool_manifest() -> Manifest {
-        parse_manifest(
-            &skeleton(serde_json::json!({
-                "stages": [
-                    {"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"]},
-                    {"tool": "clippy", "classes": ["rust"], "sources": ["matrix/dirty.rs"]},
-                ],
-                "tools": {
-                    "rustfmt": {
-                        "binary_key": "rules_dx/rustfmt",
-                        "files": [{"mirror_rel": "rustfmt.toml", "key": "rules_dx/rustfmt.toml"}],
-                        "config": "rustfmt.toml",
-                        "edition": "2021",
-                        "env": [
-                            {"key": "B", "value": "$TEST_SRCDIR/b"},
-                            {"key": "A", "value": "1"},
-                        ],
-                        "upstream_keys": [],
-                    },
-                    "clippy": {"upstream_keys": ["rules_dx/clippy.diag"]},
-                },
-            })),
-            "skeleton",
-        )
-        .expect("two-tool manifest")
-    }
-
-    #[test]
     fn build_request_passes_the_runner_parser() {
         let resolved = resolved_fixture(two_tool_manifest());
         let bytes =
             build_request(&resolved, Path::new("/tmp/scratch"), "/runfiles").expect("request");
-        let request = quality_runner::request::parse_real_request(&bytes).expect("runner parses");
+        let request = request::parse_real_request(&bytes).expect("runner parses");
         assert_eq!(request.producer, "//core/quality/testdata:matrix_probe");
         assert_eq!(request.capability, "format");
         let stages: Vec<(&str, &[String], &[String])> = request
@@ -1284,8 +1188,8 @@ mod tests {
                 "/runfiles/rustfmt.toml".to_owned()
             )]
         );
-        assert_eq!(rustfmt.upstream, [] as [PathBuf; 0]);
-        assert_eq!(rustfmt.search_paths, [] as [PathBuf; 0]);
+        assert_eq!(rustfmt.upstream, Vec::<PathBuf>::new());
+        assert_eq!(rustfmt.search_paths, Vec::<PathBuf>::new());
         let clippy = &request.tools["clippy"];
         assert_eq!(clippy.binary, None);
         assert_eq!(clippy.upstream, [PathBuf::from("/runfiles/clippy.diag")]);
@@ -1295,7 +1199,7 @@ mod tests {
     fn build_request_substitutes_test_srcdir_in_env() {
         let resolved = resolved_fixture(two_tool_manifest());
         let bytes = build_request(&resolved, Path::new("/s"), "/runfiles").expect("request");
-        let request = quality_runner::request::parse_real_request(&bytes).expect("runner parses");
+        let request = request::parse_real_request(&bytes).expect("runner parses");
         assert_eq!(
             request.tools["rustfmt"].env,
             [
@@ -1305,18 +1209,56 @@ mod tests {
         );
     }
 
-    fn sample_result() -> proto::QualityResult {
-        proto::QualityResult {
-            producer: "//core/quality/testdata:matrix_probe".to_owned(),
-            capability: proto::Capability::Format as i32,
-            stages: vec![proto::Stage {
-                tool_id: "rustfmt".to_owned(),
-                class_ids: vec!["rust".to_owned()],
-                source_paths: vec!["matrix/dirty.rs".to_owned()],
-            }],
-            completed_rounds: 1,
-            convergence: proto::Convergence::Stable as i32,
-            ..Default::default()
+    #[test]
+    fn crlf_goldens_do_not_compare_equal() {
+        let unix = printed(1);
+        let crlf = unix.replace('\n', "\r\n");
+        assert_ne!(unix.as_bytes(), crlf.as_bytes());
+        let diff = render_diff(unix.as_bytes(), crlf.as_bytes());
+        assert!(diff.contains("--- expected"), "{diff}");
+        assert!(diff.contains("+++ actual"), "{diff}");
+    }
+
+    #[test]
+    fn diff_names_line_numbers_on_both_sides() {
+        let diff = render_diff(b"a\nb\nc\n", b"a\nB\nc\n");
+        assert!(diff.contains("-2: b"), "{diff}");
+        assert!(diff.contains("+2: B"), "{diff}");
+    }
+
+    #[test]
+    fn drop_messages_defaults_off_and_parses_when_set() {
+        assert!(!valid().drop_messages);
+        let manifest = parse_manifest(
+            &skeleton(serde_json::json!({"drop_messages": true})),
+            "skeleton",
+        )
+        .expect("drop_messages parses");
+        assert!(manifest.drop_messages);
+    }
+
+    #[test]
+    fn drop_messages_keeps_the_stable_columns_of_diagnostic_rows() {
+        let printed = "initial 1\ninitial ERROR sqlfluff PRS a.sql 0 12 fixable=false \"Line 1: x\"\nterminal 1\nterminal WARNING typos - b.rs 3 3 fixable=false \"a fixable=true \\\"b\\\"\"\nreplacement b.rs 6 8 \"ei\"\n";
+        assert_eq!(
+            drop_messages(printed),
+            "initial 1\ninitial ERROR sqlfluff PRS a.sql 0 12 fixable=false\nterminal 1\nterminal WARNING typos - b.rs 3 3 fixable=false\nreplacement b.rs 6 8 \"ei\"\n"
+        );
+        assert_eq!(drop_messages("stages 1\n"), "stages 1\n");
+    }
+
+    #[test]
+    fn empty_manifest_fields_fail() {
+        for field in [
+            "name",
+            "producer",
+            "capability",
+            "update_file",
+            "update_hint",
+        ] {
+            let error = parse_manifest(&skeleton(serde_json::json!({field: ""})), "skeleton")
+                .expect_err("empty field must fail");
+            assert!(error.to_string().contains(field), "{error}");
         }
     }
 
@@ -1331,35 +1273,73 @@ mod tests {
     }
 
     #[test]
-    fn result_mismatches_fail_with_the_manifest_values() {
-        let manifest = valid();
-        let mut result = sample_result();
-        result.producer = "//other:target".to_owned();
-        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("producer");
-        assert!(error.to_string().contains("//other:target"), "{error}");
-
-        let mut result = sample_result();
-        result.capability = proto::Capability::Lint as i32;
-        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("capability");
-        assert!(error.to_string().contains("capability"), "{error}");
-
-        let mut result = sample_result();
-        result.stages.push(result.stages[0].clone());
-        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("stages");
-        assert!(error.to_string().contains("stages 2"), "{error}");
-
-        let mut result = sample_result();
-        result.convergence = proto::Convergence::IterationLimit as i32;
-        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("convergence");
-        assert!(error.to_string().contains("STABLE"), "{error}");
+    fn identical_bytes_render_an_empty_diff_body() {
+        let diff = render_diff(b"a\n", b"a\n");
+        assert_eq!(diff, "--- expected\n+++ actual\n");
     }
 
     #[test]
-    fn unstable_results_fail_even_when_counts_would_pass() {
-        let manifest = valid();
-        let mut result = sample_result();
-        result.convergence = proto::Convergence::Oscillation as i32;
-        assert!(validate_result(&result.encode_to_vec(), &manifest).is_err());
+    fn manifest_unknown_keys_rejected() {
+        for stages in [
+            serde_json::json!(["rustfmt;rust;matrix/dirty.rs"]),
+            serde_json::json!([{"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"], "bogus": 1}]),
+        ] {
+            assert!(
+                parse_manifest(&skeleton(serde_json::json!({"stages": stages})), "skeleton")
+                    .is_err(),
+                "a string or unknown-field stage must fail"
+            );
+        }
+
+        for key in ["schema_version", "bogus"] {
+            let mut raw: serde_json::Value =
+                serde_json::from_slice(&skeleton(serde_json::json!({}))).expect("decodes");
+            raw[key] = serde_json::json!(true);
+            assert!(
+                parse_manifest(&serde_json::to_vec(&raw).expect("encodes"), "skeleton").is_err(),
+                "an unknown key {key} must fail"
+            );
+        }
+        assert!(
+            parse_manifest(b"{not json", "skeleton").is_err(),
+            "non-JSON must fail"
+        );
+    }
+
+    fn mapping(workspace: &str, key: &str) -> serde_json::Value {
+        serde_json::json!({"workspace": workspace, "key": key})
+    }
+
+    #[test]
+    fn normalize_scratch_replaces_the_per_run_directory() {
+        let text = "Error reading /t/scratch/dx-scratch-Ab12/cfg/.clang-format: Unsuitable\n";
+        assert_eq!(
+            normalize_scratch(text, "/t/scratch"),
+            "Error reading $SCRATCH/cfg/.clang-format: Unsuitable\n"
+        );
+        assert_eq!(normalize_scratch("no path\n", "/t/scratch"), "no path\n");
+        assert_eq!(
+            normalize_scratch(
+                "C:\\t\\scratch\\dx-scratch-Ab12\\matrix\\a.go:4:41: bad\n",
+                "C:\\t\\scratch"
+            ),
+            "$SCRATCH/matrix/a.go:4:41: bad\n"
+        );
+        assert_eq!(
+            normalize_scratch(
+                "x C:\\t\\scratch\\dx-scratch-Ab12\\m\\a.go:4: bad \\n\n",
+                "C:/t/scratch"
+            ),
+            "x $SCRATCH/m/a.go:4: bad \\n\n"
+        );
+    }
+
+    #[test]
+    fn printable_failure_escapes_control_characters() {
+        assert_eq!(
+            printable_failure("a\u{0}b\r\n\tc\u{1b}[0m"),
+            "a\\u{0}b\\r\n\tc\\u{1b}[0m"
+        );
     }
 
     fn printed(stages: usize) -> String {
@@ -1395,26 +1375,191 @@ mod tests {
         assert!(check_printed(&no_trailing, 1).is_err(), "newline must fail");
     }
 
-    #[test]
-    fn crlf_goldens_do_not_compare_equal() {
-        let unix = printed(1);
-        let crlf = unix.replace('\n', "\r\n");
-        assert_ne!(unix.as_bytes(), crlf.as_bytes());
-        let diff = render_diff(unix.as_bytes(), crlf.as_bytes());
-        assert!(diff.contains("--- expected"), "{diff}");
-        assert!(diff.contains("+++ actual"), "{diff}");
+    fn resolved_fixture(manifest: Manifest) -> Resolved {
+        let tools = BTreeMap::from([
+            (
+                "rustfmt".to_owned(),
+                ResolvedTool {
+                    binary: Some(PathBuf::from("/runfiles/rustfmt")),
+                    files: vec![(
+                        "rustfmt.toml".to_owned(),
+                        PathBuf::from("/runfiles/rustfmt.toml"),
+                    )],
+                    upstream: Vec::new(),
+                    path_tools: Vec::new(),
+                },
+            ),
+            (
+                "clippy".to_owned(),
+                ResolvedTool {
+                    binary: None,
+                    files: Vec::new(),
+                    upstream: vec![PathBuf::from("/runfiles/clippy.diag")],
+                    path_tools: Vec::new(),
+                },
+            ),
+        ]);
+        Resolved {
+            manifest,
+            runner: PathBuf::from("/runfiles/quality_runner"),
+            printer: PathBuf::from("/runfiles/print_result"),
+            expected: PathBuf::from("/runfiles/expected.txt"),
+            sources: vec![(
+                "matrix/dirty.rs".to_owned(),
+                PathBuf::from("/runfiles/matrix_dirty.rs"),
+            )],
+            siblings: vec![(
+                "matrix/lib.rs".to_owned(),
+                PathBuf::from("/runfiles/matrix_lib.rs"),
+            )],
+            tools,
+        }
     }
 
     #[test]
-    fn diff_names_line_numbers_on_both_sides() {
-        let diff = render_diff(b"a\nb\nc\n", b"a\nB\nc\n");
-        assert!(diff.contains("-2: b"), "{diff}");
-        assert!(diff.contains("+2: B"), "{diff}");
+    fn result_mismatches_fail_with_the_manifest_values() {
+        let manifest = valid();
+        let mut result = sample_result();
+        result.producer = "//other:target".to_owned();
+        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("producer");
+        assert!(error.to_string().contains("//other:target"), "{error}");
+
+        let mut result = sample_result();
+        result.capability = proto::Capability::Lint as i32;
+        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("capability");
+        assert!(error.to_string().contains("capability"), "{error}");
+
+        let mut result = sample_result();
+        result.stages.push(result.stages[0].clone());
+        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("stages");
+        assert!(error.to_string().contains("stages 2"), "{error}");
+
+        let mut result = sample_result();
+        result.convergence = proto::Convergence::IterationLimit as i32;
+        let error = validate_result(&result.encode_to_vec(), &manifest).expect_err("convergence");
+        assert!(error.to_string().contains("STABLE"), "{error}");
     }
 
     #[test]
-    fn identical_bytes_render_an_empty_diff_body() {
-        let diff = render_diff(b"a\n", b"a\n");
-        assert_eq!(diff, "--- expected\n+++ actual\n");
+    fn runner_error_text_strips_the_log_prefix() {
+        let stderr = "note\n\u{1b}[31mERROR\u{1b}[0m quality_runner: quality_runner: pipeline failed: boom  \n";
+        assert_eq!(
+            runner_error_text(stderr).as_deref(),
+            Some("pipeline failed: boom\n")
+        );
+        assert_eq!(runner_error_text("panicked at main.rs\n"), None);
+    }
+
+    #[test]
+    fn runner_failure_defaults_off_and_parses_when_set() {
+        assert!(!valid().runner_failure);
+        let manifest = parse_manifest(
+            &skeleton(serde_json::json!({"runner_failure": true})),
+            "skeleton",
+        )
+        .expect("runner_failure parses");
+        assert!(manifest.runner_failure);
+    }
+
+    fn sample_result() -> proto::QualityResult {
+        proto::QualityResult {
+            producer: "//core/quality/testdata:matrix_probe".to_owned(),
+            capability: proto::Capability::Format as i32,
+            stages: vec![proto::Stage {
+                tool_id: "rustfmt".to_owned(),
+                class_ids: vec!["rust".to_owned()],
+                source_paths: vec!["matrix/dirty.rs".to_owned()],
+            }],
+            completed_rounds: 1,
+            convergence: proto::Convergence::Stable as i32,
+            ..Default::default()
+        }
+    }
+
+    fn skeleton(extra: serde_json::Value) -> Vec<u8> {
+        let mut doc = serde_json::json!({
+            "name": "matrix_probe",
+            "producer": "//core/quality/testdata:matrix_probe",
+            "capability": "format",
+            "stages": [{"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"]}],
+            "sources": [mapping("matrix/dirty.rs", "rules_dx/core/quality/testdata/matrix_dirty.rs")],
+            "siblings": [],
+            "tools": {
+                "rustfmt": {
+                    "binary_key": "rules_dx/rustfmt",
+                    "files": [],
+                    "edition": "2021",
+                    "env": [],
+                    "upstream_keys": [],
+                }
+            },
+            "runner_key": "rules_dx/quality_runner",
+            "printer_key": "rules_dx/print_result",
+            "expected_key": "rules_dx/expected.txt",
+            "update_file": "matrix_probe.expected.update",
+            "update_hint": "core/quality/testdata/matrix/matrix_probe.expected.txt",
+        });
+        let serde_json::Value::Object(extra) = extra else {
+            panic!("extra is an object");
+        };
+        for (key, value) in extra {
+            doc[key] = value;
+        }
+        serde_json::to_vec(&doc).expect("skeleton encodes")
+    }
+
+    #[test]
+    fn test_srcdir_substitution_replaces_only_the_token() {
+        assert_eq!(
+            substitute_test_srcdir("RUNFILES_DIR=$TEST_SRCDIR", "/runfiles"),
+            "RUNFILES_DIR=/runfiles"
+        );
+        assert_eq!(
+            substitute_test_srcdir("JS_BINARY__NO_CD_BINDIR=1", "/runfiles"),
+            "JS_BINARY__NO_CD_BINDIR=1"
+        );
+        assert_eq!(
+            substitute_test_srcdir("$TEST_SRCDIR/x=$TEST_SRCDIR", "/r"),
+            "/r/x=/r"
+        );
+    }
+
+    fn two_tool_manifest() -> Manifest {
+        parse_manifest(
+            &skeleton(serde_json::json!({
+                "stages": [
+                    {"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"]},
+                    {"tool": "clippy", "classes": ["rust"], "sources": ["matrix/dirty.rs"]},
+                ],
+                "tools": {
+                    "rustfmt": {
+                        "binary_key": "rules_dx/rustfmt",
+                        "files": [{"mirror_rel": "rustfmt.toml", "key": "rules_dx/rustfmt.toml"}],
+                        "config": "rustfmt.toml",
+                        "edition": "2021",
+                        "env": [
+                            {"key": "B", "value": "$TEST_SRCDIR/b"},
+                            {"key": "A", "value": "1"},
+                        ],
+                        "upstream_keys": [],
+                    },
+                    "clippy": {"upstream_keys": ["rules_dx/clippy.diag"]},
+                },
+            })),
+            "skeleton",
+        )
+        .expect("two-tool manifest")
+    }
+
+    #[test]
+    fn unstable_results_fail_even_when_counts_would_pass() {
+        let manifest = valid();
+        let mut result = sample_result();
+        result.convergence = proto::Convergence::Oscillation as i32;
+        assert!(validate_result(&result.encode_to_vec(), &manifest).is_err());
+    }
+
+    fn valid() -> Manifest {
+        parse_manifest(&skeleton(serde_json::json!({})), "skeleton").expect("valid manifest")
     }
 }

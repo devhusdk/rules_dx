@@ -4,6 +4,7 @@ use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
 use super::{Path, RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use std::fs;
 
 const HIE_REL: &str = "weeder.hie";
 const CONFIG_FILE: &str = "weeder.toml";
@@ -34,7 +35,7 @@ impl RealBackend {
             ));
         }
         let config = scratch.root().join(CONFIG_FILE);
-        std::fs::write(&config, DEFAULT_CONFIG)
+        fs::write(&config, DEFAULT_CONFIG)
             .map_err(|err| execution(tool_id, format!("weeder config: {err}")))?;
         let invocation = commands::weeder_check(&tool.binary, &config, &hie);
         let out = self.run(tool_id, tool, &invocation, scratch)?;

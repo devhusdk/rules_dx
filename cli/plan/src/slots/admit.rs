@@ -1,191 +1,167 @@
-use std::fs::File;
+//! Admission of one more Bazel server against the host's memory and the server cap.
+
+use core::fmt::{self, Write as _};
+use core::time::Duration;
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::thread;
+use std::time::SystemTime;
 
-use dx_adopt::defaults::BuildSlots;
+use dx_adopt::defaults::{self, BuildSlots};
+use dx_atomic_fs::lease;
 use dx_worktree::host::{self, Host as _, Server, SystemHost};
 
+/// Memory kept free on top of one slot and the nested reserve.
 pub const HEADROOM: u64 = 2 << 30;
 
+/// How long a started server keeps counting at its full slot size.
 pub const YOUNG: Duration = Duration::from_secs(180);
 
+/// How long admission waits for memory before it starts a server anyway.
 pub const WAIT: Duration = Duration::from_secs(60);
 
 const POLL: Duration = Duration::from_secs(2);
 
+/// One tenth of a GiB, the unit the wait line reports free memory in.
+const TENTH_GIB: u64 = 107_374_182;
+
+/// The sizes admission checks a new server against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Limits {
-    pub slot: u64,
+    /// The free memory a new server needs.
     pub free: u64,
+    /// The most servers that may run at once.
     pub servers: usize,
+    /// The memory one slot stands for.
+    pub slot: u64,
+}
+
+/// What admission asks of the host it runs on.
+pub trait Machine {
+    /// Returns how old the server is, when that is known.
+    fn age(&self, server: &Server) -> Option<Duration>;
+    /// Returns the memory the server holds now.
+    fn footprint(&self, server: &Server) -> u64;
+    /// Returns whether the server is idle, when that is known.
+    fn idle(&self, server: &Server) -> Option<bool>;
+    /// Returns the memory the host has available, when that is known.
+    fn mem_available(&self) -> Option<u64>;
+    /// Returns the current time.
+    fn now(&self) -> SystemTime;
+    /// Sleeps one poll interval and returns the signal that interrupted it, if any.
+    fn pause(&self) -> Option<i32>;
+    /// Lists the Bazel servers running on the host.
+    fn servers(&self) -> Vec<Server>;
+    /// Takes the exclusive lock at `path`, or returns nothing when another process holds it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the lock file cannot be opened.
+    fn try_lock(&self, path: &Path) -> io::Result<Option<File>>;
+}
+
+/// The machine this process runs on.
+#[derive(Clone, Copy, Debug, Default)]
+#[non_exhaustive]
+pub struct SystemMachine;
+
+/// How long admission may wait and how it frees memory meanwhile.
+#[non_exhaustive]
+pub struct Wait<'reap> {
+    /// The longest time to wait before starting a server anyway.
+    pub limit: Duration,
+    /// Stops idle servers and returns how many it stopped.
+    pub reap: &'reap mut dyn FnMut() -> usize,
 }
 
 impl Limits {
+    /// Sizes admission for `setting`, or returns nothing when build slots are off.
+    #[inline]
     #[must_use]
-    pub fn new(setting: BuildSlots, memory: u64, reserved: u64, slot: u64) -> Option<Limits> {
+    pub fn new(setting: BuildSlots, memory: u64, reserved: u64, slot: u64) -> Option<Self> {
         let sizing = super::sizing(
             setting,
             super::per_slot_scaled(memory, slot),
             super::per_slot_scaled(reserved, slot),
         )?;
-        Some(Limits {
-            slot,
+        Some(Self {
             free: slot.saturating_add(reserved).saturating_add(HEADROOM),
             servers: sizing.count,
+            slot,
         })
     }
 }
 
-pub trait Machine {
-    fn mem_available(&self) -> Option<u64>;
-    fn servers(&self) -> Vec<Server>;
-    fn idle(&self, server: &Server) -> Option<bool>;
-    fn age(&self, server: &Server) -> Option<Duration>;
-    fn footprint(&self, server: &Server) -> u64;
-    fn now(&self) -> SystemTime;
-    fn pause(&self) -> Option<i32>;
-    fn try_lock(&self, path: &Path) -> io::Result<Option<File>>;
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SystemMachine;
-
 impl Machine for SystemMachine {
-    fn mem_available(&self) -> Option<u64> {
-        if !cfg!(target_os = "linux") {
-            return None;
-        }
-        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-        super::parse_mem_available(&text)
-    }
-
-    fn servers(&self) -> Vec<Server> {
-        SystemHost.servers()
-    }
-
-    fn idle(&self, server: &Server) -> Option<bool> {
-        SystemHost.server_idle(server)
-    }
-
+    #[inline]
     fn age(&self, server: &Server) -> Option<Duration> {
         let started = server
             .output_base
             .as_ref()?
             .join("server")
             .join("server.starttime");
-        let modified = std::fs::metadata(started).ok()?.modified().ok()?;
+        let modified = fs::metadata(started).ok()?.modified().ok()?;
         SystemTime::now().duration_since(modified).ok()
     }
 
+    #[inline]
     fn footprint(&self, server: &Server) -> u64 {
         SystemHost.server_footprint(server)
     }
 
+    #[inline]
+    fn idle(&self, server: &Server) -> Option<bool> {
+        SystemHost.server_idle(server)
+    }
+
+    #[inline]
+    fn mem_available(&self) -> Option<u64> {
+        if !cfg!(target_os = "linux") {
+            return None;
+        }
+        let text = fs::read_to_string("/proc/meminfo").ok()?;
+        super::parse_mem_available(&text)
+    }
+
+    #[inline]
     fn now(&self) -> SystemTime {
         SystemTime::now()
     }
 
+    #[inline]
     fn pause(&self) -> Option<i32> {
-        std::thread::sleep(POLL);
+        thread::sleep(POLL);
         dx_process::interrupted()
     }
 
+    #[inline]
+    fn servers(&self) -> Vec<Server> {
+        SystemHost.servers()
+    }
+
+    #[inline]
     fn try_lock(&self, path: &Path) -> io::Result<Option<File>> {
-        dx_atomic_fs::lease::try_lock_file(path, true)
+        lease::try_lock_file(path, true)
     }
 }
 
-#[must_use]
-pub fn wait_message(free: Option<u64>, servers: usize, max: usize) -> String {
-    format!(
-        "waiting for memory to start a Bazel server: {}",
-        load(free, servers, max)
-    )
-}
-
-#[must_use]
-pub fn gave_up_message(free: Option<u64>, servers: usize, max: usize) -> String {
-    format!(
-        "starting a Bazel server without waiting longer for memory: {}",
-        load(free, servers, max)
-    )
-}
-
-fn load(free: Option<u64>, servers: usize, max: usize) -> String {
-    let servers = format!("{servers}/{max} servers");
-    match free {
-        Some(bytes) => {
-            let tenths = bytes / ((1 << 30) / 10);
-            format!("{}.{} GiB free, {servers}", tenths / 10, tenths % 10)
-        }
-        None => servers,
+impl fmt::Debug for Wait<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Wait")
+            .field("limit", &self.limit)
+            .finish_non_exhaustive()
     }
 }
 
-fn has_server(servers: &[Server], workspace: &Path) -> bool {
-    servers.iter().any(|server| {
-        server
-            .workspace
-            .as_deref()
-            .is_some_and(|dir| host::same_path(dir, workspace))
-    })
-}
-
-fn record_path(dir: &Path) -> PathBuf {
-    dir.join("admitted")
-}
-
-fn pending(
-    dir: &Path,
-    now: SystemTime,
-    servers: &[Server],
-    workspace: &Path,
-) -> Vec<(u64, PathBuf)> {
-    let now = seconds(now);
-    let text = std::fs::read_to_string(record_path(dir)).unwrap_or_default();
-    text.lines()
-        .filter_map(|line| {
-            let (at, path) = line.split_once(' ')?;
-            Some((at.parse::<u64>().ok()?, PathBuf::from(path)))
-        })
-        .filter(|(at, path)| {
-            now.saturating_sub(*at) < YOUNG.as_secs()
-                && !host::same_path(path, workspace)
-                && !has_server(servers, path)
-        })
-        .collect()
-}
-
-fn seconds(time: SystemTime) -> u64 {
-    time.duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
-}
-
-fn free_after_growth(
-    machine: &dyn Machine,
-    servers: &[Server],
-    pending: usize,
-    slot: u64,
-) -> Option<u64> {
-    let growth = servers
-        .iter()
-        .filter(|server| machine.age(server).is_some_and(|age| age < YOUNG))
-        .map(|server| slot.saturating_sub(machine.footprint(server)))
-        .fold(0u64, u64::saturating_add);
-    let pending = u64::try_from(pending)
-        .unwrap_or(u64::MAX)
-        .saturating_mul(slot);
-    machine
-        .mem_available()
-        .map(|bytes| bytes.saturating_sub(growth).saturating_sub(pending))
-}
-
-pub struct Wait<'a> {
-    pub limit: Duration,
-    pub reap: &'a mut dyn FnMut() -> usize,
-}
-
+/// Waits until a new Bazel server fits in memory and under the server cap, then records it.
+///
+/// # Errors
+///
+/// Returns the signal number when a signal interrupts the wait.
+#[inline]
 pub fn admit(
     machine: &dyn Machine,
     dir: &Path,
@@ -194,7 +170,8 @@ pub fn admit(
     wait: Wait<'_>,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    if has_server(&machine.servers(), workspace) || std::fs::create_dir_all(dir).is_err() {
+    let Wait { limit, reap } = wait;
+    if has_server(&machine.servers(), workspace) || fs::create_dir_all(dir).is_err() {
         return Ok(());
     }
     let start = machine.now();
@@ -202,11 +179,11 @@ pub fn admit(
         machine
             .now()
             .duration_since(start)
-            .is_ok_and(|waited| waited >= wait.limit)
+            .is_ok_and(|waited| waited >= limit)
     };
     let lock = loop {
         match machine.try_lock(&dir.join("admit.lock")) {
-            Ok(Some(lock)) => break Some(lock),
+            Ok(Some(held)) => break Some(held),
             Ok(None) if expired() => break None,
             Ok(None) => {
                 if let Some(signo) = machine.pause() {
@@ -223,32 +200,32 @@ pub fn admit(
         if has_server(&servers, workspace) {
             return Ok(());
         }
-        let mut pending = pending(dir, machine.now(), &servers, workspace);
+        let mut queued = pending(dir, machine.now(), &servers, workspace);
         let busy = servers
             .iter()
             .filter(|server| machine.idle(server) == Some(false))
             .count()
-            + pending.len();
-        let free = free_after_growth(machine, &servers, pending.len(), limits.slot);
+            .saturating_add(queued.len());
+        let free = free_after_growth(machine, &servers, queued.len(), limits.slot);
         let fits = busy < limits.servers && free.is_none_or(|bytes| bytes >= limits.free);
-        let alone = servers.is_empty() && pending.is_empty();
+        let alone = servers.is_empty() && queued.is_empty();
         if !(alone || fits) && reaped.is_none() {
-            reaped = Some((wait.reap)());
+            reaped = Some(reap());
             continue;
         }
         let gave_up = !(alone || fits) && expired();
         if gave_up {
             let message = gave_up_message(free, busy, limits.servers);
-            let reaped = super::reaped_suffix(reaped.unwrap_or(0));
-            dx_output::write_stderr(err, format_args!("dx: {message}{reaped}\n"));
+            let suffix = super::reaped_suffix(reaped.unwrap_or(0));
+            dx_output::write_stderr(err, format_args!("dx: {message}{suffix}\n"));
         }
         if alone || fits || gave_up {
             if lock.is_some() {
-                pending.push((seconds(machine.now()), workspace.to_path_buf()));
-                let text: String = pending
-                    .iter()
-                    .map(|(at, path)| format!("{at} {}\n", path.display()))
-                    .collect();
+                queued.push((seconds(machine.now()), workspace.to_path_buf()));
+                let text = queued.iter().fold(String::new(), |mut lines, &(at, ref path)| {
+                    writeln!(lines, "{at} {}", path.display()).unwrap_or_default();
+                    lines
+                });
                 drop(dx_atomic_fs::write_atomic(
                     &record_path(dir),
                     text.as_bytes(),
@@ -259,8 +236,8 @@ pub fn admit(
         if !told {
             told = true;
             let message = wait_message(free, busy, limits.servers);
-            let reaped = super::reaped_suffix(reaped.unwrap_or(0));
-            dx_output::write_stderr(err, format_args!("dx: {message}{reaped}\n"));
+            let suffix = super::reaped_suffix(reaped.unwrap_or(0));
+            dx_output::write_stderr(err, format_args!("dx: {message}{suffix}\n"));
         }
         if let Some(signo) = machine.pause() {
             return Err(signo);
@@ -268,15 +245,12 @@ pub fn admit(
     }
 }
 
-#[must_use]
-pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Option<BuildSlots> {
-    if is_ci {
-        return None;
-    }
-    dx_adopt::defaults::env_string(env_get, dx_adopt::defaults::DX_BUILD_SLOTS_ENV)
-        .and_then(|value| BuildSlots::parse(&value))
-}
-
+/// Waits for room for a Bazel server in `workspace` under the settings the environment gives.
+///
+/// # Errors
+///
+/// Returns the signal number when a signal interrupts the wait.
+#[inline]
 pub fn admit_here(
     workspace: &Path,
     setting: BuildSlots,
@@ -290,28 +264,226 @@ pub fn admit_here(
     else {
         return Ok(());
     };
-    let wait = dx_adopt::defaults::env_string(env_get, dx_adopt::defaults::DX_BUILD_SLOTS_WAIT_ENV)
-        .and_then(|value| dx_adopt::defaults::parse_wait(&value));
+    let wait = defaults::env_string(env_get, defaults::DX_BUILD_SLOTS_WAIT_ENV)
+        .and_then(|value| defaults::parse_wait(&value));
     gate.waiting_at_most(wait).admit(Duration::ZERO, err)
+}
+
+/// Reads the build-slot setting from the environment, which a CI run never uses.
+#[inline]
+#[must_use]
+pub fn env_setting(env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> Option<BuildSlots> {
+    if is_ci {
+        return None;
+    }
+    let value = defaults::env_string(env_get, defaults::DX_BUILD_SLOTS_ENV)?;
+    BuildSlots::parse(&value)
+}
+
+fn free_after_growth(
+    machine: &dyn Machine,
+    servers: &[Server],
+    pending: usize,
+    slot: u64,
+) -> Option<u64> {
+    let growth = servers
+        .iter()
+        .filter(|server| machine.age(server).is_some_and(|age| age < YOUNG))
+        .map(|server| slot.saturating_sub(machine.footprint(server)))
+        .fold(0u64, u64::saturating_add);
+    let claimed = u64::try_from(pending)
+        .unwrap_or(u64::MAX)
+        .saturating_mul(slot);
+    machine
+        .mem_available()
+        .map(|bytes| bytes.saturating_sub(growth).saturating_sub(claimed))
+}
+
+/// Words the line printed when admission gives up waiting and starts a server anyway.
+#[inline]
+#[must_use]
+pub fn gave_up_message(free: Option<u64>, servers: usize, max: usize) -> String {
+    format!(
+        "starting a Bazel server without waiting longer for memory: {}",
+        load(free, servers, max)
+    )
+}
+
+fn has_server(servers: &[Server], workspace: &Path) -> bool {
+    servers.iter().any(|server| {
+        server
+            .workspace
+            .as_deref()
+            .is_some_and(|dir| host::same_path(dir, workspace))
+    })
+}
+
+fn load(free: Option<u64>, servers: usize, max: usize) -> String {
+    let count = format!("{servers}/{max} servers");
+    match free {
+        Some(bytes) => {
+            let tenths = bytes.checked_div(TENTH_GIB).unwrap_or_default();
+            format!(
+                "{}.{} GiB free, {count}",
+                tenths.div_euclid(10),
+                tenths.rem_euclid(10)
+            )
+        }
+        None => count,
+    }
+}
+
+fn pending(
+    dir: &Path,
+    now: SystemTime,
+    servers: &[Server],
+    workspace: &Path,
+) -> Vec<(u64, PathBuf)> {
+    let now_secs = seconds(now);
+    let text = fs::read_to_string(record_path(dir)).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| {
+            let (at, path) = line.split_once(' ')?;
+            Some((at.parse::<u64>().ok()?, PathBuf::from(path)))
+        })
+        .filter(|&(at, ref path)| {
+            now_secs.saturating_sub(at) < YOUNG.as_secs()
+                && !host::same_path(path, workspace)
+                && !has_server(servers, path)
+        })
+        .collect()
+}
+
+fn record_path(dir: &Path) -> PathBuf {
+    dir.join("admitted")
+}
+
+fn seconds(time: SystemTime) -> u64 {
+    time.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// Words the line printed while admission waits for memory.
+#[inline]
+#[must_use]
+pub fn wait_message(free: Option<u64>, servers: usize, max: usize) -> String {
+    format!(
+        "waiting for memory to start a Bazel server: {}",
+        load(free, servers, max)
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::{Cell, RefCell};
+    use core::cell::{Cell, RefCell};
+    use core::num::NonZeroUsize;
 
     const GIB: u64 = 1 << 30;
+
+    const LIMITS: Limits = Limits {
+        free: 5 * GIB,
+        servers: 3,
+        slot: 3 * GIB,
+    };
 
     type Listed = Vec<(Server, u64)>;
 
     struct Fake {
         free: RefCell<Vec<Option<u64>>>,
-        servers: RefCell<Vec<Listed>>,
-        now: Cell<SystemTime>,
-        pauses: Cell<usize>,
-        stop_after: Option<usize>,
         idle: RefCell<Vec<u32>>,
         locked: Cell<bool>,
+        now: Cell<SystemTime>,
+        pauses: Cell<usize>,
+        servers: RefCell<Vec<Listed>>,
+        stop_after: Option<usize>,
+    }
+
+    impl Fake {
+        fn current<T>(steps: &RefCell<Vec<T>>) -> T
+        where
+            T: Clone,
+        {
+            steps.borrow().last().cloned().expect("a step")
+        }
+
+        fn new(steps: Vec<(Option<u64>, Listed)>) -> Self {
+            let (free, servers) = steps.into_iter().rev().unzip();
+            Self {
+                free: RefCell::new(free),
+                idle: RefCell::new(Vec::new()),
+                locked: Cell::new(false),
+                now: Cell::new(SystemTime::UNIX_EPOCH
+                        .checked_add(Duration::from_secs(1_000_000))
+                        .unwrap_or(SystemTime::UNIX_EPOCH)),
+                pauses: Cell::new(0),
+                servers: RefCell::new(servers),
+                stop_after: None,
+            }
+        }
+    }
+
+    impl Machine for Fake {
+        fn age(&self, server: &Server) -> Option<Duration> {
+            Self::current(&self.servers)
+                .into_iter()
+                .find(|entry| entry.0.pid == server.pid)
+                .map(|(_, age)| Duration::from_secs(age))
+        }
+
+        fn footprint(&self, server: &Server) -> u64 {
+            server.rss_bytes
+        }
+
+        fn idle(&self, server: &Server) -> Option<bool> {
+            Some(self.idle.borrow().contains(&server.pid))
+        }
+
+        fn mem_available(&self) -> Option<u64> {
+            Self::current(&self.free)
+        }
+
+        fn now(&self) -> SystemTime {
+            self.now.get()
+        }
+
+        fn pause(&self) -> Option<i32> {
+            self.pauses.set(self.pauses.get().saturating_add(1));
+            self.now.set(
+                self.now
+                    .get()
+                    .checked_add(POLL)
+                    .unwrap_or_else(|| self.now.get()),
+            );
+            if self.stop_after == Some(self.pauses.get()) {
+                return Some(15i32);
+            }
+            let mut free = self.free.borrow_mut();
+            if free.len() > 1 {
+                let keep = free.len().saturating_sub(1);
+                free.truncate(keep);
+            }
+            let mut servers = self.servers.borrow_mut();
+            if servers.len() > 1 {
+                let keep = servers.len().saturating_sub(1);
+                servers.truncate(keep);
+            }
+            None
+        }
+
+        fn servers(&self) -> Vec<Server> {
+            Self::current(&self.servers)
+                .into_iter()
+                .map(|(listed, _)| listed)
+                .collect()
+        }
+
+        fn try_lock(&self, path: &Path) -> io::Result<Option<File>> {
+            if self.locked.get() {
+                return Ok(None);
+            }
+            File::create(path).map(Some)
+        }
     }
 
     fn server(pid: u32, workspace: &str, rss: u64) -> Server {
@@ -324,89 +496,8 @@ mod tests {
         }
     }
 
-    impl Fake {
-        fn new(steps: Vec<(Option<u64>, Listed)>) -> Fake {
-            let (free, servers) = steps.into_iter().rev().unzip();
-            Fake {
-                free: RefCell::new(free),
-                servers: RefCell::new(servers),
-                now: Cell::new(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000)),
-                pauses: Cell::new(0),
-                stop_after: None,
-                idle: RefCell::new(Vec::new()),
-                locked: Cell::new(false),
-            }
-        }
-
-        fn current<T: Clone>(steps: &RefCell<Vec<T>>) -> T {
-            steps.borrow().last().cloned().expect("a step")
-        }
-    }
-
-    impl Machine for Fake {
-        fn mem_available(&self) -> Option<u64> {
-            Fake::current(&self.free)
-        }
-
-        fn servers(&self) -> Vec<Server> {
-            Fake::current(&self.servers)
-                .into_iter()
-                .map(|(server, _)| server)
-                .collect()
-        }
-
-        fn idle(&self, server: &Server) -> Option<bool> {
-            Some(self.idle.borrow().contains(&server.pid))
-        }
-
-        fn age(&self, server: &Server) -> Option<Duration> {
-            Fake::current(&self.servers)
-                .into_iter()
-                .find(|(listed, _)| listed.pid == server.pid)
-                .map(|(_, age)| Duration::from_secs(age))
-        }
-
-        fn footprint(&self, server: &Server) -> u64 {
-            server.rss_bytes
-        }
-
-        fn now(&self) -> SystemTime {
-            self.now.get()
-        }
-
-        fn pause(&self) -> Option<i32> {
-            self.pauses.set(self.pauses.get() + 1);
-            self.now.set(self.now.get() + POLL);
-            if self.stop_after == Some(self.pauses.get()) {
-                return Some(15);
-            }
-            let mut free = self.free.borrow_mut();
-            if free.len() > 1 {
-                free.pop();
-            }
-            let mut servers = self.servers.borrow_mut();
-            if servers.len() > 1 {
-                servers.pop();
-            }
-            None
-        }
-
-        fn try_lock(&self, path: &Path) -> io::Result<Option<File>> {
-            if self.locked.get() {
-                return Ok(None);
-            }
-            File::create(path).map(Some)
-        }
-    }
-
-    const LIMITS: Limits = Limits {
-        slot: 3 * GIB,
-        free: 5 * GIB,
-        servers: 3,
-    };
-
     fn run(fake: &Fake, dir: &Path, workspace: &str) -> (Result<(), i32>, String) {
-        run_for(fake, dir, workspace, Duration::from_secs(3600), &mut || 0)
+        run_for(fake, dir, workspace, Duration::from_secs(3600), &mut || 0usize)
     }
 
     fn run_for(
@@ -435,7 +526,7 @@ mod tests {
             auto.servers,
             super::super::slot_count(scaled(32 * GIB), scaled(6 * GIB))
         );
-        let two = std::num::NonZeroUsize::new(2).unwrap();
+        let two = NonZeroUsize::new(2).unwrap();
         let capped = Limits::new(BuildSlots::Count(two), 32 * GIB, 0, 3 * GIB).unwrap();
         assert_eq!((capped.free, capped.servers), (5 * GIB, 2));
         assert_eq!(Limits::new(BuildSlots::Off, 32 * GIB, 0, 3 * GIB), None);
@@ -522,7 +613,7 @@ mod tests {
         assert_eq!(result, Ok(()));
         assert!(err.contains("4.0 GiB free, 2/3 servers"), "{err}");
         assert_eq!(second.pauses.get(), 1);
-        let record = std::fs::read_to_string(record_path(&dir)).unwrap();
+        let record = fs::read_to_string(record_path(&dir)).unwrap();
         assert!(!record.contains("/w/a"), "{record}");
         assert!(record.contains("/w/c"), "{record}");
     }
@@ -533,7 +624,7 @@ mod tests {
         let dir = scratch.path().join("slots");
         let mut fake = Fake::new(vec![(Some(GIB), vec![old(1, "/w/b")])]);
         fake.stop_after = Some(3);
-        assert_eq!(run(&fake, &dir, "/w/a").0, Err(15));
+        assert_eq!(run(&fake, &dir, "/w/a").0, Err(15i32));
     }
 
     #[test]
@@ -543,12 +634,12 @@ mod tests {
         let mut fake = Fake::new(vec![(Some(64 * GIB), vec![old(1, "/w/b")])]);
         fake.locked.set(true);
         fake.stop_after = Some(2);
-        assert_eq!(run(&fake, &dir, "/w/a"), (Err(15), String::new()));
-        let fake = Fake::new(vec![(Some(64 * GIB), vec![old(1, "/w/b")])]);
-        fake.locked.set(true);
-        let (result, err) = run_for(&fake, &dir, "/w/a", 3 * POLL, &mut || 0);
+        assert_eq!(run(&fake, &dir, "/w/a"), (Err(15i32), String::new()));
+        let waiting = Fake::new(vec![(Some(64 * GIB), vec![old(1, "/w/b")])]);
+        waiting.locked.set(true);
+        let (result, err) = run_for(&waiting, &dir, "/w/a", 3 * POLL, &mut || 0usize);
         assert_eq!((result, err.as_str()), (Ok(()), ""));
-        assert_eq!(fake.pauses.get(), 3);
+        assert_eq!(waiting.pauses.get(), 3);
         assert!(!record_path(&dir).exists(), "admitted without the lock");
     }
 
@@ -570,32 +661,33 @@ mod tests {
         let tight = || vec![(Some(4 * GIB), vec![old(1, "/w/b"), old(2, "/w/c")])];
         let fake = Fake::new(tight());
         fake.idle.borrow_mut().push(2);
-        let mut reaps = 0;
+        let mut reaps = 0u32;
         let mut reap = || {
-            reaps += 1;
+            reaps += 1u32;
             *fake.free.borrow_mut() = vec![Some(7 * GIB)];
             *fake.servers.borrow_mut() = vec![vec![old(1, "/w/b")]];
-            1
+            1usize
         };
         let (result, err) = run_for(&fake, &dir("freed"), "/w/a", WAIT, &mut reap);
         assert_eq!((result, err.as_str()), (Ok(()), ""));
-        assert_eq!((reaps, fake.pauses.get()), (1, 0));
+        assert_eq!((reaps, fake.pauses.get()), (1u32, 0usize));
 
-        let mut fake = Fake::new(tight());
-        fake.idle.borrow_mut().push(2);
-        let mut reaps = 0;
-        let mut reap = || {
-            reaps += 1;
-            0
+        let mut stopping = Fake::new(tight());
+        stopping.idle.borrow_mut().push(2);
+        let mut stopping_reaps = 0u32;
+        let mut stopping_reap = || {
+            stopping_reaps += 1u32;
+            0usize
         };
-        fake.stop_after = Some(3);
-        let (result, err) = run_for(&fake, &dir("full"), "/w/a", WAIT, &mut reap);
-        assert_eq!(result, Err(15));
+        stopping.stop_after = Some(3);
+        let (stopped, stopped_err) =
+            run_for(&stopping, &dir("full"), "/w/a", WAIT, &mut stopping_reap);
+        assert_eq!(stopped, Err(15i32));
         assert_eq!(
-            err,
+            stopped_err,
             "dx: waiting for memory to start a Bazel server: 4.0 GiB free, 1/3 servers\n"
         );
-        assert_eq!(reaps, 1, "one reap per admission");
+        assert_eq!(stopping_reaps, 1u32, "one reap per admission");
     }
 
     #[test]
@@ -604,7 +696,7 @@ mod tests {
         let dir = |name: &str| scratch.path().join(name);
         let low = || Fake::new(vec![(Some(GIB), vec![old(1, "/w/b")])]);
         let fake = low();
-        let (result, err) = run_for(&fake, &dir("short"), "/w/a", 5 * POLL, &mut || 2);
+        let (result, err) = run_for(&fake, &dir("short"), "/w/a", 5 * POLL, &mut || 2usize);
         assert_eq!(result, Ok(()));
         assert_eq!(
             err,
@@ -612,23 +704,29 @@ mod tests {
              dx: starting a Bazel server without waiting longer for memory: 1.0 GiB free, 1/3 servers; stopped 2 idle Bazel servers\n"
         );
         assert_eq!(fake.pauses.get(), 5);
-        let record = std::fs::read_to_string(record_path(&dir("short"))).unwrap();
+        let record = fs::read_to_string(record_path(&dir("short"))).unwrap();
         assert!(record.contains("/w/a"), "{record}");
 
-        let fake = low();
-        let (result, err) = run_for(&fake, &dir("zero"), "/w/a", Duration::ZERO, &mut || 0);
-        assert_eq!(result, Ok(()));
+        let impatient = low();
+        let (zero_result, zero_err) = run_for(
+            &impatient,
+            &dir("zero"),
+            "/w/a",
+            Duration::ZERO,
+            &mut || 0usize,
+        );
+        assert_eq!(zero_result, Ok(()));
         assert_eq!(
-            err,
+            zero_err,
             "dx: starting a Bazel server without waiting longer for memory: 1.0 GiB free, 1/3 servers\n"
         );
-        assert_eq!(fake.pauses.get(), 0);
+        assert_eq!(impatient.pauses.get(), 0);
     }
 
     #[test]
     fn the_wait_line_names_free_memory_when_known() {
         assert_eq!(
-            wait_message(Some(3 * GIB / 2), 2, 4),
+            wait_message(Some(1_610_612_736), 2, 4),
             "waiting for memory to start a Bazel server: 1.5 GiB free, 2/4 servers"
         );
         assert_eq!(

@@ -8,7 +8,7 @@
       "properties": {
         "base": {
           "default": null,
-          "description": "The branch or ref, such as `origin/develop`, whose merge base with `HEAD` `--affected`\ncompares against. Left out, dx tries origin/HEAD, then main and master.",
+          "description": "The branch or ref whose merge base with `HEAD` `--affected` compares against.",
           "type": [
             "string",
             "null"
@@ -16,7 +16,7 @@
         },
         "whole_repo_tests": {
           "default": null,
-          "description": "The test target, such as `//:smoke`, that `--affected` runs instead of every test when the\nchanges select every target. `dx build --affected` then only analyzes every target.",
+          "description": "The test target to run when the changes select every target.",
           "type": [
             "string",
             "null"
@@ -38,7 +38,7 @@
               "type": "null"
             }
           ],
-          "description": "Lint the commit subjects since the merge base. Off when left out."
+          "description": "Lint the commit subjects since the merge base."
         }
       },
       "type": "object"
@@ -54,11 +54,11 @@
     },
     "CoverageConfig": {
       "additionalProperties": false,
-      "description": "Coverage minimums that `dx coverage` and the coverage phase of `dx check --affected --coverage`\nenforce. A minimum left out is not enforced.",
+      "description": "Coverage minimums to enforce.",
       "properties": {
         "min": {
           "default": null,
-          "description": "Whole percent, 0 to 100, of the eligible lines of the production sources in scope.",
+          "description": "Minimum percent of eligible lines covered.",
           "format": "uint32",
           "maximum": 100,
           "minimum": 0,
@@ -69,7 +69,7 @@
         },
         "min_changed_lines": {
           "default": null,
-          "description": "Whole percent, 0 to 100, of the executable lines added since the base `--affected` uses.",
+          "description": "Minimum percent of added lines covered.",
           "format": "uint32",
           "maximum": 100,
           "minimum": 0,
@@ -83,7 +83,7 @@
     },
     "FamilyConfig": {
       "additionalProperties": false,
-      "description": "Changes the curated tools of one family. A capability left out keeps the curated tools.\nA list replaces them, unless every entry starts with `+` or `-`: then it adds or removes\nthose tools, as in `lint = [\"+yamllint\", \"-typos\"]`.",
+      "description": "Changes the curated tools of one family; a list replaces them, or adds and removes with `+` and `-`.",
       "properties": {
         "audit": {
           "default": null,
@@ -1777,7 +1777,7 @@
     },
     "LargeFiles": {
       "additionalProperties": false,
-      "description": "Oversized files a change may keep. Lock files are always allowed.",
+      "description": "Oversized files a change may keep.",
       "properties": {
         "allow": {
           "default": [],
@@ -1922,7 +1922,7 @@
     },
     "skip_tools": {
       "default": [],
-      "description": "Tools dropped from every family, for example `[\"typos\"]`.",
+      "description": "Tools dropped from every family.",
       "items": {
         "enum": [
           "actionlint",

@@ -24,14 +24,18 @@ impl Tier {
     }
 }
 
+/// The optional root file for tier, tool selection and scope.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DxConfig {
     pub schema_version: u32,
+    /// The tier for every family that does not set its own.
     #[serde(default)]
     pub tier: Option<Tier>,
+    /// Tools dropped from every family.
     #[serde(default)]
     pub skip_tools: Vec<String>,
+    /// Per-family overrides, keyed by family id.
     #[serde(default)]
     pub families: BTreeMap<String, FamilyConfig>,
     #[serde(default)]
@@ -46,36 +50,46 @@ pub struct DxConfig {
     pub coverage: CoverageConfig,
 }
 
+/// Coverage minimums to enforce.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CoverageConfig {
+    /// Minimum percent of eligible lines covered.
     #[serde(default)]
     #[schemars(range(max = 100))]
     pub min: Option<u32>,
+    /// Minimum percent of added lines covered.
     #[serde(default)]
     #[schemars(range(max = 100))]
     pub min_changed_lines: Option<u32>,
 }
 
+/// Oversized files a change may keep.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LargeFiles {
+    /// Paths, or `dir/` prefixes, that the large-file check skips.
     #[serde(default)]
     pub allow: Vec<String>,
 }
 
+/// What `dx check --affected` runs besides the quality phases.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckConfig {
+    /// Lint the commit subjects since the merge base.
     #[serde(default)]
     pub commits: Option<CommitsPolicy>,
 }
 
+/// How `--affected` finds the changes to select from.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AffectedConfig {
+    /// The branch or ref whose merge base with `HEAD` `--affected` compares against.
     #[serde(default)]
     pub base: Option<String>,
+    /// The test target to run when the changes select every target.
     #[serde(default)]
     pub whole_repo_tests: Option<String>,
 }
@@ -83,9 +97,11 @@ pub struct AffectedConfig {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CommitsPolicy {
+    /// Every subject must be a conventional commit.
     Conventional,
 }
 
+/// Changes the curated tools of one family; a list replaces them, or adds and removes with `+` and `-`.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FamilyConfig {
@@ -99,6 +115,7 @@ pub struct FamilyConfig {
     pub typecheck: Option<Vec<String>>,
     #[serde(default)]
     pub audit: Option<Vec<String>>,
+    /// Turns the whole family off.
     #[serde(default)]
     pub disabled: bool,
 }
@@ -106,6 +123,7 @@ pub struct FamilyConfig {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
+    /// Bazel label patterns that dx leaves out.
     #[serde(default)]
     pub exclude: Vec<String>,
 }

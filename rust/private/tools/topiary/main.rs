@@ -8,8 +8,6 @@ use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
 
-use std::env;
-use std::fs;
 use topiary_core::{Language, Operation, TopiaryQuery, formatter_str};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

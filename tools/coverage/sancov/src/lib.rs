@@ -6,7 +6,6 @@
     reason = "runs the test and the pinned llvm tools, which exit on their own"
 )]
 
-use dx_error::stdio;
 use std::env;
 use std::ffi::OsString;
 use std::fs;

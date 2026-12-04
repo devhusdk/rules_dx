@@ -8,7 +8,6 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
-use std::str;
 
 use similar::{Algorithm, TextDiff};
 
@@ -26,7 +25,6 @@ const CONTEXT: usize = 3;
 /// Renders a unified diff of `old` and `new`, or a binary notice when either is not UTF-8.
 #[inline]
 #[must_use]
-#[inline]
 pub fn unified(old_name: &str, new_name: &str, old: &[u8], new: &[u8]) -> Vec<u8> {
     if old == new {
         return Vec::new();

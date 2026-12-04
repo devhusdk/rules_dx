@@ -1,22 +1,13 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load(":clippy_tests.bzl", "clippy_config_test")
+load(":clippy_tests.bzl", "clippy_config_tests")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "clippy.toml",
-    "downloader.cfg",
-])
+exports_files(["downloader.cfg"])
 
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["clippy.toml"],
-)
-
-clippy_config_test(name = "clippy_config_test")
+clippy_config_tests(name = "clippy_config_test")
 
 genquery(
     name = "dx_process_root_deps",

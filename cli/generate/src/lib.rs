@@ -74,6 +74,8 @@ const GITLEAKS_STRICT: &str = include_str!("../../../core/quality/tiers/gitleaks
 
 pub const POLICY_LABEL: &str = "//.dx:policy";
 
+const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
+
 const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("actionlint", &[]),
     ("ansible_lint", &[]),
@@ -364,6 +366,17 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
         data.insert(tool.config.id, labels);
     }
     exports.extend(referenced.iter().map(String::as_str));
+    let clippy_toml = tools
+        .iter()
+        .any(|tool| tool.config.kind == "flags")
+        .then(|| {
+            CLIPPY_FILES
+                .iter()
+                .find_map(|name| inputs.root_files.get(*name))
+        })
+        .flatten()
+        .map(String::as_str);
+    exports.extend(clippy_toml);
     out.insert(
         ".dx/BUILD.bazel".to_owned(),
         dx_build(
@@ -379,7 +392,7 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
     );
     out.insert(
         dx_preset::PRESET_FILE.to_owned(),
-        bazelrc(&inputs.repo, root, &tools, &tiers, &detected).into_bytes(),
+        bazelrc(&inputs.repo, root, &tools, &tiers, &detected, clippy_toml).into_bytes(),
     );
     if let Some((path, text)) = root_block::render(inputs.root_build.as_ref(), &exports)? {
         out.insert(path, text.into_bytes());
@@ -627,6 +640,7 @@ fn bazelrc(
     tools: &[Tool],
     selected: &BTreeMap<&str, Tier>,
     detected: &BTreeSet<String>,
+    clippy_toml: Option<&str>,
 ) -> String {
     let mut text = dx_preset::render_with(repo, Some(root == Tier::Strict));
     text.push_str(&format!("\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}\n"));
@@ -656,6 +670,11 @@ fn bazelrc(
         for line in lines.chain(["-Dwarnings"]) {
             text.push_str(&format!("common --@{repo}//config:clippy_flag={line}\n"));
         }
+    }
+    if let Some(file) = clippy_toml {
+        text.push_str(&format!(
+            "\n# The workspace clippy config.\ncommon --@{repo}//config:clippy_toml=//:{file}\n"
+        ));
     }
     for (language, flags) in dx_families::setup_flags(detected.iter().map(String::as_str)) {
         text.push_str(&format!("\n# The {language} setup flags.\n"));

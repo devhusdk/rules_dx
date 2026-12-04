@@ -779,6 +779,11 @@ alias(
 )
 
 alias(
+    name = "clippy_toml",
+    actual = "@rules_rust//rust/settings:clippy.toml",
+)
+
+alias(
     name = "clippy_flag",
     actual = "@rules_rust//rust/settings:clippy_flag",
 )

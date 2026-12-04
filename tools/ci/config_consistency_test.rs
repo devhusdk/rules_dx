@@ -547,11 +547,11 @@ fn exec_crate_dirs(build: &str) -> std::collections::BTreeSet<String> {
 
 #[test]
 fn the_cli_clippy_configs_extend_the_workspace_one() {
-    let workspace = read_runfiles("tools/workspace/clippy.toml");
+    let workspace = read_runfiles("clippy.toml");
     let cli = read_runfiles("cli/cli/clippy.toml");
     assert!(
         cli.starts_with(&workspace),
-        "cli/cli/clippy.toml must start with tools/workspace/clippy.toml and only append to it"
+        "cli/cli/clippy.toml must start with the root clippy.toml and only append to it"
     );
     let dirs = exec_crate_dirs(&read_runfiles("cli/cli/BUILD.bazel"));
     assert!(

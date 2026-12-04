@@ -1,7 +1,7 @@
 producer //core/quality/testdata:matrix_typescript_biome_strict_test_globals
 capability LINT
 stages 1
-stage biome classes=typescript sources=matrix/plain.ts,matrix/sum.test.ts
+stage biome classes=typescript sources=matrix/plain.ts,matrix/sum.test.ts,matrix/sum_test.ts
 completed_rounds 1
 convergence STABLE
 initial 1

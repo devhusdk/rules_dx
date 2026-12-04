@@ -621,6 +621,7 @@ TS_CASES = [
         source_class = "typescript",
         generated = {
             "matrix/sum.test.ts": "describe(\"sum\", () => {\n\tit(\"adds\", () => {\n\t\texpect(1 + 1).toBe(2);\n\t});\n});\n",
+            "matrix/sum_test.ts": "describe(\"sum\", () => {\n\tit(\"adds\", () => {\n\t\texpect(1 + 1).toBe(2);\n\t});\n});\n",
             "matrix/plain.ts": "export const value: number = missingName;\n",
         },
         platforms = ["linux_x86_64"],

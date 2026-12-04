@@ -771,6 +771,7 @@ Source: dx. Native file: `biome.json`.
 +		{
 +			"includes": [
 +				"**/*.test.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
++				"**/*_test.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
 +				"**/*.spec.{js,mjs,cjs,jsx,ts,mts,cts,tsx}",
 +				"**/__tests__/**"
 +			],

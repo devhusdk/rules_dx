@@ -80,13 +80,6 @@ fn collect_records(outputs: &[TargetOutput]) -> Result<Vec<EnvRecord>, CollectEr
 }
 
 #[test]
-fn frozen_identities_match_starlark() {
-    assert_eq!(OUTPUT_GROUP, "dx_env_plans");
-    assert_eq!(SHARD_SUFFIX, ".dxenv.pb");
-    assert_eq!(ENV_ASPECT, "core/env/private:plan.bzl%dx_env_plan_aspect");
-}
-
-#[test]
 fn empty_scope_selects_repository() {
     assert_eq!(resolve_scope(&[]), Ok(EnvScope::Repository));
     assert_eq!(

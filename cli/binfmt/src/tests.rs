@@ -662,10 +662,6 @@ fn inspect_accepts_32_bit_headers() {
         inspect(&fat(&[thin.clone()])).unwrap()[0].machine,
         "aarch64"
     );
-
-    let mut pe32 = pe(0x14c, 3, None);
-    put(&mut pe32, 0x44 + 20, &0x10bu16.to_le_bytes());
-    assert!(inspect(&pe32).is_ok() || inspect(&pe32).is_err());
 }
 
 #[test]

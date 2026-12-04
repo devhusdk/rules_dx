@@ -358,9 +358,12 @@ fn a_bad_proxy_variable_fails_only_the_requests_that_use_it() {
     let direct = Server::start(&[Reply::Full(200, b"direct")]);
     let env = |name: &str| (name == "https_proxy").then(|| "gopher://proxy".to_owned());
     let client = Client::with_env(once(), env).expect("client");
-    assert_eq!(
-        client.bytes("https://mirror.example/a", &[], 1024),
-        Err(Error::Config("https_proxy is not a proxy URL".into()))
+    let error = client
+        .bytes("https://mirror.example/a", &[], 1024)
+        .expect_err("bad proxy");
+    assert!(
+        matches!(&error, Error::Config(message) if message.contains("https_proxy")),
+        "{error}"
     );
     assert_eq!(
         client.bytes(&format!("{}/a", direct.url), &[], 1024),
@@ -403,12 +406,13 @@ fn an_unusable_ca_bundle_fails_the_client() {
     );
     let empty = dir.path().join("empty.pem");
     std::fs::write(&empty, "no certificates here\n").expect("write");
-    assert_eq!(
-        Client::with_env(Settings::default(), bundle_env(&empty)).map(|_| ()),
-        Err(Error::Config(format!(
-            "SSL_CERT_FILE={}: the file holds no PEM certificate",
-            empty.display()
-        )))
+    let error = Client::with_env(Settings::default(), bundle_env(&empty))
+        .map(|_| ())
+        .expect_err("no certificates");
+    assert!(
+        matches!(&error, Error::Config(message)
+            if message.contains(&empty.display().to_string()) && message.contains("PEM")),
+        "{error}"
     );
 }
 

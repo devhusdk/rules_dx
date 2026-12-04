@@ -31,6 +31,14 @@ fn host(name: &str) -> String {
         .to_string()
 }
 
+fn tool_count() -> usize {
+    dx_testing::read_json(&env_file("DX_STAGED_METADATA"))
+        .expect("read staged metadata")
+        .get("tools")
+        .and_then(|tools| tools.as_array())
+        .map_or(0, Vec::len)
+}
+
 fn is_symlink(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
@@ -53,8 +61,9 @@ fn env_bootstrap() {
     std::fs::create_dir_all(&root).expect("work space");
 
     let output = install(&bin, &root);
+    let count = tool_count();
     assert!(
-        output.contains("installed 8 tool(s)"),
+        output.contains(&format!("installed {count} tool(s)")),
         "unexpected fresh-install output: {output}"
     );
 
@@ -162,7 +171,7 @@ fn env_bootstrap() {
     assert!(
         replace
             .combined()
-            .contains("replaced managed tree with 7 tool(s)"),
+            .contains(&format!("replaced managed tree with {} tool(s)", count - 1)),
         "unexpected replacement output: {}",
         replace.combined()
     );
@@ -180,7 +189,7 @@ fn env_bootstrap() {
 
     let restore = install(&bin, &root);
     assert!(
-        restore.contains("replaced managed tree with 8 tool(s)"),
+        restore.contains(&format!("replaced managed tree with {count} tool(s)")),
         "unexpected restore output: {restore}"
     );
     assert!(

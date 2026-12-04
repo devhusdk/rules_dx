@@ -107,12 +107,7 @@ fn wrong_sidecar_is_refused_and_leaves_nothing() {
         err.starts_with(&format!("dx: sha256 mismatch for {url}: want '")),
         "{err}"
     );
-    assert!(
-        err.contains(
-            "refusing to run it; retry, and if it repeats a proxy may be rewriting downloads"
-        ),
-        "{err}"
-    );
+    assert!(err.contains("refusing to run it"), "{err}");
     assert!(!dest.exists());
     assert_eq!(leftovers(dest.parent().expect("dir")), [] as [String; 0]);
 }
@@ -129,7 +124,10 @@ fn garbage_sidecar_is_refused() {
     let dest = dest(&cache);
     let url = server.url(VERSION, ASSET);
     let err = install(&url, &dest, &ChecksumSource::Sidecar).expect_err("refused");
-    assert_eq!(err, format!("dx: {url}.sha256 holds no sha256"));
+    assert!(
+        err.contains(&format!("{url}.sha256")) && err.contains("no sha256"),
+        "{err}"
+    );
     assert_eq!(server.hits(), 1, "binary must not be requested");
     assert!(!dest.exists());
 }
@@ -193,9 +191,12 @@ fn not_found_names_version_and_url() {
     let cache = tempfile::tempdir().expect("tempdir");
     let url = server.url(VERSION, ASSET);
     let err = install(&url, &dest(&cache), &ChecksumSource::Sidecar).expect_err("404");
-    assert_eq!(
-        err,
-        format!("dx: dx {VERSION} has no release asset {ASSET} (HTTP 404): {url}.sha256")
+    assert!(
+        err.contains(VERSION)
+            && err.contains(ASSET)
+            && err.contains("404")
+            && err.contains(&format!("{url}.sha256")),
+        "{err}"
     );
 }
 

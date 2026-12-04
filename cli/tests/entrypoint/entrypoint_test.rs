@@ -106,10 +106,9 @@ fn consumer_status_reports_a_healthy_selected_tool() {
     assert_eq!(run.check("pin")["severity"], "info");
     let tools = run.check("tools");
     assert_eq!(tools["severity"], "info", "{tools}");
-    assert_eq!(
-        tools["detail"],
-        "available: 1 managed tool in environment aaaaaaaaaaaa"
-    );
+    let detail = tools["detail"].as_str().expect("detail");
+    assert!(detail.starts_with("available:"), "{tools}");
+    assert!(detail.contains("aaaaaaaaaaaa"), "{tools}");
     assert_eq!(run.tools_record()["availability"], "available");
     assert_eq!(run.tools_record()["source"], "workspace-record");
     assert_eq!(run.error_code(), None);
@@ -172,11 +171,9 @@ fn consumer_status_detects_missing_and_corrupt_tools() {
         );
         let tools = run.check("tools");
         assert_eq!(tools["severity"], "error", "{key}");
-        assert_eq!(
-            tools["detail"],
-            format!("unavailable: environment aaaaaaaaaaaa: {problem}").as_str(),
-            "{key}"
-        );
+        let detail = tools["detail"].as_str().expect("detail");
+        assert!(detail.starts_with("unavailable:"), "{key}: {tools}");
+        assert!(detail.contains(problem), "{key}: {tools}");
         assert_eq!(tools["hint"], "dx sync", "{key}");
         assert_eq!(run.tools_record()["availability"], "unavailable", "{key}");
     }

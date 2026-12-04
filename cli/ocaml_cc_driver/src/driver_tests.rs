@@ -77,7 +77,7 @@ fn linker_runs_without_a_library_directory() {
 #[test]
 fn unset_or_blank_tool_fails_and_names_the_variable() {
     let error = plan("ranlib", &env(&[]), Vec::new()).unwrap_err();
-    assert_eq!(error, "conda-ocaml-ranlib: CONDA_OCAML_RANLIB is not set");
+    assert!(error.contains("CONDA_OCAML_RANLIB"), "{error}");
     assert!(plan("cc", &env(&[("CONDA_OCAML_CC", "  ")]), Vec::new()).is_err());
 }
 

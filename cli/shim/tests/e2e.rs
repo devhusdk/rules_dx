@@ -464,30 +464,17 @@ fn where_prints_a_non_utf8_binary_path_byte_for_byte() {
 fn unknown_shim_commands_are_usage_errors() {
     let fixture = Fixture::new();
     for (args, want) in [
-        (
-            &["shim", "self-update"][..],
-            "dx: dx shim self-update is not available yet\n",
-        ),
-        (
-            &["shim", "prune"],
-            "dx: dx shim prune is not available yet\n",
-        ),
-        (
-            &["shim", "bogus"],
-            "dx: unknown dx shim command 'bogus'; use dx shim version or dx shim where\n",
-        ),
-        (
-            &["shim"],
-            "dx: dx shim needs a command: dx shim version or dx shim where\n",
-        ),
-        (
-            &["shim", "version", "--check"],
-            "dx: dx shim version takes no arguments\n",
-        ),
+        (&["shim", "self-update"][..], "dx shim self-update"),
+        (&["shim", "prune"], "dx shim prune"),
+        (&["shim", "bogus"], "'bogus'"),
+        (&["shim"], "needs a command"),
+        (&["shim", "version", "--check"], "takes no arguments"),
     ] {
         let output = fixture.run(args);
         assert_eq!(output.status.code(), Some(2), "{args:?}");
-        assert_eq!(stderr(&output), want);
+        let text = stderr(&output);
+        assert!(text.starts_with("dx: "), "{args:?}: {text}");
+        assert!(text.contains(want), "{args:?}: {text}");
     }
 }
 

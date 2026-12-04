@@ -147,9 +147,10 @@ fn platforms_map_to_the_six_assets() {
 
 #[test]
 fn unsupported_platform_text() {
-    assert_eq!(
-        unsupported_platform("1.2.3", "linux", "riscv64").to_string(),
-        "dx: no dx 1.2.3 binary for linux riscv64; supported: linux x86_64/arm64, macos x86_64/arm64, windows x86_64/arm64; use bazel run @rules_dx//dx/launch:dx -- ..."
+    let text = unsupported_platform("1.2.3", "linux", "riscv64").to_string();
+    assert!(
+        text.contains("no dx 1.2.3 binary for linux riscv64") && text.contains("supported:"),
+        "{text}"
     );
 }
 

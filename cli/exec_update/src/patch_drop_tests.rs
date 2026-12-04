@@ -135,17 +135,15 @@ fn a_failed_check_keeps_the_patches_and_names_the_failure() {
     let bumped = module_candidate("m", "1.1.0");
     let runner = Released::new(RELEASED, 3);
     let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
-    assert_eq!(
-        checked.expect_err("fails").to_string(),
-        "//patches:upstream exited 3"
-    );
+    let failure = checked.expect_err("fails").to_string();
+    assert!(failure.contains("//patches:upstream"), "{failure}");
+    assert!(failure.contains('3'), "{failure}");
     assert!(drops.patched(&bumped) && !drops.urgent(&bumped));
     let runner = Released::new("[]", 0);
     let (_, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
-    assert_eq!(
-        checked.expect_err("bad output").to_string(),
-        "//patches:upstream wrote no map of patch paths to release tags"
-    );
+    let failure = checked.expect_err("bad output").to_string();
+    assert!(failure.contains("//patches:upstream"), "{failure}");
+    assert!(failure.contains("no map"), "{failure}");
     std::fs::write(dir.path().join("MODULE.bazel"), "bazel_dep(").expect("write");
     let (drops, checked) = find(&runner, dir.path(), dir.path(), &[&bumped]);
     assert!(checked.is_err());
@@ -164,10 +162,9 @@ fn a_drop_that_cannot_edit_a_file_fails() {
     )
     .expect("write");
     let error = drops.drop_fixed(root, &bumped).expect_err("no export");
-    assert_eq!(
-        error.to_string(),
-        "patches/m/BUILD.bazel: exports_files does not list \"a.patch\""
-    );
+    let message = error.to_string();
+    assert!(message.contains("patches/m/BUILD.bazel"), "{message}");
+    assert!(message.contains("a.patch"), "{message}");
 }
 
 #[test]

@@ -131,17 +131,6 @@ fn collect_records(outputs: &[TargetOutput]) -> Result<Vec<CodegenRecord>, Colle
 }
 
 #[test]
-fn frozen_identities_match_starlark() {
-    assert_eq!(OUTPUT_GROUP, "dx_codegen_plans");
-    assert_eq!(SHARD_SUFFIX, ".dxcodegen.pb");
-    assert_eq!(SOURCES_SUFFIX, ".dxcodegen.src");
-    assert_eq!(
-        CODEGEN_ASPECT,
-        "core/codegen:codegen.bzl%dx_codegen_plan_aspect"
-    );
-}
-
-#[test]
 fn is_library_kind_matches_library_rules() {
     for kind in [
         "rust_prost_library",

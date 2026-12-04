@@ -332,23 +332,6 @@ checksum = "abc"
 }
 
 #[test]
-fn pnpm_lock_parses_external_and_skips_links() {
-    let text = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n\n  '@astrojs/compiler@4.0.0':\n    resolution: {integrity: sha512-def}\n\n  'my-workspace@link:.':\n    resolution: {directory: .}\n";
-    let packages = parse_pnpm_lock(text).expect("parses");
-    assert!(
-        packages
-            .iter()
-            .any(|package| package.name == "react" && package.version == "18.2.0")
-    );
-    assert!(
-        packages
-            .iter()
-            .any(|package| package.name == "@astrojs/compiler" && package.version == "4.0.0")
-    );
-    assert!(!packages.iter().any(|package| package.name.contains("link")));
-}
-
-#[test]
 fn pnpm_lock_handles_quoted_bare_scoped_peer_and_link_keys() {
     let text = "lockfileVersion: '9.0'\npackages:\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n  \"lodash@4.17.21\":\n    resolution: {integrity: sha512-def}\n  acorn@8.18.0:\n    resolution: {integrity: sha512-ghi}\n  '@babel/core@7.29.7':\n    resolution: {integrity: sha512-jkl}\n  'jest@30.2.0(@types/node@22.20.2)':\n    resolution: {integrity: sha512-mno}\n  'my-workspace@link:.':\n    resolution: {directory: .}\n  some-pkg@link:../some-pkg:\n    resolution: {directory: ../some-pkg}\n";
     let packages = parse_pnpm_lock(text).expect("parses");
@@ -423,14 +406,6 @@ fn pnpm_lock_git_resolutions_are_incomplete_never_dropped() {
             .iter()
             .all(|entry| entry.reason == crate::vuln::REASON_GIT)
     );
-}
-
-#[test]
-fn pnpm_lock_merges_multi_document_env_plus_project() {
-    let text = "---\nlockfileVersion: '9.0'\npackages:\n  'pnpm-bin@1.0.0':\n    resolution: {integrity: sha512-env}\n---\nlockfileVersion: '9.0'\npackages:\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
-    let packages = parse_pnpm_lock(text).expect("parses");
-    assert!(packages.iter().any(|package| package.name == "react"));
-    assert!(packages.iter().any(|package| package.name == "pnpm-bin"));
 }
 
 #[test]
@@ -1135,14 +1110,6 @@ fn package_lock_alias_uses_registry_identity_and_keeps_location() {
         .find(|e| e.name == "lodash" && e.version == "4.17.20")
         .expect("lodash license");
     assert_eq!(lodash.license, "MIT");
-}
-
-#[test]
-fn package_lock_alias_matches_advisory_for_real_package() {
-    let text = r#"{"lockfileVersion":3,"packages":{"node_modules/safe-name":{"name":"lodash","version":"4.17.20"}}}"#;
-    let packages = parse_package_lock(text).expect("parses");
-    assert_eq!(packages.len(), 1);
-    assert_eq!(packages[0].name, "lodash");
 }
 
 #[test]

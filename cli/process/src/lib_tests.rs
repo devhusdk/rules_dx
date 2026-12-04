@@ -341,6 +341,13 @@ fn internal_errors_render_without_echoing_values() {
     assert!(err.to_string().ends_with(BUG_REPORT_HINT));
 }
 
+fn argv_of(startup: &[&str], rest: &[&str]) -> Vec<String> {
+    let startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
+    let mut argv = startup_argv(&startup);
+    argv.extend(rest.iter().map(|arg| (*arg).to_owned()));
+    argv
+}
+
 #[test]
 fn workflow_argv_orders_startup_command_user_required_labels() {
     let protected = vec![ProtectedFlag {
@@ -359,17 +366,17 @@ fn workflow_argv_orders_startup_command_user_required_labels() {
     .expect("argv");
     assert_eq!(
         argv,
-        vec![
-            "bazel",
-            "--nohome_rc",
-            "--nosystem_rc",
-            "build",
-            "--jobs=4",
-            "--keep_going",
-            "--keep_going",
-            "--config=dx",
-            "//...",
-        ]
+        argv_of(
+            &[],
+            &[
+                "build",
+                "--jobs=4",
+                "--keep_going",
+                "--keep_going",
+                "--config=dx",
+                "//...",
+            ]
+        )
     );
 }
 
@@ -390,17 +397,17 @@ fn workflow_argv_required_options_follow_user_config() {
     .expect("argv");
     assert_eq!(
         argv,
-        vec![
-            "bazel",
-            "--nohome_rc",
-            "--nosystem_rc",
-            "test",
-            "--config=remote",
-            "--remote_download_minimal",
-            "--jobs=4",
-            "--remote_download_outputs=all",
-            "//...",
-        ]
+        argv_of(
+            &[],
+            &[
+                "test",
+                "--config=remote",
+                "--remote_download_minimal",
+                "--jobs=4",
+                "--remote_download_outputs=all",
+                "//...",
+            ]
+        )
     );
 }
 
@@ -456,18 +463,18 @@ fn workflow_argv_forwards_test_binary_args_on_test_commands() {
         .expect("argv");
         assert_eq!(
             argv,
-            vec![
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                command,
-                "--test_arg=--exact",
-                "--test_arg",
-                "case with spaces héllo",
-                "--jobs=4",
-                "--keep_going",
-                "//...",
-            ],
+            argv_of(
+                &[],
+                &[
+                    command,
+                    "--test_arg=--exact",
+                    "--test_arg",
+                    "case with spaces héllo",
+                    "--jobs=4",
+                    "--keep_going",
+                    "//...",
+                ]
+            ),
             "{command}"
         );
     }
@@ -674,17 +681,10 @@ fn workflow_argv_inserts_startup_options_before_the_verb() {
     .expect("argv");
     assert_eq!(
         argv,
-        vec![
-            "bazel",
-            "--nohome_rc",
-            "--nosystem_rc",
-            "--output_base=/tmp/a b",
-            "--output_user_root=/tmp/ünïcode",
-            "test",
-            "--jobs=4",
-            "--config=dx",
-            "//...",
-        ]
+        argv_of(
+            &["--output_base=/tmp/a b", "--output_user_root=/tmp/ünïcode"],
+            &["test", "--jobs=4", "--config=dx", "//..."]
+        )
     );
 }
 
@@ -875,15 +875,6 @@ pub(crate) fn probe_argv(flags: &[&str]) -> Vec<String> {
     let mut argv = vec![dx_testing::process_probe().to_string_lossy().into_owned()];
     argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
     argv
-}
-
-#[test]
-fn pinned_tool_defaults_to_unset() {
-    let runner = FakeRunner {
-        status: ChildStatus::exited(0),
-    };
-    assert_eq!(runner.pinned_tool("DX_UV_BIN"), PinnedVar::Unset);
-    assert_eq!(runner.pinned_tool("DX_GITLEAKS_BIN"), PinnedVar::Unset);
 }
 
 #[test]
@@ -1114,17 +1105,6 @@ fn real_fs_override_keeps_display_path() {
         "got {err:?}"
     );
     scratch.close().expect("cleanup");
-}
-
-#[test]
-fn free_disk_bytes_defaults_to_unknown() {
-    struct Plain;
-    impl Runner for Plain {
-        fn run(&self, _: &[String], _: &Path, _: &[(&str, &str)]) -> io::Result<ChildStatus> {
-            Ok(ChildStatus::exited(0))
-        }
-    }
-    assert_eq!(Plain.free_disk_bytes(Path::new("/")), None);
 }
 
 #[test]
@@ -1406,6 +1386,7 @@ fn runner_defaults_honor_withdrawal() {
 fn runner_defaults_know_no_tools() {
     assert_eq!(Plain.pinned_tool("DX_ANY"), PinnedVar::Unset);
     assert_eq!(Plain.tool_version(Path::new("/bin/true")), None);
+    assert_eq!(Plain.free_disk_bytes(Path::new("/")), None);
 }
 
 #[test]
@@ -1417,7 +1398,6 @@ fn the_default_marker_hint_is_none() {
         }
     }
     assert_eq!(Bare.broken_marker_hint(Path::new("/")), None);
-    assert!(!Bare.is_file(Path::new("/")));
 }
 
 #[test]

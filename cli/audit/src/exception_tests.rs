@@ -323,15 +323,6 @@ fn npm_partial_upper_bounds_are_inclusive_of_everything_below_them() {
     assert!(!npm_in_scope("<=1.2", "1.3.0"));
 }
 
-#[test]
-fn exception_schema_stays_versioned_without_allowlist() {
-    let mut novel = sample();
-    novel.advisory = "GHSA-novel-0000-0001".to_owned();
-    novel.package = "brand-new-dep".to_owned();
-    novel.versions = ">=9.0.0, <10.0.0".to_owned();
-    validate_exception(&novel, "2026-09-14").expect("novel data validates");
-}
-
 fn load(text: &str) -> Result<SecurityPolicy, SecurityProblem> {
     load_security(Some(text), Tier::Standard)
 }

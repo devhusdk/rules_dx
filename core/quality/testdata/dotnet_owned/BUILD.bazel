@@ -33,3 +33,11 @@ csharp_library(
     srcs = ["Clean.cs"],
     out = "Clean",
 )
+
+csharp_library(
+    name = "unformatted",
+    testonly = True,
+    srcs = ["Unformatted.cs"],
+    out = "Unformatted",
+    tags = ["manual"],
+)

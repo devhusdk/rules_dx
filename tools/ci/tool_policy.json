@@ -183,7 +183,9 @@
       "archives/cosign_windows_x86_64"
     ],
     "dotnet/pins.json": [
+      "archives/csharpier",
       "archives/dx_paket",
+      "archives/fantomas",
       "archives/libfuzzer_dotnet",
       "archives/rules_dotnet"
     ],

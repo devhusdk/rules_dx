@@ -10,6 +10,8 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "benchmarkdotnet.bzl",
+        "csharpier.BUILD.bazel",
+        "fantomas.BUILD.bazel",
         "sharpfuzz.bzl",
         "sharpfuzz_check.bzl",
         "symbols.bzl",
@@ -21,6 +23,8 @@ real_source_target(
 
 exports_files([
     "benchmarkdotnet.bzl",
+    "csharpier.BUILD.bazel",
+    "fantomas.BUILD.bazel",
     "libfuzzer_dotnet.BUILD.bazel",
     "sharpfuzz.bzl",
     "sharpfuzz_check.bzl",
@@ -33,6 +37,8 @@ filegroup(
         "*.bzl",
     ]) + [
         "BUILD.bazel",
+        "csharpier.BUILD.bazel",
+        "fantomas.BUILD.bazel",
         "libfuzzer_dotnet.BUILD.bazel",
     ],
     visibility = ["//:__subpackages__"],

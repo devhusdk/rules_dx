@@ -20165,6 +20165,14 @@ ARCHIVES = {
         ],
         "version": "0.27.3",
     },
+    "dx_csharpier": {
+        "sha256": "87089e1284137004f2299219ec241258034f06ffa9112860e9c0d75391087b15",
+        "type": "zip",
+        "urls": [
+            "https://api.nuget.org/v3-flatcontainer/csharpier/1.3.0/csharpier.1.3.0.nupkg",
+        ],
+        "version": "1.3.0",
+    },
     "dx_d_containers": {
         "sha256": "5e256b84bbdbd2bd625cba0472ea27a1fde6d673d37a85fe971a20d52874acaa",
         "strip_prefix": "containers-0.9.0",
@@ -20252,6 +20260,14 @@ ARCHIVES = {
             "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_core/2.49.0/error_prone_core-2.49.0-with-dependencies.jar",
         ],
         "version": "2.49.0",
+    },
+    "dx_fantomas": {
+        "sha256": "193c41974c98ca57bc79769626e47e11fbecbbb47a1c15b2a0b28802ba721310",
+        "type": "zip",
+        "urls": [
+            "https://api.nuget.org/v3-flatcontainer/fantomas/8.1.1/fantomas.8.1.1.nupkg",
+        ],
+        "version": "8.1.1",
     },
     "dx_flatbuffers": {
         "sha256": "f81c3162b1046fe8b84b9a0dbdd383e24fdbcf88583b9cb6028f90d04d90696a",

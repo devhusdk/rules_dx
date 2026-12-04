@@ -5,6 +5,8 @@
     clippy::string_slice,
     clippy::wildcard_enum_match_arm
 )]
+extern crate alloc;
+
 mod advisory_live;
 
 #[cfg(test)]
@@ -18,6 +20,7 @@ mod audit_license;
 mod audit_spdx;
 mod audit_uncovered;
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_audit::secrets::CONFIG_FILE_NAME;
 use dx_error::DxError;
 use dx_exec_core::common::{
@@ -35,7 +38,6 @@ use dx_output::{
 use dx_plan::args::{Command, Invocation};
 use dx_plan::reports::{Destination, plan_reports};
 use dx_plan::resolve::QueryRunner;
-use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -92,6 +94,7 @@ use std::path;
 
 /// Audit error.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum AuditError {
     /// Advisory fetch.
     #[error("advisory_refresh_failed: could not fetch the {family} advisories for {set}: {detail}")]
@@ -104,27 +107,31 @@ pub enum AuditError {
         detail: String,
     },
     /// Advisory parse.
-    /// Advisory parse.
-    /// Advisory parse.
-    /// Advisory parse.
     #[error("advisory_refresh_failed: could not obtain current advisory data for {set}: {detail}")]
-    AdvisoryParse { set: String, detail: String },
+    AdvisoryParse {
+        /// Set.
+        set: String,
+        /// Detail.
+        detail: String,
+    },
     #[error(
         "advisory_refresh_failed: could not obtain current advisory data for {set}: unsupported set"
     )]
     /// Advisory unsupported.
-    /// Advisory unsupported.
-    /// Advisory unsupported.
-    /// Advisory unsupported.
-    AdvisoryUnsupported { set: String },
+    AdvisoryUnsupported {
+        /// Set.
+        set: String,
+    },
     #[error(
         "advisory_refresh_failed: could not obtain current advisory data for {set}: {rel} is not valid UTF-8"
     )]
     /// Advisory utf8.
-    /// Advisory utf8.
-    /// Advisory utf8.
-    /// Advisory utf8.
-    AdvisoryUtf8 { set: String, rel: String },
+    AdvisoryUtf8 {
+        /// Set.
+        set: String,
+        /// Rel.
+        rel: String,
+    },
     /// Hub.
     #[error(transparent)]
     Hub(#[from] dx_adopt::AdoptError),
@@ -136,43 +143,51 @@ pub enum AuditError {
         error: PolicyProblem,
     },
     /// Lock missing.
-    /// Lock missing.
-    /// Lock missing.
-    /// Lock missing.
     #[error("could not read {rel}: no such file")]
-    LockMissing { rel: String },
-    /// Lock parse.
-    /// Lock parse.
-    /// Lock parse.
+    LockMissing {
+        /// Rel.
+        rel: String,
+    },
     /// Lock parse.
     #[error("could not parse {rel}: {detail}")]
-    LockParse { rel: String, detail: String },
-    /// Str.
-    /// Str.
-    /// Str.
+    LockParse {
+        /// Rel.
+        rel: String,
+        /// Detail.
+        detail: String,
+    },
     /// Str.
     #[error("dependency set {set} has no lock dx can read; expected {expected}")]
-    LockUnsupported { set: String, expected: &'static str },
-    /// No owning set.
-    /// No owning set.
-    /// No owning set.
+    LockUnsupported {
+        /// Set.
+        set: String,
+        /// Expected.
+        expected: &'static str,
+    },
     /// No owning set.
     #[error("no owning dependency set for {scope:?}; audited sets: {sets}")]
-    NoOwningSet { scope: String, sets: String },
-    /// Not utf8.
-    /// Not utf8.
-    /// Not utf8.
+    NoOwningSet {
+        /// Scope.
+        scope: String,
+        /// Sets.
+        sets: String,
+    },
     /// Not utf8.
     #[error("could not read {rel}: not valid UTF-8")]
-    NotUtf8 { rel: String },
+    NotUtf8 {
+        /// Rel.
+        rel: String,
+    },
     #[error(
         "offline_required: no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
     )]
     /// Offline required.
-    /// Offline required.
-    /// Offline required.
-    /// Offline required.
-    OfflineRequired { set: String, detail: String },
+    OfflineRequired {
+        /// Set.
+        set: String,
+        /// Detail.
+        detail: String,
+    },
     /// Read.
     #[error("could not read {rel}: {error}")]
     Read {
@@ -203,25 +218,18 @@ impl AuditError {
     #[inline]
     pub const fn code(&self) -> &'static str {
         match self {
-            Self::AdvisoryUnsupported { set: _ }
-            | Self::AdvisoryUtf8 { set: _, rel: _ }
-            | Self::AdvisoryParse { set: _, detail: _ }
-            | Self::AdvisoryFetch {
-                set: _,
-                family: _,
-                detail: _,
-            } => CODE_ADVISORY_REFRESH_FAILED,
-            Self::OfflineRequired { set: _, detail: _ } => CODE_OFFLINE_REQUIRED,
-            Self::NoOwningSet { scope: _, sets: _ }
-            | Self::Read { rel: _, error: _ }
-            | Self::NotUtf8 { rel: _ }
-            | Self::LockMissing { rel: _ }
-            | Self::LockParse { rel: _, detail: _ }
-            | Self::LockUnsupported {
-                set: _,
-                expected: _,
-            }
-            | Self::LicenseInvalid { error: _ }
+            Self::AdvisoryUnsupported { .. }
+            | Self::AdvisoryUtf8 { .. }
+            | Self::AdvisoryParse { .. }
+            | Self::AdvisoryFetch { .. } => CODE_ADVISORY_REFRESH_FAILED,
+            Self::OfflineRequired { .. } => CODE_OFFLINE_REQUIRED,
+            Self::NoOwningSet { .. }
+            | Self::Read { .. }
+            | Self::NotUtf8 { .. }
+            | Self::LockMissing { .. }
+            | Self::LockParse { .. }
+            | Self::LockUnsupported { .. }
+            | Self::LicenseInvalid { .. }
             | Self::SecurityInvalid(_)
             | Self::Hub(_) => CODE_AUDIT_FAILED,
         }
@@ -233,55 +241,49 @@ impl From<&AuditError> for DxError {
     fn from(error: &AuditError) -> Self {
         let message = error.to_string();
         match error {
-            AuditError::Read { error, rel: _ } => Self::from_io(message, error),
-            AuditError::AdvisoryFetch {
-                set: _,
-                family: _,
-                detail: _,
+            AuditError::Read { error, .. } => Self::from_io(message, error),
+            AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
+                Self::infra(message)
             }
-            | AuditError::OfflineRequired { set: _, detail: _ } => Self::infra(message),
-            AuditError::NoOwningSet { scope: _, sets: _ }
-            | AuditError::NotUtf8 { rel: _ }
-            | AuditError::AdvisoryUnsupported { set: _ }
-            | AuditError::AdvisoryUtf8 { set: _, rel: _ }
-            | AuditError::AdvisoryParse { set: _, detail: _ }
-            | AuditError::LockMissing { rel: _ }
-            | AuditError::LockParse { rel: _, detail: _ }
-            | AuditError::LockUnsupported {
-                set: _,
-                expected: _,
-            }
-            | AuditError::LicenseInvalid { error: _ }
+            AuditError::NoOwningSet { .. }
+            | AuditError::NotUtf8 { .. }
+            | AuditError::AdvisoryUnsupported { .. }
+            | AuditError::AdvisoryUtf8 { .. }
+            | AuditError::AdvisoryParse { .. }
+            | AuditError::LockMissing { .. }
+            | AuditError::LockParse { .. }
+            | AuditError::LockUnsupported { .. }
+            | AuditError::LicenseInvalid { .. }
             | AuditError::SecurityInvalid(_)
             | AuditError::Hub(_) => Self::failure(message),
         }
     }
 }
 
-pub(crate) enum AuditTarget<'a> {
-    Configured(&'a ResolvedSet),
+pub(crate) enum AuditTarget<'input> {
+    Configured(&'input ResolvedSet),
 }
 
 impl AuditTarget<'_> {
     pub(crate) fn advisory_covered(&self) -> bool {
-        match self {
+        match *self {
             AuditTarget::Configured(set) => set.ecosystem.advisory_family().is_some(),
         }
     }
 
     fn ecosystem_name(&self) -> &str {
-        match self {
+        match *self {
             AuditTarget::Configured(set) => set.ecosystem.name(),
         }
     }
 
     pub(crate) const fn lock_covered(&self) -> bool {
-        match self {
+        match *self {
             AuditTarget::Configured(_) => true,
         }
     }
     pub(crate) const fn name(&self) -> &str {
-        match self {
+        match *self {
             AuditTarget::Configured(set) => set.name.as_str(),
         }
     }
@@ -324,22 +326,22 @@ struct LicenseResult {
 type SecretsOutcome = (Vec<SecretFinding>, Option<String>, Vec<DiagnosticEvent>);
 
 #[derive(Clone, Copy)]
-struct SecurityInputs<'a> {
-    bazel_options: &'a [String],
-    excludes: &'a [String],
+struct SecurityInputs<'input> {
+    bazel_options: &'input [String],
+    excludes: &'input [String],
     fail_on: Threshold,
     nonce: u64,
     offline: bool,
     pid: u32,
-    query_runner: &'a dyn QueryRunner,
-    runner: &'a dyn dx_process::Runner,
-    scopes: &'a [String],
-    sets: &'a [AuditTarget<'a>],
-    startup: &'a [String],
-    temp_dir: &'a Path,
-    today: &'a str,
-    unowned: &'a [audit_uncovered::UnownedLock],
-    workspace: &'a Path,
+    query_runner: &'input dyn QueryRunner,
+    runner: &'input dyn dx_process::Runner,
+    scopes: &'input [String],
+    sets: &'input [AuditTarget<'input>],
+    startup: &'input [String],
+    temp_dir: &'input Path,
+    today: &'input str,
+    unowned: &'input [audit_uncovered::UnownedLock],
+    workspace: &'input Path,
 }
 
 struct Assessable {
@@ -350,20 +352,20 @@ struct Assessable {
     packages: Vec<LockedPackage>,
 }
 
-struct PolicyChecks<'a> {
-    accepted_uncovered: Vec<&'a str>,
-    live_exceptions: Vec<&'a RiskException>,
+struct PolicyChecks<'input> {
+    accepted_uncovered: Vec<&'input str>,
+    live_exceptions: Vec<&'input RiskException>,
     problems: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
-struct TargetCtx<'a> {
-    accepted_uncovered: &'a [&'a str],
-    live_exceptions: &'a [&'a RiskException],
+struct TargetCtx<'input> {
+    accepted_uncovered: &'input [&'input str],
+    live_exceptions: &'input [&'input RiskException],
     offline: bool,
-    policy: &'a SecurityPolicy,
-    today: &'a str,
-    workspace: &'a Path,
+    policy: &'input SecurityPolicy,
+    today: &'input str,
+    workspace: &'input Path,
 }
 
 struct SecurityAcc {
@@ -375,8 +377,8 @@ struct SecurityAcc {
     vuln_findings: Vec<VulnFinding>,
 }
 
-impl<'a> SecurityInputs<'a> {
-    fn bazel(&self) -> QueryBazel<'a> {
+impl<'input> SecurityInputs<'input> {
+    fn bazel(&self) -> QueryBazel<'input> {
         QueryBazel {
             query_runner: self.query_runner,
             workspace: self.workspace,
@@ -422,18 +424,18 @@ impl<'a> SecurityInputs<'a> {
     }
 }
 
-struct AuditInputs<'a> {
-    effective: &'a [String],
-    excludes: &'a [String],
+struct AuditInputs<'input> {
+    effective: &'input [String],
+    excludes: &'input [String],
     nonce: u64,
     pid: u32,
-    query_runner: &'a dyn QueryRunner,
-    runner: &'a dyn dx_process::Runner,
-    sets: &'a [AuditTarget<'a>],
-    temp_dir: &'a Path,
-    today: &'a str,
-    unowned: &'a [audit_uncovered::UnownedLock],
-    workspace: &'a Path,
+    query_runner: &'input dyn QueryRunner,
+    runner: &'input dyn dx_process::Runner,
+    sets: &'input [AuditTarget<'input>],
+    temp_dir: &'input Path,
+    today: &'input str,
+    unowned: &'input [audit_uncovered::UnownedLock],
+    workspace: &'input Path,
 }
 
 #[derive(Default)]
@@ -460,30 +462,31 @@ impl FamilyRun {
             self.any_incomplete = true;
         }
         self.family_messages
-            .insert(family.as_str().to_owned(), detail);
-        self.family_codes.insert(family.as_str().to_owned(), code);
+            .extend([(family.as_str().to_owned(), detail)]);
+        self.family_codes
+            .extend([(family.as_str().to_owned(), code)]);
         self.outcomes.push(FamilyOutcome { family, status });
     }
 }
 
-struct ReportCtx<'a> {
-    effective: &'a [String],
-    invocation: &'a Invocation,
-    run: &'a FamilyRun,
+struct ReportCtx<'input> {
+    effective: &'input [String],
+    invocation: &'input Invocation,
+    run: &'input FamilyRun,
     sarif_complete: bool,
-    today: &'a str,
+    today: &'input str,
     verbose: bool,
-    workspace: &'a Path,
+    workspace: &'input Path,
 }
 
-struct AuditSummary<'a> {
+struct AuditSummary<'input> {
     complete: bool,
     counts: [u64; 3],
-    effective: &'a [String],
+    effective: &'input [String],
     exit: i32,
-    invocation: &'a Invocation,
-    report: &'a AuditReport,
-    run: &'a FamilyRun,
+    invocation: &'input Invocation,
+    report: &'input AuditReport,
+    run: &'input FamilyRun,
     verbose: bool,
 }
 
@@ -537,7 +540,7 @@ pub fn resolve_configured_audit_sets(
     let mut union: BTreeSet<String> = BTreeSet::new();
     for scope in scopes {
         if let Some(set) = registry.find(scope) {
-            union.insert(set.name.clone());
+            union.extend([set.name.clone()]);
             continue;
         }
         let owners = dependency_sets::owning_sets(registry, scope);
@@ -552,7 +555,7 @@ pub fn resolve_configured_audit_sets(
                 .find(name)
                 .is_some_and(|set| exclude::covered(excludes, &set_package(set)));
             if !is_covered {
-                union.insert(name.to_owned());
+                union.extend([name.to_owned()]);
             }
         }
     }
@@ -714,8 +717,8 @@ fn parse_locked_for_configured(
 ) -> Result<(Vec<LockedPackage>, LockPaths), AuditError> {
     let expected = expected_lock(set.ecosystem)?;
     if let Some((label, exact)) = expected {
-        let parsed = locks.iter().any(|(rel, _)| {
-            let name = rel.rsplit('/').next().unwrap_or(rel);
+        let parsed = locks.iter().any(|entry| {
+            let name = entry.0.rsplit('/').next().unwrap_or(&entry.0);
             exact.map_or_else(
                 || {
                     Path::new(name)
@@ -734,7 +737,8 @@ fn parse_locked_for_configured(
     }
     let mut all = Vec::new();
     let mut by_package: BTreeMap<(String, String), String> = BTreeMap::new();
-    for (rel, text) in locks {
+    for entry in locks {
+        let (rel, text) = (&entry.0, &entry.1);
         let mut packages = parse_one_lock(set.ecosystem, rel, text)?;
         for package in &packages {
             by_package
@@ -743,11 +747,11 @@ fn parse_locked_for_configured(
         }
         all.append(&mut packages);
     }
-    all.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    all.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    all.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    all.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     let fallback = locks
         .first()
-        .map_or_else(|| "unknown lockfile".to_owned(), |(rel, _)| rel.clone());
+        .map_or_else(|| "unknown lockfile".to_owned(), |entry| entry.0.clone());
     Ok((
         all,
         LockPaths {
@@ -799,31 +803,14 @@ pub(crate) fn bazel_inputs_for_configured(
     let module_rel = find(&set.manifests, "MODULE.bazel", "MODULE.bazel manifest")?;
     let lock_rel = find(&set.locks, "MODULE.bazel.lock", "MODULE.bazel.lock lock")?;
     let module_text = read_workspace_text(workspace, &module_rel)?;
-    let lock_text = read_workspace_text(workspace, &lock_rel).map_err(|error| match error {
-        AuditError::Read { rel, error } if error.kind() == ErrorKind::NotFound => {
-            AuditError::LockMissing { rel }
+    let lock_text = read_workspace_text(workspace, &lock_rel).map_err(|failure| {
+        if let AuditError::Read { rel, error } = failure {
+            if error.kind() == ErrorKind::NotFound {
+                return AuditError::LockMissing { rel };
+            }
+            return AuditError::Read { rel, error };
         }
-        other @ (AuditError::NoOwningSet { scope: _, sets: _ }
-        | AuditError::Read { rel: _, error: _ }
-        | AuditError::NotUtf8 { rel: _ }
-        | AuditError::AdvisoryUnsupported { set: _ }
-        | AuditError::AdvisoryUtf8 { set: _, rel: _ }
-        | AuditError::AdvisoryParse { set: _, detail: _ }
-        | AuditError::AdvisoryFetch {
-            set: _,
-            family: _,
-            detail: _,
-        }
-        | AuditError::LockMissing { rel: _ }
-        | AuditError::LockParse { rel: _, detail: _ }
-        | AuditError::LockUnsupported {
-            set: _,
-            expected: _,
-        }
-        | AuditError::LicenseInvalid { error: _ }
-        | AuditError::SecurityInvalid(_)
-        | AuditError::OfflineRequired { set: _, detail: _ }
-        | AuditError::Hub(_)) => other,
+        failure
     })?;
     let module_dir = module_rel.rsplit_once('/').map_or("", |(dir, _)| dir);
     let read_include = |label: &str| -> Result<String, DxError> {
@@ -1294,7 +1281,7 @@ fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticE
     }
 }
 
-fn check_policy<'a>(policy: &'a SecurityPolicy, today: &str) -> PolicyChecks<'a> {
+fn check_policy<'input>(policy: &'input SecurityPolicy, today: &str) -> PolicyChecks<'input> {
     let mut accepted_uncovered: Vec<&str> = Vec::new();
     let mut exception_problems: Vec<String> = Vec::new();
     for acceptance in &policy.uncovered {
@@ -1476,23 +1463,12 @@ fn policy_failure(error: &AuditError, mut diagnostics: Vec<DiagnosticEvent>) -> 
 }
 
 fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
-    let SecurityInputs {
-        workspace,
-        sets,
-        fail_on,
-        unowned,
-        today,
-        offline,
-        runner: _,
-        temp_dir: _,
-        pid: _,
-        nonce: _,
-        scopes: _,
-        excludes: _,
-        query_runner: _,
-        startup: _,
-        bazel_options: _,
-    } = *inputs;
+    let workspace = inputs.workspace;
+    let sets = inputs.sets;
+    let fail_on = inputs.fail_on;
+    let unowned = inputs.unowned;
+    let today = inputs.today;
+    let offline = inputs.offline;
     let bazel = inputs.bazel();
     let (secret_findings, secrets_incomplete, diagnostics) = inputs.secrets(&bazel);
     let policy = match audit_policy::load_security_policy(workspace).map_err(AuditError::from) {
@@ -1686,7 +1662,7 @@ fn run_security_family(invocation: &Invocation, a: &AuditInputs<'_>, run: &mut F
         ));
     }
     for tool in ["gitleaks", "trivy", "vuln"] {
-        run.sarif_tools.insert(tool.to_owned());
+        run.sarif_tools.extend([tool.to_owned()]);
     }
     run.diagnostics.extend(result.diagnostics);
     run.record(
@@ -1717,7 +1693,7 @@ fn run_license_family(invocation: &Invocation, a: &AuditInputs<'_>, run: &mut Fa
             &result.candidates,
         ));
     }
-    run.sarif_tools.insert("license".to_owned());
+    run.sarif_tools.extend(["license".to_owned()]);
     run.licensed = result.licensed;
     run.diagnostics.extend(result.diagnostics);
     run.record(
@@ -2076,21 +2052,15 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         matches!(invocation.command, Command::Security | Command::License),
         "audit dispatch guards commands"
     );
-    let Env {
-        workspace,
-        runner,
-        query_runner,
-        temp_dir,
-        pid,
-        nonce,
-        out,
-        err,
-        audit_today,
-        ci: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
-    } = env;
+    let workspace = env.workspace;
+    let runner = env.runner;
+    let query_runner = env.query_runner;
+    let temp_dir = env.temp_dir;
+    let pid = env.pid;
+    let nonce = env.nonce;
+    let out = env.out;
+    let err = env.err;
+    let audit_today = env.audit_today;
     let Some(family) = audit_family_of(invocation.command) else {
         return pre_exec(
             invocation.output,

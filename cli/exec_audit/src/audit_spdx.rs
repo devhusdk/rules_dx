@@ -77,9 +77,9 @@ pub(super) fn license_value(license: &str) -> String {
 
 pub(super) fn id_part(text: &str) -> String {
     text.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '.' {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '.' {
+                ch
             } else {
                 '-'
             }
@@ -107,8 +107,8 @@ pub(super) fn purl(package: &LicensedPackage) -> String {
     } else {
         package.name.clone()
     };
-    let name = name.replace('@', "%40");
-    format!("pkg:{kind}/{name}@{}", package.version)
+    let escaped = name.replace('@', "%40");
+    format!("pkg:{kind}/{escaped}@{}", package.version)
 }
 
 #[cfg(test)]

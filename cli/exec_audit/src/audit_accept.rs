@@ -15,25 +15,25 @@ const LICENSE_SCHEMA: &str =
     "#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json";
 
 pub(super) struct VulnCandidate {
-    pub(super) advisory: String,
-    pub(super) lock_set: String,
-    pub(super) package: String,
-    pub(super) set: String,
-    pub(super) version: String,
+    pub advisory: String,
+    pub lock_set: String,
+    pub package: String,
+    pub set: String,
+    pub version: String,
 }
 
 pub(super) struct LicenseCandidate {
-    pub(super) license: String,
-    pub(super) package: String,
-    pub(super) set: String,
-    pub(super) version: String,
+    pub license: String,
+    pub package: String,
+    pub set: String,
+    pub version: String,
 }
 
-pub(super) struct Acceptance<'a> {
-    pub(super) expires: &'a str,
-    pub(super) reason: &'a str,
-    pub(super) specs: &'a [String],
-    pub(super) today: &'a str,
+pub(super) struct Acceptance<'input> {
+    pub expires: &'input str,
+    pub reason: &'input str,
+    pub specs: &'input [String],
+    pub today: &'input str,
 }
 
 impl Acceptance<'_> {
@@ -172,11 +172,11 @@ fn write_entries(
             ));
         }
     };
-    let header = format!("{OWNER_NOTE}\n{header}");
-    let updated = accept::append_entries(text.as_deref(), &header, entries)
+    let noted_header = format!("{OWNER_NOTE}\n{header}");
+    let updated = accept::append_entries(text.as_deref(), &noted_header, entries)
         .map_err(|error| DxError::new(error.kind(), format!("{rel}: {}", error.message())))?;
-    if let Some(updated) = updated {
-        dx_atomic_fs::write_atomic(&path, updated.as_bytes())
+    if let Some(text_out) = updated {
+        dx_atomic_fs::write_atomic(&path, text_out.as_bytes())
             .map_err(|error| DxError::from_io(format!("could not write {rel}: {error}"), &error))?;
     }
     Ok(())

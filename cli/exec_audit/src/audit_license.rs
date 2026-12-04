@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 
 use super::{
     AuditTarget, BTreeMap, CODE_AUDIT_FAILED, DiagnosticEvent, LicenseCandidate, LicenseResult,
@@ -55,17 +55,17 @@ impl Collected {
         let licensed = locks::inventory_licenses(&locked, &policy.inventory, BAZEL_SET);
         let mut fresh: Vec<Licensed> = Vec::new();
         for (probe, entry) in locked.iter().zip(&licensed) {
-            self.notice_present.insert(
+            self.notice_present.extend([(
                 (entry.set.clone(), entry.name.clone(), entry.version.clone()),
                 locks::inventory_text_present(probe, &policy.inventory),
-            );
+            )]);
             let key = (entry.name.clone(), entry.version.clone());
             if self.bazel_seen.insert(key.clone()) {
-                self.bazel_lock_of.insert(key, lock_rel.clone());
+                self.bazel_lock_of.extend([(key, lock_rel.clone())]);
                 fresh.push(entry.clone());
             }
         }
-        self.bazel_fallback.get_or_insert(lock_rel);
+        self.bazel_fallback = self.bazel_fallback.take().or(Some(lock_rel));
         self.licensed_all.extend(fresh);
     }
 
@@ -109,52 +109,55 @@ impl Collected {
         let entry = self
             .lock_paths
             .entry(ecosystem.to_owned())
-            .or_insert(LockPaths {
+            .or_insert_with(|| LockPaths {
                 by_package: BTreeMap::new(),
                 fallback: paths.fallback.clone(),
             });
         for (key, rel) in paths.by_package {
-            entry.by_package.entry(key).or_insert(rel);
+            entry.by_package.entry(key).or_insert_with(|| rel);
         }
-        for entry in licensed {
+        for item in licensed {
             let probe =
-                LockedPackage::new(entry.set.clone(), entry.name.clone(), entry.version.clone());
-            let key = (entry.set.clone(), entry.name.clone(), entry.version.clone());
+                LockedPackage::new(item.set.clone(), item.name.clone(), item.version.clone());
+            let key = (item.set.clone(), item.name.clone(), item.version.clone());
             if self.notice_present.contains_key(&key) {
                 continue;
             }
-            self.notice_present.insert(
+            self.notice_present.extend([(
                 key,
                 locks::inventory_text_present(&probe, &policy.inventory),
-            );
-            self.licensed_all.push(entry);
+            )]);
+            self.licensed_all.push(item);
         }
     }
 
     fn collect(workspace: &Path, sets: &[AuditTarget<'_>], policy: &Policy) -> Self {
         let mut collected = Self::default();
         for target in sets {
-            let AuditTarget::Configured(set) = target;
-            if set.ecosystem == Ecosystem::Bazel {
-                collected.add_bazel(workspace, set, policy);
-            } else if set.ecosystem.license_audit() {
-                collected.add_locked(workspace, set, policy);
-            } else if let Err(error) = lock_texts_for_configured(workspace, set) {
-                collected.note_incomplete(target.name(), &error);
+            let AuditTarget::Configured(set) = *target;
+            match (
+                set.ecosystem == Ecosystem::Bazel,
+                set.ecosystem.license_audit(),
+            ) {
+                (true, _) => collected.add_bazel(workspace, set, policy),
+                (false, true) => collected.add_locked(workspace, set, policy),
+                (false, false) => {
+                    if let Err(error) = lock_texts_for_configured(workspace, set) {
+                        collected.note_incomplete(target.name(), &error);
+                    }
+                }
             }
         }
         if let Some(fallback) = collected.bazel_fallback.take() {
-            collected.lock_paths.insert(
-                BAZEL_SET.to_owned(),
-                LockPaths {
-                    by_package: mem::take(&mut collected.bazel_lock_of),
-                    fallback,
-                },
-            );
+            let paths = LockPaths {
+                by_package: mem::take(&mut collected.bazel_lock_of),
+                fallback,
+            };
+            collected.lock_paths.extend([(BAZEL_SET.to_owned(), paths)]);
         }
-        collected
-            .licensed_all
-            .sort_by(|a, b| (&a.set, &a.name, &a.version).cmp(&(&b.set, &b.name, &b.version)));
+        collected.licensed_all.sort_by(|left, right| {
+            (&left.set, &left.name, &left.version).cmp(&(&right.set, &right.name, &right.version))
+        });
         collected
     }
     fn note_incomplete(&mut self, name: &str, error: &dyn Display) {
@@ -350,12 +353,15 @@ fn exception_problems(
 ) -> Vec<String> {
     let mut selected_sets: BTreeSet<&str> = BTreeSet::new();
     for target in sets {
-        selected_sets.insert(target.name());
-        let AuditTarget::Configured(set) = target;
-        if set.ecosystem == Ecosystem::Bazel {
-            selected_sets.insert(BAZEL_SET);
-        } else if set.ecosystem.license_audit() {
-            selected_sets.insert(set.ecosystem.name());
+        selected_sets.extend([target.name()]);
+        let AuditTarget::Configured(set) = *target;
+        match (
+            set.ecosystem == Ecosystem::Bazel,
+            set.ecosystem.license_audit(),
+        ) {
+            (true, _) => selected_sets.extend([BAZEL_SET]),
+            (false, true) => selected_sets.extend([set.ecosystem.name()]),
+            (false, false) => {}
         }
     }
     let mut problems: Vec<String> = Vec::new();
@@ -419,16 +425,13 @@ pub(super) fn run_license(
     } else {
         FamilyStatus::Clean
     };
-    let base_detail = collected.incomplete.take().map_or_else(
-        || {
-            if finding_count > 0 {
-                format!("{finding_count} license findings")
-            } else {
-                "clean".to_owned()
-            }
-        },
-        |incomplete| incomplete,
-    );
+    let base_detail = collected.incomplete.take().unwrap_or_else(|| {
+        if finding_count > 0 {
+            format!("{finding_count} license findings")
+        } else {
+            "clean".to_owned()
+        }
+    });
     LicenseResult {
         status,
         diagnostics,
@@ -446,12 +449,12 @@ fn configured_cargo_licenses(
 ) -> Vec<LicensedPackage> {
     let bazel_text = locks
         .iter()
-        .find(|(rel, _)| {
-            Path::new(rel)
+        .find(|entry| {
+            Path::new(&entry.0)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
         })
-        .map_or("", |(_, text)| text.as_str());
+        .map_or("", |entry| entry.1.as_str());
     let mut licensed = locks::cargo_licenses(bazel_text, locked);
     let inventoried: BTreeMap<(String, String), String> =
         locks::inventory_licenses(locked, inventory, "cargo")
@@ -475,9 +478,9 @@ fn configured_npm_licenses(
 ) -> Vec<LicensedPackage> {
     let mut licensed = match locks
         .iter()
-        .find(|(rel, _)| rel.rsplit('/').next() == Some("package-lock.json"))
+        .find(|entry| entry.0.rsplit('/').next() == Some("package-lock.json"))
     {
-        Some((_, text)) => locks::npm_licenses(text, locked),
+        Some(entry) => locks::npm_licenses(&entry.1, locked),
         None => locks::unknown_licenses(locked, "npm"),
     };
     let inventoried: BTreeMap<(String, String), String> =

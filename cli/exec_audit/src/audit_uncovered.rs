@@ -73,9 +73,9 @@ const SKIPPED_DIRS: &[&str] = &["node_modules", DX_DIR, ".git"];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct UnownedLock {
-    ecosystem: &'static str,
-    pub(super) path: String,
-    uv_hint: bool,
+    pub ecosystem: &'static str,
+    pub path: String,
+    pub uv_hint: bool,
 }
 
 impl UnownedLock {
@@ -116,7 +116,7 @@ pub(super) fn find_unowned(
     let names = unowned_names()?;
     let mut found = Vec::new();
     walk(workspace, "", owned, &names, &mut found);
-    found.sort_by(|a, b| a.path.cmp(&b.path));
+    found.sort_by(|left, right| left.path.cmp(&right.path));
     Ok(found)
 }
 
@@ -144,14 +144,17 @@ fn walk(
             if !name.starts_with("bazel-") && !SKIPPED_DIRS.contains(&name.as_str()) {
                 walk(&entry.path(), &path, owned, names, found);
             }
-        } else if kind.is_file()
+            continue;
+        }
+        if !kind.is_symlink()
+            && kind.is_file()
             && !owned.contains(&path.as_str())
-            && let Some((_, ecosystem, _)) = names.iter().find(|(known, _, _)| *known == name)
+            && let Some(&(_, ecosystem, _)) = names.iter().find(|entry| entry.0 == name)
         {
             found.push(UnownedLock {
                 path,
                 ecosystem,
-                uv_hint: *ecosystem == "pypi",
+                uv_hint: ecosystem == "pypi",
             });
         }
     }

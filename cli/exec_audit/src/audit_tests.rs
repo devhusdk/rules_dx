@@ -4,18 +4,24 @@ use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet};
 use dx_plan::plan;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_tool_resolve::Bazel as _;
+use std::io;
 use std::path::Path;
 
 struct Recorder(RefCell<Vec<Vec<String>>>);
 
 impl QueryRunner for Recorder {
-    fn run_query(&self, argv: &[String], _cwd: &Path) -> std::io::Result<QueryResult> {
+    fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         self.0.borrow_mut().push(argv.to_vec());
         Ok(QueryResult {
             code: Some(0),
             stdout: Vec::new(),
             stderr: Vec::new(),
         })
+    }
+
+    #[inline]
+    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
+        None
     }
 }
 
@@ -84,7 +90,10 @@ fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, St
     };
     let locks = vec![(lock.to_owned(), text.to_owned())];
     let (packages, _) = parse_locked_for_configured(&set, &locks).expect("parses");
-    packages.into_iter().map(|p| (p.name, p.version)).collect()
+    packages
+        .into_iter()
+        .map(|package| (package.name, package.version))
+        .collect()
 }
 
 #[test]
@@ -130,7 +139,10 @@ fn opam_set_audits_the_opam_locked_files_only() {
         ),
     ];
     let (packages, _) = parse_locked_for_configured(&set, &locks).expect("parses");
-    let names: Vec<_> = packages.into_iter().map(|p| (p.name, p.version)).collect();
+    let names: Vec<_> = packages
+        .into_iter()
+        .map(|package| (package.name, package.version))
+        .collect();
     assert_eq!(names, [("astring".to_owned(), "0.8.5".to_owned())]);
 }
 
@@ -169,7 +181,7 @@ fn the_tool_cquery_carries_the_shared_settings_and_ends_with_the_label() {
         workspace: Path::new("."),
         startup: &[],
     };
-    bazel.cquery_files("//t:tool", &[]).expect("cquery");
+    let _files = bazel.cquery_files("//t:tool", &[]).expect("cquery");
     let calls = recorder.0.borrow();
     let argv = &calls[0];
     for setting in plan::shared_settings("cquery") {

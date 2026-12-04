@@ -1,3 +1,118 @@
+pub use dx_sbom::{
+    DOCUMENT_ID, Document, NOASSERTION, SHA256, SPDX_VERSION, SpdxChecksum, SpdxDocument,
+    SpdxExternalRef, SpdxFile, SpdxPackage, contains, describes, license_error, purl_name,
+    purl_version, sha256_of,
+};
+
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpdxError {
+    Version,
+    DocumentId,
+    License(String),
+    UnnamedPackage,
+    NoFile { base: String },
+    FileDigest { digest: String, base: String },
+    NoPackage { digest: String },
+    PackageDigest { digest: String, package: String },
+}
+
+impl fmt::Display for SpdxError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Version => f.write_str("sbom spdxVersion not SPDX-2.3"),
+            Self::DocumentId => write!(f, "sbom SPDX document id is not {DOCUMENT_ID}"),
+            Self::License(message) => f.write_str(message),
+            Self::UnnamedPackage => f.write_str("sbom SPDX names a package with no name"),
+            Self::NoFile { base } => write!(f, "sbom SPDX does not name artifact {base}"),
+            Self::FileDigest { digest, base } => write!(
+                f,
+                "sbom SPDX missing artifact digest {digest} for file {base}"
+            ),
+            Self::NoPackage { digest } => {
+                write!(f, "sbom SPDX names no package for artifact digest {digest}")
+            }
+            Self::PackageDigest { digest, package } => write!(
+                f,
+                "sbom SPDX missing artifact digest {digest} for package {package}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for SpdxError {}
+
+pub fn document_error(document: &SpdxDocument, base: &str, digest: &str) -> Result<(), SpdxError> {
+    if document.version != SPDX_VERSION {
+        return Err(SpdxError::Version);
+    }
+    if document.id != DOCUMENT_ID {
+        return Err(SpdxError::DocumentId);
+    }
+    if let Some(error) = license_error("dataLicense", &document.data_license) {
+        return Err(SpdxError::License(error));
+    }
+    for package in &document.packages {
+        if package.name.is_empty() {
+            return Err(SpdxError::UnnamedPackage);
+        }
+        if let Some(error) = license_error("licenseConcluded", &package.license_concluded) {
+            return Err(SpdxError::License(error));
+        }
+        if let Some(error) = license_error("licenseDeclared", &package.license_declared) {
+            return Err(SpdxError::License(error));
+        }
+    }
+    identity_error(document, base, digest)
+}
+
+fn identity_error(document: &SpdxDocument, base: &str, digest: &str) -> Result<(), SpdxError> {
+    let file = document
+        .files
+        .iter()
+        .find(|file| file_name(&file.name) == base)
+        .ok_or_else(|| SpdxError::NoFile {
+            base: base.to_owned(),
+        })?;
+    if sha256_of(&file.checksums) != Some(digest) {
+        return Err(SpdxError::FileDigest {
+            digest: digest.to_owned(),
+            base: base.to_owned(),
+        });
+    }
+    let package = document
+        .packages
+        .iter()
+        .find(|package| {
+            package_purls(package).any(|purl| {
+                purl_version(purl) == Some(digest) && purl_name(purl) == Some(&package.name)
+            })
+        })
+        .ok_or_else(|| SpdxError::NoPackage {
+            digest: digest.to_owned(),
+        })?;
+    if sha256_of(&package.checksums) != Some(digest) {
+        return Err(SpdxError::PackageDigest {
+            digest: digest.to_owned(),
+            package: package.name.clone(),
+        });
+    }
+    Ok(())
+}
+
+fn file_name(recorded: &str) -> &str {
+    let trimmed = recorded.strip_prefix("./").unwrap_or(recorded);
+    trimmed.rsplit('/').next().unwrap_or(trimmed)
+}
+
+fn package_purls(package: &SpdxPackage) -> impl Iterator<Item = &str> {
+    package
+        .external_refs
+        .iter()
+        .filter(|reference| reference.ref_type == "purl")
+        .map(|reference| reference.locator.as_str())
+}
 
 #[cfg(test)]
 mod tests {
@@ -111,124 +226,4 @@ mod tests {
         assert_eq!(file_name("./artifact.bin"), "artifact.bin");
         assert_eq!(file_name("dist/artifact.bin"), "artifact.bin");
     }
-}
-pub use dx_sbom::{
-    DOCUMENT_ID, Document, NOASSERTION, SHA256, SPDX_VERSION, SpdxChecksum, SpdxDocument,
-    SpdxExternalRef, SpdxFile, SpdxPackage, contains, describes, license_error, purl_name,
-    purl_version, sha256_of,
-};
-
-use alloc::fmt;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SpdxError {
-    DocumentId,
-    FileDigest { base: String  digest: String,},
-    License(String),
-    NoFile { base: String },
-    NoPackage { digest: String },
-    PackageDigest { digest: String, package: String },
-    UnnamedPackage,
-    Version,
-}
-
-impl fmt::Display for SpdxError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Version => f.write_str("sbom spdxVersion not SPDX-2.3"),
-            Self::DocumentId => write!(f, "sbom SPDX document id is not {DOCUMENT_ID}"),
-            Self::License(ref message) => f.write_str(message),
-            Self::UnnamedPackage => f.write_str("sbom SPDX names a package with no name"),
-            Self::NoFile { ref base } => write!(f, "sbom SPDX does not name artifact {base}"),
-            Self::FileDigest { ref digest, ref base } => write!(
-                f,
-                "sbom SPDX missing artifact digest {digest} for file {base}"
-            ),
-            Self::NoPackage { ref digest } => {
-                write!(f, "sbom SPDX names no package for artifact digest {digest}")
-            }
-            Self::PackageDigest { ref digest, ref package } => write!(
-                f,
-                "sbom SPDX missing artifact digest {digest} for package {package}"
-            ),
-        }
-    }
-}
-
-impl core::error::Error for SpdxError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-}
-
-pub(in crate) fn document_error(document: &SpdxDocument, base: &str, digest: &str) -> Result<(), SpdxError> {
-    if document.version != SPDX_VERSION {
-        return Err(SpdxError::Version);
-    }
-    if document.id != DOCUMENT_ID {
-        return Err(SpdxError::DocumentId);
-    }
-    if let Some(error) = license_error("dataLicense", &document.data_license) {
-        return Err(SpdxError::License(error));
-    }
-    for package in &document.packages {
-        if package.name.is_empty() {
-            return Err(SpdxError::UnnamedPackage);
-        }
-        if let Some(error) = license_error("licenseConcluded", &package.license_concluded) {
-            return Err(SpdxError::License(error));
-        }
-        if let Some(error) = license_error("licenseDeclared", &package.license_declared) {
-            return Err(SpdxError::License(error));
-        }
-    }
-    identity_error(document, base, digest)
-}
-
-fn identity_error(document: &SpdxDocument, base: &str, digest: &str) -> Result<(), SpdxError> {
-    let file = document
-        .files
-        .iter()
-        .find(|file| file_name(&file.name) == base)
-        .ok_or_else(|| SpdxError::NoFile {
-            base: base.to_owned(),
-        })?;
-    if sha256_of(&file.checksums) != Some(digest) {
-        return Err(SpdxError::FileDigest {
-            digest: digest.to_owned(),
-            base: base.to_owned(),
-        });
-    }
-    let package = document
-        .packages
-        .iter()
-        .find(|package| {
-            package_purls(package).any(|purl| {
-                purl_version(purl) == Some(digest) && purl_name(purl) == Some(&package.name)
-            })
-        })
-        .ok_or_else(|| SpdxError::NoPackage {
-            digest: digest.to_owned(),
-        })?;
-    if sha256_of(&package.checksums) != Some(digest) {
-        return Err(SpdxError::PackageDigest {
-            digest: digest.to_owned(),
-            package: package.name.clone(),
-        });
-    }
-    Ok(())
-}
-
-fn file_name(recorded: &str) -> &str {
-    let trimmed = recorded.strip_prefix("./").unwrap_or(recorded);
-    trimmed.rsplit('/').next().unwrap_or(trimmed)
-}
-
-fn package_purls(package: &SpdxPackage) -> impl Iterator<Item = &str> {
-    package
-        .external_refs
-        .iter()
-        .filter(|reference| reference.ref_type == "purl")
-        .map(|reference| reference.locator.as_str())
 }

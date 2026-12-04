@@ -1,180 +1,122 @@
-
-#[cfg(test)]
-#[path = "doc_tests.rs"]
-mod doc_tests;
-use alloc::fmt;
+use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use core::time::Duration;
+use std::time::Duration;
 
 use documentation_ir::tool::{FlagError, PathIoError, path_io};
 use dx_ecosystems::Ecosystem;
 use dx_process::capture::{RunError, run_captured};
-use documentation_ir::tool;
-use std::cmp::Reverse;
-use std::env;
-use std::error::Error;
-/// Item.
-use std::io::Result;
-/// Item.
 
-/// Dart doc timeout.
 const DART_DOC_TIMEOUT: Duration = Duration::from_secs(3600);
-/// Item.
 
-/// Item.
 #[derive(Debug)]
 pub enum DartDocError {
-    Cwd(io::Error),
-    DartDocFailed {
-        #[inline]
-        output: String,
-    },
-    /// Io.
     Io(PathIoError),
-    /// The malformed row.
-    MalformedRow {
-        /// The line.
-        line: String,
-        /// The path.
-        path: String,
-    /// Item.
-    },
-    /// Remove.
     Remove {
-        /// The path.
         path: PathBuf,
-        /// The source.
         source: io::Error,
-    /// Item.
     },
-    Run(RunError),
-    /// Stage.
+    Cwd(io::Error),
     Stage {
-        /// The source path.
         source_path: String,
-        /// The at.
         at: PathBuf,
         source: io::Error,
-    /// Item.
+    },
+    MalformedRow {
+        line: String,
+        path: String,
     },
     StageClash {
-        /// First.
-        first: String,
-        /// Label.
         label: String,
-        /// The path.
+        first: String,
         path: String,
         staged: String,
+    },
+    Run(RunError),
+    DartDocFailed {
+        output: String,
     },
 }
 
 impl fmt::Display for DartDocError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Io(ref error) => error.fmt(f),
-            Self::Remove { ref path, ref source } => {
+        match self {
+            Self::Io(error) => error.fmt(f),
+            Self::Remove { path, source } => {
                 write!(f, "cannot remove {}: {source}", path.display())
             }
-            Self::Cwd(ref error) => write!(f, "cannot read the cwd: {error}"),
+            Self::Cwd(error) => write!(f, "cannot read the cwd: {error}"),
             Self::Stage {
-                ref source_path,
-                ref at,
-                ref source,
+                source_path,
+                at,
+                source,
             } => write!(
                 f,
                 "cannot stage {source_path} at {}: {source}",
                 at.display()
             ),
-            Self::MalformedRow { ref line, ref path } => write!(f, "malformed line '{line}' in {path}"),
+            Self::MalformedRow { line, path } => write!(f, "malformed line '{line}' in {path}"),
             Self::StageClash {
-                ref label,
-                ref first,
-                ref path,
-                ref staged,
+                label,
+                first,
+                path,
+                staged,
             } => write!(
                 f,
                 "dart_doc_shard {label}: {first} and {path} both stage as {staged}"
             ),
-            Self::Run(ref error) => error.fmt(f),
-            Self::DartDocFailed { ref output } => write!(f, "dart doc failed:\n{output}"),
-        #[inline]
+            Self::Run(error) => error.fmt(f),
+            Self::DartDocFailed { output } => write!(f, "dart doc failed:\n{output}"),
         }
     }
 }
 
-impl Error for DartDocError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::Remove { ref source, path: _} | Self::Cwd(ref source) | Self::Stage { ref source, source_path: _, at: _} => {
+impl std::error::Error for DartDocError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(error) => Some(error),
+            Self::Remove { source, .. } | Self::Cwd(source) | Self::Stage { source, .. } => {
                 Some(source)
             }
-            Self::Run(ref error) => Some(error),
-            Self::MalformedRow { line: _, path: _} | Self::StageClash { label: _, first: _, path: _, staged: _} | Self::DartDocFailed { output: _} => {
+            Self::Run(error) => Some(error),
+            Self::MalformedRow { .. } | Self::StageClash { .. } | Self::DartDocFailed { .. } => {
                 None
             }
-        /// Item.
         }
-    /// Item.
-    }
-/// Item.
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
-/// Item.
 
-/// Item.
-/// The doc options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DocOptions {
-    /// The dart.
     pub dart: String,
-    /// The packages.
     pub packages: String,
     pub srcs: String,
     pub own: String,
     pub label: String,
-    /// Scratch.
     pub scratch: String,
-    /// The html.
     pub html: String,
-/// Item.
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
-    pub files: Vec<(String, String)>,
-    /// Links.
-    #[inline]
     pub links: Vec<(String, String)>,
+    pub files: Vec<(String, String)>,
 }
 
-/// Run process.
 #[must_use]
-#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    tool::run_process("dart_doc", usage(), parse, run, args)
+    documentation_ir::tool::run_process("dart_doc", usage(), parse, run, args)
 }
 
-/// Item.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
 #[must_use]
 pub fn usage() -> &'static str {
     "usage: dart_doc --dart FILE --packages FILE --srcs FILE --own NAME --label LABEL --scratch DIR --html DIR"
 }
 
 pub fn parse(args: &[String]) -> Result<DocOptions, FlagError> {
-    let mut flags = tool::flags(
+    let mut flags = documentation_ir::tool::flags(
         args,
         &[
             "--dart",
@@ -192,12 +134,6 @@ pub fn parse(args: &[String]) -> Result<DocOptions, FlagError> {
         srcs: flags.one("--srcs")?,
         own: flags.one("--own")?,
         label: flags.one("--label")?,
-        /// Scratch.
-        ///
-        /// # Errors
-        ///
-        /// Returns an error when the operation fails.
-        #[inline]
         scratch: flags.one("--scratch")?,
         html: flags.one("--html")?,
     })
@@ -256,12 +192,6 @@ fn repo_relative(short_path: &str) -> &str {
 
 fn within<'a>(path: &'a str, root: &str) -> Option<&'a str> {
     if root.is_empty() {
-        /// Item.
-        ///
-        /// # Errors
-        ///
-        /// Returns an error when the operation fails.
-        #[inline]
         return Some(path);
     }
     path.strip_prefix(root)?.strip_prefix('/')
@@ -281,7 +211,7 @@ pub fn plan(
         }
     }
     let mut roots = ordered.clone();
-    roots.sort_by_key(|(_, root)| Reverse(root.len()));
+    roots.sort_by_key(|(_, root)| std::cmp::Reverse(root.len()));
     let mut files: Vec<&(String, String)> = srcs.iter().collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut links: Vec<(String, String)> = Vec::new();
@@ -345,7 +275,7 @@ pub fn plan(
 }
 
 fn stage_tree(plan: &Plan, stage: &Path) -> Result<(), DartDocError> {
-    let cwd = env::current_dir().map_err(DartDocError::Cwd)?;
+    let cwd = std::env::current_dir().map_err(DartDocError::Cwd)?;
     for (staged, source_path) in &plan.links {
         let at = parent_made(&stage.join(staged))?;
         if let Err(source) = link(&cwd.join(source_path), &at) {
@@ -377,7 +307,7 @@ fn parent_made(path: &Path) -> Result<PathBuf, DartDocError> {
 }
 
 #[cfg(unix)]
-fn link(target: &Path, at: &Path) -> Result<()> {
+fn link(target: &Path, at: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, at)
 }
 
@@ -404,3 +334,7 @@ fn dart_doc(options: &DocOptions, home: &Path, stage: &Path) -> Result<(), DartD
         })
     }
 }
+
+#[cfg(test)]
+#[path = "doc_tests.rs"]
+mod doc_tests;

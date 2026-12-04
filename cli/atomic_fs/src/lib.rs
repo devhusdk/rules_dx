@@ -27,11 +27,15 @@ pub use managed::{
     EntryKind, LinkPolicy, Mechanism, PointerKind, classify, create_pointer, materialize_file,
     materialize_file_with, remove_managed, replace_pointer,
 };
+#[cfg(test)]
 use std::env;
 use std::fs;
+#[cfg(test)]
 use std::process;
+#[cfg(test)]
 use std::sync::mpsc;
 use std::thread;
+#[cfg(test)]
 use std::time;
 
 const STAGING_SUFFIX: &str = ".tmp";

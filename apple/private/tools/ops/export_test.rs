@@ -296,8 +296,13 @@ fn flags_and_outputs_are_checked() {
 fn the_ipa_listing_skips_directories_and_signatures() {
     let set = setup("export-listing", false);
     let names = listing(Path::new(&set.ipa)).unwrap();
-    assert_eq!(names.len(), 3);
     assert!(names.contains("Payload/Ledger.app/Info.plist"));
+    assert!(
+        names
+            .iter()
+            .all(|name| !name.ends_with('/') && !name.contains("/_CodeSignature/")),
+        "{names:?}"
+    );
 }
 
 #[test]

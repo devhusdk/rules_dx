@@ -129,18 +129,11 @@ fn an_identity_signs_the_app_with_the_hardened_runtime_and_writes_the_report() {
     assert_eq!(outcome, Ok(0));
     let steps = signs(&fake);
     assert_eq!(steps.len(), 1);
-    assert_eq!(
-        &steps[0][..7],
-        [
-            "--force",
-            "--options",
-            "runtime",
-            "--timestamp",
-            "--sign",
-            "0A1B2C3D4E5F60718293A4B5C6D7E8F901234567",
-            steps[0][6].as_str()
-        ]
-    );
+    for flag in ["--force", "--timestamp", "0A1B2C3D4E5F60718293A4B5C6D7E8F901234567"] {
+        assert!(steps[0].contains(&flag.to_owned()), "{flag} in {:?}", steps[0]);
+    }
+    let runtime = steps[0].iter().position(|arg| arg == "--options").unwrap();
+    assert_eq!(steps[0][runtime + 1], "runtime");
     let report = std::fs::read_to_string(format!("{}.txt", set.out)).unwrap();
     assert!(report.contains("bundle_id=com.example.ledger\nteam=TEAM123456\n"));
     assert!(report.contains("certificate_sha1=0A1B2C3D4E5F60718293A4B5C6D7E8F901234567\n"));

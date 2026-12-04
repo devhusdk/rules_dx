@@ -1172,7 +1172,7 @@ pub(crate) fn commit_clean_pair(harness: &Harness, env: char, gen_id: char) -> S
     let pair = SetupPair {
         environment: GenerationId::new(&env.to_string().repeat(64)).expect("environment digest"),
         generated: GenerationId::new(&gen_id.to_string().repeat(64)).expect("generated digest"),
-    };
+    let _committed = commit_pair(&harness.workspace, &pair).expect("commit pair");
     drop(commit_pair(&harness.workspace, &pair).expect("commit pair"));
     for (dir, tag) in [(ENVIRONMENTS_DIR_NAME, env), (GENERATED_DIR_NAME, gen_id)] {
         std::fs::create_dir_all(

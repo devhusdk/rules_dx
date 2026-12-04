@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::{Context as _, Result};
 
 pub fn greet(name: &str) -> Result<String> {
     if name.is_empty() {
@@ -7,6 +7,7 @@ pub fn greet(name: &str) -> Result<String> {
     Ok(format!("Hello, {name}!"))
 }
 
+#[must_use]
 pub fn add(left: u64, right: u64) -> u64 {
     left.wrapping_add(right)
 }

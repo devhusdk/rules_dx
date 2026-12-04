@@ -11,11 +11,13 @@ unsafe extern "C" {
     fn native_cc_cxx_value() -> i32;
 }
 
+#[must_use]
 pub fn c_value() -> i32 {
     // SAFETY: native_cc_c_value takes no arguments and has no preconditions.
     unsafe { native_cc_c_value() }
 }
 
+#[must_use]
 pub fn cxx_value() -> i32 {
     // SAFETY: native_cc_cxx_value takes no arguments and has no preconditions.
     unsafe { native_cc_cxx_value() }

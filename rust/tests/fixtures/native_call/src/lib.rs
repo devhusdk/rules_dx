@@ -11,15 +11,18 @@ const STAMP: u32 = 1;
 #[cfg(not(has_native_call_stamp))]
 const STAMP: u32 = 0;
 
+#[must_use]
 pub fn stamped() -> u32 {
     STAMP
 }
 
+#[must_use]
 pub fn add(left: i32, right: i32) -> i32 {
     // SAFETY: native_add takes plain integers and has no other preconditions.
     unsafe { native_add(left, right) }
 }
 
+#[must_use]
 pub fn offset() -> i32 {
     // SAFETY: native_offset takes no arguments and has no preconditions.
     unsafe { native_offset() }
@@ -33,7 +36,7 @@ pub enum DivError {
 pub fn div(numerator: i32, denom: i32) -> Result<i32, DivError> {
     let mut err = 0;
     // SAFETY: native_div takes plain integers and err is a valid i32 out-pointer.
-    let value = unsafe { native_div(numerator, denom, &mut err) };
+    let value = unsafe { native_div(numerator, denom, &raw mut err) };
     if err == 0 {
         Ok(value)
     } else {

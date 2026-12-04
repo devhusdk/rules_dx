@@ -2,6 +2,7 @@ pub const BUILD_TARGET: &str = env!("DX_WASI_BUILD_TARGET");
 pub const BUILD_SCRIPT_FAMILY: &str = env!("DX_WASI_BUILD_SCRIPT_FAMILY");
 pub const PROC_MACRO_FAMILY: &str = consumer_wasi_macros::expansion_family!();
 
+#[must_use]
 pub fn module_family() -> &'static str {
     if cfg!(target_family = "wasm") {
         "wasm"
@@ -10,16 +11,20 @@ pub fn module_family() -> &'static str {
     }
 }
 
+#[must_use]
 pub fn env_or_unset(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| "<unset>".to_owned())
 }
 
+#[must_use]
 pub fn read_or_no_access(path: &str) -> String {
-    std::fs::read_to_string(path)
-        .map(|content| content.trim_end_matches(['\r', '\n']).to_owned())
-        .unwrap_or_else(|_| "no-access".to_owned())
+    std::fs::read_to_string(path).map_or_else(
+        |_| "no-access".to_owned(),
+        |content| content.trim_end_matches(['\r', '\n']).to_owned(),
+    )
 }
 
+#[must_use]
 pub fn report(argv: &[String]) -> Vec<String> {
     let hostile = if std::env::var("DX_WASI_HOSTILE").is_ok() {
         "leaked"

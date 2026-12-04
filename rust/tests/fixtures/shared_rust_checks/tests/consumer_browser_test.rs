@@ -1,10 +1,10 @@
 //! Runs the independent shared-tasks consumer in a real Firefox.
 
-use std::io::{BufRead, BufReader};
+use core::time::Duration;
+use std::io::{BufRead as _, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
-use std::time::Duration;
 
 use dx_site_browser::{Browser, wait_for};
 
@@ -50,7 +50,7 @@ impl Server {
             .expect("consumer server ready");
         outcome.expect("read the ready line");
         let port = ready_port(&line);
-        Server { child, port }
+        Self { child, port }
     }
 
     fn url(&self, path: &str) -> String {

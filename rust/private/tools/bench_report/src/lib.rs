@@ -26,7 +26,7 @@ fn parse_line(line: &str) -> Option<Measurement> {
     let (mean, rest) = rest.split_once(" ns/iter")?;
     let stddev = rest.trim().strip_prefix("(+/-")?.strip_suffix(')')?;
     Some(Measurement {
-        name: name.trim().to_string(),
+        name: name.trim().to_owned(),
         mean: number(mean)?,
         stddev: number(stddev)?,
     })
@@ -91,13 +91,14 @@ fn run(args: &[String]) -> Result<(), String> {
     }
     let results = parse_bencher(&stdout);
     if results.is_empty() {
-        return Err("the benchmark printed no bencher lines".to_string());
+        return Err("the benchmark printed no bencher lines".to_owned());
     }
     std::fs::create_dir_all(&outputs).map_err(|error| error.to_string())?;
     std::fs::write(outputs.join("dx-bench.json"), render(&results)?)
         .map_err(|error| format!("could not write dx-bench.json: {error}"))
 }
 
+#[must_use]
 pub fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {

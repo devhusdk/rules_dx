@@ -11,6 +11,7 @@ use std::process::{Command, ExitCode};
 
 const BATCH_BYTES: usize = 24 * 1024;
 
+#[must_use]
 pub fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
@@ -179,7 +180,10 @@ mod tests {
         let names = ["a", "b", "c", "d", "e"];
         assert_eq!(Shard { index: 0, total: 2 }.select(&names), ["a", "c", "e"]);
         assert_eq!(Shard { index: 1, total: 2 }.select(&names), ["b", "d"]);
-        assert!(Shard { index: 4, total: 6 }.select(&names[..2]).is_empty());
+        assert_eq!(
+            Shard { index: 4, total: 6 }.select(&names[..2]),
+            [] as [&str; 0]
+        );
     }
 
     #[test]
@@ -190,7 +194,7 @@ mod tests {
 
     #[test]
     fn batches_by_length() {
-        assert!(batches(&[], 10).is_empty());
+        assert_eq!(batches(&[], 10), [] as [std::vec::Vec<&str>; 0]);
         assert_eq!(
             batches(&["aaaa", "bbbb", "cc"], 10),
             [vec!["aaaa", "bbbb"], vec!["cc"]]

@@ -1,33 +1,16 @@
-use std::path::{Component, Path, PathBuf};
-
 use dx_worktree::disk::is_full;
 use dx_worktree::ops;
 use std::env;
-use std::ffi;
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf};
 
 /// The bazel local environment exit.
 pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
-pub(in crate) const WARN_BELOW_BYTES: u64 = 20 << 30;
+pub(in crate) const WARN_BELOW_BYTES: u64 = 20_u64 << 30_u32;
 
 /// The warn below env.
 pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
-
-#[must_use]
-/// Warn below.
-#[inline]
-pub fn warn_below(configured: Option<&str>) -> u64 {
-    configured
-        .and_then(|value| value.trim().parse().ok())
-        .unwrap_or(WARN_BELOW_BYTES)
-}
-
-#[must_use]
-/// Disk paths.
-#[inline]
-pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
-    disk_paths_with(workspace, argv, configured_temp_dir())
-}
 
 fn configured_temp_dir() -> Option<PathBuf> {
     if cfg!(windows) {
@@ -38,18 +21,25 @@ fn configured_temp_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+#[must_use]
+/// Disk paths.
+#[inline]
+pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
+    disk_paths_with(workspace, argv, configured_temp_dir())
+}
+
 fn disk_paths_with(workspace: &Path, argv: &[String], temp: Option<PathBuf>) -> Vec<PathBuf> {
     let mut paths = vec![workspace.to_path_buf()];
     let mut args = argv.iter();
     while let Some(arg) = args.next() {
         for flag in ["--output_base", "--output_user_root"] {
-            let value = match arg.strip_prefix(flag) {
+            let raw = match arg.strip_prefix(flag) {
                 Some("") => args.next().map(String::as_str),
                 Some(rest) => rest.strip_prefix('='),
                 None => None,
             };
-            if let Some(value) = value.filter(|value| !value.is_empty()) {
-                paths.push(PathBuf::from(value));
+            if let Some(found) = raw.filter(|candidate| !candidate.is_empty()) {
+                paths.push(PathBuf::from(found));
             }
         }
     }
@@ -57,7 +47,7 @@ fn disk_paths_with(workspace: &Path, argv: &[String], temp: Option<PathBuf>) -> 
         paths.push(home);
     }
     paths.extend(temp);
-    let mut seen: Vec<ffi::OsString> = Vec::new();
+    let mut seen: Vec<OsString> = Vec::new();
     paths.retain(|path| {
         let key = match path.components().next() {
             Some(Component::Prefix(prefix)) => prefix.as_os_str().to_ascii_uppercase(),
@@ -72,25 +62,15 @@ fn disk_paths_with(workspace: &Path, argv: &[String], temp: Option<PathBuf>) -> 
     paths
 }
 
-fn tightest(
-    probe: &dyn Fn(&Path) -> Option<u64>,
-    workspace: &Path,
-    argv: &[String],
-) -> Option<(PathBuf, u64)> {
-    disk_paths(workspace, argv)
-        .into_iter()
-        .filter_map(|path| probe(&path).map(|free| (path, free)))
-        .min_by_key(|(_, free)| *free)
-}
-
-/// Shortage.
+#[must_use]
+/// Full message.
 #[inline]
-pub fn shortage(
-    probe: &dyn Fn(&Path) -> Option<u64>,
-    workspace: &Path,
-    argv: &[String],
-) -> Option<(PathBuf, u64)> {
-    tightest(probe, workspace, argv).filter(|(_, free)| is_full(*free))
+pub fn full_message(code: i32, path: &Path, free: u64) -> String {
+    format!(
+        "Bazel exited {code} with {} free at {}; the disk is full",
+        ops::size(free),
+        path.display()
+    )
 }
 
 /// Low.
@@ -101,18 +81,7 @@ pub fn low(
     argv: &[String],
     below: u64,
 ) -> Option<(PathBuf, u64)> {
-    tightest(probe, workspace, argv).filter(|(_, free)| *free < below)
-}
-
-#[must_use]
-/// Full message.
-#[inline]
-pub fn full_message(code: i32, path: &Path, free: u64) -> String {
-    format!(
-        "Bazel exited {code} with {} free at {}; the disk is full",
-        ops::size(free),
-        path.display()
-    )
+    tightest(probe, workspace, argv).filter(|&(_, free)| free < below)
 }
 
 #[must_use]
@@ -126,38 +95,59 @@ pub fn low_message(path: &Path, free: u64) -> String {
     )
 }
 
+/// Shortage.
+#[inline]
+pub fn shortage(
+    probe: &dyn Fn(&Path) -> Option<u64>,
+    workspace: &Path,
+    argv: &[String],
+) -> Option<(PathBuf, u64)> {
+    tightest(probe, workspace, argv).filter(|&(_, free)| is_full(free))
+}
+
+fn tightest(
+    probe: &dyn Fn(&Path) -> Option<u64>,
+    workspace: &Path,
+    argv: &[String],
+) -> Option<(PathBuf, u64)> {
+    disk_paths(workspace, argv)
+        .into_iter()
+        .filter_map(|path| probe(&path).map(|free| (path, free)))
+        .min_by_key(|&(_, free)| free)
+}
+
+#[must_use]
+/// Warn below.
+#[inline]
+pub fn warn_below(configured: Option<&str>) -> u64 {
+    configured
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(WARN_BELOW_BYTES)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn low_message_names_the_free_space_and_the_path() {
-        let message = low_message(Path::new("/out"), 512 << 20);
-        assert!(message.contains("free at /out;"), "{message}");
-        assert!(
-            message.ends_with("`dx worktree prune --apply`"),
-            "{message}"
-        );
-    }
-
-    #[test]
-    fn low_warns_under_the_floor_and_shortage_only_when_full() {
-        let ws = Path::new("/ws");
-        let free = |gib: u64| move |_: &Path| Some(gib << 30);
-        assert!(low(&free(19), ws, &[], WARN_BELOW_BYTES).is_some());
-        assert!(low(&free(21), ws, &[], WARN_BELOW_BYTES).is_none());
-        assert!(low(&|_| None, ws, &[], WARN_BELOW_BYTES).is_none());
-        assert!(low(&free(21), ws, &[], 22 << 30).is_some());
-        assert!(low(&free(19), ws, &[], 0).is_none());
-        assert!(shortage(&free(19), ws, &[]).is_none());
-    }
-
-    #[test]
-    fn the_floor_is_the_configured_byte_count_or_the_default() {
-        assert_eq!(warn_below(Some("0")), 0);
-        assert_eq!(warn_below(Some(" 123 ")), 123);
-        assert_eq!(warn_below(None), WARN_BELOW_BYTES);
-        assert_eq!(warn_below(Some("lots")), WARN_BELOW_BYTES);
+    fn a_small_unconfigured_tmp_does_not_trigger_the_low_disk_warning() {
+        let argv = ["--output_base=/ob".to_owned()];
+        let probe = |path: &Path| {
+            Some(if path == Path::new("/tmp") {
+                3_u64 << 30_u32
+            } else {
+                100_u64 << 30_u32
+            })
+        };
+        for (temp, low_expected) in [(None, false), (Some("/tmp"), true)] {
+            let paths = disk_paths_with(Path::new("/ws"), &argv, temp.map(PathBuf::from));
+            let tightest = paths
+                .iter()
+                .filter_map(|path| probe(path))
+                .min()
+                .expect("probe");
+            assert_eq!(tightest < WARN_BELOW_BYTES, low_expected, "{temp:?}");
+        }
     }
 
     #[test]
@@ -173,6 +163,21 @@ mod tests {
         assert_eq!(paths[0], PathBuf::from("/ws"));
         assert!(paths.contains(&PathBuf::from("/root")), "{paths:?}");
         assert!(paths.contains(&PathBuf::from("/ob")), "{paths:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn disk_paths_probe_one_windows_drive_once() {
+        let paths = disk_paths(Path::new("C:\\ws"), &["--output_base=c:\\ob".to_owned()]);
+        let on_c = paths
+            .iter()
+            .filter(|path| {
+                path.to_string_lossy()
+                    .to_ascii_uppercase()
+                    .starts_with("C:")
+            })
+            .count();
+        assert_eq!(on_c, 1, "{paths:?}");
     }
 
     #[test]
@@ -191,27 +196,13 @@ mod tests {
                 "{temp:?} {paths:?}"
             );
             assert_eq!(
-                paths.iter().filter(|p| **p == Path::new("/ob")).count(),
+                paths
+                    .iter()
+                    .filter(|path| **path == Path::new("/ob"))
+                    .count(),
                 1,
                 "{temp:?} {paths:?}"
             );
-        }
-    }
-
-    #[test]
-    fn a_small_unconfigured_tmp_does_not_trigger_the_low_disk_warning() {
-        let argv = ["--output_base=/ob".to_owned()];
-        let probe = |path: &Path| {
-            Some(if path == Path::new("/tmp") {
-                3 << 30
-            } else {
-                100 << 30
-            })
-        };
-        for (temp, low_expected) in [(None, false), (Some("/tmp"), true)] {
-            let paths = disk_paths_with(Path::new("/ws"), &argv, temp.map(PathBuf::from));
-            let tightest = paths.iter().filter_map(|p| probe(p)).min().expect("probe");
-            assert_eq!(tightest < WARN_BELOW_BYTES, low_expected, "{temp:?}");
         }
     }
 
@@ -229,18 +220,33 @@ mod tests {
         assert!(!paths.contains(&PathBuf::new()), "{paths:?}");
     }
 
-    #[cfg(windows)]
     #[test]
-    fn disk_paths_probe_one_windows_drive_once() {
-        let paths = disk_paths(Path::new("C:\\ws"), &["--output_base=c:\\ob".to_owned()]);
-        let on_c = paths
-            .iter()
-            .filter(|path| {
-                path.to_string_lossy()
-                    .to_ascii_uppercase()
-                    .starts_with("C:")
-            })
-            .count();
-        assert_eq!(on_c, 1, "{paths:?}");
+    fn low_message_names_the_free_space_and_the_path() {
+        let message = low_message(Path::new("/out"), 512_u64 << 20_u32);
+        assert!(message.contains("free at /out;"), "{message}");
+        assert!(
+            message.ends_with("`dx worktree prune --apply`"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn low_warns_under_the_floor_and_shortage_only_when_full() {
+        let ws = Path::new("/ws");
+        let free = |gib: u64| move |_: &Path| Some(gib << 30_u32);
+        assert!(low(&free(19), ws, &[], WARN_BELOW_BYTES).is_some());
+        assert!(low(&free(21), ws, &[], WARN_BELOW_BYTES).is_none());
+        assert!(low(&|_| None, ws, &[], WARN_BELOW_BYTES).is_none());
+        assert!(low(&free(21), ws, &[], 22_u64 << 30_u32).is_some());
+        assert!(low(&free(19), ws, &[], 0).is_none());
+        assert!(shortage(&free(19), ws, &[]).is_none());
+    }
+
+    #[test]
+    fn the_floor_is_the_configured_byte_count_or_the_default() {
+        assert_eq!(warn_below(Some("0")), 0);
+        assert_eq!(warn_below(Some(" 123 ")), 123);
+        assert_eq!(warn_below(None), WARN_BELOW_BYTES);
+        assert_eq!(warn_below(Some("lots")), WARN_BELOW_BYTES);
     }
 }

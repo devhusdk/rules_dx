@@ -1,36 +1,36 @@
-use core::cell::RefCell;
 use alloc::collections::BTreeSet;
+use core::cell::RefCell;
+use core::ops::Range;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-use core::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::args::Command;
+use crate::args::tokenizer;
+use core::cell;
+use core::cell::Cell;
+use core::error;
+use core::fmt;
+use core::iter;
+use core::mem;
+use core::num::NonZeroUsize;
 use dx_adopt::defaults::BuildSlots;
+use dx_atomic_fs::lease;
+use dx_output::lifecycle;
+use dx_path::nested_bazel;
+use dx_process::rc;
 pub use dx_process::slot_pool::{
     BYTES_PER_NESTED_BAZEL, BYTES_PER_SLOT, MAX_SLOTS, available_memory, cgroup_limit_in,
     lock_slot, parse_cgroup_limit, parse_meminfo, slot_count, slot_path, slots_dir,
 };
 use dx_worktree::host::{self, Host, Server, SystemHost};
-use crate::args::tokenizer;
-use dx_atomic_fs::lease;
-use dx_output::lifecycle;
-use dx_path::nested_bazel;
-use dx_process::rc;
 use dx_worktree::reap;
-use core::cell;
-use core::cell::Cell;
 use std::env;
-use core::error;
-use core::fmt;
 use std::fs;
-use core::iter;
-use core::mem;
-use core::num::NonZeroUsize;
 use std::thread;
 
 /// The waiting for build slot code.
@@ -383,7 +383,12 @@ pub fn effective_setting(set: Option<BuildSlots>, workspace: &Path) -> BuildSlot
 }
 
 #[must_use]
-pub(in crate) fn local_share(cpus: u64, memory: u64, reserved: u64, held: usize) -> dx_process::LocalShare {
+pub(in crate) fn local_share(
+    cpus: u64,
+    memory: u64,
+    reserved: u64,
+    held: usize,
+) -> dx_process::LocalShare {
     let held = u64::try_from(held.max(1)).unwrap_or(u64::MAX);
     dx_process::LocalShare {
         cpus: (cpus / held).max(2),
@@ -501,10 +506,7 @@ fn kept_workspaces(dir: &Path, indices: impl Iterator<Item = usize>, own: &str) 
         .filter(|(_, path)| waiting(path))
         .filter_map(|(_, path)| read(&label_path(&path)).or_else(|| read(&path)));
     let mut kept: Vec<PathBuf> = Vec::new();
-    for label in iter::once(own.to_owned())
-        .chain(holders)
-        .chain(waiters)
-    {
+    for label in iter::once(own.to_owned()).chain(holders).chain(waiters) {
         let label = label.trim();
         if !label.is_empty() && !kept.iter().any(|seen| seen == Path::new(label)) {
             kept.push(PathBuf::from(label));
@@ -607,17 +609,6 @@ impl Want {
         }
     }
 
-    fn render(&self) -> String {
-        let range = |r: &Range<usize>| format!("{}..{}", r.start, r.end);
-        format!(
-            "base={} reserve={} extras={} remote={}\n",
-            range(&self.base),
-            range(&self.reserve),
-            range(&self.extras),
-            u8::from(self.remote)
-        )
-    }
-
     fn parse(text: &str) -> Option<Self> {
         let range = |value: &str| -> Option<Range<usize>> {
             let (start, end) = value.split_once("..")?;
@@ -656,6 +647,17 @@ impl Want {
                 .clone()
                 .all(|index| !matches!(lock_slot(&slot_path(dir, index), true), Ok(None)))
     }
+
+    fn render(&self) -> String {
+        let range = |r: &Range<usize>| format!("{}..{}", r.start, r.end);
+        format!(
+            "base={} reserve={} extras={} remote={}\n",
+            range(&self.base),
+            range(&self.reserve),
+            range(&self.extras),
+            u8::from(self.remote)
+        )
+    }
 }
 
 fn want_path(ticket: &Path) -> PathBuf {
@@ -687,10 +689,7 @@ fn enqueue(dir: &Path, label: &str) -> io::Result<Ticket> {
 }
 
 fn enqueue_wanting(dir: &Path, label: &str, want: &Want) -> io::Result<Ticket> {
-    let _lock = lease::acquire_exclusive_at(
-        &queue_dir(dir).join("lock"),
-        Duration::from_secs(5),
-    )?;
+    let _lock = lease::acquire_exclusive_at(&queue_dir(dir).join("lock"), Duration::from_secs(5))?;
     let mut next = 0;
     for (number, path) in tickets(dir) {
         match lease::try_lock_file(&path, false) {
@@ -919,13 +918,6 @@ struct Reading<'a> {
 }
 
 impl<'a> Reading<'a> {
-    fn new(pressure: Option<&'a dyn Pressure>) -> Self {
-        Self {
-            pressure,
-            value: Cell::new(None),
-        }
-    }
-
     fn get(&self) -> Option<bool> {
         if let Some(value) = self.value.get() {
             return value;
@@ -933,6 +925,13 @@ impl<'a> Reading<'a> {
         let value = self.pressure.and_then(Pressure::high);
         self.value.set(Some(value));
         value
+    }
+
+    fn new(pressure: Option<&'a dyn Pressure>) -> Self {
+        Self {
+            pressure,
+            value: Cell::new(None),
+        }
     }
 }
 
@@ -1236,107 +1235,25 @@ struct Resources {
 }
 
 impl Gate {
-    /// Creates a new value.
-    #[inline]
-    pub fn new(dir: PathBuf, count: usize, label: String, json: bool) -> Self {
-        Self {
-            dir,
-            count,
-            pool: count,
-            extras: 0,
-            remote: false,
-            pressure: Arc::new(NoSignal),
-            clock: Clock(Arc::new(Instant::now)),
-            label,
-            json,
-            warm: None,
-            skipped: Arc::default(),
-            resources: None,
-            reclaimer: None,
-            reaper: None,
-            wait: None,
-            slot_bytes: BYTES_PER_SLOT,
-            admission: None,
-        }
-    }
-
-    #[must_use]
-    /// Slot memory.
-    #[inline]
-    pub fn slot_memory(self, bytes: u64) -> Self {
-        Self {
-            slot_bytes: bytes,
-            ..self
-        }
-    }
-
-    #[must_use]
-    /// Waiting at most.
-    #[inline]
-    pub fn waiting_at_most(self, wait: Option<Duration>) -> Self {
-        Self { wait, ..self }
-    }
-
-    #[must_use]
-    /// Reaping.
-    #[inline]
-    pub fn reaping(self, reap: impl Fn(&[PathBuf], u64) -> usize + Send + Sync + 'static) -> Self {
-        Self {
-            reaper: Some(Reaper(Arc::new(reap))),
-            ..self
-        }
-    }
-
-    fn reap(&self, layout: &Layout) -> Option<usize> {
-        let reaper = self.reaper.as_ref()?;
-        if fs::create_dir_all(&self.dir).is_err() {
-            return Some(0);
-        }
-        let Ok(Some(_lock)) = lease::try_lock_file(&self.dir.join("reap.lock"), true)
-        else {
-            return Some(0);
+    fn admit(&self, waited: Duration, err: &mut dyn Write) -> Result<(), i32> {
+        let Some((workspace, limits)) = self.admission.as_ref().filter(|_| !self.remote) else {
+            return Ok(());
         };
-        let keep = kept_workspaces(&self.dir, layout.named(), &self.label);
-        let target = if self.remote {
-            BYTES_PER_REMOTE_SLOT
-        } else {
-            self.slot_bytes
+        let layout = self.layout();
+        let wait = admit::Wait {
+            limit: self
+                .wait
+                .map_or(admit::WAIT, |wait| wait.saturating_sub(waited)),
+            reap: &mut || self.reap(&layout).unwrap_or(0),
         };
-        Some((reaper.0)(&keep, target))
-    }
-
-    #[must_use]
-    /// Reclaiming.
-    #[inline]
-    pub fn reclaiming(self, reclaim: impl Fn() -> Option<String> + Send + Sync + 'static) -> Self {
-        Self {
-            reclaimer: Some(Reclaimer(Arc::new(reclaim))),
-            ..self
-        }
-    }
-
-    #[must_use]
-    /// Sharing.
-    #[inline]
-    pub fn sharing(self, cpus: u64, memory: u64, reserved: u64) -> Self {
-        Self {
-            resources: Some(Resources {
-                cpus,
-                memory,
-                reserved,
-            }),
-            ..self
-        }
-    }
-
-    #[must_use]
-    /// Reserving.
-    #[inline]
-    pub fn reserving(self, pool: usize) -> Self {
-        Self {
-            pool: pool.max(self.count),
-            ..self
-        }
+        admit::admit(
+            &admit::SystemMachine,
+            &self.dir,
+            workspace,
+            *limits,
+            wait,
+            err,
+        )
     }
 
     #[must_use]
@@ -1348,43 +1265,6 @@ impl Gate {
             remote,
             ..self
         }
-    }
-
-    #[cfg(test)]
-    fn with_clock(self, clock: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
-        Self {
-            clock: Clock(Arc::new(clock)),
-            ..self
-        }
-    }
-
-    #[must_use]
-    /// Sets pressure.
-    #[inline]
-    pub fn with_pressure(self, pressure: Arc<dyn Pressure>) -> Self {
-        Self { pressure, ..self }
-    }
-
-    fn layout(&self) -> Layout {
-        Layout {
-            count: self.count,
-            reserve: self.count..self.pool,
-            extras: self.pool..self.pool + self.extras,
-        }
-    }
-
-    /// Builds from env.
-    #[inline]
-    pub fn from_env(
-        workspace: &Path,
-        env_get: &dyn Fn(&str) -> Option<String>,
-        json: bool,
-        bazel_options: &[String],
-        setting: BuildSlots,
-    ) -> Option<Self> {
-        let args: Vec<OsString> = env::args_os().skip(1).collect();
-        let host = HostResources::detect()?;
-        Self::from_args(workspace, env_get, json, bazel_options, setting, host, &args)
     }
 
     fn from_args(
@@ -1465,15 +1345,31 @@ impl Gate {
                         workspaces: workspaces.to_vec(),
                         roots: roots.clone(),
                     };
-                    reap::reap_idle(
-                        &SystemHost,
-                        &keep,
-                        target,
-                        REAP_MIN_IDLE.as_secs(),
-                    )
-                    .servers
+                    reap::reap_idle(&SystemHost, &keep, target, REAP_MIN_IDLE.as_secs()).servers
                 })
         })
+    }
+
+    /// Builds from env.
+    #[inline]
+    pub fn from_env(
+        workspace: &Path,
+        env_get: &dyn Fn(&str) -> Option<String>,
+        json: bool,
+        bazel_options: &[String],
+        setting: BuildSlots,
+    ) -> Option<Self> {
+        let args: Vec<OsString> = env::args_os().skip(1).collect();
+        let host = HostResources::detect()?;
+        Self::from_args(
+            workspace,
+            env_get,
+            json,
+            bazel_options,
+            setting,
+            host,
+            &args,
+        )
     }
 
     /// Hold.
@@ -1488,6 +1384,127 @@ impl Gate {
             return Ok(None);
         }
         self.take(command, err, events)
+    }
+
+    fn layout(&self) -> Layout {
+        Layout {
+            count: self.count,
+            reserve: self.count..self.pool,
+            extras: self.pool..self.pool + self.extras,
+        }
+    }
+
+    /// Creates a new value.
+    #[inline]
+    pub fn new(dir: PathBuf, count: usize, label: String, json: bool) -> Self {
+        Self {
+            dir,
+            count,
+            pool: count,
+            extras: 0,
+            remote: false,
+            pressure: Arc::new(NoSignal),
+            clock: Clock(Arc::new(Instant::now)),
+            label,
+            json,
+            warm: None,
+            skipped: Arc::default(),
+            resources: None,
+            reclaimer: None,
+            reaper: None,
+            wait: None,
+            slot_bytes: BYTES_PER_SLOT,
+            admission: None,
+        }
+    }
+
+    fn reap(&self, layout: &Layout) -> Option<usize> {
+        let reaper = self.reaper.as_ref()?;
+        if fs::create_dir_all(&self.dir).is_err() {
+            return Some(0);
+        }
+        let Ok(Some(_lock)) = lease::try_lock_file(&self.dir.join("reap.lock"), true) else {
+            return Some(0);
+        };
+        let keep = kept_workspaces(&self.dir, layout.named(), &self.label);
+        let target = if self.remote {
+            BYTES_PER_REMOTE_SLOT
+        } else {
+            self.slot_bytes
+        };
+        Some((reaper.0)(&keep, target))
+    }
+
+    #[must_use]
+    /// Reaping.
+    #[inline]
+    pub fn reaping(self, reap: impl Fn(&[PathBuf], u64) -> usize + Send + Sync + 'static) -> Self {
+        Self {
+            reaper: Some(Reaper(Arc::new(reap))),
+            ..self
+        }
+    }
+
+    fn reclaim(&self, command: Command, err: &mut dyn Write, events: &mut dyn Write) {
+        let Some(message) = self
+            .reclaimer
+            .as_ref()
+            .and_then(|reclaimer| (reclaimer.0)())
+        else {
+            return;
+        };
+        dx_output::write_stderr(err, format_args!("dx: {message}\n"));
+        if self.json {
+            notice(
+                events,
+                command,
+                dx_output::NoticeEvent::warning(DISK_LOW_CODE, message),
+            );
+        }
+    }
+
+    #[must_use]
+    /// Reclaiming.
+    #[inline]
+    pub fn reclaiming(self, reclaim: impl Fn() -> Option<String> + Send + Sync + 'static) -> Self {
+        Self {
+            reclaimer: Some(Reclaimer(Arc::new(reclaim))),
+            ..self
+        }
+    }
+
+    #[must_use]
+    /// Reserving.
+    #[inline]
+    pub fn reserving(self, pool: usize) -> Self {
+        Self {
+            pool: pool.max(self.count),
+            ..self
+        }
+    }
+
+    #[must_use]
+    /// Sharing.
+    #[inline]
+    pub fn sharing(self, cpus: u64, memory: u64, reserved: u64) -> Self {
+        Self {
+            resources: Some(Resources {
+                cpus,
+                memory,
+                reserved,
+            }),
+            ..self
+        }
+    }
+
+    #[must_use]
+    /// Slot memory.
+    #[inline]
+    pub fn slot_memory(self, bytes: u64) -> Self {
+        Self {
+            slot_bytes: bytes,
+            ..self
+        }
     }
 
     /// Take.
@@ -1619,43 +1636,26 @@ impl Gate {
         }
     }
 
-    fn admit(&self, waited: Duration, err: &mut dyn Write) -> Result<(), i32> {
-        let Some((workspace, limits)) = self.admission.as_ref().filter(|_| !self.remote) else {
-            return Ok(());
-        };
-        let layout = self.layout();
-        let wait = admit::Wait {
-            limit: self
-                .wait
-                .map_or(admit::WAIT, |wait| wait.saturating_sub(waited)),
-            reap: &mut || self.reap(&layout).unwrap_or(0),
-        };
-        admit::admit(
-            &admit::SystemMachine,
-            &self.dir,
-            workspace,
-            *limits,
-            wait,
-            err,
-        )
+    #[must_use]
+    /// Waiting at most.
+    #[inline]
+    pub fn waiting_at_most(self, wait: Option<Duration>) -> Self {
+        Self { wait, ..self }
     }
 
-    fn reclaim(&self, command: Command, err: &mut dyn Write, events: &mut dyn Write) {
-        let Some(message) = self
-            .reclaimer
-            .as_ref()
-            .and_then(|reclaimer| (reclaimer.0)())
-        else {
-            return;
-        };
-        dx_output::write_stderr(err, format_args!("dx: {message}\n"));
-        if self.json {
-            notice(
-                events,
-                command,
-                dx_output::NoticeEvent::warning(DISK_LOW_CODE, message),
-            );
+    #[cfg(test)]
+    fn with_clock(self, clock: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
+        Self {
+            clock: Clock(Arc::new(clock)),
+            ..self
         }
+    }
+
+    #[must_use]
+    /// Sets pressure.
+    #[inline]
+    pub fn with_pressure(self, pressure: Arc<dyn Pressure>) -> Self {
+        Self { pressure, ..self }
     }
 }
 
@@ -1950,17 +1950,6 @@ pub struct Phase {
 }
 
 impl Phase {
-    #[must_use]
-    /// Creates a new value.
-    #[inline]
-    pub fn new(command: Command) -> Self {
-        Self {
-            command,
-            asked: false,
-            slot: None,
-        }
-    }
-
     /// Need.
     #[inline]
     pub fn need(
@@ -1977,16 +1966,27 @@ impl Phase {
     }
 
     #[must_use]
-    /// Slot.
+    /// Creates a new value.
     #[inline]
-    pub fn slot(&self) -> Option<&Slot> {
-        self.slot.as_ref()
+    pub fn new(command: Command) -> Self {
+        Self {
+            command,
+            asked: false,
+            slot: None,
+        }
     }
 
     /// Release.
     #[inline]
     pub fn release(&mut self) {
         self.slot = None;
+    }
+
+    #[must_use]
+    /// Slot.
+    #[inline]
+    pub fn slot(&self) -> Option<&Slot> {
+        self.slot.as_ref()
     }
 }
 

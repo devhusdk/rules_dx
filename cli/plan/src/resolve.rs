@@ -88,6 +88,100 @@ mod tests {
     use std::io;
     use std::path::Path;
 
+    struct FailIo;
+
+    impl QueryRunner for FailIo {
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Err(io::Error::other("boom"))
+        }
+    }
+
+    #[test]
+    fn control_chars_in_names_are_rejected() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-control-names-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        let query = NeverQuery;
+        for scope in ["app\x01", "app\x01/main.py"] {
+            assert_eq!(
+                resolve_run(&strings(&[scope]), &workspace, &query, &[]).expect_err("control"),
+                ResolveError::UnsupportedName {
+                    scope: scope.to_owned(),
+                },
+                "{scope:?}"
+            );
+            assert_eq!(
+                resolve(&strings(&[scope]), &workspace, &query, &[]).expect_err("control"),
+                ResolveError::UnsupportedName {
+                    scope: scope.to_owned(),
+                },
+                "{scope:?}"
+            );
+            assert_eq!(
+                resolve_for_test_with_selection(
+                    &strings(&[scope]),
+                    &workspace,
+                    &query,
+                    &[],
+                    &SelectionContext::unconfigured(&[])
+                )
+                .expect_err("control"),
+                ResolveError::UnsupportedName {
+                    scope: scope.to_owned(),
+                },
+                "{scope:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn query_io_errors_become_query_failed() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-query-io-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
+        let resolve_err =
+            resolve(&strings(&["pkg/a.py"]), &workspace, &FailIo, &[]).expect_err("io");
+        assert!(
+            matches!(
+                resolve_err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{resolve_err:?}"
+        );
+        let run_err =
+            resolve_run(&strings(&["pkg/a.py"]), &workspace, &FailIo, &[]).expect_err("io");
+        assert!(
+            matches!(
+                run_err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{run_err:?}"
+        );
+        let owners_err = map_owners_to_tests_with_selection(
+            &strings(&["//pkg:lib"]),
+            &workspace,
+            &FailIo,
+            &SelectionContext::unconfigured(&[]),
+        )
+        .expect_err("io");
+        assert!(
+            matches!(
+                owners_err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{owners_err:?}"
+        );
+    }
+
     #[test]
     fn resolve_errors_render_actionable_messages() {
         let cases = [
@@ -156,34 +250,6 @@ mod tests {
         }
     }
 
-    struct FailIo;
-
-    impl QueryRunner for FailIo {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Err(io::Error::other("boom"))
-        }
-    }
-
-    #[test]
-    fn query_io_errors_become_query_failed() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-query-io-").unwrap();
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
-        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        let err = resolve(&strings(&["pkg/a.py"]), &workspace, &FailIo, &[]).expect_err("io");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
-        let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &FailIo, &[]).expect_err("io");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
-        let err = map_owners_to_tests_with_selection(
-            &strings(&["//pkg:lib"]),
-            &workspace,
-            &FailIo,
-            &SelectionContext::unconfigured(&[]),
-        )
-        .expect_err("io");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
-    }
-
     #[test]
     fn scope_through_a_regular_file_is_not_found() {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-not-a-dir-").unwrap();
@@ -210,6 +276,32 @@ mod tests {
                 "{err:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_scope_missing_files_fail() {
+        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-missing-").unwrap();
+        let workspace = scratch.path().to_path_buf();
+        let query = NeverQuery;
+        assert_eq!(
+            resolve_for_test_with_selection(
+                &strings(&["nope.py"]),
+                &workspace,
+                &query,
+                &[],
+                &SelectionContext::unconfigured(&[])
+            )
+            .expect_err("missing"),
+            ResolveError::PathNotFound {
+                scope: "nope.py".to_owned(),
+            }
+        );
+        assert_eq!(
+            resolve_run(&strings(&["nope.py"]), &workspace, &query, &[]).expect_err("missing"),
+            ResolveError::PathNotFound {
+                scope: "nope.py".to_owned(),
+            }
+        );
     }
 
     #[test]
@@ -259,68 +351,5 @@ mod tests {
                 scope: ":c".to_owned(),
             }
         );
-    }
-
-    #[test]
-    fn test_scope_missing_files_fail() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-test-scope-missing-").unwrap();
-        let workspace = scratch.path().to_path_buf();
-        let query = NeverQuery;
-        assert_eq!(
-            resolve_for_test_with_selection(
-                &strings(&["nope.py"]),
-                &workspace,
-                &query,
-                &[],
-                &SelectionContext::unconfigured(&[])
-            )
-            .expect_err("missing"),
-            ResolveError::PathNotFound {
-                scope: "nope.py".to_owned(),
-            }
-        );
-        assert_eq!(
-            resolve_run(&strings(&["nope.py"]), &workspace, &query, &[]).expect_err("missing"),
-            ResolveError::PathNotFound {
-                scope: "nope.py".to_owned(),
-            }
-        );
-    }
-
-    #[test]
-    fn control_chars_in_names_are_rejected() {
-        let scratch = dx_test_scratch::scratch("dx-resolve-test-control-names-").unwrap();
-        let workspace = scratch.path().to_path_buf();
-        let query = NeverQuery;
-        for scope in ["app\x01", "app\x01/main.py"] {
-            assert_eq!(
-                resolve_run(&strings(&[scope]), &workspace, &query, &[]).expect_err("control"),
-                ResolveError::UnsupportedName {
-                    scope: scope.to_owned(),
-                },
-                "{scope:?}"
-            );
-            assert_eq!(
-                resolve(&strings(&[scope]), &workspace, &query, &[]).expect_err("control"),
-                ResolveError::UnsupportedName {
-                    scope: scope.to_owned(),
-                },
-                "{scope:?}"
-            );
-            assert_eq!(
-                resolve_for_test_with_selection(
-                    &strings(&[scope]),
-                    &workspace,
-                    &query,
-                    &[],
-                    &SelectionContext::unconfigured(&[])
-                )
-                .expect_err("control"),
-                ResolveError::UnsupportedName {
-                    scope: scope.to_owned(),
-                },
-                "{scope:?}"
-            );
-        }
     }
 }

@@ -1,9 +1,11 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs the compiler steps of one replayed action, which exit on their own"
 )]
 
+use std::fs;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 
@@ -16,21 +18,23 @@ const USAGE: &str = "usage: LOG STATUS [OPTION]... -- STEP [--dx-next-- STEP]...
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Replay {
+    aliases: Vec<(String, String)>,
+    append: Option<Append>,
     log: String,
     status: String,
-    append: Option<Append>,
-    aliases: Vec<(String, String)>,
     steps: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Append {
-    idx: usize,
     dest: String,
+    idx: usize,
     lines: Vec<String>,
 }
 
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let replay = match parse(args) {
         Ok(replay) => replay,
@@ -109,8 +113,8 @@ fn apply_append(step: &mut [String], append: &Append) -> Result<(), String> {
     if !Path::new(slot.as_str()).is_file() {
         return Err(missing());
     }
-    let original = std::fs::read_to_string(slot.as_str()).map_err(|e| format!("{slot}: {e}"))?;
-    std::fs::write(&append.dest, appended(&original, &append.lines))
+    let original = fs::read_to_string(slot.as_str()).map_err(|e| format!("{slot}: {e}"))?;
+    fs::write(&append.dest, appended(&original, &append.lines))
         .map_err(|e| format!("{}: {e}", append.dest))?;
     slot.clone_from(&append.dest);
     Ok(())
@@ -119,7 +123,7 @@ fn apply_append(step: &mut [String], append: &Append) -> Result<(), String> {
 fn exit_code(status: ExitStatus) -> i32 {
     #[cfg(unix)]
     {
-        use std::os::unix::process::ExitStatusExt;
+        use std::os::unix::process::ExitStatusExt as _;
         if let Some(signal) = status.signal() {
             return 128 + signal;
         }
@@ -164,22 +168,21 @@ fn aliased(raw: &str, aliases: &[(String, String)]) -> String {
 
 fn run(replay: &Replay) -> Result<(), String> {
     let mut raw = Vec::new();
-    let mut code = 0;
+    let mut code = 0i32;
     for (n, step) in replay.steps.iter().enumerate() {
         let mut step = step.clone();
         let first_append = replay.append.as_ref().filter(|_| n == 0);
         if let Some(Err(message)) = first_append.map(|append| apply_append(&mut step, append)) {
             raw.extend_from_slice(format!("{PREFIX}{message}\n").as_bytes());
-            code = 2;
+            code = 2i32;
             break;
         }
         code = run_step(&step, &mut raw);
-        if code != 0 {
+        if code != 0i32 {
             break;
         }
     }
     let log = aliased(&String::from_utf8_lossy(&raw), &replay.aliases);
-    std::fs::write(&replay.log, log).map_err(|e| format!("{}: {e}", replay.log))?;
-    std::fs::write(&replay.status, format!("{code}\n"))
-        .map_err(|e| format!("{}: {e}", replay.status))
+    fs::write(&replay.log, log).map_err(|e| format!("{}: {e}", replay.log))?;
+    fs::write(&replay.status, format!("{code}\n")).map_err(|e| format!("{}: {e}", replay.status))
 }

@@ -1,3 +1,4 @@
+//! The crate.
 use dx_testing::exit_codes::{Cli, stderr, stdout};
 
 fn stock(scratch: &dx_test_scratch::TempDir) -> Cli {

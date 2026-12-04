@@ -1,3 +1,4 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -6,608 +7,19 @@
         reason = "tests run local programs under the Bazel test timeout"
     )
 )]
-
-use std::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
-
-use dx_atomic_fs::path_io::{self, PathIoError};
-
-pub const TRUST_ROOT: &str = "https://tuf-repo-cdn.sigstore.dev";
-pub const DEFAULT_ISSUER: &str = "https://token.actions.githubusercontent.com";
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct VerifyArgs {
-    pub binary: String,
-    pub bundle: String,
-    pub identity: String,
-    pub issuer: String,
-    pub attestation: String,
-    pub owner: String,
-    pub sbom: String,
-    pub sbom_bundle: String,
-    pub notice: String,
-    pub notice_manifest: String,
-    pub notice_bundle: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ArgsError(pub String);
-
-impl std::fmt::Display for ArgsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl std::error::Error for ArgsError {}
-
-#[derive(Debug)]
-pub enum InstallError {
-    InputNotFound {
-        input: &'static str,
-        path: String,
-    },
-    BundleEmpty(String),
-    CosignFailed,
-    OwnerRequired,
-    AttestationFailed,
-    NoVerifier {
-        cosign: String,
-        gh: String,
-    },
-    CosignUnavailable {
-        subject: &'static str,
-        cosign: String,
-    },
-    SignatureFailed {
-        subject: &'static str,
-    },
-    Unreadable {
-        input: &'static str,
-        path: String,
-        source: PathIoError,
-    },
-    NoticeEmpty(String),
-    NoticeManifest(dx_error::DxError),
-    Notice(dx_release_tools::NoticeTextError),
-}
-
-impl fmt::Display for InstallError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("dx_verify: ")?;
-        match self {
-            Self::InputNotFound { input, path } => {
-                write!(f, "{input} not found: {path}")?;
-                if *input == "bundle" {
-                    f.write_str(
-                        " (missing, invalid, or unavailable verification inputs fail closed)",
-                    )?;
-                }
-                Ok(())
-            }
-            Self::BundleEmpty(path) => write!(f, "bundle is empty: {path}"),
-            Self::CosignFailed => f.write_str(
-                "cosign verification failed (tampered bytes, replaced binary/bundle, or unapproved signer fail closed)",
-            ),
-            Self::OwnerRequired => f.write_str(
-                "--owner OWNER is required with --attestation (GitHub attestation path)",
-            ),
-            Self::AttestationFailed => {
-                f.write_str("attestation verification failed (fail closed before install)")
-            }
-            Self::NoVerifier { cosign, gh } => write!(
-                f,
-                "no verifier available (want {cosign} verify-blob or {gh} attestation verify); missing, invalid, or unavailable verification inputs fail closed"
-            ),
-            Self::CosignUnavailable { subject, cosign } => {
-                write!(f, "{subject} verification needs {cosign} (unavailable)")
-            }
-            Self::SignatureFailed { subject } => {
-                write!(f, "{subject} verification failed (fail closed before install)")
-            }
-            Self::Unreadable { input, path, .. } => write!(f, "{input} not readable: {path}"),
-            Self::NoticeEmpty(path) => write!(f, "notice is empty: {path}"),
-            Self::NoticeManifest(error) => error.fmt(f),
-            Self::Notice(source) => source.fmt(f),
-        }
-    }
-}
-
-impl std::error::Error for InstallError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Unreadable { source, .. } => Some(source),
-            Self::InputNotFound { .. }
-            | Self::BundleEmpty(_)
-            | Self::CosignFailed
-            | Self::OwnerRequired
-            | Self::AttestationFailed
-            | Self::NoVerifier { .. }
-            | Self::CosignUnavailable { .. }
-            | Self::SignatureFailed { .. }
-            | Self::NoticeEmpty(_)
-            | Self::NoticeManifest(_) => None,
-            Self::Notice(source) => Some(source),
-        }
-    }
-}
-
-fn help_text() -> String {
-    "usage: dx_verify --binary PATH --bundle PATH --identity ID --issuer ISSUER [--attestation PATH] [--owner OWNER] [--sbom PATH --sbom-bundle PATH] [--notice PATH --notice-manifest PATH --notice-bundle PATH]".to_owned()
-}
-
-pub fn parse_args(argv: &[String]) -> Result<VerifyArgs, ArgsError> {
-    let mut parsed = VerifyArgs::default();
-    let mut i = 1;
-    while let Some(flag) = argv.get(i) {
-        let value = argv.get(i + 1).cloned().unwrap_or_default();
-        let slot = match flag.as_str() {
-            "--binary" => &mut parsed.binary,
-            "--bundle" => &mut parsed.bundle,
-            "--identity" => &mut parsed.identity,
-            "--issuer" => &mut parsed.issuer,
-            "--attestation" => &mut parsed.attestation,
-            "--owner" => &mut parsed.owner,
-            "--sbom" => &mut parsed.sbom,
-            "--sbom-bundle" => &mut parsed.sbom_bundle,
-            "--notice" => &mut parsed.notice,
-            "--notice-manifest" => &mut parsed.notice_manifest,
-            "--notice-bundle" => &mut parsed.notice_bundle,
-            "--sha256" | "--checksum" | "--sha256-file" | "--checksum-file" => {
-                return Err(ArgsError(
-                    "dx_verify: checksum-only verification is not publisher-identity proof; pass --bundle plus --identity/--issuer".to_owned(),
-                ));
-            }
-            "-h" | "--help" => {
-                return Err(ArgsError(help_text()));
-            }
-            other => {
-                return Err(ArgsError(format!(
-                    "dx_verify: unknown argument '{other}'\n{}",
-                    help_text()
-                )));
-            }
-        };
-        *slot = value;
-        i += 2;
-    }
-    check_required(&parsed)?;
-    Ok(parsed)
-}
-
-fn check_required(args: &VerifyArgs) -> Result<(), ArgsError> {
-    if args.binary.is_empty() {
-        return Err(ArgsError(
-            "dx_verify: missing --binary PATH (standalone dx binary to verify)".to_owned(),
-        ));
-    }
-    if args.bundle.is_empty() {
-        return Err(ArgsError(
-            "dx_verify: missing --bundle PATH; checksum-only verification is not publisher-identity proof".to_owned(),
-        ));
-    }
-    if args.identity.is_empty() {
-        return Err(ArgsError(
-            "dx_verify: missing --identity ID (expected certificate identity, e.g. GitHub Actions workflow identity)".to_owned(),
-        ));
-    }
-    if args.issuer.is_empty() {
-        return Err(ArgsError(format!(
-            "dx_verify: missing --issuer ISSUER (expected OIDC issuer, e.g. {DEFAULT_ISSUER})"
-        )));
-    }
-    if !args.sbom.is_empty() && args.sbom_bundle.is_empty() {
-        return Err(ArgsError(
-            "dx_verify: --sbom needs --sbom-bundle (SBOM verifies through the same cosign path)"
-                .to_owned(),
-        ));
-    }
-    if args.sbom.is_empty() && !args.sbom_bundle.is_empty() {
-        return Err(ArgsError(
-            "dx_verify: --sbom-bundle needs --sbom".to_owned(),
-        ));
-    }
-    if !args.notice.is_empty() && args.notice_manifest.is_empty() {
-        return Err(ArgsError(
-            "dx_verify: --notice needs --notice-manifest (NOTICE verifies against the audited inventory manifest)"
-                .to_owned(),
-        ));
-    }
-    if args.notice.is_empty() && !args.notice_manifest.is_empty() {
-        return Err(ArgsError(
-            "dx_verify: --notice-manifest needs --notice".to_owned(),
-        ));
-    }
-    if !args.notice.is_empty() && args.notice_bundle.is_empty() {
-        return Err(ArgsError(
-            "dx_verify: --notice needs --notice-bundle (NOTICE verifies through the same cosign path)"
-                .to_owned(),
-        ));
-    }
-    if args.notice.is_empty() && !args.notice_bundle.is_empty() {
-        return Err(ArgsError(
-            "dx_verify: --notice-bundle needs --notice".to_owned(),
-        ));
-    }
-    Ok(())
-}
-
-#[must_use]
-pub fn cosign_argv(
-    cosign: &str,
-    bundle: &Path,
-    identity: &str,
-    issuer: &str,
-    subject: &Path,
-) -> Vec<String> {
-    vec![
-        cosign.to_owned(),
-        "verify-blob".to_owned(),
-        "--bundle".to_owned(),
-        bundle.to_string_lossy().into_owned(),
-        "--certificate-identity".to_owned(),
-        identity.to_owned(),
-        "--certificate-oidc-issuer".to_owned(),
-        issuer.to_owned(),
-        subject.to_string_lossy().into_owned(),
-    ]
-}
-
-#[must_use]
-pub fn gh_argv(
-    gh: &str,
-    subject: &Path,
-    attestation: &Path,
-    identity: &str,
-    issuer: &str,
-    owner: &str,
-) -> Vec<String> {
-    vec![
-        gh.to_owned(),
-        "attestation".to_owned(),
-        "verify".to_owned(),
-        subject.to_string_lossy().into_owned(),
-        "--bundle".to_owned(),
-        attestation.to_string_lossy().into_owned(),
-        "--cert-identity".to_owned(),
-        identity.to_owned(),
-        "--cert-oidc-issuer".to_owned(),
-        issuer.to_owned(),
-        "--owner".to_owned(),
-        owner.to_owned(),
-    ]
-}
-
-pub trait Verifier {
-    fn is_nonempty_file(&self, path: &Path) -> bool;
-    fn is_file(&self, path: &Path) -> bool;
-    fn cosign_verify(
-        &self,
-        cosign: &str,
-        bundle: &Path,
-        identity: &str,
-        issuer: &str,
-        subject: &Path,
-    ) -> bool;
-    fn gh_verify(
-        &self,
-        gh: &str,
-        subject: &Path,
-        attestation: &Path,
-        identity: &str,
-        issuer: &str,
-        owner: &str,
-    ) -> bool;
-    fn cosign_bin(&self) -> String;
-    fn gh_bin(&self) -> String;
-    fn have(&self, bin: &str) -> bool;
-    fn sha256_file(&self, path: &Path) -> io::Result<String>;
-    fn read_text(&self, path: &Path) -> Result<String, PathIoError>;
-}
-
-pub struct SystemVerifier;
-
-const SPAWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
-
-fn spawn_success(argv: &[String]) -> bool {
-    let Some((binary, rest)) = argv.split_first() else {
-        return false;
-    };
-    let mut command = std::process::Command::new(binary);
-    command.args(rest);
-    dx_process::capture::run_captured(&mut command, SPAWN_TIMEOUT).is_ok_and(|out| out.success())
-}
-
-fn exe_available(bin: &str) -> bool {
-    spawn_success(&[bin.to_owned(), "--help".to_owned()])
-        || Path::new(bin).is_file()
-        || std::env::var_os("PATH")
-            .is_some_and(|paths| dx_path::lookup::find_command_in(&paths, bin).is_some())
-}
-
-impl Verifier for SystemVerifier {
-    fn is_nonempty_file(&self, path: &Path) -> bool {
-        std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
-    }
-
-    fn is_file(&self, path: &Path) -> bool {
-        path.is_file()
-    }
-
-    fn cosign_verify(
-        &self,
-        cosign: &str,
-        bundle: &Path,
-        identity: &str,
-        issuer: &str,
-        subject: &Path,
-    ) -> bool {
-        spawn_success(&cosign_argv(cosign, bundle, identity, issuer, subject))
-    }
-
-    fn gh_verify(
-        &self,
-        gh: &str,
-        subject: &Path,
-        attestation: &Path,
-        identity: &str,
-        issuer: &str,
-        owner: &str,
-    ) -> bool {
-        spawn_success(&gh_argv(gh, subject, attestation, identity, issuer, owner))
-    }
-
-    fn cosign_bin(&self) -> String {
-        std::env::var("DX_VERIFY_COSIGN").unwrap_or_else(|_| "cosign".to_owned())
-    }
-
-    fn gh_bin(&self) -> String {
-        std::env::var("DX_VERIFY_GH").unwrap_or_else(|_| "gh".to_owned())
-    }
-
-    fn have(&self, bin: &str) -> bool {
-        exe_available(bin)
-    }
-
-    fn sha256_file(&self, path: &Path) -> io::Result<String> {
-        dx_digest::sha256_file_hex(path)
-    }
-
-    fn read_text(&self, path: &Path) -> Result<String, PathIoError> {
-        path_io::read_to_string(path)
-    }
-}
-
-fn verify_notice(notice_text: &str, manifest_text: &str) -> Result<usize, InstallError> {
-    let entries = dx_release_tools::parse_notice_manifest(manifest_text)
-        .map_err(InstallError::NoticeManifest)?;
-    dx_release_tools::verify_notice_text(notice_text, &entries).map_err(InstallError::Notice)
-}
-
-fn check_inputs(
-    args: &VerifyArgs,
-    verifier: &dyn Verifier,
-    binary: &Path,
-    bundle: &Path,
-) -> Result<(), InstallError> {
-    let not_found = |input, path: &str| InstallError::InputNotFound {
-        input,
-        path: path.to_owned(),
-    };
-    if !verifier.is_file(binary) {
-        return Err(not_found("binary", &args.binary));
-    }
-    if !verifier.is_file(bundle) {
-        return Err(not_found("bundle", &args.bundle));
-    }
-    for (input, path) in [
-        ("attestation", &args.attestation),
-        ("sbom", &args.sbom),
-        ("sbom bundle", &args.sbom_bundle),
-        ("notice", &args.notice),
-        ("notice manifest", &args.notice_manifest),
-        ("notice bundle", &args.notice_bundle),
-    ] {
-        if !path.is_empty() && !verifier.is_file(Path::new(path)) {
-            return Err(not_found(input, path));
-        }
-    }
-    if !verifier.is_nonempty_file(bundle) {
-        return Err(InstallError::BundleEmpty(args.bundle.clone()));
-    }
-    Ok(())
-}
-
-pub fn verify(request: &VerifyArgs, verifier: &dyn Verifier) -> Result<String, InstallError> {
-    let mut out = String::new();
-    let binary = PathBuf::from(&request.binary);
-    let bundle = PathBuf::from(&request.bundle);
-    check_inputs(request, verifier, &binary, &bundle)?;
-    out.push_str(&format!("dx_verify: trust root {TRUST_ROOT} (Sigstore TUF public-good; verifiers bootstrapped from the trust root, never alongside the binary)\n"));
-    let method = verify_binary(request, verifier, &binary, &bundle, &mut out)?;
-    verify_sbom(request, verifier, &mut out)?;
-    verify_notice_files(request, verifier, &mut out)?;
-    out.push_str(&format!(
-        "dx_verify: OK (verified via {method}; nothing installed, binary never executed)\n"
-    ));
-    Ok(out)
-}
-
-fn verify_binary(
-    request: &VerifyArgs,
-    verifier: &dyn Verifier,
-    binary: &Path,
-    bundle: &Path,
-    out: &mut String,
-) -> Result<&'static str, InstallError> {
-    let cosign = verifier.cosign_bin();
-    let gh = verifier.gh_bin();
-    let method: &'static str;
-    if verifier.have(&cosign) {
-        out.push_str(&format!(
-            "dx_verify: verifying {} against bundle via {cosign} verify-blob\n",
-            binary.display()
-        ));
-        if verifier.cosign_verify(&cosign, bundle, &request.identity, &request.issuer, binary) {
-            method = "cosign";
-            out.push_str(&format!(
-                "dx_verify: cosign publisher-identity OK (identity={} issuer={})\n",
-                request.identity, request.issuer
-            ));
-        } else {
-            return Err(InstallError::CosignFailed);
-        }
-    } else if !request.attestation.is_empty() && verifier.have(&gh) {
-        if request.owner.is_empty() {
-            return Err(InstallError::OwnerRequired);
-        }
-        out.push_str(&format!(
-            "dx_verify: verifying {} against attestation via {gh} attestation verify\n",
-            binary.display()
-        ));
-        let attestation = PathBuf::from(&request.attestation);
-        if verifier.gh_verify(
-            &gh,
-            binary,
-            &attestation,
-            &request.identity,
-            &request.issuer,
-            &request.owner,
-        ) {
-            method = "gh-attestation";
-            out.push_str(&format!(
-                "dx_verify: attestation publisher-identity OK (identity={} issuer={} owner={})\n",
-                request.identity, request.issuer, request.owner
-            ));
-        } else {
-            return Err(InstallError::AttestationFailed);
-        }
-    } else {
-        return Err(InstallError::NoVerifier { cosign, gh });
-    }
-    Ok(method)
-}
-
-fn verify_sbom(
-    request: &VerifyArgs,
-    verifier: &dyn Verifier,
-    out: &mut String,
-) -> Result<(), InstallError> {
-    let cosign = verifier.cosign_bin();
-    if !request.sbom.is_empty() {
-        let sbom = PathBuf::from(&request.sbom);
-        let sbom_bundle = PathBuf::from(&request.sbom_bundle);
-        if !verifier.have(&cosign) {
-            return Err(InstallError::CosignUnavailable {
-                subject: "SBOM",
-                cosign,
-            });
-        }
-        out.push_str(&format!(
-            "dx_verify: verifying SBOM {} via {cosign} verify-blob\n",
-            sbom.display()
-        ));
-        if verifier.cosign_verify(
-            &cosign,
-            &sbom_bundle,
-            &request.identity,
-            &request.issuer,
-            &sbom,
-        ) {
-            out.push_str("dx_verify: SBOM publisher-identity OK\n");
-        } else {
-            return Err(InstallError::SignatureFailed { subject: "SBOM" });
-        }
-    }
-    Ok(())
-}
-
-fn verify_notice_files(
-    request: &VerifyArgs,
-    verifier: &dyn Verifier,
-    out: &mut String,
-) -> Result<(), InstallError> {
-    let cosign = verifier.cosign_bin();
-    if !request.notice.is_empty() {
-        let notice_path = PathBuf::from(&request.notice);
-        let notice_bundle = PathBuf::from(&request.notice_bundle);
-        if !verifier.have(&cosign) {
-            return Err(InstallError::CosignUnavailable {
-                subject: "NOTICE",
-                cosign,
-            });
-        }
-        out.push_str(&format!(
-            "dx_verify: verifying NOTICE {} via {cosign} verify-blob\n",
-            notice_path.display()
-        ));
-        if verifier.cosign_verify(
-            &cosign,
-            &notice_bundle,
-            &request.identity,
-            &request.issuer,
-            &notice_path,
-        ) {
-            out.push_str("dx_verify: NOTICE publisher-identity OK\n");
-        } else {
-            return Err(InstallError::SignatureFailed { subject: "NOTICE" });
-        }
-        let manifest_path = PathBuf::from(&request.notice_manifest);
-        let unreadable = |input, path: &str| {
-            let path = path.to_owned();
-            move |source| InstallError::Unreadable {
-                input,
-                path,
-                source,
-            }
-        };
-        let notice_text = verifier
-            .read_text(&notice_path)
-            .map_err(unreadable("notice", &request.notice))?;
-        if notice_text.trim().is_empty() {
-            return Err(InstallError::NoticeEmpty(request.notice.clone()));
-        }
-        let manifest_text = verifier
-            .read_text(&manifest_path)
-            .map_err(unreadable("notice manifest", &request.notice_manifest))?;
-        let count = verify_notice(&notice_text, &manifest_text)?;
-        out.push_str(&format!("dx_verify: NOTICE OK ({count} entries bundled)\n"));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    fn self_exe() -> String {
-        std::env::current_exe()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned()
-    }
-
-    #[test]
-    fn spawn_success_reports_exit_status() {
-        assert!(!spawn_success(&[]));
-        assert!(!spawn_success(&["/nonexistent-dx-tool".to_owned()]));
-        assert!(spawn_success(&[self_exe(), "--list".to_owned()]));
-    }
-
-    #[test]
-    fn exe_available_covers_help_and_file() {
-        assert!(!exe_available(""));
-        assert!(!exe_available("/nonexistent-dx-tool-xyz"));
-        assert!(exe_available(&self_exe()));
-    }
+    const NOTICE_WORDS_A: &str = "Fixture words for demo-lib-a.\n";
+    const NOTICE_WORDS_B: &str = "Fixture words for demo-lib-b.\n";
 
     struct FakeVerifier {
-        files: HashMap<PathBuf, Vec<u8>>,
-        cosign_ok: bool,
-        gh_ok: bool,
         absent: Vec<&'static str>,
+        cosign_ok: bool,
+        files: HashMap<PathBuf, Vec<u8>>,
+        gh_ok: bool,
         gh_policy: Option<(&'static str, &'static str)>,
     }
 
@@ -628,12 +40,8 @@ mod tests {
     }
 
     impl Verifier for FakeVerifier {
-        fn is_nonempty_file(&self, path: &Path) -> bool {
-            self.files.get(path).is_some_and(|data| !data.is_empty())
-        }
-
-        fn is_file(&self, path: &Path) -> bool {
-            self.files.contains_key(path)
+        fn cosign_bin(&self) -> String {
+            "cosign".to_owned()
         }
 
         fn cosign_verify(
@@ -658,6 +66,10 @@ mod tests {
             }
         }
 
+        fn gh_bin(&self) -> String {
+            "gh".to_owned()
+        }
+
         fn gh_verify(
             &self,
             _gh: &str,
@@ -674,24 +86,15 @@ mod tests {
                     .is_none_or(|p| *p == (identity, issuer))
         }
 
-        fn cosign_bin(&self) -> String {
-            "cosign".to_owned()
-        }
-
-        fn gh_bin(&self) -> String {
-            "gh".to_owned()
-        }
-
         fn have(&self, bin: &str) -> bool {
             !self.absent.contains(&bin)
         }
 
-        fn sha256_file(&self, path: &Path) -> io::Result<String> {
-            let data = self
-                .files
-                .get(path)
-                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing file"))?;
-            Ok(dx_digest::sha256_hex(data))
+        fn is_file(&self, path: &Path) -> bool {
+            self.files.contains_key(path)
+        }
+        fn is_nonempty_file(&self, path: &Path) -> bool {
+            self.files.get(path).is_some_and(|data| !data.is_empty())
         }
 
         fn read_text(&self, path: &Path) -> Result<String, PathIoError> {
@@ -708,6 +111,32 @@ mod tests {
                 source: io::Error::new(io::ErrorKind::InvalidData, error),
             })
         }
+
+        fn sha256_file(&self, path: &Path) -> io::Result<String> {
+            let data = self
+                .files
+                .get(path)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing file"))?;
+            Ok(dx_digest::sha256_hex(data))
+        }
+    }
+
+    fn self_exe() -> String {
+        env::current_exe().unwrap().to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn spawn_success_reports_exit_status() {
+        assert!(!spawn_success(&[]));
+        assert!(!spawn_success(&["/nonexistent-dx-tool".to_owned()]));
+        assert!(spawn_success(&[self_exe(), "--list".to_owned()]));
+    }
+
+    #[test]
+    fn exe_available_covers_help_and_file() {
+        assert!(!exe_available(""));
+        assert!(!exe_available("/nonexistent-dx-tool-xyz"));
+        assert!(exe_available(&self_exe()));
     }
 
     fn valid_args() -> VerifyArgs {
@@ -879,7 +308,10 @@ mod tests {
         let mut fake = valid_fake();
         fake.absent = vec!["cosign", "gh"];
         let err = verify(&args, &fake).expect_err("no verifier");
-        assert!(matches!(err, InstallError::NoVerifier { .. }), "{err:?}");
+        assert!(
+            matches!(err, InstallError::NoVerifier { cosign: _, gh: _ }),
+            "{err:?}"
+        );
         assert!(err.to_string().contains("no verifier available"));
     }
 
@@ -900,9 +332,6 @@ mod tests {
         fake.write("/tmp/sbom", b"tampered-sbom");
         assert!(verify(&args, &fake).is_err());
     }
-
-    const NOTICE_WORDS_A: &str = "Fixture words for demo-lib-a.\n";
-    const NOTICE_WORDS_B: &str = "Fixture words for demo-lib-b.\n";
 
     fn notice_manifest_text() -> String {
         format!(
@@ -1271,7 +700,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                InstallError::Notice(dx_release_tools::NoticeTextError::NoText { .. })
+                InstallError::Notice(dx_release_tools::NoticeTextError::NoText { entry: _ })
             ),
             "got {err:?}"
         );
@@ -1311,7 +740,9 @@ mod tests {
         assert!(
             matches!(
                 err,
-                InstallError::Notice(dx_release_tools::NoticeTextError::MissingHeader { .. })
+                InstallError::Notice(dx_release_tools::NoticeTextError::MissingHeader {
+                    header: _
+                })
             ),
             "got {err:?}"
         );
@@ -1343,12 +774,13 @@ mod tests {
                 err,
                 InstallError::Unreadable {
                     input: "notice",
-                    ..
+                    path: _,
+                    source: _
                 }
             ),
             "{err:?}"
         );
-        assert!(std::error::Error::source(&err).is_some());
+        assert!(Error::source(&err).is_some());
         assert!(err.to_string().contains("notice not readable"), "got {err}");
     }
 
@@ -1356,9 +788,9 @@ mod tests {
     fn system_verifier_io_uses_real_files() {
         let scratch = tempfile::tempdir().expect("scratch");
         let file = scratch.path().join("dx");
-        std::fs::write(&file, b"standalone-dx-bytes-v1").expect("write file");
+        fs::write(&file, b"standalone-dx-bytes-v1").expect("write file");
         let empty = scratch.path().join("empty");
-        std::fs::write(&empty, b"").expect("write empty");
+        fs::write(&empty, b"").expect("write empty");
         let verifier = SystemVerifier;
         assert!(verifier.is_file(&file));
         assert!(!verifier.is_file(&scratch.path().join("missing")));
@@ -1399,35 +831,32 @@ mod tests {
         reason = "set_var and remove_var are unsafe in edition 2024"
     )]
     fn system_verifier_bin_names_follow_env_overrides() {
-        if let Some(raw) = std::env::var_os("DX_INSTALL_VERIFY_CHILD") {
+        if let Some(raw) = env::var_os("DX_INSTALL_VERIFY_CHILD") {
             let raw = raw.to_string_lossy().into_owned();
             let (mode, sentinel) = raw.split_once(':').expect("mode:path");
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { std::env::set_var("DX_VERIFY_COSIGN", "pinned-cosign") };
+            unsafe { env::set_var("DX_VERIFY_COSIGN", "pinned-cosign") };
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { std::env::set_var("DX_VERIFY_GH", "pinned-gh") };
+            unsafe { env::set_var("DX_VERIFY_GH", "pinned-gh") };
             let verifier = SystemVerifier;
             assert_eq!(verifier.cosign_bin(), "pinned-cosign");
             assert_eq!(verifier.gh_bin(), "pinned-gh");
             assert!(mode != "panic", "intentional child failure");
-            std::fs::write(sentinel, b"ok").expect("sentinel");
+            fs::write(sentinel, b"ok").expect("sentinel");
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { std::env::remove_var("DX_VERIFY_COSIGN") };
+            unsafe { env::remove_var("DX_VERIFY_COSIGN") };
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { std::env::remove_var("DX_VERIFY_GH") };
+            unsafe { env::remove_var("DX_VERIFY_GH") };
             return;
         }
         let verifier = SystemVerifier;
         assert_eq!(verifier.cosign_bin(), "cosign");
         assert_eq!(verifier.gh_bin(), "gh");
-        let before = (
-            std::env::var_os("DX_VERIFY_COSIGN"),
-            std::env::var_os("DX_VERIFY_GH"),
-        );
+        let before = (env::var_os("DX_VERIFY_COSIGN"), env::var_os("DX_VERIFY_GH"));
         let scratch = tempfile::tempdir().expect("scratch");
         let sentinel = scratch.path().join("ran");
         let spawn = |mode: &str| {
-            std::process::Command::new(std::env::current_exe().expect("test binary"))
+            Command::new(env::current_exe().expect("test binary"))
                 .args([
                     "tests::system_verifier_bin_names_follow_env_overrides",
                     "--exact",
@@ -1446,10 +875,7 @@ mod tests {
             String::from_utf8_lossy(&poisoned.stdout)
         );
         assert_eq!(
-            (
-                std::env::var_os("DX_VERIFY_COSIGN"),
-                std::env::var_os("DX_VERIFY_GH")
-            ),
+            (env::var_os("DX_VERIFY_COSIGN"), env::var_os("DX_VERIFY_GH")),
             before,
             "child env mutation dies with the child"
         );
@@ -1462,13 +888,678 @@ mod tests {
         );
         assert!(sentinel.exists(), "child ran the assertions");
         assert_eq!(
-            (
-                std::env::var_os("DX_VERIFY_COSIGN"),
-                std::env::var_os("DX_VERIFY_GH")
-            ),
+            (env::var_os("DX_VERIFY_COSIGN"), env::var_os("DX_VERIFY_GH")),
             before,
             "child env mutation dies with the child"
         );
         scratch.close().expect("cleanup");
     }
+}
+
+use std::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use core::error::Error;
+use core::fmt::Display;
+use core::time::Duration;
+use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_path::lookup;
+use dx_process::capture;
+use std::env;
+use std::fs;
+use std::process::Command;
+
+/// Trust root.
+pub const TRUST_ROOT: &str = "https://tuf-repo-cdn.sigstore.dev";
+/// Default issuer.
+pub const DEFAULT_ISSUER: &str = "https://token.actions.githubusercontent.com";
+
+const SPAWN_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Verify args.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VerifyArgs {
+    /// Attestation.
+    pub attestation: String,
+    /// Binary.
+    pub binary: String,
+    /// Bundle.
+    pub bundle: String,
+    /// Identity.
+    pub identity: String,
+    /// Issuer.
+    pub issuer: String,
+    /// Notice.
+    pub notice: String,
+    /// Notice bundle.
+    pub notice_bundle: String,
+    /// Notice manifest.
+    pub notice_manifest: String,
+    /// Owner.
+    pub owner: String,
+    /// Sbom.
+    pub sbom: String,
+    /// Sbom bundle.
+    pub sbom_bundle: String,
+}
+
+/// Args error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArgsError(pub String);
+
+impl Display for ArgsError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl Error for ArgsError {}
+
+/// Install error.
+#[derive(Debug)]
+pub enum InstallError {
+    /// Attestation failed.
+    AttestationFailed,
+    /// Bundle empty.
+    BundleEmpty(String),
+    /// Cosign failed.
+    CosignFailed,
+    /// Cosign unavailable.
+    CosignUnavailable {
+        /// Str.
+        subject: &'static str,
+        /// Cosign.
+        cosign: String,
+    },
+    /// Input not found.
+    InputNotFound {
+        /// Str.
+        input: &'static str,
+        /// Path.
+        path: String,
+    },
+    /// No verifier.
+    NoVerifier {
+        /// Cosign.
+        cosign: String,
+        /// Gh.
+        gh: String,
+    },
+    /// Notice.
+    Notice(dx_release_tools::NoticeTextError),
+    /// Notice empty.
+    NoticeEmpty(String),
+    /// Notice manifest.
+    NoticeManifest(dx_error::DxError),
+    /// Owner required.
+    OwnerRequired,
+    /// Signature failed.
+    SignatureFailed {
+        /// Str.
+        subject: &'static str,
+    },
+    /// Unreadable.
+    Unreadable {
+        /// Str.
+        input: &'static str,
+        /// Path.
+        path: String,
+        /// Source.
+        source: PathIoError,
+    },
+}
+
+impl Display for InstallError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("dx_verify: ")?;
+        match self {
+            Self::InputNotFound { input, path } => {
+                write!(f, "{input} not found: {path}")?;
+                if *input == "bundle" {
+                    f.write_str(
+                        " (missing, invalid, or unavailable verification inputs fail closed)",
+                    )?;
+                }
+                Ok(())
+            }
+            Self::BundleEmpty(path) => write!(f, "bundle is empty: {path}"),
+            Self::CosignFailed => f.write_str(
+                "cosign verification failed (tampered bytes, replaced binary/bundle, or unapproved signer fail closed)",
+            ),
+            Self::OwnerRequired => f.write_str(
+                "--owner OWNER is required with --attestation (GitHub attestation path)",
+            ),
+            Self::AttestationFailed => {
+                f.write_str("attestation verification failed (fail closed before install)")
+            }
+            Self::NoVerifier { cosign, gh } => write!(
+                f,
+                "no verifier available (want {cosign} verify-blob or {gh} attestation verify); missing, invalid, or unavailable verification inputs fail closed"
+            ),
+            Self::CosignUnavailable { subject, cosign } => {
+                write!(f, "{subject} verification needs {cosign} (unavailable)")
+            }
+            Self::SignatureFailed { subject } => {
+                write!(f, "{subject} verification failed (fail closed before install)")
+            }
+            Self::Unreadable { input, path, source: _ } => write!(f, "{input} not readable: {path}"),
+            Self::NoticeEmpty(path) => write!(f, "notice is empty: {path}"),
+            Self::NoticeManifest(error) => error.fmt(f),
+            Self::Notice(source) => source.fmt(f),
+        }
+    }
+}
+
+impl Error for InstallError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Unreadable {
+                source,
+                input: _,
+                path: _,
+            } => Some(source),
+            Self::InputNotFound { input: _, path: _ }
+            | Self::BundleEmpty(_)
+            | Self::CosignFailed
+            | Self::OwnerRequired
+            | Self::AttestationFailed
+            | Self::NoVerifier { cosign: _, gh: _ }
+            | Self::CosignUnavailable {
+                subject: _,
+                cosign: _,
+            }
+            | Self::SignatureFailed { subject: _ }
+            | Self::NoticeEmpty(_)
+            | Self::NoticeManifest(_) => None,
+            Self::Notice(source) => Some(source),
+        }
+    }
+}
+
+/// Verifier.
+pub trait Verifier {
+    /// Cosign bin.
+    fn cosign_bin(&self) -> String;
+    /// Cosign verify.
+    fn cosign_verify(
+        &self,
+        cosign: &str,
+        bundle: &Path,
+        identity: &str,
+        issuer: &str,
+        subject: &Path,
+    ) -> bool;
+    /// Gh bin.
+    fn gh_bin(&self) -> String;
+    /// Gh verify.
+    fn gh_verify(
+        &self,
+        gh: &str,
+        subject: &Path,
+        attestation: &Path,
+        identity: &str,
+        issuer: &str,
+        owner: &str,
+    ) -> bool;
+    /// Have.
+    fn have(&self, bin: &str) -> bool;
+    /// Is file.
+    fn is_file(&self, path: &Path) -> bool;
+    /// Is nonempty file.
+    fn is_nonempty_file(&self, path: &Path) -> bool;
+    /// Read text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn read_text(&self, path: &Path) -> Result<String, PathIoError>;
+    /// Sha256 file.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn sha256_file(&self, path: &Path) -> io::Result<String>;
+}
+
+/// System verifier.
+pub struct SystemVerifier;
+
+impl Verifier for SystemVerifier {
+    #[inline]
+    fn cosign_bin(&self) -> String {
+        env::var("DX_VERIFY_COSIGN").unwrap_or_else(|_| "cosign".to_owned())
+    }
+
+    #[inline]
+    fn cosign_verify(
+        &self,
+        cosign: &str,
+        bundle: &Path,
+        identity: &str,
+        issuer: &str,
+        subject: &Path,
+    ) -> bool {
+        spawn_success(&cosign_argv(cosign, bundle, identity, issuer, subject))
+    }
+
+    #[inline]
+    fn gh_bin(&self) -> String {
+        env::var("DX_VERIFY_GH").unwrap_or_else(|_| "gh".to_owned())
+    }
+
+    #[inline]
+    fn gh_verify(
+        &self,
+        gh: &str,
+        subject: &Path,
+        attestation: &Path,
+        identity: &str,
+        issuer: &str,
+        owner: &str,
+    ) -> bool {
+        spawn_success(&gh_argv(gh, subject, attestation, identity, issuer, owner))
+    }
+
+    #[inline]
+    fn have(&self, bin: &str) -> bool {
+        exe_available(bin)
+    }
+
+    #[inline]
+    fn is_file(&self, path: &Path) -> bool {
+        path.is_file()
+    }
+    #[inline]
+    fn is_nonempty_file(&self, path: &Path) -> bool {
+        fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+    }
+
+    #[inline]
+    fn read_text(&self, path: &Path) -> Result<String, PathIoError> {
+        path_io::read_to_string(path)
+    }
+
+    #[inline]
+    fn sha256_file(&self, path: &Path) -> io::Result<String> {
+        dx_digest::sha256_file_hex(path)
+    }
+}
+
+fn help_text() -> String {
+    "usage: dx_verify --binary PATH --bundle PATH --identity ID --issuer ISSUER [--attestation PATH] [--owner OWNER] [--sbom PATH --sbom-bundle PATH] [--notice PATH --notice-manifest PATH --notice-bundle PATH]".to_owned()
+}
+
+/// Parse args.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn parse_args(argv: &[String]) -> Result<VerifyArgs, ArgsError> {
+    let mut parsed = VerifyArgs::default();
+    let mut i = 1;
+    while let Some(flag) = argv.get(i) {
+        let value = argv.get(i + 1).cloned().unwrap_or_default();
+        let slot = match flag.as_str() {
+            "--binary" => &mut parsed.binary,
+            "--bundle" => &mut parsed.bundle,
+            "--identity" => &mut parsed.identity,
+            "--issuer" => &mut parsed.issuer,
+            "--attestation" => &mut parsed.attestation,
+            "--owner" => &mut parsed.owner,
+            "--sbom" => &mut parsed.sbom,
+            "--sbom-bundle" => &mut parsed.sbom_bundle,
+            "--notice" => &mut parsed.notice,
+            "--notice-manifest" => &mut parsed.notice_manifest,
+            "--notice-bundle" => &mut parsed.notice_bundle,
+            "--sha256" | "--checksum" | "--sha256-file" | "--checksum-file" => {
+                return Err(ArgsError(
+                    "dx_verify: checksum-only verification is not publisher-identity proof; pass --bundle plus --identity/--issuer".to_owned(),
+                ));
+            }
+            "-h" | "--help" => {
+                return Err(ArgsError(help_text()));
+            }
+            other => {
+                return Err(ArgsError(format!(
+                    "dx_verify: unknown argument '{other}'\n{}",
+                    help_text()
+                )));
+            }
+        };
+        *slot = value;
+        i += 2;
+    }
+    check_required(&parsed)?;
+    Ok(parsed)
+}
+
+fn check_required(args: &VerifyArgs) -> Result<(), ArgsError> {
+    if args.binary.is_empty() {
+        return Err(ArgsError(
+            "dx_verify: missing --binary PATH (standalone dx binary to verify)".to_owned(),
+        ));
+    }
+    if args.bundle.is_empty() {
+        return Err(ArgsError(
+            "dx_verify: missing --bundle PATH; checksum-only verification is not publisher-identity proof".to_owned(),
+        ));
+    }
+    if args.identity.is_empty() {
+        return Err(ArgsError(
+            "dx_verify: missing --identity ID (expected certificate identity, e.g. GitHub Actions workflow identity)".to_owned(),
+        ));
+    }
+    if args.issuer.is_empty() {
+        return Err(ArgsError(format!(
+            "dx_verify: missing --issuer ISSUER (expected OIDC issuer, e.g. {DEFAULT_ISSUER})"
+        )));
+    }
+    if !args.sbom.is_empty() && args.sbom_bundle.is_empty() {
+        return Err(ArgsError(
+            "dx_verify: --sbom needs --sbom-bundle (SBOM verifies through the same cosign path)"
+                .to_owned(),
+        ));
+    }
+    if args.sbom.is_empty() && !args.sbom_bundle.is_empty() {
+        return Err(ArgsError(
+            "dx_verify: --sbom-bundle needs --sbom".to_owned(),
+        ));
+    }
+    if !args.notice.is_empty() && args.notice_manifest.is_empty() {
+        return Err(ArgsError(
+            "dx_verify: --notice needs --notice-manifest (NOTICE verifies against the audited inventory manifest)"
+                .to_owned(),
+        ));
+    }
+    if args.notice.is_empty() && !args.notice_manifest.is_empty() {
+        return Err(ArgsError(
+            "dx_verify: --notice-manifest needs --notice".to_owned(),
+        ));
+    }
+    if !args.notice.is_empty() && args.notice_bundle.is_empty() {
+        return Err(ArgsError(
+            "dx_verify: --notice needs --notice-bundle (NOTICE verifies through the same cosign path)"
+                .to_owned(),
+        ));
+    }
+    if args.notice.is_empty() && !args.notice_bundle.is_empty() {
+        return Err(ArgsError(
+            "dx_verify: --notice-bundle needs --notice".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// Cosign argv.
+#[must_use]
+#[inline]
+pub fn cosign_argv(
+    cosign: &str,
+    bundle: &Path,
+    identity: &str,
+    issuer: &str,
+    subject: &Path,
+) -> Vec<String> {
+    vec![
+        cosign.to_owned(),
+        "verify-blob".to_owned(),
+        "--bundle".to_owned(),
+        bundle.to_string_lossy().into_owned(),
+        "--certificate-identity".to_owned(),
+        identity.to_owned(),
+        "--certificate-oidc-issuer".to_owned(),
+        issuer.to_owned(),
+        subject.to_string_lossy().into_owned(),
+    ]
+}
+
+/// Gh argv.
+#[must_use]
+#[inline]
+pub fn gh_argv(
+    gh: &str,
+    subject: &Path,
+    attestation: &Path,
+    identity: &str,
+    issuer: &str,
+    owner: &str,
+) -> Vec<String> {
+    vec![
+        gh.to_owned(),
+        "attestation".to_owned(),
+        "verify".to_owned(),
+        subject.to_string_lossy().into_owned(),
+        "--bundle".to_owned(),
+        attestation.to_string_lossy().into_owned(),
+        "--cert-identity".to_owned(),
+        identity.to_owned(),
+        "--cert-oidc-issuer".to_owned(),
+        issuer.to_owned(),
+        "--owner".to_owned(),
+        owner.to_owned(),
+    ]
+}
+
+fn spawn_success(argv: &[String]) -> bool {
+    let Some((binary, rest)) = argv.split_first() else {
+        return false;
+    };
+    let mut command = Command::new(binary);
+    command.args(rest);
+    capture::run_captured(&mut command, SPAWN_TIMEOUT).is_ok_and(|out| out.success())
+}
+
+fn exe_available(bin: &str) -> bool {
+    spawn_success(&[bin.to_owned(), "--help".to_owned()])
+        || Path::new(bin).is_file()
+        || env::var_os("PATH").is_some_and(|paths| lookup::find_command_in(&paths, bin).is_some())
+}
+
+fn verify_notice(notice_text: &str, manifest_text: &str) -> Result<usize, InstallError> {
+    let entries = dx_release_tools::parse_notice_manifest(manifest_text)
+        .map_err(InstallError::NoticeManifest)?;
+    dx_release_tools::verify_notice_text(notice_text, &entries).map_err(InstallError::Notice)
+}
+
+fn check_inputs(
+    args: &VerifyArgs,
+    verifier: &dyn Verifier,
+    binary: &Path,
+    bundle: &Path,
+) -> Result<(), InstallError> {
+    let not_found = |input, path: &str| InstallError::InputNotFound {
+        input,
+        path: path.to_owned(),
+    };
+    if !verifier.is_file(binary) {
+        return Err(not_found("binary", &args.binary));
+    }
+    if !verifier.is_file(bundle) {
+        return Err(not_found("bundle", &args.bundle));
+    }
+    for (input, path) in [
+        ("attestation", &args.attestation),
+        ("sbom", &args.sbom),
+        ("sbom bundle", &args.sbom_bundle),
+        ("notice", &args.notice),
+        ("notice manifest", &args.notice_manifest),
+        ("notice bundle", &args.notice_bundle),
+    ] {
+        if !path.is_empty() && !verifier.is_file(Path::new(path)) {
+            return Err(not_found(input, path));
+        }
+    }
+    if !verifier.is_nonempty_file(bundle) {
+        return Err(InstallError::BundleEmpty(args.bundle.clone()));
+    }
+    Ok(())
+}
+
+/// Verify.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn verify(request: &VerifyArgs, verifier: &dyn Verifier) -> Result<String, InstallError> {
+    let mut out = String::new();
+    let binary = PathBuf::from(&request.binary);
+    let bundle = PathBuf::from(&request.bundle);
+    check_inputs(request, verifier, &binary, &bundle)?;
+    out.push_str(&format!("dx_verify: trust root {TRUST_ROOT} (Sigstore TUF public-good; verifiers bootstrapped from the trust root, never alongside the binary)\n"));
+    let method = verify_binary(request, verifier, &binary, &bundle, &mut out)?;
+    verify_sbom(request, verifier, &mut out)?;
+    verify_notice_files(request, verifier, &mut out)?;
+    out.push_str(&format!(
+        "dx_verify: OK (verified via {method}; nothing installed, binary never executed)\n"
+    ));
+    Ok(out)
+}
+
+fn verify_binary(
+    request: &VerifyArgs,
+    verifier: &dyn Verifier,
+    binary: &Path,
+    bundle: &Path,
+    out: &mut String,
+) -> Result<&'static str, InstallError> {
+    let cosign = verifier.cosign_bin();
+    let gh = verifier.gh_bin();
+    let method: &'static str;
+    if verifier.have(&cosign) {
+        out.push_str(&format!(
+            "dx_verify: verifying {} against bundle via {cosign} verify-blob\n",
+            binary.display()
+        ));
+        if verifier.cosign_verify(&cosign, bundle, &request.identity, &request.issuer, binary) {
+            method = "cosign";
+            out.push_str(&format!(
+                "dx_verify: cosign publisher-identity OK (identity={} issuer={})\n",
+                request.identity, request.issuer
+            ));
+        } else {
+            return Err(InstallError::CosignFailed);
+        }
+    } else if !request.attestation.is_empty() && verifier.have(&gh) {
+        if request.owner.is_empty() {
+            return Err(InstallError::OwnerRequired);
+        }
+        out.push_str(&format!(
+            "dx_verify: verifying {} against attestation via {gh} attestation verify\n",
+            binary.display()
+        ));
+        let attestation = PathBuf::from(&request.attestation);
+        if verifier.gh_verify(
+            &gh,
+            binary,
+            &attestation,
+            &request.identity,
+            &request.issuer,
+            &request.owner,
+        ) {
+            method = "gh-attestation";
+            out.push_str(&format!(
+                "dx_verify: attestation publisher-identity OK (identity={} issuer={} owner={})\n",
+                request.identity, request.issuer, request.owner
+            ));
+        } else {
+            return Err(InstallError::AttestationFailed);
+        }
+    } else {
+        return Err(InstallError::NoVerifier { cosign, gh });
+    }
+    Ok(method)
+}
+
+fn verify_sbom(
+    request: &VerifyArgs,
+    verifier: &dyn Verifier,
+    out: &mut String,
+) -> Result<(), InstallError> {
+    let cosign = verifier.cosign_bin();
+    if !request.sbom.is_empty() {
+        let sbom = PathBuf::from(&request.sbom);
+        let sbom_bundle = PathBuf::from(&request.sbom_bundle);
+        if !verifier.have(&cosign) {
+            return Err(InstallError::CosignUnavailable {
+                subject: "SBOM",
+                cosign,
+            });
+        }
+        out.push_str(&format!(
+            "dx_verify: verifying SBOM {} via {cosign} verify-blob\n",
+            sbom.display()
+        ));
+        if verifier.cosign_verify(
+            &cosign,
+            &sbom_bundle,
+            &request.identity,
+            &request.issuer,
+            &sbom,
+        ) {
+            out.push_str("dx_verify: SBOM publisher-identity OK\n");
+        } else {
+            return Err(InstallError::SignatureFailed { subject: "SBOM" });
+        }
+    }
+    Ok(())
+}
+
+fn verify_notice_files(
+    request: &VerifyArgs,
+    verifier: &dyn Verifier,
+    out: &mut String,
+) -> Result<(), InstallError> {
+    let cosign = verifier.cosign_bin();
+    if !request.notice.is_empty() {
+        let notice_path = PathBuf::from(&request.notice);
+        let notice_bundle = PathBuf::from(&request.notice_bundle);
+        if !verifier.have(&cosign) {
+            return Err(InstallError::CosignUnavailable {
+                subject: "NOTICE",
+                cosign,
+            });
+        }
+        out.push_str(&format!(
+            "dx_verify: verifying NOTICE {} via {cosign} verify-blob\n",
+            notice_path.display()
+        ));
+        if verifier.cosign_verify(
+            &cosign,
+            &notice_bundle,
+            &request.identity,
+            &request.issuer,
+            &notice_path,
+        ) {
+            out.push_str("dx_verify: NOTICE publisher-identity OK\n");
+        } else {
+            return Err(InstallError::SignatureFailed { subject: "NOTICE" });
+        }
+        let manifest_path = PathBuf::from(&request.notice_manifest);
+        let unreadable = |input, path: &str| {
+            let path = path.to_owned();
+            move |source| InstallError::Unreadable {
+                input,
+                path,
+                source,
+            }
+        };
+        let notice_text = verifier
+            .read_text(&notice_path)
+            .map_err(unreadable("notice", &request.notice))?;
+        if notice_text.trim().is_empty() {
+            return Err(InstallError::NoticeEmpty(request.notice.clone()));
+        }
+        let manifest_text = verifier
+            .read_text(&manifest_path)
+            .map_err(unreadable("notice manifest", &request.notice_manifest))?;
+        let count = verify_notice(&notice_text, &manifest_text)?;
+        out.push_str(&format!("dx_verify: NOTICE OK ({count} entries bundled)\n"));
+    }
+    Ok(())
 }

@@ -1,4 +1,8 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+
+use std::env;
+use std::process;
 
 // LCOV_EXCL_START - reason: thin shim, issue: 1055
 fn run(argv: &[String]) -> i32 {
@@ -26,6 +30,6 @@ fn run(argv: &[String]) -> i32 {
 }
 
 fn main() {
-    std::process::exit(run(&std::env::args().collect::<Vec<_>>()));
+    process::exit(run(&env::args().collect::<Vec<_>>()));
 }
 // LCOV_EXCL_STOP - reason: end thin shim, issue: 1055

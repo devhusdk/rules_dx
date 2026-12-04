@@ -1357,13 +1357,13 @@ pub fn resolve_affected(
         }
         for path in paths {
             valid_change_path(&path)?;
-            if let Some(lang) = consumer_fixtures::language(workspace, &path)
+            let langs = consumer_fixtures::languages(workspace, &path);
+            if !langs.is_empty()
                 && *rules_dx_root.get_or_insert_with(|| dx_adopt::is_rules_dx_root(workspace))
             {
-                fixtures
-                    .entry(lang.to_owned())
-                    .or_default()
-                    .push(path.clone());
+                for lang in langs {
+                    fixtures.entry(lang).or_default().push(path.clone());
+                }
                 continue;
             }
             if is_lock_input(&path, &hubs) {

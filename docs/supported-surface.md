@@ -7739,6 +7739,7 @@ Use a toolchain type when you register your own toolchain.
 | `@rules_dx//rust:tonic` | `alias` |
 | `@rules_dx//rust:wasi_run` | `rust_library` |
 | `@rules_dx//rust:wasmtime` | `alias` |
+| `@rules_dx//terraform:corpus_markdown` | `real_source_target` |
 | `@rules_dx//thrift:thrift_compiler` | `alias` |
 | `@rules_dx//zig:abi` | `constraint_setting` |
 | `@rules_dx//zig:kcov_build` | `config_setting` |

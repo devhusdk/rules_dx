@@ -328,7 +328,9 @@
     "kind": "cc_test",
     "function": "cc_test",
     "attrs": [
+      "conlyopts",
       "copts",
+      "cxxopts",
       "deps",
       "features",
       "linkstatic",
@@ -354,7 +356,9 @@
     "kind": "cc_library",
     "function": "cc_library",
     "attrs": [
+      "conlyopts",
       "copts",
+      "cxxopts",
       "features",
       "hdrs",
       "srcs",

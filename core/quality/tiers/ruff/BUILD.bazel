@@ -15,7 +15,10 @@ filegroup(
     name = "files",
     srcs = glob(
         ["**"],
-        exclude = ["BUILD.bazel"],
+        exclude = [
+            "BUILD.bazel",
+            "*_test.py",
+        ],
     ),
     visibility = ["//visibility:public"],
 )

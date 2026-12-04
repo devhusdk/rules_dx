@@ -31,5 +31,5 @@ filegroup(
 
 grpc_include_tests(
     name = "include_test",
-    target = "@grpc//:grpc++_base",
+    target = "@grpc//:grpc++",
 )

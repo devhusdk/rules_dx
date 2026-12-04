@@ -1,6 +1,11 @@
+//! Nested bazel probe.
 use std::process::ExitCode;
 
 use dx_nested as nested;
+use nested::record;
+use std::env;
+use std::fs;
+use std::io::{self, ErrorKind, Write as _};
 
 const EXTRACTING: &str = "Extracting Bazel installation";
 const PROBE_MODULE: &str = "module(name = \"probe\")\n\nprobe = use_repo_rule(\"//:probe.bzl\", \"probe\")\n\nprobe(name = \"dx_probe\")\n";
@@ -14,7 +19,7 @@ fn server_pid(case: &nested::Case, version: &str) -> Result<(String, bool), Stri
         ("BUILD.bazel", ""),
         ("probe.bzl", PROBE_REPO_RULE),
     ] {
-        std::fs::write(case.join(file), text).map_err(|error| format!("write {file}: {error}"))?;
+        fs::write(case.join(file), text).map_err(|error| format!("write {file}: {error}"))?;
     }
     let info = case.bazel(&["info", "server_pid"]);
     if !info.status.success() {
@@ -36,15 +41,15 @@ fn fetched(case: &nested::Case) -> Result<Vec<String>, String> {
     if !query.status.success() {
         return Err(query.combined());
     }
-    match std::fs::read(&log) {
-        Ok(bytes) => Ok(nested::record::contexts(&bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+    match fs::read(&log) {
+        Ok(bytes) => Ok(record::contexts(&bytes)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(format!("read {}: {error}", log.display())),
     }
 }
 
 fn run() -> Result<String, String> {
-    let version = std::env::var("DX_PROBE_BAZEL_VERSION")
+    let version = env::var("DX_PROBE_BAZEL_VERSION")
         .map_err(|error| format!("DX_PROBE_BAZEL_VERSION must name the Bazel version: {error}"))?;
     let case = nested::case("probe");
     let (first, extracted) = server_pid(&case, &version)?;
@@ -66,7 +71,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("nested_bazel_probe: {error}");
+            drop(writeln!(io::stderr(), "nested_bazel_probe: {error}"));
             ExitCode::FAILURE
         }
     }

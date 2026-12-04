@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 //! Swift fixture shard checks.
 
 use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
@@ -11,6 +12,20 @@ mod tests {
 
     const PREFIX: &str = "swift:shapes:";
 
+=======
+//! Swift docs shard tests.
+
+#[cfg(test)]
+mod tests {
+
+    use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
+    use documentation_ir::validate_shard;
+    use dx_testing as _;
+    use shard_test_support::shard;
+
+    const PREFIX: &str = "swift:shapes:";
+
+>>>>>>> origin/main
     fn symbol<'shard>(shard: &'shard DocIr, name: &str) -> &'shard Symbol {
         shard_test_support::symbol(shard, &format!("{PREFIX}{name}")).unwrap()
     }
@@ -73,7 +88,11 @@ mod tests {
             ),
         ] {
             let found = symbol(&shard, qualified);
+<<<<<<< HEAD
             assert_eq!(found.kind, i32::from(kind), "{qualified}");
+=======
+            assert_eq!(found.kind(), kind, "{qualified}");
+>>>>>>> origin/main
             assert_eq!(found.doc_markdown, doc, "{qualified}");
             let source = found.source.as_ref().expect("source");
             assert_eq!(
@@ -97,7 +116,11 @@ mod tests {
     fn the_fixture_shard_documents_members_added_to_other_modules_types() {
         let shard = shard("DX_FIXTURE_SHARD").unwrap();
         let shout = symbol(&shard, "Swift.String.shout~28~29");
+<<<<<<< HEAD
         assert_eq!(shout.kind, i32::from(SymbolKind::Method));
+=======
+        assert_eq!(shout.kind(), SymbolKind::Method);
+>>>>>>> origin/main
         assert_eq!(shout.doc_markdown, "Upper-cases the string.");
         let source = shout.source.as_ref().expect("source");
         assert_eq!(source.file, "tools/docs/swift/fixture/src/Text.swift");

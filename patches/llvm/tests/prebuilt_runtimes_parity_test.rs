@@ -1,9 +1,17 @@
 //! The runtimes archive holds the bytes that the source path builds, whatever the build settings.
 
+<<<<<<< HEAD
 extern crate alloc;
 
 #[cfg(test)]
 mod tests {
+=======
+#[cfg(test)]
+mod tests {
+
+    extern crate alloc;
+
+>>>>>>> origin/main
     use alloc::collections::BTreeMap;
     use std::fs;
     use std::path::Path;
@@ -16,7 +24,11 @@ mod tests {
             } else {
                 let relative = path.strip_prefix(root).unwrap_or(&path);
                 let bytes = dx_testing::must(fs::read(&path), "read a runtime file");
+<<<<<<< HEAD
                 found.extend([(dx_testing::path_text(relative), bytes)]);
+=======
+                let _previous = found.insert(dx_testing::path_text(relative), bytes);
+>>>>>>> origin/main
             }
         }
     }
@@ -47,7 +59,11 @@ mod tests {
         );
         let differing: Vec<_> = archive
             .iter()
+<<<<<<< HEAD
             .filter(|entry| source.get(entry.0) != Some(entry.1))
+=======
+            .filter(|&(name, bytes)| source.get(name) != Some(bytes))
+>>>>>>> origin/main
             .map(|(name, _)| name.as_str())
             .collect();
         assert!(

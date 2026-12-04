@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 //! Calls the C and C++ libraries built by the cc crate.
+=======
+//! Calls C and C++ functions built by cc_build.rs.
+>>>>>>> origin/main
 #![expect(
     unsafe_code,
     reason = "the fixture exists to call across the C FFI boundary"
@@ -12,7 +16,11 @@ unsafe extern "C" {
     fn native_cc_cxx_value() -> i32;
 }
 
+<<<<<<< HEAD
 /// Returns the value of the C library.
+=======
+/// Returns the value computed in C.
+>>>>>>> origin/main
 #[inline]
 #[must_use]
 pub fn c_value() -> i32 {
@@ -20,7 +28,11 @@ pub fn c_value() -> i32 {
     unsafe { native_cc_c_value() }
 }
 
+<<<<<<< HEAD
 /// Returns the value of the C++ library.
+=======
+/// Returns the value computed in C++.
+>>>>>>> origin/main
 #[inline]
 #[must_use]
 pub fn cxx_value() -> i32 {

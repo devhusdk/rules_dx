@@ -1,7 +1,8 @@
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::kubeconform::{KubeconformTarget, parse_kubeconform};
 use std::path::{Path, PathBuf};
 
 use quality_adapter::kubernetes_preflight::{self, Document, Problem};
-use quality_adapter::parsers::{FileFinding, KubeconformTarget};
 use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers};
 
 use super::check::ToolDef;
@@ -81,7 +82,7 @@ impl RealBackend {
                 let code = i32::from(failing_upstream(&bytes));
                 findings.extend(parsed(
                     tool_id,
-                    parsers::parse_kubeconform(&bytes, &[], Some(code), &targets),
+                    parse_kubeconform(&bytes, &[], Some(code), &targets),
                 )?);
             }
             return Ok(findings);
@@ -144,7 +145,7 @@ impl RealBackend {
         let out = self.run(tool_id, tool, &invocation, scratch)?;
         parsed(
             tool_id,
-            parsers::parse_kubeconform(&out.stdout, &out.stderr, out.code, &targets),
+            parse_kubeconform(&out.stdout, &out.stderr, out.code, &targets),
         )
     }
 }

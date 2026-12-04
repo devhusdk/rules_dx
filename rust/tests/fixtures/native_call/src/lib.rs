@@ -1,5 +1,9 @@
+<<<<<<< HEAD
 //! Calls across the C FFI boundary and reads the build script probes.
 
+=======
+//! Fixture that calls a C library across the FFI boundary.
+>>>>>>> origin/main
 #![expect(
     unsafe_code,
     reason = "the fixture exists to call across the C FFI boundary"
@@ -13,6 +17,7 @@ const STAMP: u32 = 1;
 #[cfg(not(has_native_call_stamp))]
 const STAMP: u32 = 0;
 
+<<<<<<< HEAD
 /// Why a native division failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -22,13 +27,28 @@ pub enum DivError {
 }
 
 /// Reports whether the build script stamped this crate.
+=======
+/// Division failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DivError {
+    /// The denominator was zero.
+    DivisionByZero,
+}
+
+/// Returns 1 when the build script stamped this crate.
+>>>>>>> origin/main
 #[inline]
 #[must_use]
 pub const fn stamped() -> u32 {
     STAMP
 }
 
+<<<<<<< HEAD
 /// Adds two integers in native code.
+=======
+/// Adds two integers in C.
+>>>>>>> origin/main
 #[inline]
 #[must_use]
 pub fn add(left: i32, right: i32) -> i32 {
@@ -36,7 +56,11 @@ pub fn add(left: i32, right: i32) -> i32 {
     unsafe { native_add(left, right) }
 }
 
+<<<<<<< HEAD
 /// Returns the offset selected by the native copts.
+=======
+/// Returns the offset selected by the C compile options.
+>>>>>>> origin/main
 #[inline]
 #[must_use]
 pub fn offset() -> i32 {
@@ -44,11 +68,19 @@ pub fn offset() -> i32 {
     unsafe { native_offset() }
 }
 
+<<<<<<< HEAD
 /// Divides in native code.
 ///
 /// # Errors
 ///
 /// Returns [`DivError::DivisionByZero`] when `denom` is zero.
+=======
+/// Divides in C.
+///
+/// # Errors
+///
+/// Returns `DivError::DivisionByZero` when `denom` is zero.
+>>>>>>> origin/main
 #[inline]
 pub fn div(numerator: i32, denom: i32) -> Result<i32, DivError> {
     let mut err = 0_i32;
@@ -64,7 +96,11 @@ pub fn div(numerator: i32, denom: i32) -> Result<i32, DivError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+<<<<<<< HEAD
     use std::env::consts::ARCH;
+=======
+    use std::env;
+>>>>>>> origin/main
 
     #[test]
     fn build_script_stamp_present() {
@@ -101,6 +137,10 @@ mod tests {
     fn build_script_ran_on_the_exec_host_for_this_target() {
         assert_eq!(BUILD_SCRIPT_HOST, BUILD_SCRIPT_TARGET);
         let host_arch = BUILD_SCRIPT_HOST.split('-').next();
+<<<<<<< HEAD
         assert_eq!(host_arch, Some(ARCH));
+=======
+        assert_eq!(host_arch, Some(env::consts::ARCH));
+>>>>>>> origin/main
     }
 }

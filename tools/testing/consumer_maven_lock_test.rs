@@ -1,6 +1,8 @@
+//! Consumer maven lock test.
 use dx_nested::{CONSUMER_MAVEN_LOCK_ENV, consumer_maven};
 use dx_testing::{read, rlocation};
 use serde_json::Value;
+use std::env;
 
 const PROTOBUF_ARTIFACTS: &[&str] = &[
     "com.google.code.findbugs:jsr305",
@@ -11,10 +13,14 @@ const PROTOBUF_ARTIFACTS: &[&str] = &[
 ];
 
 fn lock() -> Value {
-    let key = std::env::var(CONSUMER_MAVEN_LOCK_ENV).expect("lock env var");
+    let key = env::var(CONSUMER_MAVEN_LOCK_ENV).expect("lock env var");
     let text = read(&rlocation(&key).expect("rlocation"));
     serde_json::from_str(&text).expect("lock is JSON")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
 #[test]
 fn lock_is_v3() {
@@ -53,4 +59,5 @@ fn block_pins_the_lock() {
     let block = consumer_maven("pinned.json");
     assert!(block.contains("lock_file = \"//:pinned.json\""));
     assert!(block.contains("fail_if_repin_required = True"));
+}
 }

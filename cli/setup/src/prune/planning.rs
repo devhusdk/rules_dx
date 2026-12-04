@@ -1,46 +1,64 @@
 use crate::prune::records::SetupRecordView;
 use dx_atomic_fs::lease::GenerationUse;
+use std::mem;
 
+/// GenerationView.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenerationView {
+    /// Kind.
     pub kind: GenerationUse,
+    /// Hex.
     pub hex: String,
 }
 
+/// PruneInputs.
 #[derive(Clone, Copy)]
 pub struct PruneInputs<'a> {
+    /// Records.
     pub records: &'a [SetupRecordView],
+    /// Generations.
     pub generations: &'a [GenerationView],
+    /// Current hex.
     pub current_hex: Option<&'a str>,
+    /// Active setup hexes.
     pub active_setup_hexes: &'a [String],
+    /// Active generation hexes.
     pub active_generation_hexes: &'a [String],
+    /// Unmanaged names.
     pub unmanaged_names: &'a [String],
+    /// Observation unknown.
     pub observation_unknown: bool,
+    /// Previous hex.
     pub previous_hex: Option<&'a str>,
 }
 
+/// PrunePlan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrunePlan {
+    /// Prune setup records.
     pub prune_setup_records: Vec<String>,
+    /// Prune generations.
     pub prune_generations: Vec<GenerationView>,
+    /// Refused unmanaged.
     pub refused_unmanaged: Vec<String>,
+    /// Preserved current.
     pub preserved_current: Option<String>,
+    /// Observation unknown.
     pub observation_unknown: bool,
+    /// Preserved unobserved setup records.
     pub preserved_unobserved_setup_records: Vec<String>,
+    /// Preserved unobserved generations.
     pub preserved_unobserved_generations: Vec<GenerationView>,
 }
 
+/// Plan prune.
+#[inline]
 pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
     let mut retained: Vec<&str> = Vec::new();
     if let Some(current) = inputs.current_hex {
         retained.push(current);
     }
-    retained.extend(
-        inputs
-            .active_setup_hexes
-            .iter()
-            .map(std::string::String::as_str),
-    );
+    retained.extend(inputs.active_setup_hexes.iter().map(String::as_str));
     retained.sort_unstable();
     retained.dedup();
 
@@ -91,8 +109,8 @@ pub fn plan_prune(inputs: PruneInputs<'_>) -> PrunePlan {
     if inputs.observation_unknown {
         match inputs.previous_hex {
             None => {
-                preserved_unobserved_setup_records = std::mem::take(&mut prune_setup_records);
-                preserved_unobserved_generations = std::mem::take(&mut prune_generations);
+                preserved_unobserved_setup_records = mem::take(&mut prune_setup_records);
+                preserved_unobserved_generations = mem::take(&mut prune_generations);
             }
             Some(previous) => {
                 let sides = inputs

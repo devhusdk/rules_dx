@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 //! Fake bazel and uv for the dx generate tests.
+=======
+//! Fake generate tools for the cli tests.
+>>>>>>> origin/main
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
@@ -24,12 +28,17 @@ fn gazelle(args: &[String]) -> Result<Option<i32>, String> {
     };
     let Some(target) = args
         .iter()
+<<<<<<< HEAD
         .find(|arg| arg.ends_with("dx:generate") || arg.ends_with("dx:generate_check"))
+=======
+        .find(|arg| arg.ends_with("dx:generate") || a.ends_with("dx:generate_check"))
+>>>>>>> origin/main
     else {
         return Ok(None);
     };
     let cwd = env::current_dir().map_err(|error| format!("current dir: {error}"))?;
     let excludes = env::var("DX_FAKE_GAZELLE_ARGS").unwrap_or_default();
+<<<<<<< HEAD
     let mut flags = vec![format!("-repo_root={}", cwd.display())];
     flags.extend(
         excludes
@@ -43,6 +52,19 @@ fn gazelle(args: &[String]) -> Result<Option<i32>, String> {
     flags.extend(args.iter().skip_while(|arg| *arg != "--").skip(1).cloned());
     let status = Command::new(bin)
         .args(&flags)
+=======
+    let mut command = Command::new(bin);
+    let armed = command
+        .arg(format!("-repo_root={}", cwd.display()))
+        .args(excludes.split(' ').filter(|part| !part.is_empty()));
+    let moded = if target.ends_with("dx:generate_check") {
+        armed.arg("-mode=diff")
+    } else {
+        armed
+    };
+    let status = moded
+        .args(args.iter().skip_while(|arg| *arg != "--").skip(1))
+>>>>>>> origin/main
         .status()
         .map_err(|error| format!("run gazelle: {error}"))?;
     Ok(Some(status.code().unwrap_or(1)))
@@ -67,6 +89,7 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
         write("Cargo.lock", "# lock\n")?;
     }
     let joined = format!(" {} ", args.join(" "));
+<<<<<<< HEAD
     let lock = if joined.contains("pnpm") {
         Some(("pnpm-lock.yaml", "lockfileVersion: 9\n"))
     } else if joined.contains(" uv ") || joined.contains("uv_lock") || joined.contains("/uv") {
@@ -76,14 +99,27 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
     };
     if let Some((path, text)) = lock {
         write(path, text)?;
+=======
+    let uv_like = joined.contains(" uv ") || joined.contains("uv_lock") || joined.contains("/uv");
+    match (joined.contains("pnpm"), uv_like) {
+        (true, _) => write("pnpm-lock.yaml", "lockfileVersion: 9\n")?,
+        (false, true) => write("uv.lock", "version = 1\n")?,
+        (false, false) => {}
+>>>>>>> origin/main
     }
     Ok(None)
 }
 
 fn uv(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
+<<<<<<< HEAD
         Some("--version") => writeln!(io::stdout(), "uv 0.13.7")
             .map_err(|error| format!("print version: {error}"))?,
+=======
+        Some("--version") => {
+            writeln!(io::stdout(), "uv 0.13.7").map_err(|error| format!("write stdout: {error}"))?
+        }
+>>>>>>> origin/main
         Some("lock") => {
             let empty = fs::metadata("uv.lock").map_or(true, |meta| meta.len() == 0);
             if empty {

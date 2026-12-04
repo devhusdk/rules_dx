@@ -1,4 +1,5 @@
 use super::junit_types::{JunitCase, JunitMessage};
+use std::time::Duration;
 
 fn junit_display_name(case: &JunitCase, show_run: bool, show_configuration: bool) -> String {
     let mut parts: Vec<String> = Vec::new();
@@ -21,11 +22,11 @@ fn junit_display_name(case: &JunitCase, show_run: bool, show_configuration: bool
     }
 }
 
-fn junit_duration(time: f64) -> std::time::Duration {
+fn junit_duration(time: f64) -> core::time::Duration {
     if time.is_finite() && time >= 0.0 {
-        std::time::Duration::try_from_secs_f64(time).unwrap_or(std::time::Duration::ZERO)
+        core::time::Duration::try_from_secs_f64(time).unwrap_or(core::time::Duration::ZERO)
     } else {
-        std::time::Duration::ZERO
+        core::time::Duration::ZERO
     }
 }
 
@@ -64,26 +65,32 @@ fn junit_status(case: &JunitCase) -> quick_junit::TestCaseStatus {
     }
 }
 
+/// Render junit.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super::ReportError> {
     let mut ordered: Vec<(String, Vec<JunitCase>)> = suites.to_vec();
     for (_, cases) in &mut ordered {
-        cases.sort_by(|a, b| {
-            a.name
+        cases.sort_by(|left, right| {
+            left.name
                 .as_bytes()
-                .cmp(b.name.as_bytes())
-                .then(a.configuration.cmp(&b.configuration))
-                .then(a.run.cmp(&b.run))
-                .then(a.shard.cmp(&b.shard))
-                .then(a.attempt.cmp(&b.attempt))
+                .cmp(right.name.as_bytes())
+                .then(left.configuration.cmp(&right.configuration))
+                .then(left.run.cmp(&right.run))
+                .then(left.shard.cmp(&right.shard))
+                .then(left.attempt.cmp(&right.attempt))
         });
     }
-    ordered.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    ordered.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
 
     let mut report = quick_junit::Report::new("dx");
-    let mut total_time = std::time::Duration::ZERO;
+    let mut total_time = core::time::Duration::ZERO;
     for (label, cases) in &ordered {
         let mut suite = quick_junit::TestSuite::new(label.as_str());
-        let mut suite_time = std::time::Duration::ZERO;
+        let mut suite_time = core::time::Duration::ZERO;
         let first = cases.first();
         let show_run = first.is_some_and(|first| cases.iter().any(|case| case.run != first.run));
         let show_configuration = first.is_some_and(|first| {
@@ -120,7 +127,9 @@ pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super
         })
 }
 
+/// Junit infrastructure case.
 #[must_use]
+#[inline]
 pub fn junit_infrastructure_case(detail: &str) -> (String, Vec<JunitCase>) {
     (
         "dx.infrastructure".to_owned(),
@@ -148,6 +157,7 @@ pub fn junit_infrastructure_case(detail: &str) -> (String, Vec<JunitCase>) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
     use super::super::junit_parse::parse_test_xml;
     use super::*;
 
@@ -185,12 +195,12 @@ mod tests {
 
     #[test]
     fn junit_helpers_cover_escapes_times_and_names() {
-        assert_eq!(junit_duration(f64::NAN), std::time::Duration::ZERO);
-        assert_eq!(junit_duration(-1.0), std::time::Duration::ZERO);
-        assert_eq!(junit_duration(f64::INFINITY), std::time::Duration::ZERO);
+        assert_eq!(junit_duration(f64::NAN), core::time::Duration::ZERO);
+        assert_eq!(junit_duration(-1.0), core::time::Duration::ZERO);
+        assert_eq!(junit_duration(f64::INFINITY), core::time::Duration::ZERO);
         assert_eq!(
             junit_duration(1.23456),
-            std::time::Duration::try_from_secs_f64(1.23456).expect("duration")
+            core::time::Duration::try_from_secs_f64(1.23456).expect("duration")
         );
         assert_eq!(junit_display_name(&junit_case("a"), false, false), "a");
         let retried = JunitCase {

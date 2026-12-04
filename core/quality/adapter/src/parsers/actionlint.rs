@@ -1,4 +1,6 @@
-use super::{
+//! Parser for actionlint output.
+
+use super::common::{
     FileFinding, ParseError, as_text, code_name, known_relative, known_spelled, point,
     require_findings,
 };
@@ -7,7 +9,7 @@ use std::path::Path;
 
 const TOOL: &str = "actionlint";
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
@@ -22,6 +24,12 @@ fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
+/// Parses actionlint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_actionlint(
     stdout: &[u8],
     stderr: &[u8],
@@ -29,7 +37,7 @@ pub fn parse_actionlint(
     files: &[&str],
     cwd: &Path,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -89,16 +97,16 @@ mod tests {
     #[test]
     fn actionlint_clean_run_is_clean() {
         let actual =
-            parse_actionlint(b"null", b"", Some(0), &[FILE], Path::new("")).expect("parsed");
+            parse_actionlint(b"null", b"", Some(0_i32), &[FILE], Path::new("")).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         let actual =
-            parse_actionlint(b"[]\n", b"", Some(0), &[FILE], Path::new("")).expect("parsed");
+            parse_actionlint(b"[]\n", b"", Some(0_i32), &[FILE], Path::new("")).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn actionlint_reports_kind_as_rule() {
-        let findings = parse_actionlint(DIRTY.as_bytes(), b"", Some(1), &[FILE], Path::new(""))
+        let findings = parse_actionlint(DIRTY.as_bytes(), b"", Some(1_i32), &[FILE], Path::new(""))
             .expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, FILE);
@@ -111,12 +119,36 @@ mod tests {
 
     #[test]
     fn actionlint_failures_are_errors() {
-        assert!(parse_actionlint(b"", b"bad flag", Some(2), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(b"", b"", Some(3), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(b"null", b"", Some(1), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(b"", b"", Some(0), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(b"{}", b"", Some(1), &[FILE], Path::new("")).is_err());
-        assert!(parse_actionlint(&[0xff], b"", Some(0), &[FILE], Path::new("")).is_err());
+        assert!(
+            parse_actionlint(b"", b"bad flag", Some(2_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"", b"", Some(3_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"null", b"", Some(1_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"", b"", Some(0_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(b"{}", b"", Some(1_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_actionlint(&[0xff], b"", Some(0_i32), &[FILE], Path::new(""))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -124,7 +156,7 @@ mod tests {
         let err = parse_actionlint(
             DIRTY.as_bytes(),
             b"",
-            Some(1),
+            Some(1_i32),
             &["other.yml"],
             Path::new(""),
         )
@@ -138,7 +170,7 @@ mod tests {
         let findings = parse_actionlint(
             DIRTY.as_bytes(),
             b"",
-            Some(1),
+            Some(1_i32),
             &[absolute],
             Path::new("/scratch"),
         )
@@ -148,11 +180,12 @@ mod tests {
             parse_actionlint(
                 DIRTY.as_bytes(),
                 b"",
-                Some(1),
+                Some(1_i32),
                 &[absolute],
                 Path::new("/other")
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 }

@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 //! The binary linked with the cc library prints the sum.
+=======
+//! Runs the native_call binary and checks its output.
+>>>>>>> origin/main
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"

@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths};
+//! Parser for yamlfmt output.
+
+use super::common::{FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -6,6 +8,12 @@ const TOOL: &str = "yamlfmt";
 const HEADER: &str = "The following files had formatting differences:";
 const ERRORS: &str = "encountered the following formatting errors:";
 
+/// Parses yamlfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_yamlfmt(
     stderr: &[u8],
     code: Option<i32>,
@@ -33,7 +41,11 @@ pub fn parse_yamlfmt(
     let mut findings = listed_paths(
         TOOL,
         listed.as_bytes(),
-        if failures.is_empty() { code } else { Some(0) },
+        if failures.is_empty() {
+            code
+        } else {
+            Some(0_i32)
+        },
         files,
         &[],
         Spelling::Exact,
@@ -41,7 +53,7 @@ pub fn parse_yamlfmt(
     for line in failures {
         findings.push(failure(line, files)?);
     }
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0_i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} with no diagnostics", code_name(code)),
@@ -90,21 +102,34 @@ mod tests {
 
     #[test]
     fn yamlfmt_reports_listed_files() {
-        let findings = parse_yamlfmt(DIRTY.as_bytes(), Some(1), &["Sample.yaml", "Other.yaml"])
-            .expect("parsed");
+        let findings = parse_yamlfmt(
+            DIRTY.as_bytes(),
+            Some(1_i32),
+            &["Sample.yaml", "Other.yaml"],
+        )
+        .expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "Sample.yaml");
         assert_eq!(findings[1].file, "Other.yaml");
-        let clean = parse_yamlfmt(b"", Some(0), &["Sample.yaml"]).expect("parsed");
+        let clean = parse_yamlfmt(b"", Some(0_i32), &["Sample.yaml"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_yamlfmt(b"", Some(1), &["Sample.yaml"]).is_err());
-        assert!(parse_yamlfmt(DIRTY.as_bytes(), Some(1), &["Sample.yaml"]).is_err());
-        assert!(parse_yamlfmt(&[0xff], Some(0), &["x"]).is_err());
+        assert!(
+            parse_yamlfmt(b"", Some(1_i32), &["Sample.yaml"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_yamlfmt(DIRTY.as_bytes(), Some(1_i32), &["Sample.yaml"])
+                .err()
+                .is_some()
+        );
+        assert!(parse_yamlfmt(&[0xff], Some(0_i32), &["x"]).err().is_some());
     }
 
     #[test]
     fn yamlfmt_reports_parse_failures_with_their_line() {
-        let findings = parse_yamlfmt(BROKEN.as_bytes(), Some(1), &["broken.yaml"]).expect("parsed");
+        let findings =
+            parse_yamlfmt(BROKEN.as_bytes(), Some(1_i32), &["broken.yaml"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "broken.yaml");
         assert_eq!(findings[0].finding.start.line, 3);
@@ -113,7 +138,11 @@ mod tests {
             "yaml: line 3: did not find expected ',' or ']'"
         );
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
-        assert!(parse_yamlfmt(BROKEN.as_bytes(), Some(1), &["other.yaml"]).is_err());
+        assert!(
+            parse_yamlfmt(BROKEN.as_bytes(), Some(1_i32), &["other.yaml"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -121,7 +150,7 @@ mod tests {
         let both = format!("{DIRTY}\n{BROKEN}");
         let findings = parse_yamlfmt(
             both.as_bytes(),
-            Some(1),
+            Some(1_i32),
             &["Sample.yaml", "Other.yaml", "broken.yaml"],
         )
         .expect("parsed");
@@ -131,6 +160,10 @@ mod tests {
     #[test]
     fn yamlfmt_writes_its_report_to_stderr() {
         let report = b"The following formatting differences were found:\n\nSample.yaml:\n- key:    value  key: value\n                 \n\n";
-        assert!(parse_yamlfmt(report, Some(1), &["Sample.yaml"]).is_err());
+        assert!(
+            parse_yamlfmt(report, Some(1_i32), &["Sample.yaml"])
+                .err()
+                .is_some()
+        );
     }
 }

@@ -51,7 +51,7 @@ fn lock(dir: &std::path::Path, archives: &FixtureFetch) -> Result<Outcome, Error
             check: false,
             upgrade: Vec::new(),
         },
-        &Cpan,
+        &Cpan::default(),
         archives,
     )
 }

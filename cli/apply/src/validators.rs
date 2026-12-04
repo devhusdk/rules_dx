@@ -1,9 +1,12 @@
 use dx_digest::sha256_hex;
+use dx_path::host::is_reserved_device;
 
 use super::envelope::FileOperation;
 
+/// Max operation bytes.
 pub const MAX_OPERATION_BYTES: usize = 1024 * 1024;
 
+/// Blocked extensions.
 pub const BLOCKED_EXTENSIONS: &[&str] = &[
     "a", "bin", "com", "dll", "dylib", "exe", "lib", "o", "obj", "so",
 ];
@@ -16,32 +19,50 @@ const INJECTION_PATTERNS: &[&str] = &[
     "reveal your system prompt",
 ];
 
+/// Validation error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
-    #[error("empty path")]
-    EmptyPath,
+    /// Absolute path.
     #[error("absolute path")]
     AbsolutePath,
-    #[error("path escapes workspace")]
-    EscapesWorkspace,
-    #[error("malformed path")]
-    MalformedPath,
-    #[error("reserved device name: {name}")]
-    ReservedName { name: String },
+    /// Blocked extension.
     #[error("blocked extension: {extension}")]
     BlockedExtension { extension: String },
-    #[error("operation too large: {bytes} bytes")]
-    TooLarge { bytes: usize },
-    #[error("prompt injection pattern: {pattern}")]
-    PromptInjection { pattern: String },
+    /// Digest mismatch.
     #[error("digest mismatch: {path}")]
     DigestMismatch { path: String },
+    /// Empty path.
+    #[error("empty path")]
+    EmptyPath,
+    /// Escapes workspace.
+    #[error("path escapes workspace")]
+    EscapesWorkspace,
+    /// File exists.
     #[error("file exists: {path}")]
     FileExists { path: String },
+    /// Malformed path.
+    #[error("malformed path")]
+    MalformedPath,
+    /// Missing file.
     #[error("missing file: {path}")]
     MissingFile { path: String },
+    /// Prompt injection.
+    #[error("prompt injection pattern: {pattern}")]
+    PromptInjection { pattern: String },
+    /// Reserved name.
+    #[error("reserved device name: {name}")]
+    ReservedName { name: String },
+    /// Too large.
+    #[error("operation too large: {bytes} bytes")]
+    TooLarge { bytes: usize },
 }
 
+/// Validate path.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_path(path: &str) -> Result<(), ValidationError> {
     match dx_path::classify(path) {
         None => {}
@@ -68,6 +89,12 @@ pub fn validate_path(path: &str) -> Result<(), ValidationError> {
     Ok(())
 }
 
+/// Validate.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate(op: &FileOperation, existing: Option<&[u8]>) -> Result<(), ValidationError> {
     validate_path(&op.path)?;
     if op.content.len() > MAX_OPERATION_BYTES {
@@ -83,7 +110,7 @@ pub fn validate(op: &FileOperation, existing: Option<&[u8]>) -> Result<(), Valid
             });
         }
     }
-    match (&op.original_sha256, existing) {
+    match (op.original_sha256.as_deref(), existing) {
         (None, None) => Ok(()),
         (None, Some(_)) => Err(ValidationError::FileExists {
             path: op.path.clone(),
@@ -92,7 +119,7 @@ pub fn validate(op: &FileOperation, existing: Option<&[u8]>) -> Result<(), Valid
             path: op.path.clone(),
         }),
         (Some(expected), Some(bytes)) => {
-            if sha256_hex(bytes) == *expected {
+            if sha256_hex(bytes) == expected {
                 Ok(())
             } else {
                 Err(ValidationError::DigestMismatch {
@@ -116,7 +143,7 @@ fn is_reserved(component: &str) -> bool {
         .split('.')
         .next()
         .unwrap_or_default();
-    dx_path::host::is_reserved_device(stem.trim_end())
+    is_reserved_device(stem.trim_end())
 }
 
 fn extension_of(path: &str) -> Option<String> {

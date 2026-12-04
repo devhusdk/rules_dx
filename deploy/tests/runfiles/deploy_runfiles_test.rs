@@ -1,8 +1,13 @@
+<<<<<<< HEAD
 //! Deploy launchers release the archives their own runfiles name.
+=======
+//! Deploy launcher runfiles tests.
+>>>>>>> origin/main
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
+<<<<<<< HEAD
 #[cfg(test)]
 mod tests {
     use core::iter;
@@ -13,6 +18,19 @@ mod tests {
 
     use dx_path::Resolver;
     use dx_testing::{env_file, env_text, resolve_runfiles, rlocation, rlocation_key};
+=======
+
+#[cfg(test)]
+mod tests {
+    use dx_path::Resolver;
+    use dx_test_scratch::scratch;
+    use dx_testing::{env_file, env_text, resolve_runfiles, rlocation, rlocation_key};
+    use std::env;
+    use std::fs;
+    use std::iter;
+    use std::path::{self, Path, PathBuf};
+    use std::process::{Command, Output};
+>>>>>>> origin/main
 
     struct Input {
         key: String,
@@ -42,11 +60,18 @@ mod tests {
             .into_owned()
     }
 
+<<<<<<< HEAD
     fn plant(root: &Path, key: &str, body: &[u8]) -> PathBuf {
         let path = root.join(key);
         fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
         fs::write(&path, body).expect("write");
         path
+=======
+    fn plant(root: &Path, key: &str, body: &[u8]) {
+        let path = root.join(key);
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(&path, body).expect("write");
+>>>>>>> origin/main
     }
 
     fn config_for(program_var: &str) -> PathBuf {
@@ -56,6 +81,7 @@ mod tests {
     }
 
     fn launch(program_var: &str, out: &Path, envs: &[(&str, &Path)]) -> Output {
+<<<<<<< HEAD
         ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"]
             .into_iter()
             .fold(
@@ -67,6 +93,18 @@ mod tests {
             .envs(envs.iter().copied())
             .output()
             .expect("launcher runs")
+=======
+        let mut command = Command::new(program(program_var));
+        command.arg(out);
+        command.env("DX_DEPLOY_CONFIG", config_for(program_var));
+        for name in ["RUNFILES_MANIFEST_FILE", "RUNFILES_DIR", "TEST_SRCDIR"] {
+            command.env_remove(name);
+        }
+        for &(name, value) in envs {
+            command.env(name, value);
+        }
+        command.output().expect("launcher runs")
+>>>>>>> origin/main
     }
 
     fn stderr(output: &Output) -> String {
@@ -105,18 +143,31 @@ mod tests {
     }
 
     fn manifest_line(key: &str, value: &Path) -> String {
+<<<<<<< HEAD
         let text = value.to_string_lossy();
         if text.contains(['\n', '\\']) && !cfg!(windows) {
             let escaped = text.replace('\\', "\\b").replace('\n', "\\n");
             return format!(" {key} {escaped}\n");
         }
         format!("{key} {text}\n")
+=======
+        let lossy = value.to_string_lossy();
+        if lossy.contains(['\n', '\\']) && !cfg!(windows) {
+            let escaped = lossy.replace('\\', "\\b").replace('\n', "\\n");
+            return format!(" {key} {escaped}\n");
+        }
+        format!("{key} {lossy}\n")
+>>>>>>> origin/main
     }
 
     fn write_manifest(dir: &Path, entries: &[(&str, &Path)]) -> PathBuf {
         let text: String = entries
             .iter()
+<<<<<<< HEAD
             .map(|entry| manifest_line(entry.0, entry.1))
+=======
+            .map(|&(key, value)| manifest_line(key, value))
+>>>>>>> origin/main
             .collect();
         let manifest = dir.join("MANIFEST");
         fs::write(&manifest, text).expect("write manifest");
@@ -125,12 +176,21 @@ mod tests {
 
     #[test]
     fn an_archive_launcher_releases_what_its_own_runfiles_name() {
+<<<<<<< HEAD
         let decoy_dir = dx_test_scratch::scratch("decoy").unwrap();
         let decoy = decoy_dir.path();
         for real in archive_inputs() {
             let _planted = plant(decoy, &real.key, b"decoy");
         }
         let out_dir = dx_test_scratch::scratch("own").unwrap();
+=======
+        let decoy_dir = scratch("decoy").unwrap();
+        let decoy = decoy_dir.path();
+        for real in archive_inputs() {
+            plant(decoy, &real.key, b"decoy");
+        }
+        let out_dir = scratch("own").unwrap();
+>>>>>>> origin/main
         let out = out_dir.path();
         let config = config_for("DX_ARCHIVE_PROGRAM");
         let run = dx_testing::run(
@@ -149,17 +209,27 @@ mod tests {
 
     #[test]
     fn an_archive_launcher_reads_the_tree_it_is_handed() {
+<<<<<<< HEAD
         let tree_dir = dx_test_scratch::scratch("tree").unwrap();
         let tree = tree_dir.path();
         for real in archive_inputs() {
             let _planted = plant(tree, &real.key, &bytes(&real.path));
         }
         let out_dir = dx_test_scratch::scratch("tree-out").unwrap();
+=======
+        let tree_dir = scratch("tree").unwrap();
+        let tree = tree_dir.path();
+        for real in archive_inputs() {
+            plant(tree, &real.key, &bytes(&real.path));
+        }
+        let out_dir = scratch("tree-out").unwrap();
+>>>>>>> origin/main
         let out = out_dir.path();
         let run = launch("DX_ARCHIVE_PROGRAM", out, &[("RUNFILES_DIR", tree)]);
         assert!(run.status.success(), "{}", stderr(&run));
         assert_released_the_real_archive(out);
 
+<<<<<<< HEAD
         let decoy_dir = dx_test_scratch::scratch("decoy-tree").unwrap();
         let decoy = decoy_dir.path();
         for real in archive_inputs() {
@@ -167,6 +237,15 @@ mod tests {
         }
         let tarball = decoy.join(input("DX_TARBALL").key);
         let decoy_out_dir = dx_test_scratch::scratch("decoy-out").unwrap();
+=======
+        let decoy_dir = scratch("decoy-tree").unwrap();
+        let decoy = decoy_dir.path();
+        for real in archive_inputs() {
+            plant(decoy, &real.key, b"decoy");
+        }
+        let tarball = decoy.join(input("DX_TARBALL").key);
+        let decoy_out_dir = scratch("decoy-out").unwrap();
+>>>>>>> origin/main
         let decoy_out = decoy_out_dir.path();
         let decoy_run = launch("DX_ARCHIVE_PROGRAM", decoy_out, &[("RUNFILES_DIR", decoy)]);
         assert!(!decoy_run.status.success(), "a decoy tree must not release");
@@ -181,7 +260,11 @@ mod tests {
 
     #[test]
     fn an_archive_launcher_reads_escaped_manifest_entries() {
+<<<<<<< HEAD
         let root_dir = dx_test_scratch::scratch("escaped").unwrap();
+=======
+        let root_dir = scratch("escaped").unwrap();
+>>>>>>> origin/main
         let root = root_dir.path();
         let dir = if cfg!(windows) {
             root.join("dir with space")
@@ -200,7 +283,11 @@ mod tests {
             .map(|entry| (entry.0.as_str(), entry.1.as_path()))
             .collect();
         let manifest = write_manifest(root, &borrowed);
+<<<<<<< HEAD
         let out_dir = dx_test_scratch::scratch("escaped-out").unwrap();
+=======
+        let out_dir = scratch("escaped-out").unwrap();
+>>>>>>> origin/main
         let out = out_dir.path();
         let run = launch(
             "DX_ARCHIVE_PROGRAM",
@@ -214,7 +301,11 @@ mod tests {
     #[test]
     fn an_archive_launcher_names_a_missing_key_and_releases_nothing() {
         let [app, tarball, checksum] = archive_inputs();
+<<<<<<< HEAD
         let root_dir = dx_test_scratch::scratch("missing").unwrap();
+=======
+        let root_dir = scratch("missing").unwrap();
+>>>>>>> origin/main
         let root = root_dir.path();
         let manifest = write_manifest(
             root,
@@ -223,7 +314,11 @@ mod tests {
                 (tarball.key.as_str(), tarball.path.as_path()),
             ],
         );
+<<<<<<< HEAD
         let out_dir = dx_test_scratch::scratch("missing-out").unwrap();
+=======
+        let out_dir = scratch("missing-out").unwrap();
+>>>>>>> origin/main
         let out = out_dir.path();
         let run = launch(
             "DX_ARCHIVE_PROGRAM",
@@ -260,7 +355,11 @@ mod tests {
 
     #[test]
     fn a_github_launcher_stages_an_external_input_without_publishing() {
+<<<<<<< HEAD
         let root_dir = dx_test_scratch::scratch("github").unwrap();
+=======
+        let root_dir = scratch("github").unwrap();
+>>>>>>> origin/main
         let root = root_dir.path();
         let marker = root.join("gh-ran");
         let bin = root.join("bin");
@@ -298,7 +397,11 @@ mod tests {
     fn a_github_launcher_names_a_missing_external_key() {
         let tarball = input("DX_TARBALL");
         let notice = input("DX_NOTICE");
+<<<<<<< HEAD
         let root_dir = dx_test_scratch::scratch("github-missing").unwrap();
+=======
+        let root_dir = scratch("github-missing").unwrap();
+>>>>>>> origin/main
         let root = root_dir.path();
         let manifest = write_manifest(root, &[(tarball.key.as_str(), tarball.path.as_path())]);
         let out = root.join("out");
@@ -327,6 +430,13 @@ mod tests {
             .lookup(&apparent)
             .expect("the child maps the apparent name");
         assert_eq!(bytes(&own), bytes(&notice.path));
+<<<<<<< HEAD
         drop(child.lookup("other_repo/NOTICE.txt").unwrap_err());
+=======
+        let unknown = child
+            .lookup("other_repo/NOTICE.txt")
+            .expect_err("an unknown repository does not resolve");
+        assert!(!format!("{unknown:?}").is_empty());
+>>>>>>> origin/main
     }
 }

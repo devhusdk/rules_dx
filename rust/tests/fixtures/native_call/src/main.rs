@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 //! Prints the native sum.
+=======
+//! Prints the sum computed across the C boundary.
+>>>>>>> origin/main
 
 use std::io::{self, Write as _};
 

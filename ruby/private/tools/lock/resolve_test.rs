@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 //! Ruby lock resolution from Gemfile pins and rubygems index fixtures.
 
 #[cfg(test)]
@@ -13,6 +14,24 @@ mod tests {
 
     const GEMFILE: &str = "source \"https://rubygems.org\"\n\ngem \"rainbow\", \"~> 3.0\"\n\ngroup :test do\n  gem \"rspec-core\"\nend\n";
 
+=======
+//! Ruby lock resolve tests.
+
+#[cfg(test)]
+mod tests {
+
+    use Path;
+    use core::cell::RefCell;
+    use std::fs;
+
+    use dx_archive_testing::RawTar;
+    use dx_lock::{Args, Download, Error, Lock, Outcome, run};
+    use dx_lock_testing::NoFetch;
+    use ruby_lock::Ruby;
+
+    const GEMFILE: &str = "source \"https://rubygems.org\"\n\ngem \"rainbow\", \"~> 3.0\"\n\ngroup :test do\n  gem \"rspec-core\"\nend\n";
+
+>>>>>>> origin/main
     const RAINBOW_INFO: &str = "---\n2.2.2 |checksum:00\n3.0.0 |checksum:OLDRAINBOW\n3.1.1 |checksum:RAINBOW\n4.0.0 |checksum:00\n";
     const RSPEC_INFO: &str = "---\n3.13.7 rspec-support:~> 3.13.0|checksum:RSPEC,ruby:>= 2.5\n3.14.0.rc1 rspec-support:~> 3.14.0|checksum:00\n";
     const SUPPORT_INFO: &str = "---\n3.13.8 |checksum:SUPPORT\n3.14.0 |checksum:00\n";
@@ -20,6 +39,7 @@ mod tests {
     const NATIVE_INFO: &str =
         "---\n1.0.0-x86_64-linux |checksum:00\n1.0.0-arm64-darwin |checksum:00\n";
 
+<<<<<<< HEAD
     type Summary = (String, String, Vec<String>, Vec<String>, bool);
 
     struct Index {
@@ -53,6 +73,68 @@ mod tests {
 
         fn sha(&self, gem: &str) -> String {
             let entry = self.gems.iter().find(|entry| entry.0 == gem).expect("gem");
+=======
+    fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut writer = dx_archive::TarWriter::new();
+        for &(path, bytes) in files {
+            writer.add_file(path, bytes, 0o644).expect("tar entry");
+        }
+        writer.finish_tar().expect("tar")
+    }
+
+    fn gz(bytes: &[u8]) -> Vec<u8> {
+        dx_archive::gzip(bytes).expect("gzip")
+    }
+
+    fn gem(require_path: &str, files: &[&str]) -> Vec<u8> {
+        let metadata = format!(
+            "--- !ruby/object:Gem::Specification\nname: x\nrequire_paths:\n- {require_path}\nfiles: []\n"
+        );
+        let entries: Vec<(&str, &[u8])> =
+            files.iter().map(|file| (*file, b"".as_slice())).collect();
+        let data = gz(&tar(&entries));
+        let packed = gz(metadata.as_bytes());
+        tar(&[("metadata.gz", &packed), ("data.tar.gz", &data)])
+    }
+
+    type Summary = (String, String, Vec<String>, Vec<String>, bool);
+
+    struct Index {
+        gems: Vec<(String, Vec<u8>)>,
+        seen: RefCell<Vec<String>>,
+    }
+
+    impl Index {
+        fn new() -> Self {
+            let gems = vec![
+                ("rainbow-3.0.0".to_owned(), gem("lib", &["lib/rainbow.rb"])),
+                (
+                    "rainbow-3.1.1".to_owned(),
+                    gem("lib", &["lib/rainbow.rb", "lib/rainbow/color.rb"]),
+                ),
+                (
+                    "rspec-core-3.13.7".to_owned(),
+                    gem("lib", &["lib/rspec/core.rb", "exe/rspec"]),
+                ),
+                (
+                    "rspec-support-3.13.8".to_owned(),
+                    gem("lib", &["lib/rspec/support.rb"]),
+                ),
+                ("modern-1.0.0".to_owned(), gem("lib", &["lib/modern.rb"])),
+            ];
+            Self {
+                gems,
+                seen: RefCell::default(),
+            }
+        }
+
+        fn sha(&self, gem: &str) -> String {
+            let entry = self
+                .gems
+                .iter()
+                .find(|candidate| candidate.0 == gem)
+                .expect("gem");
+>>>>>>> origin/main
             dx_digest::sha256_hex(&entry.1)
         }
     }
@@ -89,6 +171,7 @@ mod tests {
         }
     }
 
+<<<<<<< HEAD
     fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut writer = dx_archive::TarWriter::new();
         for entry in files {
@@ -112,6 +195,8 @@ mod tests {
         tar(&[("metadata.gz", &packed), ("data.tar.gz", &data)])
     }
 
+=======
+>>>>>>> origin/main
     fn set(gemfile: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("set directory");
         fs::write(dir.path().join("Gemfile"), gemfile).expect("Gemfile");
@@ -187,19 +272,31 @@ mod tests {
         );
         let archive = &written.packages.first().expect("rainbow").archives;
         assert_eq!(
+<<<<<<< HEAD
             archive.first().map(|entry| entry.urls.clone()),
+=======
+            archive.first().map(|item| item.urls.clone()),
+>>>>>>> origin/main
             Some(vec![
                 "https://rubygems.org/gems/rainbow-3.1.1.gem".to_owned()
             ])
         );
         assert_eq!(
+<<<<<<< HEAD
             archive.first().map(|entry| entry.sha256.clone()),
+=======
+            archive.first().map(|item| item.sha256.clone()),
+>>>>>>> origin/main
             Some(index.sha("rainbow-3.1.1"))
         );
         let extras: Vec<String> = written
             .packages
             .iter()
+<<<<<<< HEAD
             .map(|package| to_string(&package.extra).expect("extra"))
+=======
+            .map(|package| serde_json::to_string(&package.extra).expect("extra"))
+>>>>>>> origin/main
             .collect();
         assert_eq!(
             extras,
@@ -243,9 +340,15 @@ mod tests {
                 .borrow()
                 .iter()
                 .filter(|url| {
+<<<<<<< HEAD
                     Path::new(url)
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("gem"))
+=======
+                    Path::new(url.as_str())
+                        .extension()
+                        .is_some_and(|extension| extension.eq_ignore_ascii_case("gem"))
+>>>>>>> origin/main
                 })
                 .cloned()
                 .collect::<Vec<_>>(),
@@ -289,6 +392,7 @@ mod tests {
         let dir = set("source \"https://rubygems.org\"\ngem \"modern\", \">= 2\"\n");
         let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
         assert!(
+<<<<<<< HEAD
             error.to_string().contains(&format!(
                 "no version of modern satisfies >= 2 on the pinned Ruby {}; modern 2.0.0 needs ruby >= 9.0",
                 pinned_ruby()
@@ -345,4 +449,62 @@ mod tests {
         let error = lock(dir.path(), &index, false).expect_err("dot dot");
         assert!(error.to_string().contains("'..'"), "{error}");
     }
+=======
+        error.to_string().contains(&format!(
+            "no version of modern satisfies >= 2 on the pinned Ruby {}; modern 2.0.0 needs ruby >= 9.0",
+            ruby_lock::pinned_ruby()
+        )),
+        "{error}"
+    );
+    }
+
+    #[test]
+    fn a_gem_with_only_platform_builds_fails() {
+        let dir = set("source \"https://rubygems.org\"\ngem \"native\"\n");
+        let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .contains("native 1.0.0 ships only platform builds (arm64-darwin, x86_64-linux)"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_gemfile_ruby_line_the_pinned_ruby_misses_fails() {
+        let dir = set("source \"https://rubygems.org\"\nruby \">= 9.0\"\ngem \"rainbow\"\n");
+        let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
+        assert!(
+            error.to_string().contains(&format!(
+                "ruby >= 9.0 does not allow the pinned Ruby {}",
+                ruby_lock::pinned_ruby()
+            )),
+            "{error}"
+        );
+        let relaxed =
+            set("source \"https://rubygems.org\"\nruby \">= 3.0\"\ngem \"rainbow\", \"~> 3.0\"\n");
+        assert_eq!(
+            lock(relaxed.path(), &Index::new(), false),
+            Ok(Outcome::Written)
+        );
+    }
+
+    #[test]
+    fn a_gem_with_an_unsafe_member_is_refused() {
+        let mut writer = RawTar::new();
+        writer.add_file("../lib/modern.rb", b"").expect("tar entry");
+        let data = gz(&writer.finish().expect("tar"));
+        let metadata =
+            gz(b"--- !ruby/object:Gem::Specification\nname: modern\nrequire_paths:\n- lib\n");
+        let mut index = Index::new();
+        for entry in &mut index.gems {
+            if entry.0 == "modern-1.0.0" {
+                entry.1 = tar(&[("metadata.gz", &metadata), ("data.tar.gz", &data)]);
+            }
+        }
+        let dir = set("source \"https://rubygems.org\"\ngem \"modern\"\n");
+        let error = lock(dir.path(), &index, false).expect_err("dot dot");
+        assert!(error.to_string().contains("'..'"), "{error}");
+    }
+>>>>>>> origin/main
 }

@@ -70,6 +70,12 @@ def digest_error(name, sha256, integrity):
         return ""
     return name + ": set sha256 or integrity; an archive without a digest is not pinned"
 
+def output_error(name, kind, output):
+    """Returns the error for a file or jar pin that sets output, or ""."""
+    if output and kind in ["file", "jar"]:
+        return "{}: output is for archives only, not type {}".format(name, kind)
+    return ""
+
 def fetch_pinned(rctx, urls, canonical_id, sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", type = "", headers = {}, auth = {}, allow_fail = False):
     """Downloads one digest-pinned archive from `urls` and returns the download result."""
     error = digest_error(rctx.name, sha256, integrity)

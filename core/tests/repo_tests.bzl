@@ -1,7 +1,7 @@
 """Unit tests for the repository rule helpers."""
 
 load("//core:deb_closure.bzl", "deb_closure")
-load("//core:repo.bzl", "digest_error", "fetch_pinned", "gem_extract")
+load("//core:repo.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
 def _fake_rctx(gem_files):
@@ -146,5 +146,9 @@ def repo_unit_tests(name):
             expect_equal("sha256 pins", digest_error("demo", "abc", ""), ""),
             expect_equal("integrity pins", digest_error("demo", "", "sha512-abc"), ""),
             expect_equal("no digest is rejected", digest_error("demo", "", ""), "demo: set sha256 or integrity; an archive without a digest is not pinned"),
+            expect_equal("a file pin with output is rejected", output_error("demo", "file", "sub"), "demo: output is for archives only, not type file"),
+            expect_equal("a jar pin with output is rejected", output_error("demo", "jar", "sub"), "demo: output is for archives only, not type jar"),
+            expect_equal("an archive pin with output is accepted", output_error("demo", "zip", "sub"), ""),
+            expect_equal("a file pin without output is accepted", output_error("demo", "file", ""), ""),
         ] + _gem_extract_checks() + _fetch_pinned_checks() + _deb_closure_checks(),
     )

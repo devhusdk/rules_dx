@@ -6,7 +6,7 @@ load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "TOOLCHAINS")
 load("//core/quality:bundle_repo.bzl", "bundles_bzl", "quality_set", "quality_set_error")
 load(":license.bzl", "LICENSE_IDS", "TERMS_LABEL", "accepted_terms", "terms_errors", "unknown_ids")
-load(":repo.bzl", "ARCHIVE_TYPES", "hub_repo", "pinned_archive")
+load(":repo.bzl", "ARCHIVE_TYPES", "hub_repo", "output_error", "pinned_archive")
 load(":root_only.bzl", "warn_dropped_tags")
 load(":toolchain.bzl", "cell_archive_rule", "cell_repo", "exec_alias_hub")
 
@@ -56,6 +56,9 @@ def _dx_pins_impl(mctx):
         for tag in mod.tags.archive:
             pin = _entry(ARCHIVES, tag, "archive")
             kind = pin.get("type", "")
+            error = output_error(tag.name, kind, pin.get("output", ""))
+            if error:
+                fail(error)
             files = {}
             download_as = ""
             archive_type = ""

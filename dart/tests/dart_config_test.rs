@@ -7,8 +7,11 @@
 //! The config is "every lint of the pinned analyzer minus the documented exclusions", so an SDK
 //! upgrade that adds a lint fails here until the lint is picked up or excluded with a reason.
 use std::collections::BTreeSet;
+use std::env;
+use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use dx_testing::{env_file, resolve_runfiles};
@@ -75,7 +78,7 @@ const CAST_DIRTY: &str = "/// Doc.\nlibrary;\n\n/// Doc.\nint first(List<dynamic
 
 fn config_text() -> String {
     let path = resolve_runfiles("_main/core/quality/configs/dart/config.yaml");
-    std::fs::read_to_string(&path).expect("the dart config is readable")
+    fs::read_to_string(&path).expect("the dart config is readable")
 }
 
 fn config_document() -> yaml_serde::Value {
@@ -176,18 +179,18 @@ impl Drop for Server {
 }
 
 fn scratch(name: &str) -> PathBuf {
-    let tmp = std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".into());
-    let root = PathBuf::from(tmp).join(format!("dart_config_{}_{name}", std::process::id()));
-    std::fs::create_dir_all(root.join("lib")).expect("mkdir");
-    let root = std::fs::canonicalize(root).expect("canonicalize");
+    let tmp = env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".into());
+    let root = PathBuf::from(tmp).join(format!("dart_config_{}_{name}", process::id()));
+    fs::create_dir_all(root.join("lib")).expect("mkdir");
+    let root = fs::canonicalize(root).expect("canonicalize");
     dx_testing::without_verbatim(&root)
 }
 
 fn project(name: &str, options: &str, source: &str) -> PathBuf {
     let root = scratch(name);
-    std::fs::write(root.join("pubspec.yaml"), OPTIONS_PROJECT).expect("pubspec");
-    std::fs::write(root.join("analysis_options.yaml"), options).expect("options");
-    std::fs::write(root.join("lib").join("a.dart"), source).expect("source");
+    fs::write(root.join("pubspec.yaml"), OPTIONS_PROJECT).expect("pubspec");
+    fs::write(root.join("analysis_options.yaml"), options).expect("options");
+    fs::write(root.join("lib").join("a.dart"), source).expect("source");
     root
 }
 
@@ -201,7 +204,7 @@ fn analyzer_lints() -> Set {
     let root_uri = file_uri(&root);
     let options_uri = format!("{root_uri}/analysis_options.yaml");
     let mut server = Server::start(&env_file("DART"));
-    server.request(
+    let _unused1 = server.request(
         1,
         "initialize",
         &json!({
@@ -322,7 +325,10 @@ fn config_has_no_incompatible_lints() {
     let root = project("compatible", &options(&[]), "void main() {}\n");
     let found = codes(&analyze(&root));
     for code in ["incompatible_lint", "undefined_lint"] {
-        assert!(!found.contains(code), "the config reports {code}: {found:?}");
+        assert!(
+            !found.contains(code),
+            "the config reports {code}: {found:?}"
+        );
     }
 }
 
@@ -345,7 +351,11 @@ fn every_exclusion_is_incompatible_with_a_config_lint() {
 fn config_reports_style_bugs_and_implicit_downcasts() {
     for (name, source, code) in [
         ("style_quotes", STYLE_DIRTY, "prefer_single_quotes"),
-        ("style_bodies", STYLE_DIRTY, "prefer_expression_function_bodies"),
+        (
+            "style_bodies",
+            STYLE_DIRTY,
+            "prefer_expression_function_bodies",
+        ),
         ("bug", BUG_DIRTY, "unawaited_futures"),
         ("cast", CAST_DIRTY, "invalid_assignment"),
     ] {

@@ -1,281 +1,28 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
-
-use dx_error::DxError;
-
 use crate::DepcheckError;
+use crate::consistency;
 use crate::consistency::reported;
+use crate::ecosystem::haskell;
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write;
 use dx_ecosystems::{Ecosystem, Language};
-
-pub(crate) fn holds(dir: &Path, manifest: &str) -> bool {
-    let Some(suffix) = manifest.strip_prefix('*') else {
-        return dir.join(manifest).is_file();
-    };
-    std::fs::read_dir(dir).is_ok_and(|entries| {
-        entries.flatten().any(|entry| {
-            entry.path().is_file()
-                && entry
-                    .file_name()
-                    .to_str()
-                    .is_some_and(|name| name.ends_with(suffix))
-        })
-    })
-}
-
-pub(crate) fn list_dir(dir: &Path) -> Result<Vec<std::fs::DirEntry>, DepcheckError> {
-    let unreadable = |source| DepcheckError::SourcesIo {
-        path: dir.to_path_buf(),
-        source,
-    };
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(unreadable(error)),
-    };
-    entries.map(|entry| entry.map_err(unreadable)).collect()
-}
-
-pub(crate) fn read_source(path: &Path) -> Result<Option<Vec<u8>>, DepcheckError> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(DepcheckError::SourcesIo {
-            path: path.to_path_buf(),
-            source,
-        }),
-    }
-}
-
-pub(crate) fn collect_sources(
-    root: &Path,
-    nested: Option<&str>,
-) -> Result<Vec<PathBuf>, DepcheckError> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let mut children: Vec<PathBuf> = list_dir(&dir)?
-            .into_iter()
-            .map(|entry| entry.path())
-            .collect();
-        children.sort();
-        for child in children.into_iter().rev() {
-            let name = child
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let name = name.as_str();
-            let linked = child.symlink_metadata().is_ok_and(|m| m.is_symlink());
-            if child.is_dir() {
-                if linked {
-                    continue;
-                }
-                if !matches!(name, ".git" | "node_modules" | "target" | ".dart_tool")
-                    && !name.starts_with("bazel-")
-                    && !nested.is_some_and(|file| holds(&child, file))
-                {
-                    stack.push(child);
-                }
-            } else if child.is_file() {
-                out.push(child);
-            }
-        }
-    }
-    out.sort();
-    Ok(out)
-}
-
-fn source_text(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned()
-}
-
-#[must_use]
-pub fn is_test_file(eco: Language, path: &Path) -> bool {
-    let s = format!("/{}", dx_path::posix(path).trim_start_matches('/'));
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("")
-        .to_owned();
-    match eco {
-        Language::Rust => {
-            let stem = name.strip_suffix(".rs").unwrap_or(&name);
-            s.contains("/tests/")
-                || s.contains("/benches/")
-                || name.ends_with("_test.rs")
-                || name.ends_with("_tests.rs")
-                || stem == "test"
-                || stem == "tests"
-        }
-        Language::Python => {
-            name.starts_with("test_") || name.ends_with("_test.py") || s.contains("/tests/")
-        }
-        Language::Go => name.ends_with("_test.go") || s.contains("/tests/") || s.contains("/test/"),
-        Language::Java
-        | Language::Kotlin
-        | Language::Scala
-        | Language::Csharp
-        | Language::Fsharp => {
-            name.contains("Test") || s.to_lowercase().contains("/test/") || s.contains("/tests/")
-        }
-        Language::Cc => {
-            name.to_lowercase().contains("test")
-                || s.to_lowercase().contains("/test/")
-                || s.contains("/tests/")
-        }
-        Language::Js | Language::Ts => {
-            name.ends_with(".test.js")
-                || name.ends_with(".test.ts")
-                || s.contains("/__tests__/")
-                || s.contains("/tests/")
-        }
-        Language::Dart => {
-            name.ends_with("_test.dart") || s.contains("/test/") || s.contains("/integration_test/")
-        }
-        Language::Ruby => {
-            name.ends_with("_spec.rb") || name.ends_with("_test.rb") || s.contains("/tests/")
-        }
-        Language::Julia => name == "runtests.jl" || s.contains("/test/") || s.contains("/tests/"),
-        Language::Zig => {
-            name.ends_with("_test.zig") || s.contains("/test/") || s.contains("/tests/")
-        }
-        Language::Php => {
-            name.ends_with("Test.php") || s.contains("/tests/") || s.contains("/Tests/")
-        }
-        Language::Fortran | Language::D => {
-            s.contains("/test/") || s.contains("/tests/") || name.contains("_test.")
-        }
-        Language::Haskell => {
-            name.ends_with("Spec.hs")
-                || name.ends_with("Test.hs")
-                || name.ends_with("Tests.hs")
-                || s.contains("/test/")
-                || s.contains("/tests/")
-        }
-        Language::Swift => s.contains("/Tests/") || name.ends_with("Tests.swift"),
-        Language::Powershell => name.ends_with(".Tests.ps1") || s.contains("/tests/"),
-        Language::Lua => {
-            name.ends_with("_spec.lua") || s.contains("/spec/") || s.contains("/tests/")
-        }
-        Language::Ocaml | Language::Ansible => s.contains("/test/") || s.contains("/tests/"),
-        Language::Perl => {
-            std::path::Path::new(&name)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("t"))
-                || s.contains("/t/")
-                || s.contains("/xt/")
-        }
-        Language::Elixir => name.ends_with("_test.exs") || s.contains("/test/"),
-        Language::Erlang => name.ends_with("_SUITE.erl") || s.contains("/test/"),
-    }
-}
-
-fn source_suffixes(eco: Language) -> BTreeSet<&'static str> {
-    let mut suffixes: BTreeSet<&'static str> = [
-        ".rs",
-        ".py",
-        ".js",
-        ".ts",
-        ".mjs",
-        ".cjs",
-        ".jsx",
-        ".tsx",
-        ".go",
-        ".java",
-        ".kt",
-        ".kts",
-        ".scala",
-        ".cs",
-        ".fs",
-        ".fsi",
-        ".fsx",
-        ".cc",
-        ".cpp",
-        ".cxx",
-        ".c",
-        ".h",
-        ".hpp",
-        ".rb",
-        ".pl",
-        ".pm",
-        ".t",
-        ".psgi",
-        ".zig",
-        ".jl",
-        ".dart",
-        ".php",
-        "analysis_options.yaml",
-        ".ex",
-        ".exs",
-        ".erl",
-        ".hrl",
-        ".f90",
-        ".f95",
-        ".f03",
-        ".f08",
-        ".F90",
-        ".f",
-        ".d",
-        ".di",
-        ".hs",
-        ".lhs",
-        ".swift",
-        ".ps1",
-        ".psm1",
-        ".lua",
-        "dune",
-    ]
-    .into_iter()
-    .collect();
-    if eco == Language::Ansible {
-        suffixes.extend([".yml", ".yaml"]);
-    }
-    suffixes
-}
-
-fn skip_names() -> BTreeSet<&'static str> {
-    [
-        "jvm_deps.toml",
-        "cc_deps.toml",
-        "cc_lock.json",
-        "JuliaProject.toml",
-        "JuliaManifest.toml",
-        "stack.yaml.lock",
-        "opam.locked",
-    ]
-    .into_iter()
-    .chain(
-        Ecosystem::ALL
-            .into_iter()
-            .flat_map(Ecosystem::registry_names),
-    )
-    .collect()
-}
-
-fn lua_module_alias(rock: &str) -> Option<&'static str> {
-    match rock {
-        "penlight" => Some("pl"),
-        "luafilesystem" => Some("lfs"),
-        "luaposix" => Some("posix"),
-        _ => None,
-    }
-}
-
-fn regex_escape(text: &str) -> String {
-    regex::escape(text)
-}
+use dx_error::DxError;
+use std::fs;
+use std::fs::DirEntry;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy)]
 enum FileKind {
+    Build,
     Src,
     Test,
-    Build,
 }
 
 struct DepPatterns {
+    shadow: Option<regex::Regex>,
     strong: Vec<regex::Regex>,
     weak: Vec<regex::Regex>,
-    shadow: Option<regex::Regex>,
 }
 
 impl DepPatterns {
@@ -312,6 +59,145 @@ impl DepPatterns {
     }
 }
 
+/// Cmd usage.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn cmd_usage(
+    eco: Language,
+    manifest: &Path,
+    sources: &Path,
+    stdout: &mut dyn core::fmt::Write,
+    stderr: &mut dyn core::fmt::Write,
+) -> Result<(), DxError> {
+    if !manifest.exists() {
+        return Err(reported(
+            stderr,
+            DxError::usage(format!("manifest missing: {}", manifest.display())),
+        ));
+    }
+    if !sources.exists() {
+        return Err(reported(
+            stderr,
+            DxError::usage(format!("sources missing: {}", sources.display())),
+        ));
+    }
+    let mut deps = match consistency::load_manifest(eco, manifest) {
+        Ok(deps) => deps,
+        Err(err) => {
+            return Err(reported(stderr, err.into()));
+        }
+    };
+    if matches!(eco, Language::Js | Language::Ts) {
+        deps.retain(|_, value| !value.peer);
+    }
+    let dep_names: Vec<String> = deps.keys().cloned().collect();
+    let usages = match find_usages(eco, sources, &dep_names) {
+        Ok(usages) => usages,
+        Err(err) => {
+            return Err(reported(stderr, err.into()));
+        }
+    };
+    let mut failures = Vec::new();
+    for (name, info) in &deps {
+        let usage = usages.get(name).copied().unwrap_or_default();
+        let used_any = usage.src || usage.test || usage.build;
+        if used_any {
+            if info.category == "prod" && !usage.src && !usage.build && usage.test {
+                failures.push(format!(
+                    "category error: production declaration '{}' used only by tests (move to dev)",
+                    info.raw
+                ));
+                continue;
+            }
+            if eco == Language::Rust
+                && info.category == "prod"
+                && !usage.src
+                && usage.build
+                && !usage.test
+            {
+                failures.push(format!(
+                    "category error: production declaration '{}' used only by build tooling (move to build-dependencies)",
+                    info.raw
+                ));
+                continue;
+            }
+            continue;
+        }
+        if info.optional || info.platform {
+            let kind = if info.optional {
+                "optional"
+            } else {
+                "platform-specific"
+            };
+            failures.push(format!(
+                "unused {kind} declaration '{}' (optional/platform is not proof of usage)",
+                info.raw
+            ));
+        } else {
+            failures.push(format!("unused declaration '{}'", info.raw));
+        }
+    }
+    if !failures.is_empty() {
+        for failure in &failures {
+            writeln!(stderr, "depcheck: FAIL: usage: {failure}").unwrap_or_default();
+        }
+        return Err(DxError::failure(format!(
+            "{} usage failures ({})",
+            failures.len(),
+            eco.name()
+        )));
+    }
+    writeln!(
+        stdout,
+        "depcheck: OK: usage: {} declarations used in owning scope ({})",
+        deps.len(),
+        eco.name()
+    )
+    .unwrap_or_default();
+    Ok(())
+}
+
+pub(crate) fn collect_sources(
+    root: &Path,
+    nested: Option<&str>,
+) -> Result<Vec<PathBuf>, DepcheckError> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let mut children: Vec<PathBuf> = list_dir(&dir)?
+            .into_iter()
+            .map(|entry| entry.path())
+            .collect();
+        children.sort();
+        for child in children.into_iter().rev() {
+            let name = child
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let name = name.as_str();
+            let linked = child.symlink_metadata().is_ok_and(|item| item.is_symlink());
+            if child.is_dir() {
+                if linked {
+                    continue;
+                }
+                if !matches!(name, ".git" | "node_modules" | "target" | ".dart_tool")
+                    && !name.starts_with("bazel-")
+                    && !nested.is_some_and(|file| holds(&child, file))
+                {
+                    stack.push(child);
+                }
+            } else if child.is_file() {
+                out.push(child);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
 fn compile(eco: Language, patterns: Vec<String>) -> Result<Vec<regex::Regex>, DepcheckError> {
     patterns
         .into_iter()
@@ -326,84 +212,23 @@ fn compile(eco: Language, patterns: Vec<String>) -> Result<Vec<regex::Regex>, De
         .collect()
 }
 
-fn jvm_patterns(dep: &str) -> Vec<String> {
-    let (group, art) = dep.rsplit_once(':').unwrap_or(("", dep));
-    let art_dash = art.replace(['-', '.'], "_");
-    let head = r"(?m)^\s*import\s+(?:static\s+)?";
-    let prefix = match group.split_once('.') {
-        Some((first, _)) => format!(r"(?:{}\.(?:\w+\.)*)?", regex_escape(first)),
-        None => r"(?:\w+\.)*".to_owned(),
-    };
-    [art, art_dash.as_str()]
-        .iter()
-        .map(|name| format!(r"{head}{prefix}{}(?:\.|\b)", regex_escape(name)))
-        .collect()
-}
-
-fn php_patterns(dep: &str) -> Vec<String> {
-    let (vendor, package) = dep.split_once('/').unwrap_or((dep, dep));
-    let separators = |name: &str| {
-        name.split(['-', '_', '.'])
-            .map(regex_escape)
-            .collect::<Vec<_>>()
-            .join("[-_.]?")
-    };
-    let vendor_ns = separators(vendor);
-    let package_ns = package
-        .split(['-', '_', '.'])
-        .map(regex_escape)
-        .collect::<String>();
-    let head = r"(?mi)(?:^\s*use\s+(?:function\s+|const\s+)?\\?|[\s(,=!]\\)";
-    let mut patterns = vec![format!(r"{head}{vendor_ns}\\(?:\w+\\)*{package_ns}\b")];
-    let near = vendor == package || vendor.starts_with(package) || package.starts_with(vendor);
-    if near {
-        patterns.push(format!(r"{head}{vendor_ns}\\"));
-    }
-    patterns
-}
-
-fn elixir_modules(dep: &str) -> Vec<String> {
-    let camel = |part: &str| {
-        let mut chars = part.chars();
-        chars
-            .next()
-            .map(|first| first.to_uppercase().chain(chars).collect::<String>())
-            .unwrap_or_default()
-    };
-    let mut modules = vec![dep.split('_').map(camel).collect::<String>()];
-    let head = camel(dep.split('_').next().unwrap_or(dep));
-    if !modules.contains(&head) {
-        modules.push(head);
-    }
-    modules
-}
-
-fn module_forms(eco: Language, dep: &str) -> Vec<String> {
-    if eco != Language::D {
-        return Vec::new();
-    }
-    let root = dep.replace('-', "_");
-    let mut forms = vec![root.clone()];
-    if let Some(bare) = root.strip_suffix("_d").filter(|bare| !bare.is_empty()) {
-        forms.push(bare.to_owned());
-    }
-    forms
-}
-
 fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> {
     let mut weak = Vec::new();
     let mut shadow = None;
     let strong: Vec<String> = match eco {
         Language::Rust => {
-            let c = regex_escape(&dep.replace('-', "_"));
-            weak = vec![format!(r"\buse\s+{c}\b"), format!(r"(?:^|[^\w:]){c}\s*::")];
+            let ch = regex_escape(&dep.replace('-', "_"));
+            weak = vec![
+                format!(r"\buse\s+{ch}\b"),
+                format!(r"(?:^|[^\w:]){ch}\s*::"),
+            ];
             shadow = Some(format!(
-                r"(?m)^\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+{c}\s*[;{{]|use\s+(?:crate|self|super)(?:::\w+)*::{c}\s*;)"
+                r"(?m)^\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:mod\s+{ch}\s*[;{{]|use\s+(?:crate|self|super)(?:::\w+)*::{ch}\s*;)"
             ));
             vec![
-                format!(r"\bextern\s+crate\s+{c}\b"),
-                format!(r"(?:^|[^\w:])::{c}\s*::"),
-                format!(r"\buse\s+::{c}\b"),
+                format!(r"\bextern\s+crate\s+{ch}\b"),
+                format!(r"(?:^|[^\w:])::{ch}\s*::"),
+                format!(r"\buse\s+::{ch}\b"),
             ]
         }
         Language::Python => {
@@ -431,10 +256,10 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
             let cname = dep.replace('-', "_");
             [dep, cname.as_str()]
                 .iter()
-                .map(|d| {
+                .map(|item| {
                     format!(
                         r#"#\s*include\s*[<"](?:[^>"]*/)?{}(?:/[^>"]*|\.(?:h|hh|hpp|hxx|inc))?[>"]"#,
-                        regex_escape(d)
+                        regex_escape(item)
                     )
                 })
                 .collect()
@@ -556,7 +381,7 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
         Language::Haskell => {
             let head = r"(?m)^\s*import\s+(?:safe\s+)?(?:qualified\s+)?";
             let package = format!(r#"(?:"{}"\s+(?:qualified\s+)?)?"#, regex_escape(dep));
-            crate::ecosystem::haskell::module_prefixes(dep)
+            haskell::module_prefixes(dep)
                 .iter()
                 .map(|module| format!(r"{head}(?:{package}){}(?:[.\s(]|$)", regex_escape(module)))
                 .chain([format!(r#"{head}"{}"\s+[A-Z]"#, regex_escape(dep))])
@@ -577,6 +402,22 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
     })
 }
 
+fn elixir_modules(dep: &str) -> Vec<String> {
+    let camel = |part: &str| {
+        let mut chars = part.chars();
+        chars
+            .next()
+            .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+            .unwrap_or_default()
+    };
+    let mut modules = vec![dep.split('_').map(camel).collect::<String>()];
+    let head = camel(dep.split('_').next().unwrap_or(dep));
+    if !modules.contains(&head) {
+        modules.push(head);
+    }
+    modules
+}
+
 pub(crate) fn find_first_imports(
     eco: Language,
     root: &Path,
@@ -591,7 +432,11 @@ pub(crate) fn find_first_imports(
             continue;
         };
         let fname = fname.as_str();
-        if skips.contains(fname) || !suffixes.iter().any(|s| fname.ends_with(s)) {
+        if skips.contains(fname)
+            || !suffixes
+                .iter()
+                .any(|text_value| fname.ends_with(text_value))
+        {
             continue;
         }
         let Some(bytes) = read_source(&file)? else {
@@ -606,7 +451,7 @@ pub(crate) fn find_first_imports(
         forms.extend(elixir_modules(name));
         forms.extend(module_forms(eco, name));
         if eco == Language::Haskell {
-            forms.extend(crate::ecosystem::haskell::module_prefixes(name));
+            forms.extend(haskell::module_prefixes(name));
         }
         let hits: Vec<&(String, String)> = texts
             .iter()
@@ -629,7 +474,7 @@ pub(crate) fn find_first_imports(
         for (rel, text) in hits {
             if let Some(at) = patterns.first_match(text) {
                 let line = text.get(..at).unwrap_or_default().matches('\n').count() + 1;
-                out.insert(name.clone(), (rel.clone(), line));
+                let _unused = out.insert(name.clone(), (rel.clone(), line));
                 break;
             }
         }
@@ -637,6 +482,12 @@ pub(crate) fn find_first_imports(
     Ok(out)
 }
 
+/// Find usages.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn find_usages(
     eco: Language,
     sources_root: &Path,
@@ -644,7 +495,7 @@ pub fn find_usages(
 ) -> Result<BTreeMap<String, crate::Usage>, DepcheckError> {
     let mut out: BTreeMap<String, crate::Usage> = dep_names
         .iter()
-        .map(|k| (k.clone(), crate::Usage::default()))
+        .map(|key| (key.clone(), crate::Usage::default()))
         .collect();
     let files = collect_sources(sources_root, None)?;
     let skips = skip_names();
@@ -660,7 +511,9 @@ pub fn find_usages(
         if skips.contains(fname) {
             continue;
         }
-        let has_suffix = suffixes.iter().any(|s| fname.ends_with(s));
+        let has_suffix = suffixes
+            .iter()
+            .any(|text_value| fname.ends_with(text_value));
         if !has_suffix {
             continue;
         }
@@ -697,97 +550,280 @@ pub fn find_usages(
     Ok(out)
 }
 
-pub fn cmd_usage(
-    eco: Language,
-    manifest: &Path,
-    sources: &Path,
-    stdout: &mut dyn std::fmt::Write,
-    stderr: &mut dyn std::fmt::Write,
-) -> Result<(), DxError> {
-    if !manifest.exists() {
-        return Err(reported(
-            stderr,
-            DxError::usage(format!("manifest missing: {}", manifest.display())),
-        ));
-    }
-    if !sources.exists() {
-        return Err(reported(
-            stderr,
-            DxError::usage(format!("sources missing: {}", sources.display())),
-        ));
-    }
-    let mut deps = match crate::consistency::load_manifest(eco, manifest) {
-        Ok(deps) => deps,
-        Err(err) => {
-            return Err(reported(stderr, err.into()));
-        }
+pub(crate) fn holds(dir: &Path, manifest: &str) -> bool {
+    let Some(suffix) = manifest.strip_prefix('*') else {
+        return dir.join(manifest).is_file();
     };
-    if matches!(eco, Language::Js | Language::Ts) {
-        deps.retain(|_, v| !v.peer);
-    }
-    let dep_names: Vec<String> = deps.keys().cloned().collect();
-    let usages = match find_usages(eco, sources, &dep_names) {
-        Ok(usages) => usages,
-        Err(err) => {
-            return Err(reported(stderr, err.into()));
+    fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            entry.path().is_file()
+                && entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.ends_with(suffix))
+        })
+    })
+}
+
+/// Is test file.
+#[must_use]
+#[inline]
+pub fn is_test_file(eco: Language, path: &Path) -> bool {
+    let text = format!("/{}", dx_path::posix(path).trim_start_matches('/'));
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_owned();
+    match eco {
+        Language::Rust => {
+            let stem = name.strip_suffix(".rs").unwrap_or(&name);
+            text.contains("/tests/")
+                || text.contains("/benches/")
+                || name.ends_with("_test.rs")
+                || name.ends_with("_tests.rs")
+                || stem == "test"
+                || stem == "tests"
         }
+        Language::Python => {
+            name.starts_with("test_") || name.ends_with("_test.py") || text.contains("/tests/")
+        }
+        Language::Go => {
+            name.ends_with("_test.go") || text.contains("/tests/") || text.contains("/test/")
+        }
+        Language::Java
+        | Language::Kotlin
+        | Language::Scala
+        | Language::Csharp
+        | Language::Fsharp => {
+            name.contains("Test")
+                || text.to_lowercase().contains("/test/")
+                || text.contains("/tests/")
+        }
+        Language::Cc => {
+            name.to_lowercase().contains("test")
+                || text.to_lowercase().contains("/test/")
+                || text.contains("/tests/")
+        }
+        Language::Js | Language::Ts => {
+            name.ends_with(".test.js")
+                || name.ends_with(".test.ts")
+                || text.contains("/__tests__/")
+                || text.contains("/tests/")
+        }
+        Language::Dart => {
+            name.ends_with("_test.dart")
+                || text.contains("/test/")
+                || text.contains("/integration_test/")
+        }
+        Language::Ruby => {
+            name.ends_with("_spec.rb") || name.ends_with("_test.rb") || text.contains("/tests/")
+        }
+        Language::Julia => {
+            name == "runtests.jl" || text.contains("/test/") || text.contains("/tests/")
+        }
+        Language::Zig => {
+            name.ends_with("_test.zig") || text.contains("/test/") || text.contains("/tests/")
+        }
+        Language::Php => {
+            name.ends_with("Test.php") || text.contains("/tests/") || text.contains("/Tests/")
+        }
+        Language::Fortran | Language::D => {
+            text.contains("/test/") || text.contains("/tests/") || name.contains("_test.")
+        }
+        Language::Haskell => {
+            name.ends_with("Spec.hs")
+                || name.ends_with("Test.hs")
+                || name.ends_with("Tests.hs")
+                || text.contains("/test/")
+                || text.contains("/tests/")
+        }
+        Language::Swift => text.contains("/Tests/") || name.ends_with("Tests.swift"),
+        Language::Powershell => name.ends_with(".Tests.ps1") || text.contains("/tests/"),
+        Language::Lua => {
+            name.ends_with("_spec.lua") || text.contains("/spec/") || text.contains("/tests/")
+        }
+        Language::Ocaml | Language::Ansible => text.contains("/test/") || text.contains("/tests/"),
+        Language::Perl => {
+            Path::new(&name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("t"))
+                || text.contains("/t/")
+                || text.contains("/xt/")
+        }
+        Language::Elixir => name.ends_with("_test.exs") || text.contains("/test/"),
+        Language::Erlang => name.ends_with("_SUITE.erl") || text.contains("/test/"),
+    }
+}
+
+fn jvm_patterns(dep: &str) -> Vec<String> {
+    let (group, art) = dep.rsplit_once(':').unwrap_or(("", dep));
+    let art_dash = art.replace(['-', '.'], "_");
+    let head = r"(?m)^\s*import\s+(?:static\s+)?";
+    let prefix = match group.split_once('.') {
+        Some((first, _)) => format!(r"(?:{}\.(?:\w+\.)*)?", regex_escape(first)),
+        None => r"(?:\w+\.)*".to_owned(),
     };
-    let mut failures = Vec::new();
-    for (name, info) in &deps {
-        let usage = usages.get(name).copied().unwrap_or_default();
-        let used_any = usage.src || usage.test || usage.build;
-        if used_any {
-            if info.category == "prod" && !usage.src && !usage.build && usage.test {
-                failures.push(format!(
-                    "category error: production declaration '{}' used only by tests (move to dev)",
-                    info.raw
-                ));
-                continue;
-            }
-            if eco == Language::Rust
-                && info.category == "prod"
-                && !usage.src
-                && usage.build
-                && !usage.test
-            {
-                failures.push(format!(
-                    "category error: production declaration '{}' used only by build tooling (move to build-dependencies)",
-                    info.raw
-                ));
-                continue;
-            }
-            continue;
-        }
-        if info.optional || info.platform {
-            let kind = if info.optional {
-                "optional"
-            } else {
-                "platform-specific"
-            };
-            failures.push(format!(
-                "unused {kind} declaration '{}' (optional/platform is not proof of usage)",
-                info.raw
-            ));
-        } else {
-            failures.push(format!("unused declaration '{}'", info.raw));
-        }
+    [art, art_dash.as_str()]
+        .iter()
+        .map(|name| format!(r"{head}{prefix}{}(?:\.|\b)", regex_escape(name)))
+        .collect()
+}
+
+pub(crate) fn list_dir(dir: &Path) -> Result<Vec<DirEntry>, DepcheckError> {
+    let unreadable = |source| DepcheckError::SourcesIo {
+        path: dir.to_path_buf(),
+        source,
+    };
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(unreadable(error)),
+    };
+    entries.map(|entry| entry.map_err(unreadable)).collect()
+}
+
+fn lua_module_alias(rock: &str) -> Option<&'static str> {
+    match rock {
+        "penlight" => Some("pl"),
+        "luafilesystem" => Some("lfs"),
+        "luaposix" => Some("posix"),
+        _ => None,
     }
-    if !failures.is_empty() {
-        for failure in &failures {
-            writeln!(stderr, "depcheck: FAIL: usage: {failure}").unwrap_or_default();
-        }
-        return Err(DxError::failure(format!(
-            "{} usage failures ({})",
-            failures.len(),
-            eco.name()
-        )));
+}
+
+fn module_forms(eco: Language, dep: &str) -> Vec<String> {
+    if eco != Language::D {
+        return Vec::new();
     }
-    writeln!(
-        stdout,
-        "depcheck: OK: usage: {} declarations used in owning scope ({})",
-        deps.len(),
-        eco.name()
+    let root = dep.replace('-', "_");
+    let mut forms = vec![root.clone()];
+    if let Some(bare) = root.strip_suffix("_d").filter(|bare| !bare.is_empty()) {
+        forms.push(bare.to_owned());
+    }
+    forms
+}
+
+fn php_patterns(dep: &str) -> Vec<String> {
+    let (vendor, package) = dep.split_once('/').unwrap_or((dep, dep));
+    let separators = |name: &str| {
+        name.split(['-', '_', '.'])
+            .map(regex_escape)
+            .collect::<Vec<_>>()
+            .join("[-_.]?")
+    };
+    let vendor_ns = separators(vendor);
+    let package_ns = package
+        .split(['-', '_', '.'])
+        .map(regex_escape)
+        .collect::<String>();
+    let head = r"(?mi)(?:^\s*use\s+(?:function\s+|const\s+)?\\?|[\s(,=!]\\)";
+    let mut patterns = vec![format!(r"{head}{vendor_ns}\\(?:\w+\\)*{package_ns}\b")];
+    let near = vendor == package || vendor.starts_with(package) || package.starts_with(vendor);
+    if near {
+        patterns.push(format!(r"{head}{vendor_ns}\\"));
+    }
+    patterns
+}
+
+pub(crate) fn read_source(path: &Path) -> Result<Option<Vec<u8>>, DepcheckError> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(DepcheckError::SourcesIo {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
+}
+
+fn regex_escape(text: &str) -> String {
+    regex::escape(text)
+}
+
+fn skip_names() -> BTreeSet<&'static str> {
+    [
+        "jvm_deps.toml",
+        "cc_deps.toml",
+        "cc_lock.json",
+        "JuliaProject.toml",
+        "JuliaManifest.toml",
+        "stack.yaml.lock",
+        "opam.locked",
+    ]
+    .into_iter()
+    .chain(
+        Ecosystem::ALL
+            .into_iter()
+            .flat_map(Ecosystem::registry_names),
     )
-    .unwrap_or_default();
-    Ok(())
+    .collect()
+}
+
+fn source_suffixes(eco: Language) -> BTreeSet<&'static str> {
+    let mut suffixes: BTreeSet<&'static str> = [
+        ".rs",
+        ".py",
+        ".js",
+        ".ts",
+        ".mjs",
+        ".cjs",
+        ".jsx",
+        ".tsx",
+        ".go",
+        ".java",
+        ".kt",
+        ".kts",
+        ".scala",
+        ".cs",
+        ".fs",
+        ".fsi",
+        ".fsx",
+        ".cc",
+        ".cpp",
+        ".cxx",
+        ".c",
+        ".h",
+        ".hpp",
+        ".rb",
+        ".pl",
+        ".pm",
+        ".t",
+        ".psgi",
+        ".zig",
+        ".jl",
+        ".dart",
+        ".php",
+        "analysis_options.yaml",
+        ".ex",
+        ".exs",
+        ".erl",
+        ".hrl",
+        ".f90",
+        ".f95",
+        ".f03",
+        ".f08",
+        ".F90",
+        ".f",
+        ".d",
+        ".di",
+        ".hs",
+        ".lhs",
+        ".swift",
+        ".ps1",
+        ".psm1",
+        ".lua",
+        "dune",
+    ]
+    .into_iter()
+    .collect();
+    if eco == Language::Ansible {
+        suffixes.extend([".yml", ".yaml"]);
+    }
+    suffixes
+}
+
+fn source_text(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned()
 }

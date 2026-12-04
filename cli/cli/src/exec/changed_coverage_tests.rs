@@ -465,7 +465,7 @@ fn untracked_non_utf8_source_counts_every_line() {
 #[cfg(unix)]
 #[test]
 fn unreadable_untracked_source_is_unavailable() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let harness = gate_harness(
         "changed-unreadable",
         "v2 cell linux_x86_64\nprod source src/a.py\nprod source src/n.py\n",

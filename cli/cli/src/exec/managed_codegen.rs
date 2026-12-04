@@ -79,7 +79,7 @@ mod tests {
     fn managed_invalid_logical_paths_stage_nothing() {
         let fixture = managed_stage_fixture("managed-codegen-invalid");
         let workspace = fixture.workspace().to_path_buf();
-        let first = fixture.first.clone();
+        let first = fixture.first;
         for (index, bad) in [
             "../escape",
             "a/./b",
@@ -115,7 +115,7 @@ mod tests {
         let fixture = managed_stage_fixture("managed-codegen-mirror");
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
-        let second = fixture.second.clone();
+        let second = fixture.second;
         let id = empty_generated_id();
         let projection = vec![
             codegen_entry("gen/a.txt", &first),
@@ -165,7 +165,7 @@ mod tests {
         let fixture = managed_stage_fixture("managed-codegen-reject");
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
-        let second = fixture.second.clone();
+        let second = fixture.second;
         let id = empty_generated_id();
         for projection in [
             vec![codegen_entry("", &first)],
@@ -314,7 +314,7 @@ mod tests {
         let fixture = managed_stage_fixture("managed-codegen-fs");
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
-        let second = fixture.second.clone();
+        let second = fixture.second;
         let id = empty_generated_id();
         drop(stage_codegen_generation(
             &workspace,

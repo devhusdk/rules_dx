@@ -1081,7 +1081,7 @@ fn execute_checked(
         (verb, _) => verb,
     };
     let bep = bep_path(temp_dir, pid, nonce);
-    let Some(bep_text) = bep.to_str().map(ToString::to_string) else {
+    let Some(bep_text) = bep.to_str().map(str::to_owned) else {
         return operational(
             invocation,
             out,
@@ -1449,7 +1449,7 @@ fn start_profile(
     match prepare_trace(workspace, run_id) {
         Ok(path) => {
             bazel_options.push(format!("--profile={path}"));
-            bazel_options.push("--experimental_collect_local_sandbox_action_metrics".to_string());
+            bazel_options.push("--experimental_collect_local_sandbox_action_metrics".to_owned());
             Ok(Some(path))
         }
         Err(error) => Err(report_dx_error(

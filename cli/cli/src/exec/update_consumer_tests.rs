@@ -1162,7 +1162,7 @@ fn consumer_cargo_apply_package_repins_one_crate() {
         *runner.launches.borrow(),
         vec![Launch {
             argv: cargo_call(&[], false, "crates"),
-            cwd: harness.workspace.clone(),
+            cwd: harness.workspace,
             env: cargo_env("serde", "crates"),
             hermetic: false,
         }]
@@ -1387,7 +1387,7 @@ fn consumer_maven_check_fetches_each_hub_without_repin_env() {
             },
             Launch {
                 argv: cargo_call(&[], false, "tool_maven"),
-                cwd: harness.workspace.clone(),
+                cwd: harness.workspace,
                 env: Vec::new(),
                 hermetic: false,
             },

@@ -292,40 +292,40 @@ struct Verification {
     ended: Option<i32>,
 }
 
-struct VerifyContext<'a> {
-    workspace: &'a Path,
-    runner: &'a dyn Runner,
-    query_runner: &'a dyn QueryRunner,
-    temp_dir: &'a Path,
+struct VerifyContext<'input> {
+    workspace: &'input Path,
+    runner: &'input dyn Runner,
+    query_runner: &'input dyn QueryRunner,
+    temp_dir: &'input Path,
     pid: u32,
     nonce: u64,
     ci: bool,
-    audit_today: Option<&'a str>,
-    actions: &'a ActionTally,
-    proc_root: &'a Path,
-    edit_commit_json: Option<&'a str>,
+    audit_today: Option<&'input str>,
+    actions: &'input ActionTally,
+    proc_root: &'input Path,
+    edit_commit_json: Option<&'input str>,
 }
 
-struct Base<'a> {
-    request: &'a UmbrellaRequest,
-    workspace: &'a Path,
-    runner: &'a dyn Runner,
-    query_runner: &'a dyn QueryRunner,
-    temp_dir: &'a Path,
+struct Base<'input> {
+    request: &'input UmbrellaRequest,
+    workspace: &'input Path,
+    runner: &'input dyn Runner,
+    query_runner: &'input dyn QueryRunner,
+    temp_dir: &'input Path,
     pid: u32,
     nonce: u64,
     ci: bool,
-    audit_today: Option<&'a str>,
-    actions: &'a ActionTally,
-    proc_root: &'a Path,
-    edit_commit_json: Option<&'a str>,
+    audit_today: Option<&'input str>,
+    actions: &'input ActionTally,
+    proc_root: &'input Path,
+    edit_commit_json: Option<&'input str>,
     fix_apply: bool,
     command: &'static str,
     mode: &'static str,
 }
 
 impl Base<'_> {
-    fn env<'b>(&'b self, nonce: u64, out: &'b mut dyn Write, err: &'b mut dyn Write) -> Env<'b> {
+    fn env<'other>(&'other self, nonce: u64, out: &'other mut dyn Write, err: &'other mut dyn Write) -> Env<'other> {
         Env {
             workspace: self.workspace,
             runner: self.runner,

@@ -2792,7 +2792,7 @@ fn failing_run(name: &str, statuses: &[&str]) -> (i32, String, String) {
     harness_35.run(&["test", "--output=json"])
 }
 
-fn errors_with_code<'a>(events: &'a [serde_json::Value], code: &str) -> Vec<&'a serde_json::Value> {
+fn errors_with_code<'input>(events: &'input [serde_json::Value], code: &str) -> Vec<&'input serde_json::Value> {
     events_of_kind(events, "error")
         .into_iter()
         .filter(|error| error["code"] == serde_json::json!(code))

@@ -858,12 +858,12 @@ use dx_plan::slots::Phase;
 const WITHDRAW_SIGNAL: i32 = 15;
 
 #[derive(Clone, Copy)]
-struct Launcher<'a> {
-    invocation: &'a Invocation,
-    workspace: &'a Path,
-    runner: &'a dyn dx_process::Runner,
-    withdraw: Option<&'a dyn Fn() -> bool>,
-    run_id: &'a str,
+struct Launcher<'input> {
+    invocation: &'input Invocation,
+    workspace: &'input Path,
+    runner: &'input dyn dx_process::Runner,
+    withdraw: Option<&'input dyn Fn() -> bool>,
+    run_id: &'input str,
 }
 
 impl Launcher<'_> {
@@ -889,7 +889,7 @@ impl Launcher<'_> {
             match super::workflow::prepare_trace(self.workspace, self.run_id) {
                 Ok(path) => {
                     options.push(format!("--profile={path}"));
-                    options.push("--experimental_collect_local_sandbox_action_metrics".to_string());
+                    options.push("--experimental_collect_local_sandbox_action_metrics".to_owned());
                     Some(path)
                 }
                 Err(error) => {

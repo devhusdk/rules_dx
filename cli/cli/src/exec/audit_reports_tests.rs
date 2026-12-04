@@ -815,7 +815,7 @@ fn audit_live_json_failure_emits_error_and_finished_one() {
     );
 }
 
-fn finding<'a>(events: &'a [serde_json::Value], tool: &str) -> &'a serde_json::Value {
+fn finding<'input>(events: &'input [serde_json::Value], tool: &str) -> &'input serde_json::Value {
     events
         .iter()
         .find(|event| event["event"] == "diagnostic" && event["tool"] == tool)

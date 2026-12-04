@@ -461,7 +461,7 @@ fn missing_bep_file_is_operational() {
 #[cfg(unix)]
 fn non_utf8_temp_path_is_operational() {
     use crate::exec::execute;
-    use std::os::unix::ffi::OsStringExt;
+    use std::os::unix::ffi::OsStringExt as _;
     use std::path::PathBuf;
     let harness = Harness::new("nonutf8-tmp");
     let mut raw = harness.temp.join("x").into_os_string().into_vec();

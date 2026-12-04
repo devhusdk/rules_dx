@@ -164,7 +164,7 @@ mod tests {
     fn staged_environment_stays_leased_until_released() {
         let fixture = managed_stage_fixture("managed-env-leased");
         let workspace = fixture.workspace().to_path_buf();
-        let first = fixture.first.clone();
+        let first = fixture.first;
         let id = empty_env_id();
         let lease =
             stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage");
@@ -196,7 +196,7 @@ mod tests {
         let fixture = managed_stage_fixture("managed-env-mirror");
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
-        let second = fixture.second.clone();
+        let second = fixture.second;
         let id = empty_env_id();
         let projection = vec![
             env_entry("k2", "x\"y", &second),
@@ -241,7 +241,7 @@ mod tests {
         let fixture = managed_stage_fixture("managed-env-reject");
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
-        let second = fixture.second.clone();
+        let second = fixture.second;
         let id = empty_env_id();
         for key in ["", "a/b", ".", ".."] {
             let message = stage_env_generation(&workspace, &id, &[env_entry(key, "v", &first)])
@@ -302,7 +302,7 @@ mod tests {
         let fixture = managed_stage_fixture("managed-env-fs");
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
-        let second = fixture.second.clone();
+        let second = fixture.second;
         let id = empty_env_id();
         drop(stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage"));
         let dir = state::local_dir(&workspace)

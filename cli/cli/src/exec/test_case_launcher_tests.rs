@@ -113,7 +113,7 @@ fn run(
     )
 }
 
-fn of_kind<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
+fn of_kind<'input>(events: &'input [Value], kind: &str) -> Vec<&'input Value> {
     events
         .iter()
         .filter(|event| event["event"] == kind)

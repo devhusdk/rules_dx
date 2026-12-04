@@ -626,21 +626,21 @@ impl Harness {
         )
     }
 
-    pub(crate) fn env<'a>(
-        &'a self,
-        runner: &'a dyn Runner,
-        out: &'a mut Vec<u8>,
-        err: &'a mut Vec<u8>,
-    ) -> Env<'a> {
+    pub(crate) fn env<'input>(
+        &'input self,
+        runner: &'input dyn Runner,
+        out: &'input mut Vec<u8>,
+        err: &'input mut Vec<u8>,
+    ) -> Env<'input> {
         self.env_with(runner, out, err)
     }
 
-    pub(crate) fn env_with<'a, O: io::Write, E: io::Write>(
-        &'a self,
-        runner: &'a dyn Runner,
-        out: &'a mut O,
-        err: &'a mut E,
-    ) -> Env<'a> {
+    pub(crate) fn env_with<'input, O: io::Write, E: io::Write>(
+        &'input self,
+        runner: &'input dyn Runner,
+        out: &'input mut O,
+        err: &'input mut E,
+    ) -> Env<'input> {
         self.query.free_disk_bytes.set(self.free_disk_bytes);
         Env {
             workspace: &self.workspace,

@@ -17,8 +17,8 @@ mod tests {
 
     fn widened_plan(entries: &[(&str, &str)]) -> AffectedPlan {
         AffectedPlan {
-            base: "1a2b3c4d5e6f7890".to_string(),
-            changed_files: vec!["core/quality/fixtures.bzl".to_string()],
+            base: "1a2b3c4d5e6f7890".to_owned(),
+            changed_files: vec!["core/quality/fixtures.bzl".to_owned()],
             targets: Vec::new(),
             tests: Vec::new(),
             coverage_tests: None,
@@ -29,8 +29,8 @@ mod tests {
             widened: entries
                 .iter()
                 .map(|(scope, reason)| WidenedScope {
-                    scope: (*scope).to_string(),
-                    reason: (*reason).to_string(),
+                    scope: (*scope).to_owned(),
+                    reason: (*reason).to_owned(),
                     repos: Vec::new(),
                 })
                 .collect(),
@@ -305,7 +305,7 @@ mod tests {
         write(root, &lock, "").unwrap();
         write(root, "fixtures/native/src/a.rs", "").unwrap();
         for (changed, expected) in [
-            (vec![manifest.clone()], vec!["//fixtures/native:all"]),
+            (vec![manifest], vec!["//fixtures/native:all"]),
             (vec![lock], vec!["//fixtures/native:all"]),
             (vec!["fixtures/native/src/a.rs".to_owned()], vec![]),
         ] {
@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn empty_selection_reports_mode_for_every_affected_command() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let dir = repo();
         let (plan, _) = run(dir.path(), Command::Test, &[]);
         let cases: [(&[&str], &str); 17] = [
@@ -1055,13 +1055,13 @@ mod tests {
         ];
         let leaf_tests = ["//app:leaf_test", "//app:stamp_test"];
         let shared_tests = ["//app:leaf_test", "//app:stamp_test", "//lib:shared_test"];
-        struct Case<'a> {
-            changed: &'a str,
+        struct Case<'input> {
+            changed: &'input str,
             scope: LintScope,
-            format: &'a [&'a str],
-            lint: &'a [&'a str],
-            typecheck: &'a [&'a str],
-            tests: &'a [&'a str],
+            format: &'input [&'input str],
+            lint: &'input [&'input str],
+            typecheck: &'input [&'input str],
+            tests: &'input [&'input str],
         }
         let cases = [
             Case {

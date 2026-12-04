@@ -205,7 +205,7 @@ mod tests {
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::io::Read;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use dx_path::state;
 use dx_path::state::TIMINGS;

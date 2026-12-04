@@ -9,8 +9,8 @@ use alloc::ffi::CString;
 use std::fs;
 use std::io;
 #[cfg(target_os = "linux")]
-use std::io::Write;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::io::Write as _;
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use core::time::Duration;
@@ -687,7 +687,7 @@ fn the_terminal_returns_to_dx_after_a_build() {
             command.env(key, value);
         }
     }
-    spawn::in_terminal(&mut command, pty.slave.clone());
+    spawn::in_terminal(&mut command, pty.slave);
     let mut run = Run::spawn(scratch, command);
     let status = run.exit();
     assert_eq!(status.code(), Some(0_i32), "{status:?}\n{}", run.context());
@@ -1045,7 +1045,7 @@ fn an_ignored_hangup_does_not_stop_dx() {
 
 #[test]
 fn a_stdout_closed_after_the_start_event_fails_the_completion() {
-    use std::io::Read;
+    use std::io::Read as _;
     for (child_exit, want) in [(0_i32, 141_i32), (3_i32, 3_i32)] {
         let scratch = dx_test_scratch::scratch("dx-stream-closed-").unwrap();
         let (mut reader, writer) = io::pipe().expect("pipe");
@@ -1127,7 +1127,7 @@ fn quality_with_stdout_closed_before_the_start_event_starts_nothing() {
 
 #[test]
 fn quality_with_stdout_closed_after_the_start_event_ends_with_141() {
-    use std::io::Read;
+    use std::io::Read as _;
     for words in QUALITY_WORDS {
         let scratch = dx_test_scratch::scratch("dx-quality-closed-").unwrap();
         let (mut reader, writer) = io::pipe().expect("pipe");

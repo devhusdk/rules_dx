@@ -25,7 +25,7 @@ pub(in super) struct Relay<'a> {
     started: bool,
 }
 
-impl<'a> Relay<'a> {
+impl<'input> Relay<'input> {
     pub(super) fn finish(
         mut self,
         err: &mut dyn Write,
@@ -136,10 +136,10 @@ impl<'a> Relay<'a> {
     }
 
     pub(super) fn new(
-        out: &'a mut dyn Write,
+        out: &'input mut dyn Write,
         output: OutputMode,
-        (command, mode): (&'a str, &'a str),
-        phase: &'a str,
+        (command, mode): (&'input str, &'input str),
+        phase: &'input str,
     ) -> Self {
         Relay {
             out,
@@ -189,8 +189,8 @@ pub(in super) struct Tee<'a> {
     err: &'a mut dyn Write,
 }
 
-impl<'a> Tee<'a> {
-    pub(super) fn new(err: &'a mut dyn Write) -> Self {
+impl<'input> Tee<'input> {
+    pub(super) fn new(err: &'input mut dyn Write) -> Self {
         Tee {
             err,
             copy: Vec::new(),

@@ -2,8 +2,8 @@ use super::super::test_support::{Harness, closed_pipe, hang_up};
 use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
 use quality_result::proto::FileSnapshot;
 use std::fs;
-use std::io::{BufRead, BufReader};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::io::{BufRead as _, BufReader};
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Stdio};
 use core::time::Duration;
@@ -297,7 +297,7 @@ impl Consumer {
     }
 }
 
-fn with_mode<'a>(args: &[&'a str], flags: &[&'a str]) -> Vec<&'a str> {
+fn with_mode<'input>(args: &[&'input str], flags: &[&'input str]) -> Vec<&'input str> {
     let mut words = args.to_vec();
     words.extend_from_slice(flags);
     words

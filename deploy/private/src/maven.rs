@@ -1072,7 +1072,6 @@ pub(crate) mod tests {
     use std::sync::mpsc::Receiver;
     use std::thread;
     use super::*;
-    use crate::archive::archive_image;
     use crate::resolve_runfile;
     use crate::test_support::{env_test_in_child, scratch_dir, with_env};
     use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SubkeyParamsBuilder};

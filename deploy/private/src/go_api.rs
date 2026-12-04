@@ -357,9 +357,7 @@ mod tests {
     use super::*;
     use crate::archive;
     use crate::config::stdout_line;
-    use crate::run;
     use crate::stage;
-    use dx_process::capture;
     use crate::test_support::*;
 
     #[test]

@@ -888,7 +888,6 @@ pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use crate::archive;
     use std::ffi::OsStr;
     use std::fs::File;
     use std::io::ErrorKind;

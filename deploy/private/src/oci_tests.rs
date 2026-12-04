@@ -1,6 +1,5 @@
 use super::*;
 use crate::archive::{GZIP_MAGIC, ZSTD_MAGIC, archive_image, tar_archive};
-use crate::github::github_release_command;
 use crate::test_support::*;
 use alloc::collections::BTreeMap;
 use core::slice;

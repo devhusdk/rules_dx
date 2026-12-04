@@ -966,18 +966,6 @@ mod tests {
         noop_note: "pinned module lock; no-op success",
     };
 
-    struct BrokenPipe;
-
-    impl io::Write for BrokenPipe {
-        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
-            Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
-        }
-    }
-
     fn json_invocation() -> Invocation {
         dx_plan::args::parse(&dx_testing::cli::strings(&[
             "update",
@@ -1041,7 +1029,7 @@ mod tests {
         let code = refresh_failed(
             &edit(&target),
             &json_invocation(),
-            &mut BrokenPipe,
+            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
             &mut err,
             "manifest",
             &DxError::failure("failed to refresh cargo:anyhow"),

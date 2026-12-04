@@ -484,25 +484,13 @@ mod tests {
         }
     }
 
-    struct BrokenPipeWriter;
-
-    impl std::io::Write for BrokenPipeWriter {
-        fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::ErrorKind::BrokenPipe.into())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Err(std::io::ErrorKind::BrokenPipe.into())
-        }
-    }
-
     #[test]
     fn unavailable_returns_the_stdout_code_when_its_notice_cannot_land() {
         let mut err = Vec::new();
         assert_eq!(
             super::unavailable(
                 dx_output::OutputMode::Json,
-                &mut BrokenPipeWriter,
+                &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
                 &mut err,
                 "gone",
             ),

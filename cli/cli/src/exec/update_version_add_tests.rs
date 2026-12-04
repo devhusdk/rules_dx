@@ -68,22 +68,6 @@ fn configured_uv_set_adds_a_requirement_before_the_refresh() {
 
 #[test]
 fn json_add_exits_with_the_stdout_code_when_the_start_event_cannot_land() {
-    struct BrokenPipe;
-    impl std::io::Write for BrokenPipe {
-        fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::BrokenPipe,
-                "broken pipe",
-            ))
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::BrokenPipe,
-                "broken pipe",
-            ))
-        }
-    }
-
     let harness = Harness::new("update-add-start-broken");
     seed(&harness, CARGO_PATH, "[dependencies]\nanyhow = \"1\"\n");
     let parsed = dx_plan::args::parse(&dx_testing::cli::strings(&[
@@ -99,7 +83,12 @@ fn json_add_exits_with_the_stdout_code_when_the_start_event_cannot_land() {
     let runner = harness.runner();
     let mut err = Vec::new();
     assert_eq!(
-        harness.run_streams(&inv, &runner, &mut BrokenPipe, &mut err),
+        harness.run_streams(
+            &inv,
+            &runner,
+            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            &mut err
+        ),
         dx_process::broken_pipe_code()
     );
     assert_eq!(

@@ -169,11 +169,7 @@ pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
             continue;
         };
-        if value
-            .get("$message_type")
-            .and_then(Value::as_str)
-            != Some("diagnostic")
-        {
+        if value.get("$message_type").and_then(Value::as_str) != Some("diagnostic") {
             continue;
         }
         saw_json = true;

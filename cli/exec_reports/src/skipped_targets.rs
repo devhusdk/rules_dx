@@ -5,10 +5,10 @@ use dx_path::state::SKIPPED_TARGETS;
 use dx_plan::args::Invocation;
 use dx_plan::resolve;
 use dx_plan::resolve::{GraphCache, QueryRunner, SelectionContext};
+use serde_json::Value;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use serde_json::Value;
 
 const UNSUPPORTED_JSON: &str = include_str!("unsupported.json");
 
@@ -296,7 +296,7 @@ pub fn skipped_notice(
                 notice.language = language;
                 emit_built(out, notice_event(&notice))?;
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _ } => {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             }
             OutputMode::Diff => {}

@@ -1,6 +1,7 @@
 use crate::compiler_stderr;
 use crate::rustc_stderr::{self, ActionDiagnostic};
 use crate::skipped_targets::language_in_message;
+use dx_bep::Foreign;
 use dx_bep::{BuildFailure, FailureStage, StderrRef, collect_build_failures};
 use dx_exec_core::common::{CODE_BUILD_EVENTS_INCOMPLETE, emit_built};
 use dx_output::{
@@ -12,7 +13,6 @@ use std::fmt;
 use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
-use dx_bep::Foreign;
 
 const DIAGNOSTIC_LIMIT: usize = 50;
 const STDERR_LIMIT: u64 = 8 * 1024 * 1024;
@@ -83,7 +83,7 @@ fn compiler_tool(mnemonic: &str) -> Option<&'static str> {
         .map(|(_, tool)| *tool)
 }
 
-pub(crate) fn to_event(failure: &BuildFailure) -> BuildFailureEvent {
+pub(in crate) fn to_event(failure: &BuildFailure) -> BuildFailureEvent {
     let mnemonic = failure.mnemonic.as_deref();
     let is_rustc = match mnemonic {
         Some(name) => name == "Clippy" || name.starts_with("Rustc"),
@@ -234,60 +234,60 @@ fn add_skip_reason(event: &mut BuildFailureEvent) {
 struct Described<'input>(&'input BuildFailureEvent);
 
 impl fmt::Display for Described<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let event = self.0;
         let unknown = "unknown";
         let mut listed = vec![event.target.as_deref().unwrap_or(unknown)];
         listed.extend(event.targets.iter().map(String::as_str));
         write!(
-            f,
+            formatter,
             "dx: build failure: {} ({}/{}",
             listed.join(", "),
             event.stage,
             event.category
         )?;
         if let Some(mnemonic) = &event.mnemonic {
-            write!(f, ", {mnemonic}")?;
+            write!(formatter, ", {mnemonic}")?;
         }
-        f.write_str(")")?;
+        formatter.write_str(")")?;
         if event.count > 1 {
-            write!(f, " x{}", event.count)?;
+            write!(formatter, " x{}", event.count)?;
         }
         if let Some(message) = &event.message {
-            write!(f, ": {message}")?;
+            write!(formatter, ": {message}")?;
         }
         for diagnostic in &event.diagnostics {
-            write!(f, "\n  {}", diagnostic.severity)?;
+            write!(formatter, "\n  {}", diagnostic.severity)?;
             if let Some(code) = &diagnostic.code {
-                write!(f, "[{code}]")?;
+                write!(formatter, "[{code}]")?;
             }
-            write!(f, ": {}", diagnostic.message)?;
+            write!(formatter, ": {}", diagnostic.message)?;
             if let Some(path) = &diagnostic.path {
-                write!(f, " ({path}")?;
+                write!(formatter, " ({path}")?;
                 if let Some(line) = diagnostic.line {
-                    write!(f, ":{line}")?;
+                    write!(formatter, ":{line}")?;
                     if let Some(column) = diagnostic.column {
-                        write!(f, ":{column}")?;
+                        write!(formatter, ":{column}")?;
                     }
                 }
-                f.write_str(")")?;
+                formatter.write_str(")")?;
             }
             for related in &diagnostic.related {
-                write!(f, "\n    {}: {}", related.role, related.message)?;
+                write!(formatter, "\n    {}: {}", related.role, related.message)?;
                 if let Some(path) = &related.path {
-                    write!(f, " ({path}")?;
+                    write!(formatter, " ({path}")?;
                     if let Some(line) = related.line {
-                        write!(f, ":{line}")?;
+                        write!(formatter, ":{line}")?;
                         if let Some(column) = related.column {
-                            write!(f, ":{column}")?;
+                            write!(formatter, ":{column}")?;
                         }
                     }
-                    f.write_str(")")?;
+                    formatter.write_str(")")?;
                 }
                 if let Some(replacement) = &related.replacement {
-                    write!(f, " suggests `{replacement}`")?;
+                    write!(formatter, " suggests `{replacement}`")?;
                     if let Some(applicability) = &related.applicability {
-                        write!(f, " [{applicability}]")?;
+                        write!(formatter, " [{applicability}]")?;
                     }
                 }
             }
@@ -307,7 +307,7 @@ fn unavailable(
             let notice = NoticeEvent::warning(CODE_BUILD_EVENTS_INCOMPLETE, detail.to_owned());
             emit_built(out, notice_event(&notice))
         }
-        OutputMode::Text { .. } => {
+        OutputMode::Text { quiet: _ } => {
             dx_output::write_stderr(err, format_args!("dx: build_events_incomplete: {detail}\n"));
             Ok(())
         }
@@ -382,7 +382,7 @@ pub fn report_own_build_failures(
             OutputMode::Json => {
                 emit_built(out, build_failure_event(event))?;
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _ } => {
                 dx_output::write_stderr(err, format_args!("{}\n", Described(event)));
             }
             OutputMode::Diff => {}
@@ -420,10 +420,10 @@ mod tests {
 
     #[test]
     fn events_that_differ_only_in_related_still_dedupe() {
-        let mut a = to_failure_event_for_test();
-        let mut b = a.clone();
-        a.diagnostics[0].related = Vec::new();
-        b.diagnostics[0].related = vec![FailureRelated {
+        let mut first = to_failure_event_for_test();
+        let mut second = first.clone();
+        first.diagnostics[0].related = Vec::new();
+        second.diagnostics[0].related = vec![FailureRelated {
             role: "note".to_owned(),
             message: "n".to_owned(),
             path: None,
@@ -432,7 +432,7 @@ mod tests {
             replacement: None,
             applicability: None,
         }];
-        let merged = dedupe(vec![a, b]);
+        let merged = dedupe(vec![firsecondt, b]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].count, 2);
         assert!(
@@ -463,14 +463,14 @@ mod tests {
 
     #[test]
     fn analysis_failures_with_the_same_message_merge_across_targets() {
-        let mut a = to_failure_event_for_test();
-        a.stage = "analysis".to_owned();
-        a.category = "analysis_failed".to_owned();
-        a.diagnostics = Vec::new();
-        a.message = Some("Ruff needs a config.".to_owned());
-        let mut b = a.clone();
-        b.target = Some("//b:lib".to_owned());
-        let merged = dedupe(vec![a, b]);
+        let mut first = to_failure_event_for_test();
+        first.stage = "analysis".to_owned();
+        first.category = "analysis_failed".to_owned();
+        first.diagnostics = Vec::new();
+        first.message = Some("Ruff needs a config.".to_owned());
+        let mut second = first.clone();
+        second.target = Some("//b:lib".to_owned());
+        let merged = dedupe(vec![firsecondt, b]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].count, 2);
         assert_eq!(merged[0].targets, vec!["//b:lib".to_owned()]);

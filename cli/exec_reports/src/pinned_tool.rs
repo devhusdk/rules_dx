@@ -1,8 +1,8 @@
 use dx_plan::plan;
 use dx_plan::resolve::QueryRunner;
-use std::path::{Path, PathBuf};
 use dx_process::PinnedVar;
 use dx_tool_resolve::ResolveError;
+use std::path::{Path, PathBuf};
 
 /// The query bazel type.
 pub struct QueryBazel<'input> {
@@ -139,10 +139,10 @@ pub fn resolve_pinned(
 mod tests {
     use super::*;
     use core::cell::RefCell;
-    use std::fs;
-    use std::io;
     use dx_process::PinnedVar;
     use dx_tool_resolve::ResolveError;
+    use std::fs;
+    use std::io;
 
     struct EnvRunner(dx_process::PinnedVar);
 
@@ -233,12 +233,7 @@ mod tests {
     #[test]
     fn a_relative_value_is_invalid_and_bazel_is_never_called() {
         let bazel = FakeBazel::default();
-        let result = resolve_pinned(
-            &EnvRunner(PinnedVar::NotAbsolute),
-            &bazel,
-            &TOOL,
-            false,
-        );
+        let result = resolve_pinned(&EnvRunner(PinnedVar::NotAbsolute), &bazel, &TOOL, false);
         assert_eq!(result, Err(PinnedToolError::Invalid));
         assert!(bazel.calls.borrow().is_empty());
     }
@@ -250,13 +245,8 @@ mod tests {
             base: base.clone(),
             ..FakeBazel::default()
         };
-        let path = resolve_pinned(
-            &EnvRunner(PinnedVar::Unset),
-            &bazel,
-            &TOOL,
-            false,
-        )
-        .expect("resolved");
+        let path =
+            resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, false).expect("resolved");
         assert!(path.starts_with(&base), "{path:?}");
         assert_eq!(
             *bazel.calls.borrow(),
@@ -272,13 +262,8 @@ mod tests {
             generated: true,
             ..FakeBazel::default()
         };
-        let path = resolve_pinned(
-            &EnvRunner(PinnedVar::Unset),
-            &bazel,
-            &TOOL,
-            false,
-        )
-        .expect("resolved");
+        let path =
+            resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, false).expect("resolved");
         assert!(
             path.ends_with("bazel-out/k8-fastbuild/bin/tool"),
             "{path:?}"
@@ -292,13 +277,7 @@ mod tests {
             base,
             ..FakeBazel::default()
         };
-        resolve_pinned(
-            &EnvRunner(PinnedVar::Unset),
-            &bazel,
-            &TOOL,
-            true,
-        )
-        .expect("resolved");
+        resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, true).expect("resolved");
         let calls = bazel.calls.borrow();
         assert_eq!(calls[0].1, vec!["--repository_disable_download".to_owned()]);
         assert!(!calls[0].1.iter().any(|arg| arg == "--nofetch"));
@@ -310,12 +289,9 @@ mod tests {
             fail: true,
             ..FakeBazel::default()
         };
-        let Err(PinnedToolError::Unresolved { detail }) = resolve_pinned(
-            &EnvRunner(PinnedVar::Unset),
-            &bazel,
-            &TOOL,
-            false,
-        ) else {
+        let Err(PinnedToolError::Unresolved { detail }) =
+            resolve_pinned(&EnvRunner(PinnedVar::Unset), &bazel, &TOOL, false)
+        else {
             panic!("expected Unresolved");
         };
         assert!(detail.contains("@dx_tools//:tool"), "{detail}");

@@ -188,7 +188,7 @@ pub fn write_failure_reports(
                 out,
                 report_event("failures", planned.destination.display(), complete),
             )?;
-        } else if matches!(invocation.output, OutputMode::Text { .. })
+        } else if matches!(invocation.output, OutputMode::Text { quiet: _ })
             && planned.destination != Destination::Stdout
         {
             check_stdout_write(writeln!(

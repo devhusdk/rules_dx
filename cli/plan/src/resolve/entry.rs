@@ -211,6 +211,48 @@ mod tests {
     use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
     use std::fs;
 
+    struct Routed {
+        expressions: RefCell<Vec<String>>,
+    }
+
+    impl QueryRunner for Routed {
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> std::io::Result<QueryResult> {
+            let expression = match argv
+                .iter()
+                .find_map(|arg| arg.strip_prefix("--query_file="))
+            {
+                Some(path) => fs::read_to_string(path)?,
+                None => argv.last().cloned().unwrap_or_default(),
+            };
+            self.expressions.borrow_mut().push(expression.clone());
+            let (code, stdout) =
+                if expression.contains("rdeps(//...") || expression.contains("@@android") {
+                    (7i32, String::new())
+                } else if expression == "kind('rule', //...)" {
+                    (
+                        0i32,
+                        graph_stdout(&[
+                            graph_rule("//pkg:lib", &["//pkg:a.py", "//pkg:b.py"], &[]),
+                            graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
+                            graph_rule_of_kind(
+                                "//pkg:e2e",
+                                "sh_test",
+                                &["//pkg:lib", "@@android+sdk//:core"],
+                                &[],
+                            ),
+                        ]),
+                    )
+                } else {
+                    (2i32, String::new())
+                };
+            Ok(QueryResult {
+                code: Some(code),
+                stdout: stdout.into_bytes(),
+                stderr: b"ERROR: no such package '@@android+sdk//'\n".to_vec(),
+            })
+        }
+    }
+
     #[test]
     fn generate_scope_maps_new_files_and_dirs_without_a_query() {
         let scratch = dx_test_scratch::scratch("dx-resolve-generate-scope-").unwrap();
@@ -291,48 +333,6 @@ mod tests {
             }
         );
         assert_eq!(query.calls().len(), 1);
-    }
-
-    struct Routed {
-        expressions: RefCell<Vec<String>>,
-    }
-
-    impl QueryRunner for Routed {
-        fn run_query(&self, argv: &[String], _cwd: &Path) -> std::io::Result<QueryResult> {
-            let expression = match argv
-                .iter()
-                .find_map(|arg| arg.strip_prefix("--query_file="))
-            {
-                Some(path) => fs::read_to_string(path)?,
-                None => argv.last().cloned().unwrap_or_default(),
-            };
-            self.expressions.borrow_mut().push(expression.clone());
-            let (code, stdout) =
-                if expression.contains("rdeps(//...") || expression.contains("@@android") {
-                    (7_i32, String::new())
-                } else if expression == "kind('rule', //...)" {
-                    (
-                        0_i32,
-                        graph_stdout(&[
-                            graph_rule("//pkg:lib", &["//pkg:a.py", "//pkg:b.py"], &[]),
-                            graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
-                            graph_rule_of_kind(
-                                "//pkg:e2e",
-                                "sh_test",
-                                &["//pkg:lib", "@@android+sdk//:core"],
-                                &[],
-                            ),
-                        ]),
-                    )
-                } else {
-                    (2_i32, String::new())
-                };
-            Ok(QueryResult {
-                code: Some(code),
-                stdout: stdout.into_bytes(),
-                stderr: b"ERROR: no such package '@@android+sdk//'\n".to_vec(),
-            })
-        }
     }
 
     fn selections() -> [SelectionContext; 2] {

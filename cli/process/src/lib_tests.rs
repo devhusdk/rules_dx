@@ -893,7 +893,7 @@ fn child_status_from_exit_keeps_the_code_or_the_known_signal() {
     );
 }
 
-pub(in crate) fn probe_argv(flags: &[&str]) -> Vec<String> {
+pub(crate) fn probe_argv(flags: &[&str]) -> Vec<String> {
     let mut argv = vec![dx_testing::process_probe().to_string_lossy().into_owned()];
     argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
     argv

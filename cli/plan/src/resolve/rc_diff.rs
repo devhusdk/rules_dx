@@ -1,4 +1,4 @@
-use std::mem;
+use core::mem;
 const NO_BUILD_EFFECT: &[&str] = &[
     "announce_rc",
     "bes_backend",

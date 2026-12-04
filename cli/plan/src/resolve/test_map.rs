@@ -63,6 +63,8 @@ mod tests {
     use crate::resolve::{NeverQuery, QueryFailure};
     use dx_testing::cli::{graph_rule, graph_rule_of_kind as kind, strings};
 
+    const GRAPH: &str = "kind('rule', //...)";
+
     fn lib_graph() -> QueryResult {
         FakeQuery::graph(&[
             graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
@@ -77,8 +79,6 @@ mod tests {
             graph_rule("//other:bin", &["//other:main.py"], &[]),
         ])
     }
-
-    const GRAPH: &str = "kind('rule', //...)";
 
     fn map(query: &FakeQuery, owners: &[&str], selection: &SelectionContext) -> Vec<String> {
         let scratch = dx_test_scratch::scratch("dx-resolve-test-test-map-").unwrap();

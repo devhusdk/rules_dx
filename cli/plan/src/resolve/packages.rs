@@ -9,20 +9,6 @@ pub(crate) struct PackageCache {
 }
 
 impl PackageCache {
-    fn is_package(&mut self, workspace: &Path, dir: &str) -> bool {
-        if let Some(hit) = self.is_package.get(dir) {
-            return *hit;
-        }
-        let base = if dir.is_empty() {
-            workspace.to_path_buf()
-        } else {
-            workspace.join(dir)
-        };
-        let found = bazel_package::is_package_dir(&base);
-        self.is_package.insert(dir.to_owned(), found);
-        found
-    }
-
     pub(crate) fn enclosing(&mut self, workspace: &Path, rel: &str) -> Option<(String, String)> {
         let mut dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
         loop {
@@ -59,6 +45,19 @@ impl PackageCache {
                 scope: scope.to_owned(),
             }),
         }
+    }
+    fn is_package(&mut self, workspace: &Path, dir: &str) -> bool {
+        if let Some(hit) = self.is_package.get(dir) {
+            return *hit;
+        }
+        let base = if dir.is_empty() {
+            workspace.to_path_buf()
+        } else {
+            workspace.join(dir)
+        };
+        let found = bazel_package::is_package_dir(&base);
+        self.is_package.insert(dir.to_owned(), found);
+        found
     }
 }
 

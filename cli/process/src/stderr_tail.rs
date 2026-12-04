@@ -15,7 +15,7 @@ const KEEP_BYTES: usize = 256 * 1024;
 
 static TAIL: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
-pub(in crate) struct Tee;
+pub(crate) struct Tee;
 
 impl Write for Tee {
     fn by_ref(&mut self) -> &mut Self {
@@ -54,12 +54,12 @@ impl Write for Tee {
 }
 
 #[cfg(test)]
-pub(in crate) fn tail_lock() -> MutexGuard<'static, ()> {
+pub(crate) fn tail_lock() -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
     LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(in crate) fn clear() {
+pub(crate) fn clear() {
     TAIL.lock().unwrap_or_else(PoisonError::into_inner).clear();
 }
 
@@ -70,7 +70,7 @@ pub fn last_bazel_stderr() -> String {
     String::from_utf8_lossy(&tail).into_owned()
 }
 
-pub(in crate) fn wanted(program: &OsStr) -> bool {
+pub(crate) fn wanted(program: &OsStr) -> bool {
     let name = Path::new(program)
         .file_stem()
         .and_then(|name| name.to_str())
@@ -78,15 +78,15 @@ pub(in crate) fn wanted(program: &OsStr) -> bool {
     name.starts_with("bazel")
 }
 
-pub(in crate) fn copy_wanted(program: &OsStr) -> bool {
+pub(crate) fn copy_wanted(program: &OsStr) -> bool {
     copy_on(program, io::stderr().is_terminal(), cfg!(unix))
 }
 
-pub(in crate) fn copy_on(program: &OsStr, terminal: bool, unix: bool) -> bool {
+pub(crate) fn copy_on(program: &OsStr, terminal: bool, unix: bool) -> bool {
     wanted(program) && (unix || !terminal)
 }
 
-pub(in crate) fn keep_terminal_ui(argv: &[String]) -> Vec<String> {
+pub(crate) fn keep_terminal_ui(argv: &[String]) -> Vec<String> {
     let columns = terminal_columns();
     let no_color = no_color(env::var_os("NO_COLOR"), rc::current().rc_color.chosen(argv));
     keep_ui(argv, columns, no_color)
@@ -145,7 +145,7 @@ fn terminal_columns() -> Option<u16> {
     None
 }
 
-pub(in crate) fn push(bytes: &[u8]) {
+pub(crate) fn push(bytes: &[u8]) {
     let mut tail = TAIL.lock().unwrap_or_else(PoisonError::into_inner);
     tail.extend_from_slice(bytes);
     if tail.len() > KEEP_BYTES {

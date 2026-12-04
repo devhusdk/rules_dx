@@ -3,7 +3,7 @@ use std::path::Path;
 use dx_config::conventions::pattern_covers;
 
 use super::{ResolveError, ResolvedScope, quote_set, rule_graph::is_pattern};
-use std::mem;
+use core::mem;
 
 /// Load.
 #[inline]

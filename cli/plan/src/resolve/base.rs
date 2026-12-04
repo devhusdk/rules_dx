@@ -23,7 +23,7 @@ fn git_text(runner: &dyn QueryRunner, workspace: &Path, args: &[&str]) -> Option
     let mut git_argv = vec![capture::git_program().to_string_lossy().into_owned()];
     git_argv.extend(args.iter().map(ToString::to_string));
     let result = runner.run_query(&git_argv, workspace).ok()?;
-    if result.code != Some(0_i32) {
+    if result.code != Some(0i32) {
         return None;
     }
     let text = String::from_utf8(result.stdout).ok()?;

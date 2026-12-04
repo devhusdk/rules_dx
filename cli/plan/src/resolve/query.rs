@@ -166,7 +166,7 @@ mod tests {
         for stdout in shuffled_outputs {
             let runner = Capturing {
                 output: QueryResult {
-                    code: Some(0_i32),
+                    code: Some(0i32),
                     stdout: stdout.as_bytes().to_vec(),
                     stderr: Vec::new(),
                 },
@@ -189,7 +189,7 @@ mod tests {
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let label = "kind('rule', //...)";
         let query = FakeQuery::new(vec![QueryResult {
-            code: Some(7_i32),
+            code: Some(7i32),
             stdout: b"//pkg:partial\n".to_vec(),
             stderr: b"Loading: 0 packages loaded\nERROR: no such package 'pkg'\nERROR: Evaluation of query failed\n".to_vec(),
         }]);
@@ -231,7 +231,7 @@ mod tests {
             "{err}"
         );
         let query = FakeQuery::new(vec![QueryResult {
-            code: Some(0_i32),
+            code: Some(0i32),
             stdout: vec![0xff, 0xfe],
             stderr: Vec::new(),
         }]);

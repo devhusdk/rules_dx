@@ -21,44 +21,6 @@ pub(crate) struct FakeQuery {
 }
 
 impl FakeQuery {
-    pub(crate) fn new(outputs: Vec<QueryResult>) -> Self {
-        Self {
-            calls: RefCell::new(Vec::new()),
-            outputs: RefCell::new(outputs),
-            registry: BTreeMap::new(),
-        }
-    }
-
-    pub(crate) fn serving(mut self, url: &str, body: &str) -> Self {
-        self.registry
-            .insert(url.to_owned(), body.as_bytes().to_vec());
-        self
-    }
-
-    pub(crate) fn ok(lines: &str) -> QueryResult {
-        Self::raw(lines.as_bytes().to_vec())
-    }
-
-    pub(crate) fn graph(lines: &[String]) -> QueryResult {
-        Self::ok(&graph_stdout(lines))
-    }
-
-    pub(crate) fn failed(stderr: &str) -> QueryResult {
-        QueryResult {
-            code: Some(2),
-            stdout: Vec::new(),
-            stderr: stderr.as_bytes().to_vec(),
-        }
-    }
-
-    pub(crate) fn raw(stdout: Vec<u8>) -> QueryResult {
-        QueryResult {
-            code: Some(0),
-            stdout,
-            stderr: Vec::new(),
-        }
-    }
-
     pub(crate) fn calls(&self) -> Vec<(Vec<String>, PathBuf)> {
         self.calls
             .borrow()
@@ -73,6 +35,43 @@ impl FakeQuery {
             .iter()
             .map(|call| call.expression.clone())
             .collect()
+    }
+
+    pub(crate) fn failed(stderr: &str) -> QueryResult {
+        QueryResult {
+            code: Some(2),
+            stdout: Vec::new(),
+            stderr: stderr.as_bytes().to_vec(),
+        }
+    }
+
+    pub(crate) fn graph(lines: &[String]) -> QueryResult {
+        Self::ok(&graph_stdout(lines))
+    }
+    pub(crate) fn new(outputs: Vec<QueryResult>) -> Self {
+        Self {
+            calls: RefCell::new(Vec::new()),
+            outputs: RefCell::new(outputs),
+            registry: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn ok(lines: &str) -> QueryResult {
+        Self::raw(lines.as_bytes().to_vec())
+    }
+
+    pub(crate) fn raw(stdout: Vec<u8>) -> QueryResult {
+        QueryResult {
+            code: Some(0),
+            stdout,
+            stderr: Vec::new(),
+        }
+    }
+
+    pub(crate) fn serving(mut self, url: &str, body: &str) -> Self {
+        self.registry
+            .insert(url.to_owned(), body.as_bytes().to_vec());
+        self
     }
 
     pub(crate) fn verbs(&self) -> Vec<String> {
@@ -91,6 +90,9 @@ impl FakeQuery {
 }
 
 impl QueryRunner for FakeQuery {
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.registry.get(url).cloned()
+    }
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let expression = match argv
             .iter()
@@ -105,10 +107,6 @@ impl QueryRunner for FakeQuery {
             expression,
         });
         Ok(self.outputs.borrow_mut().remove(0))
-    }
-
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        self.registry.get(url).cloned()
     }
 }
 
@@ -182,15 +180,15 @@ mod tests {
         let ok = FakeQuery::ok("out");
         assert_eq!(
             (ok.code, ok.stdout, ok.stderr),
-            (Some(0_i32), b"out".to_vec(), Vec::new())
+            (Some(0i32), b"out".to_vec(), Vec::new())
         );
         let failed = FakeQuery::failed("err");
         assert_eq!(
             (failed.code, failed.stdout, failed.stderr),
-            (Some(2_i32), Vec::new(), b"err".to_vec())
+            (Some(2i32), Vec::new(), b"err".to_vec())
         );
         let raw = FakeQuery::raw(vec![0xff]);
-        assert_eq!((raw.code, raw.stdout), (Some(0_i32), vec![0xff]));
+        assert_eq!((raw.code, raw.stdout), (Some(0i32), vec![0xff]));
         let rule = graph_rule("//a:a", &[], &[]);
         let graph = FakeQuery::graph(slice::from_ref(&rule));
         assert_eq!(graph.stdout, format!("{rule}\n").into_bytes());

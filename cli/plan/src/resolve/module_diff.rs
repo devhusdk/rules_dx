@@ -1,3 +1,190 @@
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEAD: &str = "module(name = \"root\")\n\
+bazel_dep(name = \"gazelle\", version = \"0.54.0\")\n\
+bazel_dep(name = \"rules_go\", version = \"0.60.0\")\n\
+go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n\
+go_deps.from_file(go_mod = \"//third_party/go:go.mod\")\n\
+use_repo(go_deps, \"com_github_x_y\")\n\
+crate = use_extension(\"//rust:extensions.bzl\", \"cargo\")\n\
+crate.spec(package = \"serde\", version = \"1\")\n\
+use_repo(crate, \"crates\")\n\
+http = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\n\
+http(name = \"blob\", urls = [\"a\"])\n\
+http(name = \"other\", urls = [\"b\"])\n\
+register_toolchains(\"//tc:all\")\n";
+
+    fn diff(base: &str, head: &str) -> Result<ModuleDiff, dx_error::DxError> {
+        let parse = |text: &str| vec![ModuleFile::parse(text).expect("parses")];
+        module_diff(&parse(base), &parse(head))
+    }
+
+    fn repo(base: &str, extension: &str, name: &str) -> Scope {
+        Scope::Repo {
+            base: base.to_owned(),
+            extension: extension.to_owned(),
+            name: name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn comments_and_formatting_change_nothing() {
+        let head = HEAD
+            .replace("register_toolchains", "# note\nregister_toolchains")
+            .replace("\"0.54.0\")", "\"0.54.0\",  # floor: x\n)");
+        assert_eq!(diff(HEAD, &head), Ok(ModuleDiff::default()));
+    }
+
+    #[test]
+    fn go_deps_tags_select_every_go_deps_repo() {
+        let all = BTreeSet::from([Scope::extension("gazelle+", "go_deps")]);
+        for extra in [
+            "go_deps.module(path = \"github.com/x/y\", sum = \"h1:a\", version = \"v1.1.0\")\n",
+            "go_deps.module(path = \"github.com/fatih/color\", indirect = True, sum = \"h1:b\", version = \"v1.19.0\")\n",
+            "go_deps.gazelle_override(path = \"github.com/x/y\", directives = [\"x\"])\n",
+            "go_deps.gazelle_default_attributes(directives = [\"x\"])\n",
+            "dev = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\", dev_dependency = True)\n\
+dev.module(path = \"github.com/fatih/color\", indirect = False, sum = \"h1:b\", version = \"v1.19.0\")\n",
+        ] {
+            let head = format!("{HEAD}{extra}");
+            assert_eq!(diff(HEAD, &head).expect("narrows").scopes, all, "{extra}");
+        }
+        let head = format!(
+            "{HEAD}dev = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\", dev_dependency = True)\n\
+dev.module(path = \"github.com/rhysd/actionlint\", sum = \"h1:a\", version = \"v1.7.13\")\n\
+use_repo(dev, \"com_github_rhysd_actionlint\")\n"
+        );
+        let mut expected = all;
+        expected.insert(repo("gazelle+", "go_deps", "com_github_rhysd_actionlint"));
+        assert_eq!(diff(HEAD, &head).expect("narrows").scopes, expected);
+    }
+
+    #[test]
+    fn other_extension_tags_select_their_extension() {
+        let head = HEAD.replace("version = \"1\")", "version = \"2\")");
+        assert_eq!(
+            diff(HEAD, &head).expect("narrows").scopes,
+            BTreeSet::from([Scope::extension(ROOT, "cargo")])
+        );
+    }
+
+    #[test]
+    fn repo_rule_instances_select_their_repo() {
+        let head = HEAD.replace("urls = [\"a\"]", "urls = [\"c\"]");
+        assert_eq!(
+            diff(HEAD, &head).expect("narrows").scopes,
+            BTreeSet::from([repo(ROOT, "http_archive", "blob")])
+        );
+    }
+
+    #[test]
+    fn version_bumps_added_deps_and_overrides_name_modules() {
+        let head = format!(
+            "{}bazel_dep(name = \"new\", version = \"1\")\nsingle_version_override(module_name = \"rules_go\", patches = [\"//p:x.patch\"])\n",
+            HEAD.replace("0.54.0", "0.55.0")
+        );
+        let found = diff(HEAD, &head).expect("narrows");
+        assert_eq!(
+            found.deps,
+            BTreeMap::from([
+                ("gazelle".to_owned(), "0.55.0".to_owned()),
+                ("new".to_owned(), "1".to_owned()),
+            ])
+        );
+        assert_eq!(found.modules, BTreeSet::from(["rules_go".to_owned()]));
+    }
+
+    #[test]
+    fn unknown_edits_widen() {
+        for (head, what) in [
+            (HEAD.replace("\"root\"", "\"renamed\""), "module"),
+            (HEAD.replace("//tc:all", "//tc2:all"), "register_toolchains"),
+            (
+                HEAD.replace(", \"com_github_x_y\"", ""),
+                "use_repo \"com_github_x_y\"",
+            ),
+            (
+                HEAD.replace("http(name = \"other\", urls = [\"b\"])\n", ""),
+                "http_archive other",
+            ),
+            (
+                HEAD.replace("bazel_dep(name = \"rules_go\", version = \"0.60.0\")\n", ""),
+                "bazel_dep rules_go",
+            ),
+            (
+                HEAD.replace(
+                    "version = \"0.60.0\")",
+                    "version = \"0.60.0\", dev_dependency = True)",
+                ),
+                "bazel_dep rules_go",
+            ),
+            (format!("{HEAD}X = \"a\"\n"), "top-level statements"),
+            (format!("{HEAD}print(\"x\")\n"), "print"),
+            (
+                format!("{HEAD}e = use_extension(\"@nobody//:e.bzl\", \"e\")\n"),
+                "use_extension",
+            ),
+        ] {
+            assert_eq!(diff(HEAD, &head), Err(changes(what)), "{head}");
+        }
+    }
+
+    #[test]
+    fn comments_inside_strings_are_kept() {
+        assert_eq!(
+            strip_comments("x = \"a#b\" # c\ny = '''q#\"'''# d\n"),
+            "x = \"a#b\" \ny = '''q#\"'''\n"
+        );
+    }
+
+    #[test]
+    fn named_files_map_to_their_extension_repo_or_module() {
+        let text = format!(
+            "{HEAD}crate.annotation(crate = \"x\", patches = [\"@root//rust:x.patch\"])\nhttp(name = \"third\", build_file = \":third.BUILD\")\nsingle_version_override(module_name = \"rules_go\", patches = [\"//p:go.patch\"])\n"
+        );
+        let files = vec![ModuleFile::parse(&text).expect("parses")];
+        let named = named_files(&files, &[Some("//ext:deps.MODULE.bazel".to_owned())]);
+        let one = |path: &str| named.get(path).cloned().unwrap_or_default();
+        assert_eq!(
+            one("rust/x.patch"),
+            BTreeSet::from([Named::Scope(Scope::extension(ROOT, "cargo"))])
+        );
+        assert_eq!(
+            one("ext/third.BUILD"),
+            BTreeSet::from([Named::Scope(repo(ROOT, "http_archive", "third"))])
+        );
+        assert_eq!(
+            one("p/go.patch"),
+            BTreeSet::from([Named::Module("rules_go".to_owned())])
+        );
+        assert_eq!(
+            one("third_party/go/go.mod"),
+            BTreeSet::from([Named::Scope(Scope::extension("gazelle+", "go_deps"))])
+        );
+    }
+
+    #[test]
+    fn imported_repos_name_their_canonical_scope() {
+        let files = vec![ModuleFile::parse(HEAD).expect("parses")];
+        let repos = imported(&files, ROOT);
+        assert_eq!(
+            repos.get("com_github_x_y"),
+            Some(&repo("gazelle+", "go_deps", "com_github_x_y"))
+        );
+        assert_eq!(repos.get("crates"), Some(&repo(ROOT, "cargo", "crates")));
+        assert_eq!(repos.get("blob"), Some(&repo(ROOT, "http_archive", "blob")));
+        assert!(covers(
+            &Scope::extension("gazelle+", "go_deps"),
+            &repo("gazelle+", "go_deps", "com_github_x_y")
+        ));
+        assert!(!covers(
+            &Scope::extension(ROOT, "cargo"),
+            &repo("gazelle+", "go_deps", "com_github_x_y")
+        ));
+    }
+}
 use std::collections::{BTreeMap, BTreeSet};
 
 use dx_module_bazel::{Call, ModuleFile, Value};
@@ -19,22 +206,28 @@ struct Usage {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Dep {
-    version: Option<String>,
     rest: String,
+    version: Option<String>,
 }
 
 #[derive(Debug, Default)]
 struct Side {
     deps: BTreeMap<String, Dep>,
-    overrides: BTreeMap<String, Vec<String>>,
-    usages: BTreeMap<Scope, Usage>,
-    rules: BTreeMap<String, BTreeMap<String, Vec<String>>>,
     other: Vec<(String, String)>,
+    overrides: BTreeMap<String, Vec<String>>,
+    rules: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    usages: BTreeMap<Scope, Usage>,
 }
 
 enum Binding {
     Extension(Scope),
     Rule(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Named {
+    Module(String),
+    Scope(Scope),
 }
 
 fn changes(what: &str) -> dx_error::DxError {
@@ -512,12 +705,6 @@ pub(crate) fn imported(files: &[ModuleFile], module: &str) -> BTreeMap<String, S
     repos
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Named {
-    Scope(Scope),
-    Module(String),
-}
-
 fn main_path(label: &str, package: &str, own: &[String]) -> Option<String> {
     let label = match label.strip_prefix('@') {
         Some(rest) => {
@@ -629,193 +816,5 @@ pub(crate) fn covers(changed: &Scope, repo: &Scope) -> bool {
             name,
         } => changed.matches(&format!("{base}+{extension}+{name}")),
         Scope::Extension { base: _, name: _ } | Scope::Module(_) => changed == repo,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const HEAD: &str = "module(name = \"root\")\n\
-bazel_dep(name = \"gazelle\", version = \"0.54.0\")\n\
-bazel_dep(name = \"rules_go\", version = \"0.60.0\")\n\
-go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n\
-go_deps.from_file(go_mod = \"//third_party/go:go.mod\")\n\
-use_repo(go_deps, \"com_github_x_y\")\n\
-crate = use_extension(\"//rust:extensions.bzl\", \"cargo\")\n\
-crate.spec(package = \"serde\", version = \"1\")\n\
-use_repo(crate, \"crates\")\n\
-http = use_repo_rule(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\n\
-http(name = \"blob\", urls = [\"a\"])\n\
-http(name = \"other\", urls = [\"b\"])\n\
-register_toolchains(\"//tc:all\")\n";
-
-    fn diff(base: &str, head: &str) -> Result<ModuleDiff, dx_error::DxError> {
-        let parse = |text: &str| vec![ModuleFile::parse(text).expect("parses")];
-        module_diff(&parse(base), &parse(head))
-    }
-
-    fn repo(base: &str, extension: &str, name: &str) -> Scope {
-        Scope::Repo {
-            base: base.to_owned(),
-            extension: extension.to_owned(),
-            name: name.to_owned(),
-        }
-    }
-
-    #[test]
-    fn comments_and_formatting_change_nothing() {
-        let head = HEAD
-            .replace("register_toolchains", "# note\nregister_toolchains")
-            .replace("\"0.54.0\")", "\"0.54.0\",  # floor: x\n)");
-        assert_eq!(diff(HEAD, &head), Ok(ModuleDiff::default()));
-    }
-
-    #[test]
-    fn go_deps_tags_select_every_go_deps_repo() {
-        let all = BTreeSet::from([Scope::extension("gazelle+", "go_deps")]);
-        for extra in [
-            "go_deps.module(path = \"github.com/x/y\", sum = \"h1:a\", version = \"v1.1.0\")\n",
-            "go_deps.module(path = \"github.com/fatih/color\", indirect = True, sum = \"h1:b\", version = \"v1.19.0\")\n",
-            "go_deps.gazelle_override(path = \"github.com/x/y\", directives = [\"x\"])\n",
-            "go_deps.gazelle_default_attributes(directives = [\"x\"])\n",
-            "dev = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\", dev_dependency = True)\n\
-dev.module(path = \"github.com/fatih/color\", indirect = False, sum = \"h1:b\", version = \"v1.19.0\")\n",
-        ] {
-            let head = format!("{HEAD}{extra}");
-            assert_eq!(diff(HEAD, &head).expect("narrows").scopes, all, "{extra}");
-        }
-        let head = format!(
-            "{HEAD}dev = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\", dev_dependency = True)\n\
-dev.module(path = \"github.com/rhysd/actionlint\", sum = \"h1:a\", version = \"v1.7.13\")\n\
-use_repo(dev, \"com_github_rhysd_actionlint\")\n"
-        );
-        let mut expected = all;
-        expected.insert(repo("gazelle+", "go_deps", "com_github_rhysd_actionlint"));
-        assert_eq!(diff(HEAD, &head).expect("narrows").scopes, expected);
-    }
-
-    #[test]
-    fn other_extension_tags_select_their_extension() {
-        let head = HEAD.replace("version = \"1\")", "version = \"2\")");
-        assert_eq!(
-            diff(HEAD, &head).expect("narrows").scopes,
-            BTreeSet::from([Scope::extension(ROOT, "cargo")])
-        );
-    }
-
-    #[test]
-    fn repo_rule_instances_select_their_repo() {
-        let head = HEAD.replace("urls = [\"a\"]", "urls = [\"c\"]");
-        assert_eq!(
-            diff(HEAD, &head).expect("narrows").scopes,
-            BTreeSet::from([repo(ROOT, "http_archive", "blob")])
-        );
-    }
-
-    #[test]
-    fn version_bumps_added_deps_and_overrides_name_modules() {
-        let head = format!(
-            "{}bazel_dep(name = \"new\", version = \"1\")\nsingle_version_override(module_name = \"rules_go\", patches = [\"//p:x.patch\"])\n",
-            HEAD.replace("0.54.0", "0.55.0")
-        );
-        let found = diff(HEAD, &head).expect("narrows");
-        assert_eq!(
-            found.deps,
-            BTreeMap::from([
-                ("gazelle".to_owned(), "0.55.0".to_owned()),
-                ("new".to_owned(), "1".to_owned()),
-            ])
-        );
-        assert_eq!(found.modules, BTreeSet::from(["rules_go".to_owned()]));
-    }
-
-    #[test]
-    fn unknown_edits_widen() {
-        for (head, what) in [
-            (HEAD.replace("\"root\"", "\"renamed\""), "module"),
-            (HEAD.replace("//tc:all", "//tc2:all"), "register_toolchains"),
-            (
-                HEAD.replace(", \"com_github_x_y\"", ""),
-                "use_repo \"com_github_x_y\"",
-            ),
-            (
-                HEAD.replace("http(name = \"other\", urls = [\"b\"])\n", ""),
-                "http_archive other",
-            ),
-            (
-                HEAD.replace("bazel_dep(name = \"rules_go\", version = \"0.60.0\")\n", ""),
-                "bazel_dep rules_go",
-            ),
-            (
-                HEAD.replace(
-                    "version = \"0.60.0\")",
-                    "version = \"0.60.0\", dev_dependency = True)",
-                ),
-                "bazel_dep rules_go",
-            ),
-            (format!("{HEAD}X = \"a\"\n"), "top-level statements"),
-            (format!("{HEAD}print(\"x\")\n"), "print"),
-            (
-                format!("{HEAD}e = use_extension(\"@nobody//:e.bzl\", \"e\")\n"),
-                "use_extension",
-            ),
-        ] {
-            assert_eq!(diff(HEAD, &head), Err(changes(what)), "{head}");
-        }
-    }
-
-    #[test]
-    fn comments_inside_strings_are_kept() {
-        assert_eq!(
-            strip_comments("x = \"a#b\" # c\ny = '''q#\"'''# d\n"),
-            "x = \"a#b\" \ny = '''q#\"'''\n"
-        );
-    }
-
-    #[test]
-    fn named_files_map_to_their_extension_repo_or_module() {
-        let text = format!(
-            "{HEAD}crate.annotation(crate = \"x\", patches = [\"@root//rust:x.patch\"])\nhttp(name = \"third\", build_file = \":third.BUILD\")\nsingle_version_override(module_name = \"rules_go\", patches = [\"//p:go.patch\"])\n"
-        );
-        let files = vec![ModuleFile::parse(&text).expect("parses")];
-        let named = named_files(&files, &[Some("//ext:deps.MODULE.bazel".to_owned())]);
-        let one = |path: &str| named.get(path).cloned().unwrap_or_default();
-        assert_eq!(
-            one("rust/x.patch"),
-            BTreeSet::from([Named::Scope(Scope::extension(ROOT, "cargo"))])
-        );
-        assert_eq!(
-            one("ext/third.BUILD"),
-            BTreeSet::from([Named::Scope(repo(ROOT, "http_archive", "third"))])
-        );
-        assert_eq!(
-            one("p/go.patch"),
-            BTreeSet::from([Named::Module("rules_go".to_owned())])
-        );
-        assert_eq!(
-            one("third_party/go/go.mod"),
-            BTreeSet::from([Named::Scope(Scope::extension("gazelle+", "go_deps"))])
-        );
-    }
-
-    #[test]
-    fn imported_repos_name_their_canonical_scope() {
-        let files = vec![ModuleFile::parse(HEAD).expect("parses")];
-        let repos = imported(&files, ROOT);
-        assert_eq!(
-            repos.get("com_github_x_y"),
-            Some(&repo("gazelle+", "go_deps", "com_github_x_y"))
-        );
-        assert_eq!(repos.get("crates"), Some(&repo(ROOT, "cargo", "crates")));
-        assert_eq!(repos.get("blob"), Some(&repo(ROOT, "http_archive", "blob")));
-        assert!(covers(
-            &Scope::extension("gazelle+", "go_deps"),
-            &repo("gazelle+", "go_deps", "com_github_x_y")
-        ));
-        assert!(!covers(
-            &Scope::extension(ROOT, "cargo"),
-            &repo("gazelle+", "go_deps", "com_github_x_y")
-        ));
     }
 }

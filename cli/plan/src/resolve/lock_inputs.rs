@@ -1,3 +1,644 @@
+#[cfg(test)]
+mod tests {
+    use dx_adopt::dependency_sets::Ecosystem;
+
+    use super::*;
+
+    const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
+    fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+        ecosystem.manifest_name()
+    }
+
+    fn module() -> String {
+        format!(
+            r#"
+module(name = "demo")
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.from_cargo(
+    cargo_lockfile = "//:{}",
+    lockfile = "//:cargo-bazel-lock.json",
+    manifests = ["//:{}"],
+)
+crate.from_cargo(
+    name = "tools",
+    cargo_lockfile = "//tools/rust:{}",
+)
+go = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
+"#,
+            Ecosystem::Cargo.lockfile(),
+            manifest_of(Ecosystem::Cargo),
+            Ecosystem::Cargo.lockfile()
+        )
+    }
+
+    fn lock(packages: &[(&str, &str, &[&str])]) -> String {
+        let mut out = String::from("version = 3\n");
+        for (name, version, deps) in packages {
+            out.push_str(&format!("\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"{REGISTRY}\"\n"));
+            if !deps.is_empty() {
+                let list: Vec<String> = deps.iter().map(|dep| format!(" \"{dep}\",")).collect();
+                out.push_str(&format!("dependencies = [\n{}\n]\n", list.join("\n")));
+            }
+        }
+        out
+    }
+
+    fn crates(entries: &[(&str, &[&str])]) -> ChangedCrates {
+        entries
+            .iter()
+            .map(|(name, versions)| {
+                (
+                    (*name).to_owned(),
+                    versions.iter().map(ToString::to_string).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn maven_artifacts_diff_by_entry() {
+        let base = r#"{"artifacts":{"com.a:b-c":{"version":"1","shasums":{"jar":"x"}},"d:e":{"version":"2"}}}"#;
+        let head = r#"{"artifacts":{"com.a:b-c":{"version":"1","shasums":{"jar":"x"}},"d:e":{"version":"3"},"f:g":{"version":"1"}}}"#;
+        let changed = changed_maven_artifacts(base, head).expect("diff");
+        assert_eq!(changed.keys().cloned().collect::<Vec<_>>(), ["d_e", "f_g"]);
+        assert!(changed_maven_artifacts("{}", head).is_err());
+        let hub = dx_families::hub("maven")
+            .expect("setup.hubs entry maven")
+            .hub
+            .as_str();
+        let at = |label: &str| label.replace("{hub}", hub);
+        let labels = [
+            "@@//:x",
+            "@@{hub}//:d_e",
+            "@@{hub}//:other",
+            "@@rules_jvm_external++maven+{hub}_f_g//jar:jar",
+        ]
+        .map(at);
+        assert_eq!(
+            maven_seeds(labels.iter().map(String::as_str), hub, &changed),
+            [
+                "@@{hub}//:d_e",
+                "@@rules_jvm_external++maven+{hub}_f_g//jar:jar"
+            ]
+            .map(at)
+        );
+    }
+
+    #[test]
+    fn gem_hubs_and_changed_gems() {
+        let ruby = dx_families::hub("ruby").expect("ruby hub");
+        let module = format!(
+            "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//third_party/ruby:{}\")\n",
+            ruby.lock.as_deref().expect("ruby lock")
+        );
+        let hubs = gem_hubs(&module).expect("hubs");
+        assert_eq!(
+            classify(
+                &format!(
+                    "third_party/ruby/{}",
+                    ruby.state.as_deref().expect("ruby state")
+                ),
+                &hubs
+            ),
+            LockKind::Ruby(vec!["gems".to_owned()])
+        );
+        assert_eq!(
+            classify(Ecosystem::Cargo.lockfile(), &hubs),
+            LockKind::Unknown
+        );
+        let lock = |rake: &str| {
+            format!(
+                "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake ({rake})\n    racc (1.8.1)\n\nPLATFORMS\n  ruby\n"
+            )
+        };
+        let change = changed_gems(&lock("13.0.0"), &lock("13.1.0")).expect("diff");
+        assert_eq!(change.crates, crates(&[("rake", &["13.0.0", "13.1.0"])]));
+        assert_eq!(
+            changed_gems(&lock("1"), &lock("1"))
+                .expect("same")
+                .crates
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn crate_hubs_read_literal_from_cargo_calls() {
+        let hubs = crate_hubs(&module()).expect("hubs");
+        assert_eq!(
+            hubs,
+            [
+                Hub {
+                    name: "crates".to_owned(),
+                    cargo_lockfile: Ecosystem::Cargo.lockfile().to_owned(),
+                    lockfile: Some("cargo-bazel-lock.json".to_owned()),
+                    pip: false,
+                    maven: false,
+                    go: false,
+                    gems: false,
+                    pnpm_lockfile: None,
+                },
+                Hub {
+                    name: "tools".to_owned(),
+                    cargo_lockfile: format!("tools/rust/{}", Ecosystem::Cargo.lockfile()),
+                    lockfile: None,
+                    pip: false,
+                    maven: false,
+                    go: false,
+                    gems: false,
+                    pnpm_lockfile: None,
+                },
+            ]
+        );
+        assert_eq!(crate_hubs("module(name = \"x\")\n"), Ok(Vec::new()));
+        let computed = &format!(
+            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = NAME, cargo_lockfile = \"//:{}\")\n",
+            Ecosystem::Cargo.lockfile()
+        );
+        assert!(crate_hubs(computed).is_err());
+        let other_repo = &format!(
+            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lockfile = \"@other//:{}\")\n",
+            Ecosystem::Cargo.lockfile()
+        );
+        assert!(crate_hubs(other_repo).is_err());
+        assert!(crate_hubs("crate.from_cargo(\n").is_err());
+    }
+
+    #[test]
+    fn go_hub_extension_files_classify() {
+        let module = &format!(
+            "go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_mod = \"//third_party/go:{}\")\n",
+            manifest_of(Ecosystem::Go)
+        );
+        let hubs = crate_hubs(module).expect("hubs");
+        let kind = LockKind::Go(vec!["go".to_owned()]);
+        assert_eq!(
+            classify(
+                &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
+                &hubs
+            ),
+            kind
+        );
+        assert_eq!(
+            classify(
+                &format!("third_party/go/{}", Ecosystem::Go.lockfile()),
+                &hubs
+            ),
+            kind
+        );
+    }
+
+    #[test]
+    fn go_deps_files_classify_and_select_every_go_deps_repo() {
+        let module = &format!(
+            "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:{}\")\n",
+            manifest_of(Ecosystem::Go)
+        );
+        let hubs = crate_hubs(module).expect("hubs");
+        let kind = LockKind::Go(vec!["go_deps".to_owned()]);
+        assert_eq!(
+            classify(
+                &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
+                &hubs
+            ),
+            kind
+        );
+        assert_eq!(
+            classify(
+                &format!("third_party/go/{}", Ecosystem::Go.lockfile()),
+                &hubs
+            ),
+            kind
+        );
+        assert_eq!(classify(Ecosystem::Go.lockfile(), &hubs), LockKind::Unknown);
+        let every = LockChange {
+            go: true,
+            ..LockChange::default()
+        };
+        let base = "module x\n\ngo 1.22\n\nrequire (\n\tgithub.com/a/b v1.0.0\n\tgolang.org/x/net v0.1.0 // indirect\n)\n";
+        let head = base.replace("v1.0.0", "v1.1.0");
+        assert_eq!(
+            changed_go(manifest_of(Ecosystem::Go), base, &head).ok(),
+            Some(every.clone())
+        );
+        let toolchain = base.replace("go 1.22", "go 1.23");
+        assert!(changed_go(manifest_of(Ecosystem::Go), base, &toolchain).is_err());
+        let sum = &format!(
+            "github.com/a/b v1.0.0 h1:x\ngithub.com/a/b v1.0.0/{} h1:y\n",
+            manifest_of(Ecosystem::Go)
+        );
+        let sum_head = sum.replace("h1:x", "h1:w");
+        assert_eq!(
+            changed_go(Ecosystem::Go.lockfile(), sum, &sum_head).ok(),
+            Some(every)
+        );
+        let labels = [
+            "@@gazelle++go_deps+com_github_a_b//:b",
+            "@@gazelle++go_deps+org_golang_x_net//:net",
+            "@@rules_dx++go+com_github_c_d//:d",
+            "@@+go_deps+com_github_e_f//:f",
+            "@@rules_go++go_sdk+go_sdk//:sdk",
+            "@@go_deps+//:x",
+        ];
+        assert_eq!(
+            go_seeds(labels.iter().copied(), "go_deps"),
+            [
+                "@@+go_deps+com_github_e_f//:f",
+                "@@gazelle++go_deps+com_github_a_b//:b",
+                "@@gazelle++go_deps+org_golang_x_net//:net",
+            ]
+        );
+        assert_eq!(
+            go_seeds(labels.iter().copied(), "go"),
+            ["@@rules_dx++go+com_github_c_d//:d"]
+        );
+    }
+
+    #[test]
+    fn classify_names_the_hubs_of_each_lock() {
+        let hubs = crate_hubs(&module()).expect("hubs");
+        assert_eq!(
+            classify(Ecosystem::Cargo.lockfile(), &hubs),
+            LockKind::Cargo(vec!["crates".to_owned()])
+        );
+        assert_eq!(
+            classify("cargo-bazel-lock.json", &hubs),
+            LockKind::CrateBazelLock(vec!["crates".to_owned()])
+        );
+        assert_eq!(
+            classify(
+                &format!("tools/rust/{}", Ecosystem::Cargo.lockfile()),
+                &hubs
+            ),
+            LockKind::Cargo(vec!["tools".to_owned()])
+        );
+        assert_eq!(classify("other.lock", &hubs), LockKind::Unknown);
+    }
+
+    #[test]
+    fn one_version_update_changes_only_that_crate() {
+        let base = lock(&[("serde", "1.0.1", &[]), ("itoa", "1.0.0", &[])]);
+        let head = lock(&[("serde", "1.0.2", &[]), ("itoa", "1.0.0", &[])]);
+        assert_eq!(
+            changed_crates(&base, &head),
+            Ok(crates(&[("serde", &["1.0.1", "1.0.2"])]))
+        );
+        assert_eq!(changed_crates(&base, &base), Ok(ChangedCrates::new()));
+        assert!(changed_crates(&base, "not toml [[[").is_err());
+    }
+
+    #[test]
+    fn a_crate_from_two_sources_keeps_both_entries() {
+        let entry = |source: &str| {
+            format!("\n[[package]]\nname = \"foo\"\nversion = \"1.0.0\"\nsource = \"{source}\"\n")
+        };
+        let git = |rev: &str| entry(&format!("git+https://example.com/foo#{rev}"));
+        let base = format!("version = 3\n{}{}", git("aaa"), entry(REGISTRY));
+        let head = format!("version = 3\n{}{}", git("bbb"), entry(REGISTRY));
+        assert_eq!(
+            changed_crates(&base, &head),
+            Ok(crates(&[("foo", &["1.0.0"])]))
+        );
+    }
+
+    #[test]
+    fn a_updated_dependency_selects_every_crate_that_reaches_it() {
+        let base = lock(&[
+            ("mio", "1.0.0", &[]),
+            ("tokio", "1.40.0", &["mio"]),
+            ("hyper", "1.0.0", &["tokio"]),
+            ("serde", "1.0.0", &[]),
+        ]);
+        let head = lock(&[
+            ("mio", "1.0.1", &[]),
+            ("tokio", "1.40.0", &["mio"]),
+            ("hyper", "1.0.0", &["tokio"]),
+            ("serde", "1.0.0", &[]),
+        ]);
+        assert_eq!(
+            changed_crates(&base, &head),
+            Ok(crates(&[
+                ("hyper", &["1.0.0"]),
+                ("mio", &["1.0.0", "1.0.1"]),
+                ("tokio", &["1.40.0"]),
+            ]))
+        );
+    }
+
+    fn bazel_lock_with(serde: &str, direct: &[&str], rename: Option<&str>) -> serde_json::Value {
+        let mut dep = serde_json::json!({"id": format!("serde {serde}"), "target": "serde"});
+        if let Some(rename) = rename {
+            dep["alias"] = rename.into();
+        }
+        serde_json::json!({
+            "checksum": format!("sum-{serde}"),
+            "crates": {
+                format!("serde {serde}"): {
+                    "name": "serde",
+                    "extra_aliased_targets": {"serde_extra": "x"},
+                },
+                "serde_json 1.0.0": {
+                    "name": "serde_json",
+                    "common_attrs": {"deps": [{"id": format!("serde {serde}"), "target": "serde"}]},
+                },
+                "app 0.1.0": {
+                    "name": "app",
+                    "common_attrs": {"deps": {"selects": {"cfg(unix)": [{"id": "serde_json 1.0.0", "target": "serde_json"}]}, "common": [dep]}},
+                },
+                "tool 0.2.0": {
+                    "name": "tool",
+                    "targets": [{"Binary": {"crate_name": "tool"}}],
+                },
+                "itoa 1.0.0": {"name": "itoa"},
+            },
+            "conditions": {"cfg(unix)": ["x86_64-unknown-linux-gnu"]},
+            "direct_deps": direct,
+            "direct_dev_deps": [],
+            "workspace_members": {"app 0.1.0": "app"},
+            "binary_crates": ["tool 0.2.0"],
+        })
+    }
+
+    fn bazel_lock(serde: &str, extra: &str) -> String {
+        bazel_lock_with(serde, &["serde_json 1.0.0", extra], None).to_string()
+    }
+
+    fn change(
+        base: &serde_json::Value,
+        head: &serde_json::Value,
+    ) -> Result<LockChange, dx_error::DxError> {
+        changed_crates_from_bazel_lock(&base.to_string(), &head.to_string())
+    }
+
+    fn names(items: &[&str]) -> BTreeSet<String> {
+        items.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn bazel_lock_diffs_crates_and_their_dependents() {
+        let change =
+            changed_crates_from_bazel_lock(&bazel_lock("1.0.1", ""), &bazel_lock("1.0.2", ""))
+                .expect("change");
+        assert_eq!(
+            change.crates,
+            crates(&[("serde", &["1.0.1", "1.0.2"]), ("serde_json", &["1.0.0"])])
+        );
+        assert_eq!(change.aliases, names(&["serde_extra"]));
+    }
+
+    #[test]
+    fn bazel_lock_direct_dep_update_narrows() {
+        let base = bazel_lock_with("1.0.1", &["serde 1.0.1"], None);
+        let head = bazel_lock_with("1.0.2", &["serde 1.0.2"], None);
+        let change = change(&base, &head).expect("narrowed");
+        assert!(change.crates.contains_key("serde"));
+        assert!(!change.crates.contains_key("app"));
+    }
+
+    #[test]
+    fn bazel_lock_changes_outside_crates_fail() {
+        let base = bazel_lock_with("1.0.1", &[], None);
+        let mut head = base.clone();
+        head["direct_deps"] = serde_json::json!(["serde 1.0.1"]);
+        head["workspace_members"] = serde_json::json!({});
+        assert_eq!(change(&base, &head), Ok(LockChange::default()));
+        let mut head = base.clone();
+        head["conditions"] = serde_json::json!({});
+        assert_eq!(
+            change(&base, &head),
+            Err(dx_error::DxError::failure(
+                "crate_universe lockfile changed conditions"
+            ))
+        );
+        let mut head = base.clone();
+        head["mystery"] = serde_json::json!(1i32);
+        assert!(change(&base, &head).is_err());
+        assert!(changed_crates_from_bazel_lock("[]", &bazel_lock("1.0.1", "")).is_err());
+        assert!(changed_crates_from_bazel_lock("{", &bazel_lock("1.0.1", "")).is_err());
+    }
+
+    #[test]
+    fn bazel_lock_aliases_cover_renames_extras_and_binaries() {
+        let base = bazel_lock_with("1.0.1", &[], Some("serde1"));
+        let head = bazel_lock_with("1.0.2", &[], Some("serde1"));
+        let aliases = change(&base, &head).expect("change").aliases;
+        assert_eq!(
+            aliases,
+            names(&["serde1", "serde1-1.0.1", "serde1-1.0.2", "serde_extra"])
+        );
+        let dropped = bazel_lock_with("1.0.1", &[], None);
+        let aliases = change(&base, &dropped).expect("change").aliases;
+        assert_eq!(aliases, names(&["serde1", "serde1-1.0.1"]));
+        let mut head = base.clone();
+        head["crates"]["tool 0.2.0"]["version"] = "x".into();
+        let aliases = change(&base, &head).expect("change").aliases;
+        assert_eq!(aliases, names(&["tool__tool", "tool-0.2.0__tool"]));
+    }
+
+    #[test]
+    fn seeds_match_hub_names_versioned_names_and_spoke_repos() {
+        let hub = dx_families::hub("cargo")
+            .expect("setup.hubs entry cargo")
+            .hub
+            .as_str();
+        let at = |label: &str| label.replace("{hub}", hub);
+        let labels = [
+            "@@rules_rust++crate+{hub}//:serde",
+            "@@rules_rust++crate+{hub}//:serde-1.0.2",
+            "@@rules_rust++crate+{hub}//:serde_json",
+            "@@rules_rust++crate+{hub}__serde-1.0.1//:serde",
+            "@@rules_rust~~crate~{hub}__serde-1.0.3//:serde",
+            "@@rules_rust++crate+{hub}__serde-1.0.2//:serde",
+            "@@rules_rust++crate+my_{hub}//:serde",
+            "@@{hub}//:serde",
+            "@@my{hub}+//:serde",
+            "@@{hub}+//:serde",
+            "//a:serde",
+            "@@rules_rust++crate+{hub}//:serde__bin",
+            "@@rules_rust++crate+{hub}//:serde-1.0.2__bin",
+            "@@rules_rust++crate+{hub}//serde:serde",
+            "@@rules_rust++crate+{hub}//:serde1",
+            "@@rules_rust++crate+{hub}//:serde_json__x",
+            "@@rules_rust++crate+{hub}//:serdex",
+            "@@rules_rust++crate+{hub}//:serde-1.0.3__x",
+        ]
+        .map(at);
+        assert_eq!(
+            seeds(
+                labels.iter().map(String::as_str),
+                hub,
+                &crates(&[("serde", &["1.0.1", "1.0.2"])]),
+                &names(&["serde1"])
+            ),
+            [
+                "@@{hub}+//:serde",
+                "@@{hub}//:serde",
+                "@@rules_rust++crate+{hub}//:serde",
+                "@@rules_rust++crate+{hub}//:serde-1.0.2",
+                "@@rules_rust++crate+{hub}//:serde-1.0.2__bin",
+                "@@rules_rust++crate+{hub}//:serde1",
+                "@@rules_rust++crate+{hub}//:serde__bin",
+                "@@rules_rust++crate+{hub}//serde:serde",
+                "@@rules_rust++crate+{hub}__serde-1.0.1//:serde",
+                "@@rules_rust++crate+{hub}__serde-1.0.2//:serde",
+            ]
+            .map(at)
+        );
+    }
+
+    #[test]
+    fn pip_requirements_diff_by_package() {
+        let base = "requests==2.0 \\\n    --hash=sha256:a\nFoo_Bar==1\n# c\nnumpy==1\n";
+        let head = "requests==2.1 \\\n    --hash=sha256:b\nfoo-bar==1\nflask==3\n";
+        let changed = changed_requirements(base, head).expect("diff");
+        let names: Vec<&str> = changed.keys().map(String::as_str).collect();
+        assert_eq!(names, ["flask", "numpy", "requests"]);
+    }
+
+    #[test]
+    fn pip_editable_rev_change_names_the_package() {
+        let base =
+            "-e git+https://x/foo@aaa#egg=Foo_Bar\n--editable=bar[extra] @ git+https://x/bar@aaa\n";
+        let head =
+            "-e git+https://x/foo@bbb#egg=Foo_Bar\n--editable=bar[extra] @ git+https://x/bar@bbb\n";
+        let changed = changed_requirements(base, head).expect("diff");
+        let names: Vec<&str> = changed.keys().map(String::as_str).collect();
+        assert_eq!(names, ["bar", "foo-bar"]);
+        assert!(changed_requirements(base, base).expect("diff").is_empty());
+    }
+
+    #[test]
+    fn pip_unnamed_option_change_widens() {
+        for (base, head) in [
+            ("-r other.txt\nfoo==1\n", "-r another.txt\nfoo==1\n"),
+            ("--index-url https://a\n", "--index-url https://b\n"),
+            ("-e ./libs/foo\n", "-e ./libs/bar\n"),
+        ] {
+            assert!(changed_requirements(base, head).is_err(), "{head}");
+        }
+        assert!(
+            changed_requirements("-r other.txt\nfoo==1\n", "-r other.txt\nfoo==2\n")
+                .is_ok_and(|changed| changed.contains_key("foo"))
+        );
+    }
+
+    #[test]
+    fn pip_hubs_and_seeds() {
+        let module = "pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\npip.parse(hub_name = \"pypi\", requirements_lock = \"//py:requirements_lock.txt\")\n";
+        let hubs = pip_hubs(module);
+        assert_eq!(
+            classify("py/requirements_lock.txt", &hubs),
+            LockKind::Pip(vec!["pypi".to_owned()])
+        );
+        let changed = changed_requirements("foo-bar==1\n", "foo-bar==2\n").expect("diff");
+        let labels = [
+            "@@rules_python++pip+pypi//foo_bar:pkg",
+            "@@rules_python++pip+pypi_311_foo_bar//:pkg",
+            "@@rules_python++pip+pypi//other:pkg",
+            "@@rules_python++pip+pypi_311_other//:pkg",
+        ];
+        assert_eq!(
+            pip_seeds(labels.iter().copied(), "pypi", &changed),
+            [labels[0], labels[1]]
+        );
+    }
+
+    fn npm_module() -> String {
+        format!(
+            r#"
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
+"#,
+            Ecosystem::Npm.lockfile()
+        )
+    }
+
+    fn pnpm_lock(packages: &[(&str, &str)], settings: &str) -> String {
+        let mut out = format!("lockfileVersion: '9.0'\n\nsettings:\n  {settings}\n\npackages:\n");
+        for (name, version) in packages {
+            out.push_str(&format!(
+                "\n  {name}@{version}:\n    resolution: {{integrity: sha512-abc}}\n"
+            ));
+        }
+        out
+    }
+
+    #[test]
+    fn rules_dx_hub_extensions_are_read_like_the_upstream_ones() {
+        let upstream = format!("{}{}", module(), npm_module());
+        let dx = upstream
+            .replace(
+                "use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")",
+                "use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")",
+            )
+            .replace(
+                "@aspect_rules_js//npm:extensions.bzl",
+                "@rules_dx//javascript:extensions.bzl",
+            );
+        assert_ne!(dx, upstream);
+        assert!(!dx.contains("@rules_rust//") && !dx.contains("@aspect_rules_js//"));
+        let hubs = crate_hubs(&dx).expect("hubs");
+        assert_ne!(hubs, [] as [Hub; 0]);
+        assert_eq!(hubs, crate_hubs(&upstream).expect("hubs"));
+        assert!(is_crate_extension("//rust:extensions.bzl", "cargo"));
+        assert!(!is_crate_extension(
+            "@rules_rust//rust:extensions.bzl",
+            "rust"
+        ));
+    }
+
+    #[test]
+    fn npm_translate_lock_hubs_classify_pnpm_locks() {
+        let hubs = crate_hubs(&npm_module()).expect("hubs");
+        assert_eq!(
+            classify(&format!("web/{}", Ecosystem::Npm.lockfile()), &hubs),
+            LockKind::Pnpm(vec!["npm".to_owned()])
+        );
+        assert_eq!(
+            classify(Ecosystem::Npm.lockfile(), &hubs),
+            LockKind::Unknown
+        );
+        assert!(
+            crate_hubs(
+                &npm_module().replace(&format!("\"//web:{}\"", Ecosystem::Npm.lockfile()), "LOCK")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn pnpm_diff_names_changed_packages_only() {
+        let base = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.0.0")], "a: 1");
+        let head = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.1.0")], "a: 1");
+        let change = changed_npm_packages(&base, &head).expect("diff");
+        assert!(change.npm);
+        assert_eq!(change.crates, crates(&[("lodash", &["4.0.0", "4.1.0"])]));
+        let settings = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.0.0")], "a: 2");
+        assert!(changed_npm_packages(&base, &settings).is_err());
+    }
+
+    #[test]
+    fn npm_seeds_match_hub_targets_and_version_spokes() {
+        let labels = [
+            "@@aspect_rules_js++npm+npm//lodash:pkg",
+            "@@aspect_rules_js++npm+npm//left-pad:pkg",
+            "@@aspect_rules_js++npm+npm__lodash__4.1.0//:pkg",
+            "@@aspect_rules_js++npm+npm__lodash__3.0.0//:pkg",
+            "@@aspect_rules_js++npm+npm__at_scope_a__1.0.0//:pkg",
+        ];
+        let changed = crates(&[("lodash", &["4.1.0"]), ("@scope/a", &["1.0.0"])]);
+        assert_eq!(
+            npm_seeds(labels.iter().copied(), "npm", &changed),
+            [
+                "@@aspect_rules_js++npm+npm//lodash:pkg",
+                "@@aspect_rules_js++npm+npm__at_scope_a__1.0.0//:pkg",
+                "@@aspect_rules_js++npm+npm__lodash__4.1.0//:pkg",
+            ]
+        );
+    }
+}
 use std::collections::{BTreeMap, BTreeSet};
 
 use dx_adopt::dependency_sets::Ecosystem;
@@ -9,16 +650,38 @@ use super::rule_graph::apparent_repo_matches;
 use dx_adopt::dependency_sets;
 use dx_audit::locks;
 
+const CRATE_EXTENSION_BZL: &str = "crate_universe:extensions.bzl";
+const NPM_EXTENSION_BZL: &str = "npm:extensions.bzl";
+const CARGO_HUB_BZL: &str = "//rust:extensions.bzl";
+const NPM_HUB_BZL: &str = "//javascript:extensions.bzl";
+
+const ID_LIST_KEYS: [&str; 4] = [
+    "direct_deps",
+    "direct_dev_deps",
+    "workspace_members",
+    "binary_crates",
+];
+
+const PIP_EXTENSION_BZL: &str = "python/extensions:pip.bzl";
+const PIP_REQUIREMENT_ARGS: &[&str] = &[
+    "requirements_lock",
+    "requirements_linux",
+    "requirements_darwin",
+    "requirements_windows",
+];
+
+const MAVEN_EXTENSION: &str = "extensions.bzl";
+
 pub(crate) type ChangedCrates = BTreeMap<String, BTreeSet<String>>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct LockChange {
-    pub(crate) crates: ChangedCrates,
     pub(crate) aliases: BTreeSet<String>,
-    pub(crate) pip: bool,
-    pub(crate) maven: bool,
+    pub(crate) crates: ChangedCrates,
     pub(crate) go: bool,
+    pub(crate) maven: bool,
     pub(crate) npm: bool,
+    pub(crate) pip: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -27,42 +690,29 @@ pub(crate) struct LockChange {
     reason = "independent on/off options, one per command line flag"
 )]
 pub(crate) struct Hub {
-    pub(crate) name: String,
     pub(crate) cargo_lockfile: String,
-    pub(crate) lockfile: Option<String>,
-    pub(crate) pip: bool,
-    pub(crate) maven: bool,
-    pub(crate) go: bool,
-    pub(crate) pnpm_lockfile: Option<String>,
     pub(crate) gems: bool,
+    pub(crate) go: bool,
+    pub(crate) lockfile: Option<String>,
+    pub(crate) maven: bool,
+    pub(crate) name: String,
+    pub(crate) pip: bool,
+    pub(crate) pnpm_lockfile: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum LockKind {
     Cargo(Vec<String>),
     CrateBazelLock(Vec<String>),
-    Pip(Vec<String>),
-    Maven(Vec<String>),
     Go(Vec<String>),
+    Maven(Vec<String>),
+    Pip(Vec<String>),
     Pnpm(Vec<String>),
     Ruby(Vec<String>),
     Unknown,
 }
 
 impl LockKind {
-    pub(crate) fn hubs(&self) -> &[String] {
-        match self {
-            Self::Cargo(hubs)
-            | Self::CrateBazelLock(hubs)
-            | Self::Pip(hubs)
-            | Self::Maven(hubs)
-            | Self::Go(hubs)
-            | Self::Pnpm(hubs)
-            | Self::Ruby(hubs) => hubs,
-            Self::Unknown => &[],
-        }
-    }
-
     pub(crate) fn changed(&self, base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
         match self {
             Self::Cargo(_) => Ok(LockChange {
@@ -96,20 +746,18 @@ impl LockKind {
             Self::Unknown => Err(dx_error::DxError::failure("unknown lock format".to_owned())),
         }
     }
-}
-
-const CRATE_EXTENSION_BZL: &str = "crate_universe:extensions.bzl";
-const NPM_EXTENSION_BZL: &str = "npm:extensions.bzl";
-const CARGO_HUB_BZL: &str = "//rust:extensions.bzl";
-const NPM_HUB_BZL: &str = "//javascript:extensions.bzl";
-
-pub(crate) fn is_crate_extension(bzl: &str, name: &str) -> bool {
-    (bzl.ends_with(CRATE_EXTENSION_BZL) && name == "crate")
-        || (bzl.ends_with(CARGO_HUB_BZL) && name == "cargo")
-}
-
-fn is_npm_extension(bzl: &str, name: &str) -> bool {
-    name == "npm" && (bzl.ends_with(NPM_EXTENSION_BZL) || bzl.ends_with(NPM_HUB_BZL))
+    pub(crate) fn hubs(&self) -> &[String] {
+        match self {
+            Self::Cargo(hubs)
+            | Self::CrateBazelLock(hubs)
+            | Self::Pip(hubs)
+            | Self::Maven(hubs)
+            | Self::Go(hubs)
+            | Self::Pnpm(hubs)
+            | Self::Ruby(hubs) => hubs,
+            Self::Unknown => &[],
+        }
+    }
 }
 
 type Key = (String, String);
@@ -121,6 +769,21 @@ struct Node {
 }
 
 type Nodes = BTreeMap<Key, Node>;
+
+#[derive(Default)]
+struct Requirements {
+    named: BTreeMap<String, String>,
+    options: BTreeSet<String>,
+}
+
+pub(crate) fn is_crate_extension(bzl: &str, name: &str) -> bool {
+    (bzl.ends_with(CRATE_EXTENSION_BZL) && name == "crate")
+        || (bzl.ends_with(CARGO_HUB_BZL) && name == "cargo")
+}
+
+fn is_npm_extension(bzl: &str, name: &str) -> bool {
+    name == "npm" && (bzl.ends_with(NPM_EXTENSION_BZL) || bzl.ends_with(NPM_HUB_BZL))
+}
 
 fn literal(
     call: &Call,
@@ -498,13 +1161,6 @@ fn json_object(
     }
 }
 
-const ID_LIST_KEYS: [&str; 4] = [
-    "direct_deps",
-    "direct_dev_deps",
-    "workspace_members",
-    "binary_crates",
-];
-
 fn id_set(lock: &serde_json::Map<String, serde_json::Value>, key: &str) -> BTreeSet<String> {
     match lock.get(key) {
         Some(serde_json::Value::Object(map)) => map.keys().cloned().collect(),
@@ -685,14 +1341,6 @@ pub(crate) fn seeds<'a>(
     out
 }
 
-const PIP_EXTENSION_BZL: &str = "python/extensions:pip.bzl";
-const PIP_REQUIREMENT_ARGS: &[&str] = &[
-    "requirements_lock",
-    "requirements_linux",
-    "requirements_darwin",
-    "requirements_windows",
-];
-
 pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
     let Ok(module) = ModuleFile::parse(module_text) else {
         return Vec::new();
@@ -747,12 +1395,6 @@ pub(crate) fn pip_hubs(module_text: &str) -> Vec<Hub> {
         }
     }
     hubs
-}
-
-#[derive(Default)]
-struct Requirements {
-    named: BTreeMap<String, String>,
-    options: BTreeSet<String>,
 }
 
 fn leading_name(text: &str) -> (String, &str) {
@@ -888,8 +1530,6 @@ pub(crate) fn pip_seeds<'a>(
     out.dedup();
     out
 }
-
-const MAVEN_EXTENSION: &str = "extensions.bzl";
 
 pub(crate) fn maven_hubs(module_text: &str) -> Vec<Hub> {
     let Ok(module) = ModuleFile::parse(module_text) else {
@@ -1288,646 +1928,4 @@ pub(crate) fn npm_seeds<'a>(
     out.sort();
     out.dedup();
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use dx_adopt::dependency_sets::Ecosystem;
-
-    fn manifest_of(ecosystem: Ecosystem) -> &'static str {
-        ecosystem.manifest_name()
-    }
-
-    use super::*;
-
-    fn module() -> String {
-        format!(
-            r#"
-module(name = "demo")
-crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
-crate.from_cargo(
-    cargo_lockfile = "//:{}",
-    lockfile = "//:cargo-bazel-lock.json",
-    manifests = ["//:{}"],
-)
-crate.from_cargo(
-    name = "tools",
-    cargo_lockfile = "//tools/rust:{}",
-)
-go = use_extension("@gazelle//:extensions.bzl", "go_deps")
-go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
-"#,
-            Ecosystem::Cargo.lockfile(),
-            manifest_of(Ecosystem::Cargo),
-            Ecosystem::Cargo.lockfile()
-        )
-    }
-
-    const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
-
-    fn lock(packages: &[(&str, &str, &[&str])]) -> String {
-        let mut out = String::from("version = 3\n");
-        for (name, version, deps) in packages {
-            out.push_str(&format!("\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"{REGISTRY}\"\n"));
-            if !deps.is_empty() {
-                let list: Vec<String> = deps.iter().map(|dep| format!(" \"{dep}\",")).collect();
-                out.push_str(&format!("dependencies = [\n{}\n]\n", list.join("\n")));
-            }
-        }
-        out
-    }
-
-    fn crates(entries: &[(&str, &[&str])]) -> ChangedCrates {
-        entries
-            .iter()
-            .map(|(name, versions)| {
-                (
-                    (*name).to_owned(),
-                    versions.iter().map(ToString::to_string).collect(),
-                )
-            })
-            .collect()
-    }
-
-    #[test]
-    fn maven_artifacts_diff_by_entry() {
-        let base = r#"{"artifacts":{"com.a:b-c":{"version":"1","shasums":{"jar":"x"}},"d:e":{"version":"2"}}}"#;
-        let head = r#"{"artifacts":{"com.a:b-c":{"version":"1","shasums":{"jar":"x"}},"d:e":{"version":"3"},"f:g":{"version":"1"}}}"#;
-        let changed = changed_maven_artifacts(base, head).expect("diff");
-        assert_eq!(changed.keys().cloned().collect::<Vec<_>>(), ["d_e", "f_g"]);
-        assert!(changed_maven_artifacts("{}", head).is_err());
-        let hub = dx_families::hub("maven")
-            .expect("setup.hubs entry maven")
-            .hub
-            .as_str();
-        let at = |label: &str| label.replace("{hub}", hub);
-        let labels = [
-            "@@//:x",
-            "@@{hub}//:d_e",
-            "@@{hub}//:other",
-            "@@rules_jvm_external++maven+{hub}_f_g//jar:jar",
-        ]
-        .map(at);
-        assert_eq!(
-            maven_seeds(labels.iter().map(String::as_str), hub, &changed),
-            [
-                "@@{hub}//:d_e",
-                "@@rules_jvm_external++maven+{hub}_f_g//jar:jar"
-            ]
-            .map(at)
-        );
-    }
-
-    #[test]
-    fn gem_hubs_and_changed_gems() {
-        let ruby = dx_families::hub("ruby").expect("ruby hub");
-        let module = format!(
-            "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//third_party/ruby:{}\")\n",
-            ruby.lock.as_deref().expect("ruby lock")
-        );
-        let hubs = gem_hubs(&module).expect("hubs");
-        assert_eq!(
-            classify(
-                &format!(
-                    "third_party/ruby/{}",
-                    ruby.state.as_deref().expect("ruby state")
-                ),
-                &hubs
-            ),
-            LockKind::Ruby(vec!["gems".to_owned()])
-        );
-        assert_eq!(
-            classify(Ecosystem::Cargo.lockfile(), &hubs),
-            LockKind::Unknown
-        );
-        let lock = |rake: &str| {
-            format!(
-                "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake ({rake})\n    racc (1.8.1)\n\nPLATFORMS\n  ruby\n"
-            )
-        };
-        let change = changed_gems(&lock("13.0.0"), &lock("13.1.0")).expect("diff");
-        assert_eq!(change.crates, crates(&[("rake", &["13.0.0", "13.1.0"])]));
-        assert_eq!(
-            changed_gems(&lock("1"), &lock("1"))
-                .expect("same")
-                .crates
-                .len(),
-            0
-        );
-    }
-
-    #[test]
-    fn crate_hubs_read_literal_from_cargo_calls() {
-        let hubs = crate_hubs(&module()).expect("hubs");
-        assert_eq!(
-            hubs,
-            [
-                Hub {
-                    name: "crates".to_owned(),
-                    cargo_lockfile: Ecosystem::Cargo.lockfile().to_owned(),
-                    lockfile: Some("cargo-bazel-lock.json".to_owned()),
-                    pip: false,
-                    maven: false,
-                    go: false,
-                    gems: false,
-                    pnpm_lockfile: None,
-                },
-                Hub {
-                    name: "tools".to_owned(),
-                    cargo_lockfile: format!("tools/rust/{}", Ecosystem::Cargo.lockfile()),
-                    lockfile: None,
-                    pip: false,
-                    maven: false,
-                    go: false,
-                    gems: false,
-                    pnpm_lockfile: None,
-                },
-            ]
-        );
-        assert_eq!(crate_hubs("module(name = \"x\")\n"), Ok(Vec::new()));
-        let computed = &format!(
-            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = NAME, cargo_lockfile = \"//:{}\")\n",
-            Ecosystem::Cargo.lockfile()
-        );
-        assert!(crate_hubs(computed).is_err());
-        let other_repo = &format!(
-            "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(cargo_lockfile = \"@other//:{}\")\n",
-            Ecosystem::Cargo.lockfile()
-        );
-        assert!(crate_hubs(other_repo).is_err());
-        assert!(crate_hubs("crate.from_cargo(\n").is_err());
-    }
-
-    #[test]
-    fn go_hub_extension_files_classify() {
-        let module = &format!(
-            "go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_mod = \"//third_party/go:{}\")\n",
-            manifest_of(Ecosystem::Go)
-        );
-        let hubs = crate_hubs(module).expect("hubs");
-        let kind = LockKind::Go(vec!["go".to_owned()]);
-        assert_eq!(
-            classify(
-                &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
-                &hubs
-            ),
-            kind
-        );
-        assert_eq!(
-            classify(
-                &format!("third_party/go/{}", Ecosystem::Go.lockfile()),
-                &hubs
-            ),
-            kind
-        );
-    }
-
-    #[test]
-    fn go_deps_files_classify_and_select_every_go_deps_repo() {
-        let module = &format!(
-            "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:{}\")\n",
-            manifest_of(Ecosystem::Go)
-        );
-        let hubs = crate_hubs(module).expect("hubs");
-        let kind = LockKind::Go(vec!["go_deps".to_owned()]);
-        assert_eq!(
-            classify(
-                &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
-                &hubs
-            ),
-            kind
-        );
-        assert_eq!(
-            classify(
-                &format!("third_party/go/{}", Ecosystem::Go.lockfile()),
-                &hubs
-            ),
-            kind
-        );
-        assert_eq!(classify(Ecosystem::Go.lockfile(), &hubs), LockKind::Unknown);
-        let every = LockChange {
-            go: true,
-            ..LockChange::default()
-        };
-        let base = "module x\n\ngo 1.22\n\nrequire (\n\tgithub.com/a/b v1.0.0\n\tgolang.org/x/net v0.1.0 // indirect\n)\n";
-        let head = base.replace("v1.0.0", "v1.1.0");
-        assert_eq!(
-            changed_go(manifest_of(Ecosystem::Go), base, &head).ok(),
-            Some(every.clone())
-        );
-        let toolchain = base.replace("go 1.22", "go 1.23");
-        assert!(changed_go(manifest_of(Ecosystem::Go), base, &toolchain).is_err());
-        let sum = &format!(
-            "github.com/a/b v1.0.0 h1:x\ngithub.com/a/b v1.0.0/{} h1:y\n",
-            manifest_of(Ecosystem::Go)
-        );
-        let sum_head = sum.replace("h1:x", "h1:w");
-        assert_eq!(
-            changed_go(Ecosystem::Go.lockfile(), sum, &sum_head).ok(),
-            Some(every)
-        );
-        let labels = [
-            "@@gazelle++go_deps+com_github_a_b//:b",
-            "@@gazelle++go_deps+org_golang_x_net//:net",
-            "@@rules_dx++go+com_github_c_d//:d",
-            "@@+go_deps+com_github_e_f//:f",
-            "@@rules_go++go_sdk+go_sdk//:sdk",
-            "@@go_deps+//:x",
-        ];
-        assert_eq!(
-            go_seeds(labels.iter().copied(), "go_deps"),
-            [
-                "@@+go_deps+com_github_e_f//:f",
-                "@@gazelle++go_deps+com_github_a_b//:b",
-                "@@gazelle++go_deps+org_golang_x_net//:net",
-            ]
-        );
-        assert_eq!(
-            go_seeds(labels.iter().copied(), "go"),
-            ["@@rules_dx++go+com_github_c_d//:d"]
-        );
-    }
-
-    #[test]
-    fn classify_names_the_hubs_of_each_lock() {
-        let hubs = crate_hubs(&module()).expect("hubs");
-        assert_eq!(
-            classify(Ecosystem::Cargo.lockfile(), &hubs),
-            LockKind::Cargo(vec!["crates".to_owned()])
-        );
-        assert_eq!(
-            classify("cargo-bazel-lock.json", &hubs),
-            LockKind::CrateBazelLock(vec!["crates".to_owned()])
-        );
-        assert_eq!(
-            classify(
-                &format!("tools/rust/{}", Ecosystem::Cargo.lockfile()),
-                &hubs
-            ),
-            LockKind::Cargo(vec!["tools".to_owned()])
-        );
-        assert_eq!(classify("other.lock", &hubs), LockKind::Unknown);
-    }
-
-    #[test]
-    fn one_version_update_changes_only_that_crate() {
-        let base = lock(&[("serde", "1.0.1", &[]), ("itoa", "1.0.0", &[])]);
-        let head = lock(&[("serde", "1.0.2", &[]), ("itoa", "1.0.0", &[])]);
-        assert_eq!(
-            changed_crates(&base, &head),
-            Ok(crates(&[("serde", &["1.0.1", "1.0.2"])]))
-        );
-        assert_eq!(changed_crates(&base, &base), Ok(ChangedCrates::new()));
-        assert!(changed_crates(&base, "not toml [[[").is_err());
-    }
-
-    #[test]
-    fn a_crate_from_two_sources_keeps_both_entries() {
-        let entry = |source: &str| {
-            format!("\n[[package]]\nname = \"foo\"\nversion = \"1.0.0\"\nsource = \"{source}\"\n")
-        };
-        let git = |rev: &str| entry(&format!("git+https://example.com/foo#{rev}"));
-        let base = format!("version = 3\n{}{}", git("aaa"), entry(REGISTRY));
-        let head = format!("version = 3\n{}{}", git("bbb"), entry(REGISTRY));
-        assert_eq!(
-            changed_crates(&base, &head),
-            Ok(crates(&[("foo", &["1.0.0"])]))
-        );
-    }
-
-    #[test]
-    fn a_updated_dependency_selects_every_crate_that_reaches_it() {
-        let base = lock(&[
-            ("mio", "1.0.0", &[]),
-            ("tokio", "1.40.0", &["mio"]),
-            ("hyper", "1.0.0", &["tokio"]),
-            ("serde", "1.0.0", &[]),
-        ]);
-        let head = lock(&[
-            ("mio", "1.0.1", &[]),
-            ("tokio", "1.40.0", &["mio"]),
-            ("hyper", "1.0.0", &["tokio"]),
-            ("serde", "1.0.0", &[]),
-        ]);
-        assert_eq!(
-            changed_crates(&base, &head),
-            Ok(crates(&[
-                ("hyper", &["1.0.0"]),
-                ("mio", &["1.0.0", "1.0.1"]),
-                ("tokio", &["1.40.0"]),
-            ]))
-        );
-    }
-
-    fn bazel_lock_with(serde: &str, direct: &[&str], rename: Option<&str>) -> serde_json::Value {
-        let mut dep = serde_json::json!({"id": format!("serde {serde}"), "target": "serde"});
-        if let Some(rename) = rename {
-            dep["alias"] = rename.into();
-        }
-        serde_json::json!({
-            "checksum": format!("sum-{serde}"),
-            "crates": {
-                format!("serde {serde}"): {
-                    "name": "serde",
-                    "extra_aliased_targets": {"serde_extra": "x"},
-                },
-                "serde_json 1.0.0": {
-                    "name": "serde_json",
-                    "common_attrs": {"deps": [{"id": format!("serde {serde}"), "target": "serde"}]},
-                },
-                "app 0.1.0": {
-                    "name": "app",
-                    "common_attrs": {"deps": {"selects": {"cfg(unix)": [{"id": "serde_json 1.0.0", "target": "serde_json"}]}, "common": [dep]}},
-                },
-                "tool 0.2.0": {
-                    "name": "tool",
-                    "targets": [{"Binary": {"crate_name": "tool"}}],
-                },
-                "itoa 1.0.0": {"name": "itoa"},
-            },
-            "conditions": {"cfg(unix)": ["x86_64-unknown-linux-gnu"]},
-            "direct_deps": direct,
-            "direct_dev_deps": [],
-            "workspace_members": {"app 0.1.0": "app"},
-            "binary_crates": ["tool 0.2.0"],
-        })
-    }
-
-    fn bazel_lock(serde: &str, extra: &str) -> String {
-        bazel_lock_with(serde, &["serde_json 1.0.0", extra], None).to_string()
-    }
-
-    fn change(
-        base: &serde_json::Value,
-        head: &serde_json::Value,
-    ) -> Result<LockChange, dx_error::DxError> {
-        changed_crates_from_bazel_lock(&base.to_string(), &head.to_string())
-    }
-
-    fn names(items: &[&str]) -> BTreeSet<String> {
-        items.iter().map(ToString::to_string).collect()
-    }
-
-    #[test]
-    fn bazel_lock_diffs_crates_and_their_dependents() {
-        let change =
-            changed_crates_from_bazel_lock(&bazel_lock("1.0.1", ""), &bazel_lock("1.0.2", ""))
-                .expect("change");
-        assert_eq!(
-            change.crates,
-            crates(&[("serde", &["1.0.1", "1.0.2"]), ("serde_json", &["1.0.0"])])
-        );
-        assert_eq!(change.aliases, names(&["serde_extra"]));
-    }
-
-    #[test]
-    fn bazel_lock_direct_dep_update_narrows() {
-        let base = bazel_lock_with("1.0.1", &["serde 1.0.1"], None);
-        let head = bazel_lock_with("1.0.2", &["serde 1.0.2"], None);
-        let change = change(&base, &head).expect("narrowed");
-        assert!(change.crates.contains_key("serde"));
-        assert!(!change.crates.contains_key("app"));
-    }
-
-    #[test]
-    fn bazel_lock_changes_outside_crates_fail() {
-        let base = bazel_lock_with("1.0.1", &[], None);
-        let mut head = base.clone();
-        head["direct_deps"] = serde_json::json!(["serde 1.0.1"]);
-        head["workspace_members"] = serde_json::json!({});
-        assert_eq!(change(&base, &head), Ok(LockChange::default()));
-        let mut head = base.clone();
-        head["conditions"] = serde_json::json!({});
-        assert_eq!(
-            change(&base, &head),
-            Err(dx_error::DxError::failure(
-                "crate_universe lockfile changed conditions"
-            ))
-        );
-        let mut head = base.clone();
-        head["mystery"] = serde_json::json!(1_i32);
-        assert!(change(&base, &head).is_err());
-        assert!(changed_crates_from_bazel_lock("[]", &bazel_lock("1.0.1", "")).is_err());
-        assert!(changed_crates_from_bazel_lock("{", &bazel_lock("1.0.1", "")).is_err());
-    }
-
-    #[test]
-    fn bazel_lock_aliases_cover_renames_extras_and_binaries() {
-        let base = bazel_lock_with("1.0.1", &[], Some("serde1"));
-        let head = bazel_lock_with("1.0.2", &[], Some("serde1"));
-        let aliases = change(&base, &head).expect("change").aliases;
-        assert_eq!(
-            aliases,
-            names(&["serde1", "serde1-1.0.1", "serde1-1.0.2", "serde_extra"])
-        );
-        let dropped = bazel_lock_with("1.0.1", &[], None);
-        let aliases = change(&base, &dropped).expect("change").aliases;
-        assert_eq!(aliases, names(&["serde1", "serde1-1.0.1"]));
-        let mut head = base.clone();
-        head["crates"]["tool 0.2.0"]["version"] = "x".into();
-        let aliases = change(&base, &head).expect("change").aliases;
-        assert_eq!(aliases, names(&["tool__tool", "tool-0.2.0__tool"]));
-    }
-
-    #[test]
-    fn seeds_match_hub_names_versioned_names_and_spoke_repos() {
-        let hub = dx_families::hub("cargo")
-            .expect("setup.hubs entry cargo")
-            .hub
-            .as_str();
-        let at = |label: &str| label.replace("{hub}", hub);
-        let labels = [
-            "@@rules_rust++crate+{hub}//:serde",
-            "@@rules_rust++crate+{hub}//:serde-1.0.2",
-            "@@rules_rust++crate+{hub}//:serde_json",
-            "@@rules_rust++crate+{hub}__serde-1.0.1//:serde",
-            "@@rules_rust~~crate~{hub}__serde-1.0.3//:serde",
-            "@@rules_rust++crate+{hub}__serde-1.0.2//:serde",
-            "@@rules_rust++crate+my_{hub}//:serde",
-            "@@{hub}//:serde",
-            "@@my{hub}+//:serde",
-            "@@{hub}+//:serde",
-            "//a:serde",
-            "@@rules_rust++crate+{hub}//:serde__bin",
-            "@@rules_rust++crate+{hub}//:serde-1.0.2__bin",
-            "@@rules_rust++crate+{hub}//serde:serde",
-            "@@rules_rust++crate+{hub}//:serde1",
-            "@@rules_rust++crate+{hub}//:serde_json__x",
-            "@@rules_rust++crate+{hub}//:serdex",
-            "@@rules_rust++crate+{hub}//:serde-1.0.3__x",
-        ]
-        .map(at);
-        assert_eq!(
-            seeds(
-                labels.iter().map(String::as_str),
-                hub,
-                &crates(&[("serde", &["1.0.1", "1.0.2"])]),
-                &names(&["serde1"])
-            ),
-            [
-                "@@{hub}+//:serde",
-                "@@{hub}//:serde",
-                "@@rules_rust++crate+{hub}//:serde",
-                "@@rules_rust++crate+{hub}//:serde-1.0.2",
-                "@@rules_rust++crate+{hub}//:serde-1.0.2__bin",
-                "@@rules_rust++crate+{hub}//:serde1",
-                "@@rules_rust++crate+{hub}//:serde__bin",
-                "@@rules_rust++crate+{hub}//serde:serde",
-                "@@rules_rust++crate+{hub}__serde-1.0.1//:serde",
-                "@@rules_rust++crate+{hub}__serde-1.0.2//:serde",
-            ]
-            .map(at)
-        );
-    }
-
-    #[test]
-    fn pip_requirements_diff_by_package() {
-        let base = "requests==2.0 \\\n    --hash=sha256:a\nFoo_Bar==1\n# c\nnumpy==1\n";
-        let head = "requests==2.1 \\\n    --hash=sha256:b\nfoo-bar==1\nflask==3\n";
-        let changed = changed_requirements(base, head).expect("diff");
-        let names: Vec<&str> = changed.keys().map(String::as_str).collect();
-        assert_eq!(names, ["flask", "numpy", "requests"]);
-    }
-
-    #[test]
-    fn pip_editable_rev_change_names_the_package() {
-        let base =
-            "-e git+https://x/foo@aaa#egg=Foo_Bar\n--editable=bar[extra] @ git+https://x/bar@aaa\n";
-        let head =
-            "-e git+https://x/foo@bbb#egg=Foo_Bar\n--editable=bar[extra] @ git+https://x/bar@bbb\n";
-        let changed = changed_requirements(base, head).expect("diff");
-        let names: Vec<&str> = changed.keys().map(String::as_str).collect();
-        assert_eq!(names, ["bar", "foo-bar"]);
-        assert!(changed_requirements(base, base).expect("diff").is_empty());
-    }
-
-    #[test]
-    fn pip_unnamed_option_change_widens() {
-        for (base, head) in [
-            ("-r other.txt\nfoo==1\n", "-r another.txt\nfoo==1\n"),
-            ("--index-url https://a\n", "--index-url https://b\n"),
-            ("-e ./libs/foo\n", "-e ./libs/bar\n"),
-        ] {
-            assert!(changed_requirements(base, head).is_err(), "{head}");
-        }
-        assert!(
-            changed_requirements("-r other.txt\nfoo==1\n", "-r other.txt\nfoo==2\n")
-                .is_ok_and(|changed| changed.contains_key("foo"))
-        );
-    }
-
-    #[test]
-    fn pip_hubs_and_seeds() {
-        let module = "pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\npip.parse(hub_name = \"pypi\", requirements_lock = \"//py:requirements_lock.txt\")\n";
-        let hubs = pip_hubs(module);
-        assert_eq!(
-            classify("py/requirements_lock.txt", &hubs),
-            LockKind::Pip(vec!["pypi".to_owned()])
-        );
-        let changed = changed_requirements("foo-bar==1\n", "foo-bar==2\n").expect("diff");
-        let labels = [
-            "@@rules_python++pip+pypi//foo_bar:pkg",
-            "@@rules_python++pip+pypi_311_foo_bar//:pkg",
-            "@@rules_python++pip+pypi//other:pkg",
-            "@@rules_python++pip+pypi_311_other//:pkg",
-        ];
-        assert_eq!(
-            pip_seeds(labels.iter().copied(), "pypi", &changed),
-            [labels[0], labels[1]]
-        );
-    }
-
-    fn npm_module() -> String {
-        format!(
-            r#"
-npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
-npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:{}")
-"#,
-            Ecosystem::Npm.lockfile()
-        )
-    }
-
-    fn pnpm_lock(packages: &[(&str, &str)], settings: &str) -> String {
-        let mut out = format!("lockfileVersion: '9.0'\n\nsettings:\n  {settings}\n\npackages:\n");
-        for (name, version) in packages {
-            out.push_str(&format!(
-                "\n  {name}@{version}:\n    resolution: {{integrity: sha512-abc}}\n"
-            ));
-        }
-        out
-    }
-
-    #[test]
-    fn rules_dx_hub_extensions_are_read_like_the_upstream_ones() {
-        let upstream = format!("{}{}", module(), npm_module());
-        let dx = upstream
-            .replace(
-                "use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")",
-                "use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")",
-            )
-            .replace(
-                "@aspect_rules_js//npm:extensions.bzl",
-                "@rules_dx//javascript:extensions.bzl",
-            );
-        assert_ne!(dx, upstream);
-        assert!(!dx.contains("@rules_rust//") && !dx.contains("@aspect_rules_js//"));
-        let hubs = crate_hubs(&dx).expect("hubs");
-        assert_ne!(hubs, [] as [Hub; 0]);
-        assert_eq!(hubs, crate_hubs(&upstream).expect("hubs"));
-        assert!(is_crate_extension("//rust:extensions.bzl", "cargo"));
-        assert!(!is_crate_extension(
-            "@rules_rust//rust:extensions.bzl",
-            "rust"
-        ));
-    }
-
-    #[test]
-    fn npm_translate_lock_hubs_classify_pnpm_locks() {
-        let hubs = crate_hubs(&npm_module()).expect("hubs");
-        assert_eq!(
-            classify(&format!("web/{}", Ecosystem::Npm.lockfile()), &hubs),
-            LockKind::Pnpm(vec!["npm".to_owned()])
-        );
-        assert_eq!(
-            classify(Ecosystem::Npm.lockfile(), &hubs),
-            LockKind::Unknown
-        );
-        assert!(
-            crate_hubs(
-                &npm_module().replace(&format!("\"//web:{}\"", Ecosystem::Npm.lockfile()), "LOCK")
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn pnpm_diff_names_changed_packages_only() {
-        let base = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.0.0")], "a: 1");
-        let head = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.1.0")], "a: 1");
-        let change = changed_npm_packages(&base, &head).expect("diff");
-        assert!(change.npm);
-        assert_eq!(change.crates, crates(&[("lodash", &["4.0.0", "4.1.0"])]));
-        let settings = pnpm_lock(&[("left-pad", "1.0.0"), ("lodash", "4.0.0")], "a: 2");
-        assert!(changed_npm_packages(&base, &settings).is_err());
-    }
-
-    #[test]
-    fn npm_seeds_match_hub_targets_and_version_spokes() {
-        let labels = [
-            "@@aspect_rules_js++npm+npm//lodash:pkg",
-            "@@aspect_rules_js++npm+npm//left-pad:pkg",
-            "@@aspect_rules_js++npm+npm__lodash__4.1.0//:pkg",
-            "@@aspect_rules_js++npm+npm__lodash__3.0.0//:pkg",
-            "@@aspect_rules_js++npm+npm__at_scope_a__1.0.0//:pkg",
-        ];
-        let changed = crates(&[("lodash", &["4.1.0"]), ("@scope/a", &["1.0.0"])]);
-        assert_eq!(
-            npm_seeds(labels.iter().copied(), "npm", &changed),
-            [
-                "@@aspect_rules_js++npm+npm//lodash:pkg",
-                "@@aspect_rules_js++npm+npm__at_scope_a__1.0.0//:pkg",
-                "@@aspect_rules_js++npm+npm__lodash__4.1.0//:pkg",
-            ]
-        );
-    }
 }

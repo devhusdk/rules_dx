@@ -95,7 +95,7 @@ mod tests {
         );
         assert_eq!(
             languages(workspace, "tools/testing/consumer/other.tmpl"),
-            [] as [std::string::String; 0]
+            [] as [String; 0]
         );
     }
 

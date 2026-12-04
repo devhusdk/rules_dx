@@ -16,8 +16,6 @@ pub fn stderr(run: &Output) -> String {
     text(&run.stderr)
 }
 
-/// A fixture CLI driven through `{PREFIX}_BIN` and `{PREFIX}_FILE`, whose
-/// errors read `{name}: {reason}` on stderr.
 pub struct Cli {
     name: &'static str,
     prefix: &'static str,
@@ -86,7 +84,6 @@ impl Cli {
         assert!(stderr(&run).starts_with("usage:"));
     }
 
-    /// Each `(env var, reason)` names a malformed file the CLI must reject with exit 3.
     #[track_caller]
     #[expect(
         clippy::expect_used,
@@ -102,7 +99,6 @@ impl Cli {
         }
     }
 
-    /// Runs `args` with the directory of `{json_var}` as the invoking directory.
     #[must_use]
     #[track_caller]
     #[expect(

@@ -45,7 +45,6 @@ rust_test(
     },
     target_compatible_with = CUDA_COMPATIBLE_WITH,
     deps = [
-        "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",
     ],
 )
@@ -255,7 +254,6 @@ rust_test(
     },
     target_compatible_with = CUDA_COMPATIBLE_WITH + ["@platforms//os:linux"],
     deps = [
-        "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",
     ],
 )

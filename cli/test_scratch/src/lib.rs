@@ -60,7 +60,6 @@ fn scratch_in(base: &Path, prefix: &str) -> Result<TempDir, String> {
         .map_err(|err| format!("test scratch creates {prefix:?} in {base:?}: {err}"))
 }
 
-/// A writer whose every write and flush fails with the given kind.
 pub struct FailingWriter(pub std::io::ErrorKind);
 
 impl std::io::Write for FailingWriter {

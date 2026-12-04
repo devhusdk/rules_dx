@@ -28,6 +28,7 @@ json="$TEST_UNDECLARED_OUTPUTS_DIR/dx-bench.json"
 oldifs="$IFS"
 IFS='
 '
+set -f
 # shellcheck disable=SC2086
 set -- $names
 IFS="$oldifs"

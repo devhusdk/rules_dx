@@ -470,8 +470,6 @@ pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// Fails unless every static archive in `DX_CUDA_ARCHIVES` ending in one of
-/// `suffixes` holds exactly `expected` device code, and at least one does.
 #[track_caller]
 #[expect(
     clippy::unwrap_used,
@@ -503,7 +501,6 @@ pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
     assert!(checked > 0, "no static archive in {archives}");
 }
 
-/// Reads `DX_CUDA_BINARY`, fails unless it holds exactly `expected` device code and returns it.
 #[must_use]
 #[track_caller]
 #[expect(
@@ -519,7 +516,6 @@ pub fn binary_with_device_code(expected: &[Entry]) -> Vec<u8> {
     binary
 }
 
-/// Fails unless `binary` links libc dynamically and no `cudart`; returns its needed libraries.
 #[must_use]
 #[track_caller]
 #[expect(

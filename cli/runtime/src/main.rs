@@ -1,9 +1,10 @@
+//! Dispatches to a coverage or test helper named by `DX_RUNTIME_TOOL`.
+
+use dx_error::stdio::eprint_line;
+use dx_lcov::to_lcov;
+use std::env;
 use std::ffi::OsStr;
 use std::process::ExitCode;
-
-const TOOL_ENV: &str = "DX_RUNTIME_TOOL";
-
-type Helper = fn() -> ExitCode;
 
 const TOOLS: &[(&str, Helper)] = &[
     ("android_ops", dx_android_ops::main),
@@ -18,36 +19,40 @@ const TOOLS: &[(&str, Helper)] = &[
     ("php_coverage", dx_php_coverage::main),
     ("sancov", dx_sancov::main),
     ("shard_runner", dx_shard_runner::main),
-    ("to_lcov", dx_lcov::to_lcov::main),
+    ("to_lcov", to_lcov::main),
 ];
+
+const TOOL_ENV: &str = "DX_RUNTIME_TOOL";
+
+type Helper = fn() -> ExitCode;
 
 fn find(tool: &OsStr) -> Option<Helper> {
     TOOLS
         .iter()
-        .find(|(name, _)| tool == *name)
-        .map(|(_, run)| *run)
+        .find(|entry| tool == entry.0)
+        .map(|entry| entry.1)
 }
 
 fn main() -> ExitCode {
     let names = TOOLS
         .iter()
-        .map(|(name, _)| *name)
+        .map(|entry| entry.0)
         .collect::<Vec<_>>()
         .join(", ");
-    let Some(tool) = std::env::var_os(TOOL_ENV) else {
-        eprintln!("dx-runtime: {TOOL_ENV} is not set; want one of {names}");
+    let Some(tool) = env::var_os(TOOL_ENV) else {
+        eprint_line(format_args!(
+            "dx-runtime: {TOOL_ENV} is not set; want one of {names}"
+        ));
         return ExitCode::from(2);
     };
-    match find(&tool) {
-        Some(run) => run(),
-        None => {
-            eprintln!(
-                "dx-runtime: unknown {TOOL_ENV}={}; want one of {names}",
-                tool.to_string_lossy()
-            );
-            ExitCode::from(2)
-        }
-    }
+    let Some(run) = find(&tool) else {
+        eprint_line(format_args!(
+            "dx-runtime: unknown {TOOL_ENV}={}; want one of {names}",
+            tool.to_string_lossy()
+        ));
+        return ExitCode::from(2);
+    };
+    run()
 }
 
 #[cfg(test)]

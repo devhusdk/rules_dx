@@ -1,12 +1,11 @@
+use crate::config::{stderr_line, stdout_line};
 use crate::run::{DeployRun, OwnerGate, deploy_build_mode, env_or_empty};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
-use std::fmt;
+use core::fmt;
 use std::path::{Path, PathBuf};
-
-fn manifest_name() -> &'static str {
-    Ecosystem::Composer.manifest_name()
-}
+use core::error::Error;
+use crate::http;
 
 pub(crate) const PACKAGIST_GATE: OwnerGate = OwnerGate {
     tool: "packagist_deploy",
@@ -18,30 +17,30 @@ pub(crate) const PACKAGIST_GATE: OwnerGate = OwnerGate {
 const PACKAGIST_UPDATE_URL: &str = "https://packagist.org/api/update-package";
 
 #[derive(Debug)]
-pub enum PackagistError {
-    Read(PathIoError),
+pub(crate) enum PackagistError {
     Json {
         path: PathBuf,
         source: serde_json::Error,
-    },
-    NoName {
-        path: PathBuf,
     },
     Mismatch {
         actual: String,
         expected: String,
     },
+    NoName {
+        path: PathBuf,
+    },
+    Read(PathIoError),
 }
 
 impl fmt::Display for PackagistError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Read(source) => write!(f, "{source}"),
-            Self::Json { path, source } => {
+        match *self {
+            Self::Read(ref source) => write!(f, "{source}"),
+            Self::Json { ref path, ref source } => {
                 write!(f, "{} is not valid JSON: {source}", path.display())
             }
-            Self::NoName { path } => write!(f, "{} declares no name", path.display()),
-            Self::Mismatch { actual, expected } => write!(
+            Self::NoName { ref path } => write!(f, "{} declares no name", path.display()),
+            Self::Mismatch { ref actual, ref expected } => write!(
                 f,
                 "package mismatch: {} declares {actual}, BUILD declares {expected}",
                 manifest_name()
@@ -50,17 +49,26 @@ impl fmt::Display for PackagistError {
     }
 }
 
-impl std::error::Error for PackagistError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Read(source) => Some(source),
-            Self::Json { source, .. } => Some(source),
-            Self::NoName { .. } | Self::Mismatch { .. } => None,
+impl Error for PackagistError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Read(ref source) => Some(source),
+            Self::Json { ref source, path: ref _path } => Some(source),
+            Self::NoName { path: ref _path } => None,
+            Self::Mismatch { actual: ref _actual, expected: ref _expected } => None,
         }
+    }
+
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
     }
 }
 
-pub fn packagist_read_name(composer_json: &Path) -> Result<String, PackagistError> {
+fn manifest_name() -> &'static str {
+    Ecosystem::Composer.manifest_name()
+}
+
+pub(crate) fn packagist_read_name(composer_json: &Path) -> Result<String, PackagistError> {
     let text = path_io::read_to_string(composer_json).map_err(PackagistError::Read)?;
     let value: serde_json::Value =
         serde_json::from_str(&text).map_err(|source| PackagistError::Json {
@@ -77,7 +85,7 @@ pub fn packagist_read_name(composer_json: &Path) -> Result<String, PackagistErro
         })
 }
 
-pub fn packagist_check_name(actual: &str, expected: &str) -> Result<(), PackagistError> {
+pub(crate) fn packagist_check_name(actual: &str, expected: &str) -> Result<(), PackagistError> {
     if actual != expected {
         return Err(PackagistError::Mismatch {
             actual: actual.to_owned(),
@@ -90,7 +98,7 @@ pub fn packagist_check_name(actual: &str, expected: &str) -> Result<(), Packagis
 fn packagist_live_update(package: &str, repository_url: &str, username: &str, token: &str) -> i32 {
     let body = serde_json::json!({"repository": {"url": repository_url}}).to_string();
     let authorization = format!("Bearer {username}:{token}");
-    let result = crate::http::client()
+    let result = http::client()
         .map_err(|error| error.to_string())
         .and_then(|client| {
             client
@@ -111,22 +119,22 @@ fn packagist_live_update(package: &str, repository_url: &str, username: &str, to
             let status = response.status;
             let text = response.text().replace(token, "***");
             if (200..300).contains(&status) {
-                println!("packagist_deploy: update requested for {package} (HTTP {status})");
+                stdout_line(format_args!("packagist_deploy: update requested for {package} (HTTP {status})"));
                 0
             } else {
-                eprintln!("packagist_deploy: HTTP {status}: {}", text.trim());
+                stderr_line(format_args!("packagist_deploy: HTTP {status}: {}", text.trim()));
                 1
             }
         }
         Err(error) => {
-            let error = error.to_string().replace(token, "***");
-            eprintln!("packagist_deploy: update of {package} failed: {error}");
+            let redacted = error.replace(token, "***");
+            stderr_line(format_args!("packagist_deploy: update of {package} failed: {redacted}"));
             1
         }
     }
 }
 
-pub fn packagist_main(
+pub(crate) fn packagist_main(
     composer_rloc: &str,
     target_name: &str,
     expected_package: &str,
@@ -148,7 +156,7 @@ pub fn packagist_main(
     {
         Ok(name) => name,
         Err(error) => {
-            eprintln!("packagist_deploy: {target_name}: {error}");
+            stderr_line(format_args!("packagist_deploy: {target_name}: {error}"));
             return 1;
         }
     };
@@ -156,7 +164,7 @@ pub fn packagist_main(
         let secrets = match PACKAGIST_GATE.authorize(env_or_empty) {
             Ok(secrets) => secrets,
             Err(error) => {
-                eprintln!("{error}");
+                stderr_line(format_args!("{error}"));
                 return 1;
             }
         };
@@ -167,16 +175,17 @@ pub fn packagist_main(
             secrets.get("PACKAGIST_API_TOKEN"),
         );
     }
-    println!(
+    stdout_line(format_args!(
         "packagist_deploy: would request an update of {package} from {repository_url} (build_mode: {})",
         deploy_build_mode()
-    );
-    println!("  endpoint: {PACKAGIST_UPDATE_URL}");
+    ));
+    stdout_line(format_args!("  endpoint: {PACKAGIST_UPDATE_URL}"));
     0
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use super::*;
     use crate::test_support::*;
 
@@ -184,7 +193,7 @@ mod tests {
     fn reads_and_checks_the_package_name() {
         let dir = scratch_dir();
         let path = dir.path().join(manifest_name());
-        std::fs::write(&path, r#"{"name": "acme/demo", "require": {}}"#).expect("write");
+        fs::write(&path, r#"{"name": "acme/demo", "require": {}}"#).expect("write");
         let name = packagist_read_name(&path).expect("name");
         assert_eq!(name, "acme/demo");
         packagist_check_name(&name, "acme/demo").expect("same name");
@@ -200,14 +209,14 @@ mod tests {
     fn rejects_missing_names_and_bad_json() {
         let dir = scratch_dir();
         let path = dir.path().join(manifest_name());
-        std::fs::write(&path, "{}").expect("write");
+        fs::write(&path, "{}").expect("write");
         assert!(
             packagist_read_name(&path)
                 .expect_err("no name")
                 .to_string()
                 .contains("declares no name")
         );
-        std::fs::write(&path, "not json").expect("write");
+        fs::write(&path, "not json").expect("write");
         assert!(
             packagist_read_name(&path)
                 .expect_err("bad json")
@@ -229,8 +238,8 @@ mod tests {
         }
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
-        std::fs::create_dir_all(&runfiles).expect("runfiles");
-        std::fs::write(runfiles.join(manifest_name()), r#"{"name": "acme/demo"}"#).expect("write");
+        fs::create_dir_all(&runfiles).expect("runfiles");
+        fs::write(runfiles.join(manifest_name()), r#"{"name": "acme/demo"}"#).expect("write");
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
@@ -255,8 +264,8 @@ mod tests {
                 },
             )
         };
-        assert_eq!(launch(None, "acme/demo"), 0);
-        assert_eq!(launch(None, "acme/other"), 1);
-        assert_eq!(launch(Some("1"), "acme/demo"), 1);
+        assert_eq!(launch(None, "acme/demo"), 0_i32);
+        assert_eq!(launch(None, "acme/other"), 1_i32);
+        assert_eq!(launch(Some("1"), "acme/demo"), 1_i32);
     }
 }

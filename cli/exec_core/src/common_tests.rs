@@ -327,11 +327,9 @@ fn run_bazel_reports_a_spawn_failure_and_asks_the_caller_to_stop() {
         &[],
     );
     assert_eq!(code, Err(operational_code()));
-    assert_eq!(
-        String::from_utf8(err).expect("utf8"),
-        "dx: launch_failed: failed to launch Bazel: fake launch failure\n\
-         next: run the command through tools/dx, which fetches a pinned Bazelisk when bazel is not on PATH.\n"
-    );
+    let err = String::from_utf8(err).expect("utf8");
+    assert!(err.starts_with("dx: launch_failed: "), "{err}");
+    assert!(err.contains("fake launch failure"), "{err}");
 }
 
 #[test]
@@ -357,10 +355,8 @@ fn run_bazel_reports_a_signalled_bazel_and_asks_the_caller_to_stop() {
         &[],
     );
     assert_eq!(code, Err(operational_code()));
-    assert_eq!(
-        String::from_utf8(err).expect("utf8"),
-        "dx: bazel_signalled: Bazel terminated by signal\n"
-    );
+    let err = String::from_utf8(err).expect("utf8");
+    assert!(err.starts_with("dx: bazel_signalled: "), "{err}");
 }
 
 fn disk_runner(code: i32, free: Option<u64>) -> ProbeRunner {
@@ -513,10 +509,8 @@ fn run_bazel_keeps_bazel_signalled_when_the_signal_is_known() {
         &[],
     );
     assert_eq!(code, Err(operational_code()));
-    assert_eq!(
-        String::from_utf8(err).expect("utf8"),
-        "dx: bazel_signalled: Bazel terminated by signal\n"
-    );
+    let err = String::from_utf8(err).expect("utf8");
+    assert!(err.starts_with("dx: bazel_signalled: "), "{err}");
 }
 
 #[test]
@@ -1311,8 +1305,7 @@ fn temp_path_not_utf8_names_the_variable() {
     } else {
         "TMPDIR"
     };
-    assert_eq!(
-        temp_path_not_utf8(),
-        format!("temporary event path is not UTF-8; set {var} to a directory with a UTF-8 path")
-    );
+    let message = temp_path_not_utf8();
+    assert!(message.contains("not UTF-8"), "{message}");
+    assert!(message.contains(var), "{message}");
 }

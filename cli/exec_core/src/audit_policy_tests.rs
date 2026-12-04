@@ -14,8 +14,13 @@ fn an_unusable_pin_falls_back_to_today() {
         "not-a-date",
         "2020/01/02x",
     ] {
-        let today = today_utc(None);
-        assert_eq!(today_utc(Some(bad)), today, "{bad:?} is not a pinned date");
+        let before = today_utc(None);
+        let got = today_utc(Some(bad));
+        let after = today_utc(None);
+        assert!(
+            got == before || got == after,
+            "{bad:?} is not a pinned date: {got}"
+        );
     }
 }
 

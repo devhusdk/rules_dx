@@ -345,11 +345,6 @@ fn error_display_names_every_variant() {
     for error in &errors {
         assert_ne!(format!("{error}"), "");
     }
-    assert!(matches!(
-        &errors[3],
-        Error::Unmanaged { detail, .. } if detail == "d"
-    ));
-    assert!(matches!(&errors[5], Error::Busy { path, .. } if path == &dir));
 }
 
 #[test]

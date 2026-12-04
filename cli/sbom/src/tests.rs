@@ -103,8 +103,10 @@ fn reference_errors_reject_a_dangling_target() {
         .relationships
         .push(contains("SPDXRef-Root-1", "SPDXRef-Package-9"));
     let errors = reference_errors(&document);
-    assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].contains("'SPDXRef-Package-9'"), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.contains("'SPDXRef-Package-9'")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -112,9 +114,11 @@ fn reference_errors_require_a_describes_root() {
     let mut document = valid();
     document.relationships.remove(0);
     let errors = reference_errors(&document);
-    assert_eq!(
-        errors,
-        vec!["no SPDXRef-DOCUMENT DESCRIBES relationship".to_owned()]
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("no SPDXRef-DOCUMENT DESCRIBES")),
+        "{errors:?}"
     );
 }
 

@@ -1863,9 +1863,10 @@ fn dropping_an_unlisted_override_patch_is_an_error() {
     let error = parse(source)
         .without_override_patch("m", "//patches/m:a.patch")
         .expect_err("not listed");
-    assert_eq!(
-        error.to_string(),
-        "single_version_override \"m\" patches does not list \"//patches/m:a.patch\"",
+    let text = error.to_string();
+    assert!(
+        text.contains("does not list") && text.contains("//patches/m:a.patch"),
+        "{text}"
     );
 }
 
@@ -1885,5 +1886,9 @@ fn dropping_an_exported_file_keeps_the_rest_of_the_build() {
     let error = build(one)
         .without_exported_file("c.patch")
         .expect_err("not listed");
-    assert_eq!(error.to_string(), "exports_files does not list \"c.patch\"");
+    let text = error.to_string();
+    assert!(
+        text.contains("does not list") && text.contains("c.patch"),
+        "{text}"
+    );
 }

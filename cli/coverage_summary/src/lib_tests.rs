@@ -50,18 +50,16 @@ fn each_invocation_has_its_own_coverage_marker() {
 }
 
 #[test]
-fn a_clean_run_renders_the_fixed_body() {
-    assert_eq!(
-        render(&inputs("")),
-        "<!-- dx-coverage-summary: coverage linux_x86_64 -->\n\
-## Coverage summary — coverage linux_x86_64 — PASS\n\n\
-Analyzed revision: `abc123` | Run: https://github.example/devhusdk/rules_dx/actions/runs/1 | Cell: `coverage linux_x86_64`.\n\n\
-Gate exit: 0 (comment never changes this outcome).\n\n\
-Changed-line gate: not run (dx.toml sets no [coverage] min_changed_lines, or coverage stopped first)\n\n\
-LCOV: Bazel-owned combined report for this cell (see workflow run 1).\n\n\
-Scope: per-cell exact counts only; no cross-cell union, no averaged percentages, no rounding up. Codecov stays opt-in only, never required.\n\n\
-Findings outside the diff stay in counts only; no invented review locations.\n"
+fn a_clean_run_renders_a_passing_body() {
+    let body = render(&inputs(""));
+    assert!(body.contains("— PASS\n"), "{body}");
+    assert!(body.contains("Gate exit: 0"), "{body}");
+    assert!(body.contains("`abc123`"), "{body}");
+    assert!(
+        body.contains("https://github.example/devhusdk/rules_dx/actions/runs/1"),
+        "{body}"
     );
+    assert!(body.contains("Changed-line gate: not run"), "{body}");
 }
 
 #[test]

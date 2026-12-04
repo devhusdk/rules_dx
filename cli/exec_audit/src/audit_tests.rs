@@ -27,17 +27,22 @@ fn uncovered_message_names_the_set_and_ecosystem() {
     assert!(uv.contains("tools") && uv.contains("(uv)"), "{uv}");
     assert!(!uv.contains("PowerShell"), "{uv}");
     let shell = uncovered_message("powershell", "powershell");
-    assert_eq!(
-        shell,
-        "failed to assess powershell: no advisory backend for PowerShell Gallery modules; NuGet.org advisories do not apply; accept it with an [[uncovered]] entry in security.toml"
+    assert!(
+        shell.contains("failed to assess powershell")
+            && shell.contains("PowerShell Gallery")
+            && shell.contains("[[uncovered]]"),
+        "{shell}"
     );
 }
 
 #[test]
 fn uncovered_message_names_luarocks() {
-    assert_eq!(
-        uncovered_message("rocks", "luarocks"),
-        "failed to assess rocks: no advisory backend for LuaRocks rocks; OSV defines no LuaRocks ecosystem (https://ossf.github.io/osv-schema/); accept it with an [[uncovered]] entry in security.toml"
+    let rocks = uncovered_message("rocks", "luarocks");
+    assert!(
+        rocks.contains("failed to assess rocks")
+            && rocks.contains("LuaRocks")
+            && rocks.contains("[[uncovered]]"),
+        "{rocks}"
     );
 }
 

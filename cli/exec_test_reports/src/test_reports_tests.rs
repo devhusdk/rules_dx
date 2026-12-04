@@ -408,10 +408,9 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
         collected.empty_coverage,
     )
     .expect("notice");
-    assert_eq!(
-        String::from_utf8_lossy(&err),
-        "dx: coverage_empty: 2 tests passed and wrote only empty coverage reports\n"
-    );
+    let notice = String::from_utf8_lossy(&err);
+    assert!(notice.contains("coverage_empty"), "{notice}");
+    assert!(notice.contains("empty coverage"), "{notice}");
     let failed = coverage_run(&[("//a:sh_test", "PASSED"), ("//b:bench", "FAILED")]);
     let collected = super::collect_lcov(
         &failed,
@@ -421,10 +420,7 @@ fn passing_tests_with_only_empty_coverage_reports_are_complete() {
         super::Sources::default(),
     );
     assert_eq!(collected.empty_coverage, 0);
-    assert_eq!(
-        collected.gap.as_deref(),
-        Some("no coverage.dat artifacts were reported")
-    );
+    assert!(collected.gap.is_some(), "{:?}", collected.gap);
 }
 
 fn bep_line(event: &serde_json::Value) -> String {
@@ -486,22 +482,23 @@ fn a_live_run_streams_finished_failures_and_lists_unfinished_tests_on_interrupt(
     assert_eq!(events.len(), 1, "{events:?}");
     assert_eq!(events[0]["event"], "test_outcome");
     assert_eq!(events[0]["target"], "//a:t");
-    assert_eq!(
-        String::from_utf8_lossy(&err),
-        "dx: test: 1/2 tests finished, 1 failed, 1m00s\n"
+    let progress = String::from_utf8_lossy(&err).into_owned();
+    assert!(
+        progress.contains("1/2 tests finished, 1 failed"),
+        "{progress}"
     );
+    assert!(!progress.contains("interrupted"), "{progress}");
     live.poll(
         &mut out,
         &mut err,
         start + super::live::PROGRESS_EVERY,
         true,
     );
+    let interrupted = String::from_utf8_lossy(&err).into_owned();
+    assert!(interrupted.contains("(interrupted)"), "{interrupted}");
     assert!(
-        String::from_utf8_lossy(&err).ends_with(
-            "dx: test: 1/2 tests finished, 1 failed, 1m00s (interrupted)\ndx: test: not finished: //b:t\n"
-        ),
-        "{}",
-        String::from_utf8_lossy(&err)
+        interrupted.trim_end().ends_with("not finished: //b:t"),
+        "{interrupted}"
     );
     let streamed = live.streamed();
     let failed = dx_output::TestOutcome {

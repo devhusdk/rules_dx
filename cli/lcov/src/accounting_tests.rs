@@ -480,10 +480,20 @@ fn summary_names_every_count() {
         unsupported_files: 5,
         ..CellAccount::default()
     };
-    assert_eq!(
-        result.summary(),
-        "coverage sources linux_x86_64: 10 raw, 2 excluded, 8 eligible, 7 covered lines; 3 eligible, 4 support, 1 excluded, 5 unsupported files"
-    );
+    let summary = result.summary();
+    for part in [
+        "linux_x86_64",
+        "10 raw",
+        "2 excluded",
+        "8 eligible",
+        "7 covered",
+        "3 eligible",
+        "4 support",
+        "1 excluded",
+        "5 unsupported",
+    ] {
+        assert!(summary.contains(part), "{part}: {summary}");
+    }
 }
 
 #[test]

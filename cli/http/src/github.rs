@@ -3,11 +3,14 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use crate::{Body, Client, Error, Method, Response, Settings};
+use std::env;
 
+/// Default api.
 pub const DEFAULT_API: &str = "https://api.github.com";
 
 const REPLY_LIMIT: u64 = 16 << 20;
 
+/// Git hub.
 #[derive(Debug)]
 pub struct GitHub {
     api: String,
@@ -20,9 +23,11 @@ pub struct GitHub {
 }
 
 impl GitHub {
+    /// From env.
     #[must_use]
+    #[inline]
     pub fn from_env(token: Option<String>, root: &Path, git: &Path) -> Self {
-        let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+        let env = |name: &str| env::var(name).ok().filter(|value| !value.is_empty());
         let mut github = Self::new(
             env("GITHUB_API_URL").as_deref().unwrap_or(DEFAULT_API),
             token,
@@ -38,7 +43,9 @@ impl GitHub {
         github
     }
 
+    /// New.
     #[must_use]
+    #[inline]
     pub fn new(api: &str, token: Option<String>, root: &Path, git: &Path) -> Self {
         let api = api.trim_end_matches('/').to_owned();
         Self {
@@ -52,7 +59,9 @@ impl GitHub {
         }
     }
 
+    /// With repo.
     #[must_use]
+    #[inline]
     pub fn with_repo(self, repo: &str) -> Self {
         self.repo.get_or_init(|| repo.to_owned());
         self
@@ -62,6 +71,12 @@ impl GitHub {
         clippy::disallowed_methods,
         reason = "reads the origin remote of a local checkout, and git exits on its own"
     )]
+    /// Repo.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn repo(&self) -> Result<&str, Error> {
         if let Some(repo) = self.repo.get() {
             return Ok(repo);
@@ -81,11 +96,19 @@ impl GitHub {
         Ok(self.repo.get_or_init(|| slug))
     }
 
+    /// Repo url.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn repo_url(&self, path: &str) -> Result<String, Error> {
         Ok(format!("{}/repos/{}{path}", self.api, self.repo()?))
     }
 
+    /// Graphql endpoint.
     #[must_use]
+    #[inline]
     pub fn graphql_endpoint(&self) -> &str {
         &self.graphql
     }
@@ -112,6 +135,12 @@ impl GitHub {
             })
     }
 
+    /// Send.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn send(&self, method: Method, url: &str, json: Option<&str>) -> Result<Response, Error> {
         let bearer = self.authorization()?;
         let headers = [
@@ -125,6 +154,12 @@ impl GitHub {
             .send(method, url, &headers, body, REPLY_LIMIT)
     }
 
+    /// Download.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn download(&self, url: &str, dest: &Path, limit: u64) -> Result<String, Error> {
         let bearer = self.authorization()?;
         let headers = [
@@ -136,7 +171,9 @@ impl GitHub {
     }
 }
 
+/// Graphql url.
 #[must_use]
+#[inline]
 pub fn graphql_url(api: &str) -> String {
     match api.strip_suffix("/api/v3") {
         Some(host) => format!("{host}/api/graphql"),
@@ -144,7 +181,9 @@ pub fn graphql_url(api: &str) -> String {
     }
 }
 
+/// Repo slug.
 #[must_use]
+#[inline]
 pub fn repo_slug(remote: &str) -> Option<String> {
     let trimmed = remote.trim().trim_end_matches('/');
     let trimmed = trimmed.strip_suffix(".git").unwrap_or(trimmed);
@@ -154,7 +193,9 @@ pub fn repo_slug(remote: &str) -> Option<String> {
     Some(format!("{owner}/{name}"))
 }
 
+/// Encode.
 #[must_use]
+#[inline]
 pub fn encode(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {
@@ -166,7 +207,9 @@ pub fn encode(text: &str) -> String {
         .collect()
 }
 
+/// Encode path.
 #[must_use]
+#[inline]
 pub fn encode_path(text: &str) -> String {
     text.split('/').map(encode).collect::<Vec<_>>().join("/")
 }

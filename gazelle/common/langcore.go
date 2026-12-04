@@ -393,9 +393,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	libName, _ := dirLibraryName(args, spec)
 	claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
-		// A kept library name is chosen from the sources, so any library of
-		// the kind may be the one regenerated.
-		return name == libName || spec.KeepLibraryName && kind == spec.LibraryKind
+		return !spec.OwnsByName || name == libName || spec.KeepLibraryName && kind == spec.LibraryKind
 	})
 	for src := range handwrittenTestSources(args.File, spec.Tests) {
 		claimed[src] = true
@@ -536,8 +534,6 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	return MergeStaleOwned(args.File, result, kinds, owns)
 }
 
-// ownsByName treats a rule as generated only when it is the directory library
-// or none of its srcs and hdrs exist on disk.
 func ownsByName(dir, libName string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		if libName != "" && r.Name() == libName {
@@ -578,9 +574,6 @@ type dirLibrary struct {
 	empty   bool
 }
 
-// handwrittenSources returns files named by rules the generator will not
-// rewrite. A rule of an owned kind counts too, unless it is the directory
-// library itself, because the generator regenerates only that one.
 func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regenerated func(kind, name string) bool) map[string]bool {
 	named := make(map[string]bool)
 	if file == nil || file.File == nil {

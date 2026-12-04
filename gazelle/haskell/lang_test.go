@@ -85,3 +85,28 @@ func TestImportsUseDeclaredModule(t *testing.T) {
 		t.Errorf("imports = %v, want %v", got, want)
 	}
 }
+
+func TestRenamedDirectoryStillGeneratesLibrary(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "pkg", "bar")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Foo.hs"), []byte("module Foo where\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	file, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "pkg/bar",
+		[]byte("haskell_library(name = \"foo\", srcs = [\"Foo.hs\"])\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := NewLanguage().GenerateRules(language.GenerateArgs{
+		Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/bar", File: file, RegularFiles: []string{"Foo.hs"},
+	})
+	if len(res.Gen) != 1 || res.Gen[0].Name() != "bar" {
+		t.Fatalf("generated %v, want the bar library", res.Gen)
+	}
+	if got, want := res.Gen[0].AttrStrings("srcs"), []string{"Foo.hs"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("srcs = %v, want %v", got, want)
+	}
+}

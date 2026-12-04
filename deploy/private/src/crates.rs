@@ -933,6 +933,7 @@ pub fn crates_main_checked(
 mod tests {
     use super::*;
     use crate::archive::basename;
+    use crate::stage::resolve_runfile;
     use crate::test_support::*;
 
     #[test]

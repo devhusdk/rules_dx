@@ -1,9 +1,13 @@
+//! Crate root.
+use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::slice;
 
 fn julia_bin() -> PathBuf {
     let file = dx_testing::env_file("DX_JULIA_PATH_FILE");
-    let key = std::fs::read_to_string(file).expect("julia path file is readable");
-    if let Some(dir) = std::env::var_os("RUNFILES_DIR") {
+    let key = fs::read_to_string(file).expect("julia path file is readable");
+    if let Some(dir) = env::var_os("RUNFILES_DIR") {
         let direct = PathBuf::from(dir).join(&key);
         if direct.exists() {
             return direct;
@@ -83,14 +87,14 @@ fn unformatted_source_fails_the_format_check() {
     let path = dx_testing::env_file("DX_UNFORMATTED")
         .to_string_lossy()
         .into_owned();
-    let run = format_check(std::slice::from_ref(&path));
-    assert_eq!(run.status.code(), Some(1), "{}", run.combined());
+    let run = format_check(slice::from_ref(&path));
+    assert_eq!(run.status.code(), Some(1i32), "{}", run.combined());
     assert_eq!(run.stdout.trim(), path);
 }
 
 #[test]
 fn example_sources_are_formatted() {
-    let srcs = std::env::var("DX_FORMAT_SRCS").expect("DX_FORMAT_SRCS is set");
+    let srcs = env::var("DX_FORMAT_SRCS").expect("DX_FORMAT_SRCS is set");
     let paths: Vec<String> = srcs
         .split_whitespace()
         .map(|rel| {

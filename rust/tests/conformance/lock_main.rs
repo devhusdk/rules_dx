@@ -1,4 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-fn main() {
-    println!("{}", anyhow::anyhow!("hello lock"));
+//! Prints an anyhow error message to prove the locked crate links.
+
+use std::io::{self, Write};
+
+fn main() -> io::Result<()> {
+    writeln!(io::stdout(), "{}", anyhow::anyhow!("hello lock"))
 }

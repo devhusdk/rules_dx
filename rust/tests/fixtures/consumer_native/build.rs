@@ -27,7 +27,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             pub const BUILD_SCRIPT_TARGET: &str = {target:?};\n"
         ),
     )?;
-    writeln!(stdout, "cargo:rustc-check-cfg=cfg(has_consumer_native_stamp)")?;
+    writeln!(
+        stdout,
+        "cargo:rustc-check-cfg=cfg(has_consumer_native_stamp)"
+    )?;
     writeln!(stdout, "cargo:rustc-cfg=has_consumer_native_stamp")?;
     Ok(())
 }

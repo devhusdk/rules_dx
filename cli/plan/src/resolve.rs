@@ -145,8 +145,8 @@ mod tests {
             matches!(
                 resolve_err,
                 ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
+                    label: _label,
+                    failure: _failure
                 }
             ),
             "{resolve_err:?}"
@@ -157,8 +157,8 @@ mod tests {
             matches!(
                 run_err,
                 ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
+                    label: _label,
+                    failure: _failure
                 }
             ),
             "{run_err:?}"
@@ -174,8 +174,8 @@ mod tests {
             matches!(
                 owners_err,
                 ResolveError::QueryFailed {
-                    label: _,
-                    failure: _
+                    label: _label,
+                    failure: _failure
                 }
             ),
             "{owners_err:?}"

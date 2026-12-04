@@ -1,4 +1,13 @@
 use super::*;
+use alloc::rc::Rc;
+use core::cell::Cell;
+use core::num::NonZeroUsize;
+use core::sync::atomic;
+use core::sync::atomic::AtomicBool;
+use core::sync::atomic::AtomicU32;
+use core::sync::atomic::AtomicU64;
+use core::sync::atomic::AtomicUsize;
+use core::sync::atomic::Ordering;
 use dx_atomic_fs::lease;
 use dx_os_sys::process;
 use dx_os_sys::process::Presence;
@@ -6,30 +15,246 @@ use dx_path::nested_bazel;
 use dx_process::rc;
 use dx_process::rc::StartupPaths;
 use dx_process::slot_pool;
-use core::cell::Cell;
 use std::env;
 use std::fs;
 use std::fs::Permissions;
 use std::io;
 use std::io::Read;
-use core::num::NonZeroUsize;
-use alloc::rc::Rc;
-use core::sync::atomic;
-use core::sync::atomic::AtomicBool;
-use core::sync::atomic::AtomicU32;
-use core::sync::atomic::AtomicU64;
-use core::sync::atomic::AtomicUsize;
-use core::sync::atomic::Ordering;
+use std::process::{Command as Process, Stdio};
 use std::sync::mpsc;
 use std::thread;
 
 const DEFAULT_NESTED_BAZEL_SLOTS: u64 = nested_bazel::SERVERS as u64;
-use std::process::{Command as Process, Stdio};
 
 const HOST: HostResources = HostResources {
     memory: 36 << 30,
     cpus: 8,
 };
+
+const ALONE_ENV: &str = "DX_SLOT_TEST_ALONE";
+
+const HOLD_ENV: &str = "DX_SLOT_TEST_HOLD";
+
+const RECLAIMED: &str =
+    "low disk: 5.0 GiB free; removed the output bases of free slot(s) 2; 30.0 GiB free now";
+
+#[test]
+fn take_runs_the_reclaimer_once_and_reports_it() {
+    for json in [true, false] {
+        let scratch = dx_test_scratch::scratch("dx-slots-reclaim-").unwrap();
+        let (calls, reclaim) = counting(Some(RECLAIMED));
+        let gate =
+            Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), json).reclaiming(reclaim);
+        let (_slot, err, events) = take_gate(&gate);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(err, format!("dx: {RECLAIMED}\n"));
+        if !json {
+            assert!(events.is_empty(), "text mode writes no events");
+            continue;
+        }
+        let notices: Vec<serde_json::Value> = events
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json"))
+            .collect();
+        assert_eq!(notices.len(), 1, "{events}");
+        assert_eq!(notices[0]["event"], "notice");
+        assert_eq!(notices[0]["severity"], "warning");
+        assert_eq!(notices[0]["code"], "disk_low");
+        assert_eq!(notices[0]["message"], RECLAIMED);
+        assert_eq!(notices[0]["related_command"], "test");
+    }
+}
+
+const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(30);
+
+const BASE: &str = "0123456789abcdef0123456789abcdef";
+
+#[derive(Debug)]
+struct Fixed(Option<bool>);
+
+impl Pressure for Fixed {
+    fn high(&self) -> Option<bool> {
+        self.0
+    }
+}
+
+#[derive(Debug)]
+struct Switch(atomic::AtomicBool);
+
+impl Pressure for Switch {
+    fn high(&self) -> Option<bool> {
+        Some(self.0.load(Ordering::SeqCst))
+    }
+}
+
+#[derive(Default)]
+struct EnvRecorder {
+    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+    seen: RefCell<Vec<(&'static str, Vec<(String, String)>)>>,
+}
+
+impl EnvRecorder {
+    fn record(&self, method: &'static str, env: &[(&str, &str)]) {
+        let env = env
+            .iter()
+            .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+            .collect();
+        self.seen.borrow_mut().push((method, env));
+    }
+}
+
+impl dx_process::Runner for EnvRecorder {
+    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+        Some(9)
+    }
+
+    fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
+        dx_process::PinnedVar::NotAbsolute
+    }
+
+    fn run(
+        &self,
+        _argv: &[String],
+        _cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        self.record("run", env);
+        Ok(dx_process::ChildStatus::exited(0))
+    }
+
+    fn run_hermetic(
+        &self,
+        _argv: &[String],
+        _cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        self.record("run_hermetic", env);
+        Ok(dx_process::ChildStatus::exited(3))
+    }
+
+    fn run_withdrawable(
+        &self,
+        _argv: &[String],
+        _cwd: &Path,
+        env: &[(&str, &str)],
+        _withdraw: &dyn Fn() -> bool,
+    ) -> io::Result<Option<dx_process::ChildStatus>> {
+        self.record("run_withdrawable", env);
+        Ok(Some(dx_process::ChildStatus::exited(4)))
+    }
+}
+
+struct Announce {
+    buf: Vec<u8>,
+    signal: Option<mpsc::Sender<()>>,
+}
+
+impl Announce {
+    fn new() -> (Self, mpsc::Receiver<()>) {
+        let (signal, rx) = mpsc::channel();
+        let announce = Self {
+            buf: Vec::new(),
+            signal: Some(signal),
+        };
+        (announce, rx)
+    }
+
+    fn text(self) -> String {
+        String::from_utf8(self.buf).expect("utf8")
+    }
+}
+
+impl Write for Announce {
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.buf.extend_from_slice(data);
+        if let Some(signal) = self.signal.take() {
+            signal.send(()).expect("the test thread is waiting");
+        }
+        Ok(data.len())
+    }
+}
+
+type Reaps = Arc<Mutex<Vec<(Vec<PathBuf>, u64)>>>;
+
+#[derive(Default)]
+struct FakeLog {
+    dead: bool,
+    lookups: usize,
+    pings: usize,
+    running: bool,
+    stopped: usize,
+}
+
+struct FakeWarm {
+    log: Rc<RefCell<FakeLog>>,
+    server: Option<(u32, Option<u64>)>,
+}
+
+impl Warm for FakeWarm {
+    type Ping = ();
+
+    fn own_server(&self) -> Option<(u32, Option<u64>)> {
+        self.log.borrow_mut().lookups += 1;
+        self.server
+    }
+
+    fn alive(&self, _pid: u32) -> bool {
+        !self.log.borrow().dead
+    }
+
+    fn ping(&self) -> Option<()> {
+        let mut log = self.log.borrow_mut();
+        assert!(!log.running, "pings overlap");
+        log.pings += 1;
+        log.running = true;
+        Some(())
+    }
+
+    fn finished(&self, _ping: &mut ()) -> bool {
+        !self.log.borrow().running
+    }
+
+    fn stop(&self, _ping: ()) {
+        let mut log = self.log.borrow_mut();
+        log.stopped += 1;
+        log.running = false;
+    }
+}
+
+struct ReleasingWarm {
+    inner: FakeWarm,
+    holder: RefCell<Option<Slot>>,
+}
+
+impl Warm for ReleasingWarm {
+    type Ping = ();
+
+    fn alive(&self, pid: u32) -> bool {
+        self.inner.alive(pid)
+    }
+
+    fn finished(&self, ping: &mut ()) -> bool {
+        self.inner.finished(ping)
+    }
+
+    fn own_server(&self) -> Option<(u32, Option<u64>)> {
+        self.inner.own_server()
+    }
+
+    fn ping(&self) -> Option<()> {
+        let ping = self.inner.ping();
+        drop(self.holder.borrow_mut().take());
+        ping
+    }
+
+    fn stop(&self, ping: ()) {
+        self.inner.stop(ping);
+    }
+}
 
 fn gate_on_host(
     workspace: &Path,
@@ -53,8 +278,6 @@ fn hold(
         .map_or(Ok(None), |gate| gate.hold(command, err, events))
 }
 
-const ALONE_ENV: &str = "DX_SLOT_TEST_ALONE";
-
 fn alone(test: &str, body: impl FnOnce()) {
     if env::var_os(ALONE_ENV).is_some() {
         body();
@@ -70,8 +293,6 @@ fn alone(test: &str, body: impl FnOnce()) {
     assert!(status.success(), "{test} failed in its own process");
 }
 
-const HOLD_ENV: &str = "DX_SLOT_TEST_HOLD";
-
 #[test]
 fn slot_holder_helper() {
     let Ok(dir) = env::var(HOLD_ENV) else {
@@ -79,10 +300,7 @@ fn slot_holder_helper() {
     };
     let _slot = acquire(Path::new(&dir), 1, "helper-tree", &mut |_| {}).expect("slot");
     fs::write(Path::new(&dir).join("held"), b"1").expect("marker");
-    drop(Read::read_to_end(
-        &mut io::stdin(),
-        &mut Vec::new(),
-    ));
+    drop(Read::read_to_end(&mut io::stdin(), &mut Vec::new()));
 }
 
 fn another_pass<T>(dir: &Path, waiter: &thread::JoinHandle<T>) {
@@ -95,7 +313,7 @@ fn another_pass<T>(dir: &Path, waiter: &thread::JoinHandle<T>) {
         || {
             let latest = tickets(dir)
                 .iter()
-                .filter_map(|(_, path)| path.metadata().ok()?.modified().ok())
+                .filter_map(|&(_, ref path)| path.metadata().ok()?.modified().ok())
                 .max();
             if let Some(latest) = latest.filter(|latest| *latest > seen) {
                 seen = latest;
@@ -104,7 +322,9 @@ fn another_pass<T>(dir: &Path, waiter: &thread::JoinHandle<T>) {
             passes >= 2 || waiter.is_finished()
         },
     );
-    assert!(passed.is_ok(), "waiter never polled: {passed:?}");
+    if let Err(error) = passed {
+        panic!("waiter never polled: {error:?}");
+    }
 }
 
 fn spawn_holder(dir: &Path) -> Child {
@@ -117,7 +337,9 @@ fn spawn_holder(dir: &Path) -> Child {
         .spawn()
         .expect("spawn");
     let held = dx_test_wait::path_appears(&dir.join("held"), Duration::from_secs(30));
-    assert!(held.is_ok(), "holder never took the slot: {held:?}");
+    if let Err(error) = held {
+        panic!("holder never took the slot: {error:?}");
+    }
     child
 }
 
@@ -175,15 +397,6 @@ fn extras_sit_above_the_pool() {
         (consumer.count, consumer.reserve, consumer.extras),
         (6, 6..6, 6..12)
     );
-}
-
-#[derive(Debug)]
-struct Fixed(Option<bool>);
-
-impl Pressure for Fixed {
-    fn high(&self) -> Option<bool> {
-        self.0
-    }
 }
 
 fn remote_gate(dir: &Path, remote: bool, high: Option<bool>) -> Gate {
@@ -332,15 +545,6 @@ fn held_extras_under_pressure_add_no_paused_suffix() {
     assert_eq!(slot.index, 0);
     assert_eq!(err, format!("dx: {}\n", wait_message("fill and 2 more")));
     drop(extras);
-}
-
-#[derive(Debug)]
-struct Switch(atomic::AtomicBool);
-
-impl Pressure for Switch {
-    fn high(&self) -> Option<bool> {
-        Some(self.0.load(Ordering::SeqCst))
-    }
 }
 
 fn fake_clock() -> (
@@ -637,9 +841,9 @@ fn slot_runner_exports_the_current_share() {
             .seen
             .borrow()
             .iter()
-            .flat_map(|(_, env)| env.iter())
-            .filter(|(name, _)| name == SHARE_ENV_VAR)
-            .map(|(_, value)| value.clone())
+            .flat_map(|entry| entry.1.iter())
+            .filter(|pair| pair.0 == SHARE_ENV_VAR)
+            .map(|pair| pair.1.clone())
             .collect();
         assert_eq!(shares, vec!["cpu=12,memory=12288", "cpu=6,memory=6144"]);
     });
@@ -773,7 +977,7 @@ fn a_consumer_gate_leaves_the_held_reserve_alone() {
     let memory = 16_u64 << 30;
     let reserve = slot_pool::reserve_range(memory, DEFAULT_NESTED_BAZEL_SLOTS);
     let held = slot_pool::hold_reserve(&dir, reserve.clone());
-    assert_eq!(held.busy, [] as [usize; 0]);
+    assert!(held.busy.is_empty(), "{:?}", held.busy);
     let count = reserve.start;
     let slots: Vec<Slot> = (0..count)
         .map(|index| acquire(&dir, count, &format!("tree-{index}"), &mut |_| {}).expect("slot"))
@@ -895,63 +1099,6 @@ fn cgroup_limit_reads_v1_and_v2() {
         "9223372036854771712\n",
     );
     assert_eq!(cgroup_limit_in("4:memory:/x\n", root), None);
-}
-
-#[derive(Default)]
-struct EnvRecorder {
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    seen: RefCell<Vec<(&'static str, Vec<(String, String)>)>>,
-}
-
-impl EnvRecorder {
-    fn record(&self, method: &'static str, env: &[(&str, &str)]) {
-        let env = env
-            .iter()
-            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-            .collect();
-        self.seen.borrow_mut().push((method, env));
-    }
-}
-
-impl dx_process::Runner for EnvRecorder {
-    fn run(
-        &self,
-        _argv: &[String],
-        _cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<dx_process::ChildStatus> {
-        self.record("run", env);
-        Ok(dx_process::ChildStatus::exited(0))
-    }
-
-    fn run_hermetic(
-        &self,
-        _argv: &[String],
-        _cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<dx_process::ChildStatus> {
-        self.record("run_hermetic", env);
-        Ok(dx_process::ChildStatus::exited(3))
-    }
-
-    fn run_withdrawable(
-        &self,
-        _argv: &[String],
-        _cwd: &Path,
-        env: &[(&str, &str)],
-        _withdraw: &dyn Fn() -> bool,
-    ) -> io::Result<Option<dx_process::ChildStatus>> {
-        self.record("run_withdrawable", env);
-        Ok(Some(dx_process::ChildStatus::exited(4)))
-    }
-
-    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
-        Some(9)
-    }
-
-    fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
-        dx_process::PinnedVar::NotAbsolute
-    }
 }
 
 #[test]
@@ -1082,10 +1229,7 @@ fn a_gate_ignores_slot_env_set_after_it_was_built() {
     });
     assert!(matches!(
         slot,
-        Ok(Some(Slot {
-            sizing: Some(_),
-            ..
-        }))
+        Ok(Some(ref taken)) if taken.sizing.is_some()
     ));
     assert!(
         scratch
@@ -1112,36 +1256,6 @@ fn counting(
     (calls, reclaim)
 }
 
-const RECLAIMED: &str =
-    "low disk: 5.0 GiB free; removed the output bases of free slot(s) 2; 30.0 GiB free now";
-
-#[test]
-fn take_runs_the_reclaimer_once_and_reports_it() {
-    for json in [true, false] {
-        let scratch = dx_test_scratch::scratch("dx-slots-reclaim-").unwrap();
-        let (calls, reclaim) = counting(Some(RECLAIMED));
-        let gate =
-            Gate::new(scratch.path().join("slots"), 1, "me".to_owned(), json).reclaiming(reclaim);
-        let (_slot, err, events) = take_gate(&gate);
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-        assert_eq!(err, format!("dx: {RECLAIMED}\n"));
-        if !json {
-            assert!(events.is_empty(), "text mode writes no events");
-            continue;
-        }
-        let notices: Vec<serde_json::Value> = events
-            .lines()
-            .map(|line| serde_json::from_str(line).expect("json"))
-            .collect();
-        assert_eq!(notices.len(), 1, "{events}");
-        assert_eq!(notices[0]["event"], "notice");
-        assert_eq!(notices[0]["severity"], "warning");
-        assert_eq!(notices[0]["code"], "disk_low");
-        assert_eq!(notices[0]["message"], RECLAIMED);
-        assert_eq!(notices[0]["related_command"], "test");
-    }
-}
-
 #[test]
 fn hold_for_a_command_without_a_build_slot_never_reclaims() {
     let scratch = dx_test_scratch::scratch("dx-slots-no-reclaim-").unwrap();
@@ -1166,11 +1280,7 @@ fn hold_for_a_command_without_a_build_slot_never_reclaims() {
         .hold(Command::Build, &mut err, &mut Vec::new())
         .expect("hold");
     assert!(slot.is_some());
-    assert_eq!(
-        calls.load(Ordering::SeqCst),
-        1,
-        "a build reclaims"
-    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "a build reclaims");
 }
 
 #[test]
@@ -1269,7 +1379,7 @@ fn a_phase_takes_once() {
         let (mut err, mut events) = (Vec::new(), Vec::new());
         assert!(phase.need(true, &mut err, &mut events).unwrap().is_some());
         assert!(phase.need(true, &mut err, &mut events).unwrap().is_some());
-        assert_eq!(err, [] as [u8; 0]);
+        assert!(err.is_empty(), "{err:?}");
     });
 }
 
@@ -1423,7 +1533,7 @@ fn waiters_get_slots_in_arrival_order() {
             "first, 2 ahead in line".to_owned(),
         ]
     );
-    assert_eq!(tickets(&dir), [] as [(u64, PathBuf); 0]);
+    assert!(tickets(&dir).is_empty());
 }
 
 #[test]
@@ -1461,7 +1571,7 @@ fn an_unlocked_ticket_does_not_block_and_is_swept() {
     let slot = acquire(&dir, 1, "a", &mut |_| panic!("must not wait")).expect("slot");
     assert_eq!(slot.index, 0);
     assert!(!dead.exists());
-    assert_eq!(tickets(&dir), [] as [(u64, PathBuf); 0]);
+    assert!(tickets(&dir).is_empty());
 }
 
 #[test]
@@ -1487,7 +1597,7 @@ fn a_dropped_ticket_leaves_no_file() {
     let scratch = dx_test_scratch::scratch("dx-slots-drop-").unwrap();
     let dir = scratch.path().join("slots");
     drop(enqueue(&dir, "").expect("ticket"));
-    assert_eq!(tickets(&dir), [] as [(u64, PathBuf); 0]);
+    assert!(tickets(&dir).is_empty());
 }
 
 #[test]
@@ -1513,7 +1623,7 @@ fn a_broken_queue_still_gates() {
     let dir = scratch.path().join("slots");
     fs::create_dir_all(&dir).expect("slots");
     fs::write(queue_dir(&dir), b"").expect("blocker");
-    assert!(enqueue(&dir, "").is_err());
+    assert!(enqueue(&dir, "").err().is_some());
     let held = acquire(&dir, 1, "a", &mut |_| panic!("must not wait")).expect("held");
     let (sender, receiver) = mpsc::channel();
     let waiter_dir = dir.clone();
@@ -1568,42 +1678,6 @@ fn a_free_slot_is_taken_without_waiting() {
     let second = acquire(&dir, 2, "b", &mut |_| panic!("must not wait")).expect("second");
     assert_eq!((first.index, second.index), (0, 1));
 }
-
-struct Announce {
-    buf: Vec<u8>,
-    signal: Option<mpsc::Sender<()>>,
-}
-
-impl Announce {
-    fn new() -> (Self, mpsc::Receiver<()>) {
-        let (signal, rx) = mpsc::channel();
-        let announce = Self {
-            buf: Vec::new(),
-            signal: Some(signal),
-        };
-        (announce, rx)
-    }
-
-    fn text(self) -> String {
-        String::from_utf8(self.buf).expect("utf8")
-    }
-}
-
-impl Write for Announce {
-    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        self.buf.extend_from_slice(data);
-        if let Some(signal) = self.signal.take() {
-            signal.send(()).expect("the test thread is waiting");
-        }
-        Ok(data.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn announced(rx: &mpsc::Receiver<()>) {
     rx.recv_timeout(ANNOUNCE_TIMEOUT)
@@ -2150,7 +2224,7 @@ fn no_openable_slot_file_is_an_error() {
     let scratch = dx_test_scratch::scratch("dx-slots-none-").unwrap();
     let dir = scratch.path().join("slots");
     fs::create_dir_all(slot_path(&dir, 0)).expect("blocker");
-    assert!(try_take(&dir, 1, "a").is_err());
+    assert!(try_take(&dir, 1, "a").err().is_some());
 }
 
 #[test]
@@ -2362,8 +2436,6 @@ fn a_waiter_polls_while_it_waits() {
     drop(slot);
 }
 
-type Reaps = Arc<Mutex<Vec<(Vec<PathBuf>, u64)>>>;
-
 fn recording(gate: Gate, stopped: usize) -> (Gate, Reaps) {
     let calls: Reaps = Arc::default();
     let seen = Arc::clone(&calls);
@@ -2410,9 +2482,7 @@ fn busy_gate(dir: &Path, wait: Duration) -> (Gate, Slot) {
     let start = Instant::now();
     let ticks = AtomicU64::new(0);
     let gate = Gate::new(dir.to_path_buf(), 1, "/w/me".to_owned(), true)
-        .with_clock(move || {
-            start + Duration::from_secs(ticks.fetch_add(1, Ordering::SeqCst))
-        })
+        .with_clock(move || start + Duration::from_secs(ticks.fetch_add(1, Ordering::SeqCst)))
         .waiting_at_most(Some(wait));
     (gate, holder)
 }
@@ -2469,7 +2539,7 @@ fn a_wait_reaps_once_keeping_holders_waiters_and_itself() {
     let (_slot, err, events) = waiter.join().expect("join");
     let calls = calls.lock().expect("reaps").clone();
     assert_eq!(calls.len(), 1);
-    let (keep, target) = &calls[0];
+    let &(ref keep, ref target) = &calls[0];
     for workspace in ["/w/me", "/w/holder", "/w/waiter"] {
         assert!(keep.contains(&PathBuf::from(workspace)), "{keep:?}");
     }
@@ -2612,8 +2682,6 @@ fn startup_options_come_from_the_dx_command_line() {
     assert_eq!(own_startup_options(&words(&["slots::"])), None);
 }
 
-const BASE: &str = "0123456789abcdef0123456789abcdef";
-
 fn server(pid: u32, workspace: &str, root: &str, base: &str) -> Server {
     Server {
         pid,
@@ -2721,54 +2789,7 @@ fn reap_roots_add_the_rc_root_to_the_defaults() {
     );
 }
 
-#[derive(Default)]
-struct FakeLog {
-    lookups: usize,
-    pings: usize,
-    stopped: usize,
-    running: bool,
-    dead: bool,
-}
-
-struct FakeWarm {
-    server: Option<(u32, Option<u64>)>,
-    log: Rc<RefCell<FakeLog>>,
-}
-
-impl Warm for FakeWarm {
-    type Ping = ();
-
-    fn own_server(&self) -> Option<(u32, Option<u64>)> {
-        self.log.borrow_mut().lookups += 1;
-        self.server
-    }
-
-    fn alive(&self, _pid: u32) -> bool {
-        !self.log.borrow().dead
-    }
-
-    fn ping(&self) -> Option<()> {
-        let mut log = self.log.borrow_mut();
-        assert!(!log.running, "pings overlap");
-        log.pings += 1;
-        log.running = true;
-        Some(())
-    }
-
-    fn finished(&self, _ping: &mut ()) -> bool {
-        !self.log.borrow().running
-    }
-
-    fn stop(&self, _ping: ()) {
-        let mut log = self.log.borrow_mut();
-        log.stopped += 1;
-        log.running = false;
-    }
-}
-
-fn keeper(
-    server: Option<(u32, Option<u64>)>,
-) -> (KeepWarm<FakeWarm>, Rc<RefCell<FakeLog>>) {
+fn keeper(server: Option<(u32, Option<u64>)>) -> (KeepWarm<FakeWarm>, Rc<RefCell<FakeLog>>) {
     let log = Rc::new(RefCell::new(FakeLog::default()));
     let warm = FakeWarm {
         server,
@@ -2862,37 +2883,6 @@ fn dropping_stops_a_running_ping() {
     idle.tick(Instant::now());
     drop(idle);
     assert_eq!(idle_log.borrow().stopped, 0);
-}
-
-struct ReleasingWarm {
-    inner: FakeWarm,
-    holder: RefCell<Option<Slot>>,
-}
-
-impl Warm for ReleasingWarm {
-    type Ping = ();
-
-    fn own_server(&self) -> Option<(u32, Option<u64>)> {
-        self.inner.own_server()
-    }
-
-    fn alive(&self, pid: u32) -> bool {
-        self.inner.alive(pid)
-    }
-
-    fn ping(&self) -> Option<()> {
-        let ping = self.inner.ping();
-        drop(self.holder.borrow_mut().take());
-        ping
-    }
-
-    fn finished(&self, ping: &mut ()) -> bool {
-        self.inner.finished(ping)
-    }
-
-    fn stop(&self, ping: ()) {
-        self.inner.stop(ping);
-    }
 }
 
 #[test]
@@ -3007,8 +2997,5 @@ fn a_real_ping_child_is_reaped_on_stop() {
     assert!(!warmth.finished(&mut child));
     let pid = i32::try_from(child.id()).expect("pid");
     warmth.stop(child);
-    assert_ne!(
-        process::probe(pid),
-        Presence::Reachable
-    );
+    assert_ne!(process::probe(pid), Presence::Reachable);
 }

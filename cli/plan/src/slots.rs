@@ -78,8 +78,6 @@ thread_local! {
     static GATE: RefCell<Option<Gate>> = const { RefCell::new(None) };
 }
 
-struct Restore(Option<Gate>);
-
 #[cfg(test)]
 const SETTLE_LIMIT: Duration = Duration::from_secs(5);
 
@@ -159,6 +157,16 @@ impl Slot {
 
 impl dx_process::Runner for SlotEnv<'_> {
     #[inline]
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    #[inline]
+    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+        self.inner.pinned_tool(var)
+    }
+
+    #[inline]
     fn run(
         &self,
         argv: &[String],
@@ -167,42 +175,6 @@ impl dx_process::Runner for SlotEnv<'_> {
     ) -> io::Result<dx_process::ChildStatus> {
         let share = self.share_env();
         self.inner.run(argv, cwd, &slot_env(env, share.as_deref()))
-    }
-
-    #[inline]
-    fn run_watched(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        watch: &dyn Fn(),
-    ) -> io::Result<dx_process::ChildStatus> {
-        let share = self.share_env();
-        self.inner
-            .run_watched(argv, cwd, &slot_env(env, share.as_deref()), watch)
-    }
-
-    #[inline]
-    fn run_hermetic(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<dx_process::ChildStatus> {
-        self.inner.run_hermetic(argv, cwd, env)
-    }
-
-    #[inline]
-    fn run_withdrawable(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        withdraw: &dyn Fn() -> bool,
-    ) -> io::Result<Option<dx_process::ChildStatus>> {
-        let share = self.share_env();
-        self.inner
-            .run_withdrawable(argv, cwd, &slot_env(env, share.as_deref()), withdraw)
     }
 
     #[inline]
@@ -220,26 +192,52 @@ impl dx_process::Runner for SlotEnv<'_> {
     }
 
     #[inline]
-    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-        self.inner.pinned_tool(var)
+    fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        self.inner.run_hermetic(argv, cwd, env)
+    }
+
+    #[inline]
+    fn run_watched(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        watch: &dyn Fn(),
+    ) -> io::Result<dx_process::ChildStatus> {
+        let share = self.share_env();
+        self.inner
+            .run_watched(argv, cwd, &slot_env(env, share.as_deref()), watch)
+    }
+
+    #[inline]
+    fn run_withdrawable(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        withdraw: &dyn Fn() -> bool,
+    ) -> io::Result<Option<dx_process::ChildStatus>> {
+        let share = self.share_env();
+        self.inner
+            .run_withdrawable(argv, cwd, &slot_env(env, share.as_deref()), withdraw)
     }
 
     #[inline]
     fn tool_version(&self, path: &Path) -> Option<String> {
         self.inner.tool_version(path)
     }
-
-    #[inline]
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate) struct Sizing {
     pub count: usize,
-    pub pool: usize,
     pub extras: usize,
+    pub pool: usize,
 }
 
 impl Sizing {
@@ -251,10 +249,10 @@ impl Sizing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// The share report type.
 pub struct ShareReport {
-    /// The held.
-    pub held: usize,
     /// The count.
     pub count: usize,
+    /// The held.
+    pub held: usize,
     /// The next.
     pub next: dx_process::LocalShare,
 }
@@ -285,7 +283,7 @@ impl Drop for Ticket {
 
 impl Ticket {
     fn ahead(&self, dir: &Path) -> (usize, Vec<Range<usize>>) {
-        if let Some(file) = &self.file {
+        if let Some(ref file) = self.file {
             drop(file.set_modified(SystemTime::now()));
         }
         let mut count = 0;
@@ -311,9 +309,9 @@ impl Ticket {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Want {
     base: Range<usize>,
-    reserve: Range<usize>,
     extras: Range<usize>,
     remote: bool,
+    reserve: Range<usize>,
 }
 
 impl Want {
@@ -389,8 +387,8 @@ impl Want {
 #[derive(Clone, Debug)]
 struct Layout {
     count: usize,
-    reserve: Range<usize>,
     extras: Range<usize>,
+    reserve: Range<usize>,
 }
 
 impl Layout {
@@ -422,11 +420,11 @@ impl WaitReason {
 }
 
 struct Admission<'a> {
+    deadline: Option<Instant>,
+    now: &'a dyn Fn() -> Instant,
+    pause: PressurePause,
     pressure: Option<&'a dyn Pressure>,
     remote: bool,
-    pause: PressurePause,
-    now: &'a dyn Fn() -> Instant,
-    deadline: Option<Instant>,
 }
 
 impl Admission<'static> {
@@ -442,12 +440,12 @@ impl Admission<'static> {
 }
 
 struct Reading<'a> {
-    pressure: Option<&'a dyn Pressure>,
     #[expect(
         clippy::option_option,
         reason = "the outer option is whether the probe ran, the inner whether it found pressure"
     )]
     value: cell::Cell<Option<Option<bool>>>,
+    pressure: Option<&'a dyn Pressure>,
 }
 
 impl<'a> Reading<'a> {
@@ -482,15 +480,15 @@ impl error::Error for Busy {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The stop enum.
 pub enum Stop {
-    /// The signal variant.
-    Signal(
-        /// The signal value.
-        i32,
-    ),
     /// The busy variant.
     Busy(
         /// The busy value.
         String,
+    ),
+    /// The signal variant.
+    Signal(
+        /// The signal value.
+        i32,
     ),
 }
 
@@ -547,10 +545,10 @@ impl fmt::Debug for Reclaimer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// The host resources type.
 pub struct HostResources {
-    /// The memory.
-    pub memory: u64,
     /// The cpus.
     pub cpus: u64,
+    /// The memory.
+    pub memory: u64,
 }
 
 impl HostResources {
@@ -576,7 +574,8 @@ struct Resources {
 
 impl Gate {
     fn admit(&self, waited: Duration, err: &mut dyn Write) -> Result<(), i32> {
-        let Some((workspace, limits)) = self.admission.as_ref().filter(|_| !self.remote) else {
+        let Some(&(ref workspace, ref limits)) = self.admission.as_ref().filter(|_| !self.remote)
+        else {
             return Ok(());
         };
         let layout = self.layout();
@@ -886,7 +885,7 @@ impl Gate {
             &self.label,
             &mut |holder: &str, reason: WaitReason| {
                 let reaped = self.reap(&layout);
-                let (err, events) = &mut *out.borrow_mut();
+                let &mut (ref mut err, ref mut events) = &mut *out.borrow_mut();
                 let message = format!(
                     "{}{}",
                     wait_message(holder),
@@ -920,7 +919,7 @@ impl Gate {
                 if !first {
                     return;
                 }
-                let (err, events) = &mut *out.borrow_mut();
+                let &mut (ref mut err, ref mut events) = &mut *out.borrow_mut();
                 let message = format!("skipped build slot {}: {error}", path.display());
                 dx_output::write_stderr(&mut **err, format_args!("dx: {message}\n"));
                 if json {
@@ -958,7 +957,9 @@ impl Gate {
                 if let Some(signo) = dx_process::interrupted() {
                     return Err(Stop::Signal(signo));
                 }
-                if let Some(Busy(holder)) = error.get_ref().and_then(|inner| inner.downcast_ref()) {
+                if let Some(&Busy(ref holder)) =
+                    error.get_ref().and_then(|inner| inner.downcast_ref())
+                {
                     return Err(Stop::Busy(holder.clone()));
                 }
                 let message = format!("build slots disabled: {error}");
@@ -1001,19 +1002,24 @@ impl Gate {
 
 #[derive(Clone, Debug)]
 struct Warmth {
-    workspace: PathBuf,
-    startup_options: Vec<String>,
-    output_user_root: Option<PathBuf>,
-    output_base: Option<PathBuf>,
     default_roots: Vec<PathBuf>,
+    output_base: Option<PathBuf>,
+    output_user_root: Option<PathBuf>,
+    startup_options: Vec<String>,
+    workspace: PathBuf,
 }
 
 trait Warm {
     type Ping;
-    fn own_server(&self) -> Option<(u32, Option<u64>)>;
+
     fn alive(&self, pid: u32) -> bool;
-    fn ping(&self) -> Option<Self::Ping>;
+
     fn finished(&self, ping: &mut Self::Ping) -> bool;
+
+    fn own_server(&self) -> Option<(u32, Option<u64>)>;
+
+    fn ping(&self) -> Option<Self::Ping>;
+
     fn stop(&self, ping: Self::Ping);
 }
 
@@ -1032,6 +1038,14 @@ impl Warmth {
 impl Warm for Warmth {
     type Ping = Child;
 
+    fn alive(&self, pid: u32) -> bool {
+        SystemHost.process_alive(pid)
+    }
+
+    fn finished(&self, ping: &mut Child) -> bool {
+        !matches!(ping.try_wait(), Ok(None))
+    }
+
     fn own_server(&self) -> Option<(u32, Option<u64>)> {
         let servers = SystemHost.servers();
         let server = own_server(
@@ -1049,10 +1063,6 @@ impl Warm for Warmth {
         Some((server.pid, idle))
     }
 
-    fn alive(&self, pid: u32) -> bool {
-        SystemHost.process_alive(pid)
-    }
-
     fn ping(&self) -> Option<Child> {
         let argv = self.ping_argv();
         let (program, rest) = argv.split_first()?;
@@ -1067,10 +1077,6 @@ impl Warm for Warmth {
         command.spawn().ok()
     }
 
-    fn finished(&self, ping: &mut Child) -> bool {
-        !matches!(ping.try_wait(), Ok(None))
-    }
-
     fn stop(&self, mut ping: Child) {
         drop(ping.kill());
         drop(ping.wait());
@@ -1078,7 +1084,6 @@ impl Warm for Warmth {
 }
 
 enum Warming<P> {
-    Unknown,
     Off,
     On {
         pid: u32,
@@ -1086,11 +1091,12 @@ enum Warming<P> {
         due: Instant,
         ping: Option<P>,
     },
+    Unknown,
 }
 
 struct KeepWarm<W: Warm> {
-    warm: W,
     state: Warming<W::Ping>,
+    warm: W,
 }
 
 impl<W: Warm> KeepWarm<W> {
@@ -1116,11 +1122,11 @@ impl<W: Warm> KeepWarm<W> {
                 None => Warming::Off,
             };
         }
-        let Warming::On {
-            pid,
-            every,
-            due,
-            ping,
+        let &mut Warming::On {
+            ref pid,
+            ref every,
+            ref due,
+            ref mut ping,
         } = &mut self.state
         else {
             return;
@@ -1150,13 +1156,20 @@ impl<W: Warm> KeepWarm<W> {
 
 impl<W: Warm> Drop for KeepWarm<W> {
     fn drop(&mut self) {
-        if let Warming::On { ping, .. } = &mut self.state
+        if let &mut Warming::On {
+            ref mut ping,
+            pid: _pid,
+            every: _every,
+            due: _due,
+        } = &mut self.state
             && let Some(child) = ping.take()
         {
             self.warm.stop(child);
         }
     }
 }
+
+struct Restore(Option<Gate>);
 
 impl Drop for Restore {
     fn drop(&mut self) {
@@ -1229,6 +1242,11 @@ impl<W: Write> AfterFirstLine<W> {
 
 impl<W: Write> Write for AfterFirstLine<W> {
     #[inline]
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+
+    #[inline]
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.pending.is_empty() {
             return self.inner.write(buf);
@@ -1244,11 +1262,6 @@ impl<W: Write> Write for AfterFirstLine<W> {
                 Ok(buf.len())
             }
         }
-    }
-
-    #[inline]
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()
     }
 }
 
@@ -1506,7 +1519,7 @@ fn kept_workspaces(dir: &Path, indices: impl Iterator<Item = usize>, own: &str) 
         .filter_map(|path| read(&path));
     let waiters = tickets(dir)
         .into_iter()
-        .filter(|(_, path)| waiting(path))
+        .filter(|&(_, ref path)| waiting(path))
         .filter_map(|(_, path)| read(&label_path(&path)).or_else(|| read(&path)));
     let mut kept: Vec<PathBuf> = Vec::new();
     for label in iter::once(own.to_owned()).chain(holders).chain(waiters) {
@@ -1774,7 +1787,7 @@ fn pass_ahead(
         return None;
     }
     let (taken, skipped) = scan(dir, 0..layout.count, label, allowed);
-    for (path, error) in &skipped {
+    for &(ref path, ref error) in &skipped {
         on_skip(path, error);
     }
     let taken = taken.ok().flatten().or_else(|| {
@@ -1849,7 +1862,7 @@ fn acquire_reserving(
             if pending.is_empty() && !held_back {
                 let (taken, skipped) = scan(dir, 0..layout.count, label, &|_| true);
                 let taken = taken?;
-                for (path, error) in &skipped {
+                for &(ref path, ref error) in &skipped {
                     on_skip(path, error);
                 }
                 let taken = taken.or_else(|| {

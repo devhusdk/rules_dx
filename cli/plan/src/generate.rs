@@ -51,6 +51,7 @@ pub struct ProjectedFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 /// The projected manifest type.
+#[non_exhaustive]
 pub struct ProjectedManifest {
     /// The errors.
     pub errors: Vec<ProjectedError>,
@@ -745,11 +746,17 @@ mod tests {
         );
         assert!(matches!(
             map_outcome("p/BUILD.bazel", 0, ""),
-            Err(Error::InvalidOutcome { path: _, found: _ })
+            Err(Error::InvalidOutcome {
+                path: _path,
+                found: _found
+            })
         ));
         assert!(matches!(
             map_outcome("p/BUILD.bazel", 99, ""),
-            Err(Error::InvalidOutcome { path: _, found: _ })
+            Err(Error::InvalidOutcome {
+                path: _path,
+                found: _found
+            })
         ));
     }
 
@@ -834,7 +841,10 @@ mod tests {
         }
         assert!(matches!(
             project(&bad_digest),
-            Err(Error::BadDigestLen { path: _, found: _ })
+            Err(Error::BadDigestLen {
+                path: _path,
+                found: _found
+            })
         ));
 
         let mut inverted = check_manifest();
@@ -846,21 +856,27 @@ mod tests {
         }
         assert!(matches!(
             project(&inverted),
-            Err(Error::InvertedEdit { path: _, index: _ })
+            Err(Error::InvertedEdit {
+                path: _path,
+                index: _index
+            })
         ));
 
         let mut no_change = check_manifest();
         no_change.files[0].change = None;
         assert!(matches!(
             project(&no_change),
-            Err(Error::MissingChange { path: _ })
+            Err(Error::MissingChange { path: _path })
         ));
 
         let mut bad_outcome = default_manifest();
         bad_outcome.files[1].outcome = 99;
         assert!(matches!(
             project(&bad_outcome),
-            Err(Error::InvalidOutcome { path: _, found: _ })
+            Err(Error::InvalidOutcome {
+                path: _path,
+                found: _found
+            })
         ));
     }
 

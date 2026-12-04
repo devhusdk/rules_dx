@@ -302,11 +302,6 @@ impl core::error::Error for LedgerError {
             Self::GhFailed { stderr: _} => None,
         }
     }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
 }
 
 /// Remote release.

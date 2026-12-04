@@ -212,11 +212,6 @@ impl Error for BcrError {
             | Self::UrlMismatch { want: _, have: _} => None,
         }
     }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
 }
 
 /// Tag error.
@@ -322,11 +317,6 @@ impl Error for TagError {
             | Self::RemoteMismatch { tag: _, sha: _, commit: _, remote: _} => None,
         }
     }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
 }
 
 /// Release error.
@@ -400,11 +390,6 @@ impl Error for ReleaseError {
             Self::Io { ref source, .. } => Some(source),
             Self::NoWorkspace { tool: _} | Self::MissingFlag { name: _} | Self::BadApprove => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
 
@@ -517,11 +502,6 @@ impl Error for SbomError {
             Self::Basename { path: _} | Self::LockKind { kind: _} | Self::Builder { builder: _} => None,
         }
     }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
 }
 
 impl From<PathIoError> for SbomError {
@@ -572,11 +552,6 @@ impl Error for SigningError {
             Self::Pin(ref source) | Self::Cosign(ref source) => Some(source),
             Self::NoAssets | Self::NoIdentity | Self::Sign(_) => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
 
@@ -666,12 +641,7 @@ impl Display for NoticeTextError {
     }
 }
 
-impl Error for NoticeTextError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-}
+impl Error for NoticeTextError {}
 
 /// Notice error.
 #[derive(Debug)]
@@ -792,11 +762,6 @@ impl Error for NoticeError {
             | Self::Digest { entry: _, got: _}
             | Self::NoRoot => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
 

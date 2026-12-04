@@ -171,12 +171,7 @@ impl fmt::Display for ProvenanceError {
     }
 }
 
-impl core::error::Error for ProvenanceError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-}
+impl core::error::Error for ProvenanceError {}
 
 pub(in crate) fn statement_error(
     statement: &Statement,

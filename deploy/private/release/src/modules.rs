@@ -144,12 +144,7 @@ impl fmt::Display for ModuleError {
     }
 }
 
-impl core::error::Error for ModuleError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-}
+impl core::error::Error for ModuleError {}
 
 type Call = Vec<(String, String)>;
 

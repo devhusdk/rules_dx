@@ -267,11 +267,6 @@ impl core::error::Error for DeployError {
             Self::BcrArgs | Self::SigningArgs => None,
         }
     }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
 }
 
 type Resolve<'a> = &'a dyn Fn(&str) -> io::Result<PathBuf>;

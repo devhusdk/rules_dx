@@ -572,11 +572,6 @@ impl core::error::Error for ToolError {
             Self::Notice(ref source) => Some(source),
         }
     }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
 }
 
 impl From<crate::BcrError> for ToolError {

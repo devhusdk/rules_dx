@@ -263,11 +263,6 @@ impl core::error::Error for RuntimesError {
             | Self::Schema { found: _} => None,
         }
     }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
 }
 
 /// Build.

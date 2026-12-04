@@ -779,11 +779,6 @@ impl core::error::Error for PublishError {
             | Self::ModuleVersion(_) => None,
         }
     }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
 }
 
 fn read_text(path: &Path, what: &'static str) -> Result<String, PublishError> {

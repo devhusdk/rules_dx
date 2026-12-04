@@ -200,11 +200,6 @@ impl Error for GitError {
             } => None,
         }
     }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
 }
 
 /// A failure building, checking or reading a release candidate.
@@ -790,11 +785,6 @@ impl Error for CandidateError {
             | Self::AmbiguousForEachRef { reference: _ }
             | Self::BadHead { head: _ } => None,
         }
-    }
-
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
     }
 }
 

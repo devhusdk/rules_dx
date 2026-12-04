@@ -155,12 +155,7 @@ impl fmt::Display for SpdxError {
     }
 }
 
-impl core::error::Error for SpdxError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-}
+impl core::error::Error for SpdxError {}
 
 pub(in crate) fn document_error(document: &SpdxDocument, base: &str, digest: &str) -> Result<(), SpdxError> {
     if document.version != SPDX_VERSION {

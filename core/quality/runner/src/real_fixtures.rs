@@ -658,6 +658,11 @@ pub(super) fn roundtrip_biome(
         Path::new(config_dir.as_str()).join("biome.json").is_file(),
         "biome config dir holds exactly one biome.json"
     );
+    assert_eq!(
+        cwd,
+        Path::new(config_dir.as_str()),
+        "biome runs from its config dir; from a parent it reports the staged config as a nested root"
+    );
     let file = last_file(argv);
     let reported = Path::new(&file)
         .strip_prefix(cwd)

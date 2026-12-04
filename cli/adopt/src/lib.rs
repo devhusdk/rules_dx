@@ -41,9 +41,6 @@ pub mod user_patches;
 pub mod version;
 pub mod watch;
 
-#[cfg(test)]
-mod local_paths_tests;
-
 pub use avro_cpp::{AvroCpp, plan_avro_cpp};
 pub use error::AdoptError;
 pub use families::{

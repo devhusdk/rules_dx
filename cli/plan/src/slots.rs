@@ -1131,6 +1131,24 @@ impl std::fmt::Debug for Reclaimer {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostResources {
+    pub memory: u64,
+    pub cpus: u64,
+}
+
+impl HostResources {
+    #[must_use]
+    pub fn detect() -> Option<Self> {
+        let memory = available_memory()?;
+        let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        Some(HostResources {
+            memory,
+            cpus: u64::try_from(cpus).unwrap_or(1),
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Resources {
     cpus: u64,
@@ -1266,7 +1284,8 @@ impl Gate {
         setting: BuildSlots,
     ) -> Option<Self> {
         let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-        Self::from_args(workspace, env_get, json, bazel_options, setting, &args)
+        let host = HostResources::detect()?;
+        Self::from_args(workspace, env_get, json, bazel_options, setting, host, &args)
     }
 
     fn from_args(
@@ -1275,6 +1294,7 @@ impl Gate {
         json: bool,
         bazel_options: &[String],
         setting: BuildSlots,
+        host: HostResources,
         args: &[OsString],
     ) -> Option<Self> {
         let set = |name: &str| env_get(name).is_some_and(|value| !value.is_empty());
@@ -1285,7 +1305,7 @@ impl Gate {
             return None;
         }
         let dir = slots_dir(env_get)?;
-        let memory = available_memory()?;
+        let HostResources { memory, cpus } = host;
         let reserved = nested_reserve(workspace, env_get);
         let per_slot = slot_bytes(env_get);
         let Sizing {
@@ -1308,8 +1328,6 @@ impl Gate {
             startup.as_deref().unwrap_or_default(),
             bazel_options,
         );
-        let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
-        let cpus = u64::try_from(cpus).unwrap_or(1);
         let paths = dx_process::rc::startup_output_paths(
             env_get,
             workspace,

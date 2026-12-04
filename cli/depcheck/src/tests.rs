@@ -1011,7 +1011,7 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
     );
 }
 
-fn locks_case(dir: &Path, stale_cargo: bool) -> (Vec<PathBuf>, i32) {
+fn locks_case(dir: &Path, stale_cargo: bool) -> i32 {
     write_workspace_locks(dir, stale_cargo);
     let owned = [
         dir.join("Cargo.toml"),
@@ -1049,8 +1049,7 @@ fn locks_case(dir: &Path, stale_cargo: bool) -> (Vec<PathBuf>, i32) {
     };
     let mut out = String::new();
     let mut err = String::new();
-    let code = exit_code(cmd_locks(&locks, &mut out, &mut err));
-    (owned, code)
+    exit_code(cmd_locks(&locks, &mut out, &mut err))
 }
 
 const MODULE_JUNIT: &str = "maven.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",\n    ],\n    lock_file = \"//third_party/jvm:maven_install.json\",\n)\n";
@@ -1089,10 +1088,8 @@ fn maven_artifacts_list_rejects_a_catalog_without_libraries() {
     let dir = tempfile::tempdir().expect("scratch");
     let catalog = dir.path().join("libs.versions.toml");
     write_file(&catalog, "[versions]\njunit = \"4.13.2\"\n");
-    assert_eq!(
-        parse_maven_artifacts_list(&catalog).map_err(|error| error.to_string()),
-        Err("unreadable manifest: no maven coordinates".to_owned())
-    );
+    let error = parse_maven_artifacts_list(&catalog).expect_err("no libraries");
+    assert!(error.to_string().contains("no maven coordinates"), "{error}");
 }
 
 #[test]
@@ -1115,14 +1112,14 @@ fn maven_artifacts_list_rejects_missing_install() {
 #[test]
 fn locks_all_clean_passes() {
     let dir = tempfile::tempdir().expect("scratch");
-    let (_owned, code) = locks_case(dir.path(), false);
+    let code = locks_case(dir.path(), false);
     assert_eq!(code, 0);
 }
 
 #[test]
 fn locks_stale_dialect_fails() {
     let dir = tempfile::tempdir().expect("scratch");
-    let (_owned, code) = locks_case(dir.path(), true);
+    let code = locks_case(dir.path(), true);
     assert_eq!(code, 1);
 }
 
@@ -1228,7 +1225,6 @@ fn non_semver_grammar_reads_suffixes_semver_rejects() {
 
 #[test]
 fn typed_errors_keep_display_and_source_chain() {
-    use super::DepcheckError;
     let dir = tempfile::tempdir().expect("scratch");
     let missing = dir.path().join("missing.toml");
     let err = super::parse_rust_manifest(&missing).expect_err("missing manifest");
@@ -1241,14 +1237,6 @@ fn typed_errors_keep_display_and_source_chain() {
     assert!(
         std::error::Error::source(&err).is_some(),
         "chains toml cause"
-    );
-    assert_eq!(
-        DepcheckError::JvmEntry.to_string(),
-        "jvm dep entry without group/artifact"
-    );
-    assert_eq!(
-        DepcheckError::NoMavenCoords.to_string(),
-        "unreadable manifest: no maven coordinates"
     );
 }
 

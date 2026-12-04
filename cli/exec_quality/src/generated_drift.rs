@@ -153,12 +153,12 @@ mod tests {
 
     #[test]
     fn a_workspace_below_the_repository_root_reads_its_own_dx() {
-        let scratch = committed_in("e2e/consumer");
+        let scratch = committed_in("e2e");
         let repo = scratch.path();
         dx_test_scratch::write(repo, BASE, "root\n").unwrap();
         dx_test_scratch::git(repo, repo, &["add", BASE]).unwrap();
         dx_test_scratch::git(repo, repo, &["commit", "--quiet", "-m", "root"]).unwrap();
-        let root = repo.join("e2e/consumer");
+        let root = repo.join("e2e");
         assert!(rules(&root, &[]).is_empty(), "{:?}", rules(&root, &[]));
         dx_test_scratch::write(&root, BASE, "edited\n").unwrap();
         let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];

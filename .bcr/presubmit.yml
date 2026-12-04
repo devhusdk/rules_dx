@@ -1,5 +1,5 @@
 bcr_test_module:
-  module_path: "e2e/consumer"
+  module_path: "e2e"
   matrix:
     platform:
       - debian11
@@ -19,26 +19,18 @@ bcr_test_module:
       run_flags:
         - "--"
         - "--help"
-    test_hello:
-      name: Test hello
-      platform: ${{ platform }}
-      bazel: ${{ bazel }}
-      test_targets:
-        - "//:hello_test"
-    build_android_toolchain:
-      name: Build android toolchain check
+    test_all:
+      name: Build and test every target
       platform: ${{ platform }}
       bazel: ${{ bazel }}
       build_flags:
         - "--skip_incompatible_explicit_targets"
       build_targets:
-        - "//:android_device_cc"
-    build_apple_toolchain:
-      name: Build Apple toolchain check
-      platform: macos_arm64
-      bazel: ${{ bazel }}
-      build_targets:
-        - "//:macos_arm64_cc"
+        - "//..."
+      test_flags:
+        - "--skip_incompatible_explicit_targets"
+      test_targets:
+        - "//..."
     build_apple_apps:
       name: Build the Apple apps
       platform: macos_arm64
@@ -70,9 +62,3 @@ bcr_test_module:
         - "--platforms=@rules_dx//qt:linux_arm64"
       build_targets:
         - "//qt_hello"
-    build_main_in_dep:
-      name: Build cc_binary with main in a dependency
-      platform: ${{ platform }}
-      bazel: ${{ bazel }}
-      build_targets:
-        - "//main_in_dep"

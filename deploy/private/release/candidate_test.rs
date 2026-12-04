@@ -219,7 +219,7 @@ include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
 local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
 
 fn commit_consumer(fixture: &mut Fixture, extra: &[(&str, &[u8])]) {
-    let consumer = fixture.repo.join("e2e/consumer");
+    let consumer = fixture.repo.join("e2e");
     write(&consumer.join("MODULE.bazel"), CONSUMER_MODULE.as_bytes());
     write(&consumer.join("BUILD.bazel"), b"");
     write(&consumer.join("tool.py"), b"print(1)\n");
@@ -246,7 +246,7 @@ fn archive_ships_the_consumer_with_the_files_dx_generates() {
     let archive = fixture.archive("consumer.tar.gz");
     let listing = dx_deploy_tools::archive_listing(&archive).expect("listing");
     let names: Vec<&str> = listing.iter().map(|entry| entry.0.as_str()).collect();
-    let member = |path: &str| format!("rules_dx-{VERSION}/e2e/consumer/{path}");
+    let member = |path: &str| format!("rules_dx-{VERSION}/e2e/{path}");
     for path in [
         "MODULE.bazel",
         ".dx/BUILD.bazel",
@@ -294,7 +294,7 @@ fn a_committed_consumer_dx_file_is_refused_so_no_stale_pin_can_ship() {
         )
         .expect_err(path);
         assert!(
-            matches!(&error, CandidateError::CommittedGenerated { path: got } if *got == format!("e2e/consumer/{path}")),
+            matches!(&error, CandidateError::CommittedGenerated { path: got } if *got == format!("e2e/{path}")),
             "{error}"
         );
     }

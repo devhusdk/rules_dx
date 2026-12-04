@@ -326,7 +326,7 @@ impl fmt::Display for CandidateError {
             ),
             Self::ConsumerNotWired { detail } => write!(
                 f,
-                "candidate: cannot generate the {E2E_CONSUMER} dx files: {detail}"
+                "candidate: cannot generate the {E2E_DIR} dx files: {detail}"
             ),
             Self::ScratchDir(source) => write!(f, "candidate: create scratch dir: {source}"),
             Self::BatchRead(source) => write!(f, "candidate: git cat-file output: {source}"),
@@ -572,11 +572,11 @@ struct TreeFile {
 
 const NOT_SHIPPED_DIRS: [&str; 3] = [".github/", "docs/", "examples/"];
 
-const E2E_CONSUMER: &str = "e2e/consumer/";
+const E2E_DIR: &str = "e2e/";
 const E2E_GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
 
 fn e2e_generated(path: &str) -> bool {
-    path.strip_prefix(E2E_CONSUMER)
+    path.strip_prefix(E2E_DIR)
         .is_some_and(|rel| E2E_GENERATED.iter().any(|dir| rel.starts_with(dir)))
 }
 
@@ -665,7 +665,7 @@ fn commit_tree(repo: &Path, candidate: &Candidate) -> Result<Vec<TreeFile>, Cand
 fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
     let consumer: Vec<(&str, &TreeFile)> = files
         .iter()
-        .filter_map(|file| Some((file.path.strip_prefix(E2E_CONSUMER)?, file)))
+        .filter_map(|file| Some((file.path.strip_prefix(E2E_DIR)?, file)))
         .collect();
     if consumer.is_empty() {
         return Ok(Vec::new());
@@ -696,14 +696,14 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
                 .map(|edit| (edit.path, edit.new.into_bytes())),
         )
         .map(|(rel, data)| TreeFile {
-            path: format!("{E2E_CONSUMER}{rel}"),
+            path: format!("{E2E_DIR}{rel}"),
             mode: 0o644,
             data,
         })
         .collect();
     if let Some(file) = out.iter().find(|file| !e2e_generated(&file.path)) {
         return Err(not_wired(format!(
-            "{} needs an edit; run dx generate --apply in {E2E_CONSUMER}",
+            "{} needs an edit; run dx generate --apply in {E2E_DIR}",
             file.path
         )));
     }

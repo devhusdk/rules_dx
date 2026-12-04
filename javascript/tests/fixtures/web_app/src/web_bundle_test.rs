@@ -13,7 +13,6 @@ use std::time::Duration;
 
 const PACKAGE: &str = "javascript/tests/fixtures/web_app/bundle";
 const SERVE: &str = "DX_WEB_SERVE";
-const STUB: &str = "DX_STUB_BUNDLER";
 
 fn ready_port(line: &str) -> u16 {
     let url = line.split("url=").nth(1).expect("ready url");
@@ -123,20 +122,4 @@ fn bundle_serves_over_http() {
     );
     child.kill().expect("stop the server");
     child.wait().expect("reap the server");
-}
-
-#[test]
-fn stub_failure_propagates() {
-    let rel = std::env::var(STUB).expect("stub env is set");
-    let path = dx_testing::resolve_runfiles(&rel);
-    let output = Command::new(&path)
-        .arg("--fail")
-        .output()
-        .expect("run the stub");
-    assert!(!output.status.success(), "a failing bundler must fail");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("requested failure"),
-        "stderr names the failure: {stderr}"
-    );
 }

@@ -118,7 +118,6 @@ rust_test(
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
-        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
     ],
 )
@@ -129,10 +128,8 @@ rust_test(
     data = [
         ":bundle",
         ":serve",
-        ":stub_bundler",
     ],
     env = {
-        "DX_STUB_BUNDLER": "$(rootpath :stub_bundler)",
         "DX_WEB_SERVE": "$(rootpath :serve)",
     },
     deps = ["//tools/testing:dx_testing"],

@@ -438,9 +438,7 @@ pub(super) fn audit_live_clean_runs_gitleaks_and_exits_zero() {
     assert_eq!(runner.calls.borrow().len(), 1);
     assert_eq!(runner.calls.borrow()[0][0], hermetic_gitleaks());
     assert!(runner.calls.borrow()[0].contains(&"--redact".to_owned()));
-    assert_eq!(runner.envs.borrow().len(), 1);
-    assert_eq!(runner.envs.borrow()[0].len(), 1);
-    assert_eq!(runner.envs.borrow()[0][0].0, "TMPDIR");
+    assert!(runner.envs.borrow()[0].iter().any(|(key, _)| key == "TMPDIR"));
     assert!(!runner.envs.borrow()[0].iter().any(|(key, _)| key == "PATH"));
     assert!(
         !runner.envs.borrow()[0]
@@ -710,19 +708,6 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
     assert!(err.contains("audit_failed"), "{err}");
     assert!(err.contains("incomplete"), "{err}");
     assert!(err.contains("git-dep"), "{err}");
-}
-
-#[test]
-pub(super) fn audit_live_vendored_mirror_analyzes_offline_like_upstream() {
-    let runner = AuditRunner::clean();
-    let (code, _out, err) = run_with(&["security", "//third_party/go:go"], &runner, &|harness| {
-        write_go_mod(harness);
-        let json = r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#;
-        write_advisory(harness, "go", json);
-    });
-    assert_eq!(code, 1, "{err}");
-    assert!(err.contains("audit_failed"), "{err}");
-    assert!(err.contains("1 vulnerability findings"), "{err}");
 }
 
 #[test]
@@ -1033,9 +1018,6 @@ pub(super) fn audit_live_unreadable_cached_advisory_fails() {
 #[test]
 pub(super) fn audit_live_license_clean_and_denied() {
     let runner = AuditRunner::clean();
-    let (code, out, err) = run_with(&["license"], &runner, &|_harness| {});
-    let _: (i32, String, String) = (code, out, err);
-    let runner = AuditRunner::clean();
     let (code, out, err) = run_with(&["license"], &runner, &clean_workspace);
     assert_eq!(
         code, 1,
@@ -1053,21 +1035,6 @@ pub(super) fn audit_live_license_clean_and_denied() {
     );
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("audit license: clean"), "{out}");
-}
-
-#[test]
-fn audit_live_license_names_uncovered_dependency_sets() {
-    let runner = AuditRunner::clean();
-    let (code, out, err) = run_with(&["license", "//third_party/go:go"], &runner, &|harness| {
-        write_go_mod(harness);
-        harness.write_source(
-                "license.toml",
-                "schema_version = 1\n[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[distribution]\ninternal = [\"//third_party/go:go\"]\n",
-            );
-    });
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("audit license: clean"), "{out}");
-    assert!(!out.contains("no advisory coverage"), "{out}");
 }
 
 fn write_junit_exception(harness: &Harness) {

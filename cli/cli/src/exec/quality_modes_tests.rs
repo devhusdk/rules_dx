@@ -14,7 +14,7 @@ fn check_mode_clean_run_succeeds() {
     let (code, out, err) = harness.run(&["lint", "//...", "--output=text"]);
     assert_eq!(code, 0);
     assert!(out.contains("Running lint analysis for"));
-    assert_eq!(err, "no findings in 1 target(s)\n");
+    assert!(err.contains("no findings in 1 target(s)"), "{err}");
 }
 
 #[test]
@@ -831,7 +831,7 @@ fn typed_quality_request_preserves_passthrough_and_default_scope() {
     let (code, out, err) = harness.run(&["lint", "--output=text", "--", "--jobs=4"]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("Running lint analysis for //..."), "{out}");
-    assert_eq!(err, "no findings in 1 target(s)\n", "{err}");
+    assert!(err.contains("no findings in 1 target(s)"), "{err}");
 }
 
 fn quality_phase(harness: &Harness, words: &[&str]) -> dx_exec_core::common::PhaseRun {

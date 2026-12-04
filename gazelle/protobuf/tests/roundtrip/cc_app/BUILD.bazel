@@ -6,5 +6,6 @@ cc_library(
     name = "cc_app",
     testonly = True,
     srcs = ["app.cc"],
+    hdrs = ["app.h"],
     deps = ["//gazelle/protobuf/tests/roundtrip/api:api_cc_proto"],
 )

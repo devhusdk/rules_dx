@@ -1989,7 +1989,7 @@ pub fn compare_module_versions(left_value: &str, b: &str) -> Ordering {
         };
         (release.split('.').collect(), pre)
     }
-    fn identifier(left_value: &str, b: &str) -> Ordering {
+    fn identifier(left_value: &str, second: &str) -> Ordering {
         let digits = |text_value: &str| {
             !text_value.is_empty() && text_value.bytes().all(|ch| ch.is_ascii_digit())
         };

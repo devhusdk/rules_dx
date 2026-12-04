@@ -6,6 +6,8 @@ use dx_path::label::repo_of;
 use serde_json::{Map, Value as Json};
 
 use super::extension_scope::{self, Names, Scope};
+use std::fs;
+use std::slice;
 
 pub(crate) const BUILTIN_TOOLS_DEPS: &[&str] = &[
     "abseil-cpp",
@@ -257,7 +259,7 @@ pub(crate) fn cached(caches: &[PathBuf], hash: &str) -> Option<String> {
             .join("sha256")
             .join(hash)
             .join("file");
-        verified(std::fs::read(path).ok()?, hash)
+        verified(fs::read(path).ok()?, hash)
     })
 }
 
@@ -292,7 +294,7 @@ pub(crate) fn registered_repo(label: &str) -> Option<&str> {
 }
 
 fn registered_scopes(module: &ModuleFile, name: &str) -> BTreeSet<Scope> {
-    let files = std::slice::from_ref(module);
+    let files = slice::from_ref(module);
     let imported = super::module_diff::imported(files, name);
     let deps = Names::of(files, name).deps;
     let mut scopes = BTreeSet::new();
@@ -374,7 +376,7 @@ pub(crate) fn module_graph(
         if !registered.is_empty() {
             graph.registered.insert(file.name.clone(), registered);
         }
-        let mut names = Names::of(std::slice::from_ref(&module), &file.name);
+        let mut names = Names::of(slice::from_ref(&module), &file.name);
         names.multiple.clone_from(multiple);
         for call in module
             .calls_named("use_extension")
@@ -793,6 +795,7 @@ pub(crate) fn module_seeds<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn set(items: &[&str]) -> BTreeSet<String> {
         items.iter().map(|item| (*item).to_owned()).collect()
@@ -964,8 +967,8 @@ mod tests {
         let bad = dx_digest::sha256_hex(b"other");
         for hash in [&good, &bad] {
             let dir = cache.join("content_addressable/sha256").join(hash);
-            std::fs::create_dir_all(&dir).expect("mkdir");
-            std::fs::write(dir.join("file"), text).expect("write");
+            fs::create_dir_all(&dir).expect("mkdir");
+            fs::write(dir.join("file"), text).expect("write");
         }
         let caches = [scratch.path().join("missing"), cache];
         assert_eq!(cached(&caches, &good).as_deref(), Some(text));

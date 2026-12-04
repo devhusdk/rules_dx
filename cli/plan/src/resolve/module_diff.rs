@@ -69,7 +69,7 @@ fn render_value(value: &Value, out: &mut String) -> bool {
             }
             out.push('}');
         }
-        Value::Computed { .. } => return false,
+        Value::Computed { line: _ } => return false,
     }
     true
 }
@@ -153,7 +153,7 @@ fn strip_comments(text: &str) -> String {
 }
 
 fn text_starts_triple(
-    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    chars: &mut core::iter::Peekable<core::str::Chars<'_>>,
     open: char,
     out: &mut String,
 ) -> bool {
@@ -221,16 +221,16 @@ fn scan(files: &[ModuleFile]) -> Side {
                             Some(Value::Str(literal)) => Some(Some(literal.value.clone())),
                             Some(_) => None,
                         };
-                        let dep = match version {
-                            Some(version) => Dep {
-                                version,
-                                rest: text("bazel_dep", 0, &["version"]),
-                            },
-                            None => Dep {
+                        let dep = version.map_or_else(
+                            || Dep {
                                 version: None,
                                 rest: text("bazel_dep", 0, &[]),
                             },
-                        };
+                            |version| Dep {
+                                version,
+                                rest: text("bazel_dep", 0, &["version"]),
+                            },
+                        );
                         if side.deps.insert(name.to_owned(), dep).is_some() {
                             side.other
                                 .push(("bazel_dep".to_owned(), format!("twice {name}")));
@@ -363,7 +363,12 @@ fn repo_scope(scope: &Scope, name: String) -> Scope {
             extension: extension.clone(),
             name,
         },
-        Scope::Repo { .. } | Scope::Module(_) => scope.clone(),
+        Scope::Repo {
+            base: _,
+            extension: _,
+            name: _,
+        }
+        | Scope::Module(_) => scope.clone(),
     }
 }
 
@@ -536,7 +541,7 @@ fn string_values<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
             string_values(key, out);
             string_values(item, out);
         }),
-        Value::Ident(_) | Value::Computed { .. } => {}
+        Value::Ident(_) | Value::Computed { line: _ } => {}
     }
 }
 
@@ -584,14 +589,16 @@ pub(crate) fn named_files(
                         (Some(Binding::Extension(scope)), tag) if !tag.is_empty() => {
                             Named::Scope(scope.clone())
                         }
-                        (Some(Binding::Rule(rule)), "") => Named::Scope(match call.str("name") {
-                            Some(instance) => Scope::Repo {
-                                base: ROOT.to_owned(),
-                                extension: rule.clone(),
-                                name: instance.to_owned(),
-                            },
-                            None => Scope::extension(ROOT, rule),
-                        }),
+                        (Some(Binding::Rule(rule)), "") => {
+                            Named::Scope(call.str("name").map_or_else(
+                                || Scope::extension(ROOT, rule),
+                                |instance| Scope::Repo {
+                                    base: ROOT.to_owned(),
+                                    extension: rule.clone(),
+                                    name: instance.to_owned(),
+                                },
+                            ))
+                        }
                         _ => continue,
                     }
                 }
@@ -621,7 +628,7 @@ pub(crate) fn covers(changed: &Scope, repo: &Scope) -> bool {
             extension,
             name,
         } => changed.matches(&format!("{base}+{extension}+{name}")),
-        Scope::Extension { .. } | Scope::Module(_) => changed == repo,
+        Scope::Extension { base: _, name: _ } | Scope::Module(_) => changed == repo,
     }
 }
 

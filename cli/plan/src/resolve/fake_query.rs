@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use dx_testing::cli::graph_stdout;
 
 use crate::resolve::{QueryResult, QueryRunner};
+use std::fs;
 
 struct Call {
     argv: Vec<String>,
@@ -21,7 +22,7 @@ pub(crate) struct FakeQuery {
 
 impl FakeQuery {
     pub(crate) fn new(outputs: Vec<QueryResult>) -> Self {
-        FakeQuery {
+        Self {
             calls: RefCell::new(Vec::new()),
             outputs: RefCell::new(outputs),
             registry: BTreeMap::new(),
@@ -35,11 +36,11 @@ impl FakeQuery {
     }
 
     pub(crate) fn ok(lines: &str) -> QueryResult {
-        FakeQuery::raw(lines.as_bytes().to_vec())
+        Self::raw(lines.as_bytes().to_vec())
     }
 
     pub(crate) fn graph(lines: &[String]) -> QueryResult {
-        FakeQuery::ok(&graph_stdout(lines))
+        Self::ok(&graph_stdout(lines))
     }
 
     pub(crate) fn failed(stderr: &str) -> QueryResult {
@@ -95,7 +96,7 @@ impl QueryRunner for FakeQuery {
             .iter()
             .find_map(|arg| arg.strip_prefix("--query_file="))
         {
-            Some(path) => std::fs::read_to_string(path)?,
+            Some(path) => fs::read_to_string(path)?,
             None => argv.last().cloned().unwrap_or_default(),
         };
         self.calls.borrow_mut().push(Call {
@@ -115,6 +116,8 @@ impl QueryRunner for FakeQuery {
 mod tests {
     use super::*;
     use dx_testing::cli::{graph_rule, strings};
+    use std::fs;
+    use std::slice;
 
     #[test]
     fn results_replay_in_queue_order() {
@@ -152,7 +155,7 @@ mod tests {
     fn expression_comes_from_query_file_or_last_argv() {
         let scratch = dx_test_scratch::scratch("dx-fake-query-expr-").unwrap();
         let file = scratch.path().join("q.txt");
-        std::fs::write(&file, "deps(//a)").expect("query file");
+        fs::write(&file, "deps(//a)").expect("query file");
         let query = FakeQuery::new(vec![FakeQuery::ok(""), FakeQuery::ok("")]);
         let from_file = vec![
             "query".to_owned(),
@@ -179,17 +182,17 @@ mod tests {
         let ok = FakeQuery::ok("out");
         assert_eq!(
             (ok.code, ok.stdout, ok.stderr),
-            (Some(0), b"out".to_vec(), Vec::new())
+            (Some(0_i32), b"out".to_vec(), Vec::new())
         );
         let failed = FakeQuery::failed("err");
         assert_eq!(
             (failed.code, failed.stdout, failed.stderr),
-            (Some(2), Vec::new(), b"err".to_vec())
+            (Some(2_i32), Vec::new(), b"err".to_vec())
         );
         let raw = FakeQuery::raw(vec![0xff]);
-        assert_eq!((raw.code, raw.stdout), (Some(0), vec![0xff]));
+        assert_eq!((raw.code, raw.stdout), (Some(0_i32), vec![0xff]));
         let rule = graph_rule("//a:a", &[], &[]);
-        let graph = FakeQuery::graph(std::slice::from_ref(&rule));
+        let graph = FakeQuery::graph(slice::from_ref(&rule));
         assert_eq!(graph.stdout, format!("{rule}\n").into_bytes());
     }
 }

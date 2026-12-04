@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -8,12 +8,15 @@ type Roots = (Vec<String>, PathBuf, [String; 2]);
 
 const ROOT_KEYS: [&str; 2] = ["output_base", "execution_root"];
 
+/// Cached info.
 pub struct CachedInfo<'a> {
     inner: &'a dyn QueryRunner,
     roots: RefCell<Vec<Roots>>,
 }
 
 impl<'a> CachedInfo<'a> {
+    /// New.
+    #[inline]
     pub fn new(inner: &'a dyn QueryRunner) -> Self {
         CachedInfo {
             inner,
@@ -65,10 +68,12 @@ fn answer(keys: &[String], roots: &[String; 2]) -> QueryResult {
 }
 
 impl QueryRunner for CachedInfo<'_> {
+    #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(argv, cwd)
     }
 
+    #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let Some((head, keys)) = root_request(argv) else {
             return self.inner.run_info(argv, cwd);
@@ -86,7 +91,7 @@ impl QueryRunner for CachedInfo<'_> {
         both.push("info".to_owned());
         both.extend(ROOT_KEYS.map(str::to_owned));
         let fetched = self.inner.run_info(&both, cwd)?;
-        if fetched.code != Some(0) {
+        if fetched.code != Some(0_i32) {
             return Ok(fetched);
         }
         let Some(roots) = parse_roots(&fetched.stdout) else {
@@ -99,10 +104,12 @@ impl QueryRunner for CachedInfo<'_> {
         Ok(result)
     }
 
+    #[inline]
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)
     }
 
+    #[inline]
     fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
         self.inner.fetch_registry_file(url)
     }
@@ -120,7 +127,7 @@ mod tests {
 
     impl Counting {
         fn new(code: Option<i32>) -> Self {
-            Counting {
+            Self {
                 argv: RefCell::new(Vec::new()),
                 code,
             }
@@ -153,7 +160,7 @@ mod tests {
 
     #[test]
     fn many_root_requests_start_one_info_process() {
-        let inner = Counting::new(Some(0));
+        let inner = Counting::new(Some(0_i32));
         let cached = CachedInfo::new(&inner);
         let base = info(&cached, &["--output_base=/x"], &["output_base"]);
         let root = info(&cached, &["--output_base=/x"], &["execution_root"]);
@@ -182,7 +189,7 @@ mod tests {
 
     #[test]
     fn other_startup_options_and_other_keys_are_not_shared() {
-        let inner = Counting::new(Some(0));
+        let inner = Counting::new(Some(0_i32));
         let cached = CachedInfo::new(&inner);
         info(&cached, &["--output_base=/x"], &["output_base"]);
         info(&cached, &["--output_base=/y"], &["output_base"]);
@@ -192,11 +199,11 @@ mod tests {
 
     #[test]
     fn a_failed_info_is_not_cached() {
-        let inner = Counting::new(Some(1));
+        let inner = Counting::new(Some(1_i32));
         let cached = CachedInfo::new(&inner);
         let first = info(&cached, &[], &["output_base"]);
         info(&cached, &[], &["output_base"]);
-        assert_eq!(first.code, Some(1));
+        assert_eq!(first.code, Some(1_i32));
         assert_eq!(inner.argv.borrow().len(), 2);
     }
 }

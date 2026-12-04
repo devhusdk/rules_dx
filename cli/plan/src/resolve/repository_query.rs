@@ -6,13 +6,16 @@ use super::{CachedInfo, PersistentGraphQuery, QueryResult, QueryRunner};
 
 const GRAPH_VERBS: [&str; 3] = ["query", "cquery", "aquery"];
 
+/// Repository options query.
 pub struct RepositoryOptionsQuery<'a> {
     inner: &'a dyn QueryRunner,
     options: Vec<String>,
 }
 
 impl<'a> RepositoryOptionsQuery<'a> {
+    /// New.
     #[must_use]
+    #[inline]
     pub fn new(inner: &'a dyn QueryRunner, bazel_options: &[String]) -> Self {
         RepositoryOptionsQuery {
             inner,
@@ -20,13 +23,17 @@ impl<'a> RepositoryOptionsQuery<'a> {
         }
     }
 
+    /// Argv.
     #[must_use]
+    #[inline]
     pub fn argv(&self, argv: &[String]) -> Vec<String> {
         with_repository_options(argv, &self.options)
     }
 }
 
+/// With repository options.
 #[must_use]
+#[inline]
 pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<String> {
     let verb = argv
         .iter()
@@ -56,6 +63,7 @@ pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<Strin
 }
 
 /// Runs `f` with the dx query stack over `base`; the options layer sits above the graph cache so its key sees them.
+#[inline]
 pub fn with_analysis_query<R>(
     base: &dyn QueryRunner,
     bazel_options: &[String],
@@ -67,18 +75,22 @@ pub fn with_analysis_query<R>(
 }
 
 impl QueryRunner for RepositoryOptionsQuery<'_> {
+    #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_query(&self.argv(argv), cwd)
     }
 
+    #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_info(argv, cwd)
     }
 
+    #[inline]
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)
     }
 
+    #[inline]
     fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
         self.inner.fetch_registry_file(url)
     }

@@ -1,28 +1,29 @@
 use super::{QueryRunner, ResolveError, merge_base, missing_base_shallow_error, shallow_clone};
 use dx_adopt::DEFAULT_BRANCH_CANDIDATES;
+use dx_process::capture;
 use std::path::Path;
 
+/// Plan error.
 #[derive(Debug)]
 pub enum PlanError {
+    /// Git.
     Git(String),
+    /// Resolve.
     Resolve(ResolveError),
 }
 
 impl From<ResolveError> for PlanError {
+    #[inline]
     fn from(error: ResolveError) -> Self {
-        PlanError::Resolve(error)
+        Self::Resolve(error)
     }
 }
 
 fn git_text(runner: &dyn QueryRunner, workspace: &Path, args: &[&str]) -> Option<String> {
-    let mut git_argv = vec![
-        dx_process::capture::git_program()
-            .to_string_lossy()
-            .into_owned(),
-    ];
+    let mut git_argv = vec![capture::git_program().to_string_lossy().into_owned()];
     git_argv.extend(args.iter().map(ToString::to_string));
     let result = runner.run_query(&git_argv, workspace).ok()?;
-    if result.code != Some(0) {
+    if result.code != Some(0_i32) {
         return None;
     }
     let text = String::from_utf8(result.stdout).ok()?;
@@ -58,6 +59,12 @@ fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
     Ok(affected_config(workspace)?.base)
 }
 
+/// Whole repo tests.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn whole_repo_tests(workspace: &Path) -> Result<Option<String>, PlanError> {
     Ok(affected_config(workspace)?.whole_repo_tests)
 }
@@ -122,6 +129,12 @@ fn default_branch(runner: &dyn QueryRunner, workspace: &Path) -> Result<String, 
     )))
 }
 
+/// Since base.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn since_base(
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -137,6 +150,12 @@ pub fn since_base(
     .ok_or_else(|| PlanError::Git(format!("--since {rev:?} does not name a commit")))
 }
 
+/// Affected base.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn affected_base(
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -146,12 +165,18 @@ pub fn affected_base(
     named_base(workspace, runner, requested).map(|(_, base)| base)
 }
 
+/// Named base.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn named_base(
     workspace: &Path,
     runner: &dyn QueryRunner,
     requested: Option<&str>,
 ) -> Result<(String, String), PlanError> {
-    let git = dx_process::capture::git_program().to_path_buf();
+    let git = capture::git_program().to_path_buf();
     let branch = base_branch(runner, workspace, requested)?;
     let base = merge_base(&git, workspace, runner, &branch, "HEAD")
         .map_err(|error| PlanError::Git(error.to_string()))?;

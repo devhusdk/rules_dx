@@ -1,8 +1,12 @@
 use dx_error::DxError;
 use std::path::Path;
 
+use crate::args;
 use crate::args::BuildMode;
+use crate::plan;
+use crate::plan::quality;
 
+/// Selection context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelectionContext {
     configured: bool,
@@ -80,15 +84,19 @@ fn query_options(options: &[String]) -> Vec<String> {
     })
 }
 
+/// Repository options.
 #[must_use]
+#[inline]
 pub fn repository_options(options: &[String]) -> Vec<String> {
     kept_options(options, |arg| option_in(arg, REPOSITORY_OPTIONS))
 }
 
 impl SelectionContext {
+    /// Unconfigured.
     #[must_use]
+    #[inline]
     pub fn unconfigured(startup: &[String]) -> Self {
-        SelectionContext {
+        Self {
             configured: false,
             build_mode: None,
             options: Vec::new(),
@@ -96,9 +104,11 @@ impl SelectionContext {
         }
     }
 
+    /// Unconfigured with options.
     #[must_use]
+    #[inline]
     pub fn unconfigured_with_options(bazel_options: &[String], startup: &[String]) -> Self {
-        SelectionContext {
+        Self {
             configured: false,
             build_mode: None,
             options: selection_options(bazel_options),
@@ -106,10 +116,12 @@ impl SelectionContext {
         }
     }
 
+    /// For tests configured.
     #[cfg(test)]
     #[must_use]
+    #[inline]
     pub fn for_tests_configured(bazel_options: &[String], startup: &[String]) -> Self {
-        SelectionContext {
+        Self {
             configured: true,
             build_mode: None,
             options: selection_options(bazel_options),
@@ -117,13 +129,15 @@ impl SelectionContext {
         }
     }
 
+    /// For test execution.
     #[must_use]
+    #[inline]
     pub fn for_test_execution(
         build_mode: BuildMode,
         bazel_options: &[String],
         startup: &[String],
     ) -> Self {
-        SelectionContext {
+        Self {
             configured: true,
             build_mode: Some(build_mode),
             options: selection_options(bazel_options),
@@ -131,21 +145,27 @@ impl SelectionContext {
         }
     }
 
+    /// Configured.
     #[must_use]
-    pub fn configured(&self) -> bool {
+    #[inline]
+    pub const fn configured(&self) -> bool {
         self.configured
     }
 
+    /// Unconfigured view.
     #[must_use]
-    pub fn unconfigured_view(&self) -> SelectionContext {
-        SelectionContext {
+    #[inline]
+    pub fn unconfigured_view(&self) -> Self {
+        Self {
             configured: false,
             ..self.clone()
         }
     }
 
+    /// Provenance.
     #[must_use]
-    pub fn provenance(&self) -> &'static str {
+    #[inline]
+    pub const fn provenance(&self) -> &'static str {
         if self.configured {
             "configured"
         } else {
@@ -153,8 +173,14 @@ impl SelectionContext {
         }
     }
 
+    /// Filtered options.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn filtered_options(&self) -> Result<Vec<String>, DxError> {
-        crate::args::filter_build_mode_configs(&self.options, self.build_mode)
+        args::filter_build_mode_configs(&self.options, self.build_mode)
     }
 
     #[cfg(test)]
@@ -167,11 +193,17 @@ impl SelectionContext {
         let options = if verb == "query" {
             query_options(&filtered)
         } else {
-            crate::plan::build_mode_options(self.build_mode, &filtered)
+            plan::build_mode_options(self.build_mode, &filtered)
         };
-        crate::plan::bazel_argv(verb, &options, required, &[], &[], &self.startup)
+        plan::bazel_argv(verb, &options, required, &[], &[], &self.startup)
     }
 
+    /// Selection argv.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn selection_argv(
         &self,
         verb: &str,
@@ -195,15 +227,17 @@ impl SelectionContext {
         Ok(argv)
     }
 
+    /// Redacted detail.
     #[cfg(test)]
     #[must_use]
+    #[inline]
     pub fn redacted_detail(&self) -> String {
         let mut parts = Vec::new();
         if let Some(build_mode) = self.build_mode {
             parts.push(build_mode.config_flag());
         }
         let filtered = self.filtered_options().unwrap_or_default();
-        let (mut safe, withheld) = crate::plan::quality::partition_provenance_options(&filtered);
+        let (mut safe, withheld) = quality::partition_provenance_options(&filtered);
         safe.extend(withheld);
         parts.extend(safe);
         if parts.is_empty() {
@@ -217,6 +251,7 @@ impl SelectionContext {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan::BAZEL_SETTINGS;
     use dx_testing::cli::strings;
 
     #[test]
@@ -300,7 +335,7 @@ mod tests {
             .expect("argv");
         assert_eq!(argv[4], "cquery");
         assert_eq!(argv[5..7], strings(&["--platforms=//:x", "--config=ci"]));
-        assert_eq!(argv[7..9], crate::plan::BAZEL_SETTINGS);
+        assert_eq!(argv[7..9], BAZEL_SETTINGS);
         assert_eq!(argv[9], "--output=label_kind");
         assert!(argv.contains(&"--output_base=/tmp/a".to_owned()));
         let detail = selection.redacted_detail();
@@ -335,7 +370,7 @@ mod tests {
     }
 
     #[test]
-    fn test_execution_selection_pins_build_mode_config() {
+    fn execution_selection_pins_build_mode_config() {
         let selection =
             SelectionContext::for_test_execution(BuildMode::Dev, &strings(&["--config=ci"]), &[]);
         let argv = selection

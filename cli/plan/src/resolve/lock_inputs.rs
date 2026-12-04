@@ -6,6 +6,8 @@ use dx_path::label::{Label, Repo};
 
 use super::extension_scope::Scope;
 use super::rule_graph::apparent_repo_matches;
+use dx_adopt::dependency_sets;
+use dx_audit::locks;
 
 pub(crate) type ChangedCrates = BTreeMap<String, BTreeSet<String>>;
 
@@ -50,20 +52,20 @@ pub(crate) enum LockKind {
 impl LockKind {
     pub(crate) fn hubs(&self) -> &[String] {
         match self {
-            LockKind::Cargo(hubs)
-            | LockKind::CrateBazelLock(hubs)
-            | LockKind::Pip(hubs)
-            | LockKind::Maven(hubs)
-            | LockKind::Go(hubs)
-            | LockKind::Pnpm(hubs)
-            | LockKind::Ruby(hubs) => hubs,
-            LockKind::Unknown => &[],
+            Self::Cargo(hubs)
+            | Self::CrateBazelLock(hubs)
+            | Self::Pip(hubs)
+            | Self::Maven(hubs)
+            | Self::Go(hubs)
+            | Self::Pnpm(hubs)
+            | Self::Ruby(hubs) => hubs,
+            Self::Unknown => &[],
         }
     }
 
     pub(crate) fn changed(&self, base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
         match self {
-            LockKind::Cargo(_) => Ok(LockChange {
+            Self::Cargo(_) => Ok(LockChange {
                 crates: changed_crates(base, head)?,
                 aliases: BTreeSet::new(),
                 pip: false,
@@ -71,7 +73,7 @@ impl LockKind {
                 go: false,
                 npm: false,
             }),
-            LockKind::Pip(_) => Ok(LockChange {
+            Self::Pip(_) => Ok(LockChange {
                 crates: changed_requirements(base, head)?,
                 aliases: BTreeSet::new(),
                 pip: true,
@@ -79,7 +81,7 @@ impl LockKind {
                 go: false,
                 npm: false,
             }),
-            LockKind::Maven(_) => Ok(LockChange {
+            Self::Maven(_) => Ok(LockChange {
                 crates: changed_maven_artifacts(base, head)?,
                 aliases: BTreeSet::new(),
                 pip: false,
@@ -87,11 +89,11 @@ impl LockKind {
                 go: false,
                 npm: false,
             }),
-            LockKind::CrateBazelLock(_) => changed_crates_from_bazel_lock(base, head),
-            LockKind::Go(_) => Err(dx_error::DxError::failure("use changed_go".to_owned())),
-            LockKind::Pnpm(_) => changed_npm_packages(base, head),
-            LockKind::Ruby(_) => changed_gems(base, head),
-            LockKind::Unknown => Err(dx_error::DxError::failure("unknown lock format".to_owned())),
+            Self::CrateBazelLock(_) => changed_crates_from_bazel_lock(base, head),
+            Self::Go(_) => Err(dx_error::DxError::failure("use changed_go".to_owned())),
+            Self::Pnpm(_) => changed_npm_packages(base, head),
+            Self::Ruby(_) => changed_gems(base, head),
+            Self::Unknown => Err(dx_error::DxError::failure("unknown lock format".to_owned())),
         }
     }
 }
@@ -406,7 +408,7 @@ fn closure(base: &Nodes, head: &Nodes) -> ChangedCrates {
 
 fn cargo_nodes(text: &str) -> Result<Nodes, dx_error::DxError> {
     let mut nodes = Nodes::new();
-    for entry in dx_audit::locks::cargo_lock_graph(text)? {
+    for entry in locks::cargo_lock_graph(text)? {
         let content = format!(
             "{:?} {:?} {:?}",
             entry.source, entry.checksum, entry.dependencies
@@ -662,7 +664,8 @@ pub(crate) fn seeds<'a>(
             let Some(Label {
                 repo: Repo::Canonical(repo),
                 name,
-                ..
+                package: _,
+                relative: _,
             }) = Label::parse(label)
             else {
                 return false;
@@ -769,10 +772,9 @@ fn editable_name(target: &str) -> Option<String> {
     }
     let (name, rest) = leading_name(target);
     let rest = rest.trim_start();
-    let rest = match rest.strip_prefix('[') {
-        Some(extras) => extras.split_once(']').map_or("", |(_, after)| after),
-        None => rest,
-    };
+    let rest = rest.strip_prefix('[').map_or(rest, |extras| {
+        extras.split_once(']').map_or("", |(_, after)| after)
+    });
     (!name.is_empty() && rest.trim_start().starts_with('@')).then_some(name)
 }
 
@@ -863,7 +865,8 @@ pub(crate) fn pip_seeds<'a>(
             let Some(Label {
                 repo: Repo::Canonical(repo),
                 package,
-                ..
+                name: _,
+                relative: _,
             }) = Label::parse(label)
             else {
                 return false;
@@ -984,7 +987,8 @@ pub(crate) fn maven_seeds<'a>(
             let Some(Label {
                 repo: Repo::Canonical(repo),
                 name,
-                ..
+                package: _,
+                relative: _,
             }) = Label::parse(label)
             else {
                 return false;
@@ -1117,7 +1121,7 @@ pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError>
             })
         })?;
         let lock = workspace_path(&lock)?;
-        let state = dx_adopt::dependency_sets::gemfile_lock()
+        let state = dependency_sets::gemfile_lock()
             .map_err(|error| dx_error::DxError::failure(error.to_string()))?;
         let gemfile_lock = match lock.rsplit_once('/') {
             Some((dir, _)) => format!("{dir}/{state}"),
@@ -1139,7 +1143,7 @@ pub(crate) fn gem_hubs(module_text: &str) -> Result<Vec<Hub>, dx_error::DxError>
 
 fn changed_gems(base: &str, head: &str) -> Result<LockChange, dx_error::DxError> {
     let gems = |text: &str| -> Result<BTreeSet<(String, String)>, dx_error::DxError> {
-        Ok(dx_audit::locks::parse_gemfile_lock(text)?
+        Ok(locks::parse_gemfile_lock(text)?
             .into_iter()
             .map(|package| {
                 let version = match package.platform {
@@ -1215,7 +1219,7 @@ pub(crate) fn changed_npm_packages(
         ));
     }
     let packages = |text: &str| -> Result<BTreeSet<(String, String)>, dx_error::DxError> {
-        Ok(dx_audit::locks::parse_pnpm_lock(text)?
+        Ok(locks::parse_pnpm_lock(text)?
             .into_iter()
             .map(|package| (package.name, package.version))
             .collect())
@@ -1239,10 +1243,10 @@ pub(crate) fn changed_npm_packages(
 }
 
 fn npm_repo_name(name: &str) -> String {
-    match name.strip_prefix('@') {
-        Some(scoped) => format!("at_{}", scoped.replace('/', "_")),
-        None => name.to_owned(),
-    }
+    name.strip_prefix('@').map_or_else(
+        || name.to_owned(),
+        |scoped| format!("at_{}", scoped.replace('/', "_")),
+    )
 }
 
 pub(crate) fn npm_seeds<'a>(
@@ -1264,7 +1268,8 @@ pub(crate) fn npm_seeds<'a>(
             let Some(Label {
                 repo: Repo::Canonical(repo),
                 package,
-                ..
+                name: _,
+                relative: _,
             }) = Label::parse(label)
             else {
                 return false;
@@ -1419,7 +1424,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
             [
                 Hub {
                     name: "crates".to_owned(),
-                    cargo_lockfile: Ecosystem::Cargo.lockfile().to_string(),
+                    cargo_lockfile: Ecosystem::Cargo.lockfile().to_owned(),
                     lockfile: Some("cargo-bazel-lock.json".to_owned()),
                     pip: false,
                     maven: false,
@@ -1700,7 +1705,7 @@ go.from_cargo(name = "nope", cargo_lockfile = "//:other.lock")
             ))
         );
         let mut head = base.clone();
-        head["mystery"] = serde_json::json!(1);
+        head["mystery"] = serde_json::json!(1_i32);
         assert!(change(&base, &head).is_err());
         assert!(changed_crates_from_bazel_lock("[]", &bazel_lock("1.0.1", "")).is_err());
         assert!(changed_crates_from_bazel_lock("{", &bazel_lock("1.0.1", "")).is_err());

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use super::rule_graph::apparent_repo_matches;
+use std::fs;
 
 const REPO: &str = "dx_consumer_fixtures";
 const EVERY_LANGUAGE: &str = "consumer.json";
@@ -22,7 +23,7 @@ pub(crate) fn languages(workspace: &Path, path: &str) -> Vec<String> {
             .into_iter()
             .collect();
     }
-    let Ok(entries) = std::fs::read_dir(workspace) else {
+    let Ok(entries) = fs::read_dir(workspace) else {
         return Vec::new();
     };
     let mut langs: Vec<String> = entries
@@ -92,7 +93,10 @@ mod tests {
             languages(workspace, "lua/tests/consumer/hello.lua"),
             ["lua"]
         );
-        assert!(languages(workspace, "tools/testing/consumer/other.tmpl").is_empty());
+        assert_eq!(
+            languages(workspace, "tools/testing/consumer/other.tmpl"),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[test]

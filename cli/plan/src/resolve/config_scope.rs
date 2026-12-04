@@ -4,10 +4,13 @@ use super::classify::normalize_rel;
 use super::packages::PackageCache;
 use super::query::run_partial_label_query_file;
 use super::{QueryRunner, ResolveError, RuleGraph, quote_set};
+use std::slice;
 
 const EVERYTHING: &str = "//...";
 
+/// Widen config scopes.
 #[must_use]
+#[inline]
 pub fn widen_config_scopes(
     scopes: &[String],
     workspace: &Path,
@@ -52,7 +55,7 @@ pub fn widen_config_scopes(
             }
             graph.as_ref().is_some_and(|graph| {
                 graph
-                    .reached_rules(std::slice::from_ref(&label))
+                    .reached_rules(slice::from_ref(&label))
                     .iter()
                     .any(|rule| flagged.contains(rule))
             })
@@ -76,6 +79,12 @@ pub fn widen_config_scopes(
 
 const SOURCES_LABEL: &str = "scoped sources";
 
+/// With source labels.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn with_source_labels(
     scopes: &[String],
     workspace: &Path,

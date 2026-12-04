@@ -120,7 +120,7 @@ fn bazel_labels_put_negatives_before_kept_targets() {
 }
 
 #[test]
-fn test_support_query_spares_tests_suites_and_named_labels() {
+fn support_query_spares_tests_suites_and_named_labels() {
     assert_eq!(test_support_query(&scope(&["//a:b", "//a:c"])), None);
     assert_eq!(
         test_support_query(&scope(&["//app/..."])).as_deref(),

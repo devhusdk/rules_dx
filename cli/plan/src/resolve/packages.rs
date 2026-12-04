@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use super::ResolveError;
+use dx_path::bazel_package;
 
 #[derive(Default)]
 pub(crate) struct PackageCache {
@@ -17,7 +18,7 @@ impl PackageCache {
         } else {
             workspace.join(dir)
         };
-        let found = dx_path::bazel_package::is_package_dir(&base);
+        let found = bazel_package::is_package_dir(&base);
         self.is_package.insert(dir.to_owned(), found);
         found
     }
@@ -106,7 +107,7 @@ mod tests {
         let mut cache = PackageCache::default();
         assert!(matches!(
             cache.file_label(&workspace, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { .. })
+            Err(ResolveError::NotAPackage { scope: _ })
         ));
     }
 
@@ -131,7 +132,7 @@ mod tests {
         let mut cache = PackageCache::default();
         assert!(matches!(
             cache.file_label(&workspace, "pkg/a.py", "pkg/a.py"),
-            Err(ResolveError::NotAPackage { .. })
+            Err(ResolveError::NotAPackage { scope: _ })
         ));
     }
 

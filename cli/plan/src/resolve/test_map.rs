@@ -7,13 +7,21 @@ use super::query::quote_label;
 use super::QueryRunner;
 use super::{ResolveError, RuleGraph, SelectionContext};
 
+/// Set expression.
 #[must_use]
+#[inline]
 pub fn set_expression(labels: &[String]) -> String {
     let quoted: Vec<String> = labels.iter().map(|label| quote_label(label)).collect();
     format!("set({})", quoted.join(" "))
 }
 
+/// Map owners to tests with selection.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 #[cfg(test)]
+#[inline]
 pub fn map_owners_to_tests_with_selection(
     owners: &[String],
     workspace: &Path,

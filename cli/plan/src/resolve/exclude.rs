@@ -3,7 +3,14 @@ use std::path::Path;
 use dx_config::conventions::pattern_covers;
 
 use super::{ResolveError, ResolvedScope, quote_set, rule_graph::is_pattern};
+use std::mem;
 
+/// Load.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn load(workspace: &Path) -> Result<Vec<String>, ResolveError> {
     match dx_config::load(workspace) {
         Ok(config) => Ok(config
@@ -15,12 +22,16 @@ pub fn load(workspace: &Path) -> Result<Vec<String>, ResolveError> {
     }
 }
 
+/// Covered.
 #[must_use]
+#[inline]
 pub fn covered(exclude: &[String], label: &str) -> bool {
     exclude.iter().any(|pattern| pattern_covers(pattern, label))
 }
 
+/// Within.
 #[must_use]
+#[inline]
 pub fn within(labels: &[String], scope: &[String]) -> Vec<String> {
     let mut kept: Vec<String> = Vec::new();
     for label in labels {
@@ -41,6 +52,12 @@ pub fn within(labels: &[String], scope: &[String]) -> Vec<String> {
     kept
 }
 
+/// Apply.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn apply(
     mut resolved: ResolvedScope,
     exclude: &[String],
@@ -50,7 +67,7 @@ pub fn apply(
         return Ok(resolved);
     }
     let mut targets = Vec::new();
-    for target in std::mem::take(&mut resolved.targets) {
+    for target in mem::take(&mut resolved.targets) {
         if !covered(exclude, &target) {
             targets.push(target);
         } else if explicit.contains(&target) {
@@ -84,7 +101,9 @@ pub fn apply(
     Ok(resolved)
 }
 
+/// Bazel labels.
 #[must_use]
+#[inline]
 pub fn bazel_labels(resolved: &ResolvedScope) -> Vec<String> {
     let mut labels: Vec<String> = resolved
         .targets
@@ -102,7 +121,9 @@ pub fn bazel_labels(resolved: &ResolvedScope) -> Vec<String> {
     labels
 }
 
+/// Query set.
 #[must_use]
+#[inline]
 pub fn query_set(resolved: &ResolvedScope) -> String {
     let plain: Vec<String> = resolved
         .targets
@@ -123,7 +144,9 @@ pub fn query_set(resolved: &ResolvedScope) -> String {
     expression
 }
 
+/// Test support query.
 #[must_use]
+#[inline]
 pub fn test_support_query(resolved: &ResolvedScope) -> Option<String> {
     let (patterns, labels): (Vec<String>, Vec<String>) = resolved
         .targets

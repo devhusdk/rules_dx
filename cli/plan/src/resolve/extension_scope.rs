@@ -30,8 +30,8 @@ fn after_extension<'a>(repo: &'a str, base: &str, name: &str) -> Option<&'a str>
 }
 
 impl Scope {
-    pub(crate) fn extension(base: &str, name: &str) -> Scope {
-        Scope::Extension {
+    pub(crate) fn extension(base: &str, name: &str) -> Self {
+        Self::Extension {
             base: base.to_owned(),
             name: name.to_owned(),
         }
@@ -39,35 +39,35 @@ impl Scope {
 
     pub(crate) fn matches(&self, repo: &str) -> bool {
         match self {
-            Scope::Extension { base, name } => after_extension(repo, base, name).is_some(),
-            Scope::Repo {
+            Self::Extension { base, name } => after_extension(repo, base, name).is_some(),
+            Self::Repo {
                 base,
                 extension,
                 name,
             } => after_extension(repo, base, extension) == Some(name.as_str()),
-            Scope::Module(module) => repo.starts_with(&format!("{module}+")),
+            Self::Module(module) => repo.starts_with(&format!("{module}+")),
         }
     }
 
     fn parts(&self) -> (String, Option<&str>) {
         match self {
-            Scope::Extension { base, name } => (base.clone(), Some(name)),
-            Scope::Repo {
-                base, extension, ..
+            Self::Extension { base, name } => (base.clone(), Some(name)),
+            Self::Repo {
+                base,
+                extension,
+                name: _,
             } => (base.clone(), Some(extension)),
-            Scope::Module(module) => (module_base(module), None),
+            Self::Module(module) => (module_base(module), None),
         }
     }
 
     pub(crate) fn owner(&self) -> String {
         let (base, _) = self.parts();
-        match base.strip_suffix('+') {
-            Some(module) => module.to_owned(),
-            None => base,
-        }
+        base.strip_suffix('+')
+            .map_or(base, |module| module.to_owned())
     }
 
-    pub(crate) fn overlaps(&self, other: &Scope) -> bool {
+    pub(crate) fn overlaps(&self, other: &Self) -> bool {
         let ((base, extension), (other_base, other_extension)) = (self.parts(), other.parts());
         base == other_base
             && extension
@@ -77,13 +77,13 @@ impl Scope {
 
     pub(crate) fn display(&self) -> String {
         match self {
-            Scope::Extension { base, name } => format!("@@{base}+{name}+*"),
-            Scope::Repo {
+            Self::Extension { base, name } => format!("@@{base}+{name}+*"),
+            Self::Repo {
                 base,
                 extension,
                 name,
             } => format!("@@{base}+{extension}+{name}"),
-            Scope::Module(module) => format!("@@{module}+*"),
+            Self::Module(module) => format!("@@{module}+*"),
         }
     }
 }
@@ -105,10 +105,10 @@ pub(crate) struct Names {
 }
 
 impl Names {
-    pub(crate) fn of(files: &[dx_module_bazel::ModuleFile], module: &str) -> Names {
-        let mut names = Names {
+    pub(crate) fn of(files: &[dx_module_bazel::ModuleFile], module: &str) -> Self {
+        let mut names = Self {
             module: module.to_owned(),
-            ..Names::default()
+            ..Self::default()
         };
         for file in files {
             for call in file.calls() {

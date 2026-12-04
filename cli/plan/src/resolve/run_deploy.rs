@@ -6,6 +6,9 @@ use super::{
     QueryFailure, QueryRunner, ResolveError, RuleGraph, SelectionContext, owners_in_graph,
     quote_set, run_label_query,
 };
+use std::collections::HashSet;
+use std::io::Write;
+use std::str;
 
 fn dir_runnable_expression(pattern: &str) -> String {
     format!("kind('rule', {pattern})")
@@ -38,7 +41,7 @@ fn filter_executables(
         |detail: String| ResolveError::query(&expression, QueryFailure::Prepare { detail });
     let mut file = tempfile::NamedTempFile::new()
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
-    std::io::Write::write_all(&mut file, expression.as_bytes())
+    Write::write_all(&mut file, expression.as_bytes())
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
     let argv = selection
         .selection_query_file_argv("cquery", &required, file.path())
@@ -52,7 +55,7 @@ fn filter_executables(
             },
         )
     };
-    let text = std::str::from_utf8(&result.stdout)
+    let text = str::from_utf8(&result.stdout)
         .ok()
         .ok_or_else(|| malformed("query output is not UTF-8"))?;
     let mut executables: Vec<String> = Vec::new();
@@ -83,6 +86,12 @@ fn is_run_pattern(label: &str) -> bool {
     label.contains("...") || label.contains('*')
 }
 
+/// Resolve run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve_run(
     scopes: &[String],
     workspace: &Path,
@@ -117,7 +126,7 @@ pub fn resolve_run(
                 targets.push(label.clone());
             }
         }
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         targets.retain(|target| seen.insert(target.clone()));
         if targets.is_empty() {
             return Err(ResolveError::NoRunnable {
@@ -194,11 +203,15 @@ fn resolve_only_runnable(
     }
 }
 
+/// Deployments query.
 pub const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
 
+/// Release deployments query.
 pub const RELEASE_DEPLOYMENTS_QUERY: &str =
     r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))"#;
 
+/// Deploy label hint.
+#[inline]
 pub fn deploy_label_hint(
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -217,7 +230,9 @@ pub fn deploy_label_hint(
     format_deploy_labels(&all, &release)
 }
 
+/// Format deploy labels.
 #[must_use]
+#[inline]
 pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
     if all.is_empty() {
         return String::new();
@@ -233,6 +248,12 @@ pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
     text
 }
 
+/// Resolve deploy.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
     let [scope] = scopes else {
         return Err(ResolveError::DeployCount {
@@ -252,15 +273,24 @@ pub fn resolve_deploy(scopes: &[String]) -> Result<String, ResolveError> {
     })
 }
 
+/// Deploy info.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeployInfo {
+    /// Label.
     pub label: String,
+    /// Has provider.
     pub has_provider: bool,
+    /// Build mode raw.
     pub build_mode_raw: String,
+    /// App raw.
     pub app_raw: String,
+    /// Executable.
     pub executable: bool,
+    /// Size budget.
     pub size_budget: String,
+    /// Size stamp.
     pub size_stamp: String,
+    /// Sbom.
     pub sbom: String,
 }
 
@@ -294,6 +324,12 @@ fn deploy_query_argv(label: &str, startup_options: &[String]) -> Result<Vec<Stri
         })
 }
 
+/// Check deployable.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn check_deployable(
     label: &str,
     workspace: &Path,
@@ -310,7 +346,7 @@ pub fn check_deployable(
             },
         )
     };
-    let text = std::str::from_utf8(&result.stdout)
+    let text = str::from_utf8(&result.stdout)
         .ok()
         .ok_or_else(|| malformed("query output is not UTF-8"))?;
     let line = text
@@ -368,6 +404,7 @@ mod tests {
     use crate::resolve::NeverQuery;
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
+    use std::fs;
 
     #[test]
     fn deploy_labels_mark_the_release_ones() {
@@ -432,14 +469,17 @@ mod tests {
             FakeQuery::ok("@@//app:lib|False\n"),
         ]);
         let err = resolve_run(&[], &workspace, &query, &[]).expect_err("none");
-        assert!(matches!(err, ResolveError::NoRunnable { .. }), "{err}");
+        assert!(
+            matches!(err, ResolveError::NoRunnable { scopes: _ }),
+            "{err}"
+        );
     }
 
     #[test]
     fn run_empty_scope_lists_at_most_ten_executables() {
         let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-empty-many-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        let labels: Vec<String> = (0..12).map(|i| format!("//app:b{i:02}")).collect();
+        let labels: Vec<String> = (0_i32..12_i32).map(|i| format!("//app:b{i:02}")).collect();
         let listing = format!("{}\n", labels.join("\n"));
         let flags: String = labels.iter().map(|l| format!("@@{l}|True\n")).collect();
         let query = FakeQuery::new(vec![FakeQuery::ok(&listing), FakeQuery::ok(&flags)]);
@@ -581,7 +621,7 @@ mod tests {
     fn run_dir_with_two_binaries_reports_ambiguous_candidates() {
         let scratch = dx_test_scratch::scratch("dx-resolve-run-test-run-ambiguous-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("app")).expect("dir");
+        fs::create_dir_all(workspace.join("app")).expect("dir");
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//app:two\n//app:one\n"),
             FakeQuery::ok("@@//app:two|True\n@@//app:one|True\n"),
@@ -614,7 +654,16 @@ mod tests {
         let query = FakeQuery::new(vec![FakeQuery::failed("nope\n")]);
         let err =
             resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("fail");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -730,7 +779,7 @@ mod tests {
     fn run_pattern_resolves_alias_to_actual_and_drops_nonexecutables() {
         let scratch = dx_test_scratch::scratch("dx-resolve-run-test-alias-actual-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("pkg")).expect("dir");
+        fs::create_dir_all(workspace.join("pkg")).expect("dir");
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//pkg:custom_run\n//pkg:run_alias\n//pkg:lib\n//pkg:suite\n"),
             FakeQuery::ok(
@@ -756,7 +805,16 @@ mod tests {
             FakeQuery::failed("analysis failed\n"),
         ]);
         let err = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("probe");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -775,14 +833,23 @@ mod tests {
         ]);
         let err =
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("malformed");
-        assert!(matches!(err, ResolveError::QueryFailed { .. }), "{err:?}");
+        assert!(
+            matches!(
+                err,
+                ResolveError::QueryFailed {
+                    label: _,
+                    failure: _
+                }
+            ),
+            "{err:?}"
+        );
     }
 
     #[test]
     fn executable_probe_reads_a_label_with_a_bar() {
         let scratch = dx_test_scratch::scratch("dx-resolve-run-test-probe-bar-").unwrap();
         let workspace = scratch.path().to_path_buf();
-        std::fs::create_dir_all(workspace.join("pkg")).expect("dir");
+        fs::create_dir_all(workspace.join("pkg")).expect("dir");
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//pkg:a|b\n//pkg:lib\n"),
             FakeQuery::ok("@@//pkg:a|b|True\n@@//pkg:lib|False\n"),
@@ -793,7 +860,7 @@ mod tests {
 
     #[test]
     fn large_candidate_sets_go_through_a_query_file() {
-        let candidates: Vec<String> = (0..4000)
+        let candidates: Vec<String> = (0_i32..4_000_i32)
             .map(|index| format!("//services/pkg_{index}:binary_target"))
             .collect();
         let probe: String = candidates

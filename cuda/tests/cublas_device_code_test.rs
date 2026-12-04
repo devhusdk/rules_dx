@@ -1,5 +1,4 @@
 use dx_testing_image::fatbin::{self, Entry, Kind};
-use std::env;
 
 fn expected() -> Vec<Entry> {
     vec![
@@ -27,7 +26,7 @@ fn archive_holds_sass_for_each_sm_and_ptx_for_each_compute() {
 fn binary_holds_device_code_and_links_cublas_without_libcudart() {
     let binary = fatbin::binary_with_device_code(&expected());
     let needed = fatbin::static_runtime_needed(&binary, "binary");
-    let major = env::var("DX_CUDA_MAJOR").unwrap();
+    let major = std::env::var("DX_CUDA_MAJOR").unwrap();
     for soname in [
         format!("libcublas.so.{major}"),
         format!("libcublasLt.so.{major}"),

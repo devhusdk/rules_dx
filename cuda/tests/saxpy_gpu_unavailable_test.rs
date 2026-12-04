@@ -1,8 +1,5 @@
 use dx_testing::env_file;
 use dx_testing_image::fatbin;
-use dx_testing::serde_json;
-use dx_testing::serde_json::Value;
-use std::fs;
 
 #[test]
 fn a_host_without_a_visible_gpu_fails_as_unavailable() {
@@ -55,7 +52,7 @@ fn a_host_without_a_visible_gpu_fails_as_unavailable() {
         .lines()
         .find_map(|line| line.strip_prefix("dx-gpu-facts: "))
         .unwrap_or_else(|| panic!("no dx-gpu-facts line: {}", run.combined()));
-    let logged: Value = serde_json::from_str(logged).unwrap();
+    let logged: dx_testing::serde_json::Value = dx_testing::serde_json::from_str(logged).unwrap();
     assert_eq!(logged, facts);
 }
 
@@ -109,7 +106,7 @@ fn an_undeclared_device_fails_before_any_cuda_call() {
 
 #[test]
 fn the_probe_links_the_static_runtime() {
-    let bytes = fs::read(env_file("DX_GPU_TEST")).unwrap();
+    let bytes = std::fs::read(env_file("DX_GPU_TEST")).unwrap();
     let needed = fatbin::needed_libraries(&bytes).unwrap();
     assert!(!needed.is_empty(), "the binary links libc dynamically");
     assert!(

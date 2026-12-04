@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
+use std::env;
+use std::ffi::OsStr;
 
 const FIXED_ARGS: usize = 13;
 
@@ -207,7 +209,7 @@ fn copy(src: &Path, dest: &Path) -> Result<(), String> {
         .map_err(|e| format!("chmod {}: {e}", dest.display()))
 }
 
-fn base(path: &Path) -> Result<&std::ffi::OsStr, String> {
+fn base(path: &Path) -> Result<&OsStr, String> {
     path.file_name()
         .ok_or_else(|| format!("{} has no file name", path.display()))
 }
@@ -374,7 +376,7 @@ fn tool_path(request: &Request, work: &Path) -> Result<PathBuf, String> {
         std::os::unix::fs::symlink(entry.path(), dir.join(entry.file_name()))
             .map_err(|e| format!("link {}: {e}", entry.path().display()))?;
     }
-    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    let me = env::current_exe().map_err(|e| e.to_string())?;
     std::os::unix::fs::symlink(me, dir.join(FILE_COMMAND))
         .map_err(|e| format!("link {FILE_COMMAND}: {e}"))?;
     Ok(dir)

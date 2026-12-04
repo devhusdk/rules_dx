@@ -1,5 +1,4 @@
 use dx_testing::env_file;
-use std::fs;
 
 #[test]
 fn devcontainer_parity() {
@@ -9,7 +8,7 @@ fn devcontainer_parity() {
     let scratch_guard = dx_test_scratch::scratch("devcontainer-parity-").unwrap();
 
     let scratch = scratch_guard.path();
-    fs::write(scratch.join("MODULE.bazel"), b"").expect("write module");
+    std::fs::write(scratch.join("MODULE.bazel"), b"").expect("write module");
     let init = dx_testing::run(
         &dx,
         &[

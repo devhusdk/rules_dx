@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
-use std::env;
 
 fn rule_ids(env: &str) -> BTreeSet<String> {
-    let rel = env::var(env).unwrap_or_else(|_| panic!("{env} must name a sarif input"));
+    let rel = std::env::var(env).unwrap_or_else(|_| panic!("{env} must name a sarif input"));
     let log = dx_testing::read_json(&dx_testing::resolve_runfiles(&rel)).expect("sarif json");
     log["runs"][0]["results"]
         .as_array()

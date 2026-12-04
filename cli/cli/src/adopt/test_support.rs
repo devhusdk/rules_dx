@@ -1,15 +1,33 @@
 use super::{AdoptEnv, Invocation, execute_adoption};
+pub(crate) use crate::test_support::parsed as invocation;
+use alloc::collections::VecDeque;
+use core::cell::RefCell;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
-use std::cell::RefCell;
-use std::collections::VecDeque;
+pub(crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events};
 use std::io::{self, Write};
 use std::path::Path;
 
-pub(crate) use crate::test_support::parsed as invocation;
-pub(crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events};
+#[derive(Clone, Copy)]
+enum Unit {
+    Bytes,
+    Lines,
+}
+
+pub(crate) struct NoRunner;
 
 pub(crate) struct NullQuery;
+
+#[derive(Default)]
+pub(crate) struct Recorder {
+    pub(crate) calls: RefCell<Vec<Vec<String>>>,
+    pub(crate) codes: RefCell<VecDeque<i32>>,
+}
+
+pub(crate) struct Truncated {
+    remaining: usize,
+    unit: Unit,
+}
 
 impl QueryRunner for NullQuery {
     fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
@@ -21,18 +39,10 @@ impl QueryRunner for NullQuery {
     }
 }
 
-pub(crate) struct NoRunner;
-
 impl Runner for NoRunner {
     fn run(&self, _argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         Ok(ChildStatus::exited(0))
     }
-}
-
-#[derive(Default)]
-pub(crate) struct Recorder {
-    pub(crate) calls: RefCell<Vec<Vec<String>>>,
-    pub(crate) codes: RefCell<VecDeque<i32>>,
 }
 
 impl Recorder {
@@ -50,60 +60,6 @@ impl Runner for Recorder {
         let code = self.codes.borrow_mut().pop_front().unwrap_or(0);
         Ok(ChildStatus::exited(code))
     }
-}
-
-pub(crate) fn env<'a>(
-    root: &'a Path,
-    out: &'a mut dyn Write,
-    err: &'a mut dyn Write,
-) -> AdoptEnv<'a> {
-    AdoptEnv {
-        workspace: root,
-        runner: &NoRunner,
-        query_runner: None,
-        out,
-        err,
-    }
-}
-
-pub(crate) fn run(inv: &Invocation, root: &Path) -> (i32, String, String) {
-    run_with(inv, root, &NoRunner)
-}
-
-pub(crate) fn run_with(
-    inv: &Invocation,
-    root: &Path,
-    runner: &dyn Runner,
-) -> (i32, String, String) {
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let code = execute_adoption(
-        inv,
-        AdoptEnv {
-            runner,
-            ..env(root, &mut out, &mut err)
-        },
-    );
-    spoken(code, out, err)
-}
-
-fn spoken(code: i32, out: Vec<u8>, err: Vec<u8>) -> (i32, String, String) {
-    (
-        code,
-        String::from_utf8(out).expect("stdout"),
-        String::from_utf8(err).expect("stderr"),
-    )
-}
-
-#[derive(Clone, Copy)]
-enum Unit {
-    Bytes,
-    Lines,
-}
-
-pub(crate) struct Truncated {
-    remaining: usize,
-    unit: Unit,
 }
 
 impl Truncated {
@@ -148,6 +104,49 @@ pub(crate) fn drift_of(root: &Path) -> super::init_files::Drift {
     let files =
         super::init_files::plan(root, "refresh", dx_adopt::is_fresh_dir(root), &[]).expect("plan");
     super::init_files::drift(root, &files)
+}
+
+pub(crate) fn env<'a>(
+    root: &'a Path,
+    out: &'a mut dyn Write,
+    err: &'a mut dyn Write,
+) -> AdoptEnv<'a> {
+    AdoptEnv {
+        workspace: root,
+        runner: &NoRunner,
+        query_runner: None,
+        out,
+        err,
+    }
+}
+
+pub(crate) fn run(inv: &Invocation, root: &Path) -> (i32, String, String) {
+    run_with(inv, root, &NoRunner)
+}
+
+pub(crate) fn run_with(
+    inv: &Invocation,
+    root: &Path,
+    runner: &dyn Runner,
+) -> (i32, String, String) {
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = execute_adoption(
+        inv,
+        AdoptEnv {
+            runner,
+            ..env(root, &mut out, &mut err)
+        },
+    );
+    spoken(code, out, err)
+}
+
+fn spoken(code: i32, out: Vec<u8>, err: Vec<u8>) -> (i32, String, String) {
+    (
+        code,
+        String::from_utf8(out).expect("stdout"),
+        String::from_utf8(err).expect("stderr"),
+    )
 }
 
 #[cfg(test)]

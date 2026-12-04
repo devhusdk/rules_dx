@@ -1,11 +1,12 @@
 use dx_os_sys::process::{Presence, SIGINT, SIGKILL, SIGTERM, probe, signal};
+use dx_plan::plan::BAZEL_SETTINGS;
+use dx_plan::plan::SKIP_INCOMPATIBLE_FLAG;
+use std::env;
 use std::fs;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
-
-const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
@@ -39,22 +40,18 @@ echo "end $$ ${code:-0}" >> "$log"
 exit "${code:-0}"
 "#;
 
+const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
+
 struct Probe {
     _scratch: dx_test_scratch::TempDir,
-    workspace: PathBuf,
-    log: PathBuf,
-    gate: PathBuf,
-    stdout: PathBuf,
-    stderr: PathBuf,
     child: Child,
-    signalled: Option<Instant>,
     exited: Option<Duration>,
-}
-
-fn dx_binary() -> PathBuf {
-    let root = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    Path::new(&root).join(workspace).join("cli/cli/dx")
+    gate: PathBuf,
+    log: PathBuf,
+    signalled: Option<Instant>,
+    stderr: PathBuf,
+    stdout: PathBuf,
+    workspace: PathBuf,
 }
 
 impl Probe {
@@ -89,7 +86,7 @@ impl Probe {
         let stdout = base.join("stdout");
         let stderr = base.join("stderr");
         let mut command = Command::new(dx_binary());
-        command
+        let _unused = command
             .args(words)
             .current_dir(&workspace)
             .env_clear()
@@ -114,10 +111,10 @@ impl Probe {
                     fs::create_dir_all(parent).expect("touch dir");
                 }
             }
-            command.env(key, value);
+            let _unused = command.env(key, value);
         }
         let child = command.spawn().expect("dx starts");
-        Probe {
+        Self {
             _scratch: scratch,
             workspace,
             log,
@@ -149,7 +146,7 @@ impl Probe {
         fs::read_to_string(&self.stderr).unwrap_or_default()
     }
 
-    fn until(&mut self, what: &str, done: impl Fn(&Probe) -> bool) {
+    fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
         let log = self.log.clone();
         let mut exited = None;
         let waited = {
@@ -203,11 +200,11 @@ impl Probe {
                 status
             }
             Err(error) => {
-                if let Err(e) = self.child.kill() {
-                    eprintln!("kill dx: {e}");
+                if let Err(err) = self.child.kill() {
+                    eprintln!("kill dx: {err}");
                 }
-                if let Err(e) = self.child.wait() {
-                    eprintln!("wait dx: {e}");
+                if let Err(err) = self.child.wait() {
+                    eprintln!("wait dx: {err}");
                 }
                 panic!(
                     "dx did not exit: {error}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
@@ -229,13 +226,6 @@ impl Probe {
     }
 }
 
-fn assert_interrupted(status: ExitStatus) {
-    assert!(
-        status.code() == Some(130) || status.signal() == Some(SIGINT),
-        "not interrupted: {status:?}"
-    );
-}
-
 impl Drop for Probe {
     fn drop(&mut self) {
         if let Ok(None) = self.child.try_wait() {
@@ -243,162 +233,11 @@ impl Drop for Probe {
                 -(i32::try_from(self.child.id()).expect("pid fits i32")),
                 SIGKILL,
             ));
-            if let Err(e) = self.child.wait() {
-                eprintln!("wait dx: {e}");
+            if let Err(err) = self.child.wait() {
+                eprintln!("wait dx: {err}");
             }
         }
     }
-}
-
-fn alive(pid: i32) -> bool {
-    probe(pid) == Presence::Reachable && !zombie(pid)
-}
-
-#[cfg(target_os = "linux")]
-fn zombie(pid: i32) -> bool {
-    fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|stat| {
-            stat.rsplit_once(')')
-                .and_then(|(_, rest)| rest.trim_start().chars().next())
-        })
-        .is_some_and(|state| state == 'Z' || state == 'X')
-}
-
-#[cfg(not(target_os = "linux"))]
-fn zombie(_pid: i32) -> bool {
-    false
-}
-
-fn starts_before_previous_end(log: &str) -> bool {
-    let mut running = false;
-    for line in log.lines() {
-        if line.starts_with("start ") {
-            if running {
-                return true;
-            }
-            running = true;
-        } else if line.starts_with("end ") || line.starts_with("interrupted ") {
-            running = false;
-        }
-    }
-    false
-}
-
-fn command_args<'a>(line: &'a str, verb: &str) -> Vec<&'a str> {
-    line.split_whitespace()
-        .skip_while(|word| *word != verb)
-        .skip(1)
-        .collect()
-}
-
-fn has_cache_and_settings(args: &[&str], cache: &str) -> bool {
-    args.contains(&cache)
-        && dx_plan::plan::BAZEL_SETTINGS
-            .iter()
-            .all(|setting| args.contains(setting))
-}
-
-#[test]
-fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
-    let mut probe = Probe::start(
-        "dx-watch-probe-slow-",
-        &["watch", "build", "//...", "--", "--jobs=4", "--apply"],
-        &[("FAKE_BAZEL_SLEEP_MS", "300000")],
-    );
-    probe.until("the first command", |probe| probe.count("child ") == 1);
-    for name in ["one.rs", "two.rs", "three.rs"] {
-        fs::write(probe.workspace.join("src").join(name), "edit").expect("burst edit");
-    }
-    probe.open_gate();
-    probe.until("the queued iteration", |probe| {
-        probe.stdout().contains("iteration 2:")
-    });
-    probe.idle(2);
-    assert_interrupted(probe.stop());
-    let log = probe.log();
-    assert_eq!(probe.count("start "), 2, "one pending iteration:\n{log}");
-    assert!(!starts_before_previous_end(&log), "no overlap:\n{log}");
-    let cache = probe.disk_cache_flag();
-    for line in log.lines().filter(|line| line.starts_with("start ")) {
-        let args = command_args(line, "build");
-        let bep = args
-            .iter()
-            .filter(|arg| arg.starts_with("--build_event_json_file="))
-            .collect::<Vec<_>>();
-        assert!(
-            has_cache_and_settings(&args, &cache)
-                && args.contains(&"--config=dx_build_dev")
-                && args.contains(&dx_plan::plan::SKIP_INCOMPATIBLE_FLAG)
-                && args.windows(2).any(|pair| pair == ["--jobs=4", "--apply"])
-                && args.iter().filter(|arg| **arg == "--jobs=4").count() == 1
-                && args.iter().filter(|arg| **arg == "--apply").count() == 1
-                && bep.len() == 1
-                && Path::new(bep[0])
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-                && args.last() == Some(&"//..."),
-            "the -- payload reaches Bazel unchanged: {line}"
-        );
-    }
-    let stdout = probe.stdout();
-    assert_eq!(
-        stdout.matches("changed ").count(),
-        1,
-        "the burst is one trigger: {stdout}"
-    );
-    assert!(stdout.ends_with("stopped\n"), "{stdout}");
-}
-
-fn reruns_once_after(prefix: &str, step: impl Fn(&Path)) {
-    let mut probe = Probe::start(prefix, &["watch", "build", "//..."], &[]);
-    probe.idle(1);
-    step(&probe.workspace);
-    probe.until("the rerun", |probe| probe.count("end ") >= 2);
-    probe.idle(2);
-    assert_interrupted(probe.stop());
-    assert_eq!(probe.count("start "), 2, "{}", probe.log());
-}
-
-#[test]
-fn an_idle_edit_reruns() {
-    reruns_once_after("dx-watch-probe-edit-", |workspace| {
-        fs::write(workspace.join("src/main.rs"), "fn main() { }\n").expect("edit");
-    });
-}
-
-#[test]
-fn an_idle_rename_reruns() {
-    reruns_once_after("dx-watch-probe-rename-", |workspace| {
-        fs::rename(workspace.join("src/main.rs"), workspace.join("src/app.rs")).expect("rename");
-    });
-}
-
-#[test]
-fn an_idle_delete_reruns() {
-    reruns_once_after("dx-watch-probe-delete-", |workspace| {
-        fs::remove_file(workspace.join("src/main.rs")).expect("delete");
-    });
-}
-
-#[test]
-fn an_idle_config_change_reruns() {
-    reruns_once_after("dx-watch-probe-config-", |workspace| {
-        fs::write(workspace.join(".bazelrc"), "\n").expect("config");
-    });
-}
-
-#[test]
-fn generated_outputs_written_by_the_command_never_loop() {
-    let mut probe = Probe::start(
-        "dx-watch-probe-loop-",
-        &["watch", "build", "//..."],
-        &[("FAKE_BAZEL_TOUCH", "bazel-out/k8/bin/app .dx/local/state")],
-    );
-    probe.idle(1);
-    assert!(probe.workspace.join("bazel-out/k8/bin/app").is_file());
-    assert_interrupted(probe.stop());
-    assert_eq!(probe.count("start "), 1, "{}", probe.log());
 }
 
 #[test]
@@ -417,36 +256,50 @@ fn a_failed_iteration_keeps_watching_and_recovers() {
     assert_interrupted(probe.stop());
 }
 
-#[test]
-fn removing_the_workspace_is_an_observer_failure() {
-    let mut probe = Probe::start(
-        "dx-watch-probe-observer-",
-        &["watch", "build", "//..."],
-        &[],
-    );
-    probe.idle(1);
-    fs::remove_dir_all(&probe.workspace).expect("remove workspace");
-    let status = probe.exit();
-    assert_eq!(status.code(), Some(3), "{}", probe.stderr());
-    assert!(
-        probe
-            .stderr()
-            .contains("watch_failed: watch failed: watch root removed"),
-        "{}",
-        probe.stderr()
-    );
-    assert_eq!(probe.count("start "), 1);
+fn alive(pid: i32) -> bool {
+    probe(pid) == Presence::Reachable && !zombie(pid)
 }
 
 #[test]
-fn idle_terminate_stops_the_watch() {
-    let mut probe = Probe::start("dx-watch-probe-term-", &["watch", "build", "//..."], &[]);
-    probe.until("the watching line", |probe| {
-        probe.count("end ") >= 1 && probe.stdout().contains("watching (Ctrl-C")
+fn an_idle_config_change_reruns() {
+    reruns_once_after("dx-watch-probe-config-", |workspace| {
+        fs::write(workspace.join(".bazelrc"), "\n").expect("config");
     });
-    probe.signal(SIGTERM, false);
-    assert_eq!(probe.exit().code(), Some(143));
-    assert_eq!(probe.count("start "), 1);
+}
+
+#[test]
+fn an_idle_delete_reruns() {
+    reruns_once_after("dx-watch-probe-delete-", |workspace| {
+        fs::remove_file(workspace.join("src/main.rs")).expect("delete");
+    });
+}
+
+#[test]
+fn an_idle_edit_reruns() {
+    reruns_once_after("dx-watch-probe-edit-", |workspace| {
+        fs::write(workspace.join("src/main.rs"), "fn main() { }\n").expect("edit");
+    });
+}
+
+#[test]
+fn an_idle_rename_reruns() {
+    reruns_once_after("dx-watch-probe-rename-", |workspace| {
+        fs::rename(workspace.join("src/main.rs"), workspace.join("src/app.rs")).expect("rename");
+    });
+}
+
+fn assert_interrupted(status: ExitStatus) {
+    assert!(
+        status.code() == Some(130) || status.signal() == Some(SIGINT),
+        "not interrupted: {status:?}"
+    );
+}
+
+fn command_args<'a>(line: &'a str, verb: &str) -> Vec<&'a str> {
+    line.split_whitespace()
+        .skip_while(|word| *word != verb)
+        .skip(1)
+        .collect()
 }
 
 #[test]
@@ -489,6 +342,100 @@ fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
     }
 }
 
+fn descendants(probe: &Probe) -> Vec<i32> {
+    probe
+        .log()
+        .lines()
+        .filter_map(|line| line.strip_prefix("child "))
+        .filter_map(|pid| pid.trim().parse().ok())
+        .collect()
+}
+
+fn dx_binary() -> PathBuf {
+    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    Path::new(&root).join(workspace).join("cli/cli/dx")
+}
+
+#[test]
+fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
+    let mut probe = Probe::start(
+        "dx-watch-probe-slow-",
+        &["watch", "build", "//...", "--", "--jobs=4", "--apply"],
+        &[("FAKE_BAZEL_SLEEP_MS", "300000")],
+    );
+    probe.until("the first command", |probe| probe.count("child ") == 1);
+    for name in ["one.rs", "two.rs", "three.rs"] {
+        fs::write(probe.workspace.join("src").join(name), "edit").expect("burst edit");
+    }
+    probe.open_gate();
+    probe.until("the queued iteration", |probe| {
+        probe.stdout().contains("iteration 2:")
+    });
+    probe.idle(2);
+    assert_interrupted(probe.stop());
+    let log = probe.log();
+    assert_eq!(probe.count("start "), 2, "one pending iteration:\n{log}");
+    assert!(!starts_before_previous_end(&log), "no overlap:\n{log}");
+    let cache = probe.disk_cache_flag();
+    for line in log.lines().filter(|line| line.starts_with("start ")) {
+        let args = command_args(line, "build");
+        let bep = args
+            .iter()
+            .filter(|arg| arg.starts_with("--build_event_json_file="))
+            .collect::<Vec<_>>();
+        assert!(
+            has_cache_and_settings(&args, &cache)
+                && args.contains(&"--config=dx_build_dev")
+                && args.contains(&SKIP_INCOMPATIBLE_FLAG)
+                && args.windows(2).any(|pair| pair == ["--jobs=4", "--apply"])
+                && args.iter().filter(|arg| **arg == "--jobs=4").count() == 1
+                && args.iter().filter(|arg| **arg == "--apply").count() == 1
+                && bep.len() == 1
+                && Path::new(bep[0])
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+                && args.last() == Some(&"//..."),
+            "the -- payload reaches Bazel unchanged: {line}"
+        );
+    }
+    let stdout = probe.stdout();
+    assert_eq!(
+        stdout.matches("changed ").count(),
+        1,
+        "the burst is one trigger: {stdout}"
+    );
+    assert!(stdout.ends_with("stopped\n"), "{stdout}");
+}
+
+#[test]
+fn generated_outputs_written_by_the_command_never_loop() {
+    let mut probe = Probe::start(
+        "dx-watch-probe-loop-",
+        &["watch", "build", "//..."],
+        &[("FAKE_BAZEL_TOUCH", "bazel-out/k8/bin/app .dx/local/state")],
+    );
+    probe.idle(1);
+    assert!(probe.workspace.join("bazel-out/k8/bin/app").is_file());
+    assert_interrupted(probe.stop());
+    assert_eq!(probe.count("start "), 1, "{}", probe.log());
+}
+
+fn has_cache_and_settings(args: &[&str], cache: &str) -> bool {
+    args.contains(&cache) && BAZEL_SETTINGS.iter().all(|setting| args.contains(setting))
+}
+
+#[test]
+fn idle_terminate_stops_the_watch() {
+    let mut probe = Probe::start("dx-watch-probe-term-", &["watch", "build", "//..."], &[]);
+    probe.until("the watching line", |probe| {
+        probe.count("end ") >= 1 && probe.stdout().contains("watching (Ctrl-C")
+    });
+    probe.signal(SIGTERM, false);
+    assert_eq!(probe.exit().code(), Some(143));
+    assert_eq!(probe.count("start "), 1);
+}
+
 #[test]
 fn json_watch_keeps_every_stdout_line_an_event() {
     let mut probe = Probe::start(
@@ -528,13 +475,73 @@ fn json_watch_keeps_every_stdout_line_an_event() {
     );
 }
 
-fn descendants(probe: &Probe) -> Vec<i32> {
-    probe
-        .log()
+#[test]
+fn removing_the_workspace_is_an_observer_failure() {
+    let mut probe = Probe::start(
+        "dx-watch-probe-observer-",
+        &["watch", "build", "//..."],
+        &[],
+    );
+    probe.idle(1);
+    fs::remove_dir_all(&probe.workspace).expect("remove workspace");
+    let status = probe.exit();
+    assert_eq!(status.code(), Some(3), "{}", probe.stderr());
+    assert!(
+        probe
+            .stderr()
+            .contains("watch_failed: watch failed: watch root removed"),
+        "{}",
+        probe.stderr()
+    );
+    assert_eq!(probe.count("start "), 1);
+}
+
+fn reruns_once_after(prefix: &str, step: impl Fn(&Path)) {
+    let mut probe = Probe::start(prefix, &["watch", "build", "//..."], &[]);
+    probe.idle(1);
+    step(&probe.workspace);
+    probe.until("the rerun", |probe| probe.count("end ") >= 2);
+    probe.idle(2);
+    assert_interrupted(probe.stop());
+    assert_eq!(probe.count("start "), 2, "{}", probe.log());
+}
+
+fn starts_before_previous_end(log: &str) -> bool {
+    let mut running = false;
+    for line in log.lines() {
+        if line.starts_with("start ") {
+            if running {
+                return true;
+            }
+            running = true;
+        } else if line.starts_with("end ") || line.starts_with("interrupted ") {
+            running = false;
+        }
+    }
+    false
+}
+
+#[test]
+fn watch_run_relaunches_a_finished_app_only_after_a_change() {
+    let mut probe = Probe::start(
+        "dx-watch-probe-run-exit-",
+        &["watch", "run", "//app:bin"],
+        &[("FAKE_BAZEL_CODES", "0 4")],
+    );
+    probe.idle(2);
+    assert_eq!(probe.count("start "), 2, "{}", probe.log());
+    fs::write(probe.workspace.join("src/main.rs"), "edit").expect("edit");
+    probe.idle(4);
+    let log = probe.log();
+    let starts: Vec<&str> = log
         .lines()
-        .filter_map(|line| line.strip_prefix("child "))
-        .filter_map(|pid| pid.trim().parse().ok())
-        .collect()
+        .filter(|line| line.starts_with("start "))
+        .collect();
+    assert_eq!(starts.len(), 4, "{log}");
+    assert!(starts[2].contains(" build "), "{log}");
+    assert!(starts[3].contains(" run "), "{log}");
+    assert_eq!(probe.count("overlap "), 0, "{log}");
+    assert_interrupted(probe.stop());
 }
 
 #[test]
@@ -618,25 +625,18 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
     assert_eq!(probe.count("start "), 6, "no launch after the signal");
 }
 
-#[test]
-fn watch_run_relaunches_a_finished_app_only_after_a_change() {
-    let mut probe = Probe::start(
-        "dx-watch-probe-run-exit-",
-        &["watch", "run", "//app:bin"],
-        &[("FAKE_BAZEL_CODES", "0 4")],
-    );
-    probe.idle(2);
-    assert_eq!(probe.count("start "), 2, "{}", probe.log());
-    fs::write(probe.workspace.join("src/main.rs"), "edit").expect("edit");
-    probe.idle(4);
-    let log = probe.log();
-    let starts: Vec<&str> = log
-        .lines()
-        .filter(|line| line.starts_with("start "))
-        .collect();
-    assert_eq!(starts.len(), 4, "{log}");
-    assert!(starts[2].contains(" build "), "{log}");
-    assert!(starts[3].contains(" run "), "{log}");
-    assert_eq!(probe.count("overlap "), 0, "{log}");
-    assert_interrupted(probe.stop());
+#[cfg(target_os = "linux")]
+fn zombie(pid: i32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .and_then(|stat| {
+            stat.rsplit_once(')')
+                .and_then(|(_, rest)| rest.trim_start().chars().next())
+        })
+        .is_some_and(|state| state == 'Z' || state == 'X')
+}
+
+#[cfg(not(target_os = "linux"))]
+fn zombie(_pid: i32) -> bool {
+    false
 }

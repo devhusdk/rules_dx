@@ -1,19 +1,18 @@
+use core::time::Duration;
+use std::env;
+use std::env::consts::EXE_SUFFIX;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
 struct Watch {
     _scratch: dx_test_scratch::TempDir,
-    workspace: PathBuf,
-    state: PathBuf,
     child: Child,
-}
-
-fn dx_binary() -> PathBuf {
-    dx_testing::runfiles_root().join("cli/cli/dx")
+    state: PathBuf,
+    workspace: PathBuf,
 }
 
 impl Watch {
@@ -39,13 +38,13 @@ impl Watch {
         fs::write(workspace.join("app/BUILD.bazel"), "").expect("app build file");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
         dx_testing::empty_git_repo(&workspace);
-        fs::copy(
+        let _unused = fs::copy(
             dx_testing::process_probe(),
-            bin.join(format!("bazel{}", std::env::consts::EXE_SUFFIX)),
+            bin.join(format!("bazel{}", EXE_SUFFIX)),
         )
         .expect("fake bazel");
         let mut command = Command::new(dx_binary());
-        command
+        let _unused = command
             .args(["watch", "run", "//app:bin"])
             .current_dir(&workspace)
             .env_clear()
@@ -62,12 +61,12 @@ impl Watch {
             .stdout(Stdio::null())
             .stderr(fs::File::create(base.join("stderr")).expect("stderr file"));
         if let Some(app_args) = tree {
-            command
+            let _unused = command
                 .env("PROCESS_PROBE_APP_ARGS", app_args)
                 .env("PROCESS_PROBE_APP_DESCENDANT", "1");
         }
-        if let Some(root) = std::env::var_os("SystemRoot") {
-            command.env("SystemRoot", root);
+        if let Some(root) = env::var_os("SystemRoot") {
+            let _unused = command.env("SystemRoot", root);
         }
         #[cfg(windows)]
         {
@@ -76,7 +75,7 @@ impl Watch {
             command.creation_flags(CREATE_NO_WINDOW);
         }
         let child = command.spawn().expect("dx starts");
-        Watch {
+        Self {
             _scratch: scratch,
             workspace,
             state,
@@ -118,24 +117,63 @@ impl Watch {
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        if let Err(e) = fs::write(self.state.join("stop"), "") {
-            eprintln!("write stop: {e}");
+        if let Err(err) = fs::write(self.state.join("stop"), "") {
+            eprintln!("write stop: {err}");
         }
-        if let Err(e) = self.child.kill() {
-            eprintln!("kill watch: {e}");
+        if let Err(err) = self.child.kill() {
+            eprintln!("kill watch: {err}");
         }
-        if let Err(e) = self.child.wait() {
-            eprintln!("wait watch: {e}");
+        if let Err(err) = self.child.wait() {
+            eprintln!("wait watch: {err}");
         }
     }
 }
 
-fn path_with(bin: &Path) -> std::ffi::OsString {
+#[cfg(windows)]
+#[test]
+fn ctrl_c_stops_an_app_that_ignores_it() {
+    ctrl_c_stops_the_watch("--ignore-console-ctrl");
+}
+
+#[cfg(windows)]
+fn ctrl_c_stops_the_watch(app_args: &str) {
+    let mut watch = Watch::start_with(Some(app_args));
+    let child_lock = watch.state.join("child-2");
+    watch.until("the first app", |state| {
+        state.join("alive-2").exists() && state.join("child-2").exists()
+    });
+    let sent = Command::new(dx_testing::process_probe())
+        .arg(format!("--ctrl-c-console={}", watch.child.id()))
+        .status()
+        .expect("helper runs");
+    assert!(sent.success(), "the Ctrl-C helper failed: {sent:?}");
+    let stopped = dx_test_wait::child_exits(&mut watch.child, Duration::from_secs(30));
+    let Ok(status) = stopped else {
+        panic!("dx did not stop: {stopped:?}\n{}", watch.stderr());
+    };
+    assert_eq!(status.code(), Some(130), "{}", watch.stderr());
+    assert!(watch.stderr().contains("stopped"), "{}", watch.stderr());
+    dx_testing::assert_alive_lock_released(&watch.state.join("alive-2"));
+    dx_testing::assert_alive_lock_released(&child_lock);
+    assert!(!watch.state.join("start-3").exists(), "dx relaunched");
+}
+
+#[cfg(windows)]
+#[test]
+fn ctrl_c_stops_the_watch_and_the_app_tree() {
+    ctrl_c_stops_the_watch("");
+}
+
+fn dx_binary() -> PathBuf {
+    dx_testing::runfiles_root().join("cli/cli/dx")
+}
+
+fn path_with(bin: &Path) -> OsString {
     let mut dirs = vec![bin.to_path_buf()];
     if cfg!(unix) {
         dirs.extend(["/usr/bin", "/bin"].map(PathBuf::from));
     }
-    std::env::join_paths(dirs).expect("path")
+    env::join_paths(dirs).expect("path")
 }
 
 #[test]
@@ -168,39 +206,4 @@ fn watch_run_builds_then_runs_the_app_again_after_each_change() {
         dx_testing::assert_alive_lock_released(&watch.state.join(format!("alive-{old}")));
     }
     assert!(dx_testing::alive_lock_held(&watch.state.join("alive-6")));
-}
-
-#[cfg(windows)]
-fn ctrl_c_stops_the_watch(app_args: &str) {
-    let mut watch = Watch::start_with(Some(app_args));
-    let child_lock = watch.state.join("child-2");
-    watch.until("the first app", |state| {
-        state.join("alive-2").exists() && state.join("child-2").exists()
-    });
-    let sent = Command::new(dx_testing::process_probe())
-        .arg(format!("--ctrl-c-console={}", watch.child.id()))
-        .status()
-        .expect("helper runs");
-    assert!(sent.success(), "the Ctrl-C helper failed: {sent:?}");
-    let stopped = dx_test_wait::child_exits(&mut watch.child, Duration::from_secs(30));
-    let Ok(status) = stopped else {
-        panic!("dx did not stop: {stopped:?}\n{}", watch.stderr());
-    };
-    assert_eq!(status.code(), Some(130), "{}", watch.stderr());
-    assert!(watch.stderr().contains("stopped"), "{}", watch.stderr());
-    dx_testing::assert_alive_lock_released(&watch.state.join("alive-2"));
-    dx_testing::assert_alive_lock_released(&child_lock);
-    assert!(!watch.state.join("start-3").exists(), "dx relaunched");
-}
-
-#[cfg(windows)]
-#[test]
-fn ctrl_c_stops_the_watch_and_the_app_tree() {
-    ctrl_c_stops_the_watch("");
-}
-
-#[cfg(windows)]
-#[test]
-fn ctrl_c_stops_an_app_that_ignores_it() {
-    ctrl_c_stops_the_watch("--ignore-console-ctrl");
 }

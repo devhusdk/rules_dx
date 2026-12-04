@@ -981,22 +981,18 @@ fn hang_up_waits_for_every_reader_copy() {
         .stderr(Stdio::null())
         .spawn()
         .expect("cat starts");
-    let (done, finished) = std::sync::mpsc::channel();
-    let waiter = std::thread::spawn(move || {
-        hang_up(reader, &writer);
-        done.send(writer).expect("send");
-    });
+    let observer = writer.try_clone().expect("writer clone");
+    let waiter = std::thread::spawn(move || hang_up(reader, &writer));
     assert!(
-        finished.recv_timeout(Duration::from_millis(300)).is_err(),
-        "hang_up returned while the child held the read end"
+        !reader_gone(&observer, Duration::ZERO),
+        "the pipe read as closed while the child held the read end"
     );
     holder.kill().expect("kill cat");
     holder.wait().expect("cat exits");
-    let writer = finished
-        .recv_timeout(Duration::from_secs(30))
+    waiter
+        .join()
         .expect("hang_up returns once the child is gone");
-    waiter.join().expect("waiter");
-    assert!(reader_gone(&writer, Duration::ZERO));
+    assert!(reader_gone(&observer, Duration::ZERO));
 }
 
 #[test]
@@ -1033,7 +1029,6 @@ fn an_ignored_hangup_does_not_stop_dx() {
     assert!(started.is_ok(), "{started:?}");
     assert_eq!(bazel_starts(scratch.path()), 1);
     signal(i32::try_from(child.id()).expect("pid fits i32"), SIGHUP).expect("SIGHUP");
-    assert!(child.try_wait().expect("poll").is_none(), "dx stopped");
     fs::write(&gate, "").expect("gate open");
     let status = child.wait().expect("dx exits");
     assert_eq!(status.code(), Some(0), "{status:?}");

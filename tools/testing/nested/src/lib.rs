@@ -2869,20 +2869,27 @@ mod portable_tests {
     /// Env names that a test target sets itself, so the root bazelrc need not forward them.
     const TARGET_SET_ENV: &[&str] = &["DX_NESTED_BAZEL_PINNED", "DX_NESTED_BAZEL_SHIM"];
 
-    /// The `DX_NESTED_BAZEL*` names read by `from_parts`.
+    /// The `DX_NESTED_BAZEL*` names `from_parts` asks the environment for.
     fn env_names_from_parts() -> Vec<String> {
-        let code = include_str!("lib.rs")
-            .split("#[cfg(test)]")
-            .next()
-            .unwrap_or_default();
-        let mut names = Vec::new();
-        for name in code.split('"').skip(1) {
-            if name.starts_with("DX_NESTED_BAZEL")
-                && name.bytes().all(|b| b.is_ascii_uppercase() || b == b'_')
-            {
-                names.push(name.to_owned());
-            }
-        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let bazel = dir.path().join("bazel");
+        std::fs::write(&bazel, "").expect("write bazel");
+        let asked = std::cell::RefCell::new(Vec::new());
+        let lookup = |name: &str| {
+            asked.borrow_mut().push(name.to_owned());
+            Some(match name {
+                TMPDIR_ENV => dir.path().join("tmp").into_os_string(),
+                PINNED_ENV => bazel.clone().into_os_string(),
+                _ => OsString::from("1"),
+            })
+        };
+        let resolve = |_: &str, key: &str| Ok(PathBuf::from(key));
+        Config::from_parts(&lookup, &resolve).expect("config");
+        let mut names: Vec<String> = asked
+            .into_inner()
+            .into_iter()
+            .filter(|name| name.starts_with("DX_NESTED_BAZEL"))
+            .collect();
         names.sort();
         names.dedup();
         names

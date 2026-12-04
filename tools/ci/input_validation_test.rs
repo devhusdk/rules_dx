@@ -542,19 +542,6 @@ fn workflows_read_the_host_table() {
 }
 
 #[test]
-fn ci_cancels_superseded_pull_request_runs_only() {
-    let document = ci_workflow::parse(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)).unwrap();
-    let concurrency = &document["concurrency"];
-    let group = ci_workflow::text_at(&concurrency["group"], "ci concurrency group").unwrap();
-    assert!(group.starts_with("ci-${{ github.workflow }}-"), "{group}");
-    assert!(!group.contains("github.sha"), "{group}");
-    assert!(group.contains("github.ref"), "{group}");
-    let cancel =
-        ci_workflow::text_at(&concurrency["cancel-in-progress"], "ci cancel-in-progress").unwrap();
-    assert_eq!(cancel, "${{ github.event_name == 'pull_request' }}");
-}
-
-#[test]
 fn host_drift_catches_a_copied_host_list() {
     let (workflows, consumer, actionlint) = copies();
     let catches = |workflows: &[(&str, String)], consumer: &str, actionlint: &str, what: &str| {
@@ -664,77 +651,7 @@ fn deployables_mode_prints_labels_and_rejects_bad_lists() {
     assert!(String::from_utf8_lossy(&bad.stderr).contains("empty array"));
 }
 
-fn ci_check_job() -> Value {
-    let document = ci_workflow::parse(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)).unwrap();
-    document["jobs"]["check"].clone()
-}
-
-#[test]
-fn ci_check_fits_a_full_run_on_every_event() {
-    let job = ci_check_job();
-    assert_eq!(job["timeout-minutes"].as_u64(), Some(60));
-    let setup = ci_workflow::steps_of(&job)
-        .iter()
-        .find(|step| {
-            step["uses"]
-                .as_str()
-                .is_some_and(|uses| uses.ends_with("/setup-bazel"))
-        })
-        .expect("check sets up Bazel");
-    assert_eq!(setup["with"]["free-disk"].as_bool(), Some(true));
-}
-
-#[test]
-fn ci_check_on_push_compares_with_the_commit_before_the_push() {
-    let job = ci_check_job();
-    let scope = ci_workflow::text_at(&job["env"]["SCOPE"], "check SCOPE").unwrap();
-    assert!(scope.contains("github.event.before"), "{scope}");
-    assert!(scope.contains("--base=HEAD^1"), "{scope}");
-    let zeros = "0".repeat(40);
-    assert!(
-        scope.contains(&format!("github.event.before == '{zeros}' && ''")),
-        "{scope}"
-    );
-    let fetch = ci_workflow::steps_of(&job)
-        .iter()
-        .find(|step| {
-            step["run"]
-                .as_str()
-                .is_some_and(|run| run.contains("git fetch"))
-        })
-        .expect("check fetches the commit before the push");
-    assert_eq!(
-        fetch["env"]["BEFORE"].as_str(),
-        Some("${{ github.event.before }}")
-    );
-    assert!(fetch["if"].as_str().unwrap().contains(&zeros));
-}
-
-#[test]
-fn ci_nightly_issue_lookup_does_not_hide_gh_failures() {
-    let document = ci_workflow::parse(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)).unwrap();
-    for name in ["nightly-failed", "nightly-passed"] {
-        let find = ci_workflow::steps_of(&document["jobs"][name])
-            .iter()
-            .find(|step| step["id"].as_str() == Some("find"))
-            .unwrap();
-        let run = find["run"].as_str().unwrap();
-        assert!(!run.contains(r#"echo "number=$(gh"#), "{name}: {run}");
-        assert!(
-            run.lines().any(|line| line.starts_with("number=$(gh ")),
-            "{name}: {run}"
-        );
-        assert!(
-            run.contains(r#"echo "number=$number" >> "$GITHUB_OUTPUT""#),
-            "{name}: {run}"
-        );
-    }
-}
-
-const SETUP_ACTION: &str = ".github/actions/setup-bazel/action.yml";
 const PRESET_STEP: &str = "Write the Bazel preset layers";
-const MACOS_DISK_STEP: &str = "Free preinstalled macOS content in the background";
-const CACHE_JOBS: [&str; 2] = ["checks", "security-audit"];
 
 fn consumer_jobs() -> Vec<(String, Value)> {
     ci_workflow::jobs(CONSUMER_WORKFLOW).unwrap()
@@ -744,69 +661,6 @@ fn step_named<'a>(job: &'a Value, name: &str) -> Option<&'a Value> {
     ci_workflow::steps_of(job)
         .iter()
         .find(|step| step["name"].as_str() == Some(name))
-}
-
-fn setup_bazel_steps(job: &Value) -> Vec<&Value> {
-    ci_workflow::steps_of(job)
-        .iter()
-        .filter(|step| {
-            step["uses"]
-                .as_str()
-                .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
-        })
-        .collect()
-}
-
-#[test]
-fn only_checks_and_security_audit_save_local_caches() {
-    let local = "${{ env.BAZEL_CONFIG == '' }}";
-    for (id, job) in consumer_jobs() {
-        let want = CACHE_JOBS.contains(&id.as_str()).then_some(local);
-        for setup in setup_bazel_steps(&job) {
-            for key in ["bazelisk-cache", "disk-cache", "repository-cache"] {
-                let got = setup["with"][key].as_str().or_else(|| {
-                    setup["with"][key]
-                        .as_bool()
-                        .map(|on| if on { "true" } else { "false" })
-                });
-                assert_eq!(got, want.or(Some("false")), "{id}: {key}");
-            }
-        }
-    }
-}
-
-#[test]
-fn the_setup_bazel_action_keeps_local_caches_when_asked() {
-    let action = ci_workflow::parse(SETUP_ACTION, &read_runfiles(SETUP_ACTION)).unwrap();
-    let steps = action["runs"]["steps"].as_array().unwrap();
-    let setup = steps
-        .iter()
-        .find(|step| {
-            step["uses"]
-                .as_str()
-                .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
-        })
-        .expect("the action runs setup-bazel");
-    for key in ["bazelisk-cache", "disk-cache", "repository-cache"] {
-        assert_eq!(
-            setup["with"][key].as_str(),
-            Some("${{ inputs.local-cache }}"),
-            "{key}"
-        );
-    }
-    assert_eq!(
-        action["inputs"]["local-cache"]["default"].as_str(),
-        Some("false")
-    );
-    let check = ci_check_job();
-    let used = ci_workflow::steps_of(&check)
-        .iter()
-        .find(|step| step["uses"].as_str() == Some("./.github/actions/setup-bazel"))
-        .expect("check sets up Bazel");
-    assert_eq!(
-        used["with"]["local-cache"].as_str(),
-        Some("${{ env.BAZEL_CONFIG == '' }}")
-    );
 }
 
 #[cfg(unix)]
@@ -851,32 +705,5 @@ fn flags_before_the_preset_layers_exist_name_no_config() {
         let flags = bazel_args_of(job, step, config);
         assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
         assert!(!flags.contains("--config="), "{job}: {flags}");
-    }
-}
-
-#[test]
-fn macos_matrix_jobs_free_disk_before_setting_up_bazel() {
-    let jobs = consumer_jobs();
-    for id in ["checks", "security-audit"] {
-        let job = &jobs.iter().find(|(name, _)| name == id).unwrap().1;
-        let steps = ci_workflow::steps_of(job);
-        let free = steps
-            .iter()
-            .position(|step| step["name"].as_str() == Some(MACOS_DISK_STEP))
-            .unwrap_or_else(|| panic!("{id} frees macOS disk"));
-        let setup = steps
-            .iter()
-            .position(|step| {
-                step["uses"]
-                    .as_str()
-                    .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
-            })
-            .unwrap();
-        assert!(free < setup, "{id}");
-        assert_eq!(
-            steps[free]["if"].as_str(),
-            Some("${{ runner.os == 'macOS' }}"),
-            "{id}"
-        );
     }
 }

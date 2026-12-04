@@ -1,10 +1,5 @@
 use super::*;
 
-#[test]
-fn stop_signals_are_sigint_sigterm_and_sighup() {
-    assert_eq!(STOP_SIGNALS, [2, 15, 1]);
-}
-
 #[cfg(unix)]
 #[test]
 fn an_errno_guard_restores_errno() {

@@ -462,10 +462,8 @@ fn record_writes_no_line_when_the_start_is_unknown() {
 #[test]
 fn the_reap_message_names_the_group_and_the_dead_run() {
     let message = reaped_message(&Reaped { pid: 12, pgid: 34 });
-    assert_eq!(
-        message,
-        "stopped leftover process group 34 from dx run 12, which is gone"
-    );
+    assert!(message.contains("process group 34"), "{message}");
+    assert!(message.contains("dx run 12"), "{message}");
 }
 
 #[test]

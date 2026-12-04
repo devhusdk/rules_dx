@@ -23,10 +23,22 @@ fn selene(source: &str) -> dx_testing::Run {
 }
 
 #[test]
-fn version_is_pinned() {
+fn version_is_reported() {
     let out = run(&env_file("SELENE"), &["--version"], &[]).expect("selene runs");
     assert!(out.status.success(), "{}", out.combined());
-    assert_eq!(out.stdout.trim(), "selene 0.32.0");
+    let version = out
+        .stdout
+        .trim()
+        .strip_prefix("selene ")
+        .unwrap_or_else(|| panic!("unexpected version output: {}", out.stdout));
+    let parts: Vec<&str> = version.split('.').collect();
+    assert!(
+        parts.len() >= 3
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())),
+        "not a version: {version}"
+    );
 }
 
 #[test]

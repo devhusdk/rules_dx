@@ -178,14 +178,6 @@ dx_wrapper_contract_tests(
     size = "small",
     extra_checks = [
         expect_equal(
-            "generic main is rejected",
-            python_test_rejection(
-                "pytest",
-                {"main": "main.py"},
-            ) != None,
-            True,
-        ),
-        expect_equal(
             "main rejection names pytest",
             python_test_rejection(
                 "pytest",

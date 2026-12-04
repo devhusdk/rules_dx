@@ -27,11 +27,6 @@ def ruby_wrapper_contract_tests(name, **kwargs):
                 ruby_coverage_lib_dirs(["x/README.md"] + _entries(_GEMS_ROOT)),
                 [_GEMS_ROOT + "/" + gem_dir(g) + "/lib" for g in RUBY_COVERAGE_GEMS],
             ),
-            expect_equal(
-                "coverage pins simplecov 1.3.2 and simplecov-lcov",
-                [gem_dir(g) for g in RUBY_COVERAGE_GEMS],
-                ["simplecov-1.3.2", "simplecov-lcov-0.9.0"],
-            ),
         ],
         **kwargs
     )

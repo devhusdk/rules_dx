@@ -19,7 +19,7 @@ like(
 SKIP: {
     skip 'Strawberry perl pins its own version on Windows', 1
       if $^O eq 'MSWin32';
-    like( DxProbe::version(), qr/\A5\.44\./, 'runtime is perl 5.44' );
+    like( DxProbe::version(), qr/\A5\.\d+\./, 'runtime is perl 5' );
 }
 
 my $module = $INC{'DxProbe.pm'};

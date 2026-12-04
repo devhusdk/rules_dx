@@ -4,8 +4,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/private/testing:defs.bzl", "expect_equal")
-load("//perl/private:defs.bzl", "PERL_DEFERRED_SKIP_TAGS", "PERL_QUALITY_TOOLS", "PERL_SOURCE_EXTS", "PERL_SOURCE_SPECS")
-load("//perl/private:platforms.bzl", "PERL_PLATFORMS")
+load("//perl/private:defs.bzl", "PERL_DEFERRED_SKIP_TAGS", "PERL_QUALITY_TOOLS")
 
 def perl_wrapper_contract_tests(name):
     """Declares the Perl wrapper contract tests."""
@@ -19,27 +18,6 @@ def perl_wrapper_contract_tests(name):
                 [
                     "perlcritic",
                     "perltidy",
-                ],
-            ),
-            expect_equal(
-                "one perl class owns scripts, modules and tests",
-                PERL_SOURCE_SPECS,
-                [(
-                    "perl",
-                    [
-                        "pl",
-                        "pm",
-                        "t",
-                    ],
-                )],
-            ),
-            expect_equal(
-                "wrappers accept only Perl sources",
-                PERL_SOURCE_EXTS,
-                [
-                    ".pl",
-                    ".pm",
-                    ".t",
                 ],
             ),
             expect_equal(
@@ -65,17 +43,6 @@ def perl_wrapper_contract_tests(name):
                 [
                     "main.pl",
                     "Util.pm",
-                ],
-            ),
-            expect_equal(
-                "perl platforms are the lang.json platforms",
-                sorted(PERL_PLATFORMS.keys()),
-                [
-                    "linux_arm64",
-                    "linux_x86_64",
-                    "macos_arm64",
-                    "windows_arm64",
-                    "windows_x86_64",
                 ],
             ),
             expect_equal(

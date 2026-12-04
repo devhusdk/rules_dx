@@ -1,16 +1,22 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp};
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+use core::ops::Range;
 
+/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Depend {
+pub(in crate) struct Depend {
+    pub bound: Range<usize>,
     pub name: String,
-    pub bound: std::ops::Range<usize>,
 }
 
+/// Finds declared versions that have a newer release.
+#[inline]
 pub fn outdated(
     set: &str,
     cabal_files: &[String],
@@ -27,7 +33,7 @@ pub fn outdated(
     let pinned = freezes
         .iter()
         .flat_map(|text| frozen(text))
-        .filter(|(name, _)| declared.contains(name));
+        .filter(|&(ref name, _)| declared.contains(name));
     compare_declared(set, pinned, only, semver_cmp, |name| {
         let url = format!("{base}/package/{name}/preferred");
         let latest = fetch.get(&url).and_then(|body| newest(&body))?;
@@ -56,8 +62,8 @@ fn frozen(text: &str) -> Vec<(String, String)> {
     constraints
         .split(',')
         .filter_map(|entry| {
-            let entry = entry.trim();
-            let (name, version) = entry.strip_prefix("any.")?.split_once("==")?;
+            let entry_next = entry.trim();
+            let (name, version) = entry_next.strip_prefix("any.")?.split_once("==")?;
             Some((name.trim().to_owned(), version.trim().to_owned()))
         })
         .collect()
@@ -65,24 +71,24 @@ fn frozen(text: &str) -> Vec<(String, String)> {
 
 fn newest(body: &str) -> Result<String, DxError> {
     let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.get("normal-version")
         .and_then(serde_json::Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|version| version.as_str())
-        .max_by(|a, b| semver_cmp(a, b))
+        .max_by(|left, right| semver_cmp(left, right))
         .map(str::to_owned)
         .ok_or_else(|| DxError::failure("no preferred version"))
 }
 
-pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
+pub(in crate) fn build_depends(text: &str) -> Vec<Depend> {
     let mut out = Vec::new();
     let mut offset = 0;
     let mut field_indent: Option<usize> = None;
     let mut entry: Option<(usize, usize)> = None;
-    let mut finish = |entry: &mut Option<(usize, usize)>| {
-        if let Some((start, end)) = entry.take()
+    let mut finish = |pending: &mut Option<(usize, usize)>| {
+        if let Some((start, end)) = pending.take()
             && let Some(depend) = parse_entry(text, start, end)
         {
             out.push(depend);
@@ -91,11 +97,8 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
     for line in text.split_inclusive('\n') {
         let body = line.trim_end_matches(['\n', '\r']);
         let trimmed = body.trim_start();
-        let indent = body.len() - trimmed.len();
-        let mut content = body;
-        if let Some(cut) = comment_start(body) {
-            content = body.get(..cut).unwrap_or(body);
-        }
+        let indent = body.len().saturating_sub(trimmed.len());
+        let content = comment_start(body).map_or(body, |cut| body.get(..cut).unwrap_or(body));
         let continues = field_indent.is_some_and(|field| indent > field)
             || trimmed.is_empty()
             || trimmed.starts_with("--");
@@ -106,24 +109,34 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
             let lower = trimmed.to_ascii_lowercase();
             if lower.starts_with("build-depends:") {
                 field_indent = Some(indent);
-                from = indent + "build-depends:".len();
+                from = indent.saturating_add("build-depends:".len());
             } else {
-                offset += line.len();
+                offset = offset.saturating_add(line.len());
                 continue;
             }
         }
         if field_indent.is_some() {
             let mut start = from;
-            for (at, ch) in content.char_indices().filter(|(at, _)| *at >= from) {
+            for (at, ch) in content.char_indices().filter(|&(at, _)| at >= from) {
                 if ch == ',' {
-                    extend(text, &mut entry, offset + start, offset + at);
+                    extend(
+                        text,
+                        &mut entry,
+                        offset.saturating_add(start),
+                        offset.saturating_add(at),
+                    );
                     finish(&mut entry);
-                    start = at + 1;
+                    start = at.saturating_add(1);
                 }
             }
-            extend(text, &mut entry, offset + start, offset + content.len());
+            extend(
+                text,
+                &mut entry,
+                offset.saturating_add(start),
+                offset.saturating_add(content.len()),
+            );
         }
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
     }
     finish(&mut entry);
     out
@@ -132,7 +145,7 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
 fn comment_start(line: &str) -> Option<usize> {
     let mut at = 0;
     while let Some(found) = line.get(at..).and_then(|rest| rest.find("--")) {
-        let cut = at + found;
+        let cut = at.saturating_add(found);
         if cut == 0
             || line
                 .get(..cut)
@@ -140,7 +153,7 @@ fn comment_start(line: &str) -> Option<usize> {
         {
             return Some(cut);
         }
-        at = cut + 2;
+        at = cut.saturating_add(2);
     }
     None
 }
@@ -158,38 +171,44 @@ fn extend(text: &str, entry: &mut Option<(usize, usize)>, start: usize, end: usi
 
 fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
     let piece = text.get(start..end)?;
-    let lead = piece.len() - piece.trim_start().len();
-    let piece = piece.trim();
-    let name_end = piece
-        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '=' | '^' | '!'))
-        .unwrap_or(piece.len());
-    let name = piece.get(..name_end)?;
+    let lead = piece.len().saturating_sub(piece.trim_start().len());
+    let piece_next = piece.trim();
+    let name_end = piece_next
+        .find(|character: char| character.is_whitespace() || matches!(character, '<' | '>' | '=' | '^' | '!'))
+        .unwrap_or(piece_next.len());
+    let name = piece_next.get(..name_end)?;
     if name.is_empty()
         || !name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':'))
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | ':'))
     {
         return None;
     }
-    let rest = piece.get(name_end..)?;
-    let gap = rest.len() - rest.trim_start().len();
-    let bound_start = start + lead + name_end + gap;
+    let rest = piece_next.get(name_end..)?;
+    let gap = rest.len().saturating_sub(rest.trim_start().len());
+    let bound_start = start
+        .saturating_add(lead)
+        .saturating_add(name_end)
+        .saturating_add(gap);
     Some(Depend {
         name: name.to_owned(),
-        bound: bound_start..bound_start + rest.trim().len(),
+        bound: bound_start..bound_start.saturating_add(rest.trim().len()),
     })
 }
 
-pub fn cabal_files(workspace: &std::path::Path, projects: &[String]) -> Vec<String> {
+/// Cabal package files next to each project.
+#[inline]
+#[must_use]
+pub fn files(workspace: &Path, projects: &[String]) -> Vec<String> {
     let mut files = Vec::new();
     for project in projects {
         let dir = project.rsplit_once('/').map_or("", |(dir, _)| dir);
-        let Ok(entries) = std::fs::read_dir(workspace.join(dir)) else {
+        let Ok(entries) = fs::read_dir(workspace.join(dir)) else {
             continue;
         };
         for entry in entries.flatten() {
             let file = entry.file_name().to_string_lossy().into_owned();
-            if std::path::Path::new(&file)
+            if Path::new(&file)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("cabal"))
             {
@@ -241,10 +260,10 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|candidate| (candidate.package.as_str(), candidate.current.as_str(), candidate.latest.as_str()))
             .collect();
         assert_eq!(listed, [("safe", "0.3.21", "0.3.22")]);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert!(found.errors.is_empty());
     }
 
     #[test]
@@ -266,7 +285,7 @@ mod tests {
             DEFAULT_BASE,
             &fail,
         );
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert!(found.candidates.is_empty());
         assert_eq!(found.errors.len(), 1);
     }
 
@@ -276,10 +295,10 @@ mod tests {
         let depends = build_depends(text);
         let seen: Vec<_> = depends
             .iter()
-            .map(|d| {
+            .map(|digit| {
                 (
-                    d.name.as_str(),
-                    text.get(d.bound.clone()).unwrap_or("<out of range>"),
+                    digit.name.as_str(),
+                    text.get(digit.bound.clone()).unwrap_or("<out of range>"),
                 )
             })
             .collect();
@@ -310,9 +329,9 @@ mod tests {
         ] {
             dx_test_scratch::write(root, path, text).unwrap();
         }
-        let projects = [project.to_owned(), nested.clone()];
+        let projects = [project.to_owned(), nested];
         assert_eq!(
-            cabal_files(root, &projects),
+            files(root, &projects),
             vec!["alpha.CABAL", "sub/beta.cabal", "zeta.cabal"]
         );
     }

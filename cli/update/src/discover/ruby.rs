@@ -3,11 +3,14 @@ use dx_error::DxError;
 use super::{
     Fetch, Findings, Latest, compare_declared, github_repo, release_cmp, semver_cmp, unquote,
 };
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use core::cmp::Ordering;
+use alloc::collections::BTreeMap;
 
+/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://rubygems.org";
 
+/// Finds declared versions that have a newer release.
+#[inline]
 pub fn outdated(
     set: &str,
     gemfiles: &[String],
@@ -42,6 +45,12 @@ pub fn outdated(
     found
 }
 
+/// Latest stable version of a package.
+///
+/// # Errors
+///
+/// Returns an error when the request or its response is invalid.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/api/v1/versions/{name}.json"))?;
     newest(&body, false).map(|(version, _, _)| version)
@@ -52,7 +61,7 @@ fn repository(base: &str, name: &str, fetch: &dyn Fetch) -> Option<String> {
     let json: serde_json::Value = serde_json::from_str(&body).ok()?;
     ["source_code_uri", "homepage_uri"]
         .iter()
-        .find_map(|key| json.get(key).and_then(|v| v.as_str()).and_then(github_repo))
+        .find_map(|key| json.get(key).and_then(|value| value.as_str()).and_then(github_repo))
 }
 
 fn declaration(line: &str) -> Option<(String, String)> {
@@ -65,8 +74,8 @@ fn declaration(line: &str) -> Option<(String, String)> {
             break;
         };
         let literal = requirement.trim_start_matches(['>', '<', '=', '~', ' ']);
-        if literal.starts_with(|c: char| c.is_ascii_digit())
-            && best.is_none_or(|b| semver_cmp(literal, b) == Ordering::Greater)
+        if literal.starts_with(|character: char| character.is_ascii_digit())
+            && best.is_none_or(|best_item| semver_cmp(literal, best_item) == Ordering::Greater)
         {
             best = Some(literal);
         }
@@ -74,12 +83,12 @@ fn declaration(line: &str) -> Option<(String, String)> {
     best.map(|current| (name.to_owned(), current.to_owned()))
 }
 
-pub(crate) fn newest(
+pub(in crate) fn newest(
     body: &str,
     prereleases: bool,
 ) -> Result<(String, Option<String>, bool), DxError> {
     let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.as_array()
         .into_iter()
         .flatten()
@@ -95,7 +104,7 @@ pub(crate) fn newest(
                 prerelease,
             ))
         })
-        .max_by(|a, b| release_cmp(&a.0, &b.0))
+        .max_by(|left, right| release_cmp(&left.0, &right.0))
         .ok_or_else(|| DxError::failure("no stable version"))
 }
 
@@ -178,10 +187,10 @@ mod tests {
         let names: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| c.package.as_str())
+            .map(|candidate| candidate.package.as_str())
             .collect();
         assert_eq!(names, ["nokogiri", "rails"]);
-        assert!(!found.errors.iter().any(|e| e.package == "rake"));
+        assert!(!found.errors.iter().any(|error| error.package == "rake"));
     }
 
     #[test]

@@ -18,14 +18,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub(crate) const REGISTRY_DIR_ENV: &str = "DX_UPDATE_REGISTRY_DIR";
+pub(in crate) const REGISTRY_DIR_ENV: &str = "DX_UPDATE_REGISTRY_DIR";
 const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
 
-pub(crate) const CODE_UPDATE_OUTDATED: &str = "update_outdated";
-pub(crate) const CODE_UPDATE_OUTDATED_UNSUPPORTED: &str = "update_outdated_unsupported";
-pub(crate) const CODE_UPDATE_OUTDATED_LOOKUP: &str = "update_outdated_lookup_failed";
-pub(crate) const CODE_UPDATE_OUTDATED_UNKNOWN: &str = "update_outdated_unknown";
-pub(crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overridden";
+pub(in crate) const CODE_UPDATE_OUTDATED: &str = "update_outdated";
+pub(in crate) const CODE_UPDATE_OUTDATED_UNSUPPORTED: &str = "update_outdated_unsupported";
+pub(in crate) const CODE_UPDATE_OUTDATED_LOOKUP: &str = "update_outdated_lookup_failed";
+pub(in crate) const CODE_UPDATE_OUTDATED_UNKNOWN: &str = "update_outdated_unknown";
+pub(in crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overridden";
 
 const ACTIONS_SELECTOR: &str = "github-actions";
 const BAZELVERSION_SELECTOR: &str = "bazel:.bazelversion";
@@ -35,7 +35,7 @@ const BCR_NEWEST_SELECTOR: &str = "bcr:newest";
 const BCR_NEWEST_FILE: &str = "core/modules/bcr_newest.json";
 
 #[derive(Debug, Default, Eq, PartialEq)]
-pub(super) struct Builtins {
+pub(in super) struct Builtins {
     actions: Option<Vec<String>>,
     bazelversion: bool,
     bcr_newest: bool,
@@ -44,20 +44,20 @@ pub(super) struct Builtins {
 }
 
 impl Builtins {
-    pub(super) fn selects_all_actions(&self) -> bool {
+    pub(in super) fn selects_all_actions(&self) -> bool {
         self.actions.as_ref().is_some_and(Vec::is_empty)
     }
 
-    pub(super) fn selects_all_containers(&self) -> bool {
+    pub(in super) fn selects_all_containers(&self) -> bool {
         self.containers.as_ref().is_some_and(Vec::is_empty)
     }
 
-    pub(super) fn selects_all_pins(&self) -> bool {
+    pub(in super) fn selects_all_pins(&self) -> bool {
         self.pins.as_ref().is_some_and(Vec::is_empty)
     }
 }
 
-pub(super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
+pub(in super) fn split_builtin(targets: &[String]) -> (Builtins, Vec<String>) {
     let mut builtins = Builtins::default();
     let mut rest = Vec::new();
     if targets.is_empty() {
@@ -131,7 +131,7 @@ pub fn registry_fetch() -> Box<dyn Fetch> {
     }
 }
 
-pub(crate) fn execute_update_outdated(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_update_outdated(invocation: &Invocation, env: Env<'_>) -> i32 {
     let fetch = registry_fetch();
     run(invocation, env, fetch.as_ref())
 }
@@ -271,7 +271,7 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
     }
 }
 
-pub(super) struct Collected {
+pub(in super) struct Collected {
     pub found: Findings,
     pub unsupported: Vec<String>,
     pub registries: BTreeMap<String, Registry>,
@@ -315,7 +315,7 @@ struct Ctx<'a> {
     fetch: &'a dyn Fetch,
 }
 
-pub(super) fn collect(
+pub(in super) fn collect(
     workspace: &Path,
     resolved: &[dependency_sets::ResolvedTarget],
     builtins: &Builtins,
@@ -574,7 +574,7 @@ fn collect_cabal(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     acc.registries.insert(name.to_owned(), Registry::Hackage);
-    let cabal_files = dx_update::discover::cabal::cabal_files(workspace, &target.set.manifests);
+    let cabal_files = dx_update::discover::cabal::files(workspace, &target.set.manifests);
     let freezes: Vec<String> = target
         .set
         .locks
@@ -825,7 +825,7 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
     );
 }
 
-pub(super) fn registry_for(
+pub(in super) fn registry_for(
     registries: &BTreeMap<String, Registry>,
     candidate: &Candidate,
 ) -> Option<Registry> {
@@ -1137,7 +1137,7 @@ fn emit_text(
     update_unused::emit_missing_text(out, missing)
 }
 
-pub(super) struct DirFetch(pub(super) PathBuf);
+pub(in super) struct DirFetch(pub(in super) PathBuf);
 
 impl Fetch for DirFetch {
     fn download_sha256(&self, url: &str) -> Result<String, DxError> {

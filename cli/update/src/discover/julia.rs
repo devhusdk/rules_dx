@@ -1,10 +1,13 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
+/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://raw.githubusercontent.com/JuliaRegistries/General/master";
 
+/// Finds declared versions that have a newer release.
+#[inline]
 pub fn outdated(
     set: &str,
     projects: &[String],
@@ -18,7 +21,7 @@ pub fn outdated(
     let declared = manifests
         .iter()
         .flat_map(|text| locked_versions(text))
-        .filter(|(name, _)| direct.contains(name));
+        .filter(|&(ref name, _)| direct.contains(name));
     compare_declared(set, declared, only, release_cmp, |name| {
         let first = name.chars().next().unwrap_or('_');
         let url = format!("{base}/{first}/{name}/Versions.toml");
@@ -55,8 +58,8 @@ fn locked_versions(manifest: &str) -> Vec<(String, String)> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for (name, entries) in deps.iter() {
-        let Some(entries) = entries.as_array_of_tables() else {
+    for (name, item) in deps.iter() {
+        let Some(entries) = item.as_array_of_tables() else {
             continue;
         };
         for entry in entries {
@@ -71,22 +74,22 @@ fn locked_versions(manifest: &str) -> Vec<(String, String)> {
 fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     let doc: toml_edit::DocumentMut = body
         .parse()
-        .map_err(|e| DxError::failure(format!("invalid Versions.toml: {e}")))?;
+        .map_err(|error| DxError::failure(format!("invalid Versions.toml: {error}")))?;
     let mut best: Option<String> = None;
     for (version, entry) in doc.iter() {
         let yanked = entry
             .get("yanked")
             .and_then(toml_edit::Item::as_bool)
             .unwrap_or(false);
-        let version = strip_build(version);
-        if yanked || (!prereleases && version.contains('-')) {
+        let version_next = strip_build(version);
+        if yanked || (!prereleases && version_next.contains('-')) {
             continue;
         }
         if best
             .as_deref()
-            .is_none_or(|top| release_cmp(&version, top) == Ordering::Greater)
+            .is_none_or(|top| release_cmp(&version_next, top) == Ordering::Greater)
         {
-            best = Some(version);
+            best = Some(version_next);
         }
     }
     best.ok_or_else(|| DxError::failure("no usable version"))
@@ -155,19 +158,16 @@ version = "0.1.0"
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|candidate| (candidate.package.as_str(), candidate.current.as_str(), candidate.latest.as_str()))
             .collect();
         assert_eq!(listed, [("OrderedCollections", "1.6.0", "1.8.1")]);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert!(found.errors.is_empty());
     }
 
     #[test]
     fn prereleases_need_the_flag() {
         let only = ["Preferences".to_owned()];
-        assert_eq!(
-            run(&only, false).candidates,
-            [] as [crate::discover::Candidate; 0]
-        );
+        assert!(run(&only, false).candidates.is_empty());
         let found = run(&only, true);
         assert_eq!(found.candidates[0].latest, "1.6.0-DEV");
         assert!(found.candidates[0].prerelease);
@@ -184,7 +184,7 @@ version = "0.1.0"
             DEFAULT_BASE,
             &|_: &str| Err(DxError::failure("offline")),
         );
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert!(found.candidates.is_empty());
         assert_eq!(found.errors[0].package, "JSON");
     }
 }

@@ -8,30 +8,30 @@ use dx_output::{
 };
 use dx_plan::args::Invocation;
 
-pub(crate) struct EditVerb {
-    pub(crate) command: &'static str,
-    pub(crate) noun: &'static str,
-    pub(crate) notice_code: &'static str,
-    pub(crate) failure_code: &'static str,
-    pub(crate) noop_note: &'static str,
+pub(in crate) struct EditVerb {
+    pub(in crate) command: &'static str,
+    pub(in crate) noun: &'static str,
+    pub(in crate) notice_code: &'static str,
+    pub(in crate) failure_code: &'static str,
+    pub(in crate) noop_note: &'static str,
 }
 
-pub(crate) struct DepEdit<'a> {
-    pub(crate) verb: &'a EditVerb,
-    pub(crate) target: &'a dx_update::edit::DepTarget,
-    pub(crate) selector: &'a str,
-    pub(crate) edited: String,
-    pub(crate) kept: String,
+pub(in crate) struct DepEdit<'a> {
+    pub(in crate) verb: &'a EditVerb,
+    pub(in crate) target: &'a dx_update::edit::DepTarget,
+    pub(in crate) selector: &'a str,
+    pub(in crate) edited: String,
+    pub(in crate) kept: String,
 }
 
-pub(crate) struct ConfiguredTarget {
-    pub(crate) name: String,
-    pub(crate) manifests: Vec<String>,
-    pub(crate) kind: dx_update::edit::ConfiguredKind,
-    pub(crate) repository: Option<String>,
+pub(in crate) struct ConfiguredTarget {
+    pub(in crate) name: String,
+    pub(in crate) manifests: Vec<String>,
+    pub(in crate) kind: dx_update::edit::ConfiguredKind,
+    pub(in crate) repository: Option<String>,
 }
 
-pub(crate) fn unknown_set_error(workspace: &std::path::Path, head: &str) -> String {
+pub(in crate) fn unknown_set_error(workspace: &std::path::Path, head: &str) -> String {
     let mut names: Vec<String> = match dx_adopt::dependency_sets::load(workspace) {
         Ok(Some(registry)) => registry.names().into_iter().map(String::from).collect(),
         _ => Vec::new(),
@@ -124,7 +124,7 @@ fn configured_kind(
     }
 }
 
-pub(crate) fn configured_set(
+pub(in crate) fn configured_set(
     verb: &EditVerb,
     invocation: &Invocation,
     out: &mut dyn std::io::Write,
@@ -152,7 +152,7 @@ pub(crate) fn configured_set(
             let cabal_manifests;
             let manifests = if kind == dx_update::edit::ConfiguredKind::Cabal {
                 cabal_manifests =
-                    dx_update::discover::cabal::cabal_files(workspace, &set.manifests);
+                    dx_update::discover::cabal::files(workspace, &set.manifests);
                 &cabal_manifests
             } else {
                 &set.manifests
@@ -199,7 +199,7 @@ pub(crate) fn configured_set(
     }
 }
 
-pub(crate) fn preflight(
+pub(in crate) fn preflight(
     verb: &EditVerb,
     invocation: &Invocation,
     out: &mut dyn std::io::Write,
@@ -310,15 +310,15 @@ fn hub_gate_refusal(
         .map(|error| error.to_string())
 }
 
-pub(crate) struct EditIo<'a> {
-    pub(crate) workspace: &'a std::path::Path,
-    pub(crate) runner: &'a dyn dx_process::Runner,
-    pub(crate) query_runner: &'a dyn dx_plan::resolve::QueryRunner,
-    pub(crate) out: &'a mut dyn std::io::Write,
-    pub(crate) err: &'a mut dyn std::io::Write,
+pub(in crate) struct EditIo<'a> {
+    pub(in crate) workspace: &'a std::path::Path,
+    pub(in crate) runner: &'a dyn dx_process::Runner,
+    pub(in crate) query_runner: &'a dyn dx_plan::resolve::QueryRunner,
+    pub(in crate) out: &'a mut dyn std::io::Write,
+    pub(in crate) err: &'a mut dyn std::io::Write,
 }
 
-pub(crate) fn write_and_refresh(
+pub(in crate) fn write_and_refresh(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
     io: EditIo<'_>,

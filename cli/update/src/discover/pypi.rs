@@ -3,12 +3,15 @@ use dx_error::DxError;
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use dx_ecosystems::pep503_name;
 use pep440_rs::{Version, VersionSpecifiers};
-use std::collections::BTreeMap;
-use std::str::FromStr;
+use alloc::collections::BTreeMap;
+use core::str::FromStr;
 use toml_edit::{DocumentMut, Item};
 
+/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://pypi.org/pypi";
 
+/// Finds declared versions that have a newer release.
+#[inline]
 pub fn outdated(
     set: &str,
     manifests: &[String],
@@ -25,13 +28,13 @@ pub fn outdated(
         };
         let mut entries = Vec::new();
         let project = doc.get("project").and_then(Item::as_table_like);
-        collect(project.and_then(|p| p.get("dependencies")), &mut entries);
+        collect(project.and_then(|part| part.get("dependencies")), &mut entries);
         for table in [
-            project.and_then(|p| p.get("optional-dependencies")),
+            project.and_then(|part| part.get("optional-dependencies")),
             doc.get("dependency-groups"),
         ] {
-            if let Some(table) = table.and_then(Item::as_table_like) {
-                for (_, list) in table.iter() {
+            if let Some(table_next) = table_next.and_then(Item::as_table_like) {
+                for (_, list) in table_next.iter() {
                     collect(Some(list), &mut entries);
                 }
             }
@@ -88,6 +91,12 @@ pub fn outdated(
     found
 }
 
+/// Latest stable version of a package.
+///
+/// # Errors
+///
+/// Returns an error when the request or its response is invalid.
+#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let body = fetch.get(&format!("{base}/{name}/json"))?;
     newest(&body, false).map(|(version, _)| version.to_string())
@@ -95,16 +104,16 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
 
 fn collect(item: Option<&Item>, into: &mut Vec<String>) {
     if let Some(list) = item.and_then(Item::as_array) {
-        into.extend(list.iter().filter_map(|v| v.as_str().map(str::to_owned)));
+        into.extend(list.iter().filter_map(|value| value.as_str().map(str::to_owned)));
     }
 }
 
 fn split(requirement: &str) -> Option<(String, String)> {
-    let requirement = requirement.split(';').next()?.trim();
-    let name_end = requirement
-        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
-        .unwrap_or(requirement.len());
-    let (name, mut rest) = requirement.split_at(name_end);
+    let requirement_next = requirement.split(';').next()?.trim();
+    let name_end = requirement_next
+        .find(|character: char| !(character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')))
+        .unwrap_or(requirement_next.len());
+    let (name, mut rest) = requirement_next.split_at(name_end);
     rest = rest.trim_start();
     if rest.starts_with('[') {
         rest = rest.get(rest.find(']')? + 1..)?.trim_start();
@@ -124,10 +133,10 @@ fn repo(body: &str) -> Option<String> {
     let urls = doc.get("info")?.get("project_urls")?.as_object()?;
     let mut keys: Vec<_> = urls.keys().collect();
     keys.sort_by_key(|key| {
-        let key = key.to_lowercase();
+        let key_next = key.to_lowercase();
         ["source", "repository", "changelog"]
             .iter()
-            .position(|word| key.contains(word))
+            .position(|word| key_next.contains(word))
             .unwrap_or(usize::MAX)
     });
     keys.into_iter()
@@ -135,9 +144,15 @@ fn repo(body: &str) -> Option<String> {
         .find_map(super::github_repo)
 }
 
+/// Yanked releases.
+///
+/// # Errors
+///
+/// Returns an error when the request or its response is invalid.
+#[inline]
 pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
     let doc: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = doc
         .get("releases")
         .and_then(serde_json::Value::as_object)
@@ -145,8 +160,8 @@ pub fn yanked_releases(body: &str) -> Result<Vec<String>, DxError> {
     Ok(releases
         .iter()
         .filter(|(_, files)| {
-            let files = files.as_array().map(Vec::as_slice).unwrap_or_default();
-            !files.is_empty() && files.iter().all(is_yanked)
+            let files_next = files.as_array().map(Vec::as_slice).unwrap_or_default();
+            !files_next.is_empty() && files_next.iter().all(is_yanked)
         })
         .map(|(version, _)| version.clone())
         .collect())
@@ -160,7 +175,7 @@ fn is_yanked(file: &serde_json::Value) -> bool {
 
 fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), DxError> {
     let doc: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = doc
         .get("releases")
         .and_then(serde_json::Value::as_object)
@@ -202,14 +217,6 @@ fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), Dx
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_release_is_yanked_when_every_file_is() {
-        let body = r#"{"releases":{"1.0":[{"yanked":true},{"yanked":true}],"1.1":[{"yanked":true},{"yanked":false}],"1.2":[],"1.3":[{"yanked":false}]}}"#;
-        assert_eq!(yanked_releases(body).unwrap(), vec!["1.0"]);
-        assert!(yanked_releases("not json").is_err());
-        assert!(yanked_releases("{}").is_err());
-    }
-
     const MANIFEST: &str = r#"
 [project]
 dependencies = [
@@ -226,6 +233,14 @@ dev = ["tool==1.0"]
 [dependency-groups]
 test = ["grouped<3", { include-group = "dev" }]
 "#;
+
+    #[test]
+    fn a_release_is_yanked_when_every_file_is() {
+        let body = r#"{"releases":{"1.0":[{"yanked":true},{"yanked":true}],"1.1":[{"yanked":true},{"yanked":false}],"1.2":[],"1.3":[{"yanked":false}]}}"#;
+        assert_eq!(yanked_releases(body).unwrap(), vec!["1.0"]);
+        assert!(yanked_releases("not json").is_err());
+        assert!(yanked_releases("{}").is_err());
+    }
 
     fn files(version: &str, time: &str, yanked: bool) -> String {
         format!(r#""{version}":[{{"yanked":{yanked},"upload_time_iso_8601":"{time}"}}]"#)
@@ -282,10 +297,7 @@ test = ["grouped<3", { include-group = "dev" }]
         let found = run_with(&["pre".to_owned()], true);
         assert_eq!(found.candidates[0].latest, "2.0rc1");
         assert!(found.candidates[0].prerelease);
-        assert_eq!(
-            run(&["pre".to_owned()]).candidates,
-            [] as [crate::discover::Candidate; 0]
-        );
+        assert!(run(&["pre".to_owned()]).candidates.is_empty());
     }
 
     #[test]
@@ -299,7 +311,7 @@ test = ["grouped<3", { include-group = "dev" }]
         found
             .candidates
             .iter()
-            .map(|c| c.package.as_str())
+            .map(|candidate| candidate.package.as_str())
             .collect()
     }
 
@@ -332,7 +344,7 @@ test = ["grouped<3", { include-group = "dev" }]
         let found = run(&[]);
         let all: Vec<_> = names(&found)
             .into_iter()
-            .chain(found.errors.iter().map(|e| e.package.as_str()))
+            .chain(found.errors.iter().map(|error| error.package.as_str()))
             .collect();
         for skipped in ["direct", "bare", "dev"] {
             assert!(!all.contains(&skipped), "{skipped}");
@@ -350,7 +362,7 @@ test = ["grouped<3", { include-group = "dev" }]
     fn the_package_filter_limits_lookups() {
         let found = run(&["old-pkg".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert!(found.errors.is_empty());
     }
 
     #[test]

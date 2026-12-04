@@ -1,11 +1,29 @@
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use dx_error::DxError;
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
+/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://luarocks.org";
 
 const MANIFEST: &str = "manifest-5.5.json";
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Part {
+    Delta(i64),
+    Number(u64),
+}
+
+impl Part {
+    fn rank(self) -> (i64, u64) {
+        match self {
+            Self::Delta(delta) => (delta, 0),
+            Self::Number(number) => (0, number),
+        }
+    }
+}
+
+/// Finds declared versions that have a newer release.
+#[inline]
 pub fn outdated(
     set: &str,
     pins: &[(String, String)],
@@ -15,16 +33,16 @@ pub fn outdated(
     fetch: &dyn Fetch,
 ) -> Findings {
     let mut found = Findings::default();
-    let wanted_pins: Vec<_> = pins.iter().filter(|(name, _)| wanted(only, name)).collect();
+    let wanted_pins: Vec<_> = pins.iter().filter(|&&(ref name, _)| wanted(only, name)).collect();
     if wanted_pins.is_empty() {
         return found;
     }
     let manifest = fetch.get(&format!("{base}/{MANIFEST}")).and_then(|body| {
         serde_json::from_str::<serde_json::Value>(&body)
-            .map_err(|e| DxError::failure(e.to_string()))
+            .map_err(|error| DxError::failure(error.to_string()))
     });
-    let manifest = match manifest {
-        Ok(manifest) => manifest,
+    let manifest_next = match manifest {
+        Ok(manifest_next) => manifest_next,
         Err(reason) => {
             found.errors.push(LookupError {
                 set: set.to_owned(),
@@ -34,8 +52,8 @@ pub fn outdated(
             return found;
         }
     };
-    for (name, current) in wanted_pins {
-        let Some(versions) = manifest
+    for &(ref name, ref current) in wanted_pins {
+        let Some(versions) = manifest_next
             .get("repository")
             .and_then(|repository| repository.get(name.as_str()))
             .and_then(serde_json::Value::as_object)
@@ -50,7 +68,7 @@ pub fn outdated(
         let newest = versions
             .keys()
             .filter(|version| prereleases || !is_prerelease(version))
-            .max_by(|a, b| version_cmp(a, b));
+            .max_by(|left, right| version_cmp(left, right));
         if let Some(latest) = newest
             && version_cmp(latest, current) == Ordering::Greater
         {
@@ -67,21 +85,6 @@ pub fn outdated(
         }
     }
     found
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Part {
-    Delta(i64),
-    Number(u64),
-}
-
-impl Part {
-    fn rank(self) -> (i64, u64) {
-        match self {
-            Part::Delta(delta) => (delta, 0),
-            Part::Number(number) => (0, number),
-        }
-    }
 }
 
 fn delta(word: &str) -> i64 {
@@ -104,41 +107,43 @@ fn is_prerelease(version: &str) -> bool {
 
 fn parts(version: &str) -> (Vec<Part>, u64) {
     let (core, revision) = match version.rsplit_once('-') {
-        Some((core, revision)) if revision.chars().all(|c| c.is_ascii_digit()) => {
+        Some((core, revision)) if revision.chars().all(|character| character.is_ascii_digit()) => {
             (core, revision.parse().unwrap_or(0))
         }
         _ => (version, 0),
     };
     let mut out = Vec::new();
     let mut chars = core.chars().peekable();
-    while let Some(&c) = chars.peek() {
-        if c.is_ascii_digit() {
+    while let Some(&ch) = chars.peek() {
+        if ch.is_ascii_digit() {
             let mut digits = String::new();
-            while let Some(&d) = chars.peek().filter(|d| d.is_ascii_digit()) {
-                digits.push(d);
-                chars.next();
+            while let Some(&digit) = chars.peek().filter(|digit| digit.is_ascii_digit()) {
+                digits.push(digit);
+                drop(chars.next());
             }
             out.push(Part::Number(digits.parse().unwrap_or(0)));
-        } else if c.is_ascii_alphabetic() {
+        } else if ch.is_ascii_alphabetic() {
             let mut word = String::new();
-            while let Some(&a) = chars.peek().filter(|a| a.is_ascii_alphabetic()) {
-                word.push(a.to_ascii_lowercase());
-                chars.next();
+            while let Some(&letter) = chars.peek().filter(|first| first.is_ascii_alphabetic()) {
+                word.push(letter.to_ascii_lowercase());
+                drop(chars.next());
             }
             out.push(Part::Delta(delta(&word)));
         } else {
-            chars.next();
+            drop(chars.next());
         }
     }
     (out, revision)
 }
 
 #[must_use]
-pub fn version_cmp(a: &str, b: &str) -> Ordering {
-    let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(a), parts(b));
-    for i in 0..parts_a.len().max(parts_b.len()) {
-        let left = parts_a.get(i).copied().unwrap_or(Part::Number(0));
-        let right = parts_b.get(i).copied().unwrap_or(Part::Number(0));
+/// Version cmp.
+#[inline]
+pub fn version_cmp(first: &str, best: &str) -> Ordering {
+    let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(first), parts(best));
+    for index in 0..parts_a.len().max(parts_b.len()) {
+        let left = parts_a.get(index).copied().unwrap_or(Part::Number(0));
+        let right = parts_b.get(index).copied().unwrap_or(Part::Number(0));
         let order = left.rank().cmp(&right.rank());
         if order.is_ne() {
             return order;
@@ -170,7 +175,7 @@ mod tests {
             ("penlight", "1.13.1-1"),
             ("current", "1.0-1"),
         ]
-        .map(|(n, v)| (n.to_owned(), v.to_owned()))
+        .map(|(n, value)| (n.to_owned(), value.to_owned()))
         .to_vec()
     }
 
@@ -178,7 +183,7 @@ mod tests {
         found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|candidate| (candidate.package.as_str(), candidate.current.as_str(), candidate.latest.as_str()))
             .collect()
     }
 
@@ -202,7 +207,7 @@ mod tests {
                 ("penlight", "1.13.1-1", "1.14.0-1")
             ]
         );
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert!(found.errors.is_empty());
     }
 
     #[test]
@@ -218,8 +223,8 @@ mod tests {
         let missing = [("ghost".to_owned(), "1.0-1".to_owned())];
         let found = outdated("lua", &missing, &[], false, DEFAULT_BASE, &registry);
         assert_eq!(found.errors.len(), 1);
-        let found = outdated("lua", &pins(), &[], false, "https://x", &registry);
-        assert_eq!(found.errors.len(), 1);
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        let failed = outdated("lua", &pins(), &[], false, "https://x", &registry);
+        assert_eq!(failed.errors.len(), 1);
+        assert!(failed.candidates.is_empty());
     }
 }

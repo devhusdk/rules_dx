@@ -2,8 +2,11 @@ use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::Version;
 use serde_json::Value;
 
+/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://api.github.com";
 
+/// Finds declared versions that have a newer release.
+#[inline]
 pub fn outdated(
     set: &str,
     resolved: &[String],
@@ -80,17 +83,17 @@ pub fn outdated(
 
 fn name(location: &str) -> String {
     let url = location.trim().trim_end_matches('/');
-    let url = url.strip_suffix(".git").unwrap_or(url);
-    let url = url
+    let url_next = url.strip_suffix(".git").unwrap_or(url);
+    let url_next = url_next
         .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .or_else(|| url.strip_prefix("ssh://"))
-        .unwrap_or(url);
-    let url = url
+        .or_else(|| url_next.strip_prefix("http://"))
+        .or_else(|| url_next.strip_prefix("ssh://"))
+        .unwrap_or(url_next);
+    let url_next = url_next
         .strip_prefix("git@")
-        .map_or_else(|| url.to_owned(), |scp| scp.replacen(':', "/", 1));
-    url.split_once('@')
-        .map_or(url.clone(), |(_, rest)| rest.to_owned())
+        .map_or_else(|| url_next.to_owned(), |scp| scp.replacen(':', "/", 1));
+    url_next.split_once('@')
+        .map_or(url_next.clone(), |(_, rest)| rest.to_owned())
 }
 
 fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {
@@ -122,10 +125,10 @@ mod tests {
 
     fn tags(url: &str) -> Result<String, DxError> {
         Ok(match url.split("/repos/").nth(1).unwrap_or("") {
-            u if u.starts_with("apple/swift-argument-parser/") => {
+            url_item if u.starts_with("apple/swift-argument-parser/") => {
                 r#"[{"name":"1.9.0-beta.1"},{"name":"1.8.3"},{"name":"1.8.2"},{"name":"docs"}]"#
             }
-            u if u.starts_with("vapor/vapor/") => r#"[{"name":"v4.50.0"},{"name":"v4.49.0"}]"#,
+            url_item if u.starts_with("vapor/vapor/") => r#"[{"name":"v4.50.0"},{"name":"v4.49.0"}]"#,
             _ => return Err(DxError::failure("HTTP 404")),
         }
         .to_owned())
@@ -154,7 +157,7 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|candidate| (candidate.package.as_str(), candidate.current.as_str(), candidate.latest.as_str()))
             .collect();
         assert_eq!(
             listed,
@@ -172,10 +175,7 @@ mod tests {
             "https://github.com/apple/swift-argument-parser",
             "1.8.3",
         )];
-        assert_eq!(
-            run(&pins, false).candidates,
-            [] as [crate::discover::Candidate; 0]
-        );
+        assert!(run(&pins, false).candidates.is_empty());
         let found = run(&pins, true);
         assert!(found.candidates[0].prerelease);
         assert_eq!(found.candidates[0].latest, "1.9.0-beta.1");
@@ -183,10 +183,7 @@ mod tests {
 
     #[test]
     fn a_current_pin_is_not_listed_and_v_tags_keep_their_prefix() {
-        assert_eq!(
-            run(&[pin("https://github.com/vapor/vapor", "4.50.0")], false).candidates,
-            [] as [crate::discover::Candidate; 0]
-        );
+        assert!(run(&[pin("https://github.com/vapor/vapor", "4.50.0")], false).candidates.is_empty());
         let found = run(&[pin("https://github.com/vapor/vapor", "4.49.0")], false);
         assert_eq!(
             found.candidates[0].tags,
@@ -203,7 +200,7 @@ mod tests {
             ],
             false,
         );
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert!(found.candidates.is_empty());
         assert_eq!(found.errors.len(), 1);
         assert_eq!(found.errors[0].package, "github.com/o/gone");
     }

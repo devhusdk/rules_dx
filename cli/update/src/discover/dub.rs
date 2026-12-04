@@ -1,10 +1,13 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, release_cmp, wanted};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 
+/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://code.dlang.org";
 
+/// Finds declared versions that have a newer release.
+#[inline]
 pub fn outdated(
     set: &str,
     selections: &[String],
@@ -63,7 +66,7 @@ pub fn outdated(
 
 fn pinned(text: &str) -> Result<Vec<(String, String)>, DxError> {
     let root: serde_json::Value = serde_json::from_str(text)
-        .map_err(|e| DxError::failure(format!("invalid dub selections file: {e}")))?;
+        .map_err(|error| DxError::failure(format!("invalid dub selections file: {error}")))?;
     let versions = root
         .get("versions")
         .and_then(serde_json::Value::as_object)
@@ -75,7 +78,7 @@ fn pinned(text: &str) -> Result<Vec<(String, String)>, DxError> {
                 .as_str()
                 .or_else(|| entry.get("version").and_then(serde_json::Value::as_str))?;
             version
-                .starts_with(|c: char| c.is_ascii_digit())
+                .starts_with(|character: char| character.is_ascii_digit())
                 .then(|| (name.clone(), version.to_owned()))
         })
         .collect())
@@ -120,20 +123,17 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|candidate| (candidate.package.as_str(), candidate.current.as_str(), candidate.latest.as_str()))
             .collect();
         assert_eq!(listed, [("semver", "0.8.0", "0.9.1")]);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert!(found.errors.is_empty());
     }
 
     #[test]
     fn prereleases_need_the_flag() {
         let only = ["beta".to_owned()];
         let text = [SELECTIONS.to_owned()];
-        assert_eq!(
-            outdated("dub", &text, &only, false, DEFAULT_BASE, &api).candidates,
-            [] as [crate::discover::Candidate; 0]
-        );
+        assert!(outdated("dub", &text, &only, false, DEFAULT_BASE, &api).candidates.is_empty());
         let found = outdated("dub", &text, &only, true, DEFAULT_BASE, &api);
         assert!(found.candidates[0].prerelease);
     }

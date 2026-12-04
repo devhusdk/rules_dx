@@ -3,8 +3,11 @@ use dx_error::DxError;
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::Version;
 
+/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://proxy.golang.org";
 
+/// Finds declared versions that have a newer release.
+#[inline]
 pub fn outdated(
     set: &str,
     go_mods: &[String],
@@ -85,7 +88,7 @@ fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, S
     let repo = github_repo(module)?;
     let mut parts: Vec<&str> = rest.split('/').skip(2).collect();
     if parts.last().is_some_and(|last| is_major_suffix(last)) {
-        parts.pop();
+        drop(parts.pop());
     }
     let prefix = if parts.is_empty() {
         String::new()
@@ -102,7 +105,7 @@ fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, S
 
 fn is_major_suffix(part: &str) -> bool {
     part.strip_prefix('v').is_some_and(|n| {
-        !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && n != "0" && n != "1"
+        !n.is_empty() && n.bytes().all(|byte| byte.is_ascii_digit()) && n != "0" && n != "1"
     })
 }
 
@@ -110,9 +113,9 @@ fn pseudo_hash(version: &str) -> Option<&str> {
     let (rest, hash) = version.rsplit_once('-')?;
     let (_, stamp) = rest.rsplit_once('-')?;
     let ok = stamp.len() == 14
-        && stamp.bytes().all(|b| b.is_ascii_digit())
+        && stamp.bytes().all(|byte| byte.is_ascii_digit())
         && hash.len() == 12
-        && hash.bytes().all(|b| b.is_ascii_hexdigit());
+        && hash.bytes().all(|byte| byte.is_ascii_hexdigit());
     ok.then_some(hash)
 }
 
@@ -145,7 +148,7 @@ fn newest(
         {
             continue;
         }
-        if best.as_ref().is_none_or(|(b, _)| version > *b) {
+        if best.as_ref().is_none_or(|&(ref best_item, _)| version > *best_item) {
             best = Some((version, text.to_owned()));
         }
     }
@@ -204,7 +207,7 @@ mod tests {
             found
                 .candidates
                 .iter()
-                .find(|c| c.package == "github.com/Foo/bar"),
+                .find(|candidate| candidate.package == "github.com/Foo/bar"),
             Some(&Candidate {
                 set: "go".into(),
                 package: "github.com/Foo/bar".into(),
@@ -220,52 +223,52 @@ mod tests {
 
     #[test]
     fn tags_follow_the_module_path() {
-        let t = |m, c, l| tags(m, c, l).map(|(r, t)| (r, t.0, t.1));
-        let s = |r: &str, a: &str, b: &str| Some((r.to_owned(), a.to_owned(), b.to_owned()));
+        let tag = |module, candidate, label| tags(module, candidate, label).map(|(registry, tag)| (registry, tag.0, tag.1));
+        let text = |registry: &str, first: &str, best: &str| Some((registry.to_owned(), first.to_owned(), best.to_owned()));
         assert_eq!(
-            t("github.com/o/r/v2", "2.0.0", "2.1.0"),
-            s("o/r", "v2.0.0", "v2.1.0")
+            tag("github.com/o/r/v2", "2.0.0", "2.1.0"),
+            text("o/r", "v2.0.0", "v2.1.0")
         );
         assert_eq!(
-            t("github.com/o/r/sub", "1.0.0", "1.1.0"),
-            s("o/r", "sub/v1.0.0", "sub/v1.1.0")
+            tag("github.com/o/r/sub", "1.0.0", "1.1.0"),
+            text("o/r", "sub/v1.0.0", "sub/v1.1.0")
         );
         assert_eq!(
-            t("github.com/o/r/sub/v3", "3.0.0", "3.1.0"),
-            s("o/r", "sub/v3.0.0", "sub/v3.1.0")
+            tag("github.com/o/r/sub/v3", "3.0.0", "3.1.0"),
+            text("o/r", "sub/v3.0.0", "sub/v3.1.0")
         );
         assert_eq!(
-            t("github.com/o/r", "2.0.0+incompatible", "2.1.0+incompatible"),
-            s("o/r", "v2.0.0", "v2.1.0")
+            tag("github.com/o/r", "2.0.0+incompatible", "2.1.0+incompatible"),
+            text("o/r", "v2.0.0", "v2.1.0")
         );
         assert_eq!(
-            t(
+            tag(
                 "github.com/o/r",
                 "0.0.0-20240101120000-abcdef123456",
                 "1.0.0"
             ),
-            s("o/r", "abcdef123456", "v1.0.0")
+            text("o/r", "abcdef123456", "v1.0.0")
         );
         assert_eq!(
-            t("github.com/o/r", "1.0.0-20240101120000-xyz", "1.0.1"),
-            s("o/r", "v1.0.0-20240101120000-xyz", "v1.0.1")
+            tag("github.com/o/r", "1.0.0-20240101120000-xyz", "1.0.1"),
+            text("o/r", "v1.0.0-20240101120000-xyz", "v1.0.1")
         );
-        assert_eq!(t("golang.org/x/net", "1.0.0", "1.1.0"), None);
+        assert_eq!(tag("golang.org/x/net", "1.0.0", "1.1.0"), None);
     }
 
     #[test]
     fn prereleases_and_current_modules_are_not_listed() {
         let found = run(&[]);
-        assert!(!found.candidates.iter().any(|c| c.package.contains("fresh")));
+        assert!(!found.candidates.iter().any(|candidate| candidate.package.contains("fresh")));
     }
 
     #[test]
     fn incompatible_versions_count_only_when_already_in_use() {
         let found = run(&[]);
-        let inc = found.candidates.iter().find(|c| c.package.contains("inc"));
-        assert_eq!(inc.map(|c| c.latest.as_str()), Some("2.1.0+incompatible"));
-        let bar = found.candidates.iter().find(|c| c.package.contains("bar"));
-        assert_eq!(bar.map(|c| c.latest.as_str()), Some("1.1.0"));
+        let inc = found.candidates.iter().find(|candidate| candidate.package.contains("inc"));
+        assert_eq!(inc.map(|candidate| candidate.latest.as_str()), Some("2.1.0+incompatible"));
+        let bar = found.candidates.iter().find(|candidate| candidate.package.contains("bar"));
+        assert_eq!(bar.map(|candidate| candidate.latest.as_str()), Some("1.1.0"));
     }
 
     #[test]
@@ -274,8 +277,8 @@ mod tests {
         let all: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| c.package.as_str())
-            .chain(found.errors.iter().map(|e| e.package.as_str()))
+            .map(|candidate| candidate.package.as_str())
+            .chain(found.errors.iter().map(|error| error.package.as_str()))
             .collect();
         assert!(!all.contains(&"github.com/ind/lib"));
         assert!(!all.contains(&"github.com/repl/lib"));
@@ -299,14 +302,14 @@ mod tests {
             &proxy,
         );
         assert_eq!(found.candidates[0].published, None);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert!(found.errors.is_empty());
     }
 
     #[test]
     fn the_package_filter_limits_lookups() {
         let found = run(&["github.com/Foo/bar".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert!(found.errors.is_empty());
     }
 
     #[test]

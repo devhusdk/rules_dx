@@ -1,9 +1,12 @@
 use dx_error::DxError;
 
 use super::{Findings, Latest, compare_declared};
-use std::cmp::Ordering;
+use core::cmp::Ordering;
 use std::path::Path;
+use std::fs;
 
+/// Finds declared versions that have a newer release.
+#[inline]
 pub fn outdated(
     set: &str,
     locks: &[String],
@@ -36,8 +39,8 @@ fn locked(text: &str) -> Vec<(String, String)> {
         return Vec::new();
     };
     let mut chars = tail.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
+    while let Some(candidate) = chars.next() {
+        match candidate {
             '[' if braces == 0 => depth += 1,
             ']' if braces == 0 => {
                 depth -= 1;
@@ -74,8 +77,8 @@ fn locked(text: &str) -> Vec<(String, String)> {
             }
             _ => {}
         }
-        if !c.is_whitespace() {
-            after_equals = c == '=';
+        if !candidate.is_whitespace() {
+            after_equals = candidate == '=';
         }
     }
     out
@@ -97,7 +100,7 @@ fn is_toolchain(name: &str) -> bool {
 
 fn newest(snapshot: &Path, name: &str, prereleases: bool) -> Result<String, DxError> {
     let dir = snapshot.join("packages").join(name);
-    let entries = std::fs::read_dir(&dir).map_err(|error| {
+    let entries = fs::read_dir(&dir).map_err(|error| {
         DxError::failure(format!("not in the opam-repository snapshot: {error}"))
     })?;
     let prefix = format!("{name}.");
@@ -107,7 +110,7 @@ fn newest(snapshot: &Path, name: &str, prereleases: bool) -> Result<String, DxEr
         .filter_map(|dir| dir.strip_prefix(&prefix).map(str::to_owned))
         .filter(|version| prereleases || !is_prerelease(version))
         .collect();
-    versions.sort_by(|a, b| version_cmp(a, b));
+    versions.sort_by(|left, right| version_cmp(left, right));
     versions
         .pop()
         .ok_or_else(|| DxError::failure("no version in the snapshot"))
@@ -117,17 +120,17 @@ fn is_prerelease(version: &str) -> bool {
     version.contains('~') || version.contains("dev")
 }
 
-fn version_cmp(a: &str, b: &str) -> Ordering {
-    let (mut a, mut b) = (a, b);
+fn version_cmp(first: &str, best: &str) -> Ordering {
+    let (mut first, mut best) = (first, best);
     loop {
-        let (text_a, rest_a) = split_run(a, |c| !c.is_ascii_digit());
-        let (text_b, rest_b) = split_run(b, |c| !c.is_ascii_digit());
+        let (text_a, rest_a) = split_run(first, |character| !character.is_ascii_digit());
+        let (text_b, rest_b) = split_run(best, |character| !character.is_ascii_digit());
         let order = text_cmp(text_a, text_b);
         if order != Ordering::Equal {
             return order;
         }
-        let (digits_a, rest_a) = split_run(rest_a, |c| c.is_ascii_digit());
-        let (digits_b, rest_b) = split_run(rest_b, |c| c.is_ascii_digit());
+        let (digits_a, rest_a) = split_run(rest_a, |character| character.is_ascii_digit());
+        let (digits_b, rest_b) = split_run(rest_b, |character| character.is_ascii_digit());
         let order = number_cmp(digits_a, digits_b);
         if order != Ordering::Equal {
             return order;
@@ -135,30 +138,30 @@ fn version_cmp(a: &str, b: &str) -> Ordering {
         if rest_a.is_empty() && rest_b.is_empty() {
             return Ordering::Equal;
         }
-        (a, b) = (rest_a, rest_b);
+        (first, best) = (rest_a, rest_b);
     }
 }
 
 fn split_run(text: &str, keep: impl Fn(char) -> bool) -> (&str, &str) {
-    let end = text.find(|c| !keep(c)).unwrap_or(text.len());
+    let end = text.find(|candidate| !keep(candidate)).unwrap_or(text.len());
     text.split_at(end)
 }
 
-fn number_cmp(a: &str, b: &str) -> Ordering {
-    let (a, b) = (a.trim_start_matches('0'), b.trim_start_matches('0'));
-    a.len().cmp(&b.len()).then_with(|| a.cmp(b))
+fn number_cmp(first: &str, best: &str) -> Ordering {
+    let (first, best) = (first.trim_start_matches('0'), best.trim_start_matches('0'));
+    first.len().cmp(&best.len()).then_with(|| first.cmp(best))
 }
 
-fn text_cmp(a: &str, b: &str) -> Ordering {
-    let weight = |c: Option<char>| match c {
+fn text_cmp(first: &str, best: &str) -> Ordering {
+    let weight = |candidate: Option<char>| match candidate {
         Some('~') => -1,
         None => 0,
-        Some(c) if c.is_ascii_alphabetic() => c as i32,
-        Some(c) => c as i32 + 256,
+        Some(c_next) if candidate.is_ascii_alphabetic() => c_next as i32,
+        Some(candidate) => c_next as i32 + 256,
     };
-    let (mut a, mut b) = (a.chars(), b.chars());
+    let (mut first, mut best) = (first.chars(), best.chars());
     loop {
-        let (x, y) = (a.next(), b.next());
+        let (x, y) = (first.next(), best.next());
         if x.is_none() && y.is_none() {
             return Ordering::Equal;
         }
@@ -225,7 +228,7 @@ build: ["dune" "build"]
         let latest: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.latest.as_str()))
+            .map(|candidate| (candidate.package.as_str(), candidate.latest.as_str()))
             .collect();
         assert_eq!(latest, [("astring", "0.8.10"), ("cmdliner", "1.3.0")]);
         assert_eq!(found.errors.len(), 1);

@@ -1,5 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 pub mod accept;
 pub mod backend;
 pub mod conventional;

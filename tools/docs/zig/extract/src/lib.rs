@@ -1,8 +1,13 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+#[cfg(test)]
+mod lib_tests;
 
+use core::error::Error;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::tool;
 use documentation_ir::tool::{
     FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
 };
@@ -15,19 +20,32 @@ const LANGUAGE: &str = "zig";
 const KEY_CONFIG: &str = "zig.config";
 const SCHEMA: u64 = 1;
 
+/// Zig extract error.
 #[derive(Debug)]
 pub enum ZigExtractError {
-    Read(PathIoError),
-    Sources(SourcesError),
-    Malformed(serde_json::Error),
-    UnsupportedSchema,
-    NoFiles,
-    NotInManifest { path: String },
+    /// Invalid ir.
     InvalidIr(documentation_ir::Error),
+    /// Malformed.
+    Malformed(serde_json::Error),
+    /// No files.
+    NoFiles,
+    /// Not in manifest.
+    /// Not in manifest.
+    /// Not in manifest.
+    /// Not in manifest.
+    NotInManifest { path: String },
+    /// Read.
+    Read(PathIoError),
+    /// Sources.
+    Sources(SourcesError),
+    /// Unsupported schema.
+    UnsupportedSchema,
+    /// Write.
     Write(WriteShardError),
 }
 
 impl fmt::Display for ZigExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
@@ -44,8 +62,9 @@ impl fmt::Display for ZigExtractError {
     }
 }
 
-impl std::error::Error for ZigExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for ZigExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Sources(error) => Some(error),
@@ -53,33 +72,56 @@ impl std::error::Error for ZigExtractError {
             Self::Write(error) => Some(error),
             Self::UnsupportedSchema
             | Self::NoFiles
-            | Self::NotInManifest { .. }
+            | Self::NotInManifest { path: _ }
             | Self::InvalidIr(_) => None,
         }
     }
 }
 
+/// Options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    pub dump: String,
-    pub sources: String,
-    pub out: String,
-    pub package: String,
+    /// Config.
     pub config: String,
+    /// Dump.
+    pub dump: String,
+    /// Out.
+    pub out: String,
+    /// Package.
+    pub package: String,
+    /// Sources.
+    pub sources: String,
 }
 
+struct Context<'a> {
+    config: String,
+    files: &'a [Value],
+    package: &'a str,
+    sources: &'a [Source],
+}
+
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("zig_extract", usage(), parse, run, args)
+    tool::run_process("zig_extract", usage(), parse, run, args)
 }
 
+/// Usage.
 #[must_use]
-pub fn usage() -> &'static str {
+#[inline]
+pub const fn usage() -> &'static str {
     "usage: zig_extract --dump FILE --sources FILE --out FILE --package NAME [--config TEXT]"
 }
 
+/// Parse.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(
+    let mut flags = tool::flags(
         args,
         &["--dump", "--sources", "--out", "--package", "--config"],
     )?;
@@ -92,21 +134,26 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+/// Run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn run(options: &Options) -> Result<(), ZigExtractError> {
     let read = |path: &str| path_io::read_to_string(Path::new(path)).map_err(ZigExtractError::Read);
     let json = read(&options.dump)?;
     let sources = parse_sources(&read(&options.sources)?).map_err(ZigExtractError::Sources)?;
     let shard = convert(&json, &sources, &options.package, &options.config)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(ZigExtractError::Write)
+    tool::write_shard(&options.out, &shard).map_err(ZigExtractError::Write)
 }
 
-struct Context<'a> {
-    package: &'a str,
-    config: String,
-    sources: &'a [Source],
-    files: &'a [Value],
-}
-
+/// Convert.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn convert(
     json: &str,
     sources: &[Source],
@@ -164,7 +211,9 @@ fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
         .map_or(&[], Vec::as_slice)
 }
 
+/// Resolve.
 #[must_use]
+#[inline]
 pub fn resolve(from: &str, target: &str) -> String {
     let mut parts: Vec<&str> = from.split('/').collect();
     parts.pop();
@@ -235,7 +284,7 @@ fn dependency(import: &str) -> Option<&str> {
     let builtin = matches!(import, "std" | "builtin" | "root");
     (!import.is_empty()
         && !builtin
-        && !std::path::Path::new(import)
+        && !Path::new(import)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("zig")))
     .then_some(import)
@@ -435,6 +484,3 @@ fn symbol(
         ..Symbol::default()
     }
 }
-
-#[cfg(test)]
-mod lib_tests;

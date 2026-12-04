@@ -111,7 +111,7 @@ fn params_returns_and_kinds() {
 #[test]
 fn unknown_file_and_schema_are_rejected() {
     let error = convert(DUMP, &[], "geometry", "").expect_err("rejected");
-    assert!(matches!(error, ZigExtractError::NotInManifest { .. }));
+    assert!(matches!(error, ZigExtractError::NotInManifest { path: _ }));
     assert_eq!(
         error.to_string(),
         "dumped file 'src/geometry.zig' is not in the srcs manifest"

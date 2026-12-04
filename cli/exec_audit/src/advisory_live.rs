@@ -7,11 +7,22 @@ use dx_audit::vuln::{Advisory, LockedPackage};
 use dx_error::DxError;
 
 use super::AuditError;
+use dx_audit::vuln;
+use dx_update::discover::cargo;
+use dx_update::discover::pypi;
+use dx_update::discover::pypi::DEFAULT_BASE;
+use std::fs;
 
 #[cfg(test)]
 #[path = "advisory_live_tests.rs"]
 mod tests;
 
+/// Load advisories.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn load_advisories(
     workspace: &Path,
     key: &str,
@@ -50,7 +61,7 @@ pub fn load_advisories(
         path
     };
     let text = read_text(&path, label)?;
-    dx_audit::vuln::parse_snapshot(&text).map_err(|detail| AuditError::AdvisoryParse {
+    vuln::parse_snapshot(&text).map_err(|detail| AuditError::AdvisoryParse {
         set: label.to_owned(),
         detail: detail.to_string(),
     })
@@ -126,11 +137,11 @@ pub fn load_yanked(
             .iter()
             .map(|name| {
                 let url = if pypi {
-                    format!("{}/{name}/json", dx_update::discover::pypi::DEFAULT_BASE)
+                    format!("{DEFAULT_BASE}/{name}/json")
                 } else {
-                    let rel = dx_update::discover::cargo::index_path(name)
-                        .map_err(|error| error.message().to_owned())?;
-                    format!("{}/{rel}", dx_update::discover::cargo::DEFAULT_BASE)
+                    let rel =
+                        cargo::index_path(name).map_err(|error| error.message().to_owned())?;
+                    format!("{}/{rel}", cargo::DEFAULT_BASE)
                 };
                 Ok(advisory::source_url(&url, base))
             })
@@ -140,9 +151,9 @@ pub fn load_yanked(
         for ((name, url), body) in missing.iter().zip(&urls).zip(&bodies) {
             let text = String::from_utf8_lossy(body);
             let versions = if pypi {
-                dx_update::discover::pypi::yanked_releases(&text)
+                pypi::yanked_releases(&text)
             } else {
-                dx_update::discover::cargo::yanked_versions(&text)
+                cargo::yanked_versions(&text)
             }
             .map_err(|error: DxError| fetch_error(format!("{url}: {}", error.message())))?;
             listed.insert((*name).clone(), versions.into_iter().collect());
@@ -182,7 +193,7 @@ fn newest_on_disk(workspace: &Path, family: &str, label: &str) -> Result<PathBuf
 }
 
 fn read_text(path: &Path, label: &str) -> Result<String, AuditError> {
-    let bytes = std::fs::read(path).map_err(|error| AuditError::Read {
+    let bytes = fs::read(path).map_err(|error| AuditError::Read {
         rel: path.display().to_string(),
         error,
     })?;
@@ -199,7 +210,7 @@ fn download(destination: &Path, urls: &[String]) -> Result<Vec<Vec<u8>>, String>
     let parent = destination
         .parent()
         .ok_or_else(|| format!("{} has no parent directory", destination.display()))?;
-    std::fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     let scratch = tempfile::Builder::new()
         .prefix(".fetch-")
         .tempdir_in(parent)
@@ -212,6 +223,6 @@ fn download(destination: &Path, urls: &[String]) -> Result<Vec<Vec<u8>>, String>
     advisory_fetch::fetch_many(&downloads).map_err(|error| error.to_string())?;
     downloads
         .iter()
-        .map(|(url, file)| std::fs::read(file).map_err(|error| format!("{url}: {error}")))
+        .map(|(url, file)| fs::read(file).map_err(|error| format!("{url}: {error}")))
         .collect()
 }

@@ -1,36 +1,44 @@
 use super::Path;
+use dx_audit::vuln;
+use dx_config::conventions;
 use dx_error::DxError;
+use dx_update::accept;
+use dx_update::accept::Entry;
+use std::fs;
+use std::io::ErrorKind;
 
 const OWNER_NOTE: &str =
     "# dx: yours to edit; `dx security --accept` and `dx license --accept` append here";
-const SECURITY_SCHEMA: &str = "#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json";
-const LICENSE_SCHEMA: &str = "#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json";
+const SECURITY_SCHEMA: &str =
+    "#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json";
+const LICENSE_SCHEMA: &str =
+    "#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json";
 
 pub(super) struct VulnCandidate {
     pub(super) advisory: String,
+    pub(super) lock_set: String,
     pub(super) package: String,
     pub(super) set: String,
-    pub(super) lock_set: String,
     pub(super) version: String,
 }
 
 pub(super) struct LicenseCandidate {
+    pub(super) license: String,
     pub(super) package: String,
     pub(super) set: String,
-    pub(super) license: String,
     pub(super) version: String,
 }
 
 pub(super) struct Acceptance<'a> {
-    pub(super) specs: &'a [String],
-    pub(super) reason: &'a str,
     pub(super) expires: &'a str,
+    pub(super) reason: &'a str,
+    pub(super) specs: &'a [String],
     pub(super) today: &'a str,
 }
 
 impl Acceptance<'_> {
     fn check(&self) -> Result<(), DxError> {
-        dx_config::conventions::check_exception(self.reason, self.expires, self.today)
+        conventions::check_exception(self.reason, self.expires, self.today)
             .map_err(|problem| DxError::usage(format!("--accept: {problem}")))
     }
 
@@ -49,7 +57,7 @@ pub(super) fn accept_security(
     uncovered_sets: &[String],
 ) -> Result<Vec<String>, DxError> {
     accept.check()?;
-    let mut entries: Vec<dx_update::accept::Entry> = Vec::new();
+    let mut entries: Vec<Entry> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
     for spec in accept.specs {
         if let Some(set) = spec.strip_prefix("uncovered:") {
@@ -58,7 +66,7 @@ pub(super) fn accept_security(
                     "--accept {spec} matches no uncovered set"
                 )));
             }
-            entries.push(dx_update::accept::Entry {
+            entries.push(Entry {
                 table: "uncovered",
                 identity: vec![("set", set.to_owned())],
                 rest: accept.rest(),
@@ -76,7 +84,7 @@ pub(super) fn accept_security(
                 && package.is_none_or(|name| candidate.package.eq_ignore_ascii_case(name))
         }) {
             matched = true;
-            entries.push(dx_update::accept::Entry {
+            entries.push(Entry {
                 table: "exception",
                 identity: vec![
                     ("advisory", candidate.advisory.clone()),
@@ -84,7 +92,7 @@ pub(super) fn accept_security(
                     ("set", candidate.set.clone()),
                     (
                         "versions",
-                        dx_audit::vuln::exact_scope(&candidate.lock_set, &candidate.version),
+                        vuln::exact_scope(&candidate.lock_set, &candidate.version),
                     ),
                 ],
                 rest: accept.rest(),
@@ -110,7 +118,7 @@ pub(super) fn accept_license(
     candidates: &[LicenseCandidate],
 ) -> Result<Vec<String>, DxError> {
     accept.check()?;
-    let mut entries: Vec<dx_update::accept::Entry> = Vec::new();
+    let mut entries: Vec<Entry> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
     for spec in accept.specs {
         let mut matched = false;
@@ -119,7 +127,7 @@ pub(super) fn accept_license(
             .filter(|candidate| &candidate.package == spec)
         {
             matched = true;
-            entries.push(dx_update::accept::Entry {
+            entries.push(Entry {
                 table: "exception",
                 identity: vec![
                     ("package", candidate.package.clone()),
@@ -127,7 +135,7 @@ pub(super) fn accept_license(
                     ("license", candidate.license.clone()),
                     (
                         "versions",
-                        dx_audit::vuln::exact_scope(&candidate.set, &candidate.version),
+                        vuln::exact_scope(&candidate.set, &candidate.version),
                     ),
                 ],
                 rest: accept.rest(),
@@ -151,12 +159,12 @@ fn write_entries(
     workspace: &Path,
     rel: &str,
     header: &str,
-    entries: &[dx_update::accept::Entry],
+    entries: &[Entry],
 ) -> Result<(), DxError> {
     let path = workspace.join(rel);
-    let text = match std::fs::read_to_string(&path) {
+    let text = match fs::read_to_string(&path) {
         Ok(text) => Some(text),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(error) => {
             return Err(DxError::from_io(
                 format!("could not read {rel}: {error}"),
@@ -165,7 +173,7 @@ fn write_entries(
         }
     };
     let header = format!("{OWNER_NOTE}\n{header}");
-    let updated = dx_update::accept::append_entries(text.as_deref(), &header, entries)
+    let updated = accept::append_entries(text.as_deref(), &header, entries)
         .map_err(|error| DxError::new(error.kind(), format!("{rel}: {}", error.message())))?;
     if let Some(updated) = updated {
         dx_atomic_fs::write_atomic(&path, updated.as_bytes())

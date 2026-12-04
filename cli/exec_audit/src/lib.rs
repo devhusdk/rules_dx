@@ -1,9 +1,22 @@
+//! Crate root.
 #![deny(
     clippy::indexing_slicing,
     clippy::let_underscore_must_use,
     clippy::string_slice,
     clippy::wildcard_enum_match_arm
 )]
+mod advisory_live;
+
+#[cfg(test)]
+#[path = "audit_tests.rs"]
+mod tests;
+
+mod audit_accept;
+mod audit_cyclonedx;
+mod audit_images;
+mod audit_license;
+mod audit_spdx;
+mod audit_uncovered;
 
 use dx_audit::secrets::CONFIG_FILE_NAME;
 use dx_error::DxError;
@@ -28,131 +41,231 @@ use std::path::{Path, PathBuf};
 
 use dx_exec_core::audit_policy::{PolicyError, read_policy_text};
 
-mod advisory_live;
-
 pub use advisory_live::load_advisories;
+use audit_accept::{Acceptance, LicenseCandidate, VulnCandidate, accept_license, accept_security};
+use audit_license::run_license;
+use core::mem;
+use dx_adopt::dependency_sets;
+use dx_adopt::dependency_sets::DependencySet;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::Registry;
+use dx_adopt::dependency_sets::ResolvedSet;
+use dx_adopt::dependency_sets::STACK_LOCK;
+use dx_audit::advisory;
+use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
+use dx_audit::backend;
+use dx_audit::backend::BackendPlan;
+use dx_audit::exception;
+use dx_audit::exception::RiskException;
+use dx_audit::exception::SecurityPolicy;
+use dx_audit::exception::SecurityProblem;
+use dx_audit::license_expr::Tier;
+use dx_audit::license_policy;
+use dx_audit::license_policy::LicensePolicy;
+use dx_audit::license_policy::PolicyProblem;
+use dx_audit::locks;
+use dx_audit::locks::BazelInventory;
+use dx_audit::locks::LicensedPackage;
+use dx_audit::outcome;
+use dx_audit::outcome::AuditReport;
+use dx_audit::outcome::FamilyOutcome;
+use dx_audit::outcome::FamilyStatus;
+use dx_audit::secrets::SecretFinding;
+use dx_audit::vuln;
+use dx_audit::vuln::Advisory;
+use dx_audit::vuln::AdvisoryKind;
+use dx_audit::vuln::LockedPackage;
+use dx_audit::vuln::Unassessed;
+use dx_audit::vuln::VULN_RULE_PREFIX;
+use dx_audit::vuln::VulnFinding;
+use dx_config::conventions;
+use dx_exec_core::audit_policy;
+use dx_plan::reports;
+use dx_plan::reports::PlannedReport;
+use dx_plan::resolve::exclude;
+use dx_process::capture;
+use std::env;
+use std::fs;
+use std::io::Error;
+use std::io::ErrorKind;
+use std::path;
 
-#[cfg(test)]
-#[path = "audit_tests.rs"]
-mod tests;
-
+/// Audit error.
 #[derive(Debug, thiserror::Error)]
 pub enum AuditError {
-    #[error("no owning dependency set for {scope:?}; audited sets: {sets}")]
-    NoOwningSet { scope: String, sets: String },
-    #[error("could not read {rel}: {error}")]
-    Read {
-        rel: String,
-        #[source]
-        error: std::io::Error,
+    /// Advisory fetch.
+    #[error("advisory_refresh_failed: could not fetch the {family} advisories for {set}: {detail}")]
+    AdvisoryFetch {
+        /// Set.
+        set: String,
+        /// Family.
+        family: String,
+        /// Detail.
+        detail: String,
     },
-    #[error("could not read {rel}: not valid UTF-8")]
-    NotUtf8 { rel: String },
+    /// Advisory parse.
+    /// Advisory parse.
+    /// Advisory parse.
+    /// Advisory parse.
+    #[error("advisory_refresh_failed: could not obtain current advisory data for {set}: {detail}")]
+    AdvisoryParse { set: String, detail: String },
     #[error(
         "advisory_refresh_failed: could not obtain current advisory data for {set}: unsupported set"
     )]
+    /// Advisory unsupported.
+    /// Advisory unsupported.
+    /// Advisory unsupported.
+    /// Advisory unsupported.
     AdvisoryUnsupported { set: String },
     #[error(
         "advisory_refresh_failed: could not obtain current advisory data for {set}: {rel} is not valid UTF-8"
     )]
+    /// Advisory utf8.
+    /// Advisory utf8.
+    /// Advisory utf8.
+    /// Advisory utf8.
     AdvisoryUtf8 { set: String, rel: String },
-    #[error("advisory_refresh_failed: could not obtain current advisory data for {set}: {detail}")]
-    AdvisoryParse { set: String, detail: String },
-    #[error("advisory_refresh_failed: could not fetch the {family} advisories for {set}: {detail}")]
-    AdvisoryFetch {
-        set: String,
-        family: String,
-        detail: String,
-    },
-    #[error("could not read {rel}: no such file")]
-    LockMissing { rel: String },
-    #[error("could not parse {rel}: {detail}")]
-    LockParse { rel: String, detail: String },
-    #[error("dependency set {set} has no lock dx can read; expected {expected}")]
-    LockUnsupported { set: String, expected: &'static str },
+    /// Hub.
+    #[error(transparent)]
+    Hub(#[from] dx_adopt::AdoptError),
+    /// License invalid.
     #[error("invalid license.toml: {error}")]
     LicenseInvalid {
+        /// Error.
         #[source]
-        error: dx_audit::license_policy::PolicyProblem,
+        error: PolicyProblem,
     },
-    #[error(transparent)]
-    SecurityInvalid(dx_audit::exception::SecurityProblem),
+    /// Lock missing.
+    /// Lock missing.
+    /// Lock missing.
+    /// Lock missing.
+    #[error("could not read {rel}: no such file")]
+    LockMissing { rel: String },
+    /// Lock parse.
+    /// Lock parse.
+    /// Lock parse.
+    /// Lock parse.
+    #[error("could not parse {rel}: {detail}")]
+    LockParse { rel: String, detail: String },
+    /// Str.
+    /// Str.
+    /// Str.
+    /// Str.
+    #[error("dependency set {set} has no lock dx can read; expected {expected}")]
+    LockUnsupported { set: String, expected: &'static str },
+    /// No owning set.
+    /// No owning set.
+    /// No owning set.
+    /// No owning set.
+    #[error("no owning dependency set for {scope:?}; audited sets: {sets}")]
+    NoOwningSet { scope: String, sets: String },
+    /// Not utf8.
+    /// Not utf8.
+    /// Not utf8.
+    /// Not utf8.
+    #[error("could not read {rel}: not valid UTF-8")]
+    NotUtf8 { rel: String },
     #[error(
         "offline_required: no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
     )]
+    /// Offline required.
+    /// Offline required.
+    /// Offline required.
+    /// Offline required.
     OfflineRequired { set: String, detail: String },
+    /// Read.
+    #[error("could not read {rel}: {error}")]
+    Read {
+        /// Rel.
+        rel: String,
+        /// Error.
+        #[source]
+        error: Error,
+    },
+    /// Security invalid.
     #[error(transparent)]
-    Hub(#[from] dx_adopt::AdoptError),
+    SecurityInvalid(SecurityProblem),
 }
 
 impl From<PolicyError> for AuditError {
+    #[inline]
     fn from(error: PolicyError) -> Self {
         match error {
-            PolicyError::Read { rel, error } => AuditError::Read { rel, error },
-            PolicyError::NotUtf8 { rel } => AuditError::NotUtf8 { rel },
-            PolicyError::SecurityInvalid(problem) => AuditError::SecurityInvalid(problem),
+            PolicyError::Read { rel, error } => Self::Read { rel, error },
+            PolicyError::NotUtf8 { rel } => Self::NotUtf8 { rel },
+            PolicyError::SecurityInvalid(problem) => Self::SecurityInvalid(problem),
         }
     }
 }
 
 impl AuditError {
-    pub fn code(&self) -> &'static str {
+    /// Code.
+    #[inline]
+    pub const fn code(&self) -> &'static str {
         match self {
-            AuditError::AdvisoryUnsupported { .. }
-            | AuditError::AdvisoryUtf8 { .. }
-            | AuditError::AdvisoryParse { .. }
-            | AuditError::AdvisoryFetch { .. } => dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED,
-            AuditError::OfflineRequired { .. } => CODE_OFFLINE_REQUIRED,
-            AuditError::NoOwningSet { .. }
-            | AuditError::Read { .. }
-            | AuditError::NotUtf8 { .. }
-            | AuditError::LockMissing { .. }
-            | AuditError::LockParse { .. }
-            | AuditError::LockUnsupported { .. }
-            | AuditError::LicenseInvalid { .. }
-            | AuditError::SecurityInvalid(_)
-            | AuditError::Hub(_) => CODE_AUDIT_FAILED,
+            Self::AdvisoryUnsupported { set: _ }
+            | Self::AdvisoryUtf8 { set: _, rel: _ }
+            | Self::AdvisoryParse { set: _, detail: _ }
+            | Self::AdvisoryFetch {
+                set: _,
+                family: _,
+                detail: _,
+            } => CODE_ADVISORY_REFRESH_FAILED,
+            Self::OfflineRequired { set: _, detail: _ } => CODE_OFFLINE_REQUIRED,
+            Self::NoOwningSet { scope: _, sets: _ }
+            | Self::Read { rel: _, error: _ }
+            | Self::NotUtf8 { rel: _ }
+            | Self::LockMissing { rel: _ }
+            | Self::LockParse { rel: _, detail: _ }
+            | Self::LockUnsupported {
+                set: _,
+                expected: _,
+            }
+            | Self::LicenseInvalid { error: _ }
+            | Self::SecurityInvalid(_)
+            | Self::Hub(_) => CODE_AUDIT_FAILED,
         }
     }
 }
 
 impl From<&AuditError> for DxError {
+    #[inline]
     fn from(error: &AuditError) -> Self {
         let message = error.to_string();
         match error {
-            AuditError::Read { error, .. } => DxError::from_io(message, error),
-            AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
-                DxError::infra(message)
+            AuditError::Read { error, rel: _ } => Self::from_io(message, error),
+            AuditError::AdvisoryFetch {
+                set: _,
+                family: _,
+                detail: _,
             }
-            AuditError::NoOwningSet { .. }
-            | AuditError::NotUtf8 { .. }
-            | AuditError::AdvisoryUnsupported { .. }
-            | AuditError::AdvisoryUtf8 { .. }
-            | AuditError::AdvisoryParse { .. }
-            | AuditError::LockMissing { .. }
-            | AuditError::LockParse { .. }
-            | AuditError::LockUnsupported { .. }
-            | AuditError::LicenseInvalid { .. }
+            | AuditError::OfflineRequired { set: _, detail: _ } => Self::infra(message),
+            AuditError::NoOwningSet { scope: _, sets: _ }
+            | AuditError::NotUtf8 { rel: _ }
+            | AuditError::AdvisoryUnsupported { set: _ }
+            | AuditError::AdvisoryUtf8 { set: _, rel: _ }
+            | AuditError::AdvisoryParse { set: _, detail: _ }
+            | AuditError::LockMissing { rel: _ }
+            | AuditError::LockParse { rel: _, detail: _ }
+            | AuditError::LockUnsupported {
+                set: _,
+                expected: _,
+            }
+            | AuditError::LicenseInvalid { error: _ }
             | AuditError::SecurityInvalid(_)
-            | AuditError::Hub(_) => DxError::failure(message),
+            | AuditError::Hub(_) => Self::failure(message),
         }
     }
 }
 
 pub(crate) enum AuditTarget<'a> {
-    Configured(&'a dx_adopt::dependency_sets::ResolvedSet),
+    Configured(&'a ResolvedSet),
 }
 
 impl AuditTarget<'_> {
-    pub(crate) fn name(&self) -> &str {
+    pub(crate) fn advisory_covered(&self) -> bool {
         match self {
-            AuditTarget::Configured(set) => set.name.as_str(),
-        }
-    }
-
-    pub(crate) fn lock_covered(&self) -> bool {
-        match self {
-            AuditTarget::Configured(_) => true,
+            AuditTarget::Configured(set) => set.ecosystem.advisory_family().is_some(),
         }
     }
 
@@ -162,69 +275,16 @@ impl AuditTarget<'_> {
         }
     }
 
-    pub(crate) fn advisory_covered(&self) -> bool {
+    pub(crate) const fn lock_covered(&self) -> bool {
         match self {
-            AuditTarget::Configured(set) => set.ecosystem.advisory_family().is_some(),
+            AuditTarget::Configured(_) => true,
         }
     }
-}
-
-fn set_package(set: &dx_adopt::dependency_sets::DependencySet) -> String {
-    match dx_adopt::dependency_sets::manifest_dir(&set.manifests).as_str() {
-        "." => "//:all".to_owned(),
-        dir => format!("//{dir}:all"),
-    }
-}
-
-pub fn resolve_configured_audit_sets(
-    registry: &dx_adopt::dependency_sets::Registry,
-    scopes: &[String],
-    excludes: &[String],
-) -> Result<Vec<dx_adopt::dependency_sets::ResolvedSet>, AuditError> {
-    let mut union: BTreeSet<String> = BTreeSet::new();
-    for scope in scopes {
-        if let Some(set) = registry.find(scope) {
-            union.insert(set.name.clone());
-            continue;
-        }
-        let owners = dx_adopt::dependency_sets::owning_sets(registry, scope);
-        if owners.is_empty() {
-            return Err(AuditError::NoOwningSet {
-                scope: scope.clone(),
-                sets: registry.name_list(),
-            });
-        }
-        for name in owners {
-            let is_covered = registry
-                .find(name)
-                .is_some_and(|set| dx_plan::resolve::exclude::covered(excludes, &set_package(set)));
-            if !is_covered {
-                union.insert(name.to_owned());
-            }
+    pub(crate) const fn name(&self) -> &str {
+        match self {
+            AuditTarget::Configured(set) => set.name.as_str(),
         }
     }
-    let mut ordered = Vec::new();
-    for set in &registry.sets {
-        if union.contains(&set.name) {
-            ordered.push(dx_adopt::dependency_sets::ResolvedSet::of(set));
-        }
-    }
-    Ok(ordered)
-}
-
-fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, AuditError> {
-    Ok(dx_exec_core::audit_policy::read_workspace_text(
-        workspace, rel,
-    )?)
-}
-
-fn no_dependency_sets() -> String {
-    let cargo = dx_ecosystems::Ecosystem::Cargo;
-    format!(
-        "no dependency sets: this workspace declares no hubs in MODULE.bazel. Add one, for example:\n\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(\n    name = \"crates\",\n    cargo_lockfile = \"//:{}\",\n    manifests = [\"//:{}\"],\n)",
-        cargo.lockfile(),
-        cargo.manifest_name()
-    )
 }
 
 #[derive(Clone, Debug)]
@@ -235,149 +295,410 @@ struct LockPaths {
 
 impl LockPaths {
     fn of(&self, name: &str, version: &str) -> &str {
-        match self.by_package.get(&(name.to_owned(), version.to_owned())) {
-            Some(rel) => rel.as_str(),
-            None => self.fallback.as_str(),
-        }
+        self.by_package
+            .get(&(name.to_owned(), version.to_owned()))
+            .map_or(self.fallback.as_str(), |rel| rel.as_str())
     }
 }
 
 type ExpectedLock = Option<(&'static str, Option<&'static str>)>;
 
-fn expected_lock(
-    ecosystem: dx_adopt::dependency_sets::Ecosystem,
-) -> Result<ExpectedLock, AuditError> {
+struct SecurityResult {
+    candidates: Vec<VulnCandidate>,
+    code: &'static str,
+    detail: String,
+    diagnostics: Vec<DiagnosticEvent>,
+    status: FamilyStatus,
+    uncovered_sets: Vec<String>,
+}
+
+struct LicenseResult {
+    candidates: Vec<LicenseCandidate>,
+    code: &'static str,
+    detail: String,
+    diagnostics: Vec<DiagnosticEvent>,
+    licensed: Vec<LicensedPackage>,
+    status: FamilyStatus,
+}
+
+type SecretsOutcome = (Vec<SecretFinding>, Option<String>, Vec<DiagnosticEvent>);
+
+#[derive(Clone, Copy)]
+struct SecurityInputs<'a> {
+    bazel_options: &'a [String],
+    excludes: &'a [String],
+    fail_on: Threshold,
+    nonce: u64,
+    offline: bool,
+    pid: u32,
+    query_runner: &'a dyn QueryRunner,
+    runner: &'a dyn dx_process::Runner,
+    scopes: &'a [String],
+    sets: &'a [AuditTarget<'a>],
+    startup: &'a [String],
+    temp_dir: &'a Path,
+    today: &'a str,
+    unowned: &'a [audit_uncovered::UnownedLock],
+    workspace: &'a Path,
+}
+
+struct Assessable {
+    advisories: Vec<Advisory>,
+    exception_set: String,
+    label: String,
+    lock_paths: LockPaths,
+    packages: Vec<LockedPackage>,
+}
+
+struct PolicyChecks<'a> {
+    accepted_uncovered: Vec<&'a str>,
+    live_exceptions: Vec<&'a RiskException>,
+    problems: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+struct TargetCtx<'a> {
+    accepted_uncovered: &'a [&'a str],
+    live_exceptions: &'a [&'a RiskException],
+    offline: bool,
+    policy: &'a SecurityPolicy,
+    today: &'a str,
+    workspace: &'a Path,
+}
+
+struct SecurityAcc {
+    candidates: Vec<VulnCandidate>,
+    diagnostics: Vec<DiagnosticEvent>,
+    incomplete: Option<String>,
+    incomplete_code: &'static str,
+    unassessed: Vec<Unassessed>,
+    vuln_findings: Vec<VulnFinding>,
+}
+
+impl<'a> SecurityInputs<'a> {
+    fn bazel(&self) -> QueryBazel<'a> {
+        QueryBazel {
+            query_runner: self.query_runner,
+            workspace: self.workspace,
+            startup: self.startup,
+        }
+    }
+
+    fn images(
+        &self,
+        bazel: &QueryBazel<'_>,
+        policy: &SecurityPolicy,
+        exceptions: &[&RiskException],
+    ) -> audit_images::ImagesResult {
+        audit_images::run_images(&audit_images::ImagesInputs {
+            workspace: self.workspace,
+            runner: self.runner,
+            bazel,
+            temp_dir: self.temp_dir,
+            pid: self.pid,
+            nonce: self.nonce,
+            scopes: self.scopes,
+            excludes: self.excludes,
+            policy,
+            exceptions,
+            fail_on: self.fail_on,
+            today: self.today,
+            offline: self.offline,
+            bazel_options: self.bazel_options,
+        })
+    }
+
+    fn secrets(&self, bazel: &QueryBazel<'_>) -> SecretsOutcome {
+        run_secrets(
+            self.workspace,
+            self.runner,
+            self.query_runner,
+            bazel,
+            self.temp_dir,
+            self.pid,
+            self.nonce,
+            self.offline,
+        )
+    }
+}
+
+struct AuditInputs<'a> {
+    effective: &'a [String],
+    excludes: &'a [String],
+    nonce: u64,
+    pid: u32,
+    query_runner: &'a dyn QueryRunner,
+    runner: &'a dyn dx_process::Runner,
+    sets: &'a [AuditTarget<'a>],
+    temp_dir: &'a Path,
+    today: &'a str,
+    unowned: &'a [audit_uncovered::UnownedLock],
+    workspace: &'a Path,
+}
+
+#[derive(Default)]
+struct FamilyRun {
+    accepted: Option<Result<Vec<String>, DxError>>,
+    any_incomplete: bool,
+    diagnostics: Vec<DiagnosticEvent>,
+    family_codes: BTreeMap<String, &'static str>,
+    family_messages: BTreeMap<String, String>,
+    licensed: Vec<LicensedPackage>,
+    outcomes: Vec<FamilyOutcome>,
+    sarif_tools: BTreeSet<String>,
+}
+
+impl FamilyRun {
+    fn record(
+        &mut self,
+        family: dx_audit::AuditFamily,
+        status: FamilyStatus,
+        detail: String,
+        code: &'static str,
+    ) {
+        if status == FamilyStatus::Incomplete {
+            self.any_incomplete = true;
+        }
+        self.family_messages
+            .insert(family.as_str().to_owned(), detail);
+        self.family_codes.insert(family.as_str().to_owned(), code);
+        self.outcomes.push(FamilyOutcome { family, status });
+    }
+}
+
+struct ReportCtx<'a> {
+    effective: &'a [String],
+    invocation: &'a Invocation,
+    run: &'a FamilyRun,
+    sarif_complete: bool,
+    today: &'a str,
+    verbose: bool,
+    workspace: &'a Path,
+}
+
+struct AuditSummary<'a> {
+    complete: bool,
+    counts: [u64; 3],
+    effective: &'a [String],
+    exit: i32,
+    invocation: &'a Invocation,
+    report: &'a AuditReport,
+    run: &'a FamilyRun,
+    verbose: bool,
+}
+
+impl AuditSummary<'_> {
+    fn failure_code(&self, family_name: &str) -> &'static str {
+        self.run
+            .family_codes
+            .get(family_name)
+            .copied()
+            .unwrap_or(CODE_AUDIT_FAILED)
+    }
+    fn message(&self, family_name: &str, fallback: &str) -> String {
+        self.run
+            .family_messages
+            .get(family_name)
+            .cloned()
+            .unwrap_or_else(|| fallback.to_owned())
+    }
+}
+
+struct LoadedAudit {
+    configured_sets: Vec<ResolvedSet>,
+    excludes: Vec<String>,
+    unowned: Vec<audit_uncovered::UnownedLock>,
+}
+
+#[derive(Clone, Copy)]
+struct OutputFlags {
+    stdout_report: bool,
+    verbose: bool,
+}
+
+fn set_package(set: &DependencySet) -> String {
+    match dependency_sets::manifest_dir(&set.manifests).as_str() {
+        "." => "//:all".to_owned(),
+        dir => format!("//{dir}:all"),
+    }
+}
+
+/// Resolve configured audit sets.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn resolve_configured_audit_sets(
+    registry: &Registry,
+    scopes: &[String],
+    excludes: &[String],
+) -> Result<Vec<ResolvedSet>, AuditError> {
+    let mut union: BTreeSet<String> = BTreeSet::new();
+    for scope in scopes {
+        if let Some(set) = registry.find(scope) {
+            union.insert(set.name.clone());
+            continue;
+        }
+        let owners = dependency_sets::owning_sets(registry, scope);
+        if owners.is_empty() {
+            return Err(AuditError::NoOwningSet {
+                scope: scope.clone(),
+                sets: registry.name_list(),
+            });
+        }
+        for name in owners {
+            let is_covered = registry
+                .find(name)
+                .is_some_and(|set| exclude::covered(excludes, &set_package(set)));
+            if !is_covered {
+                union.insert(name.to_owned());
+            }
+        }
+    }
+    let mut ordered = Vec::new();
+    for set in &registry.sets {
+        if union.contains(&set.name) {
+            ordered.push(ResolvedSet::of(set));
+        }
+    }
+    Ok(ordered)
+}
+
+fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, AuditError> {
+    Ok(audit_policy::read_workspace_text(workspace, rel)?)
+}
+
+fn no_dependency_sets() -> String {
+    let cargo = Ecosystem::Cargo;
+    format!(
+        "no dependency sets: this workspace declares no hubs in MODULE.bazel. Add one, for example:\n\ncrate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(\n    name = \"crates\",\n    cargo_lockfile = \"//:{}\",\n    manifests = [\"//:{}\"],\n)",
+        cargo.lockfile(),
+        cargo.manifest_name()
+    )
+}
+
+fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
     Ok(match ecosystem {
-        dx_adopt::dependency_sets::Ecosystem::Maven => Some(("a maven .json lock", None)),
-        dx_adopt::dependency_sets::Ecosystem::Nuget => Some((
-            dx_adopt::dependency_sets::paket_lock()?,
-            Some(dx_adopt::dependency_sets::paket_lock()?),
+        Ecosystem::Maven => Some(("a maven .json lock", None)),
+        Ecosystem::Nuget => Some((
+            dependency_sets::paket_lock()?,
+            Some(dependency_sets::paket_lock()?),
         )),
-        dx_adopt::dependency_sets::Ecosystem::Cargo => Some((
-            dx_adopt::dependency_sets::cargo_lock()?,
-            Some(dx_adopt::dependency_sets::cargo_lock()?),
+        Ecosystem::Cargo => Some((
+            dependency_sets::cargo_lock()?,
+            Some(dependency_sets::cargo_lock()?),
         )),
-        dx_adopt::dependency_sets::Ecosystem::Uv
-        | dx_adopt::dependency_sets::Ecosystem::Npm
-        | dx_adopt::dependency_sets::Ecosystem::Bazel
-        | dx_adopt::dependency_sets::Ecosystem::Ruby
-        | dx_adopt::dependency_sets::Ecosystem::PowerShell
-        | dx_adopt::dependency_sets::Ecosystem::Go
-        | dx_adopt::dependency_sets::Ecosystem::Cpan
-        | dx_adopt::dependency_sets::Ecosystem::Pub
-        | dx_adopt::dependency_sets::Ecosystem::Julia
-        | dx_adopt::dependency_sets::Ecosystem::Hex
-        | dx_adopt::dependency_sets::Ecosystem::Composer
-        | dx_adopt::dependency_sets::Ecosystem::Dub
-        | dx_adopt::dependency_sets::Ecosystem::Fpm
-        | dx_adopt::dependency_sets::Ecosystem::Zig
-        | dx_adopt::dependency_sets::Ecosystem::LuaRocks
-        | dx_adopt::dependency_sets::Ecosystem::Opam
-        | dx_adopt::dependency_sets::Ecosystem::SwiftPm
-        | dx_adopt::dependency_sets::Ecosystem::Cabal
-        | dx_adopt::dependency_sets::Ecosystem::Ansible
-        | dx_adopt::dependency_sets::Ecosystem::Bicep => None,
+        Ecosystem::Uv
+        | Ecosystem::Npm
+        | Ecosystem::Bazel
+        | Ecosystem::Ruby
+        | Ecosystem::PowerShell
+        | Ecosystem::Go
+        | Ecosystem::Cpan
+        | Ecosystem::Pub
+        | Ecosystem::Julia
+        | Ecosystem::Hex
+        | Ecosystem::Composer
+        | Ecosystem::Dub
+        | Ecosystem::Fpm
+        | Ecosystem::Zig
+        | Ecosystem::LuaRocks
+        | Ecosystem::Opam
+        | Ecosystem::SwiftPm
+        | Ecosystem::Cabal
+        | Ecosystem::Ansible
+        | Ecosystem::Bicep => None,
     })
 }
 
 fn parse_one_lock(
-    ecosystem: dx_adopt::dependency_sets::Ecosystem,
+    ecosystem: Ecosystem,
     rel: &str,
     text: &str,
-) -> Result<Vec<dx_audit::vuln::LockedPackage>, AuditError> {
+) -> Result<Vec<LockedPackage>, AuditError> {
     match ecosystem {
-        dx_adopt::dependency_sets::Ecosystem::Uv => dx_audit::locks::parse_uv_lock(text),
-        dx_adopt::dependency_sets::Ecosystem::Npm => match rel.rsplit('/').next() {
-            Some("package-lock.json") => dx_audit::locks::parse_package_lock(text),
-            Some("yarn.lock") => dx_audit::locks::parse_yarn_lock(text),
-            _ => dx_audit::locks::parse_pnpm_lock(text),
+        Ecosystem::Uv => locks::parse_uv_lock(text),
+        Ecosystem::Npm => match rel.rsplit('/').next() {
+            Some("package-lock.json") => locks::parse_package_lock(text),
+            Some("yarn.lock") => locks::parse_yarn_lock(text),
+            _ => locks::parse_pnpm_lock(text),
         },
-        dx_adopt::dependency_sets::Ecosystem::Ruby => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::gemfile_lock()? => {
-                dx_audit::locks::parse_gemfile_lock(text)
+        Ecosystem::Ruby => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::gemfile_lock()? => {
+                locks::parse_gemfile_lock(text)
             }
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::Cpan => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::cpanfile_snapshot()? => {
-                dx_audit::locks::parse_cpanfile_snapshot(text)
+        Ecosystem::Cpan => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::cpanfile_snapshot()? => {
+                locks::parse_cpanfile_snapshot(text)
             }
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::Pub => dx_audit::locks::parse_pubspec_lock(text),
-        dx_adopt::dependency_sets::Ecosystem::Hex => dx_audit::locks::parse_hex_lock(text),
-        dx_adopt::dependency_sets::Ecosystem::Fpm => dx_audit::locks::parse_fpm_lock(text),
-        dx_adopt::dependency_sets::Ecosystem::Zig
-        | dx_adopt::dependency_sets::Ecosystem::Bazel
-        | dx_adopt::dependency_sets::Ecosystem::Ansible
-        | dx_adopt::dependency_sets::Ecosystem::Bicep => Ok(Vec::new()),
-        dx_adopt::dependency_sets::Ecosystem::Dub => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::dub_selections()? => {
-                dx_audit::locks::parse_dub_selections(text)
+        Ecosystem::Pub => locks::parse_pubspec_lock(text),
+        Ecosystem::Hex => locks::parse_hex_lock(text),
+        Ecosystem::Fpm => locks::parse_fpm_lock(text),
+        Ecosystem::Zig | Ecosystem::Bazel | Ecosystem::Ansible | Ecosystem::Bicep => Ok(Vec::new()),
+        Ecosystem::Dub => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::dub_selections()? => {
+                locks::parse_dub_selections(text)
             }
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::Julia => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::julia_manifest()? => {
-                dx_audit::locks::parse_julia_manifest(text)
+        Ecosystem::Julia => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::julia_manifest()? => {
+                locks::parse_julia_manifest(text)
             }
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::Composer => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::composer_lock()? => {
-                dx_audit::locks::parse_composer_lock(text)
+        Ecosystem::Composer => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::composer_lock()? => {
+                locks::parse_composer_lock(text)
             }
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::Cabal => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::cabal_freeze()? => {
-                dx_audit::locks::parse_cabal_freeze(text)
+        Ecosystem::Cabal => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::cabal_freeze()? => {
+                locks::parse_cabal_freeze(text)
             }
-            Some(dx_adopt::dependency_sets::STACK_LOCK) => dx_audit::locks::parse_stack_lock(text),
+            Some(STACK_LOCK) => locks::parse_stack_lock(text),
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::Opam => match rel.rsplit('/').next() {
-            Some(name) if name.ends_with(".opam.locked") => {
-                dx_audit::locks::parse_opam_locked(text)
-            }
+        Ecosystem::Opam => match rel.rsplit('/').next() {
+            Some(name) if name.ends_with(".opam.locked") => locks::parse_opam_locked(text),
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::SwiftPm => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::package_resolved()? => {
-                dx_audit::locks::parse_package_resolved(text)
+        Ecosystem::SwiftPm => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::package_resolved()? => {
+                locks::parse_package_resolved(text)
             }
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::PowerShell => {
-            dx_audit::locks::parse_psgallery_lock(text)
-        }
-        dx_adopt::dependency_sets::Ecosystem::LuaRocks => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::luarocks_lock()? => {
-                dx_audit::locks::parse_luarocks_lock(text)
+        Ecosystem::PowerShell => locks::parse_psgallery_lock(text),
+        Ecosystem::LuaRocks => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::luarocks_lock()? => {
+                locks::parse_luarocks_lock(text)
             }
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::Go => dx_audit::locks::go_locked_packages(text),
-        dx_adopt::dependency_sets::Ecosystem::Maven => match rel.rsplit('/').next() {
+        Ecosystem::Go => locks::go_locked_packages(text),
+        Ecosystem::Maven => match rel.rsplit('/').next() {
             Some(name)
                 if Path::new(name)
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("json")) =>
             {
-                dx_audit::locks::parse_maven_install(text)
+                locks::parse_maven_install(text)
             }
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::Nuget => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::paket_lock()? => {
-                dx_audit::locks::parse_paket_lock(text)
-            }
+        Ecosystem::Nuget => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::paket_lock()? => locks::parse_paket_lock(text),
             _ => Ok(Vec::new()),
         },
-        dx_adopt::dependency_sets::Ecosystem::Cargo => match rel.rsplit('/').next() {
-            Some(name) if name == dx_adopt::dependency_sets::cargo_lock()? => {
-                dx_audit::locks::parse_cargo_lock(text)
-            }
+        Ecosystem::Cargo => match rel.rsplit('/').next() {
+            Some(name) if name == dependency_sets::cargo_lock()? => locks::parse_cargo_lock(text),
             _ => Ok(Vec::new()),
         },
     }
@@ -388,9 +709,9 @@ fn parse_one_lock(
 }
 
 fn parse_locked_for_configured(
-    set: &dx_adopt::dependency_sets::ResolvedSet,
+    set: &ResolvedSet,
     locks: &[(String, String)],
-) -> Result<(Vec<dx_audit::vuln::LockedPackage>, LockPaths), AuditError> {
+) -> Result<(Vec<LockedPackage>, LockPaths), AuditError> {
     let expected = expected_lock(set.ecosystem)?;
     if let Some((label, exact)) = expected {
         let parsed = locks.iter().any(|(rel, _)| {
@@ -438,10 +759,10 @@ fn parse_locked_for_configured(
 
 fn lock_texts_for_configured(
     workspace: &Path,
-    set: &dx_adopt::dependency_sets::ResolvedSet,
+    set: &ResolvedSet,
 ) -> Result<Vec<(String, String)>, AuditError> {
     let mut out = Vec::new();
-    let files = if set.ecosystem == dx_adopt::dependency_sets::Ecosystem::Go {
+    let files = if set.ecosystem == Ecosystem::Go {
         &set.manifests
     } else {
         &set.locks
@@ -452,7 +773,7 @@ fn lock_texts_for_configured(
             Err(AuditError::Read {
                 rel: missing_rel,
                 error,
-            }) if error.kind() == std::io::ErrorKind::NotFound => {
+            }) if error.kind() == ErrorKind::NotFound => {
                 return Err(AuditError::LockMissing { rel: missing_rel });
             }
             Err(other) => return Err(other),
@@ -463,8 +784,8 @@ fn lock_texts_for_configured(
 
 pub(crate) fn bazel_inputs_for_configured(
     workspace: &Path,
-    set: &dx_adopt::dependency_sets::ResolvedSet,
-) -> Result<(dx_audit::locks::BazelInventory, String), AuditError> {
+    set: &ResolvedSet,
+) -> Result<(BazelInventory, String), AuditError> {
     let find = |files: &[String], suffix: &str, what: &str| -> Result<String, AuditError> {
         files
             .iter()
@@ -479,22 +800,29 @@ pub(crate) fn bazel_inputs_for_configured(
     let lock_rel = find(&set.locks, "MODULE.bazel.lock", "MODULE.bazel.lock lock")?;
     let module_text = read_workspace_text(workspace, &module_rel)?;
     let lock_text = read_workspace_text(workspace, &lock_rel).map_err(|error| match error {
-        AuditError::Read { rel, error } if error.kind() == std::io::ErrorKind::NotFound => {
+        AuditError::Read { rel, error } if error.kind() == ErrorKind::NotFound => {
             AuditError::LockMissing { rel }
         }
-        other @ (AuditError::NoOwningSet { .. }
-        | AuditError::Read { .. }
-        | AuditError::NotUtf8 { .. }
-        | AuditError::AdvisoryUnsupported { .. }
-        | AuditError::AdvisoryUtf8 { .. }
-        | AuditError::AdvisoryParse { .. }
-        | AuditError::AdvisoryFetch { .. }
-        | AuditError::LockMissing { .. }
-        | AuditError::LockParse { .. }
-        | AuditError::LockUnsupported { .. }
-        | AuditError::LicenseInvalid { .. }
+        other @ (AuditError::NoOwningSet { scope: _, sets: _ }
+        | AuditError::Read { rel: _, error: _ }
+        | AuditError::NotUtf8 { rel: _ }
+        | AuditError::AdvisoryUnsupported { set: _ }
+        | AuditError::AdvisoryUtf8 { set: _, rel: _ }
+        | AuditError::AdvisoryParse { set: _, detail: _ }
+        | AuditError::AdvisoryFetch {
+            set: _,
+            family: _,
+            detail: _,
+        }
+        | AuditError::LockMissing { rel: _ }
+        | AuditError::LockParse { rel: _, detail: _ }
+        | AuditError::LockUnsupported {
+            set: _,
+            expected: _,
+        }
+        | AuditError::LicenseInvalid { error: _ }
         | AuditError::SecurityInvalid(_)
-        | AuditError::OfflineRequired { .. }
+        | AuditError::OfflineRequired { set: _, detail: _ }
         | AuditError::Hub(_)) => other,
     })?;
     let module_dir = module_rel.rsplit_once('/').map_or("", |(dir, _)| dir);
@@ -503,17 +831,19 @@ pub(crate) fn bazel_inputs_for_configured(
         read_workspace_text(workspace, &rel)
             .map_err(|error| DxError::failure(format!("cannot read included {label}: {error}")))
     };
-    let inventory = dx_audit::locks::parse_bazel_inputs(&module_text, &lock_text, &read_include)
-        .map_err(|detail| AuditError::LockParse {
-            rel: lock_rel.clone(),
-            detail: detail.to_string(),
+    let inventory =
+        locks::parse_bazel_inputs(&module_text, &lock_text, &read_include).map_err(|detail| {
+            AuditError::LockParse {
+                rel: lock_rel.clone(),
+                detail: detail.to_string(),
+            }
         })?;
     Ok((inventory, lock_rel))
 }
 
 fn bazel_coverage_diagnostic(
-    set: &dx_adopt::dependency_sets::ResolvedSet,
-    inventory: &dx_audit::locks::BazelInventory,
+    set: &ResolvedSet,
+    inventory: &BazelInventory,
     lock_rel: &str,
 ) -> DiagnosticEvent {
     use dx_audit::locks::BazelSource;
@@ -539,10 +869,7 @@ fn bazel_coverage_diagnostic(
         ));
     }
     DiagnosticEvent {
-        rule: Some(format!(
-            "{}/no-advisory-coverage",
-            dx_audit::vuln::VULN_RULE_PREFIX
-        )),
+        rule: Some(format!("{VULN_RULE_PREFIX}/no-advisory-coverage")),
         path: Some(lock_rel.to_owned()),
         ..DiagnosticEvent::new(Severity::Info, "vuln", message)
     }
@@ -566,18 +893,21 @@ fn package_ref(
     })
 }
 
-pub fn load_license_policy(
-    workspace: &Path,
-) -> Result<dx_audit::license_policy::LicensePolicy, AuditError> {
+/// Load license policy.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+pub fn load_license_policy(workspace: &Path) -> Result<LicensePolicy, AuditError> {
     let text = read_policy_text(workspace, "license.toml")?;
-    dx_audit::license_policy::load_licenses(text.as_deref())
+    license_policy::load_licenses(text.as_deref())
         .map_err(|error| AuditError::LicenseInvalid { error })
 }
 
-pub fn tier_for_roots(
-    policy: &dx_audit::license_policy::LicensePolicy,
-    roots: &[String],
-) -> dx_audit::license_expr::Tier {
+/// Tier for roots.
+#[inline]
+pub fn tier_for_roots(policy: &LicensePolicy, roots: &[String]) -> Tier {
     use dx_audit::license_expr::Tier;
     for root in roots {
         if policy.distribution.tier_of(root) == Tier::Distributed {
@@ -607,24 +937,6 @@ fn coverage_detail(base: String, uncovered: &[&str]) -> String {
     format!("{base}; no advisory coverage for {}", uncovered.join(", "))
 }
 
-struct SecurityResult {
-    status: dx_audit::outcome::FamilyStatus,
-    diagnostics: Vec<DiagnosticEvent>,
-    detail: String,
-    code: &'static str,
-    candidates: Vec<VulnCandidate>,
-    uncovered_sets: Vec<String>,
-}
-
-struct LicenseResult {
-    licensed: Vec<dx_audit::locks::LicensedPackage>,
-    status: dx_audit::outcome::FamilyStatus,
-    diagnostics: Vec<DiagnosticEvent>,
-    detail: String,
-    code: &'static str,
-    candidates: Vec<LicenseCandidate>,
-}
-
 fn gitleaks_path(
     runner: &dyn dx_process::Runner,
     bazel: &dyn dx_tool_resolve::Bazel,
@@ -648,10 +960,12 @@ fn gitleaks_path(
     })
 }
 
+/// Excluded dirs.
+#[inline]
 pub fn excluded_dirs(excludes: &[String]) -> Vec<String> {
     excludes
         .iter()
-        .filter_map(|pattern| dx_config::conventions::recursive_dir(pattern))
+        .filter_map(|pattern| conventions::recursive_dir(pattern))
         .map(|dir| format!("{dir}/"))
         .collect()
 }
@@ -666,18 +980,13 @@ fn scoped_secrets_config(
     use dx_audit::secrets::{
         BASE_CONFIG_PATH, IGNORED_QUERY, ignored_path_patterns, parse_ignored, scoped_config,
     };
-    let mut argv = vec![
-        dx_process::capture::git_program()
-            .to_string_lossy()
-            .into_owned(),
-    ];
+    let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
     argv.extend(IGNORED_QUERY.iter().map(ToString::to_string));
     let mut ignored = match query_runner.run_query(&argv, workspace) {
-        Ok(result) if result.code == Some(0) => parse_ignored(&result.stdout),
+        Ok(result) if result.code == Some(0i32) => parse_ignored(&result.stdout),
         _ => Vec::new(),
     };
-    let excludes = dx_plan::resolve::exclude::load(workspace)
-        .map_err(|error| DxError::failure(error.to_string()))?;
+    let excludes = exclude::load(workspace).map_err(|error| DxError::failure(error.to_string()))?;
     ignored.extend(excluded_dirs(&excludes));
     let patterns = ignored_path_patterns(&ignored);
     let base = workspace.join(BASE_CONFIG_PATH);
@@ -686,10 +995,10 @@ fn scoped_secrets_config(
             "{BASE_CONFIG_PATH} is missing; run `dx generate` to render it"
         )));
     }
-    let base = std::path::absolute(&base).unwrap_or(base);
+    let base = path::absolute(&base).unwrap_or(base);
     let user_path = workspace.join(CONFIG_FILE_NAME);
     let user = if user_path.is_file() {
-        Some(std::fs::read_to_string(&user_path).map_err(|error| {
+        Some(fs::read_to_string(&user_path).map_err(|error| {
             DxError::from_io(format!("cannot read {CONFIG_FILE_NAME}: {error}"), &error)
         })?)
     } else {
@@ -703,7 +1012,7 @@ fn scoped_secrets_config(
             &error,
         )
     })?;
-    let path = std::path::absolute(&path).unwrap_or(path);
+    let path = path::absolute(&path).unwrap_or(path);
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -711,6 +1020,8 @@ fn scoped_secrets_config(
     clippy::too_many_arguments,
     reason = "each argument is a distinct input"
 )]
+/// Run secrets.
+#[inline]
 pub fn run_secrets(
     workspace: &Path,
     runner: &dyn dx_process::Runner,
@@ -720,19 +1031,14 @@ pub fn run_secrets(
     pid: u32,
     nonce: u64,
     offline: bool,
-) -> (
-    Vec<dx_audit::secrets::SecretFinding>,
-    Option<String>,
-    Vec<DiagnosticEvent>,
-) {
+) -> (Vec<SecretFinding>, Option<String>, Vec<DiagnosticEvent>) {
     let report_file: PathBuf = temp_dir.join(format!("audit-gitleaks-{pid}-{nonce}.sarif"));
     let report_arg = report_file.to_string_lossy().into_owned();
     let committed = workspace
         .join(CONFIG_FILE_NAME)
         .is_file()
         .then_some(CONFIG_FILE_NAME);
-    let trust_warning: Vec<DiagnosticEvent> = match &committed {
-        Some(path) => {
+    let trust_warning: Vec<DiagnosticEvent> = committed.as_ref().map_or_else(Vec::new, |path| {
             let message = format!(
                 "using committed config '{path}' without a hash pin; review it before trusting this scan"
             );
@@ -740,9 +1046,7 @@ pub fn run_secrets(
                 path: Some(path.to_string()),
                 ..DiagnosticEvent::new(Severity::Warning, "gitleaks", message)
             }]
-        }
-        None => Vec::new(),
-    };
+        });
     let tool_path = match gitleaks_path(runner, bazel, offline) {
         Ok(path) => path.to_string_lossy().into_owned(),
         Err(error) => return (Vec::new(), Some(error.message().to_owned()), Vec::new()),
@@ -753,14 +1057,8 @@ pub fn run_secrets(
     };
     let config = Some(scoped.as_str());
     let temp_arg = temp_dir.to_string_lossy().into_owned();
-    let plan = match dx_audit::backend::plan_secrets(
-        &tool_path,
-        &report_arg,
-        config,
-        &temp_arg,
-        offline,
-    ) {
-        Ok(dx_audit::backend::BackendPlan { argv, env }) => (argv, env),
+    let plan = match backend::plan_secrets(&tool_path, &report_arg, config, &temp_arg, offline) {
+        Ok(BackendPlan { argv, env }) => (argv, env),
         Err(error) => {
             return (
                 Vec::new(),
@@ -784,20 +1082,14 @@ pub fn run_secrets(
         }
         Ok(status) => status,
     };
-    let sarif_text = std::fs::read(&report_file)
+    let sarif_text = fs::read(&report_file)
         .ok()
         .and_then(|bytes| String::from_utf8(bytes).ok());
     secrets_outcome(status.code, sarif_text, trust_warning)
 }
 
-type SecretsOutcome = (
-    Vec<dx_audit::secrets::SecretFinding>,
-    Option<String>,
-    Vec<DiagnosticEvent>,
-);
-
 fn finding_diagnostics(
-    findings: &[dx_audit::secrets::SecretFinding],
+    findings: &[SecretFinding],
     trust_warning: Vec<DiagnosticEvent>,
 ) -> Vec<DiagnosticEvent> {
     let mut diagnostics: Vec<DiagnosticEvent> = findings
@@ -821,7 +1113,7 @@ fn secrets_outcome(
     sarif_text: Option<String>,
     trust_warning: Vec<DiagnosticEvent>,
 ) -> SecretsOutcome {
-    let clean = matches!(code, Some(0));
+    let clean = matches!(code, Some(0i32));
     match code {
         Some(0..=2) => {}
         Some(other) => {
@@ -864,32 +1156,13 @@ fn secrets_outcome(
         let message = (!clean).then(|| {
             format!(
                 "secrets auditor exited {} with no SARIF results",
-                code.unwrap_or(1)
+                code.unwrap_or(1i32)
             )
         });
         return (Vec::new(), message, trust_warning);
     }
     let diagnostics = finding_diagnostics(&findings, trust_warning);
     (findings, None, diagnostics)
-}
-
-#[derive(Clone, Copy)]
-struct SecurityInputs<'a> {
-    workspace: &'a Path,
-    runner: &'a dyn dx_process::Runner,
-    temp_dir: &'a Path,
-    pid: u32,
-    nonce: u64,
-    sets: &'a [AuditTarget<'a>],
-    scopes: &'a [String],
-    excludes: &'a [String],
-    fail_on: Threshold,
-    unowned: &'a [audit_uncovered::UnownedLock],
-    today: &'a str,
-    offline: bool,
-    query_runner: &'a dyn QueryRunner,
-    startup: &'a [String],
-    bazel_options: &'a [String],
 }
 
 fn uncovered_message(label: &str, ecosystem: &str) -> String {
@@ -904,14 +1177,6 @@ fn uncovered_message(label: &str, ecosystem: &str) -> String {
     format!(
         "failed to assess {label}: no advisory backend for {backend}; accept it with an [[uncovered]] entry in security.toml"
     )
-}
-
-struct Assessable {
-    label: String,
-    packages: Vec<dx_audit::vuln::LockedPackage>,
-    lock_paths: LockPaths,
-    advisories: Vec<dx_audit::vuln::Advisory>,
-    exception_set: String,
 }
 
 fn collect_target(
@@ -960,11 +1225,10 @@ fn collect_target(
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     };
-    let base = dx_audit::advisory::source_base();
+    let base = advisory::source_base();
     let base = base.as_deref();
     let mut advisories =
-        advisory_live::load_advisories(workspace, &key, &label, today, offline, base)
-            .map_err(fail)?;
+        load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
     advisories.append(
         &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
             .map_err(fail)?,
@@ -981,10 +1245,7 @@ fn collect_target(
     }))
 }
 
-fn vuln_diagnostic(
-    finding: &dx_audit::vuln::VulnFinding,
-    lock_paths: &LockPaths,
-) -> DiagnosticEvent {
+fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticEvent {
     let lock_path = lock_paths.of(&finding.package, &finding.version);
     let fixed = if finding.fixed.is_empty() {
         "no fixed version available".to_owned()
@@ -992,11 +1253,7 @@ fn vuln_diagnostic(
         format!("fixed in {}", finding.fixed.join(", "))
     };
     DiagnosticEvent {
-        rule: Some(format!(
-            "{}/{}",
-            dx_audit::vuln::VULN_RULE_PREFIX,
-            finding.advisory
-        )),
+        rule: Some(format!("{}/{}", VULN_RULE_PREFIX, finding.advisory)),
         path: Some(lock_path.to_owned()),
         package: package_ref(
             &finding.package,
@@ -1007,7 +1264,7 @@ fn vuln_diagnostic(
         ..DiagnosticEvent::new(
             severity_for_level(finding.level),
             "vuln",
-            if finding.kind == dx_audit::vuln::AdvisoryKind::Yanked {
+            if finding.kind == AdvisoryKind::Yanked {
                 format!(
                     "{}@{} is yanked from {}",
                     finding.package,
@@ -1018,7 +1275,7 @@ fn vuln_diagnostic(
                         "crates.io"
                     }
                 )
-            } else if finding.kind == dx_audit::vuln::AdvisoryKind::Vulnerability {
+            } else if finding.kind == AdvisoryKind::Vulnerability {
                 format!(
                     "{}@{} vulnerable to {} (severity {}; {fixed})",
                     finding.package, finding.version, finding.advisory, finding.severity
@@ -1037,20 +1294,11 @@ fn vuln_diagnostic(
     }
 }
 
-struct PolicyChecks<'a> {
-    accepted_uncovered: Vec<&'a str>,
-    live_exceptions: Vec<&'a dx_audit::exception::RiskException>,
-    problems: Vec<String>,
-}
-
-fn check_policy<'a>(
-    policy: &'a dx_audit::exception::SecurityPolicy,
-    today: &str,
-) -> PolicyChecks<'a> {
+fn check_policy<'a>(policy: &'a SecurityPolicy, today: &str) -> PolicyChecks<'a> {
     let mut accepted_uncovered: Vec<&str> = Vec::new();
     let mut exception_problems: Vec<String> = Vec::new();
     for acceptance in &policy.uncovered {
-        match dx_audit::exception::validate_uncovered(acceptance, today) {
+        match exception::validate_uncovered(acceptance, today) {
             Ok(()) => accepted_uncovered.push(acceptance.set.as_str()),
             Err(problem) => exception_problems.push(format!(
                 "security.toml:{}: {}: {problem}",
@@ -1059,9 +1307,9 @@ fn check_policy<'a>(
             )),
         }
     }
-    let mut live_exceptions: Vec<&dx_audit::exception::RiskException> = Vec::new();
+    let mut live_exceptions: Vec<&RiskException> = Vec::new();
     for exception in &policy.exceptions {
-        match dx_audit::exception::validate_exception(exception, today) {
+        match exception::validate_exception(exception, today) {
             Ok(()) => live_exceptions.push(exception),
             Err(problem) => exception_problems.push(format!(
                 "security.toml:{}: {}: {problem}",
@@ -1077,30 +1325,7 @@ fn check_policy<'a>(
     }
 }
 
-#[derive(Clone, Copy)]
-struct TargetCtx<'a> {
-    workspace: &'a Path,
-    policy: &'a dx_audit::exception::SecurityPolicy,
-    accepted_uncovered: &'a [&'a str],
-    live_exceptions: &'a [&'a dx_audit::exception::RiskException],
-    today: &'a str,
-    offline: bool,
-}
-
-struct SecurityAcc {
-    diagnostics: Vec<DiagnosticEvent>,
-    vuln_findings: Vec<dx_audit::vuln::VulnFinding>,
-    unassessed: Vec<dx_audit::vuln::Unassessed>,
-    candidates: Vec<VulnCandidate>,
-    incomplete: Option<String>,
-    incomplete_code: &'static str,
-}
-
-fn assess_bazel_set(
-    workspace: &Path,
-    set: &dx_adopt::dependency_sets::ResolvedSet,
-    acc: &mut SecurityAcc,
-) {
+fn assess_bazel_set(workspace: &Path, set: &ResolvedSet, acc: &mut SecurityAcc) {
     match bazel_inputs_for_configured(workspace, set) {
         Err(error) => {
             if acc.incomplete.is_none() {
@@ -1124,7 +1349,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         offline,
     } = *ctx;
     let AuditTarget::Configured(set) = target;
-    if set.ecosystem == dx_adopt::dependency_sets::Ecosystem::Bazel {
+    if set.ecosystem == Ecosystem::Bazel {
         assess_bazel_set(workspace, set, acc);
         return;
     }
@@ -1146,7 +1371,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         advisories,
         exception_set,
     } = assessable;
-    let (findings, unassessed) = dx_audit::vuln::match_packages(&packages, &advisories);
+    let (findings, unassessed) = vuln::match_packages(&packages, &advisories);
     acc.candidates
         .extend(findings.iter().map(|finding| VulnCandidate {
             advisory: finding.advisory.clone(),
@@ -1155,7 +1380,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
             lock_set: exception_set.clone(),
             version: finding.version.clone(),
         }));
-    let set_exceptions: Vec<dx_audit::exception::RiskException> = live_exceptions
+    let set_exceptions: Vec<RiskException> = live_exceptions
         .iter()
         .filter(|exception| exception.set == label)
         .map(|exception| {
@@ -1164,8 +1389,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
             exception
         })
         .collect();
-    let (mut unexempted, problems) =
-        dx_audit::vuln::apply_exceptions(&findings, &set_exceptions, today);
+    let (mut unexempted, problems) = vuln::apply_exceptions(&findings, &set_exceptions, today);
     for finding in &mut unexempted {
         if !policy.fails_on(finding.kind) {
             finding.level = "info";
@@ -1201,24 +1425,24 @@ fn status_and_detail(
     secrets: usize,
     vulns: usize,
     unowned: Option<usize>,
-) -> (dx_audit::outcome::FamilyStatus, String) {
+) -> (FamilyStatus, String) {
     let failing = secrets > 0 || vulns > 0 || unowned.is_some();
     if has_incomplete {
         return (
-            dx_audit::outcome::FamilyStatus::Incomplete,
+            FamilyStatus::Incomplete,
             incomplete.unwrap_or("incomplete assessment").to_owned(),
         );
     }
     if failing {
         return (
-            dx_audit::outcome::FamilyStatus::Findings,
+            FamilyStatus::Findings,
             format!(
                 "{secrets} secret findings, {vulns} vulnerability findings, {} lock files without a dependency set",
                 unowned.unwrap_or(0)
             ),
         );
     }
-    (dx_audit::outcome::FamilyStatus::Clean, "clean".to_owned())
+    (FamilyStatus::Clean, "clean".to_owned())
 }
 
 fn unowned_diagnostics(
@@ -1229,58 +1453,11 @@ fn unowned_diagnostics(
         .iter()
         .filter(|lock| !accepted_uncovered.contains(&lock.path.as_str()))
         .map(|lock| DiagnosticEvent {
-            rule: Some(format!("{}/unowned-lock", dx_audit::vuln::VULN_RULE_PREFIX)),
+            rule: Some(format!("{VULN_RULE_PREFIX}/unowned-lock")),
             path: Some(lock.path.clone()),
             ..DiagnosticEvent::new(Severity::Warning, "vuln", lock.message())
         })
         .collect()
-}
-
-impl<'a> SecurityInputs<'a> {
-    fn bazel(&self) -> QueryBazel<'a> {
-        QueryBazel {
-            query_runner: self.query_runner,
-            workspace: self.workspace,
-            startup: self.startup,
-        }
-    }
-
-    fn secrets(&self, bazel: &QueryBazel<'_>) -> SecretsOutcome {
-        run_secrets(
-            self.workspace,
-            self.runner,
-            self.query_runner,
-            bazel,
-            self.temp_dir,
-            self.pid,
-            self.nonce,
-            self.offline,
-        )
-    }
-
-    fn images(
-        &self,
-        bazel: &QueryBazel<'_>,
-        policy: &dx_audit::exception::SecurityPolicy,
-        exceptions: &[&dx_audit::exception::RiskException],
-    ) -> audit_images::ImagesResult {
-        audit_images::run_images(&audit_images::ImagesInputs {
-            workspace: self.workspace,
-            runner: self.runner,
-            bazel,
-            temp_dir: self.temp_dir,
-            pid: self.pid,
-            nonce: self.nonce,
-            scopes: self.scopes,
-            excludes: self.excludes,
-            policy,
-            exceptions,
-            fail_on: self.fail_on,
-            today: self.today,
-            offline: self.offline,
-            bazel_options: self.bazel_options,
-        })
-    }
 }
 
 fn policy_failure(error: &AuditError, mut diagnostics: Vec<DiagnosticEvent>) -> SecurityResult {
@@ -1289,7 +1466,7 @@ fn policy_failure(error: &AuditError, mut diagnostics: Vec<DiagnosticEvent>) -> 
         ..DiagnosticEvent::new(Severity::Error, "vuln", error.to_string())
     });
     SecurityResult {
-        status: dx_audit::outcome::FamilyStatus::Incomplete,
+        status: FamilyStatus::Incomplete,
         diagnostics,
         detail: error.to_string(),
         code: error.code(),
@@ -1306,13 +1483,19 @@ fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         unowned,
         today,
         offline,
-        ..
+        runner: _,
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        scopes: _,
+        excludes: _,
+        query_runner: _,
+        startup: _,
+        bazel_options: _,
     } = *inputs;
     let bazel = inputs.bazel();
     let (secret_findings, secrets_incomplete, diagnostics) = inputs.secrets(&bazel);
-    let policy = match dx_exec_core::audit_policy::load_security_policy(workspace)
-        .map_err(AuditError::from)
-    {
+    let policy = match audit_policy::load_security_policy(workspace).map_err(AuditError::from) {
         Ok(policy) => policy,
         Err(error) => return policy_failure(&error, diagnostics),
     };
@@ -1439,7 +1622,7 @@ fn report_accepted(
     0
 }
 
-fn audit_family_of(command: Command) -> Option<dx_audit::AuditFamily> {
+const fn audit_family_of(command: Command) -> Option<dx_audit::AuditFamily> {
     match command {
         Command::Security => Some(dx_audit::AuditFamily::Security),
         Command::License => Some(dx_audit::AuditFamily::License),
@@ -1468,51 +1651,6 @@ fn audit_family_of(command: Command) -> Option<dx_audit::AuditFamily> {
         | Command::Fuzz
         | Command::Config
         | Command::Fetch => None,
-    }
-}
-
-struct AuditInputs<'a> {
-    workspace: &'a Path,
-    runner: &'a dyn dx_process::Runner,
-    query_runner: &'a dyn QueryRunner,
-    temp_dir: &'a Path,
-    pid: u32,
-    nonce: u64,
-    sets: &'a [AuditTarget<'a>],
-    effective: &'a [String],
-    excludes: &'a [String],
-    unowned: &'a [audit_uncovered::UnownedLock],
-    today: &'a str,
-}
-
-#[derive(Default)]
-struct FamilyRun {
-    outcomes: Vec<dx_audit::outcome::FamilyOutcome>,
-    diagnostics: Vec<DiagnosticEvent>,
-    sarif_tools: BTreeSet<String>,
-    family_messages: BTreeMap<String, String>,
-    family_codes: BTreeMap<String, &'static str>,
-    licensed: Vec<dx_audit::locks::LicensedPackage>,
-    any_incomplete: bool,
-    accepted: Option<Result<Vec<String>, DxError>>,
-}
-
-impl FamilyRun {
-    fn record(
-        &mut self,
-        family: dx_audit::AuditFamily,
-        status: dx_audit::outcome::FamilyStatus,
-        detail: String,
-        code: &'static str,
-    ) {
-        if status == dx_audit::outcome::FamilyStatus::Incomplete {
-            self.any_incomplete = true;
-        }
-        self.family_messages
-            .insert(family.as_str().to_owned(), detail);
-        self.family_codes.insert(family.as_str().to_owned(), code);
-        self.outcomes
-            .push(dx_audit::outcome::FamilyOutcome { family, status });
     }
 }
 
@@ -1633,20 +1771,10 @@ fn emit_diagnostics(
     Ok(valid)
 }
 
-struct ReportCtx<'a> {
-    invocation: &'a Invocation,
-    workspace: &'a Path,
-    verbose: bool,
-    today: &'a str,
-    effective: &'a [String],
-    run: &'a FamilyRun,
-    sarif_complete: bool,
-}
-
 fn announce_report(
     out: &mut dyn Write,
     ctx: &ReportCtx<'_>,
-    planned: &dx_plan::reports::PlannedReport,
+    planned: &PlannedReport,
     name: &str,
     complete: bool,
 ) -> Result<(), i32> {
@@ -1680,13 +1808,11 @@ fn write_inventory_report(
     out: &mut dyn Write,
     err: &mut dyn Write,
     ctx: &ReportCtx<'_>,
-    planned: &dx_plan::reports::PlannedReport,
+    planned: &PlannedReport,
     name: &str,
 ) -> Result<bool, i32> {
-    let created = audit_spdx::created_time(
-        std::env::var("SOURCE_DATE_EPOCH").ok().as_deref(),
-        ctx.today,
-    );
+    let created =
+        audit_spdx::created_time(env::var("SOURCE_DATE_EPOCH").ok().as_deref(), ctx.today);
     let rendered = if name == "spdx" {
         audit_spdx::license_spdx(ctx.effective, &ctx.run.licensed, &created)
     } else {
@@ -1719,26 +1845,22 @@ fn write_sarif_report(
     out: &mut dyn Write,
     err: &mut dyn Write,
     ctx: &ReportCtx<'_>,
-    planned: &dx_plan::reports::PlannedReport,
+    planned: &PlannedReport,
 ) -> Result<bool, i32> {
     let tools: Vec<String> = ctx.run.sarif_tools.iter().cloned().collect();
     let snapshots = BTreeMap::new();
-    let document = match dx_plan::reports::render_sarif(
-        &tools,
-        &ctx.run.diagnostics,
-        &snapshots,
-        ctx.sarif_complete,
-    ) {
-        Ok(document) => document,
-        Err(error) => {
-            return fail_report(
-                out,
-                err,
-                ctx,
-                &format!("failed to render SARIF report: {error}"),
-            );
-        }
-    };
+    let document =
+        match reports::render_sarif(&tools, &ctx.run.diagnostics, &snapshots, ctx.sarif_complete) {
+            Ok(document) => document,
+            Err(error) => {
+                return fail_report(
+                    out,
+                    err,
+                    ctx,
+                    &format!("failed to render SARIF report: {error}"),
+                );
+            }
+        };
     if let Err(error) = write_report_document(out, ctx.workspace, &planned.destination, &document) {
         return fail_report(
             out,
@@ -1755,7 +1877,7 @@ fn write_reports(
     out: &mut dyn Write,
     err: &mut dyn Write,
     ctx: &ReportCtx<'_>,
-    planned_reports: &[dx_plan::reports::PlannedReport],
+    planned_reports: &[PlannedReport],
 ) -> Result<bool, i32> {
     let mut reports_ok = true;
     for planned in planned_reports {
@@ -1772,41 +1894,12 @@ fn write_reports(
     Ok(reports_ok)
 }
 
-struct AuditSummary<'a> {
-    invocation: &'a Invocation,
-    effective: &'a [String],
-    run: &'a FamilyRun,
-    report: &'a dx_audit::outcome::AuditReport,
-    exit: i32,
-    complete: bool,
-    counts: [u64; 3],
-    verbose: bool,
-}
-
-impl AuditSummary<'_> {
-    fn message(&self, family_name: &str, fallback: &str) -> String {
-        self.run
-            .family_messages
-            .get(family_name)
-            .cloned()
-            .unwrap_or_else(|| fallback.to_owned())
-    }
-
-    fn failure_code(&self, family_name: &str) -> &'static str {
-        self.run
-            .family_codes
-            .get(family_name)
-            .copied()
-            .unwrap_or(CODE_AUDIT_FAILED)
-    }
-}
-
 fn json_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) -> Result<(), i32> {
     for outcome in &s.report.outcomes {
         let family_name = outcome.family.as_str();
         let message = s.message(family_name, "audit complete");
         match outcome.status {
-            dx_audit::outcome::FamilyStatus::Clean => emit_built(
+            FamilyStatus::Clean => emit_built(
                 out,
                 notice_event(&NoticeEvent {
                     related_command: Some(s.invocation.command.name().to_owned()),
@@ -1814,8 +1907,7 @@ fn json_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) 
                     ..NoticeEvent::info(audit_clean_code(outcome.family), message)
                 }),
             )?,
-            dx_audit::outcome::FamilyStatus::Findings
-            | dx_audit::outcome::FamilyStatus::Incomplete => {
+            FamilyStatus::Findings | FamilyStatus::Incomplete => {
                 let code = s.failure_code(family_name);
                 emit_built(
                     out,
@@ -1852,13 +1944,12 @@ fn text_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) 
         let family_name = outcome.family.as_str();
         let message = s.message(family_name, "clean");
         match outcome.status {
-            dx_audit::outcome::FamilyStatus::Clean => {
+            FamilyStatus::Clean => {
                 if s.verbose {
                     check_stdout_write(writeln!(out, "audit {family_name}: {message}"))?;
                 }
             }
-            dx_audit::outcome::FamilyStatus::Findings
-            | dx_audit::outcome::FamilyStatus::Incomplete => {
+            FamilyStatus::Findings | FamilyStatus::Incomplete => {
                 let code = s.failure_code(family_name);
                 for line in message.lines() {
                     dx_output::write_stderr(
@@ -1874,7 +1965,7 @@ fn text_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) 
             .report
             .outcomes
             .iter()
-            .filter(|outcome| outcome.status == dx_audit::outcome::FamilyStatus::Clean)
+            .filter(|outcome| outcome.status == FamilyStatus::Clean)
             .count();
         let failed = s.report.outcomes.len().saturating_sub(clean);
         check_stdout_write(writeln!(
@@ -1886,7 +1977,7 @@ fn text_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) 
 }
 
 fn severity_counts(diagnostics: &[DiagnosticEvent]) -> [u64; 3] {
-    let mut counts = [0_u64; 3];
+    let mut counts = [0u64; 3];
     for diagnostic in diagnostics {
         match diagnostic.severity {
             Severity::Info => counts[0] += 1,
@@ -1922,22 +2013,16 @@ fn run_summary_line(
     )
 }
 
-struct LoadedAudit {
-    configured_sets: Vec<dx_adopt::dependency_sets::ResolvedSet>,
-    excludes: Vec<String>,
-    unowned: Vec<audit_uncovered::UnownedLock>,
-}
-
 fn load_audit(
     invocation: &Invocation,
     workspace: &Path,
     effective: &[String],
 ) -> Result<LoadedAudit, String> {
-    let registry = dx_adopt::dependency_sets::load(workspace).map_err(|error| error.to_string())?;
+    let registry = dependency_sets::load(workspace).map_err(|error| error.to_string())?;
     let Some(registry) = registry else {
         return Err(no_dependency_sets());
     };
-    let excludes = dx_plan::resolve::exclude::load(workspace).map_err(|error| error.to_string())?;
+    let excludes = exclude::load(workspace).map_err(|error| error.to_string())?;
     let configured_sets = resolve_configured_audit_sets(&registry, effective, &excludes)
         .map_err(|error| error.to_string())?;
     let owned: Vec<&str> = registry
@@ -1984,6 +2069,8 @@ fn run_families(
     run
 }
 
+/// Execute audit.
+#[inline]
 pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     debug_assert!(
         matches!(invocation.command, Command::Security | Command::License),
@@ -1999,7 +2086,10 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         out,
         err,
         audit_today,
-        ..
+        ci: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
     } = env;
     let Some(family) = audit_family_of(invocation.command) else {
         return pre_exec(
@@ -2041,7 +2131,7 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     } else if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{summary}")) {
         return exit;
     }
-    let today = dx_exec_core::audit_policy::today_utc(audit_today);
+    let today = audit_policy::today_utc(audit_today);
     let inputs = AuditInputs {
         workspace,
         runner,
@@ -2070,32 +2160,26 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     )
 }
 
-#[derive(Clone, Copy)]
-struct OutputFlags {
-    verbose: bool,
-    stdout_report: bool,
-}
-
 fn conclude_audit(
     invocation: &Invocation,
     a: &AuditInputs<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
     mut run: FamilyRun,
-    planned_reports: &[dx_plan::reports::PlannedReport],
+    planned_reports: &[PlannedReport],
     flags: OutputFlags,
 ) -> i32 {
     if let Some(accepted) = run.accepted.take() {
         return report_accepted(invocation, out, err, accepted);
     }
-    let report = dx_audit::outcome::AuditReport::aggregate(std::mem::take(&mut run.outcomes));
-    let mut exit = dx_audit::outcome::exit_code(&report);
+    let report = AuditReport::aggregate(mem::take(&mut run.outcomes));
+    let mut exit = outcome::exit_code(&report);
     let mut sarif_complete = !run.any_incomplete && report.incomplete().is_empty();
     let counts = severity_counts(&run.diagnostics);
     match emit_diagnostics(out, err, invocation, &run.diagnostics, flags.stdout_report) {
         Ok(true) => {}
         Ok(false) => {
-            exit = 1;
+            exit = 1i32;
             sarif_complete = false;
         }
         Err(exit) => return exit,
@@ -2156,12 +2240,3 @@ fn report_write_failed(
     }
     Ok(1)
 }
-
-mod audit_accept;
-use audit_accept::{Acceptance, LicenseCandidate, VulnCandidate, accept_license, accept_security};
-mod audit_images;
-mod audit_license;
-use audit_license::run_license;
-mod audit_cyclonedx;
-mod audit_spdx;
-mod audit_uncovered;

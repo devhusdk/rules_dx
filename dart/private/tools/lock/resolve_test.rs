@@ -1,3 +1,4 @@
+//! Crate root.
 use std::path::{Path, PathBuf};
 
 use pub_lock::{MARKER, Outcome, Parsed, Request, lock, parse, pub_args};

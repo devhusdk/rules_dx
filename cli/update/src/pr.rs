@@ -1,20 +1,26 @@
 use crate::discover::{Candidate, Registry};
+use core::fmt::Write;
 use std::collections::BTreeMap;
-use std::fmt::Write;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The scope type.
 pub struct Scope {
     sets: Vec<String>,
 }
 
 impl Scope {
     #[must_use]
-    pub fn new(sets: Vec<String>) -> Scope {
-        Scope { sets }
+    /// New.
+    #[inline]
+    pub fn new(sets: Vec<String>) -> Self {
+        Self { sets }
     }
 
     #[must_use]
-    pub fn without<'a>(mut self, sets: impl IntoIterator<Item = &'a str>) -> Scope {
+    /// Without.
+    #[inline]
+    pub fn without<'input>(mut self, sets: impl IntoIterator<Item = &'input str>) -> Self {
         for set in sets {
             self.sets.retain(|kept| kept != set);
         }
@@ -22,6 +28,8 @@ impl Scope {
     }
 
     #[must_use]
+    /// Covers.
+    #[inline]
     pub fn covers(&self, branch: &str) -> bool {
         self.sets
             .iter()
@@ -30,20 +38,30 @@ impl Scope {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The item type.
 pub struct Item {
+    /// The candidate field.
     pub candidate: Candidate,
+    /// The registry field.
     pub registry: Registry,
+    /// The untagged field.
     pub untagged: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The group plan type.
 pub struct GroupPlan {
+    /// The branch field.
     pub branch: String,
-    pub title: String,
+    /// The items field.
     pub items: Vec<Item>,
+    /// The title field.
+    pub title: String,
 }
 
 #[must_use]
+/// Plan.
+#[inline]
 pub fn plan(items: &[Item], by_package: &[String]) -> Vec<GroupPlan> {
     let mut plans: BTreeMap<String, GroupPlan> = BTreeMap::new();
     for item in items {
@@ -74,11 +92,15 @@ pub fn plan(items: &[Item], by_package: &[String]) -> Vec<GroupPlan> {
 }
 
 #[must_use]
+/// Package branch.
+#[inline]
 pub fn package_branch(set: &str, package: &str) -> String {
     format!("dx-update/{}--{}", slug(set), slug(package))
 }
 
 #[must_use]
+/// Leave out.
+#[inline]
 pub fn leave_out(plans: &[GroupPlan], open: &[String]) -> Vec<GroupPlan> {
     plans
         .iter()
@@ -113,6 +135,8 @@ fn slug(text: &str) -> String {
 }
 
 #[must_use]
+/// Body.
+#[inline]
 pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
     let mut text = String::new();
     for item in &plan.items {
@@ -157,8 +181,10 @@ pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
 }
 
 #[must_use]
+/// Pick tags.
+#[inline]
 pub fn pick_tags(listing: &str, package: &str, old: &str, new: &str) -> Option<(String, String)> {
-    let tags: std::collections::BTreeSet<&str> = listing
+    let tags: BTreeSet<&str> = listing
         .lines()
         .filter_map(|line| line.split_once("refs/tags/").map(|(_, tag)| tag.trim()))
         .collect();
@@ -177,6 +203,8 @@ pub fn pick_tags(listing: &str, package: &str, old: &str, new: &str) -> Option<(
 }
 
 #[must_use]
+/// Lock numstat.
+#[inline]
 pub fn lock_numstat(text: &str, locks: &[String]) -> Vec<(String, u64, u64)> {
     text.lines()
         .filter_map(|line| {
@@ -341,10 +369,7 @@ mod tests {
             lock_numstat(text, &owned),
             vec![(cargo.to_owned(), 4, 2), (swift.clone(), 2, 1)]
         );
-        assert_eq!(
-            lock_numstat(text, &[]),
-            [] as [(std::string::String, u64, u64); 0]
-        );
+        assert_eq!(lock_numstat(text, &[]), [] as [(String, u64, u64); 0]);
     }
 
     const LISTING: &str = "a\trefs/tags/v1.0.0\nb\trefs/tags/v1.1.0\nc\trefs/tags/pkg@1.0.0\nd\trefs/tags/pkg@1.1.0\n";

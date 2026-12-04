@@ -1,4 +1,7 @@
 use super::*;
+use dx_process::rc;
+use std::env;
+use std::ffi::OsStr;
 
 fn ws() -> &'static Path {
     Path::new("/dx-workspace")
@@ -337,10 +340,7 @@ fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
     )
     .expect("plan");
     assert_eq!(plan.dir, "app");
-    assert_eq!(
-        plan.env,
-        [] as [(std::string::String, std::string::String); 0]
-    );
+    assert_eq!(plan.env, [] as [(String, String); 0]);
     let resolver = "@rules_dx//ruby/private/tools/lock";
     let tail = plan.argv.iter().position(|arg| arg == resolver);
     let tail = &plan.argv[tail.expect("resolver target")..];
@@ -492,7 +492,7 @@ fn composer_check_validates_the_lock() {
         ]
     );
     assert!(env.iter().any(|(name, _)| name == "COMPOSER_HOME"));
-    let cache = dx_process::rc::user_cache_dir(&|var| std::env::var(var).ok()).expect("cache");
+    let cache = rc::user_cache_dir(&|var| env::var(var).ok()).expect("cache");
     for (name, value) in &env {
         assert!(Path::new(value).starts_with(&cache), "{name}={value}");
     }
@@ -564,7 +564,12 @@ fn cpan_update_runs_carton_then_the_lock_step() {
             "Try::Tiny"
         ]
     );
-    assert!(runs[0].env.iter().any(|(name, _)| name == "PERL_CARTON_PATH"));
+    assert!(
+        runs[0]
+            .env
+            .iter()
+            .any(|(name, _)| name == "PERL_CARTON_PATH")
+    );
     let step = &runs[1].argv;
     assert_eq!(
         step[step.len() - 4..step.len() - 1],
@@ -675,7 +680,12 @@ fn julia_update_runs_pkg_update_then_the_resolver() {
             "JSON"
         ]
     );
-    assert!(runs[0].env.iter().any(|(name, _)| name == "JULIA_DEPOT_PATH"));
+    assert!(
+        runs[0]
+            .env
+            .iter()
+            .any(|(name, _)| name == "JULIA_DEPOT_PATH")
+    );
     assert_eq!(
         runs[1].argv.last().map(String::as_str),
         Some("//app:resolve")
@@ -1752,7 +1762,7 @@ fn npm_run(head: &dx_process::BazelHead, run: &[&str], dir: &str, command: &[&st
 #[test]
 fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
     use std::os::unix::ffi::OsStrExt;
-    let workspace = Path::new(std::ffi::OsStr::from_bytes(b"/ws\xff"));
+    let workspace = Path::new(OsStr::from_bytes(b"/ws\xff"));
     let set = npm_set("frontend", "apps/web");
     let err = plan_configured(
         workspace,

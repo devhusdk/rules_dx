@@ -1,49 +1,70 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The kind type.
 pub enum Kind {
-    Feat,
-    Fix,
-    Perf,
-    Refactor,
-    Docs,
-    Test,
-    Ci,
+    /// The build case.
     Build,
+    /// The chore case.
     Chore,
-    Style,
-    Revert,
+    /// The ci case.
+    Ci,
+    /// The docs case.
+    Docs,
+    /// The feat case.
+    Feat,
+    /// The fix case.
+    Fix,
+    /// The other case.
     Other,
+    /// The perf case.
+    Perf,
+    /// The refactor case.
+    Refactor,
+    /// The revert case.
+    Revert,
+    /// The style case.
+    Style,
+    /// The test case.
+    Test,
 }
 
 impl Kind {
-    fn from_word(word: &str) -> Kind {
+    fn from_word(word: &str) -> Self {
         match word {
-            "feat" => Kind::Feat,
-            "fix" => Kind::Fix,
-            "perf" => Kind::Perf,
-            "refactor" => Kind::Refactor,
-            "docs" => Kind::Docs,
-            "test" => Kind::Test,
-            "ci" => Kind::Ci,
-            "build" => Kind::Build,
-            "chore" => Kind::Chore,
-            "style" => Kind::Style,
-            "revert" => Kind::Revert,
-            _ => Kind::Other,
+            "feat" => Self::Feat,
+            "fix" => Self::Fix,
+            "perf" => Self::Perf,
+            "refactor" => Self::Refactor,
+            "docs" => Self::Docs,
+            "test" => Self::Test,
+            "ci" => Self::Ci,
+            "build" => Self::Build,
+            "chore" => Self::Chore,
+            "style" => Self::Style,
+            "revert" => Self::Revert,
+            _ => Self::Other,
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// The commit type.
 pub struct Commit {
-    pub hash: String,
-    pub kind: Kind,
-    pub scope: Option<String>,
+    /// The breaking field.
     pub breaking: bool,
+    /// The hash field.
+    pub hash: String,
+    /// The kind field.
+    pub kind: Kind,
+    /// The scope field.
+    pub scope: Option<String>,
+    /// The subject field.
     pub subject: String,
 }
 
+/// The log args constant.
 pub const LOG_ARGS: [&str; 3] = ["log", "--no-merges", "--format=%H%x00%s%x00%b%x1e"];
 
+/// The default groups constant.
 pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
     (Kind::Feat, "Features"),
     (Kind::Fix, "Fixes"),
@@ -58,6 +79,8 @@ pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
 ];
 
 #[must_use]
+/// Parse.
+#[inline]
 pub fn parse(log: &str) -> Vec<Commit> {
     log.split('\x1e')
         .filter_map(|record| {
@@ -122,6 +145,8 @@ fn parse_subject(subject: &str) -> Option<(Kind, Option<String>, bool, &str)> {
 }
 
 #[must_use]
+/// Lint.
+#[inline]
 pub fn lint(log: &str) -> Vec<(String, String)> {
     parse(log)
         .into_iter()
@@ -131,6 +156,8 @@ pub fn lint(log: &str) -> Vec<(String, String)> {
 }
 
 #[must_use]
+/// Notes.
+#[inline]
 pub fn notes(commits: &[Commit], groups: &[(Kind, &str)]) -> String {
     let mut out = String::new();
     let breaking: Vec<&Commit> = commits.iter().filter(|c| c.breaking).collect();

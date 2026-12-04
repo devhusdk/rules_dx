@@ -2,19 +2,25 @@ use crate::discover::Candidate;
 use crate::pr::GroupPlan;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+/// The level type.
 pub enum Level {
+    /// The patch case.
     Patch,
+    /// The minor case.
     Minor,
+    /// The major case.
     Major,
 }
 
 impl Level {
     #[must_use]
-    pub fn limit(text: &str) -> Option<Level> {
+    /// Limit.
+    #[inline]
+    pub fn limit(text: &str) -> Option<Self> {
         match text {
-            "patch" => Some(Level::Patch),
-            "minor" => Some(Level::Minor),
-            "all" => Some(Level::Major),
+            "patch" => Some(Self::Patch),
+            "minor" => Some(Self::Minor),
+            "all" => Some(Self::Major),
             _ => None,
         }
     }
@@ -32,6 +38,8 @@ fn numbers(version: &str) -> Option<(u64, u64)> {
 }
 
 #[must_use]
+/// Level.
+#[inline]
 pub fn level(current: &str, latest: &str) -> Level {
     let (Some((cm, cn)), Some((lm, ln))) = (numbers(current), numbers(latest)) else {
         return Level::Major;
@@ -46,17 +54,25 @@ pub fn level(current: &str, latest: &str) -> Level {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// The policy type.
 pub struct Policy {
+    /// The allow major field.
     pub allow_major: bool,
+    /// The cutoff field.
     pub cutoff: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The skip type.
 pub struct Skip {
+    /// The candidate field.
     pub candidate: Candidate,
+    /// The reason field.
     pub reason: &'static str,
 }
 
+/// Filter.
+#[inline]
 pub fn filter(
     candidates: &[Candidate],
     policy: &Policy,
@@ -104,6 +120,8 @@ fn too_new(candidate: &Candidate, cutoff: Option<&str>) -> bool {
 }
 
 #[must_use]
+/// Automerge.
+#[inline]
 pub fn automerge(limit: Option<Level>, plan: &GroupPlan) -> bool {
     let Some(limit) = limit else {
         return false;

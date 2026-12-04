@@ -1,25 +1,36 @@
 use crate::discover::{Candidate, Fetch, Findings, LookupError, github, ruby};
+use core::cell::RefCell;
 use dx_error::DxError;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
+use std::env;
+use std::ffi::OsStr;
+use std::fs;
+use std::path::Component;
 use std::path::Path;
+use std::process;
 
+/// The set constant.
 pub const SET: &str = "pins";
 
+/// The data target constant.
 pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
 
+/// The data file constant.
 pub const DATA_FILE: &str = "core/private/pins_data.bzl";
 
+/// Listed.
+#[inline]
 pub fn listed(workspace: &Path) -> Vec<String> {
     let mut found = Vec::new();
-    let Ok(entries) = std::fs::read_dir(workspace) else {
+    let Ok(entries) = fs::read_dir(workspace) else {
         return found;
     };
     for entry in entries.flatten() {
         let Ok(dir) = entry.file_name().into_string() else {
             continue;
         };
-        let Ok(text) = std::fs::read_to_string(entry.path().join("lang.json")) else {
+        let Ok(text) = fs::read_to_string(entry.path().join("lang.json")) else {
             continue;
         };
         let Ok(lang) = serde_json::from_str::<Value>(&text) else {
@@ -29,10 +40,10 @@ pub fn listed(workspace: &Path) -> Vec<String> {
             continue;
         };
         for pin in pins.iter().filter_map(Value::as_str) {
-            let path = std::path::Path::new(pin);
+            let path = Path::new(pin);
             let inside = path
                 .components()
-                .all(|part| matches!(part, std::path::Component::Normal(_)));
+                .all(|part| matches!(part, Component::Normal(_)));
             if inside
                 && path
                     .extension()
@@ -46,6 +57,8 @@ pub fn listed(workspace: &Path) -> Vec<String> {
     found
 }
 
+/// Outdated.
+#[inline]
 pub fn outdated(
     path: &str,
     text: &str,
@@ -110,10 +123,10 @@ fn push_newer(found: &mut Findings, package: &str, current: &str, latest: String
     }
 }
 
-struct FollowedArchive<'a> {
+struct FollowedArchive<'input> {
     repo: String,
     tag_prefix: String,
-    version: &'a str,
+    version: &'input str,
 }
 
 fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
@@ -142,6 +155,8 @@ fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
     })
 }
 
+/// Split.
+#[inline]
 pub fn split(package: &str) -> (&str, Option<&str>) {
     match package.split_once('#') {
         Some((path, archive)) => (path, Some(archive)),
@@ -149,6 +164,12 @@ pub fn split(package: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// Newest version.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn newest_version(
     pins: &Value,
     github_base: &str,
@@ -168,6 +189,12 @@ pub fn newest_version(
     Ok(tag.strip_prefix('v').unwrap_or(&tag).to_owned())
 }
 
+/// Rewrite.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn rewrite(
     text: &str,
     archive: Option<&str>,
@@ -261,6 +288,12 @@ fn move_entry(
     Ok(())
 }
 
+/// Render.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn render(pins: &Value) -> Result<String, DxError> {
     let mut out =
         serde_json::to_string_pretty(&sorted(pins)).map_err(|e| DxError::failure(e.to_string()))?;
@@ -319,7 +352,7 @@ fn github_repo(url: &str) -> Result<String, DxError> {
     }
 }
 
-fn gem_name<'a>(url: &'a str, version: &str) -> Result<&'a str, DxError> {
+fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxError> {
     let file = url.rsplit('/').next().unwrap_or(url);
     file.split_once(&format!("-{version}"))
         .map(|(name, _)| name)
@@ -451,7 +484,7 @@ mod tests {
 
     #[test]
     fn rewrite_moves_version_urls_and_digests_and_skips_stubs() {
-        let seen = std::cell::RefCell::new(Vec::new());
+        let seen = RefCell::new(Vec::new());
         let download = |url: &str| {
             seen.borrow_mut().push(url.to_owned());
             Ok("bb".repeat(32))
@@ -507,18 +540,18 @@ mod tests {
 
     #[test]
     fn listed_reads_json_pins_of_each_lang_json() {
-        let root = std::env::temp_dir().join(format!("dx-pins-listed-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("dx-pins-listed-{}", process::id()));
         dx_atomic_fs::discard_dir(&root);
-        std::fs::create_dir_all(root.join("b")).unwrap();
-        std::fs::create_dir_all(root.join("a")).unwrap();
-        std::fs::write(
+        fs::create_dir_all(root.join("b")).unwrap();
+        fs::create_dir_all(root.join("a")).unwrap();
+        fs::write(
             root.join("b/lang.json"),
             r#"{"pins":["toolchain/pins.json","x/pins.bzl"]}"#,
         )
         .unwrap();
-        std::fs::write(root.join("a/lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
+        fs::write(root.join("a/lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
         assert_eq!(listed(&root), vec!["a/pins.json", "b/toolchain/pins.json"]);
-        std::fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -540,34 +573,34 @@ mod tests {
 
     #[test]
     fn listed_skips_pins_that_leave_their_directory() {
-        let root = std::env::temp_dir().join(format!("dx-pins-escape-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("dx-pins-escape-{}", process::id()));
         dx_atomic_fs::discard_dir(&root);
-        std::fs::create_dir_all(root.join("a")).unwrap();
-        std::fs::write(
+        fs::create_dir_all(root.join("a")).unwrap();
+        fs::write(
             root.join("a/lang.json"),
             r#"{"pins":["../x.json","/abs/x.json","ok/pins.json","./y.json"]}"#,
         )
         .unwrap();
         assert_eq!(listed(&root), vec!["a/ok/pins.json"]);
-        std::fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn listed_skips_directories_whose_names_are_not_utf8() {
         use std::os::unix::ffi::OsStrExt;
-        let root = std::env::temp_dir().join(format!("dx-pins-bytes-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("dx-pins-bytes-{}", process::id()));
         dx_atomic_fs::discard_dir(&root);
-        let odd = root.join(std::ffi::OsStr::from_bytes(b"bad\xff"));
-        std::fs::create_dir_all(&odd).unwrap();
-        std::fs::write(odd.join("lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
+        let odd = root.join(OsStr::from_bytes(b"bad\xff"));
+        fs::create_dir_all(&odd).unwrap();
+        fs::write(odd.join("lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
         assert_eq!(listed(&root), Vec::<String>::new());
-        std::fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
     fn outdated_follows_each_github_archive_that_names_its_version_in_the_tag() {
-        let seen = std::cell::RefCell::new(Vec::new());
+        let seen = RefCell::new(Vec::new());
         let fetch = |url: &str| {
             seen.borrow_mut().push(url.to_owned());
             fake(url)

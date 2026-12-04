@@ -1,10 +1,14 @@
 use super::outcome::UpdateReport;
 
+/// The exit success constant.
 pub const EXIT_SUCCESS: i32 = dx_error::EXIT_SUCCESS;
 
+/// The exit failure constant.
 pub const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
 
 #[must_use]
+/// Exit code.
+#[inline]
 pub fn exit_code(report: &UpdateReport) -> i32 {
     if report.overall_failure {
         EXIT_FAILURE

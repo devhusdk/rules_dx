@@ -3,12 +3,22 @@ use dx_error::DxError;
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, value};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The entry type.
 pub struct Entry {
-    pub table: &'static str,
+    /// The identity field.
     pub identity: Vec<(&'static str, String)>,
+    /// The rest field.
     pub rest: Vec<(&'static str, String)>,
+    /// The table field.
+    pub table: &'static str,
 }
 
+/// Append entries.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn append_entries(
     text: Option<&str>,
     header: &str,

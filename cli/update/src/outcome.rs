@@ -1,44 +1,68 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The set status type.
 pub enum SetStatus {
-    Updated,
+    /// The current case.
     Current,
-    Pinned,
-    Unsupported,
+    /// The failed case.
     Failed,
+    /// The pinned case.
+    Pinned,
+    /// The unsupported case.
+    Unsupported,
+    /// The updated case.
+    Updated,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The set outcome type.
 pub struct SetOutcome {
+    /// The set field.
     pub set: String,
+    /// The status field.
     pub status: SetStatus,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The reported status type.
 pub enum ReportedStatus {
-    Updated,
-    Current,
-    Pinned,
-    Unsupported,
-    Failed,
+    /// The blocked case.
     Blocked,
+    /// The current case.
+    Current,
+    /// The failed case.
+    Failed,
+    /// The pinned case.
+    Pinned,
+    /// The unsupported case.
+    Unsupported,
+    /// The updated case.
+    Updated,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The reported outcome type.
 pub struct ReportedOutcome {
+    /// The set field.
     pub set: String,
+    /// The status field.
     pub status: ReportedStatus,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The update report type.
 pub struct UpdateReport {
+    /// The outcomes field.
     pub outcomes: Vec<ReportedOutcome>,
+    /// The overall failure field.
     pub overall_failure: bool,
 }
 
 impl UpdateReport {
     #[must_use]
+    /// Successes.
+    #[inline]
     pub fn successes(&self) -> Vec<String> {
         self.outcomes
             .iter()
@@ -53,6 +77,8 @@ impl UpdateReport {
     }
 
     #[must_use]
+    /// Failures.
+    #[inline]
     pub fn failures(&self) -> Vec<String> {
         self.outcomes
             .iter()
@@ -67,6 +93,8 @@ impl UpdateReport {
     }
 
     #[must_use]
+    /// Blocked.
+    #[inline]
     pub fn blocked(&self) -> Vec<String> {
         self.outcomes
             .iter()
@@ -77,11 +105,19 @@ impl UpdateReport {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// The aggregate error type.
 pub enum AggregateError {
     #[error("update set {set:?} has no reported result; refusing to guess")]
+    /// The missing result case.
     MissingResult { set: String },
 }
 
+/// Aggregate.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn aggregate(
     selected: &[String],
     results: &[SetOutcome],
@@ -150,6 +186,8 @@ pub fn aggregate(
 }
 
 #[must_use]
+/// Depends on failed.
+#[inline]
 pub fn depends_on_failed(
     set: &str,
     depends_on: &BTreeMap<String, Vec<String>>,
@@ -172,6 +210,8 @@ pub fn depends_on_failed(
 }
 
 #[must_use]
+/// Results missing.
+#[inline]
 pub fn results_missing(set: &str, results: &[SetOutcome]) -> bool {
     !results.iter().any(|result| result.set == set)
 }

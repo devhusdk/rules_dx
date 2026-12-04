@@ -1,34 +1,47 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::outcome::{ReportedStatus, UpdateReport};
+use dx_process::shell;
 
+/// The recovery code constant.
 pub const RECOVERY_CODE: &str = "update_recovery";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The retry mode type.
 pub enum RetryMode {
+    /// The apply case.
     Apply,
+    /// The check case.
     Check,
 }
 
 impl RetryMode {
     fn prefix(self) -> &'static str {
         match self {
-            RetryMode::Apply => "dx update --apply",
-            RetryMode::Check => "dx update",
+            Self::Apply => "dx update --apply",
+            Self::Check => "dx update",
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The recovery plan type.
 pub struct RecoveryPlan {
-    pub retry_sets: Vec<String>,
-    pub restore_paths: Vec<String>,
-    pub retry_command: String,
-    pub restore_command: Option<String>,
+    /// The message field.
     pub message: String,
+    /// The restore command field.
+    pub restore_command: Option<String>,
+    /// The restore paths field.
+    pub restore_paths: Vec<String>,
+    /// The retry command field.
+    pub retry_command: String,
+    /// The retry sets field.
+    pub retry_sets: Vec<String>,
 }
 
 #[must_use]
+/// Retry sets.
+#[inline]
 pub fn retry_sets(report: &UpdateReport) -> Vec<String> {
     let mut sets = BTreeSet::new();
     for outcome in &report.outcomes {
@@ -43,6 +56,8 @@ pub fn retry_sets(report: &UpdateReport) -> Vec<String> {
 }
 
 #[must_use]
+/// Restore paths.
+#[inline]
 pub fn restore_paths(report: &UpdateReport, locks: &BTreeMap<String, Vec<String>>) -> Vec<String> {
     let mut paths = BTreeSet::new();
     for outcome in &report.outcomes {
@@ -57,16 +72,20 @@ pub fn restore_paths(report: &UpdateReport, locks: &BTreeMap<String, Vec<String>
 }
 
 #[must_use]
+/// Retry command.
+#[inline]
 pub fn retry_command(retry: &[String], mode: RetryMode) -> String {
     let mut command = String::from(mode.prefix());
     for set in retry {
         command.push(' ');
-        command.push_str(&dx_process::shell::word(set));
+        command.push_str(&shell::word(set));
     }
     command
 }
 
 #[must_use]
+/// Restore command.
+#[inline]
 pub fn restore_command(paths: &[String]) -> Option<String> {
     if paths.is_empty() {
         return None;
@@ -74,12 +93,14 @@ pub fn restore_command(paths: &[String]) -> Option<String> {
     let mut command = String::from("git checkout --");
     for path in paths {
         command.push(' ');
-        command.push_str(&dx_process::shell::word(path));
+        command.push_str(&shell::word(path));
     }
     Some(command)
 }
 
 #[must_use]
+/// Recovery message.
+#[inline]
 pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) -> String {
     let mut message = format!(
         "recovery: rerun `{}` for {} not-updated set(s) ({} succeeded, {} failed); retry is idempotent",
@@ -100,6 +121,8 @@ pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) ->
 }
 
 #[must_use]
+/// Plan.
+#[inline]
 pub fn plan(
     report: &UpdateReport,
     mode: RetryMode,

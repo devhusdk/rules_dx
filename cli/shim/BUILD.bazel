@@ -88,7 +88,7 @@ rust_test(
     size = "small",
     srcs = [
         "tests/fetch.rs",
-        "tests/support/mod.rs",
+        "tests/support/helpers.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_shim",
@@ -110,7 +110,7 @@ rust_test(
     size = "small",
     srcs = [
         "tests/e2e.rs",
-        "tests/support/mod.rs",
+        "tests/support/helpers.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_shim",
@@ -142,7 +142,7 @@ rust_test(
     size = "small",
     srcs = [
         "tests/interop.rs",
-        "tests/support/mod.rs",
+        "tests/support/helpers.rs",
     ],
     aliases = aliases(
         package_name = "cli/dx_shim",

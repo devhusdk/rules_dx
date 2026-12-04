@@ -1,5 +1,7 @@
+//! Parser for zig compile output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, prefixed};
 use super::zig_ast_check::zig_errors;
-use super::{FileFinding, ParseError, as_text, code_name, prefixed};
 
 const TOOL: &str = "zig";
 

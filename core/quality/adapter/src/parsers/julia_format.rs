@@ -1,7 +1,9 @@
+//! Parser for julia format output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{
+use super::common::{
     FileFinding, ParseError, Spelling, as_text, code_name, columned, finding, listed_paths,
     prefixed,
 };

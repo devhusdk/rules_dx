@@ -1,6 +1,8 @@
+//! Parser for terraform validate output.
+
 use std::path::Path;
 
-use super::{FileFinding, ParseError, as_text, code_name, known_lexical};
+use super::common::{FileFinding, ParseError, as_text, code_name, known_lexical};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "terraform";

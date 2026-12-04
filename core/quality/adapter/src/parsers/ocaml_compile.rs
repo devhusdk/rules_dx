@@ -1,7 +1,9 @@
+//! Parser for ocaml compile output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding};
 
 const TOOL: &str = "ocaml";
 

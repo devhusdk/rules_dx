@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, finding, lines, require_findings};
+//! Parser for msvc syntax output.
+
+use super::common::{FileFinding, ParseError, finding, lines, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 

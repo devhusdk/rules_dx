@@ -1,9 +1,11 @@
+//! Parser for ghc output.
+
 use serde_json::Value;
 
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{FileFinding, ParseError, as_text, finding, require_findings};
+use super::common::{FileFinding, ParseError, as_text, finding, require_findings};
 
 const TOOL: &str = "ghc";
 

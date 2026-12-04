@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name};
+//! Parser for kubeconform output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name};
 use crate::kubernetes_preflight::{Document, escape};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 

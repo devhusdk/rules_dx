@@ -1,4 +1,6 @@
-use super::{
+//! Parser for gersemi output.
+
+use super::common::{
     FileFinding, ParseError, as_text, check_output_size, code_name, finding, known_native,
     unformatted_at,
 };

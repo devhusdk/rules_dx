@@ -1,4 +1,6 @@
-use super::{
+//! Parser for rustfmt output.
+
+use super::common::{
     FileFinding, ParseError, check_output_size, code_name, finding, known_lexical, missing,
     unformatted_at,
 };

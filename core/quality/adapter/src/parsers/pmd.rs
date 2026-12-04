@@ -1,4 +1,7 @@
-use super::{FileFinding, ParseError, check_output_size, sarif::parse_sarif};
+//! Parser for pmd output.
+
+use super::common::{FileFinding, ParseError, check_output_size};
+use super::sarif::parse_sarif;
 use crate::ColumnEncoding;
 
 /// Parses pmd.

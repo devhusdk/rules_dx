@@ -1,6 +1,8 @@
+//! Parser for zanuda output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, known_native};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zanuda";
@@ -92,7 +94,7 @@ pub fn parse_zanuda(
 
 #[cfg(test)]
 mod tests {
-    use super::super::MAX_OUTPUT_BYTES;
+    use super::super::common::MAX_OUTPUT_BYTES;
     use super::*;
 
     const FILES: [&str; 2] = ["/s/a.ml", "/s/b.mli"];

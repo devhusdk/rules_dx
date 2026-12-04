@@ -1,4 +1,6 @@
-use super::{
+//! Parser for clang format output.
+
+use super::common::{
     FileFinding, ParseError, as_text, known, missing, path_row_col, require_findings,
     unformatted_at,
 };

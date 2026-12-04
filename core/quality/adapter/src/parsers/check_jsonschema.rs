@@ -1,6 +1,8 @@
+//! Parser for check jsonschema output.
+
 use std::collections::BTreeSet;
 
-use super::{FileFinding, ParseError, as_text, code_name, point};
+use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::json_schema::{self, Filetype};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 

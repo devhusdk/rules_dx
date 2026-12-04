@@ -1,4 +1,8 @@
-use super::{FileFinding, ParseError, as_text, code_name, hunk_counts, known, path_row_col};
+//! Parser for scalafix output.
+
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, hunk_counts, known, path_row_col,
+};
 use crate::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
 const TOOL: &str = "scalafix";

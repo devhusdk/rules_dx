@@ -1,6 +1,9 @@
+//! Parser for jvm diagnostics output.
+
+use super::common::code_name;
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size};
+use super::common::{FileFinding, ParseError, check_output_size};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 fn warnings_as_errors(tool: &str) -> &'static str {
@@ -71,7 +74,7 @@ pub fn parse_jvm_diagnostics(
     if code != Some(0_i32) {
         return Err(ParseError::shape(
             tool,
-            format!("driver exit {}", super::code_name(code)),
+            format!("driver exit {}", code_name(code)),
         ));
     }
     let log: Log = serde_json::from_slice(bytes).map_err(|err| ParseError::Json {

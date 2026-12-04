@@ -1,6 +1,8 @@
+//! Parser for redocly output.
+
 use std::path::{Component, Path, PathBuf};
 
-use super::{FileFinding, ParseError, check_output_size, code_name, point};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "redocly";

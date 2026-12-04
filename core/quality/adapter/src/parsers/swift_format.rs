@@ -1,5 +1,7 @@
+//! Parser for swift format output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, rewrite_format};
 use super::gnu_diagnostics::{Dialect, Disposition, read};
-use super::{FileFinding, ParseError, as_text, code_name, rewrite_format};
 use crate::{ColumnEncoding, ToolSeverity};
 
 const TOOL: &str = "swift_format";

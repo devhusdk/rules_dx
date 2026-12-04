@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, Spelling, listed_paths};
+//! Parser for google java format output.
+
+use super::common::{FileFinding, ParseError, Spelling, listed_paths};
 
 /// Parses google java format.
 ///

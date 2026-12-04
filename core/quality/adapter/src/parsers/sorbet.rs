@@ -1,6 +1,8 @@
+//! Parser for sorbet output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding};
 
 const TOOL: &str = "sorbet";
 

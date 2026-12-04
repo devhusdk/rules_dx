@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, point};
+//! Parser for cmakelint output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "cmakelint";

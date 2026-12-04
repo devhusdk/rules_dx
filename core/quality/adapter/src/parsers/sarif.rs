@@ -1,3 +1,5 @@
+//! Parser for sarif output.
+
 use std::collections::HashMap;
 use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path};
 
@@ -5,7 +7,7 @@ use url::Url;
 
 use serde_sarif::sarif::{ArtifactLocation, Invocation, Notification, Region, ResultLevel, Sarif};
 
-use super::{FileFinding, ParseError, check_output_size, code_name};
+use super::common::{FileFinding, ParseError, check_output_size, code_name};
 use crate::{
     ColumnEncoding, Finding, LINE_END, Related, RelatedLocation, TextPosition, ToolSeverity,
 };

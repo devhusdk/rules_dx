@@ -1,4 +1,6 @@
-use super::{
+//! Parser for actionlint output.
+
+use super::common::{
     FileFinding, ParseError, as_text, code_name, known_relative, known_spelled, point,
     require_findings,
 };

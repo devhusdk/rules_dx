@@ -1,9 +1,11 @@
+//! Parser for roslyn output.
+
 use crate::ColumnEncoding;
 use serde_json::Value;
 
+use super::common::{FileFinding, ParseError, check_output_size};
 use super::rust_unused_deps::UnusedDependency;
 use super::sarif::{file_url_path, parse_sarif, suppressed};
-use super::{FileFinding, ParseError, check_output_size};
 
 const TOOL: &str = "roslyn";
 

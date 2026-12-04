@@ -1,4 +1,6 @@
-use super::{
+//! Parser for tombi output.
+
+use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_lexical, require_findings,
     unformatted_at,
 };

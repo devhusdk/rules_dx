@@ -1,6 +1,8 @@
+//! Parser for notebook outputs output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native, point};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, known_native, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 #[derive(Debug, Deserialize)]

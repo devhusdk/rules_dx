@@ -1,6 +1,8 @@
+//! Parser for scalafmt output.
+
 use std::path::Path;
 
-use super::{FileFinding, ParseError, Spelling, code_name, listed_paths};
+use super::common::{FileFinding, ParseError, Spelling, code_name, listed_paths};
 
 /// Parses scalafmt.
 ///

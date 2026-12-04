@@ -1,3 +1,4 @@
+use crate::parsers::common::MAX_OUTPUT_BYTES;
 use dx_atomic_fs::{EntryKind, LinkPolicy, Mechanism, classify, materialize_file, write_scratch};
 use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, SpawnSpec,
@@ -344,7 +345,7 @@ fn spawn_within(
         cwd: cwd.to_path_buf(),
         env: EnvPolicy::Controlled { vars: env.to_vec() },
         capture: CapturePolicy {
-            max_bytes: crate::parsers::MAX_OUTPUT_BYTES,
+            max_bytes: MAX_OUTPUT_BYTES,
         },
         timeout,
         descendants: Descendants::Owned,
@@ -1232,7 +1233,7 @@ mod tests {
         let cwd = std::env::temp_dir();
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
-        let limit = crate::parsers::MAX_OUTPUT_BYTES;
+        let limit = MAX_OUTPUT_BYTES;
         let flag = format!("--stdout-bytes={}", limit + 1);
         let err = spawn_with_timeout(
             &[probe.as_os_str(), OsStr::new(&flag)],

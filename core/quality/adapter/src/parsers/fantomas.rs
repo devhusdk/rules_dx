@@ -1,9 +1,11 @@
+//! Parser for fantomas output.
+
 use crate::{ColumnEncoding, TextPosition};
 use std::path::Path;
 
 use serde::Deserialize;
 
-use super::{
+use super::common::{
     FileFinding, ParseError, check_output_size, code_name, finding, known, unformatted_at,
 };
 use crate::ToolSeverity;

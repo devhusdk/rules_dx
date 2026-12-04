@@ -1,4 +1,8 @@
-use super::{FileFinding, ParseError, check_output_size, code_name, known, point, unformatted_at};
+//! Parser for psscriptanalyzer output.
+
+use super::common::{
+    FileFinding, ParseError, check_output_size, code_name, known, point, unformatted_at,
+};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "psscriptanalyzer";

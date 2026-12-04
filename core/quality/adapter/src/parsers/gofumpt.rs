@@ -1,4 +1,6 @@
-use super::{DiffExit, FileFinding, ParseError, diff_format};
+//! Parser for gofumpt output.
+
+use super::common::{DiffExit, FileFinding, ParseError, diff_format};
 
 /// Parses gofumpt.
 ///

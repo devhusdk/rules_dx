@@ -1,6 +1,8 @@
+//! Parser for jet output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, finding};
+use super::common::{FileFinding, ParseError, as_text, finding};
 
 const TOOL: &str = "jet";
 

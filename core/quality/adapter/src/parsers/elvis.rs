@@ -1,6 +1,10 @@
+//! Parser for elvis output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding, located, missing, numbered};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, located, missing, numbered,
+};
 
 const TOOL: &str = "elvis";
 

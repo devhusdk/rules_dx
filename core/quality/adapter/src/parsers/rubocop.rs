@@ -1,6 +1,8 @@
+//! Parser for rubocop output.
+
 use std::path::Path;
 
-use super::{FileFinding, ParseError, rubocop_json};
+use super::common::{FileFinding, ParseError, rubocop_json};
 
 /// Parses rubocop.
 ///

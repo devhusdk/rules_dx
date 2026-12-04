@@ -1,6 +1,8 @@
+//! Parser for pkl lsp output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, known_native, lines};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, known_native, lines};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "pkl_lsp";

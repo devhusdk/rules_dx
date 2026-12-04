@@ -1,7 +1,9 @@
+//! Parser for zig ast check output.
+
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::{FileFinding, ParseError, as_text, code_name, columned, finding, prefixed};
+use super::common::{FileFinding, ParseError, as_text, code_name, columned, finding, prefixed};
 
 const TOOL: &str = "zig_ast_check";
 

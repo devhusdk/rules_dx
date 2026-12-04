@@ -1,4 +1,6 @@
-use super::{
+//! Parser for docstrfmt output.
+
+use super::common::{
     FileFinding, ParseError, as_text, check_output_size, code_name, known_native, unformatted_at,
 };
 use crate::ColumnEncoding;

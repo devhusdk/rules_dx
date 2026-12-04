@@ -1,9 +1,11 @@
+//! Parser for spotbugs output.
+
 use std::path::Path;
 
 use serde_sarif::sarif::{Location, Region};
 
+use super::common::{FileFinding, ParseError, check_output_size};
 use super::sarif::{read_sarif, sarif_findings};
-use super::{FileFinding, ParseError, check_output_size};
 use crate::ColumnEncoding;
 
 fn file_name(path: &str) -> Option<&str> {

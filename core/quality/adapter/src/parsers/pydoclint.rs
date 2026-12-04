@@ -1,4 +1,8 @@
-use super::{FileFinding, ParseError, check_output_size, code_name, known_spelled, missing, point};
+//! Parser for pydoclint output.
+
+use super::common::{
+    FileFinding, ParseError, check_output_size, code_name, known_spelled, missing, point,
+};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 fn pydoclint_violation(line: &str) -> Result<(u64, &str, String), ParseError> {

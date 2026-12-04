@@ -1,9 +1,11 @@
+//! Parser for detekt output.
+
 use quick_xml::XmlVersion;
 use quick_xml::encoding::Decoder;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, missing};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, missing};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "detekt";

@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
+//! Parser for cfn lint output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "cfn_lint";

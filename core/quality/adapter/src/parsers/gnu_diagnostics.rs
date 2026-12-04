@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, finding, require_findings};
+//! Parser for gnu diagnostics output.
+
+use super::common::{FileFinding, ParseError, as_text, finding, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 

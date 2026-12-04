@@ -1,4 +1,6 @@
-use super::{
+//! Parser for jsonnetfmt output.
+
+use super::common::{
     FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths, prefixed, row_col,
 };
 use crate::ToolSeverity;

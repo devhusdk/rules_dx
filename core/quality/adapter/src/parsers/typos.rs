@@ -1,6 +1,8 @@
+//! Parser for typos output.
+
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, finding, known};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, finding, known};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "typos";

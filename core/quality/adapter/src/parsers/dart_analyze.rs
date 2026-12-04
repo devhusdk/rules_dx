@@ -1,6 +1,9 @@
+//! Parser for dart analyze output.
+
+use super::common::same_drive_path;
 use serde::Deserialize;
 
-use super::{FileFinding, ParseError, check_output_size, code_name, finding};
+use super::common::{FileFinding, ParseError, check_output_size, code_name, finding};
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "dart";
@@ -120,7 +123,7 @@ pub fn parse_dart_analyze(
         let Some(known) = files
             .iter()
             .copied()
-            .find(|known| super::same_drive_path(known, file))
+            .find(|known| same_drive_path(known, file))
         else {
             return Err(ParseError::UnknownFile {
                 tool: TOOL,

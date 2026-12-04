@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, unformatted_at};
+//! Parser for latexindent output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, unformatted_at};
 use crate::ColumnEncoding;
 
 const HOME_WARNING: &str = "Use of uninitialized value $homeDir in concatenation";

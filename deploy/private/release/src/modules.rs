@@ -1,3 +1,104 @@
+use std::fmt;
+
+use crate::candidate::{call_end, string_fields};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModuleError {
+    VersionMismatch {
+        have: String,
+        want: String,
+    },
+    RootOnlyOverride {
+        overrides: Vec<(String, &'static str)>,
+    },
+}
+
+impl fmt::Display for ModuleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::VersionMismatch { have, want } => write!(
+                f,
+                "release: MODULE.bazel module() version is {have:?}, want {want:?}; land the version bump first"
+            ),
+            Self::RootOnlyOverride { overrides } => write!(
+                f,
+                "release: MODULE.bazel overrides {}; depend on a released version first",
+                overrides
+                    .iter()
+                    .map(|(module, function)| format!("bazel_dep {module} with {function}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ModuleError {}
+
+type Call = Vec<(String, String)>;
+
+fn calls(text: &str, function: &str) -> Vec<Call> {
+    let mut found = Vec::new();
+    for (at, _) in text.match_indices(&format!("{function}(")) {
+        if at != 0
+            && text
+                .as_bytes()
+                .get(..at)
+                .is_none_or(|before| before.last() != Some(&b'\n'))
+        {
+            continue;
+        }
+        let open = at + function.len();
+        if let Some(close) = call_end(text, open)
+            && let Some(body) = text.get(open + 1..close)
+        {
+            let fields = string_fields(body, open + 1);
+            found.push(fields.into_iter().map(|f| (f.0, f.1)).collect());
+        }
+    }
+    found
+}
+
+fn field<'a>(call: &'a Call, key: &str) -> Option<&'a str> {
+    call.iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value.as_str())
+}
+
+pub fn module_version_error(text: &str, version: &str) -> Result<(), ModuleError> {
+    let have = calls(text, "module")
+        .iter()
+        .find_map(|call| field(call, "version").map(str::to_owned))
+        .unwrap_or_default();
+    if have != version {
+        return Err(ModuleError::VersionMismatch {
+            have,
+            want: version.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+const ROOT_ONLY_OVERRIDES: [&str; 2] = ["local_path_override", "git_override"];
+
+pub fn root_only_override_error(text: &str) -> Result<(), ModuleError> {
+    let deps = calls(text, "bazel_dep");
+    let overrides: Vec<(String, &'static str)> = ROOT_ONLY_OVERRIDES
+        .iter()
+        .flat_map(|&function| {
+            calls(text, function)
+                .into_iter()
+                .filter_map(|call| field(&call, "module_name").map(str::to_owned))
+                .filter(|name| deps.iter().any(|dep| field(dep, "name") == Some(name)))
+                .map(move |name| (name, function))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if overrides.is_empty() {
+        return Ok(());
+    }
+    Err(ModuleError::RootOnlyOverride { overrides })
+}
 
 #[cfg(test)]
 mod tests {
@@ -99,124 +200,4 @@ mod tests {
         );
         root_only_override_error(&text).expect("no overridden dep");
     }
-}
-use alloc::fmt;
-
-use crate::candidate::{call_end, string_fields};
-
-const ROOT_ONLY_OVERRIDES: [&str; 2] = ["local_path_override", "git_override"];
-
-/// Module error.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ModuleError {
-    /// Root only override.
-    RootOnlyOverride {
-        /// The overrides.
-        overrides: Vec<(String, &'static str)>,
-    },
-    /// Version mismatch.
-    VersionMismatch {
-        /// The have.
-        have: String,
-        /// The want.
-        want: String,
-    },
-}
-
-impl fmt::Display for ModuleError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::VersionMismatch { ref have, ref want } => write!(
-                f,
-                "release: MODULE.bazel module() version is {have:?}, want {want:?}; land the version bump first"
-            ),
-            Self::RootOnlyOverride { ref overrides } => write!(
-                f,
-                "release: MODULE.bazel overrides {}; depend on a released version first",
-                overrides
-                    .iter()
-                    .map(|(module, function)| format!("bazel_dep {module} with {function}"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        }
-    }
-}
-
-impl core::error::Error for ModuleError {}
-
-type Call = Vec<(String, String)>;
-
-fn calls(text: &str, function: &str) -> Vec<Call> {
-    let mut found = Vec::new();
-    for (at, _) in text.match_indices(&format!("{function}(")) {
-        if at != 0
-            && text
-                .as_bytes()
-                .get(..at)
-                .is_none_or(|before| before.last() != Some(&b'\n'))
-        {
-            continue;
-        }
-        let open = at + function.len();
-        if let Some(close) = call_end(text, open)
-            && let Some(body) = text.get(open + 1..close)
-        {
-            let fields = string_fields(body, open + 1);
-            found.push(fields.into_iter().map(|f| (f.0, f.1)).collect());
-        }
-    }
-    found
-}
-
-fn field<'a>(call: &'a Call, key: &str) -> Option<&'a str> {
-    call.iter()
-        .find(|(name, _)| name == key)
-        .map(|(_, value)| value.as_str())
-}
-
-/// Module version error.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn module_version_error(text: &str, version: &str) -> Result<(), ModuleError> {
-    let have = calls(text, "module")
-        .iter()
-        .find_map(|call| field(call, "version").map(str::to_owned))
-        .unwrap_or_default();
-    if have != version {
-        return Err(ModuleError::VersionMismatch {
-            have,
-            want: version.to_owned(),
-        });
-    }
-    Ok(())
-}
-
-/// Root only override error.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn root_only_override_error(text: &str) -> Result<(), ModuleError> {
-    let deps = calls(text, "bazel_dep");
-    let overrides: Vec<(String, &'static str)> = ROOT_ONLY_OVERRIDES
-        .iter()
-        .flat_map(|&function| {
-            calls(text, function)
-                .into_iter()
-                .filter_map(|call| field(&call, "module_name").map(str::to_owned))
-                .filter(|name| deps.iter().any(|dep| field(dep, "name") == Some(name)))
-                .map(move |name| (name, function))
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    if overrides.is_empty() {
-        return Ok(());
-    }
-    Err(ModuleError::RootOnlyOverride { overrides })
 }

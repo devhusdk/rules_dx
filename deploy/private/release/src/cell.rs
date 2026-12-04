@@ -1,22 +1,36 @@
-//! Release matrix cells: qualification records and their verification.
-
-use alloc::collections::{BTreeMap, BTreeSet};
-use core::error::Error as StdError;
-use core::fmt;
-use core::iter;
-use core::time::Duration;
-use std::env::consts::{ARCH, OS};
-use std::fs;
-use std::io;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::path::{Path, PathBuf};
-use std::thread;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::import_allowed;
 use serde::{Deserialize, Serialize};
 
-/// Check names every cell record lists, in order.
-const CHECKS: [&str; 12] = [
+pub const MATRIX_SCHEMA: &str = "release-matrix/v1";
+pub const RECORD_SCHEMA: &str = "release-cell/v1";
+
+pub const INSTALL_DIR: &str = "dx install \u{e9} \u{fc}";
+pub const MOVED_DIR: &str = "moved \u{fc}";
+
+pub const CONSUMER_DIR: &str = "consumer";
+pub const CONSUMER_MODULE: &str = "dx_release_consumer";
+pub const CONSUMER_FILES: [(&str, &str); 2] = [
+    ("consumer.BUILD.bazel", "BUILD.bazel"),
+    ("lib.rs", "src/lib.rs"),
+];
+
+pub const CONSUMER_CONFIG_BUILD: &str = "alias(
+    name = \"toolchains_on\",
+    actual = \"@rules_dx//config:toolchains_on\",
+    visibility = [\"//visibility:public\"],
+)
+";
+
+const WINDOWS_BAZELRC: &str = "startup --output_user_root=C:/bz
+startup --windows_enable_symlinks
+";
+
+pub const CHECKS: [&str; 12] = [
     "format",
     "digest",
     "determinism",
@@ -30,696 +44,210 @@ const CHECKS: [&str; 12] = [
     "relocate",
     "consumer",
 ];
-const CONSUMER_CONFIG_BUILD: &str = "alias(
-    name = \"toolchains_on\",
-    actual = \"@rules_dx//config:toolchains_on\",
-    visibility = [\"//visibility:public\"],
-)
-";
-const CONSUMER_DIR: &str = "consumer";
-/// Template files copied into the consumer workspace, as source and destination.
-pub const CONSUMER_FILES: [(&str, &str); 2] = [
-    ("consumer.BUILD.bazel", "BUILD.bazel"),
-    ("lib.rs", "src/lib.rs"),
-];
-const CONSUMER_MODULE: &str = "dx_release_consumer";
-const FORMATS: [&str; 2] = ["tar.gz", "zip"];
-const FROM_SOURCE: &str = "dx_prebuilt_source = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\ndx_prebuilt_source.from_source()\ndx_gazelle_source = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\ndx_gazelle_source.from_source()\nphp_launcher_source = use_extension(\"@rules_dx//php:extensions.bzl\", \"php\")\nphp_launcher_source.from_source()\nqt_launcher_source = use_extension(\"@rules_dx//qt:extensions.bzl\", \"qt\")\nqt_launcher_source.from_source()\n";
-const INSTALL_DIR: &str = "dx install \u{e9} \u{fc}";
-const MACHINES: [&str; 2] = ["x86_64", "aarch64"];
-const MATRIX_SCHEMA: &str = "release-matrix/v1";
-const MOVED_DIR: &str = "moved \u{fc}";
-/// Usage line for the `qualify` subcommand.
-pub const QUALIFY_USAGE: &str = "qualify --matrix <release_matrix.json> --cell <name> --archive <path> --rebuild <path> --work <dir> --sha <commit> --version <version> --workflow-ref <ref> --workflow-sha <commit> --run-id <id> --job <name> --out <record.json> [--consumer <template dir> --checkout <rules_dx dir> [--accept-licenses <id,id>]] [--symbols <zip> --symbols-rebuild <zip>]";
+
 const OSES: [&str; 3] = ["linux", "macos", "windows"];
-const RENAME_ATTEMPTS: u32 = 8;
-const RENAME_BACKOFF: Duration = Duration::from_millis(100);
-/// Schema tag of a cell record.
-pub const RECORD_SCHEMA: &str = "release-cell/v1";
-const STDOUT_HEAD: usize = 3000;
-const STDOUT_TAIL: usize = 1000;
-/// Usage line for the `verify` subcommand.
-pub const VERIFY_USAGE: &str = "verify --matrix <release_matrix.json> --records <dir> --archives <dir> --sha <commit> --version <version> --workflow-ref <ref>";
-/// Usage line for the `version` subcommand.
-pub const VERSION_USAGE: &str = "version --exe <path>";
-const WINDOWS_BAZELRC: &str = "startup --output_user_root=C:/bz
-startup --windows_enable_symlinks
-";
+const MACHINES: [&str; 2] = ["x86_64", "aarch64"];
+const FORMATS: [&str; 2] = ["tar.gz", "zip"];
 
-/// Facts about the archive a cell produced.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[non_exhaustive]
-pub struct ArchiveFacts {
-    /// Size in bytes.
-    pub bytes: u64,
-    /// File name.
-    pub name: String,
-    /// Hex SHA-256 digest.
-    pub sha256: String,
-}
-
-/// Facts about the shipped binary.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[non_exhaustive]
-pub struct BinaryFacts {
-    /// Target ABI name.
-    pub abi: String,
-    /// Size in bytes.
-    pub bytes: u64,
-    /// Container format name.
-    pub format: String,
-    /// Machine architecture name.
-    pub machine: String,
-    /// Imported libraries.
-    pub needed: Vec<String>,
-    /// Hex SHA-256 digest.
-    pub sha256: String,
-}
-
-/// One release matrix cell.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[non_exhaustive]
 pub struct Cell {
-    /// Target architecture label.
-    pub arch: String,
-    /// Executable member name.
-    pub exe: String,
-    /// Archive format, `tar.gz` or `zip`.
-    pub format: String,
-    /// Machine architecture, `x86_64` or `aarch64`.
-    pub machine: String,
-    /// Cell name.
     pub name: String,
-    /// Notice file names shipped under `notices/`.
-    pub notices: Vec<String>,
-    /// Operating system, `linux`, `macos` or `windows`.
     pub os: String,
-    /// Runtime library member names.
+    pub arch: String,
+    pub machine: String,
+    pub format: String,
+    pub exe: String,
     pub runtime: Vec<String>,
+    pub notices: Vec<String>,
 }
 
 impl Cell {
-    /// File name of the cell archive.
-    #[inline]
     #[must_use]
     pub fn archive_name(&self) -> String {
         format!("{}.{}", self.name, self.format)
     }
 }
 
-/// Verdict of one qualification check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-#[non_exhaustive]
-pub enum Verdict {
-    /// The check failed.
-    Failed,
-    /// The check passed.
-    Ok,
-    /// The check did not run.
-    Skipped,
-}
-
-impl Verdict {
-    /// Variant name as text.
-    #[inline]
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Failed => "Failed",
-            Self::Ok => "Ok",
-            Self::Skipped => "Skipped",
-        }
-    }
-}
-
-/// One named qualification check.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[non_exhaustive]
-pub struct Check {
-    /// Failure detail, empty when the check passed.
-    pub detail: String,
-    /// Check name.
-    pub name: String,
-    /// Check verdict.
-    pub verdict: Verdict,
-}
-
-/// One archive member.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[non_exhaustive]
-pub struct Member {
-    /// Unix mode bits.
-    pub mode: u32,
-    /// Member path.
-    pub name: String,
-    /// Hex SHA-256 digest.
-    pub sha256: String,
-}
-
-/// The runner that qualified a cell.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[non_exhaustive]
-pub struct RunnerFacts {
-    /// Runner architecture.
-    pub arch: String,
-    /// Runner operating system.
-    pub os: String,
-}
-
-/// Measured record of one qualified cell.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[non_exhaustive]
-pub struct CellRecord {
-    /// Archive facts.
-    pub archive: ArchiveFacts,
-    /// Binary facts.
-    pub binary: BinaryFacts,
-    /// Cell name.
-    pub cell: String,
-    /// Per-check verdicts.
-    pub checks: Vec<Check>,
-    /// Job name.
-    pub job: String,
-    /// Archive members.
-    pub members: Vec<Member>,
-    /// Overall verdict.
-    pub result: Verdict,
-    /// Run id.
-    pub run_id: String,
-    /// Runner facts.
-    pub runner: RunnerFacts,
-    /// Record schema tag.
-    pub schema: String,
-    /// Source commit.
-    pub sha: String,
-    /// Release version.
-    pub version: String,
-    /// Workflow ref.
-    pub workflow_ref: String,
-    /// Workflow commit.
-    pub workflow_sha: String,
-}
-
-impl CellRecord {
-    /// Renders the record as pretty JSON.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the record cannot be rendered.
-    #[inline]
-    pub fn render(&self) -> Result<String, CellError> {
-        crate::pretty_json(self).map_err(CellError::Render)
-    }
-}
-
-/// Output of one command run.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct RunOutput {
-    /// Standard error text.
-    pub stderr: String,
-    /// Standard output text.
-    pub stdout: String,
-    /// Whether the command exited successfully.
-    pub success: bool,
-}
-
-impl RunOutput {
-    /// Builds a command output.
-    #[inline]
-    #[must_use]
-    pub const fn new(success: bool, stdout: String, stderr: String) -> Self {
-        Self {
-            stderr,
-            stdout,
-            success,
-        }
-    }
-}
-
-/// Runs commands for qualification.
-pub trait Runner {
-    /// Runs `program` with `args` in `cwd`.
-    fn run(&self, program: &Path, args: &[&str], cwd: &Path) -> RunOutput;
-}
-
-#[derive(Debug, Clone)]
-struct Consumer {
-    accept_licenses: Vec<String>,
-    checkout: PathBuf,
-    template: PathBuf,
-}
-
-/// Expected provenance of every record.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Expected {
-    /// Source commit.
-    pub sha: String,
-    /// Release version.
-    pub version: String,
-    /// Workflow ref.
-    pub workflow_ref: String,
-}
-
-impl Expected {
-    /// Builds the expected provenance.
-    #[inline]
-    #[must_use]
-    pub const fn new(sha: String, version: String, workflow_ref: String) -> Self {
-        Self {
-            sha,
-            version,
-            workflow_ref,
-        }
-    }
-}
-
-/// Verification outcome of one matrix cell.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct CellOutcome {
-    /// Cell name.
-    pub cell: String,
-    /// Rejection reasons, empty when qualified.
-    pub reasons: Vec<String>,
-    /// The cell record, when one was found.
-    pub record: Option<CellRecord>,
-}
-
-impl CellOutcome {
-    /// Whether the cell has no rejection reasons.
-    #[inline]
-    #[must_use]
-    pub const fn qualified(&self) -> bool {
-        self.reasons.is_empty()
-    }
-}
-
-/// Verification outcome of a whole matrix.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Verification {
-    /// Per-cell outcomes.
-    pub cells: Vec<CellOutcome>,
-    /// Problems not tied to a matrix cell.
-    pub stray: Vec<String>,
-}
-
-impl Verification {
-    /// Whether every cell qualified and nothing is stray.
-    #[inline]
-    #[must_use]
-    pub fn ok(&self) -> bool {
-        self.stray.is_empty() && self.cells.iter().all(CellOutcome::qualified)
-    }
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Matrix {
-    cells: Vec<Cell>,
     schema: String,
+    cells: Vec<Cell>,
 }
 
-#[derive(Debug, Clone)]
-struct QualifyInputs {
-    archive: PathBuf,
-    cell: Cell,
-    consumer: Option<Consumer>,
-    job: String,
-    rebuild: PathBuf,
-    run_id: String,
-    runner_arch: String,
-    runner_os: String,
-    sha: String,
-    symbols: Option<Symbols>,
-    version: String,
-    work: PathBuf,
-    workflow_ref: String,
-    workflow_sha: String,
-}
-
-#[derive(Debug, Clone)]
-struct Symbols {
-    archive: PathBuf,
-    rebuild: PathBuf,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct VerifyArgs {
-    archives: PathBuf,
-    expected: Expected,
-    matrix: Vec<Cell>,
-    records: PathBuf,
-}
-
-struct Verdicts(Vec<Check>);
-
-impl Verdicts {
-    fn note(&mut self, name: &str, outcome: Result<(), String>) {
-        let (verdict, detail) = match outcome {
-            Ok(()) => (Verdict::Ok, String::new()),
-            Err(failure) => (Verdict::Failed, failure),
-        };
-        self.0.push(Check {
-            detail,
-            name: name.to_owned(),
-            verdict,
-        });
-    }
-}
-
-/// Error from reading, qualifying or verifying release cells.
 #[derive(Debug)]
-#[non_exhaustive]
 pub enum CellError {
-    /// Clearing a directory failed.
-    Clear {
-        /// The directory.
-        path: PathBuf,
-        /// The IO error.
-        source: io::Error,
+    Io(PathIoError),
+    Stage(Box<CellError>),
+    InsideCheckout {
+        dir: PathBuf,
+        checkout: PathBuf,
     },
-    /// A command failed.
+    Clear {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    Copy {
+        from: PathBuf,
+        source: std::io::Error,
+    },
+    InitWroteNoModule(PathIoError),
     Command {
-        /// Command line.
         command: String,
-        /// Trimmed standard error.
         stderr: String,
-        /// Clipped standard output.
         stdout: String,
     },
-    /// Copying a file failed.
-    Copy {
-        /// The source file.
-        from: PathBuf,
-        /// The IO error.
-        source: io::Error,
+    MatrixJson(serde_json::Error),
+    MatrixSchema {
+        schema: String,
     },
-    /// An empty id in the accepted license list.
-    EmptyLicenseId {
-        /// The whole list.
-        list: String,
-    },
-    /// A flag requires another flag.
-    FlagRequires {
-        /// The given flag.
-        flag: &'static str,
-        /// The flag it needs.
-        requires: &'static str,
-    },
-    /// A flag was given twice.
-    GivenTwice {
-        /// The flag.
-        flag: String,
-    },
-    /// `dx init` wrote no `MODULE.bazel`.
-    InitWroteNoModule(PathIoError),
-    /// The consumer directory is inside the checkout.
-    InsideCheckout {
-        /// The checkout.
-        checkout: PathBuf,
-        /// The consumer directory.
-        dir: PathBuf,
-    },
-    /// A filesystem operation failed.
-    Io(PathIoError),
-    /// A matrix cell is invalid.
-    MatrixCell {
-        /// The cell name.
+    MatrixEmpty,
+    MatrixDuplicate {
         cell: String,
-        /// Why it is invalid.
+    },
+    MatrixCell {
+        cell: String,
         reason: String,
     },
-    /// A cell name appears twice in the matrix.
-    MatrixDuplicate {
-        /// The cell name.
-        cell: String,
-    },
-    /// The matrix has no cells.
-    MatrixEmpty,
-    /// The matrix is not valid JSON.
-    MatrixJson(serde_json::Error),
-    /// The matrix schema tag is wrong.
-    MatrixSchema {
-        /// The schema found.
-        schema: String,
-    },
-    /// A required flag is missing.
-    MissingFlag {
-        /// The flag name.
-        name: String,
-    },
-    /// A flag needs a value.
-    NeedsValue {
-        /// The flag.
-        flag: String,
-    },
-    /// No `dx <version>` line in the output.
-    NoVersionLine {
-        /// The output.
-        stdout: String,
-    },
-    /// A record is not valid JSON.
     RecordJson {
-        /// The record path.
         path: PathBuf,
-        /// The parse error.
         source: serde_json::Error,
     },
-    /// A record schema tag is wrong.
     RecordSchema {
-        /// The record path.
         path: PathBuf,
-        /// The schema found.
         schema: String,
     },
-    /// Rendering JSON failed.
-    Render(dx_fingerprint::FingerprintError),
-    /// The `dx init` snippet already overrides `rules_dx`.
-    SnippetOverride,
-    /// The `dx init` snippet does not declare `rules_dx` once.
     SnippetRulesDx {
-        /// The snippet.
         snippet: String,
     },
-    /// Staging the consumer failed.
-    Stage(Box<Self>),
-    /// An unknown argument.
+    SnippetOverride,
     UnknownArgument {
-        /// The argument.
         flag: String,
     },
-    /// An unknown cell name.
-    UnknownCell {
-        /// The cell name.
+    NeedsValue {
+        flag: String,
+    },
+    GivenTwice {
+        flag: String,
+    },
+    MissingFlag {
         name: String,
     },
+    FlagRequires {
+        flag: &'static str,
+        requires: &'static str,
+    },
+    UnknownCell {
+        name: String,
+    },
+    EmptyLicenseId {
+        list: String,
+    },
+    NoVersionLine {
+        stdout: String,
+    },
+    Render(dx_fingerprint::FingerprintError),
 }
 
 impl fmt::Display for CellError {
-    #[inline]
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Clear {
-                ref path,
-                ref source,
-            } => {
-                write!(out, "cannot clear {}: {source}", path.display())
-            }
-            Self::Command {
-                ref command,
-                ref stderr,
-                ref stdout,
-            } => {
-                write!(out, "{command} failed: {stderr}")?;
-                if !stdout.is_empty() {
-                    write!(out, "\nstdout: {stdout}")?;
-                }
-                Ok(())
-            }
-            Self::Copy {
-                ref from,
-                ref source,
-            } => {
-                write!(out, "cannot copy {}: {source}", from.display())
-            }
-            Self::EmptyLicenseId { ref list } => {
-                write!(out, "--accept-licenses {} has an empty id", quoted(list))
-            }
-            Self::FlagRequires { flag, requires } => write!(out, "--{flag} needs --{requires}"),
-            Self::GivenTwice { ref flag } => write!(out, "{flag} given twice"),
-            Self::InitWroteNoModule(ref source) => {
-                write!(out, "dx init wrote no MODULE.bazel: {source}")
-            }
-            Self::InsideCheckout {
-                ref checkout,
-                ref dir,
-            } => write!(
-                out,
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(source) => write!(f, "{source}"),
+            Self::Stage(source) => write!(f, "stage: {source}"),
+            Self::InsideCheckout { dir, checkout } => write!(
+                f,
                 "{} is inside the checkout {}",
                 dir.display(),
                 checkout.display()
             ),
-            Self::Io(ref source) => write!(out, "{source}"),
-            Self::MatrixCell {
-                ref cell,
-                ref reason,
+            Self::Clear { path, source } => write!(f, "cannot clear {}: {source}", path.display()),
+            Self::Copy { from, source } => write!(f, "cannot copy {}: {source}", from.display()),
+            Self::InitWroteNoModule(source) => write!(f, "dx init wrote no MODULE.bazel: {source}"),
+            Self::Command {
+                command,
+                stderr,
+                stdout,
             } => {
-                write!(out, "release matrix: cell {}: {reason}", quoted(cell))
+                write!(f, "{command} failed: {stderr}")?;
+                if !stdout.is_empty() {
+                    write!(f, "\nstdout: {stdout}")?;
+                }
+                Ok(())
             }
-            Self::MatrixDuplicate { ref cell } => {
-                write!(out, "release matrix: duplicate cell {}", quoted(cell))
-            }
-            Self::MatrixEmpty => out.write_str("release matrix: no cells"),
-            Self::MatrixJson(ref source) => write!(out, "release matrix: {source}"),
-            Self::MatrixSchema { ref schema } => write!(
-                out,
-                "release matrix: schema {}, want {}",
-                quoted(schema),
-                quoted(MATRIX_SCHEMA)
+            Self::MatrixJson(source) => write!(f, "release matrix: {source}"),
+            Self::MatrixSchema { schema } => write!(
+                f,
+                "release matrix: schema {schema:?}, want {MATRIX_SCHEMA:?}"
             ),
-            Self::MissingFlag { ref name } => write!(out, "missing --{name}"),
-            Self::NeedsValue { ref flag } => write!(out, "{flag} needs a value"),
-            Self::NoVersionLine { ref stdout } => {
-                write!(out, "no `dx <version>` line in {}", quoted(stdout))
+            Self::MatrixEmpty => f.write_str("release matrix: no cells"),
+            Self::MatrixDuplicate { cell } => write!(f, "release matrix: duplicate cell {cell:?}"),
+            Self::MatrixCell { cell, reason } => {
+                write!(f, "release matrix: cell {cell:?}: {reason}")
             }
-            Self::RecordJson {
-                ref path,
-                ref source,
-            } => write!(out, "record {}: {source}", path.display()),
-            Self::RecordSchema {
-                ref path,
-                ref schema,
-            } => write!(
-                out,
-                "record {}: schema {}, want {}",
-                path.display(),
-                quoted(schema),
-                quoted(RECORD_SCHEMA)
+            Self::RecordJson { path, source } => write!(f, "record {}: {source}", path.display()),
+            Self::RecordSchema { path, schema } => write!(
+                f,
+                "record {}: schema {schema:?}, want {RECORD_SCHEMA:?}",
+                path.display()
             ),
-            Self::Render(ref source) => write!(out, "cannot render JSON: {source}"),
-            Self::SnippetOverride => {
-                out.write_str("dx init snippet already carries a local_path_override")
-            }
-            Self::SnippetRulesDx { ref snippet } => write!(
-                out,
+            Self::SnippetRulesDx { snippet } => write!(
+                f,
                 "dx init snippet must declare rules_dx exactly once: {snippet}"
             ),
-            Self::Stage(ref source) => write!(out, "stage: {source}"),
-            Self::UnknownArgument { ref flag } => {
-                write!(out, "unknown argument {}", quoted(flag))
+            Self::SnippetOverride => {
+                f.write_str("dx init snippet already carries a local_path_override")
             }
-            Self::UnknownCell { ref name } => write!(out, "unknown cell {}", quoted(name)),
+            Self::UnknownArgument { flag } => write!(f, "unknown argument {flag:?}"),
+            Self::NeedsValue { flag } => write!(f, "{flag} needs a value"),
+            Self::GivenTwice { flag } => write!(f, "{flag} given twice"),
+            Self::MissingFlag { name } => write!(f, "missing --{name}"),
+            Self::FlagRequires { flag, requires } => write!(f, "--{flag} needs --{requires}"),
+            Self::UnknownCell { name } => write!(f, "unknown cell {name:?}"),
+            Self::EmptyLicenseId { list } => {
+                write!(f, "--accept-licenses {list:?} has an empty id")
+            }
+            Self::NoVersionLine { stdout } => write!(f, "no `dx <version>` line in {stdout:?}"),
+            Self::Render(source) => write!(f, "cannot render JSON: {source}"),
         }
     }
 }
 
-impl StdError for CellError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn StdError> {
-        self.source()
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn StdError + 'static)> {
-        match *self {
-            Self::Clear {
-                ref source,
-                path: _,
-            }
-            | Self::Copy {
-                ref source,
-                from: _,
-            } => Some(source),
-            Self::InitWroteNoModule(ref source) | Self::Io(ref source) => Some(source),
-            Self::MatrixJson(ref source)
-            | Self::RecordJson {
-                ref source,
-                path: _,
-            } => Some(source),
-            Self::Render(ref source) => Some(source),
-            Self::Stage(ref source) => Some(source.as_ref()),
-            Self::Command {
-                command: _,
-                stderr: _,
-                stdout: _,
-            }
-            | Self::EmptyLicenseId { list: _ }
-            | Self::FlagRequires {
-                flag: _,
-                requires: _,
-            }
-            | Self::GivenTwice { flag: _ }
-            | Self::InsideCheckout {
-                checkout: _,
-                dir: _,
-            }
-            | Self::MatrixCell { cell: _, reason: _ }
-            | Self::MatrixDuplicate { cell: _ }
+impl std::error::Error for CellError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(source) | Self::InitWroteNoModule(source) => Some(source),
+            Self::Stage(source) => Some(source.as_ref()),
+            Self::Clear { source, .. } | Self::Copy { source, .. } => Some(source),
+            Self::MatrixJson(source) | Self::RecordJson { source, .. } => Some(source),
+            Self::Render(source) => Some(source),
+            Self::InsideCheckout { .. }
+            | Self::Command { .. }
+            | Self::MatrixSchema { .. }
             | Self::MatrixEmpty
-            | Self::MatrixSchema { schema: _ }
-            | Self::MissingFlag { name: _ }
-            | Self::NeedsValue { flag: _ }
-            | Self::NoVersionLine { stdout: _ }
-            | Self::RecordSchema { path: _, schema: _ }
+            | Self::MatrixDuplicate { .. }
+            | Self::MatrixCell { .. }
+            | Self::RecordSchema { .. }
+            | Self::SnippetRulesDx { .. }
             | Self::SnippetOverride
-            | Self::SnippetRulesDx { snippet: _ }
-            | Self::UnknownArgument { flag: _ }
-            | Self::UnknownCell { name: _ } => None,
+            | Self::UnknownArgument { .. }
+            | Self::NeedsValue { .. }
+            | Self::GivenTwice { .. }
+            | Self::MissingFlag { .. }
+            | Self::FlagRequires { .. }
+            | Self::UnknownCell { .. }
+            | Self::EmptyLicenseId { .. }
+            | Self::NoVersionLine { .. } => None,
         }
     }
 }
 
 impl From<PathIoError> for CellError {
-    #[inline]
     fn from(source: PathIoError) -> Self {
         Self::Io(source)
     }
 }
 
-fn quoted(text: &str) -> String {
-    format!("\"{}\"", text.escape_debug())
-}
-
-fn quoted_option(text: Option<&String>) -> String {
-    text.map_or_else(
-        || "None".to_owned(),
-        |found| format!("Some({})", quoted(found)),
-    )
-}
-
-fn quoted_list<I, S>(items: I) -> String
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<str>,
-{
-    let parts: Vec<String> = items
-        .into_iter()
-        .map(|item| quoted(item.as_ref()))
-        .collect();
-    format!("[{}]", parts.join(", "))
-}
-
-fn len_u64(len: usize) -> u64 {
-    u64::try_from(len).unwrap_or(u64::MAX)
-}
-
-/// Parses and validates a release matrix.
-///
-/// # Errors
-///
-/// Returns an error when the JSON, schema, or any cell is invalid, or when the matrix is empty.
-#[inline]
 pub fn parse_matrix(text: &str) -> Result<Vec<Cell>, CellError> {
     let matrix: Matrix = serde_json::from_str(text).map_err(CellError::MatrixJson)?;
     if matrix.schema != MATRIX_SCHEMA {
@@ -755,47 +283,170 @@ fn cell_error(cell: &Cell) -> Option<String> {
     ];
     for (field, value, allowed) in words {
         if !allowed.contains(&value.as_str()) {
-            return Some(format!(
-                "{field} {}, want one of {}",
-                quoted(value),
-                quoted_list(allowed)
-            ));
+            return Some(format!("{field} {value:?}, want one of {allowed:?}"));
         }
     }
     if cell.name.is_empty() || cell.arch.is_empty() {
         return Some("name and arch must be non-empty".to_owned());
     }
     let mut members: BTreeSet<&str> = ["LICENSE", "NOTICE", "IDENTITY.txt"].into_iter().collect();
-    for member in iter::once(&cell.exe).chain(&cell.runtime) {
+    for member in std::iter::once(&cell.exe).chain(&cell.runtime) {
         if member.contains('/') {
-            return Some(format!(
-                "member {} must be a top-level name",
-                quoted(member)
-            ));
+            return Some(format!("member {member:?} must be a top-level name"));
         }
         if let Some(reason) = dx_deploy_tools::member_name_error(member) {
             return Some(reason);
         }
         if !members.insert(member) {
-            return Some(format!("member {} is listed twice", quoted(member)));
+            return Some(format!("member {member:?} is listed twice"));
         }
     }
     let mut notices = BTreeSet::new();
     for notice in &cell.notices {
         if notice.contains('/') {
-            return Some(format!(
-                "notice {} must be a top-level name",
-                quoted(notice)
-            ));
+            return Some(format!("notice {notice:?} must be a top-level name"));
         }
         if let Some(reason) = dx_deploy_tools::member_name_error(notice) {
             return Some(reason);
         }
         if !notices.insert(notice) {
-            return Some(format!("notice {} is listed twice", quoted(notice)));
+            return Some(format!("notice {notice:?} is listed twice"));
         }
     }
     None
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verdict {
+    Ok,
+    Failed,
+    Skipped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Check {
+    pub name: String,
+    pub verdict: Verdict,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArchiveFacts {
+    pub name: String,
+    pub sha256: String,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BinaryFacts {
+    pub sha256: String,
+    pub bytes: u64,
+    pub format: String,
+    pub machine: String,
+    pub abi: String,
+    pub needed: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Member {
+    pub name: String,
+    pub mode: u32,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunnerFacts {
+    pub os: String,
+    pub arch: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CellRecord {
+    pub schema: String,
+    pub cell: String,
+    pub archive: ArchiveFacts,
+    pub binary: BinaryFacts,
+    pub members: Vec<Member>,
+    pub sha: String,
+    pub version: String,
+    pub workflow_ref: String,
+    pub workflow_sha: String,
+    pub run_id: String,
+    pub job: String,
+    pub runner: RunnerFacts,
+    pub checks: Vec<Check>,
+    pub result: Verdict,
+}
+
+impl CellRecord {
+    pub fn render(&self) -> Result<String, CellError> {
+        crate::pretty_json(self).map_err(CellError::Render)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunOutput {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+pub trait Runner {
+    fn run(&self, program: &Path, args: &[&str], cwd: &Path) -> RunOutput;
+}
+
+#[derive(Debug, Clone)]
+pub struct Consumer {
+    pub template: PathBuf,
+    pub checkout: PathBuf,
+    pub accept_licenses: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Symbols {
+    pub archive: PathBuf,
+    pub rebuild: PathBuf,
+}
+
+#[derive(Debug, Clone)]
+pub struct QualifyInputs {
+    pub cell: Cell,
+    pub archive: PathBuf,
+    pub rebuild: PathBuf,
+    pub work: PathBuf,
+    pub sha: String,
+    pub version: String,
+    pub workflow_ref: String,
+    pub workflow_sha: String,
+    pub run_id: String,
+    pub job: String,
+    pub runner_os: String,
+    pub runner_arch: String,
+    pub consumer: Option<Consumer>,
+    pub symbols: Option<Symbols>,
+}
+
+struct Verdicts(Vec<Check>);
+
+impl Verdicts {
+    fn note(&mut self, name: &str, outcome: Result<(), String>) {
+        let (verdict, detail) = match outcome {
+            Ok(()) => (Verdict::Ok, String::new()),
+            Err(detail) => (Verdict::Failed, detail),
+        };
+        self.0.push(Check {
+            name: name.to_owned(),
+            verdict,
+            detail,
+        });
+    }
 }
 
 fn magic_format(bytes: &[u8]) -> &'static str {
@@ -815,9 +466,9 @@ fn file_name(path: &Path) -> String {
 }
 
 fn sha256_file(path: &Path) -> Result<(String, u64), String> {
-    let read_error = |error: io::Error| format!("cannot read {}: {error}", path.display());
+    let read_error = |error: std::io::Error| format!("cannot read {}: {error}", path.display());
     let digest = dx_digest::sha256_file_hex(path).map_err(read_error)?;
-    let size = fs::metadata(path).map_err(read_error)?.len();
+    let size = std::fs::metadata(path).map_err(read_error)?.len();
     Ok((digest, size))
 }
 
@@ -829,17 +480,20 @@ fn container_for(os: &str) -> &'static str {
     }
 }
 
+const STDOUT_HEAD: usize = 3000;
+const STDOUT_TAIL: usize = 1000;
+
 fn clip(text: &str) -> String {
-    if text.len() <= STDOUT_HEAD.saturating_add(STDOUT_TAIL) {
+    if text.len() <= STDOUT_HEAD + STDOUT_TAIL {
         return text.to_owned();
     }
     let mut head = STDOUT_HEAD;
     while !text.is_char_boundary(head) {
-        head = head.saturating_sub(1);
+        head -= 1;
     }
-    let mut tail = text.len().saturating_sub(STDOUT_TAIL);
+    let mut tail = text.len() - STDOUT_TAIL;
     while !text.is_char_boundary(tail) {
-        tail = tail.saturating_add(1);
+        tail += 1;
     }
     format!(
         "{}\n...\n{}",
@@ -869,6 +523,8 @@ fn starlark_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+const FROM_SOURCE: &str = "dx_prebuilt_source = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\ndx_prebuilt_source.from_source()\ndx_gazelle_source = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\ndx_gazelle_source.from_source()\nphp_launcher_source = use_extension(\"@rules_dx//php:extensions.bzl\", \"php\")\nphp_launcher_source.from_source()\nqt_launcher_source = use_extension(\"@rules_dx//qt:extensions.bzl\", \"qt\")\nqt_launcher_source.from_source()\n";
+
 fn rules_dx_override(checkout: &Path) -> String {
     format!(
         "local_path_override(\n    module_name = \"rules_dx\",\n    path = {},\n)\n{FROM_SOURCE}",
@@ -876,7 +532,7 @@ fn rules_dx_override(checkout: &Path) -> String {
     )
 }
 
-fn consumer_module(init_module: &str, checkout: &Path) -> Result<String, CellError> {
+pub fn consumer_module(init_module: &str, checkout: &Path) -> Result<String, CellError> {
     let mut kept = Vec::new();
     let mut in_module = false;
     for line in init_module.lines() {
@@ -888,8 +544,8 @@ fn consumer_module(init_module: &str, checkout: &Path) -> Result<String, CellErr
             kept.push(line);
         }
     }
-    let joined = kept.join("\n");
-    let snippet = joined.trim();
+    let snippet = kept.join("\n");
+    let snippet = snippet.trim();
     if snippet.matches("bazel_dep(name = \"rules_dx\", ").count() != 1 {
         return Err(CellError::SnippetRulesDx {
             snippet: snippet.to_owned(),
@@ -906,7 +562,7 @@ fn consumer_module(init_module: &str, checkout: &Path) -> Result<String, CellErr
     ))
 }
 
-fn stage_consumer(
+pub fn stage_consumer(
     consumer: &Consumer,
     exe: &Path,
     work: &Path,
@@ -927,23 +583,23 @@ fn stage_consumer_in(
     let dir = work.join(CONSUMER_DIR);
     if dir.starts_with(&consumer.checkout) {
         return Err(CellError::InsideCheckout {
-            checkout: consumer.checkout.clone(),
             dir,
+            checkout: consumer.checkout.clone(),
         });
     }
     if dir.exists() {
-        fs::remove_dir_all(&dir).map_err(|source| CellError::Clear {
+        std::fs::remove_dir_all(&dir).map_err(|source| CellError::Clear {
             path: dir.clone(),
             source,
         })?;
     }
     path_io::create_dir_all(&dir)?;
-    let copy = |from: PathBuf, relative: &str| {
-        let target = dir.join(relative);
-        if let Some(parent) = target.parent() {
+    let copy = |from: PathBuf, to: &str| {
+        let to = dir.join(to);
+        if let Some(parent) = to.parent() {
             path_io::create_dir_all(parent)?;
         }
-        fs::copy(&from, target)
+        std::fs::copy(&from, to)
             .map(drop)
             .map_err(|source| CellError::Copy { from, source })
     };
@@ -958,7 +614,7 @@ fn stage_consumer_in(
     for id in &consumer.accept_licenses {
         init.extend(["--accept-license", id.as_str()]);
     }
-    drop(ran(runner, exe, &init, &dir)?);
+    ran(runner, exe, &init, &dir)?;
     let module_path = dir.join("MODULE.bazel");
     let written = path_io::read_to_string(&module_path).map_err(CellError::InitWroteNoModule)?;
     let module = consumer_module(&written, &consumer.checkout)?;
@@ -973,15 +629,15 @@ fn stage_consumer_in(
     }
     copy(consumer.checkout.join(".bazelversion"), ".bazelversion")?;
     if windows {
-        let rc_path = dir.join(".bazelrc");
-        let mut text = fs::read_to_string(&rc_path).unwrap_or_default();
+        let rc = dir.join(".bazelrc");
+        let mut text = std::fs::read_to_string(&rc).unwrap_or_default();
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }
         text.push_str(WINDOWS_BAZELRC);
-        path_io::write_scratch(&rc_path, text.as_bytes())?;
+        path_io::write_scratch(&rc, text.as_bytes())?;
     }
-    drop(ran(runner, exe, &["generate", "--apply"], &dir)?);
+    ran(runner, exe, &["generate", "--apply"], &dir)?;
     Ok(dir)
 }
 
@@ -991,9 +647,8 @@ fn version_check(runner: &dyn Runner, exe: &Path, cwd: &Path, version: &str) -> 
         return Ok(());
     }
     Err(format!(
-        "version printed {}, want it to contain {}",
-        quoted(stdout.trim()),
-        quoted(version)
+        "version printed {:?}, want it to contain {version:?}",
+        stdout.trim()
     ))
 }
 
@@ -1007,7 +662,7 @@ fn parse_identity(text: &str) -> BTreeMap<String, String> {
 #[cfg(unix)]
 fn installed_mode(path: &Path) -> Option<u32> {
     use std::os::unix::fs::PermissionsExt as _;
-    fs::metadata(path)
+    std::fs::metadata(path)
         .ok()
         .map(|meta| meta.permissions().mode() & 0o7777)
 }
@@ -1023,10 +678,7 @@ fn note_layout(
     exe: &Path,
     verdicts: &mut Verdicts,
 ) {
-    let have: BTreeSet<String> = listing
-        .iter()
-        .map(|&(ref entry, _, _)| entry.clone())
-        .collect();
+    let have: BTreeSet<String> = listing.iter().map(|entry| entry.0.clone()).collect();
     let want: BTreeSet<String> = ["LICENSE", "NOTICE", "IDENTITY.txt", cell.exe.as_str()]
         .into_iter()
         .chain(cell.runtime.iter().map(String::as_str))
@@ -1043,16 +695,16 @@ fn note_layout(
             Ok(())
         } else {
             Err(format!(
-                "missing {}, unexpected {}",
-                quoted_list(want.difference(&have)),
-                quoted_list(have.difference(&want))
+                "missing {:?}, unexpected {:?}",
+                want.difference(&have).collect::<Vec<_>>(),
+                have.difference(&want).collect::<Vec<_>>()
             ))
         },
     );
     let mut wrong: Vec<String> = listing
         .iter()
-        .filter(|&&(ref name, mode, _)| mode != if *name == cell.exe { 0o755 } else { 0o644 })
-        .map(|&(ref name, mode, _)| format!("{name} has mode {mode:o}"))
+        .filter(|(name, mode, _)| *mode != if *name == cell.exe { 0o755 } else { 0o644 })
+        .map(|(name, mode, _)| format!("{name} has mode {mode:o}"))
         .collect();
     if have.contains(cell.exe.as_str()) && installed_mode(exe) != Some(0o755) {
         wrong.push(format!("extracted {} is not mode 755", cell.exe));
@@ -1076,21 +728,15 @@ fn note_binary(
 ) {
     let cell = &inputs.cell;
     let identity =
-        parse_identity(&fs::read_to_string(install.join("IDENTITY.txt")).unwrap_or_default());
+        parse_identity(&std::fs::read_to_string(install.join("IDENTITY.txt")).unwrap_or_default());
     let mismatched: Vec<String> = [
         ("name", &cell.name),
         ("arch", &cell.machine),
         ("os", &cell.os),
     ]
     .into_iter()
-    .filter(|&(key, want)| identity.get(key) != Some(want))
-    .map(|(key, want)| {
-        format!(
-            "IDENTITY {key} is {}, want {}",
-            quoted_option(identity.get(key)),
-            quoted(want)
-        )
-    })
+    .filter(|(key, want)| identity.get(*key) != Some(*want))
+    .map(|(key, want)| format!("IDENTITY {key} is {:?}, want {want:?}", identity.get(key)))
     .collect();
     verdicts.note(
         "identity",
@@ -1100,45 +746,42 @@ fn note_binary(
             Err(mismatched.join("; "))
         },
     );
-    let inspected = fs::read(exe)
+    let image = std::fs::read(exe)
         .map_err(|error| format!("cannot read {}: {error}", cell.exe))
         .and_then(|bytes| {
             binary.sha256 = dx_digest::sha256_hex(&bytes);
-            binary.bytes = len_u64(bytes.len());
+            binary.bytes = bytes.len() as u64;
             dx_binfmt::inspect(&bytes).map_err(|error| error.to_string())
         })
-        .and_then(|found| match <[dx_binfmt::Image; 1]>::try_from(found) {
-            Ok([only]) => Ok(only),
-            Err(rest) => Err(format!("want one image, found {}", rest.len())),
+        .and_then(|images| match <[dx_binfmt::Image; 1]>::try_from(images) {
+            Ok([image]) => Ok(image),
+            Err(images) => Err(format!("want one image, found {}", images.len())),
         });
-    if let Ok(ref parsed) = inspected {
-        parsed.format.name().clone_into(&mut binary.format);
-        binary.machine.clone_from(&parsed.machine);
-        binary.abi = parsed.abi.name();
-        binary.needed.clone_from(&parsed.needed);
+    if let Ok(image) = &image {
+        image.format.name().clone_into(&mut binary.format);
+        binary.machine.clone_from(&image.machine);
+        binary.abi = image.abi.name();
+        binary.needed.clone_from(&image.needed);
     }
     verdicts.note(
         "binary",
-        inspected
-            .as_ref()
-            .map_err(String::clone)
-            .and_then(|parsed| {
-                let want = container_for(&cell.os);
-                if parsed.format.name() != want {
-                    return Err(format!("container {}, want {want}", parsed.format.name()));
-                }
-                if parsed.machine != cell.machine {
-                    return Err(format!("machine {}, want {}", parsed.machine, cell.machine));
-                }
-                Ok(())
-            }),
+        image.as_ref().map_err(String::clone).and_then(|image| {
+            let want = container_for(&cell.os);
+            if image.format.name() != want {
+                return Err(format!("container {}, want {want}", image.format.name()));
+            }
+            if image.machine != cell.machine {
+                return Err(format!("machine {}, want {}", image.machine, cell.machine));
+            }
+            Ok(())
+        }),
     );
     verdicts.note(
         "imports",
-        inspected
+        image
             .map_err(|error| format!("no image: {error}"))
-            .and_then(|parsed| {
-                let missing: Vec<&String> = parsed
+            .and_then(|image| {
+                let missing: Vec<&String> = image
                     .needed
                     .iter()
                     .filter(|needed| !import_allowed(&cell.os, needed, &cell.runtime))
@@ -1146,10 +789,7 @@ fn note_binary(
                 if missing.is_empty() {
                     Ok(())
                 } else {
-                    Err(format!(
-                        "not shipped and not a system import: {}",
-                        quoted_list(missing)
-                    ))
+                    Err(format!("not shipped and not a system import: {missing:?}"))
                 }
             }),
     );
@@ -1166,16 +806,15 @@ fn note_digests(
     verdicts.note(
         "digest",
         readable.and_then(|()| {
-            let text = fs::read_to_string(&sidecar)
+            let text = std::fs::read_to_string(&sidecar)
                 .map_err(|error| format!("cannot read the .sha256 sidecar: {error}"))?;
-            let first_word = text.split_whitespace().next().unwrap_or_default();
-            let listed = first_word.strip_prefix('\\').unwrap_or(first_word);
+            let listed = text.split_whitespace().next().unwrap_or_default();
+            let listed = listed.strip_prefix('\\').unwrap_or(listed);
             if listed == archive.sha256 {
                 Ok(())
             } else {
                 Err(format!(
-                    "sidecar lists {}, archive is {}",
-                    quoted(listed),
+                    "sidecar lists {listed:?}, archive is {}",
                     archive.sha256
                 ))
             }
@@ -1195,7 +834,10 @@ fn note_digests(
                     ))
                 }
             })
-            .and_then(|()| inputs.symbols.as_ref().map_or(Ok(()), symbols_match)),
+            .and_then(|()| match &inputs.symbols {
+                Some(symbols) => symbols_match(symbols),
+                None => Ok(()),
+            }),
     );
 }
 
@@ -1226,11 +868,11 @@ fn installed_checks(
         "relocate",
         renamed.and_then(|()| version_check(runner, &moved_exe, &home, &inputs.version)),
     );
-    let Some(ref consumer) = inputs.consumer else {
+    let Some(consumer) = &inputs.consumer else {
         verdicts.0.push(Check {
-            detail: "no --consumer".to_owned(),
             name: "consumer".to_owned(),
             verdict: Verdict::Skipped,
+            detail: "no --consumer".to_owned(),
         });
         return;
     };
@@ -1260,20 +902,23 @@ fn installed_checks(
     );
 }
 
+const RENAME_ATTEMPTS: u32 = 8;
+const RENAME_BACKOFF: std::time::Duration = std::time::Duration::from_millis(100);
+
 fn rename_with_retry(
     from: &Path,
     to: &Path,
     attempts: u32,
-    first_backoff: Duration,
-) -> io::Result<()> {
+    first_backoff: std::time::Duration,
+) -> std::io::Result<()> {
     let mut backoff = first_backoff;
-    let mut attempt = 1_u32;
+    let mut attempt = 1;
     loop {
-        match fs::rename(from, to) {
+        match std::fs::rename(from, to) {
             Err(_) if attempt < attempts && !to.exists() => {
-                thread::sleep(backoff);
+                std::thread::sleep(backoff);
                 backoff = backoff.saturating_mul(2);
-                attempt = attempt.saturating_add(1);
+                attempt += 1;
             }
             result => return result,
         }
@@ -1289,22 +934,22 @@ fn differing_members(inputs: &QualifyInputs) -> String {
         list(&inputs.archive, "determinism-archive"),
         list(&inputs.rebuild, "determinism-rebuild"),
     ) {
-        (Ok(first_list), Ok(second_list)) => (first_list, second_list),
+        (Ok(first), Ok(second)) => (first, second),
         (Err(error), _) | (_, Err(error)) => return error,
     };
     let mut names = Vec::new();
-    for &(ref member, mode, ref digest) in &first {
-        match second.iter().find(|&&(ref other, _, _)| other == member) {
-            None => names.push(format!("{member} (missing from rebuild)")),
-            Some(&(_, other_mode, ref other)) if other != digest || other_mode != mode => {
-                names.push(member.clone());
+    for (name, mode, sha256) in &first {
+        match second.iter().find(|(other, _, _)| other == name) {
+            None => names.push(format!("{name} (missing from rebuild)")),
+            Some((_, other_mode, other)) if other != sha256 || other_mode != mode => {
+                names.push(name.clone());
             }
             Some(_) => {}
         }
     }
-    for &(ref member, _, _) in &second {
-        if !first.iter().any(|&(ref other, _, _)| other == member) {
-            names.push(format!("{member} (only in rebuild)"));
+    for (name, _, _) in &second {
+        if !first.iter().any(|(other, _, _)| other == name) {
+            names.push(format!("{name} (only in rebuild)"));
         }
     }
     if names.is_empty() {
@@ -1326,66 +971,59 @@ fn symbols_match(symbols: &Symbols) -> Result<(), String> {
     }
 }
 
-fn qualify(inputs: &QualifyInputs, runner: &dyn Runner) -> CellRecord {
+pub fn qualify(inputs: &QualifyInputs, runner: &dyn Runner) -> CellRecord {
     let cell = &inputs.cell;
     let mut verdicts = Verdicts(Vec::new());
-    let archive_bytes = fs::read(&inputs.archive)
+    let bytes = std::fs::read(&inputs.archive)
         .map_err(|error| format!("cannot read {}: {error}", inputs.archive.display()));
-    let archive_name = file_name(&inputs.archive);
+    let name = file_name(&inputs.archive);
     let archive = ArchiveFacts {
-        bytes: archive_bytes.as_ref().map_or(0, |raw| len_u64(raw.len())),
-        name: archive_name.clone(),
-        sha256: archive_bytes
+        name: name.clone(),
+        sha256: bytes
             .as_ref()
-            .map(|raw| dx_digest::sha256_hex(raw))
+            .map(|bytes| dx_digest::sha256_hex(bytes))
             .unwrap_or_default(),
+        bytes: bytes.as_ref().map_or(0, |bytes| bytes.len() as u64),
     };
     verdicts.note(
         "format",
-        archive_bytes
-            .as_ref()
-            .map_err(String::clone)
-            .and_then(|raw| {
-                let found = magic_format(raw);
-                if found != cell.format {
-                    return Err(format!("archive is {found}, want {}", cell.format));
-                }
-                if archive_name != cell.archive_name() {
-                    return Err(format!(
-                        "archive is named {archive_name}, want {}",
-                        cell.archive_name()
-                    ));
-                }
-                Ok(())
-            }),
+        bytes.as_ref().map_err(String::clone).and_then(|bytes| {
+            let found = magic_format(bytes);
+            if found != cell.format {
+                return Err(format!("archive is {found}, want {}", cell.format));
+            }
+            if name != cell.archive_name() {
+                return Err(format!(
+                    "archive is named {name}, want {}",
+                    cell.archive_name()
+                ));
+            }
+            Ok(())
+        }),
     );
     note_digests(
         inputs,
         &archive,
-        archive_bytes.as_ref().map(drop).map_err(String::clone),
+        bytes.as_ref().map(drop).map_err(String::clone),
         &mut verdicts,
     );
-    let extracted =
-        dx_deploy_tools::archive_extract(&inputs.archive, &inputs.work.join(INSTALL_DIR))
-            .map_err(|error| format!("cannot extract: {error}"));
-    verdicts.note(
-        "extract",
-        extracted.as_ref().map(drop).map_err(String::clone),
-    );
+    let listing = dx_deploy_tools::archive_extract(&inputs.archive, &inputs.work.join(INSTALL_DIR))
+        .map_err(|error| format!("cannot extract: {error}"));
+    verdicts.note("extract", listing.as_ref().map(drop).map_err(String::clone));
     let mut binary = BinaryFacts::default();
-    let members = if let Ok(ref listing) = extracted {
+    let members = if let Ok(listing) = &listing {
         installed_checks(inputs, listing, runner, &mut verdicts, &mut binary);
         listing
             .iter()
-            .map(|&(ref member, mode, ref digest)| Member {
-                mode,
-                name: member.clone(),
-                sha256: digest.clone(),
+            .map(|(name, mode, sha256)| Member {
+                name: name.clone(),
+                mode: *mode,
+                sha256: sha256.clone(),
             })
             .collect()
     } else {
-        for blocked in &CHECKS[4..] {
-            verdicts.note(blocked, Err("blocked: extract failed".to_owned()));
+        for name in &CHECKS[4..] {
+            verdicts.note(name, Err("blocked: extract failed".to_owned()));
         }
         Vec::new()
     };
@@ -1395,24 +1033,31 @@ fn qualify(inputs: &QualifyInputs, runner: &dyn Runner) -> CellRecord {
         Verdict::Failed
     };
     CellRecord {
+        schema: RECORD_SCHEMA.to_owned(),
+        cell: cell.name.clone(),
         archive,
         binary,
-        cell: cell.name.clone(),
-        checks: verdicts.0,
-        job: inputs.job.clone(),
         members,
-        result,
-        run_id: inputs.run_id.clone(),
-        runner: RunnerFacts {
-            arch: inputs.runner_arch.clone(),
-            os: inputs.runner_os.clone(),
-        },
-        schema: RECORD_SCHEMA.to_owned(),
         sha: inputs.sha.clone(),
         version: inputs.version.clone(),
         workflow_ref: inputs.workflow_ref.clone(),
         workflow_sha: inputs.workflow_sha.clone(),
+        run_id: inputs.run_id.clone(),
+        job: inputs.job.clone(),
+        runner: RunnerFacts {
+            os: inputs.runner_os.clone(),
+            arch: inputs.runner_arch.clone(),
+        },
+        checks: verdicts.0,
+        result,
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Expected {
+    pub sha: String,
+    pub version: String,
+    pub workflow_ref: String,
 }
 
 fn record_errors(
@@ -1433,11 +1078,7 @@ fn record_errors(
     ];
     for (field, have, want) in pairs {
         if have != want {
-            errors.push(format!(
-                "{field} is {}, want {}",
-                quoted(have),
-                quoted(want)
-            ));
+            errors.push(format!("{field} is {have:?}, want {want:?}"));
         }
     }
     match sha256_file(&archives.join(&record.archive.name)) {
@@ -1455,11 +1096,7 @@ fn record_errors(
         .map(|check| check.name.as_str())
         .collect();
     if names != CHECKS {
-        errors.push(format!(
-            "checks are {}, want {}",
-            quoted_list(&names),
-            quoted_list(CHECKS)
-        ));
+        errors.push(format!("checks are {names:?}, want {CHECKS:?}"));
     }
     for check in record
         .checks
@@ -1467,14 +1104,12 @@ fn record_errors(
         .filter(|check| check.verdict != Verdict::Ok)
     {
         errors.push(format!(
-            "check {} is {}: {}",
-            check.name,
-            check.verdict.as_str(),
-            check.detail
+            "check {} is {:?}: {}",
+            check.name, check.verdict, check.detail
         ));
     }
     if record.result != Verdict::Ok {
-        errors.push(format!("result is {}", record.result.as_str()));
+        errors.push(format!("result is {:?}", record.result));
     }
     errors
 }
@@ -1495,8 +1130,32 @@ fn read_record(path: &Path) -> Result<CellRecord, CellError> {
     Ok(record)
 }
 
-/// Verifies every matrix cell against its record and archive.
-#[inline]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellOutcome {
+    pub cell: String,
+    pub record: Option<CellRecord>,
+    pub reasons: Vec<String>,
+}
+
+impl CellOutcome {
+    #[must_use]
+    pub fn qualified(&self) -> bool {
+        self.reasons.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Verification {
+    pub cells: Vec<CellOutcome>,
+    pub stray: Vec<String>,
+}
+
+impl Verification {
+    pub fn ok(&self) -> bool {
+        self.stray.is_empty() && self.cells.iter().all(CellOutcome::qualified)
+    }
+}
+
 #[must_use]
 pub fn verify_each(
     matrix: &[Cell],
@@ -1508,14 +1167,14 @@ pub fn verify_each(
         .iter()
         .map(|cell| CellOutcome {
             cell: cell.name.clone(),
-            reasons: Vec::new(),
             record: None,
+            reasons: Vec::new(),
         })
         .collect();
     let mut stray = Vec::new();
-    let mut paths: Vec<PathBuf> = match fs::read_dir(records) {
+    let mut paths: Vec<PathBuf> = match std::fs::read_dir(records) {
         Ok(entries) => entries
-            .filter_map(|entry| entry.ok().map(|found| found.path()))
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
             .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
             .filter(|path| !path.to_string_lossy().ends_with(".spdx.json"))
             .collect(),
@@ -1530,21 +1189,21 @@ pub fn verify_each(
     paths.sort();
     for path in paths {
         let record = match read_record(&path) {
-            Ok(parsed) => parsed,
+            Ok(record) => record,
             Err(error) => {
                 stray.push(error.to_string());
                 continue;
             }
         };
-        let Some((outcome, matching)) = cells
+        let Some((outcome, cell)) = cells
             .iter_mut()
             .zip(matrix)
-            .find(|&(_, candidate)| candidate.name == record.cell)
+            .find(|(_, cell)| cell.name == record.cell)
         else {
             stray.push(format!(
-                "record {}: unknown cell {}",
+                "record {}: unknown cell {:?}",
                 path.display(),
-                quoted(&record.cell)
+                record.cell
             ));
             continue;
         };
@@ -1556,21 +1215,15 @@ pub fn verify_each(
         }
         outcome
             .reasons
-            .extend(record_errors(matching, &record, archives, expected));
+            .extend(record_errors(cell, &record, archives, expected));
         outcome.record = Some(record);
     }
     for outcome in cells.iter_mut().filter(|outcome| outcome.record.is_none()) {
-        outcome.reasons.push("no record".to_owned());
+        outcome.reasons.push("no record".to_string());
     }
     Verification { cells, stray }
 }
 
-/// Verifies the matrix and returns every record, or all rejection messages.
-///
-/// # Errors
-///
-/// Returns the rejection messages when any cell fails verification.
-#[inline]
 pub fn verify(
     matrix: &[Cell],
     records: &Path,
@@ -1597,25 +1250,25 @@ pub fn verify(
     Err(errors)
 }
 
-fn parse_flags<'args>(
-    args: &'args [String],
+fn parse_flags<'a>(
+    args: &'a [String],
     required: &[&str],
     optional: &[&str],
-) -> Result<BTreeMap<&'args str, &'args str>, CellError> {
+) -> Result<BTreeMap<&'a str, &'a str>, CellError> {
     let mut flags = BTreeMap::new();
     let mut rest = args;
-    while let &[ref head, ref tail @ ..] = rest {
-        let Some(name) = head
+    while let [flag, tail @ ..] = rest {
+        let Some(name) = flag
             .strip_prefix("--")
             .filter(|name| required.contains(name) || optional.contains(name))
         else {
-            return Err(CellError::UnknownArgument { flag: head.clone() });
+            return Err(CellError::UnknownArgument { flag: flag.clone() });
         };
-        let &[ref value, ref after @ ..] = tail else {
-            return Err(CellError::NeedsValue { flag: head.clone() });
+        let [value, after @ ..] = tail else {
+            return Err(CellError::NeedsValue { flag: flag.clone() });
         };
         if flags.insert(name, value.as_str()).is_some() {
-            return Err(CellError::GivenTwice { flag: head.clone() });
+            return Err(CellError::GivenTwice { flag: flag.clone() });
         }
         rest = after;
     }
@@ -1635,7 +1288,11 @@ fn read_matrix(path: &str) -> Result<Vec<Cell>, CellError> {
     parse_matrix(&path_io::read_to_string(Path::new(path))?)
 }
 
-fn parse_qualify_args(
+pub const QUALIFY_USAGE: &str = "qualify --matrix <release_matrix.json> --cell <name> --archive <path> --rebuild <path> --work <dir> --sha <commit> --version <version> --workflow-ref <ref> --workflow-sha <commit> --run-id <id> --job <name> --out <record.json> [--consumer <template dir> --checkout <rules_dx dir> [--accept-licenses <id,id>]] [--symbols <zip> --symbols-rebuild <zip>]";
+
+pub const VERIFY_USAGE: &str = "verify --matrix <release_matrix.json> --records <dir> --archives <dir> --sha <commit> --version <version> --workflow-ref <ref>";
+
+pub fn parse_qualify_args(
     args: &[String],
     runner_os: &str,
     runner_arch: &str,
@@ -1689,9 +1346,9 @@ fn parse_qualify_args(
     };
     let consumer = match (flags.get("consumer"), flags.get("checkout")) {
         (Some(template), Some(checkout)) => Some(Consumer {
-            accept_licenses,
-            checkout: PathBuf::from(*checkout),
             template: PathBuf::from(*template),
+            checkout: PathBuf::from(*checkout),
+            accept_licenses,
         }),
         (Some(_), None) => {
             return Err(CellError::FlagRequires {
@@ -1716,31 +1373,31 @@ fn parse_qualify_args(
     let name = flag(&flags, "cell");
     let cell = read_matrix(&flag(&flags, "matrix"))?
         .into_iter()
-        .find(|candidate| candidate.name == name)
+        .find(|cell| cell.name == name)
         .ok_or(CellError::UnknownCell { name })?;
     let inputs = QualifyInputs {
-        archive: PathBuf::from(flag(&flags, "archive")),
         cell,
-        consumer,
-        job: flag(&flags, "job"),
+        archive: PathBuf::from(flag(&flags, "archive")),
         rebuild: PathBuf::from(flag(&flags, "rebuild")),
-        run_id: flag(&flags, "run-id"),
-        runner_arch: runner_arch.to_owned(),
-        runner_os: runner_os.to_owned(),
-        sha: flag(&flags, "sha"),
-        symbols,
-        version: flag(&flags, "version"),
         work: PathBuf::from(flag(&flags, "work")),
+        sha: flag(&flags, "sha"),
+        version: flag(&flags, "version"),
         workflow_ref: flag(&flags, "workflow-ref"),
         workflow_sha: flag(&flags, "workflow-sha"),
+        run_id: flag(&flags, "run-id"),
+        job: flag(&flags, "job"),
+        runner_os: runner_os.to_owned(),
+        runner_arch: runner_arch.to_owned(),
+        consumer,
+        symbols,
     };
     Ok((inputs, PathBuf::from(flag(&flags, "out"))))
 }
 
 fn parse_license_ids(list: &str) -> Result<Vec<String>, CellError> {
     list.split(',')
-        .map(|raw| {
-            let id = raw.trim();
+        .map(|id| {
+            let id = id.trim();
             if id.is_empty() {
                 Err(CellError::EmptyLicenseId {
                     list: list.to_owned(),
@@ -1752,7 +1409,15 @@ fn parse_license_ids(list: &str) -> Result<Vec<String>, CellError> {
         .collect()
 }
 
-fn parse_verify_args(args: &[String]) -> Result<VerifyArgs, CellError> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifyArgs {
+    pub matrix: Vec<Cell>,
+    pub records: PathBuf,
+    pub archives: PathBuf,
+    pub expected: Expected,
+}
+
+pub fn parse_verify_args(args: &[String]) -> Result<VerifyArgs, CellError> {
     let flags = parse_flags(
         args,
         &[
@@ -1766,67 +1431,54 @@ fn parse_verify_args(args: &[String]) -> Result<VerifyArgs, CellError> {
         &[],
     )?;
     Ok(VerifyArgs {
+        matrix: read_matrix(&flag(&flags, "matrix"))?,
+        records: PathBuf::from(flag(&flags, "records")),
         archives: PathBuf::from(flag(&flags, "archives")),
         expected: Expected {
             sha: flag(&flags, "sha"),
             version: flag(&flags, "version"),
             workflow_ref: flag(&flags, "workflow-ref"),
         },
-        matrix: read_matrix(&flag(&flags, "matrix"))?,
-        records: PathBuf::from(flag(&flags, "records")),
     })
 }
 
-/// Parses `qualify` arguments, qualifies the cell, and writes the record.
-///
-/// # Errors
-///
-/// Returns an error when the arguments are invalid or the record cannot be written.
-#[inline]
 pub fn qualify_main(args: &[String], runner: &dyn Runner) -> Result<CellRecord, CellError> {
-    let (inputs, out) = parse_qualify_args(args, OS, ARCH)?;
+    let (inputs, out) = parse_qualify_args(args, std::env::consts::OS, std::env::consts::ARCH)?;
     let record = qualify(&inputs, runner);
     path_io::write_scratch(&out, record.render()?.as_bytes())?;
     Ok(record)
 }
 
-/// Renders a verification as text, one line per outcome.
-#[inline]
 #[must_use]
 pub fn render_verification(verification: &Verification) -> String {
-    let mut lines: Vec<String> = Vec::new();
+    let mut text = String::new();
     for outcome in &verification.cells {
-        match outcome.record.as_ref().filter(|_| outcome.qualified()) {
-            Some(record) => lines.push(format!(
-                "{} qualified {} sha256 {} sha {} version {} job {} run {}\n",
-                record.cell,
-                record.archive.name,
-                record.archive.sha256,
-                record.sha,
-                record.version,
-                record.job,
-                record.run_id
-            )),
-            None => {
-                lines.push(format!("{} rejected\n", outcome.cell));
-                for reason in &outcome.reasons {
-                    lines.push(format!("  {reason}\n"));
-                }
+        if let (Some(record), true) = (&outcome.record, outcome.qualified()) {
+            {
+                text.push_str(&format!(
+                    "{} qualified {} sha256 {} sha {} version {} job {} run {}\n",
+                    record.cell,
+                    record.archive.name,
+                    record.archive.sha256,
+                    record.sha,
+                    record.version,
+                    record.job,
+                    record.run_id
+                ));
+            }
+        } else {
+            text.push_str(&format!("{} rejected\n", outcome.cell));
+            for reason in &outcome.reasons {
+                text.push_str(&format!("  {reason}\n"));
             }
         }
     }
     for problem in &verification.stray {
-        lines.push(format!("stray: {problem}\n"));
+        text.push_str(&format!("stray: {problem}\n"));
     }
-    lines.concat()
+    text
 }
 
-/// Parses `verify` arguments and verifies the matrix, returning success and the report.
-///
-/// # Errors
-///
-/// Returns an error when the arguments or the matrix are invalid.
-#[inline]
 pub fn verify_main(args: &[String]) -> Result<(bool, String), CellError> {
     let parsed = parse_verify_args(args)?;
     let verification = verify_each(
@@ -1838,7 +1490,9 @@ pub fn verify_main(args: &[String]) -> Result<(bool, String), CellError> {
     Ok((verification.ok(), render_verification(&verification)))
 }
 
-fn printed_version(stdout: &str) -> Result<String, CellError> {
+pub const VERSION_USAGE: &str = "version --exe <path>";
+
+pub fn printed_version(stdout: &str) -> Result<String, CellError> {
     stdout
         .lines()
         .find_map(|line| line.strip_prefix("dx "))
@@ -1849,12 +1503,6 @@ fn printed_version(stdout: &str) -> Result<String, CellError> {
         })
 }
 
-/// Runs `--version` on the executable and returns the printed version.
-///
-/// # Errors
-///
-/// Returns an error when the arguments are invalid, the run fails, or no version line is printed.
-#[inline]
 pub fn version_main(args: &[String], runner: &dyn Runner) -> Result<String, CellError> {
     let flags = parse_flags(args, &["exe"], &[])?;
     let stdout = ran(
@@ -1868,4 +1516,4 @@ pub fn version_main(args: &[String], runner: &dyn Runner) -> Result<String, Cell
 
 #[cfg(test)]
 #[path = "cell_tests.rs"]
-pub(in crate) mod tests;
+pub(crate) mod tests;

@@ -1,17 +1,290 @@
+use std::collections::BTreeMap;
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+pub const LEDGER_SCHEMA: &str = "release-ledger/v1";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OpState {
+    Validated,
+    Executed,
+    Failed,
+    Partial,
+    NotAuthorized,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpRecord {
+    pub operation: String,
+    pub subject: String,
+    pub state: OpState,
+    pub detail: String,
+}
+
+impl OpRecord {
+    #[must_use]
+    pub fn new(operation: &str, subject: &str, state: OpState, detail: &str) -> Self {
+        Self {
+            operation: operation.to_owned(),
+            subject: subject.to_owned(),
+            state,
+            detail: detail.to_owned(),
+        }
+    }
+}
+
+#[must_use]
+pub fn render_ledger(records: &[OpRecord]) -> String {
+    let mut sorted = records.to_vec();
+    sorted.sort_by(|a, b| (&a.operation, &a.subject).cmp(&(&b.operation, &b.subject)));
+    let value = serde_json::json!({ "records": sorted, "schema": LEDGER_SCHEMA });
+    let mut text = serde_json::to_string_pretty(&value).unwrap_or_default();
+    text.push('\n');
+    text
+}
+
+#[must_use]
+pub fn ledger_exit(records: &[OpRecord]) -> i32 {
+    let bad = records
+        .iter()
+        .any(|record| matches!(record.state, OpState::Failed | OpState::Partial));
+    i32::from(bad)
+}
+
+#[derive(Debug)]
+pub enum LedgerError {
+    ReleaseJson(serde_json::Error),
+    GhRun(dx_process::capture::RunError),
+    GhFailed { stderr: String },
+}
+
+impl fmt::Display for LedgerError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ReleaseJson(source) => write!(f, "release: cannot parse release JSON: {source}"),
+            Self::GhRun(source) => write!(f, "cannot run gh: {source}"),
+            Self::GhFailed { stderr } => f.write_str(stderr),
+        }
+    }
+}
+
+impl std::error::Error for LedgerError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::ReleaseJson(source) => Some(source),
+            Self::GhRun(source) => Some(source),
+            Self::GhFailed { .. } => None,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct RemoteRelease {
+    pub draft: bool,
+    pub assets: BTreeMap<String, Option<String>>,
+}
+
+#[derive(Deserialize)]
+struct ReleaseJson {
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    assets: Vec<AssetJson>,
+}
+
+#[derive(Deserialize)]
+struct AssetJson {
+    name: String,
+    digest: Option<String>,
+}
+
+pub fn parse_release_assets(json: &str) -> Result<RemoteRelease, LedgerError> {
+    let release: ReleaseJson = serde_json::from_str(json).map_err(LedgerError::ReleaseJson)?;
+    let assets = release
+        .assets
+        .into_iter()
+        .map(|asset| {
+            let digest = asset
+                .digest
+                .as_deref()
+                .and_then(|text| text.strip_prefix("sha256:"))
+                .map(str::to_owned);
+            (asset.name, digest)
+        })
+        .collect();
+    Ok(RemoteRelease {
+        draft: release.draft,
+        assets,
+    })
+}
+
+#[must_use]
+pub fn reconcile_assets(
+    staged: &[(String, String)],
+    remote: &RemoteRelease,
+    approved: bool,
+) -> (Vec<OpRecord>, Vec<String>) {
+    let mut records = Vec::new();
+    let mut pending = Vec::new();
+    for (name, sha) in staged {
+        match remote.assets.get(name) {
+            None if !approved => records.push(OpRecord::new(
+                "asset-upload",
+                name,
+                OpState::NotAuthorized,
+                "upload needs owner approval",
+            )),
+            None if !remote.draft => records.push(OpRecord::new(
+                "asset-upload",
+                name,
+                OpState::Partial,
+                "release is published; asset is missing and will not be added",
+            )),
+            None => pending.push(name.clone()),
+            Some(Some(digest)) if digest == sha => records.push(OpRecord::new(
+                "asset-upload",
+                name,
+                OpState::Validated,
+                "remote digest matches",
+            )),
+            Some(Some(digest)) => records.push(OpRecord::new(
+                "asset-upload",
+                name,
+                OpState::Failed,
+                &format!("mismatched existing asset: remote sha256 {digest}, staged {sha}"),
+            )),
+            Some(None) => records.push(OpRecord::new(
+                "asset-upload",
+                name,
+                OpState::Failed,
+                "mismatched existing asset: remote has no sha256 digest",
+            )),
+        }
+    }
+    for name in remote.assets.keys() {
+        if !staged.iter().any(|(staged_name, _)| staged_name == name) {
+            records.push(OpRecord::new(
+                "asset-upload",
+                name,
+                OpState::Failed,
+                "unexpected extra asset on the release",
+            ));
+        }
+    }
+    (records, pending)
+}
+
+pub trait ReleaseBackend {
+    fn view(&self, tag: &str) -> Result<String, LedgerError>;
+    fn upload(&self, tag: &str, path: &str) -> Result<String, LedgerError>;
+}
+
+pub fn sync_assets(
+    backend: &dyn ReleaseBackend,
+    tag: &str,
+    staged: &[(String, String)],
+    paths: &BTreeMap<String, String>,
+    approved: bool,
+) -> Vec<OpRecord> {
+    let first = backend
+        .view(tag)
+        .and_then(|json| parse_release_assets(&json));
+    let remote = match first {
+        Ok(remote) => remote,
+        Err(err) => {
+            return vec![OpRecord::new(
+                "release-view",
+                tag,
+                OpState::Failed,
+                &err.to_string(),
+            )];
+        }
+    };
+    let (records, pending) = reconcile_assets(staged, &remote, approved);
+    if pending.is_empty() {
+        return records;
+    }
+    let mut failures = Vec::new();
+    let mut attempted = 0;
+    for name in &pending {
+        attempted += 1;
+        let path = paths.get(name).map_or(name.as_str(), String::as_str);
+        if let Err(err) = backend.upload(tag, path) {
+            failures.push((name.clone(), err));
+            break;
+        }
+    }
+    let after = backend
+        .view(tag)
+        .and_then(|json| parse_release_assets(&json));
+    let remote = match after {
+        Ok(remote) => remote,
+        Err(err) => {
+            return vec![OpRecord::new(
+                "release-view",
+                tag,
+                OpState::Failed,
+                &err.to_string(),
+            )];
+        }
+    };
+    let (mut records, missing) = reconcile_assets(staged, &remote, approved);
+    for name in &missing {
+        if failures.iter().any(|(failed, _)| failed == name) {
+            continue;
+        }
+        let detail = if pending.iter().take(attempted).any(|asked| asked == name) {
+            "uploaded, but the release does not list the asset"
+        } else {
+            "not uploaded: an earlier upload failed"
+        };
+        records.push(OpRecord::new("asset-upload", name, OpState::Failed, detail));
+    }
+    let uploaded_any = pending.iter().any(|name| remote.assets.contains_key(name));
+    for (name, err) in failures {
+        let state = if uploaded_any {
+            OpState::Partial
+        } else {
+            OpState::Failed
+        };
+        records.retain(|record| record.subject != name);
+        records.push(OpRecord::new(
+            "asset-upload",
+            &name,
+            state,
+            &format!("upload failed: {err}"),
+        ));
+    }
+    records.sort_by(|a, b| a.subject.cmp(&b.subject));
+    records
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::cell::RefCell;
+    use std::cell::RefCell;
 
     const A: &str = "aa";
     const B: &str = "bb";
 
+    fn staged() -> Vec<(String, String)> {
+        vec![("a.bin".into(), A.into()), ("b.bin".into(), B.into())]
+    }
+
+    fn paths() -> BTreeMap<String, String> {
+        staged()
+            .into_iter()
+            .map(|(name, _)| (name.clone(), format!("/out/{name}")))
+            .collect()
+    }
+
     struct Fake {
-        assets: RefCell<BTreeMap<String, Option<String>>>,
         draft: bool,
-        fail_on: Option<&'static str>,
+        assets: RefCell<BTreeMap<String, Option<String>>>,
         uploads: RefCell<Vec<String>>,
+        fail_on: Option<&'static str>,
     }
 
     impl Fake {
@@ -55,17 +328,6 @@ mod tests {
             self.assets.borrow_mut().insert(name, Some(sha.to_owned()));
             Ok(String::new())
         }
-    }
-
-    fn staged() -> Vec<(String, String)> {
-        vec![("a.bin".into(), A.into()), ("b.bin".into(), B.into())]
-    }
-
-    fn paths() -> BTreeMap<String, String> {
-        staged()
-            .into_iter()
-            .map(|(name, _)| (name.clone(), format!("/out/{name}")))
-            .collect()
     }
 
     fn run(fake: &Fake, approved: bool) -> Vec<OpRecord> {
@@ -219,314 +481,4 @@ mod tests {
                 .starts_with("release: cannot parse release JSON: ")
         );
     }
-}
-use alloc::collections::BTreeMap;
-use alloc::fmt;
-
-use serde::{Deserialize, Serialize};
-
-/// Ledger schema.
-pub const LEDGER_SCHEMA: &str = "release-ledger/v1";
-
-/// Op state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum OpState {
-    /// Validated.
-    Validated,
-    /// Executed.
-    Executed,
-    /// Failed.
-    Failed,
-    /// Partial.
-    Partial,
-    /// Not authorized.
-    NotAuthorized,
-}
-
-/// Op record.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OpRecord {
-    /// The operation.
-    pub operation: String,
-    /// The subject.
-    pub subject: String,
-    /// The state.
-    pub state: OpState,
-    /// The detail.
-    pub detail: String,
-}
-
-impl OpRecord {
-    /// New.
-    #[must_use]
-    #[inline]
-    pub fn new(operation: &str, subject: &str, state: OpState, detail: &str) -> Self {
-        Self {
-            operation: operation.to_owned(),
-            subject: subject.to_owned(),
-            state,
-            detail: detail.to_owned(),
-        }
-    }
-}
-
-/// Ledger error.
-#[derive(Debug)]
-pub enum LedgerError {
-    /// Gh failed.
-    GhFailed { stderr: String },
-    /// Gh run.
-    GhRun(dx_process::capture::RunError),
-    /// Release json.
-    ReleaseJson(serde_json::Error),
-}
-
-impl fmt::Display for LedgerError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::ReleaseJson(ref source) => write!(f, "release: cannot parse release JSON: {source}"),
-            Self::GhRun(ref source) => write!(f, "cannot run gh: {source}"),
-            Self::GhFailed { ref stderr } => f.write_str(stderr),
-        }
-    }
-}
-
-impl core::error::Error for LedgerError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::ReleaseJson(ref source) => Some(source),
-            Self::GhRun(ref source) => Some(source),
-            Self::GhFailed { stderr: _} => None,
-        }
-    }
-}
-
-/// Remote release.
-#[derive(Debug, PartialEq, Eq)]
-pub struct RemoteRelease {
-    /// The assets.
-    pub assets: BTreeMap<String, Option<String>>,
-    /// The draft.
-    pub draft: bool,
-}
-
-#[derive(Deserialize)]
-struct ReleaseJson {
-    #[serde(default)]
-    assets: Vec<AssetJson>,
-    #[serde(default)]
-    draft: bool,
-}
-
-#[derive(Deserialize)]
-struct AssetJson {
-    digest: Option<String>,
-    name: String,
-}
-
-/// Release backend.
-pub trait ReleaseBackend {
-    /// View.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    fn view(&self, tag: &str) -> Result<String, LedgerError>;
-    /// Upload.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
-    fn upload(&self, tag: &str, path: &str) -> Result<String, LedgerError>;
-}
-
-/// Render ledger.
-#[must_use]
-#[inline]
-pub fn render_ledger(records: &[OpRecord]) -> String {
-    let mut sorted = records.to_vec();
-    sorted.sort_by(|a, b| (&a.operation, &a.subject).cmp(&(&b.operation, &b.subject)));
-    let value = serde_json::json!({ "records": sorted, "schema": LEDGER_SCHEMA });
-    let mut text = serde_json::to_string_pretty(&value).unwrap_or_default();
-    text.push('\n');
-    text
-}
-
-/// Ledger exit.
-#[must_use]
-#[inline]
-pub fn ledger_exit(records: &[OpRecord]) -> i32 {
-    let bad = records
-        .iter()
-        .any(|record| matches!(record.state, OpState::Failed | OpState::Partial));
-    i32::from(bad)
-}
-
-/// Parse release assets.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn parse_release_assets(json: &str) -> Result<RemoteRelease, LedgerError> {
-    let release: ReleaseJson = serde_json::from_str(json).map_err(LedgerError::ReleaseJson)?;
-    let assets = release
-        .assets
-        .into_iter()
-        .map(|asset| {
-            let digest = asset
-                .digest
-                .as_deref()
-                .and_then(|text| text.strip_prefix("sha256:"))
-                .map(str::to_owned);
-            (asset.name, digest)
-        })
-        .collect();
-    Ok(RemoteRelease {
-        draft: release.draft,
-        assets,
-    })
-}
-
-/// Reconcile assets.
-#[must_use]
-#[inline]
-pub fn reconcile_assets(
-    staged: &[(String, String)],
-    remote: &RemoteRelease,
-    approved: bool,
-) -> (Vec<OpRecord>, Vec<String>) {
-    let mut records = Vec::new();
-    let mut pending = Vec::new();
-    for (name, sha) in staged {
-        match remote.assets.get(name) {
-            None if !approved => records.push(OpRecord::new(
-                "asset-upload",
-                name,
-                OpState::NotAuthorized,
-                "upload needs owner approval",
-            )),
-            None if !remote.draft => records.push(OpRecord::new(
-                "asset-upload",
-                name,
-                OpState::Partial,
-                "release is published; asset is missing and will not be added",
-            )),
-            None => pending.push(name.clone()),
-            Some(Some(digest)) if digest == sha => records.push(OpRecord::new(
-                "asset-upload",
-                name,
-                OpState::Validated,
-                "remote digest matches",
-            )),
-            Some(Some(digest)) => records.push(OpRecord::new(
-                "asset-upload",
-                name,
-                OpState::Failed,
-                &format!("mismatched existing asset: remote sha256 {digest}, staged {sha}"),
-            )),
-            Some(None) => records.push(OpRecord::new(
-                "asset-upload",
-                name,
-                OpState::Failed,
-                "mismatched existing asset: remote has no sha256 digest",
-            )),
-        }
-    }
-    for name in remote.assets.keys() {
-        if !staged.iter().any(|(staged_name, _)| staged_name == name) {
-            records.push(OpRecord::new(
-                "asset-upload",
-                name,
-                OpState::Failed,
-                "unexpected extra asset on the release",
-            ));
-        }
-    }
-    (records, pending)
-}
-
-/// Sync assets.
-#[inline]
-pub fn sync_assets(
-    backend: &dyn ReleaseBackend,
-    tag: &str,
-    staged: &[(String, String)],
-    paths: &BTreeMap<String, String>,
-    approved: bool,
-) -> Vec<OpRecord> {
-    let first = backend
-        .view(tag)
-        .and_then(|json| parse_release_assets(&json));
-    let remote = match first {
-        Ok(remote) => remote,
-        Err(err) => {
-            return vec![OpRecord::new(
-                "release-view",
-                tag,
-                OpState::Failed,
-                &err.to_string(),
-            )];
-        }
-    };
-    let (records, pending) = reconcile_assets(staged, &remote, approved);
-    if pending.is_empty() {
-        return records;
-    }
-    let mut failures = Vec::new();
-    let mut attempted = 0;
-    for name in &pending {
-        attempted += 1;
-        let path = paths.get(name).map_or(name.as_str(), String::as_str);
-        if let Err(err) = backend.upload(tag, path) {
-            failures.push((name.clone(), err));
-            break;
-        }
-    }
-    let after = backend
-        .view(tag)
-        .and_then(|json| parse_release_assets(&json));
-    let remote = match after {
-        Ok(remote) => remote,
-        Err(err) => {
-            return vec![OpRecord::new(
-                "release-view",
-                tag,
-                OpState::Failed,
-                &err.to_string(),
-            )];
-        }
-    };
-    let (mut records, missing) = reconcile_assets(staged, &remote, approved);
-    for name in &missing {
-        if failures.iter().any(|(failed, _)| failed == name) {
-            continue;
-        }
-        let detail = if pending.iter().take(attempted).any(|asked| asked == name) {
-            "uploaded, but the release does not list the asset"
-        } else {
-            "not uploaded: an earlier upload failed"
-        };
-        records.push(OpRecord::new("asset-upload", name, OpState::Failed, detail));
-    }
-    let uploaded_any = pending.iter().any(|name| remote.assets.contains_key(name));
-    for (name, err) in failures {
-        let state = if uploaded_any {
-            OpState::Partial
-        } else {
-            OpState::Failed
-        };
-        records.retain(|record| record.subject != name);
-        records.push(OpRecord::new(
-            "asset-upload",
-            &name,
-            state,
-            &format!("upload failed: {err}"),
-        ));
-    }
-    records.sort_by(|a, b| a.subject.cmp(&b.subject));
-    records
 }

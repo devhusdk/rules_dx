@@ -1,3 +1,420 @@
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use dx_atomic_fs::path_io::{self, PathIoError};
+
+use crate::inventory::InventoryError;
+
+const PROG: &str = "release_tool";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Spdx,
+    Provenance,
+    BcrSource,
+    Notice,
+    Inventory,
+}
+
+#[derive(Clone, Copy)]
+enum Arity {
+    Exactly(usize),
+    AtLeast(usize),
+    Between(usize, usize),
+}
+
+impl Arity {
+    fn accepts(self, count: usize) -> bool {
+        match self {
+            Self::Exactly(n) => count == n,
+            Self::AtLeast(n) => count >= n,
+            Self::Between(low, high) => (low..=high).contains(&count),
+        }
+    }
+}
+
+struct KindSpec {
+    kind: Kind,
+    name: &'static str,
+    usage: &'static str,
+    arity: Arity,
+}
+
+const KINDS: &[KindSpec] = &[
+    KindSpec {
+        kind: Kind::Spdx,
+        name: "spdx",
+        usage: "<artifact> <out> <package> <supplier> [inventory] [--runtimes=<runtimes.json>] [--lock=<npm|go|maven|pip>:<lockfile> ...]",
+        arity: Arity::AtLeast(4),
+    },
+    KindSpec {
+        kind: Kind::Provenance,
+        name: "provenance",
+        usage: "<artifact> <out> <builder_id>",
+        arity: Arity::Exactly(3),
+    },
+    KindSpec {
+        kind: Kind::BcrSource,
+        name: "bcr-source",
+        usage: "<out> <module> <version>",
+        arity: Arity::Exactly(3),
+    },
+    KindSpec {
+        kind: Kind::Notice,
+        name: "notice",
+        usage: "<manifest> <out> <root> [--runtimes=<runtimes.json>] <text|@list> [<text|@list> ...]",
+        arity: Arity::AtLeast(4),
+    },
+    KindSpec {
+        kind: Kind::Inventory,
+        name: "inventory",
+        usage: "<shipped.json> <cargo-bazel-lock.json> <license.toml> <manifest> <texts_dir> [<runtimes.json>]",
+        arity: Arity::Between(5, 6),
+    },
+];
+
+#[derive(Debug, PartialEq, Eq)]
+enum Invocation {
+    Spdx {
+        src: PathBuf,
+        dst: PathBuf,
+        package: String,
+        supplier: String,
+        inventory: Option<PathBuf>,
+        runtimes: Option<PathBuf>,
+        locks: Vec<(String, PathBuf)>,
+    },
+    Provenance {
+        src: PathBuf,
+        dst: PathBuf,
+        builder: String,
+    },
+    BcrSource {
+        dst: PathBuf,
+        module: String,
+        version: String,
+    },
+    Notice {
+        manifest: PathBuf,
+        dst: PathBuf,
+        root: String,
+        texts: Vec<PathBuf>,
+        runtimes: Option<PathBuf>,
+    },
+    Inventory {
+        shipped: PathBuf,
+        lock: PathBuf,
+        licenses: PathBuf,
+        dst: PathBuf,
+        texts: PathBuf,
+        runtimes: Option<PathBuf>,
+    },
+}
+
+impl Invocation {
+    fn dst(&self) -> &Path {
+        match self {
+            Self::Spdx { dst, .. }
+            | Self::Provenance { dst, .. }
+            | Self::BcrSource { dst, .. }
+            | Self::Notice { dst, .. }
+            | Self::Inventory { dst, .. } => dst,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum ParseError {
+    UnknownKind,
+    Arity {
+        name: &'static str,
+        usage: &'static str,
+    },
+    BadFlag(String),
+}
+
+fn spec_for(name: &str) -> Option<&'static KindSpec> {
+    KINDS.iter().find(|spec| spec.name == name)
+}
+
+fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
+    let spec = argv
+        .get(1)
+        .and_then(|name| spec_for(name))
+        .ok_or(ParseError::UnknownKind)?;
+    let rest = argv.get(2..).ok_or(ParseError::UnknownKind)?;
+    let arity_error = || ParseError::Arity {
+        name: spec.name,
+        usage: spec.usage,
+    };
+    if !spec.arity.accepts(rest.len()) {
+        return Err(arity_error());
+    }
+    if spec.kind == Kind::Spdx {
+        for arg in rest.iter().skip(4).filter(|arg| arg.starts_with("--")) {
+            let known = arg.starts_with("--runtimes=")
+                || arg.strip_prefix("--lock=").is_some_and(|spec| {
+                    spec.split_once(':')
+                        .is_some_and(|(kind, path)| !kind.is_empty() && !path.is_empty())
+                });
+            if !known {
+                return Err(ParseError::BadFlag(arg.clone()));
+            }
+        }
+    }
+    Ok(match spec.kind {
+        Kind::Spdx => {
+            let [src, dst, package, supplier, extra @ ..] = rest else {
+                return Err(arity_error());
+            };
+            let runtimes = extra
+                .iter()
+                .find_map(|arg| arg.strip_prefix("--runtimes="))
+                .map(PathBuf::from);
+            let inventory = extra
+                .iter()
+                .find(|arg| !arg.starts_with("--"))
+                .map(PathBuf::from);
+            let locks = extra
+                .iter()
+                .filter_map(|arg| arg.strip_prefix("--lock="))
+                .filter_map(|spec| spec.split_once(':'))
+                .map(|(kind, path)| (kind.to_owned(), PathBuf::from(path)))
+                .collect();
+            Invocation::Spdx {
+                src: PathBuf::from(src),
+                dst: PathBuf::from(dst),
+                package: package.clone(),
+                supplier: supplier.clone(),
+                inventory,
+                runtimes,
+                locks,
+            }
+        }
+        Kind::Provenance => {
+            let [src, dst, builder, ..] = rest else {
+                return Err(arity_error());
+            };
+            Invocation::Provenance {
+                src: PathBuf::from(src),
+                dst: PathBuf::from(dst),
+                builder: builder.clone(),
+            }
+        }
+        Kind::BcrSource => {
+            let [dst, module, version, ..] = rest else {
+                return Err(arity_error());
+            };
+            Invocation::BcrSource {
+                dst: PathBuf::from(dst),
+                module: module.clone(),
+                version: version.clone(),
+            }
+        }
+        Kind::Notice => {
+            let [manifest, dst, root, third, ..] = rest else {
+                return Err(arity_error());
+            };
+            let runtimes = third.strip_prefix("--runtimes=").map(PathBuf::from);
+            let texts_from = if runtimes.is_some() { 4 } else { 3 };
+            Invocation::Notice {
+                manifest: PathBuf::from(manifest),
+                dst: PathBuf::from(dst),
+                root: root.clone(),
+                texts: rest
+                    .get(texts_from..)
+                    .unwrap_or(&[])
+                    .iter()
+                    .map(PathBuf::from)
+                    .collect(),
+                runtimes,
+            }
+        }
+        Kind::Inventory => {
+            let [shipped, lock, licenses, dst, texts, rest @ ..] = rest else {
+                return Err(arity_error());
+            };
+            Invocation::Inventory {
+                shipped: PathBuf::from(shipped),
+                lock: PathBuf::from(lock),
+                licenses: PathBuf::from(licenses),
+                dst: PathBuf::from(dst),
+                texts: PathBuf::from(texts),
+                runtimes: rest.first().map(PathBuf::from),
+            }
+        }
+    })
+}
+
+fn all_kinds_usage() -> String {
+    KINDS
+        .iter()
+        .map(|spec| format!("{PROG} {} {}", spec.name, spec.usage))
+        .collect::<Vec<_>>()
+        .join("\n       ")
+}
+
+fn usage_for(error: &ParseError) -> i32 {
+    match error {
+        ParseError::UnknownKind => crate::bin_error(format!("usage: {}", all_kinds_usage())),
+        ParseError::Arity { name, usage } => crate::bin_usage(&format!("{PROG} {name}"), usage),
+        ParseError::BadFlag(flag) => crate::bin_error(format!(
+            "unknown or malformed spdx flag {flag}; use --runtimes=<path> or --lock=<kind>:<path>"
+        )),
+    }
+}
+
+fn kind_name(invocation: &Invocation) -> &'static str {
+    match invocation {
+        Invocation::Spdx { .. } => "spdx",
+        Invocation::Provenance { .. } => "provenance",
+        Invocation::BcrSource { .. } => "bcr-source",
+        Invocation::Notice { .. } => "notice",
+        Invocation::Inventory { .. } => "inventory",
+    }
+}
+
+#[derive(Debug)]
+enum ToolError {
+    Bcr(crate::BcrError),
+    TextList(PathIoError),
+    Inventory(InventoryError),
+    Sbom(crate::SbomError),
+    Notice(crate::NoticeError),
+}
+
+impl fmt::Display for ToolError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bcr(source) => write!(f, "{source}"),
+            Self::TextList(source) => write!(f, "{source}"),
+            Self::Inventory(source) => write!(f, "{source}"),
+            Self::Sbom(source) => write!(f, "{source}"),
+            Self::Notice(source) => write!(f, "{source}"),
+        }
+    }
+}
+
+impl std::error::Error for ToolError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Bcr(source) => Some(source),
+            Self::TextList(source) => Some(source),
+            Self::Inventory(source) => Some(source),
+            Self::Sbom(source) => Some(source),
+            Self::Notice(source) => Some(source),
+        }
+    }
+}
+
+impl From<crate::BcrError> for ToolError {
+    fn from(source: crate::BcrError) -> Self {
+        Self::Bcr(source)
+    }
+}
+
+impl From<crate::SbomError> for ToolError {
+    fn from(source: crate::SbomError) -> Self {
+        Self::Sbom(source)
+    }
+}
+
+impl From<crate::NoticeError> for ToolError {
+    fn from(source: crate::NoticeError) -> Self {
+        Self::Notice(source)
+    }
+}
+
+fn expand_text_lists(texts: &[PathBuf]) -> Result<Vec<PathBuf>, PathIoError> {
+    let mut out = Vec::with_capacity(texts.len());
+    for text in texts {
+        match text.to_str().and_then(|text| text.strip_prefix('@')) {
+            Some(list) => {
+                let body = path_io::read_to_string(Path::new(list))?;
+                out.extend(
+                    body.lines()
+                        .filter(|line| !line.is_empty())
+                        .map(PathBuf::from),
+                );
+            }
+            None => out.push(text.clone()),
+        }
+    }
+    Ok(out)
+}
+
+fn execute(invocation: &Invocation) -> Result<(), ToolError> {
+    match invocation {
+        Invocation::Spdx {
+            src,
+            dst,
+            package,
+            supplier,
+            inventory,
+            runtimes,
+            locks,
+        } => crate::write_spdx_locked(
+            src,
+            dst,
+            package,
+            supplier,
+            inventory.as_deref(),
+            runtimes.as_deref(),
+            locks,
+        )?,
+        Invocation::Provenance { src, dst, builder } => {
+            crate::write_provenance(src, dst, builder)?;
+        }
+        Invocation::BcrSource {
+            dst,
+            module,
+            version,
+        } => crate::write_bcr_source(dst, module, version)?,
+        Invocation::Notice {
+            manifest,
+            dst,
+            root,
+            texts,
+            runtimes,
+        } => {
+            let texts = expand_text_lists(texts).map_err(ToolError::TextList)?;
+            crate::write_notice(manifest, dst, root, &texts, runtimes.as_deref())?;
+        }
+        Invocation::Inventory {
+            shipped,
+            lock,
+            licenses,
+            dst,
+            texts,
+            runtimes,
+        } => crate::inventory::write_inventory(
+            shipped,
+            lock,
+            licenses,
+            dst,
+            texts,
+            runtimes.as_deref(),
+        )
+        .map_err(ToolError::Inventory)?,
+    }
+    Ok(())
+}
+
+#[must_use]
+pub fn release_tool_run(argv: &[String]) -> i32 {
+    let invocation = match parse(argv) {
+        Ok(invocation) => invocation,
+        Err(error) => return usage_for(&error),
+    };
+    match execute(&invocation) {
+        Ok(()) => 0,
+        Err(error) => crate::bin_cannot_write(
+            &format!("{PROG} {}", kind_name(&invocation)),
+            invocation.dst(),
+            error,
+        ),
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -404,424 +821,5 @@ mod tests {
             "got {error:?}"
         );
         assert!(error.to_string().starts_with("cannot write "), "{error}");
-    }
-}
-use alloc::fmt;
-use std::path::{Path, PathBuf};
-
-use dx_atomic_fs::path_io::{self, PathIoError};
-
-use crate::inventory::InventoryError;
-
-const PROG: &str = "release_tool";
-
-const KINDS: &[KindSpec] = &[
-    KindSpec {
-        kind: Kind::Spdx,
-        name: "spdx",
-        usage: "<artifact> <out> <package> <supplier> [inventory] [--runtimes=<runtimes.json>] [--lock=<npm|go|maven|pip>:<lockfile> ...]",
-        arity: Arity::AtLeast(4),
-    },
-    KindSpec {
-        kind: Kind::Provenance,
-        name: "provenance",
-        usage: "<artifact> <out> <builder_id>",
-        arity: Arity::Exactly(3),
-    },
-    KindSpec {
-        kind: Kind::BcrSource,
-        name: "bcr-source",
-        usage: "<out> <module> <version>",
-        arity: Arity::Exactly(3),
-    },
-    KindSpec {
-        kind: Kind::Notice,
-        name: "notice",
-        usage: "<manifest> <out> <root> [--runtimes=<runtimes.json>] <text|@list> [<text|@list> ...]",
-        arity: Arity::AtLeast(4),
-    },
-    KindSpec {
-        kind: Kind::Inventory,
-        name: "inventory",
-        usage: "<shipped.json> <cargo-bazel-lock.json> <license.toml> <manifest> <texts_dir> [<runtimes.json>]",
-        arity: Arity::Between(5, 6),
-    },
-];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    BcrSource,
-    Inventory,
-    Notice,
-    Provenance,
-    Spdx,
-}
-
-#[derive(Clone, Copy)]
-enum Arity {
-    AtLeast(usize),
-    Between(usize, usize),
-    Exactly(usize),
-}
-
-impl Arity {
-    fn accepts(self, count: usize) -> bool {
-        match *self {
-            Self::Exactly(ref n) => count == n,
-            Self::AtLeast(ref n) => count >= n,
-            Self::Between(ref low, ref high) => (low..=high).contains(&count),
-        }
-    }
-}
-
-struct KindSpec {
-    arity: Arity,
-    kind: Kind,
-    name: &'static str,
-    usage: &'static str,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Invocation {
-    BcrSource {
-        dst: PathBuf,
-        module: String,
-        version: String,
-    },
-    Inventory {
-        dst: PathBuf,
-        licenses: PathBuf,
-        lock: PathBuf,
-        runtimes: Option<PathBuf>,
-        shipped: PathBuf,
-        texts: PathBuf,
-    },
-    Notice {
-        dst: PathBuf,
-        manifest: PathBuf,
-        root: String,
-        runtimes: Option<PathBuf>,
-        texts: Vec<PathBuf>,
-    },
-    Provenance {
-        builder: String,
-        dst: PathBuf,
-        src: PathBuf,
-    },
-    Spdx {
-        dst: PathBuf,
-        inventory: Option<PathBuf>,
-        locks: Vec<(String, PathBuf)>,
-        package: String,
-        runtimes: Option<PathBuf>,
-        src: PathBuf,
-        supplier: String,
-    },
-}
-
-impl Invocation {
-    fn dst(&self) -> &Path {
-        match *self {
-            Self::Spdx { ref dst, src: _, package: _, supplier: _, inventory: _, runtimes: _, locks: _}
-            | Self::Provenance { ref dst, src: _, builder: _}
-            | Self::BcrSource { ref dst, module: _, version: _}
-            | Self::Notice { ref dst, .. }
-            | Self::Inventory { ref dst, .. } => dst,
-        }
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum ParseError {
-    Arity {
-        name: &'static str,
-        usage: &'static str,
-    },
-    BadFlag(String),
-    UnknownKind,
-}
-
-#[derive(Debug)]
-enum ToolError {
-    Bcr(crate::BcrError),
-    Inventory(InventoryError),
-    Notice(crate::NoticeError),
-    Sbom(crate::SbomError),
-    TextList(PathIoError),
-}
-
-impl fmt::Display for ToolError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Bcr(ref source) => write!(f, "{source}"),
-            Self::TextList(ref source) => write!(f, "{source}"),
-            Self::Inventory(ref source) => write!(f, "{source}"),
-            Self::Sbom(ref source) => write!(f, "{source}"),
-            Self::Notice(ref source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl core::error::Error for ToolError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Bcr(ref source) => Some(source),
-            Self::TextList(ref source) => Some(source),
-            Self::Inventory(ref source) => Some(source),
-            Self::Sbom(ref source) => Some(source),
-            Self::Notice(ref source) => Some(source),
-        }
-    }
-}
-
-impl From<crate::BcrError> for ToolError {
-    fn from(source: crate::BcrError) -> Self {
-        Self::Bcr(source)
-    }
-}
-
-impl From<crate::SbomError> for ToolError {
-    fn from(source: crate::SbomError) -> Self {
-        Self::Sbom(source)
-    }
-}
-
-impl From<crate::NoticeError> for ToolError {
-    fn from(source: crate::NoticeError) -> Self {
-        Self::Notice(source)
-    }
-}
-
-fn spec_for(name: &str) -> Option<&'static KindSpec> {
-    KINDS.iter().find(|spec| spec.name == name)
-}
-
-fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
-    let spec = argv
-        .get(1)
-        .and_then(|name| spec_for(name))
-        .ok_or(ParseError::UnknownKind)?;
-    let rest = argv.get(2..).ok_or(ParseError::UnknownKind)?;
-    let arity_error = || ParseError::Arity {
-        name: spec.name,
-        usage: spec.usage,
-    };
-    if !spec.arity.accepts(rest.len()) {
-        return Err(arity_error());
-    }
-    if spec.kind == Kind::Spdx {
-        for arg in rest.iter().skip(4).filter(|arg| arg.starts_with("--")) {
-            let known = arg.starts_with("--runtimes=")
-                || arg.strip_prefix("--lock=").is_some_and(|spec| {
-                    spec.split_once(':')
-                        .is_some_and(|(kind, path)| !kind.is_empty() && !path.is_empty())
-                });
-            if !known {
-                return Err(ParseError::BadFlag(arg.clone()));
-            }
-        }
-    }
-    Ok(match spec.kind {
-        Kind::Spdx => {
-            let [src, dst, package, supplier, extra @ ..] = rest else {
-                return Err(arity_error());
-            };
-            let runtimes = extra
-                .iter()
-                .find_map(|arg| arg.strip_prefix("--runtimes="))
-                .map(PathBuf::from);
-            let inventory = extra
-                .iter()
-                .find(|arg| !arg.starts_with("--"))
-                .map(PathBuf::from);
-            let locks = extra
-                .iter()
-                .filter_map(|arg| arg.strip_prefix("--lock="))
-                .filter_map(|spec| spec.split_once(':'))
-                .map(|(kind, path)| (kind.to_owned(), PathBuf::from(path)))
-                .collect();
-            Invocation::Spdx {
-                src: PathBuf::from(src),
-                dst: PathBuf::from(dst),
-                package: package.clone(),
-                supplier: supplier.clone(),
-                inventory,
-                runtimes,
-                locks,
-            }
-        }
-        Kind::Provenance => {
-            let [src, dst, builder, ..] = rest else {
-                return Err(arity_error());
-            };
-            Invocation::Provenance {
-                src: PathBuf::from(src),
-                dst: PathBuf::from(dst),
-                builder: builder.clone(),
-            }
-        }
-        Kind::BcrSource => {
-            let [dst, module, version, ..] = rest else {
-                return Err(arity_error());
-            };
-            Invocation::BcrSource {
-                dst: PathBuf::from(dst),
-                module: module.clone(),
-                version: version.clone(),
-            }
-        }
-        Kind::Notice => {
-            let [manifest, dst, root, third, ..] = rest else {
-                return Err(arity_error());
-            };
-            let runtimes = third.strip_prefix("--runtimes=").map(PathBuf::from);
-            let texts_from = if runtimes.is_some() { 4 } else { 3 };
-            Invocation::Notice {
-                manifest: PathBuf::from(manifest),
-                dst: PathBuf::from(dst),
-                root: root.clone(),
-                texts: rest
-                    .get(texts_from..)
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(PathBuf::from)
-                    .collect(),
-                runtimes,
-            }
-        }
-        Kind::Inventory => {
-            let [shipped, lock, licenses, dst, texts, rest @ ..] = rest else {
-                return Err(arity_error());
-            };
-            Invocation::Inventory {
-                shipped: PathBuf::from(shipped),
-                lock: PathBuf::from(lock),
-                licenses: PathBuf::from(licenses),
-                dst: PathBuf::from(dst),
-                texts: PathBuf::from(texts),
-                runtimes: rest.first().map(PathBuf::from),
-            }
-        }
-    })
-}
-
-fn all_kinds_usage() -> String {
-    KINDS
-        .iter()
-        .map(|spec| format!("{PROG} {} {}", spec.name, spec.usage))
-        .collect::<Vec<_>>()
-        .join("\n       ")
-}
-
-fn usage_for(error: &ParseError) -> i32 {
-    match error {
-        ParseError::UnknownKind => crate::bin_error(format!("usage: {}", all_kinds_usage())),
-        ParseError::Arity { name, usage } => crate::bin_usage(&format!("{PROG} {name}"), usage),
-        ParseError::BadFlag(flag) => crate::bin_error(format!(
-            "unknown or malformed spdx flag {flag}; use --runtimes=<path> or --lock=<kind>:<path>"
-        )),
-    }
-}
-
-fn kind_name(invocation: &Invocation) -> &'static str {
-    match invocation {
-        Invocation::Spdx { .. } => "spdx",
-        Invocation::Provenance { .. } => "provenance",
-        Invocation::BcrSource { .. } => "bcr-source",
-        Invocation::Notice { .. } => "notice",
-        Invocation::Inventory { .. } => "inventory",
-    }
-}
-
-fn expand_text_lists(texts: &[PathBuf]) -> Result<Vec<PathBuf>, PathIoError> {
-    let mut out = Vec::with_capacity(texts.len());
-    for text in texts {
-        match text.to_str().and_then(|text| text.strip_prefix('@')) {
-            Some(list) => {
-                let body = path_io::read_to_string(Path::new(list))?;
-                out.extend(
-                    body.lines()
-                        .filter(|line| !line.is_empty())
-                        .map(PathBuf::from),
-                );
-            }
-            None => out.push(text.clone()),
-        }
-    }
-    Ok(out)
-}
-
-fn execute(invocation: &Invocation) -> Result<(), ToolError> {
-    match invocation {
-        Invocation::Spdx {
-            src,
-            dst,
-            package,
-            supplier,
-            inventory,
-            runtimes,
-            locks,
-        } => crate::write_spdx_locked(
-            src,
-            dst,
-            package,
-            supplier,
-            inventory.as_deref(),
-            runtimes.as_deref(),
-            locks,
-        )?,
-        Invocation::Provenance { src, dst, builder } => {
-            crate::write_provenance(src, dst, builder)?;
-        }
-        Invocation::BcrSource {
-            dst,
-            module,
-            version,
-        } => crate::write_bcr_source(dst, module, version)?,
-        Invocation::Notice {
-            manifest,
-            dst,
-            root,
-            texts,
-            runtimes,
-        } => {
-            let texts = expand_text_lists(texts).map_err(ToolError::TextList)?;
-            crate::write_notice(manifest, dst, root, &texts, runtimes.as_deref())?;
-        }
-        Invocation::Inventory {
-            shipped,
-            lock,
-            licenses,
-            dst,
-            texts,
-            runtimes,
-        } => crate::inventory::write_inventory(
-            shipped,
-            lock,
-            licenses,
-            dst,
-            texts,
-            runtimes.as_deref(),
-        )
-        .map_err(ToolError::Inventory)?,
-    }
-    Ok(())
-}
-
-/// Release tool run.
-#[must_use]
-#[inline]
-pub fn release_tool_run(argv: &[String]) -> i32 {
-    let invocation = match parse(argv) {
-        Ok(invocation) => invocation,
-        Err(error) => return usage_for(&error),
-    };
-    match execute(&invocation) {
-        Ok(()) => 0,
-        Err(error) => crate::bin_cannot_write(
-            &format!("{PROG} {}", kind_name(&invocation)),
-            invocation.dst(),
-            error,
-        ),
     }
 }

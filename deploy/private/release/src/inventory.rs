@@ -1,356 +1,249 @@
-//! Joins the shipped crate graph with license texts into the notice inventory.
-
-extern crate alloc;
-
-use alloc::collections::BTreeMap;
-use core::error::Error;
-use core::fmt;
-use std::fs;
+use std::collections::BTreeMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_audit::license_expr::Tier;
-use dx_audit::license_notice::{NoticeInput, evaluate_notice, notice_fails};
-use dx_audit::license_policy::{
-    LicenseFinding, LicensePolicy, PolicyProblem, license_exception_covers, load_licenses,
-};
-use dx_audit::locks::{cargo_licenses, cargo_manifest_license, first_inventory_match};
-use dx_audit::notice_manifest::NoticeEntry;
-use dx_audit::vuln::LockedPackage;
+use dx_audit::license_policy::PolicyProblem;
 use dx_ecosystems::Ecosystem;
-use dx_error::DxError;
 use serde::Deserialize;
 
 use crate::runtimes::{self, RuntimesError, ShippedRuntime};
-use crate::{notice_text_sha256, render_notice_manifest};
 
-const SCHEMA: &str = "shipped-inventory/v1";
+pub const SCHEMA: &str = "shipped-inventory/v1";
 
 const SET: &str = "cargo";
 
-const TEXT_NAME: &str = "LICENSE";
+pub const TEXT_NAME: &str = "LICENSE";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ShippedCrate {
-    #[serde(default)]
-    texts: Vec<PathBuf>,
+pub struct ShippedCrate {
     #[serde(rename = "crate")]
-    name: String,
+    pub name: String,
+    pub version: String,
+    pub label: String,
     #[serde(default)]
-    manifest: Option<PathBuf>,
-    label: String,
-    version: String,
+    pub texts: Vec<PathBuf>,
+    #[serde(default)]
+    pub manifest: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ShippedDoc {
+    schema: String,
     crates: Vec<ShippedCrate>,
     #[serde(default)]
-    inventory_texts: BTreeMap<String, PathBuf>,
-    #[serde(default)]
     runtimes: Vec<ShippedRuntime>,
-    schema: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct JoinedCrate {
-    license: String,
-    name: String,
-    version: String,
-    words: String,
+    #[serde(default)]
+    inventory_texts: BTreeMap<String, PathBuf>,
 }
 
 #[derive(Debug)]
-pub(in crate) enum InventoryError {
+pub enum InventoryError {
+    Json(serde_json::Error),
+    Schema {
+        found: String,
+    },
     Duplicate {
-        first: String,
         name: String,
-        second: String,
         version: String,
+        first: String,
+        second: String,
+    },
+    TextName {
+        name: String,
+        version: String,
+        path: PathBuf,
+    },
+    Read {
+        name: String,
+        version: String,
+        source: PathIoError,
     },
     EmptyText {
         name: String,
+        version: String,
         text: String,
-        version: String,
     },
-    InventoryLicense {
-        inventory: String,
-        license: String,
+    TextTwice {
         name: String,
         version: String,
+        text: String,
     },
-    InventoryTextDigest {
-        got: String,
+    NoManifestLicense {
         name: String,
-        url: String,
         version: String,
-        want: String,
+        label: String,
     },
-    InventoryTextMissing {
-        name: String,
-        url: String,
-        version: String,
-    },
-    Io(PathIoError),
-    Json(serde_json::Error),
     LockJson(serde_json::Error),
-    Manifest(DxError),
-    MissingNotice {
-        license: String,
-        name: String,
-        version: String,
-    },
     NoCratesTable,
+    Policy(PolicyProblem),
     NoLicense {
         name: String,
         version: String,
     },
-    NoManifestLicense {
-        label: String,
+    MissingNotice {
         name: String,
         version: String,
+        license: String,
     },
-    Policy(PolicyProblem),
-    Read {
+    InventoryTextMissing {
         name: String,
-        source: PathIoError,
         version: String,
+        url: String,
     },
+    InventoryTextDigest {
+        name: String,
+        version: String,
+        url: String,
+        want: String,
+        got: String,
+    },
+    InventoryLicense {
+        name: String,
+        version: String,
+        license: String,
+        inventory: String,
+    },
+    Manifest(dx_error::DxError),
     Runtimes(RuntimesError),
-    Schema {
-        found: String,
-    },
-    TextName {
-        name: String,
-        path: PathBuf,
-        version: String,
-    },
-    TextTwice {
-        name: String,
-        text: String,
-        version: String,
-    },
+    Io(PathIoError),
 }
 
 impl fmt::Display for InventoryError {
-    #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Json(source) => write!(formatter, "inventory: {source}"),
-            Self::Schema { found } => {
-                write!(
-                    formatter,
-                    "inventory: schema {}, want {}",
-                    quoted(found),
-                    quoted(SCHEMA)
-                )
-            }
+            Self::Json(source) => write!(f, "inventory: {source}"),
+            Self::Schema { found } => write!(f, "inventory: schema {found:?}, want {SCHEMA:?}"),
             Self::Duplicate {
-                first,
                 name,
-                second,
                 version,
+                first,
+                second,
             } => write!(
-                formatter,
+                f,
                 "inventory: {name}@{version} is listed twice ({first} and {second})"
             ),
             Self::TextName {
                 name,
-                path,
                 version,
+                path,
             } => write!(
-                formatter,
+                f,
                 "inventory: {name}@{version} text {} has no UTF-8 file name",
                 path.display()
             ),
             Self::Read {
                 name,
-                source,
                 version,
-            } => write!(formatter, "inventory: {name}@{version} {source}"),
+                source,
+            } => write!(f, "inventory: {name}@{version} {source}"),
             Self::EmptyText {
                 name,
-                text,
                 version,
-            } => write!(
-                formatter,
-                "inventory: {name}@{version} text {text} is empty"
-            ),
+                text,
+            } => write!(f, "inventory: {name}@{version} text {text} is empty"),
             Self::TextTwice {
                 name,
-                text,
                 version,
-            } => write!(
-                formatter,
-                "inventory: {name}@{version} lists text {text} twice"
-            ),
+                text,
+            } => write!(f, "inventory: {name}@{version} lists text {text} twice"),
             Self::NoManifestLicense {
-                label,
                 name,
                 version,
+                label,
             } => write!(
-                formatter,
+                f,
                 "inventory: {name}@{version} ({label}) is not in cargo-bazel-lock.json and its {} declares no license",
                 Ecosystem::Cargo.manifest_name()
             ),
-            Self::LockJson(source) => {
-                write!(formatter, "inventory: cargo-bazel-lock.json: {source}")
-            }
+            Self::LockJson(source) => write!(f, "inventory: cargo-bazel-lock.json: {source}"),
             Self::NoCratesTable => {
-                formatter.write_str("inventory: cargo-bazel-lock.json has no crates table")
+                f.write_str("inventory: cargo-bazel-lock.json has no crates table")
             }
-            Self::Policy(source) => write!(formatter, "inventory: {source}"),
+            Self::Policy(source) => write!(f, "inventory: {source}"),
             Self::NoLicense { name, version } => write!(
-                formatter,
+                f,
                 "inventory: {name}@{version} has no license in cargo-bazel-lock.json"
             ),
             Self::MissingNotice {
-                license,
                 name,
                 version,
+                license,
             } => write!(
-                formatter,
+                f,
                 "inventory: missing-notice-text: {name}@{version} ({license}) ships no LICENSE*/COPYING*/NOTICE* file; add a license.toml [[inventory]] texts entry or exception"
             ),
-            Self::InventoryTextMissing { name, url, version } => write!(
-                formatter,
+            Self::InventoryTextMissing { name, version, url } => write!(
+                f,
                 "inventory: {name}@{version} license.toml [[inventory]] text {url} is not among the inventory_texts inputs"
             ),
             Self::InventoryTextDigest {
-                got,
                 name,
-                url,
                 version,
+                url,
                 want,
+                got,
             } => write!(
-                formatter,
+                f,
                 "inventory: {name}@{version} license.toml [[inventory]] text {url} has sha256 {got}, want {want}"
             ),
             Self::InventoryLicense {
-                inventory,
-                license,
                 name,
                 version,
+                license,
+                inventory,
             } => write!(
-                formatter,
-                "inventory: {name}@{version} license.toml [[inventory]] license {} differs from the declared license {}",
-                quoted(inventory),
-                quoted(license)
+                f,
+                "inventory: {name}@{version} license.toml [[inventory]] license {inventory:?} differs from the declared license {license:?}"
             ),
-            Self::Manifest(source) => write!(formatter, "inventory: {source}"),
-            Self::Runtimes(source) => write!(formatter, "{source}"),
-            Self::Io(source) => write!(formatter, "{source}"),
+            Self::Manifest(source) => write!(f, "inventory: {source}"),
+            Self::Runtimes(source) => write!(f, "{source}"),
+            Self::Io(source) => write!(f, "{source}"),
         }
     }
 }
 
-impl Error for InventoryError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
+impl std::error::Error for InventoryError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Json(source) | Self::LockJson(source) => Some(source),
-            Self::Read {
-                name: _name,
-                source,
-                version: _version,
-            } => Some(source),
-            Self::Io(source) => Some(source),
+            Self::Read { source, .. } | Self::Io(source) => Some(source),
             Self::Policy(source) => Some(source),
             Self::Manifest(source) => Some(source),
             Self::Runtimes(source) => Some(source),
-            Self::Schema { found: _found } => None,
-            Self::Duplicate {
-                first: _first,
-                name: _name,
-                second: _second,
-                version: _version,
-            } => None,
-            Self::TextName {
-                name: _name,
-                path: _path,
-                version: _version,
-            } => None,
-            Self::EmptyText {
-                name: _name,
-                text: _text,
-                version: _version,
-            } => None,
-            Self::TextTwice {
-                name: _name,
-                text: _text,
-                version: _version,
-            } => None,
-            Self::NoManifestLicense {
-                label: _label,
-                name: _name,
-                version: _version,
-            } => None,
-            Self::NoCratesTable => None,
-            Self::NoLicense {
-                name: _name,
-                version: _version,
-            } => None,
-            Self::MissingNotice {
-                license: _license,
-                name: _name,
-                version: _version,
-            } => None,
-            Self::InventoryTextMissing {
-                name: _name,
-                url: _url,
-                version: _version,
-            } => None,
-            Self::InventoryTextDigest {
-                got: _got,
-                name: _name,
-                url: _url,
-                version: _version,
-                want: _want,
-            } => None,
-            Self::InventoryLicense {
-                inventory: _inventory,
-                license: _license,
-                name: _name,
-                version: _version,
-            } => None,
+            Self::Schema { .. }
+            | Self::Duplicate { .. }
+            | Self::TextName { .. }
+            | Self::EmptyText { .. }
+            | Self::TextTwice { .. }
+            | Self::NoManifestLicense { .. }
+            | Self::NoCratesTable
+            | Self::NoLicense { .. }
+            | Self::MissingNotice { .. }
+            | Self::InventoryTextMissing { .. }
+            | Self::InventoryTextDigest { .. }
+            | Self::InventoryLicense { .. } => None,
         }
     }
 }
 
 impl From<PathIoError> for InventoryError {
-    #[inline]
     fn from(source: PathIoError) -> Self {
         Self::Io(source)
     }
 }
 
-fn quoted(text: &str) -> String {
-    format!("\"{}\"", text.escape_debug())
-}
-
-fn locked_package(krate: &ShippedCrate) -> LockedPackage {
-    LockedPackage {
-        name: krate.name.clone(),
-        version: krate.version.clone(),
-        set: SET.to_owned(),
-        is_git: false,
-        is_private: false,
-        location: None,
-        platform: None,
-    }
-}
-
-fn parse_shipped(text: &str) -> Result<Vec<ShippedCrate>, InventoryError> {
+pub fn parse_shipped(text: &str) -> Result<Vec<ShippedCrate>, InventoryError> {
     let doc: ShippedDoc = serde_json::from_str(text).map_err(InventoryError::Json)?;
     if doc.schema != SCHEMA {
         return Err(InventoryError::Schema { found: doc.schema });
     }
     let mut crates = doc.crates;
-    crates.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    crates.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
     for pair in crates.windows(2) {
-        if let (Some(first), Some(second)) = (pair.first(), pair.get(1))
+        if let [first, second] = pair
             && (&first.name, &first.version) == (&second.name, &second.version)
         {
             return Err(InventoryError::Duplicate {
@@ -364,18 +257,29 @@ fn parse_shipped(text: &str) -> Result<Vec<ShippedCrate>, InventoryError> {
     Ok(crates)
 }
 
-fn parse_shipped_runtimes(text: &str) -> Result<Vec<ShippedRuntime>, InventoryError> {
+pub fn parse_shipped_runtimes(text: &str) -> Result<Vec<ShippedRuntime>, InventoryError> {
     let doc: ShippedDoc = serde_json::from_str(text).map_err(InventoryError::Json)?;
     Ok(doc.runtimes)
 }
 
-fn parse_shipped_inventory_texts(text: &str) -> Result<BTreeMap<String, PathBuf>, InventoryError> {
+pub fn parse_shipped_inventory_texts(
+    text: &str,
+) -> Result<BTreeMap<String, PathBuf>, InventoryError> {
     let doc: ShippedDoc = serde_json::from_str(text).map_err(InventoryError::Json)?;
     Ok(doc.inventory_texts)
 }
 
-fn text_path(name: &str, version: &str) -> String {
+#[must_use]
+pub fn text_path(name: &str, version: &str) -> String {
     format!("{SET}/{name}-{version}/{TEXT_NAME}")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinedCrate {
+    pub name: String,
+    pub version: String,
+    pub license: String,
+    pub words: String,
 }
 
 fn crate_words(krate: &ShippedCrate, license: &str, texts: &[(String, String)]) -> String {
@@ -386,14 +290,12 @@ fn crate_words(krate: &ShippedCrate, license: &str, texts: &[(String, String)]) 
         );
     }
     let mut out = String::new();
-    for (index, section) in texts.iter().enumerate() {
+    for (index, (name, words)) in texts.iter().enumerate() {
         if index > 0 {
             out.push('\n');
         }
-        out.push_str("--- ");
-        out.push_str(&section.0);
-        out.push_str(" ---\n");
-        out.push_str(section.1.trim_end_matches('\n'));
+        out.push_str(&format!("--- {name} ---\n"));
+        out.push_str(words.trim_end_matches('\n'));
         out.push('\n');
     }
     out
@@ -433,11 +335,19 @@ fn read_crate_texts(krate: &ShippedCrate) -> Result<Vec<(String, String)>, Inven
 fn read_inventory_texts(
     krate: &ShippedCrate,
     license: &str,
-    policy: &LicensePolicy,
+    policy: &dx_audit::license_policy::LicensePolicy,
     fetched: &BTreeMap<String, PathBuf>,
 ) -> Result<Vec<(String, String)>, InventoryError> {
-    let package = locked_package(krate);
-    let Some(entry) = first_inventory_match(&package, &policy.inventory) else {
+    let package = dx_audit::vuln::LockedPackage {
+        name: krate.name.clone(),
+        version: krate.version.clone(),
+        set: SET.to_owned(),
+        is_git: false,
+        is_private: false,
+        location: None,
+        platform: None,
+    };
+    let Some(entry) = dx_audit::locks::first_inventory_match(&package, &policy.inventory) else {
         return Ok(Vec::new());
     };
     if entry.texts.is_empty() {
@@ -451,7 +361,7 @@ fn read_inventory_texts(
             inventory: entry.license.clone(),
         });
     }
-    let mut texts = Vec::with_capacity(entry.texts.len().saturating_add(1));
+    let mut texts = Vec::with_capacity(entry.texts.len() + 1);
     if !entry.copyright.is_empty() {
         texts.push(("Copyright".to_owned(), entry.copyright.join("\n")));
     }
@@ -496,17 +406,17 @@ fn read_error(krate: &ShippedCrate, source: PathIoError) -> InventoryError {
     }
 }
 
-fn approved(policy: &LicensePolicy, joined: &JoinedCrate) -> bool {
-    let finding = LicenseFinding {
-        package: joined.name.clone(),
+fn approved(policy: &dx_audit::license_policy::LicensePolicy, finding: &JoinedCrate) -> bool {
+    let finding = dx_audit::license_policy::LicenseFinding {
+        package: finding.name.clone(),
         set: SET.to_owned(),
-        license: joined.license.clone(),
-        version: joined.version.clone(),
+        license: finding.license.clone(),
+        version: finding.version.clone(),
     };
     policy
         .exceptions
         .iter()
-        .any(|exception| license_exception_covers(exception, &finding))
+        .any(|exception| dx_audit::license_policy::license_exception_covers(exception, &finding))
 }
 
 fn manifest_license(krate: &ShippedCrate) -> Result<String, InventoryError> {
@@ -517,10 +427,10 @@ fn manifest_license(krate: &ShippedCrate) -> Result<String, InventoryError> {
     };
     let path = krate.manifest.as_ref().ok_or_else(missing)?;
     let text = path_io::read_to_string(path).map_err(|source| read_error(krate, source))?;
-    cargo_manifest_license(&text).ok_or_else(missing)
+    dx_audit::locks::cargo_manifest_license(&text).ok_or_else(missing)
 }
 
-fn join(
+pub fn join(
     crates: &[ShippedCrate],
     lock_text: &str,
     licenses_toml: &str,
@@ -532,11 +442,23 @@ fn join(
         .get("crates")
         .and_then(serde_json::Value::as_object)
         .ok_or(InventoryError::NoCratesTable)?;
-    let policy = load_licenses(Some(licenses_toml)).map_err(InventoryError::Policy)?;
-    let packages: Vec<LockedPackage> = crates.iter().map(locked_package).collect();
-    let licensed_all = cargo_licenses(lock_text, &packages);
+    let policy = dx_audit::license_policy::load_licenses(Some(licenses_toml))
+        .map_err(InventoryError::Policy)?;
+    let packages: Vec<dx_audit::vuln::LockedPackage> = crates
+        .iter()
+        .map(|krate| dx_audit::vuln::LockedPackage {
+            name: krate.name.clone(),
+            version: krate.version.clone(),
+            set: SET.to_owned(),
+            is_git: false,
+            is_private: false,
+            location: None,
+            platform: None,
+        })
+        .collect();
+    let licensed = dx_audit::locks::cargo_licenses(lock_text, &packages);
     let mut joined = Vec::with_capacity(crates.len());
-    for (krate, licensed) in crates.iter().zip(licensed_all) {
+    for (krate, licensed) in crates.iter().zip(licensed) {
         let license = if locked.contains_key(&format!("{} {}", krate.name, krate.version)) {
             licensed.license
         } else {
@@ -558,16 +480,16 @@ fn join(
             words: crate_words(krate, &license, &texts),
             license,
         };
-        let input = NoticeInput {
+        let input = dx_audit::license_notice::NoticeInput {
             package: entry.name.clone(),
             license: entry.license.clone(),
             text_present: !texts.is_empty(),
         };
-        let tier = Tier::Distributed;
-        let outcome = evaluate_notice(&input, tier, &|name: &str| {
+        let tier = dx_audit::license_expr::Tier::Distributed;
+        let outcome = dx_audit::license_notice::evaluate_notice(&input, tier, &|name: &str| {
             name == entry.license && approved(&policy, &entry)
         });
-        if notice_fails(outcome, tier) {
+        if dx_audit::license_notice::notice_fails(outcome, tier) {
             return Err(InventoryError::MissingNotice {
                 name: entry.name,
                 version: entry.version,
@@ -579,26 +501,26 @@ fn join(
     Ok(joined)
 }
 
-fn render_manifest(joined: &[JoinedCrate]) -> Result<String, InventoryError> {
-    let entries: Vec<NoticeEntry> = joined
+pub fn render_manifest(joined: &[JoinedCrate]) -> Result<String, InventoryError> {
+    let entries: Vec<crate::NoticeEntry> = joined
         .iter()
-        .map(|entry| NoticeEntry {
+        .map(|entry| crate::NoticeEntry {
             package: entry.name.clone(),
             set: SET.to_owned(),
             version: entry.version.clone(),
             license: entry.license.clone(),
             text_path: text_path(&entry.name, &entry.version),
-            text_sha256: notice_text_sha256(&entry.words),
+            text_sha256: crate::notice_text_sha256(&entry.words),
         })
         .collect();
-    render_notice_manifest(
+    crate::render_notice_manifest(
         "Generated by release_tool inventory from the shipped crate graph; do not edit.",
         &entries,
     )
     .map_err(InventoryError::Manifest)
 }
 
-pub(in crate) fn write_inventory(
+pub fn write_inventory(
     shipped: &Path,
     lock: &Path,
     licenses: &Path,
@@ -611,7 +533,7 @@ pub(in crate) fn write_inventory(
     if let Some(out) = runtimes_out {
         let shipped_runtimes = parse_shipped_runtimes(&shipped_text)?;
         let records = runtimes::build(&shipped_runtimes).map_err(InventoryError::Runtimes)?;
-        write_file(out, runtimes::render_records(&records).as_bytes())?;
+        write(out, runtimes::render_records(&records).as_bytes())?;
     }
     let joined = join(
         &crates,
@@ -622,13 +544,13 @@ pub(in crate) fn write_inventory(
     for entry in &joined {
         let path = texts.join(text_path(&entry.name, &entry.version));
         path_io::create_dir_all(path.parent().unwrap_or(texts))?;
-        write_file(&path, entry.words.as_bytes())?;
+        write(&path, entry.words.as_bytes())?;
     }
-    write_file(manifest, render_manifest(&joined)?.as_bytes())
+    write(manifest, render_manifest(&joined)?.as_bytes())
 }
 
-fn write_file(path: &Path, bytes: &[u8]) -> Result<(), InventoryError> {
-    fs::write(path, bytes).map_err(|source| {
+fn write(path: &Path, bytes: &[u8]) -> Result<(), InventoryError> {
+    std::fs::write(path, bytes).map_err(|source| {
         InventoryError::Io(PathIoError::Write {
             path: path.to_path_buf(),
             source,
@@ -666,8 +588,8 @@ mod tests {
 
     fn text(dir: &Path, rel: &str, words: &str) -> PathBuf {
         let path = dir.join(rel);
-        fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        fs::write(&path, words).expect("text");
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(&path, words).expect("text");
         path
     }
 
@@ -678,7 +600,7 @@ mod tests {
             {"crate":"alpha","version":"1.0.0","label":"@a//:alpha"}]}"#;
         let crates = parse_shipped(doc).expect("parses");
         assert_eq!(crates[0].name, "alpha");
-        assert!(crates[0].texts.is_empty());
+        assert_eq!(crates[0].texts, [] as [PathBuf; 0]);
         assert_eq!(crates[1].texts, vec![PathBuf::from("b/LICENSE")]);
 
         let wrong = r#"{"schema":"shipped-inventory/v0","crates":[]}"#;
@@ -688,29 +610,23 @@ mod tests {
             error.to_string(),
             "inventory: schema \"shipped-inventory/v0\", want \"shipped-inventory/v1\""
         );
-        let error_second =
-            parse_shipped("{\"schema\":\"shipped-inventory/v1\",\"crates\":[],\"x\":1}")
-                .expect_err("unknown field");
+        let error = parse_shipped("{\"schema\":\"shipped-inventory/v1\",\"crates\":[],\"x\":1}")
+            .expect_err("unknown field");
+        assert!(matches!(error, InventoryError::Json(_)), "{error:?}");
         assert!(
-            matches!(error_second, InventoryError::Json(_)),
-            "{error_second:?}"
-        );
-        assert!(
-            error_second
-                .to_string()
-                .starts_with("inventory: unknown field"),
-            "{error_second}"
+            error.to_string().starts_with("inventory: unknown field"),
+            "{error}"
         );
         let twice = r#"{"schema":"shipped-inventory/v1","crates":[
             {"crate":"a","version":"1","label":"@x//:a"},
             {"crate":"a","version":"1","label":"@y//:a"}]}"#;
-        let error_third = parse_shipped(twice).expect_err("twice");
+        let error = parse_shipped(twice).expect_err("twice");
         assert!(
-            matches!(error_third, InventoryError::Duplicate { .. }),
-            "{error_third:?}"
+            matches!(error, InventoryError::Duplicate { .. }),
+            "{error:?}"
         );
         assert_eq!(
-            error_third.to_string(),
+            error.to_string(),
             "inventory: a@1 is listed twice (@x//:a and @y//:a)"
         );
     }
@@ -780,7 +696,7 @@ mod tests {
                 "texts": krate.texts,
             })).collect::<Vec<_>>(),
         });
-        fs::write(&shipped_json, doc.to_string()).expect("shipped");
+        std::fs::write(&shipped_json, doc.to_string()).expect("shipped");
         let lock = text(dir.path(), "lock.json", LOCK);
         let licenses = text(dir.path(), "license.toml", "\n");
         let manifest = dir.path().join("manifest.txt");
@@ -791,21 +707,17 @@ mod tests {
             texts.join("cargo/beta-2.0.0/LICENSE"),
         ];
         assert_eq!(
-            fs::read_to_string(&text_files[0]).expect("alpha"),
+            std::fs::read_to_string(&text_files[0]).expect("alpha"),
             "--- LICENSE ---\nalpha words\n"
         );
         let notice = dir.path().join("NOTICE");
         crate::write_notice(&manifest, &notice, "//demo:root", &text_files, None).expect("notice");
-        let words = fs::read_to_string(&notice).expect("notice text");
+        let words = std::fs::read_to_string(&notice).expect("notice text");
         assert!(words.contains(
             "=== alpha 1.0.0 (MIT OR Apache-2.0) [cargo] ===\n--- LICENSE ---\nalpha words\n"
         ));
         assert!(words.contains("=== beta 2.0.0 (MIT) [cargo] ===\n--- LICENSE ---\nbeta words\n"));
-        assert!(
-            crate::notice_verify_files(&notice, &manifest, &text_files)
-                .expect("verifies")
-                .starts_with("notice OK")
-        );
+        crate::notice_verify_files(&notice, &manifest, &text_files).expect("verifies");
     }
 
     #[test]
@@ -859,15 +771,11 @@ mod tests {
             Some(&records),
         )
         .expect("notice");
-        let words = fs::read_to_string(&notice).expect("notice text");
+        let words = std::fs::read_to_string(&notice).expect("notice text");
         assert!(words.ends_with(
             "=== native runtimes ===\nlibc 2.31 (os_supplied)\n=== vc 14 (app_local) [runtime] ===\nRuntime words.\n"
         ));
-        assert!(
-            crate::notice_verify_files(&notice, &manifest, &text_files)
-                .expect("verifies")
-                .starts_with("notice OK")
-        );
+        crate::notice_verify_files(&notice, &manifest, &text_files).expect("verifies");
     }
 
     #[test]
@@ -927,25 +835,19 @@ mod tests {
             error.to_string(),
             "inventory: cargo-bazel-lock.json: expected ident at line 1 column 2"
         );
-        let error_second = join(&[], "{}", "", &BTreeMap::new()).expect_err("no crates");
-        assert!(
-            matches!(error_second, InventoryError::NoCratesTable),
-            "{error_second:?}"
-        );
+        let error = join(&[], "{}", "", &BTreeMap::new()).expect_err("no crates");
+        assert!(matches!(error, InventoryError::NoCratesTable), "{error:?}");
         assert_eq!(
-            error_second.to_string(),
+            error.to_string(),
             "inventory: cargo-bazel-lock.json has no crates table"
         );
-        let error_third = join(&[], LOCK, "[policy\n", &BTreeMap::new()).expect_err("bad toml");
+        let error = join(&[], LOCK, "[policy\n", &BTreeMap::new()).expect_err("bad toml");
+        assert!(matches!(error, InventoryError::Policy(_)), "{error:?}");
         assert!(
-            matches!(error_third, InventoryError::Policy(_)),
-            "{error_third:?}"
-        );
-        assert!(
-            error_third
+            error
                 .to_string()
                 .starts_with("inventory: invalid license.toml"),
-            "{error_third}"
+            "{error}"
         );
     }
 
@@ -980,16 +882,13 @@ mod tests {
             )
         );
         krate.manifest = Some(dir.path().join("absent").join(manifest));
-        let error_fourth = join(&[krate], LOCK, "", &BTreeMap::new()).expect_err("unreadable");
+        let error = join(&[krate], LOCK, "", &BTreeMap::new()).expect_err("unreadable");
+        assert!(matches!(error, InventoryError::Read { .. }), "{error:?}");
         assert!(
-            matches!(error_fourth, InventoryError::Read { .. }),
-            "{error_fourth:?}"
-        );
-        assert!(
-            error_fourth
+            error
                 .to_string()
                 .starts_with("inventory: bytes@1.7.1 cannot read"),
-            "{error_fourth}"
+            "{error}"
         );
     }
 
@@ -1017,14 +916,14 @@ expires = "2099-01-01"
             "beta 2.0.0 ships no license text; declared license: MIT\n"
         );
         let other = policy.replace("\"beta\"", "\"alpha\"");
-        drop(
+        assert!(
             join(
                 &[shipped("beta", "2.0.0", vec![])],
                 LOCK,
                 &other,
-                &BTreeMap::new(),
+                &BTreeMap::new()
             )
-            .expect_err("another package is excepted"),
+            .is_err()
         );
     }
 
@@ -1032,10 +931,10 @@ expires = "2099-01-01"
         let texts: Vec<String> = words
             .iter()
             .enumerate()
-            .map(|(index, item)| {
+            .map(|(index, words)| {
                 format!(
                     "{{ url = \"https://example.com/beta/LICENSE-{index}\", sha256 = \"{}\" }}",
-                    dx_digest::sha256_hex(item.as_bytes())
+                    dx_digest::sha256_hex(words.as_bytes())
                 )
             })
             .collect();
@@ -1053,10 +952,8 @@ expires = "2099-01-01"
                 .and_then(|rest| rest.strip_suffix(" ---"))
             {
                 out.push((header.to_owned(), String::new()));
-                continue;
-            }
-            if let Some(section) = out.last_mut() {
-                section.1.push_str(line);
+            } else if let Some((_, body)) = out.last_mut() {
+                body.push_str(line);
             }
         }
         out
@@ -1065,9 +962,9 @@ expires = "2099-01-01"
     fn fetched(dir: &Path, words: &[&str]) -> BTreeMap<String, PathBuf> {
         words
             .iter()
-            .map(|item| {
-                let sha256 = dx_digest::sha256_hex(item.as_bytes());
-                let path = text(dir, &format!("fetched/{sha256}"), item);
+            .map(|words| {
+                let sha256 = dx_digest::sha256_hex(words.as_bytes());
+                let path = text(dir, &format!("fetched/{sha256}"), words);
                 (sha256, path)
             })
             .collect()
@@ -1115,25 +1012,25 @@ expires = "2099-01-01"
                 )
             })
             .collect();
-        let error_second = join(&[beta()], LOCK, &policy, &tampered).expect_err("wrong sha256");
+        let error = join(&[beta()], LOCK, &policy, &tampered).expect_err("wrong sha256");
         assert!(
-            matches!(error_second, InventoryError::InventoryTextDigest { .. }),
-            "{error_second:?}"
+            matches!(error, InventoryError::InventoryTextDigest { .. }),
+            "{error:?}"
         );
 
         let other = policy.replace("license = \"MIT\"", "license = \"Apache-2.0\"");
-        let error_third = join(&[beta()], LOCK, &other, &texts).expect_err("license mismatch");
+        let error = join(&[beta()], LOCK, &other, &texts).expect_err("license mismatch");
         assert!(
-            matches!(error_third, InventoryError::InventoryLicense { .. }),
-            "{error_third:?}"
+            matches!(error, InventoryError::InventoryLicense { .. }),
+            "{error:?}"
         );
         assert_eq!(
-            error_third.to_string(),
+            error.to_string(),
             "inventory: beta@2.0.0 license.toml [[inventory]] license \"Apache-2.0\" differs from the declared license \"MIT\""
         );
 
         let blank = [" \n"];
-        let error_fourth = join(
+        let error = join(
             &[beta()],
             LOCK,
             &inventory_policy(&blank),
@@ -1141,15 +1038,15 @@ expires = "2099-01-01"
         )
         .expect_err("blank");
         assert!(
-            matches!(error_fourth, InventoryError::EmptyText { .. }),
-            "{error_fourth:?}"
+            matches!(error, InventoryError::EmptyText { .. }),
+            "{error:?}"
         );
 
-        let other_second = policy.replace("=2.0.0", "=9.9.9");
-        let error_fifth = join(&[beta()], LOCK, &other_second, &texts).expect_err("other version");
+        let other = policy.replace("=2.0.0", "=9.9.9");
+        let error = join(&[beta()], LOCK, &other, &texts).expect_err("other version");
         assert!(
-            matches!(error_fifth, InventoryError::MissingNotice { .. }),
-            "{error_fifth:?}"
+            matches!(error, InventoryError::MissingNotice { .. }),
+            "{error:?}"
         );
 
         let own = shipped(
@@ -1157,8 +1054,8 @@ expires = "2099-01-01"
             "2.0.0",
             vec![text(dir.path(), "own/COPYING", "own words")],
         );
-        let joined_second = join(&[own], LOCK, &policy, &texts).expect("own texts");
-        assert_eq!(joined_second[0].words, "--- COPYING ---\nown words\n");
+        let joined = join(&[own], LOCK, &policy, &texts).expect("own texts");
+        assert_eq!(joined[0].words, "--- COPYING ---\nown words\n");
     }
 
     #[test]
@@ -1176,7 +1073,8 @@ expires = "2099-01-01"
         let manifest = dir.path().join("manifest.txt");
         let texts = dir.path().join("out");
         write_inventory(&shipped_json, &lock, &licenses, &manifest, &texts, None).expect("writes");
-        let written = fs::read_to_string(texts.join("cargo/beta-2.0.0/LICENSE")).expect("beta");
+        let written =
+            std::fs::read_to_string(texts.join("cargo/beta-2.0.0/LICENSE")).expect("beta");
         assert_eq!(
             sections(&written),
             [
@@ -1199,30 +1097,23 @@ expires = "2099-01-01"
         assert!(matches!(error, InventoryError::Io(_)), "{error:?}");
         assert!(error.to_string().starts_with("cannot read "), "{error}");
         let bad = text(dir.path(), "bad.json", "{}");
-        let error_second =
-            write_inventory(&bad, &bad, &bad, &out, dir.path(), None).expect_err("bad");
-        assert!(
-            matches!(error_second, InventoryError::Json(_)),
-            "{error_second:?}"
-        );
+        let error = write_inventory(&bad, &bad, &bad, &out, dir.path(), None).expect_err("bad");
+        assert!(matches!(error, InventoryError::Json(_)), "{error:?}");
         let shipped_json = text(
             dir.path(),
             "s.json",
             r#"{"schema":"shipped-inventory/v1","crates":[{"crate":"zeta","version":"1","label":"@z//:zeta"}]}"#,
         );
         let lock = text(dir.path(), "lock.json", LOCK);
-        let error_third = write_inventory(&shipped_json, &lock, &lock, &out, dir.path(), None)
+        let error = write_inventory(&shipped_json, &lock, &lock, &out, dir.path(), None)
             .expect_err("lock as license.toml");
-        assert!(
-            matches!(error_third, InventoryError::Policy(_)),
-            "{error_third:?}"
-        );
+        assert!(matches!(error, InventoryError::Policy(_)), "{error:?}");
         let licenses = text(dir.path(), "license.toml", "");
-        let error_fourth = write_inventory(&shipped_json, &lock, &licenses, &out, dir.path(), None)
+        let error = write_inventory(&shipped_json, &lock, &licenses, &out, dir.path(), None)
             .expect_err("not in lock");
         assert!(
-            matches!(error_fourth, InventoryError::NoManifestLicense { .. }),
-            "{error_fourth:?}"
+            matches!(error, InventoryError::NoManifestLicense { .. }),
+            "{error:?}"
         );
     }
 

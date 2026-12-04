@@ -1,12 +1,438 @@
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use dx_atomic_fs::path_io::{self, PathIoError};
+
+use super::cell::{self, CellError, CellOutcome, Expected};
+use super::{NoticeError, OpRecord, OpState, SbomError, notice_verify_files, sbom_verify_files};
+
+pub const REPORT_SCHEMA: &str = "publish-dry-run/v3";
+
+pub const SIGNING_TRUST_ROOT: &str = super::SIGNING_TRUST_ROOT;
+
+pub struct PublishDryRunInputs {
+    pub matrix: PathBuf,
+    pub records: PathBuf,
+    pub archives: PathBuf,
+    pub expected: Expected,
+    pub sbom_artifact: PathBuf,
+    pub spdx: PathBuf,
+    pub provenance: PathBuf,
+    pub notice: PathBuf,
+    pub notice_manifest: PathBuf,
+    pub notice_texts: Vec<PathBuf>,
+    pub release_artifacts_list: PathBuf,
+    pub draft_log: PathBuf,
+    pub signing_log: PathBuf,
+    pub bcr_logs: Vec<PathBuf>,
+    pub human_run_log: PathBuf,
+    pub release_tests_log: PathBuf,
+    pub module_bazel: PathBuf,
+    pub verify_refusal_log: PathBuf,
+    pub approve: bool,
+}
+
+#[derive(Debug)]
+pub struct PublishDryRunOutcome {
+    pub report: String,
+    pub sbom_digest: String,
+    pub qualified: bool,
+    pub verification: String,
+}
+
+#[derive(Debug)]
+pub enum PublishError {
+    Read {
+        what: &'static str,
+        source: PathIoError,
+    },
+    Missing {
+        what: &'static str,
+        needle: &'static str,
+    },
+    SpdxJson(serde_json::Error),
+    SpdxNoDigest,
+    SpdxEmptyDigest,
+    Matrix(CellError),
+    Sbom(SbomError),
+    Notice(NoticeError),
+    NoBcrLog,
+    ModuleVersion(String),
+    Render(dx_fingerprint::FingerprintError),
+}
+
+impl fmt::Display for PublishError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read {
+                what,
+                source:
+                    PathIoError::Read { path, source }
+                    | PathIoError::Write { path, source }
+                    | PathIoError::List { path, source }
+                    | PathIoError::Create { path, source },
+            } => write!(
+                f,
+                "publish dry-run: cannot read {what} {}: {source}",
+                path.display()
+            ),
+            Self::Missing { what, needle } => {
+                write!(f, "publish dry-run: {what} missing {needle:?}")
+            }
+            Self::SpdxJson(source) => write!(f, "publish dry-run: SBOM SPDX is not JSON: {source}"),
+            Self::SpdxNoDigest => f.write_str(
+                "publish dry-run: SBOM SPDX packages[0].checksums[0].checksumValue is missing",
+            ),
+            Self::SpdxEmptyDigest => f.write_str("publish dry-run: SBOM subject digest is empty"),
+            Self::Matrix(source) => write!(f, "publish dry-run: {source}"),
+            Self::Sbom(source) => write!(f, "publish dry-run: SBOM validation failed: {source}"),
+            Self::Notice(source) => {
+                write!(f, "publish dry-run: NOTICE validation failed: {source}")
+            }
+            Self::NoBcrLog => f.write_str("publish dry-run: no BCR dry-run log"),
+            Self::ModuleVersion(version) => write!(
+                f,
+                "publish dry-run: MODULE.bazel module() does not declare version {version:?}, the version dx prints"
+            ),
+            Self::Render(source) => write!(f, "publish dry-run: cannot render JSON: {source}"),
+        }
+    }
+}
+
+impl std::error::Error for PublishError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Read { source, .. } => Some(source),
+            Self::SpdxJson(source) => Some(source),
+            Self::Matrix(source) => Some(source),
+            Self::Sbom(source) => Some(source),
+            Self::Notice(source) => Some(source),
+            Self::Render(source) => Some(source),
+            Self::Missing { .. }
+            | Self::SpdxNoDigest
+            | Self::SpdxEmptyDigest
+            | Self::NoBcrLog
+            | Self::ModuleVersion(_) => None,
+        }
+    }
+}
+
+fn read_text(path: &Path, what: &'static str) -> Result<String, PublishError> {
+    path_io::read_to_string(path).map_err(|source| PublishError::Read { what, source })
+}
+
+fn require_contains(
+    haystack: &str,
+    needle: &'static str,
+    what: &'static str,
+) -> Result<(), PublishError> {
+    if haystack.contains(needle) {
+        return Ok(());
+    }
+    Err(PublishError::Missing { what, needle })
+}
+
+fn sbom_subject_digest(spdx_path: &Path) -> Result<String, PublishError> {
+    let text = read_text(spdx_path, "SBOM SPDX")?;
+    let value: serde_json::Value = serde_json::from_str(&text).map_err(PublishError::SpdxJson)?;
+    let digest = value
+        .get("packages")
+        .and_then(|packages| packages.as_array())
+        .and_then(|packages| packages.first())
+        .and_then(|package| package.get("checksums"))
+        .and_then(|checksums| checksums.as_array())
+        .and_then(|checksums| checksums.first())
+        .and_then(|checksum| checksum.get("checksumValue"))
+        .and_then(|digest| digest.as_str())
+        .ok_or(PublishError::SpdxNoDigest)?;
+    if digest.is_empty() {
+        return Err(PublishError::SpdxEmptyDigest);
+    }
+    Ok(digest.to_owned())
+}
+
+fn sidecar_error(outcome: &CellOutcome, archives: &Path) -> Option<String> {
+    let record = outcome.record.as_ref()?;
+    let want = sha256sum_line(&record.archive.sha256, &record.archive.name);
+    let path = archives.join(format!("{}.sha256", record.archive.name));
+    match std::fs::read_to_string(&path) {
+        Ok(text) if text == want => None,
+        Ok(text) => Some(format!(
+            "sidecar {} is {:?}, want {want:?}",
+            path.display(),
+            text
+        )),
+        Err(error) => Some(format!("cannot read sidecar {}: {error}", path.display())),
+    }
+}
+
+fn cell_entry(outcome: &CellOutcome) -> serde_json::Value {
+    let status = if outcome.qualified() {
+        "qualified"
+    } else {
+        "rejected"
+    };
+    match &outcome.record {
+        Some(record) => serde_json::json!({
+            "name": outcome.cell,
+            "status": status,
+            "archive": record.archive.name,
+            "sha256": record.archive.sha256,
+            "sha": record.sha,
+            "version": record.version,
+            "job": record.job,
+            "run_id": record.run_id,
+            "reasons": outcome.reasons,
+        }),
+        None => serde_json::json!({
+            "name": outcome.cell,
+            "status": status,
+            "archive": null,
+            "sha256": null,
+            "sha": null,
+            "version": null,
+            "job": null,
+            "run_id": null,
+            "reasons": outcome.reasons,
+        }),
+    }
+}
+
+pub fn publish_dry_run_check(
+    inputs: &PublishDryRunInputs,
+) -> Result<PublishDryRunOutcome, PublishError> {
+    let matrix_text = read_text(&inputs.matrix, "release matrix")?;
+    let matrix = cell::parse_matrix(&matrix_text).map_err(PublishError::Matrix)?;
+    let mut verification =
+        cell::verify_each(&matrix, &inputs.records, &inputs.archives, &inputs.expected);
+    for outcome in &mut verification.cells {
+        if let Some(reason) = sidecar_error(outcome, &inputs.archives) {
+            outcome.reasons.push(reason);
+        }
+    }
+    let qualified = verification.ok();
+    let verification_text = cell::render_verification(&verification);
+    sbom_verify_files(
+        &inputs.sbom_artifact,
+        &inputs.spdx,
+        &inputs.provenance,
+        super::PROVENANCE_BUILDER_RELEASE,
+    )
+    .map_err(PublishError::Sbom)?;
+    notice_verify_files(
+        &inputs.notice,
+        &inputs.notice_manifest,
+        &inputs.notice_texts,
+    )
+    .map_err(PublishError::Notice)?;
+    check_dry_run_logs(inputs)?;
+    let sbom_digest = sbom_subject_digest(&inputs.spdx)?;
+    let report =
+        render_dry_run_report(inputs, &verification, &sbom_digest).map_err(PublishError::Render)?;
+    Ok(PublishDryRunOutcome {
+        report,
+        sbom_digest,
+        qualified,
+        verification: verification_text,
+    })
+}
+
+fn check_dry_run_logs(inputs: &PublishDryRunInputs) -> Result<(), PublishError> {
+    let artifacts_list = read_text(&inputs.release_artifacts_list, "release artifacts list")?;
+    for required in [
+        "license.toml",
+        "sbom_demo.spdx.json",
+        "sbom_demo.provenance.json",
+        "notice_demo.NOTICE",
+    ] {
+        require_contains(&artifacts_list, required, "release artifacts list")?;
+    }
+    let draft_log = read_text(&inputs.draft_log, "draft dry-run log")?;
+    require_contains(&draft_log, "v0.0.0-dryrun", "draft dry-run log")?;
+    require_contains(&draft_log, "--draft --verify-tag", "draft dry-run log")?;
+    require_contains(&draft_log, "publishing nothing", "draft dry-run log")?;
+    let signing_log = read_text(&inputs.signing_log, "signing dry-run log")?;
+    require_contains(&signing_log, "cosign sign-blob", "signing dry-run log")?;
+    require_contains(&signing_log, SIGNING_TRUST_ROOT, "signing dry-run log")?;
+    require_contains(&signing_log, "sbom_demo.spdx.json", "signing dry-run log")?;
+    require_contains(
+        &signing_log,
+        "sbom_demo.provenance.json",
+        "signing dry-run log",
+    )?;
+    require_contains(&signing_log, "notice_demo.NOTICE", "signing dry-run log")?;
+    if inputs.bcr_logs.is_empty() {
+        return Err(PublishError::NoBcrLog);
+    }
+    for path in &inputs.bcr_logs {
+        let bcr_log = read_text(path, "BCR dry-run log")?;
+        require_contains(
+            &bcr_log,
+            "would submit, submitting nothing",
+            "BCR dry-run log",
+        )?;
+    }
+    let human_run_log = read_text(&inputs.human_run_log, "release driver dry-run log")?;
+    require_contains(
+        &human_run_log,
+        "dry run (RELEASE_DRY_RUN=1)",
+        "release driver dry-run log",
+    )?;
+    let release_tests_log = read_text(&inputs.release_tests_log, "release tests log")?;
+    require_contains(&release_tests_log, "tests pass", "release tests log")?;
+    let module_text = read_text(&inputs.module_bazel, "MODULE.bazel")?;
+    require_contains(&module_text, "name = \"rules_dx\"", "MODULE.bazel")?;
+    let module_block = module_text
+        .split_once("module(")
+        .and_then(|(_, rest)| rest.split_once(')'))
+        .map_or("", |(block, _)| block);
+    if !module_block.contains(&format!("version = \"{}\"", inputs.expected.version)) {
+        return Err(PublishError::ModuleVersion(inputs.expected.version.clone()));
+    }
+    let verify_log = read_text(&inputs.verify_refusal_log, "install verifier refusal log")?;
+    require_contains(
+        &verify_log,
+        "checksum-only verification is not publisher-identity proof",
+        "install verifier refusal log",
+    )?;
+    Ok(())
+}
+
+fn render_dry_run_report(
+    inputs: &PublishDryRunInputs,
+    verification: &cell::Verification,
+    sbom_digest: &str,
+) -> Result<String, dx_fingerprint::FingerprintError> {
+    let artifacts: Vec<serde_json::Value> = verification
+        .cells
+        .iter()
+        .filter(|outcome| outcome.qualified())
+        .filter_map(|outcome| outcome.record.as_ref())
+        .map(|record| {
+            serde_json::json!({
+                "name": record.cell,
+                "archive": record.archive.name,
+                "sha256": record.archive.sha256,
+                "sidecar": format!("{}.sha256", record.archive.name),
+            })
+        })
+        .collect();
+    let release_matrix: Vec<serde_json::Value> =
+        verification.cells.iter().map(cell_entry).collect();
+    crate::pretty_json(&serde_json::json!({
+        "approved": inputs.approve,
+        "artifacts": artifacts,
+        "bcr_shape": {
+            "checked": true,
+            "mode": "BCR_DRY_RUN=1",
+            "module": "rules_dx",
+            "submitted": false,
+            "target": "//deploy/private/release:bcr_demo",
+            "version": "0.0.0",
+        },
+        "draft_dry_run": {
+            "flags": "--draft --verify-tag",
+            "ok": true,
+            "placeholder": "v0.0.0-dryrun",
+            "published": false,
+            "target": "//cli/cli:github_draft",
+        },
+        "exercised": [
+            "release cells built and qualified natively by .github/workflows/release-cells.yml on one runner per matrix cell (measured release-cell/v1 records, independent rebuild, consumer build), verified here with cell::verify_each",
+            "host releasable unit //deploy/private/release:release_artifacts (audit curator plus host cell archive plus man page plus NOTICE plus SBOM/provenance, publishes nothing)",
+            "SBOM/provenance generation //deploy/private/release:sbom_demo (SPDX-2.3 + SLSA v1, subject digest equal to artifact sha256, owner-gated, publishes nothing)",
+            "aggregated NOTICE //deploy/private/release:notice_demo (hermetic notice_bundle, byte-identical, missing-notice-text fails, publishes nothing)",
+            "draft-only publisher //cli/cli:github_draft staged locally (placeholder v0.0.0-dryrun, draft-only flags, publishes nothing)",
+            "owner-gated signing //deploy/private/release:signing_demo in RELEASE_SIGN_DRY_RUN=1 mode (Sigstore keyless + attestation over SBOM pair plus NOTICE, publishes nothing)",
+            "Bazel Central Registry shape via //deploy/private/release:bcr_demo in BCR_DRY_RUN=1 mode (rules_dx at 0.0.0, checked not submitted)",
+            "human-run driver //deploy/private/release:release_driver dry run (owner approval + tag ceiling, publishes nothing)",
+            "install verifier //deploy/private/install:dx_verify refusal proof (checksum-only rejected, TUF trust root, fails before install)",
+        ],
+        "operations": operations(),
+        "notice": {
+            "header_ok": true,
+            "signed_with_sbom": true,
+            "target": "//deploy/private/release:notice_demo",
+            "verified": true,
+            "published": false,
+        },
+        "packaging": {
+            "curator": "//:audit_curator",
+            "ok": true,
+            "published": false,
+            "sbom_signed_with_notice": true,
+            "target": "//deploy/private/release:release_artifacts",
+        },
+        "published": false,
+        "release_matrix": release_matrix,
+        "sbom": {
+            "linkage_ok": true,
+            "predicate": "https://slsa.dev/provenance/v1",
+            "published": false,
+            "spdx": "SPDX-2.3",
+            "subject_digest": sbom_digest,
+            "target": "//deploy/private/release:sbom_demo",
+            "verified": true,
+        },
+        "schema": REPORT_SCHEMA,
+        "stray": verification.stray,
+        "signing_dry_run": {
+            "mode": "RELEASE_SIGN_DRY_RUN=1",
+            "ok": true,
+            "published": false,
+            "target": "//deploy/private/release:signing_demo",
+            "trust_root": SIGNING_TRUST_ROOT,
+        },
+        "verify_refusal": {
+            "checksum_only_refused": true,
+            "installed": false,
+            "trust_root": SIGNING_TRUST_ROOT,
+            "verifier": "//deploy/private/install:dx_verify",
+        },
+    }))
+}
+
+fn operations() -> Vec<OpRecord> {
+    let record = |operation: &str, subject: &str, detail: &str| {
+        OpRecord::new(operation, subject, OpState::NotAuthorized, detail)
+    };
+    vec![
+        record(
+            "bcr",
+            "rules_dx module",
+            "BCR submission runs in the bcr job of .github/workflows/release-consumer.yml; dry run does not submit",
+        ),
+        record(
+            "docs",
+            ".github/workflows/reusable-docs.yml",
+            "docs publishing runs in its own workflow; dry run does not dispatch it",
+        ),
+        record(
+            "publish",
+            "GitHub Release",
+            "release creation needs owner approval; dry run stages a draft only (//cli/cli:github_draft)",
+        ),
+        record(
+            "release-upload",
+            "standalone dx binaries",
+            "asset upload needs owner approval; dry run uploads nothing",
+        ),
+        record(
+            "signing",
+            "SBOM, provenance and NOTICE",
+            "Sigstore signing and attestation run only on release (//deploy/private/release:signing_demo is RELEASE_SIGN_DRY_RUN=1)",
+        ),
+    ]
+}
+
+#[must_use]
+pub fn sha256sum_line(digest: &str, name: &str) -> String {
+    format!("{digest}  {name}\n")
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    use crate::cell::tests::{Release, matrix_json, release};
-
-    const TAR: &str = "dx-linux-x86_64-tar-gz";
-    const ZIP: &str = "dx-linux-x86_64-zip";
 
     fn scratch() -> tempfile::TempDir {
         tempfile::TempDir::new().expect("scratch")
@@ -38,6 +464,8 @@ mod tests {
         let b = write_text(dir, "demo-lib-b.txt", words_b);
         (manifest, vec![a, b])
     }
+
+    use crate::cell::tests::{Release, matrix_json, release};
 
     fn valid_inputs(dir: &Path, release: &Release) -> PublishDryRunInputs {
         let matrix = write_text(dir, "release_matrix.json", &matrix_json(&release.matrix));
@@ -115,6 +543,9 @@ mod tests {
             approve: false,
         }
     }
+
+    const TAR: &str = "dx-linux-x86_64-tar-gz";
+    const ZIP: &str = "dx-linux-x86_64-zip";
 
     fn report_of(outcome: &PublishDryRunOutcome) -> serde_json::Value {
         serde_json::from_str(&outcome.report).expect("report is JSON")
@@ -558,7 +989,7 @@ mod tests {
                 ..
             }
         ));
-        assert!(core::error::Error::source(&error).is_some());
+        assert!(std::error::Error::source(&error).is_some());
     }
 
     #[test]
@@ -618,486 +1049,4 @@ mod tests {
             "abc  dx-linux-x86_64\n"
         );
     }
-}
-use alloc::fmt;
-use std::path::{Path, PathBuf};
-
-use dx_atomic_fs::path_io::{self, PathIoError};
-
-use super::cell::{self, CellError, CellOutcome, Expected};
-use super::{NoticeError, OpRecord, OpState, SbomError, notice_verify_files, sbom_verify_files};
-
-/// Report schema.
-pub const REPORT_SCHEMA: &str = "publish-dry-run/v3";
-
-pub(in crate) const SIGNING_TRUST_ROOT: &str = super::SIGNING_TRUST_ROOT;
-
-/// Publish dry run inputs.
-pub struct PublishDryRunInputs {
-    /// The approve.
-    pub approve: bool,
-    /// The archives.
-    pub archives: PathBuf,
-    /// The bcr logs.
-    pub bcr_logs: Vec<PathBuf>,
-    /// The draft log.
-    pub draft_log: PathBuf,
-    /// The expected.
-    pub expected: Expected,
-    /// The human run log.
-    pub human_run_log: PathBuf,
-    /// The matrix.
-    pub matrix: PathBuf,
-    /// The module bazel.
-    pub module_bazel: PathBuf,
-    /// The notice.
-    pub notice: PathBuf,
-    /// The notice manifest.
-    pub notice_manifest: PathBuf,
-    /// The notice texts.
-    pub notice_texts: Vec<PathBuf>,
-    /// The provenance.
-    pub provenance: PathBuf,
-    /// The records.
-    pub records: PathBuf,
-    /// The release artifacts list.
-    pub release_artifacts_list: PathBuf,
-    /// The release tests log.
-    pub release_tests_log: PathBuf,
-    /// The sbom artifact.
-    pub sbom_artifact: PathBuf,
-    /// The signing log.
-    pub signing_log: PathBuf,
-    /// The spdx.
-    pub spdx: PathBuf,
-    /// The verify refusal log.
-    pub verify_refusal_log: PathBuf,
-}
-
-/// Publish dry run outcome.
-#[derive(Debug)]
-pub struct PublishDryRunOutcome {
-    /// The qualified.
-    pub qualified: bool,
-    /// The report.
-    pub report: String,
-    /// The sbom digest.
-    pub sbom_digest: String,
-    /// The verification.
-    pub verification: String,
-}
-
-/// Publish error.
-#[derive(Debug)]
-pub enum PublishError {
-    /// Matrix.
-    Matrix(CellError),
-    /// Missing.
-    Missing {
-        /// The needle.
-        needle: &'static str,
-        /// The what.
-        what: &'static str,
-    },
-    /// Module version.
-    ModuleVersion(String),
-    /// No bcr log.
-    NoBcrLog,
-    /// Notice.
-    Notice(NoticeError),
-    /// Read.
-    Read {
-        /// The source.
-        source: PathIoError,
-        /// The what.
-        what: &'static str,
-    },
-    /// Render.
-    Render(dx_fingerprint::FingerprintError),
-    /// Sbom.
-    Sbom(SbomError),
-    /// Spdx empty digest.
-    SpdxEmptyDigest,
-    /// Spdx json.
-    SpdxJson(serde_json::Error),
-    /// Spdx no digest.
-    SpdxNoDigest,
-}
-
-impl fmt::Display for PublishError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read {
-                ref what,
-                source: PathIoError::Read { path, source }
-                    | PathIoError::Write { path, source }
-                    | PathIoError::List { path, source }
-                    | PathIoError::Create { path, source },
-            } => write!(
-                f,
-                "publish dry-run: cannot read {what} {}: {source}",
-                path.display()
-            ),
-            Self::Missing { ref what, ref needle } => {
-                write!(f, "publish dry-run: {what} missing {needle:?}")
-            }
-            Self::SpdxJson(ref source) => write!(f, "publish dry-run: SBOM SPDX is not JSON: {source}"),
-            Self::SpdxNoDigest => f.write_str(
-                "publish dry-run: SBOM SPDX packages[0].checksums[0].checksumValue is missing",
-            ),
-            Self::SpdxEmptyDigest => f.write_str("publish dry-run: SBOM subject digest is empty"),
-            Self::Matrix(ref source) => write!(f, "publish dry-run: {source}"),
-            Self::Sbom(ref source) => write!(f, "publish dry-run: SBOM validation failed: {source}"),
-            Self::Notice(ref source) => {
-                write!(f, "publish dry-run: NOTICE validation failed: {source}")
-            }
-            Self::NoBcrLog => f.write_str("publish dry-run: no BCR dry-run log"),
-            Self::ModuleVersion(ref version) => write!(
-                f,
-                "publish dry-run: MODULE.bazel module() does not declare version {version:?}, the version dx prints"
-            ),
-            Self::Render(ref source) => write!(f, "publish dry-run: cannot render JSON: {source}"),
-        }
-    }
-}
-
-impl core::error::Error for PublishError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Read { ref source, what: _} => Some(source),
-            Self::SpdxJson(ref source) => Some(source),
-            Self::Matrix(ref source) => Some(source),
-            Self::Sbom(ref source) => Some(source),
-            Self::Notice(ref source) => Some(source),
-            Self::Render(ref source) => Some(source),
-            Self::Missing { what: _, needle: _}
-            | Self::SpdxNoDigest
-            | Self::SpdxEmptyDigest
-            | Self::NoBcrLog
-            | Self::ModuleVersion(_) => None,
-        }
-    }
-}
-
-fn read_text(path: &Path, what: &'static str) -> Result<String, PublishError> {
-    path_io::read_to_string(path).map_err(|source| PublishError::Read { what, source })
-}
-
-fn require_contains(
-    haystack: &str,
-    needle: &'static str,
-    what: &'static str,
-) -> Result<(), PublishError> {
-    if haystack.contains(needle) {
-        return Ok(());
-    }
-    Err(PublishError::Missing { what, needle })
-}
-
-fn sbom_subject_digest(spdx_path: &Path) -> Result<String, PublishError> {
-    let text = read_text(spdx_path, "SBOM SPDX")?;
-    let value: serde_json::Value = serde_json::from_str(&text).map_err(PublishError::SpdxJson)?;
-    let digest = value
-        .get("packages")
-        .and_then(|packages| packages.as_array())
-        .and_then(|packages| packages.first())
-        .and_then(|package| package.get("checksums"))
-        .and_then(|checksums| checksums.as_array())
-        .and_then(|checksums| checksums.first())
-        .and_then(|checksum| checksum.get("checksumValue"))
-        .and_then(|digest| digest.as_str())
-        .ok_or(PublishError::SpdxNoDigest)?;
-    if digest.is_empty() {
-        return Err(PublishError::SpdxEmptyDigest);
-    }
-    Ok(digest.to_owned())
-}
-
-fn sidecar_error(outcome: &CellOutcome, archives: &Path) -> Option<String> {
-    let record = outcome.record.as_ref()?;
-    let want = sha256sum_line(&record.archive.sha256, &record.archive.name);
-    let path = archives.join(format!("{}.sha256", record.archive.name));
-    match std::fs::read_to_string(&path) {
-        Ok(text) if text == want => None,
-        Ok(text) => Some(format!(
-            "sidecar {} is {:?}, want {want:?}",
-            path.display(),
-            text
-        )),
-        Err(error) => Some(format!("cannot read sidecar {}: {error}", path.display())),
-    }
-}
-
-fn cell_entry(outcome: &CellOutcome) -> serde_json::Value {
-    let status = if outcome.qualified() {
-        "qualified"
-    } else {
-        "rejected"
-    };
-    match &outcome.record {
-        Some(record) => serde_json::json!({
-            "name": outcome.cell,
-            "status": status,
-            "archive": record.archive.name,
-            "sha256": record.archive.sha256,
-            "sha": record.sha,
-            "version": record.version,
-            "job": record.job,
-            "run_id": record.run_id,
-            "reasons": outcome.reasons,
-        }),
-        None => serde_json::json!({
-            "name": outcome.cell,
-            "status": status,
-            "archive": null,
-            "sha256": null,
-            "sha": null,
-            "version": null,
-            "job": null,
-            "run_id": null,
-            "reasons": outcome.reasons,
-        }),
-    }
-}
-
-/// Publish dry run check.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
-pub fn publish_dry_run_check(
-    inputs: &PublishDryRunInputs,
-) -> Result<PublishDryRunOutcome, PublishError> {
-    let matrix_text = read_text(&inputs.matrix, "release matrix")?;
-    let matrix = cell::parse_matrix(&matrix_text).map_err(PublishError::Matrix)?;
-    let mut verification =
-        cell::verify_each(&matrix, &inputs.records, &inputs.archives, &inputs.expected);
-    for outcome in &mut verification.cells {
-        if let Some(reason) = sidecar_error(outcome, &inputs.archives) {
-            outcome.reasons.push(reason);
-        }
-    }
-    let qualified = verification.ok();
-    let verification_text = cell::render_verification(&verification);
-    sbom_verify_files(
-        &inputs.sbom_artifact,
-        &inputs.spdx,
-        &inputs.provenance,
-        super::PROVENANCE_BUILDER_RELEASE,
-    )
-    .map_err(PublishError::Sbom)?;
-    notice_verify_files(
-        &inputs.notice,
-        &inputs.notice_manifest,
-        &inputs.notice_texts,
-    )
-    .map_err(PublishError::Notice)?;
-    check_dry_run_logs(inputs)?;
-    let sbom_digest = sbom_subject_digest(&inputs.spdx)?;
-    let report =
-        render_dry_run_report(inputs, &verification, &sbom_digest).map_err(PublishError::Render)?;
-    Ok(PublishDryRunOutcome {
-        report,
-        sbom_digest,
-        qualified,
-        verification: verification_text,
-    })
-}
-
-fn check_dry_run_logs(inputs: &PublishDryRunInputs) -> Result<(), PublishError> {
-    let artifacts_list = read_text(&inputs.release_artifacts_list, "release artifacts list")?;
-    for required in [
-        "license.toml",
-        "sbom_demo.spdx.json",
-        "sbom_demo.provenance.json",
-        "notice_demo.NOTICE",
-    ] {
-        require_contains(&artifacts_list, required, "release artifacts list")?;
-    }
-    let draft_log = read_text(&inputs.draft_log, "draft dry-run log")?;
-    require_contains(&draft_log, "v0.0.0-dryrun", "draft dry-run log")?;
-    require_contains(&draft_log, "--draft --verify-tag", "draft dry-run log")?;
-    require_contains(&draft_log, "publishing nothing", "draft dry-run log")?;
-    let signing_log = read_text(&inputs.signing_log, "signing dry-run log")?;
-    require_contains(&signing_log, "cosign sign-blob", "signing dry-run log")?;
-    require_contains(&signing_log, SIGNING_TRUST_ROOT, "signing dry-run log")?;
-    require_contains(&signing_log, "sbom_demo.spdx.json", "signing dry-run log")?;
-    require_contains(
-        &signing_log,
-        "sbom_demo.provenance.json",
-        "signing dry-run log",
-    )?;
-    require_contains(&signing_log, "notice_demo.NOTICE", "signing dry-run log")?;
-    if inputs.bcr_logs.is_empty() {
-        return Err(PublishError::NoBcrLog);
-    }
-    for path in &inputs.bcr_logs {
-        let bcr_log = read_text(path, "BCR dry-run log")?;
-        require_contains(
-            &bcr_log,
-            "would submit, submitting nothing",
-            "BCR dry-run log",
-        )?;
-    }
-    let human_run_log = read_text(&inputs.human_run_log, "release driver dry-run log")?;
-    require_contains(
-        &human_run_log,
-        "dry run (RELEASE_DRY_RUN=1)",
-        "release driver dry-run log",
-    )?;
-    let release_tests_log = read_text(&inputs.release_tests_log, "release tests log")?;
-    require_contains(&release_tests_log, "tests pass", "release tests log")?;
-    let module_text = read_text(&inputs.module_bazel, "MODULE.bazel")?;
-    require_contains(&module_text, "name = \"rules_dx\"", "MODULE.bazel")?;
-    let module_block = module_text
-        .split_once("module(")
-        .and_then(|(_, rest)| rest.split_once(')'))
-        .map_or("", |(block, _)| block);
-    if !module_block.contains(&format!("version = \"{}\"", inputs.expected.version)) {
-        return Err(PublishError::ModuleVersion(inputs.expected.version.clone()));
-    }
-    let verify_log = read_text(&inputs.verify_refusal_log, "install verifier refusal log")?;
-    require_contains(
-        &verify_log,
-        "checksum-only verification is not publisher-identity proof",
-        "install verifier refusal log",
-    )?;
-    Ok(())
-}
-
-fn render_dry_run_report(
-    inputs: &PublishDryRunInputs,
-    verification: &cell::Verification,
-    sbom_digest: &str,
-) -> Result<String, dx_fingerprint::FingerprintError> {
-    let artifacts: Vec<serde_json::Value> = verification
-        .cells
-        .iter()
-        .filter(|outcome| outcome.qualified())
-        .filter_map(|outcome| outcome.record.as_ref())
-        .map(|record| {
-            serde_json::json!({
-                "name": record.cell,
-                "archive": record.archive.name,
-                "sha256": record.archive.sha256,
-                "sidecar": format!("{}.sha256", record.archive.name),
-            })
-        })
-        .collect();
-    let release_matrix: Vec<serde_json::Value> =
-        verification.cells.iter().map(cell_entry).collect();
-    crate::pretty_json(&serde_json::json!({
-        "approved": inputs.approve,
-        "artifacts": artifacts,
-        "bcr_shape": {
-            "checked": true,
-            "mode": "BCR_DRY_RUN=1",
-            "module": "rules_dx",
-            "submitted": false,
-            "target": "//deploy/private/release:bcr_demo",
-            "version": "0.0.0",
-        },
-        "draft_dry_run": {
-            "flags": "--draft --verify-tag",
-            "ok": true,
-            "placeholder": "v0.0.0-dryrun",
-            "published": false,
-            "target": "//cli/cli:github_draft",
-        },
-        "exercised": [
-            "release cells built and qualified natively by .github/workflows/release-cells.yml on one runner per matrix cell (measured release-cell/v1 records, independent rebuild, consumer build), verified here with cell::verify_each",
-            "host releasable unit //deploy/private/release:release_artifacts (audit curator plus host cell archive plus man page plus NOTICE plus SBOM/provenance, publishes nothing)",
-            "SBOM/provenance generation //deploy/private/release:sbom_demo (SPDX-2.3 + SLSA v1, subject digest equal to artifact sha256, owner-gated, publishes nothing)",
-            "aggregated NOTICE //deploy/private/release:notice_demo (hermetic notice_bundle, byte-identical, missing-notice-text fails, publishes nothing)",
-            "draft-only publisher //cli/cli:github_draft staged locally (placeholder v0.0.0-dryrun, draft-only flags, publishes nothing)",
-            "owner-gated signing //deploy/private/release:signing_demo in RELEASE_SIGN_DRY_RUN=1 mode (Sigstore keyless + attestation over SBOM pair plus NOTICE, publishes nothing)",
-            "Bazel Central Registry shape via //deploy/private/release:bcr_demo in BCR_DRY_RUN=1 mode (rules_dx at 0.0.0, checked not submitted)",
-            "human-run driver //deploy/private/release:release_driver dry run (owner approval + tag ceiling, publishes nothing)",
-            "install verifier //deploy/private/install:dx_verify refusal proof (checksum-only rejected, TUF trust root, fails before install)",
-        ],
-        "operations": operations(),
-        "notice": {
-            "header_ok": true,
-            "signed_with_sbom": true,
-            "target": "//deploy/private/release:notice_demo",
-            "verified": true,
-            "published": false,
-        },
-        "packaging": {
-            "curator": "//:audit_curator",
-            "ok": true,
-            "published": false,
-            "sbom_signed_with_notice": true,
-            "target": "//deploy/private/release:release_artifacts",
-        },
-        "published": false,
-        "release_matrix": release_matrix,
-        "sbom": {
-            "linkage_ok": true,
-            "predicate": "https://slsa.dev/provenance/v1",
-            "published": false,
-            "spdx": "SPDX-2.3",
-            "subject_digest": sbom_digest,
-            "target": "//deploy/private/release:sbom_demo",
-            "verified": true,
-        },
-        "schema": REPORT_SCHEMA,
-        "stray": verification.stray,
-        "signing_dry_run": {
-            "mode": "RELEASE_SIGN_DRY_RUN=1",
-            "ok": true,
-            "published": false,
-            "target": "//deploy/private/release:signing_demo",
-            "trust_root": SIGNING_TRUST_ROOT,
-        },
-        "verify_refusal": {
-            "checksum_only_refused": true,
-            "installed": false,
-            "trust_root": SIGNING_TRUST_ROOT,
-            "verifier": "//deploy/private/install:dx_verify",
-        },
-    }))
-}
-
-fn operations() -> Vec<OpRecord> {
-    let record = |operation: &str, subject: &str, detail: &str| {
-        OpRecord::new(operation, subject, OpState::NotAuthorized, detail)
-    };
-    vec![
-        record(
-            "bcr",
-            "rules_dx module",
-            "BCR submission runs in the bcr job of .github/workflows/release-consumer.yml; dry run does not submit",
-        ),
-        record(
-            "docs",
-            ".github/workflows/reusable-docs.yml",
-            "docs publishing runs in its own workflow; dry run does not dispatch it",
-        ),
-        record(
-            "publish",
-            "GitHub Release",
-            "release creation needs owner approval; dry run stages a draft only (//cli/cli:github_draft)",
-        ),
-        record(
-            "release-upload",
-            "standalone dx binaries",
-            "asset upload needs owner approval; dry run uploads nothing",
-        ),
-        record(
-            "signing",
-            "SBOM, provenance and NOTICE",
-            "Sigstore signing and attestation run only on release (//deploy/private/release:signing_demo is RELEASE_SIGN_DRY_RUN=1)",
-        ),
-    ]
-}
-
-/// Sha256sum line.
-#[must_use]
-#[inline]
-pub fn sha256sum_line(digest: &str, name: &str) -> String {
-    format!("{digest}  {name}\n")
 }

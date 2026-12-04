@@ -74,7 +74,11 @@ fn parse_inputs(argv: &[String]) -> Result<ParsedInputs, ReleaseError> {
             matrix: PathBuf::from(matrix),
             records: PathBuf::from(records),
             archives: PathBuf::from(archives),
-            expected: Expected::new(sha, version, workflow_ref),
+            expected: Expected {
+                sha,
+                version,
+                workflow_ref,
+            },
             sbom_artifact: PathBuf::from(sbom_artifact),
             spdx: PathBuf::from(spdx),
             provenance: PathBuf::from(provenance),

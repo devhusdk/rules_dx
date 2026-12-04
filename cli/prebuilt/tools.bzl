@@ -9,80 +9,29 @@ RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLA
 
 _PYTHON_BUNDLE_HOSTS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
-def _exec_native(tool):
-    return struct(
-        asset = "dx-" + tool + "-{os}-{cpu}",
-        role = "exec",
-        platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_x86_64"],
-        fallbacks = EMULATED_BY,
-        source = "@rules_dx//rust/private/quality/tools:" + tool + "_source",
-        member = "",
-        main_class = "",
-        library = "",
-    )
-
-_HASKELL = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]
-
-def _haskell(tool, role, source, platforms = _HASKELL):
-    return struct(
-        asset = "dx-" + tool.replace("_", "-") + "-{os}-{cpu}",
-        role = role,
-        platforms = platforms,
-        fallbacks = EMULATED_BY,
-        source = source,
-        member = "",
-        main_class = "",
-        library = "",
-    )
-
-def _hackage(tool, platforms):
-    return struct(
-        asset = "dx-" + tool + "-{os}-{cpu}",
-        role = "exec",
-        platforms = platforms,
-        fallbacks = {},
-        source = "@rules_dx//haskell/private/tools/{}/bin:source".format(tool),
-        member = "",
-        main_class = "",
-        library = "",
-    )
-
-def _jar(tool, source, main_class, jvm_flags = []):
+def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = []):
+    """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}."""
     return struct(
         jvm_flags = jvm_flags,
-        asset = "dx-" + tool.replace("_", "-") + "-any.jar",
-        role = "exec",
-        platforms = ["any"],
-        fallbacks = {},
+        asset = asset or "dx-" + name.replace("_", "-") + "-{os}-{cpu}",
+        role = role,
+        platforms = platforms,
+        fallbacks = fallbacks,
         source = source,
         member = "",
         main_class = main_class,
-        library = "",
+        library = library,
     )
 
-def _native_exec(source):
-    return struct(
-        asset = "dx-{tool}-{os}-{cpu}",
-        role = "exec",
-        platforms = HOST_PLATFORMS,
-        fallbacks = EMULATED_BY,
-        source = source,
-        member = "",
-        main_class = "",
-        library = "",
-    )
+_EXEC_NATIVE_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_x86_64"]
 
-def _library(tool, file, source, ext = ".dll", role = "exec", platforms = ["windows_arm64"]):
-    return struct(
-        asset = "dx-" + tool.replace("_", "-") + "-{os}-{cpu}" + ext,
-        role = role,
-        platforms = platforms,
-        fallbacks = {},
-        source = source,
-        member = "",
-        main_class = "",
-        library = file,
-    )
+_HASKELL = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]
+
+def _jar(name, source, main_class, jvm_flags = []):
+    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-any.jar", platforms = ["any"], fallbacks = {}, main_class = main_class, jvm_flags = jvm_flags)
+
+def _library(name, file, source, ext = ".dll", role = "exec", platforms = ["windows_arm64"]):
+    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-{os}-{cpu}" + ext, role = role, platforms = platforms, fallbacks = {}, library = file)
 
 _PYTHON_SOURCE = "@rules_dx//core/quality/tools/python:"
 
@@ -97,18 +46,9 @@ PYTHON_BUNDLE_TOOLS = {
     "yamllint": struct(launcher = "yamllint", source = _PYTHON_SOURCE + "yamllint", missing = []),
 }
 
-def _python(tool):
+def _python(name, tool):
     """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS only; a consumer gets an unavailable stub elsewhere."""
-    return struct(
-        asset = "dx-" + tool.launcher.replace("_", "-") + "-{os}-{cpu}.tar.gz",
-        role = "exec",
-        platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing],
-        fallbacks = {},
-        source = tool.source,
-        member = "",
-        main_class = "",
-        library = "",
-    )
+    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-{os}-{cpu}.tar.gz", platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing], fallbacks = {})
 
 _DOCS_SUBCOMMANDS = {
     "avro_extract": "@rules_dx//tools/docs/avro/extract:avro_extract",
@@ -189,94 +129,22 @@ DX_ARGV0_TOOLS = {
 }
 
 TOOLS = {
-    "dx": struct(
-        asset = "dx-{os}-{cpu}",
-        role = "exec",
-        platforms = HOST_PLATFORMS,
-        fallbacks = EMULATED_BY,
-        source = "@rules_dx//cli/cli:dx",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-    "gazelle": struct(
-        asset = "dx-gazelle-{os}-{cpu}",
-        role = "exec",
-        platforms = HOST_PLATFORMS,
-        fallbacks = EMULATED_BY,
-        source = "@dx_gazelle//:gazelle_source",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-    "go": _native_exec("@rules_dx//go/private/tools/analysis/dx_go:dx_go"),
-    "launcher": struct(
-        asset = "dx-launcher-{os}-{cpu}",
-        role = "target",
-        platforms = HOST_PLATFORMS,
-        fallbacks = {},
-        source = "@rules_dx//cli/launcher:exec_launcher",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-    "runtime": struct(
-        asset = "dx-runtime-{os}-{cpu}",
-        role = "target",
-        platforms = HOST_PLATFORMS,
-        fallbacks = {},
-        source = "@rules_dx//cli/runtime:dx_runtime",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-    "capnp": _native_exec("@dx_capnproto//src/capnp:capnp_tool"),
-    "flatc": _native_exec("@dx_flatbuffers//:flatc"),
-    "thrift": _native_exec("@dx_thrift//:thrift_compiler"),
-    "ldoc_main": struct(
-        asset = "dx-ldoc-main-{os}-{cpu}",
-        role = "exec",
-        platforms = HOST_PLATFORMS,
-        fallbacks = EMULATED_BY,
-        source = "@rules_dx//tools/docs/lua:ldoc_main",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-    "oapi_codegen": struct(
-        asset = "dx-oapi-codegen-{os}-{cpu}",
-        role = "exec",
-        platforms = HOST_PLATFORMS,
-        fallbacks = EMULATED_BY,
-        source = "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-    "gopackagesdriver": struct(
-        asset = "dx-gopackagesdriver-{os}-{cpu}",
-        role = "exec",
-        platforms = HOST_PLATFORMS,
-        fallbacks = EMULATED_BY,
-        source = "@rules_go//go/tools/gopackagesdriver",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-    "msvc_link": struct(
-        asset = "dx-msvc-link-{os}-{cpu}",
-        role = "exec",
-        platforms = ["windows_arm64", "windows_x86_64"],
-        fallbacks = {},
-        source = "@rules_dx//rust/private/tools/msvc_paths:msvc_link",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-    "deadnix": _exec_native("deadnix"),
-    "progenitor": _exec_native("progenitor"),
-    "selene": _exec_native("selene"),
-    "topiary": _exec_native("topiary"),
+    "dx": _tool("dx", "@rules_dx//cli/cli:dx", asset = "dx-{os}-{cpu}"),
+    "gazelle": _tool("gazelle", "@dx_gazelle//:gazelle_source"),
+    "go": _tool("go", "@rules_dx//go/private/tools/analysis/dx_go:dx_go"),
+    "launcher": _tool("launcher", "@rules_dx//cli/launcher:exec_launcher", role = "target", fallbacks = {}),
+    "runtime": _tool("runtime", "@rules_dx//cli/runtime:dx_runtime", role = "target", fallbacks = {}),
+    "capnp": _tool("capnp", "@dx_capnproto//src/capnp:capnp_tool"),
+    "flatc": _tool("flatc", "@dx_flatbuffers//:flatc"),
+    "thrift": _tool("thrift", "@dx_thrift//:thrift_compiler"),
+    "ldoc_main": _tool("ldoc_main", "@rules_dx//tools/docs/lua:ldoc_main"),
+    "oapi_codegen": _tool("oapi_codegen", "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen"),
+    "gopackagesdriver": _tool("gopackagesdriver", "@rules_go//go/tools/gopackagesdriver"),
+    "msvc_link": _tool("msvc_link", "@rules_dx//rust/private/tools/msvc_paths:msvc_link", platforms = ["windows_arm64", "windows_x86_64"], fallbacks = {}),
+    "deadnix": _tool("deadnix", "@rules_dx//rust/private/quality/tools:deadnix_source", platforms = _EXEC_NATIVE_PLATFORMS),
+    "progenitor": _tool("progenitor", "@rules_dx//rust/private/quality/tools:progenitor_source", platforms = _EXEC_NATIVE_PLATFORMS),
+    "selene": _tool("selene", "@rules_dx//rust/private/quality/tools:selene_source", platforms = _EXEC_NATIVE_PLATFORMS),
+    "topiary": _tool("topiary", "@rules_dx//rust/private/quality/tools:topiary_source", platforms = _EXEC_NATIVE_PLATFORMS),
     "avro_union": _jar("avro_union", "@rules_dx//avro/private/tools/avro_union", "dx.avro.tools.AvroUnion"),
     "dokka_extract": _jar("dokka_extract", "@rules_dx//tools/docs/jvm/dokka:dokka_extract", "dx.docs.dokka.Main"),
     "javac_check": _jar("javac_check", "@rules_dx//java/private/quality/tools/javac_check", "dx.quality.javac.Main", ERROR_PRONE_JVM_FLAGS),
@@ -286,39 +154,21 @@ TOOLS = {
     "kotlinc_check": _jar("kotlinc_check", "@rules_dx//java/private/quality/tools/kotlinc_check", "dx.quality.kotlinc.Main"),
     "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.Main"),
     "scaladoc_extract": _jar("scaladoc_extract", "@rules_dx//tools/docs/jvm/scaladoc:scaladoc_extract", "dx.docs.scaladoc.Main"),
-    "hpc_lcov": _haskell("hpc_lcov", "target", "@rules_dx//haskell/private/coverage:hpc_lcov_source"),
-    "weeder": _haskell("weeder", "exec", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = ["linux_x86_64", "macos_arm64", "windows_x86_64"]),
+    "hpc_lcov": _tool("hpc_lcov", "@rules_dx//haskell/private/coverage:hpc_lcov_source", role = "target", platforms = _HASKELL),
+    "weeder": _tool("weeder", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = ["linux_x86_64", "macos_arm64", "windows_x86_64"]),
     "tree_sitter": _library("tree_sitter", "tree-sitter.dll", "@jvm_tree_sitter//:tree-sitter.dll"),
     "tree_sitter_pkl": _library("tree_sitter_pkl", "tree-sitter-pkl.dll", "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll"),
     "julia_internal": _library("julia_internal", "libjulia-internal.so", "@rules_dx//julia/private/runtime:libjulia_internal", ext = ".so", role = "target", platforms = ["linux_x86_64"]),
     "pcov": _library("pcov", "pcov.so", "@dx_php_pcov//:pcov.so", ext = ".so", role = "target", platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"]),
-    "hlint": _hackage("hlint", ["macos_arm64"]),
-    "ormolu": _hackage("ormolu", []),
-    "nixfmt": struct(
-        asset = "dx-nixfmt-{os}-{cpu}",
-        role = "exec",
-        platforms = ["macos_arm64"],
-        fallbacks = {},
-        source = "@rules_dx//core/quality/tools/nixfmt/bin:nixfmt_source",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-    "kcov": struct(
-        asset = "dx-kcov-{os}-{cpu}",
-        role = "target",
-        platforms = ["linux_arm64", "linux_x86_64"],
-        fallbacks = {},
-        source = "@rules_dx//tools/coverage/kcov:kcov",
-        member = "",
-        main_class = "",
-        library = "",
-    ),
-} | {name: _python(tool) for name, tool in PYTHON_BUNDLE_TOOLS.items()}
+    "hlint": _tool("hlint", "@rules_dx//haskell/private/tools/hlint/bin:source", platforms = ["macos_arm64"], fallbacks = {}),
+    "ormolu": _tool("ormolu", "@rules_dx//haskell/private/tools/ormolu/bin:source", platforms = [], fallbacks = {}),
+    "nixfmt": _tool("nixfmt", "@rules_dx//core/quality/tools/nixfmt/bin:nixfmt_source", platforms = ["macos_arm64"], fallbacks = {}),
+    "kcov": _tool("kcov", "@rules_dx//tools/coverage/kcov:kcov", role = "target", platforms = ["linux_arm64", "linux_x86_64"], fallbacks = {}),
+} | {name: _python(name, tool) for name, tool in PYTHON_BUNDLE_TOOLS.items()}
 
 DEV_SOURCE_FALLBACK = {"kcov": "@rules_dx//tools/coverage/kcov:none"}
 
-NATIVE_TOOLS = ["capnp", "deadnix", "flatc", "gopackagesdriver", "hlint", "hpc_lcov", "julia_internal", "kcov", "launcher", "ldoc_main", "msvc_link", "nixfmt", "oapi_codegen", "ormolu", "pcov", "progenitor", "runtime", "selene", "thrift", "topiary", "tree_sitter", "tree_sitter_pkl", "weeder"]
+NATIVE_TOOLS = sorted([name for name, entry in TOOLS.items() if not entry.main_class and name not in PYTHON_BUNDLE_TOOLS and name not in ["dx", "gazelle", "go"]])
 
 JAR_TOOLS = sorted([tool for tool, entry in TOOLS.items() if entry.main_class])
 

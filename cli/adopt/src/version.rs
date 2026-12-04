@@ -5,8 +5,8 @@ use dx_module_bazel::ModuleFile;
 
 use super::AdoptError;
 
-pub const DX_VERSION: &str = "0.0.2";
-pub const MODULE_VERSION: &str = "0.0.2";
+pub const DX_VERSION: &str = "0.0.3";
+pub const MODULE_VERSION: &str = "0.0.3";
 
 #[must_use]
 pub fn pin_is_valid(pin: &str) -> bool {

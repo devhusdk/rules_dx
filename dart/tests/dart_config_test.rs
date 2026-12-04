@@ -7,7 +7,7 @@
 //! The config is "every lint of the pinned analyzer minus the documented exclusions", so an SDK
 //! upgrade that adds a lint fails here until the lint is picked up or excluded with a reason.
 use std::collections::BTreeSet;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
@@ -135,7 +135,7 @@ impl Server {
     }
 
     fn receive(&mut self) -> Value {
-        let mut length = 0_usize;
+        let mut length = 0usize;
         loop {
             let mut line = String::new();
             let read = self.stdout.read_line(&mut line).expect("read header");
@@ -148,7 +148,7 @@ impl Server {
                 length = value.trim().parse().expect("content length");
             }
         }
-        let mut body = vec![0_u8; length];
+        let mut body = vec![0u8; length];
         self.stdout.read_exact(&mut body).expect("read body");
         serde_json::from_slice(&body).expect("json body")
     }
@@ -322,7 +322,10 @@ fn config_has_no_incompatible_lints() {
     let root = project("compatible", &options(&[]), "void main() {}\n");
     let found = codes(&analyze(&root));
     for code in ["incompatible_lint", "undefined_lint"] {
-        assert!(!found.contains(code), "the config reports {code}: {found:?}");
+        assert!(
+            !found.contains(code),
+            "the config reports {code}: {found:?}"
+        );
     }
 }
 
@@ -345,7 +348,11 @@ fn every_exclusion_is_incompatible_with_a_config_lint() {
 fn config_reports_style_bugs_and_implicit_downcasts() {
     for (name, source, code) in [
         ("style_quotes", STYLE_DIRTY, "prefer_single_quotes"),
-        ("style_bodies", STYLE_DIRTY, "prefer_expression_function_bodies"),
+        (
+            "style_bodies",
+            STYLE_DIRTY,
+            "prefer_expression_function_bodies",
+        ),
         ("bug", BUG_DIRTY, "unawaited_futures"),
         ("cast", CAST_DIRTY, "invalid_assignment"),
     ] {

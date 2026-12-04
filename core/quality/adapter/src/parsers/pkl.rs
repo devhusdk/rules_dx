@@ -5,6 +5,12 @@ use crate::{ColumnEncoding, TextPosition};
 const TOOL: &str = "pkl";
 const TRAILER: &str = "An error occurred during formatting.";
 
+/// Parses pkl.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_pkl(
     stdout: &[u8],
     stderr: &[u8],
@@ -102,6 +108,12 @@ fn split_location(message: &str) -> (&str, u64, u64) {
     }
 }
 
+/// Parses pkl eval.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_pkl_eval(
     stdout: &[u8],
     stderr: &[u8],

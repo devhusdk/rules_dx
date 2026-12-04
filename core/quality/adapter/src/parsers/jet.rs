@@ -4,6 +4,12 @@ use super::{FileFinding, ParseError, as_text, finding};
 
 const TOOL: &str = "jet";
 
+/// Parses jet.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_jet(report: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, report)?;
     let mut findings: Vec<FileFinding> = Vec::new();

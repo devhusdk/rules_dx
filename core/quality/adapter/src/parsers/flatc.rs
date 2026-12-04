@@ -3,9 +3,12 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "flatc";
 
+/// Flatc report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlatcReport {
+    /// The findings.
     pub findings: Vec<FileFinding>,
+    /// The dependencies.
     pub dependencies: Vec<String>,
 }
 
@@ -98,6 +101,12 @@ fn dependencies(stdout: &str) -> Result<Vec<String>, ParseError> {
     Ok(deps)
 }
 
+/// Parses flatc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_flatc(
     stdout: &[u8],
     stderr: &[u8],

@@ -83,6 +83,12 @@ fn taplo_location(location: &str) -> Result<(&str, u64, u64), ParseError> {
     }
 }
 
+/// Parses taplo lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_taplo_lint(
     stderr: &[u8],
     code: Option<i32>,
@@ -119,6 +125,12 @@ pub fn parse_taplo_lint(
     Ok(findings)
 }
 
+/// Parses taplo format check.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_taplo_format_check(
     stderr: &[u8],
     code: Option<i32>,

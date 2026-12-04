@@ -59,6 +59,12 @@ fn biome_position(
     })
 }
 
+/// Parses biome lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_biome_lint(
     stdout: &[u8],
     code: Option<i32>,
@@ -111,6 +117,12 @@ pub fn parse_biome_lint(
     Ok(findings)
 }
 
+/// Parses biome format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_biome_format(
     stdout: &[u8],
     code: Option<i32>,

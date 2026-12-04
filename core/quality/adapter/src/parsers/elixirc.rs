@@ -79,6 +79,12 @@ fn unlocated(message: &str) -> ParseError {
     ParseError::shape("elixirc", format!("error without a location: {message}"))
 }
 
+/// Parses elixirc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_elixirc(
     output: &[u8],
     code: Option<i32>,

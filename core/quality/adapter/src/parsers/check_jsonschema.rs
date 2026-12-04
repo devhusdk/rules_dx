@@ -8,11 +8,16 @@ const TOOL: &str = "check_jsonschema";
 pub const RULE_VALIDATION: &str = "json-schema";
 pub const RULE_PARSE: &str = "parse-error";
 
+/// Check jsonschema target.
 #[derive(Debug, Clone, Copy)]
 pub struct CheckJsonschemaTarget<'a> {
+    /// The reported.
     pub reported: &'a str,
+    /// The file.
     pub file: &'a str,
+    /// The bytes.
     pub bytes: &'a [u8],
+    /// The filetype.
     pub filetype: Filetype,
 }
 
@@ -174,6 +179,12 @@ fn parse_error_findings(
     Ok(())
 }
 
+/// Parses check jsonschema.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_check_jsonschema(
     stdout: &[u8],
     stderr: &[u8],

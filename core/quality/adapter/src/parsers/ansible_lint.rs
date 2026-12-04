@@ -27,6 +27,12 @@ fn forced_error(rule: &str) -> bool {
         .any(|prefix| rule == *prefix || rule.starts_with(&format!("{prefix}[")))
 }
 
+/// Parses ansible lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_ansible_lint(
     stdout: &[u8],
     stderr: &[u8],

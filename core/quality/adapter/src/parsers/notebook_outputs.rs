@@ -14,6 +14,12 @@ struct OutputLine {
     message: String,
 }
 
+/// Parses notebook outputs.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_notebook_outputs(
     stdout: &[u8],
     code: Option<i32>,

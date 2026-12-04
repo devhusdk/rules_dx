@@ -4,6 +4,12 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "nixfmt";
 
+/// Parses nixfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_nixfmt(
     stdout: &[u8],
     stderr: &[u8],

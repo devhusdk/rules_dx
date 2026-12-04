@@ -3,6 +3,12 @@ use super::{FileFinding, ParseError, as_text, code_name, prefixed};
 
 const TOOL: &str = "zig";
 
+/// Parses zig compile.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_zig_compile(
     output: &[u8],
     code: Option<i32>,

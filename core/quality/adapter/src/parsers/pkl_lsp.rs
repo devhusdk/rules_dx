@@ -28,6 +28,12 @@ fn severity(value: u64) -> Result<ToolSeverity, ParseError> {
     }
 }
 
+/// Parses pkl lsp.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_pkl_lsp(
     stdout: &[u8],
     code: Option<i32>,

@@ -33,6 +33,12 @@ fn pydoclint_violation(line: &str) -> Result<(u64, &str, String), ParseError> {
     Ok((number, rule, message.to_owned()))
 }
 
+/// Parses pydoclint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_pydoclint(
     stderr: &[u8],
     code: Option<i32>,

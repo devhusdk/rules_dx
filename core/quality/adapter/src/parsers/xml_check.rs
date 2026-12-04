@@ -4,6 +4,12 @@ use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "xml_check";
 
+/// Parses xml check.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_xml_check(
     stdout: &[u8],
     code: Option<i32>,

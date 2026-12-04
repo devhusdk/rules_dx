@@ -5,6 +5,12 @@ use crate::ColumnEncoding;
 
 const TOOL: &str = "docstrfmt";
 
+/// Parses docstrfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_docstrfmt(
     stdout: &[u8],
     stderr: &[u8],

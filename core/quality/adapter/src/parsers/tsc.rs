@@ -72,6 +72,12 @@ fn is_summary(line: &str) -> bool {
         .is_some_and(|rest| rest.contains(" error"))
 }
 
+/// Parses tsc format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_tsc_format(
     tool: &'static str,
     stdout: &[u8],
@@ -115,6 +121,12 @@ pub fn parse_tsc_format(
     Ok(findings)
 }
 
+/// Parses tsc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_tsc(
     stdout: &[u8],
     code: Option<i32>,

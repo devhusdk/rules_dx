@@ -7,6 +7,12 @@ use super::{FileFinding, ParseError, as_text, finding, require_findings};
 
 const TOOL: &str = "ghc";
 
+/// Parses ghc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_ghc(
     output: &[u8],
     code: Option<i32>,

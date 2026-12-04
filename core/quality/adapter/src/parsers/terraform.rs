@@ -8,6 +8,12 @@ use crate::ToolSeverity;
 
 const TOOL: &str = "terraform";
 
+/// Parses terraform.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_terraform(
     stdout: &[u8],
     stderr: &[u8],

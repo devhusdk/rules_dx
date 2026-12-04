@@ -87,6 +87,12 @@ fn in_generated_source(result: &serde_sarif::sarif::Result, files: &[&str]) -> b
         })
 }
 
+/// Parses spotbugs.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_spotbugs(
     stdout: &[u8],
     mut code: Option<i32>,

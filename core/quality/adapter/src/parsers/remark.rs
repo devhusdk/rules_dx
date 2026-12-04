@@ -6,6 +6,12 @@ use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "remark";
 
+/// Parses remark.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_remark(
     stdout: &[u8],
     stderr: &[u8],

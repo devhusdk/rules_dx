@@ -21,6 +21,12 @@ fn is_caret(line: &str) -> bool {
     !trimmed.is_empty() && trimmed.bytes().all(|b| b == b'^')
 }
 
+/// Parses clang format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_clang_format(
     stderr: &[u8],
     code: Option<i32>,

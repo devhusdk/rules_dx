@@ -14,6 +14,12 @@ const DIALECT: Dialect = Dialect {
     bracket_rule: false,
 };
 
+/// Parses ldc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_ldc(
     output: &[u8],
     code: Option<i32>,

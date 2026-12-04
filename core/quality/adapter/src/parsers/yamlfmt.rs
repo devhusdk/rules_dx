@@ -6,6 +6,12 @@ const TOOL: &str = "yamlfmt";
 const HEADER: &str = "The following files had formatting differences:";
 const ERRORS: &str = "encountered the following formatting errors:";
 
+/// Parses yamlfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_yamlfmt(
     stderr: &[u8],
     code: Option<i32>,

@@ -22,6 +22,12 @@ fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
+/// Parses actionlint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_actionlint(
     stdout: &[u8],
     stderr: &[u8],

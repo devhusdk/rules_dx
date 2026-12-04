@@ -4,9 +4,12 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 const TOOL: &str = "helm";
 const SOURCE: &str = "# Source: ";
 
+/// Rendered file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderedFile {
+    /// The path.
     pub path: String,
+    /// The text.
     pub text: String,
 }
 
@@ -107,6 +110,12 @@ fn one(
     Ok(finding(file, rule, message.to_owned(), severity, at))
 }
 
+/// Parses helm lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_helm_lint(
     stdout: &[u8],
     code: Option<i32>,
@@ -191,6 +200,12 @@ pub fn parse_helm_lint(
     Ok(findings)
 }
 
+/// Parses helm template error.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_helm_template_error(
     stderr: &[u8],
     chart_dir: &str,
@@ -234,6 +249,12 @@ pub fn parse_helm_template_error(
     )?])
 }
 
+/// Split rendered.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn split_rendered(stdout: &[u8]) -> Result<Vec<RenderedFile>, ParseError> {
     let text = as_text(TOOL, stdout)?;
     let mut groups: Vec<RenderedFile> = Vec::new();

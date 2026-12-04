@@ -2,6 +2,12 @@ use std::path::Path;
 
 use super::{FileFinding, ParseError, rubocop_json};
 
+/// Parses rubocop.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_rubocop(
     stdout: &[u8],
     stderr: &[u8],

@@ -135,6 +135,12 @@ impl<'a> Mapper<'a> {
     }
 }
 
+/// Parses ruff.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_ruff(
     stdout: &[u8],
     code: Option<i32>,
@@ -177,6 +183,12 @@ pub fn parse_ruff(
     Ok(findings)
 }
 
+/// Parses ruff format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_ruff_format(
     stdout: &[u8],
     code: Option<i32>,

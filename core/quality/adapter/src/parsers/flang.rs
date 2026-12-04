@@ -15,6 +15,12 @@ const DIALECT: Dialect = Dialect {
     bracket_rule: true,
 };
 
+/// Parses flang.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_flang(
     output: &[u8],
     code: Option<i32>,

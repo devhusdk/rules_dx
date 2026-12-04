@@ -8,6 +8,12 @@ const FAILED: &str = "Elvis: linting failed";
 
 const ERROR: &str = "Error: ";
 
+/// Parses elvis.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_elvis(
     stdout: &[u8],
     stderr: &[u8],

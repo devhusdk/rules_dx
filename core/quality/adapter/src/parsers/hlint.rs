@@ -49,6 +49,12 @@ fn message(hint: &Hint) -> String {
     }
 }
 
+/// Parses hlint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_hlint(
     stdout: &[u8],
     stderr: &[u8],

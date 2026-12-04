@@ -28,6 +28,12 @@ fn place(value: &serde_json::Value, key: &str) -> Result<(u64, u64), ParseError>
     Ok((number("LineNumber")?, number("ColumnNumber")?))
 }
 
+/// Parses cfn lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_cfn_lint(
     stdout: &[u8],
     stderr: &[u8],

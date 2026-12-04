@@ -5,6 +5,12 @@ use super::{
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
+/// Parses rustfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_rustfmt(
     stdout: &[u8],
     stderr: &[u8],

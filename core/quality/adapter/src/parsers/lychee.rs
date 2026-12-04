@@ -3,6 +3,12 @@ use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "lychee";
 
+/// Parses lychee.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_lychee(
     stdout: &[u8],
     stderr: &[u8],

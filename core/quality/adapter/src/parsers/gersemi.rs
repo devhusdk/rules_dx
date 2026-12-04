@@ -9,6 +9,12 @@ const TOOL: &str = "gersemi";
 
 const EXIT_FAILED: i32 = 123;
 
+/// Parses gersemi.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_gersemi(
     stdout: &[u8],
     stderr: &[u8],

@@ -7,6 +7,7 @@ use super::{FileFinding, ParseError, check_output_size};
 
 const TOOL: &str = "roslyn";
 
+/// The unused reference rule.
 pub const UNUSED_REFERENCE_RULE: &str = "RT0001";
 
 const REFERENCE_TRIMMER_RULES: [&str; 3] = ["RT0001", "RT0002", "RT0003"];
@@ -155,6 +156,12 @@ fn is_compiler_rule(run: &Value, result: &Value) -> bool {
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Parses roslyn.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_roslyn(
     sarif: &[u8],
     code: Option<i32>,
@@ -163,6 +170,12 @@ pub fn parse_roslyn(
     parse_scoped(TOOL, Scope::All, sarif, code, files)
 }
 
+/// Parses csc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_csc(
     sarif: &[u8],
     code: Option<i32>,
@@ -310,6 +323,12 @@ struct MappedDep {
     refs: Vec<String>,
 }
 
+/// Parses unused references.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_unused_references(
     sarif: &[u8],
     map: &[u8],

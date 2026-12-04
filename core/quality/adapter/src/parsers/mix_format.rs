@@ -9,6 +9,12 @@ const TOOL: &str = "mix_format";
 const UNFORMATTED_HEADER: &str = "The following files are not formatted:";
 const FAILED_PREFIX: &str = "mix format failed for file: ";
 
+/// Parses mix format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_mix_format(
     stdout: &[u8],
     stderr: &[u8],

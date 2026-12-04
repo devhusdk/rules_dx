@@ -129,6 +129,12 @@ fn check_exit(code: Option<i32>, failed: bool, no_findings: bool) -> Result<(), 
     Ok(())
 }
 
+/// Parses fantomas.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_fantomas(
     stdout: &[u8],
     code: Option<i32>,

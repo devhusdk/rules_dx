@@ -28,6 +28,12 @@ fn split_posn(posn: &str) -> Option<(&str, u64, u64)> {
     (line > 0 && column > 0 && !file.is_empty()).then_some((file, line, column))
 }
 
+/// Parses go analysis.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_go_analysis(
     tool: &'static str,
     stdout: &[u8],
@@ -37,6 +43,12 @@ pub fn parse_go_analysis(
     parse_report(tool, stdout, code, files, ToolSeverity::Warning)
 }
 
+/// Parses gotype.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_gotype(
     tool: &'static str,
     stdout: &[u8],

@@ -1,6 +1,12 @@
 use super::{FileFinding, ParseError, check_output_size, sarif::parse_sarif};
 use crate::ColumnEncoding;
 
+/// Parses pmd.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_pmd(
     stdout: &[u8],
     code: Option<i32>,

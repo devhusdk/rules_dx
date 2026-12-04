@@ -68,6 +68,12 @@ fn outside_user_sources(path: &str) -> bool {
     }
 }
 
+/// Parses clang tidy.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_clang_tidy(
     stderr: &[u8],
     code: Option<i32>,

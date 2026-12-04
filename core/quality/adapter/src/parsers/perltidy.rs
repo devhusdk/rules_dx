@@ -5,6 +5,12 @@ use super::{FileFinding, ParseError, as_text, code_name, finding, rewrite_format
 
 const TOOL: &str = "perltidy";
 
+/// Parses perltidy.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_perltidy(
     stdout: &[u8],
     stderr: &[u8],

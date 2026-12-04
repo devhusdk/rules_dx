@@ -20,6 +20,12 @@ struct FSharpLintRecord {
     end_column: u64,
 }
 
+/// Parses fsharplint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_fsharplint(
     stdout: &[u8],
     code: Option<i32>,

@@ -76,6 +76,12 @@ fn invalid_files(stderr: &[u8]) -> Result<Vec<serde_json::Value>, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, "dx-credo summary without invalid list"))
 }
 
+/// Parses credo.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_credo(
     stdout: &[u8],
     stderr: &[u8],

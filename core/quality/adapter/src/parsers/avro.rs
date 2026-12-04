@@ -40,6 +40,12 @@ fn idl_position(message: &str) -> Option<(u64, u64)> {
     Some((row, number(tail)?))
 }
 
+/// Parses avro.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_avro(
     stdout: &[u8],
     stderr: &[u8],
@@ -109,7 +115,9 @@ pub fn parse_avro(
     }
 }
 
+/// Avdl imports.
 #[must_use]
+#[inline]
 pub fn avdl_imports(source: &str) -> Vec<String> {
     let mut paths = Vec::new();
     for line in source.lines() {

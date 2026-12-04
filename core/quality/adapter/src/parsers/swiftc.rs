@@ -15,6 +15,12 @@ const DIALECT: Dialect = Dialect {
     bracket_rule: true,
 };
 
+/// Parses swiftc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_swiftc(
     output: &[u8],
     code: Option<i32>,

@@ -3,6 +3,12 @@ use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "container_structure_test";
 
+/// Parses container structure test.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_container_structure_test(
     stdout: &[u8],
     stderr: &[u8],

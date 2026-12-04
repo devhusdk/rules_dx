@@ -1,5 +1,11 @@
 use super::{FileFinding, ParseError, Spelling, listed_paths};
 
+/// Parses google java format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_google_java_format(
     stdout: &[u8],
     code: Option<i32>,

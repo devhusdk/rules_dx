@@ -30,6 +30,12 @@ struct BuildifierPosition {
     column: u64,
 }
 
+/// Parses buildifier.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_buildifier(
     stdout: &[u8],
     stderr: &[u8],

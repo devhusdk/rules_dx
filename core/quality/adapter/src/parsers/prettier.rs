@@ -7,6 +7,12 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "prettier";
 
+/// Parses prettier check.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_prettier_check(
     stderr: &[u8],
     code: Option<i32>,
@@ -15,6 +21,12 @@ pub fn parse_prettier_check(
     parse_prettier_check_with_sources(stderr, code, files, |_| None)
 }
 
+/// Parses prettier check with sources.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_prettier_check_with_sources(
     stderr: &[u8],
     code: Option<i32>,

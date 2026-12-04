@@ -5,6 +5,12 @@ use crate::ColumnEncoding;
 
 const TOOL: &str = "mbake";
 
+/// Parses mbake.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_mbake(
     stdout: &[u8],
     stderr: &[u8],

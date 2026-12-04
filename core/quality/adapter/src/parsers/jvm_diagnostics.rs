@@ -55,6 +55,12 @@ fn check_name(tool: &str, code: &str, message: &str) -> Option<String> {
     valid.then(|| name.to_owned())
 }
 
+/// Parses jvm diagnostics.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_jvm_diagnostics(
     tool: &'static str,
     bytes: &[u8],

@@ -125,6 +125,12 @@ fn problem_finding(
     })
 }
 
+/// Parses redocly.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_redocly(
     stdout: &[u8],
     code: Option<i32>,

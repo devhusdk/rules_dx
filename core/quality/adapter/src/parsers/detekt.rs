@@ -100,6 +100,12 @@ fn finding(
     })
 }
 
+/// Parses detekt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_detekt(
     report: &[u8],
     code: Option<i32>,

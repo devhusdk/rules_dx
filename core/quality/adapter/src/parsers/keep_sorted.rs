@@ -7,6 +7,12 @@ use super::{
 };
 use crate::ToolSeverity;
 
+/// Parses keep sorted.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_keep_sorted(
     stdout: &[u8],
     code: Option<i32>,
@@ -55,6 +61,12 @@ struct KeepSortedReport {
     message: String,
 }
 
+/// Parses keep sorted lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_keep_sorted_lint(
     stdout: &[u8],
     code: Option<i32>,

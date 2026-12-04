@@ -1,5 +1,11 @@
 use super::{DiffExit, FileFinding, ParseError, diff_format};
 
+/// Parses shfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_shfmt(
     stdout: &[u8],
     code: Option<i32>,

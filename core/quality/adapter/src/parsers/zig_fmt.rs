@@ -3,6 +3,12 @@ use super::{FileFinding, ParseError, Spelling, code_name, listed_paths};
 
 const TOOL: &str = "zig_fmt";
 
+/// Parses zig fmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_zig_fmt(
     stdout: &[u8],
     stderr: &[u8],

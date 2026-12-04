@@ -4,6 +4,12 @@ use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 const TOOL: &str = "tinymist";
 const RULE_ID: &str = "tinymist/lint";
 
+/// Parses tinymist.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_tinymist(
     stdout: &[u8],
     stderr: &[u8],

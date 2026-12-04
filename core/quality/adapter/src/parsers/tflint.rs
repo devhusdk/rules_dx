@@ -70,6 +70,12 @@ fn finding(
     }
 }
 
+/// Parses tflint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_tflint(
     stdout: &[u8],
     code: Option<i32>,

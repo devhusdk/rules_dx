@@ -14,6 +14,12 @@ const SYNTAX: Dialect = Dialect {
     bracket_rule: false,
 };
 
+/// Parses swift format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_swift_format(
     stdout: &[u8],
     stderr: &[u8],

@@ -1,5 +1,11 @@
 use super::{FileFinding, ParseError, Spelling, listed_paths};
 
+/// Parses modfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_modfmt(
     stdout: &[u8],
     code: Option<i32>,

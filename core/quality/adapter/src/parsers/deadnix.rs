@@ -75,6 +75,12 @@ fn deadnix_result(
     })
 }
 
+/// Parses deadnix.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_deadnix(
     stdout: &[u8],
     stderr: &[u8],

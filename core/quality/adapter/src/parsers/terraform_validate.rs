@@ -102,6 +102,12 @@ fn tail(stderr: &[u8]) -> String {
     clip(&lines.into_iter().rev().collect::<Vec<_>>().join(" | "))
 }
 
+/// Parses terraform init.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_terraform_init(
     stdout: &[u8],
     stderr: &[u8],
@@ -154,6 +160,12 @@ pub fn parse_terraform_init(
     }
 }
 
+/// Parses terraform validate.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_terraform_validate(
     stdout: &[u8],
     code: Option<i32>,

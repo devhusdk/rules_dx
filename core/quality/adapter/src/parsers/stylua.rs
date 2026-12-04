@@ -41,6 +41,12 @@ struct Location {
     start_column: u64,
 }
 
+/// Parses stylua.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_stylua(
     stdout: &[u8],
     stderr: &[u8],

@@ -5,6 +5,12 @@ use super::{FileFinding, ParseError, as_text, code_name, finding, located};
 
 const TOOL: &str = "swift_lint";
 
+/// Parses swift lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_swift_lint(
     stdout: &[u8],
     stderr: &[u8],

@@ -6,6 +6,12 @@ const TOOL: &str = "csharpier";
 const UNFORMATTED: &str = " - Was not formatted.";
 const SYNTAX: &str = " - Was not formatted due to syntax errors.";
 
+/// Parses csharpier.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_csharpier(
     stderr: &[u8],
     code: Option<i32>,

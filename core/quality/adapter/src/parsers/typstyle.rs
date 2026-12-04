@@ -9,6 +9,12 @@ const WOULD_REFORMAT: &str = "Would reformat: ";
 const FAILED_TO_PARSE: &str = "warn: Failed to parse ";
 const ERRONEOUS: &str = ". The source is erroneous.";
 
+/// Parses typstyle.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_typstyle(
     stdout: &[u8],
     stderr: &[u8],

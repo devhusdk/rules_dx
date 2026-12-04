@@ -36,6 +36,12 @@ fn entries<'a>(
     }
 }
 
+/// Parses trivy image config.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_trivy_image_config(
     stdout: &[u8],
     stderr: &[u8],

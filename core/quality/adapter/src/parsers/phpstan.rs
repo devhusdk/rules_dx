@@ -4,6 +4,12 @@ use super::{FileFinding, ParseError, as_text, code_name, finding, require_findin
 
 const TOOL: &str = "phpstan";
 
+/// Parses phpstan.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_phpstan(
     stdout: &[u8],
     code: Option<i32>,
@@ -87,7 +93,9 @@ const UNUSED_PUBLIC: [&str; 3] = [
     "phpstan/public.classConstant.unused",
 ];
 
+/// Keep unused public.
 #[must_use]
+#[inline]
 pub fn keep_unused_public(findings: Vec<FileFinding>) -> Vec<FileFinding> {
     findings
         .into_iter()

@@ -30,9 +30,12 @@ struct QmlLintRecord {
     severity: String,
 }
 
+/// Qmllint view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QmllintView {
+    /// The Lint.
     Lint,
+    /// The Typecheck.
     Typecheck,
 }
 
@@ -175,6 +178,12 @@ fn convert(
     Ok(findings)
 }
 
+/// Parses qmllint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_qmllint(
     stdout: &[u8],
     code: Option<i32>,
@@ -205,6 +214,12 @@ pub fn parse_qmllint(
     Ok(findings)
 }
 
+/// Parses qmllint report.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_qmllint_report(
     stdout: &[u8],
     files: &[&str],

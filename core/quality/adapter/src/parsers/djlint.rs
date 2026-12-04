@@ -6,6 +6,12 @@ use crate::ToolSeverity;
 
 const TOOL: &str = "djlint";
 
+/// Djlint ran.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn djlint_ran(stderr: &[u8]) -> Result<(), ParseError> {
     let text = String::from_utf8_lossy(stderr);
     if let Some(line) = text
@@ -23,6 +29,12 @@ pub fn djlint_ran(stderr: &[u8]) -> Result<(), ParseError> {
     Ok(())
 }
 
+/// Parses djlint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_djlint(
     stdout: &[u8],
     code: Option<i32>,
@@ -62,6 +74,12 @@ pub fn parse_djlint(
     Ok(findings)
 }
 
+/// Parses djlint format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_djlint_format(
     stdout: &[u8],
     code: Option<i32>,

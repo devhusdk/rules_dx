@@ -57,6 +57,12 @@ fn primary(entry: &serde_json::Value) -> Result<(&str, TextPosition), ParseError
     ))
 }
 
+/// Parses zizmor.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_zizmor(
     stdout: &[u8],
     stderr: &[u8],

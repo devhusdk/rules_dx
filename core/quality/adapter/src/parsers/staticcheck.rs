@@ -25,6 +25,12 @@ fn position(value: &serde_json::Value, what: &str) -> Result<TextPosition, Parse
     Ok(TextPosition { line, column })
 }
 
+/// Parses staticcheck.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_staticcheck(
     stdout: &[u8],
     code: Option<i32>,

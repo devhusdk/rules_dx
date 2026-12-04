@@ -5,6 +5,12 @@ use super::{FileFinding, ParseError, as_text, code_name, finding, known};
 
 const TOOL: &str = "perlcritic";
 
+/// Parses perlcritic.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_perlcritic(
     stdout: &[u8],
     code: Option<i32>,

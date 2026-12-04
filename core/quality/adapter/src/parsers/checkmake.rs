@@ -47,6 +47,12 @@ fn finding(
     }
 }
 
+/// Parses checkmake.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_checkmake(
     stdout: &[u8],
     stderr: &[u8],

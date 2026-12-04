@@ -87,6 +87,12 @@ fn record_positions(
     Ok((start_line, start_column, end))
 }
 
+/// Parses buf lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_buf_lint(
     stdout: &[u8],
     code: Option<i32>,
@@ -173,6 +179,12 @@ pub fn parse_buf_lint(
     Ok(findings)
 }
 
+/// Parses buf format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_buf_format(
     stdout: &[u8],
     stderr: &[u8],

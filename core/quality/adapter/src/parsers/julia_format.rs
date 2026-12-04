@@ -8,6 +8,12 @@ use super::{
 
 const TOOL: &str = "julia_format";
 
+/// Parses julia format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_julia_format(
     stdout: &[u8],
     stderr: &[u8],

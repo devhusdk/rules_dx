@@ -99,6 +99,12 @@ fn owned<'a>(path: &str, files: &[&'a str]) -> Option<&'a str> {
         .copied()
 }
 
+/// Parses fsc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_fsc(
     output: &[u8],
     code: Option<i32>,

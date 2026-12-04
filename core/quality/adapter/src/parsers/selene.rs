@@ -54,6 +54,12 @@ fn position(line: u64, column: u64) -> Result<TextPosition, ParseError> {
     })
 }
 
+/// Parses selene.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_selene(
     stdout: &[u8],
     code: Option<i32>,

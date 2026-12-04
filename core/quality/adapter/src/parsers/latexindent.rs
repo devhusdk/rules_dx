@@ -6,6 +6,12 @@ const TOOL: &str = "latexindent";
 
 const FATAL: &str = "FATAL:";
 
+/// Parses latexindent.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_latexindent(
     stdout: &[u8],
     stderr: &[u8],

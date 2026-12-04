@@ -4,6 +4,12 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "ormolu";
 
+/// Parses ormolu.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_ormolu(
     stdout: &[u8],
     stderr: &[u8],

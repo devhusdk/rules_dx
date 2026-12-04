@@ -6,6 +6,12 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "jsonnetfmt";
 
+/// Parses jsonnetfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_jsonnetfmt(
     stdout: &[u8],
     stderr: &[u8],

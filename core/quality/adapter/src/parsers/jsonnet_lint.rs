@@ -6,6 +6,12 @@ const TOOL: &str = "jsonnet_lint";
 
 const TRAILER: &str = "Problems found!";
 
+/// Parses jsonnet lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_jsonnet_lint(
     stdout: &[u8],
     stderr: &[u8],

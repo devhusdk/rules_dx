@@ -6,10 +6,14 @@ const TOOL: &str = "kubeconform";
 const FILE_URL: &str = "file://";
 const ADDITIONAL: &str = "additional properties '";
 
+/// Kubeconform target.
 #[derive(Debug, Clone, Copy)]
 pub struct KubeconformTarget<'a> {
+    /// The reported.
     pub reported: &'a str,
+    /// The file.
     pub file: &'a str,
+    /// The documents.
     pub documents: &'a [Document],
 }
 
@@ -163,6 +167,12 @@ fn resource_findings(
     }
 }
 
+/// Parses kubeconform.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_kubeconform(
     stdout: &[u8],
     stderr: &[u8],

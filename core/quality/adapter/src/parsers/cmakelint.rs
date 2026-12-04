@@ -36,6 +36,12 @@ fn split_line<'a>(line: &'a str, files: &[&'a str]) -> Option<(&'a str, u64, &'a
     best
 }
 
+/// Parses cmakelint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_cmakelint(
     stdout: &[u8],
     stderr: &[u8],

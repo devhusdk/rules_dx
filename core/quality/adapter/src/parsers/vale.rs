@@ -28,6 +28,12 @@ fn vale_severity(level: &str) -> Result<ToolSeverity, ParseError> {
     }
 }
 
+/// Parses vale.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_vale(
     stdout: &[u8],
     code: Option<i32>,

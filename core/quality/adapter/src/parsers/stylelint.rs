@@ -1,6 +1,12 @@
 use super::{FileFinding, ParseError, check_output_size, code_name, known, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
+/// Parses stylelint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_stylelint(
     stdout: &[u8],
     code: Option<i32>,

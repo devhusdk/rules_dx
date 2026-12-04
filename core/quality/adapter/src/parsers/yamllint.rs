@@ -4,6 +4,12 @@ use super::{
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
+/// Parses yamllint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_yamllint(
     stdout: &[u8],
     code: Option<i32>,

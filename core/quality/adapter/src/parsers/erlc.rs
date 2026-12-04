@@ -68,6 +68,12 @@ fn located(line: &str) -> Option<(&str, &str, &str)> {
     Some((file, position, text))
 }
 
+/// Parses erlc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_erlc(
     output: &[u8],
     code: Option<i32>,

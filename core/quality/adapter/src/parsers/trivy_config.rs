@@ -11,6 +11,12 @@ fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseErr
         .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
+/// Parses trivy config.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_trivy_config(
     stdout: &[u8],
     stderr: &[u8],

@@ -80,6 +80,12 @@ fn checked<'a>(file: &str, files: &[&'a str]) -> Option<&'a str> {
         .find(|f| file == *f || file.ends_with(&format!("/{f}")))
 }
 
+/// Parses msvc syntax.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_msvc_syntax(
     stdout: &[u8],
     code: Option<i32>,

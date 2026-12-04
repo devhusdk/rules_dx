@@ -71,6 +71,12 @@ fn gplint_error(
     })
 }
 
+/// Parses gplint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_gplint(
     stdout: &[u8],
     code: Option<i32>,

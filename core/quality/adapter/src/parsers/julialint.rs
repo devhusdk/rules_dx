@@ -4,6 +4,12 @@ use super::{FileFinding, ParseError, as_text, code_name, finding};
 
 const TOOL: &str = "julialint";
 
+/// Parses julialint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_julialint(
     report: &[u8],
     code: Option<i32>,

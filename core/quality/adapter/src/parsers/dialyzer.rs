@@ -4,6 +4,12 @@ use super::{FileFinding, ParseError, as_text, code_name, finding};
 
 const TOOL: &str = "dialyzer";
 
+/// Parses dialyzer.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_dialyzer(
     stdout: &[u8],
     code: Option<i32>,

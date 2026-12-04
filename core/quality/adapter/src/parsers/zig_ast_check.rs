@@ -5,6 +5,12 @@ use super::{FileFinding, ParseError, as_text, code_name, columned, finding, pref
 
 const TOOL: &str = "zig_ast_check";
 
+/// Parses zig ast check.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_zig_ast_check(
     stdout: &[u8],
     stderr: &[u8],

@@ -4,6 +4,12 @@ use crate::{ColumnEncoding, ToolSeverity};
 
 const TOOL: &str = "bicep";
 
+/// Parses bicep lint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_bicep_lint(
     stdout: &[u8],
     code: Option<i32>,
@@ -53,7 +59,9 @@ const BICEP_SYNTAX_CODES: &[&str] = &[
     "BCP404", "BCP436",
 ];
 
+/// Bicep syntax error.
 #[must_use]
+#[inline]
 pub fn bicep_syntax_error<'a>(findings: &'a [FileFinding], file: &str) -> Option<&'a FileFinding> {
     findings.iter().find(|found| {
         found.file == file
@@ -62,6 +70,12 @@ pub fn bicep_syntax_error<'a>(findings: &'a [FileFinding], file: &str) -> Option
     })
 }
 
+/// Parses bicep format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_bicep_format(
     stdout: &[u8],
     stderr: &[u8],
@@ -108,7 +122,9 @@ pub fn parse_bicep_format(
     )])
 }
 
+/// Bicep build compile error.
 #[must_use]
+#[inline]
 pub fn bicep_build_compile_error(stderr: &[u8]) -> bool {
     String::from_utf8_lossy(stderr)
         .lines()

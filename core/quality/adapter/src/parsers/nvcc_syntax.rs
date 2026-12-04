@@ -51,6 +51,12 @@ fn is_noise(line: &str) -> bool {
             }))
 }
 
+/// Parses nvcc syntax.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_nvcc_syntax(
     stderr: &[u8],
     code: Option<i32>,

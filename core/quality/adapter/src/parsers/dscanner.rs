@@ -3,6 +3,12 @@ use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "dscanner";
 
+/// Parses dscanner.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_dscanner(
     stdout: &[u8],
     code: Option<i32>,

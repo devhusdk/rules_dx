@@ -38,6 +38,12 @@ fn start(entry: &serde_json::Value) -> Result<TextPosition, ParseError> {
     })
 }
 
+/// Parses tombi.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_tombi(
     report: &[u8],
     stderr: &[u8],

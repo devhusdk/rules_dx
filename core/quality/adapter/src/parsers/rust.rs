@@ -51,6 +51,12 @@ fn clippy_level(tool: &'static str, level: &str) -> Result<ToolSeverity, ParseEr
     }
 }
 
+/// Parses clippy.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_clippy(
     stderr: &[u8],
     code: Option<i32>,
@@ -60,6 +66,12 @@ pub fn parse_clippy(
     parse_rust_diagnostics("clippy", stderr, code, files)
 }
 
+/// Parses rustc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_rustc(
     stderr: &[u8],
     code: Option<i32>,

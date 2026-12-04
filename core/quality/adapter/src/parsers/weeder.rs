@@ -16,6 +16,12 @@ fn weed(line: &str) -> Option<(&str, u64, u64, &str)> {
     Some((parts.next()?, line_number, column, declaration.trim()))
 }
 
+/// Parses weeder.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_weeder(
     stdout: &[u8],
     stderr: &[u8],

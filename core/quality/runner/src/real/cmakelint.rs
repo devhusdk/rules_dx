@@ -2,7 +2,7 @@ use quality_adapter::parsers::cmakelint::parse_cmakelint;
 use quality_adapter::parsers::common::FileFinding;
 use std::path::Path;
 
-use quality_adapter::{commands, parsers};
+use quality_adapter::commands;
 
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};

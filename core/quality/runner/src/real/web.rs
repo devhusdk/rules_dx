@@ -11,7 +11,7 @@ use quality_adapter::parsers::stylelint::parse_stylelint;
 use quality_adapter::parsers::taplo::{parse_taplo_format_check, parse_taplo_lint};
 use quality_adapter::parsers::tombi::parse_tombi;
 use quality_adapter::parsers::vale::parse_vale;
-use quality_adapter::{commands, parsers};
+use quality_adapter::commands;
 
 use super::check::ToolDef;
 use super::{

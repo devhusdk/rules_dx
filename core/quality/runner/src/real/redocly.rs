@@ -5,7 +5,7 @@ use std::path::Path;
 
 use quality_adapter::api_spec_preflight::{self, Problem};
 use quality_adapter::launch::ResolvedTool;
-use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers};
+use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands};
 
 use super::check::ToolDef;
 use super::{RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, parsed};

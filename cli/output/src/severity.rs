@@ -1,14 +1,20 @@
 use super::OutputError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The severity.
 pub enum Severity {
+    /// The info case.
     Info,
+    /// The warning case.
     Warning,
+    /// The error case.
     Error,
 }
 
 impl Severity {
     #[must_use]
+    /// Implements rank.
+    #[inline]
     pub fn rank(self) -> u32 {
         match self {
             Severity::Info => 0,
@@ -18,6 +24,8 @@ impl Severity {
     }
 
     #[must_use]
+    /// Implements name.
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
             Severity::Info => "info",
@@ -26,6 +34,8 @@ impl Severity {
         }
     }
 
+    /// Implements parse.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
         match text {
             "info" => Ok(Severity::Info),
@@ -39,14 +49,20 @@ impl Severity {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+/// The threshold.
 pub enum Threshold {
+    /// The info case.
     Info,
+    /// The warning case.
     Warning,
+    /// The error case.
     Error,
 }
 
 impl Threshold {
     #[must_use]
+    /// Implements rank.
+    #[inline]
     pub fn rank(self) -> u32 {
         match self {
             Threshold::Info => 0,
@@ -56,6 +72,8 @@ impl Threshold {
     }
 
     #[must_use]
+    /// Implements name.
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
             Threshold::Info => "info",
@@ -64,6 +82,8 @@ impl Threshold {
         }
     }
 
+    /// Implements parse.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
         use clap::ValueEnum;
         Self::from_str(text, false)
@@ -75,6 +95,8 @@ impl Threshold {
 }
 
 #[must_use]
+/// Implements meets threshold.
+#[inline]
 pub fn meets_threshold(severity: Severity, threshold: Threshold) -> bool {
     severity.rank() >= threshold.rank()
 }

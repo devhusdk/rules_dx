@@ -6,6 +6,7 @@ use crate::signing::{
 use crate::util::{Env, Failure, Outcome, exit_code, has_extension, reject, scratch, usage};
 use crate::xcode::{DITTO, SPCTL, Tools};
 
+/// The prefix.
 pub const PREFIX: &str = "dx-apple-notarize";
 
 const HELP: &str = "usage: bazel run <notarize> -- --app <App.app> (--keychain-profile <name> | --key <AuthKey.p8> --key-id <id> --issuer <uuid>) [--timeout <duration>]";
@@ -16,6 +17,7 @@ fn combined(out: &crate::util::Output) -> String {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     private_files();
     let [bundle_id, flag_args @ ..] = args else {

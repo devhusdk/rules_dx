@@ -13,16 +13,23 @@ use documentation_ir::tool::{PathIoError, path_io};
 /// The required and repeated inputs for one aggregate.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Inputs {
+    /// The book.
     pub book: Option<String>,
+    /// The api.
     pub api: Option<String>,
+    /// The records.
     pub records: Option<String>,
+    /// The shards.
     pub shards: Vec<String>,
+    /// The prose.
     pub prose: Vec<String>,
+    /// The data.
     pub data: Vec<String>,
 }
 
 /// Runs `site_check` with the arguments after its name and returns the exit code.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{}", usage());
@@ -50,20 +57,29 @@ pub fn run_process(args: &[String]) -> i32 {
 /// A rejected command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArgsError {
+    /// The missing value case.
     MissingValue {
+        /// The flag.
         flag: String,
+        /// The operand.
         operand: &'static str,
     },
+    /// The unknown case.
     Unknown {
+        /// The flag.
         flag: String,
     },
+    /// The required case.
     Required {
+        /// The flag.
         flag: &'static str,
+        /// The operand.
         operand: &'static str,
     },
 }
 
 impl fmt::Display for ArgsError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingValue { flag, operand } => write!(f, "{flag} needs a {operand}"),
@@ -122,6 +138,7 @@ fn reject(detail: impl std::fmt::Display, usage: impl std::fmt::Display) -> i32 
 
 /// The usage line shown for a rejected invocation.
 #[must_use]
+#[inline]
 pub fn usage() -> String {
     let mut line = String::from("usage: site_check --book FILE --api FILE --shard FILE");
     line.push_str(" [--shard FILE] [--prose FILE] [--data FILE] [--records FILE]");
@@ -133,6 +150,7 @@ pub fn usage() -> String {
 /// # Errors
 ///
 /// Returns an error for an unknown flag, a flag without a value or a missing required flag.
+#[inline]
 pub fn parse_args(args: &[String]) -> Result<Inputs, ArgsError> {
     let mut inputs = Inputs::default();
     let mut index = 0;
@@ -181,35 +199,55 @@ pub fn parse_args(args: &[String]) -> Result<Inputs, ArgsError> {
 /// Why a docs site does not hold together.
 #[derive(Debug)]
 pub enum CheckError {
+    /// The read case.
     Read(PathIoError),
+    /// The no book title case.
     NoBookTitle,
+    /// The prose title case.
     ProseTitle {
+        /// The path.
         path: String,
     },
+    /// The invalid shard case.
     InvalidShard {
+        /// The path.
         path: String,
+        /// The error.
         error: documentation_ir::Error,
     },
+    /// The no symbols case.
     NoSymbols,
+    /// The missing api page case.
     MissingApiPage {
+        /// The id.
         id: String,
     },
+    /// The record url case.
     RecordUrl {
+        /// The url.
         url: String,
     },
+    /// The empty link target case.
     EmptyLinkTarget,
+    /// The dangling anchor case.
     DanglingAnchor {
+        /// The target.
         target: String,
     },
+    /// The dangling link case.
     DanglingLink {
+        /// The target.
         target: String,
     },
+    /// The dangling fragment case.
     DanglingFragment {
+        /// The target.
         target: String,
     },
 }
 
 impl fmt::Display for CheckError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
@@ -230,6 +268,7 @@ impl fmt::Display for CheckError {
 }
 
 impl std::error::Error for CheckError {
+    #[inline]
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
@@ -252,6 +291,7 @@ impl std::error::Error for CheckError {
 /// # Errors
 ///
 /// Returns the first input that cannot be read or the first refusal found.
+#[inline]
 pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
     let book_text = read(inputs.book.as_deref().unwrap_or_default())?;
     let prose_texts = inputs

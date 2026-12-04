@@ -1,3 +1,4 @@
+//! The exec deploy crate.
 #![deny(
     clippy::indexing_slicing,
     clippy::let_underscore_must_use,
@@ -125,6 +126,8 @@ fn run_deploy_app(
     }
 }
 
+/// Implements execute deploy.
+#[inline]
 pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,

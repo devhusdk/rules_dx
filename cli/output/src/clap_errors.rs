@@ -1,4 +1,6 @@
 #[must_use]
+/// Implements invalid token.
+#[inline]
 pub fn invalid_token(error: &clap::Error) -> String {
     match error.get(clap::error::ContextKind::InvalidArg) {
         Some(clap::error::ContextValue::String(token)) => token.clone(),
@@ -10,6 +12,8 @@ pub fn invalid_token(error: &clap::Error) -> String {
 }
 
 #[must_use]
+/// Implements rejected value.
+#[inline]
 pub fn rejected_value(error: &clap::Error) -> Option<String> {
     let invalid = error.get(clap::error::ContextKind::InvalidValue)?;
     let raw = if let clap::error::ContextValue::String(value) = invalid {
@@ -22,6 +26,8 @@ pub fn rejected_value(error: &clap::Error) -> Option<String> {
     if raw.is_empty() { None } else { Some(raw) }
 }
 
+/// Implements recover unknown token.
+#[inline]
 pub fn recover_unknown_token(args: &[String], token: &str) -> String {
     args.iter()
         .find(|arg| *arg == token)
@@ -33,21 +39,29 @@ pub fn recover_unknown_token(args: &[String], token: &str) -> String {
 }
 
 #[must_use]
+/// Implements leading flag.
+#[inline]
 pub fn leading_flag(token: &str) -> &str {
     token.split_whitespace().next().unwrap_or(token)
 }
 
 #[must_use]
+/// Implements unknown token.
+#[inline]
 pub fn unknown_token(error: &clap::Error, args: &[String]) -> String {
     recover_unknown_token(args, &invalid_token(error))
 }
 
 #[must_use]
+/// Implements missing value flag.
+#[inline]
 pub fn missing_value_flag(error: &clap::Error) -> String {
     leading_flag(&invalid_token(error)).to_owned()
 }
 
 #[must_use]
+/// Implements parse error.
+#[inline]
 pub fn parse_error(error: &clap::Error, args: &[String]) -> String {
     let kind = error.kind();
     if kind == clap::error::ErrorKind::UnknownArgument {
@@ -89,6 +103,8 @@ pub fn parse_error(error: &clap::Error, args: &[String]) -> String {
 }
 
 #[must_use]
+/// Implements first line.
+#[inline]
 pub fn first_line(error: &clap::Error) -> String {
     error
         .to_string()

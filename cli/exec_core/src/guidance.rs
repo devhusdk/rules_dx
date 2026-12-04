@@ -26,6 +26,8 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
     (words, changed)
 }
 
+/// Implements command line.
+#[inline]
 pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     let command = match &request.origin {
         Some(origin) => origin.command,
@@ -63,10 +65,14 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     words.join(" ")
 }
 
+/// Implements omitted options.
+#[inline]
 pub fn omitted_options(request: &QualityRequest) -> bool {
     echoed(&request.bazel_options).1 || echoed(&request.bazel_startup_options).1
 }
 
+/// Implements apply hint.
+#[inline]
 pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
     let mut line = format!(
         "{files} file(s) need changes. Apply them with: {}",
@@ -78,6 +84,8 @@ pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
     line
 }
 
+/// Implements rerun hint.
+#[inline]
 pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
     let mut line = format!("next: {action}, then run: {}", command_line(request, false));
     if omitted_options(request) {
@@ -86,6 +94,8 @@ pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
     line
 }
 
+/// Implements next action.
+#[inline]
 pub fn next_action(code: &str) -> Option<&'static str> {
     Some(match code {
         "bazel_failed" => "next: fix the Bazel error above and run the command again.",
@@ -126,6 +136,7 @@ pub fn next_action(code: &str) -> Option<&'static str> {
     })
 }
 
+/// The evidence gap next.
 pub const EVIDENCE_GAP_NEXT: &str =
     "next: fix the test or coverage problem reported above and run the command again.";
 

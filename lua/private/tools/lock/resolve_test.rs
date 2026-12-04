@@ -1,3 +1,4 @@
+//! The resolve test crate.
 use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::FixtureFetch;
 use lua_lock::{BASE, Lua};

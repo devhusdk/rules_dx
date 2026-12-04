@@ -1,3 +1,4 @@
+//! The ops test crate.
 use dx_android_ops::util::Captured;
 use dx_android_ops::{adb, apk_set, check, sign};
 

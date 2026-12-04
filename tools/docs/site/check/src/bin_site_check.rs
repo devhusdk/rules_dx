@@ -1,3 +1,4 @@
+//! The bin site check crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 const SUBCOMMAND: &str = "site_check";

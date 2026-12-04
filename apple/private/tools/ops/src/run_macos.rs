@@ -3,10 +3,12 @@ use std::path::Path;
 use crate::util::{Env, Outcome, exit_code, missing, reject, scratch, usage};
 use crate::xcode::{DITTO, PLUTIL, Tools};
 
+/// The prefix.
 pub const PREFIX: &str = "apple_macos_app";
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let Some((zipped, rest)) = args.split_first() else {
         return Err(usage("run the app with bazel run"));

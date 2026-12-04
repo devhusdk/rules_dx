@@ -1,3 +1,4 @@
+//! The bin go extract crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 const SUBCOMMAND: &str = "go_extract";

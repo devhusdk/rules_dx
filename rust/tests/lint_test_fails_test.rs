@@ -1,3 +1,4 @@
+//! The lint test fails test crate.
 #[test]
 fn lint_check_fails_on_the_dirty_fixture() {
     let key = std::env::var("DX_LINT_BINARY").expect("DX_LINT_BINARY must be set");

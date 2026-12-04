@@ -5,6 +5,8 @@ use crate::util::{Env, Failure, exit_code, usage};
 use crate::xcode::{OPENSSL, PLUTIL, SECURITY, Tools};
 
 #[expect(unsafe_code, reason = "umask has no safe std API")]
+/// Implements private files.
+#[inline]
 pub fn private_files() {
     // SAFETY: umask has no failure mode and only changes the creation mask of this process.
     unsafe {
@@ -13,15 +15,19 @@ pub fn private_files() {
 }
 
 #[must_use]
+/// Implements text.
+#[inline]
 pub fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The flags.
 pub struct Flags(HashMap<String, String>);
 
 impl Flags {
     /// # Errors
     /// Returns an error when the operation fails.
+    #[inline]
     pub fn parse(args: &[String], names: &[&str], help: &str) -> Result<Flags, Failure> {
         let mut found = HashMap::new();
         let mut rest = args.iter();
@@ -48,11 +54,15 @@ impl Flags {
         Ok(Flags(found))
     }
 
+    /// Implements get.
+    #[inline]
     pub fn get(&self, name: &str) -> &str {
         self.0.get(name).map_or("", String::as_str)
     }
 }
 
+/// Implements caller.
+#[inline]
 pub fn caller(env: Env<'_>) -> PathBuf {
     env("BUILD_WORKING_DIRECTORY")
         .map(PathBuf::from)
@@ -61,6 +71,8 @@ pub fn caller(env: Env<'_>) -> PathBuf {
 }
 
 #[must_use]
+/// Implements absolute.
+#[inline]
 pub fn absolute(path: &str, base: &Path) -> PathBuf {
     let path = Path::new(path);
     if path.is_absolute() {
@@ -72,6 +84,7 @@ pub fn absolute(path: &str, base: &Path) -> PathBuf {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn output_path(out: &Path, env: Env<'_>, suffix: &str, what: &str) -> Result<PathBuf, Failure> {
     if !text(out).ends_with(suffix) {
         return Err(usage(format!("--out {} must name {what}", out.display())));
@@ -90,6 +103,7 @@ pub fn output_path(out: &Path, env: Env<'_>, suffix: &str, what: &str) -> Result
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn outside_bazel_out(
     dir: &Path,
     shown: &Path,
@@ -119,6 +133,8 @@ pub fn outside_bazel_out(
 }
 
 #[must_use]
+/// Implements entries.
+#[inline]
 pub fn entries(dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .map(|read| {
@@ -132,12 +148,16 @@ pub fn entries(dir: &Path) -> Vec<PathBuf> {
 }
 
 #[must_use]
+/// Implements is link.
+#[inline]
 pub fn is_link(path: &Path) -> bool {
     path.symlink_metadata()
         .is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
 #[must_use]
+/// Implements descendants.
+#[inline]
 pub fn descendants(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in entries(dir) {
@@ -151,6 +171,8 @@ pub fn descendants(dir: &Path) -> Vec<PathBuf> {
 }
 
 #[must_use]
+/// Implements macho.
+#[inline]
 pub fn macho(path: &Path) -> bool {
     use std::io::Read;
     if is_link(path) || !path.is_file() {
@@ -168,6 +190,8 @@ pub fn macho(path: &Path) -> bool {
 }
 
 #[must_use]
+/// Implements value.
+#[inline]
 pub fn value(tools: &Tools<'_>, key: &str, file: &Path) -> Option<String> {
     let out = tools.tool(PLUTIL, &["-extract", key, "raw", "-o", "-", &text(file)]);
     out.success()
@@ -175,6 +199,8 @@ pub fn value(tools: &Tools<'_>, key: &str, file: &Path) -> Option<String> {
 }
 
 #[must_use]
+/// Implements keys.
+#[inline]
 pub fn keys(plist: &str) -> BTreeSet<String> {
     let mut depth = 0i32;
     let mut found = BTreeSet::new();
@@ -197,12 +223,16 @@ pub fn keys(plist: &str) -> BTreeSet<String> {
 }
 
 #[must_use]
+/// Implements debuggable.
+#[inline]
 pub fn debuggable(plist: &str) -> bool {
     let squeezed: String = plist.chars().filter(|c| !" \t\r\n".contains(*c)).collect();
     squeezed.contains("<key>com.apple.security.get-task-allow</key><true/>")
 }
 
 #[must_use]
+/// Implements detail.
+#[inline]
 pub fn detail(details: &str, name: &str) -> String {
     details
         .lines()
@@ -212,6 +242,8 @@ pub fn detail(details: &str, name: &str) -> String {
 }
 
 #[must_use]
+/// Implements hardened.
+#[inline]
 pub fn hardened(details: &str) -> bool {
     details.lines().any(|line| {
         line.starts_with("CodeDirectory ")
@@ -224,6 +256,8 @@ pub fn hardened(details: &str) -> bool {
 }
 
 #[must_use]
+/// Implements base64 decode.
+#[inline]
 pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     let (mut bits, mut count) = (0u32, 0);
@@ -247,6 +281,8 @@ pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
 }
 
 #[must_use]
+/// Implements fingerprint.
+#[inline]
 pub fn fingerprint(tools: &Tools<'_>, file: &Path, form: &str) -> Option<String> {
     let out = tools.tool(
         OPENSSL,
@@ -282,14 +318,19 @@ fn random(tools: &Tools<'_>) -> Result<String, Failure> {
     }
 }
 
+/// The identity.
 pub struct Identity {
+    /// The p12.
     pub p12: PathBuf,
+    /// The password.
     pub password: String,
+    /// The sha1.
     pub sha1: String,
 }
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn read_identity(
     tools: &Tools<'_>,
     work: &Path,
@@ -381,8 +422,10 @@ pub fn read_identity(
     })
 }
 
+/// The keychain.
 pub struct Keychain<'a> {
     tools: &'a Tools<'a>,
+    /// The path.
     pub path: PathBuf,
     saved: Option<Vec<String>>,
 }
@@ -398,6 +441,7 @@ fn search_list(listing: &str) -> Vec<String> {
 impl<'a> Keychain<'a> {
     /// # Errors
     /// Returns an error when the operation fails.
+    #[inline]
     pub fn open(
         tools: &'a Tools<'a>,
         work: &Path,
@@ -486,6 +530,7 @@ impl<'a> Keychain<'a> {
 }
 
 impl Drop for Keychain<'_> {
+    #[inline]
     fn drop(&mut self) {
         if let Some(saved) = &self.saved {
             let mut list = vec!["list-keychains", "-d", "user", "-s"];
@@ -501,6 +546,7 @@ impl Drop for Keychain<'_> {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
     let out = tools.tool(crate::xcode::CODESIGN, args);
     if out.success() {
@@ -520,6 +566,8 @@ pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
 }
 
 #[must_use]
+/// Implements describe.
+#[inline]
 pub fn describe(tools: &Tools<'_>, flags: &[&str], target: &Path) -> Option<String> {
     let mut args = flags.to_vec();
     let at = text(target);

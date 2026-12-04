@@ -1,3 +1,4 @@
+//! The resolve test crate.
 use dx_semver as _;
 use md5 as _;
 use serde_json as _;

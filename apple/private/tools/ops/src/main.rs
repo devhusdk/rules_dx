@@ -1,3 +1,4 @@
+//! The ops crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 const SUBCOMMAND: &str = "apple_ops";

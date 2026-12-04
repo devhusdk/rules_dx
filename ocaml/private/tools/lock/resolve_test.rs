@@ -1,3 +1,4 @@
+//! The resolve test crate.
 use std::cell::RefCell;
 
 use dx_lock::{Args, Download, Error, Outcome, run};

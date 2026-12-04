@@ -1,18 +1,26 @@
 use super::OutputError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The output mode.
 pub enum OutputMode {
+    /// The text case.
     Text { quiet: bool },
+    /// The diff case.
     Diff,
+    /// The json case.
     Json,
 }
 
 impl OutputMode {
+    /// Implements parse.
+    #[inline]
     pub fn parse(text: &str, quiet: bool) -> Result<Self, OutputError> {
         Ok(OutputModeName::parse(text)?.resolve(quiet))
     }
 
     #[must_use]
+    /// Implements name.
+    #[inline]
     pub fn name(&self) -> &'static str {
         match self {
             OutputMode::Text { .. } => "text",
@@ -23,12 +31,17 @@ impl OutputMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+/// The output mode name.
 pub enum OutputModeName {
+    /// The text case.
     Text,
+    /// The json case.
     Json,
 }
 
 impl OutputModeName {
+    /// Implements parse.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, OutputError> {
         use clap::ValueEnum;
         Self::from_str(text, false)
@@ -39,6 +52,8 @@ impl OutputModeName {
     }
 
     #[must_use]
+    /// Implements resolve.
+    #[inline]
     pub fn resolve(self, quiet: bool) -> OutputMode {
         match self {
             OutputModeName::Text => OutputMode::Text { quiet },
@@ -48,14 +63,21 @@ impl OutputModeName {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The stdout owner.
 pub enum StdoutOwner {
+    /// The dx text case.
     DxText,
+    /// The patch case.
     Patch,
+    /// The ndjson case.
     Ndjson,
+    /// The report case.
     Report,
 }
 
 #[must_use]
+/// Implements stdout owner.
+#[inline]
 pub fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner {
     if stdout_report {
         return StdoutOwner::Report;
@@ -68,10 +90,14 @@ pub fn stdout_owner(mode: &OutputMode, stdout_report: bool) -> StdoutOwner {
 }
 
 #[must_use]
+/// Implements dx text visible.
+#[inline]
 pub fn dx_text_visible(mode: &OutputMode) -> bool {
     matches!(mode, OutputMode::Text { quiet: false })
 }
 
+/// Implements check output conflict.
+#[inline]
 pub fn check_output_conflict(mode: &OutputMode, stdout_reports: usize) -> Result<(), OutputError> {
     if stdout_reports > 1 {
         return Err(OutputError::SecondStdoutReport);

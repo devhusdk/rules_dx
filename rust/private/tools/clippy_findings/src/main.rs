@@ -1,3 +1,4 @@
+//! The clippy findings crate.
 use std::process::ExitCode;
 
 use serde_json::Value;

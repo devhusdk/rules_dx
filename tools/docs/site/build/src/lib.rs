@@ -18,24 +18,34 @@ use dx_atomic_fs::path_io::{self, PathIoError};
 /// One source page of the book and the route it renders under.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Page {
+    /// The route.
     pub route: String,
+    /// The path.
     pub path: String,
 }
 
 /// The inputs of one site build.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// The mdbook.
     pub mdbook: String,
+    /// The book.
     pub book: String,
+    /// The summary.
     pub summary: String,
+    /// The manifest.
     pub manifest: String,
+    /// The out.
     pub out: String,
+    /// The api tree.
     pub api_tree: String,
+    /// The api summary.
     pub api_summary: String,
 }
 
 /// Runs `site_build` with the arguments after its name and returns the exit code.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{}", usage());
@@ -59,6 +69,7 @@ pub fn run_process(args: &[String]) -> i32 {
 
 /// The usage line shown for a rejected invocation.
 #[must_use]
+#[inline]
 pub fn usage() -> String {
     let mut line = String::from("usage: site_build --mdbook FILE --book FILE --summary FILE");
     line.push_str(" --manifest FILE --out DIR [--api-tree DIR --api-summary FILE]");
@@ -68,13 +79,18 @@ pub fn usage() -> String {
 /// A rejected command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ArgsError {
+    /// The missing value.
     MissingValue { flag: String },
+    /// The unknown.
     Unknown { flag: String },
+    /// The required.
     Required { flag: String },
+    /// The api pair case.
     ApiPair,
 }
 
 impl fmt::Display for ArgsError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingValue { flag } => write!(f, "{flag} needs a value"),
@@ -90,67 +106,110 @@ impl std::error::Error for ArgsError {}
 /// Why the book cannot be assembled or rendered.
 #[derive(Debug)]
 pub enum BuildError {
+    /// The empty route case.
     EmptyRoute,
+    /// The not markdown case.
     NotMarkdown {
+        /// The route.
         route: String,
     },
+    /// The not clean case.
     NotClean {
+        /// The route.
         route: String,
     },
+    /// The bad segment case.
     BadSegment {
+        /// The route.
         route: String,
     },
+    /// The no source case.
     NoSource {
+        /// The route.
         route: String,
     },
+    /// The duplicate route case.
     DuplicateRoute {
+        /// The route.
         route: String,
     },
+    /// The manifest line case.
     ManifestLine {
+        /// The line.
         line: String,
     },
+    /// The manifest path case.
     ManifestPath {
+        /// The route.
         route: String,
     },
+    /// The empty manifest case.
     EmptyManifest {
+        /// The path.
         path: String,
     },
+    /// The io case.
     Io(PathIoError),
+    /// The outside api tree case.
     OutsideApiTree {
+        /// The path.
         path: PathBuf,
+        /// The source.
         source: StripPrefixError,
     },
+    /// The empty api tree case.
     EmptyApiTree {
+        /// The tree.
         tree: PathBuf,
     },
+    /// The staging case.
     Staging(io::Error),
+    /// The stage case.
     Stage {
+        /// The from.
         from: PathBuf,
+        /// The to.
         to: PathBuf,
+        /// The source.
         source: io::Error,
     },
+    /// The run mdbook case.
     RunMdbook {
+        /// The mdbook.
         mdbook: String,
+        /// The source.
         source: io::Error,
     },
+    /// The mdbook reported case.
     MdbookReported {
+        /// The line.
         line: String,
     },
+    /// The mdbook exit case.
     MdbookExit {
+        /// The mdbook.
         mdbook: String,
+        /// The status.
         status: ExitStatus,
     },
+    /// The no rendered index case.
     NoRenderedIndex {
+        /// The index.
         index: PathBuf,
+        /// The route.
         route: String,
     },
+    /// The alias case.
     Alias {
+        /// The target.
         target: PathBuf,
+        /// The source.
         source: io::Error,
     },
 }
 
 impl fmt::Display for BuildError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EmptyRoute => f.write_str("docs_site: a source route is empty"),
@@ -221,6 +280,7 @@ impl fmt::Display for BuildError {
 }
 
 impl std::error::Error for BuildError {
+    #[inline]
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
@@ -247,6 +307,7 @@ impl std::error::Error for BuildError {
 }
 
 impl From<PathIoError> for BuildError {
+    #[inline]
     fn from(error: PathIoError) -> Self {
         Self::Io(error)
     }
@@ -258,6 +319,7 @@ impl From<PathIoError> for BuildError {
 ///
 /// Returns an error for an unknown flag, a flag without a value, a missing
 /// required flag or an API tree without its summary.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
     let mut options = Options::default();
     let mut index = 0;
@@ -301,6 +363,7 @@ pub fn parse(args: &[String]) -> Result<Options, ArgsError> {
 /// # Errors
 ///
 /// Returns an error when mdBook cannot render the route.
+#[inline]
 pub fn check_route(route: &str) -> Result<(), BuildError> {
     if route.is_empty() {
         return Err(BuildError::EmptyRoute);
@@ -333,6 +396,7 @@ pub fn check_route(route: &str) -> Result<(), BuildError> {
 /// # Errors
 ///
 /// Returns an error unless mdBook can render every route once.
+#[inline]
 pub fn check_pages(pages: &[Page]) -> Result<(), BuildError> {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for page in pages {
@@ -356,6 +420,7 @@ pub fn check_pages(pages: &[Page]) -> Result<(), BuildError> {
 /// mdBook renders `dir/README.md` as `dir/index.html` but rewrites a link to
 /// `dir/README.md` as `dir/README.html`, so the rendered index is copied.
 #[must_use]
+#[inline]
 pub fn alias_route(route: &str) -> Option<String> {
     let name = route.strip_suffix(".md")?;
     if name != "README" && !name.ends_with("/README") {
@@ -369,6 +434,7 @@ pub fn alias_route(route: &str) -> Option<String> {
 /// # Errors
 ///
 /// Returns an error for a line without a route and a path.
+#[inline]
 pub fn check_manifest(text: &str) -> Result<(), BuildError> {
     for line in text.lines() {
         if line.trim().is_empty() {
@@ -390,6 +456,7 @@ pub fn check_manifest(text: &str) -> Result<(), BuildError> {
 
 /// Returns the pages one manifest text declares, in file order.
 #[must_use]
+#[inline]
 pub fn manifest_pages(text: &str) -> Vec<Page> {
     text.lines()
         .filter(|line| !line.trim().is_empty())
@@ -410,6 +477,7 @@ pub fn manifest_pages(text: &str) -> Vec<Page> {
 /// # Errors
 ///
 /// Returns the first warning or error line mdBook logged.
+#[inline]
 pub fn check_log(log: &str) -> Result<(), BuildError> {
     for line in log.lines() {
         for marker in ["[WARN]", "[ERROR]"] {
@@ -430,6 +498,7 @@ pub fn check_log(log: &str) -> Result<(), BuildError> {
 ///
 /// Returns an error when an input is unreadable or invalid, staging fails,
 /// mdBook fails or logs a warning, or a README alias cannot be written.
+#[inline]
 pub fn run(options: &Options) -> Result<(), BuildError> {
     let manifest = path_io::read_to_string(Path::new(&options.manifest))?;
     if manifest.is_empty() {
@@ -508,6 +577,7 @@ fn stage(book: &Path, options: &Options, pages: &[Page]) -> Result<(), BuildErro
 /// # Errors
 ///
 /// Returns an error when the tree cannot be listed or holds no page.
+#[inline]
 pub fn api_pages(tree: &Path) -> Result<Vec<Page>, BuildError> {
     let mut pages = Vec::new();
     let mut pending = vec![tree.to_path_buf()];

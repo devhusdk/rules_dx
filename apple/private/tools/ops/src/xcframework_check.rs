@@ -3,16 +3,23 @@ use std::path::{Path, PathBuf};
 use crate::util::{Failure, Outcome, reject, unzip, usage};
 use crate::xcode::{PLUTIL, Tools, components};
 
+/// The prefix.
 pub const PREFIX: &str = "apple_ios_xcframework";
 
 #[derive(Debug, Default, PartialEq, Eq)]
+/// The slice.
 pub struct Slice {
+    /// The platforms.
     pub platforms: Vec<String>,
+    /// The minos.
     pub minos: String,
+    /// The install name.
     pub install_name: String,
 }
 
 #[must_use]
+/// Implements parse slice.
+#[inline]
 pub fn parse_slice(loads: &str) -> Slice {
     let mut found = Slice::default();
     let mut command = "";
@@ -320,6 +327,7 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
     let report = args.first().map_or("", String::as_str);
     let work = PathBuf::from(format!("{report}.unpacked"));

@@ -1,3 +1,4 @@
+//! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use dx_lock::{
@@ -8,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
 #[must_use]
+/// Implements main candidates.
+#[inline]
 pub fn main_candidates(name: &str) -> Vec<String> {
     vec![
         format!("src/{name}.zig"),
@@ -20,9 +23,13 @@ pub fn main_candidates(name: &str) -> Vec<String> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The dependency.
 pub struct Dependency {
+    /// The name.
     pub name: String,
+    /// The url.
     pub url: String,
+    /// The hash.
     pub hash: String,
 }
 
@@ -109,6 +116,7 @@ fn dependency_name(head: &str) -> String {
 
 /// # Errors
 /// Fails on a dependency without a URL or hash, or with a URL that is not HTTPS.
+#[inline]
 pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Error> {
     let text = strip_comments(text);
     let mut deps = BTreeMap::new();
@@ -156,6 +164,7 @@ pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Er
     Ok(deps)
 }
 
+/// The zig.
 pub struct Zig<'a> {
     manifest: String,
     download: &'a dyn Download,
@@ -171,6 +180,8 @@ struct Described {
 
 impl<'a> Zig<'a> {
     #[must_use]
+    /// Implements new.
+    #[inline]
     pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
         Self {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
@@ -179,6 +190,8 @@ impl<'a> Zig<'a> {
     }
 
     #[must_use]
+    /// Implements spec.
+    #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
@@ -414,6 +427,7 @@ fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> 
 }
 
 impl Resolver for Zig<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let text = std::fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
@@ -478,6 +492,8 @@ impl Resolver for Zig<'_> {
     }
 }
 
+/// Implements run process.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("zig") else {
         eprintln!("zig has no registry entry");

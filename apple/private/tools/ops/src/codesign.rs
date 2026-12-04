@@ -8,6 +8,7 @@ use crate::signing::{
 use crate::util::{Env, Failure, Outcome, has_extension, missing, reject, scratch, usage};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
+/// The prefix.
 pub const PREFIX: &str = "dx-apple-sign";
 
 const HELP: &str = "usage: bazel run <sign> -- (--certificate <identity.p12> --password-file <file> | --identity <SHA-1 or name> [--keychain <keychain>]) --out <App.app>";
@@ -226,6 +227,7 @@ fn identity_sha1(
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     private_files();
     let [bundle_id, archive, declared, flag_args @ ..] = args else {

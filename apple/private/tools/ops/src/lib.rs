@@ -1,21 +1,35 @@
+//! The ops crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
+/// The app check module.
 pub mod app_check;
+/// The codesign module.
 pub mod codesign;
+/// The export module.
 pub mod export;
+/// The library check module.
 pub mod library_check;
+/// The notarize module.
 pub mod notarize;
+/// The run macos module.
 pub mod run_macos;
+/// The signing module.
 pub mod signing;
+/// The simctl module.
 pub mod simctl;
+/// The swift module.
 pub mod swift;
+/// The test sim module.
 pub mod test_sim;
+/// The util module.
 pub mod util;
+/// The xcframework check module.
 pub mod xcframework_check;
+/// The xcode module.
 pub mod xcode;
 
 use std::path::PathBuf;
@@ -33,11 +47,15 @@ fn report(prefix: &str, outcome: Outcome) -> u8 {
     }
 }
 
+/// Implements main.
+#[inline]
 pub fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     std::process::ExitCode::from(run(&args))
 }
 
+/// Implements run.
+#[inline]
 pub fn run(args: &[String]) -> u8 {
     let (name, rest) = match args.split_first() {
         Some((name, rest)) => (name.as_str(), rest),

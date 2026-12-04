@@ -17,6 +17,7 @@ fn must<T, E: std::fmt::Debug>(result: Result<T, E>, what: &str) -> T {
 
 /// The names in a consumer archive, in the order the archive lists them.
 #[must_use]
+#[inline]
 pub fn listing(archive: &Path) -> Vec<String> {
     must(archive_listing(archive), "list archive")
         .into_iter()
@@ -26,13 +27,16 @@ pub fn listing(archive: &Path) -> Vec<String> {
 
 /// A consumer archive unpacked into a scratch directory that lives as long as this value.
 pub struct Unpacked {
+    /// The dir.
     pub dir: PathBuf,
+    /// The scratch.
     pub scratch: PathBuf,
     _guard: Box<dyn std::any::Any>,
 }
 
 /// Unpacks `archive` under a fresh scratch directory named after `prefix`.
 #[must_use]
+#[inline]
 pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
     let guard = must(dx_test_scratch::scratch(prefix), "scratch");
     let scratch = guard.path().to_path_buf();
@@ -48,6 +52,7 @@ pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
 /// The `name version kind` triples of the `runtime:` lines in an IDENTITY file.
 #[must_use]
 #[expect(clippy::panic, reason = "test helper: a malformed line fails the test")]
+#[inline]
 pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
     identity
         .lines()
@@ -63,9 +68,11 @@ pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
 
 /// One GCC consumer archive and what it must hold, for one CPU architecture.
 pub struct GccArchive<'a> {
+    /// The scratch prefix.
     pub scratch_prefix: &'a str,
     /// Every member the archive lists, sorted.
     pub members: &'a [&'a str],
+    /// The app.
     pub app: &'a str,
     /// The `machine` name every ELF member must report.
     pub machine: &'a str,
@@ -73,10 +80,12 @@ pub struct GccArchive<'a> {
     pub runtimes: &'a [[&'a str; 3]],
     /// Libraries the app must need and the archive must ship next to it.
     pub shipped_libs: &'a [&'a str],
+    /// The stdout.
     pub stdout: &'a str,
 }
 
 /// Checks that a GCC archive lists the expected members and runs on a clean environment.
+#[inline]
 pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
     let mut names = listing(archive);
     names.sort();

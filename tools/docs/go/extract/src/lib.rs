@@ -1,3 +1,4 @@
+//! The extract crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::fmt;
@@ -16,23 +17,38 @@ const KEY_CONFIG: &str = "go.config";
 const KEY_EXCLUDED: &str = "go.excluded";
 
 #[derive(Debug)]
+/// The go extract error.
 pub enum GoExtractError {
+    /// The read case.
     Read(PathIoError),
+    /// The malformed case.
     Malformed(serde_json::Error),
+    /// The json case.
     Json(JsonError),
+    /// The not object.
     NotObject { at: String },
+    /// The unsupported schema.
     UnsupportedSchema { found: u64 },
+    /// The invalid importpath.
     InvalidImportpath { importpath: String },
+    /// The no symbols case.
     NoSymbols,
+    /// The unknown kind.
     UnknownKind { at: String, kind: String },
+    /// The unknown type kind.
     UnknownTypeKind { at: String, type_kind: String },
+    /// The empty name.
     EmptyName { at: String },
+    /// The receiver mismatch.
     ReceiverMismatch { at: String, name: String },
+    /// The invalid ir case.
     InvalidIr(documentation_ir::Error),
+    /// The write case.
     Write(WriteShardError),
 }
 
 impl fmt::Display for GoExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
@@ -63,6 +79,7 @@ impl fmt::Display for GoExtractError {
 }
 
 impl std::error::Error for GoExtractError {
+    #[inline]
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
@@ -83,27 +100,37 @@ impl std::error::Error for GoExtractError {
 }
 
 impl From<JsonError> for GoExtractError {
+    #[inline]
     fn from(error: JsonError) -> Self {
         Self::Json(error)
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The options.
 pub struct Options {
+    /// The json.
     pub json: String,
+    /// The out.
     pub out: String,
 }
 
 #[must_use]
+/// Implements run process.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("go_extract", usage(), parse, run, args)
 }
 
 #[must_use]
+/// Implements usage.
+#[inline]
 pub fn usage() -> &'static str {
     "usage: go_extract --json FILE --out FILE"
 }
 
+/// Implements parse.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = documentation_ir::tool::flags(args, &["--json", "--out"])?;
     Ok(Options {
@@ -112,6 +139,8 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+/// Implements run.
+#[inline]
 pub fn run(options: &Options) -> Result<(), GoExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(GoExtractError::Read)?;
     let shard = convert(&json)?;
@@ -206,6 +235,8 @@ fn item_symbol(
     })
 }
 
+/// Implements convert.
+#[inline]
 pub fn convert(json: &str) -> Result<DocIr, GoExtractError> {
     let at = "Go doc JSON";
     let root: Value = serde_json::from_str(json).map_err(GoExtractError::Malformed)?;

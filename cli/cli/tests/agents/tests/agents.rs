@@ -1,3 +1,4 @@
+//! The agents crate.
 #![cfg(unix)]
 
 use dx_testing::env_file;

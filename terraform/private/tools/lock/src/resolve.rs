@@ -1,3 +1,4 @@
+//! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,6 +8,7 @@ use dx_semver::Version;
 
 type Candidate = (Version, String, Vec<(String, String)>);
 
+/// The host.
 pub const HOST: &str = "registry.terraform.io";
 
 const PLATFORMS: [(&str, &str, &str); 6] = [
@@ -18,28 +20,34 @@ const PLATFORMS: [(&str, &str, &str); 6] = [
     ("windows", "arm64", "windows_arm64"),
 ];
 
+/// The registry.
 pub trait Registry {
     /// # Errors
     /// Fails when the download does.
     fn get(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
+/// The site.
 pub struct Site(HttpFetch);
 
 impl Site {
     #[must_use]
+    /// Implements new.
+    #[inline]
     pub fn new() -> Self {
         Self(HttpFetch::new())
     }
 }
 
 impl Default for Site {
+    #[inline]
     fn default() -> Self {
         Self::new()
     }
 }
 
 impl Registry for Site {
+    #[inline]
     fn get(&self, url: &str) -> Result<Vec<u8>, Error> {
         self.0.bytes(url)
     }
@@ -136,8 +144,11 @@ fn tokens(text: &str) -> Vec<Token> {
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+/// The requirement.
 pub struct Requirement {
+    /// The source.
     pub source: String,
+    /// The constraint.
     pub constraint: String,
 }
 
@@ -170,6 +181,7 @@ fn source_address(name: &str, source: Option<&str>) -> Result<String, Error> {
 
 /// # Errors
 /// Fails on a provider source that is not on the public registry.
+#[inline]
 pub fn requirements(text: &str) -> Result<Vec<Requirement>, Error> {
     let tokens = tokens(&uncommented(text));
     let mut found = Vec::new();
@@ -261,6 +273,7 @@ fn entries(block: &[Token]) -> Result<Vec<Requirement>, Error> {
 
 /// # Errors
 /// Fails on a clause the resolver does not read.
+#[inline]
 pub fn satisfies(version: &str, constraint: &str) -> Result<bool, Error> {
     let Ok(have) = Version::parse(version) else {
         return Ok(false);
@@ -309,6 +322,7 @@ fn text<'a>(value: &'a serde_json::Value, key: &str, what: &str) -> Result<&'a s
         .ok_or_else(|| Error::new(format!("{what}: no {key}")))
 }
 
+/// The terraform.
 pub struct Terraform<'a> {
     registry: &'a dyn Registry,
     state: String,
@@ -316,6 +330,8 @@ pub struct Terraform<'a> {
 
 impl<'a> Terraform<'a> {
     #[must_use]
+    /// Implements new.
+    #[inline]
     pub fn new(registry: &'a dyn Registry, hub: &dx_families::Hub) -> Self {
         Self {
             registry,
@@ -324,6 +340,8 @@ impl<'a> Terraform<'a> {
     }
 
     #[must_use]
+    /// Implements spec.
+    #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
@@ -450,6 +468,8 @@ fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<Stri
 }
 
 #[must_use]
+/// Implements state.
+#[inline]
 pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<String>>) -> String {
     let mut out =
         String::from("# This file is maintained automatically by the terraform lock step.\n");
@@ -510,6 +530,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
 }
 
 impl Resolver for Terraform<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let wanted = read_requirements(scratch)?;
         let state_versions = pinned(scratch, &self.state);
@@ -544,6 +565,8 @@ impl Resolver for Terraform<'_> {
     }
 }
 
+/// Implements run process.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("terraform") else {
         eprintln!("terraform has no registry entry");

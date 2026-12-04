@@ -6,46 +6,83 @@ use dx_plan::resolve::{QueryFailure, ResolveError};
 use dx_process::{interrupted, interrupted_code, operational_code, pre_exec_code};
 use std::io::Write;
 
+/// The code invalid arguments.
 pub const CODE_INVALID_ARGUMENTS: &str = "invalid_arguments";
+/// The code invalid scope.
 pub const CODE_INVALID_SCOPE: &str = "invalid_scope";
+/// The code no owner.
 pub const CODE_NO_OWNER: &str = "no_owner";
+/// The code no tests.
 pub const CODE_NO_TESTS: &str = "no_tests";
+/// The code not deployable.
 pub const CODE_NOT_DEPLOYABLE: &str = "not_deployable";
+/// The code query launch failed.
 pub const CODE_QUERY_LAUNCH_FAILED: &str = "query_launch_failed";
+/// The code query failed.
 pub const CODE_QUERY_FAILED: &str = "query_failed";
+/// The code bazel failed.
 pub const CODE_BAZEL_FAILED: &str = "bazel_failed";
+/// The code tests failed.
 pub const CODE_TESTS_FAILED: &str = "tests_failed";
+/// The code application failed.
 pub const CODE_APPLICATION_FAILED: &str = "application_failed";
+/// The code analysis failed.
 pub const CODE_ANALYSIS_FAILED: &str = "analysis_failed";
+/// The code disk full.
 pub const CODE_DISK_FULL: &str = "disk_full";
+/// The code server crashed.
 pub const CODE_SERVER_CRASHED: &str = "server_crashed";
+/// The code server out of memory.
 pub const CODE_SERVER_OUT_OF_MEMORY: &str = "server_out_of_memory";
+/// The code lockfile drift.
 pub const CODE_LOCKFILE_DRIFT: &str = "lockfile_drift";
+/// The code stale generated.
 pub const CODE_STALE_GENERATED: &str = "stale_generated";
+/// The code fetch failed.
 pub const CODE_FETCH_FAILED: &str = "fetch_failed";
+/// The code no toolchain.
 pub const CODE_NO_TOOLCHAIN: &str = "no_toolchain";
+/// The code module not found.
 pub const CODE_MODULE_NOT_FOUND: &str = "module_not_found";
+/// The code path too long.
 pub const CODE_PATH_TOO_LONG: &str = "path_too_long";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The cause.
 pub enum Cause {
+    /// The input case.
     Input,
+    /// The defaults case.
     Defaults,
+    /// The query launch case.
     QueryLaunch,
+    /// The query case.
     Query,
+    /// The analysis case.
     Analysis,
+    /// The bazel case.
     Bazel,
+    /// The test case.
     Test,
+    /// The application case.
     Application,
+    /// The tool unavailable case.
     ToolUnavailable,
+    /// The collection case.
     Collection,
+    /// The report case.
     Report,
+    /// The host case.
     Host,
+    /// The operational case.
     Operational,
+    /// The unknown case.
     Unknown,
 }
 
 impl Cause {
+    /// Implements name.
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
             Cause::Input => "input",
@@ -65,6 +102,8 @@ impl Cause {
         }
     }
 
+    /// Implements of.
+    #[inline]
     pub fn of(code: &str) -> Cause {
         match code {
             "invalid_arguments"
@@ -101,17 +140,27 @@ impl Cause {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The failure.
 pub struct Failure {
+    /// The code.
     pub code: String,
+    /// The message.
     pub message: String,
+    /// The exit.
     pub exit: i32,
+    /// The status.
     pub status: Option<i32>,
+    /// The excerpt.
     pub excerpt: Option<Excerpt>,
+    /// The phase.
     pub phase: Option<&'static str>,
+    /// The usage.
     pub usage: bool,
 }
 
 impl Failure {
+    /// Implements new.
+    #[inline]
     pub fn new(code: &str, message: &str, exit: i32) -> Self {
         Failure {
             code: code.to_owned(),
@@ -124,11 +173,15 @@ impl Failure {
         }
     }
 
+    /// Implements without usage.
+    #[inline]
     pub fn without_usage(mut self) -> Self {
         self.usage = false;
         self
     }
 
+    /// Implements cause.
+    #[inline]
     pub fn cause(&self) -> Cause {
         Cause::of(&self.code)
     }
@@ -142,6 +195,8 @@ impl Failure {
             && self.exit == pre_exec_code()
     }
 
+    /// Implements resolve.
+    #[inline]
     pub fn resolve(error: &ResolveError) -> Self {
         let (code, exit) = match error {
             ResolveError::QueryFailed {
@@ -237,6 +292,8 @@ fn next_step(failure: &Failure) -> Option<String> {
     Some(hint.strip_prefix("next: ").unwrap_or(&hint).to_owned())
 }
 
+/// Implements error event of.
+#[inline]
 pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
     let cause = failure.cause();
     let next = next_step(failure);
@@ -263,6 +320,8 @@ pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
         .map_err(|error| stdout_output_code(&error))
 }
 
+/// Implements emit failure events.
+#[inline]
 pub fn emit_failure_events(out: &mut dyn Write, failure: &Failure) -> Result<(), i32> {
     emit_event(out, &error_event_of(failure)?)?;
     emit_event(
@@ -280,6 +339,8 @@ pub fn emit_failure_events(out: &mut dyn Write, failure: &Failure) -> Result<(),
 
 static USAGE_COMMAND: std::sync::OnceLock<dx_plan::args::Command> = std::sync::OnceLock::new();
 
+/// Implements set usage command.
+#[inline]
 pub fn set_usage_command(command: dx_plan::args::Command) {
     USAGE_COMMAND.set(command).unwrap_or(());
 }
@@ -291,6 +352,8 @@ fn usage_text() -> String {
     }
 }
 
+/// Implements cancel.
+#[inline]
 pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, signo: i32) -> i32 {
     dx_output::write_stderr(
         err,
@@ -307,6 +370,8 @@ pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, sign
     exit
 }
 
+/// Implements slot stop.
+#[inline]
 pub fn slot_stop(
     output: OutputMode,
     out: &mut dyn Write,
@@ -342,6 +407,8 @@ fn write_panic_events(out: &mut dyn Write, message: &str) {
     emit_failure_events(out, &failure).unwrap_or(());
 }
 
+/// Implements install panic events.
+#[inline]
 pub fn install_panic_events() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -356,6 +423,8 @@ fn write_panic_hint(err: &mut dyn Write) {
     dx_output::write_stderr(err, format_args!("dx: {}\n", dx_process::BUG_REPORT_HINT));
 }
 
+/// Implements install panic hint.
+#[inline]
 pub fn install_panic_hint() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -364,6 +433,8 @@ pub fn install_panic_hint() {
     }));
 }
 
+/// Implements report failure.
+#[inline]
 pub fn report_failure(
     output: OutputMode,
     out: &mut dyn Write,

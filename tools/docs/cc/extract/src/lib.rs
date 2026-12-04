@@ -1,3 +1,4 @@
+//! The extract crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,24 +14,36 @@ use quick_xml::reader::Reader;
 const FORMAT: u64 = 1;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// The options.
 pub struct Options {
+    /// The xml.
     pub xml: String,
+    /// The srcs.
     pub srcs: String,
+    /// The package.
     pub package: String,
+    /// The language.
     pub language: String,
+    /// The out.
     pub out: String,
 }
 
 #[must_use]
+/// Implements run process.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     documentation_ir::tool::run_process("cc_extract", usage(), parse, run, args)
 }
 
 #[must_use]
+/// Implements usage.
+#[inline]
 pub fn usage() -> &'static str {
     "usage: cc_extract --xml DIR --srcs FILE --package NAME --language cc|cuda --out FILE"
 }
 
+/// Implements parse.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut flags = documentation_ir::tool::flags(
         args,
@@ -45,6 +58,8 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     })
 }
 
+/// Implements run.
+#[inline]
 pub fn run(options: &Options) -> Result<(), String> {
     let mut documents = Vec::new();
     let entries = fs::read_dir(&options.xml)
@@ -976,6 +991,8 @@ fn compound_drafts(
     drafts
 }
 
+/// Implements convert.
+#[inline]
 pub fn convert(
     documents: &[&str],
     manifest: &str,

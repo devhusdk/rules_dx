@@ -1,7 +1,10 @@
 use std::path::Path;
 
+/// The audit today env.
 pub const AUDIT_TODAY_ENV: &str = "DX_AUDIT_TODAY";
 
+/// Implements today utc.
+#[inline]
 pub fn today_utc(pinned: Option<&str>) -> String {
     pinned
         .filter(|date| date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
@@ -10,19 +13,27 @@ pub fn today_utc(pinned: Option<&str>) -> String {
 }
 
 #[derive(Debug, thiserror::Error)]
+/// The policy error.
 pub enum PolicyError {
     #[error("could not read {rel}: {error}")]
+    /// The read case.
     Read {
+        /// The rel.
         rel: String,
         #[source]
+        /// The error.
         error: std::io::Error,
     },
     #[error("could not read {rel}: not valid UTF-8")]
+    /// The not utf8.
     NotUtf8 { rel: String },
     #[error(transparent)]
+    /// The security invalid case.
     SecurityInvalid(dx_audit::exception::SecurityProblem),
 }
 
+/// Implements read workspace text.
+#[inline]
 pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, PolicyError> {
     match dx_path::workspace::resolve_in_workspace(workspace, rel).and_then(std::fs::read) {
         Err(error) => Err(PolicyError::Read {
@@ -37,6 +48,8 @@ pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, Policy
     }
 }
 
+/// Implements read policy text.
+#[inline]
 pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, PolicyError> {
     match read_workspace_text(workspace, rel) {
         Err(PolicyError::Read { error, .. }) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -46,6 +59,8 @@ pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, P
     }
 }
 
+/// Implements load security policy.
+#[inline]
 pub fn load_security_policy(
     workspace: &Path,
 ) -> Result<dx_audit::exception::SecurityPolicy, PolicyError> {

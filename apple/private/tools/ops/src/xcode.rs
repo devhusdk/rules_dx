@@ -2,17 +2,27 @@ use std::path::{Path, PathBuf};
 
 use crate::util::{Cmd, Env, Failure, Output, Runner, missing, usage};
 
+/// The xcrun.
 pub const XCRUN: &str = "/usr/bin/xcrun";
+/// The codesign.
 pub const CODESIGN: &str = "/usr/bin/codesign";
+/// The security.
 pub const SECURITY: &str = "/usr/bin/security";
+/// The plutil.
 pub const PLUTIL: &str = "/usr/bin/plutil";
+/// The ditto.
 pub const DITTO: &str = "/usr/bin/ditto";
+/// The openssl.
 pub const OPENSSL: &str = "/usr/bin/openssl";
+/// The spctl.
 pub const SPCTL: &str = "/usr/sbin/spctl";
 
+/// The applications.
 pub const APPLICATIONS: &str = "/Applications";
 
 #[must_use]
+/// Implements short version.
+#[inline]
 pub fn short_version(plist: &str) -> Option<&str> {
     let after = plist.split_once("<key>CFBundleShortVersionString</key>")?.1;
     let value = after.split_once("<string>")?.1;
@@ -32,6 +42,8 @@ pub(crate) fn components(version: &str) -> [u64; 3] {
 }
 
 #[must_use]
+/// Implements version matches.
+#[inline]
 pub fn version_matches(want: &str, have: &str) -> bool {
     !want.is_empty() && components(want) == components(have)
 }
@@ -49,6 +61,7 @@ fn installed(developer_dir: &Path, want: &str) -> bool {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn developer_dir(
     version: &str,
     preset: Option<&str>,
@@ -86,6 +99,7 @@ pub fn developer_dir(
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn for_launcher(env: Env<'_>) -> Result<PathBuf, Failure> {
     let version = env("DX_XCODE_VERSION").unwrap_or_default();
     developer_dir(
@@ -97,6 +111,7 @@ pub fn for_launcher(env: Env<'_>) -> Result<PathBuf, Failure> {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn for_test_runner(env: Env<'_>) -> Result<PathBuf, Failure> {
     if let Some(version) = env("XCODE_VERSION_OVERRIDE") {
         return developer_dir(
@@ -110,8 +125,11 @@ pub fn for_test_runner(env: Env<'_>) -> Result<PathBuf, Failure> {
     })
 }
 
+/// The tools.
 pub struct Tools<'a> {
+    /// The developer dir.
     pub developer_dir: Option<PathBuf>,
+    /// The runner.
     pub runner: &'a dyn Runner,
 }
 
@@ -134,21 +152,29 @@ impl Tools<'_> {
     }
 
     #[must_use]
+    /// Implements xcrun.
+    #[inline]
     pub fn xcrun(&self, args: &[&str]) -> Output {
         self.runner.capture(&self.cmd(XCRUN, args))
     }
 
     #[must_use]
+    /// Implements xcrun inherit.
+    #[inline]
     pub fn xcrun_inherit(&self, args: &[&str]) -> Option<i32> {
         self.runner.inherit(&self.cmd(XCRUN, args))
     }
 
     #[must_use]
+    /// Implements tool.
+    #[inline]
     pub fn tool(&self, program: &str, args: &[&str]) -> Output {
         self.runner.capture(&self.cmd(program, args))
     }
 
     #[must_use]
+    /// Implements run program.
+    #[inline]
     pub fn run_program(&self, program: &str, args: &[&str]) -> Option<i32> {
         self.runner.inherit(&self.cmd(program, args))
     }

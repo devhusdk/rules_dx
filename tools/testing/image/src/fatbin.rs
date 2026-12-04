@@ -1,3 +1,4 @@
+/// The fatbin magic.
 pub const FATBIN_MAGIC: u32 = 0xBA55_ED50;
 const FATBIN_VERSION: u16 = 1;
 const FATBIN_HEADER_SIZE: usize = 16;
@@ -6,14 +7,20 @@ const ENTRY_MIN_HEADER: usize = 32;
 const FATBIN_SECTIONS: [&str; 3] = [".nv_fatbin", ".nv_fatb", "__nv_relfatbin"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// The kind.
 pub enum Kind {
+    /// The ptx case.
     Ptx,
+    /// The elf case.
     Elf,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// The entry.
 pub struct Entry {
+    /// The kind.
     pub kind: Kind,
+    /// The arch.
     pub arch: u32,
 }
 
@@ -46,6 +53,8 @@ fn to_usize(value: u64) -> Result<usize, String> {
     usize::try_from(value).map_err(|error| format!("value {value} does not fit in usize: {error}"))
 }
 
+/// Implements fatbin entries.
+#[inline]
 pub fn fatbin_entries(data: &[u8]) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::new();
     let mut at = 0;
@@ -193,6 +202,8 @@ fn elf_device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
+/// Implements archive members.
+#[inline]
 pub fn archive_members(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
     let mut members = Vec::new();
     let mut long_names: &[u8] = &[];
@@ -374,12 +385,16 @@ fn object_device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
 }
 
 #[must_use]
+/// Implements sorted.
+#[inline]
 pub fn sorted(mut entries: Vec<Entry>) -> Vec<Entry> {
     entries.sort();
     entries.dedup();
     entries
 }
 
+/// Implements device code.
+#[inline]
 pub fn device_code(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     if bytes.starts_with(b"!<arch>\n") {
         let mut entries = Vec::new();
@@ -454,6 +469,8 @@ fn dynamic_strings(bytes: &[u8], tags: &[u64]) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
+/// Implements needed libraries.
+#[inline]
 pub fn needed_libraries(bytes: &[u8]) -> Result<Vec<String>, String> {
     if is_pe_image(bytes) {
         return pe_imports(bytes);
@@ -461,6 +478,8 @@ pub fn needed_libraries(bytes: &[u8]) -> Result<Vec<String>, String> {
     dynamic_strings(bytes, &[1])
 }
 
+/// Implements library search paths.
+#[inline]
 pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
     let joined = dynamic_strings(bytes, &[15, 29])?;
     Ok(joined
@@ -476,6 +495,8 @@ pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
     clippy::panic,
     reason = "test helper: a failed setup fails the test"
 )]
+/// Implements assert archives hold.
+#[inline]
 pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
     let archives = std::env::var("DX_CUDA_ARCHIVES").unwrap();
     let mut checked = 0;
@@ -507,6 +528,8 @@ pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
     clippy::unwrap_used,
     reason = "test helper: a failed setup fails the test"
 )]
+/// Implements binary with device code.
+#[inline]
 pub fn binary_with_device_code(expected: &[Entry]) -> Vec<u8> {
     let binary = dx_testing::read_runfile(&std::env::var("DX_CUDA_BINARY").unwrap());
     assert_eq!(
@@ -522,6 +545,8 @@ pub fn binary_with_device_code(expected: &[Entry]) -> Vec<u8> {
     clippy::unwrap_used,
     reason = "test helper: a failed setup fails the test"
 )]
+/// Implements static runtime needed.
+#[inline]
 pub fn static_runtime_needed(binary: &[u8], what: &str) -> Vec<String> {
     let needed = needed_libraries(binary).unwrap();
     assert!(!needed.is_empty(), "the {what} links libc dynamically");

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::util::{Failure, Outcome, reject, unzip, usage};
 use crate::xcode::{CODESIGN, PLUTIL, Tools, components};
 
+/// The prefix.
 pub const PREFIX: &str = "apple_macos_app";
 
 const LOAD_COMMANDS: [&str; 4] = [
@@ -14,14 +15,21 @@ const LOAD_COMMANDS: [&str; 4] = [
 ];
 
 #[derive(Debug, Default, PartialEq, Eq)]
+/// The loads.
 pub struct Loads {
+    /// The platforms.
     pub platforms: BTreeSet<String>,
+    /// The minos.
     pub minos: Vec<String>,
+    /// The rpaths.
     pub rpaths: Vec<String>,
+    /// The loads.
     pub loads: Vec<String>,
 }
 
 #[must_use]
+/// Implements parse loads.
+#[inline]
 pub fn parse_loads(text: &str) -> Loads {
     let mut found = Loads::default();
     let mut command = "";
@@ -387,6 +395,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
     let identity = args.first().map_or("", String::as_str);
     let scratch = PathBuf::from(format!("{identity}.scratch"));

@@ -1,3 +1,4 @@
+//! The output crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![cfg_attr(
     test,
@@ -9,13 +10,21 @@
 
 // LCOV_EXCL_START - reason: re-export only, issue: 1055
 
+/// The changes module.
 pub mod changes;
+/// The clap errors module.
 pub mod clap_errors;
+/// The diagnostics module.
 pub mod diagnostics;
+/// The findings module.
 pub mod findings;
+/// The lifecycle module.
 pub mod lifecycle;
+/// The modes module.
 pub mod modes;
+/// The severity module.
 pub mod severity;
+/// The validation module.
 pub mod validation;
 
 pub use changes::{

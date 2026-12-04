@@ -1,3 +1,4 @@
+//! The ocaml cc driver crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 const SUBCOMMAND: &str = "ocaml_dune";

@@ -1,3 +1,4 @@
+//! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 mod rockspec;
@@ -11,8 +12,10 @@ use dx_lock::{
 use rockspec::Value;
 use serde_json::{Value as Json, json};
 
+/// The base.
 pub const BASE: &str = "https://luarocks.org";
 
+/// The manifest.
 pub const MANIFEST: &str = "manifest-5.5.json";
 
 const WIDTH: usize = 16;
@@ -355,6 +358,7 @@ fn root_of(rock: &str, modules: &BTreeMap<String, String>) -> Result<String, Str
     Ok(root.unwrap_or_default())
 }
 
+/// The lua.
 pub struct Lua<'a> {
     manifest: String,
     base: String,
@@ -363,6 +367,8 @@ pub struct Lua<'a> {
 
 impl<'a> Lua<'a> {
     #[must_use]
+    /// Implements new.
+    #[inline]
     pub fn new(spec: &Spec, base: &str, download: &'a dyn Download) -> Self {
         Self {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
@@ -372,6 +378,8 @@ impl<'a> Lua<'a> {
     }
 
     #[must_use]
+    /// Implements spec.
+    #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
@@ -415,6 +423,7 @@ fn locked(old: Option<&Lock>, need: &Need) -> Option<Package> {
 }
 
 impl Resolver for Lua<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let (head, tail) = self
             .manifest
@@ -532,6 +541,8 @@ impl Resolver for Lua<'_> {
     }
 }
 
+/// Implements run process.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("luarocks") else {
         eprintln!("luarocks has no registry entry");

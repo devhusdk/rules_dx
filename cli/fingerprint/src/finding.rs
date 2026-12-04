@@ -1,19 +1,30 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The finding.
 pub struct Finding {
+    /// The tool.
     pub tool: String,
+    /// The rule.
     pub rule: String,
+    /// The path.
     pub path: String,
+    /// The target.
     pub target: String,
+    /// The message.
     pub message: String,
+    /// The context.
     pub context: Option<[u8; 32]>,
 }
 
 #[must_use]
+/// Implements normalize message.
+#[inline]
 pub fn normalize_message(message: &str) -> String {
     message.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[must_use]
+/// Implements line context digest.
+#[inline]
 pub fn line_context_digest(file_bytes: &[u8], start_byte: u64) -> Option<[u8; 32]> {
     let start: usize = start_byte.try_into().ok()?;
     if start > file_bytes.len() {
@@ -40,6 +51,8 @@ pub fn line_context_digest(file_bytes: &[u8], start_byte: u64) -> Option<[u8; 32
 }
 
 #[must_use]
+/// Implements finding key.
+#[inline]
 pub fn finding_key(finding: &Finding) -> Option<String> {
     let context = finding.context?;
     Some(key_of(
@@ -53,6 +66,8 @@ pub fn finding_key(finding: &Finding) -> Option<String> {
 }
 
 #[must_use]
+/// Implements finding fingerprint.
+#[inline]
 pub fn finding_fingerprint(finding: &Finding) -> Option<String> {
     finding_key(finding).map(|key| dx_digest::to_hex(&dx_digest::blake3(key.as_bytes())))
 }

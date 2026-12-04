@@ -1,16 +1,24 @@
+/// The default log filter.
 pub const DEFAULT_LOG_FILTER: &str = "warn";
+/// The verbose log filter.
 pub const VERBOSE_LOG_FILTER: &str = "info";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// The color mode.
 pub enum ColorMode {
     #[default]
+    /// The auto case.
     Auto,
+    /// The always case.
     Always,
+    /// The never case.
     Never,
 }
 
 impl ColorMode {
     #[must_use]
+    /// Implements as str.
+    #[inline]
     pub fn as_str(self) -> &'static str {
         match self {
             ColorMode::Auto => "auto",
@@ -19,6 +27,8 @@ impl ColorMode {
         }
     }
 
+    /// Implements parse.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, crate::OutputError> {
         match text {
             "auto" => Ok(ColorMode::Auto),
@@ -33,6 +43,8 @@ impl ColorMode {
 
 static COLOR_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
+/// Implements set color override.
+#[inline]
 pub fn set_color_override(mode: ColorMode) {
     let value = match mode {
         ColorMode::Auto => 0,
@@ -42,6 +54,8 @@ pub fn set_color_override(mode: ColorMode) {
     COLOR_OVERRIDE.store(value, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Implements color override.
+#[inline]
 pub fn color_override() -> ColorMode {
     match COLOR_OVERRIDE.load(std::sync::atomic::Ordering::SeqCst) {
         1 => ColorMode::Always,
@@ -50,6 +64,8 @@ pub fn color_override() -> ColorMode {
     }
 }
 
+/// Implements init diagnostics.
+#[inline]
 pub fn init_diagnostics(verbose: bool) {
     use tracing_subscriber::{EnvFilter, fmt};
     let filter = EnvFilter::new(if verbose {
@@ -68,11 +84,15 @@ pub fn init_diagnostics(verbose: bool) {
 }
 
 #[must_use]
+/// Implements colors allowed.
+#[inline]
 pub fn colors_allowed(no_color_present: bool, tty: bool) -> bool {
     colors_allowed_for(ColorMode::Auto, no_color_present, tty)
 }
 
 #[must_use]
+/// Implements colors allowed for.
+#[inline]
 pub fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) -> bool {
     match mode {
         ColorMode::Always => true,
@@ -82,6 +102,8 @@ pub fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) ->
 }
 
 #[must_use]
+/// Implements color enabled for.
+#[inline]
 pub fn color_enabled_for(mode: ColorMode) -> bool {
     match mode {
         ColorMode::Auto => {
@@ -96,17 +118,23 @@ fn no_color_present() -> bool {
 }
 
 #[must_use]
+/// Implements color enabled.
+#[inline]
 pub fn color_enabled() -> bool {
     color_enabled_for(color_override())
 }
 
 #[must_use]
+/// Implements stdout is terminal.
+#[inline]
 pub fn stdout_is_terminal() -> bool {
     use std::io::IsTerminal as _;
     std::io::stdout().is_terminal()
 }
 
 #[must_use]
+/// Implements truncate line.
+#[inline]
 pub fn truncate_line(line: &str, limit: usize) -> String {
     if line.len() <= limit {
         return line.to_owned();
@@ -118,6 +146,8 @@ pub fn truncate_line(line: &str, limit: usize) -> String {
     format!("{head}...")
 }
 
+/// Implements first diagnostic line.
+#[inline]
 pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> String {
     let text = String::from_utf8_lossy(bytes);
     match text.lines().map(str::trim).find(|line| !line.is_empty()) {
@@ -127,11 +157,16 @@ pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> Stri
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The excerpt.
 pub struct Excerpt {
+    /// The text.
     pub text: String,
+    /// The truncated.
     pub truncated: bool,
 }
 
+/// Implements diagnostic excerpt.
+#[inline]
 pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> Option<Excerpt> {
     const HEAD_AFTER: usize = 5;
     let text = String::from_utf8_lossy(bytes);
@@ -194,11 +229,15 @@ pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> O
     Some(Excerpt { text, truncated })
 }
 
+/// Implements init diagnostics with color.
+#[inline]
 pub fn init_diagnostics_with_color(verbose: bool, color: ColorMode) {
     set_color_override(color);
     init_diagnostics(verbose);
 }
 
+/// Implements write stderr.
+#[inline]
 pub fn write_stderr(err: &mut dyn std::io::Write, text: std::fmt::Arguments<'_>) {
     if let Err(error) = err.write_fmt(text) {
         tracing::info!(%error, "stderr write failed");

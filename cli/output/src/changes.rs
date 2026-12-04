@@ -3,8 +3,11 @@ use crate::validation::{Edit, OutputError, check_edits, check_path, parse_digest
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The change kind.
 pub enum ChangeKind {
+    /// The modify case.
     Modify,
+    /// The create case.
     Create,
 }
 
@@ -18,10 +21,15 @@ impl ChangeKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The change event.
 pub struct ChangeEvent {
+    /// The path.
     pub path: String,
+    /// The kind.
     pub kind: ChangeKind,
+    /// The source digest.
     pub source_digest: Option<String>,
+    /// The edits.
     pub edits: Vec<Edit>,
 }
 
@@ -57,9 +65,13 @@ fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The change effect.
 pub enum ChangeEffect {
+    /// The proposed case.
     Proposed,
+    /// The applied case.
     Applied,
+    /// The refused case.
     Refused,
 }
 
@@ -87,6 +99,8 @@ fn check_effect(path: &str, effect: ChangeEffect, reason: Option<&str>) -> Resul
     }
 }
 
+/// Implements change event.
+#[inline]
 pub fn change_event(
     change: &ChangeEvent,
     effect: ChangeEffect,
@@ -99,6 +113,8 @@ pub fn change_event(
 }
 
 #[must_use]
+/// Implements change value.
+#[inline]
 pub fn change_value(
     change: &ChangeEvent,
     effect: ChangeEffect,
@@ -137,6 +153,8 @@ pub fn change_value(
 }
 
 #[must_use]
+/// Implements refusal value.
+#[inline]
 pub fn refusal_value(path: &str, kind: ChangeKind, reason: &str) -> Value {
     Value::Object(record(path, kind, 0, ChangeEffect::Refused, Some(reason)))
 }

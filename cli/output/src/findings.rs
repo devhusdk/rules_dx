@@ -4,15 +4,22 @@ use crate::validation::{OutputError, check_path};
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// The snapshot.
 pub enum Snapshot {
+    /// The initial case.
     Initial,
+    /// The terminal case.
     Terminal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// The resolution.
 pub enum Resolution {
+    /// The fixed case.
     Fixed,
+    /// The remaining case.
     Remaining,
+    /// The not applied case.
     NotApplied,
 }
 
@@ -27,40 +34,62 @@ impl Resolution {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The related event.
 pub struct RelatedEvent {
+    /// The role.
     pub role: String,
+    /// The message.
     pub message: String,
+    /// The path.
     pub path: Option<String>,
+    /// The range.
     pub range: Option<(u64, u64)>,
+    /// The replacement.
     pub replacement: Option<String>,
+    /// The applicability.
     pub applicability: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+/// The origin.
 pub struct Origin {
+    /// The producer.
     pub producer: String,
+    /// The target.
     pub target: String,
+    /// The configuration.
     pub configuration: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The position.
 pub struct Position {
+    /// The line.
     pub line: u64,
+    /// The column.
     pub column: u64,
 }
 
+/// The span.
 pub type Span = (Position, Position);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The finding record.
 pub struct FindingRecord {
+    /// The diagnostic.
     pub diagnostic: DiagnosticEvent,
+    /// The span.
     pub span: Option<Span>,
+    /// The related spans.
     pub related_spans: Vec<Option<Span>>,
+    /// The count.
     pub count: u64,
 }
 
 impl FindingRecord {
     #[must_use]
+    /// Implements single.
+    #[inline]
     pub fn single(diagnostic: DiagnosticEvent) -> Self {
         FindingRecord {
             related_spans: vec![None; diagnostic.related.len()],
@@ -72,31 +101,52 @@ impl FindingRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The package ref.
 pub struct PackageRef {
+    /// The name.
     pub name: String,
+    /// The version.
     pub version: String,
+    /// The fixed.
     pub fixed: Option<Vec<String>>,
+    /// The license.
     pub license: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The diagnostic event.
 pub struct DiagnosticEvent {
+    /// The severity.
     pub severity: Severity,
+    /// The tool.
     pub tool: String,
+    /// The message.
     pub message: String,
+    /// The rule.
     pub rule: Option<String>,
+    /// The path.
     pub path: Option<String>,
+    /// The range.
     pub range: Option<(u64, u64)>,
+    /// The snapshot.
     pub snapshot: Snapshot,
+    /// The fixable.
     pub fixable: bool,
+    /// The unfixable reason.
     pub unfixable_reason: Option<String>,
+    /// The resolution.
     pub resolution: Option<Resolution>,
+    /// The related.
     pub related: Vec<RelatedEvent>,
+    /// The origins.
     pub origins: Vec<Origin>,
+    /// The package.
     pub package: Option<PackageRef>,
 }
 
 impl DiagnosticEvent {
+    /// Implements new.
+    #[inline]
     pub fn new(severity: Severity, tool: impl Into<String>, message: impl Into<String>) -> Self {
         DiagnosticEvent {
             severity,
@@ -116,6 +166,8 @@ impl DiagnosticEvent {
     }
 }
 
+/// Implements diagnostic event.
+#[inline]
 pub fn diagnostic_event(diagnostic: &DiagnosticEvent) -> Result<Value, OutputError> {
     check_diagnostic(diagnostic)?;
     Ok(finding_value(&FindingRecord::single(diagnostic.clone())))
@@ -190,6 +242,8 @@ fn range_value(range: (u64, u64), span: Option<Span>) -> Value {
 }
 
 #[must_use]
+/// Implements finding value.
+#[inline]
 pub fn finding_value(record: &FindingRecord) -> Value {
     let diagnostic = &record.diagnostic;
     let mut map = base("diagnostic");
@@ -319,6 +373,8 @@ fn related_value(item: &RelatedEvent, span: Option<Span>) -> Value {
     Value::Object(map)
 }
 
+/// Implements sort diagnostics.
+#[inline]
 pub fn sort_diagnostics(diagnostics: &mut [DiagnosticEvent]) {
     diagnostics.sort_by(|a, b| {
         a.snapshot
@@ -383,22 +439,35 @@ fn related_key(event: &DiagnosticEvent) -> Vec<RelatedKey<'_>> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The notice event.
 pub struct NoticeEvent {
+    /// The severity.
     pub severity: String,
+    /// The code.
     pub code: String,
+    /// The message.
     pub message: String,
+    /// The related command.
     pub related_command: Option<String>,
+    /// The scope.
     pub scope: Option<Vec<String>>,
+    /// The path.
     pub path: Option<String>,
+    /// The language.
     pub language: Option<String>,
+    /// The import.
     pub import: Option<String>,
 }
 
 impl NoticeEvent {
+    /// Implements info.
+    #[inline]
     pub fn info(code: &str, message: impl Into<String>) -> Self {
         Self::at_severity("info", code, message.into())
     }
 
+    /// Implements warning.
+    #[inline]
     pub fn warning(code: &str, message: impl Into<String>) -> Self {
         Self::at_severity("warning", code, message.into())
     }
@@ -417,6 +486,8 @@ impl NoticeEvent {
     }
 }
 
+/// Implements notice event.
+#[inline]
 pub fn notice_event(notice: &NoticeEvent) -> Result<Value, OutputError> {
     check_notice(notice)?;
     Ok(notice_value(notice))
@@ -455,6 +526,8 @@ fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
 }
 
 #[must_use]
+/// Implements notice value.
+#[inline]
 pub fn notice_value(notice: &NoticeEvent) -> Value {
     let mut map = base("notice");
     map.insert(

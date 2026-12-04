@@ -4,11 +4,16 @@ use crate::failure::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The hint.
 pub struct Hint {
+    /// The code.
     pub code: &'static str,
+    /// The next.
     pub next: String,
 }
 
+/// Implements classify.
+#[inline]
 pub fn classify(stderr: &str) -> Option<Hint> {
     path_too_long(stderr)
         .or_else(|| untrusted_certificate(stderr))
@@ -19,10 +24,14 @@ pub fn classify(stderr: &str) -> Option<Hint> {
         .or_else(|| fetch_failed(stderr))
 }
 
+/// Implements recorded.
+#[inline]
 pub fn recorded() -> Option<Hint> {
     classify(&dx_process::last_bazel_stderr())
 }
 
+/// Implements refine.
+#[inline]
 pub fn refine(generic: &'static str) -> &'static str {
     recorded().map_or(generic, |hint| hint.code)
 }

@@ -1,3 +1,4 @@
+//! The exit codes test crate.
 use dx_testing::exit_codes::{Cli, stderr, stdout};
 
 const RANGE: &str = "quantity must be a whole number from 0 to 1000000";

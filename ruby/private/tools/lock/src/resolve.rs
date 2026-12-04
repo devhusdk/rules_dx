@@ -1,9 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::cmp::Ordering;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const BASE: &str = "https://rubygems.org";
@@ -218,8 +218,8 @@ fn quoted(text: &str) -> Option<&str> {
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
         .or_else(|| {
-            text.strip_prefix('\'')
-                .and_then(|rest| rest.strip_suffix('\''))
+            let rest = text.strip_prefix('\'')?;
+            rest.strip_suffix('\'')
         })?;
     (!inner.contains(['"', '\''])).then_some(inner)
 }

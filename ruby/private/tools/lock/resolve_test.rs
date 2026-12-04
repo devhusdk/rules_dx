@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use core::cell::RefCell;
 
 use dx_lock::{Args, Download, Error, Lock, Outcome, run};
 use dx_lock_testing::NoFetch;

@@ -39,7 +39,7 @@ fn direct_hosted(lock: &str) -> Vec<(String, String)> {
         }
     };
     for line in lock.lines() {
-        let indent = line.len() - line.trim_start().len();
+        let indent = line.len().saturating_sub(line.trim_start().len());
         let text = line.trim();
         if text.is_empty() || text.starts_with('#') {
             continue;
@@ -76,7 +76,7 @@ fn direct_hosted(lock: &str) -> Vec<(String, String)> {
 
 fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxError> {
     let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let stable = json
         .get("latest")
         .and_then(|latest| latest.get("version"))
@@ -181,7 +181,10 @@ sdks:
 
     #[test]
     fn reads_only_direct_hosted_packages() {
-        let names: Vec<_> = direct_hosted(LOCK).into_iter().map(|(n, _)| n).collect();
+        let names: Vec<_> = direct_hosted(LOCK)
+            .into_iter()
+            .map(|(num, _)| num)
+            .collect();
         assert_eq!(names, ["old_pkg", "current_pkg", "pre_pkg"]);
     }
 
@@ -191,14 +194,14 @@ sdks:
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(listed, [("old_pkg", "1.0.0", "1.2.0")]);
         assert_eq!(
             found.candidates[0].published.as_deref(),
             Some("2026-03-01T00:00:00Z")
         );
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
     }
 
     #[test]
@@ -207,7 +210,7 @@ sdks:
         let text = [LOCK.to_owned()];
         assert_eq!(
             outdated("dart", &text, &only, false, DEFAULT_BASE, &api).candidates,
-            [] as [crate::discover::Candidate; 0]
+            Vec::<crate::discover::Candidate>::new()
         );
         let found = outdated("dart", &text, &only, true, DEFAULT_BASE, &api);
         assert_eq!(found.candidates[0].latest, "2.0.0-beta.1");

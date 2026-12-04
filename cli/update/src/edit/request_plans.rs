@@ -256,18 +256,18 @@ impl JsonScan<'_> {
             .get(self.at..)
             .is_some_and(|rest| rest.starts_with([' ', '\t', '\n', '\r']))
         {
-            self.at += 1;
+            self.at = self.at.saturating_add(1);
         }
     }
 
     pub(crate) fn string_end(&mut self) -> Result<usize, EditError> {
         let bytes = self.text.as_bytes();
-        let mut i = self.at + 1;
+        let mut i = self.at.saturating_add(1);
         while i < bytes.len() {
             match bytes.get(i) {
                 Some(b'\\') => i += 2,
                 Some(b'"') => {
-                    self.at = i + 1;
+                    self.at = i.saturating_add(1);
                     return Ok(self.at);
                 }
                 _ => i += 1,
@@ -282,15 +282,15 @@ impl JsonScan<'_> {
             Some('"') => self.string_end().map(|_| ()),
             Some(open @ ('{' | '[')) => {
                 let close = if open == '{' { '}' } else { ']' };
-                self.at += 1;
+                self.at = self.at.saturating_add(1);
                 loop {
                     self.skip_ws();
                     if self.rest()?.starts_with(close) {
-                        self.at += 1;
+                        self.at = self.at.saturating_add(1);
                         return Ok(());
                     }
                     if self.rest()?.starts_with(',') {
-                        self.at += 1;
+                        self.at = self.at.saturating_add(1);
                         continue;
                     }
                     if open == '{' {
@@ -299,7 +299,7 @@ impl JsonScan<'_> {
                         if !self.rest()?.starts_with(':') {
                             return Err(Self::bad());
                         }
-                        self.at += 1;
+                        self.at = self.at.saturating_add(1);
                     }
                     self.skip_value()?;
                 }
@@ -312,7 +312,7 @@ impl JsonScan<'_> {
                 if len == 0 {
                     return Err(Self::bad());
                 }
-                self.at += len;
+                self.at = self.at.saturating_add(len);
                 Ok(())
             }
             None => Err(Self::bad()),
@@ -324,7 +324,7 @@ impl JsonScan<'_> {
         if !self.rest()?.starts_with('{') {
             return Err(Self::bad());
         }
-        self.at += 1;
+        self.at = self.at.saturating_add(1);
         let mut out = Vec::new();
         loop {
             self.skip_ws();
@@ -332,7 +332,7 @@ impl JsonScan<'_> {
                 return Ok(out);
             }
             if self.rest()?.starts_with(',') {
-                self.at += 1;
+                self.at = self.at.saturating_add(1);
                 continue;
             }
             let start = self.at;
@@ -345,7 +345,7 @@ impl JsonScan<'_> {
             if !self.rest()?.starts_with(':') {
                 return Err(Self::bad());
             }
-            self.at += 1;
+            self.at = self.at.saturating_add(1);
             self.skip_ws();
             let value_at = self.at;
             self.skip_value()?;
@@ -415,9 +415,9 @@ pub(super) fn plan_gemfile(
         .filter(|(_, line)| {
             literals(line, "gem ")
                 .first()
-                .is_some_and(|l| l.text == package)
+                .is_some_and(|left| left.text == package)
         })
-        .map(|(i, _)| i)
+        .map(|(idx, _)| idx)
         .collect();
     let index = match hits.as_slice() {
         [] => {
@@ -441,9 +441,9 @@ pub(super) fn plan_gemfile(
     let requirements: Vec<Literal<'_>> = literals(line, "gem ")
         .into_iter()
         .skip(1)
-        .take_while(|l| {
-            l.text.starts_with(['>', '<', '=', '~'])
-                || l.text.starts_with(|c: char| c.is_ascii_digit())
+        .take_while(|left| {
+            left.text.starts_with(['>', '<', '=', '~'])
+                || left.text.starts_with(|ch: char| ch.is_ascii_digit())
         })
         .collect();
     let [requirement] = requirements.as_slice() else {
@@ -459,9 +459,9 @@ pub(super) fn plan_gemfile(
         .strip_suffix(number)
         .ok_or_else(|| unsupported("the requirement has no version"))?;
     let mut edited = lines.concat();
-    let offset: usize = lines.iter().take(index).map(|l| l.len()).sum();
+    let offset: usize = lines.iter().take(index).map(|left| left.len()).sum();
     edited.replace_range(
-        offset + requirement.start..offset + requirement.end,
+        offset.saturating_add(requirement.start)..offset.saturating_add(requirement.end),
         &format!("{operator}{new}"),
     );
     Ok(edited)
@@ -487,7 +487,11 @@ pub(super) fn plan_composer_json(
         serde_json::from_str(content).map_err(|error| unsupported(&error.to_string()))?;
     let sections: Vec<&str> = ["require", "require-dev"]
         .into_iter()
-        .filter(|section| json.get(*section).and_then(|s| s.get(package)).is_some())
+        .filter(|section| {
+            json.get(*section)
+                .and_then(|text| text.get(package))
+                .is_some()
+        })
         .collect();
     let section = match sections.as_slice() {
         [] => {
@@ -507,15 +511,15 @@ pub(super) fn plan_composer_json(
     };
     let constraint = json
         .get(section)
-        .and_then(|s| s.get(package))
-        .and_then(|v| v.as_str())
+        .and_then(|text| text.get(package))
+        .and_then(|value| value.as_str())
         .ok_or_else(|| unsupported("the constraint is not a string"))?;
     let number = constraint.trim_start_matches(['^', '~', '>', '<', '=', ' ']);
     let literal = number.strip_prefix('v').unwrap_or(number);
     let single = !literal.is_empty()
         && literal
             .split('.')
-            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+            .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit()));
     if !single {
         return Err(unsupported(
             "the constraint needs exactly one literal version",
@@ -528,7 +532,7 @@ pub(super) fn plan_composer_json(
         .find(&format!("\"{section}\""))
         .and_then(|at| {
             let rest = content.get(at..)?;
-            let open = at + rest.find('{')?;
+            let open = at.saturating_add(rest.find('{')?);
             Some(open)
         })
         .ok_or_else(|| unsupported("cannot find the section"))?;
@@ -536,21 +540,21 @@ pub(super) fn plan_composer_json(
         .get(key_start..)
         .ok_or_else(|| unsupported("cannot find the section"))?
         .find('}')
-        .map_or(content.len(), |end| key_start + end);
+        .map_or(content.len(), |end| key_start.saturating_add(end));
     let key = format!("\"{package}\"");
     let found = content
         .get(key_start..section_end)
         .ok_or_else(|| unsupported("cannot find the section"))?
         .find(&key)
         .ok_or_else(|| unsupported("cannot find the package in its section"))?;
-    let after_key = key_start + found + key.len();
+    let after_key = key_start.saturating_add(found).saturating_add(key.len());
     let value_start = after_key
         + content
             .get(after_key..section_end)
             .and_then(|value| value.find('"'))
             .ok_or_else(|| unsupported("cannot find the constraint"))?
         + 1;
-    let value_end = value_start + constraint.len();
+    let value_end = value_start.saturating_add(constraint.len());
     if content.get(value_start..value_end) != Some(constraint) {
         return Err(unsupported("the constraint has escapes"));
     }
@@ -570,28 +574,32 @@ fn literals<'a>(line: &'a str, keyword: &str) -> Vec<Literal<'a>> {
         return Vec::new();
     };
     let mut found = Vec::new();
-    let mut cursor = line.len() - rest.len();
+    let mut cursor = line.len().saturating_sub(rest.len());
     loop {
         let Some(rest) = line.get(cursor..) else {
             return found;
         };
         let after = rest.trim_start_matches([' ', ',', '=', '>']);
-        let start = line.len() - after.len();
-        let Some(quote) = after.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
+        let start = line.len().saturating_sub(after.len());
+        let Some(quote) = after
+            .chars()
+            .next()
+            .filter(|cand| matches!(cand, '"' | '\''))
+        else {
             return found;
         };
         let Some(close) = after.get(1..).and_then(|inner| inner.find(quote)) else {
             return found;
         };
-        let Some(text) = after.get(1..1 + close) else {
+        let Some(text) = after.get(1..close.saturating_add(1)) else {
             return found;
         };
         found.push(Literal {
             text,
-            start: start + 1,
-            end: start + 1 + close,
+            start: start.saturating_add(1),
+            end: start.saturating_add(1).saturating_add(close),
         });
-        cursor = start + close + 2;
+        cursor = start.saturating_add(close).saturating_add(2);
     }
 }
 
@@ -614,9 +622,9 @@ pub(super) fn plan_cpanfile(
         .filter(|(_, line)| {
             literals(line, "requires ")
                 .first()
-                .is_some_and(|l| l.text == package)
+                .is_some_and(|left| left.text == package)
         })
-        .map(|(i, _)| i)
+        .map(|(idx, _)| idx)
         .collect();
     let index = match hits.as_slice() {
         [] => {
@@ -639,7 +647,9 @@ pub(super) fn plan_cpanfile(
         .map(|line| literals(line, "requires "))
         .unwrap_or_default();
     let requirement = match found.as_slice() {
-        [_, requirement] if requirement.text.contains(|c: char| c.is_ascii_digit()) => requirement,
+        [_, requirement] if requirement.text.contains(|ch: char| ch.is_ascii_digit()) => {
+            requirement
+        }
         _ => {
             return Err(EditError::UnsupportedManifest {
                 manifest: manifest.to_owned(),
@@ -660,9 +670,9 @@ pub(super) fn plan_cpanfile(
                 reason: "the requirement has no version".to_owned(),
             })?;
     let mut edited = lines.concat();
-    let offset: usize = lines.iter().take(index).map(|l| l.len()).sum();
+    let offset: usize = lines.iter().take(index).map(|left| left.len()).sum();
     edited.replace_range(
-        offset + requirement.start..offset + requirement.end,
+        offset.saturating_add(requirement.start)..offset.saturating_add(requirement.end),
         &format!("{operator}{new}"),
     );
     Ok(edited)
@@ -730,7 +740,7 @@ pub(super) fn plan_cabal(
 }
 
 fn single_bound(bound: &str, new: &str) -> Option<String> {
-    let number_at = bound.find(|c: char| c.is_ascii_digit())?;
+    let number_at = bound.find(|ch: char| ch.is_ascii_digit())?;
     let (operator, number) = bound.split_at(number_at);
     if !matches!(operator, "^>=" | ">=" | "==") {
         return None;
@@ -741,7 +751,7 @@ fn single_bound(bound: &str, new: &str) -> Option<String> {
             let cut: Vec<&str> = new.split('.').take(keep).collect();
             Some(format!("=={}.*", cut.join(".")))
         }
-        None if number.chars().all(|c| c.is_ascii_digit() || c == '.') => {
+        None if number.chars().all(|ch| ch.is_ascii_digit() || ch == '.') => {
             Some(format!("{operator}{new}"))
         }
         Some(_) | None => None,
@@ -787,11 +797,16 @@ pub(super) fn plan_pubspec(
                     .strip_prefix(package)
                     .and_then(|rest| rest.strip_prefix(':'));
                 if let Some(value) = entry {
-                    hits.push((offset + text.len() - value.len(), value));
+                    hits.push((
+                        offset
+                            .saturating_add(text.len())
+                            .saturating_sub(value.len()),
+                        value,
+                    ));
                 }
             }
         }
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
     }
     let (at, value) = match hits.as_slice() {
         [] => {
@@ -812,7 +827,9 @@ pub(super) fn plan_pubspec(
     let constraint = value
         .split_once(" #")
         .map_or(value, |(constraint, _)| constraint);
-    let lead = constraint.len() - constraint.trim_start().len();
+    let lead = constraint
+        .len()
+        .saturating_sub(constraint.trim_start().len());
     let body = constraint.trim();
     let (quote, inner) = match body.chars().next() {
         Some(q @ ('"' | '\'')) => {
@@ -829,7 +846,7 @@ pub(super) fn plan_pubspec(
             .next()
             .filter(char::is_ascii_digit)
             .map(|_| format!("^{new}"))
-    } else if inner.starts_with(|c: char| c.is_ascii_digit()) && !inner.contains(' ') {
+    } else if inner.starts_with(|ch: char| ch.is_ascii_digit()) && !inner.contains(' ') {
         Some(new.to_string())
     } else if let Some(range) = inner.strip_prefix(">=") {
         let upper = range.split_once(' ').map_or("", |(_, upper)| upper);
@@ -847,9 +864,9 @@ pub(super) fn plan_pubspec(
         ));
     };
     let mut edited = content.to_owned();
-    let start = at + lead;
+    let start = at.saturating_add(lead);
     edited.replace_range(
-        start..start + body.len(),
+        start..start.saturating_add(body.len()),
         &format!("{quote}{replaced}{quote}"),
     );
     Ok(edited)
@@ -874,12 +891,12 @@ pub(super) fn plan_package_swift(
     let mut hits = Vec::new();
     let mut from = 0;
     while let Some(found) = content.get(from..).and_then(|rest| rest.find(".package(")) {
-        let start = from + found;
+        let start = from.saturating_add(found);
         let end = content
             .get(start..)
             .and_then(|rest| rest.find(')'))
-            .map_or(content.len(), |n| start + n);
-        from = end.max(start + 1);
+            .map_or(content.len(), |num| start.saturating_add(num));
+        from = end.max(start.saturating_add(1));
         let Some(call) = content.get(start..end) else {
             continue;
         };
@@ -931,20 +948,25 @@ pub(super) fn plan_package_swift(
         ));
     };
     let mut edited = content.to_owned();
-    edited.replace_range(start + at..start + at + len, &new.to_string());
+    edited.replace_range(
+        start.saturating_add(at)..start.saturating_add(at).saturating_add(len),
+        &new.to_string(),
+    );
     Ok(edited)
 }
 
 fn swift_string_after<'a>(call: &'a str, label: &str) -> Option<(&'a str, usize, usize)> {
-    let rest = call.find(label).map(|n| n + label.len())?;
+    let rest = call
+        .find(label)
+        .map(|num| num.saturating_add(label.len()))?;
     let after = call.get(rest..)?;
     let (lead, _) = after.split_once('"')?;
     if !lead.trim().is_empty() {
         return None;
     }
-    let open = rest + lead.len() + 1;
+    let open = rest.saturating_add(lead.len()).saturating_add(1);
     let len = call.get(open..)?.find('"')?;
-    Some((call.get(open..open + len)?, open, len))
+    Some((call.get(open..open.saturating_add(len))?, open, len))
 }
 
 pub(super) fn plan_mix_exs(
@@ -966,11 +988,16 @@ pub(super) fn plan_mix_exs(
         if !line.trim_start().starts_with('#') {
             let mut from = 0;
             while let Some(found) = line.get(from..).and_then(|rest| rest.find(&head)) {
-                hits.push(offset + from + found + head.len());
-                from += found + head.len();
+                hits.push(
+                    offset
+                        .saturating_add(from)
+                        .saturating_add(found)
+                        .saturating_add(head.len()),
+                );
+                from = from.saturating_add(found.saturating_add(head.len()));
             }
         }
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
     }
     let at = match hits.as_slice() {
         [] => {
@@ -993,7 +1020,7 @@ pub(super) fn plan_mix_exs(
         reason: "the dependency needs one literal requirement such as \"~> 1.2\"".to_owned(),
     };
     let rest = content.get(at..).ok_or_else(unsupported)?;
-    let lead = rest.len() - rest.trim_start().len();
+    let lead = rest.len().saturating_sub(rest.trim_start().len());
     let literal = rest
         .trim_start()
         .strip_prefix('"')
@@ -1001,14 +1028,14 @@ pub(super) fn plan_mix_exs(
     let (requirement, _) = literal.split_once('"').ok_or_else(unsupported)?;
     let number = requirement.trim_start_matches(['~', '>', '<', '=', ' ']);
     let operator = requirement.strip_suffix(number).ok_or_else(unsupported)?;
-    let single = number.starts_with(|c: char| c.is_ascii_digit()) && !number.contains([' ', ',']);
+    let single = number.starts_with(|ch: char| ch.is_ascii_digit()) && !number.contains([' ', ',']);
     if !single {
         return Err(unsupported());
     }
-    let start = at + lead + 1;
+    let start = at.saturating_add(lead).saturating_add(1);
     let mut edited = content.to_owned();
     edited.replace_range(
-        start..start + requirement.len(),
+        start..start.saturating_add(requirement.len()),
         &format!("{operator}{new}"),
     );
     Ok(edited)
@@ -1033,7 +1060,7 @@ pub(super) fn plan_julia_project(
     let julia_manifest = manifest_of("julia")?;
     let mut doc: toml_edit::DocumentMut = content
         .parse()
-        .map_err(|e| unsupported(&format!("invalid {julia_manifest}: {e}")))?;
+        .map_err(|error| unsupported(&format!("invalid {julia_manifest}: {error}")))?;
     let declared = doc
         .get("deps")
         .and_then(toml_edit::Item::as_table_like)
@@ -1066,7 +1093,7 @@ pub(super) fn plan_julia_project(
         }
     };
     if doc.get("compat").is_none() {
-        doc.insert("compat", toml_edit::table());
+        drop(doc.insert("compat", toml_edit::table()));
     }
     let compat = doc
         .get_mut("compat")
@@ -1074,7 +1101,7 @@ pub(super) fn plan_julia_project(
         .ok_or_else(|| unsupported("compat is not a table"))?;
     match compat.get_mut(package) {
         Some(item) => {
-            let decor = item.as_value().map(|v| v.decor().clone());
+            let decor = item.as_value().map(|value| value.decor().clone());
             let mut replaced = toml_edit::value(value);
             if let (Some(decor), Some(v)) = (decor, replaced.as_value_mut()) {
                 *v.decor_mut() = decor;
@@ -1082,7 +1109,7 @@ pub(super) fn plan_julia_project(
             *item = replaced;
         }
         None => {
-            compat.insert(package, toml_edit::value(value));
+            drop(compat.insert(package, toml_edit::value(value)));
         }
     }
     Ok(doc.to_string())
@@ -1186,7 +1213,7 @@ pub(super) fn plan_paket_dependencies(
         if paket_line_targets_package(line, package) {
             targets.push((offset, line));
         }
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
     }
     let (at, line) = match targets.as_slice() {
         [] => {
@@ -1211,12 +1238,12 @@ pub(super) fn plan_paket_dependencies(
     let decl = parse_paket_declaration(line).map_err(|error| unsupported(error.to_string()))?;
     let out_of_range = || unsupported("requirement is out of range".to_owned());
     let before = content
-        .get(..at + decl.requirement.start)
+        .get(..at.saturating_add(decl.requirement.start))
         .ok_or_else(out_of_range)?;
     let after = content
-        .get(at + decl.requirement.end..)
+        .get(at.saturating_add(decl.requirement.end)..)
         .ok_or_else(out_of_range)?;
-    let mut out = String::with_capacity(content.len() + new.len());
+    let mut out = String::with_capacity(content.len().saturating_add(new.len()));
     out.push_str(before);
     out.push_str(&new);
     out.push_str(after);
@@ -1265,7 +1292,7 @@ pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
                     return tokens;
                 }
                 if let Some((lead, _)) = token.split_once('#') {
-                    tokens.push((from, from + lead.len(), lead));
+                    tokens.push((from, from.saturating_add(lead.len()), lead));
                     return tokens;
                 }
                 tokens.push((from, index, token));
@@ -1298,10 +1325,10 @@ fn paket_operator_prefix(token: &str) -> Option<&str> {
 }
 
 fn is_paket_version(token: &str) -> bool {
-    token.starts_with(|c: char| c.is_ascii_digit())
+    token.starts_with(|ch: char| ch.is_ascii_digit())
         && token
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+' | '_' | '*'))
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '+' | '_' | '*'))
 }
 
 fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> {
@@ -1341,7 +1368,9 @@ fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> 
             }
             expect_version = false;
         }
-        first.get_or_insert(from);
+        if first.is_none() {
+            first = Some(from);
+        }
         last_end = to;
         index += 1;
     }
@@ -1355,7 +1384,7 @@ fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> 
         if token.contains(':') {
             break;
         }
-        if !token.chars().all(|c| c.is_ascii_alphabetic()) {
+        if !token.chars().all(|ch| ch.is_ascii_alphabetic()) {
             return Err(DxError::failure(format!(
                 "unsupported token {token:?} after requirement"
             )));
@@ -1436,7 +1465,7 @@ pub(super) fn plan_github_workflow(
                                             (Some(_), Some(tag)) => after
                                                 .comment
                                                 .as_deref()
-                                                .is_some_and(|c| c.starts_with(tag)),
+                                                .is_some_and(|cand| cand.starts_with(tag)),
                                             _ => after.comment == before.comment,
                                         }
                                 } else {
@@ -1514,7 +1543,7 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
                 !text.is_empty()
                     && text
                         .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
             };
             match package.split_once('/') {
                 Some((vendor, name)) if part(vendor) && part(name) => Ok(()),
@@ -1525,7 +1554,7 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
             if !package.is_empty()
                 && package
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
             {
                 Ok(())
             } else {
@@ -1535,7 +1564,10 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
         UpdateSet::Cpan => {
             if !package.is_empty()
                 && package.split("::").all(|part| {
-                    !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    !part.is_empty()
+                        && part
+                            .chars()
+                            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
                 })
             {
                 Ok(())
@@ -1547,7 +1579,7 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
             if !package.is_empty()
                 && package
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-')
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
             {
                 Ok(())
             } else {
@@ -1558,7 +1590,7 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
             if !package.is_empty()
                 && package
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
             {
                 Ok(())
             } else {
@@ -1567,10 +1599,10 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
         }
         UpdateSet::Julia => {
             if !package.is_empty()
-                && package.starts_with(|c: char| c.is_ascii_alphabetic())
+                && package.starts_with(|ch: char| ch.is_ascii_alphabetic())
                 && package
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
             {
                 Ok(())
             } else {
@@ -1579,10 +1611,10 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
         }
         UpdateSet::Pub => {
             if !package.is_empty()
-                && package.starts_with(|c: char| c.is_ascii_lowercase())
+                && package.starts_with(|ch: char| ch.is_ascii_lowercase())
                 && package
                     .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
             {
                 Ok(())
             } else {
@@ -1593,7 +1625,7 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
             if !package.is_empty()
                 && package
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+'))
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '+'))
             {
                 Ok(())
             } else {
@@ -1602,10 +1634,10 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
         }
         UpdateSet::Hex => {
             if !package.is_empty()
-                && package.starts_with(|c: char| c.is_ascii_lowercase())
+                && package.starts_with(|ch: char| ch.is_ascii_lowercase())
                 && package
                     .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
             {
                 Ok(())
             } else {
@@ -1616,7 +1648,7 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
             if !package.is_empty()
                 && package
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
             {
                 Ok(())
             } else {
@@ -1632,12 +1664,12 @@ pub(super) fn validate_package(set: UpdateSet, package: &str) -> Result<(), Edit
                     .all(|part| !part.is_empty() && part != "." && part != "..")
                 && path
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | '/'))
                 && archive.is_none_or(|name| {
                     !name.is_empty()
                         && name
                             .chars()
-                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
                 });
             if ok {
                 Ok(())

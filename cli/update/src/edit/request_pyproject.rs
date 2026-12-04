@@ -15,7 +15,7 @@ fn widen_requirement(
 ) -> Result<Option<String>, EditError> {
     let trimmed = requirement.trim_start();
     let name_end = trimmed
-        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+        .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
         .unwrap_or(trimmed.len());
     let (name, rest) = trimmed.split_at(name_end);
     if pep503_name(name) != pep503_name(package) {
@@ -31,7 +31,7 @@ fn widen_requirement(
                 .find(']')
                 .ok_or_else(|| unsupported(format!("unterminated extras in {requirement:?}")))?;
             let (extras, after_extras) = after_name
-                .split_at_checked(close + 2)
+                .split_at_checked(close.saturating_add(2))
                 .ok_or_else(|| unsupported(format!("unterminated extras in {requirement:?}")))?;
             (extras, after_extras.trim_start())
         }

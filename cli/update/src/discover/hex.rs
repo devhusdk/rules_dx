@@ -45,7 +45,7 @@ fn locked_packages(lock: &str) -> Vec<(String, String)> {
 
 fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxError> {
     let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = json
         .get("releases")
         .and_then(serde_json::Value::as_array)
@@ -103,11 +103,14 @@ mod tests {
 
     #[test]
     fn reads_every_locked_package() {
-        let names: Vec<_> = locked_packages(LOCK).into_iter().map(|(n, _)| n).collect();
+        let names: Vec<_> = locked_packages(LOCK)
+            .into_iter()
+            .map(|(num, _)| num)
+            .collect();
         assert_eq!(names, ["jason", "current", "pre"]);
         assert_eq!(
             locked_packages("not json"),
-            [] as [(std::string::String, std::string::String); 0]
+            Vec::<(std::string::String, std::string::String)>::new()
         );
     }
 
@@ -117,14 +120,14 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(listed, [("jason", "1.4.0", "1.4.4")]);
         assert_eq!(
             found.candidates[0].published.as_deref(),
             Some("2026-03-01T00:00:00Z")
         );
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
     }
 
     #[test]
@@ -133,7 +136,7 @@ mod tests {
         let text = [LOCK.to_owned()];
         assert_eq!(
             outdated("deps", &text, &only, false, DEFAULT_BASE, &api).candidates,
-            [] as [crate::discover::Candidate; 0]
+            Vec::<crate::discover::Candidate>::new()
         );
         let found = outdated("deps", &text, &only, true, DEFAULT_BASE, &api);
         assert_eq!(found.candidates[0].latest, "2.0.0-rc.1");

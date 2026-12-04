@@ -123,10 +123,7 @@ pub fn aggregate(
     results: &[SetOutcome],
     depends_on: &BTreeMap<String, Vec<String>>,
 ) -> Result<UpdateReport, AggregateError> {
-    let mut selected_sets = BTreeSet::new();
-    for set in selected {
-        selected_sets.insert(set.clone());
-    }
+    let selected_sets: BTreeSet<String> = selected.iter().cloned().collect();
     let mut reported: BTreeMap<String, ReportedStatus> = BTreeMap::new();
     for result in results {
         if !selected_sets.contains(&result.set) {
@@ -139,13 +136,12 @@ pub fn aggregate(
             SetStatus::Unsupported => ReportedStatus::Unsupported,
             SetStatus::Failed => ReportedStatus::Failed,
         };
-        if matches!(
-            reported.get(&result.set),
-            Some(ReportedStatus::Unsupported | ReportedStatus::Failed)
-        ) {
+        if reported.get(&result.set).is_some_and(|prior| {
+            matches!(*prior, ReportedStatus::Unsupported | ReportedStatus::Failed)
+        }) {
             continue;
         }
-        reported.insert(result.set.clone(), status);
+        drop(reported.insert(result.set.clone(), status));
     }
     let failed: BTreeSet<String> = reported
         .iter()
@@ -165,15 +161,18 @@ pub fn aggregate(
             continue;
         }
         if depends_on_failed(set, depends_on, &failed) {
-            reported.insert(set.clone(), ReportedStatus::Blocked);
+            drop(reported.insert(set.clone(), ReportedStatus::Blocked));
         } else {
             debug_assert!(results_missing(set, results));
             return Err(AggregateError::MissingResult { set: set.clone() });
         }
     }
-    let overall_failure = reported
-        .values()
-        .any(|status| matches!(status, ReportedStatus::Unsupported | ReportedStatus::Failed));
+    let overall_failure = reported.values().any(|status| {
+        matches!(
+            *status,
+            ReportedStatus::Unsupported | ReportedStatus::Failed
+        )
+    });
     let mut outcomes: Vec<ReportedOutcome> = reported
         .into_iter()
         .map(|(set, status)| ReportedOutcome { set, status })
@@ -227,9 +226,9 @@ mod tests {
     fn outcomes(pairs: &[(&str, SetStatus)]) -> Vec<SetOutcome> {
         pairs
             .iter()
-            .map(|(set, status)| SetOutcome {
-                set: (*set).to_owned(),
-                status: *status,
+            .map(|pair| SetOutcome {
+                set: pair.0.to_owned(),
+                status: pair.1,
             })
             .collect()
     }
@@ -252,7 +251,7 @@ mod tests {
         assert!(report.overall_failure);
         assert_eq!(report.successes(), vec!["cargo-lock".to_owned()]);
         assert_eq!(report.failures(), vec!["npm-root".to_owned()]);
-        assert_eq!(report.blocked(), [] as [String; 0]);
+        assert_eq!(report.blocked(), Vec::<String>::new());
     }
 
     #[test]
@@ -267,14 +266,14 @@ mod tests {
         )
         .expect("complete results aggregate");
         assert!(!report.overall_failure);
-        assert_eq!(report.failures(), [] as [String; 0]);
-        assert_eq!(report.blocked(), [] as [String; 0]);
+        assert_eq!(report.failures(), Vec::<String>::new());
+        assert_eq!(report.blocked(), Vec::<String>::new());
     }
 
     #[test]
     fn dependent_of_failure_reports_blocked_not_successful() {
         let mut deps = BTreeMap::new();
-        deps.insert("app-set".to_owned(), vec!["base-set".to_owned()]);
+        drop(deps.insert("app-set".to_owned(), vec!["base-set".to_owned()]));
         let report = aggregate(
             &sets(&["base-set", "app-set"]),
             &outcomes(&[("base-set", SetStatus::Failed)]),
@@ -284,14 +283,14 @@ mod tests {
         assert!(report.overall_failure);
         assert_eq!(report.failures(), vec!["base-set".to_owned()]);
         assert_eq!(report.blocked(), vec!["app-set".to_owned()]);
-        assert_eq!(report.successes(), [] as [String; 0]);
+        assert_eq!(report.successes(), Vec::<String>::new());
     }
 
     #[test]
     fn transitive_dependent_reports_blocked() {
         let mut deps = BTreeMap::new();
-        deps.insert("mid".to_owned(), vec!["base".to_owned()]);
-        deps.insert("top".to_owned(), vec!["mid".to_owned()]);
+        drop(deps.insert("mid".to_owned(), vec!["base".to_owned()]));
+        drop(deps.insert("top".to_owned(), vec!["mid".to_owned()]));
         let report = aggregate(
             &sets(&["base", "mid", "top"]),
             &outcomes(&[("base", SetStatus::Failed)]),
@@ -305,7 +304,7 @@ mod tests {
     #[test]
     fn unrelated_set_still_attempts_despite_failure_elsewhere() {
         let mut deps = BTreeMap::new();
-        deps.insert("app-set".to_owned(), vec!["base-set".to_owned()]);
+        drop(deps.insert("app-set".to_owned(), vec!["base-set".to_owned()]));
         let report = aggregate(
             &sets(&["base-set", "app-set", "other-set"]),
             &outcomes(&[
@@ -330,7 +329,7 @@ mod tests {
         .expect("pinned and current aggregate");
         assert!(!report.overall_failure);
         assert_eq!(report.successes(), vec!["go".to_owned(), "uv".to_owned()]);
-        assert_eq!(report.failures(), [] as [String; 0]);
+        assert_eq!(report.failures(), Vec::<String>::new());
     }
 
     #[test]
@@ -347,7 +346,7 @@ mod tests {
         assert!(report.overall_failure);
         assert_eq!(report.failures(), vec!["cargo".to_owned()]);
         assert_eq!(report.successes(), vec!["npm".to_owned()]);
-        assert_eq!(report.blocked(), [] as [String; 0]);
+        assert_eq!(report.blocked(), Vec::<String>::new());
     }
 
     #[test]

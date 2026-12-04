@@ -98,11 +98,13 @@ pub fn fixed_in(tags: &[String], version: &str) -> bool {
     !tags.is_empty()
         && tags.iter().all(|tag| {
             tag == BCR_MERGED
-                || tag.find(|c: char| c.is_ascii_digit()).is_some_and(|start| {
-                    tag.get(start..).is_some_and(|tag| {
-                        compare_module_versions(tag, version) != Ordering::Greater
+                || tag
+                    .find(|ch: char| ch.is_ascii_digit())
+                    .is_some_and(|start| {
+                        tag.get(start..).is_some_and(|tag| {
+                            compare_module_versions(tag, version) != Ordering::Greater
+                        })
                     })
-                })
         })
 }
 

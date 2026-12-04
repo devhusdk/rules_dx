@@ -145,7 +145,7 @@ impl AddRequest {
                         .target
                         .configured
                         .as_ref()
-                        .and_then(|c| c.repository.as_deref())
+                        .and_then(|cand| cand.repository.as_deref())
                     {
                         Some(repository) => {
                             module.insert_maven_artifact_in(repository, &coordinate)

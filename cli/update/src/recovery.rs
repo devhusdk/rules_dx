@@ -43,15 +43,17 @@ pub struct RecoveryPlan {
 /// Retry sets.
 #[inline]
 pub fn retry_sets(report: &UpdateReport) -> Vec<String> {
-    let mut sets = BTreeSet::new();
-    for outcome in &report.outcomes {
-        if matches!(
-            outcome.status,
-            ReportedStatus::Failed | ReportedStatus::Unsupported | ReportedStatus::Blocked
-        ) {
-            sets.insert(outcome.set.clone());
-        }
-    }
+    let sets: BTreeSet<String> = report
+        .outcomes
+        .iter()
+        .filter(|outcome| {
+            matches!(
+                outcome.status,
+                ReportedStatus::Failed | ReportedStatus::Unsupported | ReportedStatus::Blocked
+            )
+        })
+        .map(|outcome| outcome.set.clone())
+        .collect();
     sets.into_iter().collect()
 }
 
@@ -109,9 +111,11 @@ pub fn recovery_message(plan: &RecoveryPlan, succeeded: usize, failed: usize) ->
         succeeded,
         failed,
     );
-    match &plan.restore_command {
+    match plan.restore_command.as_deref() {
         Some(restore) => {
-            message.push_str(&format!("; to discard kept successes run `{restore}`"));
+            message.push_str("; to discard kept successes run `");
+            message.push_str(restore);
+            message.push('`');
         }
         None => {
             message.push_str("; nothing to roll back");
@@ -323,7 +327,7 @@ mod tests {
             plan(&report, RetryMode::Apply, &builtin_locks()).expect("unsupported plans recovery");
         assert_eq!(plan.retry_sets, vec!["cargo".to_owned()]);
         assert_eq!(plan.retry_command, "dx update --apply cargo");
-        assert_eq!(plan.restore_paths, [] as [String; 0]);
+        assert_eq!(plan.restore_paths, Vec::<String>::new());
         assert!(plan.restore_command.is_none());
         assert!(plan.message.contains("; nothing to roll back"));
         assert!(plan.message.contains("2 succeeded, 1 failed"));
@@ -358,7 +362,7 @@ mod tests {
     fn updated_set_without_locks_restores_nothing() {
         let locks = BTreeMap::new();
         let plan = plan(&report(), RetryMode::Apply, &locks).expect("recovery");
-        assert_eq!(plan.restore_paths, [] as [String; 0]);
+        assert_eq!(plan.restore_paths, Vec::<String>::new());
         assert!(plan.restore_command.is_none());
         assert!(plan.message.contains("nothing to roll back"));
     }

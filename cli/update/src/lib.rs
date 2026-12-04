@@ -77,7 +77,7 @@ mod tests {
     #[test]
     fn bare_update_selects_all_sets() {
         let request = UpdateRequest::plan(&[]);
-        assert_eq!(request.selectors, [] as [String; 0]);
+        assert_eq!(request.selectors, Vec::<String>::new());
         assert_eq!(request.selection(), UpdateSelection::AllSets);
     }
 

@@ -24,23 +24,19 @@ pub fn append_entries(
     header: &str,
     entries: &[Entry],
 ) -> Result<Option<String>, DxError> {
-    let existing = text.filter(|text| !text.trim().is_empty());
-    let mut doc: DocumentMut = match existing {
-        Some(text) => text
-            .parse()
-            .map_err(|error| DxError::failure(format!("invalid TOML: {error}")))?,
-        None => format!("{header}\nschema_version = 1\n")
-            .parse()
-            .map_err(|error| DxError::failure(format!("invalid TOML: {error}")))?,
-    };
+    let existing = text.filter(|body| !body.trim().is_empty());
+    let source = existing.map_or_else(|| format!("{header}\nschema_version = 1\n"), str::to_owned);
+    let mut doc: DocumentMut = source
+        .parse()
+        .map_err(|error| DxError::failure(format!("invalid TOML: {error}")))?;
     let mut added = false;
     for entry in entries {
         if holds(&doc, entry) {
             continue;
         }
         let mut table = Table::new();
-        for (key, text) in entry.identity.iter().chain(&entry.rest) {
-            table.insert(key, value(text.as_str()));
+        for pair in entry.identity.iter().chain(&entry.rest) {
+            drop(table.insert(pair.0, value(pair.1.as_str())));
         }
         let item = doc
             .entry(entry.table)
@@ -62,7 +58,7 @@ fn holds(doc: &DocumentMut, entry: &Entry) -> bool {
         entry
             .identity
             .iter()
-            .all(|(key, text)| table.get(key).and_then(Item::as_str) == Some(text.as_str()))
+            .all(|pair| table.get(pair.0).and_then(Item::as_str) == Some(pair.1.as_str()))
     })
 }
 

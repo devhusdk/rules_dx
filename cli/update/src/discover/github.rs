@@ -113,7 +113,7 @@ fn problem(set: &str, package: &str, reason: String) -> LookupError {
 }
 
 fn current_version(reference: &str, comment: Option<&str>) -> Option<String> {
-    let sha = reference.len() == 40 && reference.chars().all(|c| c.is_ascii_hexdigit());
+    let sha = reference.len() == 40 && reference.chars().all(|ch| ch.is_ascii_hexdigit());
     let candidate = if sha {
         comment?.split_whitespace().next()?
     } else {
@@ -220,7 +220,7 @@ fn latest_release(
                 reason.to_string()
             })
         })?;
-    let json: Value = serde_json::from_str(&body).map_err(|e| fail(e.to_string()))?;
+    let json: Value = serde_json::from_str(&body).map_err(|error| fail(error.to_string()))?;
     let tag = json
         .get("tag_name")
         .and_then(Value::as_str)
@@ -274,8 +274,8 @@ mod tests {
         };
         assert_eq!(tag("capnp-v0.28.0", "capnp-v"), Ok("0.28.0".to_owned()));
         assert_eq!(tag("v1.2.0", ""), Ok("v1.2.0".to_owned()));
-        assert!(tag("capnp-v0.28.0-rc1", "capnp-v").is_err());
-        assert!(tag("capnp-v0.28.0", "").is_err());
+        drop(tag("capnp-v0.28.0-rc1", "capnp-v").expect_err("expected an error"));
+        drop(tag("capnp-v0.28.0", "").expect_err("expected an error"));
         assert!(
             tag("0.28.0", "v")
                 .expect_err("prefix")
@@ -340,7 +340,7 @@ mod tests {
         for uses in [format!("o/r@{SHA}"), "o/r@main".to_owned()] {
             let found = run(&uses, release("v5.0.0"));
             assert_eq!(found.unknown.len(), 1, "{uses}");
-            assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+            assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
         }
     }
 
@@ -355,7 +355,7 @@ mod tests {
     fn missing_release_is_unknown_and_bad_json_is_an_error() {
         let found = run("o/r@v1", Err(DxError::failure("HTTP 404")));
         assert_eq!(found.unknown[0].reason, "no GitHub release");
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
         let found = run("o/r@v1", Ok("nope".into()));
         assert_eq!(found.errors.len(), 1);
         let found = run("o/r@v1", Err(DxError::failure("HTTP 403")));
@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn prerelease_tags_are_not_offered() {
         let found = run("o/r@v1", release("v2.0.0-rc1"));
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
     }
 
     #[test]

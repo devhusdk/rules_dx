@@ -186,7 +186,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                 });
             }
             Event::MappingEnd | Event::SequenceEnd => {
-                stack.pop();
+                drop(stack.pop());
                 advance(&mut stack);
             }
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => {}
@@ -225,12 +225,17 @@ pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Optio
     let trimmed = line.trim_start();
     let after_hash = trimmed.strip_prefix('#')?;
     let word = after_hash.split_whitespace().next()?;
-    version_numbers(word)?;
-    let word_at = pin.span.end + (line.len() - trimmed.len()) + 1 + after_hash.find(word)?;
-    let mut out = String::with_capacity(content.len() + tag.len());
+    drop(version_numbers(word)?);
+    let word_at = pin
+        .span
+        .end
+        .saturating_add(line.len().saturating_sub(trimmed.len()))
+        .saturating_add(1)
+        .saturating_add(after_hash.find(word)?);
+    let mut out = String::with_capacity(content.len().saturating_add(tag.len()));
     out.push_str(content.get(..word_at)?);
     out.push_str(tag);
-    out.push_str(content.get(word_at + word.len()..)?);
+    out.push_str(content.get(word_at.saturating_add(word.len())..)?);
     Some(out)
 }
 
@@ -259,12 +264,12 @@ fn scalar_span(content: &str, start: usize, end: usize, style: ScalarStyle) -> R
     let mut chars = rest.char_indices().skip(1).peekable();
     while let Some((at, ch)) = chars.next() {
         if quote == '"' && ch == '\\' {
-            chars.next();
+            let _escaped = chars.next();
         } else if ch == quote {
             if quote == '\'' && matches!(chars.peek(), Some((_, '\''))) {
-                chars.next();
+                let _doubled = chars.next();
             } else {
-                return start..start + at + 1;
+                return start..start.saturating_add(at).saturating_add(1);
             }
         }
     }
@@ -322,11 +327,15 @@ pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<
     if !prefix.ends_with('@') {
         return None;
     }
-    let tail_at = pin.span.start + open + prefix.len();
-    let mut out = String::with_capacity(content.len() + sha.len());
+    let tail_at = pin
+        .span
+        .start
+        .saturating_add(open)
+        .saturating_add(prefix.len());
+    let mut out = String::with_capacity(content.len().saturating_add(sha.len()));
     out.push_str(content.get(..tail_at)?);
     out.push_str(sha);
-    out.push_str(content.get(pin.span.start + inner_end..)?);
+    out.push_str(content.get(pin.span.start.saturating_add(inner_end)..)?);
     Some(out)
 }
 

@@ -635,8 +635,8 @@ pub(crate) fn parse_foreign_selector(
     if kind == ConfiguredKind::Uv {
         let valid = tail
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-            && tail.starts_with(|c: char| c.is_ascii_alphanumeric());
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+            && tail.starts_with(|ch: char| ch.is_ascii_alphanumeric());
         if !valid {
             return Err(EditError::InvalidPackage {
                 set: "uv",

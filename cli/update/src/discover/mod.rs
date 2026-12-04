@@ -211,7 +211,10 @@ impl Registry {
 }
 
 pub(crate) fn unquote(text: &str) -> Option<&str> {
-    let quote = text.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let quote = text
+        .chars()
+        .next()
+        .filter(|cand| matches!(cand, '"' | '\''))?;
     text.strip_prefix(quote)?
         .split_once(quote)
         .map(|(inside, _)| inside)
@@ -227,7 +230,7 @@ pub(crate) fn semver_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 pub(crate) fn release_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let split = |text: &'_ str| -> (String, String) {
         let end = text
-            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
             .unwrap_or(text.len());
         let (core, suffix) = text.split_at(end);
         (
@@ -257,7 +260,7 @@ fn suffix_runs(suffix: &str) -> Vec<SuffixRun> {
     let mut runs = Vec::new();
     let mut rest = suffix;
     while let Some(first) = rest.chars().next() {
-        let class = |c: char| (c.is_ascii_digit(), c.is_alphabetic());
+        let class = |ch: char| (ch.is_ascii_digit(), ch.is_alphabetic());
         if class(first) == (false, false) {
             let Some(tail) = rest.strip_prefix(first) else {
                 break;
@@ -266,7 +269,7 @@ fn suffix_runs(suffix: &str) -> Vec<SuffixRun> {
             continue;
         }
         let end = rest
-            .find(|c: char| class(c) != class(first))
+            .find(|ch: char| class(ch) != class(first))
             .unwrap_or(rest.len());
         let (run, tail) = rest.split_at(end);
         runs.push(match run.parse() {
@@ -301,7 +304,7 @@ mod tests {
 
     #[test]
     fn registry_urls_for_every_ecosystem() {
-        let url = |r: Registry, p: &str| r.url(p);
+        let url = |right: Registry, path: &str| right.url(path);
         assert_eq!(
             url(Registry::Go, "golang.org/x/text"),
             "https://pkg.go.dev/golang.org/x/text"
@@ -378,7 +381,7 @@ mod tests {
     fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
         items
             .iter()
-            .map(|(p, v)| ((*p).to_owned(), (*v).to_owned()))
+            .map(|(path, value)| ((*path).to_owned(), (*value).to_owned()))
             .collect()
     }
 
@@ -389,7 +392,7 @@ mod tests {
         let currents: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| c.current.as_str())
+            .map(|cand| cand.current.as_str())
             .collect();
         assert_eq!(currents, ["1.0"]);
         assert_eq!(found.candidates[0].latest, "2.0");

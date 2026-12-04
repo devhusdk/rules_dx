@@ -80,7 +80,7 @@ fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
         for key in ["packages", "packages-dev"] {
             for entry in json
                 .get(key)
-                .and_then(|v| v.as_array())
+                .and_then(|value| value.as_array())
                 .into_iter()
                 .flatten()
             {
@@ -89,7 +89,7 @@ fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
                 {
                     let version = version.strip_prefix('v').unwrap_or(version);
                     if !version.starts_with("dev-") && !version.ends_with("-dev") {
-                        out.insert(name.to_owned(), version.to_owned());
+                        drop(out.insert(name.to_owned(), version.to_owned()));
                     }
                 }
             }
@@ -109,7 +109,7 @@ type Release = (String, Option<String>, bool, Option<String>);
 
 fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError> {
     let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let entries = json
         .get("packages")
         .and_then(|packages| packages.get(name))
@@ -142,7 +142,7 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
                 repo,
             ))
         })
-        .max_by(|a, b| release_cmp(&a.0, &b.0))
+        .max_by(|first, second| release_cmp(&first.0, &second.0))
         .ok_or_else(|| DxError::failure("no stable version"))
 }
 
@@ -212,7 +212,7 @@ mod tests {
         let names: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| c.package.as_str())
+            .map(|cand| cand.package.as_str())
             .collect();
         assert_eq!(names, ["psr/log"]);
     }

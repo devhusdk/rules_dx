@@ -83,8 +83,8 @@ pub const DEFAULT_GROUPS: &[(Kind, &str)] = &[
 #[inline]
 pub fn parse(log: &str) -> Vec<Commit> {
     log.split('\x1e')
-        .filter_map(|record| {
-            let record = record.trim_start_matches(['\n', '\r']);
+        .filter_map(|raw| {
+            let record = raw.trim_start_matches(['\n', '\r']);
             if record.trim().is_empty() {
                 return None;
             }
@@ -123,22 +123,22 @@ fn parse_commit(hash: &str, subject: &str, body: &str) -> Commit {
 }
 
 fn parse_subject(subject: &str) -> Option<(Kind, Option<String>, bool, &str)> {
-    let (head, rest) = subject.split_once(": ")?;
-    let (head, bang) = match head.strip_suffix('!') {
-        Some(head) => (head, true),
-        None => (head, false),
+    let (prefix, rest) = subject.split_once(": ")?;
+    let (head, bang) = match prefix.strip_suffix('!') {
+        Some(stripped) => (stripped, true),
+        None => (prefix, false),
     };
     let (word, scope) = match head.split_once('(') {
-        Some((word, scope)) => {
-            let scope = scope.strip_suffix(')')?;
-            if scope.is_empty() {
+        Some((name, raw_scope)) => {
+            let inner = raw_scope.strip_suffix(')')?;
+            if inner.is_empty() {
                 return None;
             }
-            (word, Some(scope.to_owned()))
+            (name, Some(inner.to_owned()))
         }
         None => (head, None),
     };
-    if word.is_empty() || !word.chars().all(|c| c.is_ascii_lowercase()) {
+    if word.is_empty() || !word.chars().all(|letter| letter.is_ascii_lowercase()) {
         return None;
     }
     Some((Kind::from_word(word), scope, bang, rest.trim()))
@@ -160,10 +160,10 @@ pub fn lint(log: &str) -> Vec<(String, String)> {
 #[inline]
 pub fn notes(commits: &[Commit], groups: &[(Kind, &str)]) -> String {
     let mut out = String::new();
-    let breaking: Vec<&Commit> = commits.iter().filter(|c| c.breaking).collect();
+    let breaking: Vec<&Commit> = commits.iter().filter(|item| item.breaking).collect();
     section(&mut out, "Breaking changes", &breaking);
-    for (kind, heading) in groups {
-        let in_group: Vec<&Commit> = commits.iter().filter(|c| c.kind == *kind).collect();
+    for &(kind, heading) in groups {
+        let in_group: Vec<&Commit> = commits.iter().filter(|item| item.kind == kind).collect();
         section(&mut out, heading, &in_group);
     }
     out
@@ -176,17 +176,21 @@ fn section(out: &mut String, heading: &str, commits: &[&Commit]) {
     if !out.is_empty() {
         out.push('\n');
     }
-    out.push_str(&format!("## {heading}\n\n"));
+    out.push_str("## ");
+    out.push_str(heading);
+    out.push_str("\n\n");
     for commit in commits {
         let short: String = commit.hash.chars().take(7).collect();
-        match &commit.scope {
-            Some(scope) => {
-                out.push_str(&format!("- **{scope}**: {} ({short})\n", commit.subject));
-            }
-            None => {
-                out.push_str(&format!("- {} ({short})\n", commit.subject));
-            }
+        out.push_str("- ");
+        if let Some(scope) = commit.scope.as_deref() {
+            out.push_str("**");
+            out.push_str(scope);
+            out.push_str("**: ");
         }
+        out.push_str(&commit.subject);
+        out.push_str(" (");
+        out.push_str(&short);
+        out.push_str(")\n");
     }
 }
 
@@ -206,7 +210,7 @@ mod tests {
         assert_eq!(commits[0].scope.as_deref(), Some("cli"));
         assert_eq!(commits[0].subject, "add dx init (#10)");
         assert_eq!(commits[1].scope, None);
-        assert!(commits.iter().all(|c| !c.breaking));
+        assert!(commits.iter().all(|item| !item.breaking));
     }
 
     #[test]

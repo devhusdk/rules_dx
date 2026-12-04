@@ -21,7 +21,7 @@ pub fn outdated(
     }
     let manifest = fetch.get(&format!("{base}/{MANIFEST}")).and_then(|body| {
         serde_json::from_str::<serde_json::Value>(&body)
-            .map_err(|e| DxError::failure(e.to_string()))
+            .map_err(|error| DxError::failure(error.to_string()))
     });
     let manifest = match manifest {
         Ok(manifest) => manifest,
@@ -50,7 +50,7 @@ pub fn outdated(
         let newest = versions
             .keys()
             .filter(|version| prereleases || !is_prerelease(version))
-            .max_by(|a, b| version_cmp(a, b));
+            .max_by(|first, second| version_cmp(first, second));
         if let Some(latest) = newest
             && version_cmp(latest, current) == Ordering::Greater
         {
@@ -104,7 +104,7 @@ fn is_prerelease(version: &str) -> bool {
 
 fn parts(version: &str) -> (Vec<Part>, u64) {
     let (core, revision) = match version.rsplit_once('-') {
-        Some((core, revision)) if revision.chars().all(|c| c.is_ascii_digit()) => {
+        Some((core, revision)) if revision.chars().all(|ch| ch.is_ascii_digit()) => {
             (core, revision.parse().unwrap_or(0))
         }
         _ => (version, 0),
@@ -114,20 +114,18 @@ fn parts(version: &str) -> (Vec<Part>, u64) {
     while let Some(&c) = chars.peek() {
         if c.is_ascii_digit() {
             let mut digits = String::new();
-            while let Some(&d) = chars.peek().filter(|d| d.is_ascii_digit()) {
-                digits.push(d);
-                chars.next();
+            while let Some(digit) = chars.next_if(char::is_ascii_digit) {
+                digits.push(digit);
             }
             out.push(Part::Number(digits.parse().unwrap_or(0)));
         } else if c.is_ascii_alphabetic() {
             let mut word = String::new();
-            while let Some(&a) = chars.peek().filter(|a| a.is_ascii_alphabetic()) {
-                word.push(a.to_ascii_lowercase());
-                chars.next();
+            while let Some(letter) = chars.next_if(char::is_ascii_alphabetic) {
+                word.push(letter.to_ascii_lowercase());
             }
             out.push(Part::Delta(delta(&word)));
         } else {
-            chars.next();
+            let _skipped = chars.next();
         }
     }
     (out, revision)
@@ -170,7 +168,7 @@ mod tests {
             ("penlight", "1.13.1-1"),
             ("current", "1.0-1"),
         ]
-        .map(|(n, v)| (n.to_owned(), v.to_owned()))
+        .map(|(num, value)| (num.to_owned(), value.to_owned()))
         .to_vec()
     }
 
@@ -178,7 +176,13 @@ mod tests {
         found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|cand| {
+                (
+                    cand.package.as_str(),
+                    cand.current.as_str(),
+                    cand.latest.as_str(),
+                )
+            })
             .collect()
     }
 
@@ -202,7 +206,7 @@ mod tests {
                 ("penlight", "1.13.1-1", "1.14.0-1")
             ]
         );
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
     }
 
     #[test]
@@ -220,6 +224,6 @@ mod tests {
         assert_eq!(found.errors.len(), 1);
         let found = outdated("lua", &pins(), &[], false, "https://x", &registry);
         assert_eq!(found.errors.len(), 1);
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
     }
 }

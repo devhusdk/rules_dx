@@ -115,7 +115,7 @@ pub(super) fn cargo_inline_shape(table: &toml_edit::InlineTable) -> CargoDepShap
     }
     if table
         .get("workspace")
-        .is_some_and(|v| v.as_bool() == Some(true))
+        .is_some_and(|value| value.as_bool() == Some(true))
     {
         return CargoDepShape::Workspace;
     }

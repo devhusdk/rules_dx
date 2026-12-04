@@ -124,9 +124,9 @@ pub fn leave_out(plans: &[GroupPlan], open: &[String]) -> Vec<GroupPlan> {
 
 fn slug(text: &str) -> String {
     text.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
+                ch
             } else {
                 '-'
             }
@@ -140,30 +140,30 @@ fn slug(text: &str) -> String {
 pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
     let mut text = String::new();
     for item in &plan.items {
-        let c = &item.candidate;
-        let age = if c.published.is_none() {
+        let cand = &item.candidate;
+        let age = if cand.published.is_none() {
             ", age unknown"
         } else {
             ""
         };
-        let pre = if c.prerelease { ", prerelease" } else { "" };
+        let pre = if cand.prerelease { ", prerelease" } else { "" };
         write!(
             text,
             "- {}:{} {} -> {} ({}{age}{pre})",
-            c.set,
-            c.package,
-            c.current,
-            c.latest,
-            item.registry.url(&c.package)
+            cand.set,
+            cand.package,
+            cand.current,
+            cand.latest,
+            item.registry.url(&cand.package)
         )
         .unwrap_or_default();
-        if let (Some(repo), true) = (&c.repo, item.untagged) {
+        if let (Some(repo), true) = (cand.repo.as_deref(), item.untagged) {
             write!(text, ": [releases](https://github.com/{repo}/releases)").unwrap_or_default();
-        } else if let Some(repo) = &c.repo {
+        } else if let Some(repo) = cand.repo.as_deref() {
             let (old, new) = c
                 .tags
                 .clone()
-                .unwrap_or_else(|| (c.current.clone(), c.latest.clone()));
+                .unwrap_or_else(|| (cand.current.clone(), cand.latest.clone()));
             write!(
                 text,
                 ": [compare](https://github.com/{repo}/compare/{old}...{new}), [release](https://github.com/{repo}/releases/tag/{new})"
@@ -173,8 +173,8 @@ pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
     }
     if !numstat.is_empty() {
         text.push_str("\n| Lock file | Added | Removed |\n| --- | --- | --- |\n");
-        for (file, added, removed) in numstat {
-            writeln!(text, "| {file} | {added} | {removed} |").unwrap_or_default();
+        for entry in numstat {
+            writeln!(text, "| {} | {} | {} |", entry.0, entry.1, entry.2).unwrap_or_default();
         }
     }
     text
@@ -190,15 +190,16 @@ pub fn pick_tags(listing: &str, package: &str, old: &str, new: &str) -> Option<(
         .collect();
     let name = package.rsplit('/').next().unwrap_or(package);
     let forms: [fn(&str, &str) -> String; 5] = [
-        |_, v| v.to_owned(),
-        |_, v| format!("v{v}"),
-        |n, v| format!("{n}@{v}"),
-        |n, v| format!("{n}-v{v}"),
-        |n, v| format!("{n}-{v}"),
+        |_, version| version.to_owned(),
+        |_, version| format!("v{version}"),
+        |tag, version| format!("{tag}@{version}"),
+        |tag, version| format!("{tag}-v{version}"),
+        |tag, version| format!("{tag}-{version}"),
     ];
     forms.iter().find_map(|form| {
-        let (old, new) = (form(name, old), form(name, new));
-        (tags.contains(old.as_str()) && tags.contains(new.as_str())).then_some((old, new))
+        let (old_tag, new_tag) = (form(name, old), form(name, new));
+        (tags.contains(old_tag.as_str()) && tags.contains(new_tag.as_str()))
+            .then_some((old_tag, new_tag))
     })
 }
 
@@ -274,7 +275,7 @@ mod tests {
     #[test]
     fn set_groups_share_a_branch() {
         let got = plan(&items(), &[]);
-        let names: Vec<_> = got.iter().map(|p| p.branch.as_str()).collect();
+        let names: Vec<_> = got.iter().map(|group| group.branch.as_str()).collect();
         assert_eq!(names, ["dx-update/bazel", "dx-update/cargo"]);
         assert_eq!(got[1].items.len(), 2);
         assert_eq!(got[1].title, "Update cargo dependencies");
@@ -284,13 +285,13 @@ mod tests {
     fn odd_characters_become_dashes() {
         let got = plan(&[item("c++/x", "pkg", "2.0.0", Registry::Npm)], &[]);
         assert_eq!(got[0].branch, "dx-update/c---x");
-        assert_eq!(plan(&[], &[]), [] as [crate::pr::GroupPlan; 0]);
+        assert_eq!(plan(&[], &[]), Vec::<GroupPlan>::new());
     }
 
     #[test]
     fn a_package_selector_gets_its_own_branch() {
         let got = plan(&items(), &sets(&["bazel"]));
-        let names: Vec<_> = got.iter().map(|p| p.branch.as_str()).collect();
+        let names: Vec<_> = got.iter().map(|group| group.branch.as_str()).collect();
         assert_eq!(names, ["dx-update/bazel--rules_go", "dx-update/cargo"]);
         assert_eq!(got[0].title, "Update bazel:rules_go");
         assert_eq!(package_branch("npm", "@s/pkg"), "dx-update/npm---s-pkg");
@@ -302,7 +303,7 @@ mod tests {
         let full = plan(&items(), &[]);
         let open = sets(&["dx-update/bazel--rules_go", "dx-update/cargo--serde"]);
         let got = leave_out(&full, &open);
-        let names: Vec<_> = got.iter().map(|p| p.branch.as_str()).collect();
+        let names: Vec<_> = got.iter().map(|group| group.branch.as_str()).collect();
         assert_eq!(names, ["dx-update/cargo"]);
         assert_eq!(got[0].items.len(), 1);
         assert_eq!(got[0].items[0].candidate.package, "anyhow");
@@ -359,17 +360,17 @@ mod tests {
     #[test]
     fn numstat_keeps_the_locks_sets_own() {
         let (cargo, swift) = (cargo_lock(), format!("ios/{}", resolved()));
-        let text = format!(
+        let listing = format!(
             "4\t2\t{cargo}\n10\t1\tsrc/main.rs\n-\t-\timg.lock\n\
             3\t0\tweb/package-lock.json\n2\t1\t{swift}\n"
         );
-        let text = text.as_str();
+        let text = listing.as_str();
         let owned = sets(&[cargo, swift.as_str()]);
         assert_eq!(
             lock_numstat(text, &owned),
             vec![(cargo.to_owned(), 4, 2), (swift.clone(), 2, 1)]
         );
-        assert_eq!(lock_numstat(text, &[]), [] as [(String, u64, u64); 0]);
+        assert_eq!(lock_numstat(text, &[]), Vec::<(String, u64, u64)>::new());
     }
 
     const LISTING: &str = "a\trefs/tags/v1.0.0\nb\trefs/tags/v1.1.0\nc\trefs/tags/pkg@1.0.0\nd\trefs/tags/pkg@1.1.0\n";
@@ -382,7 +383,7 @@ mod tests {
             Some(("v1.0.0".into(), "v1.1.0".into()))
         );
         assert_eq!(
-            pick("pkg", "1.0.0", "1.1.0").map(|t| t.0),
+            pick("pkg", "1.0.0", "1.1.0").map(|tags| tags.0),
             Some("v1.0.0".into())
         );
         let scoped = "a\trefs/tags/pkg@1.0.0\nb\trefs/tags/pkg@2.0.0\n";

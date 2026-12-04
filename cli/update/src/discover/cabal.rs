@@ -65,13 +65,13 @@ fn frozen(text: &str) -> Vec<(String, String)> {
 
 fn newest(body: &str) -> Result<String, DxError> {
     let json: serde_json::Value =
-        serde_json::from_str(body).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.get("normal-version")
         .and_then(serde_json::Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|version| version.as_str())
-        .max_by(|a, b| semver_cmp(a, b))
+        .max_by(|first, second| semver_cmp(first, second))
         .map(str::to_owned)
         .ok_or_else(|| DxError::failure("no preferred version"))
 }
@@ -91,7 +91,7 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
     for line in text.split_inclusive('\n') {
         let body = line.trim_end_matches(['\n', '\r']);
         let trimmed = body.trim_start();
-        let indent = body.len() - trimmed.len();
+        let indent = body.len().saturating_sub(trimmed.len());
         let mut content = body;
         if let Some(cut) = comment_start(body) {
             content = body.get(..cut).unwrap_or(body);
@@ -106,9 +106,9 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
             let lower = trimmed.to_ascii_lowercase();
             if lower.starts_with("build-depends:") {
                 field_indent = Some(indent);
-                from = indent + "build-depends:".len();
+                from = indent.saturating_add("build-depends:".len());
             } else {
-                offset += line.len();
+                offset = offset.saturating_add(line.len());
                 continue;
             }
         }
@@ -116,14 +116,24 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
             let mut start = from;
             for (at, ch) in content.char_indices().filter(|(at, _)| *at >= from) {
                 if ch == ',' {
-                    extend(text, &mut entry, offset + start, offset + at);
+                    extend(
+                        text,
+                        &mut entry,
+                        offset.saturating_add(start),
+                        offset.saturating_add(at),
+                    );
                     finish(&mut entry);
-                    start = at + 1;
+                    start = at.saturating_add(1);
                 }
             }
-            extend(text, &mut entry, offset + start, offset + content.len());
+            extend(
+                text,
+                &mut entry,
+                offset.saturating_add(start),
+                offset.saturating_add(content.len()),
+            );
         }
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
     }
     finish(&mut entry);
     out
@@ -132,7 +142,7 @@ pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
 fn comment_start(line: &str) -> Option<usize> {
     let mut at = 0;
     while let Some(found) = line.get(at..).and_then(|rest| rest.find("--")) {
-        let cut = at + found;
+        let cut = at.saturating_add(found);
         if cut == 0
             || line
                 .get(..cut)
@@ -140,7 +150,7 @@ fn comment_start(line: &str) -> Option<usize> {
         {
             return Some(cut);
         }
-        at = cut + 2;
+        at = cut.saturating_add(2);
     }
     None
 }
@@ -158,25 +168,28 @@ fn extend(text: &str, entry: &mut Option<(usize, usize)>, start: usize, end: usi
 
 fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
     let piece = text.get(start..end)?;
-    let lead = piece.len() - piece.trim_start().len();
+    let lead = piece.len().saturating_sub(piece.trim_start().len());
     let piece = piece.trim();
     let name_end = piece
-        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '=' | '^' | '!'))
+        .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '=' | '^' | '!'))
         .unwrap_or(piece.len());
     let name = piece.get(..name_end)?;
     if name.is_empty()
         || !name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':'))
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | ':'))
     {
         return None;
     }
     let rest = piece.get(name_end..)?;
-    let gap = rest.len() - rest.trim_start().len();
-    let bound_start = start + lead + name_end + gap;
+    let gap = rest.len().saturating_sub(rest.trim_start().len());
+    let bound_start = start
+        .saturating_add(lead)
+        .saturating_add(name_end)
+        .saturating_add(gap);
     Some(Depend {
         name: name.to_owned(),
-        bound: bound_start..bound_start + rest.trim().len(),
+        bound: bound_start..bound_start.saturating_add(rest.trim().len()),
     })
 }
 
@@ -241,10 +254,16 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|cand| {
+                (
+                    cand.package.as_str(),
+                    cand.current.as_str(),
+                    cand.latest.as_str(),
+                )
+            })
             .collect();
         assert_eq!(listed, [("safe", "0.3.21", "0.3.22")]);
-        assert_eq!(found.errors, [] as [crate::discover::LookupError; 0]);
+        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
     }
 
     #[test]
@@ -266,7 +285,7 @@ mod tests {
             DEFAULT_BASE,
             &fail,
         );
-        assert_eq!(found.candidates, [] as [crate::discover::Candidate; 0]);
+        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
         assert_eq!(found.errors.len(), 1);
     }
 
@@ -276,10 +295,10 @@ mod tests {
         let depends = build_depends(text);
         let seen: Vec<_> = depends
             .iter()
-            .map(|d| {
+            .map(|digit| {
                 (
-                    d.name.as_str(),
-                    text.get(d.bound.clone()).unwrap_or("<out of range>"),
+                    digit.name.as_str(),
+                    text.get(digit.bound.clone()).unwrap_or("<out of range>"),
                 )
             })
             .collect();

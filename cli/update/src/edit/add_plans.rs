@@ -29,7 +29,7 @@ pub(super) fn insert_cargo_dependency(
     }
     let keys: Vec<String> = table.iter().map(|(key, _)| key.to_owned()).collect();
     let sorted = keys.windows(2).all(|pair| matches!(pair, [a, b] if a <= b));
-    table.insert(package, toml_edit::value(version));
+    drop(table.insert(package, toml_edit::value(version)));
     if sorted && !keys.is_empty() {
         table.sort_values();
     }
@@ -107,7 +107,7 @@ pub(super) fn insert_npm_dependency(
             format!(
                 "{}{entry}{}",
                 part(content, ..at)?,
-                part(content, close + 1..)?
+                part(content, close.saturating_add(1)..)?
             )
         }
     } else {
@@ -120,7 +120,7 @@ pub(super) fn insert_npm_dependency(
             .iter()
             .position(|(name, _)| name == "devDependencies")
             .filter(|index| *index > 0);
-        let after = match before_dev.and_then(|index| members.get(index - 1)) {
+        let after = match before_dev.and_then(|index| members.get(index.saturating_sub(1))) {
             Some(member) => member.1,
             None => last_root_value,
         };
@@ -142,10 +142,10 @@ pub(super) fn insert_npm_dependency(
         .entry("dependencies")
         .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
     if let Some(deps) = deps.as_object_mut() {
-        deps.insert(
+        drop(deps.insert(
             package.to_owned(),
             serde_json::Value::String(version.to_owned()),
-        );
+        ));
     }
     if reparsed != serde_json::Value::Object(expected) {
         return Err(DxError::failure("edit did not round-trip"));
@@ -155,7 +155,7 @@ pub(super) fn insert_npm_dependency(
         .filter(|section| {
             reparsed
                 .get(**section)
-                .and_then(|s| s.get(package))
+                .and_then(|text| text.get(package))
                 .is_some()
         })
         .count();
@@ -186,7 +186,7 @@ fn part<R: std::slice::SliceIndex<str, Output = str>>(
 }
 
 fn splice(content: &str, at: usize, text: &str) -> Result<String, DxError> {
-    let mut out = String::with_capacity(content.len() + text.len());
+    let mut out = String::with_capacity(content.len().saturating_add(text.len()));
     out.push_str(part(content, ..at)?);
     out.push_str(text);
     out.push_str(part(content, at..)?);
@@ -203,7 +203,7 @@ pub(super) fn insert_paket_dependency(
     let mut offset = 0usize;
     for line in content.split_inclusive('\n') {
         let start = offset;
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
         let tokens = paket_tokens(line);
         let Some((_, _, kind)) = tokens.first() else {
             continue;
@@ -222,7 +222,7 @@ pub(super) fn insert_paket_dependency(
     };
     let eol = line_ending(content);
     let indent = leading_whitespace(line)?;
-    let end = start + line.len();
+    let end = start.saturating_add(line.len());
     let mut entry = String::new();
     if !line.ends_with('\n') {
         entry.push_str(eol);
@@ -286,7 +286,7 @@ pub(super) fn insert_pyproject_dependency(
                 .map(|array| {
                     array
                         .iter()
-                        .any(|v| v.as_str() == Some(requirement.as_str()))
+                        .any(|value| value.as_str() == Some(requirement.as_str()))
                 })
         })
         .unwrap_or(false);
@@ -307,7 +307,7 @@ pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<
     let mut at = content.len();
     let mut offset = 0usize;
     for line in content.split_inclusive('\n') {
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
         if line.starts_with("gem ") {
             at = offset;
         }

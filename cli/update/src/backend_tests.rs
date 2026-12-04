@@ -158,8 +158,9 @@ fn assert_uv_argv(argv: &[String], check: bool, offline: bool) {
         "{argv:?}"
     );
     let paired = |flag: &str, value: String| {
-        argv.windows(2)
-            .any(|pair| pair.first().is_some_and(|f| f == flag) && pair.get(1) == Some(&value))
+        argv.windows(2).any(|pair| {
+            pair.first().is_some_and(|file| file == flag) && pair.get(1) == Some(&value)
+        })
     };
     assert!(
         paired("--directory", "apps/frontend".to_owned()),
@@ -340,7 +341,7 @@ fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
     )
     .expect("plan");
     assert_eq!(plan.dir, "app");
-    assert_eq!(plan.env, [] as [(String, String); 0]);
+    assert_eq!(plan.env, Vec::<(String, String)>::new());
     let resolver = "@rules_dx//ruby/private/tools/lock";
     let tail = plan.argv.iter().position(|arg| arg == resolver);
     let tail = &plan.argv[tail.expect("resolver target")..];
@@ -1103,7 +1104,10 @@ fn cabal_update_runs_the_lock_step() {
         plan(&Selection::Full, false, true),
         Err(BackendError::FrozenLocked { .. })
     ));
-    assert!(plan(&Selection::Packages(vec!["safe".to_owned()]), false, false).is_err());
+    drop(
+        plan(&Selection::Packages(vec!["safe".to_owned()]), false, false)
+            .expect_err("expected an error"),
+    );
 }
 
 #[test]
@@ -1279,13 +1283,13 @@ fn opam_update_upgrades_then_relocks() {
         runs[2]
             .argv
             .iter()
-            .any(|a| a == "@rules_dx//ocaml/private/tools/lock")
+            .any(|first| first == "@rules_dx//ocaml/private/tools/lock")
     );
     assert!(
         runs[0]
             .argv
             .iter()
-            .any(|a| a.contains(&format!("cd '{}'", dir_arg("app"))))
+            .any(|first| first.contains(&format!("cd '{}'", dir_arg("app"))))
     );
     assert!(
         runs[1]

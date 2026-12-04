@@ -98,7 +98,7 @@ pub fn outdated(
         let key = (followed.repo.clone(), followed.tag_prefix.clone());
         let newest = latest.entry(key).or_insert_with(|| {
             github::latest_tag(&followed.repo, &followed.tag_prefix, github_base, fetch)
-                .map_err(|e| e.to_string())
+                .map_err(|error| error.to_string())
         });
         match newest {
             Ok(newest) => push_newer(&mut found, &package, followed.version, newest.clone()),
@@ -202,7 +202,7 @@ pub fn rewrite(
     download: &dyn Fn(&str) -> Result<String, DxError>,
 ) -> Result<Option<String>, DxError> {
     let mut pins: Value =
-        serde_json::from_str(text).map_err(|e| DxError::failure(e.to_string()))?;
+        serde_json::from_str(text).map_err(|error| DxError::failure(error.to_string()))?;
     let Some(archive) = archive else {
         return rewrite_cells(pins, latest, download);
     };
@@ -295,8 +295,8 @@ fn move_entry(
 /// Returns an error when the operation fails.
 #[inline]
 pub fn render(pins: &Value) -> Result<String, DxError> {
-    let mut out =
-        serde_json::to_string_pretty(&sorted(pins)).map_err(|e| DxError::failure(e.to_string()))?;
+    let mut out = serde_json::to_string_pretty(&sorted(pins))
+        .map_err(|error| DxError::failure(error.to_string()))?;
     out.push('\n');
     Ok(out)
 }
@@ -304,8 +304,10 @@ pub fn render(pins: &Value) -> Result<String, DxError> {
 fn sorted(value: &Value) -> Value {
     match value {
         Value::Object(map) => {
-            let ordered: BTreeMap<&String, Value> =
-                map.iter().map(|(k, v)| (k, sorted(v))).collect();
+            let ordered: BTreeMap<&String, Value> = map
+                .iter()
+                .map(|(key, value)| (key, sorted(value)))
+                .collect();
             let mut out = Map::new();
             for (key, value) in ordered {
                 out.insert(key.clone(), value);
@@ -568,7 +570,7 @@ mod tests {
     #[test]
     fn a_failed_download_fails_the_rewrite() {
         let download = |_: &str| Err(DxError::failure("HTTP 404"));
-        assert!(rewrite(PINS, None, "1.2.0", &download).is_err());
+        drop(rewrite(PINS, None, "1.2.0", &download).expect_err("expected an error"));
     }
 
     #[test]
@@ -615,7 +617,13 @@ mod tests {
         let got: Vec<(&str, &str, &str)> = found
             .candidates
             .iter()
-            .map(|c| (c.package.as_str(), c.current.as_str(), c.latest.as_str()))
+            .map(|cand| {
+                (
+                    cand.package.as_str(),
+                    cand.current.as_str(),
+                    cand.latest.as_str(),
+                )
+            })
             .collect();
         assert_eq!(
             got,
@@ -647,7 +655,7 @@ mod tests {
         let packages: Vec<&str> = found
             .candidates
             .iter()
-            .map(|c| c.package.as_str())
+            .map(|cand| cand.package.as_str())
             .collect();
         assert_eq!(packages, vec!["a/pins.json", "a/pins.json#lib"]);
         assert!(found.errors.is_empty());
@@ -678,8 +686,13 @@ mod tests {
             rewrite(ARCHIVES, Some("lib"), "2.0.0", &download).unwrap(),
             None
         );
-        assert!(rewrite(ARCHIVES, Some("missing"), "2.1.0", &download).is_err());
-        assert!(rewrite(ARCHIVES, Some("unversioned"), "2.1.0", &download).is_err());
+        drop(
+            rewrite(ARCHIVES, Some("missing"), "2.1.0", &download).expect_err("expected an error"),
+        );
+        drop(
+            rewrite(ARCHIVES, Some("unversioned"), "2.1.0", &download)
+                .expect_err("expected an error"),
+        );
     }
 
     #[test]

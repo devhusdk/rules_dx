@@ -87,10 +87,10 @@ pub fn parse(set: UpdateSet, text: &str) -> Result<WidenVersion, VersionError> {
 
 fn parse_release(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
     let text = text.strip_prefix('v').unwrap_or(text);
-    let valid = text.starts_with(|c: char| c.is_ascii_digit())
+    let valid = text.starts_with(|ch: char| ch.is_ascii_digit())
         && text
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'));
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | '+'));
     if valid {
         Ok(WidenVersion::Release(text.to_owned()))
     } else {
@@ -104,7 +104,7 @@ fn parse_release(set: &'static str, text: &str) -> Result<WidenVersion, VersionE
 fn parse_digest(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
     let valid = text
         .strip_prefix("sha256:")
-        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|second| second.is_ascii_hexdigit()));
     if valid {
         Ok(WidenVersion::Digest(text.to_ascii_lowercase()))
     } else {
@@ -140,7 +140,7 @@ fn parse_gem(set: &'static str, text: &str) -> Result<WidenVersion, VersionError
     let candidate = text.strip_prefix('=').unwrap_or(text).trim();
     let valid = candidate
         .split('.')
-        .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+        .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit()));
     if valid {
         Ok(WidenVersion::Gem(candidate.to_owned()))
     } else {
@@ -152,10 +152,10 @@ fn parse_gem(set: &'static str, text: &str) -> Result<WidenVersion, VersionError
 }
 
 fn parse_opam(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let valid = text.starts_with(|c: char| c.is_ascii_digit())
+    let valid = text.starts_with(|ch: char| ch.is_ascii_digit())
         && text
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-' | '~' | '_'));
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '+' | '-' | '~' | '_'));
     if valid {
         Ok(WidenVersion::Opam(text.to_owned()))
     } else {
@@ -167,7 +167,7 @@ fn parse_opam(set: &'static str, text: &str) -> Result<WidenVersion, VersionErro
 }
 
 fn parse_cpan(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let digits = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit());
+    let digits = |part: &str| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit());
     let valid = match text.strip_prefix('v') {
         Some(dotted) => {
             let parts: Vec<&str> = dotted.split('.').collect();

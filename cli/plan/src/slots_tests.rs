@@ -3,6 +3,20 @@ use super::*;
 const DEFAULT_NESTED_BAZEL_SLOTS: u64 = dx_path::nested_bazel::SERVERS as u64;
 use std::process::{Command as Process, Stdio};
 
+const HOST: HostResources = HostResources {
+    memory: 36 << 30,
+    cpus: 8,
+};
+
+fn gate_on_host(
+    workspace: &Path,
+    env_get: &dyn Fn(&str) -> Option<String>,
+    json: bool,
+    setting: BuildSlots,
+) -> Option<Gate> {
+    Gate::from_args(workspace, env_get, json, &[], setting, HOST, &[])
+}
+
 fn hold(
     command: Command,
     workspace: &Path,
@@ -11,7 +25,7 @@ fn hold(
     json: bool,
     events: &mut dyn Write,
 ) -> Result<Option<Slot>, Stop> {
-    Gate::from_env(workspace, env_get, json, &[], BuildSlots::Auto)
+    gate_on_host(workspace, env_get, json, BuildSlots::Auto)
         .map(|gate| gate.with_pressure(Arc::new(Fixed(Some(false)))))
         .map_or(Ok(None), |gate| gate.hold(command, err, events))
 }
@@ -670,16 +684,16 @@ fn rules_dx_gate_spans_the_whole_pool() {
     let scratch = rules_dx_layout("dx-slots-pool-");
     let cache = scratch.path().to_string_lossy().into_owned();
     let get = move |name: &str| (name == "XDG_CACHE_HOME").then(|| cache.clone());
-    let gate = Gate::from_env(scratch.path(), &get, false, &[], BuildSlots::Auto).expect("gate");
+    let gate = gate_on_host(scratch.path(), &get, false, BuildSlots::Auto).expect("gate");
     let resources = gate.resources.expect("resources");
-    let memory = resources.memory;
-    assert!(resources.cpus >= 1);
-    assert_eq!(resources.reserved, 6 << 30);
-    assert_eq!(gate.count, slot_count(memory, 6 << 30));
-    assert_eq!(gate.pool, slot_count(memory, 0));
-    let consumer =
-        Gate::from_env(Path::new("/ws"), &get, false, &[], BuildSlots::Auto).expect("gate");
-    assert_eq!(consumer.pool, consumer.count);
+    assert_eq!(
+        (resources.cpus, resources.memory, resources.reserved),
+        (HOST.cpus, HOST.memory, 6 << 30)
+    );
+    assert_eq!(gate.count, 10);
+    assert_eq!(gate.pool, 12);
+    let consumer = gate_on_host(Path::new("/ws"), &get, false, BuildSlots::Auto).expect("gate");
+    assert_eq!((consumer.count, consumer.pool), (12, 12));
     let narrow = Gate::new(PathBuf::from("/slots"), 3, "r".to_owned(), false).reserving(1);
     assert_eq!(narrow.pool, 3);
 }
@@ -2165,7 +2179,7 @@ fn a_dx_call_inside_a_bazel_test_takes_no_slot_when_all_are_full() {
     let scratch = dx_test_scratch::scratch("dx-slots-bazel-test-").unwrap();
     let cache = scratch.path().to_string_lossy().into_owned();
     let dir = scratch.path().join("dx").join("slots");
-    let count = 1;
+    let count = slot_count(HOST.memory, 0);
     let _held: Vec<Slot> = (0..count)
         .map(|index| acquire(&dir, count, &format!("tree-{index}"), &mut |_| {}).expect("fill"))
         .collect();
@@ -2188,14 +2202,6 @@ fn a_dx_call_inside_a_bazel_test_takes_no_slot_when_all_are_full() {
     assert!(err.is_empty() && events.is_empty());
 }
 
-fn one_slot_env(cache: String) -> impl Fn(&str) -> Option<String> {
-    move |name: &str| match name {
-        "XDG_CACHE_HOME" => Some(cache.clone()),
-        SLOT_MEMORY_ENV => Some("1000000g".to_owned()),
-        _ => None,
-    }
-}
-
 fn busy(count: usize) -> String {
     let more = (1..count)
         .last()
@@ -2208,11 +2214,11 @@ fn waiting_prints_one_line_and_one_json_notice() {
     let scratch = dx_test_scratch::scratch("dx-slots-notice-").unwrap();
     let cache = scratch.path().to_string_lossy().into_owned();
     let dir = scratch.path().join("dx").join("slots");
-    let count = 1;
+    let count = slot_count(HOST.memory, 0);
     let held: Vec<Slot> = (0..count)
         .map(|index| acquire(&dir, count, &format!("tree-{index}"), &mut |_| {}).expect("fill"))
         .collect();
-    let get = one_slot_env(cache);
+    let get = move |name: &str| (name == "XDG_CACHE_HOME").then(|| cache.clone());
     let (mut err, rx) = Announce::new();
     let releaser = std::thread::spawn(move || released_after_wait(&rx, held));
     let mut events = Vec::new();
@@ -2277,11 +2283,11 @@ fn update_holds_no_process_slot() {
     let scratch = dx_test_scratch::scratch("dx-slots-update-").unwrap();
     let cache = scratch.path().to_string_lossy().into_owned();
     let dir = scratch.path().join("dx").join("slots");
-    let count = 1;
+    let count = slot_count(HOST.memory, 0);
     let held: Vec<Slot> = (0..count)
         .map(|index| acquire(&dir, count, &format!("tree-{index}"), &mut |_| {}).expect("fill"))
         .collect();
-    let get = one_slot_env(cache);
+    let get = move |name: &str| (name == "XDG_CACHE_HOME").then(|| cache.clone());
     let mut err = Vec::new();
     let mut events = Vec::new();
     let slot = hold(
@@ -2926,7 +2932,7 @@ fn from_args_builds_warmth_from_argv_and_rc_roots() {
         format!("--bazel-startup-option={option}").into(),
         "//...".into(),
     ];
-    let gate = Gate::from_args(&workspace, &get, false, &[], count(1), &args).expect("gate");
+    let gate = Gate::from_args(&workspace, &get, false, &[], count(1), HOST, &args).expect("gate");
     let warm = gate.warm.expect("warmth from argv");
     assert_eq!(warm.startup_options, vec![option]);
     assert_eq!(warm.output_user_root, Some(rc_root));
@@ -2934,7 +2940,7 @@ fn from_args_builds_warmth_from_argv_and_rc_roots() {
     assert_eq!(warm.workspace, workspace);
 
     let args: Vec<OsString> = vec!["slots::".into()];
-    let gate = Gate::from_args(&workspace, &get, false, &[], count(1), &args).expect("gate");
+    let gate = Gate::from_args(&workspace, &get, false, &[], count(1), HOST, &args).expect("gate");
     assert!(
         gate.warm.is_none(),
         "an argv that is not a dx command warms nothing"

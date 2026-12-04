@@ -283,7 +283,11 @@ pub fn admit_here(
     env_get: &dyn Fn(&str) -> Option<String>,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let Some(gate) = super::Gate::from_args(workspace, env_get, false, &[], setting, &[]) else {
+    let Some(host) = super::HostResources::detect() else {
+        return Ok(());
+    };
+    let Some(gate) = super::Gate::from_args(workspace, env_get, false, &[], setting, host, &[])
+    else {
         return Ok(());
     };
     let wait = dx_adopt::defaults::env_string(env_get, dx_adopt::defaults::DX_BUILD_SLOTS_WAIT_ENV)

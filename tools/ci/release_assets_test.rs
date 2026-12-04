@@ -1,6 +1,6 @@
 use dx_adopt::{DX_VERSION, MODULE_VERSION};
-use dx_module_bazel::flow::{Binding, bindings};
 use dx_module_bazel::ModuleFile;
+use dx_module_bazel::flow::{Binding, bindings};
 use dx_testing::read_runfiles;
 
 const PINS: &str = "cli/prebuilt/pins.bzl";

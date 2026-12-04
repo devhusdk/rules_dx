@@ -1,9 +1,21 @@
+"""Analysis tests for the MSVC patches to hermetic-llvm."""
+
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 
-FactsInfo = provider(fields = ["labels", "kinds", "staged"])
-FeaturesInfo = provider(fields = ["enabled"])
+FactsInfo = provider(
+    doc = "Facts gathered from a target and its dependencies.",
+    fields = {
+        "kinds": "Depset of the rule kinds seen.",
+        "labels": "Depset of the label strings seen.",
+        "staged": "Depset of the targets staged into resource directories.",
+    },
+)
+FeaturesInfo = provider(
+    doc = "Which of the requested features the C++ toolchain enables.",
+    fields = {"enabled": "List of the requested features that are enabled."},
+)
 
 def _facts_impl(target, ctx):
     staged = []

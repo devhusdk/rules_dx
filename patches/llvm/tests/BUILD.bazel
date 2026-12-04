@@ -365,3 +365,21 @@ no_copy_test(
     size = "small",
     target_under_test = "@llvm//runtimes/msvc:msvc_com_support_libraries",
 )
+
+no_copy_test(
+    name = "msvc_common_support_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_common_support_libraries",
+)
+
+no_copy_test(
+    name = "msvc_dynamic_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_dynamic_runtime_libraries",
+)
+
+no_copy_test(
+    name = "msvc_static_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_static_runtime_libraries",
+)

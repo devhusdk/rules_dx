@@ -269,10 +269,9 @@ fn tool_failed(step: &'static str, status: String, out: &[u8], token: &str) -> P
 
 fn pub_dry_run(program: &Path, staging: &Path) -> Result<(), PubError> {
     let mut cmd = scrubbed_command(program, &[PUBLISH_CHILD_ENV_KEEP, PUB_CHILD_ENV_EXTRA], &[]);
-    let _unused272 = 
-        cmd.current_dir(staging)
-            .args(["pub", "publish", "--dry-run"]),
-    ;
+    let _unused272 = cmd
+        .current_dir(staging)
+        .args(["pub", "publish", "--dry-run"]);
     let output = run_publish(&mut cmd).map_err(PubError::Run)?;
     if output.success() {
         return Ok(());

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use codegen_shard::{Error, decode_validated};
+use codegen_shard::{CodegenShardError as Error, decode_validated};
 use dx_bep::TargetOutput;
 use dx_digest::blake3 as digest;
 use dx_roots::{ExactScopeError, resolve_exact_target};

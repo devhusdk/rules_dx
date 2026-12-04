@@ -1,4 +1,8 @@
 use super::*;
+use object::pod;
+use std::env;
+use std::env::consts::ARCH;
+use std::fs;
 
 fn put(image: &mut Vec<u8>, at: usize, bytes: &[u8]) {
     if image.len() < at + bytes.len() {
@@ -239,7 +243,7 @@ fn elf_names_musl_and_static_images() {
     let fixed = inspect(&elf(elf::EM_X86_64, None, &[])).unwrap();
     assert_eq!(fixed[0].abi, Abi::Static);
     assert_eq!(fixed[0].abi.name(), "static");
-    assert_eq!(fixed[0].needed, [] as [String; 0]);
+    assert_eq!(fixed[0].needed, Vec::<String>::new());
 }
 
 #[test]
@@ -261,7 +265,7 @@ fn pe_reads_machine_subsystem_and_imports() {
     let gui = inspect(&pe(pe::IMAGE_FILE_MACHINE_ARM64, 2, None)).unwrap();
     assert_eq!(gui[0].machine, "aarch64");
     assert_eq!(gui[0].abi.name(), "msvc windows");
-    assert_eq!(gui[0].needed, [] as [String; 0]);
+    assert_eq!(gui[0].needed, Vec::<String>::new());
     let odd = inspect(&pe(pe::IMAGE_FILE_MACHINE_AMD64, 10, None)).unwrap();
     assert_eq!(odd[0].abi.name(), "msvc subsystem-10");
 }
@@ -337,14 +341,14 @@ fn wasm_reads_the_module_header() {
     assert_eq!(images[0].format.name(), "wasm");
     assert_eq!(images[0].machine, "wasm32");
     assert_eq!(images[0].abi, Abi::Static);
-    assert_eq!(images[0].needed, [] as [String; 0]);
+    assert_eq!(images[0].needed, Vec::<String>::new());
     assert_eq!(machine(module).as_deref(), Some("wasm32"));
     assert_eq!(machine(&module[..4]), None);
 }
 
 #[test]
 fn inspect_reads_the_running_test_binary() {
-    let bytes = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+    let bytes = fs::read(env::current_exe().unwrap()).unwrap();
     let images = inspect(&bytes).unwrap();
     #[cfg(windows)]
     let want = Format::Pe;
@@ -353,11 +357,7 @@ fn inspect_reads_the_running_test_binary() {
     #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
     let want = Format::Elf;
     assert_eq!(images[0].format, want);
-    assert!(
-        images
-            .iter()
-            .any(|image| image.machine == std::env::consts::ARCH)
-    );
+    assert!(images.iter().any(|image| image.machine == ARCH));
 }
 
 #[test]
@@ -597,10 +597,10 @@ fn producers_split_the_elf_comment_section() {
 
 #[test]
 fn producers_are_empty_without_a_comment_or_for_other_formats() {
-    assert_eq!(producers(&elf_comment(None)), [] as [String; 0]);
-    assert_eq!(producers(&pe(0x8664, 3, None)), [] as [String; 0]);
-    assert_eq!(producers(&pe_with_rich(&[])), [] as [String; 0]);
-    assert_eq!(producers(b"not a binary"), [] as [String; 0]);
+    assert_eq!(producers(&elf_comment(None)), Vec::<String>::new());
+    assert_eq!(producers(&pe(0x8664, 3, None)), Vec::<String>::new());
+    assert_eq!(producers(&pe_with_rich(&[])), Vec::<String>::new());
+    assert_eq!(producers(b"not a binary"), Vec::<String>::new());
 }
 
 fn pe_with_rich(entries: &[(u16, u16, u32)]) -> Vec<u8> {
@@ -647,7 +647,7 @@ fn inspect_accepts_32_bit_headers() {
     put(&mut elf32, 20, &1u32.to_le_bytes());
     put(&mut elf32, 40, &52u16.to_le_bytes());
     assert_eq!(inspect(&elf32).unwrap()[0].machine, "x86");
-    assert_eq!(producers(&elf32), [] as [String; 0]);
+    assert_eq!(producers(&elf32), Vec::<String>::new());
 
     let mut thin = macho(
         macho::CPU_TYPE_ARM64,
@@ -656,7 +656,7 @@ fn inspect_accepts_32_bit_headers() {
         &[],
     );
     put(&mut thin, 0, &macho::MH_MAGIC.to_le_bytes());
-    thin.drain(28..32);
+    let _unused = thin.drain(28..32);
     assert_eq!(inspect(&thin).unwrap()[0].machine, "aarch64");
     assert_eq!(
         inspect(&fat(&[thin.clone()])).unwrap()[0].machine,
@@ -695,7 +695,7 @@ fn machines_reads_a_big_object_header() {
     put(
         &mut object,
         12,
-        object::pod::bytes_of(&pe::ANON_OBJECT_HEADER_BIGOBJ_CLASS_ID),
+        pod::bytes_of(&pe::ANON_OBJECT_HEADER_BIGOBJ_CLASS_ID),
     );
     assert_eq!(machines(&object).unwrap(), ["x86_64"]);
 }
@@ -724,7 +724,7 @@ fn elf32_with_bad_program_headers_is_rejected() {
 fn elf_dynamic_segment_without_needed_entries_names_none() {
     let mut image = elf_with(elf::EM_X86_64, None, &["libc.so.6"], false);
     put(&mut image, 528, &u64::from(elf::DT_SONAME).to_le_bytes());
-    assert_eq!(inspect(&image).unwrap()[0].needed, [] as [String; 0]);
+    assert_eq!(inspect(&image).unwrap()[0].needed, Vec::<String>::new());
 }
 
 #[test]
@@ -747,7 +747,7 @@ fn macho_ignores_load_commands_it_does_not_read() {
 fn producers_are_empty_for_a_pe_without_a_dans_marker() {
     let mut image = pe_with_rich(&[(1, 2, 3)]);
     put(&mut image, 0x40, &0u32.to_le_bytes());
-    assert_eq!(producers(&image), [] as [String; 0]);
+    assert_eq!(producers(&image), Vec::<String>::new());
 }
 
 fn u32_of(value: usize) -> u32 {

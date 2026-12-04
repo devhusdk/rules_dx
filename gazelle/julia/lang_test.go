@@ -171,7 +171,7 @@ func TestGenerateErrors(t *testing.T) {
 			if len(result.Gen) != 0 {
 				t.Errorf("generated %s, want none", summary(result))
 			}
-			if msg := errorsText(lang); !strings.Contains(msg, tc.want) || !strings.HasPrefix(msg, "julia: pkg: ") && !strings.Contains(msg, "julia: pkg: ") {
+			if msg := errorsText(lang); !strings.Contains(msg, tc.want) || !strings.Contains(msg, "julia: pkg: ") {
 				t.Errorf("errors = %q, want %q", msg, tc.want)
 			}
 		})

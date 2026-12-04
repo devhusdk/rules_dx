@@ -226,7 +226,7 @@ func TestBeforeClearsErrorsAndIgnores(t *testing.T) {
 
 func TestLanguageMetadata(t *testing.T) {
 	l := newDotLang()
-	if l.Name() != dotLanguage || len(l.Kinds()) != 1 || l.CheckFlags(flag.NewFlagSet("test", flag.ContinueOnError), config.New()) != nil {
+	if _, ok := l.Kinds()[dotKind]; l.Name() != dotLanguage || !ok || l.CheckFlags(flag.NewFlagSet("test", flag.ContinueOnError), config.New()) != nil {
 		t.Fatal("invalid language metadata")
 	}
 	l.RegisterFlags(flag.NewFlagSet("test", flag.ContinueOnError), "update", config.New())

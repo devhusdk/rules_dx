@@ -14,7 +14,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
-	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -316,24 +315,23 @@ func TestOrderSourcesByDependencyUnit(t *testing.T) {
 	}
 }
 
-func TestDoNotSortPreservesCompileOrder(t *testing.T) {
+func TestFormattedLibraryKeepsCompileOrder(t *testing.T) {
+	result := generateFixture(t, map[string]string{
+		"pkg/demo/A.fs": "namespace Demo\n\ntype A =\n    static member Value() = B.Value() + \"a\"\n",
+		"pkg/demo/B.fs": "namespace Demo\n\ntype B =\n    static member Value() = C.Value() + \"b\"\n",
+		"pkg/demo/C.fs": "namespace Demo\n\ntype C =\n    static member Value() = \"c\"\n",
+	}, []string{"A.fs", "B.fs", "C.fs"})
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules, want 1", len(result.Gen))
+	}
 	f := rule.EmptyFile("BUILD.bazel", "pkg/demo")
-	r := rule.NewRule(LibraryKind, "demo")
-	r.SetSortedAttrs([]string{"deps"})
-	r.SetAttr("srcs", rule.UnsortedStrings([]string{"C.fs", "B.fs", "A.fs"}))
-	if comments := r.AttrComments("srcs"); comments != nil {
-		comments.Before = append(comments.Before, bzl.Comment{Token: "# do not sort: F# compile order, dependencies first"})
-	}
-	r.Insert(f)
+	result.Gen[0].Insert(f)
 	out := string(f.Format())
-	if !strings.Contains(out, "do not sort") {
-		t.Errorf("formatted output missing do-not-sort comment:\n%s", out)
-	}
 	cIdx := strings.Index(out, "\"C.fs\"")
 	bIdx := strings.Index(out, "\"B.fs\"")
 	aIdx := strings.Index(out, "\"A.fs\"")
 	if cIdx < 0 || bIdx < 0 || aIdx < 0 || !(cIdx < bIdx && bIdx < aIdx) {
-		t.Errorf("formatted order wrong, want C,B,A with do-not-sort in:\n%s", out)
+		t.Errorf("formatted order wrong, want C,B,A:\n%s", out)
 	}
 }
 

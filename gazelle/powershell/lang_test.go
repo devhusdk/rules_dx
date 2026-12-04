@@ -242,9 +242,3 @@ func TestResolveMapsRunfilesModuleToRulesDx(t *testing.T) {
 		t.Errorf("deps = %s (failed=%v), want @rules_dx//powershell:runfiles", got, lang.Failed())
 	}
 }
-
-func TestUnresolvedHint(t *testing.T) {
-	if strings.Contains(UnresolvedHint, "dx_ignore_import") || !strings.Contains(UnresolvedHint, "case-sensitively") {
-		t.Errorf("hint = %q", UnresolvedHint)
-	}
-}

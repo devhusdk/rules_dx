@@ -51,7 +51,6 @@ go_test(
     embed = [":fsharp"],
     pure = "on",
     deps = [
-        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//config",
         "@gazelle//resolve",
         "@gazelle//v2/label",

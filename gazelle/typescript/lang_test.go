@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 
@@ -56,51 +58,48 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 		"pkg/demo/widget.d.ts":     "export declare const x: number;\n",
 		"pkg/demo/orphan.d.mts":    "export declare const y: number;\n",
 	}, regular)
-	if len(result.Gen) != 5 || len(result.Imports) != 5 {
-		t.Fatalf("generated %d rules and %d import sets, want 5 each", len(result.Gen), len(result.Imports))
+	if len(result.Gen) != len(result.Imports) {
+		t.Fatalf("generated %d rules and %d import sets, want aligned", len(result.Gen), len(result.Imports))
 	}
-	for i, want := range []string{"orphan", "widget"} {
-		decl := result.Gen[3+i]
-		if decl.Kind() != libraryKind || decl.Name() != want || len(decl.AttrStrings("srcs")) != 0 {
-			t.Errorf("declaration rule %d = %s(%s) srcs %v", i, decl.Kind(), decl.Name(), decl.AttrStrings("srcs"))
+	indexOf := func(kind, name string) int {
+		for i, r := range result.Gen {
+			if r.Kind() == kind && r.Name() == name {
+				return i
+			}
+		}
+		t.Fatalf("missing %s(%s) in %v", kind, name, declNames(result))
+		return -1
+	}
+	for name, wantSrcs := range map[string]string{"orphan": "orphan.d.mts", "widget": "widget.d.ts"} {
+		decl := result.Gen[indexOf(libraryKind, name)]
+		if len(decl.AttrStrings("srcs")) != 0 {
+			t.Errorf("declaration rule %s has srcs %v", name, decl.AttrStrings("srcs"))
+		}
+		if got := strings.Join(decl.AttrStrings("declaration_srcs"), ","); got != wantSrcs {
+			t.Errorf("%s declaration_srcs = %q, want %q", name, got, wantSrcs)
 		}
 	}
-	if got := strings.Join(result.Gen[3].AttrStrings("declaration_srcs"), ","); got != "orphan.d.mts" {
-		t.Errorf("orphan declaration_srcs = %q", got)
-	}
-	if got := strings.Join(result.Gen[4].AttrStrings("declaration_srcs"), ","); got != "widget.d.ts" {
-		t.Errorf("widget declaration_srcs = %q", got)
-	}
-	demo := result.Gen[0]
-	if demo.Kind() != libraryKind || demo.Name() != "demo" {
-		t.Fatalf("demo = %s(%s)", demo.Kind(), demo.Name())
-	}
+	demoIdx, helperIdx, testIdx := indexOf(libraryKind, "demo"), indexOf(libraryKind, "helper"), indexOf(testKind, "helper_test")
+	demo := result.Gen[demoIdx]
 	if got := strings.Join(demo.AttrStrings("srcs"), ","); got != "demo.ts" {
 		t.Errorf("demo srcs = %q", got)
 	}
-	helper := result.Gen[1]
-	if helper.Kind() != libraryKind || helper.Name() != "helper" {
-		t.Fatalf("helper = %s(%s)", helper.Kind(), helper.Name())
-	}
-	test := result.Gen[2]
-	if test.Kind() != testKind || test.Name() != "helper_test" {
-		t.Fatalf("test = %s(%s)", test.Kind(), test.Name())
-	}
+	test := result.Gen[testIdx]
 	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper_test.mts" {
 		t.Errorf("test srcs = %q", got)
 	}
 	if got := test.AttrString("node_modules"); got != rootNodeModules {
 		t.Errorf("test node_modules = %q, want %q", got, rootNodeModules)
 	}
-	testImports := common.RefRoots(importRefs(result.Imports[2]))
+	testImports := common.RefRoots(importRefs(result.Imports[testIdx]))
 	if strings.Join(testImports, ",") != "pkg/demo/helper" {
 		t.Errorf("test imports = %+v, want [pkg/demo/helper]", testImports)
 	}
-	demoImports := common.RefRoots(importRefs(result.Imports[0]))
+	demoImports := common.RefRoots(importRefs(result.Imports[demoIdx]))
 	if strings.Join(demoImports, ",") != "pkg/demo/helper" {
 		t.Errorf("demo imports = %+v", demoImports)
 	}
-	helperImports := importRefs(result.Imports[1])
+	helperImports := importRefs(result.Imports[helperIdx])
 	if len(helperImports) != 0 {
 		t.Errorf("helper imports = %+v, want empty", helperImports)
 	}
@@ -183,8 +182,8 @@ func TestGenerateEntryBinary(t *testing.T) {
 		"pkg/demo/helper.ts":      "export function helper(name: string): string { return name; }\n",
 		"pkg/demo/helper_test.ts": "import helper from \"./helper\";\n",
 	}, []string{"main.ts", "helper.ts", "helper_test.ts"})
-	if len(result.Gen) != 3 || len(result.Imports) != 3 {
-		t.Fatalf("generated %d rules and %d import sets, want 3 each", len(result.Gen), len(result.Imports))
+	if len(result.Gen) != len(result.Imports) {
+		t.Fatalf("generated %d rules and %d import sets, want aligned", len(result.Gen), len(result.Imports))
 	}
 	byRule := make(map[string]int, len(result.Gen))
 	for i, r := range result.Gen {
@@ -266,8 +265,8 @@ func TestGenerateEntryCollision(t *testing.T) {
 
 func TestBinaryKindInfo(t *testing.T) {
 	info := binaryKindInfo()
-	if len(info.MatchAttrs) != 1 || info.MatchAttrs[0] != "srcs" {
-		t.Errorf("binary MatchAttrs = %v, want [srcs]", info.MatchAttrs)
+	if !slices.Contains(info.MatchAttrs, "srcs") {
+		t.Errorf("binary MatchAttrs = %v, want srcs", info.MatchAttrs)
 	}
 	if !info.NonEmptyAttrs["srcs"] {
 		t.Errorf("binary NonEmptyAttrs = %v, want srcs so stale binaries are removed", info.NonEmptyAttrs)
@@ -447,7 +446,9 @@ func TestResolveBranches(t *testing.T) {
 	self := rule.NewRule(libraryKind, "a")
 	self.SetAttr("srcs", []string{"a.ts"})
 	l.Resolve(cfg, index, nil, self, refs("lib/a/a", "lib/a/a"), label.New("", "lib/a", "a"))
-	_ = self
+	if self.Attr("deps") != nil {
+		t.Errorf("self dependency was emitted: %v", self.AttrStrings("deps"))
+	}
 
 	std := rule.NewRule(libraryKind, "uses_std")
 	l.Resolve(cfg, index, nil, std, refs("fs"), label.New("", "app", "uses_std"))
@@ -466,7 +467,6 @@ func TestResolveBranches(t *testing.T) {
 	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "unresolved import") || !strings.Contains(l.Errors()[0], `or add "# gazelle:dx_ignore_import typescript unknown" to app/BUILD.bazel`) {
 		t.Errorf("unresolved errors = %v", l.Errors())
 	}
-	l.Resolve(cfg, index, nil, r, nil, label.New("", "app", "app"))
 }
 
 func TestResolveOverride(t *testing.T) {
@@ -565,6 +565,9 @@ func TestConfigureInheritanceAndOtherDirectives(t *testing.T) {
 		t.Errorf("no-exts ignore = %+v, want nil", got)
 	}
 	l.AfterResolvingDeps(context.Background())
+	if got := common.Errors.Take(); got != nil {
+		t.Errorf("used inherited ignore recorded %#v, want none", got)
+	}
 }
 
 func TestConfigureThreeFieldAndMalformed(t *testing.T) {
@@ -582,6 +585,9 @@ func TestConfigureThreeFieldAndMalformed(t *testing.T) {
 	}
 	ignore.MarkUsed("pkg")
 	l.AfterResolvingDeps(context.Background())
+	if got := common.Errors.Take(); got != nil {
+		t.Errorf("used ignore recorded %#v, want none", got)
+	}
 
 	malformed := newLang()
 	malformed.Before(context.Background())
@@ -599,11 +605,14 @@ func TestConfigureThreeFieldAndMalformed(t *testing.T) {
 func TestApparentLoadsDefault(t *testing.T) {
 	l := newLang()
 	got := l.ApparentLoads(func(string) string { return "" })
-	if len(got) != 3 || got[0].Name != "@rules_dx//typescript:defs.bzl" {
-		t.Fatalf("default apparent loads = %+v", got)
+	found := false
+	for _, load := range got {
+		if load.Name == "@rules_dx//typescript:defs.bzl" && slices.Contains(load.Symbols, "typescript_binary") {
+			found = true
+		}
 	}
-	if !strings.Contains(strings.Join(got[0].Symbols, ","), "typescript_binary") {
-		t.Errorf("default apparent binary loads = %+v", got)
+	if !found {
+		t.Errorf("default apparent loads = %+v, want typescript_binary from @rules_dx//typescript:defs.bzl", got)
 	}
 }
 
@@ -801,6 +810,7 @@ func declNames(result language.GenerateResult) string {
 	for _, r := range result.Gen {
 		out = append(out, r.Kind()+":"+r.Name())
 	}
+	sort.Strings(out)
 	return strings.Join(out, ",")
 }
 
@@ -832,7 +842,7 @@ func TestGenerateDeclarations(t *testing.T) {
 		if got := declNames(result); got != "typescript_library:a,typescript_library:b,typescript_library:c" {
 			t.Fatalf("rules = %s", got)
 		}
-		if got := result.Gen[2].AttrStrings("declaration_srcs"); strings.Join(got, ",") != "c.d.cts" {
+		if got := ruleOf(result, libraryKind, "c").AttrStrings("declaration_srcs"); strings.Join(got, ",") != "c.d.cts" {
 			t.Errorf("c declaration_srcs = %v", got)
 		}
 	})

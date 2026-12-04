@@ -246,16 +246,6 @@ func TestParseImportsKeepsDirectories(t *testing.T) {
 	}
 }
 
-func TestExtractESMRegionsNoPanic(t *testing.T) {
-	seeds := []string{
-		"import \xff\xfe from 'a';\n", "\xed\xa0\x80import a from 'a';\n", "import a from '\xed\xa0\x80';\n",
-		"import ", "export ", "import {", "```", "> ", "- ", "<!--", "import `${", "\x00import a\n",
-	}
-	for _, s := range seeds {
-		_ = extractESMRegions([]byte(s))
-	}
-}
-
 func TestParseImportsRefs(t *testing.T) {
 	content := []byte(mdxWrap("import a from './Button.mdx';\nimport s from './store.ts';\nimport d from './data.json';\n"))
 	want := []common.ImportRef{

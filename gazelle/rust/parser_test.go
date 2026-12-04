@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 func mustParse(t *testing.T, path, src string) *FileFacts {
@@ -81,18 +79,6 @@ macro_rules! gen {
 	}
 	if facts.HasTestAttr {
 		t.Error("comment/string/macro #[test] must not trigger a unit-test target")
-	}
-}
-
-func TestParseBlockCommentNested(t *testing.T) {
-	facts := mustParse(t, "src/lib.rs", `
-pub mod visible;
-`)
-	if len(facts.Modules) != 1 || facts.Modules[0].Name != "visible" {
-		t.Errorf("modules = %+v", facts.Modules)
-	}
-	if len(facts.Uses) != 0 {
-		t.Errorf("uses = %+v, block comment must be inert", facts.Uses)
 	}
 }
 
@@ -399,17 +385,6 @@ pub(in crate::parent) mod scoped;
 	}
 	if facts.Modules[0].Name != "internal" || facts.Modules[1].Name != "scoped" {
 		t.Errorf("modules = %+v", facts.Modules)
-	}
-}
-
-func TestNormalizeIntegration(t *testing.T) {
-	facts := mustParse(t, "src/lib.rs", "mod user_profile;\n")
-	stem, err := common.Normalize(facts.Modules[0].Name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stem != "user_profile" {
-		t.Errorf("stem = %q", stem)
 	}
 }
 

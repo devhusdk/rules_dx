@@ -256,13 +256,6 @@ func TestResolveFindsLibraryByImportName(t *testing.T) {
 	}
 }
 
-func TestResolveReportsUnknownModules(t *testing.T) {
-	_, lang := resolveWith(t, nil, []string{"missing"})
-	if !failed(lang) {
-		t.Fatal("an unknown module resolved")
-	}
-}
-
 func TestUnresolvedImportFailsGeneration(t *testing.T) {
 	_, lang := resolveWith(t, nil, []string{"missing"})
 	lang.(*zigLang).AfterResolvingDeps(context.Background())

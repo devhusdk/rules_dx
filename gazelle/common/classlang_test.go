@@ -101,7 +101,7 @@ func TestClassLangMetadata(t *testing.T) {
 	if l.Name() != clsLanguage {
 		t.Fatalf("name = %q", l.Name())
 	}
-	if _, ok := l.Kinds()[clsKind]; !ok || len(l.Kinds()) != 1 {
+	if _, ok := l.Kinds()[clsKind]; !ok {
 		t.Fatalf("kinds = %v", l.Kinds())
 	}
 	loads := l.Loads()

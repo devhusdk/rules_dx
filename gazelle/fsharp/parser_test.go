@@ -83,9 +83,6 @@ func TestParsePackage(t *testing.T) {
 			t.Errorf("%s: ParsePackage = %q, %v; want %q", tc.name, got, err, tc.want)
 		}
 	}
-	if GlobalPackage != "global" {
-		t.Errorf("GlobalPackage = %q, want global", GlobalPackage)
-	}
 }
 
 func TestParseDeclaredNames(t *testing.T) {

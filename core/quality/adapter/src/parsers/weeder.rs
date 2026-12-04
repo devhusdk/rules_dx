@@ -16,6 +16,12 @@ fn weed(line: &str) -> Option<(&str, u64, u64, &str)> {
     Some((parts.next()?, line_number, column, declaration.trim()))
 }
 
+/// Parses weeder.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_weeder(
     stdout: &[u8],
     stderr: &[u8],
@@ -23,7 +29,7 @@ pub fn parse_weeder(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, stdout)?;
-    if !matches!(code, Some(0 | WEEDS_EXIT)) {
+    if !matches!(code, Some(0_i32 | WEEDS_EXIT)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -61,7 +67,7 @@ pub fn parse_weeder(
             },
         });
     }
-    if findings.is_empty() != (code == Some(0)) {
+    if findings.is_empty() != (code == Some(0_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with {} weeds", code_name(code), findings.len()),
@@ -112,13 +118,25 @@ mod tests {
     #[test]
     fn weeder_fails_closed() {
         let weed = "lib-0.1-inplace: /s/src/Lib.hs:7:1: orphan\n";
-        assert!(parse(weed, 0).is_err());
-        assert!(parse("", WEEDS_EXIT).is_err());
-        assert!(parse("", 1).is_err());
-        assert!(parse_weeder(b"", b"", None, &FILES).is_err());
-        assert!(parse("not a weed\n", WEEDS_EXIT).is_err());
-        assert!(parse("u: /s/src/Lib.hs:0:1: x\n", WEEDS_EXIT).is_err());
-        assert!(parse("u: /s/src/Other.hs:7:1: x\n", WEEDS_EXIT).is_err());
-        assert!(parse_weeder(&[0xff, 0xfe], b"", Some(WEEDS_EXIT), &FILES).is_err());
+        assert!(parse(weed, 0).err().is_some());
+        assert!(parse("", WEEDS_EXIT).err().is_some());
+        assert!(parse("", 1).err().is_some());
+        assert!(parse_weeder(b"", b"", None, &FILES).err().is_some());
+        assert!(parse("not a weed\n", WEEDS_EXIT).err().is_some());
+        assert!(
+            parse("u: /s/src/Lib.hs:0:1: x\n", WEEDS_EXIT)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse("u: /s/src/Other.hs:7:1: x\n", WEEDS_EXIT)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_weeder(&[0xff, 0xfe], b"", Some(WEEDS_EXIT), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

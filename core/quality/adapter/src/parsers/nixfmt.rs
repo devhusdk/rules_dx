@@ -4,6 +4,12 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "nixfmt";
 
+/// Parses nixfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_nixfmt(
     stdout: &[u8],
     stderr: &[u8],
@@ -23,9 +29,9 @@ pub fn parse_nixfmt(
     }
 }
 
-enum Header<'a> {
-    Unformatted(&'a str),
-    Located(&'a str, u64, u64),
+enum Header<'input> {
+    Unformatted(&'input str),
+    Located(&'input str, u64, u64),
 }
 
 fn records(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
@@ -106,7 +112,7 @@ fn is_source_line(line: &str) -> bool {
             .is_some_and(|rest| rest.starts_with(" |"))
 }
 
-fn header<'a>(line: &str, files: &[&'a str]) -> Result<Option<Header<'a>>, ParseError> {
+fn header<'input>(line: &str, files: &[&'input str]) -> Result<Option<Header<'input>>, ParseError> {
     if let Some(path) = line.strip_suffix(": not formatted") {
         return Ok(Some(Header::Unformatted(known_native(TOOL, files, path)?)));
     }
@@ -145,7 +151,7 @@ mod tests {
 
     #[test]
     fn nixfmt_clean_is_empty() {
-        let actual = run("", Some(0)).expect("ok");
+        let actual = run("", Some(0_i32)).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -153,7 +159,7 @@ mod tests {
     fn nixfmt_reports_unformatted_files() {
         let findings = run(
             "/s/a.nix: not formatted\n/s/c.nix: not formatted\n",
-            Some(1),
+            Some(1_i32),
         )
         .expect("ok");
         assert_eq!(findings.len(), 2);
@@ -164,7 +170,7 @@ mod tests {
 
     #[test]
     fn nixfmt_locates_a_syntax_error() {
-        let findings = run(BROKEN, Some(1)).expect("ok");
+        let findings = run(BROKEN, Some(1_i32)).expect("ok");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/b.nix");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
@@ -176,7 +182,7 @@ mod tests {
     #[test]
     fn nixfmt_reads_mixed_records() {
         let err = format!("/s/a.nix: not formatted\n{BROKEN}");
-        let findings = run(&err, Some(1)).expect("ok");
+        let findings = run(&err, Some(1_i32)).expect("ok");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(findings[1].finding.severity, ToolSeverity::Error);
@@ -184,33 +190,63 @@ mod tests {
 
     #[test]
     fn nixfmt_never_reports_a_failure_as_clean() {
-        assert!(run("", Some(1)).is_err());
-        assert!(run("", Some(2)).is_err());
-        assert!(run("", None).is_err());
-        assert!(run("", Some(3)).is_err());
-        assert!(run("boom\n", Some(1)).is_err());
-        assert!(run("warning\n", Some(0)).is_err());
-        assert!(run("/s/a.nix: not formatted\n", Some(0)).is_err());
-        assert!(run("/s/other.nix: not formatted\n", Some(1)).is_err());
-        assert!(run("/s/other.nix:1:1:\n  |\n", Some(1)).is_err());
-        assert!(run("stray\n/s/a.nix: not formatted\n", Some(1)).is_err());
+        assert!(run("", Some(1_i32)).err().is_some());
+        assert!(run("", Some(2_i32)).err().is_some());
+        assert!(run("", None).err().is_some());
+        assert!(run("", Some(3_i32)).err().is_some());
+        assert!(run("boom\n", Some(1_i32)).err().is_some());
+        assert!(run("warning\n", Some(0_i32)).err().is_some());
+        assert!(
+            run("/s/a.nix: not formatted\n", Some(0_i32))
+                .err()
+                .is_some()
+        );
+        assert!(
+            run("/s/other.nix: not formatted\n", Some(1_i32))
+                .err()
+                .is_some()
+        );
+        assert!(run("/s/other.nix:1:1:\n  |\n", Some(1_i32)).err().is_some());
+        assert!(
+            run("stray\n/s/a.nix: not formatted\n", Some(1_i32))
+                .err()
+                .is_some()
+        );
         assert!(
             run(
                 "\u{1b}[33m/s/a.nix is a symbolic link\u{1b}[39m\n/s/a.nix: not formatted\n",
-                Some(1)
+                Some(1_i32)
             )
-            .is_err()
+            .err()
+            .is_some()
         );
         assert!(
             run(
                 &format!("{BROKEN}nixfmt: Uncaught exception ghc-internal:IOException:\n"),
-                Some(1)
+                Some(1_i32)
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(parse_nixfmt(b"x\n", b"", Some(0), &FILES).is_err());
-        assert!(parse_nixfmt(b"x\n", b"/s/a.nix: not formatted\n", Some(1), &FILES).is_err());
-        assert!(parse_nixfmt(b"", &[0xff], Some(1), &FILES).is_err());
-        assert!(parse_nixfmt(&[0xff], b"", Some(0), &FILES).is_err());
+        assert!(
+            parse_nixfmt(b"x\n", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_nixfmt(b"x\n", b"/s/a.nix: not formatted\n", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_nixfmt(b"", &[0xff], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_nixfmt(&[0xff], b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

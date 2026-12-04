@@ -4,6 +4,12 @@ use super::{FileFinding, ParseError, as_text, finding};
 
 const TOOL: &str = "luals";
 
+/// Parses luals.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, stdout)?;
     let report: serde_json::Value = serde_json::from_str(text.trim())
@@ -207,11 +213,23 @@ mod tests {
 
     #[test]
     fn luals_malformed_reports_fail_the_run() {
-        assert!(parse_luals(b"", &[]).is_err());
-        assert!(parse_luals(b"not json", &[]).is_err());
-        assert!(parse_luals(b"\"x\"", &[]).is_err());
-        assert!(parse_luals(br#"{"/s/a.lua":[]}"#, &["/s/a.lua"]).is_err());
-        assert!(parse_luals(br#"{"file:///s/a.lua":{}}"#, &["/s/a.lua"]).is_err());
-        assert!(parse_luals(br#"{"file:///s/a.lua":[{"message":"m"}]}"#, &["/s/a.lua"]).is_err());
+        assert!(parse_luals(b"", &[]).err().is_some());
+        assert!(parse_luals(b"not json", &[]).err().is_some());
+        assert!(parse_luals(b"\"x\"", &[]).err().is_some());
+        assert!(
+            parse_luals(br#"{"/s/a.lua":[]}"#, &["/s/a.lua"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_luals(br#"{"file:///s/a.lua":{}}"#, &["/s/a.lua"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_luals(br#"{"file:///s/a.lua":[{"message":"m"}]}"#, &["/s/a.lua"])
+                .err()
+                .is_some()
+        );
     }
 }

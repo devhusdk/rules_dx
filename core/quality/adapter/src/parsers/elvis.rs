@@ -8,6 +8,12 @@ const FAILED: &str = "Elvis: linting failed";
 
 const ERROR: &str = "Error: ";
 
+/// Parses elvis.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_elvis(
     stdout: &[u8],
     stderr: &[u8],
@@ -16,7 +22,7 @@ pub fn parse_elvis(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let out = as_text(TOOL, stdout)?;
     let err = as_text(TOOL, stderr)?;
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {}: {}{}", code_name(code), out.trim(), err.trim()),
@@ -43,7 +49,7 @@ pub fn parse_elvis(
     if !errors.is_empty() {
         return Err(ParseError::shape(TOOL, errors.join("; ")));
     }
-    if code == Some(1) && findings.is_empty() {
+    if code == Some(1_i32) && findings.is_empty() {
         return Err(ParseError::shape(TOOL, "exit 1 with no findings"));
     }
     findings.sort_by(|a, b| {
@@ -118,7 +124,7 @@ mod tests {
     fn elvis_reports_findings_sorted_with_their_column() {
         let files = ["src/sub/dirty.erl", "src/clean.erl"];
         let findings =
-            parse_elvis(DIRTY.as_bytes(), FAILED.as_bytes(), Some(1), &files).expect("parsed");
+            parse_elvis(DIRTY.as_bytes(), FAILED.as_bytes(), Some(1_i32), &files).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].finding.rule_id, "function_naming_convention");
         assert_eq!(findings[1].finding.rule_id, "no_debug_call");
@@ -141,14 +147,14 @@ mod tests {
     fn elvis_accepts_findings_on_a_clean_exit_and_a_quiet_clean_run() {
         let files = ["src/sub/dirty.erl"];
         assert_eq!(
-            parse_elvis(DIRTY.as_bytes(), b"", Some(0), &files)
+            parse_elvis(DIRTY.as_bytes(), b"", Some(0_i32), &files)
                 .expect("parsed")
                 .len(),
             2
         );
-        let actual = parse_elvis(b"", b"", Some(0), &files).expect("parsed");
+        let actual = parse_elvis(b"", b"", Some(0_i32), &files).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        let actual = parse_elvis(b"\n", b"\n", Some(0), &files).expect("parsed");
+        let actual = parse_elvis(b"\n", b"\n", Some(0_i32), &files).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -158,7 +164,7 @@ mod tests {
         let plain = parse_elvis(
             b"a.erl:3:max_module_length:module too long\n",
             b"",
-            Some(1),
+            Some(1_i32),
             &files,
         )
         .expect("parsed");
@@ -167,7 +173,7 @@ mod tests {
         let lined = parse_elvis(
             b"a.erl:3:line_length:At line 3, it is long\n",
             b"",
-            Some(1),
+            Some(1_i32),
             &files,
         )
         .expect("parsed");
@@ -175,18 +181,18 @@ mod tests {
         let odd = parse_elvis(
             b"a.erl:3:r:At line 3, column x, odd\n",
             b"",
-            Some(1),
+            Some(1_i32),
             &files,
         )
         .expect("parsed");
         assert_eq!(odd[0].finding.message, "column x, odd");
-        let bare =
-            parse_elvis(b"a.erl:3:r:At line 3, column 4\n", b"", Some(1), &files).expect("parsed");
+        let bare = parse_elvis(b"a.erl:3:r:At line 3, column 4\n", b"", Some(1_i32), &files)
+            .expect("parsed");
         assert_eq!(bare[0].finding.message, "column 4");
         let other_line = parse_elvis(
             b"a.erl:0:r:At line 9, column 4, far\n",
             b"",
-            Some(1),
+            Some(1_i32),
             &files,
         )
         .expect("parsed");
@@ -198,29 +204,81 @@ mod tests {
     fn elvis_rejects_output_outside_the_grammar() {
         let files = ["a.erl"];
         assert!(matches!(
-            parse_elvis(b"b.erl:1:r:m\n", b"", Some(1), &files),
+            parse_elvis(b"b.erl:1:r:m\n", b"", Some(1_i32), &files),
             Err(ParseError::UnknownFile { path, .. }) if path == "b.erl"
         ));
-        assert!(parse_elvis(b"something else\n", b"", Some(1), &files).is_err());
-        assert!(parse_elvis(b"a.erl:x:r:m\n", b"", Some(1), &files).is_err());
-        assert!(parse_elvis(b"a.erl:1:Bad Rule:m\n", b"", Some(1), &files).is_err());
-        assert!(parse_elvis(b"a.erl:1::m\n", b"", Some(1), &files).is_err());
-        assert!(parse_elvis(b"a.erl:1:r: \n", b"", Some(1), &files).is_err());
-        assert!(parse_elvis(b"a.erl:1:r\n", b"", Some(1), &files).is_err());
-        assert!(parse_elvis(b"", FAILED.as_bytes(), Some(1), &files).is_err());
-        assert!(parse_elvis(b"a.erl:1:r:m\n", b"", Some(2), &files).is_err());
-        assert!(parse_elvis(b"a.erl:1:r:m\n", b"", None, &files).is_err());
-        assert!(parse_elvis(&[0xff], b"", Some(0), &files).is_err());
-        assert!(parse_elvis(b"", &[0xff], Some(0), &files).is_err());
+        assert!(
+            parse_elvis(b"something else\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:x:r:m\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:Bad Rule:m\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1::m\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r: \n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"", FAILED.as_bytes(), Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r:m\n", b"", Some(2_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r:m\n", b"", None, &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(&[0xff], b"", Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"", &[0xff], Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn elvis_fails_on_error_lines_and_unexpected_stderr() {
         let files = ["a.erl"];
         let config = b"Error: in file 'dx.config', key 'config', at list position number 1, yielded no files to analyse in [\"src/*.erl\"].\n";
-        let err = parse_elvis(config, FAILED.as_bytes(), Some(1), &files).expect_err("error");
+        let err = parse_elvis(config, FAILED.as_bytes(), Some(1_i32), &files).expect_err("error");
         assert!(err.to_string().contains("yielded no files"), "{err}");
-        assert!(parse_elvis(b"Error: {enoent,\"a.erl\"}.\n", b"", Some(1), &files).is_err());
-        assert!(parse_elvis(b"a.erl:1:r:m\n", b"escript: crash\n", Some(1), &files).is_err());
+        assert!(
+            parse_elvis(b"Error: {enoent,\"a.erl\"}.\n", b"", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_elvis(b"a.erl:1:r:m\n", b"escript: crash\n", Some(1_i32), &files)
+                .err()
+                .is_some()
+        );
     }
 }

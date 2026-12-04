@@ -43,13 +43,19 @@ fn position(what: &str, at: &Position) -> Result<TextPosition, ParseError> {
     })
 }
 
+/// Parses fortitude.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_fortitude(
     stdout: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     check_output_size(TOOL, stdout)?;
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
@@ -60,7 +66,7 @@ pub fn parse_fortitude(
             tool: TOOL,
             detail: err.to_string(),
         })?;
-    if diagnostics.is_empty() != (code == Some(0)) {
+    if diagnostics.is_empty() != (code == Some(0_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -103,13 +109,13 @@ mod tests {
 
     #[test]
     fn fortitude_is_clean_on_an_empty_array_and_exit_zero() {
-        let actual = parse_fortitude(b"[]", Some(0), &FILES).expect("parsed");
+        let actual = parse_fortitude(b"[]", Some(0_i32), &FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn fortitude_locates_each_diagnostic() {
-        let findings = parse_fortitude(DIRTY.as_bytes(), Some(1), &FILES).expect("parsed");
+        let findings = parse_fortitude(DIRTY.as_bytes(), Some(1_i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/fortran/a.f90");
         assert_eq!(findings[0].finding.tool_id, "fortitude");
@@ -127,7 +133,7 @@ mod tests {
 
     #[test]
     fn fortitude_reports_a_syntax_error_as_a_finding() {
-        let findings = parse_fortitude(SYNTAX.as_bytes(), Some(1), &FILES).expect("parsed");
+        let findings = parse_fortitude(SYNTAX.as_bytes(), Some(1_i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/fortran/b.F90");
         assert_eq!(findings[0].finding.rule_id, "E001");
@@ -135,20 +141,52 @@ mod tests {
 
     #[test]
     fn fortitude_fails_closed() {
-        assert!(parse_fortitude(b"[]", Some(1), &FILES).is_err());
-        assert!(parse_fortitude(DIRTY.as_bytes(), Some(0), &FILES).is_err());
-        assert!(parse_fortitude(b"[]", Some(2), &FILES).is_err());
-        assert!(parse_fortitude(DIRTY.as_bytes(), Some(2), &FILES).is_err());
-        assert!(parse_fortitude(b"[]", None, &FILES).is_err());
-        assert!(parse_fortitude(&DIRTY.as_bytes()[..60], Some(1), &FILES).is_err());
-        assert!(parse_fortitude(b"error: bad flag", Some(1), &FILES).is_err());
-        assert!(parse_fortitude(b"", Some(0), &FILES).is_err());
-        assert!(parse_fortitude(&[0xff, 0xfe], Some(1), &FILES).is_err());
-        assert!(parse_fortitude(DIRTY.as_bytes(), Some(1), &["/s/other.f90"]).is_err());
+        assert!(parse_fortitude(b"[]", Some(1_i32), &FILES).err().is_some());
+        assert!(
+            parse_fortitude(DIRTY.as_bytes(), Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_fortitude(b"[]", Some(2_i32), &FILES).err().is_some());
+        assert!(
+            parse_fortitude(DIRTY.as_bytes(), Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_fortitude(b"[]", None, &FILES).err().is_some());
+        assert!(
+            parse_fortitude(&DIRTY.as_bytes()[..60], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_fortitude(b"error: bad flag", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_fortitude(b"", Some(0_i32), &FILES).err().is_some());
+        assert!(
+            parse_fortitude(&[0xff, 0xfe], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_fortitude(DIRTY.as_bytes(), Some(1_i32), &["/s/other.f90"])
+                .err()
+                .is_some()
+        );
         let zero = DIRTY.replace(r#""column":1,"row":1"#, r#""column":0,"row":1"#);
-        assert!(parse_fortitude(zero.as_bytes(), Some(1), &FILES).is_err());
+        assert!(
+            parse_fortitude(zero.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let odd = DIRTY.replace("\"error\"", "\"fatal\"");
-        assert!(parse_fortitude(odd.as_bytes(), Some(1), &FILES).is_err());
+        assert!(
+            parse_fortitude(odd.as_bytes(), Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[cfg(windows)]
@@ -156,6 +194,10 @@ mod tests {
     fn fortitude_accepts_either_separator_on_windows() {
         let files = ["C:\\s\\fortran\\a.f90"];
         let report = DIRTY.replace("/s/fortran/a.f90", "C:/s/fortran/a.f90");
-        assert!(parse_fortitude(report.as_bytes(), Some(1), &files).is_ok());
+        assert!(
+            parse_fortitude(report.as_bytes(), Some(1), &files)
+                .ok()
+                .is_some()
+        );
     }
 }

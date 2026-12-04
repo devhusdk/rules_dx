@@ -14,6 +14,12 @@ const SYNTAX: Dialect = Dialect {
     bracket_rule: false,
 };
 
+/// Parses swift format.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_swift_format(
     stdout: &[u8],
     stderr: &[u8],
@@ -92,11 +98,15 @@ mod tests {
 
     #[test]
     fn swift_format_fails_closed_on_anything_it_does_not_know() {
-        assert!(run(b"", b"boom\n", 1, UNTIDY).is_err());
-        assert!(run(TIDY, b"", 2, TIDY).is_err());
-        assert!(parse_swift_format(TIDY, b"", None, TIDY, FILE).is_err());
-        assert!(run(b"", b"", 0, UNTIDY).is_err());
-        assert!(run(TIDY, b"", 0, &[0xff]).is_err());
-        assert!(run(TIDY, &[0xff], 0, TIDY).is_err());
+        assert!(run(b"", b"boom\n", 1, UNTIDY).err().is_some());
+        assert!(run(TIDY, b"", 2, TIDY).err().is_some());
+        assert!(
+            parse_swift_format(TIDY, b"", None, TIDY, FILE)
+                .err()
+                .is_some()
+        );
+        assert!(run(b"", b"", 0, UNTIDY).err().is_some());
+        assert!(run(TIDY, b"", 0, &[0xff]).err().is_some());
+        assert!(run(TIDY, &[0xff], 0, TIDY).err().is_some());
     }
 }

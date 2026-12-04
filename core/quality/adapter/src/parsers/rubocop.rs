@@ -2,6 +2,12 @@ use std::path::Path;
 
 use super::{FileFinding, ParseError, rubocop_json};
 
+/// Parses rubocop.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_rubocop(
     stdout: &[u8],
     stderr: &[u8],
@@ -23,41 +29,73 @@ mod tests {
     #[test]
     fn rubocop_reports_json_offenses() {
         let root = Path::new("");
-        let findings =
-            parse_rubocop(DIRTY.as_bytes(), b"", Some(1), &["Sample.rb"], root).expect("parsed");
+        let findings = parse_rubocop(DIRTY.as_bytes(), b"", Some(1_i32), &["Sample.rb"], root)
+            .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "Style/StringLiterals");
-        let clean =
-            parse_rubocop(CLEAN.as_bytes(), b"", Some(0), &["Sample.rb"], root).expect("parsed");
+        let clean = parse_rubocop(CLEAN.as_bytes(), b"", Some(0_i32), &["Sample.rb"], root)
+            .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_rubocop(b"", b"", Some(1), &["Sample.rb"], root).is_err());
-        assert!(parse_rubocop(DIRTY.as_bytes(), b"", Some(1), &["other.rb"], root).is_err());
-        assert!(parse_rubocop(&[0xff], b"", Some(0), &["x"], root).is_err());
+        assert!(
+            parse_rubocop(b"", b"", Some(1_i32), &["Sample.rb"], root)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_rubocop(DIRTY.as_bytes(), b"", Some(1_i32), &["other.rb"], root)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_rubocop(&[0xff], b"", Some(0_i32), &["x"], root)
+                .err()
+                .is_some()
+        );
     }
     #[test]
     fn rubocop_names_files_relative_to_the_run_directory() {
         let cwd = Path::new("/scratch");
-        let findings = parse_rubocop(DIRTY.as_bytes(), b"", Some(1), &["/scratch/Sample.rb"], cwd)
-            .expect("parsed");
+        let findings = parse_rubocop(
+            DIRTY.as_bytes(),
+            b"",
+            Some(1_i32),
+            &["/scratch/Sample.rb"],
+            cwd,
+        )
+        .expect("parsed");
         assert_eq!(findings[0].file, "/scratch/Sample.rb");
-        assert!(parse_rubocop(DIRTY.as_bytes(), b"", Some(1), &["/other/Sample.rb"], cwd).is_err());
+        assert!(
+            parse_rubocop(
+                DIRTY.as_bytes(),
+                b"",
+                Some(1_i32),
+                &["/other/Sample.rb"],
+                cwd
+            )
+            .err()
+            .is_some()
+        );
     }
     #[test]
     fn rubocop_syntax_errors_are_errors_and_info_is_info() {
         let root = Path::new("");
         let syntax =
-            parse_rubocop(SYNTAX.as_bytes(), b"", Some(1), &["bad.rb"], root).expect("parsed");
+            parse_rubocop(SYNTAX.as_bytes(), b"", Some(1_i32), &["bad.rb"], root).expect("parsed");
         assert_eq!(syntax[0].finding.severity, ToolSeverity::Error);
         assert_eq!(syntax[0].finding.rule_id, "Lint/Syntax");
         let info =
-            parse_rubocop(INFO.as_bytes(), b"", Some(1), &["Sample.rb"], root).expect("parsed");
+            parse_rubocop(INFO.as_bytes(), b"", Some(1_i32), &["Sample.rb"], root).expect("parsed");
         assert_eq!(info[0].finding.severity, ToolSeverity::Info);
     }
     #[test]
     fn rubocop_failing_without_offenses_is_an_error() {
         let root = Path::new("");
-        assert!(parse_rubocop(CLEAN.as_bytes(), b"", Some(2), &["Sample.rb"], root).is_err());
-        let err = parse_rubocop(CLEAN.as_bytes(), b"", Some(1), &["Sample.rb"], root)
+        assert!(
+            parse_rubocop(CLEAN.as_bytes(), b"", Some(2_i32), &["Sample.rb"], root)
+                .err()
+                .is_some()
+        );
+        let err = parse_rubocop(CLEAN.as_bytes(), b"", Some(1_i32), &["Sample.rb"], root)
             .expect_err("exit 1 without offenses");
         assert!(
             err.to_string().contains("exit 1 with no diagnostics"),
@@ -69,7 +107,7 @@ mod tests {
         let root = Path::new("");
         let stderr =
             b"\n1 error occurred:\nAn error occurred while Style/Foo cop was inspecting a.rb.\n";
-        let err = parse_rubocop(DIRTY.as_bytes(), stderr, Some(1), &["Sample.rb"], root)
+        let err = parse_rubocop(DIRTY.as_bytes(), stderr, Some(1_i32), &["Sample.rb"], root)
             .expect_err("crash");
         let text = err.to_string();
         assert!(
@@ -78,30 +116,34 @@ mod tests {
             ),
             "{text}"
         );
-        let err = parse_rubocop(CLEAN.as_bytes(), stderr, Some(1), &["Sample.rb"], root)
+        let err = parse_rubocop(CLEAN.as_bytes(), stderr, Some(1_i32), &["Sample.rb"], root)
             .expect_err("crash without offenses");
         assert!(err.to_string().contains("cop crashed"), "{err}");
         assert!(
-            parse_rubocop(b"not json", stderr, Some(0), &["Sample.rb"], root)
+            parse_rubocop(b"not json", stderr, Some(0_i32), &["Sample.rb"], root)
                 .expect_err("crash before json")
                 .to_string()
                 .contains("cop crashed")
         );
         let summary = b"\x1b[31m2 errors occurred:\x1b[0m\n";
-        let err = parse_rubocop(DIRTY.as_bytes(), summary, Some(1), &["Sample.rb"], root)
+        let err = parse_rubocop(DIRTY.as_bytes(), summary, Some(1_i32), &["Sample.rb"], root)
             .expect_err("summary only");
         assert!(
             err.to_string().contains("cop crashed: 2 errors occurred:"),
             "{err}"
         );
         let bytes = b"1 error occurred:\n\xff\xfe backtrace\n";
-        assert!(parse_rubocop(DIRTY.as_bytes(), bytes, Some(1), &["Sample.rb"], root).is_err());
+        assert!(
+            parse_rubocop(DIRTY.as_bytes(), bytes, Some(1_i32), &["Sample.rb"], root)
+                .err()
+                .is_some()
+        );
     }
     #[test]
     fn rubocop_config_error_with_offenses_is_an_error() {
         let root = Path::new("");
         let stderr = b"Error: unrecognized cop or department Foo/Bar\n";
-        let err = parse_rubocop(DIRTY.as_bytes(), stderr, Some(2), &["Sample.rb"], root)
+        let err = parse_rubocop(DIRTY.as_bytes(), stderr, Some(2_i32), &["Sample.rb"], root)
             .expect_err("exit 2");
         let text = err.to_string();
         assert!(text.contains("exit 2"), "{text}");
@@ -117,10 +159,10 @@ mod tests {
         let root = Path::new("");
         let stderr = b"Warning: Lint/Foo has the wrong namespace - should be Style\n\
             Style/Bar has been deprecated. 1 errors are not counted.\n";
-        let findings =
-            parse_rubocop(DIRTY.as_bytes(), stderr, Some(1), &["Sample.rb"], root).expect("parsed");
+        let findings = parse_rubocop(DIRTY.as_bytes(), stderr, Some(1_i32), &["Sample.rb"], root)
+            .expect("parsed");
         assert_eq!(findings.len(), 1);
-        let info = parse_rubocop(INFO.as_bytes(), b"", Some(0), &["Sample.rb"], root)
+        let info = parse_rubocop(INFO.as_bytes(), b"", Some(0_i32), &["Sample.rb"], root)
             .expect("info only exits 0");
         assert_eq!(info[0].finding.severity, ToolSeverity::Info);
     }

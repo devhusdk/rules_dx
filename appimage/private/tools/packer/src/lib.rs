@@ -11,34 +11,63 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
+use std::env;
+use std::ffi::OsStr;
 
 const FIXED_ARGS: usize = 13;
 
+/// Entry.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Entry {
+    /// Lib.
     Lib(PathBuf),
+    /// Notice.
     Notice(PathBuf),
+    /// Data.
+    /// Data.
+    /// Data.
     Data { rel: String, src: PathBuf },
 }
 
+/// Request.
 #[derive(Debug)]
 pub struct Request {
+    /// Tools.
     pub tools: PathBuf,
+    /// Runtime.
     pub runtime: PathBuf,
+    /// Name.
     pub name: String,
+    /// Version.
     pub version: String,
+    /// Image.
     pub image: PathBuf,
+    /// Identity.
     pub identity: PathBuf,
+    /// Binary.
     pub binary: PathBuf,
+    /// Desktop.
     pub desktop: PathBuf,
+    /// Icon.
     pub icon: PathBuf,
+    /// Arch.
     pub arch: String,
+    /// Tool version.
     pub tool_version: String,
+    /// Runtime version.
     pub runtime_version: String,
+    /// Squashfs version.
     pub squashfs_version: String,
+    /// Entries.
     pub entries: Vec<Entry>,
 }
 
+/// Parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse(args: &[String]) -> Result<Request, String> {
     let [
         tools,
@@ -96,7 +125,7 @@ fn parse_entry(entry: &str) -> Result<Entry, String> {
             .split_once(':')
             .ok_or_else(|| format!("malformed data entry '{entry}'"))?;
         return Ok(Entry::Data {
-            rel: rel.to_string(),
+            rel: rel.to_owned(),
             src: src.into(),
         });
     }
@@ -110,7 +139,9 @@ fn hash_file(path: &Path) -> Result<String, String> {
     dx_digest::sha256_reader_hex(file).map_err(|e| format!("read {}: {e}", path.display()))
 }
 
+/// Highest glibc.
 #[must_use]
+#[inline]
 pub fn highest_glibc(bytes: &[u8]) -> Option<Vec<u64>> {
     const MARK: &[u8] = b"GLIBC_";
     let mut best: Option<Vec<u64>> = None;
@@ -140,7 +171,9 @@ pub fn highest_glibc(bytes: &[u8]) -> Option<Vec<u64>> {
     best
 }
 
+/// Interpreter.
 #[must_use]
+#[inline]
 pub fn interpreter(bytes: &[u8]) -> Option<String> {
     const LIB: &[u8] = b"/lib";
     const LD: &[u8] = b"/ld-linux";
@@ -207,7 +240,7 @@ fn copy(src: &Path, dest: &Path) -> Result<(), String> {
         .map_err(|e| format!("chmod {}: {e}", dest.display()))
 }
 
-fn base(path: &Path) -> Result<&std::ffi::OsStr, String> {
+fn base(path: &Path) -> Result<&OsStr, String> {
     path.file_name()
         .ok_or_else(|| format!("{} has no file name", path.display()))
 }
@@ -233,6 +266,12 @@ fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<String, PathBuf>) -> Result<
     Ok(())
 }
 
+/// Pack.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn pack(request: &Request) -> Result<(), String> {
     let work = PathBuf::from(format!("{}.work", request.image.display()));
     dx_atomic_fs::discard_dir(&work);
@@ -345,15 +384,20 @@ fn check_desktop(desktop: &Path, name: &str) -> Result<(), String> {
     }
 }
 
+/// FILE COMMAND.
 pub const FILE_COMMAND: &str = "file";
 
+/// Refuse file.
 #[must_use]
+#[inline]
 pub fn refuse_file() -> u8 {
     eprintln!("dx_appimage: the file command is not provided; set ARCH and pass --no-appstream");
     2
 }
 
+/// Run.
 #[must_use]
+#[inline]
 pub fn run(args: &[String]) -> u8 {
     match parse(args).and_then(|request| pack(&request)) {
         Ok(()) => 0,
@@ -374,7 +418,7 @@ fn tool_path(request: &Request, work: &Path) -> Result<PathBuf, String> {
         std::os::unix::fs::symlink(entry.path(), dir.join(entry.file_name()))
             .map_err(|e| format!("link {}: {e}", entry.path().display()))?;
     }
-    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    let me = env::current_exe().map_err(|e| e.to_string())?;
     std::os::unix::fs::symlink(me, dir.join(FILE_COMMAND))
         .map_err(|e| format!("link {FILE_COMMAND}: {e}"))?;
     Ok(dir)

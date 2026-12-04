@@ -49,6 +49,12 @@ fn message(hint: &Hint) -> String {
     }
 }
 
+/// Parses hlint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_hlint(
     stdout: &[u8],
     stderr: &[u8],
@@ -64,7 +70,7 @@ pub fn parse_hlint(
                 .to_owned(),
         ));
     }
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),
@@ -74,7 +80,7 @@ pub fn parse_hlint(
         tool: TOOL,
         detail: err.to_string(),
     })?;
-    if hints.is_empty() != (code == Some(0)) {
+    if hints.is_empty() != (code == Some(0_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with {} hints", code_name(code), hints.len()),
@@ -185,30 +191,51 @@ mod tests {
             parse(&info, 1).expect("parsed")[0].finding.severity,
             ToolSeverity::Info
         );
-        assert!(parse(&SYNTAX.replace("\"Error\"", "\"Ignore\""), 1).is_err());
-        assert!(parse(&SYNTAX.replace("\"Error\"", "\"Fatal\""), 1).is_err());
+        assert!(
+            parse(&SYNTAX.replace("\"Error\"", "\"Ignore\""), 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse(&SYNTAX.replace("\"Error\"", "\"Fatal\""), 1)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn hlint_fails_closed() {
-        assert!(parse("[]", 1).is_err());
-        assert!(parse(SYNTAX, 0).is_err());
-        assert!(parse("[]", 2).is_err());
-        assert!(parse(SYNTAX, 2).is_err());
-        assert!(parse("", 127).is_err());
-        assert!(parse_hlint(b"[]", b"", None, &FILES).is_err());
-        assert!(parse("", 1).is_err());
-        assert!(parse("Couldn't find file: x.hs", 1).is_err());
-        assert!(parse_hlint(&[0xff, 0xfe], b"", Some(1), &FILES).is_err());
+        assert!(parse("[]", 1).err().is_some());
+        assert!(parse(SYNTAX, 0).err().is_some());
+        assert!(parse("[]", 2).err().is_some());
+        assert!(parse(SYNTAX, 2).err().is_some());
+        assert!(parse("", 127).err().is_some());
+        assert!(parse_hlint(b"[]", b"", None, &FILES).err().is_some());
+        assert!(parse("", 1).err().is_some());
+        assert!(parse("Couldn't find file: x.hs", 1).err().is_some());
+        assert!(
+            parse_hlint(&[0xff, 0xfe], b"", Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         assert!(matches!(SYNTAX.get(..60), Some(cut) if parse(cut, 1).is_err()));
-        assert!(parse_hlint(SYNTAX.as_bytes(), b"", Some(1), &["/s/other.hs"]).is_err());
-        assert!(parse(&SYNTAX.replace("\"startLine\":3", "\"startLine\":0"), 1).is_err());
+        assert!(
+            parse_hlint(SYNTAX.as_bytes(), b"", Some(1_i32), &["/s/other.hs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse(&SYNTAX.replace("\"startLine\":3", "\"startLine\":0"), 1)
+                .err()
+                .is_some()
+        );
         assert!(
             parse(
                 &SYNTAX.replace("\"startColumn\":11", "\"startColumn\":0"),
                 1
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 
@@ -217,7 +244,7 @@ mod tests {
         let err = parse_hlint(
             b"",
             b"hlint: error while loading shared libraries: libgmp.so.10: cannot open",
-            Some(127),
+            Some(127_i32),
             &FILES,
         )
         .expect_err("loader failure");
@@ -231,6 +258,10 @@ mod tests {
     fn hlint_accepts_either_separator_on_windows() {
         let files = ["C:\\s\\haskell\\B.hs"];
         let report = SYNTAX.replace("/s/haskell/B.hs", "C:/s/haskell/B.hs");
-        assert!(parse_hlint(report.as_bytes(), b"", Some(1), &files).is_ok());
+        assert!(
+            parse_hlint(report.as_bytes(), b"", Some(1), &files)
+                .ok()
+                .is_some()
+        );
     }
 }

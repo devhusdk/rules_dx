@@ -5,7 +5,7 @@ const TOOL: &str = "hadolint";
 
 const CONFIG_ERROR: &str = "Error parsing your config file";
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
@@ -20,6 +20,12 @@ fn position(value: &serde_json::Value, key: &str) -> Result<u64, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, format!("missing {key}")))
 }
 
+/// Parses hadolint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_hadolint(
     stdout: &[u8],
     stderr: &[u8],
@@ -36,7 +42,7 @@ pub fn parse_hadolint(
             ),
         ));
     }
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {}: {}", code_name(code), stderr.trim()),
@@ -111,16 +117,16 @@ mod tests {
 
     #[test]
     fn hadolint_clean_run_is_clean() {
-        let clean = parse_hadolint(b"[]", b"", Some(0), &["Dockerfile"]).expect("parsed");
+        let clean = parse_hadolint(b"[]", b"", Some(0_i32), &["Dockerfile"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        let spaced = parse_hadolint(b"\n[]\n", b"", Some(0), &["Dockerfile"]).expect("parsed");
+        let spaced = parse_hadolint(b"\n[]\n", b"", Some(0_i32), &["Dockerfile"]).expect("parsed");
         assert!(spaced.is_empty(), "{spaced:?}");
     }
 
     #[test]
     fn hadolint_reports_dl_and_sc_rules() {
         let findings =
-            parse_hadolint(DIRTY.as_bytes(), b"", Some(1), &["Dockerfile"]).expect("parsed");
+            parse_hadolint(DIRTY.as_bytes(), b"", Some(1_i32), &["Dockerfile"]).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "Dockerfile");
         assert_eq!(findings[0].finding.tool_id, "hadolint");
@@ -134,8 +140,8 @@ mod tests {
 
     #[test]
     fn hadolint_parse_errors_are_error_findings() {
-        let findings =
-            parse_hadolint(SYNTAX.as_bytes(), b"", Some(1), &["sub2/Dockerfile"]).expect("parsed");
+        let findings = parse_hadolint(SYNTAX.as_bytes(), b"", Some(1_i32), &["sub2/Dockerfile"])
+            .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "DL1000");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
@@ -146,25 +152,35 @@ mod tests {
     #[test]
     fn hadolint_style_is_info() {
         let style = br#"[{"code":"DL3059","column":1,"file":"Dockerfile","level":"style","line":3,"message":"Multiple consecutive RUN instructions."}]"#;
-        let findings = parse_hadolint(style, b"", Some(1), &["Dockerfile"]).expect("parsed");
+        let findings = parse_hadolint(style, b"", Some(1_i32), &["Dockerfile"]).expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
         let unknown = br#"[{"code":"DL3059","column":1,"file":"Dockerfile","level":"fatal","line":3,"message":"x"}]"#;
-        assert!(parse_hadolint(unknown, b"", Some(1), &["Dockerfile"]).is_err());
+        assert!(
+            parse_hadolint(unknown, b"", Some(1_i32), &["Dockerfile"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn hadolint_config_error_is_never_clean() {
-        let err = parse_hadolint(b"[]", CONFIG_STDERR.as_bytes(), Some(0), &["Dockerfile"])
-            .expect_err("config error");
+        let err = parse_hadolint(
+            b"[]",
+            CONFIG_STDERR.as_bytes(),
+            Some(0_i32),
+            &["Dockerfile"],
+        )
+        .expect_err("config error");
         assert!(err.to_string().contains("config"), "{err}");
         assert!(
             parse_hadolint(
                 DIRTY.as_bytes(),
                 CONFIG_STDERR.as_bytes(),
-                Some(1),
+                Some(1_i32),
                 &["Dockerfile"]
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 
@@ -173,54 +189,96 @@ mod tests {
         let tty = format!(
             "Dockerfile:2 DL4006 warning: Set the SHELL option -o pipefail before RUN with a pipe in it.\n{DIRTY}"
         );
-        let err =
-            parse_hadolint(tty.as_bytes(), b"", Some(1), &["Dockerfile"]).expect_err("tty prefix");
+        let err = parse_hadolint(tty.as_bytes(), b"", Some(1_i32), &["Dockerfile"])
+            .expect_err("tty prefix");
         assert!(err.to_string().contains("remove `format`"), "{err}");
         let trailing = format!("{DIRTY}\nDockerfile:2 DL4006 warning: x\n");
-        assert!(parse_hadolint(trailing.as_bytes(), b"", Some(1), &["Dockerfile"]).is_err());
-        assert!(parse_hadolint(br#""[]""#, b"", Some(0), &["Dockerfile"]).is_err());
-        assert!(parse_hadolint(br#"{"code":"DL1000"}"#, b"", Some(1), &["Dockerfile"]).is_err());
-        assert!(parse_hadolint(&[0xff], b"", Some(0), &["Dockerfile"]).is_err());
+        assert!(
+            parse_hadolint(trailing.as_bytes(), b"", Some(1_i32), &["Dockerfile"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_hadolint(br#""[]""#, b"", Some(0_i32), &["Dockerfile"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_hadolint(br#"{"code":"DL1000"}"#, b"", Some(1_i32), &["Dockerfile"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_hadolint(&[0xff], b"", Some(0_i32), &["Dockerfile"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn hadolint_empty_output_with_failure_is_an_error() {
-        assert!(parse_hadolint(b"", b"", Some(1), &["Dockerfile"]).is_err());
-        assert!(parse_hadolint(b"", b"", Some(0), &["Dockerfile"]).is_err());
-        assert!(parse_hadolint(b"[]", b"", Some(1), &["Dockerfile"]).is_err());
+        assert!(
+            parse_hadolint(b"", b"", Some(1_i32), &["Dockerfile"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_hadolint(b"", b"", Some(0_i32), &["Dockerfile"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_hadolint(b"[]", b"", Some(1_i32), &["Dockerfile"])
+                .err()
+                .is_some()
+        );
         let missing =
             b"hadolint: missing: withBinaryFile: does not exist (No such file or directory)\n";
-        assert!(parse_hadolint(b"", missing, Some(1), &["missing"]).is_err());
+        assert!(
+            parse_hadolint(b"", missing, Some(1_i32), &["missing"])
+                .err()
+                .is_some()
+        );
         assert!(
             parse_hadolint(
                 b"",
                 b"Please provide a Dockerfile\n",
-                Some(1),
+                Some(1_i32),
                 &["Dockerfile"]
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(parse_hadolint(DIRTY.as_bytes(), b"", Some(2), &["Dockerfile"]).is_err());
-        assert!(parse_hadolint(DIRTY.as_bytes(), b"", None, &["Dockerfile"]).is_err());
+        assert!(
+            parse_hadolint(DIRTY.as_bytes(), b"", Some(2_i32), &["Dockerfile"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_hadolint(DIRTY.as_bytes(), b"", None, &["Dockerfile"])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn hadolint_exit_zero_with_findings_still_reports_them() {
         let findings =
-            parse_hadolint(DIRTY.as_bytes(), b"", Some(0), &["Dockerfile"]).expect("no-fail");
+            parse_hadolint(DIRTY.as_bytes(), b"", Some(0_i32), &["Dockerfile"]).expect("no-fail");
         assert_eq!(findings.len(), 2);
     }
 
     #[test]
     fn hadolint_reads_backslash_paths() {
         let report = br#"[{"code":"DL3006","column":1,"file":"sub\\Dockerfile","level":"warning","line":1,"message":"Always tag the version of an image explicitly"}]"#;
-        let findings = parse_hadolint(report, b"", Some(1), &["sub/Dockerfile"]).expect("parsed");
+        let findings =
+            parse_hadolint(report, b"", Some(1_i32), &["sub/Dockerfile"]).expect("parsed");
         assert_eq!(findings[0].file, "sub/Dockerfile");
     }
 
     #[test]
     fn hadolint_rejects_unknown_files() {
-        let err = parse_hadolint(DIRTY.as_bytes(), b"", Some(1), &["other/Dockerfile"])
+        let err = parse_hadolint(DIRTY.as_bytes(), b"", Some(1_i32), &["other/Dockerfile"])
             .expect_err("unknown file");
         assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }

@@ -1,137 +1,137 @@
-pub mod actionlint;
-pub mod ansible_lint;
-pub mod avro;
-pub mod bicep;
-pub mod biome;
-pub mod buf;
-pub mod buildifier;
-pub mod capnp;
-pub mod cfn_lint;
-pub mod check_jsonschema;
-pub mod checkmake;
-pub mod chktex;
-pub mod clang_format;
-pub mod clang_syntax;
-pub mod clang_tidy;
-pub mod cmakelint;
-pub mod container_structure_test;
-pub mod credo;
-pub mod csharpier;
-pub mod cue;
-pub mod dart_analyze;
-pub mod dart_format;
-pub mod deadnix;
-pub mod detekt;
-pub mod dialyzer;
-pub mod djlint;
-pub mod docstrfmt;
-pub mod dscanner;
-pub mod elixirc;
-pub mod elvis;
-pub mod erlc;
-pub mod erlfmt;
-pub mod eslint;
-pub mod fantomas;
-pub mod flang;
-pub mod flatc;
-pub mod fortitude;
-pub mod fsc;
-pub mod fsharplint;
-pub mod gersemi;
-pub mod ghc;
+mod actionlint;
+mod ansible_lint;
+mod avro;
+mod bicep;
+mod biome;
+mod buf;
+mod buildifier;
+mod capnp;
+mod cfn_lint;
+mod check_jsonschema;
+mod checkmake;
+mod chktex;
+mod clang_format;
+mod clang_syntax;
+mod clang_tidy;
+mod cmakelint;
+mod container_structure_test;
+mod credo;
+mod csharpier;
+mod cue;
+mod dart_analyze;
+mod dart_format;
+mod deadnix;
+mod detekt;
+mod dialyzer;
+mod djlint;
+mod docstrfmt;
+mod dscanner;
+mod elixirc;
+mod elvis;
+mod erlc;
+mod erlfmt;
+mod eslint;
+mod fantomas;
+mod flang;
+mod flatc;
+mod fortitude;
+mod fsc;
+mod fsharplint;
+mod gersemi;
+mod ghc;
 mod gnu_diagnostics;
-pub mod go_analysis;
-pub mod gofumpt;
-pub mod google_java_format;
-pub mod gplint;
-pub mod hadolint;
-pub mod helm;
-pub mod hlint;
-pub mod jet;
-pub mod jsonnet_lint;
-pub mod jsonnetfmt;
-pub mod julia_format;
-pub mod julialint;
-pub mod jvm_diagnostics;
+mod go_analysis;
+mod gofumpt;
+mod google_java_format;
+mod gplint;
+mod hadolint;
+mod helm;
+mod hlint;
+mod jet;
+mod jsonnet_lint;
+mod jsonnetfmt;
+mod julia_format;
+mod julialint;
+mod jvm_diagnostics;
 pub mod jvm_unused_deps;
-pub mod keep_sorted;
-pub mod ktfmt;
-pub mod kubeconform;
-pub mod latexindent;
-pub mod ldc;
-pub mod luals;
-pub mod lychee;
-pub mod markdown;
-pub mod mbake;
-pub mod mix_format;
-pub mod modfmt;
-pub mod msvc_syntax;
-pub mod nixfmt;
-pub mod notebook_outputs;
-pub mod nvcc_syntax;
-pub mod ocaml_compile;
-pub mod opa;
-pub mod ormolu;
-pub mod perlcritic;
-pub mod perltidy;
-pub mod phpcs;
-pub mod phpstan;
-pub mod pkl;
-pub mod pkl_lsp;
-pub mod pmd;
-pub mod prettier;
-pub mod psscriptanalyzer;
-pub mod pydoclint;
-pub mod qmlformat;
-pub mod qmllint;
-pub mod redocly;
-pub mod regal;
-pub mod remark;
-pub mod roslyn;
-pub mod rubocop;
-pub mod ruff;
-pub mod rust;
+mod keep_sorted;
+mod ktfmt;
+mod kubeconform;
+mod latexindent;
+mod ldc;
+mod luals;
+mod lychee;
+mod markdown;
+mod mbake;
+mod mix_format;
+mod modfmt;
+mod msvc_syntax;
+mod nixfmt;
+mod notebook_outputs;
+mod nvcc_syntax;
+mod ocaml_compile;
+mod opa;
+mod ormolu;
+mod perlcritic;
+mod perltidy;
+mod phpcs;
+mod phpstan;
+mod pkl;
+mod pkl_lsp;
+mod pmd;
+mod prettier;
+mod psscriptanalyzer;
+mod pydoclint;
+mod qmlformat;
+mod qmllint;
+mod redocly;
+mod regal;
+mod remark;
+mod roslyn;
+mod rubocop;
+mod ruff;
+mod rust;
 pub mod rust_unused_deps;
-pub mod rustfmt;
+mod rustfmt;
 pub mod sarif;
-pub mod scalafix;
-pub mod scalafmt;
-pub mod selene;
-pub mod shellcheck;
-pub mod shfmt;
-pub mod sorbet;
-pub mod spotbugs;
-pub mod sqlfluff;
-pub mod staticcheck;
-pub mod stylelint;
-pub mod stylua;
-pub mod swift_format;
-pub mod swift_lint;
-pub mod swiftc;
-pub mod taplo;
-pub mod terraform;
-pub mod terraform_validate;
-pub mod tflint;
-pub mod thrift;
-pub mod tinymist;
-pub mod tombi;
-pub mod topiary;
-pub mod trivy_config;
-pub mod trivy_image_config;
-pub mod tsc;
-pub mod ty;
-pub mod typos;
-pub mod typstyle;
-pub mod vale;
-pub mod weeder;
-pub mod xml_check;
-pub mod yamlfmt;
-pub mod yamllint;
-pub mod zanuda;
-pub mod zig_ast_check;
-pub mod zig_compile;
-pub mod zig_fmt;
-pub mod zizmor;
+mod scalafix;
+mod scalafmt;
+mod selene;
+mod shellcheck;
+mod shfmt;
+mod sorbet;
+mod spotbugs;
+mod sqlfluff;
+mod staticcheck;
+mod stylelint;
+mod stylua;
+mod swift_format;
+mod swift_lint;
+mod swiftc;
+mod taplo;
+mod terraform;
+mod terraform_validate;
+mod tflint;
+mod thrift;
+mod tinymist;
+mod tombi;
+mod topiary;
+mod trivy_config;
+mod trivy_image_config;
+mod tsc;
+mod ty;
+mod typos;
+mod typstyle;
+mod vale;
+mod weeder;
+mod xml_check;
+mod yamlfmt;
+mod yamllint;
+mod zanuda;
+mod zig_ast_check;
+mod zig_compile;
+mod zig_fmt;
+mod zizmor;
 
 pub use actionlint::parse_actionlint;
 pub use ansible_lint::parse_ansible_lint;
@@ -270,28 +270,64 @@ use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
+/// A finding with the file it was reported for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFinding {
+    /// The reported file.
     pub file: String,
+    /// The finding.
     pub finding: Finding,
 }
 
+/// A tool report that could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ParseError {
+    /// The report is not valid JSON.
     #[error("{tool} output is not the pinned JSON grammar: {detail}")]
-    Json { tool: &'static str, detail: String },
+    Json {
+        /// The tool id.
+        tool: &'static str,
+        /// What went wrong.
+        detail: String,
+    },
+    /// The report is outside the pinned grammar.
     #[error("{tool} output is outside the pinned grammar: {detail}")]
-    Shape { tool: &'static str, detail: String },
+    Shape {
+        /// The tool id.
+        tool: &'static str,
+        /// What went wrong.
+        detail: String,
+    },
+    /// The analysis was incomplete.
     #[error("{tool} analysis was incomplete: {detail}")]
-    Incomplete { tool: &'static str, detail: String },
+    Incomplete {
+        /// The tool id.
+        tool: &'static str,
+        /// What went wrong.
+        detail: String,
+    },
+    /// A file was not among the checked files.
     #[error("{tool} reported an unchecked file: {path}")]
-    UnknownFile { tool: &'static str, path: String },
+    UnknownFile {
+        /// The tool id.
+        tool: &'static str,
+        /// The unchecked path.
+        path: String,
+    },
+    /// The vale config is unusable.
     #[error("vale needs a usable config: {detail}")]
-    ValeConfig { detail: String },
+    ValeConfig {
+        /// What went wrong.
+        detail: String,
+    },
+    /// The output is too large.
     #[error("{tool} output exceeds max size {limit} bytes (got {bytes})")]
     TooLarge {
+        /// The tool id.
         tool: &'static str,
+        /// The output size.
         bytes: usize,
+        /// The size limit.
         limit: usize,
     },
 }
@@ -305,8 +341,15 @@ impl ParseError {
     }
 }
 
+/// Largest tool output accepted.
 pub const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 
+/// Check output size.
+///
+/// # Errors
+///
+/// Returns an error when the output exceeds the limit.
+#[inline]
 pub fn check_output_size(tool: &'static str, bytes: &[u8]) -> Result<(), ParseError> {
     if bytes.len() > MAX_OUTPUT_BYTES {
         return Err(ParseError::TooLarge {
@@ -344,7 +387,11 @@ pub(super) fn same_drive_path(a: &str, b: &str) -> bool {
     }
 }
 
-fn known<'a>(tool: &'static str, files: &[&'a str], path: &str) -> Result<&'a str, ParseError> {
+fn known<'input>(
+    tool: &'static str,
+    files: &[&'input str],
+    path: &str,
+) -> Result<&'input str, ParseError> {
     files
         .iter()
         .find(|file| same_drive_path(file, path))
@@ -355,12 +402,12 @@ fn known<'a>(tool: &'static str, files: &[&'a str], path: &str) -> Result<&'a st
         })
 }
 
-fn known_relative<'a>(
+fn known_relative<'input>(
     tool: &'static str,
-    files: &[&'a str],
+    files: &[&'input str],
     cwd: &Path,
     path: &str,
-) -> Result<&'a str, ParseError> {
+) -> Result<&'input str, ParseError> {
     use std::path::{Component, PathBuf};
     let wanted: PathBuf = Path::new(path)
         .components()
@@ -379,11 +426,11 @@ fn known_relative<'a>(
         })
 }
 
-fn known_spelled<'a>(
+fn known_spelled<'input>(
     tool: &'static str,
-    files: &[&'a str],
+    files: &[&'input str],
     path: &str,
-) -> Result<&'a str, ParseError> {
+) -> Result<&'input str, ParseError> {
     let wanted = dx_path::posix(Path::new(path));
     files
         .iter()
@@ -395,11 +442,11 @@ fn known_spelled<'a>(
         })
 }
 
-fn known_native<'a>(
+fn known_native<'input>(
     tool: &'static str,
-    files: &[&'a str],
+    files: &[&'input str],
     path: &str,
-) -> Result<&'a str, ParseError> {
+) -> Result<&'input str, ParseError> {
     if cfg!(windows) {
         known_spelled(tool, files, path)
     } else {
@@ -407,11 +454,11 @@ fn known_native<'a>(
     }
 }
 
-fn known_lexical<'a>(
+fn known_lexical<'input>(
     tool: &'static str,
-    files: &[&'a str],
+    files: &[&'input str],
     path: &str,
-) -> Result<&'a str, ParseError> {
+) -> Result<&'input str, ParseError> {
     use std::path::{Component, PathBuf};
     let mut clean = PathBuf::new();
     let mut valid = true;
@@ -435,7 +482,7 @@ fn known_lexical<'a>(
         })
 }
 
-fn lines<'a>(tool: &'static str, raw: &'a [u8]) -> Result<Vec<&'a str>, ParseError> {
+fn lines<'input>(tool: &'static str, raw: &'input [u8]) -> Result<Vec<&'input str>, ParseError> {
     Ok(as_text(tool, raw)?
         .lines()
         .map(str::trim)
@@ -443,11 +490,11 @@ fn lines<'a>(tool: &'static str, raw: &'a [u8]) -> Result<Vec<&'a str>, ParseErr
         .collect())
 }
 
-fn located<'a>(
+fn located<'input>(
     tool: &'static str,
-    line: &'a str,
-    files: &[&'a str],
-) -> Result<(&'a str, &'a str), ParseError> {
+    line: &'input str,
+    files: &[&'input str],
+) -> Result<(&'input str, &'input str), ParseError> {
     if let Some(found) = prefixed(line, files) {
         return Ok(found);
     }
@@ -465,7 +512,10 @@ fn located<'a>(
     })
 }
 
-fn prefixed<'a>(line: &'a str, files: &[&'a str]) -> Option<(&'a str, &'a str)> {
+fn prefixed<'input>(
+    line: &'input str,
+    files: &[&'input str],
+) -> Option<(&'input str, &'input str)> {
     files
         .iter()
         .copied()
@@ -497,11 +547,11 @@ fn path_row_col(text: &str) -> Option<(&str, u64, u64)> {
     Some((path, row.trim().parse().ok()?, col.trim().parse().ok()?))
 }
 
-fn columned<'a>(
+fn columned<'input>(
     tool: &'static str,
     line: &str,
-    rest: &'a str,
-) -> Result<(u64, u64, &'a str), ParseError> {
+    rest: &'input str,
+) -> Result<(u64, u64, &'input str), ParseError> {
     let mut parts = rest.splitn(3, ':');
     let line_no = numbered(tool, "line", line, parts.next())?;
     let column = numbered(tool, "column", line, parts.next())?;
@@ -554,7 +604,7 @@ fn require_findings(
     findings: &[FileFinding],
     code: Option<i32>,
 ) -> Result<(), ParseError> {
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0_i32) {
         return Err(ParseError::shape(
             tool,
             format!("exit {} with no diagnostics", code_name(code)),
@@ -672,11 +722,16 @@ fn diff_path(raw: &str, git: bool, orig: bool) -> Option<String> {
     Some(path.to_owned())
 }
 
+/// Which exit codes a diff tool may use.
 #[derive(Debug, Clone, Copy)]
 pub enum DiffExit {
+    /// Exit zero.
     Zero,
+    /// Any non-zero exit.
     NonZero,
+    /// Exit zero or one.
     ZeroOrOne,
+    /// Exit one.
     One,
 }
 
@@ -783,7 +838,7 @@ pub(super) fn rubocop_json(
         .lines()
         .map(|line| mix_format::strip_ansi(line).trim().to_owned())
         .collect();
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         let first = lines
             .iter()
             .find(|line| !line.is_empty())
@@ -826,7 +881,7 @@ pub(super) fn rubocop_json(
             findings.push(rubocop_offense(tool, checked, off)?);
         }
     }
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0_i32) {
         return Err(ParseError::Shape {
             tool,
             detail: format!("exit {} with no diagnostics", code_name(code)),
@@ -835,6 +890,8 @@ pub(super) fn rubocop_json(
     Ok(findings)
 }
 
+/// Rubocop crash.
+#[inline]
 #[must_use]
 pub fn rubocop_crash(stderr: &[u8]) -> Option<String> {
     let stderr = String::from_utf8_lossy(stderr);
@@ -869,7 +926,7 @@ fn diff_format(
     let text = as_text(tool, bytes)?;
     let paths = diff_paths(text);
     if paths.is_empty() {
-        if code == Some(0) {
+        if code == Some(0_i32) {
             return Ok(Vec::new());
         }
         return Err(ParseError::Shape {
@@ -887,9 +944,9 @@ fn diff_format(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Spelling<'a> {
+pub(super) enum Spelling<'input> {
     Exact,
-    Below(&'a Path),
+    Below(&'input Path),
 }
 
 pub(super) fn listed_paths(
@@ -913,7 +970,7 @@ pub(super) fn listed_paths(
         }
     }
     if paths.is_empty() {
-        if code == Some(0) {
+        if code == Some(0_i32) {
             return Ok(Vec::new());
         }
         return Err(ParseError::Shape {
@@ -941,7 +998,7 @@ pub(super) fn rewrite_format(
     encoding: ColumnEncoding,
 ) -> Result<Vec<FileFinding>, ParseError> {
     as_text(tool, stdout)?;
-    if code != Some(0) {
+    if code != Some(0_i32) {
         return Err(ParseError::Shape {
             tool,
             detail: format!("exit {} (want 0)", code_name(code)),
@@ -956,7 +1013,7 @@ pub(super) fn rewrite_format(
     Ok(vec![unformatted_at(tool, file, 1, 1, encoding)])
 }
 
-fn as_text<'a>(tool: &'static str, bytes: &'a [u8]) -> Result<&'a str, ParseError> {
+fn as_text<'input>(tool: &'static str, bytes: &'input [u8]) -> Result<&'input str, ParseError> {
     check_output_size(tool, bytes)?;
     std::str::from_utf8(bytes).map_err(|err| ParseError::Shape {
         tool,
@@ -1039,20 +1096,20 @@ mod tests {
             known_native("biome", &files, "src\\a.js").is_ok(),
             cfg!(windows)
         );
-        assert!(known_native("biome", &files, "src/b.js").is_err());
+        assert!(known_native("biome", &files, "src/b.js").err().is_some());
     }
 
     #[test]
     fn a_drive_letter_matches_in_either_case() {
         let files = ["D:/w/a.dart"];
         assert_eq!(known("dart", &files, "d:/w/a.dart"), Ok("D:/w/a.dart"));
-        assert!(known("dart", &files, "d:/w/b.dart").is_err());
-        assert!(known("dart", &["/w/a.dart"], "/W/a.dart").is_err());
+        assert!(known("dart", &files, "d:/w/b.dart").err().is_some());
+        assert!(known("dart", &["/w/a.dart"], "/W/a.dart").err().is_some());
         assert_eq!(
             known("dart", &[r"D:\w\a.dart"], "d:/w/a.dart"),
             Ok(r"D:\w\a.dart")
         );
-        assert!(known("dart", &["/w/a"], "/w\\a").is_err());
+        assert!(known("dart", &["/w/a"], "/w\\a").err().is_some());
     }
 
     #[test]
@@ -1116,7 +1173,11 @@ mod tests {
             known_relative("cue", &files, cwd, "./m/a.cue").expect("known"),
             "m/a.cue"
         );
-        assert!(known_relative("cue", &files, cwd, "./lib/h.cue").is_err());
+        assert!(
+            known_relative("cue", &files, cwd, "./lib/h.cue")
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -1272,9 +1333,9 @@ mod tests {
 
     #[test]
     fn require_findings_rejects_only_a_silent_non_zero_exit() {
-        assert!(require_findings("tsc", &[], Some(0)).is_ok());
-        assert!(require_findings("tsc", &[], None).is_err());
-        assert!(require_findings("tsc", &[], Some(1)).is_err());
+        assert!(require_findings("tsc", &[], Some(0_i32)).ok().is_some());
+        assert!(require_findings("tsc", &[], None).err().is_some());
+        assert!(require_findings("tsc", &[], Some(1_i32)).err().is_some());
         let one: Vec<FileFinding> = vec![finding(
             "tsc",
             "/s/a.rs",
@@ -1284,9 +1345,9 @@ mod tests {
             TextPosition { line: 1, column: 1 },
             ColumnEncoding::Scalars,
         )];
-        assert!(require_findings("tsc", &one, Some(1)).is_ok());
+        assert!(require_findings("tsc", &one, Some(1_i32)).ok().is_some());
         assert!(
-            require_findings("tsc", &[], Some(2))
+            require_findings("tsc", &[], Some(2_i32))
                 .expect_err("silent exit")
                 .to_string()
                 .contains("exit 2 with no diagnostics")
@@ -1334,9 +1395,9 @@ mod tests {
         let failed = br#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"t"}},"results":[],"invocations":[{"executionSuccessful":false,"toolConfigurationNotifications":[{"level":"error","message":{"text":"missing class"}}]}]}]}"#;
         let files = ["/s/a.java"];
         let results = [
-            super::pmd::parse_pmd(failed, Some(0), &files),
-            super::spotbugs::parse_spotbugs(failed, Some(0), &files),
-            super::roslyn::parse_roslyn(failed, Some(0), &files),
+            super::pmd::parse_pmd(failed, Some(0_i32), &files),
+            super::spotbugs::parse_spotbugs(failed, Some(0_i32), &files),
+            super::roslyn::parse_roslyn(failed, Some(0_i32), &files),
         ];
         for result in results {
             let err = result.expect_err("incomplete");
@@ -1347,8 +1408,12 @@ mod tests {
 
     #[test]
     fn output_size_guard_rejects_oversized() {
-        assert!(check_output_size("tsc", b"ok").is_ok());
-        assert!(check_output_size("tsc", &vec![b'x'; MAX_OUTPUT_BYTES]).is_ok());
+        assert!(check_output_size("tsc", b"ok").ok().is_some());
+        assert!(
+            check_output_size("tsc", &vec![b'x'; MAX_OUTPUT_BYTES])
+                .ok()
+                .is_some()
+        );
         let big = vec![b'x'; MAX_OUTPUT_BYTES + 1];
         assert_eq!(
             check_output_size("tsc", &big),
@@ -1362,11 +1427,12 @@ mod tests {
             super::sarif::parse_sarif(
                 "sarif-test",
                 &big,
-                Some(1),
+                Some(1_i32),
                 &["/s/a.java"],
                 ColumnEncoding::Utf16
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 
@@ -1487,11 +1553,12 @@ mod tests {
     #[test]
     fn diff_format_rejects_a_header_naming_a_file_the_run_never_gave() {
         let diff = b"--- a/x.go.orig\n+++ a/x.go\n@@ -1 +1 @@\n-a\n+b\n";
-        let err = super::diff_format("t", diff, Some(0), &["x.go"], super::DiffExit::Zero)
+        let err = super::diff_format("t", diff, Some(0_i32), &["x.go"], super::DiffExit::Zero)
             .expect_err("a/x.go was never checked");
         assert!(matches!(err, ParseError::UnknownFile { path, .. } if path == "a/x.go"));
-        let findings = super::diff_format("t", diff, Some(0), &["a/x.go"], super::DiffExit::Zero)
-            .expect("parsed");
+        let findings =
+            super::diff_format("t", diff, Some(0_i32), &["a/x.go"], super::DiffExit::Zero)
+                .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "a/x.go");
     }
@@ -1509,7 +1576,7 @@ mod tests {
     #[test]
     fn diff_format_reports_each_named_file_once() {
         let diff = b"--- a/x.go.orig\n+++ x.go\n@@ -1 +1 @@\n-a\n+b\n";
-        let findings = super::diff_format("t", diff, Some(0), &["x.go"], super::DiffExit::Zero)
+        let findings = super::diff_format("t", diff, Some(0_i32), &["x.go"], super::DiffExit::Zero)
             .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "x.go");
@@ -1520,16 +1587,16 @@ mod tests {
     fn diff_format_holds_each_tool_to_its_own_exit_code() {
         let diff = b"--- a/x.go.orig\n+++ x.go\n@@ -1 +1 @@\n-a\n+b\n";
         for (exit, code, ok) in [
-            (super::DiffExit::Zero, Some(0), true),
-            (super::DiffExit::Zero, Some(1), false),
-            (super::DiffExit::NonZero, Some(1), true),
-            (super::DiffExit::NonZero, Some(0), false),
-            (super::DiffExit::ZeroOrOne, Some(0), true),
-            (super::DiffExit::ZeroOrOne, Some(1), true),
-            (super::DiffExit::ZeroOrOne, Some(3), false),
-            (super::DiffExit::One, Some(1), true),
-            (super::DiffExit::One, Some(0), false),
-            (super::DiffExit::One, Some(2), false),
+            (super::DiffExit::Zero, Some(0_i32), true),
+            (super::DiffExit::Zero, Some(1_i32), false),
+            (super::DiffExit::NonZero, Some(1_i32), true),
+            (super::DiffExit::NonZero, Some(0_i32), false),
+            (super::DiffExit::ZeroOrOne, Some(0_i32), true),
+            (super::DiffExit::ZeroOrOne, Some(1_i32), true),
+            (super::DiffExit::ZeroOrOne, Some(3_i32), false),
+            (super::DiffExit::One, Some(1_i32), true),
+            (super::DiffExit::One, Some(0_i32), false),
+            (super::DiffExit::One, Some(2_i32), false),
         ] {
             let name = format!("{exit:?}");
             let got = super::diff_format("t", diff, code, &["x.go"], exit).is_ok();
@@ -1541,7 +1608,7 @@ mod tests {
             super::DiffExit::ZeroOrOne,
             super::DiffExit::One,
         ] {
-            let actual = super::diff_format("t", b"", Some(0), &["x.go"], exit).expect("clean");
+            let actual = super::diff_format("t", b"", Some(0_i32), &["x.go"], exit).expect("clean");
             assert!(actual.is_empty(), "{actual:?}");
         }
     }
@@ -1549,8 +1616,9 @@ mod tests {
     #[test]
     fn listed_paths_reports_each_listed_file_once() {
         let listed = b"\n  x.go  \n./x.go\n\nx.go\n";
-        let findings = super::listed_paths("t", listed, Some(1), &["x.go"], &[], Spelling::Exact)
-            .expect("parsed");
+        let findings =
+            super::listed_paths("t", listed, Some(1_i32), &["x.go"], &[], Spelling::Exact)
+                .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "x.go");
         assert_eq!(findings[0].finding.message, "file is not formatted");
@@ -1559,7 +1627,7 @@ mod tests {
             TextPosition { line: 1, column: 1 }
         );
         assert!(matches!(
-            super::listed_paths("t", b"y.go\n", Some(1), &["x.go"], &[], Spelling::Exact),
+            super::listed_paths("t", b"y.go\n", Some(1_i32), &["x.go"], &[], Spelling::Exact),
             Err(ParseError::UnknownFile { path, .. }) if path == "y.go"
         ));
     }
@@ -1570,7 +1638,7 @@ mod tests {
         let findings = super::listed_paths(
             "t",
             listed,
-            Some(1),
+            Some(1_i32),
             &["x.go"],
             &["HEADER: none"],
             Spelling::Exact,
@@ -1580,7 +1648,7 @@ mod tests {
         let actual = super::listed_paths(
             "t",
             b"HEADER: none\n",
-            Some(0),
+            Some(0_i32),
             &["x.go"],
             &["HEADER: none"],
             Spelling::Exact,
@@ -1591,7 +1659,7 @@ mod tests {
 
     #[test]
     fn listed_paths_gates_an_empty_list_on_the_exit_code() {
-        for code in [Some(3), None] {
+        for code in [Some(3_i32), None] {
             let err = super::listed_paths("t", b"", code, &["x.go"], &[], Spelling::Exact)
                 .expect_err("a listed tool that named nothing");
             assert_eq!(
@@ -1603,7 +1671,7 @@ mod tests {
             );
         }
         assert!(matches!(
-            super::listed_paths("t", &[0xff], Some(1), &["x.go"], &[], Spelling::Exact),
+            super::listed_paths("t", &[0xff], Some(1_i32), &["x.go"], &[], Spelling::Exact),
             Err(ParseError::Shape { .. })
         ));
     }
@@ -1615,7 +1683,7 @@ mod tests {
         let findings = super::listed_paths(
             "t",
             b"sub/x.tf\n",
-            Some(3),
+            Some(3_i32),
             &files,
             &[],
             Spelling::Below(cwd),
@@ -1623,14 +1691,21 @@ mod tests {
         .expect("parsed");
         assert_eq!(findings[0].file, "/w/sub/x.tf");
         assert!(matches!(
-            super::listed_paths("t", b"sub/x.tf\n", Some(3), &files, &[], Spelling::Exact),
+            super::listed_paths(
+                "t",
+                b"sub/x.tf\n",
+                Some(3_i32),
+                &files,
+                &[],
+                Spelling::Exact
+            ),
             Err(ParseError::UnknownFile { .. })
         ));
         assert!(matches!(
             super::listed_paths(
                 "t",
                 b"../w/sub/x.tf\n",
-                Some(3),
+                Some(3_i32),
                 &files,
                 &[],
                 Spelling::Below(cwd)
@@ -1646,9 +1721,9 @@ mod tests {
 
     fn xorshift(state: &mut u64) -> u64 {
         let mut x = *state;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
+        x ^= x << 13_u32;
+        x ^= x >> 7_u32;
+        x ^= x << 17_u32;
         *state = x;
         x
     }
@@ -3220,7 +3295,7 @@ mod tests {
                 }
             }
             for (name, parse) in FUZZ_PARSERS {
-                for code in [None, Some(0), Some(1), Some(2)] {
+                for code in [None, Some(0_i32), Some(1_i32), Some(2_i32)] {
                     if let Err(error) = parse(&input, code, FUZZ_FILES) {
                         assert!(
                             !error.to_string().is_empty(),

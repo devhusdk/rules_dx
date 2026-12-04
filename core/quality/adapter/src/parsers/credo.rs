@@ -5,17 +5,21 @@ const TOOL: &str = "credo";
 const SUMMARY_PREFIX: &str = "dx-credo: ";
 const CHECK_PREFIX: &str = "Elixir.";
 
-fn field<'a>(
-    value: &'a serde_json::Value,
+fn field<'input>(
+    value: &'input serde_json::Value,
     key: &str,
     what: &str,
-) -> Result<&'a serde_json::Value, ParseError> {
+) -> Result<&'input serde_json::Value, ParseError> {
     value
         .get(key)
         .ok_or_else(|| ParseError::shape(TOOL, format!("{what} without {key}")))
 }
 
-fn text<'a>(value: &'a serde_json::Value, key: &str, what: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(
+    value: &'input serde_json::Value,
+    key: &str,
+    what: &str,
+) -> Result<&'input str, ParseError> {
     field(value, key, what)?
         .as_str()
         .ok_or_else(|| ParseError::shape(TOOL, format!("{what} {key} is not text")))
@@ -76,13 +80,19 @@ fn invalid_files(stderr: &[u8]) -> Result<Vec<serde_json::Value>, ParseError> {
         .ok_or_else(|| ParseError::shape(TOOL, "dx-credo summary without invalid list"))
 }
 
+/// Parses credo.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_credo(
     stdout: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         let tail: String = String::from_utf8_lossy(stderr)
             .trim()
             .chars()
@@ -160,13 +170,13 @@ mod tests {
 
     #[test]
     fn clean_run_is_clean() {
-        let found = parse_credo(br#"{"issues":[]}"#, NONE, Some(0), FILES).expect("clean");
+        let found = parse_credo(br#"{"issues":[]}"#, NONE, Some(0_i32), FILES).expect("clean");
         assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]
     fn issues_become_non_fixable_warnings() {
-        let found = parse_credo(ISSUES, NONE, Some(1), FILES).expect("issues");
+        let found = parse_credo(ISSUES, NONE, Some(1_i32), FILES).expect("issues");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "lib/a.ex");
         assert_eq!(found[0].finding.rule_id, "credo/Readability.ModuleDoc");
@@ -179,14 +189,14 @@ mod tests {
     #[test]
     fn null_columns_default_to_one() {
         let out = String::from_utf8_lossy(ISSUES).replace("\"column\":11", "\"column\":null");
-        let found = parse_credo(out.as_bytes(), NONE, Some(1), FILES).expect("issues");
+        let found = parse_credo(out.as_bytes(), NONE, Some(1_i32), FILES).expect("issues");
         assert_eq!(found[0].finding.start.column, 1);
     }
 
     #[test]
     fn unparsable_files_are_syntax_errors() {
         let err = b"info: x\ndx-credo: {\"invalid\":[{\"path\":\"lib/b.ex\",\"line\":2,\"column\":8,\"message\":\"missing terminator: )\"}]}\n";
-        let found = parse_credo(br#"{"issues":[]}"#, err, Some(1), FILES).expect("invalid");
+        let found = parse_credo(br#"{"issues":[]}"#, err, Some(1_i32), FILES).expect("invalid");
         assert_eq!(found[0].file, "lib/b.ex");
         assert_eq!(found[0].finding.rule_id, "credo/syntax");
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
@@ -196,24 +206,48 @@ mod tests {
     #[test]
     fn fails_closed_on_odd_output() {
         let empty = br#"{"issues":[]}"#;
-        assert!(parse_credo(empty, NONE, Some(1), FILES).is_err());
-        assert!(parse_credo(ISSUES, NONE, Some(0), FILES).is_err());
-        assert!(parse_credo(empty, NONE, Some(2), FILES).is_err());
-        assert!(parse_credo(empty, NONE, Some(128), FILES).is_err());
-        assert!(parse_credo(empty, NONE, None, FILES).is_err());
-        assert!(parse_credo(empty, b"", Some(0), FILES).is_err());
-        assert!(parse_credo(empty, b"dx-credo: {not json}\n", Some(0), FILES).is_err());
-        assert!(parse_credo(empty, b"dx-credo: {}\n", Some(0), FILES).is_err());
+        assert!(parse_credo(empty, NONE, Some(1_i32), FILES).err().is_some());
+        assert!(
+            parse_credo(ISSUES, NONE, Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_credo(empty, NONE, Some(2_i32), FILES).err().is_some());
+        assert!(
+            parse_credo(empty, NONE, Some(128_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_credo(empty, NONE, None, FILES).err().is_some());
+        assert!(parse_credo(empty, b"", Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_credo(empty, b"dx-credo: {not json}\n", Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_credo(empty, b"dx-credo: {}\n", Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
         let twice = [NONE, NONE].concat();
-        assert!(parse_credo(empty, &twice, Some(0), FILES).is_err());
-        assert!(parse_credo(b"", NONE, Some(0), FILES).is_err());
-        assert!(parse_credo(b"[]", NONE, Some(0), FILES).is_err());
-        assert!(parse_credo(&[0xff], NONE, Some(0), FILES).is_err());
+        assert!(
+            parse_credo(empty, &twice, Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_credo(b"", NONE, Some(0_i32), FILES).err().is_some());
+        assert!(parse_credo(b"[]", NONE, Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_credo(&[0xff], NONE, Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn rejects_files_that_were_not_requested() {
-        let err = parse_credo(ISSUES, NONE, Some(1), &["other.ex"]).expect_err("unknown");
+        let err = parse_credo(ISSUES, NONE, Some(1_i32), &["other.ex"]).expect_err("unknown");
         assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }
 }

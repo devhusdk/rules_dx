@@ -16,7 +16,7 @@ fn go_quoted(path: &str) -> String {
     quoted
 }
 
-fn text<'a>(value: &'a serde_json::Value, key: &str) -> Result<&'a str, ParseError> {
+fn text<'input>(value: &'input serde_json::Value, key: &str) -> Result<&'input str, ParseError> {
     value
         .get(key)
         .and_then(serde_json::Value::as_str)
@@ -47,6 +47,12 @@ fn finding(
     }
 }
 
+/// Parses checkmake.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_checkmake(
     stdout: &[u8],
     stderr: &[u8],
@@ -81,7 +87,7 @@ pub fn parse_checkmake(
             ));
         }
     }
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {}: {}", code_name(code), stderr.trim()),
@@ -174,7 +180,7 @@ mod tests {
 
     #[test]
     fn checkmake_clean_run_is_clean() {
-        let actual = run(b"", &stderr(""), Some(0)).expect("clean");
+        let actual = run(b"", &stderr(""), Some(0_i32)).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -183,7 +189,7 @@ mod tests {
         let findings = run(
             DIRTY.as_bytes(),
             &stderr("Error: violations found (2)\n"),
-            Some(1),
+            Some(1_i32),
         )
         .expect("parsed");
         assert_eq!(findings.len(), 2);
@@ -197,15 +203,15 @@ mod tests {
     #[test]
     fn checkmake_missing_or_other_config_is_never_clean() {
         let fallback = b"2026/10/28 00:28:58 Unable to parse config file \"checkmake.ini\", running with defaults\n";
-        assert!(run(b"", fallback, Some(0)).is_err());
-        assert!(run(b"", b"", Some(0)).is_err());
+        assert!(run(b"", fallback, Some(0_i32)).err().is_some());
+        assert!(run(b"", b"", Some(0_i32)).err().is_some());
         let other = b"2026/10/28 00:28:58 Using configuration file: \"/home/u/checkmake.ini\"\n";
-        assert!(run(b"", other, Some(0)).is_err());
+        assert!(run(b"", other, Some(0_i32)).err().is_some());
         let broken =
             stderr("2026/10/28 Unable to parse config file \"x\", running with defaults\n");
-        assert!(run(b"", &broken, Some(0)).is_err());
+        assert!(run(b"", &broken, Some(0_i32)).err().is_some());
         let access = stderr("error accessing config file\n");
-        assert!(run(b"", &access, Some(0)).is_err());
+        assert!(run(b"", &access, Some(0_i32)).err().is_some());
     }
 
     #[test]
@@ -213,7 +219,7 @@ mod tests {
         let err = stderr(
             "Error: failed to parse \"bad.mk\": Error opening the provided filepath 'bad.mk'\n",
         );
-        let findings = run(b"", &err, Some(1)).expect("parsed");
+        let findings = run(b"", &err, Some(1_i32)).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "bad.mk");
         assert_eq!(findings[0].finding.rule_id, "parse-error");
@@ -222,14 +228,26 @@ mod tests {
 
     #[test]
     fn checkmake_fails_closed_on_odd_output() {
-        assert!(run(b"", &stderr(""), Some(1)).is_err());
-        assert!(run(DIRTY.as_bytes(), &stderr(""), Some(2)).is_err());
-        assert!(run(DIRTY.as_bytes(), &stderr(""), None).is_err());
-        assert!(run(b"Makefile:1 minphony", &stderr(""), Some(1)).is_err());
-        assert!(run(b"not json", &stderr(""), Some(0)).is_err());
-        assert!(run(b"[]", &stderr(""), Some(1)).is_err());
-        assert!(run(&[0xff], &stderr(""), Some(0)).is_err());
-        assert!(run(br#"{"rule":"x"}"#, &stderr(""), Some(1)).is_err());
+        assert!(run(b"", &stderr(""), Some(1_i32)).err().is_some());
+        assert!(
+            run(DIRTY.as_bytes(), &stderr(""), Some(2_i32))
+                .err()
+                .is_some()
+        );
+        assert!(run(DIRTY.as_bytes(), &stderr(""), None).err().is_some());
+        assert!(
+            run(b"Makefile:1 minphony", &stderr(""), Some(1_i32))
+                .err()
+                .is_some()
+        );
+        assert!(run(b"not json", &stderr(""), Some(0_i32)).err().is_some());
+        assert!(run(b"[]", &stderr(""), Some(1_i32)).err().is_some());
+        assert!(run(&[0xff], &stderr(""), Some(0_i32)).err().is_some());
+        assert!(
+            run(br#"{"rule":"x"}"#, &stderr(""), Some(1_i32))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
@@ -237,7 +255,7 @@ mod tests {
         let err = parse_checkmake(
             DIRTY.as_bytes(),
             &stderr(""),
-            Some(1),
+            Some(1_i32),
             &["other"],
             Some(CFG),
         )
@@ -251,7 +269,7 @@ mod tests {
         let findings = parse_checkmake(
             b"",
             err,
-            Some(0),
+            Some(0_i32),
             &["Makefile"],
             Some(r"C:\s\checkmake.ini"),
         );

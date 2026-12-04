@@ -5,6 +5,12 @@ use super::{FileFinding, ParseError, as_text, code_name, finding, known};
 
 const TOOL: &str = "perlcritic";
 
+/// Parses perlcritic.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_perlcritic(
     stdout: &[u8],
     code: Option<i32>,
@@ -141,23 +147,23 @@ mod tests {
 
     #[test]
     fn perlcritic_never_trusts_an_exit_that_disagrees_with_its_output() {
-        assert!(run(HIT, 0).is_err());
-        assert!(run(b"", 2).is_err());
-        assert!(run(b"", 1).is_err());
-        assert!(run(b"", 3).is_err());
-        assert!(run(HIT, 3).is_err());
-        assert!(parse_perlcritic(b"", None, &[A]).is_err());
+        assert!(run(HIT, 0).err().is_some());
+        assert!(run(b"", 2).err().is_some());
+        assert!(run(b"", 1).err().is_some());
+        assert!(run(b"", 3).err().is_some());
+        assert!(run(HIT, 3).err().is_some());
+        assert!(parse_perlcritic(b"", None, &[A]).err().is_some());
     }
 
     #[test]
     fn perlcritic_fails_closed_on_anything_outside_the_format() {
-        assert!(run(b"boom\n", 2).is_err());
-        assert!(run(b"dx\t/s/a.pl\t1\n", 2).is_err());
-        assert!(run(b"dx\t/s/c.pl\t1\t1\t5\tP\tm\n", 2).is_err());
-        assert!(run(b"dx\t/s/a.pl\t0\t1\t5\tP\tm\n", 2).is_err());
-        assert!(run(b"dx\t/s/a.pl\tx\t1\t5\tP\tm\n", 2).is_err());
-        assert!(run(b"dx\t/s/a.pl\t1\t1\t9\tP\tm\n", 2).is_err());
-        assert!(run(b"dx\t/s/a.pl\t1\t1\t5\t\tm\n", 2).is_err());
-        assert!(run(b"WARN\n\xff\n", 2).is_err());
+        assert!(run(b"boom\n", 2).err().is_some());
+        assert!(run(b"dx\t/s/a.pl\t1\n", 2).err().is_some());
+        assert!(run(b"dx\t/s/c.pl\t1\t1\t5\tP\tm\n", 2).err().is_some());
+        assert!(run(b"dx\t/s/a.pl\t0\t1\t5\tP\tm\n", 2).err().is_some());
+        assert!(run(b"dx\t/s/a.pl\tx\t1\t5\tP\tm\n", 2).err().is_some());
+        assert!(run(b"dx\t/s/a.pl\t1\t1\t9\tP\tm\n", 2).err().is_some());
+        assert!(run(b"dx\t/s/a.pl\t1\t1\t5\t\tm\n", 2).err().is_some());
+        assert!(run(b"WARN\n\xff\n", 2).err().is_some());
     }
 }

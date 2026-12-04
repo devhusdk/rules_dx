@@ -5,6 +5,12 @@ use super::{FileFinding, ParseError, as_text, code_name, columned, finding, pref
 
 const TOOL: &str = "zig_ast_check";
 
+/// Parses zig ast check.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_zig_ast_check(
     stdout: &[u8],
     stderr: &[u8],
@@ -86,7 +92,7 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        let actual = parse_zig_ast_check(b"", b"", Some(0), &FILES).expect("parsed");
+        let actual = parse_zig_ast_check(b"", b"", Some(0_i32), &FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -95,7 +101,7 @@ mod tests {
         let err = "lib/a.zig:2:9: error: unused local variable\n    const x = 1;\n        ^\n\
                    lib/a.zig:5:3: error: redeclaration of 'y'\n  y;\n  ^\n\
                    lib/a.zig:4:3: note: declared here\n";
-        let found = parse_zig_ast_check(b"", err.as_bytes(), Some(1), &FILES).expect("parsed");
+        let found = parse_zig_ast_check(b"", err.as_bytes(), Some(1_i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].file, "lib/a.zig");
         assert_eq!(found[0].finding.rule_id, "ast_check");
@@ -108,14 +114,14 @@ mod tests {
     #[test]
     fn columns_are_utf8_bytes() {
         let err = "lib/a.zig:1:31: error: bad\n";
-        let found = parse_zig_ast_check(b"", err.as_bytes(), Some(1), &FILES).expect("parsed");
+        let found = parse_zig_ast_check(b"", err.as_bytes(), Some(1_i32), &FILES).expect("parsed");
         assert_eq!(found[0].finding.encoding, ColumnEncoding::Utf8);
     }
 
     #[test]
     fn unparseable_errors_are_kept_at_the_top_of_their_file() {
         let err = "lib/a.zig:2:9: error: unused local variable\nlib/a.zig: error: unexpected end of file\n";
-        let found = parse_zig_ast_check(b"", err.as_bytes(), Some(1), &FILES).expect("parsed");
+        let found = parse_zig_ast_check(b"", err.as_bytes(), Some(1_i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[1].file, "lib/a.zig");
         assert_eq!(found[1].finding.message, "error: unexpected end of file");
@@ -125,14 +131,38 @@ mod tests {
     #[test]
     fn failures_are_errors() {
         let io = b"error: unable to open file 'x' for ast-check: FileNotFound\n";
-        assert!(parse_zig_ast_check(b"", io, Some(1), &FILES).is_err());
+        assert!(
+            parse_zig_ast_check(b"", io, Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
         let diag = b"lib/a.zig:1:1: error: bad\n";
-        assert!(parse_zig_ast_check(b"", diag, Some(0), &FILES).is_err());
-        assert!(parse_zig_ast_check(b"", b"", Some(2), &FILES).is_err());
-        assert!(parse_zig_ast_check(b"", b"", None, &FILES).is_err());
+        assert!(
+            parse_zig_ast_check(b"", diag, Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_ast_check(b"", b"", Some(2_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(parse_zig_ast_check(b"", b"", None, &FILES).err().is_some());
         let other = b"lib/b.zig:1:1: error: bad\n";
-        assert!(parse_zig_ast_check(b"", other, Some(1), &FILES).is_err());
-        assert!(parse_zig_ast_check(b"", &[0xff], Some(1), &FILES).is_err());
-        assert!(parse_zig_ast_check(b"junk", b"", Some(0), &FILES).is_err());
+        assert!(
+            parse_zig_ast_check(b"", other, Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_ast_check(b"", &[0xff], Some(1_i32), &FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_zig_ast_check(b"junk", b"", Some(0_i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 }

@@ -7,6 +7,12 @@ use super::{FileFinding, ParseError, as_text, finding, require_findings};
 
 const TOOL: &str = "ghc";
 
+/// Parses ghc.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_ghc(
     output: &[u8],
     code: Option<i32>,
@@ -88,7 +94,7 @@ pub fn parse_ghc(
         ));
     }
     require_findings(TOOL, &found, code)?;
-    if code != Some(0)
+    if code != Some(0_i32)
         && !found
             .iter()
             .any(|f| f.finding.severity == ToolSeverity::Error)
@@ -124,7 +130,7 @@ mod tests {
     #[test]
     fn ghc_reports_a_type_error_with_its_code_and_position() {
         let text = line(FILE, "Error", "83865", "Couldn't match type");
-        let found = parse_ghc(text.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let found = parse_ghc(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
         assert_eq!(found[0].finding.rule_id, "GHC-83865");
@@ -136,7 +142,7 @@ mod tests {
     #[test]
     fn ghc_counts_a_tab_as_eight_columns() {
         let text = line(FILE, "Error", "83865", "Couldn't match type");
-        let found = parse_ghc(text.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let found = parse_ghc(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
         let encoding = found[0].finding.encoding;
         assert_eq!(encoding, ColumnEncoding::ScalarsTabs { width: 8 });
         assert_eq!(
@@ -152,7 +158,7 @@ mod tests {
             line(FILE, "Warning", "40910", "Defined but not used"),
             line(FILE, "Warning", "null", "Odd")
         );
-        let found = parse_ghc(text.as_bytes(), Some(0), &[FILE]).expect("parsed");
+        let found = parse_ghc(text.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].finding.rule_id, "GHC-40910");
         assert_eq!(found[1].finding.rule_id, "");
@@ -162,7 +168,7 @@ mod tests {
     #[test]
     fn ghc_werror_warning_with_a_nonzero_exit_and_no_error_fails() {
         let text = line(FILE, "Warning", "40910", "Defined but not used");
-        let err = parse_ghc(text.as_bytes(), Some(1), &[FILE]).expect_err("failed");
+        let err = parse_ghc(text.as_bytes(), Some(1_i32), &[FILE]).expect_err("failed");
         assert!(err.to_string().contains("without a parsed error"));
     }
 
@@ -173,32 +179,36 @@ mod tests {
             line("hs/Dep.hs", "Warning", "40910", "w"),
             line(FILE, "Error", "1", "e")
         );
-        let found = parse_ghc(text.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let found = parse_ghc(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 1);
     }
 
     #[test]
     fn ghc_error_outside_the_checked_files_fails_and_names_it() {
         let text = line("hs/Dep.hs", "Error", "1", "e");
-        let err = parse_ghc(text.as_bytes(), Some(1), &[FILE]).expect_err("failed");
+        let err = parse_ghc(text.as_bytes(), Some(1_i32), &[FILE]).expect_err("failed");
         assert!(err.to_string().contains("hs/Dep.hs"));
     }
 
     #[test]
     fn ghc_error_with_a_null_span_fails() {
         let text = "{\"version\":\"1.1\",\"span\":null,\"severity\":\"Error\",\"code\":null,\"message\":[\"boom\"]}\n";
-        assert!(parse_ghc(text.as_bytes(), Some(1), &[FILE]).is_err());
+        assert!(
+            parse_ghc(text.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn ghc_nonzero_exit_without_json_fails() {
-        let err = parse_ghc(b"ghc: panic\n", Some(1), &[FILE]).expect_err("failed");
+        let err = parse_ghc(b"ghc: panic\n", Some(1_i32), &[FILE]).expect_err("failed");
         assert!(err.to_string().contains("exit 1 with no diagnostics"));
     }
 
     #[test]
     fn ghc_skips_non_json_lines_on_a_clean_run() {
-        let found = parse_ghc(b"[1 of 1] Compiling A\n", Some(0), &[FILE]).expect("parsed");
+        let found = parse_ghc(b"[1 of 1] Compiling A\n", Some(0_i32), &[FILE]).expect("parsed");
         assert!(found.is_empty(), "{found:?}");
     }
 
@@ -206,7 +216,7 @@ mod tests {
     fn ghc_backslash_separates_only_on_windows() {
         let text = line("hs\\\\A.hs", "Error", "1", "e");
         assert_eq!(
-            parse_ghc(text.as_bytes(), Some(1), &[FILE]).is_ok(),
+            parse_ghc(text.as_bytes(), Some(1_i32), &[FILE]).is_ok(),
             cfg!(windows)
         );
     }

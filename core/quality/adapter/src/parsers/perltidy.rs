@@ -5,6 +5,12 @@ use super::{FileFinding, ParseError, as_text, code_name, finding, rewrite_format
 
 const TOOL: &str = "perltidy";
 
+/// Parses perltidy.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_perltidy(
     stdout: &[u8],
     stderr: &[u8],
@@ -112,11 +118,11 @@ mod tests {
 
     #[test]
     fn perltidy_fails_closed_on_anything_it_does_not_know() {
-        assert!(run(TIDY, b"", 3, TIDY).is_err());
-        assert!(parse_perltidy(TIDY, b"", None, TIDY, FILE).is_err());
-        assert!(run(b"", b"", 0, UNTIDY).is_err());
-        assert!(run(TIDY, b"", 0, &[0xff]).is_err());
-        assert!(run(&[0xff], b"", 0, TIDY).is_err());
-        assert!(run(TIDY, &[0xff], 0, TIDY).is_err());
+        assert!(run(TIDY, b"", 3, TIDY).err().is_some());
+        assert!(parse_perltidy(TIDY, b"", None, TIDY, FILE).err().is_some());
+        assert!(run(b"", b"", 0, UNTIDY).err().is_some());
+        assert!(run(TIDY, b"", 0, &[0xff]).err().is_some());
+        assert!(run(&[0xff], b"", 0, TIDY).err().is_some());
+        assert!(run(TIDY, &[0xff], 0, TIDY).err().is_some());
     }
 }

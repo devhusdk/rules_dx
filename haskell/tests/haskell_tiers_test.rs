@@ -87,7 +87,10 @@ const EXCLUDED_GROUPS: &[(&str, &str)] = &[
         "flags every use of a partial function such as succ, with no safe replacement",
     ),
     ("dollar", "prefers $ over parentheses, a house style"),
-    ("use-lens", "suggests lens combinators for code that does not use lens"),
+    (
+        "use-lens",
+        "suggests lens combinators for code that does not use lens",
+    ),
     (
         "generalise-for-conciseness",
         "trades type precision for brevity",
@@ -659,7 +662,11 @@ fn strict_hlint_ignores_no_hint() {
 
 #[test]
 fn standard_hlint_reports_a_file_it_cannot_parse() {
-    let report = hlint("standard_parse", "standard.yaml", &[("Broken.hs", "module Broken where\nmain = = 1\n")]);
+    let report = hlint(
+        "standard_parse",
+        "standard.yaml",
+        &[("Broken.hs", "module Broken where\nmain = = 1\n")],
+    );
     assert!(report.contains("Error: Parse error"), "{report}");
 }
 

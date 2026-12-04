@@ -5,6 +5,19 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
+load(
+    ":msvc_analysis.bzl",
+    "asan_rejected_test",
+    "coverage_features_test",
+    "coverage_flags_test",
+    "features_probe",
+    "fuzzer_accepted_test",
+    "libfuzzer_headers_test",
+    "no_copy_test",
+    "staged_coverage_test",
+    "staged_fuzzer_test",
+    "staged_plain_test",
+)
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
 load(":runtime_roots_test.bzl", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test")
 
@@ -89,6 +102,7 @@ cc_library(
     name = "mingw_coff",
     testonly = True,
     srcs = ["mingw_coff.c"],
+    hdrs = ["mingw_coff.h"],
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
 )
@@ -180,6 +194,7 @@ real_source_target(
         "fuzzer_build.bzl",
         "prebuilt_runtimes_parity.bzl",
         "runtime_roots_test.bzl",
+        "msvc_analysis.bzl",
     ],
     tags = ["corpus"],
 )
@@ -251,20 +266,6 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-load(
-    ":msvc_analysis.bzl",
-    "asan_rejected_test",
-    "coverage_features_test",
-    "coverage_flags_test",
-    "features_probe",
-    "fuzzer_accepted_test",
-    "libfuzzer_headers_test",
-    "no_copy_test",
-    "staged_coverage_test",
-    "staged_fuzzer_test",
-    "staged_plain_test",
-)
-
 platform(
     name = "windows_msvc_x86_64",
     constraint_values = [
@@ -277,6 +278,7 @@ platform(
 cc_library(
     name = "msvc_fixture",
     srcs = ["msvc_fixture.cc"],
+    hdrs = ["msvc_fixture.h"],
 )
 
 features_probe(
@@ -382,4 +384,18 @@ no_copy_test(
     name = "msvc_static_runtime_libraries_test",
     size = "small",
     target_under_test = "@llvm//runtimes/msvc:msvc_static_runtime_libraries",
+)
+
+cc_library(
+    name = "tests",
+    testonly = True,
+    srcs = [
+        "mingw_coff.c",
+        "msvc_fixture.cc",
+    ],
+    hdrs = [
+        "mingw_coff.h",
+        "msvc_fixture.h",
+    ],
+    visibility = ["//visibility:public"],
 )

@@ -6,6 +6,7 @@
 )]
 
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 
@@ -39,24 +40,25 @@ pub fn run_process(args: &[String]) -> i32 {
     let replay = match parse(args) {
         Ok(replay) => replay,
         Err(message) => {
-            eprintln!("{PREFIX}{message}");
+            writeln!(io::stderr().lock(), "{PREFIX}{message}").unwrap_or_default();
             return 2;
         }
     };
     match run(&replay) {
         Ok(()) => 0,
         Err(message) => {
-            eprintln!("{PREFIX}{message}");
+            writeln!(io::stderr().lock(), "{PREFIX}{message}").unwrap_or_default();
             1
         }
     }
 }
 
 fn parse(args: &[String]) -> Result<Replay, String> {
-    let (log, status, mut rest) = match args {
-        [log, status, rest @ ..] if !rest.is_empty() => (log, status, rest),
+    let (log, status, tail_args) = match *args {
+        [ref log, ref status, ref tail @ ..] if !tail.is_empty() => (log, status, tail),
         _ => return Err(USAGE.to_owned()),
     };
+    let mut rest = tail_args;
     let mut replay = Replay {
         log: log.clone(),
         status: status.clone(),
@@ -65,31 +67,31 @@ fn parse(args: &[String]) -> Result<Replay, String> {
     let mut lines = Vec::new();
     let mut append: Option<(usize, String)> = None;
     loop {
-        match rest {
-            [flag, idx, dest, tail @ ..] if flag == "--append" => {
-                let idx = idx
+        match *rest {
+            [ref flag, ref idx, ref dest, ref tail @ ..] if flag == "--append" => {
+                let index = idx
                     .parse()
                     .map_err(|err| format!("--append index {idx:?} is not a number: {err}"))?;
-                append = Some((idx, dest.clone()));
+                append = Some((index, dest.clone()));
                 rest = tail;
             }
-            [flag, line, tail @ ..] if flag == "--line" => {
+            [ref flag, ref line, ref tail @ ..] if flag == "--line" => {
                 lines.push(line.clone());
                 rest = tail;
             }
-            [flag, from, to, tail @ ..] if flag == "--alias" => {
+            [ref flag, ref from, ref to, ref tail @ ..] if flag == "--alias" => {
                 replay.aliases.push((from.clone(), to.clone()));
                 rest = tail;
             }
-            [flag, tail @ ..] if flag == "--" => {
+            [ref flag, ref tail @ ..] if flag == "--" => {
                 rest = tail;
                 break;
             }
-            [flag, ..] => return Err(format!("unknown option {flag}")),
+            [ref flag, ..] => return Err(format!("unknown option {flag}")),
             [] => return Err(USAGE.to_owned()),
         }
     }
-    replay.append = append.map(|(idx, dest)| Append { idx, dest, lines });
+    replay.append = append.map(|(idx, dest)| Append { dest, idx, lines });
     replay.steps = rest
         .split(|arg| arg == NEXT)
         .map(<[String]>::to_vec)
@@ -113,9 +115,9 @@ fn apply_append(step: &mut [String], append: &Append) -> Result<(), String> {
     if !Path::new(slot.as_str()).is_file() {
         return Err(missing());
     }
-    let original = fs::read_to_string(slot.as_str()).map_err(|e| format!("{slot}: {e}"))?;
+    let original = fs::read_to_string(slot.as_str()).map_err(|error| format!("{slot}: {error}"))?;
     fs::write(&append.dest, appended(&original, &append.lines))
-        .map_err(|e| format!("{}: {e}", append.dest))?;
+        .map_err(|error| format!("{}: {error}", append.dest))?;
     slot.clone_from(&append.dest);
     Ok(())
 }
@@ -125,7 +127,7 @@ fn exit_code(status: ExitStatus) -> i32 {
     {
         use std::os::unix::process::ExitStatusExt as _;
         if let Some(signal) = status.signal() {
-            return 128 + signal;
+            return 128i32.saturating_add(signal);
         }
     }
     status.code().unwrap_or(1)
@@ -156,11 +158,11 @@ fn run_step(step: &[String], raw: &mut Vec<u8>) -> i32 {
 fn aliased(raw: &str, aliases: &[(String, String)]) -> String {
     let mut out = String::with_capacity(raw.len());
     for line in raw.lines() {
-        let mut line = line.to_owned();
-        for (from, to) in aliases.iter().filter(|(from, _)| !from.is_empty()) {
-            line = line.replace(from.as_str(), to);
+        let mut replaced = line.to_owned();
+        for pair in aliases.iter().filter(|pair| !pair.0.is_empty()) {
+            replaced = replaced.replace(pair.0.as_str(), &pair.1);
         }
-        out.push_str(&line);
+        out.push_str(&replaced);
         out.push('\n');
     }
     out
@@ -170,19 +172,20 @@ fn run(replay: &Replay) -> Result<(), String> {
     let mut raw = Vec::new();
     let mut code = 0i32;
     for (n, step) in replay.steps.iter().enumerate() {
-        let mut step = step.clone();
+        let mut current = step.clone();
         let first_append = replay.append.as_ref().filter(|_| n == 0);
-        if let Some(Err(message)) = first_append.map(|append| apply_append(&mut step, append)) {
+        if let Some(Err(message)) = first_append.map(|append| apply_append(&mut current, append)) {
             raw.extend_from_slice(format!("{PREFIX}{message}\n").as_bytes());
             code = 2i32;
             break;
         }
-        code = run_step(&step, &mut raw);
+        code = run_step(&current, &mut raw);
         if code != 0i32 {
             break;
         }
     }
     let log = aliased(&String::from_utf8_lossy(&raw), &replay.aliases);
-    fs::write(&replay.log, log).map_err(|e| format!("{}: {e}", replay.log))?;
-    fs::write(&replay.status, format!("{code}\n")).map_err(|e| format!("{}: {e}", replay.status))
+    fs::write(&replay.log, log).map_err(|error| format!("{}: {error}", replay.log))?;
+    fs::write(&replay.status, format!("{code}\n"))
+        .map_err(|error| format!("{}: {error}", replay.status))
 }

@@ -76,7 +76,7 @@ extern "C" int dx_cublas_kernel_gpu(int n, const float *x_values,
                                     float *y_values, float alpha) {
   return RunOnDevice(
       n, x_values, y_values, [&](float *device_x, float *device_y) {
-        dx_cublas_kernel<<<(n + kBlock - 1) / kBlock, kBlock, 0, 0>>>(
+        dx_cublas_kernel<<<(n + kBlock - 1) / kBlock, kBlock, 0, nullptr>>>(
             n, device_x, device_y, alpha);
         return 0;
       });

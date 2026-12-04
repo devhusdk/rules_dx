@@ -44,8 +44,8 @@ extern "C" int dx_saxpy_gpu(int n, const float *x_values, float *y_values,
   }
   cudaMemcpy(device_x, x_values, bytes, cudaMemcpyHostToDevice);
   cudaMemcpy(device_y, y_values, bytes, cudaMemcpyHostToDevice);
-  dx_saxpy_kernel<<<(n + kBlock - 1) / kBlock, kBlock, 0, 0>>>(n, device_x,
-                                                               device_y, alpha);
+  dx_saxpy_kernel<<<(n + kBlock - 1) / kBlock, kBlock, 0, nullptr>>>(
+      n, device_x, device_y, alpha);
   const cudaError_t status = cudaDeviceSynchronize();
   cudaMemcpy(y_values, device_y, bytes, cudaMemcpyDeviceToHost);
   cudaFree(device_x);

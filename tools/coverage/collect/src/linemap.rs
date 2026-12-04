@@ -1,125 +1,106 @@
-use std::collections::BTreeMap;
-use std::fmt::Write as _;
+//! Maps coverage of generated `nvcc` sources back to the files they were generated from.
+
+use alloc::collections::BTreeMap;
+use core::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 
 const GENERATED_SUFFIXES: [&str; 2] = [".cudafe1.cpp", ".cudafe1.stub.c"];
 
-pub struct LineMap {
+pub(in crate) struct LineMap {
     lines: Vec<Option<(String, u64)>>,
 }
 
 impl LineMap {
     #[must_use]
-    pub fn parse(text: &str) -> Self {
+    pub(in crate) fn lookup(&self, line: u64) -> Option<(&str, u64)> {
+        let index = usize::try_from(line.checked_sub(1)?).ok()?;
+        let entry = self.lines.get(index)?.as_ref()?;
+        Some((entry.0.as_str(), entry.1))
+    }
+
+    #[must_use]
+    pub(in crate) fn parse(text: &str) -> Self {
         let mut lines = Vec::new();
         let mut current: Option<(String, u64)> = None;
         for line in text.lines() {
-            if let Some((number, file)) = marker(line) {
-                let file = file.or_else(|| current.as_ref().map(|(f, _)| f.clone()));
-                current = file.map(|f| (f, number));
+            if let Some((number, marked)) = marker(line) {
+                let file = marked.or_else(|| current.as_ref().map(|entry| entry.0.clone()));
+                current = file.map(|name| (name, number));
                 lines.push(None);
                 continue;
             }
             lines.push(current.clone());
-            if let Some((_, ref mut n)) = current {
-                *n += 1;
+            if let Some((_, ref mut next)) = current {
+                *next = next.saturating_add(1);
             }
         }
         Self { lines }
     }
-
-    #[must_use]
-    pub fn lookup(&self, line: u64) -> Option<(&str, u64)> {
-        let index = usize::try_from(line.checked_sub(1)?).ok()?;
-        let (file, n) = self.lines.get(index)?.as_ref()?;
-        Some((file.as_str(), *n))
-    }
 }
 
-fn marker(line: &str) -> Option<(u64, Option<String>)> {
-    let rest = line.trim_start().strip_prefix('#')?.trim_start();
-    let rest = rest.strip_prefix("line").unwrap_or(rest);
-    if !rest.starts_with([' ', '\t']) && !rest.starts_with(|c: char| c.is_ascii_digit()) {
-        return None;
-    }
-    let rest = rest.trim_start();
-    let digits = rest
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(rest.len());
-    let (number, rest) = rest.split_at_checked(digits)?;
-    let number = number.parse().ok()?;
-    let rest = rest.trim_start();
-    let Some(quoted) = rest.strip_prefix('"') else {
-        return rest.is_empty().then_some((number, None));
-    };
-    let end = quoted.find('"')?;
-    let (file, _) = quoted.split_at_checked(end)?;
-    Some((number, Some(file.to_string())))
-}
-
-fn kept_target(file: &str) -> Option<String> {
-    let file = file.replace('\\', "/");
-    let file = file.strip_prefix("./").unwrap_or(&file);
-    let dropped = file.starts_with('<')
-        || file.starts_with('/')
-        || file.get(1..2) == Some(":")
-        || file.starts_with("external/")
-        || file.contains("/external/");
-    (!dropped).then(|| file.to_string())
+enum Placed {
+    Branch((u64, String, String), Option<u64>),
+    Function(u64, String, u64),
+    Line(u64, u64),
 }
 
 #[derive(Default)]
 struct Record {
-    preamble: Vec<String>,
-    functions: BTreeMap<String, u64>,
-    function_hits: BTreeMap<String, u64>,
-    lines: BTreeMap<u64, u64>,
     branches: BTreeMap<(u64, String, String), Option<u64>>,
+    function_hits: BTreeMap<String, u64>,
+    functions: BTreeMap<String, u64>,
+    lines: BTreeMap<u64, u64>,
+    preamble: Vec<String>,
 }
 
 impl Record {
-    fn parse(body: &[&str]) -> Self {
-        let mut record = Self::default();
-        for line in body {
-            if let Some(rest) = line.strip_prefix("FN:") {
-                if let Some((n, name)) = rest.split_once(',')
-                    && let Ok(n) = n.parse()
-                {
-                    record.functions.insert(name.to_string(), n);
-                }
-            } else if let Some(rest) = line.strip_prefix("FNDA:") {
-                if let Some((count, name)) = rest.split_once(',')
-                    && let Ok(count) = count.parse()
-                {
-                    record.hit_function(name, count);
-                }
-            } else if let Some(rest) = line.strip_prefix("DA:") {
-                let mut parts = rest.split(',');
-                if let (Some(Ok(n)), Some(Ok(count))) =
-                    (parts.next().map(str::parse), parts.next().map(str::parse))
-                {
-                    record.hit_line(n, count);
-                }
-            } else if let Some(rest) = line.strip_prefix("BRDA:") {
-                let parts: Vec<&str> = rest.splitn(4, ',').collect();
-                if let [n, block, branch, taken] = parts.as_slice()
-                    && let Ok(n) = n.parse()
-                {
-                    record.take_branch(
-                        (n, (*block).to_string(), (*branch).to_string()),
-                        taken.parse().ok(),
-                    );
-                }
-            } else if !is_total(line) {
-                record.preamble.push((*line).to_string());
+    fn absorb(&mut self, line: &str) {
+        if let Some(rest) = line.strip_prefix("FN:") {
+            if let Some((number_text, name)) = rest.split_once(',')
+                && let Ok(number) = number_text.parse()
+            {
+                let _previous = self.functions.insert(name.to_owned(), number);
             }
+            return;
         }
-        record
+        if let Some(rest) = line.strip_prefix("FNDA:") {
+            if let Some((count_text, name)) = rest.split_once(',')
+                && let Ok(count) = count_text.parse()
+            {
+                self.hit_function(name, count);
+            }
+            return;
+        }
+        if let Some(rest) = line.strip_prefix("DA:") {
+            let mut parts = rest.split(',');
+            if let (Some(Ok(number)), Some(Ok(count))) =
+                (parts.next().map(str::parse), parts.next().map(str::parse))
+            {
+                self.hit_line(number, count);
+            }
+            return;
+        }
+        if let Some(rest) = line.strip_prefix("BRDA:") {
+            let mut parts = rest.splitn(4, ',');
+            if let (Some(number_text), Some(block), Some(branch), Some(taken)) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+                && let Ok(number) = number_text.parse()
+            {
+                self.take_branch(
+                    (number, block.to_owned(), branch.to_owned()),
+                    taken.parse().ok(),
+                );
+            }
+            return;
+        }
+        if !is_total(line) {
+            self.preamble.push(line.to_owned());
+        }
     }
 
     fn hit_function(&mut self, name: &str, count: u64) {
-        let hits = self.function_hits.entry(name.to_string()).or_default();
+        let hits = self.function_hits.entry(name.to_owned()).or_default();
         *hits = (*hits).max(count);
     }
 
@@ -128,12 +109,88 @@ impl Record {
         *hits = (*hits).max(count);
     }
 
-    fn take_branch(&mut self, key: (u64, String, String), taken: Option<u64>) {
-        let slot = self.branches.entry(key).or_default();
-        *slot = match (*slot, taken) {
-            (Some(a), Some(b)) => Some(a.max(b)),
-            (a, b) => a.or(b),
+    fn merge(&mut self, other: Self) {
+        for (name, line) in other.functions {
+            let _slot = self.functions.entry(name).or_insert(line);
+        }
+        for (name, count) in other.function_hits {
+            self.hit_function(&name, count);
+        }
+        for (line, count) in other.lines {
+            self.hit_line(line, count);
+        }
+        for (key, taken) in other.branches {
+            self.take_branch(key, taken);
+        }
+    }
+
+    fn parse(body: &[&str]) -> Self {
+        let mut record = Self::default();
+        for line in body {
+            record.absorb(line);
+        }
+        record
+    }
+
+    fn remap_into(
+        &self,
+        map: &LineMap,
+        targets: &mut BTreeMap<String, Self>,
+        order: &mut Vec<String>,
+    ) {
+        let mut target = |generated: &str| -> Option<String> {
+            let file = kept_target(generated)?;
+            if !targets.contains_key(&file) {
+                order.push(file.clone());
+                let _previous = targets.insert(
+                    file.clone(),
+                    Self {
+                        preamble: self.preamble.clone(),
+                        ..Self::default()
+                    },
+                );
+            }
+            Some(file)
         };
+        let mut placed = Vec::new();
+        for (&line, &count) in &self.lines {
+            if let Some((origin, number)) = map.lookup(line)
+                && let Some(file) = target(origin)
+            {
+                placed.push((file, Placed::Line(number, count)));
+            }
+        }
+        for (name, &line) in &self.functions {
+            if let Some((origin, number)) = map.lookup(line)
+                && let Some(file) = target(origin)
+            {
+                let count = self.function_hits.get(name).copied().unwrap_or(0);
+                placed.push((file, Placed::Function(number, name.clone(), count)));
+            }
+        }
+        for (key, &taken) in &self.branches {
+            if let Some((origin, number)) = map.lookup(key.0)
+                && let Some(file) = target(origin)
+            {
+                placed.push((
+                    file,
+                    Placed::Branch((number, key.1.clone(), key.2.clone()), taken),
+                ));
+            }
+        }
+        for (file, item) in placed {
+            let Some(record) = targets.get_mut(&file) else {
+                continue;
+            };
+            match item {
+                Placed::Branch(key, taken) => record.take_branch(key, taken),
+                Placed::Function(number, name, count) => {
+                    let _slot = record.functions.entry(name.clone()).or_insert(number);
+                    record.hit_function(&name, count);
+                }
+                Placed::Line(number, count) => record.hit_line(number, count),
+            }
+        }
     }
 
     fn render(&self, out: &mut String, source: &str) {
@@ -151,12 +208,15 @@ impl Record {
         writeln!(
             out,
             "FNH:{}",
-            self.function_hits.values().filter(|&&c| c > 0).count()
+            self.function_hits
+                .values()
+                .filter(|&&count| count > 0)
+                .count()
         )
         .unwrap_or_default();
-        for ((line, block, branch), taken) in &self.branches {
-            let taken = taken.map_or_else(|| "-".to_string(), |t| t.to_string());
-            writeln!(out, "BRDA:{line},{block},{branch},{taken}").unwrap_or_default();
+        for (key, taken) in &self.branches {
+            let shown = taken.map_or_else(|| "-".to_owned(), |hits| hits.to_string());
+            writeln!(out, "BRDA:{},{},{},{shown}", key.0, key.1, key.2).unwrap_or_default();
         }
         writeln!(out, "BRF:{}", self.branches.len()).unwrap_or_default();
         writeln!(
@@ -164,7 +224,7 @@ impl Record {
             "BRH:{}",
             self.branches
                 .values()
-                .filter(|t| t.is_some_and(|t| t > 0))
+                .filter(|taken| taken.is_some_and(|hits| hits > 0))
                 .count()
         )
         .unwrap_or_default();
@@ -175,78 +235,19 @@ impl Record {
         writeln!(
             out,
             "LH:{}",
-            self.lines.values().filter(|&&c| c > 0).count()
+            self.lines.values().filter(|&&count| count > 0).count()
         )
         .unwrap_or_default();
         writeln!(out, "end_of_record").unwrap_or_default();
     }
 
-    fn remap_into(
-        &self,
-        map: &LineMap,
-        targets: &mut BTreeMap<String, Self>,
-        order: &mut Vec<String>,
-    ) {
-        let mut target = |file: &str| -> Option<String> {
-            let file = kept_target(file)?;
-            if !targets.contains_key(&file) {
-                order.push(file.clone());
-                targets.insert(
-                    file.clone(),
-                    Self {
-                        preamble: self.preamble.clone(),
-                        ..Self::default()
-                    },
-                );
-            }
-            Some(file)
+    fn take_branch(&mut self, key: (u64, String, String), taken: Option<u64>) {
+        let slot = self.branches.entry(key).or_default();
+        *slot = match (*slot, taken) {
+            (Some(old), Some(new)) => Some(old.max(new)),
+            (old, new) => old.or(new),
         };
-        let mut placed = Vec::new();
-        for (&line, &count) in &self.lines {
-            if let Some((file, n)) = map.lookup(line)
-                && let Some(file) = target(file)
-            {
-                placed.push((file, Placed::Line(n, count)));
-            }
-        }
-        for (name, &line) in &self.functions {
-            if let Some((file, n)) = map.lookup(line)
-                && let Some(file) = target(file)
-            {
-                let count = self.function_hits.get(name).copied().unwrap_or(0);
-                placed.push((file, Placed::Function(n, name.clone(), count)));
-            }
-        }
-        for ((line, block, branch), &taken) in &self.branches {
-            if let Some((file, n)) = map.lookup(*line)
-                && let Some(file) = target(file)
-            {
-                placed.push((
-                    file,
-                    Placed::Branch((n, block.clone(), branch.clone()), taken),
-                ));
-            }
-        }
-        for (file, item) in placed {
-            let Some(record) = targets.get_mut(&file) else {
-                continue;
-            };
-            match item {
-                Placed::Line(n, count) => record.hit_line(n, count),
-                Placed::Function(n, name, count) => {
-                    record.functions.entry(name.clone()).or_insert(n);
-                    record.hit_function(&name, count);
-                }
-                Placed::Branch(key, taken) => record.take_branch(key, taken),
-            }
-        }
     }
-}
-
-enum Placed {
-    Line(u64, u64),
-    Function(u64, String, u64),
-    Branch((u64, String, String), Option<u64>),
 }
 
 fn is_total(line: &str) -> bool {
@@ -255,8 +256,41 @@ fn is_total(line: &str) -> bool {
         .any(|prefix| line.starts_with(prefix))
 }
 
+fn kept_target(file: &str) -> Option<String> {
+    let slashed = file.replace('\\', "/");
+    let relative = slashed.strip_prefix("./").unwrap_or(&slashed);
+    let dropped = relative.starts_with('<')
+        || relative.starts_with('/')
+        || relative.get(1..2) == Some(":")
+        || relative.starts_with("external/")
+        || relative.contains("/external/");
+    (!dropped).then(|| relative.to_owned())
+}
+
+fn marker(line: &str) -> Option<(u64, Option<String>)> {
+    let after_hash = line.trim_start().strip_prefix('#')?.trim_start();
+    let directive = after_hash.strip_prefix("line").unwrap_or(after_hash);
+    if !directive.starts_with([' ', '\t']) && !directive.starts_with(|ch: char| ch.is_ascii_digit())
+    {
+        return None;
+    }
+    let args = directive.trim_start();
+    let digits = args
+        .find(|ch: char| !ch.is_ascii_digit())
+        .unwrap_or(args.len());
+    let (number_text, after_number) = args.split_at_checked(digits)?;
+    let number = number_text.parse().ok()?;
+    let tail = after_number.trim_start();
+    let Some(quoted) = tail.strip_prefix('"') else {
+        return tail.is_empty().then_some((number, None));
+    };
+    let end = quoted.find('"')?;
+    let (file, _) = quoted.split_at_checked(end)?;
+    Some((number, Some(file.to_owned())))
+}
+
 #[must_use]
-pub fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
+pub(in crate) fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
     let mut out = String::new();
     let mut records: BTreeMap<String, Record> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
@@ -265,39 +299,39 @@ pub fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
     let mut source: Option<&str> = None;
     let mut changed = false;
     for line in report.lines() {
-        if let Some(sf) = line.strip_prefix("SF:") {
-            source = Some(sf.trim_end());
+        if let Some(file) = line.strip_prefix("SF:") {
+            source = Some(file.trim_end());
         } else if line == "end_of_record" {
             let record = Record::parse(&body);
             body.clear();
             let Some(sf) = source.take() else {
                 continue;
             };
-            let map = GENERATED_SUFFIXES
+            let parsed = GENERATED_SUFFIXES
                 .iter()
                 .any(|suffix| sf.ends_with(suffix))
                 .then(|| locate(sf))
                 .flatten()
                 .and_then(|path| fs::read_to_string(path).ok())
                 .map(|text| LineMap::parse(&text));
-            if let Some(map) = map {
-                generated.push((record, map));
+            if let Some(line_map) = parsed {
+                generated.push((record, line_map));
                 changed = true;
             } else if let Some(existing) = records.get_mut(sf) {
                 existing.merge(record);
             } else {
-                order.push(sf.to_string());
-                records.insert(sf.to_string(), record);
+                order.push(sf.to_owned());
+                let _previous = records.insert(sf.to_owned(), record);
             }
         } else {
             body.push(line);
         }
     }
     if !changed {
-        return report.to_string();
+        return report.to_owned();
     }
-    for (record, map) in &generated {
-        record.remap_into(map, &mut records, &mut order);
+    for entry in &generated {
+        entry.0.remap_into(&entry.1, &mut records, &mut order);
     }
     for sf in &order {
         if let Some(record) = records.get(sf) {
@@ -307,27 +341,12 @@ pub fn remap(report: &str, locate: &dyn Fn(&str) -> Option<PathBuf>) -> String {
     out
 }
 
-impl Record {
-    fn merge(&mut self, other: Self) {
-        for (name, line) in other.functions {
-            self.functions.entry(name).or_insert(line);
-        }
-        for (name, count) in other.function_hits {
-            self.hit_function(&name, count);
-        }
-        for (line, count) in other.lines {
-            self.hit_line(line, count);
-        }
-        for (key, taken) in other.branches {
-            self.take_branch(key, taken);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
     use std::path::Path;
+    use std::process;
 
     const KEPT: &str = "# 1 \"cuda/tests/conformance/greet.cu\"\n\
         int a;\n\
@@ -342,7 +361,7 @@ mod tests {
         int b;\n";
 
     fn scratch(name: &str, text: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("linemap_{name}_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("linemap_{name}_{}", process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("greet.compute_120.cudafe1.cpp");
         fs::write(&path, text).unwrap();
@@ -367,11 +386,11 @@ mod tests {
     fn reads_marker_forms() {
         assert_eq!(
             marker("# 7 \"a.cu\" 2"),
-            Some((7, Some("a.cu".to_string())))
+            Some((7, Some("a.cu".to_owned())))
         );
         assert_eq!(
             marker("#line 7 \"a.cu\""),
-            Some((7, Some("a.cu".to_string())))
+            Some((7, Some("a.cu".to_owned())))
         );
         assert_eq!(marker("#line 7"), Some((7, None)));
         assert_eq!(marker("#include \"a.h\""), None);
@@ -406,7 +425,7 @@ mod tests {
         assert_eq!(kept_target("/usr/include/stdio.h"), None);
         assert_eq!(kept_target("C:\\cuda\\include\\x.h"), None);
         assert_eq!(kept_target("external/cuda/include/x.h"), None);
-        assert_eq!(kept_target("./a/b.cu"), Some("a/b.cu".to_string()));
+        assert_eq!(kept_target("./a/b.cu"), Some("a/b.cu".to_owned()));
     }
 
     #[test]

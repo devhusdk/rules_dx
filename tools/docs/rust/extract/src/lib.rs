@@ -13,7 +13,7 @@ use rustdoc_types::{
     GenericParamDefKind, Generics, Id, Item, ItemEnum, MacroKind, Path, StructKind, Term,
     TraitBoundModifier, Type, VariantKind, WherePredicate,
 };
-use std::collections::btree_map::Entry;
+use std::collections::btree_map;
 
 /// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -284,10 +284,10 @@ fn kept_aliases(aliases: &[AliasCand]) -> BTreeMap<(&str, Id), (usize, &AliasCan
     let mut kept: BTreeMap<(&str, Id), (usize, &AliasCand)> = BTreeMap::new();
     for (index, alias) in aliases.iter().enumerate() {
         match kept.entry((alias.base.as_str(), alias.target)) {
-            Entry::Vacant(slot) => {
+            btree_map::Entry::Vacant(slot) => {
                 slot.insert((index, alias));
             }
-            Entry::Occupied(mut slot) => {
+            btree_map::Entry::Occupied(mut slot) => {
                 if slot.get().1.glob && !alias.glob {
                     slot.insert((index, alias));
                 }

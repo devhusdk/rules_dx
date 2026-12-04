@@ -1,6 +1,13 @@
+//! Crate root.
 use std::net::TcpListener;
 
 use dx_nested as nested;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::process;
+use std::thread;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 
 const ACTIONS: usize = 32;
 
@@ -15,7 +22,7 @@ const STAMP_SH: &str = "#!/bin/sh\nprintf '%s\\n' \"$2\" > \"$1\"\n";
 fn refusing_endpoint() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("local addr").port();
-    std::thread::spawn(move || {
+    thread::spawn(move || {
         for stream in listener.incoming() {
             drop(stream);
         }
@@ -28,9 +35,9 @@ fn a_failing_remote_cache_falls_back_to_local_builds_without_a_circuit_breaker()
     let case = nested::case("ci_remote_outage");
     let nonce = format!(
         "{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
             .expect("clock")
             .as_nanos()
     );
@@ -62,11 +69,9 @@ fn a_failing_remote_cache_falls_back_to_local_builds_without_a_circuit_breaker()
     case.write("stamp.bzl", STAMP_BZL);
     case.write("stamp.sh", STAMP_SH);
     let script = case.join("stamp.sh");
-    let mut permissions = std::fs::metadata(&script)
-        .expect("stat stamp.sh")
-        .permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-    std::fs::set_permissions(&script, permissions).expect("chmod stamp.sh");
+    let mut permissions = fs::metadata(&script).expect("stat stamp.sh").permissions();
+    PermissionsExt::set_mode(&mut permissions, 0o755);
+    fs::set_permissions(&script, permissions).expect("chmod stamp.sh");
     let mut build = format!(
         "load(\":stamp.bzl\", \"stamp\")\n\nexports_files([\"stamp.sh\"])\n\nfilegroup(name = \"chain\", srcs = [\"@c{}//:value.txt\"])\n",
         CHAIN - 1

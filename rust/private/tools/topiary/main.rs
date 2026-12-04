@@ -1,5 +1,10 @@
+//! Formats OCaml sources with topiary and reports which files change.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -11,6 +16,20 @@ use topiary_core::{Language, Operation, TopiaryQuery, formatter_str};
 enum Lang {
     Ocaml,
     OcamlInterface,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Outcome {
+    Changed(String),
+    Clean,
+    Error(String),
+    Syntax { line: usize, column: usize },
+}
+
+struct Args {
+    files: Vec<String>,
+    language: Option<Lang>,
+    write: bool,
 }
 
 impl Lang {
@@ -37,27 +56,27 @@ impl Lang {
         }
     }
 
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Ocaml => "ocaml",
+            Self::OcamlInterface => "ocaml_interface",
+        }
+    }
+
     fn query(self) -> &'static str {
         match self {
             Self::Ocaml => topiary_queries::ocaml(),
             Self::OcamlInterface => topiary_queries::ocaml_interface(),
         }
     }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Ocaml => "ocaml",
-            Self::OcamlInterface => "ocaml_interface",
-        }
-    }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum Outcome {
-    Clean,
-    Changed(String),
-    Syntax { line: usize, column: usize },
-    Error(String),
+fn stderr_line(message: &str) {
+    drop(writeln!(io::stderr(), "{message}"));
+}
+
+fn stdout_line(message: &str) {
+    drop(writeln!(io::stdout(), "{message}"));
 }
 
 fn first_syntax_error(lang: Lang, source: &str) -> Result<Option<(usize, usize)>, String> {
@@ -76,12 +95,15 @@ fn first_syntax_error(lang: Lang, source: &str) -> Result<Option<(usize, usize)>
     while let Some(node) = stack.pop() {
         if node.is_error() || node.is_missing() {
             let point = node.start_position();
-            return Ok(Some((point.row + 1, point.column + 1)));
+            return Ok(Some((point.row.saturating_add(1), point.column.saturating_add(1))));
         }
         if node.has_error() {
             let mut cursor = node.walk();
-            let children: Vec<_> = node.children(&mut cursor).collect();
-            stack.extend(children.into_iter().rev());
+            let start = stack.len();
+            stack.extend(node.children(&mut cursor));
+            if let Some(added) = stack.get_mut(start..) {
+                added.reverse();
+            }
         }
     }
     Ok(Some((1, 1)))
@@ -127,26 +149,19 @@ fn format_source(lang: Lang, source: &str) -> Outcome {
     }
 }
 
-struct Args {
-    write: bool,
-    language: Option<Lang>,
-    files: Vec<String>,
-}
-
-fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
+fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut parsed = Args {
         write: false,
         language: None,
         files: Vec::new(),
     };
-    let mut args = args;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--write" => parsed.write = true,
             "--language" => {
                 let name = args.next().ok_or("--language needs a value")?;
                 parsed.language =
-                    Some(Lang::from_name(&name).ok_or(format!("unknown language `{name}`"))?);
+                    Some(Lang::from_name(&name).ok_or_else(|| format!("unknown language `{name}`"))?);
             }
             flag if flag.starts_with("--") => return Err(format!("unknown flag `{flag}`")),
             _ => parsed.files.push(arg),
@@ -158,19 +173,19 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
     Ok(parsed)
 }
 
-fn run(args: Args) -> u8 {
+fn run(args: &Args) -> u8 {
     let mut changed = false;
     let mut failed = false;
     for path in &args.files {
         let Some(lang) = args.language.or_else(|| Lang::from_path(path)) else {
-            eprintln!("{path}: error: unsupported file extension (expected .ml or .mli)");
+            stderr_line(&format!("{path}: error: unsupported file extension (expected .ml or .mli)"));
             failed = true;
             continue;
         };
         let source = match fs::read_to_string(path) {
             Ok(source) => source,
             Err(err) => {
-                eprintln!("{path}: error: {err}");
+                stderr_line(&format!("{path}: error: {err}"));
                 failed = true;
                 continue;
             }
@@ -180,20 +195,20 @@ fn run(args: Args) -> u8 {
             Outcome::Changed(formatted) => {
                 if args.write {
                     if let Err(err) = fs::write(path, formatted) {
-                        eprintln!("{path}: error: {err}");
+                        stderr_line(&format!("{path}: error: {err}"));
                         failed = true;
                     }
                 } else {
-                    println!("{path}");
+                    stdout_line(path);
                     changed = true;
                 }
             }
             Outcome::Syntax { line, column } => {
-                eprintln!("{path}:{line}:{column}: syntax error");
+                stderr_line(&format!("{path}:{line}:{column}: syntax error"));
                 failed = true;
             }
             Outcome::Error(message) => {
-                eprintln!("{path}: error: {message}");
+                stderr_line(&format!("{path}: error: {message}"));
                 failed = true;
             }
         }
@@ -203,9 +218,9 @@ fn run(args: Args) -> u8 {
 
 fn main() -> ExitCode {
     match parse_args(env::args().skip(1)) {
-        Ok(args) => ExitCode::from(run(args)),
+        Ok(args) => ExitCode::from(run(&args)),
         Err(message) => {
-            eprintln!("dx_topiary: {message}");
+            stderr_line(&format!("dx_topiary: {message}"));
             ExitCode::from(2)
         }
     }
@@ -224,7 +239,7 @@ mod tests {
     fn dirty_input_is_reformatted() {
         match format_source(Lang::Ocaml, "let   x=1\n") {
             Outcome::Changed(out) => assert_eq!(out, "let x = 1\n"),
-            other @ (Outcome::Clean | Outcome::Syntax { .. } | Outcome::Error(_)) => {
+            other @ (Outcome::Clean | Outcome::Syntax { line: _, column: _ } | Outcome::Error(_)) => {
                 panic!("unexpected {other:?}")
             }
         }
@@ -243,7 +258,7 @@ mod tests {
     #[test]
     fn syntax_error_reports_position() {
         match format_source(Lang::Ocaml, "let x = 1\nlet = = 2\n") {
-            Outcome::Syntax { line, .. } => assert_eq!(line, 2),
+            Outcome::Syntax { line, column: _ } => assert_eq!(line, 2),
             other @ (Outcome::Clean | Outcome::Changed(_) | Outcome::Error(_)) => {
                 panic!("unexpected {other:?}")
             }

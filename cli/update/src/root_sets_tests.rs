@@ -35,6 +35,7 @@ const EXPECTED_NAMES: &[&str] = &[
     "dx_quality_crates",
     "dx_quality_pypi-docstrfmt",
     "dx_quality_pypi-pypi_attestations",
+    "dx_quality_pypi-pytest_deps",
     "dx_quality_pypi-python",
     "dx_quality_pypi-sqlfluff",
     "dx_rust_fixture_crates",

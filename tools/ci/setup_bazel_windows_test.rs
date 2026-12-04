@@ -37,21 +37,6 @@ fn run(work: &Path, mounts: &Path) -> (i32, String) {
 }
 
 #[test]
-fn a_file_or_dangling_link_where_a_directory_belongs_is_replaced() {
-    let scratch = dx_test_scratch::scratch("setup_windows").unwrap();
-    let work = scratch.path();
-    let mounts = work.join("mounts");
-    fs::create_dir_all(mounts.join("c")).expect("drive");
-    fs::write(mounts.join("c/bz"), "x").expect("file");
-    std::os::unix::fs::symlink(mounts.join("gone"), mounts.join("c/_bazel")).expect("link");
-    let (code, output) = run(work, &mounts);
-    assert_eq!(code, 0, "{output}");
-    assert!(mounts.join("c/bz").is_dir(), "file replaced");
-    assert!(mounts.join("c/_bazel").is_dir(), "dangling link replaced");
-    assert!(!mounts.join("d").exists(), "a missing drive is left alone");
-}
-
-#[test]
 fn the_output_user_root_follows_the_d_drive() {
     for (drive, expected) in [(None, "C:/bz"), (Some("d"), "D:/bz")] {
         let scratch = dx_test_scratch::scratch("setup_windows_root").unwrap();

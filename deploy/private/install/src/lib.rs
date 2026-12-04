@@ -557,10 +557,10 @@ mod tests {
         drop(fake.files.remove(Path::new("/tmp/dx-fake")));
         check(valid_args(), fake, "binary not found");
         let mut fake2 = valid_fake();
-        drop(fake2.files.remove(Path::new("/tmp/dx-fake2.bundle")));
+        drop(fake2.files.remove(Path::new("/tmp/dx-fake.bundle")));
         check(valid_args(), fake2, "bundle not found");
         let mut request = valid_args();
-        request.attestation = "/tmp/dx-fake2.attestation".to_owned();
+        request.attestation = "/tmp/dx-fake.attestation".to_owned();
         check(request, valid_fake(), "attestation not found");
         let mut request2 = valid_args();
         request2.sbom = "/tmp/sbom".to_owned();
@@ -589,7 +589,7 @@ mod tests {
         fake5.write("/tmp/inventory.txt", b"# empty\n");
         check(request6, fake5, "notice bundle not found");
         let mut fake6 = valid_fake();
-        fake6.write("/tmp/dx-fake6.bundle", b"");
+        fake6.write("/tmp/dx-fake.bundle", b"");
         check(valid_args(), fake6, "bundle is empty");
         let fake7 = valid_fake();
         assert!(!fake7.cosign_verify(
@@ -597,7 +597,7 @@ mod tests {
             Path::new("/tmp/missing.bundle"),
             "ID",
             "ISS",
-            Path::new("/tmp/dx-fake7")
+            Path::new("/tmp/dx-fake")
         ));
     }
 

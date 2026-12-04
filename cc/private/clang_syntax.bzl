@@ -13,7 +13,7 @@ load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "upstream_source_class")
-load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets")
+load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets")
 
 ClangSyntaxInfo = provider(
     doc = "Syntax-only replays of the compile actions of one C/C++/Objective-C target.",
@@ -25,8 +25,10 @@ ClangSyntaxInfo = provider(
         "inputs": "list of depset of File: the compile action inputs (plus declared headers) per replayed action.",
         "sources": "list of string: source path (execroot relative) per replayed action.",
         "statuses": "list of File: compiler exit code, one per replayed action.",
+        "tidy_config": "string: path of the clang-tidy config the target runs on, empty when none is bound.",
         "tidy_diagnostics": "list of File: clang-tidy output, one per replayed action.",
         "tidy_inputs": "list of depset of File: the clang-tidy action inputs, one per clang-tidy action.",
+        "tidy_disabled_checks": "list of string: checks turned off on top of the clang-tidy config.",
         "tidy_error": "string: why clang-tidy cannot run on this target, empty when a clang_tidy config is bound.",
     },
 )
@@ -121,8 +123,8 @@ def clang_syntax_argv(argv, src, identity):
         out += ["-fno-diagnostics-show-caret", "-fdiagnostics-color=never"]
     return struct(argv = out, error = "")
 
-def _config_flag(config):
-    return (["--config-file=" + config] if config else []) + ["--header-filter="]
+def _config_flag(config, disabled_checks):
+    return (["--config-file=" + config] if config else []) + (["--checks=" + ",".join(["-" + check for check in disabled_checks])] if disabled_checks else []) + ["--header-filter="]
 
 _MSVC_TIDY_UNSUPPORTED = {
     "Yc": "precompiled headers",
@@ -158,7 +160,7 @@ def cuda_include_dirs(includes, header_paths):
         if not include.startswith("bazel-out/") or any([path.startswith(include + "/") for path in header_paths])
     ]
 
-def _msvc_tidy_argv(tidy, argv, src, identity, config, env):
+def _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks):
     rewritten = clang_syntax_argv(argv, src, identity)
     if rewritten.error != "":
         return rewritten
@@ -186,12 +188,12 @@ def _msvc_tidy_argv(tidy, argv, src, identity, config, env):
         if imsvc:
             imsvc.append("/X")
 
-    return struct(argv = [tidy] + _config_flag(config) + [src, "--", "--driver-mode=cl"] + target + imsvc + flags, error = "")
+    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--", "--driver-mode=cl"] + target + imsvc + flags, error = "")
 
-def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_dir = ""):
+def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_dir = "", disabled_checks = []):
     """Projects a compile command line into a clang-tidy command line."""
     if identity.driver == "msvc":
-        return _msvc_tidy_argv(tidy, argv, src, identity, config, env)
+        return _msvc_tidy_argv(tidy, argv, src, identity, config, env, disabled_checks)
     rewritten = clang_syntax_argv(argv, src, identity)
     if rewritten.error != "":
         return rewritten
@@ -208,9 +210,9 @@ def clang_tidy_argv(tidy, argv, src, identity, config = "", env = {}, resource_d
         flags.append(arg)
     if resource_dir and not [arg for arg in flags if arg.startswith("-resource-dir")]:
         flags.append("-resource-dir=" + resource_dir)
-    return struct(argv = [tidy] + _config_flag(config) + [src, "--"] + flags, error = "")
+    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--"] + flags, error = "")
 
-def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_version = ""):
+def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_version = "", disabled_checks = []):
     """Projects an nvcc compile command line into a clang-tidy command line (`-x cuda`)."""
     if len(argv) == 0 or argv[0].replace("\\", "/").rpartition("/")[2] not in ["nvcc", "nvcc.exe"]:
         return struct(argv = [], error = "only nvcc compile commands can be projected into clang-tidy")
@@ -263,7 +265,7 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_versio
             i += 1
         elif arg in ["-o", "-MF", "-MT", "-arch", "-code", "-gencode", "--output-file"] and i < len(argv):
             i += 1
-    return struct(argv = [tidy] + _config_flag(config) + [src, "--"] + flags, error = "")
+    return struct(argv = [tidy] + _config_flag(config, disabled_checks) + [src, "--"] + flags, error = "")
 
 def _failing_tidy(ctx, log, src, error):
     ctx.actions.run(
@@ -423,6 +425,14 @@ def clang_syntax_source(argv):
                 return arg
     return ""
 
+def _tidy_profile(attrs, policy, tidy_target):
+    if tidy_target != policy.bases.get("clang_tidy"):
+        return None
+    for hint in getattr(attrs, "aspect_hints", []):
+        if DxClangTidyProfileInfo in hint:
+            return hint[DxClangTidyProfileInfo]
+    return None
+
 def _clang_syntax_impl(target, ctx):
     if platform_common.ToolchainInfo in target:
         toolchain = target[platform_common.ToolchainInfo]
@@ -456,9 +466,15 @@ def _clang_syntax_impl(target, ctx):
     tidy_config = ""
     tidy_closure = depset()
     tidy_error = ""
+    tidy_disabled = []
     if tidy_target:
         tidy_config = tidy_target[DxNativeConfigInfo].config.path
         tidy_closure = tidy_target[DxNativeConfigInfo].closure
+        profile = _tidy_profile(attrs, ctx.attr._policy[QualityPolicyInfo], tidy_target)
+        if profile:
+            tidy_config = profile.config.path
+            tidy_closure = depset([profile.config])
+            tidy_disabled = profile.disabled_checks
     else:
         tidy_error = "clang_syntax: %s has no clang_tidy config; bind a clang_tidy_config or a policy with the tier base" % target.label
     argvs = []
@@ -494,7 +510,7 @@ def _clang_syntax_impl(target, ctx):
             if i not in cuda_keep or tidy_error:
                 continue
             src = nvcc_syntax_source(list(argv))
-            tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, tidy_config, cuda_includes, cuda_sdk_version)
+            tidy_argv = cuda_tidy_argv(tidy.path, list(argv), src, tidy_config, cuda_includes, cuda_sdk_version, tidy_disabled)
             tidy_log = ctx.actions.declare_file("dx_clang_tidy/%s_%d.log" % (target.label.name, i))
             if tidy_argv.error != "":
                 _failing_tidy(ctx, tidy_log, src, tidy_argv.error)
@@ -544,7 +560,7 @@ def _clang_syntax_impl(target, ctx):
             resource_set = dx_syntax_resources,
         )
         if not tidy_error:
-            tidy_argv = clang_tidy_argv(tidy.path, list(argv), src, identity, tidy_config, base_env, tidy_resources.path)
+            tidy_argv = clang_tidy_argv(tidy.path, list(argv), src, identity, tidy_config, base_env, tidy_resources.path, tidy_disabled)
             tidy_log = ctx.actions.declare_file("dx_clang_tidy/%s.log" % stem)
             if tidy_argv.error != "":
                 _failing_tidy(ctx, tidy_log, src, tidy_argv.error)
@@ -571,7 +587,7 @@ def _clang_syntax_impl(target, ctx):
         statuses.append(status)
         drivers.append(driver)
     return [
-        ClangSyntaxInfo(argv = argvs, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, drivers = drivers, statuses = statuses, tidy_diagnostics = tidy_diagnostics, tidy_error = tidy_error, tidy_inputs = tidy_inputs),
+        ClangSyntaxInfo(argv = argvs, envs = envs, inputs = inputs, sources = sources, diagnostics = diagnostics, drivers = drivers, statuses = statuses, tidy_config = tidy_config, tidy_diagnostics = tidy_diagnostics, tidy_disabled_checks = tidy_disabled, tidy_error = tidy_error, tidy_inputs = tidy_inputs),
         OutputGroupInfo(clang_syntax = depset(diagnostics + statuses + drivers), clang_tidy = depset(tidy_diagnostics)),
     ]
 

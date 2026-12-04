@@ -3,12 +3,14 @@
 load(
     "//core/quality/private:native_config_impl.bzl",
     "native_config_error",
+    _DxClangTidyProfileInfo = "DxClangTidyProfileInfo",
     _DxNativeConfigInfo = "DxNativeConfigInfo",
 )
 
 visibility(["//..."])
 
 DxNativeConfigInfo = _DxNativeConfigInfo
+DxClangTidyProfileInfo = _DxClangTidyProfileInfo
 
 def native_config_impl(ctx):
     """Checks one native config target and returns its files and DxNativeConfigInfo."""
@@ -54,6 +56,21 @@ def _make_native_config_rule(tool_id):
             ),
         },
     )
+
+def _clang_tidy_profile_impl(ctx):
+    return [
+        DefaultInfo(files = depset([ctx.file.src])),
+        DxClangTidyProfileInfo(config = ctx.file.src, disabled_checks = ctx.attr.disabled_checks),
+    ]
+
+clang_tidy_profile = rule(
+    implementation = _clang_tidy_profile_impl,
+    doc = "A clang-tidy config that targets list in aspect_hints to replace the tier base.",
+    attrs = {
+        "disabled_checks": attr.string_list(doc = "Checks turned off on top of the config."),
+        "src": attr.label(doc = "clang-tidy config file.", allow_single_file = [".clang-tidy"], mandatory = True),
+    },
+)
 
 dart_config = _make_native_config_rule("dart")
 

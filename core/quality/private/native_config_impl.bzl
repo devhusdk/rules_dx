@@ -13,6 +13,14 @@ DxNativeConfigInfo = provider(
     },
 )
 
+DxClangTidyProfileInfo = provider(
+    doc = "A clang-tidy config a target uses in place of the tier base, plus checks to turn off.",
+    fields = {
+        "config": "File: the clang-tidy config file.",
+        "disabled_checks": "list[str]: check names turned off on top of the config.",
+    },
+)
+
 CONFIG_REQUIRED_TOOLS = {
     "kubeconform": struct(
         name = "kubeconform",

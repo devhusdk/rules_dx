@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//core/quality:native_config.bzl", "clang_tidy_profile")
 load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 load(":corpus.bzl", "qt_corpus")
 load(":coverage.bzl", "qt_coverage_probe")
@@ -63,4 +64,27 @@ cc_library(
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
     alwayslink = True,
+)
+
+genrule(
+    name = "tidy_strict",
+    srcs = [
+        "//core/quality/tiers/clang_tidy:strict.clang-tidy",
+        "qt.clang-tidy",
+    ],
+    outs = ["tidy_strict.clang-tidy"],
+    cmd = "cat $(SRCS) > $@",
+)
+
+clang_tidy_profile(
+    name = "clang_tidy_profile",
+    src = ":tidy_strict",
+    visibility = ["//visibility:public"],
+)
+
+clang_tidy_profile(
+    name = "clang_tidy_profile_test",
+    src = ":tidy_strict",
+    disabled_checks = ["readability-convert-member-functions-to-static"],
+    visibility = ["//visibility:public"],
 )

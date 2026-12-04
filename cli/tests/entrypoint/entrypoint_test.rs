@@ -196,6 +196,7 @@ fn error_event(output: &str) -> dx_testing::serde_json::Value {
 fn consumer_dependency_sets_audit_and_reject_edit() {
     for (key, set) in [
         ("DX_SETS_SECURITY", "pypi-frontend"),
+        ("DX_SETS_SECURITY_NPM", "web"),
         ("DX_SETS_SECURITY_RUBY", "gems"),
         ("DX_SETS_SECURITY_CARGO", "crates"),
         ("DX_SETS_SECURITY_CPAN", "cpan_deps"),

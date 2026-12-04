@@ -83,7 +83,7 @@
     },
     "FamilyConfig": {
       "additionalProperties": false,
-      "description": "Changes the curated tools of one family.",
+      "description": "Changes the curated tools of one family; a list replaces them, or adds and removes with `+` and `-`.",
       "properties": {
         "audit": {
           "default": null,

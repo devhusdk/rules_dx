@@ -101,7 +101,7 @@ pub enum CommitsPolicy {
     Conventional,
 }
 
-/// Changes the curated tools of one family.
+/// Changes the curated tools of one family; a list replaces them, or adds and removes with `+` and `-`.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FamilyConfig {

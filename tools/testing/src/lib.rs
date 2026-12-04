@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 pub mod cli;
+pub mod exit_codes;
 pub mod http;
 
 pub use dx_path::without_verbatim;

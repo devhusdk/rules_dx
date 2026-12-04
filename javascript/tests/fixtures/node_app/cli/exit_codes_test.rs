@@ -2,14 +2,12 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-use std::path::PathBuf;
+use dx_testing::exit_codes::{Cli, stderr, stdout};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-fn registry_at(bin: &PathBuf, args: &[&str], working_dir: Option<&PathBuf>) -> Output {
-    let mut command = Command::new(bin);
-    command.args(args);
-    command.env_remove("BUILD_WORKING_DIRECTORY");
-    command.env_remove("REGISTRY_FILE");
+fn registry_at(bin: &Path, args: &[&str], working_dir: Option<&Path>) -> Output {
+    let mut command = registry_cli().command(bin, args, working_dir);
     if !cfg!(windows) {
         for var in [
             "TEST_SRCDIR",
@@ -22,10 +20,11 @@ fn registry_at(bin: &PathBuf, args: &[&str], working_dir: Option<&PathBuf>) -> O
             command.env_remove(var);
         }
     }
-    if let Some(dir) = working_dir {
-        command.env("BUILD_WORKING_DIRECTORY", dir);
-    }
     command.output().expect("registry runs")
+}
+
+fn registry_cli() -> Cli {
+    Cli::new("registry", "REGISTRY")
 }
 
 fn registry_bin() -> PathBuf {
@@ -37,16 +36,8 @@ fn registry_bin() -> PathBuf {
         .unwrap_or_else(|| dx_testing::env_file("REGISTRY_BIN"))
 }
 
-fn registry(args: &[&str], working_dir: Option<&PathBuf>) -> Output {
+fn registry(args: &[&str], working_dir: Option<&Path>) -> Output {
     registry_at(&registry_bin(), args, working_dir)
-}
-
-fn stdout(run: &Output) -> String {
-    String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n")
-}
-
-fn stderr(run: &Output) -> String {
-    String::from_utf8_lossy(&run.stderr).replace("\r\n", "\n")
 }
 
 #[test]
@@ -124,14 +115,14 @@ fn malformed_files_exit_3_with_their_reason() {
 fn packaged_registry_is_found_from_any_directory() {
     let scratch = dx_test_scratch::scratch("node-app-elsewhere").unwrap();
     let dir = scratch.path().to_path_buf();
-    let run = registry(&["list"], Some(&dir));
+    let run = registry(&["list"], Some(dir.as_path()));
     assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
     assert_eq!(stdout(&run), "core 1.1.3\nnet 2.1.1\nedge none\n");
-    let run = registry(&["next", "net", "major"], Some(&dir));
+    let run = registry(&["next", "net", "major"], Some(dir.as_path()));
     assert_eq!(stdout(&run), "3.0.0\n");
-    let run = registry(&["satisfy", "net", "^2.0.0"], Some(&dir));
+    let run = registry(&["satisfy", "net", "^2.0.0"], Some(dir.as_path()));
     assert_eq!(stdout(&run), "2.1.1\n");
-    let run = registry(&["schema"], Some(&dir));
+    let run = registry(&["schema"], Some(dir.as_path()));
     assert_eq!(stdout(&run), "schema 1\n");
 }
 
@@ -139,7 +130,10 @@ fn packaged_registry_is_found_from_any_directory() {
 fn relative_file_resolves_against_the_invoking_directory() {
     let json = dx_testing::env_file("REGISTRY_JSON");
     let dir = json.parent().expect("parent").to_path_buf();
-    let run = registry(&["--file", "packages.json", "latest", "core"], Some(&dir));
+    let run = registry(
+        &["--file", "packages.json", "latest", "core"],
+        Some(dir.as_path()),
+    );
     assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
     assert_eq!(stdout(&run), "1.1.3\n");
 }
@@ -160,7 +154,7 @@ fn environment_file_is_used_when_no_flag_is_given() {
 fn where_reports_the_staged_entry_and_the_pinned_dependency() {
     let scratch = dx_test_scratch::scratch("node-app-where").unwrap();
     let dir = scratch.path().to_path_buf();
-    let run = registry(&["where", "--flag", "two words"], Some(&dir));
+    let run = registry(&["where", "--flag", "two words"], Some(dir.as_path()));
     assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
     let text = stdout(&run).replace('\\', "/");
     let lines: Vec<&str> = text.lines().collect();
@@ -195,7 +189,7 @@ fn staged_symlink_runs_the_same_entry() {
     let link = dir.join("registry-link");
     drop(std::fs::remove_file(&link));
     std::os::unix::fs::symlink(registry_bin(), &link).expect("symlink");
-    let run = registry_at(&link, &["where"], Some(&dir));
+    let run = registry_at(&link, &["where"], Some(dir.as_path()));
     assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
     assert!(
         stdout(&run).contains("/javascript/tests/fixtures/node_app/cli/main.js\n"),

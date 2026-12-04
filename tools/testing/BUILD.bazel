@@ -43,6 +43,7 @@ rust_library(
     testonly = True,
     srcs = [
         "src/cli.rs",
+        "src/exit_codes.rs",
         "src/http.rs",
         "src/lib.rs",
     ],

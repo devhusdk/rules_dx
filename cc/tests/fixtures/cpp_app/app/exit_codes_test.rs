@@ -2,6 +2,7 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
+use dx_testing::exit_codes::{stderr, text};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
@@ -38,14 +39,6 @@ fn pantry(args: &[&str], working_dir: Option<&PathBuf>, runfiles: bool) -> Outpu
         command.env("BUILD_WORKING_DIRECTORY", dir);
     }
     command.output().expect("pantry runs")
-}
-
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
-}
-
-fn stderr(run: &Output) -> String {
-    text(&run.stderr)
 }
 
 #[test]

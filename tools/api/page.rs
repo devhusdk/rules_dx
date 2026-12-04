@@ -1,7 +1,5 @@
 use serde::Deserialize;
 
-pub const PATH: &str = "docs/supported-surface.md";
-
 #[derive(Deserialize)]
 struct Cli {
     commands: Vec<Command>,
@@ -105,8 +103,6 @@ This page lists every `dx` command, flag, argument and environment variable, eve
 its rules, macros, attributes, providers and module extensions, every build setting, platform, toolchain type, hub \
 repository and target rules_dx makes public, and the version of each file format dx reads or writes. Use it to \
 check what your scripts, CI, `MODULE.bazel` and `BUILD` files can rely on.
-
-This page is generated. Do not edit it by hand. Run `bazel run //tools/api:update` to refresh it.
 
 ## How to read the tables
 

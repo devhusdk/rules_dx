@@ -104,16 +104,17 @@ fn walk(
 mod tests {
     use super::{find_unowned, unowned_names};
 
-    const MATRIX: &str = include_str!("../../../docs/support-matrix.md");
-
     #[test]
     fn locks_without_a_set_have_a_none_reason_in_the_matrix() {
+        let matrix =
+            std::fs::read_to_string(dx_testing::resolve_runfiles("docs/support-matrix.md"))
+                .expect("support-matrix.md");
         for (name, _, _) in unowned_names()
             .expect("hub")
             .iter()
             .filter(|(_, _, has_set)| !has_set)
         {
-            let shown = MATRIX.lines().any(|line| {
+            let shown = matrix.lines().any(|line| {
                 line.contains(&format!("`{name}`"))
                     && (line.contains("none for ") || line.contains("| none:"))
             });

@@ -66,12 +66,12 @@ rust_test(
     aliases = {},  # keep
     compile_data = [
         "clippy.toml",
-        "//docs:support-matrix.md",
         "//haskell/tests/fixtures/stack:stack.yaml.lock",
     ],
     coverage_lib = ":dx_exec_audit",
     crate_name = "dx_exec_audit",
     crate_root = "src/lib.rs",
+    data = ["//docs:support-matrix.md"],
     # keep
     deps = [
         "//cli/adopt:dx_adopt",
@@ -93,6 +93,7 @@ rust_test(
         "//cli/sbom/schema:dx_sbom_schema",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
+        "//tools/testing:dx_testing",
         "@crates//:chrono",
         "@crates//:serde_json",
         "@crates//:tempfile",

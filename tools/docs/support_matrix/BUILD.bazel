@@ -83,10 +83,7 @@ rust_test(
     ),
     crate_name = "generate_test",
     crate_root = "src/generate_test.rs",
-    data = [
-        ":inputs",
-        "//docs:support-matrix.md",
-    ],
+    data = [":inputs"],
     deps = all_crate_deps(
         package_name = "tools/docs/support_matrix",
         normal = True,

@@ -1112,7 +1112,6 @@ real_source_target(
         "//docs:cli/commands/upgrade.md",
         "//docs:github-ci.md",
         "//docs:proxy-and-ca.md",
-        "//docs:support-matrix.md",
         "//docs:tutorial.md",
         "//examples:README.md",
         "LICENSE",

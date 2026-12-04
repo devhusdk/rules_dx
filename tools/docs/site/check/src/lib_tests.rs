@@ -5,7 +5,7 @@ use documentation_ir::proto::{DocIr, Symbol};
 
 use super::{
     ArgsError, CheckError, Inputs, anchor_name, check, first_field, has_empty_link_target,
-    inline_targets, link_targets, parse_args, resolve_route, split_reference, tidy,
+    inline_targets, link_targets, parse_args, resolve_route, source_path, split_reference, tidy,
 };
 
 fn args(list: &[&str]) -> Vec<String> {
@@ -330,4 +330,13 @@ fn links_inside_a_code_fence_are_not_checked() {
     let found = link_targets(&["guide.md".to_string()], &[text.to_string()], "");
     let targets: Vec<&str> = found.iter().map(|(_, target)| target.as_str()).collect();
     assert_eq!(targets, ["a.md", "c.md"]);
+}
+
+#[test]
+fn generated_pages_route_like_source_pages() {
+    assert_eq!(
+        source_path("bazel-out/k8-fastbuild/bin/docs/support-matrix.md"),
+        "docs/support-matrix.md"
+    );
+    assert_eq!(source_path("docs/tutorial.md"), "docs/tutorial.md");
 }

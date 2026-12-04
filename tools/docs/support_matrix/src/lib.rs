@@ -141,8 +141,6 @@ impl From<WorkflowError> for SupportMatrixError {
     }
 }
 
-pub const MATRIX_PATH: &str = "docs/support-matrix.md";
-
 pub const UNSUPPORTED_PATH: &str = "cli/exec_reports/src/unsupported.json";
 
 pub const UPDATE_COMMAND: &str = "bazel run //tools/docs/support_matrix:update";

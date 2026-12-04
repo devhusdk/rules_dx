@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//elixir:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Elixir page](../docs/languages/elixir.md) shows
+The tests live in `tests/`. The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Elixir tests from a rules_dx checkout:
@@ -178,6 +178,6 @@ with `Code.fetch_docs/1` on the pinned Elixir and writes a DocIr shard.
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms. On other
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On other
 platforms, Elixir targets fail toolchain resolution: Bazel finds no Elixir
 toolchain for that platform.

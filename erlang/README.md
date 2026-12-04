@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//erlang:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Erlang page](../docs/languages/erlang.md) shows
+The tests live in `tests/`. The [Erlang page](https://devhusdk.github.io/rules_dx/docs/languages/erlang.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Erlang tests from a rules_dx checkout:
@@ -94,7 +94,7 @@ No platform ships the `wx` application.
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms.
 
 - `windows_x86_64`: tools and escripts run through a native launcher.
 - `windows_arm64`: the x64 OTP runs under emulation, and NIFs are built for

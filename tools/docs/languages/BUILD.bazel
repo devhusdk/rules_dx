@@ -5,27 +5,14 @@ python_binary(
     name = "languages_bin",
     testonly = True,
     srcs = ["languages.py"],
-    data = ["//tools/docs/support_matrix:facts"],
-    main = "languages.py",
-    visibility = ["//visibility:public"],
-)
-
-python_test(
-    name = "languages_test",
-    srcs = ["languages.py"],
     data = [
         "//tools/docs/support_matrix:facts",
         "@dx_consumer_fixtures//:consumer.json",
         "@dx_test_tags_sources//:files.json",
         "@dx_test_tags_sources//:sources.json",
     ],
-    env = {
-        "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
-        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
-    },
     main = "languages.py",
-    runner = "plain",
+    visibility = ["//docs:__pkg__"],
 )
 
 python_test(
@@ -42,6 +29,9 @@ python_test(
 
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "pages.bzl",
+    ],
     tags = ["corpus"],
 )

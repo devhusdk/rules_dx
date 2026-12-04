@@ -11,13 +11,21 @@ const RERUN: &str = "run `bazel run //tools/api:update` and commit the result";
 #[derive(Debug, PartialEq)]
 struct Args {
     check: bool,
+    page: Option<PathBuf>,
 }
 
 fn parse_args(argv: impl Iterator<Item = String>) -> Result<Args, String> {
-    let mut args = Args { check: false };
-    for arg in argv {
+    let mut args = Args {
+        check: false,
+        page: None,
+    };
+    let mut argv = argv;
+    while let Some(arg) = argv.next() {
         match arg.as_str() {
             "--check" => args.check = true,
+            "--page" => {
+                args.page = Some(PathBuf::from(argv.next().ok_or("--page needs a path")?));
+            }
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -48,9 +56,13 @@ fn sync(files: &[(PathBuf, String)], check: bool) -> Result<(), String> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = parse_args(std::env::args().skip(1))?;
-    let root = std::env::var("BUILD_WORKSPACE_DIRECTORY")
-        .map_err(|error| format!("run with `bazel run //tools/api:update`: {error}"))?;
-    let root = PathBuf::from(root);
+    let root = if args.page.is_some() {
+        PathBuf::from(".")
+    } else {
+        let root = std::env::var("BUILD_WORKSPACE_DIRECTORY")
+            .map_err(|error| format!("run with `bazel run //tools/api:update`: {error}"))?;
+        PathBuf::from(root)
+    };
     let dir = root.join("api");
     let builds = |paths: Vec<String>| -> Result<Vec<(String, String)>, String> {
         paths
@@ -91,6 +103,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         snapshot_file("labels.txt")?,
         snapshot_file("schemas.txt")?,
     )?;
+    if let Some(out) = &args.page {
+        std::fs::write(out, surface).map_err(|error| format!("{}: {error}", out.display()))?;
+        return Ok(());
+    }
     let schemas = dir.join("schemas.txt");
     let checked_in = match std::fs::read_to_string(&schemas) {
         Ok(text) => text,
@@ -105,7 +121,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .into_iter()
         .map(|(name, text)| (dir.join(name), text))
         .collect();
-    outputs.push((root.join(page::PATH), surface));
     outputs.push((forwards_path, forwards));
     sync(&outputs, args.check)?;
     Ok(())
@@ -121,8 +136,27 @@ mod tests {
 
     #[test]
     fn args_take_check() {
-        assert_eq!(args(&["--check"]), Ok(Args { check: true }));
-        assert_eq!(args(&[]), Ok(Args { check: false }));
+        assert_eq!(
+            args(&["--check"]),
+            Ok(Args {
+                check: true,
+                page: None
+            })
+        );
+        assert_eq!(
+            args(&[]),
+            Ok(Args {
+                check: false,
+                page: None
+            })
+        );
+        assert_eq!(
+            args(&["--page", "out.md"]),
+            Ok(Args {
+                check: false,
+                page: Some(PathBuf::from("out.md"))
+            })
+        );
         assert_eq!(
             args(&["--bazel"]),
             Err("unknown argument --bazel".to_owned())

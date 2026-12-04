@@ -66,9 +66,6 @@ config_setting(
 
 real_source_target(
     name = "corpus_markdown",
-    markdown_siblings = [
-        "//docs:languages/zig.md",
-    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

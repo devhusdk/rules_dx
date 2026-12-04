@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//fortran:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Fortran page](../docs/languages/fortran.md) shows
+The tests live in `tests/`. The [Fortran page](https://devhusdk.github.io/rules_dx/docs/languages/fortran.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Fortran tests from a rules_dx checkout:
@@ -125,6 +125,6 @@ A `fortran_library` gives C and C++ rules a `CcInfo`, and it can depend on a
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms. OpenMP,
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. OpenMP,
 GPU offload and Wasm are not supported. On Windows, Fortran targets are
 incompatible and skipped.

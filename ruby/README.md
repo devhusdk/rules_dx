@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//ruby:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Ruby page](../docs/languages/ruby.md) shows
+The tests live in `tests/`. The [Ruby page](https://devhusdk.github.io/rules_dx/docs/languages/ruby.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Ruby tests from a rules_dx checkout:
@@ -129,6 +129,6 @@ them on the load path only under coverage. Your `Gemfile` needs neither, and
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms. The
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. The
 [quality commands page](../docs/cli/commands/quality.md) lists where each
 quality tool runs.

@@ -332,6 +332,24 @@ rust_binary(
     deps = _DEPS + ["@rules_rust//rust/runfiles"],
 )
 
+_PAGE_ENV = _BUILDS_ENV | {
+    "DX_API_FORWARDS_QUERY": "$(rlocationpath :forwards_query)",
+    "DX_API_STARLARK": "$(rlocationpaths :starlark_docs)",
+}
+
+genrule(
+    name = "surface_page",
+    srcs = [
+        ":forwards_query",
+        ":public_builds",
+        ":starlark_docs",
+    ] + _LANG_BUILDS + _COMMAND_BUILDS,
+    outs = ["surface_page.md"],
+    cmd = " ".join(['%s="%s"' % item for item in _PAGE_ENV.items()]) + " $(execpath :update) --page $@",
+    tools = [":update"],
+    visibility = ["//docs:__pkg__"],
+)
+
 rust_test(
     name = "update_test",
     size = "small",
@@ -345,7 +363,6 @@ rust_test(
     srcs = [
         "api_test.rs",
         "forwards.rs",
-        "page.rs",
         "snapshot.rs",
     ],
     compile_data = _SNAPSHOT_SRCS,
@@ -358,7 +375,6 @@ rust_test(
         ":starlark_docs",
         "//api:forwards.json",
         "//api:snapshot",
-        "//docs:supported-surface.md",
     ] + _LANG_BUILDS + _COMMAND_BUILDS,
     env = _BUILDS_ENV | {
         "DX_API_FORWARDS": "$(rlocationpath //api:forwards.json)",
@@ -368,7 +384,6 @@ rust_test(
         "DX_API_PUBLIC_BZL": "$(rootpaths :public_bzl)",
         "DX_API_STARLARK": "$(rlocationpaths :starlark_docs)",
         "DX_API_SNAPSHOT": "$(rlocationpaths //api:snapshot)",
-        "DX_SURFACE_PAGE": "$(rlocationpath //docs:supported-surface.md)",
     },
     deps = _DEPS + ["//tools/testing:dx_testing"],
 )

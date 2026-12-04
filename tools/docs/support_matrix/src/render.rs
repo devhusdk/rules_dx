@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use crate::{Facts, Row, RowPlatforms, UPDATE_COMMAND};
+use crate::{Facts, Row, RowPlatforms};
 
 fn table(header: &[&str], rows: &[Vec<String>]) -> String {
     let mut out = format!("| {} |\n", header.join(" | "));
@@ -386,11 +386,6 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
          - `pending` means the test is planned but does not run yet.\n\
          - `n/a` means the column does not apply to that row; a reason follows when there is one.\n\n",
     );
-    writeln!(
-        out,
-        "This page is generated. Do not edit it by hand. Run `{UPDATE_COMMAND}` to refresh it.\n"
-    )
-    .unwrap_or_default();
     out.push_str("## Languages\n\n");
     out.push_str(
         "The `build_test` through `lock_test` columns are conformance tests: shared tests every language runs. \

@@ -23,8 +23,6 @@ real_source_target(
     markdown_siblings = [
         "//docs:cli/commands/generate.md",
         "//docs:cli/commands/quality.md",
-        "//docs:languages/ruby.md",
-        "//docs:support-matrix.md",
     ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],

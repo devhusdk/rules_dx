@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//dart:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Dart page](../docs/languages/dart.md) shows
+The tests live in `tests/`. The [Dart page](https://devhusdk.github.io/rules_dx/docs/languages/dart.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Dart tests from a rules_dx checkout:

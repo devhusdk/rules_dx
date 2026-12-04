@@ -207,11 +207,12 @@ mdbook_site = rule(
     },
 )
 
-def mdbook_book(name, book_toml, chapters, api = None):
+def mdbook_book(name, book_toml, chapters, api = None, testonly = False):
     """Emits the generated book inputs and renders one complete site tree."""
     mdbook_inputs(name, chapters, api_title = "API Reference" if api else "")
     mdbook_site(
         name = name,
+        testonly = testonly,
         api = api,
         book_toml = book_toml,
         pages = _book_pages(name, chapters),

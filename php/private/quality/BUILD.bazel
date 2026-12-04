@@ -13,8 +13,6 @@ php_corpus(
     name = "corpus_markdown",
     markdown_siblings = [
         "//docs:cli/commands/quality.md",
-        "//docs:languages/php.md",
-        "//docs:support-matrix.md",
     ],
     markdown_srcs = ["//php:README.md"],
     tags = ["corpus"],

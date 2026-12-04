@@ -2,30 +2,10 @@ use runfiles as _;
 use serde as _;
 use support_matrix::runfiles_source::RunfilesSource;
 use support_matrix::{
-    CONSUMER_LABELS_PATH, MATRIX_PATH, ROW_LABELS_PATH, Source, SupportMatrixError,
-    UNSUPPORTED_PATH, UPDATE_COMMAND, diff, generate, parse_facts, unsupported_json,
+    CONSUMER_LABELS_PATH, ROW_LABELS_PATH, Source, SupportMatrixError, UNSUPPORTED_PATH,
+    UPDATE_COMMAND, diff, generate, parse_facts, unsupported_json,
 };
 use yaml_serde as _;
-
-fn generated() -> (String, RunfilesSource) {
-    let source = RunfilesSource::create().expect("runfiles");
-    let facts = source
-        .read("tools/docs/support_matrix/facts.json")
-        .expect("facts");
-    let matrix = generate(&facts, &source).expect("generator understands every label");
-    (matrix, source)
-}
-
-#[test]
-fn committed_page_matches_the_source_data() {
-    let (matrix, source) = generated();
-    let committed = source.read(MATRIX_PATH).expect("committed page");
-    if let Some(changes) = diff(&committed, &matrix) {
-        panic!(
-            "{MATRIX_PATH} is out of date (-committed, +generated):\n{changes}\nrun `{UPDATE_COMMAND}`"
-        );
-    }
-}
 
 #[test]
 fn committed_unsupported_json_matches_the_source_data() {

@@ -6,7 +6,7 @@ Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
 builds, from `@rules_dx//julia:defs.bzl`.
 `extensions.bzl` holds the module extension: the part you call from
 `MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Julia page](../docs/languages/julia.md) shows
+The tests live in `tests/`. The [Julia page](https://devhusdk.github.io/rules_dx/docs/languages/julia.html) shows
 setup, every rule and the tools dx runs.
 
 Run the Julia tests from a rules_dx checkout:
@@ -93,7 +93,7 @@ names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
 
 ## Platforms
 
-The [support matrix](../docs/support-matrix.md) lists the platforms. There is
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. There is
 no Julia build for `windows_arm64`.
 
 On Linux x86_64, Julia runs on a source-built `libjulia-internal` that

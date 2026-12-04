@@ -29,19 +29,31 @@ bool deposit(QObject *root, int amount) {
   return added;
 }
 
+QString summary(QObject *root) {
+  QString out;
+  QMetaObject::invokeMethod(root, "summary", Q_RETURN_ARG(QString, out));
+  return out;
+}
+
 } // namespace
 
 void LedgerTest::rustUpdatesProperties() {
   LedgerModel model;
-  const QSignalSpy count(&model, &LedgerModel::countChanged);
-  const QSignalSpy total(&model, &LedgerModel::totalChanged);
-  const QSignalSpy checksum(&model, &LedgerModel::checksumChanged);
   QVERIFY(model.add(5));
   QVERIFY(model.add(7));
   QCOMPARE(model.getCount(), 2);
   QCOMPARE(model.getTotal(), 12);
   QCOMPARE(model.getChecksum(), 0x004c000d);
   QCOMPARE(model.property("total").toInt(), 12);
+}
+
+void LedgerTest::rustEmitsChangeSignals() {
+  LedgerModel model;
+  const QSignalSpy count(&model, &LedgerModel::countChanged);
+  const QSignalSpy total(&model, &LedgerModel::totalChanged);
+  const QSignalSpy checksum(&model, &LedgerModel::checksumChanged);
+  QVERIFY(model.add(5));
+  QVERIFY(model.add(7));
   QCOMPARE(count.count(), 2);
   QCOMPARE(total.count(), 2);
   QCOMPARE(checksum.count(), 2);
@@ -80,10 +92,8 @@ void LedgerTest::qmlDrivesRust() {
   QVERIFY(!deposit(root.get(), -2));
   QVERIFY(deposit(root.get(), 7));
   QCOMPARE(model->getTotal(), 12);
-  QString summary;
-  QVERIFY(QMetaObject::invokeMethod(root.get(), "summary",
-                                    Q_RETURN_ARG(QString, summary)));
-  QCOMPARE(summary, QStringLiteral("2 entries, total 12, adler32 004c000d"));
+  QCOMPARE(summary(root.get()),
+           QStringLiteral("2 entries, total 12, adler32 004c000d"));
   QCOMPARE(root->property("rejections").toList(), QVariantList{-2});
 }
 

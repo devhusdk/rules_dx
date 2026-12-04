@@ -39,6 +39,41 @@ QString line(QObject *root, int row) {
   return out;
 }
 
+bool seed(const QString &path) {
+  TaskModel model;
+  model.setPath(path);
+  if (!model.load() || model.count() != 0) {
+    return false;
+  }
+  model.add(QStringLiteral("Cut trailer"), QStringLiteral("intro"));
+  model.add(QStringLiteral("Draw logo"), QStringLiteral("logo"));
+  return model.toggle(1) && model.save();
+}
+
+bool add(QObject *root, const QString &title, const QString &asset,
+         bool &accepted) {
+  return QMetaObject::invokeMethod(root, "add", Q_RETURN_ARG(bool, accepted),
+                                   Q_ARG(QString, title),
+                                   Q_ARG(QString, asset));
+}
+
+bool drive(QObject *root) {
+  bool accepted = false;
+  if (!add(root, QStringLiteral("Draw logo"), QStringLiteral("logo"),
+           accepted) ||
+      !accepted) {
+    return false;
+  }
+  if (!add(root, QStringLiteral("Print poster"), QStringLiteral("poster"),
+           accepted) ||
+      accepted) {
+    return false;
+  }
+  return QMetaObject::invokeMethod(root, "toggle", Q_RETURN_ARG(bool, accepted),
+                                   Q_ARG(int, 0)) &&
+         accepted;
+}
+
 } // namespace
 
 void BrowserTest::modelSignalsTrackEdits() {
@@ -50,17 +85,26 @@ void BrowserTest::modelSignalsTrackEdits() {
   model.add(QStringLiteral("Mix score"), QStringLiteral("theme"));
   QVERIFY(model.toggle(0));
   QVERIFY(!model.toggle(5));
-  QCOMPARE(model.count(), 2);
-  QCOMPARE(model.remaining(), 1);
   QCOMPARE(count.count(), 2);
   QCOMPARE(remaining.count(), 3);
   QCOMPARE(changed.count(), 1);
+  QVERIFY(model.remove(0));
+  QCOMPARE(count.count(), 3);
+  QCOMPARE(remaining.count(), 3);
+}
+
+void BrowserTest::modelExposesEdits() {
+  TaskModel model;
+  model.add(QStringLiteral("Cut trailer"), QStringLiteral("intro"));
+  model.add(QStringLiteral("Mix score"), QStringLiteral("theme"));
+  QVERIFY(model.toggle(0));
+  QVERIFY(!model.toggle(5));
+  QCOMPARE(model.count(), 2);
+  QCOMPARE(model.remaining(), 1);
   QCOMPARE(model.data(model.index(0), TaskModel::DoneRole).toBool(), true);
   QCOMPARE(model.roleNames().value(TaskModel::AssetRole), QByteArray("asset"));
   QVERIFY(model.remove(0));
   QCOMPARE(model.title(0), QStringLiteral("Mix score"));
-  QCOMPARE(count.count(), 3);
-  QCOMPARE(remaining.count(), 3);
 }
 
 void BrowserTest::catalogLoadsItsResource() {
@@ -81,25 +125,19 @@ void BrowserTest::qmlDrivesTheModel() {
   const auto *tasks = root->property("tasks").value<TaskModel *>();
   QVERIFY(tasks != nullptr);
   const QSignalSpy inserted(tasks, &QAbstractItemModel::rowsInserted);
-  bool accepted = false;
-  QVERIFY(QMetaObject::invokeMethod(root.get(), "add",
-                                    Q_RETURN_ARG(bool, accepted),
-                                    Q_ARG(QString, QStringLiteral("Draw logo")),
-                                    Q_ARG(QString, QStringLiteral("logo"))));
-  QVERIFY(accepted);
-  QVERIFY(
-      QMetaObject::invokeMethod(root.get(), "add", Q_RETURN_ARG(bool, accepted),
-                                Q_ARG(QString, QStringLiteral("Print poster")),
-                                Q_ARG(QString, QStringLiteral("poster"))));
-  QVERIFY(!accepted);
-  QVERIFY(QMetaObject::invokeMethod(
-      root.get(), "toggle", Q_RETURN_ARG(bool, accepted), Q_ARG(int, 0)));
-  QVERIFY(accepted);
+  QVERIFY(drive(root.get()));
   QCOMPARE(inserted.count(), 1);
   QCOMPARE(tasks->count(), 1);
   QCOMPARE(tasks->remaining(), 0);
   QCOMPARE(line(root.get(), 0), QStringLiteral("[x] Draw logo - image Logo"));
   QCOMPARE(call(root.get(), "summary"), QStringLiteral("0 of 1 tasks open"));
+}
+
+void BrowserTest::qmlRecordsHistory() {
+  QQmlEngine engine;
+  const std::unique_ptr<QObject> root = browser(engine);
+  QVERIFY(root != nullptr);
+  QVERIFY(drive(root.get()));
   const auto *history = root->property("history").value<QAbstractItemModel *>();
   QVERIFY(history != nullptr);
   QCOMPARE(history->rowCount(), 3);
@@ -115,16 +153,7 @@ void BrowserTest::persistsAcrossInstances() {
   const QTemporaryDir dir;
   QVERIFY(dir.isValid());
   const QString path = dir.filePath(QStringLiteral("tasks.json"));
-  {
-    TaskModel model;
-    model.setPath(path);
-    QVERIFY(model.load());
-    QCOMPARE(model.count(), 0);
-    model.add(QStringLiteral("Cut trailer"), QStringLiteral("intro"));
-    model.add(QStringLiteral("Draw logo"), QStringLiteral("logo"));
-    QVERIFY(model.toggle(1));
-    QVERIFY(model.save());
-  }
+  QVERIFY(seed(path));
   TaskModel reloaded;
   const QSignalSpy count(&reloaded, &TaskModel::countChanged);
   reloaded.setPath(path);
@@ -172,10 +201,8 @@ void BrowserTest::translatesToGerman() {
   const std::unique_ptr<QObject> root = browser(engine);
   QVERIFY(root != nullptr);
   bool accepted = false;
-  QVERIFY(QMetaObject::invokeMethod(root.get(), "add",
-                                    Q_RETURN_ARG(bool, accepted),
-                                    Q_ARG(QString, QStringLiteral("Mix score")),
-                                    Q_ARG(QString, QStringLiteral("theme"))));
+  QVERIFY(add(root.get(), QStringLiteral("Mix score"), QStringLiteral("theme"),
+              accepted));
   QVERIFY(accepted);
   QCOMPARE(line(root.get(), 0),
            QStringLiteral("[ ] Mix score - Ton Theme song"));

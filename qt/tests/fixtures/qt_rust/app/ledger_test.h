@@ -7,6 +7,7 @@ class LedgerTest : public QObject {
 
 private slots:
   void rustUpdatesProperties();
+  void rustEmitsChangeSignals();
   void rustSignalsRejection();
   void rustRejectsOverflow();
   void qmlDrivesRust();

@@ -115,6 +115,22 @@ bool IsQtFramework(const QString &path) {
 }
 
 QString PinnedFont() { return QFontInfo(QFont()).family(); }
+
+QStringList DuplicateFrameworks() {
+  QStringList frameworks;
+  for (const QString &path : LoadedImages()) {
+    if (IsQtFramework(path)) {
+      frameworks.append(Soname(path));
+    }
+  }
+  QStringList twice;
+  for (const QString &name : frameworks) {
+    if (frameworks.count(name) > 1 && !twice.contains(name)) {
+      twice.append(name);
+    }
+  }
+  return twice;
+}
 #else
 QSet<QString> MappedObjects() {
   QFile maps(QStringLiteral("/proc/self/maps"));
@@ -144,6 +160,39 @@ QString Soname(const QString &path) {
 
 QString PinnedFont() { return QStringLiteral("DejaVu Sans"); }
 #endif
+
+QStringList HostLeaks(QSet<QString> &names) {
+  QStringList leaks;
+  for (const QString &path : MappedObjects()) {
+    const QString name = Soname(path);
+    names.insert(name);
+    const bool host = std::any_of(
+        kHostPrefixes.begin(), kHostPrefixes.end(),
+        [&](const QString &prefix) { return path.startsWith(prefix); });
+    if (host && !kHostRuntime.contains(name)) {
+      leaks.append(path);
+    }
+  }
+  return leaks;
+}
+
+std::unique_ptr<QObject> CreateRedBlueWindow(QQmlEngine &engine) {
+  QQmlComponent component(&engine);
+  component.setData(
+      "import QtQuick\n"
+      "Window {\n"
+      "    width: 40\n"
+      "    height: 30\n"
+      "    color: \"#ff0000\"\n"
+      "    Rectangle { x: 20; width: 20; height: 30; color: \"#0000ff\" }\n"
+      "}\n",
+      QUrl());
+  std::unique_ptr<QObject> root(component.create());
+  if (root == nullptr) {
+    qWarning().noquote() << component.errorString();
+  }
+  return root;
+}
 
 } // namespace
 
@@ -192,18 +241,8 @@ void GuiTest::rendersTheForm() {
 
 void GuiTest::rendersQuickInSoftware() {
   QQmlEngine engine;
-  QQmlComponent component(&engine);
-  component.setData(
-      "import QtQuick\n"
-      "Window {\n"
-      "    width: 40\n"
-      "    height: 30\n"
-      "    color: \"#ff0000\"\n"
-      "    Rectangle { x: 20; width: 20; height: 30; color: \"#0000ff\" }\n"
-      "}\n",
-      QUrl());
-  const std::unique_ptr<QObject> root(component.create());
-  QVERIFY2(root != nullptr, qPrintable(component.errorString()));
+  const std::unique_ptr<QObject> root = CreateRedBlueWindow(engine);
+  QVERIFY(root != nullptr);
   auto *window = qobject_cast<QQuickWindow *>(root.get());
   QVERIFY(window != nullptr);
   window->show();
@@ -217,18 +256,8 @@ void GuiTest::rendersQuickInSoftware() {
 }
 
 void GuiTest::loadsOnlyPinnedLibraries() {
-  QStringList leaks;
   QSet<QString> names;
-  for (const QString &path : MappedObjects()) {
-    const QString name = Soname(path);
-    names.insert(name);
-    const bool host = std::any_of(
-        kHostPrefixes.begin(), kHostPrefixes.end(),
-        [&](const QString &prefix) { return path.startsWith(prefix); });
-    if (host && !kHostRuntime.contains(name)) {
-      leaks.append(path);
-    }
-  }
+  const QStringList leaks = HostLeaks(names);
   QVERIFY2(leaks.isEmpty(), qPrintable(leaks.join(QLatin1Char('\n'))));
 #ifdef _WIN32
   if (qEnvironmentVariableIsSet("DX_QT_TRACE_MODULES")) {
@@ -240,18 +269,7 @@ void GuiTest::loadsOnlyPinnedLibraries() {
     QVERIFY2(names.contains(QLatin1String(name)), name);
   }
 #elif defined(__APPLE__)
-  QStringList frameworks;
-  for (const QString &path : LoadedImages()) {
-    if (IsQtFramework(path)) {
-      frameworks.append(Soname(path));
-    }
-  }
-  QStringList twice;
-  for (const QString &name : frameworks) {
-    if (frameworks.count(name) > 1 && !twice.contains(name)) {
-      twice.append(name);
-    }
-  }
+  const QStringList twice = DuplicateFrameworks();
   QVERIFY2(twice.isEmpty(), qPrintable(twice.join(QLatin1Char(' '))));
   for (const char *name :
        {"libqoffscreen.dylib", "QtWidgets", "QtQuick", "QtGui", "QtCore"}) {

@@ -1,28 +1,45 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use std::path::PathBuf;
 
 use dx_lock::{RESOLVER_TIMEOUT, Scratch};
 use serde_json::{Value, json};
+use std::fs;
 
+/// Marker.
+pub const MARKER: &str = "__DX_INPUTS_SHA256";
+
+/// Tools.
 pub struct Tools {
-    pub java: PathBuf,
+    /// Jar.
     pub jar: PathBuf,
+    /// Java.
+    pub java: PathBuf,
 }
 
+/// Request.
 pub struct Request {
-    pub dir: PathBuf,
-    pub manifest: String,
-    pub lock: String,
-    pub repositories: Vec<String>,
+    /// Check.
     pub check: bool,
+    /// Dir.
+    pub dir: PathBuf,
+    /// Lock.
+    pub lock: String,
+    /// Manifest.
+    pub manifest: String,
+    /// Repositories.
+    pub repositories: Vec<String>,
 }
 
+/// Outcome.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// Fresh.
     Fresh,
-    Written,
+    /// Stale.
     Stale,
+    /// Written.
+    Written,
 }
 
 fn text<'a>(table: &'a toml::Table, key: &str) -> Option<&'a str> {
@@ -98,6 +115,7 @@ fn coordinates(
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String> {
     let parsed: toml::Table = manifest
         .parse()
@@ -160,8 +178,6 @@ pub fn config(manifest: &str, repositories: &[String]) -> Result<String, String>
     serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
 }
 
-pub const MARKER: &str = "__DX_INPUTS_SHA256";
-
 fn recorded(lock: &[u8]) -> Option<String> {
     let parsed: Value = serde_json::from_slice(lock).ok()?;
     parsed.get(MARKER)?.as_str().map(str::to_owned)
@@ -169,13 +185,14 @@ fn recorded(lock: &[u8]) -> Option<String> {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
     let manifest_path = request.dir.join(&request.manifest);
-    let manifest = std::fs::read_to_string(&manifest_path)
+    let manifest = fs::read_to_string(&manifest_path)
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
     let digest = dx_digest::sha256_hex(manifest.as_bytes());
     let lock_path = request.dir.join(&request.lock);
-    let current = std::fs::read(&lock_path).ok();
+    let current = fs::read(&lock_path).ok();
     if current.as_deref().and_then(recorded).as_deref() == Some(digest.as_str()) {
         return Ok(Outcome::Fresh);
     }
@@ -189,8 +206,7 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
     };
     let mut marked = format!("{{\n  \"{MARKER}\": \"{digest}\",\n").into_bytes();
     marked.extend_from_slice(body);
-    std::fs::write(&lock_path, &marked)
-        .map_err(|error| format!("{}: {error}", lock_path.display()))?;
+    fs::write(&lock_path, &marked).map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }
 
@@ -198,7 +214,7 @@ fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
     let config_path = scratch.set().join("config.json");
     let output = scratch.set().join("lock.json");
-    std::fs::write(&config_path, config).map_err(|error| error.to_string())?;
+    fs::write(&config_path, config).map_err(|error| error.to_string())?;
     let mut command = scratch.command(&tools.java);
     command
         .env("RJE_VERBOSE", "false")
@@ -213,7 +229,7 @@ fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
         .arg(&output);
     Scratch::run(&mut command, RESOLVER_TIMEOUT)
         .map_err(|error| format!("the maven resolver failed: {error}"))?;
-    std::fs::read(&output).map_err(|error| format!("{}: {error}", output.display()))
+    fs::read(&output).map_err(|error| format!("{}: {error}", output.display()))
 }
 
 fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {
@@ -233,6 +249,8 @@ fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {
     Ok((Tools { java, jar }, args))
 }
 
+/// Run process.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let (tools, args) = match parse(args) {
         Ok(parsed) => parsed,

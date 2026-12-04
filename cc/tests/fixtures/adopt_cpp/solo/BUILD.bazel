@@ -11,7 +11,10 @@ exports_files(
 cc_test(
     name = "pure_test",
     srcs = ["pure_test.cc"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     deps = [
         ":solo",
         "@googletest//:gtest_main",

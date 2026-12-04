@@ -1,7 +1,4 @@
 use super::*;
-use std::time::Duration;
-
-const WAIT: Duration = Duration::from_secs(30);
 
 #[test]
 fn a_missing_lock_is_unknown_and_a_free_lock_is_idle() {
@@ -30,6 +27,8 @@ fn a_lock_held_through_another_handle_is_busy() {
     assert_eq!(server_idle(&lock), Some(true));
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 const WATCH_DIR: &str = "DX_OS_SYS_WATCH_DIR";
 #[cfg(any(target_os = "linux", target_os = "macos"))]

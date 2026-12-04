@@ -1,6 +1,6 @@
 """Shared cell setting tests."""
 
-load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "unknown_cells", "unsupported_constraint")
+load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "tool_cases", "unknown_cells", "unsupported_constraint")
 load("//core:platform_key.bzl", "platform_constraints", "platform_key")
 load("//core/modules:cuda.bzl", "CUDA_CELLS")
 load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
@@ -57,6 +57,7 @@ def _checks():
         expect_equal("the key check rejects vendor spellings", _noncanonical({"x": {"linux_amd64": 1, "osx_arm64": 1, "linux_x64": 1, "macos_arm64": 1}}), ["x:linux_amd64", "x:linux_x64", "x:osx_arm64"]),
         expect_equal("no cells is always incompatible", list(cell_cases(_PACKAGE, []).keys()), [_DEFAULT]),
         expect_equal("compat cases accept the given settings", {key: [str(label) for label in value] for key, value in compat_cases(["//a:s"], "ocaml").items()}, {"//a:s": [], _DEFAULT: [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:ocaml_unsupported"))]}),
+        expect_equal("tool cases name the tool on the given settings and the fallback elsewhere", tool_cases(["//a:s", "//a:t"], "//tool", "//none"), {"//a:s": "//tool", "//a:t": "//tool", _DEFAULT: "//none"}),
         expect_equal("a platform key splits at the first underscore", platform_key("windows_x86_64"), ("windows", "x86_64")),
         expect_equal("arm64 names the aarch64 constraint", platform_constraints("macos_arm64"), ["@platforms//os:macos", "@platforms//cpu:aarch64"]),
         expect_equal("every host key is its table os and cpu", [k for k in HOST_PLATFORMS if platform_key(k) != (PLATFORMS[k]["os"], PLATFORMS[k]["cpu"]) or k != "_".join(platform_key(k))], []),

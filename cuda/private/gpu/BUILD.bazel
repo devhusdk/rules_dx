@@ -10,7 +10,10 @@ cc_library(
     name = "gpu_facts",
     srcs = ["gpu_facts.cc"],
     hdrs = ["gpu_facts.h"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
     target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 

@@ -62,6 +62,14 @@
         "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz"
       ]
     },
+    "macos_x86_64": {
+      "archive": "7z2606-mac-x64.tar.xz",
+      "binary": "7zz",
+      "sha256": "3af68b124052da7fc2a246c96b0bea6a68bfee389baa788f4cead1a133445586",
+      "urls": [
+        "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac-x64.tar.xz"
+      ]
+    },
     "windows_arm64": {
       "archive": null,
       "binary": "7zr.exe",

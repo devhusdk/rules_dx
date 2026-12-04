@@ -19,7 +19,10 @@ cc_library(
     name = "digest_c",
     srcs = ["digest.c"],
     hdrs = ["digest.h"],
-    copts = ["-std=c11"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c11"],
+        "//conditions:default": ["-std=c11"],
+    }),
     deps = ["@zig_app_xxhash//:xxhash"],
 )
 

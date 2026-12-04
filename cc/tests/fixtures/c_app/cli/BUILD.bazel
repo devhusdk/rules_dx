@@ -20,7 +20,10 @@ cc_library(
     name = "cli",
     srcs = ["cli.c"],
     hdrs = ["cli.h"],
-    copts = ["-std=c11"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c11"],
+        "//conditions:default": ["-std=c11"],
+    }),
     data = ["//cc/tests/fixtures/c_app/store:stock.json"],
     local_defines = ['STOCK_RLOCATION=\\"$(rlocationpath //cc/tests/fixtures/c_app/store:stock.json)\\"'],
     deps = ["//cc/tests/fixtures/c_app/store"],
@@ -29,7 +32,10 @@ cc_library(
 cc_binary(
     name = "stock",
     srcs = ["main.c"],
-    copts = ["-std=c11"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c11"],
+        "//conditions:default": ["-std=c11"],
+    }),
     data = ["//cc/tests/fixtures/c_app/store:stock.json"],
     deps = [":cli"],
 )
@@ -37,7 +43,10 @@ cc_binary(
 cc_test(
     name = "cli_test",
     srcs = ["cli_test.c"],
-    copts = ["-std=c11"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c11"],
+        "//conditions:default": ["-std=c11"],
+    }),
     data = [
         "//cc/tests/fixtures/c_app/store:malformed/negative.json",
         "//cc/tests/fixtures/c_app/store:stock.json",

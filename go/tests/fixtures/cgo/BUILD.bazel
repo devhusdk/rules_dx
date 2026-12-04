@@ -91,7 +91,10 @@ cc_library(
     name = "cxx_adder",
     srcs = ["adder.cc"],
     hdrs = ["adder.h"],
-    copts = ["-std=c++17"],
+    copts = select({
+        "@platforms//os:windows": ["/std:c++17"],
+        "//conditions:default": ["-std=c++17"],
+    }),
 )
 
 go_library(

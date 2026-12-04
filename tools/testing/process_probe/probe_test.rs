@@ -1,5 +1,7 @@
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+#[cfg(unix)]
+use std::time::Duration;
+use std::time::Instant;
 
 const ABSENT: &str = "DX_PROBE_ABSENT_9F2C1D";
 

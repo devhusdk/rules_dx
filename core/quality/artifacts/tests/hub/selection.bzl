@@ -36,6 +36,8 @@ _SPARSE = {
 
 _COMPLETE = {_FIXTURE_TOOL: dict(_FIXTURE_REPOS)}
 
+_HOSTS = {_FIXTURE_TOOL: dict(_FIXTURE_REPOS, macos_x86_64 = "dx_hub_fixture_taplo_macos_x86_64")}
+
 _NATIVE = {_FIXTURE_TOOL: dict(_FIXTURE_REPOS, windows_arm64 = _FIXTURE_REPOS["linux_arm64"])}
 
 def _artifact_repo(artifact):
@@ -76,6 +78,7 @@ def _unit_checks():
         expect_contains("a sparse map selects its unqualified platform", sparse_rendered, '":macos_x86_64": "@dx_hub_fixture_taplo_macos_x86_64//:tool",'),
         expect_false("a complete map selects nothing outside the qualified set", '":macos_x86_64": "@' in hub_build(_COMPLETE, _CONSTRAINT_LABELS)),
         expect_equal("a sparse map diagnostic names the tool and the platforms it has", no_match_error(_SPARSE[_FIXTURE_TOOL], _FIXTURE_TOOL), "rules_dx: no taplo artifact for this execution platform; want one of linux_x86_64, macos_arm64, windows_x86_64, macos_x86_64."),
+        expect_equal("the execution fixture resolves every selectable platform", [p for p in ARTIFACT_PLATFORMS if p not in resolved_entries(_HOSTS[_FIXTURE_TOOL])], []),
         expect_equal("a sparse map is a valid repository map", artifact_map_errors(_SPARSE), []),
         expect_equal("a complete map keeps every supported platform", ordered_platforms(_COMPLETE[_FIXTURE_TOOL]), TOOL_PLATFORMS),
         expect_equal("a complete map names the repository of every platform", branch_labels(_COMPLETE[_FIXTURE_TOOL]), {
@@ -314,18 +317,19 @@ def hub_selection_tests(name):
                 platform_target = ":platform_" + platform,
             )
             subjects.append(":" + probe)
+    _selection_fixture("host", _HOSTS)
     hub_exec_middle(
         name = "exec_middle",
-        tool = ":complete_" + _FIXTURE_TOOL,
+        tool = ":host_" + _FIXTURE_TOOL,
     )
     hub_exec_probe(
         name = "complete_" + _FIXTURE_TOOL + "_exec_windows",
-        control = ":complete_" + _FIXTURE_TOOL,
-        expected = "@" + _COMPLETE[_FIXTURE_TOOL]["windows_x86_64"] + "//:tool",
+        control = ":host_" + _FIXTURE_TOOL,
+        expected = "@" + _HOSTS[_FIXTURE_TOOL]["windows_x86_64"] + "//:tool",
         middle = ":exec_middle",
         platform = "windows_x86_64",
         platform_target = ":platform_windows_x86_64",
-        target = ":complete_" + _FIXTURE_TOOL,
+        target = ":host_" + _FIXTURE_TOOL,
     )
     subjects.append(":complete_" + _FIXTURE_TOOL + "_exec_windows")
     starlark_test(

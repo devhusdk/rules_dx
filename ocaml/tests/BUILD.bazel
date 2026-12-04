@@ -4,9 +4,10 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
 load("//core/private/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
+load("//core/private/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources", "toolchain_choice")
 load("//ocaml/private:dune.bzl", "sdk_root", "xcode_env")
-load("//ocaml/private:kwargs.bzl", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_upstream_tags", "ocaml_with_defaults")
+load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_upstream_tags", "ocaml_with_defaults")
 load("//ocaml/private:providers.bzl", "STANDARD_WARNING_OPTS", "STRICT_WARNING_OPTS", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "profile_warning_opts")
 load("//rust:defs.bzl", "rust_test")
 load(":quality_tests.bzl", "ocaml_tools_tests")
@@ -121,7 +122,19 @@ alias(
         ":linux_arm64_exec": "@dx_ocaml_toolchains__linux_arm64//:bin/ocamlc.opt",
         ":linux_x86_64_exec": "@dx_ocaml_toolchains__linux_x86_64//:bin/ocamlc.opt",
         ":macos_arm64_exec": "@dx_ocaml_toolchains__macos_arm64//:bin/ocamlc.opt",
+        "//conditions:default": ":ocamlc_unsupported",
     }),
+)
+
+host_placeholder_test(
+    name = "ocamlc_placeholder",
+    placeholder = "ocamlc_unsupported",
+    tool = ":ocamlc",
+)
+
+filegroup(
+    name = "ocamlc_unsupported",
+    testonly = True,
 )
 
 write_file(
@@ -151,6 +164,7 @@ rust_test(
         "TIER_OPTS": "$(rootpath :tier_opts_json)",
     },
     tags = ["no-coverage"],
+    target_compatible_with = OCAML_COMPATIBLE_WITH,
     deps = [
         "//tools/testing:dx_testing",
         "@crates//:serde_json",

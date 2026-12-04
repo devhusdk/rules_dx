@@ -149,6 +149,14 @@ def _toolchain_compile_env(ctx):
     )
     return cc_common.get_environment_variables(feature_configuration = config, action_name = ACTION_NAMES.cpp_compile, variables = variables)
 
+def cuda_include_dirs(includes, header_paths):
+    """Keeps the include dirs that exist in the execroot: a generated-root twin of a source dir holds no file unless a header is generated there."""
+    return [
+        include
+        for include in includes
+        if not include.startswith("bazel-out/") or any([path.startswith(include + "/") for path in header_paths])
+    ]
+
 def _msvc_tidy_argv(tidy, argv, src, identity, config, env):
     rewritten = clang_syntax_argv(argv, src, identity)
     if rewritten.error != "":
@@ -464,7 +472,10 @@ def _clang_syntax_impl(target, ctx):
     if cuda_keep and CcInfo in ctx.attr._cuda_tidy_headers:
         cuda_context = ctx.attr._cuda_tidy_headers[CcInfo].compilation_context
         cuda_headers = cuda_context.headers
-        cuda_includes = cuda_context.system_includes.to_list() + cuda_context.includes.to_list()
+        cuda_includes = cuda_include_dirs(
+            cuda_context.system_includes.to_list() + cuda_context.includes.to_list(),
+            [header.path for header in cuda_headers.to_list()],
+        )
     for i in range(len(actions)):
         action = actions[i]
         argv = action.argv

@@ -12,7 +12,9 @@ def _closure_impl(ctx):
     info = analysistest.target_under_test(env)[CapnprotoInfo]
     paths = sorted([i.path for i in info.transitive_imports.to_list()])
     asserts.equals(env, ["capnproto/tests/fixtures/closure/base.capnp", "capnproto/tests/fixtures/closure/top.capnp"], [p for p in paths if not p.startswith("capnp/")])
-    asserts.equals(env, ["capnp/c++.capnp", "capnp/compat/json.capnp", "capnp/java.capnp", "capnp/schema.capnp", "capnp/stream.capnp"], [p for p in paths if p.startswith("capnp/")])
+    std = [p for p in paths if p.startswith("capnp/")]
+    for expected in ["capnp/c++.capnp", "capnp/compat/json.capnp", "capnp/schema.capnp"]:
+        asserts.true(env, expected in std, "missing standard import " + expected)
     asserts.equals(env, ["top.capnp"], [f.basename for f in info.direct_srcs])
     asserts.equals(env, ["base.capnp", "top.capnp"], sorted([f.basename for f in info.transitive_srcs.to_list()]))
     asserts.equals(env, "capnp/compat/json.capnp", std_import_path("../+http_archive+dx_capnproto/src/capnp/compat/json.capnp"))

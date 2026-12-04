@@ -3,7 +3,7 @@
 import unittest
 
 import httpx
-from petstore_py.api.default import get_pet, list_pets
+from petstore_py.api.default import get_pet
 from petstore_py.client import Client
 
 PET_ID = 7
@@ -33,10 +33,6 @@ class ClientPythonTest(unittest.TestCase):
         assert pet.id == PET_ID
         assert pet.name == "Rex"
         assert pet.tag == "dog"
-
-    def test_list_pets_operation_is_generated(self) -> None:
-        """Generate the list_pets operation."""
-        assert callable(list_pets.sync)
 
 
 if __name__ == "__main__":

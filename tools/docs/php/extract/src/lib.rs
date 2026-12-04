@@ -1,4 +1,7 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+#[cfg(test)]
+mod lib_tests;
 
 use std::collections::BTreeSet;
 use std::fmt::{self, Write as _};
@@ -11,28 +14,67 @@ use documentation_ir::proto::{
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::{Map, Value};
 
+use core::error::Error;
+pub use documentation_ir::escape_segment;
+use documentation_ir::tool;
+
 const LANGUAGE: &str = "php";
 const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "php.config";
 const KEY_INCOMPLETE: &str = "php.incomplete";
 
+/// Php extract error.
 #[derive(Debug)]
 pub enum PhpExtractError {
-    Read(PathIoError),
-    InvalidPackage { package: String },
-    Malformed(serde_json::Error),
-    NotObject { at: String },
-    NotList { at: String, key: &'static str },
-    Json(JsonError),
-    UnsupportedFormat { found: u64 },
-    UnknownType { at: String, kind: String },
+    /// Empty fqsen or name.
+    /// Empty fqsen or name.
+    /// Empty fqsen or name.
+    /// Empty fqsen or name.
     EmptyFqsenOrName { at: String },
-    NoPublicApi { package: String },
+    /// Invalid ir.
     InvalidIr(documentation_ir::Error),
+    /// Invalid package.
+    /// Invalid package.
+    /// Invalid package.
+    /// Invalid package.
+    InvalidPackage { package: String },
+    /// Json.
+    Json(JsonError),
+    /// Malformed.
+    Malformed(serde_json::Error),
+    /// No public api.
+    /// No public api.
+    /// No public api.
+    /// No public api.
+    NoPublicApi { package: String },
+    /// Str.
+    /// Str.
+    /// Str.
+    /// Str.
+    NotList { at: String, key: &'static str },
+    /// Not object.
+    /// Not object.
+    /// Not object.
+    /// Not object.
+    NotObject { at: String },
+    /// Read.
+    Read(PathIoError),
+    /// Unknown type.
+    /// Unknown type.
+    /// Unknown type.
+    /// Unknown type.
+    UnknownType { at: String, kind: String },
+    /// Unsupported format.
+    /// Unsupported format.
+    /// Unsupported format.
+    /// Unsupported format.
+    UnsupportedFormat { found: u64 },
+    /// Write.
     Write(WriteShardError),
 }
 
 impl fmt::Display for PhpExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
@@ -57,54 +99,113 @@ impl fmt::Display for PhpExtractError {
     }
 }
 
-impl std::error::Error for PhpExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for PhpExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
             Self::Json(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::NotList { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownType { .. }
-            | Self::EmptyFqsenOrName { .. }
-            | Self::NoPublicApi { .. }
+            Self::InvalidPackage { package: _ }
+            | Self::NotObject { at: _ }
+            | Self::NotList { at: _, key: _ }
+            | Self::UnsupportedFormat { found: _ }
+            | Self::UnknownType { at: _, kind: _ }
+            | Self::EmptyFqsenOrName { at: _ }
+            | Self::NoPublicApi { package: _ }
             | Self::InvalidIr(_) => None,
         }
     }
 }
 
 impl From<JsonError> for PhpExtractError {
+    #[inline]
     fn from(error: JsonError) -> Self {
         Self::Json(error)
     }
+}
+
+/// Options.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// Json.
+    pub json: String,
+    /// Out.
+    pub out: String,
+    /// Package.
+    pub package: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Tag {
+    name: String,
+    tag: String,
+    text: String,
+    types: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Argument {
+    by_ref: bool,
+    default: String,
+    name: String,
+    r#type: String,
+    variadic: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Element {
+    description: String,
+    file: String,
+    fqsen: String,
+    generated: bool,
+    interfaces: Vec<String>,
+    is_abstract: bool,
+    is_final: bool,
+    is_readonly: bool,
+    is_static: bool,
+    kind: String,
+    line: u64,
+    name: String,
+    params: Vec<Argument>,
+    parent: String,
+    return_type: String,
+    summary: String,
+    superclass: String,
+    tags: Vec<Tag>,
+    traits: Vec<String>,
+    value: String,
+    value_type: String,
+    visibility: String,
 }
 
 fn not_object(at: &str) -> PhpExtractError {
     PhpExtractError::NotObject { at: at.to_owned() }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub json: String,
-    pub package: String,
-    pub out: String,
-}
-
+/// Run process.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("php_extract", usage(), parse, run, args)
+    tool::run_process("php_extract", usage(), parse, run, args)
 }
 
+/// Usage.
 #[must_use]
-pub fn usage() -> &'static str {
+#[inline]
+pub const fn usage() -> &'static str {
     "usage: php_extract --json FILE --package NAME --out FILE"
 }
 
+/// Parse.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
+    let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
     Ok(Options {
         json: flags.one("--json")?,
         package: flags.one("--package")?,
@@ -112,55 +213,16 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+/// Run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn run(options: &Options) -> Result<(), PhpExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(PhpExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(PhpExtractError::Write)
-}
-
-pub use documentation_ir::escape_segment;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Tag {
-    tag: String,
-    name: String,
-    types: String,
-    text: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Argument {
-    name: String,
-    r#type: String,
-    default: String,
-    variadic: bool,
-    by_ref: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Element {
-    kind: String,
-    fqsen: String,
-    name: String,
-    parent: String,
-    file: String,
-    generated: bool,
-    line: u64,
-    summary: String,
-    description: String,
-    tags: Vec<Tag>,
-    visibility: String,
-    is_abstract: bool,
-    is_final: bool,
-    is_static: bool,
-    is_readonly: bool,
-    superclass: String,
-    interfaces: Vec<String>,
-    traits: Vec<String>,
-    params: Vec<Argument>,
-    return_type: String,
-    value_type: String,
-    value: String,
+    tool::write_shard(&options.out, &shard).map_err(PhpExtractError::Write)
 }
 
 fn tags(object: &Map<String, Value>, at: &str) -> Result<Vec<Tag>, PhpExtractError> {
@@ -575,6 +637,12 @@ fn symbol(
     }
 }
 
+/// Convert.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
     if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
         return Err(PhpExtractError::InvalidPackage {
@@ -653,6 +721,3 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
     documentation_ir::validate_shard(&shard).map_err(PhpExtractError::InvalidIr)?;
     Ok(shard)
 }
-
-#[cfg(test)]
-mod lib_tests;

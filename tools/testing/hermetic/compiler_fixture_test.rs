@@ -51,7 +51,7 @@ mod tests {
     #[test]
     fn rejected_source_fails_with_the_compiler_message() {
         let want = required("DX_REJECTED");
-        let log = plain(&dx_testing::read_text(&resolve_runfiles(&env(
+        let log = plain(&dx_testing::read_text(&resolve_runfiles(&required(
             "DX_REJECTED_LOG",
         ))));
         let (first, output) = log.split_once('\n').expect("the log has an exit line");

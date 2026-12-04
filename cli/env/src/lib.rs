@@ -284,9 +284,10 @@ fn decode_marker(bytes: &[u8]) -> Result<[u8; 32], EnvError> {
 /// Returns an error when the JSON is malformed or any tool entry is invalid.
 #[inline]
 pub fn parse_staged(text: &str, windows: bool) -> Result<Vec<ToolPlan>, EnvError> {
-    let metadata: StagedMetadata = serde_json::from_str(text).map_err(|error| EnvError::Staged {
-        reason: format!("metadata is not valid JSON: {error}"),
-    })?;
+    let metadata: StagedMetadata =
+        serde_json::from_str(text).map_err(|error| EnvError::Staged {
+            reason: format!("metadata is not valid JSON: {error}"),
+        })?;
     if metadata.tools.is_empty() {
         return Err(EnvError::InvalidTool {
             reason: "metadata carries no tools".to_owned(),
@@ -614,7 +615,10 @@ fn stage_tree(
 ) -> Result<(), EnvError> {
     if present(stage_dir) {
         fs::remove_dir_all(stage_dir).map_err(|error| EnvError::Install {
-            reason: format!("cannot clear stale staging {}: {error}", stage_dir.display()),
+            reason: format!(
+                "cannot clear stale staging {}: {error}",
+                stage_dir.display()
+            ),
         })?;
     }
     fs::create_dir_all(stage_dir).map_err(|error| EnvError::Install {

@@ -236,7 +236,10 @@ fn host_name_table() {
         })
         .to_string();
         assert!(
-            matches!(parse_staged(&text, false), Err(EnvError::InvalidTool { reason: _ })),
+            matches!(
+                parse_staged(&text, false),
+                Err(EnvError::InvalidTool { reason: _ })
+            ),
             "invalid host name accepted: {invalid:?}"
         );
     }
@@ -264,17 +267,29 @@ fn host_names_must_match_the_platform_mapping() {
     let bare = tools_json(&serde_json::json!([
         {"bin_name": "dx", "owner": "o", "host_names": ["dx"]},
     ]));
-    assert!(matches!(parse_staged(&bare, true), Err(EnvError::InvalidTool { reason: _ })));
+    assert!(matches!(
+        parse_staged(&bare, true),
+        Err(EnvError::InvalidTool { reason: _ })
+    ));
     for wrong in ["dx.bat", "other.exe", "dx.exe.exe", "DX.EXE"] {
         let text = tools_json(&serde_json::json!([
             {"bin_name": "dx", "owner": "o", "host_names": [wrong]},
         ]));
-        assert!(matches!(parse_staged(&text, true), Err(EnvError::InvalidTool { reason: _ })), "accepted {wrong}");
+        assert!(
+            matches!(
+                parse_staged(&text, true),
+                Err(EnvError::InvalidTool { reason: _ })
+            ),
+            "accepted {wrong}"
+        );
     }
     let missing_alias = tools_json(&serde_json::json!([
         {"bin_name": "dx", "owner": "o", "aliases": ["d"], "host_names": ["dx.exe"]},
     ]));
-    assert!(matches!(parse_staged(&missing_alias, true), Err(EnvError::InvalidTool { reason: _ })));
+    assert!(matches!(
+        parse_staged(&missing_alias, true),
+        Err(EnvError::InvalidTool { reason: _ })
+    ));
 }
 
 #[test]
@@ -282,7 +297,10 @@ fn logical_names_with_suffixes_are_rejected_on_windows() {
     let text = tools_json(&serde_json::json!([
         {"bin_name": "dx.exe", "owner": "o", "host_names": ["dx.exe.exe"]},
     ]));
-    assert!(matches!(parse_staged(&text, true), Err(EnvError::InvalidTool { reason: _ })));
+    assert!(matches!(
+        parse_staged(&text, true),
+        Err(EnvError::InvalidTool { reason: _ })
+    ));
 }
 
 #[test]
@@ -291,7 +309,10 @@ fn colliding_host_names_across_tools_are_rejected() {
         {"bin_name": "dx", "owner": "a", "host_names": ["dx.exe"]},
         {"bin_name": "DX", "owner": "b", "host_names": ["DX.exe"]},
     ]));
-    assert!(matches!(parse_staged(&text, true), Err(EnvError::InvalidTool { reason: _ })));
+    assert!(matches!(
+        parse_staged(&text, true),
+        Err(EnvError::InvalidTool { reason: _ })
+    ));
 }
 
 #[test]
@@ -431,7 +452,11 @@ fn staged_rejects_non_link_and_dangling() {
         refresh(&opts, &probe_symlink),
         Err(EnvError::Staged { reason: _ })
     ));
-    assert!(!parse_staged(&text, false).expect("valid metadata").is_empty());
+    assert!(
+        !parse_staged(&text, false)
+            .expect("valid metadata")
+            .is_empty()
+    );
     dx_atomic_fs::discard_dir(&root);
 }
 
@@ -459,11 +484,7 @@ fn fresh_install_noop_and_replacement() {
     assert_eq!(refresh_ok(&next_opts), RefreshOutcome::InstalledReplacement);
     assert!(!bin.join("a").exists());
     assert!(bin.join("beta").exists());
-    assert!(
-        !state::local_dir(&root.join("ws"))
-            .join("bin.prev")
-            .exists()
-    );
+    assert!(!state::local_dir(&root.join("ws")).join("bin.prev").exists());
     dx_atomic_fs::discard_dir(&root);
 }
 
@@ -489,9 +510,7 @@ fn workspace_path_with_spaces_installs() {
     let mut opts = options(&root, staged_bin, metadata);
     opts.os = env::consts::OS;
     assert_eq!(refresh_ok(&opts), RefreshOutcome::InstalledFresh);
-    let link = state::local_dir(&root.join("ws"))
-        .join("bin")
-        .join(&host);
+    let link = state::local_dir(&root.join("ws")).join("bin").join(&host);
     assert_eq!(
         installed_target(&link),
         fs::canonicalize(&target).expect("canonical target")
@@ -841,11 +860,8 @@ fn busy_lock_fails_after_deadline() {
     let root = scratch.path().to_path_buf();
     let dx = state::local_dir(&root.join("ws"));
     fs::create_dir_all(&dx).expect("dx dir");
-    let held = acquire_commit_lock(
-        &ManagedRoot::new(dx),
-        Duration::from_secs(10),
-    )
-    .expect("setup lock");
+    let held =
+        acquire_commit_lock(&ManagedRoot::new(dx), Duration::from_secs(10)).expect("setup lock");
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let mut opts = options(&root, staged_bin, metadata);
     opts.lock_timeout = Duration::from_millis(1);
@@ -875,8 +891,7 @@ fn lock_open_failure_aborts() {
     let opts = options(&root, staged_bin, metadata);
     let dx = state::local_dir(&root.join("ws"));
     fs::create_dir_all(&dx).expect("dx dir");
-    fs::create_dir_all(dx.join(COMMIT_LOCK_FILE_NAME))
-        .expect("lock is a directory");
+    fs::create_dir_all(dx.join(COMMIT_LOCK_FILE_NAME)).expect("lock is a directory");
     assert!(matches!(
         refresh(&opts, &probe_symlink),
         Err(EnvError::LockFailed { path: _, reason: _ })
@@ -930,11 +945,7 @@ fn probe_failure_reports_before_mutation() {
         other_error,
         EnvError::SymlinkUnsupported { detail } if detail.contains("no changes were made")
     ));
-    assert!(
-        !state::local_dir(&root.join("ws"))
-            .join("bin")
-            .exists()
-    );
+    assert!(!state::local_dir(&root.join("ws")).join("bin").exists());
     drop(
         acquire_commit_lock(
             &ManagedRoot::new(state::local_dir(&root.join("ws"))),
@@ -1072,7 +1083,10 @@ fn logical_names_with_control_or_stream_characters_are_rejected() {
             {"bin_name": "dx", "owner": "o", "aliases": [bad], "host_names": ["dx", bad]},
         ]));
         assert!(
-            matches!(parse_staged(&text, false), Err(EnvError::InvalidTool { reason: _ })),
+            matches!(
+                parse_staged(&text, false),
+                Err(EnvError::InvalidTool { reason: _ })
+            ),
             "accepted {bad:?}"
         );
     }

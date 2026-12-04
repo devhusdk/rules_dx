@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use dx_adopt::user_patches::{MODULES, Module, Patch, apply, plan_with};
+use std::fs;
 
 fn starlark_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
@@ -11,6 +12,7 @@ fn starlark_string(text: &str) -> String {
 
 /// Overrides `rules_dx` with the checkout at `rules_dx`.
 #[must_use]
+#[inline]
 pub fn local_rules_dx(rules_dx: &Path) -> String {
     format!(
         "local_path_override(\n    module_name = \"rules_dx\",\n    path = {},\n)\n",
@@ -20,6 +22,7 @@ pub fn local_rules_dx(rules_dx: &Path) -> String {
 
 /// The root tags that build every `rules_dx` prebuilt from source, for a root that names `rules_dx` as `repo`.
 #[must_use]
+#[inline]
 pub fn rules_dx_from_source(repo: &str) -> String {
     [
         ("dx_prebuilt_source", "core", "dx_prebuilt"),
@@ -38,6 +41,7 @@ pub fn rules_dx_from_source(repo: &str) -> String {
 
 /// Overrides `rules_dx` with the checkout at `rules_dx`, every prebuilt built from source.
 #[must_use]
+#[inline]
 pub fn rules_dx_override(rules_dx: &Path) -> String {
     format!(
         "{}{}",
@@ -48,6 +52,7 @@ pub fn rules_dx_override(rules_dx: &Path) -> String {
 
 /// The workspace rules log contexts of the modules that `module` overrides with `local_path_override`.
 #[must_use]
+#[inline]
 pub fn local_override_repos(module: &str) -> Vec<String> {
     module
         .split("local_path_override(")
@@ -94,6 +99,7 @@ fn without_module_line(snippet: &str) -> String {
 /// # Errors
 ///
 /// Returns `Err` when the operation fails.
+#[inline]
 pub fn compose_module(
     snippet: &str,
     module: &str,
@@ -130,14 +136,15 @@ pub fn compose_module(
     ))
 }
 
-/// Gives `workspace` the rules_dx patches as `dx generate` does, without each `(module, file)` of `skip`.
+/// Gives `workspace` the `rules_dx` patches as `dx generate` does, without each `(module, file)` of `skip`.
 ///
 /// Returns the text of the include file it wrote.
 ///
 /// # Errors
 ///
-/// Returns `Err` when `skip` names a patch rules_dx does not give, the workspace MODULE.bazel has
+/// Returns `Err` when `skip` names a patch `rules_dx` does not give, the workspace MODULE.bazel has
 /// no `rules_dx` dependency, or a file cannot be written.
+#[inline]
 pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<String, String> {
     for (module, file) in skip {
         if !MODULES.iter().any(|known| {
@@ -170,7 +177,7 @@ pub fn write_user_patches(workspace: &Path, skip: &[(&str, &str)]) -> Result<Str
     let plan = plan_with(workspace, modules).map_err(|error| error.to_string())?;
     apply(workspace, &plan).map_err(|error| error.to_string())?;
     let include = workspace.join(USER_PATCHES_INCLUDE);
-    std::fs::read_to_string(&include).map_err(|error| {
+    fs::read_to_string(&include).map_err(|error| {
         format!(
             "dx generate wrote no {}: {error}; {}",
             include.display(),
@@ -186,6 +193,7 @@ const USER_PATCHES_INCLUDE: &str = "third_party/rules_dx/rules_dx.MODULE.bazel";
 /// # Errors
 ///
 /// Returns `Err` when the snapshot is not a JSON object of path to text.
+#[inline]
 pub fn consumer_fixture(snapshot: &str, lang: &str) -> Result<BTreeMap<String, String>, String> {
     let prefix = format!("{lang}/tests/consumer/");
     let files: BTreeMap<String, String> =
@@ -205,6 +213,7 @@ pub fn consumer_fixture(snapshot: &str, lang: &str) -> Result<BTreeMap<String, S
 ///
 /// Returns `Err` when the snapshot is not a JSON object of path to text, a language has no
 /// fixture files, or a later language's module has lines other than its license accepts.
+#[inline]
 pub fn consumer_fixtures(
     snapshot: &str,
     langs: &[&str],
@@ -260,6 +269,7 @@ const RULES_DX_PATCHES_INCLUDE: &str = "include(\"//third_party/rules_dx:rules_d
 /// The fixture module without its comments, `module` and `bazel_dep` lines, which the nested
 /// consumer writes.
 #[must_use]
+#[inline]
 pub fn module_body(module: &str) -> String {
     module
         .lines()
@@ -357,7 +367,7 @@ mod tests {
     #[test]
     fn user_patches_are_the_ones_dx_generate_gives_without_the_skipped_files() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
+        fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
         let include =
             write_user_patches(dir.path(), &[("apple_support", "toolchains_gate.patch")]).unwrap();
         assert!(
@@ -375,7 +385,7 @@ mod tests {
                 .join("apple_support.toolchains_gate.patch")
                 .is_file()
         );
-        let module = std::fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
+        let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
         assert_eq!(
             module.matches(RULES_DX_PATCHES_INCLUDE).count(),
             1,
@@ -386,13 +396,13 @@ mod tests {
     #[test]
     fn user_patches_keep_the_include_a_fixture_has() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(
+        fs::write(
             dir.path().join("MODULE.bazel"),
             format!("{CONSUMER}{RULES_DX_PATCHES_INCLUDE}\n"),
         )
         .unwrap();
         write_user_patches(dir.path(), &[]).unwrap();
-        let module = std::fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
+        let module = fs::read_to_string(dir.path().join("MODULE.bazel")).unwrap();
         assert_eq!(
             module.matches(RULES_DX_PATCHES_INCLUDE).count(),
             1,
@@ -403,10 +413,10 @@ mod tests {
     #[test]
     fn user_patches_refuse_an_unknown_skip_and_a_module_without_rules_dx() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
+        fs::write(dir.path().join("MODULE.bazel"), CONSUMER).unwrap();
         let error = write_user_patches(dir.path(), &[("apple_support", "gone.patch")]).unwrap_err();
         assert!(error.contains("gone.patch"), "{error}");
-        std::fs::write(dir.path().join("MODULE.bazel"), "module(name = \"m\")\n").unwrap();
+        fs::write(dir.path().join("MODULE.bazel"), "module(name = \"m\")\n").unwrap();
         assert!(write_user_patches(dir.path(), &[]).is_err());
     }
 

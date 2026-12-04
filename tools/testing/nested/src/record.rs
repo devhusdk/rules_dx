@@ -11,7 +11,7 @@ struct Reader<'a> {
 impl<'a> Reader<'a> {
     fn varint(&mut self) -> Option<u64> {
         let mut value = 0u64;
-        for shift in (0..64).step_by(7) {
+        for shift in (0_i32..64_i32).step_by(7) {
             let (&byte, rest) = self.bytes.split_first()?;
             self.bytes = rest;
             value |= u64::from(byte & 0x7f) << shift;
@@ -85,7 +85,9 @@ fn download(message: &[u8], integrity: u64) -> Option<(String, String)> {
     Some((url?, digest?))
 }
 
+/// Downloads.
 #[must_use]
+#[inline]
 pub fn downloads(log: &[u8]) -> Vec<(String, String)> {
     let mut found = BTreeSet::new();
     let mut reader = Reader { bytes: log };
@@ -108,7 +110,9 @@ pub fn downloads(log: &[u8]) -> Vec<(String, String)> {
     found.into_iter().collect()
 }
 
+/// Contexts.
 #[must_use]
+#[inline]
 pub fn contexts(log: &[u8]) -> Vec<String> {
     let mut found = BTreeSet::new();
     let mut reader = Reader { bytes: log };
@@ -161,7 +165,7 @@ fn integrity_hex(integrity: &str) -> Option<String> {
     let mut count = 0u32;
     let mut hex = String::new();
     for byte in encoded.bytes() {
-        bits = (bits << 6) | base64_value(byte)?;
+        bits = (bits << 6_i32) | base64_value(byte)?;
         count += 6;
         if count >= 8 {
             count -= 8;
@@ -177,7 +181,7 @@ mod tests {
 
     fn field(number: u8, payload: &[u8]) -> Vec<u8> {
         let mut out = vec![
-            (number << 3) | 2,
+            (number << 3_i32) | 2,
             u8::try_from(payload.len()).expect("short"),
         ];
         out.extend_from_slice(payload);

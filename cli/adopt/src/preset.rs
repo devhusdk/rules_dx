@@ -123,29 +123,15 @@ fn ignores(lines: &[&str], entry: &str) -> bool {
 fn ignore_with_missing(text: Option<String>) -> Option<String> {
     let new_file = text.is_none();
     let mut text = text.unwrap_or_default();
-    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-    let mut migrated = false;
-    for entry in IGNORE_LINES.iter().filter(|entry| !entry.ends_with('/')) {
-        let dir_only = format!("{entry}/");
-        for line in &mut lines {
-            if line.trim() == dir_only {
-                *line = (*entry).to_owned();
-                migrated = true;
-            }
-        }
-    }
-    if migrated {
-        text = lines.iter().map(|line| format!("{line}{eol}")).collect();
-    }
-    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let lines: Vec<&str> = text.lines().collect();
     let missing: Vec<&str> = IGNORE_LINES
         .into_iter()
         .filter(|entry| !ignores(&lines, entry))
         .collect();
     if missing.is_empty() {
-        return migrated.then_some(text);
+        return None;
     }
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
     if new_file {
         text = with_header(Ownership::Lines, GITIGNORE, "");
     }
@@ -374,18 +360,6 @@ mod tests {
     }
 
     #[test]
-    fn split_layer_imports_do_not_count_as_the_import() {
-        let scratch = dx_test_scratch::scratch("dx-preset-split-").unwrap();
-        let root = scratch.path();
-        let old = "try-import %workspace%/.dx/bazelrc/correctness.bazelrc\n";
-        std::fs::write(root.join(".bazelrc"), old).expect("rc");
-        assert_eq!(preset_drift(root).stale, [BAZELRC, GITIGNORE]);
-        apply(root);
-        let rc = std::fs::read_to_string(root.join(".bazelrc")).expect("rc");
-        assert_eq!(import_state(&rc), ImportState::Active);
-    }
-
-    #[test]
     fn wiring_appends_the_missing_ignore_lines() {
         let scratch = dx_test_scratch::scratch("dx-preset-ignore-").unwrap();
         let root = scratch.path();
@@ -402,17 +376,6 @@ mod tests {
         assert_eq!(ignore, format!("target/\nmine.log\n{added}"));
         assert_eq!(preset_drift(root), PresetDrift::default());
         assert_eq!(apply(root).0, [] as [String; 0]);
-    }
-
-    #[test]
-    fn the_old_preset_dir_line_becomes_the_preset_file_line() {
-        let all: String = IGNORE_LINES
-            .iter()
-            .map(|line| format!("{line}\r\n"))
-            .collect();
-        let old = all.replace("/.dx/bazelrc\r\n", "/.dx/bazelrc/\r\n");
-        assert_eq!(ignore_with_missing(Some(old)), Some(all.clone()));
-        assert_eq!(ignore_with_missing(Some(all)), None);
     }
 
     #[test]

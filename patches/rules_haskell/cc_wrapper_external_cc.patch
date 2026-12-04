@@ -1,4 +1,4 @@
-Upstream: none (pending upstream: cc_wrapper resolves a CC path under external/ through runfiles)
+Upstream: tweag/rules_haskell#2535
 diff --git a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
 --- a/haskell/private/cc_wrapper.py.tpl
 +++ b/haskell/private/cc_wrapper.py.tpl

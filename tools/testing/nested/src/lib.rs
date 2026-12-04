@@ -2899,6 +2899,7 @@ mod portable_tests {
                 let line = line.trim();
                 line.strip_prefix("test --test_env=")
                     .or_else(|| line.strip_prefix("common --test_env="))
+                    .or_else(|| line.strip_prefix("build --test_env="))
             })
             .collect();
         let names = env_names_from_parts();
@@ -2912,7 +2913,7 @@ mod portable_tests {
         {
             assert!(
                 forwarded.contains(&name.as_str()),
-                "{name} is read by from_parts but the root .bazelrc has no `test --test_env={name}`"
+                "{name} is read by from_parts but the root .bazelrc has no `build --test_env={name}`"
             );
         }
     }

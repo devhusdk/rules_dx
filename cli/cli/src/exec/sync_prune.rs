@@ -11,7 +11,7 @@ use dx_exec_core::notice_codes::CODE_PRUNE_FAILED;
 fn prune(workspace: &Path, proc_root: &Path, previous: Option<&str>) -> Result<(), DxError> {
     let inventory = collect_inventory_with_scan_from(workspace, proc_root, previous)
         .map_err(|error| DxError::infra(error.to_string()))?;
-    apply_plan(workspace, &inventory.plan()).map_err(|error| DxError::infra(error.to_string()))?;
+    drop(apply_plan(workspace, &inventory.plan()).map_err(|error| DxError::infra(error.to_string()))?);
     Ok(())
 }
 
@@ -26,15 +26,15 @@ pub(crate) fn prune_and_warn(
     let Err(message) = prune(workspace, proc_root, previous) else {
         return;
     };
-    let message = format!("could not prune old setups: {message}");
+    let message_2 = format!("could not prune old setups: {message}");
     if output == OutputMode::Json {
-        let event = notice_event(&NoticeEvent::warning(CODE_PRUNE_FAILED, &message));
+        let event = notice_event(&NoticeEvent::warning(CODE_PRUNE_FAILED, &message_2));
         if emit_built(out, event).is_ok()
             && let Err(code) = flush_out(out)
         {
             tracing::info!(code, "cannot flush the warning event");
         }
     } else {
-        dx_output::write_stderr(err, format_args!("dx: {CODE_PRUNE_FAILED}: {message}\n"));
+        dx_output::write_stderr(err, format_args!("dx: {CODE_PRUNE_FAILED}: {message_2}\n"));
     }
 }

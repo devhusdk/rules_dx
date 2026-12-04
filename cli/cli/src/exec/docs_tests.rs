@@ -1,14 +1,62 @@
 use super::test_support::*;
 use dx_exec_docs::{CODE_SERVE_FAILED, PreviewServer, RunningPreview, execute_docs_with};
-use dx_plan::args;
-use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
 use dx_testing::cli::strings;
+use dx_plan::args;
+use dx_plan::plan::BAZEL_SETTINGS;
 use std::cell::RefCell;
 use std::fs;
 use std::io;
+use std::io::Error;
 use std::path::Path;
 use std::path::PathBuf;
+
+#[derive(Default)]
+struct FakePreview {
+    bind_error: bool,
+    run_error: bool,
+    bound: RefCell<Vec<(String, u16, PathBuf)>>,
+}
+
+struct FakeRunning {
+    fail: bool,
+}
+
+impl PreviewServer for FakePreview {
+    fn bind(
+        &self,
+        host: &str,
+        port: u16,
+        root: &Path,
+    ) -> io::Result<Box<dyn RunningPreview>> {
+        if self.bind_error {
+            return Err(Error::other("address in use"));
+        }
+        self.bound
+            .borrow_mut()
+            .push((host.to_owned(), port, root.to_path_buf()));
+        Ok(Box::new(FakeRunning {
+            fail: self.run_error,
+        }))
+    }
+}
+
+impl RunningPreview for FakeRunning {
+    fn run(self: Box<Self>) -> io::Result<()> {
+        if self.fail {
+            Err(Error::other("listener died"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+struct Served {
+    code: i32,
+    out: String,
+    err: String,
+    argvs: Vec<Vec<String>>,
+}
 
 fn site_bep(harness: &Harness, rels: &[&str]) -> Vec<String> {
     let mut lines = Vec::new();
@@ -40,7 +88,7 @@ fn site_bep(harness: &Harness, rels: &[&str]) -> Vec<String> {
 fn group_bep(harness: &Harness, groups: &[(&str, &[&str])]) -> Vec<String> {
     let mut lines = Vec::new();
     for (index, (group, files)) in groups.iter().enumerate() {
-        let files: Vec<_> = files
+        let files_2: Vec<_> = files
             .iter()
             .map(|file| {
                 serde_json::json!({
@@ -51,7 +99,7 @@ fn group_bep(harness: &Harness, groups: &[(&str, &[&str])]) -> Vec<String> {
         lines.push(
             serde_json::json!({
                 "id": {"namedSet": {"id": index.to_string()}},
-                "namedSetOfFiles": {"files": files},
+                "namedSetOfFiles": {"files": files_2},
             })
             .to_string(),
         );
@@ -96,12 +144,12 @@ fn docs_without_a_site_aggregates_every_shard_in_scope() {
     let mut harness = Harness::new("docs-index");
     harness.raw_bep = Some(shards_bep(&harness, false));
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(err.contains("docs_index_failed"), "{err}");
-    let err = err.replace('\\', "/");
+    let err_3 = err.replace('\\', "/");
     assert!(
-        err.contains("site_aggregate: shard '") && err.contains("/a/a.shard"),
-        "{err}"
+        err_3.contains("site_aggregate: shard '") && err_3.contains("/a/a.shard"),
+        "{err_3}"
     );
 }
 
@@ -110,7 +158,7 @@ fn docs_with_a_site_writes_no_index() {
     let mut harness = Harness::new("docs-index-site");
     harness.raw_bep = Some(shards_bep(&harness, true));
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     assert!(!harness.workspace.join(".dx/local/docs").exists());
 }
 
@@ -119,7 +167,7 @@ fn docs_without_shards_or_sites_exits_zero() {
     let mut harness = Harness::new("docs-index-empty");
     harness.raw_bep = Some(Vec::new());
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     assert!(!harness.workspace.join(".dx/local/docs").exists());
 }
 
@@ -130,7 +178,7 @@ fn script_site_tree(harness: &mut Harness, rel: &str) {
 
 fn docs_argv(harness: &Harness, words: &[&str]) -> Vec<String> {
     let (code, out, err) = harness.run(words);
-    assert_eq!(code, 0, "{words:?}: {out}{err}");
+    assert_eq!(code, 0_i32, "{words:?}: {out}{err}");
     let argv = harness.build_argv.borrow()[0].clone();
     assert!(
         argv.iter()
@@ -143,10 +191,7 @@ fn docs_argv(harness: &Harness, words: &[&str]) -> Vec<String> {
         .find_map(|arg| arg.strip_prefix("--output_groups="))
         .expect("output groups");
     for group in ["dx_docs_sites", "dx_docs_shards", "dx_docs_tools"] {
-        assert!(
-            groups.split(',').any(|group_item| group_item == group),
-            "{group}: {argv:?}"
-        );
+        assert!(groups.split(',').any(|group| group == group), "{group}: {argv:?}");
     }
     assert!(
         !argv.iter().any(|arg| arg.contains("user_site")),
@@ -165,20 +210,20 @@ fn docs_explicit_scopes_and_process_failures_keep_exit_contract() {
         };
         let harness = Harness::new("docs-scope");
         let (code, out, err) = harness.run(&["docs", "//docs:page", output]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(out.contains("//docs:page"), "{out}");
         for signalled in [false, true] {
             let mut harness = Harness::new("docs-process-failure");
             harness.signalled = signalled;
             harness.io_error = !signalled;
-            let (code, out, err) = harness.run(&["docs", output]);
-            assert_eq!(code, 1, "{out}{err}");
-            assert!(err.contains(if signalled { "signal" } else { "launch" }));
+            let (code_4, out_4, err_2) = harness.run(&["docs", output]);
+            assert_eq!(code_4, 1_i32, "{out_4}{err_2}");
+            assert!(err_2.contains(if signalled { "signal" } else { "launch" }));
         }
     }
     let harness = Harness::new("docs-missing-scope");
     let (code, _, err) = harness.run(&["docs", "missing.md"]);
-    assert_eq!(code, 2);
+    assert_eq!(code, 2_i32);
     assert!(!err.is_empty(), "expected non-empty");
     assert!(harness.seen_env.borrow().is_empty());
 }
@@ -187,7 +232,7 @@ fn docs_explicit_scopes_and_process_failures_keep_exit_contract() {
 fn docs_builds_and_renders() {
     let harness = Harness::new("docs-build");
     let (code, out, _) = harness.run(&["docs", "--output=text"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     assert!(
         out.contains("Running docs build for //... (mdBook render)"),
         "{out}"
@@ -245,7 +290,7 @@ fn docs_scope_without_docs_targets_exits_zero() {
     harness.write_source("b/BUILD.bazel", "");
     harness.raw_bep = Some(Vec::new());
     let (code, out, err) = harness.run(&["docs", "b", "--output=text"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     assert!(out.contains("Running docs build for //b/..."), "{out}");
 }
 
@@ -253,8 +298,8 @@ fn docs_scope_without_docs_targets_exits_zero() {
 fn docs_forwards_command_options_to_inner_bazel() {
     let harness = Harness::new("docs-forward");
     let inv = invocation(&["docs", "--", "--config=ci", "--jobs=4"]);
-    let run = harness.probe_with(&inv, &[Some(0)]);
-    assert_eq!(run.code, 0, "{run:?}");
+    let run = harness.probe_with(&inv, &[Some(0_i32)]);
+    assert_eq!(run.code, 0_i32, "{run:?}");
     assert_eq!(run.argv.len(), 1, "{run:?}");
     assert!(run.argv[0].contains(&"--config=ci".to_owned()), "{run:?}");
     assert!(run.argv[0].contains(&"--jobs=4".to_owned()), "{run:?}");
@@ -268,14 +313,14 @@ fn docs_conflicting_and_startup_options_are_pre_exec() {
     ] {
         let harness = Harness::new("docs-reject");
         let (code, _, err) = harness.run(&words);
-        assert_eq!(code, 2, "{words:?}: {err}");
+        assert_eq!(code, 2_i32, "{words:?}: {err}");
     }
 }
 
 #[test]
 fn docs_port_requires_serve() {
-    let err =
-        args::parse(&strings(&["docs", "--port=8080"])).expect_err("port without serve must fail");
+    let err = args::parse(&strings(&["docs", "--port=8080"]))
+        .expect_err("port without serve must fail");
     assert!(err.to_string().contains("--port"), "{err}");
     for words in [
         vec!["docs", "--host=example.test"],
@@ -288,8 +333,8 @@ fn docs_port_requires_serve() {
 
 #[test]
 fn docs_rejects_apply() {
-    let err =
-        args::parse(&strings(&["docs", "--serve", "--apply"])).expect_err("docs takes no --apply");
+    let err = args::parse(&strings(&["docs", "--serve", "--apply"]))
+        .expect_err("docs takes no --apply");
     assert!(err.to_string().contains("--apply"), "{err}");
 }
 
@@ -297,7 +342,7 @@ fn docs_rejects_apply() {
 fn docs_json_streams_started_operation_finished() {
     let harness = Harness::new("docs-json");
     let (code, out, _) = harness.run(&["docs", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let kinds = event_kinds(&events);
     assert_eq!(kinds[0], "command_started", "{out}");
@@ -310,7 +355,7 @@ fn docs_json_pre_exec_errors_have_no_command_started() {
     let argv = &["docs", "--output=json", "--", "--home_rc"][..];
     let harness = Harness::new("docs-pre-exec");
     let (code, out, err) = harness.run(argv);
-    assert_eq!(code, 2, "{argv:?}: {out}{err}");
+    assert_eq!(code, 2_i32, "{argv:?}: {out}{err}");
     let events = json_events(&out);
     let kinds = event_kinds(&events);
     assert!(!kinds.contains(&"command_started"), "{argv:?}: {kinds:?}");
@@ -324,7 +369,7 @@ fn docs_json_pre_exec_errors_have_no_command_started() {
     assert_eq!(kinds.last(), Some(&"command_finished"), "{argv:?}: {out}");
     assert_eq!(
         events[events.len() - 1]["exit_code"],
-        serde_json::json!(2),
+        serde_json::json!(2_i32),
         "{argv:?}: {out}"
     );
 }
@@ -333,7 +378,7 @@ fn docs_json_pre_exec_errors_have_no_command_started() {
 fn docs_scope_resolution_failures_use_resolve_codes() {
     let harness = Harness::new("docs-resolve-missing");
     let (code, out, _) = harness.run(&["docs", "missing.md", "--output=json"]);
-    assert_eq!(code, 2, "{out}");
+    assert_eq!(code, 2_i32, "{out}");
     let events = json_events(&out);
     assert_eq!(
         events[0]["code"],
@@ -342,36 +387,36 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
     );
     assert!(!event_kinds(&events).contains(&"command_started"), "{out}");
 
-    let harness = Harness::new("docs-resolve-launch");
-    fs::create_dir_all(harness.workspace.join("docs")).expect("docs dir");
-    fs::write(harness.workspace.join("docs/page.md"), "# page\n").expect("page");
-    fs::write(harness.workspace.join("docs/BUILD.bazel"), "").expect("build");
-    let (code, out, _) = harness.run(&["docs", "docs/page.md", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
-    let events = json_events(&out);
+    let harness_3 = Harness::new("docs-resolve-launch");
+    fs::create_dir_all(harness_3.workspace.join("docs")).expect("docs dir");
+    fs::write(harness_3.workspace.join("docs/page.md"), "# page\n").expect("page");
+    fs::write(harness_3.workspace.join("docs/BUILD.bazel"), "").expect("build");
+    let (code_3, out_3, _) = harness_3.run(&["docs", "docs/page.md", "--output=json"]);
+    assert_eq!(code_3, 1_i32, "{out_3}");
+    let events_3 = json_events(&out_3);
     assert_eq!(
-        events[0]["code"],
+        events_3[0]["code"],
         serde_json::json!("query_launch_failed"),
-        "{out}"
+        "{out_3}"
     );
-    assert!(!event_kinds(&events).contains(&"command_started"), "{out}");
+    assert!(!event_kinds(&events_3).contains(&"command_started"), "{out_3}");
 
-    let harness = Harness::new("docs-resolve-query");
-    fs::create_dir_all(harness.workspace.join("docs")).expect("docs dir");
-    fs::write(harness.workspace.join("docs/page.md"), "# page\n").expect("page");
-    fs::write(harness.workspace.join("docs/BUILD.bazel"), "").expect("build");
-    harness.query.outputs.borrow_mut().push(QueryResult {
-        code: Some(1),
+    let harness_2 = Harness::new("docs-resolve-query");
+    fs::create_dir_all(harness_2.workspace.join("docs")).expect("docs dir");
+    fs::write(harness_2.workspace.join("docs/page.md"), "# page\n").expect("page");
+    fs::write(harness_2.workspace.join("docs/BUILD.bazel"), "").expect("build");
+    harness_2.query.outputs.borrow_mut().push(QueryResult {
+        code: Some(1_i32),
         stdout: Vec::new(),
         stderr: b"no such package\n".to_vec(),
     });
-    let (code, out, _) = harness.run(&["docs", "docs/page.md", "--output=json"]);
-    assert_eq!(code, 2, "{out}");
-    let events = json_events(&out);
+    let (code_2, out_2, _) = harness_2.run(&["docs", "docs/page.md", "--output=json"]);
+    assert_eq!(code_2, 2_i32, "{out_2}");
+    let events_2 = json_events(&out_2);
     assert_eq!(
-        events[0]["code"],
+        events_2[0]["code"],
         serde_json::json!("query_failed"),
-        "{out}"
+        "{out_2}"
     );
 }
 
@@ -380,7 +425,7 @@ fn docs_json_launch_failure_is_launch_failed() {
     let mut harness = Harness::new("docs-launch-failed");
     harness.io_error = true;
     let (code, out, err) = harness.run(&["docs", "--output=json"]);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     let events = json_events(&out);
     let kinds = event_kinds(&events);
     assert_eq!(kinds[0], "command_started", "{out}");
@@ -402,7 +447,7 @@ fn docs_json_launch_failure_is_launch_failed() {
     assert_eq!(kinds[kinds.len() - 1], "command_finished", "{out}");
     assert_eq!(
         events[events.len() - 1]["exit_code"],
-        serde_json::json!(1),
+        serde_json::json!(1_i32),
         "{out}"
     );
 }
@@ -411,33 +456,33 @@ fn docs_json_launch_failure_is_launch_failed() {
 fn docs_full_disk_is_disk_full_not_bazel_failed() {
     let harness = Harness {
         bazel_code: 36,
-        free_disk_bytes: Some(1 << 20),
+        free_disk_bytes: Some(1 << 20_i32),
         ..Harness::new("docs-disk-full")
     };
     let (code, out, err) = harness.run(&["docs", "--output=json"]);
-    assert_eq!(code, 36, "{out}{err}");
+    assert_eq!(code, 36_i32, "{out}{err}");
     let events = json_events(&out);
     let errors = events_of_kind(&events, "error");
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], serde_json::json!("disk_full"), "{out}");
     assert_eq!(errors[0]["cause"], serde_json::json!("host"), "{out}");
-    assert_eq!(errors[0]["status"], serde_json::json!(36), "{out}");
+    assert_eq!(errors[0]["status"], serde_json::json!(36_i32), "{out}");
     assert!(!out.contains("bazel_failed"), "{out}");
     let finished = event(&events, "command_finished");
-    assert_eq!(finished["exit_code"], serde_json::json!(36), "{out}");
+    assert_eq!(finished["exit_code"], serde_json::json!(36_i32), "{out}");
 }
 
 #[test]
 fn docs_bazel_failure_names_unit_and_pin() {
     let mut harness = Harness::new("docs-fail");
-    harness.bazel_code = 3;
+    harness.bazel_code = 3_i32;
     let (code, out, _) = harness.run(&["docs", "--output=json"]);
-    assert_eq!(code, 3, "{out}");
+    assert_eq!(code, 3_i32, "{out}");
     let events = json_events(&out);
     let error = event(&events, "error");
     assert_eq!(error["code"], serde_json::json!("bazel_failed"), "{out}");
     assert_eq!(error["cause"], serde_json::json!("bazel"), "{out}");
-    assert_eq!(error["status"], serde_json::json!(3), "{out}");
+    assert_eq!(error["status"], serde_json::json!(3_i32), "{out}");
     assert_eq!(error["phase"], serde_json::json!("execute"), "{out}");
     assert!(out.contains("//..."), "{out}");
 }
@@ -448,7 +493,7 @@ fn docs_serve_needs_exactly_one_site_tree() {
         let mut harness = Harness::new("docs-serve-site-count");
         harness.raw_bep = Some(site_bep(&harness, rels));
         let (code, _, err) = harness.run(&["docs", "--serve", "--output=text"]);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1_i32, "{err}");
         assert!(err.contains("serve_failed"), "{err}");
         assert!(err.contains("exactly one"), "{err}");
     }
@@ -459,51 +504,9 @@ fn docs_serve_needs_a_rendered_entry_page() {
     let mut harness = Harness::new("docs-serve-no-entry");
     harness.raw_bep = Some(site_bep(&harness, &["bazel-bin/a/site"]));
     let (code, _, err) = harness.run(&["docs", "--serve", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("serve_failed"), "{err}");
     assert!(err.contains("index.html"), "{err}");
-}
-
-#[derive(Default)]
-struct FakePreview {
-    bind_error: bool,
-    run_error: bool,
-    bound: RefCell<Vec<(String, u16, PathBuf)>>,
-}
-
-struct FakeRunning {
-    fail: bool,
-}
-
-impl PreviewServer for FakePreview {
-    fn bind(&self, host: &str, port: u16, root: &Path) -> io::Result<Box<dyn RunningPreview>> {
-        if self.bind_error {
-            return Err(io::Error::other("address in use"));
-        }
-        self.bound
-            .borrow_mut()
-            .push((host.to_owned(), port, root.to_path_buf()));
-        Ok(Box::new(FakeRunning {
-            fail: self.run_error,
-        }))
-    }
-}
-
-impl RunningPreview for FakeRunning {
-    fn run(self: Box<Self>) -> io::Result<()> {
-        if self.fail {
-            Err(io::Error::other("listener died"))
-        } else {
-            Ok(())
-        }
-    }
-}
-
-struct Served {
-    code: i32,
-    out: String,
-    err: String,
-    argvs: Vec<Vec<String>>,
 }
 
 fn serve(harness: &Harness, preview: &FakePreview, words: &[&str]) -> Served {
@@ -529,7 +532,7 @@ fn docs_serve_previews_after_build() {
     script_site_tree(&mut harness, "bazel-bin/a/site");
     let preview = FakePreview::default();
     let run = serve(&harness, &preview, &["docs", "--serve", "--port=8080"]);
-    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert_eq!(run.code, 0_i32, "{}{}", run.out, run.err);
     assert!(
         run.out.contains("Serving docs at http://127.0.0.1:8080/"),
         "{}",
@@ -561,7 +564,7 @@ fn docs_serve_binds_host_and_opens_browser() {
             "--open",
         ],
     );
-    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert_eq!(run.code, 0_i32, "{}{}", run.out, run.err);
     assert!(
         run.out
             .contains("Serving docs at http://example.test:8080/"),
@@ -604,7 +607,7 @@ fn docs_serve_bind_failure_is_serve_failed() {
         &preview,
         &["docs", "--serve", "--port=8080", "--open", "--output=json"],
     );
-    assert_eq!(run.code, 1, "bind failure is operational");
+    assert_eq!(run.code, 1_i32, "bind failure is operational");
     assert!(run.err.contains("serve_failed"), "{}", run.err);
     assert!(run.err.contains("port in use"), "{}", run.err);
     assert!(run.out.contains("serve_failed"), "{}", run.out);
@@ -625,7 +628,7 @@ fn docs_serve_run_failure_is_serve_failed() {
         &preview,
         &["docs", "--serve", "--port=8080", "--output=json"],
     );
-    assert_eq!(run.code, 1, "{}{}", run.out, run.err);
+    assert_eq!(run.code, 1_i32, "{}{}", run.out, run.err);
     let events = json_events(&run.out);
     let kinds = event_kinds(&events);
     assert_eq!(kinds[0], "command_started");
@@ -644,7 +647,7 @@ fn docs_serve_previews_the_built_site_tree() {
         &preview,
         &["docs", "//other:site", "--serve", "--output=text"],
     );
-    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert_eq!(run.code, 0_i32, "{}{}", run.out, run.err);
     let bound = preview.bound.borrow();
     assert!(bound[0].2.ends_with("bazel-bin/other/site"), "{bound:?}");
 }

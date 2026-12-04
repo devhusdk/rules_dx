@@ -1,15 +1,376 @@
+#[cfg(test)]
+mod tests {
+    use super::super::test_support::*;
+    use super::*;
+    use dx_setup::{GENERATED_DIR_NAME, read_current_pair};
+    use dx_path::state;
+    use std::fs;
+
+    #[test]
+    fn managed_live_invalid_codegen_shard_fails_closed() {
+        let mut harness = Harness::new("managed-bad-codegen-shard");
+        let shard = harness.temp.join("bad.dxcodegen.pb");
+        fs::write(&shard, b"not a codegen shard").expect("shard");
+        harness.raw_bep = Some(managed_shard_bep(&shard, dx_codegen::OUTPUT_GROUP));
+        let (code, _, err) = harness.run(&["sync"]);
+        assert_eq!(code, 1_i32, "{err}");
+        assert!(
+            err.contains("dx: invalid_result: invalid codegen plan"),
+            "{err}"
+        );
+        assert_eq!(
+            read_current_pair(&harness.workspace).expect("read current"),
+            None,
+            "collection failure commits nothing"
+        );
+    }
+
+    #[test]
+    fn managed_logical_paths_validate() {
+        assert!(logical_path("gen/out.rs").is_ok());
+        assert_eq!(
+            logical_path("a//b").expect("canonical").as_str(),
+            "a/b",
+            "empty components are canonicalized"
+        );
+        for bad in [
+            "",
+            "/absolute",
+            "../escape",
+            "a/../../escape",
+            "a/./b",
+            "gen\\out.rs",
+            "C:/gen/out.rs",
+            "C:gen/out.rs",
+            "\\\\?\\C:\\gen\\out.rs",
+            "gen\\..\\out.rs",
+            "gen/\u{0}/out.rs",
+        ] {
+            assert!(
+                logical_path(bad).is_err(),
+                "logical path {bad:?} must fail on every host"
+            );
+        }
+        assert_eq!(
+            logical_path("/absolute"),
+            Err(ExecError::AbsoluteLogicalPath {
+                path: "/absolute".to_owned()
+            })
+        );
+        assert_eq!(
+            logical_path("C:/gen/out.rs"),
+            Err(ExecError::AbsoluteLogicalPath {
+                path: "C:/gen/out.rs".to_owned()
+            })
+        );
+        assert_eq!(logical_path(""), Err(ExecError::EmptyLogicalPath));
+        for bad in ["../escape", "a/./b", "gen\\out.rs", "gen/\u{0}/out.rs"] {
+            assert_eq!(
+                logical_path(bad),
+                Err(ExecError::EscapingLogicalPath {
+                    path: bad.to_owned()
+                }),
+                "logical path {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn managed_invalid_logical_paths_stage_nothing() {
+        let fixture = managed_stage_fixture("managed-codegen-invalid");
+        let workspace = fixture.workspace().to_path_buf();
+        let first = fixture.first;
+        for (index, bad) in [
+            "../escape",
+            "a/./b",
+            "gen\\out.rs",
+            "C:/gen/out.rs",
+            "gen/\u{0}/out.rs",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = dx_setup::GenerationId::new(&format!("{index:064x}")).expect("fixture id");
+            let message = stage_codegen_generation(
+                &workspace,
+                &workspace,
+                &id,
+                &[codegen_entry(bad, &first)],
+            )
+            .expect_err("bad logical path")
+            .to_string();
+            assert!(message.contains("invalid codegen plan"), "{message}");
+            assert!(
+                !state::local_dir(&workspace)
+                    .join(GENERATED_DIR_NAME)
+                    .join(id.as_str())
+                    .exists(),
+                "logical path {bad:?} created a generation directory"
+            );
+        }
+    }
+
+    #[test]
+    fn managed_stage_codegen_mirrors_and_reuses_leaves() {
+        let fixture = managed_stage_fixture("managed-codegen-mirror");
+        let workspace = fixture.workspace().to_path_buf();
+        let first = fixture.first.clone();
+        let second = fixture.second;
+        let id = empty_generated_id();
+        let projection = vec![
+            codegen_entry("gen/a.txt", &first),
+            codegen_entry("nested/b.txt", &second),
+        ];
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("stage"));
+        let dir = state::local_dir(&workspace)
+            .join(GENERATED_DIR_NAME)
+            .join(id.as_str());
+        assert_eq!(
+            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
+            first
+        );
+        assert_eq!(
+            fs::read_link(dir.join("nested/b.txt")).expect("leaf"),
+            second
+        );
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("restage"));
+        assert_eq!(
+            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
+            first
+        );
+        fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
+        symlink_leaf(&second, &dir.join("gen/a.txt")).expect("stale leaf");
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair stale"));
+        assert_eq!(
+            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
+            first
+        );
+        fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
+        fs::write(dir.join("gen/a.txt"), "foreign").expect("foreign leaf");
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair foreign"));
+        assert_eq!(
+            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
+            first
+        );
+        let doubled = vec![
+            codegen_entry("gen/a.txt", &first),
+            codegen_entry("gen/a.txt", &first),
+        ];
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &doubled)
+            .expect("identical duplicates"));
+    }
+
+    #[test]
+    fn managed_stage_codegen_rejects_bad_plans() {
+        let fixture = managed_stage_fixture("managed-codegen-reject");
+        let workspace = fixture.workspace().to_path_buf();
+        let first = fixture.first.clone();
+        let second = fixture.second;
+        let id = empty_generated_id();
+        for projection in [
+            vec![codegen_entry("", &first)],
+            vec![codegen_entry("/absolute", &first)],
+            vec![codegen_entry("../escape", &first)],
+        ] {
+            let message = stage_codegen_generation(&workspace, &workspace, &id, &projection)
+                .expect_err("bad path")
+                .to_string();
+            assert!(message.contains("invalid codegen plan"), "{message}");
+        }
+        let message = stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &id,
+            &[
+                codegen_entry("gen/a.txt", &first),
+                codegen_entry("gen/a.txt", &second),
+            ],
+        )
+        .expect_err("conflict")
+        .to_string();
+        assert!(message.contains("multiple artifacts"), "{message}");
+        let message_8 = stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &id,
+            &[
+                codegen_entry("src/Model.rs", &first),
+                codegen_entry("src/model.rs", &second),
+            ],
+        )
+        .expect_err("case conflict")
+        .to_string();
+        assert!(message_8.contains("differ only by case"), "{message_8}");
+        fs::create_dir_all(workspace.join("gen")).expect("source dir");
+        fs::write(workspace.join("gen/owned.txt"), "source").expect("source");
+        let message_7 = stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &id,
+            &[codegen_entry("gen/owned.txt", &first)],
+        )
+        .expect_err("workspace collision")
+        .to_string();
+        assert!(
+            message_7.contains("collides with a workspace source"),
+            "{message_7}"
+        );
+        let missing = workspace.join("no-such-artifact.txt");
+        let message_6 = stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &id,
+            &[codegen_entry("gen/missing.txt", &missing)],
+        )
+        .expect_err("missing artifact")
+        .to_string();
+        assert!(message_6.contains("Bazel owns materialization"), "{message_6}");
+        let dir_id = dx_setup::GenerationId::new(&"2".repeat(64)).expect("fixture id");
+        let (dir, _lease) = ensure_generation_dir(&workspace, GENERATED_DIR_NAME, dir_id.as_str())
+            .expect("gen dir");
+        fs::create_dir_all(dir.join("gen/blocked")).expect("blocking dir");
+        let message_5 = stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &dir_id,
+            &[codegen_entry("gen/blocked", &first)],
+        )
+        .expect_err("generation collision")
+        .to_string();
+        assert!(
+            message_5.contains("collides within its generation"),
+            "{message_5}"
+        );
+        let parent_id = dx_setup::GenerationId::new(&"3".repeat(64)).expect("fixture id");
+        let (parent_dir, _held) =
+            ensure_generation_dir(&workspace, GENERATED_DIR_NAME, parent_id.as_str())
+                .expect("gen dir");
+        fs::write(parent_dir.join("sub"), "file").expect("blocking file");
+        let message_4 = stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &parent_id,
+            &[codegen_entry("sub/leaf.txt", &first)],
+        )
+        .expect_err("parent creation")
+        .to_string();
+        assert!(message_4.contains("cannot create"), "{message_4}");
+    }
+
+    #[test]
+    fn managed_stage_codegen_replacement_contract_allows_declared_collision() {
+        let fixture = managed_stage_fixture("managed-codegen-replaces");
+        let workspace = fixture.workspace().to_path_buf();
+        let first = fixture.first.clone();
+        let id = empty_generated_id();
+        fs::create_dir_all(workspace.join("gen")).expect("source dir");
+        fs::write(workspace.join("gen/owned.txt"), "source").expect("source");
+        let message = stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &id,
+            &[codegen_entry("gen/owned.txt", &first)],
+        )
+        .expect_err("workspace collision")
+        .to_string();
+        assert!(
+            message.contains("collides with a workspace source"),
+            "{message}"
+        );
+        drop(stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &id,
+            &[codegen_replacement_entry("gen/owned.txt", &first)],
+        )
+        .expect("contracted collision stages"));
+        let dir = state::local_dir(&workspace)
+            .join(GENERATED_DIR_NAME)
+            .join(id.as_str());
+        assert_eq!(
+            fs::read_link(dir.join("gen/owned.txt")).expect("leaf"),
+            first
+        );
+        assert_eq!(
+            fs::read(workspace.join("gen/owned.txt")).expect("source"),
+            b"source"
+        );
+        let bad = dx_codegen::ProjectionEntry {
+            logical_path: "gen/owned.txt".to_owned(),
+            artifact: first.to_string_lossy().into_owned(),
+            import_root: String::new(),
+            namespace: String::new(),
+            replaces: "gen/other.txt".to_owned(),
+        };
+        let message_3 = stage_codegen_generation(&workspace, &workspace, &id, &[bad])
+            .expect_err("cross-path contract")
+            .to_string();
+        assert!(message_3.contains("replacement contract"), "{message_3}");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn managed_stage_codegen_filesystem_failures_fail_closed() {
+        let fixture = managed_stage_fixture("managed-codegen-fs");
+        let workspace = fixture.workspace().to_path_buf();
+        let first = fixture.first.clone();
+        let second = fixture.second;
+        let id = empty_generated_id();
+        drop(stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &id,
+            &[codegen_entry("a.txt", &first)],
+        )
+        .expect("stage"));
+        let dir = state::local_dir(&workspace)
+            .join(GENERATED_DIR_NAME)
+            .join(id.as_str());
+        set_mode(&dir, 0o555);
+        let replaced = stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &id,
+            &[codegen_entry("a.txt", &second)],
+        );
+        let linked = stage_codegen_generation(
+            &workspace,
+            &workspace,
+            &id,
+            &[
+                codegen_entry("a.txt", &first),
+                codegen_entry("fresh.txt", &second),
+            ],
+        );
+        set_mode(&dir, 0o755);
+        if dx_test_scratch::running_as_root() {
+            drop(replaced.expect("root replaces"));
+            drop(linked.expect("root links"));
+            return;
+        }
+        let message = replaced.expect_err("cannot replace").to_string();
+        assert!(message.contains("cannot replace"), "{message}");
+        let message_2 = linked.expect_err("cannot link").to_string();
+        assert!(message_2.contains("cannot link"), "{message_2}");
+    }
+}
+
 use super::managed_staging::{ensure_generation_dir, symlink_leaf};
 use dx_atomic_fs::lease::SharedLease;
-use dx_error::DxError;
 use dx_exec_core::common::{ExecError, collect_targets};
 use dx_path::{PathProblem, WorkspaceRelativePath};
-use dx_setup::GenerationId;
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use std::path::Path;
 use std::fmt::Display;
 use std::fs;
-use std::path::Path;
 
 pub(crate) type ManagedCodegenCollection = (Vec<dx_bep::TargetOutput>, dx_codegen::CollectedPlan);
+
+struct LogicalEntry<'a> {
+    entry: &'a dx_codegen::ProjectionEntry,
+    path: WorkspaceRelativePath,
+    replaces: Option<WorkspaceRelativePath>,
+}
 
 pub(crate) fn collect_managed_codegen(
     bep: &Path,
@@ -17,12 +378,12 @@ pub(crate) fn collect_managed_codegen(
 ) -> Result<ManagedCodegenCollection, dx_error::DxError> {
     let outputs = collect_targets(bep, dx_codegen::OUTPUT_GROUP, workspace)?;
     let plan = dx_codegen::collect_plan(&outputs)
-        .map_err(|err| DxError::failure(format!("invalid codegen plan: {err}")))?;
+        .map_err(|err| dx_error::DxError::failure(format!("invalid codegen plan: {err}")))?;
     Ok((outputs, plan))
 }
 
 pub(crate) fn empty_generated_id() -> dx_setup::GenerationId {
-    GenerationId::from_digest(dx_codegen::plan_digest("[]"))
+    dx_setup::GenerationId::from_digest(dx_codegen::plan_digest("[]"))
 }
 
 fn logical_path(path: &str) -> Result<WorkspaceRelativePath, ExecError> {
@@ -42,13 +403,7 @@ fn logical_path(path: &str) -> Result<WorkspaceRelativePath, ExecError> {
 }
 
 fn invalid_plan(reason: impl Display) -> dx_error::DxError {
-    DxError::failure(format!("invalid codegen plan: {reason}"))
-}
-
-struct LogicalEntry<'a> {
-    entry: &'a dx_codegen::ProjectionEntry,
-    path: WorkspaceRelativePath,
-    replaces: Option<WorkspaceRelativePath>,
+    dx_error::DxError::failure(format!("invalid codegen plan: {reason}"))
 }
 
 fn resolve_logical_entries(
@@ -127,8 +482,8 @@ pub(crate) fn stage_codegen_generation(
         }
         let leaf = resolved.path.join_to_root(&dir);
         if let Some(parent) = leaf.parent() {
-            fs::create_dir_all(parent).map_err(|error| {
-                DxError::failure(format!("cannot create {}: {error}", parent.display()))
+            fs::create_dir_all(parent).map_err(|e| {
+                dx_error::DxError::failure(format!("cannot create {}: {e}", parent.display()))
             })?;
         }
         let needs_link = match fs::symlink_metadata(&leaf) {
@@ -142,8 +497,11 @@ pub(crate) fn stage_codegen_generation(
                 match fs::read_link(&leaf) {
                     Ok(current) if current == *artifact => false,
                     _ => {
-                        fs::remove_file(&leaf).map_err(|error| {
-                            DxError::failure(format!("cannot replace {}: {error}", leaf.display()))
+                        fs::remove_file(&leaf).map_err(|e| {
+                            dx_error::DxError::failure(format!(
+                                "cannot replace {}: {e}",
+                                leaf.display()
+                            ))
                         })?;
                         true
                     }
@@ -152,8 +510,8 @@ pub(crate) fn stage_codegen_generation(
             Err(_) => true,
         };
         if needs_link {
-            symlink_leaf(artifact, &leaf).map_err(|error| {
-                DxError::failure(format!("cannot link {}: {error}", leaf.display()))
+            symlink_leaf(artifact, &leaf).map_err(|e| {
+                dx_error::DxError::failure(format!("cannot link {}: {e}", leaf.display()))
             })?;
         }
     }
@@ -165,353 +523,7 @@ pub(crate) fn stage_codegen_side(
     workspace: &Path,
     plan: &dx_codegen::CollectedPlan,
 ) -> Result<(dx_setup::GenerationId, SharedLease), dx_error::DxError> {
-    let id = GenerationId::from_digest(plan.digest);
+    let id = dx_setup::GenerationId::from_digest(plan.digest);
     let lease = stage_codegen_generation(state_root, workspace, &id, &plan.projection)?;
     Ok((id, lease))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::test_support::*;
-    use super::*;
-    use dx_path::state;
-    use dx_setup::GenerationId;
-    use dx_setup::{GENERATED_DIR_NAME, read_current_pair};
-    use std::fs;
-
-    #[test]
-    fn managed_live_invalid_codegen_shard_fails_closed() {
-        let mut harness = Harness::new("managed-bad-codegen-shard");
-        let shard = harness.temp.join("bad.dxcodegen.pb");
-        fs::write(&shard, b"not a codegen shard").expect("shard");
-        harness.raw_bep = Some(managed_shard_bep(&shard, dx_codegen::OUTPUT_GROUP));
-        let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1, "{err}");
-        assert!(
-            err.contains("dx: invalid_result: invalid codegen plan"),
-            "{err}"
-        );
-        assert_eq!(
-            read_current_pair(&harness.workspace).expect("read current"),
-            None,
-            "collection failure commits nothing"
-        );
-    }
-
-    #[test]
-    fn managed_logical_paths_validate() {
-        drop(logical_path("gen/out.rs").expect("expected success"));
-        assert_eq!(
-            logical_path("a//b").expect("canonical").as_str(),
-            "a/b",
-            "empty components are canonicalized"
-        );
-        for bad in [
-            "",
-            "/absolute",
-            "../escape",
-            "a/../../escape",
-            "a/./b",
-            "gen\\out.rs",
-            "C:/gen/out.rs",
-            "C:gen/out.rs",
-            "\\\\?\\C:\\gen\\out.rs",
-            "gen\\..\\out.rs",
-            "gen/\u{0}/out.rs",
-        ] {
-            assert!(
-                logical_path(bad).is_err(),
-                "logical path {bad:?} must fail on every host"
-            );
-        }
-        assert_eq!(
-            logical_path("/absolute"),
-            Err(ExecError::AbsoluteLogicalPath {
-                path: "/absolute".to_owned()
-            })
-        );
-        assert_eq!(
-            logical_path("C:/gen/out.rs"),
-            Err(ExecError::AbsoluteLogicalPath {
-                path: "C:/gen/out.rs".to_owned()
-            })
-        );
-        assert_eq!(logical_path(""), Err(ExecError::EmptyLogicalPath));
-        for bad in ["../escape", "a/./b", "gen\\out.rs", "gen/\u{0}/out.rs"] {
-            assert_eq!(
-                logical_path(bad),
-                Err(ExecError::EscapingLogicalPath {
-                    path: bad.to_owned()
-                }),
-                "logical path {bad:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn managed_invalid_logical_paths_stage_nothing() {
-        let fixture = managed_stage_fixture("managed-codegen-invalid");
-        let workspace = fixture.workspace().to_path_buf();
-        let first = fixture.first.clone();
-        for (index, bad) in [
-            "../escape",
-            "a/./b",
-            "gen\\out.rs",
-            "C:/gen/out.rs",
-            "gen/\u{0}/out.rs",
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let id = GenerationId::new(&format!("{index:064x}")).expect("fixture id");
-            let message = stage_codegen_generation(
-                &workspace,
-                &workspace,
-                &id,
-                &[codegen_entry(bad, &first)],
-            )
-            .expect_err("bad logical path")
-            .to_string();
-            assert!(message.contains("invalid codegen plan"), "{message}");
-            assert!(
-                !state::local_dir(&workspace)
-                    .join(GENERATED_DIR_NAME)
-                    .join(id.as_str())
-                    .exists(),
-                "logical path {bad:?} created a generation directory"
-            );
-        }
-    }
-
-    #[test]
-    fn managed_stage_codegen_mirrors_and_reuses_leaves() {
-        let fixture = managed_stage_fixture("managed-codegen-mirror");
-        let workspace = fixture.workspace().to_path_buf();
-        let first = fixture.first.clone();
-        let second = fixture.second.clone();
-        let id = empty_generated_id();
-        let projection = vec![
-            codegen_entry("gen/a.txt", &first),
-            codegen_entry("nested/b.txt", &second),
-        ];
-        stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("stage");
-        let dir = state::local_dir(&workspace)
-            .join(GENERATED_DIR_NAME)
-            .join(id.as_str());
-        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
-        assert_eq!(
-            fs::read_link(dir.join("nested/b.txt")).expect("leaf"),
-            second
-        );
-        stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("restage");
-        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
-        fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
-        symlink_leaf(&second, &dir.join("gen/a.txt")).expect("stale leaf");
-        stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair stale");
-        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
-        fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
-        fs::write(dir.join("gen/a.txt"), "foreign").expect("foreign leaf");
-        stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair foreign");
-        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
-        let doubled = vec![
-            codegen_entry("gen/a.txt", &first),
-            codegen_entry("gen/a.txt", &first),
-        ];
-        stage_codegen_generation(&workspace, &workspace, &id, &doubled)
-            .expect("identical duplicates");
-    }
-
-    #[test]
-    fn managed_stage_codegen_rejects_bad_plans() {
-        let fixture = managed_stage_fixture("managed-codegen-reject");
-        let workspace = fixture.workspace().to_path_buf();
-        let first = fixture.first.clone();
-        let second = fixture.second.clone();
-        let id = empty_generated_id();
-        for projection in [
-            vec![codegen_entry("", &first)],
-            vec![codegen_entry("/absolute", &first)],
-            vec![codegen_entry("../escape", &first)],
-        ] {
-            let message = stage_codegen_generation(&workspace, &workspace, &id, &projection)
-                .expect_err("bad path")
-                .to_string();
-            assert!(message.contains("invalid codegen plan"), "{message}");
-        }
-        let message = stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &id,
-            &[
-                codegen_entry("gen/a.txt", &first),
-                codegen_entry("gen/a.txt", &second),
-            ],
-        )
-        .expect_err("conflict")
-        .to_string();
-        assert!(message.contains("multiple artifacts"), "{message}");
-        let message = stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &id,
-            &[
-                codegen_entry("src/Model.rs", &first),
-                codegen_entry("src/model.rs", &second),
-            ],
-        )
-        .expect_err("case conflict")
-        .to_string();
-        assert!(message.contains("differ only by case"), "{message}");
-        fs::create_dir_all(workspace.join("gen")).expect("source dir");
-        fs::write(workspace.join("gen/owned.txt"), "source").expect("source");
-        let message = stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &id,
-            &[codegen_entry("gen/owned.txt", &first)],
-        )
-        .expect_err("workspace collision")
-        .to_string();
-        assert!(
-            message.contains("collides with a workspace source"),
-            "{message}"
-        );
-        let missing = workspace.join("no-such-artifact.txt");
-        let message = stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &id,
-            &[codegen_entry("gen/missing.txt", &missing)],
-        )
-        .expect_err("missing artifact")
-        .to_string();
-        assert!(message.contains("Bazel owns materialization"), "{message}");
-        let dir_id = GenerationId::new(&"2".repeat(64)).expect("fixture id");
-        let (dir, _lease) = ensure_generation_dir(&workspace, GENERATED_DIR_NAME, dir_id.as_str())
-            .expect("gen dir");
-        fs::create_dir_all(dir.join("gen/blocked")).expect("blocking dir");
-        let message = stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &dir_id,
-            &[codegen_entry("gen/blocked", &first)],
-        )
-        .expect_err("generation collision")
-        .to_string();
-        assert!(
-            message.contains("collides within its generation"),
-            "{message}"
-        );
-        let parent_id = GenerationId::new(&"3".repeat(64)).expect("fixture id");
-        let (parent_dir, _held) =
-            ensure_generation_dir(&workspace, GENERATED_DIR_NAME, parent_id.as_str())
-                .expect("gen dir");
-        fs::write(parent_dir.join("sub"), "file").expect("blocking file");
-        let message = stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &parent_id,
-            &[codegen_entry("sub/leaf.txt", &first)],
-        )
-        .expect_err("parent creation")
-        .to_string();
-        assert!(message.contains("cannot create"), "{message}");
-    }
-
-    #[test]
-    fn managed_stage_codegen_replacement_contract_allows_declared_collision() {
-        let fixture = managed_stage_fixture("managed-codegen-replaces");
-        let workspace = fixture.workspace().to_path_buf();
-        let first = fixture.first.clone();
-        let id = empty_generated_id();
-        fs::create_dir_all(workspace.join("gen")).expect("source dir");
-        fs::write(workspace.join("gen/owned.txt"), "source").expect("source");
-        let message = stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &id,
-            &[codegen_entry("gen/owned.txt", &first)],
-        )
-        .expect_err("workspace collision")
-        .to_string();
-        assert!(
-            message.contains("collides with a workspace source"),
-            "{message}"
-        );
-        stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &id,
-            &[codegen_replacement_entry("gen/owned.txt", &first)],
-        )
-        .expect("contracted collision stages");
-        let dir = state::local_dir(&workspace)
-            .join(GENERATED_DIR_NAME)
-            .join(id.as_str());
-        assert_eq!(
-            fs::read_link(dir.join("gen/owned.txt")).expect("leaf"),
-            first
-        );
-        assert_eq!(
-            fs::read(workspace.join("gen/owned.txt")).expect("source"),
-            b"source"
-        );
-        let bad = dx_codegen::ProjectionEntry {
-            logical_path: "gen/owned.txt".to_owned(),
-            artifact: first.to_string_lossy().into_owned(),
-            import_root: String::new(),
-            namespace: String::new(),
-            replaces: "gen/other.txt".to_owned(),
-        };
-        let message = stage_codegen_generation(&workspace, &workspace, &id, &[bad])
-            .expect_err("cross-path contract")
-            .to_string();
-        assert!(message.contains("replacement contract"), "{message}");
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn managed_stage_codegen_filesystem_failures_fail_closed() {
-        let fixture = managed_stage_fixture("managed-codegen-fs");
-        let workspace = fixture.workspace().to_path_buf();
-        let first = fixture.first.clone();
-        let second = fixture.second.clone();
-        let id = empty_generated_id();
-        stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &id,
-            &[codegen_entry("a.txt", &first)],
-        )
-        .expect("stage");
-        let dir = state::local_dir(&workspace)
-            .join(GENERATED_DIR_NAME)
-            .join(id.as_str());
-        set_mode(&dir, 0o555);
-        let replaced = stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &id,
-            &[codegen_entry("a.txt", &second)],
-        );
-        let linked = stage_codegen_generation(
-            &workspace,
-            &workspace,
-            &id,
-            &[
-                codegen_entry("a.txt", &first),
-                codegen_entry("fresh.txt", &second),
-            ],
-        );
-        set_mode(&dir, 0o755);
-        if dx_test_scratch::running_as_root() {
-            replaced.expect("root replaces");
-            linked.expect("root links");
-            return;
-        }
-        let message = replaced.expect_err("cannot replace").to_string();
-        assert!(message.contains("cannot replace"), "{message}");
-        let message = linked.expect_err("cannot link").to_string();
-        assert!(message.contains("cannot link"), "{message}");
-    }
 }

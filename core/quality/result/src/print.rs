@@ -1,10 +1,13 @@
+//! The print crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use clap::Parser;
 use quality_result::{decode_validated, proto};
+use std::fs;
+use std::process;
 use thiserror as _;
 
-fn severity_name(value: i32) -> &'static str {
+const fn severity_name(value: i32) -> &'static str {
     match value {
         1 => "INFO",
         2 => "WARNING",
@@ -13,7 +16,7 @@ fn severity_name(value: i32) -> &'static str {
     }
 }
 
-fn capability_name(value: i32) -> &'static str {
+const fn capability_name(value: i32) -> &'static str {
     match value {
         1 => "LINT",
         2 => "TYPECHECK",
@@ -24,7 +27,7 @@ fn capability_name(value: i32) -> &'static str {
     }
 }
 
-fn convergence_name(value: i32) -> &'static str {
+const fn convergence_name(value: i32) -> &'static str {
     match value {
         1 => "STABLE",
         2 => "OSCILLATION",
@@ -37,7 +40,7 @@ fn opt_number(value: Option<u64>) -> String {
     value.map_or_else(|| "-".to_owned(), |v| v.to_string())
 }
 
-fn rule_name(rule: &str) -> &str {
+const fn rule_name(rule: &str) -> &str {
     if rule.is_empty() { "-" } else { rule }
 }
 
@@ -80,29 +83,29 @@ fn main() {
                 .to_owned();
             tracing::error!("{first}");
             tracing::error!("usage: print_result OUT.pb");
-            std::process::exit(2);
+            process::exit(2);
         }
     };
     if cli.help {
         tracing::error!("usage: print_result OUT.pb");
-        std::process::exit(2);
+        process::exit(2);
     }
     let Some(path) = cli.input else {
         tracing::error!("usage: print_result OUT.pb");
-        std::process::exit(2);
+        process::exit(2);
     };
-    let bytes = match std::fs::read(&path) {
+    let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(err) => {
             tracing::error!("print_result: cannot read {path}: {err}");
-            std::process::exit(1);
+            process::exit(1);
         }
     };
     let result = match decode_validated(&bytes) {
         Ok(result) => result,
         Err(err) => {
             tracing::error!("print_result: invalid result protobuf {path}: {err}");
-            std::process::exit(1);
+            process::exit(1);
         }
     };
     println!("producer {}", result.producer);

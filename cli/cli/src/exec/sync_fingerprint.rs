@@ -1,8 +1,8 @@
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 use dx_path::state;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 const VERSION: &str = "v2";
 
@@ -17,26 +17,30 @@ const INPUTS: [&str; 6] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Record {
-    pub(crate) targets: Vec<String>,
-    pub(crate) artifacts: Vec<PathBuf>,
-    pub(crate) sources: Vec<PathBuf>,
+    pub artifacts: Vec<PathBuf>,
+    pub sources: Vec<PathBuf>,
+    pub targets: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Check {
-    Missing,
     Changed(Record),
+    Missing,
     Same,
     SameFailed(String),
 }
 
-pub(crate) fn record(workspace: &Path, record: &Record, error: Option<&str>) -> io::Result<()> {
+pub(crate) fn record(
+    workspace: &Path,
+    record: &Record,
+    error: Option<&str>,
+) -> io::Result<()> {
     let mut text = format!("{VERSION} {}\n", digest(workspace, record));
     match error {
         None => text.push_str("ok\n"),
         Some(message) => {
-            let message = message.replace(['\r', '\n'], " ");
-            text.push_str(&format!("error {message}\n"));
+            let message_2 = message.replace(['\r', '\n'], " ");
+            text.push_str(&format!("error {message_2}\n"));
         }
     }
     text.push_str("targets");
@@ -51,7 +55,10 @@ pub(crate) fn record(workspace: &Path, record: &Record, error: Option<&str>) -> 
     for source in &record.sources {
         text.push_str(&format!("source {}\n", source.to_string_lossy()));
     }
-    dx_atomic_fs::write_atomic(&state::sync_fingerprint_path(workspace), text.as_bytes())
+    dx_atomic_fs::write_atomic(
+        &state::sync_fingerprint_path(workspace),
+        text.as_bytes(),
+    )
 }
 
 pub(crate) fn check(workspace: &Path) -> Check {
@@ -69,11 +76,11 @@ pub(crate) fn check(workspace: &Path) -> Check {
     else {
         return Check::Missing;
     };
-    let Some(targets) = targets.strip_prefix("targets") else {
+    let Some(targets_2) = targets.strip_prefix("targets") else {
         return Check::Missing;
     };
     let mut record = Record {
-        targets: targets.split_whitespace().map(str::to_owned).collect(),
+        targets: targets_2.split_whitespace().map(str::to_owned).collect(),
         artifacts: Vec::new(),
         sources: Vec::new(),
     };
@@ -96,7 +103,7 @@ pub(crate) fn check(workspace: &Path) -> Check {
 fn digest(workspace: &Path, record: &Record) -> String {
     let mut buf = Vec::new();
     let mut field = |bytes: &[u8]| {
-        buf.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+        buf.extend_from_slice(&u64::try_from(bytes.len()).unwrap_or(u64::MAX).to_le_bytes());
         buf.extend_from_slice(bytes);
     };
     field(VERSION.as_bytes());
@@ -108,9 +115,9 @@ fn digest(workspace: &Path, record: &Record) -> String {
     field(record.targets.join(" ").as_bytes());
     let inputs = INPUTS.iter().map(|rel| workspace.join(rel));
     let sources = record.sources.iter().flat_map(|rel| {
-        let rel = workspace.join(rel);
-        let parent = rel.parent().map(Path::to_path_buf);
-        [Some(rel), parent]
+        let rel_2 = workspace.join(rel);
+        let parent = rel_2.parent().map(Path::to_path_buf);
+        [Some(rel_2), parent]
     });
     let mut paths: Vec<PathBuf> = inputs.chain(record.artifacts.iter().cloned()).collect();
     paths.extend(sources.flatten());

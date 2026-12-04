@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use dx_plan::args;
 use dx_plan::args::{Command, Invocation};
-use dx_worktree::host;
 use std::fs;
 
 pub const FIRST_RUN_NOTICE: &str = "dx: first run in this workspace; Bazel will fetch toolchains and dependencies and this can take several minutes";
@@ -29,20 +27,20 @@ fn rc_imports(text: &str, workspace: &Path) -> Vec<PathBuf> {
             continue;
         }
         let Some(path) = tokens.next() else { continue };
-        let path = path.trim_matches('"');
-        let path = match path.strip_prefix("%workspace%") {
+        let path_3 = path.trim_matches('"');
+        let path_2 = match path_3.strip_prefix("%workspace%") {
             Some(rest) => workspace.join(rest.trim_start_matches(['/', '\\'])),
-            None => PathBuf::from(path),
+            None => PathBuf::from(path_3),
         };
-        paths.push(path);
+        paths.push(path_2);
     }
     paths
 }
 
 fn startup_moves_root(text: &str) -> bool {
     text.lines().any(|line| {
-        let line = line.split('#').next().unwrap_or("");
-        let mut tokens = line.split_whitespace();
+        let line_2 = line.split('#').next().unwrap_or("");
+        let mut tokens = line_2.split_whitespace();
         let Some(command) = tokens.next() else {
             return false;
         };
@@ -93,12 +91,12 @@ pub fn first_run(
             return None;
         }
     }
-    let roots = match roots {
-        Some(roots) => roots,
+    let roots_2 = match roots {
+        Some(roots_inner) => roots_inner,
         None if rc_moves_output_root(workspace, env_get) => return None,
-        None => host::default_output_roots(env_get),
+        None => dx_worktree::host::default_output_roots(env_get),
     };
-    Some(!host::has_output_base(&roots, workspace))
+    Some(!dx_worktree::host::has_output_base(&roots_2, workspace))
 }
 
 pub fn first_run_notice(
@@ -136,48 +134,17 @@ pub fn first_run_notice(
 mod tests {
     use super::*;
     use dx_output::OutputMode;
-    use std::collections::BTreeMap;
+    use alloc::collections::BTreeMap;
+    use std::fs;
 
     struct Host {
         _scratch: dx_test_scratch::TempDir,
+        env: BTreeMap<String, String>,
         home: PathBuf,
         workspace: PathBuf,
-        env: BTreeMap<String, String>,
     }
 
     impl Host {
-        fn new() -> Host {
-            let scratch = dx_test_scratch::scratch("dx-first-run-").unwrap();
-            let home = scratch.path().join("home");
-            let workspace = scratch.path().join("ws");
-            fs::create_dir_all(&home).expect("home");
-            fs::create_dir_all(&workspace).expect("ws");
-            fs::write(workspace.join("MODULE.bazel"), "").expect("module");
-            let env = BTreeMap::from([
-                ("HOME".to_owned(), home.display().to_string()),
-                ("USER".to_owned(), "me".to_owned()),
-                (
-                    "XDG_CACHE_HOME".to_owned(),
-                    home.join(".cache").display().to_string(),
-                ),
-            ]);
-            Host {
-                _scratch: scratch,
-                home,
-                workspace,
-                env,
-            }
-        }
-
-        fn get(&self) -> impl Fn(&str) -> Option<String> + '_ {
-            |name| self.env.get(name).cloned()
-        }
-
-        fn first_run(&self, startup: &[&str]) -> Option<bool> {
-            let startup: Vec<String> = startup.iter().map(|text| (*text).to_owned()).collect();
-            first_run(&self.workspace, &startup, &self.get())
-        }
-
         fn base(root: &Path, name: &str, workspace: &Path) -> PathBuf {
             let base = root.join(name);
             fs::create_dir_all(&base).expect("base");
@@ -192,6 +159,38 @@ mod tests {
         fn default_root(&self) -> PathBuf {
             self.home.join(".cache/bazel/_bazel_me")
         }
+
+        fn first_run(&self, startup: &[&str]) -> Option<bool> {
+            let startup_2: Vec<String> = startup.iter().map(|s| (*s).to_owned()).collect();
+            first_run(&self.workspace, &startup_2, &self.get())
+        }
+
+        fn get(&self) -> impl Fn(&str) -> Option<String> + '_ {
+            |name| self.env.get(name).cloned()
+        }
+
+        fn new() -> Self {
+            let scratch = dx_test_scratch::scratch("dx-first-run-").unwrap();
+            let home = scratch.path().join("home");
+            let workspace = scratch.path().join("ws");
+            fs::create_dir_all(&home).expect("home");
+            fs::create_dir_all(&workspace).expect("ws");
+            fs::write(workspace.join("MODULE.bazel"), "").expect("module");
+            let env = BTreeMap::from([
+                ("HOME".to_owned(), home.display().to_string()),
+                ("USER".to_owned(), "me".to_owned()),
+                (
+                    "XDG_CACHE_HOME".to_owned(),
+                    home.join(".cache").display().to_string(),
+                ),
+            ]);
+            Self {
+                _scratch: scratch,
+                home,
+                workspace,
+                env,
+            }
+        }
     }
 
     #[test]
@@ -202,14 +201,14 @@ mod tests {
     #[test]
     fn an_output_base_for_this_workspace_is_not_a_first_run() {
         let host = Host::new();
-        Host::base(&host.default_root(), "abc", &host.workspace);
+        drop(Host::base(&host.default_root(), "abc", &host.workspace));
         assert_eq!(host.first_run(&[]), Some(false));
     }
 
     #[test]
     fn another_workspace_base_is_still_a_first_run() {
         let host = Host::new();
-        Host::base(&host.default_root(), "abc", Path::new("/elsewhere/ws"));
+        drop(Host::base(&host.default_root(), "abc", Path::new("/elsewhere/ws")));
         assert_eq!(host.first_run(&[]), Some(true));
     }
 
@@ -219,18 +218,18 @@ mod tests {
         let base = host.home.join("ob");
         let flag = format!("--output_base={}", base.display());
         assert_eq!(host.first_run(&[&flag]), Some(true));
-        Host::base(&host.home, "ob", &host.workspace);
+        drop(Host::base(&host.home, "ob", &host.workspace));
         assert_eq!(host.first_run(&[&flag]), Some(false));
     }
 
     #[test]
     fn explicit_output_user_root_replaces_the_default_roots() {
         let host = Host::new();
-        Host::base(&host.default_root(), "abc", &host.workspace);
+        drop(Host::base(&host.default_root(), "abc", &host.workspace));
         let root = host.home.join("our");
         let flag = format!("--output_user_root={}", root.display());
         assert_eq!(host.first_run(&[&flag]), Some(true));
-        Host::base(&root, "abc", &host.workspace);
+        drop(Host::base(&root, "abc", &host.workspace));
         assert_eq!(host.first_run(&[&flag]), Some(false));
     }
 
@@ -288,17 +287,17 @@ mod tests {
     #[test]
     fn under_bazel_test_the_output_root_is_unknown() {
         let mut host = Host::new();
-        host.env
-            .insert("TEST_TMPDIR".to_owned(), "/tmp/t".to_owned());
+        drop(host.env
+            .insert("TEST_TMPDIR".to_owned(), "/tmp/t".to_owned()));
         assert_eq!(host.first_run(&[]), None);
-        host.env.remove("TEST_TMPDIR");
-        host.env.insert("BAZEL_TEST".to_owned(), "1".to_owned());
+        drop(host.env.remove("TEST_TMPDIR"));
+        drop(host.env.insert("BAZEL_TEST".to_owned(), "1".to_owned()));
         assert_eq!(host.first_run(&[]), None);
     }
 
     fn invocation(args: &[&str]) -> Invocation {
-        let args: Vec<String> = args.iter().map(|text| (*text).to_owned()).collect();
-        args::parse(&args).expect("parse")
+        let args_2: Vec<String> = args.iter().map(|text| (*text).to_owned()).collect();
+        dx_plan::args::parse(&args_2).expect("parse")
     }
 
     #[test]

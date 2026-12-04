@@ -1,12 +1,18 @@
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::cue::parse_cue_vet;
+use quality_adapter::parsers::pkl::parse_pkl_eval;
+use quality_adapter::parsers::terraform_validate::{
+    parse_terraform_init, parse_terraform_validate,
+};
+use quality_adapter::parsers::zanuda::parse_zanuda;
 use std::path::{Path, PathBuf};
 
-use quality_adapter::parsers::FileFinding;
 use quality_adapter::{commands, parsers};
 
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
-    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED,
-    dependency_failure, execution, parsed, spawn_argv, config_lines,
+    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED, config_lines,
+    dependency_failure, execution, parsed, spawn_argv,
 };
 
 pub(super) struct CheckCall<'a> {
@@ -145,7 +151,7 @@ impl RealBackend {
             .map(|(_, absolute)| absolute.to_string_lossy().into_owned())
             .collect();
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        parsed(tool_id, parsers::parse_zanuda(&bytes, out.code, &strs))
+        parsed(tool_id, parse_zanuda(&bytes, out.code, &strs))
     }
 
     pub(super) fn check_cue_vet(
@@ -225,7 +231,7 @@ impl RealBackend {
             let cwd = scratch.root().join(root);
             let found = parsed(
                 tool_id,
-                parsers::parse_cue_vet(&out.stdout, &out.stderr, out.code, &owned, &known, &cwd),
+                parse_cue_vet(&out.stdout, &out.stderr, out.code, &owned, &known, &cwd),
             )?;
             for item in found {
                 if owned.contains(&item.file.as_str()) {
@@ -279,7 +285,7 @@ impl RealBackend {
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let found = parsed(
                 tool_id,
-                parsers::parse_pkl_eval(&out.stdout, &out.stderr, out.code, &known),
+                parse_pkl_eval(&out.stdout, &out.stderr, out.code, &known),
             )?;
             for item in found {
                 if owned.contains(&item.file.as_str()) {
@@ -375,14 +381,14 @@ impl RealBackend {
             let out = self.run(tool_id, tool, &init, scratch)?;
             let mut found = parsed(
                 tool_id,
-                parsers::parse_terraform_init(&out.stdout, &out.stderr, out.code, &abs_dir, &known),
+                parse_terraform_init(&out.stdout, &out.stderr, out.code, &abs_dir, &known),
             )?;
             if found.is_empty() {
                 let validate = commands::terraform_validate(&tool.binary, &abs_dir);
                 let out = self.run(tool_id, tool, &validate, scratch)?;
                 found = parsed(
                     tool_id,
-                    parsers::parse_terraform_validate(&out.stdout, out.code, &abs_dir, &known),
+                    parse_terraform_validate(&out.stdout, out.code, &abs_dir, &known),
                 )?;
             }
             for item in found {

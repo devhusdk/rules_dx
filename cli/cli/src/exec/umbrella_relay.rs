@@ -1,100 +1,31 @@
 use super::{phase_correlation, selection_stop_message};
 use dx_exec_core::common::{CODE_COLLECTION_FAILED, emit_built, emit_event};
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
-use dx_output::OutputError;
 use dx_output::{
     FinishedCounts, OutputMode, command_finished, command_started, error_event, nest_phase_event,
     read_event, with_correlation,
 };
 use dx_process::stdout_io_code;
-use io::ErrorKind;
 use serde_json::Value;
 use std::io::{self, Write};
 use std::mem;
-use std::str;
 
 pub(super) struct Relay<'a> {
+    command: &'a str,
+    failed: Option<i32>,
+    finished: bool,
+    held: Vec<Value>,
+    mode: &'a str,
     out: &'a mut dyn Write,
     output: OutputMode,
-    command: &'a str,
-    mode: &'a str,
-    phase: &'a str,
     pending: Vec<u8>,
-    held: Vec<Value>,
-    started: bool,
-    finished: bool,
+    phase: &'a str,
     readable: bool,
     saw_error: bool,
-    failed: Option<i32>,
+    started: bool,
 }
 
-impl<'a> Relay<'a> {
-    pub(super) fn new(
-        out: &'a mut dyn Write,
-        output: OutputMode,
-        (command, mode): (&'a str, &'a str),
-        phase: &'a str,
-    ) -> Self {
-        Relay {
-            out,
-            output,
-            command,
-            mode,
-            phase,
-            pending: Vec::new(),
-            held: Vec::new(),
-            started: false,
-            finished: false,
-            readable: true,
-            saw_error: false,
-            failed: None,
-        }
-    }
-
-    fn nest(
-        &self,
-        event: Result<Value, dx_output::OutputError>,
-    ) -> Result<Value, dx_output::OutputError> {
-        let correlation = phase_correlation(self.command, self.phase);
-        event.and_then(|event| nest_phase_event(event, self.command, self.phase, &correlation))
-    }
-
-    fn line(&mut self, line: &[u8]) -> Result<(), i32> {
-        if line.is_empty() {
-            return Ok(());
-        }
-        let nested = self.nest(
-            str::from_utf8(line)
-                .map_err(|error| {
-                    tracing::info!(%error, "phase stdout line is not UTF-8");
-                    OutputError::NotAnEvent
-                })
-                .and_then(read_event),
-        );
-        let Ok(event) = nested else {
-            self.readable = false;
-            return Ok(());
-        };
-        self.forward(event)
-    }
-
-    fn forward(&mut self, event: Value) -> Result<(), i32> {
-        let name = event.get("event").and_then(Value::as_str);
-        if !self.started && name != Some("phase_started") {
-            let started = self.nest(command_started(self.phase, self.mode));
-            emit_built(self.out, started)?;
-        }
-        self.started = true;
-        self.saw_error |= name == Some("error");
-        let closing = name == Some("phase_finished");
-        self.finished |= closing;
-        if closing || !self.held.is_empty() {
-            self.held.push(event);
-            return Ok(());
-        }
-        emit_event(self.out, &event)
-    }
-
+impl<'input> Relay<'input> {
     pub(super) fn finish(
         mut self,
         err: &mut dyn Write,
@@ -159,12 +90,82 @@ impl<'a> Relay<'a> {
         }
         Ok(self.readable)
     }
+
+    fn forward(&mut self, event: Value) -> Result<(), i32> {
+        let name = event.get("event").and_then(Value::as_str);
+        if !self.started && name != Some("phase_started") {
+            let started = self.nest(command_started(self.phase, self.mode));
+            emit_built(self.out, started)?;
+        }
+        self.started = true;
+        self.saw_error |= name == Some("error");
+        let closing = name == Some("phase_finished");
+        self.finished |= closing;
+        if closing || !self.held.is_empty() {
+            self.held.push(event);
+            return Ok(());
+        }
+        emit_event(self.out, &event)
+    }
+
+    fn line(&mut self, line: &[u8]) -> Result<(), i32> {
+        if line.is_empty() {
+            return Ok(());
+        }
+        let nested = self.nest(
+            core::str::from_utf8(line)
+                .map_err(|error| {
+                    tracing::info!(%error, "phase stdout line is not UTF-8");
+                    dx_output::OutputError::NotAnEvent
+                })
+                .and_then(read_event),
+        );
+        let Ok(event) = nested else {
+            self.readable = false;
+            return Ok(());
+        };
+        self.forward(event)
+    }
+
+    fn nest(
+        &self,
+        event: Result<Value, dx_output::OutputError>,
+    ) -> Result<Value, dx_output::OutputError> {
+        let correlation = phase_correlation(self.command, self.phase);
+        event.and_then(|event| nest_phase_event(event, self.command, self.phase, &correlation))
+    }
+
+    pub(super) fn new(
+        out: &'input mut dyn Write,
+        output: OutputMode,
+        (command, mode): (&'input str, &'input str),
+        phase: &'input str,
+    ) -> Self {
+        Relay {
+            out,
+            output,
+            command,
+            mode,
+            phase,
+            pending: Vec::new(),
+            held: Vec::new(),
+            started: false,
+            finished: false,
+            readable: true,
+            saw_error: false,
+            failed: None,
+        }
+    }
 }
 
 impl Write for Relay<'_> {
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
+    }
+
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.failed.is_some() {
-            return Err(ErrorKind::BrokenPipe.into());
+            return Err(io::ErrorKind::BrokenPipe.into());
         }
         if self.output != OutputMode::Json {
             return self.out.write(buf).inspect_err(|error| {
@@ -176,24 +177,20 @@ impl Write for Relay<'_> {
             let line: Vec<u8> = self.pending.drain(..=end).collect();
             if let Err(exit) = self.line(line.strip_suffix(b"\n").unwrap_or(&line)) {
                 self.failed = Some(exit);
-                return Err(ErrorKind::BrokenPipe.into());
+                return Err(io::ErrorKind::BrokenPipe.into());
             }
         }
         Ok(buf.len())
     }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.out.flush()
-    }
 }
 
 pub(super) struct Tee<'a> {
+    pub copy: Vec<u8>,
     err: &'a mut dyn Write,
-    pub(super) copy: Vec<u8>,
 }
 
-impl<'a> Tee<'a> {
-    pub(super) fn new(err: &'a mut dyn Write) -> Self {
+impl<'input> Tee<'input> {
+    pub(super) fn new(err: &'input mut dyn Write) -> Self {
         Tee {
             err,
             copy: Vec::new(),
@@ -202,14 +199,14 @@ impl<'a> Tee<'a> {
 }
 
 impl Write for Tee<'_> {
+    fn flush(&mut self) -> io::Result<()> {
+        self.err.flush()
+    }
+
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let written = self.err.write(buf)?;
         self.copy
             .extend_from_slice(buf.get(..written).unwrap_or_default());
         Ok(written)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.err.flush()
     }
 }

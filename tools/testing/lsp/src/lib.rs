@@ -1,8 +1,15 @@
+//! The lsp crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::cell::RefCell;
+use core::cell::RefCell;
+use core::fmt;
+use core::fmt::Display;
+use core::fmt::Formatter;
+use core::str;
+use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::ChildStdin;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -10,39 +17,56 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, PartialEq, Eq)]
+/// The error.
 pub enum Error {
+    /// The unavailable case.
     Unavailable(String),
+    /// The transport case.
     Transport(String),
+    /// The malformed case.
     Malformed(String),
+    /// The server case.
     Server(i64, String),
+    /// The timeout case.
     Timeout(String),
+    /// The missing context case.
     MissingContext(String),
+    /// The io case.
     Io(String),
 }
 
-impl std::fmt::Display for Error {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Display for Error {
+    #[inline]
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Unavailable(detail) => write!(formatter, "lsp: unavailable server: {detail}"),
-            Error::Transport(detail) => write!(formatter, "lsp: transport failed: {detail}"),
-            Error::Malformed(detail) => write!(formatter, "lsp: malformed message: {detail}"),
-            Error::Server(code, message) => {
+            Self::Unavailable(detail) => write!(formatter, "lsp: unavailable server: {detail}"),
+            Self::Transport(detail) => write!(formatter, "lsp: transport failed: {detail}"),
+            Self::Malformed(detail) => write!(formatter, "lsp: malformed message: {detail}"),
+            Self::Server(code, message) => {
                 write!(formatter, "lsp: server error {code}: {message}")
             }
-            Error::Timeout(what) => write!(formatter, "lsp: timed out waiting for {what}"),
-            Error::MissingContext(detail) => {
+            Self::Timeout(what) => write!(formatter, "lsp: timed out waiting for {what}"),
+            Self::MissingContext(detail) => {
                 write!(formatter, "lsp: missing generated context: {detail}")
             }
-            Error::Io(detail) => write!(formatter, "lsp: io failed: {detail}"),
+            Self::Io(detail) => write!(formatter, "lsp: io failed: {detail}"),
         }
     }
 }
 
-impl std::error::Error for Error {}
+impl core::error::Error for Error {}
 
+/// The max header bytes.
 pub const MAX_HEADER_BYTES: usize = 65536;
+/// The max body bytes.
 pub const MAX_BODY_BYTES: usize = 1 << 30;
 
+/// Implements encode.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn encode(message: &serde_json::Value) -> Result<Vec<u8>, Error> {
     let body = serde_json::to_vec(message)
         .map_err(|err| Error::Malformed(format!("lsp message does not serialize: {err}")))?;
@@ -51,11 +75,17 @@ pub fn encode(message: &serde_json::Value) -> Result<Vec<u8>, Error> {
     Ok(out)
 }
 
+/// Implements header length.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn header_length(head: &[u8]) -> Result<usize, Error> {
     let fields = head
         .strip_suffix(b"\r\n\r\n")
         .ok_or_else(|| Error::Malformed("lsp headers lack the blank line".to_owned()))?;
-    let text = std::str::from_utf8(fields)
+    let text = str::from_utf8(fields)
         .map_err(|err| Error::Malformed(format!("lsp headers are not UTF-8: {err}")))?;
     for line in text.split("\r\n") {
         let (name, value) = line.split_once(':').unwrap_or((line, ""));
@@ -73,6 +103,12 @@ pub fn header_length(head: &[u8]) -> Result<usize, Error> {
     ))
 }
 
+/// Implements read message.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn read_message(reader: &mut impl BufRead) -> Result<serde_json::Value, Error> {
     let mut head: Vec<u8> = Vec::new();
     loop {
@@ -105,10 +141,18 @@ pub fn read_message(reader: &mut impl BufRead) -> Result<serde_json::Value, Erro
 }
 
 #[must_use]
+/// Implements is response for.
+#[inline]
 pub fn is_response_for(message: &serde_json::Value, id: i64) -> bool {
     message.get("id") == Some(&serde_json::json!(id)) && message.get("method").is_none()
 }
 
+/// Implements ok result.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn ok_result(message: &serde_json::Value) -> Result<serde_json::Value, Error> {
     if let Some(error) = message.get("error") {
         let code = error
@@ -128,6 +172,8 @@ pub fn ok_result(message: &serde_json::Value) -> Result<serde_json::Value, Error
 }
 
 #[must_use]
+/// Implements diagnostics for.
+#[inline]
 pub fn diagnostics_for(message: &serde_json::Value, uri: &str) -> Option<serde_json::Value> {
     if message.get("method")?.as_str()? != "textDocument/publishDiagnostics" {
         return None;
@@ -142,8 +188,9 @@ pub fn diagnostics_for(message: &serde_json::Value, uri: &str) -> Option<serde_j
     Some(diagnostics.clone())
 }
 
+/// The session.
 pub struct Session {
-    stdin: std::process::ChildStdin,
+    stdin: ChildStdin,
     events: Receiver<Result<serde_json::Value, Error>>,
     next_id: i64,
     child: Child,
@@ -160,21 +207,29 @@ struct StderrLog {
 const STDERR_KEEP_BYTES: usize = 64 * 1024;
 
 impl Session {
-    pub fn spawn(
-        binary: &Path,
-        args: &[&str],
-        vars: &[(String, String)],
-    ) -> Result<Session, Error> {
+    /// Implements spawn.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn spawn(binary: &Path, args: &[&str], vars: &[(String, String)]) -> Result<Self, Error> {
         let mut command = Command::new(binary);
-        command.args(args).env_clear();
+        let _unused1 = command.args(args).env_clear();
         for (key, value) in vars {
-            command.env(key, value);
+            let _unused2 = command.env(key, value);
         }
-        Session::from_command(command)
+        Self::from_command(command)
     }
 
-    pub fn from_command(mut command: Command) -> Result<Session, Error> {
-        command
+    /// Implements from command.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn from_command(mut command: Command) -> Result<Self, Error> {
+        let _unused3 = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -190,7 +245,7 @@ impl Session {
         let mut stderr = child.stderr.take().ok_or_else(|| piped("stderr"))?;
         let stderr_log = Arc::new(StderrLog::default());
         let stderr_sink = Arc::clone(&stderr_log);
-        thread::spawn(move || {
+        let _unused4 = thread::spawn(move || {
             let mut chunk = [0u8; 4096];
             while let Ok(read) = stderr.read(&mut chunk) {
                 if read == 0 {
@@ -203,14 +258,14 @@ impl Session {
                 kept.extend(chunk.iter().take(read));
                 if kept.len() > STDERR_KEEP_BYTES {
                     let excess = kept.len() - STDERR_KEEP_BYTES;
-                    kept.drain(..excess);
+                    let _unused5 = kept.drain(..excess);
                 }
                 drop(kept);
                 stderr_sink.grew.notify_all();
             }
         });
         let (sender, events) = mpsc::channel();
-        thread::spawn(move || {
+        let _unused6 = thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
             loop {
                 match read_message(&mut reader) {
@@ -226,7 +281,7 @@ impl Session {
                 }
             }
         });
-        Ok(Session {
+        Ok(Self {
             stdin,
             events,
             next_id: 0,
@@ -236,6 +291,12 @@ impl Session {
         })
     }
 
+    /// Implements send.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn send(&mut self, message: &serde_json::Value) -> Result<(), Error> {
         let bytes = encode(message)?;
         self.stdin
@@ -246,6 +307,12 @@ impl Session {
             .map_err(|err| Error::Transport(format!("cannot flush lsp message: {err}")))
     }
 
+    /// Implements request.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn request(&mut self, method: &str, params: serde_json::Value) -> Result<i64, Error> {
         self.next_id += 1;
         let id = self.next_id;
@@ -259,6 +326,12 @@ impl Session {
         Ok(id)
     }
 
+    /// Implements notify.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn notify(&mut self, method: &str, params: serde_json::Value) -> Result<(), Error> {
         let message = serde_json::json!({
             "jsonrpc": "2.0",
@@ -285,6 +358,12 @@ impl Session {
             .join("\n")
     }
 
+    /// Implements next event.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn next_event(&self, what: &str, deadline: Instant) -> Result<serde_json::Value, Error> {
         match self
             .events
@@ -305,6 +384,12 @@ impl Session {
         }
     }
 
+    /// Implements wait response.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn wait_response(
         &self,
         id: i64,
@@ -327,6 +412,12 @@ impl Session {
         }
     }
 
+    /// Implements drain.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn drain(&self) -> Result<(), Error> {
         loop {
             match self.events.try_recv() {
@@ -337,6 +428,12 @@ impl Session {
         }
     }
 
+    /// Implements publications.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn publications(&self, uri: &str) -> Result<Vec<serde_json::Value>, Error> {
         self.drain()?;
         Ok(self
@@ -355,6 +452,12 @@ impl Session {
             .collect())
     }
 
+    /// Implements wait publication.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn wait_publication(
         &self,
         uri: &str,
@@ -375,10 +478,16 @@ impl Session {
                 }
             }
             seen = publications.len();
-            self.next_event(what, deadline)?;
+            let _unused7 = self.next_event(what, deadline)?;
         }
     }
 
+    /// Implements wait show message.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn wait_show_message(
         &self,
         needle: &str,
@@ -403,10 +512,16 @@ impl Session {
                 }
                 seen = log.len();
             }
-            self.next_event(what, deadline)?;
+            let _unused8 = self.next_event(what, deadline)?;
         }
     }
 
+    /// Implements wait stderr.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn wait_stderr(
         &self,
         needle: &str,
@@ -443,6 +558,12 @@ impl Session {
         }
     }
 
+    /// Implements wait quiescent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn wait_quiescent(&self, what: &str, deadline: Instant) -> Result<(), Error> {
         self.drain()?;
         let latest = self.log.borrow().iter().rev().find_map(server_quiescent);
@@ -456,6 +577,12 @@ impl Session {
         }
     }
 
+    /// Implements wait diagnostics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn wait_diagnostics(
         &self,
         uri: &str,
@@ -470,6 +597,12 @@ impl Session {
         }
     }
 
+    /// Implements initialize.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn initialize(
         &mut self,
         root_uri: &str,
@@ -486,15 +619,21 @@ impl Session {
             }),
         )?;
         let response = self.wait_response(id, what, deadline)?;
-        ok_result(&response)?;
+        let _unused9 = ok_result(&response)?;
         self.notify("initialized", serde_json::json!({}))
     }
 
+    /// Implements shutdown.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn shutdown(mut self) -> Result<(), Error> {
         let id = self.request("shutdown", serde_json::Value::Null)?;
         let response =
             self.wait_response(id, "shutdown", Instant::now() + Duration::from_secs(15))?;
-        ok_result(&response)?;
+        let _unused10 = ok_result(&response)?;
         self.notify("exit", serde_json::Value::Null)?;
         match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(15)) {
             Ok(_) => Ok(()),
@@ -508,11 +647,18 @@ impl Session {
 }
 
 impl Drop for Session {
+    #[inline]
     fn drop(&mut self) {
         drop(self.child.kill());
     }
 }
 
+/// Implements require context.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn require_context(directory: &Path, name: &str) -> Result<PathBuf, Error> {
     let path = directory.join(name);
     if path.is_file() {
@@ -525,21 +671,31 @@ pub fn require_context(directory: &Path, name: &str) -> Result<PathBuf, Error> {
     }
 }
 
+/// Implements write text.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn write_text(path: &Path, text: &str) -> Result<(), Error> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
+        fs::create_dir_all(parent)
             .map_err(|err| Error::Io(format!("create {}: {err}", parent.display())))?;
     }
-    std::fs::write(path, text).map_err(|err| Error::Io(format!("write {}: {err}", path.display())))
+    fs::write(path, text).map_err(|err| Error::Io(format!("write {}: {err}", path.display())))
 }
 
 #[must_use]
+/// Implements file uri.
+#[inline]
 pub fn file_uri(path: &Path) -> String {
     assert!(path.is_absolute(), "lsp uri needs an absolute path");
     format!("file://{}", path.display())
 }
 
 #[must_use]
+/// Implements offset to position.
+#[inline]
 pub fn offset_to_position(text: &str, offset: usize) -> Option<(u32, u32)> {
     let before = text.get(..offset)?;
     let line = u32::try_from(before.matches('\n').count()).unwrap_or(u32::MAX);
@@ -548,10 +704,18 @@ pub fn offset_to_position(text: &str, offset: usize) -> Option<(u32, u32)> {
 }
 
 #[must_use]
+/// Implements error code.
+#[inline]
 pub fn error_code(message: &serde_json::Value) -> Option<i64> {
     message.get("error")?.get("code")?.as_i64()
 }
 
+/// Implements position of.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn position_of(text: &str, needle: &str, occurrence: usize) -> Result<(u32, u32), Error> {
     let (offset, _) = text
         .match_indices(needle)
@@ -564,6 +728,8 @@ pub fn position_of(text: &str, needle: &str, occurrence: usize) -> Result<(u32, 
     })
 }
 
+/// Implements location uri.
+#[inline]
 pub fn location_uri(result: &serde_json::Value) -> Option<String> {
     let first = result.as_array()?.first()?;
     first
@@ -573,12 +739,18 @@ pub fn location_uri(result: &serde_json::Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Implements scoped env.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn scoped_env(root: &Path) -> Result<Vec<(String, String)>, Error> {
     let home = root.join("home");
     let tmp = root.join("tmp");
     let bin = root.join("bin");
     for dir in [&home, &tmp, &bin] {
-        std::fs::create_dir_all(dir)
+        fs::create_dir_all(dir)
             .map_err(|err| Error::Io(format!("create {}: {err}", dir.display())))?;
     }
     Ok(vec![
@@ -588,6 +760,12 @@ pub fn scoped_env(root: &Path) -> Result<Vec<(String, String)>, Error> {
     ])
 }
 
+/// Implements definition uri.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn definition_uri(
     session: &mut Session,
     file_uri: &str,
@@ -612,6 +790,12 @@ pub fn definition_uri(
     ok_result(&response)
 }
 
+/// Implements quiescent definition.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn quiescent_definition(
     session: &mut Session,
     file_uri: &str,
@@ -635,6 +819,12 @@ fn server_quiescent(message: &serde_json::Value) -> Option<bool> {
         .and_then(serde_json::Value::as_bool)
 }
 
+/// Implements first location.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn first_location(result: &serde_json::Value, what: &str) -> Result<serde_json::Value, Error> {
     result
         .as_array()
@@ -646,12 +836,13 @@ pub fn first_location(result: &serde_json::Value, what: &str) -> Result<serde_js
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::iter;
 
     #[test]
     fn lsp_frame_round_trip() {
         let message = serde_json::json!({
             "jsonrpc": "2.0",
-            "id": 7,
+            "id": 7_u64,
             "method": "initialize",
             "params": {"rootUri": "file:///x"},
         });
@@ -683,8 +874,8 @@ mod tests {
 
     #[test]
     fn lsp_frames_read_back_to_back() {
-        let first = serde_json::json!({"id": 1});
-        let second = serde_json::json!({"id": 2});
+        let first = serde_json::json!({"id": 1_u64});
+        let second = serde_json::json!({"id": 2_u64});
         let mut bytes = encode(&first).expect("encode");
         bytes.extend(encode(&second).expect("encode"));
         let mut reader = &bytes[..];
@@ -709,7 +900,7 @@ mod tests {
     #[test]
     fn lsp_frame_rejects_oversized_header() {
         let mut bytes = b"X-Pad: ".to_vec();
-        bytes.extend(std::iter::repeat_n(b'a', 70 * 1024));
+        bytes.extend(iter::repeat_n(b'a', 70 * 1024));
         bytes.extend_from_slice(b"\r\n\r\n");
         let err = read_message(&mut &bytes[..]).expect_err("oversized header must fail");
         assert!(matches!(err, Error::Malformed(_)), "unexpected {err}");
@@ -726,10 +917,10 @@ mod tests {
 
     #[test]
     fn lsp_error_code_reads_error_responses() {
-        let failed = serde_json::json!({"id": 7, "error": {"code": -32601, "message": "no"}});
+        let failed = serde_json::json!({"id": 7_u64, "error": {"code": -32601_i64, "message": "no"}});
         assert_eq!(error_code(&failed), Some(-32601));
         assert_eq!(
-            error_code(&serde_json::json!({"id": 7, "result": []})),
+            error_code(&serde_json::json!({"id": 7_u64, "result": []})),
             None
         );
     }
@@ -771,7 +962,7 @@ mod tests {
             publish(serde_json::json!([{"message": "bad"}])),
         );
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", &script]);
+        let _unused11 = command.args(["-c", &script]);
         let session = Session::from_command(command).expect("fake server starts");
         let soon = || Instant::now() + Duration::from_secs(10);
         let first = session
@@ -787,7 +978,7 @@ mod tests {
             .expect("log is searched first");
         assert_eq!(again, first);
         assert_eq!(session.publications("file:///a").expect("log").len(), 2);
-        session
+        let _unused12 = session
             .wait_stderr("boom", "stderr", soon())
             .expect("stderr is kept");
         let err = session

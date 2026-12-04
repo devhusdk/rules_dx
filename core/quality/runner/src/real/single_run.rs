@@ -1,7 +1,11 @@
-use quality_adapter::parsers;
-
 use super::check::{CheckCall, ToolDef};
 use super::{Invocation, Path, RealBackend, RunnerError, commands, execution, parsed};
+use quality_adapter::parsers::hlint::parse_hlint;
+use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
+use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
+use quality_adapter::parsers::perlcritic::parse_perlcritic;
+use quality_adapter::parsers::typstyle::parse_typstyle;
+use quality_adapter::parsers::xml_check::parse_xml_check;
 
 pub(super) fn paths<'a>(call: &'a CheckCall<'a>) -> (Vec<&'a Path>, Vec<String>) {
     let refs = call
@@ -47,7 +51,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             )?;
             parsed(
                 call.tool_id,
-                parsers::parse_hlint(&out.stdout, &out.stderr, out.code, &strs),
+                parse_hlint(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -61,10 +65,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 call,
                 &commands::xml_check(&call.tool.binary, &refs),
             )?;
-            parsed(
-                call.tool_id,
-                parsers::parse_xml_check(&out.stdout, out.code, &strs),
-            )
+            parsed(call.tool_id, parse_xml_check(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -79,7 +80,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             )?;
             parsed(
                 call.tool_id,
-                parsers::parse_jsonnet_lint(&out.stdout, &out.stderr, out.code, &strs),
+                parse_jsonnet_lint(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -95,7 +96,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             )?;
             parsed(
                 call.tool_id,
-                parsers::parse_jsonnetfmt(&out.stdout, &out.stderr, out.code, &strs),
+                parse_jsonnetfmt(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -116,10 +117,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 call,
                 &commands::perlcritic_check(&call.tool.binary, &refs, config),
             )?;
-            parsed(
-                call.tool_id,
-                parsers::parse_perlcritic(&out.stdout, out.code, &strs),
-            )
+            parsed(call.tool_id, parse_perlcritic(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -136,7 +134,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let cwd = call.staged.scratch.root().join(&cwd_rel);
             parsed(
                 call.tool_id,
-                parsers::parse_typstyle(&out.stdout, &out.stderr, out.code, &strs, &cwd),
+                parse_typstyle(&out.stdout, &out.stderr, out.code, &strs, &cwd),
             )
         },
     },

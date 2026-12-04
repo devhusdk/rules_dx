@@ -1,12 +1,11 @@
 use super::super::delivery_sink::{Fault, Sink};
 use super::super::test_support::*;
 use dx_setup::read_current_pair;
-use io::ErrorKind;
 use std::io;
 
 const KINDS: [(io::ErrorKind, i32); 2] = [
-    (ErrorKind::BrokenPipe, 141),
-    (ErrorKind::PermissionDenied, 1),
+    (io::ErrorKind::BrokenPipe, 141),
+    (io::ErrorKind::PermissionDenied, 1),
 ];
 
 fn run(harness: &Harness, words: &[&str], sink: &mut Sink) -> i32 {
@@ -67,19 +66,19 @@ fn a_failed_text_summary_starts_no_child() {
 fn a_failure_on_the_last_event_keeps_the_applied_selection() {
     let harness = Harness::new("m-last-count");
     let mut full = Sink::new(Fault::None, 0);
-    assert_eq!(run(&harness, &["sync", "--output=json"], &mut full), 0);
+    assert_eq!(run(&harness, &["sync", "--output=json"], &mut full), 0_i32);
     let total = full.names().len();
     assert_eq!(
         full.names().last().map(String::as_str),
         Some("command_finished")
     );
     for (kind, want) in KINDS {
-        let harness = Harness::new("m-last-fails");
+        let h_2 = Harness::new("m-last-fails");
         let mut sink = Sink::new(Fault::WriteFails(kind), total);
-        let code = run(&harness, &["sync", "--output=json"], &mut sink);
+        let code = run(&h_2, &["sync", "--output=json"], &mut sink);
         assert_eq!(code, want, "{kind:?}");
         assert!(!sink.text().contains("command_finished"));
-        assert!(selected(&harness), "applied edits are not rolled back");
+        assert!(selected(&h_2), "applied edits are not rolled back");
     }
 }
 
@@ -92,7 +91,7 @@ fn a_failed_selection_line_never_returns_success() {
             &["sync", "--output=text"],
             &mut full
         ),
-        0
+        0_i32
     );
     for (kind, want) in KINDS {
         let mut lost_the_line = false;
@@ -100,7 +99,7 @@ fn a_failed_selection_line_never_returns_success() {
             let harness = Harness::new("m-text-fails");
             let mut sink = Sink::new(Fault::WriteFails(kind), from);
             let code = run(&harness, &["sync", "--output=text"], &mut sink);
-            assert!(code == 0 || code == want, "{kind:?} from {from}: {code}");
+            assert!(code == 0_i32 || code == want, "{kind:?} from {from}: {code}");
             if code == want && selected(&harness) && !sink.text().contains("selected setup") {
                 lost_the_line = true;
             }
@@ -124,7 +123,7 @@ fn partial_writes_deliver_every_event_whole() {
     let harness = Harness::new("m-partial");
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
     let code = run(&harness, &["sync", "--output=json"], &mut sink);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0_i32);
     let names = sink.names();
     assert_eq!(names.first().map(String::as_str), Some("command_started"));
     assert_eq!(names.last().map(String::as_str), Some("command_finished"));
@@ -133,10 +132,10 @@ fn partial_writes_deliver_every_event_whole() {
 #[test]
 fn a_child_failure_keeps_its_status_when_delivery_succeeds() {
     let mut harness = Harness::new("m-child-fails");
-    harness.bazel_code = 3;
+    harness.bazel_code = 3_i32;
     let mut sink = Sink::new(Fault::None, 0);
     let code = run(&harness, &["sync", "--output=json"], &mut sink);
-    assert_eq!(code, 3);
+    assert_eq!(code, 3_i32);
     assert!(!selected(&harness));
 }
 
@@ -148,7 +147,7 @@ fn closed_pipe_starts_nothing() {
     let inv = invocation(&["sync", "--output=json"]);
     let runner = harness.runner();
     let code = harness.run_streams(&inv, &runner, &mut writer, &mut Vec::new());
-    assert_eq!(code, 141);
+    assert_eq!(code, 141_i32);
     assert_eq!(launches(&harness), 0);
     assert!(!selected(&harness));
 }

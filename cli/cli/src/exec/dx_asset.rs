@@ -6,32 +6,31 @@ use dx_shim::protocol;
 
 use dx_exec_core::common::emit_built;
 use dx_exec_core::notice_codes::{CODE_DX_CACHED, CODE_DX_NOT_CACHED};
-use io::ErrorKind;
 use std::env;
 use std::fs;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Cached {
-    NotPinned { asset: String },
-    Unsupported { os: String, arch: String },
-    NoCacheDir { home: &'static str },
-    Present { version: String, path: PathBuf },
-    Placed { version: String, path: PathBuf },
     Mismatch { version: String, asset: String },
+    NoCacheDir { home: &'static str },
+    NotPinned { asset: String },
+    Placed { version: String, path: PathBuf },
+    Present { version: String, path: PathBuf },
+    Unsupported { os: String, arch: String },
 }
 
 pub(crate) struct Host<'a> {
-    pub workspace: &'a Path,
-    pub env_get: protocol::EnvGet<'a>,
-    pub os: &'a str,
     pub arch: &'a str,
+    pub env_get: protocol::EnvGet<'a>,
     pub exe: &'a Path,
+    pub os: &'a str,
+    pub workspace: &'a Path,
 }
 
 fn read_optional(path: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -52,7 +51,7 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
         });
     };
     let asset = protocol::asset_name(platform);
-    let Some(version) = version else {
+    let Some(version_2) = version else {
         return Ok(Cached::NotPinned { asset });
     };
     let windows = platform.os == "windows";
@@ -62,28 +61,28 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
             home: if windows { "USERPROFILE" } else { "HOME" },
         });
     };
-    let path = protocol::bin_path(&root, &version, platform);
+    let path = protocol::bin_path(&root, &version_2, platform);
     if path.is_file() {
-        return Ok(Cached::Present { version, path });
+        return Ok(Cached::Present { version: version_2, path });
     }
     let pins_file = host.workspace.join(protocol::VERSION_FILE);
     let pin = read_optional(&pins_file)
         .map_err(|error| annotate(&pins_file, &error))?
-        .and_then(|text| protocol::pinned_hash(&text, &version, &asset));
-    let Some(pin) = pin else {
+        .and_then(|text| protocol::pinned_hash(&text, &version_2, &asset));
+    let Some(pin_2) = pin else {
         return Ok(Cached::NotPinned { asset });
     };
     let running =
         dx_digest::sha256_file_hex(host.exe).map_err(|error| annotate(host.exe, &error))?;
-    if !running.eq_ignore_ascii_case(&pin) {
-        return Ok(Cached::Mismatch { version, asset });
+    if !running.eq_ignore_ascii_case(&pin_2) {
+        return Ok(Cached::Mismatch { version: version_2, asset });
     }
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|error| annotate(dir, &error))?;
     }
     dx_atomic_fs::copy_atomic(host.exe, &path).map_err(|error| annotate(&path, &error))?;
     let copied = dx_digest::sha256_file_hex(&path).map_err(|error| annotate(&path, &error))?;
-    if !copied.eq_ignore_ascii_case(&pin) {
+    if !copied.eq_ignore_ascii_case(&pin_2) {
         dx_atomic_fs::discard_file(&path);
         return Err(format!(
             "{}: the copy does not match the pin in {}",
@@ -91,7 +90,7 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
             protocol::VERSION_FILE
         ));
     }
-    Ok(Cached::Placed { version, path })
+    Ok(Cached::Placed { version: version_2, path })
 }
 
 pub(crate) fn notice(cached: &Cached) -> NoticeEvent {
@@ -157,7 +156,7 @@ fn report(
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
     let notice = match cached {
-        Ok(cached) => notice(cached),
+        Ok(cached_inner) => notice(cached_inner),
         Err(message) => {
             NoticeEvent::warning(CODE_DX_NOT_CACHED, format!("could not cache dx: {message}"))
         }

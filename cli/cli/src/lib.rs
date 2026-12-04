@@ -13,6 +13,8 @@
     )
 )]
 
+extern crate alloc;
+
 // LCOV_EXCL_START - reason: re-export only, issue: 1055
 
 /// The adopt module.

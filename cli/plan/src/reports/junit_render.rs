@@ -1,4 +1,5 @@
 use super::junit_types::{JunitCase, JunitMessage};
+use std::time::Duration;
 
 fn junit_display_name(case: &JunitCase, show_run: bool, show_configuration: bool) -> String {
     let mut parts: Vec<String> = Vec::new();
@@ -64,20 +65,26 @@ fn junit_status(case: &JunitCase) -> quick_junit::TestCaseStatus {
     }
 }
 
+/// Render junit.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super::ReportError> {
     let mut ordered: Vec<(String, Vec<JunitCase>)> = suites.to_vec();
     for (_, cases) in &mut ordered {
-        cases.sort_by(|a, b| {
-            a.name
+        cases.sort_by(|left, right| {
+            left.name
                 .as_bytes()
-                .cmp(b.name.as_bytes())
-                .then(a.configuration.cmp(&b.configuration))
-                .then(a.run.cmp(&b.run))
-                .then(a.shard.cmp(&b.shard))
-                .then(a.attempt.cmp(&b.attempt))
+                .cmp(right.name.as_bytes())
+                .then(left.configuration.cmp(&right.configuration))
+                .then(left.run.cmp(&right.run))
+                .then(left.shard.cmp(&right.shard))
+                .then(left.attempt.cmp(&right.attempt))
         });
     }
-    ordered.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    ordered.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
 
     let mut report = quick_junit::Report::new("dx");
     let mut total_time = core::time::Duration::ZERO;
@@ -120,7 +127,9 @@ pub fn render_junit(suites: &[(String, Vec<JunitCase>)]) -> Result<String, super
         })
 }
 
+/// Junit infrastructure case.
 #[must_use]
+#[inline]
 pub fn junit_infrastructure_case(detail: &str) -> (String, Vec<JunitCase>) {
     (
         "dx.infrastructure".to_owned(),
@@ -148,6 +157,7 @@ pub fn junit_infrastructure_case(detail: &str) -> (String, Vec<JunitCase>) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
     use super::super::junit_parse::parse_test_xml;
     use super::*;
 

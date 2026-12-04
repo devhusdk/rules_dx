@@ -1,9 +1,9 @@
 use dx_plan::disk::WARN_BELOW_ENV;
 use std::fs;
 use std::process::{Command, Stdio};
+use dx_plan::disk::WARN_BELOW_ENV;
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" build "*|*" test "*|*" coverage "*) ;; *) exit 0 ;; esac
 for arg in "$@"; do
@@ -12,8 +12,11 @@ done
 printf '%s\n' "$FAKE_BEP_LINE" > "$bep"
 exit 1
 "#;
-
 const DIAGNOSTIC: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"ünï/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":"not found in this scope","suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"a local variable with a similar name exists: `x`","level":"help","spans":[],"children":[]}],"rendered":null}"#;
+const SIGNALLED_BAZEL: &str = r#"#!/bin/sh
+case " $* " in *" build "*) kill -KILL $$ ;; esac
+exit 0
+"#;
 
 fn run(verb: &str) -> (Option<i32>, String, String) {
     let (code, out, err, _) = run_with(verb, &["--output=json"]);
@@ -37,16 +40,16 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
     fs::write(&stderr_file, format!("{DIAGNOSTIC}\n")).expect("stderr");
     let bep = serde_json::json!({
         "id": {"actionCompleted": {
-            "primaryOutput": "bazel-out/k8-fastbuild/bin/ünï/bin",
-            "label": "//ünï:bin",
+            "primaryOutput": "bazel-out/k8-fastbuild/bin/\u{fc}n\u{ef}/bin",
+            "label": "//\u{fc}n\u{ef}:bin",
             "configuration": {"id": "cfg1"},
         }},
         "action": {
             "success": false,
             "type": "Rustc",
-            "exitCode": 1,
+            "exitCode": 1_i32,
             "stderr": {"uri": format!("file://{}", stderr_file.display())},
-            "label": "//ünï:bin",
+            "label": "//\u{fc}n\u{ef}:bin",
             "configuration": {"id": "cfg1"},
         },
     })
@@ -80,7 +83,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
 fn the_launcher_reports_a_failed_rust_action_in_a_renamed_consumer() {
     for verb in ["build", "test"] {
         let (code, out, err) = run(verb);
-        assert_eq!(code, Some(1), "{verb}\n{out}\n{err}");
+        assert_eq!(code, Some(1_i32), "{verb}\n{out}\n{err}");
         let events: Vec<serde_json::Value> = out
             .lines()
             .map(|line| serde_json::from_str(line).expect("NDJSON"))
@@ -90,7 +93,7 @@ fn the_launcher_reports_a_failed_rust_action_in_a_renamed_consumer() {
             .filter(|event| event["event"] == "build_failure")
             .collect();
         assert_eq!(failures.len(), 1, "{verb}\n{out}\n{err}");
-        assert_eq!(failures[0]["target"], "//ünï:bin");
+        assert_eq!(failures[0]["target"], "//\u{fc}n\u{ef}:bin");
         assert_eq!(failures[0]["stage"], "compilation");
         assert_eq!(failures[0]["diagnostics"]["items"][0]["code"], "E0425");
         let related = &failures[0]["diagnostics"]["items"][0]["related"];
@@ -113,33 +116,28 @@ fn the_launcher_reports_a_failed_rust_action_in_a_renamed_consumer() {
 fn the_launcher_writes_the_failures_report_in_a_renamed_consumer() {
     for verb in ["build", "test", "coverage"] {
         let (code, out, err, report) = run_with(verb, &["--report=failures=failures.json"]);
-        assert_eq!(code, Some(1), "{verb}\n{out}\n{err}");
+        assert_eq!(code, Some(1_i32), "{verb}\n{out}\n{err}");
         assert!(
             out.contains("Wrote failures report to failures.json."),
             "{out}"
         );
-        let report: serde_json::Value =
+        let report_2: serde_json::Value =
             serde_json::from_str(&report.expect("report file")).expect("JSON");
-        assert_eq!(report["exit_code"], 1, "{verb}");
-        assert_eq!(report["complete"], true);
-        assert_eq!(report["failures"][0]["target"], "//ünï:bin");
-        assert_eq!(report["failures"][0]["stage"], "compilation");
+        assert_eq!(report_2["exit_code"], 1_i32, "{verb}");
+        assert_eq!(report_2["complete"], true);
+        assert_eq!(report_2["failures"][0]["target"], "//\u{fc}n\u{ef}:bin");
+        assert_eq!(report_2["failures"][0]["stage"], "compilation");
         assert_eq!(
-            report["failures"][0]["diagnostics"]["items"][0]["code"],
+            report_2["failures"][0]["diagnostics"]["items"][0]["code"],
             "E0425"
         );
-        let related = &report["failures"][0]["diagnostics"]["items"][0]["related"];
+        let related = &report_2["failures"][0]["diagnostics"]["items"][0]["related"];
         assert_eq!(related[0]["role"], "label");
         assert_eq!(related[0]["message"], "not found in this scope");
         assert_eq!(related[1]["role"], "help");
-        assert_eq!(report["failures"][0]["stderr"]["status"], "structured");
+        assert_eq!(report_2["failures"][0]["stderr"]["status"], "structured");
     }
 }
-
-const SIGNALLED_BAZEL: &str = r#"#!/bin/sh
-case " $* " in *" build "*) kill -KILL $$ ;; esac
-exit 0
-"#;
 
 #[test]
 fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
@@ -170,7 +168,7 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
         .expect("dx runs");
     let out = String::from_utf8(output.stdout).expect("stdout");
     let err = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(1), "{out}\n{err}");
+    assert_eq!(output.status.code(), Some(1_i32), "{out}\n{err}");
     let events: Vec<serde_json::Value> = out
         .lines()
         .map(|line| serde_json::from_str(line).expect("NDJSON"))
@@ -182,5 +180,5 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
     assert_eq!(error["code"], "bazel_signalled", "{out}");
     let last = events.last().expect("events");
     assert_eq!(last["event"], "command_finished", "{out}");
-    assert_eq!(last["exit_code"], 1, "{out}");
+    assert_eq!(last["exit_code"], 1_i32, "{out}");
 }

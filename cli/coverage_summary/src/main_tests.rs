@@ -1,12 +1,12 @@
 use super::*;
 
 fn cli(temp: &Path, invocation_id: &str) -> Cli {
-    let temp = temp.display().to_string();
-    let summary = format!("{temp}/summary.md");
+    let temp_text = temp.display().to_string();
+    let summary = format!("{temp_text}/summary.md");
     Cli::try_parse_from([
         "coverage_summary",
         "--runner-temp",
-        &temp,
+        &temp_text,
         "--step-summary",
         &summary,
         "--platform",
@@ -50,7 +50,7 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
         body.lines().next(),
         Some("<!-- dx-coverage-summary: coverage linux_x86_64 b -->")
     );
-    assert!(body.contains("— PASS\n"), "{body}");
+    assert!(body.contains("\u{2014} PASS\n"), "{body}");
     assert!(body.contains("coverage_sources: m\n"), "{body}");
     assert!(
         body.contains("test: 100% cache hits (remote 100%, disk 0%)"),
@@ -70,13 +70,13 @@ fn an_empty_runner_temp_renders_unknown_and_not_run() {
     let cli = cli(scratch.path(), "");
     let body = render(&inputs(&cli));
     assert!(body.contains("Gate exit: unknown "), "{body}");
-    assert!(body.contains("— FAIL\n"), "{body}");
+    assert!(body.contains("\u{2014} FAIL\n"), "{body}");
     assert!(!body.contains("```"), "{body}");
 }
 
 #[test]
 fn every_required_flag_is_required() {
-    assert!(Cli::try_parse_from(["coverage_summary", "--platform", "x"]).is_err());
+    Cli::try_parse_from(["coverage_summary", "--platform", "x"]).unwrap_err();
 }
 
 #[test]

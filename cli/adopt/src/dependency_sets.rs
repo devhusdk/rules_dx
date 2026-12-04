@@ -1,252 +1,38 @@
-use std::collections::{BTreeMap, BTreeSet};
+use core::iter;
+use core::slice;
+use dx_module_bazel::identity;
+use dx_path::workspace;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Component;
+use std::path::PathBuf;
+extern crate alloc;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-
 use crate::AdoptError;
 use crate::lock_hubs::{lock_of, manifest_of, pinned_by_rules_jvm_external, state_of};
-
 pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 
+/// Module bazel.
 pub const MODULE_BAZEL: &str = "MODULE.bazel";
 
-pub fn cargo_lock() -> Result<&'static str, AdoptError> {
-    lock_of("cargo")
-}
-
-pub fn cpanfile_snapshot() -> Result<&'static str, AdoptError> {
-    state_of("cpan")
-}
-
-pub fn gemfile_lock() -> Result<&'static str, AdoptError> {
-    state_of("ruby")
-}
-
-pub fn mix_lock() -> Result<&'static str, AdoptError> {
-    lock_of("hex")
-}
-
+/// Rebar config.
 pub const REBAR_CONFIG: &str = "rebar.config";
 
+/// Rebar lock.
 pub const REBAR_LOCK: &str = "rebar.lock";
 
-pub fn julia_manifest() -> Result<&'static str, AdoptError> {
-    state_of("julia")
-}
-
-pub fn dub_selections() -> Result<&'static str, AdoptError> {
-    state_of("dub")
-}
-
-fn dub_manifests() -> Result<impl Iterator<Item = &'static str>, AdoptError> {
-    Ok(std::iter::once(manifest_of("dub")?)
-        .chain(Ecosystem::Dub.alt_manifests().iter().map(String::as_str)))
-}
-
-pub fn luarocks_lock() -> Result<&'static str, AdoptError> {
-    lock_of("luarocks")
-}
-
-pub fn composer_lock() -> Result<&'static str, AdoptError> {
-    state_of("composer")
-}
-
-pub fn package_resolved() -> Result<&'static str, AdoptError> {
-    state_of("swiftpm")
-}
-
-pub fn cabal_freeze() -> Result<&'static str, AdoptError> {
-    state_of("cabal")
-}
-
+/// Stack lock.
 pub const STACK_LOCK: &str = "stack.yaml.lock";
 
-pub fn paket_lock() -> Result<&'static str, AdoptError> {
-    state_of("nuget")
-}
-
+/// Yarn lock.
 pub const YARN_LOCK: &str = "yarn.lock";
 
+/// Npm lock.
 pub const NPM_LOCK: &str = "package-lock.json";
 
+/// Pnpm workspace.
 pub const PNPM_WORKSPACE: &str = "pnpm-workspace.yaml";
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DependencySet {
-    pub name: String,
-    pub ecosystem: Ecosystem,
-    pub manifests: Vec<String>,
-    pub locks: Vec<String>,
-    pub scopes: Vec<String>,
-    pub repository: Option<String>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Registry {
-    pub sets: Vec<DependencySet>,
-}
-
-impl Registry {
-    #[must_use]
-    pub fn find(&self, name: &str) -> Option<&DependencySet> {
-        self.sets.iter().find(|set| set.name == name)
-    }
-
-    #[must_use]
-    pub fn names(&self) -> Vec<&str> {
-        self.sets.iter().map(|set| set.name.as_str()).collect()
-    }
-
-    #[must_use]
-    pub fn name_list(&self) -> String {
-        self.names().join(", ")
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Selection {
-    Full,
-    Packages(Vec<String>),
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ResolvedSet {
-    pub name: String,
-    pub ecosystem: Ecosystem,
-    pub dir: String,
-    pub manifests: Vec<String>,
-    pub locks: Vec<String>,
-    pub repository: Option<String>,
-}
-
-impl ResolvedSet {
-    #[must_use]
-    pub fn of(set: &DependencySet) -> ResolvedSet {
-        ResolvedSet {
-            name: set.name.clone(),
-            ecosystem: set.ecosystem,
-            dir: manifest_dir(&set.manifests),
-            manifests: set.manifests.clone(),
-            locks: set.locks.clone(),
-            repository: set.repository.clone(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-pub enum DependencySetsError {
-    #[error("{detail}")]
-    Hubs { detail: String },
-    #[error("could not read {rel}: {detail}")]
-    Read { rel: String, detail: String },
-    #[error("could not read {rel}: not valid UTF-8 ({detail})")]
-    NotUtf8 { rel: String, detail: String },
-    #[error("invalid {rel}: {detail}")]
-    InvalidToml { rel: String, detail: String },
-    #[error("cannot read dependency sets from {MODULE_BAZEL}: {detail}")]
-    Module { detail: String },
-    #[error(
-        "invalid {MODULE_BAZEL}: dependency set name {name:?} must start alphanumerically and use [A-Za-z0-9_.-] only"
-    )]
-    InvalidName { name: String },
-    #[error(
-        "invalid {MODULE_BAZEL}: dependency set {name:?} owns path {path:?} which escapes the workspace"
-    )]
-    EscapingPath { name: String, path: String },
-    #[error(
-        "invalid {MODULE_BAZEL}: dependency set {name:?} manifest {path:?} must be named {want} for ecosystem {ecosystem}"
-    )]
-    InvalidManifest {
-        name: String,
-        path: String,
-        want: &'static str,
-        ecosystem: &'static str,
-    },
-    #[error("invalid {MODULE_BAZEL}: duplicate dependency set name {name:?}")]
-    DuplicateName { name: String },
-    #[error("invalid {MODULE_BAZEL}: {path:?} is owned by dependency sets {names}")]
-    ConflictingOwnership { path: String, names: String },
-    #[error(
-        "unknown dependency set or scope {selector:?}; expected {names}, set:package, or a workspace path"
-    )]
-    UnknownSelector { selector: String, names: String },
-    #[error("invalid package {package:?} for set {set}: {reason}")]
-    InvalidPackage {
-        set: String,
-        package: String,
-        reason: &'static str,
-    },
-    #[error(
-        "no owning dependency set for {scope:?} (non-dependency paths are out of dependency-set scope; sets: {names})"
-    )]
-    NoOwningSet { scope: String, names: String },
-    #[error("dependency set {name:?} is missing {path} (declared in {rel})")]
-    MissingFile {
-        name: String,
-        path: String,
-        rel: String,
-    },
-    #[error("dependency set {name:?} path {path} leaves the workspace (declared in {rel})")]
-    OutsideWorkspace {
-        name: String,
-        path: String,
-        rel: String,
-    },
-    #[error(
-        "dependency set {name:?} relies on uv settings dx does not apply: {detail}; keep resolver settings out of uv.toml and [tool.uv]"
-    )]
-    UnsupportedSettings { name: String, detail: String },
-    #[error("dependency set {name:?} cannot run pnpm in {dir}: {detail}")]
-    UnsupportedNpmLayout {
-        name: String,
-        dir: String,
-        detail: String,
-    },
-    #[error(
-        "dependency set {name:?} must declare {path} in locks; dx reads the {ecosystem} lock beside its manifest"
-    )]
-    MissingPinnedLock {
-        name: String,
-        path: String,
-        ecosystem: &'static str,
-    },
-    #[error(
-        "dependency set {name:?} has a stale {lock}: {detail}; regenerate the Julia state and lock together"
-    )]
-    StaleJuliaLock {
-        name: String,
-        lock: String,
-        detail: String,
-    },
-    #[error("dependency set {name:?} has a stale {lock}: {detail}; run the cpan lock step")]
-    StaleCpanLock {
-        name: String,
-        lock: String,
-        detail: String,
-    },
-    #[error("dependency set {name:?} has a stale {lock}: {detail}; run the cabal lock step")]
-    StaleCabalLock {
-        name: String,
-        lock: String,
-        detail: String,
-    },
-    #[error("dependency set {name:?} cannot resolve maven hub {repository:?}: {detail}")]
-    UnsupportedMavenHub {
-        name: String,
-        repository: String,
-        detail: String,
-    },
-    #[error("dependency set {name:?} cannot resolve cargo hub {repository:?}: {detail}")]
-    UnsupportedCargoHub {
-        name: String,
-        repository: String,
-        detail: String,
-    },
-    #[error("dependency set {name:?} cannot run go mod download: {detail}")]
-    UnsupportedGoLayout { name: String, detail: String },
-    #[error(
-        "invalid {MODULE_BAZEL}: dependency set {name:?} repository {repository:?} must start with a letter and use [A-Za-z0-9_.-] only"
-    )]
-    InvalidRepository { name: String, repository: String },
-}
 
 const UV_PROJECT_KEYS: &[&str] = &[
     "conflicts",
@@ -260,9 +46,531 @@ const UV_PROJECT_KEYS: &[&str] = &[
     "workspace",
 ];
 
+const BAZEL_PACKAGE_CHARSET: &str = "bazel module names use [A-Za-z0-9_.-] only";
+
+const CPAN_PACKAGE_CHARSET: &str = "cpan module names are words joined by '::'";
+
+const UV_PACKAGE_CHARSET: &str = "uv package names use [A-Za-z0-9_.-] only";
+
+const RUBY_PACKAGE_CHARSET: &str = "gem names use [A-Za-z0-9_.-] only";
+
+const LUAROCKS_PACKAGE_CHARSET: &str = "LuaRocks rock names use [A-Za-z0-9_.-] only";
+
+const POWERSHELL_PACKAGE_CHARSET: &str = "PowerShell module names use [A-Za-z0-9_.-] only";
+
+const CARGO_PACKAGE_CHARSET: &str = "crate names start alphanumerically and use [A-Za-z0-9_-] only";
+
+const MAVEN_PACKAGE_CHARSET: &str = "maven packages are group:artifact with [A-Za-z0-9_.-] parts";
+
+const NUGET_PACKAGE_CHARSET: &str = "nuget package ids use [A-Za-z0-9._-] only";
+
+const NPM_PACKAGE_CHARSET: &str =
+    "npm package names are [@scope/]name with lowercase [a-z0-9._-] parts";
+
+const MAVEN_SIGNATURES: [&str; 2] = ["__INPUT_ARTIFACTS_HASH", "__RESOLVED_ARTIFACTS_HASH"];
+
+/// Dependency set.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DependencySet {
+    /// Ecosystem.
+    pub ecosystem: Ecosystem,
+    /// Locks.
+    pub locks: Vec<String>,
+    /// Manifests.
+    pub manifests: Vec<String>,
+    /// Name.
+    pub name: String,
+    /// Repository.
+    pub repository: Option<String>,
+    /// Scopes.
+    pub scopes: Vec<String>,
+}
+
+/// Registry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Registry {
+    /// Sets.
+    pub sets: Vec<DependencySet>,
+}
+
+impl Registry {
+    /// Find.
+    #[must_use]
+    #[inline]
+    pub fn find(&self, name: &str) -> Option<&DependencySet> {
+        self.sets.iter().find(|set| set.name == name)
+    }
+
+    /// Name list.
+    #[must_use]
+    #[inline]
+    pub fn name_list(&self) -> String {
+        self.names().join(", ")
+    }
+
+    /// Names.
+    #[must_use]
+    #[inline]
+    pub fn names(&self) -> Vec<&str> {
+        self.sets.iter().map(|set| set.name.as_str()).collect()
+    }
+}
+
+/// Selection.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Selection {
+    /// Full.
+    Full,
+    /// Packages.
+    Packages(Vec<String>),
+}
+
+/// Resolved set.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedSet {
+    /// Dir.
+    pub dir: String,
+    /// Ecosystem.
+    pub ecosystem: Ecosystem,
+    /// Locks.
+    pub locks: Vec<String>,
+    /// Manifests.
+    pub manifests: Vec<String>,
+    /// Name.
+    pub name: String,
+    /// Repository.
+    pub repository: Option<String>,
+}
+
+impl ResolvedSet {
+    /// Of.
+    #[must_use]
+    #[inline]
+    pub fn of(set: &DependencySet) -> Self {
+        Self {
+            name: set.name.clone(),
+            ecosystem: set.ecosystem,
+            dir: manifest_dir(&set.manifests),
+            manifests: set.manifests.clone(),
+            locks: set.locks.clone(),
+            repository: set.repository.clone(),
+        }
+    }
+}
+
+/// Errors from reading and validating dependency sets.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum DependencySetsError {
+    /// Conflicting ownership.
+    #[error("invalid {MODULE_BAZEL}: {path:?} is owned by dependency sets {names}")]
+    ConflictingOwnership {
+        /// Known names.
+        names: String,
+        /// Path involved.
+        path: String,
+    },
+    /// Duplicate name.
+    #[error("invalid {MODULE_BAZEL}: duplicate dependency set name {name:?}")]
+    DuplicateName {
+        /// Dependency set name.
+        name: String,
+    },
+    /// Escaping path.
+    #[error(
+        "invalid {MODULE_BAZEL}: dependency set {name:?} owns path {path:?} which escapes the workspace"
+    )]
+    EscapingPath {
+        /// Dependency set name.
+        name: String,
+        /// Path involved.
+        path: String,
+    },
+    /// Hubs.
+    #[error("{detail}")]
+    Hubs {
+        /// Failure detail.
+        detail: String,
+    },
+    /// Invalid manifest.
+    #[error(
+        "invalid {MODULE_BAZEL}: dependency set {name:?} manifest {path:?} must be named {want} for ecosystem {ecosystem}"
+    )]
+    InvalidManifest {
+        /// Ecosystem name.
+        ecosystem: &'static str,
+        /// Dependency set name.
+        name: String,
+        /// Path involved.
+        path: String,
+        /// Expected file name.
+        want: &'static str,
+    },
+    /// Invalid name.
+    #[error(
+        "invalid {MODULE_BAZEL}: dependency set name {name:?} must start alphanumerically and use [A-Za-z0-9_.-] only"
+    )]
+    InvalidName {
+        /// Dependency set name.
+        name: String,
+    },
+    /// Invalid package.
+    #[error("invalid package {package:?} for set {set}: {reason}")]
+    InvalidPackage {
+        /// Package name.
+        package: String,
+        /// Why it was rejected.
+        reason: &'static str,
+        /// Set name.
+        set: String,
+    },
+    /// Invalid repository.
+    #[error(
+        "invalid {MODULE_BAZEL}: dependency set {name:?} repository {repository:?} must start with a letter and use [A-Za-z0-9_.-] only"
+    )]
+    InvalidRepository {
+        /// Dependency set name.
+        name: String,
+        /// Repository name.
+        repository: String,
+    },
+    /// Invalid toml.
+    #[error("invalid {rel}: {detail}")]
+    InvalidToml {
+        /// Failure detail.
+        detail: String,
+        /// Declaring file.
+        rel: String,
+    },
+    /// Missing file.
+    #[error("dependency set {name:?} is missing {path} (declared in {rel})")]
+    MissingFile {
+        /// Dependency set name.
+        name: String,
+        /// Path involved.
+        path: String,
+        /// Declaring file.
+        rel: String,
+    },
+    /// Missing pinned lock.
+    #[error(
+        "dependency set {name:?} must declare {path} in locks; dx reads the {ecosystem} lock beside its manifest"
+    )]
+    MissingPinnedLock {
+        /// Ecosystem name.
+        ecosystem: &'static str,
+        /// Dependency set name.
+        name: String,
+        /// Path involved.
+        path: String,
+    },
+    /// Module.
+    #[error("cannot read dependency sets from {MODULE_BAZEL}: {detail}")]
+    Module {
+        /// Failure detail.
+        detail: String,
+    },
+    /// No owning set.
+    #[error(
+        "no owning dependency set for {scope:?} (non-dependency paths are out of dependency-set scope; sets: {names})"
+    )]
+    NoOwningSet {
+        /// Known names.
+        names: String,
+        /// Scope given.
+        scope: String,
+    },
+    /// Not utf8.
+    #[error("could not read {rel}: not valid UTF-8 ({detail})")]
+    NotUtf8 {
+        /// Failure detail.
+        detail: String,
+        /// Declaring file.
+        rel: String,
+    },
+    /// Outside workspace.
+    #[error("dependency set {name:?} path {path} leaves the workspace (declared in {rel})")]
+    OutsideWorkspace {
+        /// Dependency set name.
+        name: String,
+        /// Path involved.
+        path: String,
+        /// Declaring file.
+        rel: String,
+    },
+    /// Read.
+    #[error("could not read {rel}: {detail}")]
+    Read {
+        /// Failure detail.
+        detail: String,
+        /// Declaring file.
+        rel: String,
+    },
+    /// Stale cabal lock.
+    #[error("dependency set {name:?} has a stale {lock}: {detail}; run the cabal lock step")]
+    StaleCabalLock {
+        /// Failure detail.
+        detail: String,
+        /// Lock file.
+        lock: String,
+        /// Dependency set name.
+        name: String,
+    },
+    /// Stale cpan lock.
+    #[error("dependency set {name:?} has a stale {lock}: {detail}; run the cpan lock step")]
+    StaleCpanLock {
+        /// Failure detail.
+        detail: String,
+        /// Lock file.
+        lock: String,
+        /// Dependency set name.
+        name: String,
+    },
+    /// Stale julia lock.
+    #[error(
+        "dependency set {name:?} has a stale {lock}: {detail}; regenerate the Julia state and lock together"
+    )]
+    StaleJuliaLock {
+        /// Failure detail.
+        detail: String,
+        /// Lock file.
+        lock: String,
+        /// Dependency set name.
+        name: String,
+    },
+    /// Unknown selector.
+    #[error(
+        "unknown dependency set or scope {selector:?}; expected {names}, set:package, or a workspace path"
+    )]
+    UnknownSelector {
+        /// Known names.
+        names: String,
+        /// Selector given.
+        selector: String,
+    },
+    /// Unsupported cargo hub.
+    #[error("dependency set {name:?} cannot resolve cargo hub {repository:?}: {detail}")]
+    UnsupportedCargoHub {
+        /// Failure detail.
+        detail: String,
+        /// Dependency set name.
+        name: String,
+        /// Repository name.
+        repository: String,
+    },
+    /// Unsupported go layout.
+    #[error("dependency set {name:?} cannot run go mod download: {detail}")]
+    UnsupportedGoLayout {
+        /// Failure detail.
+        detail: String,
+        /// Dependency set name.
+        name: String,
+    },
+    /// Unsupported maven hub.
+    #[error("dependency set {name:?} cannot resolve maven hub {repository:?}: {detail}")]
+    UnsupportedMavenHub {
+        /// Failure detail.
+        detail: String,
+        /// Dependency set name.
+        name: String,
+        /// Repository name.
+        repository: String,
+    },
+    /// Unsupported npm layout.
+    #[error("dependency set {name:?} cannot run pnpm in {dir}: {detail}")]
+    UnsupportedNpmLayout {
+        /// Failure detail.
+        detail: String,
+        /// Directory.
+        dir: String,
+        /// Dependency set name.
+        name: String,
+    },
+    /// Unsupported settings.
+    #[error(
+        "dependency set {name:?} relies on uv settings dx does not apply: {detail}; keep resolver settings out of uv.toml and [tool.uv]"
+    )]
+    UnsupportedSettings {
+        /// Failure detail.
+        detail: String,
+        /// Dependency set name.
+        name: String,
+    },
+}
+
+/// Resolved target.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedTarget {
+    /// Request.
+    pub request: Selection,
+    /// Set.
+    pub set: ResolvedSet,
+}
+
+enum ParsedSelector<'src> {
+    Package(&'src str, String),
+    Scope(Vec<&'src str>),
+    Set(&'src str),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct MavenHub {
+    lock: String,
+    policy: dx_module_bazel::RepinPolicy,
+}
+
+/// Npm backend.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NpmBackend {
+    /// Npm.
+    Npm,
+    /// Pnpm.
+    Pnpm,
+    /// Yarn.
+    Yarn,
+}
+
+/// Hex backend.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HexBackend {
+    /// Mix.
+    Mix,
+    /// Rebar3.
+    Rebar3,
+}
+
+impl From<AdoptError> for DependencySetsError {
+    #[inline]
+    fn from(error: AdoptError) -> Self {
+        Self::Hubs {
+            detail: error.to_string(),
+        }
+    }
+}
+
+/// Cargo lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn cargo_lock() -> Result<&'static str, AdoptError> {
+    lock_of("cargo")
+}
+
+/// Cpanfile snapshot.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn cpanfile_snapshot() -> Result<&'static str, AdoptError> {
+    state_of("cpan")
+}
+
+/// Gemfile lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn gemfile_lock() -> Result<&'static str, AdoptError> {
+    state_of("ruby")
+}
+
+/// Mix lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn mix_lock() -> Result<&'static str, AdoptError> {
+    lock_of("hex")
+}
+
+/// Julia manifest.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn julia_manifest() -> Result<&'static str, AdoptError> {
+    state_of("julia")
+}
+
+/// Dub selections.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn dub_selections() -> Result<&'static str, AdoptError> {
+    state_of("dub")
+}
+
+fn dub_manifests() -> Result<impl Iterator<Item = &'static str>, AdoptError> {
+    Ok(iter::once(manifest_of("dub")?)
+        .chain(Ecosystem::Dub.alt_manifests().iter().map(String::as_str)))
+}
+
+/// Luarocks lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn luarocks_lock() -> Result<&'static str, AdoptError> {
+    lock_of("luarocks")
+}
+
+/// Composer lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn composer_lock() -> Result<&'static str, AdoptError> {
+    state_of("composer")
+}
+
+/// Package resolved.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn package_resolved() -> Result<&'static str, AdoptError> {
+    state_of("swiftpm")
+}
+
+/// Cabal freeze.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn cabal_freeze() -> Result<&'static str, AdoptError> {
+    state_of("cabal")
+}
+
+/// Paket lock.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn paket_lock() -> Result<&'static str, AdoptError> {
+    state_of("nuget")
+}
+
+/// Load.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
-    let root = match std::fs::read_to_string(workspace.join(MODULE_BAZEL)) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+    let root = match fs::read_to_string(workspace.join(MODULE_BAZEL)) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(error) => {
             return Err(DependencySetsError::Read {
                 rel: MODULE_BAZEL.to_owned(),
@@ -272,10 +580,16 @@ pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
         Ok(text) => text,
     };
     discover(&root, &|rel: &str| {
-        std::fs::read_to_string(workspace.join(rel)).map_err(|error| format!("{rel}: {error}"))
+        fs::read_to_string(workspace.join(rel)).map_err(|error| format!("{rel}: {error}"))
     })
 }
 
+/// Discover.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn discover(
     root: &str,
     read: &dyn Fn(&str) -> Result<String, String>,
@@ -289,11 +603,11 @@ pub fn discover(
     let mut sets = Vec::new();
     for module in &modules {
         for cargo in module.cargo_hubs().map_err(hub)? {
-            let Some(cargo_lock) = cargo.cargo_lockfile else {
+            let Some(cargo_lock_label) = cargo.cargo_lockfile else {
                 continue;
             };
-            let cargo_lock = path(cargo_lock)?;
-            let lock_dir = manifest_dir(std::slice::from_ref(&cargo_lock));
+            let cargo_lock = path(cargo_lock_label)?;
+            let lock_dir = manifest_dir(slice::from_ref(&cargo_lock));
             let mut manifests = cargo
                 .manifests
                 .iter()
@@ -301,7 +615,7 @@ pub fn discover(
                 .collect::<Result<Vec<_>, _>>()?;
             if let Some(at) = manifests
                 .iter()
-                .position(|manifest| manifest_dir(std::slice::from_ref(manifest)) == lock_dir)
+                .position(|manifest| manifest_dir(slice::from_ref(manifest)) == lock_dir)
             {
                 let first = manifests.remove(at);
                 manifests.insert(0, first);
@@ -314,12 +628,12 @@ pub fn discover(
         }
         let from_tomls = module.maven_from_tomls();
         for install in module.maven_installs().map_err(hub)? {
-            let Some(lock) = install.lock_file else {
+            let Some(lock_label) = install.lock_file else {
                 continue;
             };
-            let lock = path(lock)?;
-            let manifest = match from_tomls.iter().find(|(name, _)| *name == install.name) {
-                Some((_, toml)) => path(toml)?,
+            let lock = path(lock_label)?;
+            let manifest = match from_tomls.iter().find(|entry| entry.0 == install.name) {
+                Some(entry) => path(&entry.1)?,
                 None => MODULE_BAZEL.to_owned(),
             };
             sets.push(hub_set(
@@ -330,10 +644,10 @@ pub fn discover(
             )?);
         }
         for npm in module.npm_translate_locks().map_err(hub)? {
-            let Some(lock) = npm.pnpm_lock else {
+            let Some(lock_label) = npm.pnpm_lock else {
                 continue;
             };
-            let lock = path(lock)?;
+            let lock = path(lock_label)?;
             let manifest = beside(&lock, manifest_of("npm")?);
             sets.push(hub_set(
                 npm.name,
@@ -344,7 +658,7 @@ pub fn discover(
         }
         for project in module.uv_projects().map_err(hub)? {
             let manifest = path(project.pyproject)?;
-            let dir = manifest_dir(std::slice::from_ref(&manifest));
+            let dir = manifest_dir(slice::from_ref(&manifest));
             let name = match dir.rsplit('/').next() {
                 Some(".") | None => project.hub_name.to_owned(),
                 Some(base) => format!("{}-{base}", project.hub_name),
@@ -363,7 +677,7 @@ pub fn discover(
         }
         for tag in module.ruby_locks().map_err(hub)? {
             let lock = path(tag.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             sets.push(hub_set(
                 tag.name,
                 Ecosystem::Ruby,
@@ -373,7 +687,7 @@ pub fn discover(
         }
         for cpan in module.cpan_installs().map_err(hub)? {
             let lock = path(cpan.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             sets.push(hub_set(
                 cpan.name,
                 Ecosystem::Cpan,
@@ -382,7 +696,7 @@ pub fn discover(
             )?);
         }
         for pub_lock in module.pub_locks().map_err(hub)? {
-            let dir = manifest_dir(std::slice::from_ref(&path(pub_lock.lock)?));
+            let dir = manifest_dir(slice::from_ref(&path(pub_lock.lock)?));
             sets.push(hub_set(
                 pub_lock.name,
                 Ecosystem::Pub,
@@ -391,7 +705,7 @@ pub fn discover(
             )?);
         }
         for entry in module.mix_locks().map_err(hub)? {
-            let dir = manifest_dir(std::slice::from_ref(&path(entry.lock)?));
+            let dir = manifest_dir(slice::from_ref(&path(entry.lock)?));
             sets.push(hub_set(
                 entry.name,
                 Ecosystem::Hex,
@@ -401,7 +715,7 @@ pub fn discover(
         }
         for tag in module.composer_locks().map_err(hub)? {
             let lock = path(tag.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             sets.push(hub_set(
                 tag.name,
                 Ecosystem::Composer,
@@ -412,7 +726,7 @@ pub fn discover(
         for fpm in module.fpm_locks().map_err(hub)? {
             let lock = path(fpm.lock)?;
             let manifest = in_dir(
-                &manifest_dir(std::slice::from_ref(&lock)),
+                &manifest_dir(slice::from_ref(&lock)),
                 manifest_of("fpm")?,
             );
             sets.push(hub_set(
@@ -424,7 +738,7 @@ pub fn discover(
         }
         for dub in module.dub_locks().map_err(hub)? {
             let lock = path(dub.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             let dub_manifest = manifest_of("dub")?;
             let manifest = dub_manifests()?
                 .map(|file| in_dir(&dir, file))
@@ -439,7 +753,7 @@ pub fn discover(
         }
         for zig in module.zig_locks().map_err(hub)? {
             let lock = path(zig.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             sets.push(hub_set(
                 zig.name,
                 Ecosystem::Zig,
@@ -449,7 +763,7 @@ pub fn discover(
         }
         for luarocks in module.luarocks_locks().map_err(hub)? {
             let lock = path(luarocks.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             sets.push(hub_set(
                 luarocks.name,
                 Ecosystem::LuaRocks,
@@ -459,14 +773,14 @@ pub fn discover(
         }
         for opam in module.opam_packages().map_err(hub)? {
             let lock = path(opam.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             let (manifests, mut locks) = opam_lock_inputs(&dir, &read(&lock).unwrap_or_default());
             locks.push(lock);
             sets.push(hub_set(opam.name, Ecosystem::Opam, manifests, locks)?);
         }
         for haskell in module.haskell_packages().map_err(hub)? {
             let deps = path(haskell.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&deps));
+            let dir = manifest_dir(slice::from_ref(&deps));
             let mut locks = vec![in_dir(&dir, cabal_freeze()?), deps];
             let stack = in_dir(&dir, STACK_LOCK);
             if read(&stack).is_ok() {
@@ -481,7 +795,7 @@ pub fn discover(
         }
         for ansible in module.ansible_collections().map_err(hub)? {
             let lock = path(ansible.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             sets.push(hub_set(
                 ansible.name,
                 Ecosystem::Ansible,
@@ -491,7 +805,7 @@ pub fn discover(
         }
         for bicep in module.bicep_locks().map_err(hub)? {
             let lock = path(bicep.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             sets.push(hub_set(
                 bicep.name,
                 Ecosystem::Bicep,
@@ -500,7 +814,7 @@ pub fn discover(
             )?);
         }
         for julia in module.julia_manifests().map_err(hub)? {
-            let dir = manifest_dir(std::slice::from_ref(&path(julia.lockfile)?));
+            let dir = manifest_dir(slice::from_ref(&path(julia.lockfile)?));
             sets.push(hub_set(
                 julia.name,
                 Ecosystem::Julia,
@@ -522,7 +836,7 @@ pub fn discover(
         }
         for nuget in module.nuget_locks().map_err(hub)? {
             let lock = path(nuget.lock)?;
-            let dir = manifest_dir(std::slice::from_ref(&lock));
+            let dir = manifest_dir(slice::from_ref(&lock));
             sets.push(hub_set(
                 nuget.name,
                 Ecosystem::Nuget,
@@ -535,7 +849,7 @@ pub fn discover(
         return Ok(None);
     }
     check_conflicts(&sets)?;
-    sets.sort_by(|a, b| a.name.cmp(&b.name));
+    sets.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(Some(Registry { sets }))
 }
 
@@ -552,7 +866,7 @@ fn hub_set(
     let mut scopes = BTreeSet::new();
     for file in manifests.iter().chain(&locks) {
         if file != MODULE_BAZEL {
-            scopes.insert(manifest_dir(std::slice::from_ref(file)));
+            let _inserted_6 = scopes.insert(manifest_dir(slice::from_ref(file)));
         }
     }
     let set = DependencySet {
@@ -584,7 +898,7 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
         let file = manifest.rsplit('/').next().unwrap_or(manifest);
         let allowed = set.ecosystem.alt_manifests().iter().any(|alt| alt == file)
             || (set.ecosystem == Ecosystem::Opam
-                && std::path::Path::new(file)
+                && Path::new(file)
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("opam"))
                 && file != ".opam");
@@ -597,7 +911,7 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
             });
         }
     }
-    if let Some(repository) = &set.repository
+    if let Some(repository) = set.repository.as_ref()
         && !valid_repository(repository)
     {
         return Err(DependencySetsError::InvalidRepository {
@@ -638,31 +952,33 @@ fn escapes_workspace(path: &str) -> bool {
     if Path::new(path).components().any(|component| {
         matches!(
             component,
-            std::path::Component::Prefix(_) | std::path::Component::RootDir
+            Component::Prefix(_) | Component::RootDir
         )
     }) {
         return true;
     }
-    let mut depth = 0i32;
+    let mut depth = 0_i32;
     for part in path.split('/') {
         match part {
             "" | "." => {}
             ".." => {
-                depth -= 1;
-                if depth < 0 {
+                depth = depth.saturating_sub(1_i32);
+                if depth < 0_i32 {
                     return true;
                 }
             }
-            _ => depth += 1,
+            _ => depth = depth.saturating_add(1_i32),
         }
     }
     false
 }
 
-fn has_drive_prefix(path: &str) -> bool {
+const fn has_drive_prefix(path: &str) -> bool {
     matches!(path.as_bytes(), [first, b':', ..] if first.is_ascii_alphabetic())
 }
 
+/// Manifest dir.
+#[inline]
 pub fn manifest_dir(manifests: &[String]) -> String {
     let first = manifests.first().map_or("", String::as_str);
     match first.rsplit_once('/') {
@@ -707,26 +1023,6 @@ fn check_conflicts(sets: &[DependencySet]) -> Result<(), DependencySetsError> {
     Ok(())
 }
 
-const BAZEL_PACKAGE_CHARSET: &str = "bazel module names use [A-Za-z0-9_.-] only";
-
-const CPAN_PACKAGE_CHARSET: &str = "cpan module names are words joined by '::'";
-const UV_PACKAGE_CHARSET: &str = "uv package names use [A-Za-z0-9_.-] only";
-
-const RUBY_PACKAGE_CHARSET: &str = "gem names use [A-Za-z0-9_.-] only";
-
-const LUAROCKS_PACKAGE_CHARSET: &str = "LuaRocks rock names use [A-Za-z0-9_.-] only";
-
-const POWERSHELL_PACKAGE_CHARSET: &str = "PowerShell module names use [A-Za-z0-9_.-] only";
-
-const CARGO_PACKAGE_CHARSET: &str = "crate names start alphanumerically and use [A-Za-z0-9_-] only";
-
-const MAVEN_PACKAGE_CHARSET: &str = "maven packages are group:artifact with [A-Za-z0-9_.-] parts";
-
-const NUGET_PACKAGE_CHARSET: &str = "nuget package ids use [A-Za-z0-9._-] only";
-
-const NPM_PACKAGE_CHARSET: &str =
-    "npm package names are [@scope/]name with lowercase [a-z0-9._-] parts";
-
 fn npm_part(part: &str) -> bool {
     !part.is_empty()
         && !part.starts_with('.')
@@ -743,12 +1039,14 @@ fn npm_part(part: &str) -> bool {
 fn validate_package(ecosystem: Ecosystem, package: &str) -> Result<(), &'static str> {
     match ecosystem {
         Ecosystem::Npm => {
-            let valid = match package.strip_prefix('@') {
-                Some(scoped) => scoped
-                    .split_once('/')
-                    .is_some_and(|(scope, name)| npm_part(scope) && npm_part(name)),
-                None => npm_part(package),
-            };
+            let valid = package.strip_prefix('@').map_or_else(
+                || npm_part(package),
+                |scoped| {
+                    scoped
+                        .split_once('/')
+                        .is_some_and(|(scope, name)| npm_part(scope) && npm_part(name))
+                },
+            );
             if valid {
                 Ok(())
             } else {
@@ -774,17 +1072,17 @@ fn validate_package(ecosystem: Ecosystem, package: &str) -> Result<(), &'static 
                 !part.is_empty()
                     && part
                         .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '.' || ch == '-')
             };
             match package.split_once(':') {
                 Some((group, artifact)) if part(group) && part(artifact) => Ok(()),
                 _ => Err(MAVEN_PACKAGE_CHARSET),
             }
         }
-        Ecosystem::Go => dx_module_bazel::identity::validate_go(package),
+        Ecosystem::Go => identity::validate_go(package),
         Ecosystem::Cpan => {
             let word = |part: &str| {
-                !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                !part.is_empty() && part.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
             };
             if package.split("::").all(word) {
                 Ok(())
@@ -848,6 +1146,12 @@ fn validate_package(ecosystem: Ecosystem, package: &str) -> Result<(), &'static 
     }
 }
 
+/// Resolve.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn resolve(
     registry: &Registry,
     selectors: &[String],
@@ -867,53 +1171,43 @@ pub fn resolve(
     for raw in selectors {
         match parse_selector(registry, raw)? {
             ParsedSelector::Set(name) => {
-                full.insert(name);
+                let _inserted_5 = full.insert(name);
             }
             ParsedSelector::Package(name, package) => {
                 packages.entry(name).or_default().push(package);
             }
             ParsedSelector::Scope(owners) => {
                 for name in owners {
-                    full.insert(name);
+                    let _inserted_4 = full.insert(name);
                 }
             }
         }
     }
     let mut resolved = Vec::new();
     for set in &registry.sets {
-        if full.contains(set.name.as_str()) {
+        let request = if full.contains(set.name.as_str()) {
+            Some(Selection::Full)
+        } else {
+            packages.remove(set.name.as_str()).map(|mut names| {
+                names.sort();
+                names.dedup();
+                Selection::Packages(names)
+            })
+        };
+        if let Some(request) = request {
             resolved.push(ResolvedTarget {
                 set: ResolvedSet::of(set),
-                request: Selection::Full,
-            });
-        } else if let Some(mut names) = packages.remove(set.name.as_str()) {
-            names.sort();
-            names.dedup();
-            resolved.push(ResolvedTarget {
-                set: ResolvedSet::of(set),
-                request: Selection::Packages(names),
+                request,
             });
         }
     }
     Ok(resolved)
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ResolvedTarget {
-    pub set: ResolvedSet,
-    pub request: Selection,
-}
-
-enum ParsedSelector<'a> {
-    Set(&'a str),
-    Package(&'a str, String),
-    Scope(Vec<&'a str>),
-}
-
-fn parse_selector<'a>(
-    registry: &'a Registry,
+fn parse_selector<'src>(
+    registry: &'src Registry,
     text: &str,
-) -> Result<ParsedSelector<'a>, DependencySetsError> {
+) -> Result<ParsedSelector<'src>, DependencySetsError> {
     let names = registry.name_list();
     if text.contains(':') {
         if let Some((head, tail)) = text.split_once(':')
@@ -965,11 +1259,11 @@ fn is_scope_shape(text: &str) -> bool {
         || text.ends_with("/...")
 }
 
-fn scope_selector<'a>(
-    registry: &'a Registry,
+fn scope_selector<'src>(
+    registry: &'src Registry,
     text: &str,
     names: &str,
-) -> Result<ParsedSelector<'a>, DependencySetsError> {
+) -> Result<ParsedSelector<'src>, DependencySetsError> {
     let owners = owning_sets(registry, text);
     if owners.is_empty() {
         return Err(DependencySetsError::NoOwningSet {
@@ -984,12 +1278,9 @@ fn normalize_scope(text: &str) -> (String, bool) {
     if text == "..." || text == "//..." {
         return (String::new(), true);
     }
-    let mut path = text.to_owned();
-    let mut recursive = false;
-    if let Some(prefix) = path.strip_suffix("/...") {
-        path = prefix.to_owned();
-        recursive = true;
-    }
+    let (mut path, recursive) = text
+        .strip_suffix("/...")
+        .map_or_else(|| (text.to_owned(), false), |prefix| (prefix.to_owned(), true));
     let label = path.starts_with("//") || path.starts_with('@');
     if let Some(rest) = path.strip_prefix("//") {
         path = rest.to_owned();
@@ -998,7 +1289,7 @@ fn normalize_scope(text: &str) -> (String, bool) {
         path = rest.to_owned();
     }
     while path.ends_with('/') && path.len() > 1 {
-        path.pop();
+        let _output_4 = path.pop();
     }
     if label && let Some((before, _)) = path.split_once(':') {
         path = before.to_owned();
@@ -1036,8 +1327,10 @@ fn declared_file_path(target: &str) -> Option<String> {
     (!path.is_empty() && !path.contains(':')).then(|| path.to_owned())
 }
 
+/// Owning sets.
 #[must_use]
-pub fn owning_sets<'a>(registry: &'a Registry, target: &str) -> Vec<&'a str> {
+#[inline]
+pub fn owning_sets<'src>(registry: &'src Registry, target: &str) -> Vec<&'src str> {
     if target.starts_with('@') {
         return Vec::new();
     }
@@ -1079,7 +1372,7 @@ pub fn owning_sets<'a>(registry: &'a Registry, target: &str) -> Vec<&'a str> {
     for set in &registry.sets {
         for scope in &set.scopes {
             if scope_covers(scope, &package) {
-                owners.insert(set.name.as_str());
+                let _inserted_3 = owners.insert(set.name.as_str());
                 break;
             }
         }
@@ -1088,7 +1381,7 @@ pub fn owning_sets<'a>(registry: &'a Registry, target: &str) -> Vec<&'a str> {
         for set in &registry.sets {
             for scope in &set.scopes {
                 if scope_covers(&package, scope) {
-                    owners.insert(set.name.as_str());
+                    let _inserted_2 = owners.insert(set.name.as_str());
                     break;
                 }
             }
@@ -1104,6 +1397,12 @@ pub fn owning_sets<'a>(registry: &'a Registry, target: &str) -> Vec<&'a str> {
     ordered
 }
 
+/// Check files.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_files(
     workspace: &Path,
     set: &ResolvedSet,
@@ -1120,16 +1419,16 @@ pub fn check_files(
         rel: MODULE_BAZEL.to_owned(),
     };
     for path in &set.manifests {
-        resolve_existing(workspace, path, &missing, &outside)?;
+        let _output_3 = resolve_existing(workspace, path, &missing, &outside)?;
     }
     for path in &set.locks {
         if need_lock {
-            resolve_existing(workspace, path, &missing, &outside)?;
+            let _output_2 = resolve_existing(workspace, path, &missing, &outside)?;
         } else {
-            match dx_path::workspace::resolve_target_in_workspace(workspace, path) {
+            match workspace::resolve_target_in_workspace(workspace, path) {
                 Ok(_) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) if error.kind() == ErrorKind::InvalidInput => {
                     return Err(outside(path));
                 }
                 Err(error) => {
@@ -1149,12 +1448,12 @@ fn resolve_existing(
     path: &String,
     missing: &dyn Fn(&String) -> DependencySetsError,
     outside: &dyn Fn(&String) -> DependencySetsError,
-) -> Result<std::path::PathBuf, DependencySetsError> {
-    match dx_path::workspace::resolve_in_workspace(workspace, path) {
+) -> Result<PathBuf, DependencySetsError> {
+    match workspace::resolve_in_workspace(workspace, path) {
         Ok(resolved) if resolved.is_file() => Ok(resolved),
         Ok(_) => Err(missing(path)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(missing(path)),
-        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => Err(outside(path)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Err(missing(path)),
+        Err(error) if error.kind() == ErrorKind::InvalidInput => Err(outside(path)),
         Err(error) => Err(DependencySetsError::Read {
             rel: path.clone(),
             detail: error.to_string(),
@@ -1163,7 +1462,7 @@ fn resolve_existing(
 }
 
 fn uv_workspace_root(path: &Path) -> bool {
-    std::fs::read_to_string(path)
+    fs::read_to_string(path)
         .ok()
         .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
         .and_then(|table| table.get("tool")?.get("uv")?.get("workspace").map(|_| ()))
@@ -1208,6 +1507,12 @@ fn in_dir(dir: &str, file: &str) -> String {
     }
 }
 
+/// Check backend settings.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_backend_settings(
     workspace: &Path,
     set: &ResolvedSet,
@@ -1254,7 +1559,7 @@ pub fn check_backend_settings(
 fn check_cabal_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), DependencySetsError> {
     check_pinned_lock(set, cabal_freeze()?)?;
     let Some(sidecar) = set.locks.iter().find(|lock| {
-        std::path::Path::new(lock)
+        Path::new(lock)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
     }) else {
@@ -1267,13 +1572,13 @@ fn check_cabal_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Depende
     };
     let freeze = in_dir(&set.dir, cabal_freeze()?);
     let read = |file: &str| {
-        std::fs::read_to_string(workspace.join(file))
+        fs::read_to_string(workspace.join(file))
             .map_err(|error| stale(format!("cannot read {file}: {error}")))
     };
     let freeze_text = read(&freeze)?;
     let json: serde_json::Value = serde_json::from_str(&read(sidecar)?)
         .map_err(|error| stale(format!("cannot parse it: {error}")))?;
-    let pinned: std::collections::BTreeSet<String> = freeze_text
+    let pinned: BTreeSet<String> = freeze_text
         .replace("constraints:", ",")
         .split([',', '\n'])
         .filter_map(|entry| {
@@ -1304,23 +1609,27 @@ fn check_cabal_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Depende
 
 fn cpan_json_lock(set: &ResolvedSet) -> Option<&String> {
     set.locks.iter().find(|lock| {
-        std::path::Path::new(lock)
+        Path::new(lock)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
     })
 }
 
+/// Julia target label.
 #[must_use]
+#[inline]
 pub fn julia_target_label(workspace: &Path, set: &ResolvedSet, rule: &str) -> Option<String> {
     target_label_in(workspace, &set.dir, rule)
 }
 
+/// Target label in.
 #[must_use]
+#[inline]
 pub fn target_label_in(workspace: &Path, dir: &str, rule: &str) -> Option<String> {
     let package = if dir == "." { "" } else { dir };
     let text = ["BUILD.bazel", "BUILD"]
         .iter()
-        .find_map(|name| std::fs::read_to_string(workspace.join(package).join(name)).ok())?;
+        .find_map(|name| fs::read_to_string(workspace.join(package).join(name)).ok())?;
     let build = dx_module_bazel::ModuleFile::parse_build(&text).ok()?;
     let name = build.calls_named(rule).find_map(|call| call.str("name"))?;
     Some(format!("//{package}:{name}"))
@@ -1337,13 +1646,13 @@ fn check_cpan_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependen
         detail,
     };
     let snapshot = in_dir(&set.dir, cpanfile_snapshot()?);
-    let snapshot_text = std::fs::read_to_string(workspace.join(&snapshot))
+    let snapshot_text = fs::read_to_string(workspace.join(&snapshot))
         .map_err(|error| stale(format!("cannot read {snapshot}: {error}")))?;
-    let lock_text = std::fs::read_to_string(workspace.join(lock))
+    let lock_text = fs::read_to_string(workspace.join(lock))
         .map_err(|error| stale(format!("cannot read {lock}: {error}")))?;
     let json: serde_json::Value = serde_json::from_str(&lock_text)
         .map_err(|error| stale(format!("cannot parse it: {error}")))?;
-    let in_lock: std::collections::BTreeSet<&str> = json
+    let in_lock: BTreeSet<&str> = json
         .get("packages")
         .and_then(serde_json::Value::as_array)
         .into_iter()
@@ -1356,14 +1665,16 @@ fn check_cpan_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependen
                 .as_str()
         })
         .collect();
-    let mut in_snapshot = std::collections::BTreeSet::new();
+    let mut in_snapshot = BTreeSet::new();
     let mut distributions = false;
     for line in snapshot_text.lines() {
-        let indent = line.len() - line.trim_start().len();
-        if indent == 0 {
-            distributions = line.trim() == "DISTRIBUTIONS";
-        } else if distributions && indent == 2 {
-            in_snapshot.insert(line.trim());
+        let indent = line.len().saturating_sub(line.trim_start().len());
+        match indent {
+            0 => distributions = line.trim() == "DISTRIBUTIONS",
+            2 if distributions => {
+                let _inserted = in_snapshot.insert(line.trim());
+            }
+            _ => {}
         }
     }
     if let Some(missing) = in_snapshot.difference(&in_lock).next() {
@@ -1388,23 +1699,23 @@ fn check_julia_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Depende
         detail,
     };
     let read = |file: &str| {
-        std::fs::read_to_string(workspace.join(file))
+        fs::read_to_string(workspace.join(file))
             .map_err(|error| stale(file, format!("cannot read it: {error}")))
     };
     let table: toml::Table = toml::from_str(&read(&manifest)?)
         .map_err(|error| stale(&manifest, format!("cannot parse it: {error}")))?;
-    let mut in_manifest = std::collections::BTreeMap::new();
+    let mut in_manifest = BTreeMap::new();
     if let Some(deps) = table.get("deps").and_then(toml::Value::as_table) {
         for (name, entries) in deps {
             let versions = entries.as_array().into_iter().flatten();
             for version in versions.filter_map(|entry| entry.get("version")?.as_str()) {
-                in_manifest.insert(name.as_str(), version);
+                let _output = in_manifest.insert(name.as_str(), version);
             }
         }
     }
     let json: serde_json::Value = serde_json::from_str(&read(&bazel)?)
         .map_err(|error| stale(&bazel, format!("cannot parse it: {error}")))?;
-    let in_bazel: std::collections::BTreeMap<&str, &str> = json
+    let in_bazel: BTreeMap<&str, &str> = json
         .as_object()
         .map(|entries| {
             entries
@@ -1446,7 +1757,9 @@ fn check_composer_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
     check_pinned_lock(set, composer_lock()?)
 }
 
+/// Cargo fetch repository.
 #[must_use]
+#[inline]
 pub fn cargo_fetch_repository(workspace: &Path, set: &ResolvedSet) -> Option<String> {
     check_cargo_hub(workspace, set).ok()
 }
@@ -1458,11 +1771,11 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
         repository: repository.clone(),
         detail,
     };
-    let root = std::fs::read_to_string(workspace.join(MODULE_BAZEL))
+    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
         .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
     let read_include = |label: &str| -> Result<String, dx_error::DxError> {
         let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
-        std::fs::read_to_string(workspace.join(rel)).map_err(|error| {
+        fs::read_to_string(workspace.join(rel)).map_err(|error| {
             dx_error::DxError::failure(format!("cannot read included {label}: {error}"))
         })
     };
@@ -1480,13 +1793,13 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
                 .map(|hub| (index, hub)),
         );
     }
-    let (index, hub) = match hubs.as_slice() {
-        [] => {
+    let entry = match (hubs.first(), hubs.len()) {
+        (None, _) => {
             return Err(unsupported(format!(
                 "no crate.from_cargo(name = {repository:?}) tag in {MODULE_BAZEL}"
             )));
         }
-        [one] => one,
+        (Some(only), 1) => only,
         _ => {
             return Err(unsupported(format!(
                 "{} crate.from_cargo tags are named {repository:?}",
@@ -1494,6 +1807,7 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
             )));
         }
     };
+    let (index, hub) = (&entry.0, &entry.1);
     let visible = modules
         .get(*index)
         .into_iter()
@@ -1501,8 +1815,8 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
             modules
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| i != index)
-                .map(|(_, m)| m),
+                .filter(|pair| pair.0 != *index)
+                .map(|(_, module)| module),
         )
         .find_map(|module| module.cargo_apparent(hub))
         .ok_or_else(|| {
@@ -1520,11 +1834,11 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
             in_dir(&set.dir, cargo_lock()?)
         )));
     }
-    if let Some(label) = hub.lockfile {
-        let lock = dx_module_bazel::label_path(label).map_err(unsupported)?;
+    if let Some(lockfile) = hub.lockfile {
+        let lock = dx_module_bazel::label_path(lockfile).map_err(unsupported)?;
         if !set.locks.contains(&lock) {
             return Err(unsupported(format!(
-                "lockfile {label} is not listed in the set's locks (want {lock})"
+                "lockfile {lockfile} is not listed in the set's locks (want {lock})"
             )));
         }
     }
@@ -1543,7 +1857,9 @@ fn check_cargo_hub(workspace: &Path, set: &ResolvedSet) -> Result<String, Depend
     Ok(visible.to_owned())
 }
 
+/// Maven resolver set.
 #[must_use]
+#[inline]
 pub fn maven_resolver_set(workspace: &Path, set: &ResolvedSet) -> bool {
     let catalog = dx_families::hub(Ecosystem::Maven.name()).map(|hub| hub.manifest.as_str());
     set.ecosystem == Ecosystem::Maven
@@ -1557,21 +1873,15 @@ pub fn maven_resolver_set(workspace: &Path, set: &ResolvedSet) -> bool {
         && !pinned_by_rules_jvm_external(workspace, &set.locks)
 }
 
+/// Flutter pub set.
 #[must_use]
+#[inline]
 pub fn flutter_pub_set(workspace: &Path, ecosystem: Ecosystem, manifests: &[String]) -> bool {
     ecosystem == Ecosystem::Pub
         && manifests.first().is_some_and(|manifest| {
-            std::fs::read_to_string(workspace.join(manifest))
+            fs::read_to_string(workspace.join(manifest))
                 .is_ok_and(|text| text.lines().any(|line| line.trim() == "sdk: flutter"))
         })
-}
-
-const MAVEN_SIGNATURES: [&str; 2] = ["__INPUT_ARTIFACTS_HASH", "__RESOLVED_ARTIFACTS_HASH"];
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct MavenHub {
-    lock: String,
-    policy: dx_module_bazel::RepinPolicy,
 }
 
 fn check_maven_hub(workspace: &Path, set: &ResolvedSet) -> Result<MavenHub, DependencySetsError> {
@@ -1581,11 +1891,11 @@ fn check_maven_hub(workspace: &Path, set: &ResolvedSet) -> Result<MavenHub, Depe
         repository: repository.clone(),
         detail,
     };
-    let root = std::fs::read_to_string(workspace.join(MODULE_BAZEL))
+    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
         .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
     let read_include = |label: &str| -> Result<String, dx_error::DxError> {
         let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
-        std::fs::read_to_string(workspace.join(rel)).map_err(|error| {
+        fs::read_to_string(workspace.join(rel)).map_err(|error| {
             dx_error::DxError::failure(format!("cannot read included {label}: {error}"))
         })
     };
@@ -1611,13 +1921,13 @@ fn check_maven_hub(workspace: &Path, set: &ResolvedSet) -> Result<MavenHub, Depe
             })
         });
     }
-    let (lock_file, policy) = match found.as_slice() {
-        [] => {
+    let (lock_file, policy) = match (found.first(), found.len()) {
+        (None, _) => {
             return Err(unsupported(format!(
                 "no maven.install(name = {repository:?}) tag in {MODULE_BAZEL}"
             )));
         }
-        [one] => one.clone(),
+        (Some(only), 1) => only.clone(),
         _ => {
             return Err(unsupported(format!(
                 "{} maven.install tags are named {repository:?}",
@@ -1646,6 +1956,12 @@ fn check_maven_hub(workspace: &Path, set: &ResolvedSet) -> Result<MavenHub, Depe
     Ok(MavenHub { lock, policy })
 }
 
+/// Check lock ready.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), DependencySetsError> {
     match set.ecosystem {
         Ecosystem::Maven if maven_resolver_set(workspace, set) => Ok(()),
@@ -1665,7 +1981,7 @@ pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), Depen
                     ));
                 }
             }
-            let text = std::fs::read_to_string(workspace.join(&hub.lock))
+            let text = fs::read_to_string(workspace.join(&hub.lock))
                 .map_err(|error| unsupported(format!("cannot read {}: {error}", hub.lock)))?;
             let signed = serde_json::from_str::<serde_json::Value>(&text)
                 .ok()
@@ -1720,12 +2036,12 @@ fn check_go_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependency
             "locks must list exactly {sum} (the run writes the lock only)"
         )));
     }
-    let [manifest] = set.manifests.as_slice() else {
+    let Some(manifest) = set.manifests.first().filter(|_| set.manifests.len() == 1) else {
         return Err(unsupported(
             "a go set needs exactly one go manifest".to_owned(),
         ));
     };
-    let text = std::fs::read_to_string(workspace.join(manifest))
+    let text = fs::read_to_string(workspace.join(manifest))
         .map_err(|error| unsupported(format!("cannot read {manifest}: {error}")))?;
     let parsed = dx_gomod::parse_mod(&text)
         .map_err(|error| unsupported(format!("cannot parse {manifest}: {error}")))?;
@@ -1737,7 +2053,7 @@ fn check_go_layout(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependency
             )));
         }
     }
-    let root = std::fs::read_to_string(workspace.join(MODULE_BAZEL))
+    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
         .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
     if root.lines().any(|line| {
         let code = line.split('#').next().unwrap_or("");
@@ -1764,7 +2080,7 @@ fn check_pinned_lock(set: &ResolvedSet, file: &str) -> Result<(), DependencySets
 }
 
 fn check_ansible_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
-    if matches!(set.locks.as_slice(), [lock] if std::path::Path::new(lock)
+    if matches!(set.locks.as_slice(), [lock] if Path::new(lock)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("json")))
     {
@@ -1791,13 +2107,12 @@ fn check_opam_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
     Ok(())
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum NpmBackend {
-    Pnpm,
-    Yarn,
-    Npm,
-}
-
+/// Npm backend.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn npm_backend(set: &ResolvedSet) -> Result<Option<NpmBackend>, AdoptError> {
     Ok([
         (lock_of("npm")?, NpmBackend::Pnpm),
@@ -1805,23 +2120,23 @@ pub fn npm_backend(set: &ResolvedSet) -> Result<Option<NpmBackend>, AdoptError> 
         (NPM_LOCK, NpmBackend::Npm),
     ]
     .into_iter()
-    .find(|(file, _)| set.locks.contains(&in_dir(&set.dir, file)))
+    .find(|entry| set.locks.contains(&in_dir(&set.dir, entry.0)))
     .map(|(_, backend)| backend))
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum HexBackend {
-    Mix,
-    Rebar3,
-}
-
+/// Hex backend.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn hex_backend(set: &ResolvedSet) -> Result<Option<HexBackend>, AdoptError> {
     Ok([
         (mix_lock()?, HexBackend::Mix),
         (REBAR_LOCK, HexBackend::Rebar3),
     ]
     .into_iter()
-    .find(|(file, _)| set.locks.contains(&in_dir(&set.dir, file)))
+    .find(|entry| set.locks.contains(&in_dir(&set.dir, entry.0)))
     .map(|(_, backend)| backend))
 }
 
@@ -1856,7 +2171,7 @@ fn nearest_parent_pnpm_workspace(workspace: &Path, set: &ResolvedSet) -> Option<
     }
     for dir in parent_dirs(&set.dir).into_iter().skip(1) {
         let config = in_dir(dir, PNPM_WORKSPACE);
-        if let Ok(text) = std::fs::read_to_string(workspace.join(&config)) {
+        if let Ok(text) = fs::read_to_string(workspace.join(&config)) {
             let root_only = pnpm_workspace_packages(&text) == [".".to_owned()];
             return Some((config, root_only));
         }
@@ -1864,6 +2179,12 @@ fn nearest_parent_pnpm_workspace(workspace: &Path, set: &ResolvedSet) -> Option<
     None
 }
 
+/// Npm ignore workspace.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn npm_ignore_workspace(workspace: &Path, set: &ResolvedSet) -> Result<bool, AdoptError> {
     Ok(set.ecosystem == Ecosystem::Npm
         && npm_backend(set)? == Some(NpmBackend::Pnpm)
@@ -1876,7 +2197,7 @@ fn pnpm_workspace_packages(text: &str) -> Vec<String> {
             .next()
             .unwrap_or("")
             .trim()
-            .trim_matches(|c| c == '"' || c == '\'')
+            .trim_matches(|ch| ch == '"' || ch == '\'')
             .to_owned()
     };
     let mut out = Vec::new();
@@ -1885,18 +2206,18 @@ fn pnpm_workspace_packages(text: &str) -> Vec<String> {
         let Some(rest) = line.strip_prefix("packages:") else {
             continue;
         };
-        let rest = rest.split(" #").next().unwrap_or("").trim();
-        if let Some(inline) = rest.strip_prefix('[') {
-            let inline = inline.trim_end_matches(']');
-            out.extend(inline.split(',').map(clean).filter(|item| !item.is_empty()));
+        let rest_text = rest.split(" #").next().unwrap_or("").trim();
+        if let Some(inline) = rest_text.strip_prefix('[') {
+            let items = inline.trim_end_matches(']');
+            out.extend(items.split(',').map(clean).filter(|item| !item.is_empty()));
             break;
         }
         for item in lines.by_ref() {
             let trimmed = item.trim();
-            if let Some(entry) = trimmed.strip_prefix("- ") {
-                out.push(clean(entry));
-            } else if !trimmed.is_empty() && !trimmed.starts_with('#') {
-                break;
+            match trimmed.strip_prefix("- ") {
+                Some(entry) => out.push(clean(entry)),
+                None if !trimmed.is_empty() && !trimmed.starts_with('#') => break,
+                None => {}
             }
         }
         break;
@@ -1935,8 +2256,8 @@ fn check_uv_settings(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependen
     }
     for manifest in &set.manifests {
         let resolved =
-            dx_path::workspace::resolve_in_workspace(workspace, manifest).map_err(|error| {
-                if error.kind() == std::io::ErrorKind::InvalidInput {
+            workspace::resolve_in_workspace(workspace, manifest).map_err(|error| {
+                if error.kind() == ErrorKind::InvalidInput {
                     DependencySetsError::OutsideWorkspace {
                         name: set.name.clone(),
                         path: manifest.clone(),
@@ -1949,7 +2270,7 @@ fn check_uv_settings(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependen
                     }
                 }
             })?;
-        let bytes = std::fs::read(resolved).map_err(|error| DependencySetsError::Read {
+        let bytes = fs::read(resolved).map_err(|error| DependencySetsError::Read {
             rel: manifest.clone(),
             detail: error.to_string(),
         })?;
@@ -1986,11 +2307,3 @@ fn check_uv_settings(workspace: &Path, set: &ResolvedSet) -> Result<(), Dependen
 #[cfg(test)]
 #[path = "dependency_sets_tests.rs"]
 mod tests;
-
-impl From<AdoptError> for DependencySetsError {
-    fn from(error: AdoptError) -> Self {
-        Self::Hubs {
-            detail: error.to_string(),
-        }
-    }
-}

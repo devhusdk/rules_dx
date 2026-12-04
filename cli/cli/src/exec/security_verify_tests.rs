@@ -1,15 +1,38 @@
 use super::*;
 use crate::exec::test_support::Harness;
+use dx_process::{ChildStatus, PinnedVar, Runner};
+use core::cell::RefCell;
+use std::io;
 use base64::engine::general_purpose::STANDARD;
 use dx_plan::args;
-use dx_process::{ChildStatus, PinnedVar, Runner};
 use dx_testing::cli;
-use io::ErrorKind;
-use std::cell::RefCell;
 use std::fs;
-use std::io;
 
 const SIGNER: &str = "https://github.com/acme/tool/.github/workflows/release.yml@refs/tags/v1.0.0";
+
+struct VerifyRunner {
+    cosign: i32,
+    gh: Option<i32>,
+    calls: RefCell<Vec<Vec<String>>>,
+}
+
+impl Runner for VerifyRunner {
+    fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.calls.borrow_mut().push(argv.to_vec());
+        if argv.first().map(String::as_str) == Some("gh") {
+            return self
+                .gh
+                .map(ChildStatus::exited)
+                .ok_or_else(|| io::ErrorKind::NotFound.into());
+        }
+        Ok(ChildStatus::exited(self.cosign))
+    }
+
+    fn pinned_tool(&self, var: &str) -> PinnedVar {
+        assert_eq!(var, COSIGN_VAR);
+        PinnedVar::Path(PathBuf::from("/pinned/cosign"))
+    }
+}
 
 fn der(tag: u8, contents: &[u8]) -> Vec<u8> {
     let mut out = vec![tag];
@@ -65,8 +88,8 @@ fn read_bundle_tells_message_from_attestation_bundles() {
     let attestation =
         read_bundle(&bundle_json(BundleKind::Attestation, SIGNER)).expect("attestation");
     assert_eq!(attestation.kind, BundleKind::Attestation);
-    drop(read_bundle("{}").expect_err("expected an error"));
-    drop(read_bundle("not json").expect_err("expected an error"));
+    assert!(read_bundle("{}").is_err());
+    assert!(read_bundle("not json").is_err());
 }
 
 #[test]
@@ -117,38 +140,14 @@ fn argv_picks_the_cosign_verb_by_bundle_kind() {
     );
 }
 
-struct VerifyRunner {
-    cosign: i32,
-    gh: Option<i32>,
-    calls: RefCell<Vec<Vec<String>>>,
-}
-
-impl Runner for VerifyRunner {
-    fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        self.calls.borrow_mut().push(argv.to_vec());
-        if argv.first().map(String::as_str) == Some("gh") {
-            return self
-                .gh
-                .map(ChildStatus::exited)
-                .ok_or_else(|| ErrorKind::NotFound.into());
-        }
-        Ok(ChildStatus::exited(self.cosign))
-    }
-
-    fn pinned_tool(&self, var: &str) -> PinnedVar {
-        assert_eq!(var, COSIGN_VAR);
-        PinnedVar::Path(PathBuf::from("/pinned/cosign"))
-    }
-}
-
 fn verify(name: &str, runner: &VerifyRunner, extra: &[&str]) -> (i32, String, String) {
     let harness = Harness::new(name);
     let file = harness.temp.join("tool.tar.gz");
     fs::write(&file, b"archive").expect("asset");
     let bundle = harness.temp.join("tool.tar.gz.sigstore.json");
     fs::write(&bundle, bundle_json(BundleKind::Message, SIGNER)).expect("bundle");
-    let file = file.to_string_lossy().into_owned();
-    let mut words = vec!["security", "--verify", file.as_str(), "--repo", "acme/tool"];
+    let file_2 = file.to_string_lossy().into_owned();
+    let mut words = vec!["security", "--verify", file_2.as_str(), "--repo", "acme/tool"];
     words.extend_from_slice(extra);
     let invocation = args::parse(&cli::strings(&words)).expect("parse");
     harness.execute_with(&invocation, runner)
@@ -158,11 +157,11 @@ fn verify(name: &str, runner: &VerifyRunner, extra: &[&str]) -> (i32, String, St
 fn verify_prints_the_signer_and_runs_gh_when_present() {
     let runner = VerifyRunner {
         cosign: 0,
-        gh: Some(0),
+        gh: Some(0_i32),
         calls: RefCell::new(Vec::new()),
     };
     let (code, out, err) = verify("verify_ok", &runner, &[]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
         out.contains(&format!("cosign verified, signer {SIGNER}")),
         "{out}"
@@ -190,7 +189,7 @@ fn verify_exits_1_when_gh_is_missing() {
         calls: RefCell::new(Vec::new()),
     };
     let (code, out, err) = verify("verify_no_gh", &runner, &[]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     assert!(err.contains("gh not found on PATH"), "{err}");
     assert!(err.contains("acme/tool"), "{err}");
     assert!(!out.contains("verified"), "{out}");
@@ -200,11 +199,11 @@ fn verify_exits_1_when_gh_is_missing() {
 fn verify_exits_1_when_cosign_rejects_the_asset() {
     let runner = VerifyRunner {
         cosign: 1,
-        gh: Some(0),
+        gh: Some(0_i32),
         calls: RefCell::new(Vec::new()),
     };
     let (code, _, err) = verify("verify_cosign_bad", &runner, &[]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("cosign rejected the bundle"), "{err}");
     assert_eq!(runner.calls.borrow().len(), 1);
 }
@@ -213,11 +212,11 @@ fn verify_exits_1_when_cosign_rejects_the_asset() {
 fn verify_exits_1_when_gh_rejects_the_asset() {
     let runner = VerifyRunner {
         cosign: 0,
-        gh: Some(1),
+        gh: Some(1_i32),
         calls: RefCell::new(Vec::new()),
     };
     let (code, _, err) = verify("verify_gh_bad", &runner, &[]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("gh attestation verify failed"), "{err}");
 }
 
@@ -225,7 +224,7 @@ fn verify_exits_1_when_gh_rejects_the_asset() {
 fn verify_exits_1_without_a_bundle() {
     let runner = VerifyRunner {
         cosign: 0,
-        gh: Some(0),
+        gh: Some(0_i32),
         calls: RefCell::new(Vec::new()),
     };
     let (code, _, err) = verify(
@@ -233,7 +232,7 @@ fn verify_exits_1_without_a_bundle() {
         &runner,
         &["--bundle", "/no/such.sigstore.json"],
     );
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("not a Sigstore bundle"), "{err}");
     assert!(runner.calls.borrow().is_empty());
 }
@@ -242,9 +241,9 @@ fn verify_exits_1_without_a_bundle() {
 fn verify_flags_parse_only_together() {
     use dx_plan::args::parse;
     use dx_testing::cli::strings;
-    drop(parse(&strings(&["security", "--verify", "a"])).expect_err("expected an error"));
-    drop(parse(&strings(&["security", "--repo", "a/b"])).expect_err("expected an error"));
-    drop(parse(&strings(&["security", "--bundle", "b"])).expect_err("expected an error"));
+    assert!(parse(&strings(&["security", "--verify", "a"])).is_err());
+    assert!(parse(&strings(&["security", "--repo", "a/b"])).is_err());
+    assert!(parse(&strings(&["security", "--bundle", "b"])).is_err());
     assert!(
         parse(&strings(&[
             "security", "--verify", "a", "--repo", "a/b", "//x"
@@ -257,10 +256,7 @@ fn verify_flags_parse_only_together() {
         ]))
         .is_err()
     );
-    drop(
-        parse(&strings(&["license", "--verify", "a", "--repo", "a/b"]))
-            .expect_err("expected an error"),
-    );
+    assert!(parse(&strings(&["license", "--verify", "a", "--repo", "a/b"])).is_err());
     let invocation = parse(&strings(&[
         "security", "--verify", "a", "--repo", "a/b", "--bundle", "b",
     ]))

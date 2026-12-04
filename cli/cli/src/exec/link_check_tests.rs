@@ -3,6 +3,9 @@ use serde_json::json;
 use std::fs;
 use std::path;
 use std::path::Path;
+use dx_plan::plan::LINK_REQUEST_OUTPUT_GROUP;
+use std::fs;
+use std::path;
 
 fn link_request_bep(request: &Path) -> Vec<String> {
     vec![
@@ -16,7 +19,7 @@ fn link_request_bep(request: &Path) -> Vec<String> {
             "completed": {
                 "success": true,
                 "outputGroup": [
-                    {"name": dx_plan::plan::LINK_REQUEST_OUTPUT_GROUP, "fileSets": [{"id": "0"}]},
+                    {"name": LINK_REQUEST_OUTPUT_GROUP, "fileSets": [{"id": "0"}]},
                 ],
             },
         })
@@ -42,7 +45,7 @@ fn lint_online_reports_a_broken_link_from_the_build_events() {
         .query
         .script_info(&format!("{}\n", harness.workspace.display()));
     let (code, stdout, stderr) = harness.run(&["lint", "--online", "--output=json"]);
-    assert_ne!(code, 0, "{stdout}\n{stderr}");
+    assert_ne!(code, 0_i32, "{stdout}\n{stderr}");
     assert!(
         stdout.contains(&format!("{base}/missing")),
         "{stdout}\n{stderr}"

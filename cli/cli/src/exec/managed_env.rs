@@ -1,11 +1,9 @@
 use super::managed_staging::{ensure_generation_dir, symlink_leaf};
 use dx_atomic_fs::lease::SharedLease;
-use dx_error::DxError;
 use dx_exec_core::common::{ExecError, collect_targets};
-use dx_setup::GenerationId;
-use std::collections::BTreeMap;
-use std::fs;
+use alloc::collections::BTreeMap;
 use std::path::Path;
+use std::fs;
 
 pub(crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
 
@@ -19,12 +17,12 @@ pub(crate) fn collect_managed_env(
 ) -> Result<ManagedEnvCollection, dx_error::DxError> {
     let outputs = collect_targets(bep, dx_env_plan::OUTPUT_GROUP, workspace)?;
     let plan = dx_env_plan::collect_plan(&outputs)
-        .map_err(|err| DxError::failure(format!("invalid env plan: {err}")))?;
+        .map_err(|err| dx_error::DxError::failure(format!("invalid env plan: {err}")))?;
     Ok((outputs, plan))
 }
 
 pub(crate) fn empty_env_id() -> dx_setup::GenerationId {
-    GenerationId::from_digest(dx_env_plan::plan_digest("[]"))
+    dx_setup::GenerationId::from_digest(dx_env_plan::plan_digest("[]"))
 }
 
 fn validate_env_key(key: &str) -> Result<(), ExecError> {
@@ -49,26 +47,26 @@ pub(crate) fn stage_env_generation(
     let mut seen: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     for entry in projection {
         validate_env_key(&entry.key)
-            .map_err(|reason| DxError::failure(format!("invalid env plan: {reason}")))?;
+            .map_err(|reason| dx_error::DxError::failure(format!("invalid env plan: {reason}")))?;
         if let Some((value, artifact)) = seen.insert(
             entry.key.as_str(),
             (entry.value.as_str(), entry.artifact.as_str()),
         ) && (value != entry.value.as_str() || artifact != entry.artifact.as_str())
         {
-            return Err(DxError::failure(format!(
+            return Err(dx_error::DxError::failure(format!(
                 "env identity key {} maps to multiple inputs",
                 entry.key
             )));
         }
     }
     let artifacts = dir.join(ENV_ARTIFACTS_DIR);
-    fs::create_dir_all(&artifacts).map_err(|error| {
-        DxError::failure(format!("cannot create {}: {error}", artifacts.display()))
+    fs::create_dir_all(&artifacts).map_err(|err| {
+        dx_error::DxError::failure(format!("cannot create {}: {err}", artifacts.display()))
     })?;
     for entry in projection {
         let artifact = Path::new(&entry.artifact);
         if artifact.symlink_metadata().is_err() {
-            return Err(DxError::failure(format!(
+            return Err(dx_error::DxError::failure(format!(
                 "invalid env plan: referenced artifact {} is missing; Bazel owns materialization",
                 entry.artifact
             )));
@@ -77,7 +75,7 @@ pub(crate) fn stage_env_generation(
         let needs_link = match fs::symlink_metadata(&leaf) {
             Ok(meta) => {
                 if meta.file_type().is_dir() && !meta.file_type().is_symlink() {
-                    return Err(DxError::failure(format!(
+                    return Err(dx_error::DxError::failure(format!(
                         "invalid env plan: env identity key {} collides within its generation",
                         entry.key
                     )));
@@ -85,8 +83,11 @@ pub(crate) fn stage_env_generation(
                 match fs::read_link(&leaf) {
                     Ok(current) if current == *artifact => false,
                     _ => {
-                        fs::remove_file(&leaf).map_err(|error| {
-                            DxError::failure(format!("cannot replace {}: {error}", leaf.display()))
+                        fs::remove_file(&leaf).map_err(|err| {
+                            dx_error::DxError::failure(format!(
+                                "cannot replace {}: {err}",
+                                leaf.display()
+                            ))
                         })?;
                         true
                     }
@@ -95,8 +96,8 @@ pub(crate) fn stage_env_generation(
             Err(_) => true,
         };
         if needs_link {
-            symlink_leaf(artifact, &leaf).map_err(|error| {
-                DxError::failure(format!("cannot link {}: {error}", leaf.display()))
+            symlink_leaf(artifact, &leaf).map_err(|err| {
+                dx_error::DxError::failure(format!("cannot link {}: {err}", leaf.display()))
             })?;
         }
     }
@@ -105,10 +106,10 @@ pub(crate) fn stage_env_generation(
         .map(|(key, (value, _))| (*key, *value))
         .collect();
     let rendered = serde_json::to_string(&values)
-        .map_err(|error| DxError::failure(format!("cannot render values.json: {error}")))?;
+        .map_err(|err| dx_error::DxError::failure(format!("cannot render values.json: {err}")))?;
     let target = dir.join(ENV_VALUES_FILE);
-    dx_atomic_fs::write_atomic(&target, rendered.as_bytes()).map_err(|error| {
-        DxError::failure(format!("cannot publish {}: {error}", target.display()))
+    dx_atomic_fs::write_atomic(&target, rendered.as_bytes()).map_err(|err| {
+        dx_error::DxError::failure(format!("cannot publish {}: {err}", target.display()))
     })?;
     Ok(lease)
 }
@@ -117,7 +118,7 @@ pub(crate) fn stage_env_side(
     state_root: &Path,
     plan: &dx_env_plan::CollectedPlan,
 ) -> Result<(dx_setup::GenerationId, SharedLease), dx_error::DxError> {
-    let id = GenerationId::from_digest(plan.digest);
+    let id = dx_setup::GenerationId::from_digest(plan.digest);
     let lease = stage_env_generation(state_root, &id, &plan.projection)?;
     Ok((id, lease))
 }
@@ -126,11 +127,9 @@ pub(crate) fn stage_env_side(
 mod tests {
     use super::super::test_support::*;
     use super::*;
-    use dx_atomic_fs::lease;
+    use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
     use dx_atomic_fs::lease::GenerationUse;
     use dx_path::state;
-    use dx_setup::GenerationId;
-    use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
     use std::fs;
     use std::time::Duration;
 
@@ -141,7 +140,7 @@ mod tests {
         fs::write(&shard, b"not an env shard").expect("shard");
         harness.raw_bep = Some(managed_shard_bep(&shard, dx_env_plan::OUTPUT_GROUP));
         let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1_i32, "{err}");
         assert!(
             err.contains("dx: invalid_result: invalid env plan"),
             "{err}"
@@ -155,7 +154,7 @@ mod tests {
 
     #[test]
     fn managed_env_keys_validate() {
-        drop(validate_env_key("key.json").expect("expected success"));
+        assert!(validate_env_key("key.json").is_ok());
         for bad in ["", "a/b", "a\\b", ".", ".."] {
             assert!(validate_env_key(bad).is_err(), "env key {bad:?} must fail");
         }
@@ -165,12 +164,12 @@ mod tests {
     fn staged_environment_stays_leased_until_released() {
         let fixture = managed_stage_fixture("managed-env-leased");
         let workspace = fixture.workspace().to_path_buf();
-        let first = fixture.first.clone();
+        let first = fixture.first;
         let id = empty_env_id();
         let lease =
             stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage");
         assert!(
-            lease::shared_held(
+            dx_atomic_fs::lease::shared_held(
                 &state::local_dir(&workspace),
                 GenerationUse::Environment,
                 id.as_str(),
@@ -179,7 +178,7 @@ mod tests {
             "staging holds the generation lease so cleanup cannot prune mid-stage"
         );
         drop(lease);
-        let path = lease::lease_path(
+        let path = dx_atomic_fs::lease::lease_path(
             &state::local_dir(&workspace),
             GenerationUse::Environment,
             id.as_str(),
@@ -197,13 +196,13 @@ mod tests {
         let fixture = managed_stage_fixture("managed-env-mirror");
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
-        let second = fixture.second.clone();
+        let second = fixture.second;
         let id = empty_env_id();
         let projection = vec![
             env_entry("k2", "x\"y", &second),
             env_entry("k1", "v1", &first),
         ];
-        stage_env_generation(&workspace, &id, &projection).expect("stage");
+        drop(stage_env_generation(&workspace, &id, &projection).expect("stage"));
         let dir = state::local_dir(&workspace)
             .join(ENVIRONMENTS_DIR_NAME)
             .join(id.as_str());
@@ -221,20 +220,20 @@ mod tests {
             !dir.join("values.json.next").exists(),
             "staging file is always published"
         );
-        stage_env_generation(&workspace, &id, &projection).expect("restage");
+        drop(stage_env_generation(&workspace, &id, &projection).expect("restage"));
         assert_eq!(
             fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
             first
         );
         fs::remove_file(dir.join("artifacts/k1")).expect("remove leaf");
         symlink_leaf(&second, &dir.join("artifacts/k1")).expect("stale leaf");
-        stage_env_generation(&workspace, &id, &projection).expect("repair stale");
+        drop(stage_env_generation(&workspace, &id, &projection).expect("repair stale"));
         assert_eq!(
             fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
             first
         );
         let doubled = vec![env_entry("k1", "v1", &first), env_entry("k1", "v1", &first)];
-        stage_env_generation(&workspace, &id, &doubled).expect("identical duplicates");
+        drop(stage_env_generation(&workspace, &id, &doubled).expect("identical duplicates"));
     }
 
     #[test]
@@ -242,7 +241,7 @@ mod tests {
         let fixture = managed_stage_fixture("managed-env-reject");
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
-        let second = fixture.second.clone();
+        let second = fixture.second;
         let id = empty_env_id();
         for key in ["", "a/b", ".", ".."] {
             let message = stage_env_generation(&workspace, &id, &[env_entry(key, "v", &first)])
@@ -264,37 +263,37 @@ mod tests {
             .expect_err("missing artifact")
             .to_string();
         assert!(message.contains("Bazel owns materialization"), "{message}");
-        let dir_id = GenerationId::new(&"4".repeat(64)).expect("fixture id");
+        let dir_id = dx_setup::GenerationId::new(&"4".repeat(64)).expect("fixture id");
         let (dir, _lease) =
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, dir_id.as_str())
                 .expect("gen dir");
         fs::create_dir_all(dir.join("artifacts")).expect("artifacts dir");
         fs::create_dir_all(dir.join("artifacts/k")).expect("blocking dir");
-        let message = stage_env_generation(&workspace, &dir_id, &[env_entry("k", "v", &first)])
+        let message_5 = stage_env_generation(&workspace, &dir_id, &[env_entry("k", "v", &first)])
             .expect_err("generation collision")
             .to_string();
         assert!(
-            message.contains("collides within its generation"),
-            "{message}"
+            message_5.contains("collides within its generation"),
+            "{message_5}"
         );
-        let blocked_id = GenerationId::new(&"5".repeat(64)).expect("fixture id");
+        let blocked_id = dx_setup::GenerationId::new(&"5".repeat(64)).expect("fixture id");
         let (blocked_dir, _held) =
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, blocked_id.as_str())
                 .expect("gen dir");
         fs::write(blocked_dir.join("artifacts"), "file").expect("blocking file");
-        let message = stage_env_generation(&workspace, &blocked_id, &[env_entry("k", "v", &first)])
+        let message_4 = stage_env_generation(&workspace, &blocked_id, &[env_entry("k", "v", &first)])
             .expect_err("artifacts creation")
             .to_string();
-        assert!(message.contains("cannot create"), "{message}");
-        let publish_id = GenerationId::new(&"7".repeat(64)).expect("fixture id");
+        assert!(message_4.contains("cannot create"), "{message_4}");
+        let publish_id = dx_setup::GenerationId::new(&"7".repeat(64)).expect("fixture id");
         let (publish_dir, _published) =
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, publish_id.as_str())
                 .expect("gen dir");
         fs::create_dir_all(publish_dir.join("values.json")).expect("blocking dir");
-        let message = stage_env_generation(&workspace, &publish_id, &[env_entry("k", "v", &first)])
+        let message_3 = stage_env_generation(&workspace, &publish_id, &[env_entry("k", "v", &first)])
             .expect_err("values publish")
             .to_string();
-        assert!(message.contains("cannot publish"), "{message}");
+        assert!(message_3.contains("cannot publish"), "{message_3}");
     }
 
     #[test]
@@ -303,9 +302,9 @@ mod tests {
         let fixture = managed_stage_fixture("managed-env-fs");
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
-        let second = fixture.second.clone();
+        let second = fixture.second;
         let id = empty_env_id();
-        stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage");
+        drop(stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage"));
         let dir = state::local_dir(&workspace)
             .join(ENVIRONMENTS_DIR_NAME)
             .join(id.as_str());
@@ -314,13 +313,13 @@ mod tests {
         let linked = stage_env_generation(&workspace, &id, &[env_entry("fresh", "v", &second)]);
         set_mode(&dir.join("artifacts"), 0o755);
         if dx_test_scratch::running_as_root() {
-            replaced.expect("root replaces");
-            linked.expect("root links");
+            drop(replaced.expect("root replaces"));
+            drop(linked.expect("root links"));
             return;
         }
         let message = replaced.expect_err("cannot replace").to_string();
         assert!(message.contains("cannot replace"), "{message}");
-        let message = linked.expect_err("cannot link").to_string();
-        assert!(message.contains("cannot link"), "{message}");
+        let message_2 = linked.expect_err("cannot link").to_string();
+        assert!(message_2.contains("cannot link"), "{message_2}");
     }
 }

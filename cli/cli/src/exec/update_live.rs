@@ -1,51 +1,37 @@
-use dx_process::PinnedVar;
 use dx_process::{ChildStatus, Runner};
-use dx_update::backend;
-use dx_update::backend::UV_VERSION_LINE;
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::collections::HashMap;
-use std::fs;
 use std::io;
 use std::path::Path;
+use alloc::rc::Rc;
+use dx_update::backend;
+use dx_update::backend::UV_VERSION_LINE;
+use std::fs;
 use std::path::PathBuf;
-use std::rc::Rc;
 
 pub(super) struct ScriptRunner {
-    pub(super) calls: Rc<RefCell<Vec<Vec<String>>>>,
-    pub(super) codes: RefCell<HashMap<String, Option<i32>>>,
-    pub(super) io_error: bool,
-    pub(super) hermetic_envs: RefCell<Vec<Vec<(String, String)>>>,
-    pub(super) pinned: bool,
-    pub(super) version: Option<String>,
-    pub(super) launches: RefCell<Vec<Launch>>,
-    pub(super) writes: RefCell<Vec<(PathBuf, Vec<u8>)>>,
-    pub(super) staged_outputs: RefCell<Vec<(String, Vec<u8>)>>,
+    pub calls: Rc<RefCell<Vec<Vec<String>>>>,
+    pub codes: RefCell<HashMap<String, Option<i32>>>,
+    pub io_error: bool,
+    pub hermetic_envs: RefCell<Vec<Vec<(String, String)>>>,
+    pub pinned: bool,
+    pub version: Option<String>,
+    pub launches: RefCell<Vec<Launch>>,
+    pub writes: RefCell<Vec<(PathBuf, Vec<u8>)>>,
+    pub staged_outputs: RefCell<Vec<(String, Vec<u8>)>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Launch {
-    pub(super) argv: Vec<String>,
-    pub(super) cwd: PathBuf,
-    pub(super) env: Vec<(String, String)>,
-    pub(super) hermetic: bool,
-}
-
-fn maven_pin() -> String {
-    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
-    format!("@{}//:pin", hub.hub)
-}
-
-pub(super) fn fake_pinned(name: &str) -> String {
-    if cfg!(windows) {
-        format!("C:\\hermetic\\{name}")
-    } else {
-        format!("/hermetic/{name}")
-    }
+    pub argv: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: Vec<(String, String)>,
+    pub hermetic: bool,
 }
 
 impl ScriptRunner {
     pub(super) fn new(codes: &[(&str, Option<i32>)]) -> Self {
-        ScriptRunner {
+        Self {
             calls: Rc::new(RefCell::new(Vec::new())),
             codes: RefCell::new(
                 codes
@@ -104,7 +90,7 @@ impl ScriptRunner {
             }
         }
         let key = Self::key_for(argv);
-        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0));
+        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0_i32));
         Ok(ChildStatus { code, signal: None })
     }
 
@@ -218,16 +204,29 @@ impl Runner for ScriptRunner {
         let name = match var {
             "DX_UV_BIN" => "uv",
             "DX_UV_PYTHON" => "python3",
-            _ => return PinnedVar::Unset,
+            _ => return dx_process::PinnedVar::Unset,
         };
         if self.pinned {
-            PinnedVar::Path(fake_pinned(name).into())
+            dx_process::PinnedVar::Path(fake_pinned(name).into())
         } else {
-            PinnedVar::Unset
+            dx_process::PinnedVar::Unset
         }
     }
 
     fn tool_version(&self, _path: &Path) -> Option<String> {
         self.version.clone()
+    }
+}
+
+fn maven_pin() -> String {
+    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
+    format!("@{}//:pin", hub.hub)
+}
+
+pub(super) fn fake_pinned(name: &str) -> String {
+    if cfg!(windows) {
+        format!("C:\\hermetic\\{name}")
+    } else {
+        format!("/hermetic/{name}")
     }
 }

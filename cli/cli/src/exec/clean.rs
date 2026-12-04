@@ -1,32 +1,29 @@
-use dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
 use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
 use dx_atomic_fs::lease;
 use dx_atomic_fs::managed::{EntryKind, classify, remove_managed};
 use dx_error::DxError;
-use dx_exec_core::common;
 use dx_exec_core::common::{
     CODE_BAZEL_FAILED, CODE_CLEAN_FAILED, CODE_CLEAN_REMOVED, Env, check_stdout_write, emit_built,
     emit_event, emit_started, operational, report_dx_error, run_bazel_output,
 };
-use dx_output::OutputMode;
 use dx_output::{FinishedCounts, NoticeEvent, command_finished, notice_event};
 use dx_path::state::{CLEAN_ENTRIES, LEASES, LOCAL_DIR, local_dir};
 use dx_plan::args::Invocation;
-use dx_worktree::bazel;
-use io::ErrorKind;
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::time::Duration;
+use core::time::Duration;
+use dx_exec_core::common;
+use dx_worktree::bazel;
 
 #[cfg(not(test))]
-const CLEAN_LOCK_TIMEOUT: Duration = DEFAULT_COMMIT_LOCK_TIMEOUT;
+const CLEAN_LOCK_TIMEOUT: Duration = dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
 #[cfg(test)]
 const CLEAN_LOCK_TIMEOUT: Duration = Duration::from_millis(200);
 
 struct Removed {
-    path: String,
     bytes: u64,
+    path: String,
 }
 
 fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {
@@ -51,12 +48,13 @@ pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
         ..
     } = env;
     let bazel_clean = bazel_clean_argv(invocation);
-    if let Some(argv) = &bazel_clean
-        && let Some(reason) = bazel::refusal(workspace, argv.get(1..).unwrap_or_default())
+    if let Some(argv) = bazel_clean.as_ref()
+        && let Some(reason) =
+            bazel::refusal(workspace, argv.get(1..).unwrap_or_default())
     {
         return common::refusal(invocation.output, out, err, reason);
     }
-    let json = invocation.output == OutputMode::Json;
+    let json = invocation.output == dx_output::OutputMode::Json;
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
@@ -105,9 +103,9 @@ pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
             return exit;
         }
     }
-    if let Some(argv) = &bazel_clean {
+    if let Some(argv) = bazel_clean.as_ref() {
         match run_bazel_output(invocation.output, out, err, workspace, runner, argv, &[]) {
-            Ok(0) => {}
+            Ok(0_i32) => {}
             Ok(code) => {
                 let message = format!("`bazel clean` exited with {code}");
                 return operational(invocation, out, err, CODE_BAZEL_FAILED, &message);
@@ -175,7 +173,7 @@ fn remove_empty_dir(path: &Path) {
         return;
     };
     let kind = error.kind();
-    if kind != ErrorKind::NotFound && kind != ErrorKind::DirectoryNotEmpty {
+    if kind != io::ErrorKind::NotFound && kind != io::ErrorKind::DirectoryNotEmpty {
         tracing::info!(%error, path = %path.display(), "cannot remove lease directory");
     }
 }
@@ -185,25 +183,25 @@ fn remove_dead_leases(root: &Path, display: &str, removed: &mut Vec<Removed>) ->
         return Ok(());
     };
     for kind in kinds {
-        let kind = kind?;
-        if !kind.file_type()?.is_dir() {
+        let kind_2 = kind?;
+        if !kind_2.file_type()?.is_dir() {
             continue;
         }
-        for file in fs::read_dir(kind.path())? {
-            let file = file?;
-            let path = file.path();
+        for file in fs::read_dir(kind_2.path())? {
+            let file_2 = file?;
+            let path = file_2.path();
             let Some(held) = lease::try_lock_file(&path, false)? else {
                 continue;
             };
             drop(held);
             let shown = format!(
                 "{display}/{}/{}",
-                kind.file_name().to_string_lossy(),
-                file.file_name().to_string_lossy()
+                kind_2.file_name().to_string_lossy(),
+                file_2.file_name().to_string_lossy()
             );
             remove_entry(&path, &shown, removed)?;
         }
-        remove_empty_dir(&kind.path());
+        remove_empty_dir(&kind_2.path());
     }
     remove_empty_dir(root);
     Ok(())
@@ -226,11 +224,13 @@ fn tree_bytes(path: &Path) -> u64 {
 mod tests {
     use super::super::test_support::*;
     use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
+    use core::time::Duration;
+    use dx_atomic_fs::lease;
     use dx_atomic_fs::lease::GenerationUse;
+    use std::fs;
     use dx_worktree::bazel::SLOT_CLEAN;
     use dx_worktree::pool::Record;
     use std::path::PathBuf;
-    use std::time::Duration;
 
     fn local(harness: &Harness, name: &str) -> PathBuf {
         harness.workspace.join(".dx/local").join(name)
@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn clean_removes_rebuildable_entries_and_keeps_user_data() {
         let harness = Harness::new("clean-reset");
-        commit_clean_pair(&harness, '1', '2');
+        drop(commit_clean_pair(&harness, '1', '2'));
         for name in ["bin", "bin.next", "bin.prev", "ide", "docs", "profile"] {
             fill(&harness, name);
         }
@@ -255,7 +255,7 @@ mod tests {
         fs::write(local(&harness, "results.json"), "{}").expect("results");
         fs::write(local(&harness, "fingerprint"), "f").expect("fingerprint");
         let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         for name in [
             "setups",
             "environments",
@@ -286,7 +286,7 @@ mod tests {
     fn clean_without_local_state_succeeds() {
         let harness = Harness::new("clean-empty");
         let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(!local(&harness, "").exists());
     }
 
@@ -297,7 +297,7 @@ mod tests {
         let committed = harness.workspace.join(".dx/advisory.toml");
         fs::write(&committed, "keep").expect("committed file");
         let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(committed.exists());
     }
 
@@ -307,15 +307,23 @@ mod tests {
         let root = local(&harness, "");
         let held = "a".repeat(64);
         let dead = "b".repeat(64);
-        let _lease =
-            lease::acquire_shared(&root, GenerationUse::Environment, &held, Duration::ZERO)
-                .expect("live lease");
+        let _lease = lease::acquire_shared(
+            &root,
+            GenerationUse::Environment,
+            &held,
+            Duration::ZERO,
+        )
+        .expect("live lease");
         drop(
-            lease::try_acquire_exclusive(&root, GenerationUse::Environment, &dead)
-                .expect("dead lease"),
+            lease::try_acquire_exclusive(
+                &root,
+                GenerationUse::Environment,
+                &dead,
+            )
+            .expect("dead lease"),
         );
         let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         let dir = local(&harness, "leases/environments");
         assert!(dir.join(format!("{held}.lock")).exists());
         assert!(!dir.join(format!("{dead}.lock")).exists());
@@ -327,15 +335,15 @@ mod tests {
         fill(&harness, "bin");
         fill(&harness, "ide");
         let (code, out, err) = harness.run(&["clean", "--output=json"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         let events = json_events(&out);
         let notices: Vec<_> = events_of_kind(&events, "notice");
         assert_eq!(notices.len(), 3, "{out}");
-        assert!(notices.iter().all(|num| num["code"] == "clean_removed"));
+        assert!(notices.iter().all(|n| n["code"] == "clean_removed"));
         assert_eq!(notices[0]["path"], ".dx/local/bin");
         assert_eq!(notices[0]["message"], "removed .dx/local/bin (1 bytes)");
         assert_eq!(notices[2]["message"], "removed 2 paths (2 bytes)");
-        assert_eq!(events.last().expect("finished")["exit_code"], 0);
+        assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
     }
 
     #[test]
@@ -349,7 +357,7 @@ mod tests {
         .expect("hold the lock");
         fs::write(local(&harness, ".commit.lock.holder"), "dx sync (pid 7)").expect("holder");
         let (code, out, err) = harness.run(&["clean", "--output=json"]);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("clean_failed"), "{out}");
         assert!(out.contains("dx sync (pid 7)"), "{out}");
         assert!(
@@ -367,7 +375,7 @@ mod tests {
             let harness = Harness::new("clean-bazel");
             let startup = "--bazel-startup-option=--output_base=/slot/ob";
             let (code, out, err) = harness.run(&["clean", flag, startup]);
-            assert_eq!(code, 0, "{out}{err}");
+            assert_eq!(code, 0_i32, "{out}{err}");
             let calls = harness.build_argv.borrow();
             assert_eq!(calls.len(), 1, "{calls:?}");
             let argv = &calls[0];
@@ -388,15 +396,15 @@ mod tests {
         fs::create_dir_all(&main).expect("main");
         fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");
         let git = |args: &[&str]| dx_test_scratch::git(&main, scratch.path(), args).expect("git");
-        git(&["init", "--quiet", "--initial-branch=main"]);
-        git(&["commit", "--quiet", "--allow-empty", "-m", "base"]);
-        git(&[
+        drop(git(&["init", "--quiet", "--initial-branch=main"]));
+        drop(git(&["commit", "--quiet", "--allow-empty", "-m", "base"]));
+        drop(git(&[
             "worktree",
             "add",
             "--quiet",
             "--detach",
             slot.to_str().expect("utf8"),
-        ]);
+        ]));
         let record = Record {
             slot: 1,
             held: true,
@@ -426,23 +434,23 @@ mod tests {
         fill(&harness, "bin");
         let startup = "--bazel-startup-option=--output_base=/slot/ob";
         let (code, out, err) = harness.run(&["clean", "--bazel", startup]);
-        assert_eq!(code, 2, "{out}{err}");
+        assert_eq!(code, 2_i32, "{out}{err}");
         assert!(err.contains(SLOT_CLEAN), "{err}");
         assert!(harness.build_argv.borrow().is_empty());
         assert!(
             local(&harness, "bin").exists(),
             "a refused clean deletes nothing"
         );
-        let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        let (code_2, out_2, err_2) = harness.run(&["clean"]);
+        assert_eq!(code_2, 0_i32, "{out_2}{err_2}");
     }
 
     #[test]
     fn clean_reports_a_failing_bazel_clean() {
         let mut harness = Harness::new("clean-bazel-fails");
-        harness.bazel_code = 7;
+        harness.bazel_code = 7_i32;
         let (code, out, err) = harness.run(&["clean", "--bazel"]);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(err.contains("bazel clean"), "{err}");
     }
 
@@ -451,7 +459,7 @@ mod tests {
         let harness = Harness::new("clean-refusals");
         for words in [&["clean", "--apply"][..], &["clean", "//a:b"][..]] {
             let (code, out, err) = harness.run(words);
-            assert_eq!(code, 2, "{out}{err}");
+            assert_eq!(code, 2_i32, "{out}{err}");
         }
     }
 }

@@ -29,7 +29,7 @@ pub(super) fn plan(
             let Some(manifest) = set
                 .manifests
                 .first()
-                .and_then(|module| module.rsplit('/').next())
+                .and_then(|map_value| map_value.rsplit('/').next())
             else {
                 return Err(BackendError::Unsupported {
                     set: set.name.clone(),

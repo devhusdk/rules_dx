@@ -1,8 +1,12 @@
+/// Quotes `text` as one single-quoted shell word.
+#[inline]
 #[must_use]
 pub fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
+/// Quotes `word` only when the shell would split or expand it.
+#[inline]
 #[must_use]
 pub fn word(word: &str) -> String {
     let safe = !word.is_empty()
@@ -12,6 +16,8 @@ pub fn word(word: &str) -> String {
     if safe { word.to_owned() } else { quote(word) }
 }
 
+/// Joins `words` into one shell line.
+#[inline]
 #[must_use]
 pub fn join(words: &[String]) -> String {
     words

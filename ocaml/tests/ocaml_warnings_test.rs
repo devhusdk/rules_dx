@@ -2,9 +2,9 @@
 //!
 //! The set is `+a` minus the documented exclusions, so a compiler upgrade that adds a warning is
 //! picked up without edits.
+use core::sync::atomic::{AtomicUsize, Ordering};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use dx_testing::{Run, command_for, env_file, path_text, read, scratch_dir, write};
 
@@ -61,7 +61,7 @@ fn ocamlc(args: &[String]) -> Run {
     let lib = path_text(stdlib.parent().expect("stdlib directory"));
     let mut command = command_for(&env_file("OCAMLC"), &[("OCAMLLIB", &lib)]).expect("command");
     command.args(args);
-    dx_testing::run_command(&mut command, std::time::Duration::from_secs(60)).expect("ocamlc runs")
+    dx_testing::run_command(&mut command, core::time::Duration::from_secs(60)).expect("ocamlc runs")
 }
 
 fn real_warnings() -> Set {
@@ -94,7 +94,7 @@ fn enabled(spec: &str, all: &Set) -> Set {
         let touched: Set = if body == "a" {
             all.clone()
         } else {
-            std::iter::once(body.parse().expect("warning number")).collect()
+            core::iter::once(body.parse().expect("warning number")).collect()
         };
         if sign == '+' {
             on.extend(touched);

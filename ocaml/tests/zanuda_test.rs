@@ -19,7 +19,8 @@ fn zanuda(args: &[&str]) -> Run {
     )
     .expect("command");
     command.current_dir(runfiles_root()).args(args);
-    dx_testing::run_command(&mut command, std::time::Duration::from_secs(120)).expect("zanuda runs")
+    dx_testing::run_command(&mut command, core::time::Duration::from_secs(120))
+        .expect("zanuda runs")
 }
 
 fn lint(list: &Path, report: &Path) -> Run {

@@ -730,7 +730,7 @@ fn is_sha256_hex(text: &str) -> bool {
 }
 
 #[must_use]
-pub fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
+pub(crate) fn bazel_version_cmp(left: &str, right: &str) -> Ordering {
     fn split(version: &str) -> (&str, &str) {
         let main = version.split('+').next().unwrap_or_default();
         match main.split_once('-') {

@@ -30,7 +30,7 @@ pub fn go_in_scope(scope: &str, version: &str) -> bool {
     go_assess(scope, version) == VersionScope::Affected
 }
 
-pub fn go_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn go_assess(scope: &str, version: &str) -> VersionScope {
     if scope.trim().is_empty() {
         return VersionScope::Unaffected;
     }

@@ -14,14 +14,14 @@ pub enum IdClass {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord)]
-pub enum TierOutcome {
+pub(crate) enum TierOutcome {
     Allow,
     Review,
     Deny,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum LicenseExpr {
+pub(crate) enum LicenseExpr {
     Ident(String),
     Or(Vec<LicenseExpr>),
     And(Vec<LicenseExpr>),
@@ -34,7 +34,7 @@ pub enum LicenseExpr {
 }
 
 #[must_use]
-pub fn parse_license(text: &str) -> LicenseExpr {
+pub(crate) fn parse_license(text: &str) -> LicenseExpr {
     let parsed = spdx::Expression::parse(text)
         .or_else(|_| spdx::Expression::parse_mode(text, spdx::ParseMode::LAX));
     let Ok(expr) = parsed else {

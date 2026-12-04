@@ -6,19 +6,19 @@ use std::time::Duration;
 use super::advisory;
 use super::vuln::{Advisory, AdvisoryKind};
 
-pub const PARALLEL_MAX: u32 = 16;
+pub(crate) const PARALLEL_MAX: u32 = 16;
 
 const BODY_LIMIT: u64 = 2 << 30;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct FetchLimits {
+pub(crate) struct FetchLimits {
     pub connect_timeout_seconds: u32,
     pub stall_timeout_seconds: u32,
     pub retries: u32,
     pub retry_delay_seconds: u32,
 }
 
-pub const DEFAULT_LIMITS: FetchLimits = FetchLimits {
+pub(crate) const DEFAULT_LIMITS: FetchLimits = FetchLimits {
     connect_timeout_seconds: 30,
     stall_timeout_seconds: 60,
     retries: 3,
@@ -26,7 +26,7 @@ pub const DEFAULT_LIMITS: FetchLimits = FetchLimits {
 };
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-pub enum FetchError {
+pub(crate) enum FetchError {
     #[error("{url:?} is not an https or file URL")]
     BadUrl { url: String },
     #[error("fetch limits {limits:?} leave no room for one transfer")]
@@ -53,7 +53,7 @@ pub enum FetchError {
     },
 }
 
-pub fn check_fetch(downloads: &[(String, PathBuf)], limits: FetchLimits) -> Result<(), FetchError> {
+pub(crate) fn check_fetch(downloads: &[(String, PathBuf)], limits: FetchLimits) -> Result<(), FetchError> {
     for (url, _) in downloads {
         if !advisory::is_accepted_url(url) {
             return Err(FetchError::BadUrl { url: url.clone() });
@@ -88,7 +88,7 @@ pub fn fetch_many(downloads: &[(String, PathBuf)]) -> Result<(), FetchError> {
     fetch_many_with(downloads, DEFAULT_LIMITS, PARALLEL_MAX)
 }
 
-pub fn fetch_many_with(
+pub(crate) fn fetch_many_with(
     downloads: &[(String, PathBuf)],
     limits: FetchLimits,
     parallel_max: u32,
@@ -149,7 +149,7 @@ const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_total_bytes: 4 << 30,
 };
 
-pub fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
+pub(crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
     let mut entries = Vec::new();
     dx_archive::visit(
         std::io::Cursor::new(archive),
@@ -174,7 +174,7 @@ pub fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> 
     merge_entries(family, &entries)
 }
 
-pub fn merge_entries(family: &str, entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, FetchError> {
+pub(crate) fn merge_entries(family: &str, entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, FetchError> {
     let mut ordered: Vec<&(String, Vec<u8>)> = entries.iter().collect();
     ordered.sort_by(|left, right| left.0.cmp(&right.0));
     if ordered.is_empty() {

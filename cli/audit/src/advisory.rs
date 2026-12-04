@@ -4,9 +4,9 @@ pub const CODE_ADVISORY_REFRESH_FAILED: &str = "advisory_refresh_failed";
 
 pub const CACHE_REL: &str = ".dx/local/advisory";
 
-pub const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
+pub(crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
 
-pub const TRIVY_DIR: &str = "trivy";
+pub(crate) const TRIVY_DIR: &str = "trivy";
 
 #[must_use]
 pub fn advisory_family(set: &str) -> Option<&'static str> {
@@ -53,7 +53,7 @@ pub fn source_url(url: &str, base: Option<&str>) -> String {
 }
 
 #[must_use]
-pub fn is_accepted_url(url: &str) -> bool {
+pub(crate) fn is_accepted_url(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("file://")) && url::Url::parse(url).is_ok()
 }
 
@@ -110,7 +110,7 @@ pub fn prune_other_days(workspace: &Path, today: &str, name: &str) {
 }
 
 #[must_use]
-pub fn is_audit_date(value: &str) -> bool {
+pub(crate) fn is_audit_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 10 || bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') {
         return false;

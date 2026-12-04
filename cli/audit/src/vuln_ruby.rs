@@ -13,7 +13,7 @@ struct GemVersion {
 }
 
 #[must_use]
-pub fn split_gem_lock_version(text: &str) -> (&str, Option<&str>) {
+pub(crate) fn split_gem_lock_version(text: &str) -> (&str, Option<&str>) {
     match text.split_once('-') {
         Some((version, platform)) if !platform.is_empty() => (version, Some(platform)),
         _ => (text, None),
@@ -204,7 +204,7 @@ fn satisfies(op: Op, bound: &GemVersion, version: &GemVersion) -> Option<bool> {
 }
 
 #[must_use]
-pub fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) -> VersionScope {
+pub(crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>) -> VersionScope {
     let scope = scope.trim();
     let version = version.trim();
     if scope.is_empty() || version.is_empty() {

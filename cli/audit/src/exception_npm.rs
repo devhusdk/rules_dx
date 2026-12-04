@@ -8,7 +8,7 @@ pub fn npm_in_scope(scope: &str, version: &str) -> bool {
 }
 
 #[must_use]
-pub fn npm_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn npm_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {

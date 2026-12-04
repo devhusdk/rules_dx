@@ -2,7 +2,7 @@ use crate::locks::sort_unique;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
-pub const FPM_SET: &str = "fpm";
+pub(crate) const FPM_SET: &str = "fpm";
 
 pub fn parse_fpm_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = crate::locks::strip_bom(text);

@@ -40,7 +40,7 @@ impl AuditReport {
     }
 
     #[must_use]
-    pub fn is_clean(&self) -> bool {
+    pub(crate) fn is_clean(&self) -> bool {
         !self.outcomes.is_empty()
             && self
                 .outcomes

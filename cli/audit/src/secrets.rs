@@ -9,23 +9,23 @@ pub fn resolve_command() -> String {
     format!("export \"$(dx tool_resolve --label {TOOL_LABEL} --var {TOOL_ENV_VAR} --print)\"")
 }
 
-pub const SARIF_FORMAT: &str = "sarif";
+pub(crate) const SARIF_FORMAT: &str = "sarif";
 
-pub const REDACT_FLAG: &str = "--redact";
+pub(crate) const REDACT_FLAG: &str = "--redact";
 
-pub const REPORT_FORMAT_FLAG: &str = "--report-format";
+pub(crate) const REPORT_FORMAT_FLAG: &str = "--report-format";
 
-pub const REPORT_PATH_FLAG: &str = "--report-path";
+pub(crate) const REPORT_PATH_FLAG: &str = "--report-path";
 
-pub const EXIT_CODE_FLAG: &str = "--exit-code";
+pub(crate) const EXIT_CODE_FLAG: &str = "--exit-code";
 
-pub const CONFIG_FLAG: &str = "--config";
+pub(crate) const CONFIG_FLAG: &str = "--config";
 
 pub const CONFIG_FILE_NAME: &str = ".gitleaks.toml";
 
 pub const BASE_CONFIG_PATH: &str = ".dx/config/gitleaks/base.toml";
 
-pub const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
+pub(crate) const IGNORE_PATH_FLAG: &str = "--gitleaks-ignore-path";
 
 pub const IGNORED_QUERY: [&str; 6] = [
     "ls-files",

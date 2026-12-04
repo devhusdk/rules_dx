@@ -3,15 +3,15 @@ use crate::secrets::{
     REPORT_PATH_FLAG, SARIF_FORMAT,
 };
 
-pub const SECRETS_SUBCOMMAND: &str = "detect";
+pub(crate) const SECRETS_SUBCOMMAND: &str = "detect";
 
-pub const NO_GIT_FLAG: &str = "--no-git";
+pub(crate) const NO_GIT_FLAG: &str = "--no-git";
 
-pub const SOURCE_FLAG: &str = "--source";
+pub(crate) const SOURCE_FLAG: &str = "--source";
 
-pub const WORKSPACE_SOURCE: &str = ".";
+pub(crate) const WORKSPACE_SOURCE: &str = ".";
 
-pub const SECRETS_ERROR_EXIT: &str = "2";
+pub(crate) const SECRETS_ERROR_EXIT: &str = "2";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BackendPlan {

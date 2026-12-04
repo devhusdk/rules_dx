@@ -47,7 +47,7 @@ fn comparable_maven(version: &str) -> ComparableVersion {
 }
 
 #[must_use]
-pub fn maven_compare(left: &str, right: &str) -> Ordering {
+pub(crate) fn maven_compare(left: &str, right: &str) -> Ordering {
     comparable_maven(left).cmp(&comparable_maven(right))
 }
 
@@ -161,7 +161,7 @@ pub fn maven_in_scope(scope: &str, version: &str) -> bool {
 }
 
 #[must_use]
-pub fn maven_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {

@@ -9,7 +9,7 @@ use crate::base::base_text;
 use dx_config::conventions::pattern_covers;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct PolicyTables {
+pub(crate) struct PolicyTables {
     pub blocked: BTreeSet<String>,
     pub allow: BTreeSet<String>,
     pub review: BTreeSet<String>,
@@ -17,7 +17,7 @@ pub struct PolicyTables {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SetAdjustment {
+pub(crate) struct SetAdjustment {
     pub set: String,
     pub review: BTreeSet<String>,
 }
@@ -102,7 +102,7 @@ impl Distribution {
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct LicenseException {
+pub(crate) struct LicenseException {
     pub package: String,
     pub set: String,
     pub license: String,
@@ -165,7 +165,7 @@ pub fn license_exception_covers(exception: &LicenseException, finding: &LicenseF
 }
 
 #[must_use]
-pub fn is_obsolete(exception: &LicenseException, findings: &[LicenseFinding]) -> bool {
+pub(crate) fn is_obsolete(exception: &LicenseException, findings: &[LicenseFinding]) -> bool {
     !findings.iter().any(|finding| {
         crate::vuln::same_package(&finding.set, &exception.package, &finding.package)
             && finding.set == exception.set
@@ -203,7 +203,7 @@ pub struct LicenseInventory {
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct InventoryText {
+pub(crate) struct InventoryText {
     pub url: String,
     pub sha256: String,
 }

@@ -80,18 +80,18 @@ pub struct VulnFinding {
     pub kind: AdvisoryKind,
 }
 
-pub const REASON_GIT: &str = "unsupported git revision";
-pub const REASON_PRIVATE: &str = "unidentified private package";
-pub const REASON_VERSION_SYNTAX: &str = "unsupported version syntax";
+pub(crate) const REASON_GIT: &str = "unsupported git revision";
+pub(crate) const REASON_PRIVATE: &str = "unidentified private package";
+pub(crate) const REASON_VERSION_SYNTAX: &str = "unsupported version syntax";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum VersionScope {
+pub(crate) enum VersionScope {
     Affected,
     Unaffected,
     Incomplete,
 }
 
-pub fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> VersionScope {
+pub(crate) fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> VersionScope {
     let mut result = VersionScope::Unaffected;
     for outcome in outcomes {
         match outcome {
@@ -110,12 +110,12 @@ pub struct Unassessed {
     pub reason: &'static str,
 }
 
-pub const UNKNOWN_SEVERITY: &str = "unknown";
+pub(crate) const UNKNOWN_SEVERITY: &str = "unknown";
 
 pub const VULN_RULE_PREFIX: &str = "vuln";
 
 #[must_use]
-pub fn normalize_level(severity: &str) -> &'static str {
+pub(crate) fn normalize_level(severity: &str) -> &'static str {
     match severity.trim().to_ascii_lowercase().as_str() {
         "medium" | "low" | "moderate" | "warning" => "warning",
         _ => "error",
@@ -123,7 +123,7 @@ pub fn normalize_level(severity: &str) -> &'static str {
 }
 
 #[must_use]
-pub fn canonical_severity(severity: &str) -> String {
+pub(crate) fn canonical_severity(severity: &str) -> String {
     let trimmed = severity.trim();
     if trimmed.is_empty() {
         UNKNOWN_SEVERITY.to_owned()

@@ -18,7 +18,7 @@ fn single_exact_clause(scope: &str) -> bool {
 }
 
 #[must_use]
-pub fn pypi_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn pypi_assess(scope: &str, version: &str) -> VersionScope {
     let scope = scope.trim();
     if scope.is_empty() {
         return VersionScope::Unaffected;

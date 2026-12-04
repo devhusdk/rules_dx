@@ -4,7 +4,7 @@ use dx_error::DxError;
 
 const PYPI_HOST: &str = "pypi.org";
 
-pub const UV_SET: &str = "uv";
+pub(crate) const UV_SET: &str = "uv";
 
 pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     let text = crate::locks::strip_bom(text);

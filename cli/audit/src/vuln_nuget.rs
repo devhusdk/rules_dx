@@ -114,7 +114,7 @@ fn parse_nuget_version(version: &str) -> Option<NugetVersion> {
 }
 
 #[must_use]
-pub fn nuget_compare(left: &str, right: &str) -> std::cmp::Ordering {
+pub(crate) fn nuget_compare(left: &str, right: &str) -> std::cmp::Ordering {
     let left_parsed = parse_nuget_version(left);
     let right_parsed = parse_nuget_version(right);
     match (left_parsed, right_parsed) {
@@ -193,7 +193,7 @@ pub fn nuget_in_scope(scope: &str, version: &str) -> bool {
 }
 
 #[must_use]
-pub fn nuget_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
     let scope_trimmed = scope.trim();
     let version_trimmed = version.trim();
     if scope_trimmed.is_empty() {

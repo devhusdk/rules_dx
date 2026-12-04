@@ -2,7 +2,7 @@ use crate::vuln::LockedPackage;
 use dx_error::DxError;
 
 #[must_use]
-pub fn is_npm_git_reference(text: &str) -> bool {
+pub(crate) fn is_npm_git_reference(text: &str) -> bool {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return false;

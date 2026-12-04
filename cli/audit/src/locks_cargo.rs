@@ -39,7 +39,7 @@ pub fn parse_cargo_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CargoLockEntry {
+pub(crate) struct CargoLockEntry {
     pub name: String,
     pub version: String,
     pub source: Option<String>,

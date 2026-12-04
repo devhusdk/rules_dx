@@ -30,7 +30,7 @@ impl RiskException {
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct UncoveredAcceptance {
+pub(crate) struct UncoveredAcceptance {
     pub set: String,
     pub reason: String,
     pub expires: String,
@@ -46,7 +46,7 @@ impl UncoveredAcceptance {
 }
 
 #[must_use]
-pub fn or_unknown(value: &str) -> &str {
+pub(crate) fn or_unknown(value: &str) -> &str {
     if value.trim().is_empty() { "?" } else { value }
 }
 
@@ -94,13 +94,13 @@ pub enum SecurityProblem {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct FindingRef {
+pub(crate) struct FindingRef {
     pub advisory: String,
     pub package: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-pub enum ExceptionProblem {
+pub(crate) enum ExceptionProblem {
     #[error("risk exception missing {field}")]
     MissingField { field: &'static str },
     #[error("uncovered acceptance missing {field}")]
@@ -199,7 +199,7 @@ pub fn check_expiry(expires: &str, today: &str) -> Result<(), ExceptionProblem> 
 }
 
 #[must_use]
-pub fn cargo_assess(scope: &str, version: &str) -> VersionScope {
+pub(crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
     if scope.trim().is_empty() {
         return VersionScope::Unaffected;
     }

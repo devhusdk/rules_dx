@@ -1,64 +1,69 @@
+//! .NET API JSON to documentation IR shard converter.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+
+extern crate alloc;
 
 mod convert;
 mod types;
 
-pub use convert::{Settings, convert};
-pub use documentation_ir::tool::{Source, parse_sources};
-pub use types::SCHEMA;
+use convert::{Settings, convert};
+use types::SCHEMA;
 
-use documentation_ir::tool::{FlagError, PathIoError, SourcesError, WriteShardError, path_io};
-use std::fmt;
+use core::error::Error;
+use core::fmt;
+use documentation_ir::tool::{
+    self, FlagError, PathIoError, SourcesError, WriteShardError, parse_sources, path_io,
+};
 use std::path::Path;
 
 #[derive(Debug)]
-pub enum DotnetExtractError {
-    Flag(FlagError),
-    UnknownLanguage {
-        language: String,
-    },
-    Io(PathIoError),
-    Sources(SourcesError),
-    MalformedApi(serde_json::Error),
-    UnsupportedSchema {
-        schema: String,
-    },
-    NoSchema,
+enum DotnetExtractError {
     ApiShape(serde_json::Error),
-    LanguageMismatch {
-        found: String,
-        expected: String,
-    },
-    NoItems,
     DuplicateDocId {
         doc_id: String,
     },
-    UnknownParent {
-        doc_id: String,
-        parent: String,
-    },
-    ParentCycle {
+    EmptyName {
         doc_id: String,
     },
+    Flag(FlagError),
     IdCollision {
         other: String,
         doc_id: String,
         id: String,
     },
-    EmptyName {
+    InvalidIr(documentation_ir::Error),
+    Io(PathIoError),
+    LanguageMismatch {
+        found: String,
+        expected: String,
+    },
+    MalformedApi(serde_json::Error),
+    NoId {
         doc_id: String,
     },
-    UnknownKind {
-        kind: String,
+    NoItems,
+    NoSchema,
+    ParentCycle {
+        doc_id: String,
     },
+    Sources(SourcesError),
     UndeclaredSource {
         doc_id: String,
         file: String,
     },
-    NoId {
-        doc_id: String,
+    UnknownKind {
+        kind: String,
     },
-    InvalidIr(documentation_ir::Error),
+    UnknownLanguage {
+        language: String,
+    },
+    UnknownParent {
+        doc_id: String,
+        parent: String,
+    },
+    UnsupportedSchema {
+        schema: String,
+    },
     Write(WriteShardError),
 }
 
@@ -104,27 +109,37 @@ impl fmt::Display for DotnetExtractError {
     }
 }
 
-impl std::error::Error for DotnetExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for DotnetExtractError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Flag(error) => Some(error),
             Self::Io(error) => Some(error),
             Self::Sources(error) => Some(error),
             Self::MalformedApi(error) | Self::ApiShape(error) => Some(error),
             Self::Write(error) => Some(error),
-            Self::UnknownLanguage { .. }
-            | Self::UnsupportedSchema { .. }
+            Self::UnknownLanguage { language: _ }
+            | Self::UnsupportedSchema { schema: _ }
             | Self::NoSchema
-            | Self::LanguageMismatch { .. }
+            | Self::LanguageMismatch {
+                found: _,
+                expected: _,
+            }
             | Self::NoItems
-            | Self::DuplicateDocId { .. }
-            | Self::UnknownParent { .. }
-            | Self::ParentCycle { .. }
-            | Self::IdCollision { .. }
-            | Self::EmptyName { .. }
-            | Self::UnknownKind { .. }
-            | Self::UndeclaredSource { .. }
-            | Self::NoId { .. }
+            | Self::DuplicateDocId { doc_id: _ }
+            | Self::UnknownParent {
+                doc_id: _,
+                parent: _,
+            }
+            | Self::ParentCycle { doc_id: _ }
+            | Self::IdCollision {
+                other: _,
+                doc_id: _,
+                id: _,
+            }
+            | Self::EmptyName { doc_id: _ }
+            | Self::UnknownKind { kind: _ }
+            | Self::UndeclaredSource { doc_id: _, file: _ }
+            | Self::NoId { doc_id: _ }
             | Self::InvalidIr(_) => None,
         }
     }
@@ -137,27 +152,28 @@ impl From<FlagError> for DotnetExtractError {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub api: String,
-    pub language: String,
-    pub package: String,
-    pub srcs_file: String,
-    pub config: String,
-    pub out: String,
+struct Options {
+    api: String,
+    config: String,
+    language: String,
+    out: String,
+    package: String,
+    srcs_file: String,
 }
 
+/// Run the dotnet_extract tool with command line arguments and return its exit code.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("dotnet_extract", usage(), parse, run, args)
+    tool::run_process("dotnet_extract", usage(), parse, run, args)
 }
 
-#[must_use]
-pub fn usage() -> &'static str {
+const fn usage() -> &'static str {
     "usage: dotnet_extract --api FILE --language csharp|fsharp --package NAME --srcs-file FILE --out FILE [--config TEXT]"
 }
 
-pub fn parse(args: &[String]) -> Result<Options, DotnetExtractError> {
-    let mut flags = documentation_ir::tool::flags(
+fn parse(args: &[String]) -> Result<Options, DotnetExtractError> {
+    let mut flags = tool::flags(
         args,
         &[
             "--api",
@@ -184,7 +200,7 @@ pub fn parse(args: &[String]) -> Result<Options, DotnetExtractError> {
     Ok(options)
 }
 
-pub fn run(options: &Options) -> Result<(), DotnetExtractError> {
+fn run(options: &Options) -> Result<(), DotnetExtractError> {
     let read =
         |path: &str| path_io::read_to_string(Path::new(path)).map_err(DotnetExtractError::Io);
     let json = read(&options.api)?;
@@ -198,7 +214,7 @@ pub fn run(options: &Options) -> Result<(), DotnetExtractError> {
             sources: parse_sources(&srcs).map_err(DotnetExtractError::Sources)?,
         },
     )?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(DotnetExtractError::Write)
+    tool::write_shard(&options.out, &shard).map_err(DotnetExtractError::Write)
 }
 
 #[cfg(test)]

@@ -2,8 +2,8 @@ use super::*;
 
 use std::collections::HashMap;
 
-use crate::{ArgvPolicy, build_workflow_argv_with, startup_argv_with};
 use crate::slot_pool;
+use crate::{ArgvPolicy, build_workflow_argv_with, startup_argv_with};
 use std::env::consts::OS;
 use std::fs;
 use std::path::PathBuf;
@@ -670,9 +670,7 @@ fn a_share_round_trips_through_its_env_value() {
 
 #[test]
 fn the_process_share_clears_only_its_own_value() {
-    let _guard = SHARE_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     set_share(Some(SHARE_4));
     assert_eq!(share(), Some(SHARE_4));
     clear_share(&LocalShare {
@@ -687,9 +685,7 @@ fn the_process_share_clears_only_its_own_value() {
 #[test]
 fn a_live_share_source_is_read_on_every_call() {
     use core::sync::atomic::{AtomicU64, Ordering};
-    let _guard = SHARE_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let cpus = Arc::new(AtomicU64::new(8));
     let seen = Arc::clone(&cpus);
     let token = set_share_source(move || LocalShare {
@@ -722,9 +718,7 @@ fn a_live_share_source_is_read_on_every_call() {
 
 #[test]
 fn a_poisoned_share_lock_is_left_alone() {
-    let _guard = SHARE_LOCK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     set_share(Some(SHARE_4));
     drop(
         thread::spawn(|| {
@@ -1099,9 +1093,8 @@ fn the_last_rc_file_wins_for_resources() {
 
 #[test]
 fn a_platform_config_resource_suppresses_cpu() {
-    let text = format!(
-        "common --enable_platform_specific_config\nbuild:{OS} --local_resources=cpu=2\n"
-    );
+    let text =
+        format!("common --enable_platform_specific_config\nbuild:{OS} --local_resources=cpu=2\n");
     assert!(!ws_policy(&text).local_cpu.contains("build"));
 }
 
@@ -1110,9 +1103,7 @@ fn disk_cache_follows_config_expansion() {
     let policy = ws_policy("build --config=cache\nbuild:cache --disk_cache=/x\n");
     assert_eq!(policy.disk_cache, None);
     assert_eq!(policy.bazel_disk_cache, Some(PathBuf::from("/x")));
-    let text = format!(
-        "common --enable_platform_specific_config\nbuild:{OS} --disk_cache=/p\n"
-    );
+    let text = format!("common --enable_platform_specific_config\nbuild:{OS} --disk_cache=/p\n");
     assert_eq!(ws_policy(&text).bazel_disk_cache, Some(PathBuf::from("/p")));
     let policy = ws_policy("build --disk_cache=/x\nbuild --nodisk_cache\n");
     assert_eq!((policy.disk_cache, policy.bazel_disk_cache), (None, None));
@@ -1254,9 +1245,7 @@ fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
     assert!(head.contains(&"--max_idle_secs=300".to_owned()));
     assert_eq!(
         head.last(),
-        Some(&slot_pool::slot_heap_arg(
-            slot_pool::available_memory()
-        ))
+        Some(&slot_pool::slot_heap_arg(slot_pool::available_memory()))
     );
     let plain = RcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
     assert_eq!(plain.slot_idle_secs, None);

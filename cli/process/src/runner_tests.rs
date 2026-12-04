@@ -2,12 +2,12 @@ use core::sync::atomic::{AtomicI32, Ordering};
 
 use super::*;
 use crate::lib_tests::probe_argv;
-use std::path::PathBuf;
+use core::time::Duration;
 use dx_atomic_fs::lease;
 use std::fs;
 use std::io;
 use std::path::Path;
-use core::time::Duration;
+use std::path::PathBuf;
 
 static STOPPED: AtomicI32 = AtomicI32::new(0);
 
@@ -154,11 +154,7 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
         bazel_stderr(&["bazel".to_owned()], true),
         StreamOutput::Forward(_)
     );
-    let expected = stderr_tail::copy_on(
-        "bazel".as_ref(),
-        io::stderr().is_terminal(),
-        cfg!(unix),
-    );
+    let expected = stderr_tail::copy_on("bazel".as_ref(), io::stderr().is_terminal(), cfg!(unix));
     assert_eq!(teed, expected);
     assert!(matches!(bazel_stderr(&[], true), StreamOutput::Inherit));
     assert!(matches!(
@@ -267,9 +263,7 @@ fn run_app_hands_held_lock_to_detached_descendant() {
     assert_eq!(status.code, Some(0i32));
     drop(held);
     assert!(
-        lease::try_lock_file(&path, false)
-            .expect("probe")
-            .is_none(),
+        lease::try_lock_file(&path, false).expect("probe").is_none(),
         "the descendant keeps the lock"
     );
 }

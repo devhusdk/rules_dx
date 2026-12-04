@@ -1,10 +1,10 @@
 #[cfg(test)]
 #[path = "runner_tests.rs"]
 mod runner_tests;
+use core::time::Duration;
 use std::fs::File;
 use std::io;
 use std::path::Path;
-use core::time::Duration;
 
 use crate::lifecycle::{
     self, CleanupBudget, EnvPolicy, StreamGroup, StreamOutcome, StreamOutput, StreamSpec,

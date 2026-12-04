@@ -5,27 +5,27 @@ mod sections;
 #[expect(clippy::disallowed_methods, reason = "test asserts the launcher head")]
 #[path = "rc_tests.rs"]
 mod rc_tests;
+use core::sync::atomic::{AtomicU64, Ordering};
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
-use core::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use crate::{WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
+use core::mem;
+use dx_error::stdio;
 pub use sections::{
     StartupPaths, explicit_rc_files, nested_bazel_selected, remote_execution, startup_output_paths,
 };
-use dx_error::stdio;
 use std::env;
 use std::fs;
 use std::io::Error;
 use std::io::ErrorKind;
-use core::mem;
 use std::process;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-pub(in crate) const MAX_IMPORT_DEPTH: usize = 16;
+pub(crate) const MAX_IMPORT_DEPTH: usize = 16;
 
 /// Preset local resources.
 pub const PRESET_LOCAL_RESOURCES: [&str; 2] = ["cpu=HOST_CPUS*.75", "memory=HOST_RAM*.25"];
@@ -129,7 +129,10 @@ impl VerbMask {
     #[must_use]
     #[inline]
     pub fn with(self, verb: &str) -> Self {
-        RESOURCE_VERBS.iter().position(|known| *known == verb).map_or(self, |bit| Self(self.0 | (1 << bit)))
+        RESOURCE_VERBS
+            .iter()
+            .position(|known| *known == verb)
+            .map_or(self, |bit| Self(self.0 | (1 << bit)))
     }
 }
 
@@ -642,7 +645,15 @@ pub fn build_verb_options(bazel_command: &str, user_options: &[String]) -> Vec<S
 pub fn user_cache_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
     let xdg = non_empty("XDG_CACHE_HOME").filter(|cache| Path::new(cache).has_root());
-    xdg.map_or_else(|| non_empty("HOME").map_or_else(|| non_empty("LOCALAPPDATA").map(PathBuf::from), |home| Some(PathBuf::from(home).join(".cache"))), |cache| Some(PathBuf::from(cache)))
+    xdg.map_or_else(
+        || {
+            non_empty("HOME").map_or_else(
+                || non_empty("LOCALAPPDATA").map(PathBuf::from),
+                |home| Some(PathBuf::from(home).join(".cache")),
+            )
+        },
+        |cache| Some(PathBuf::from(cache)),
+    )
 }
 
 /// Default disk cache.
@@ -656,7 +667,7 @@ fn home_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     crate::home_with(env_get).map(PathBuf::from)
 }
 
-pub(in crate) fn system_rc(
+pub(crate) fn system_rc(
     env_get: &dyn Fn(&str) -> Option<String>,
     windows: bool,
 ) -> Option<PathBuf> {
@@ -847,19 +858,18 @@ pub fn tokenize(line: &str) -> Vec<String> {
     tokens
 }
 
-pub(in crate) fn unquote(token: &str) -> &str {
+pub(crate) fn unquote(token: &str) -> &str {
     token
         .strip_prefix('"')
         .and_then(|inner| inner.strip_suffix('"'))
         .or_else(|| {
-            let inner = token
-                .strip_prefix('\'')?;
+            let inner = token.strip_prefix('\'')?;
             inner.strip_suffix('\'')
         })
         .unwrap_or(token)
 }
 
-pub(in crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
+pub(crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
     let relative = match raw.strip_prefix("%workspace%") {
         Some(rest) => rest,
         None if Path::new(raw).has_root() => return PathBuf::from(raw),

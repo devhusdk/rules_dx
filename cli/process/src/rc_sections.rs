@@ -11,7 +11,7 @@ const MAX_CONFIG_DEPTH: usize = 32;
 
 const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
 
-pub(in super) struct Line {
+pub(super) struct Line {
     command: String,
     config: Option<String>,
     tokens: Vec<String>,
@@ -96,14 +96,7 @@ pub fn startup_output_paths(
     read_user_rc: bool,
     startup: &[String],
 ) -> StartupPaths {
-    startup_output_paths_for_os(
-        env_get,
-        workspace,
-        read_file,
-        read_user_rc,
-        startup,
-        OS,
-    )
+    startup_output_paths_for_os(env_get, workspace, read_file, read_user_rc, startup, OS)
 }
 
 fn startup_output_paths_for_os(
@@ -178,7 +171,7 @@ pub fn nested_bazel_selected(
     included || !any_included
 }
 
-pub(in super) fn load_rc(
+pub(super) fn load_rc(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     read_file: &dyn Fn(&Path) -> Option<String>,
@@ -193,7 +186,7 @@ pub(in super) fn load_rc(
     lines
 }
 
-pub(in super) fn effective_options(lines: &[Line], command: &str, flags: &[String]) -> Vec<String> {
+pub(super) fn effective_options(lines: &[Line], command: &str, flags: &[String]) -> Vec<String> {
     let levels = levels(command);
     let mut out = Vec::new();
     let mut stack = Vec::new();
@@ -205,7 +198,7 @@ pub(in super) fn effective_options(lines: &[Line], command: &str, flags: &[Strin
     out
 }
 
-pub(in super) fn config_names(lines: &[Line]) -> Vec<String> {
+pub(super) fn config_names(lines: &[Line]) -> Vec<String> {
     let names: std::collections::BTreeSet<&str> = lines
         .iter()
         .filter_map(|line| line.config.as_deref())
@@ -213,13 +206,13 @@ pub(in super) fn config_names(lines: &[Line]) -> Vec<String> {
     names.into_iter().map(str::to_owned).collect()
 }
 
-pub(in super) fn config_options(lines: &[Line], command: &str, name: &str) -> Vec<String> {
+pub(super) fn config_options(lines: &[Line], command: &str, name: &str) -> Vec<String> {
     let mut out = Vec::new();
     expand_config(lines, levels(command), name, &mut Vec::new(), &mut out);
     out
 }
 
-pub(in super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
+pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     lines.iter().any(|line| {
         line.tokens
             .iter()
@@ -227,7 +220,7 @@ pub(in super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     })
 }
 
-pub(in super) fn last_disk_cache(options: &[String]) -> Option<Option<&str>> {
+pub(super) fn last_disk_cache(options: &[String]) -> Option<Option<&str>> {
     let mut winner = None;
     for (index, option) in options.iter().enumerate() {
         let next = options.get(index + 1).map(String::as_str);
@@ -412,7 +405,7 @@ fn platform_config_enabled(options: &[String]) -> bool {
     enabled
 }
 
-pub(in super) fn last_value<'a>(options: &'a [String], flag: &str) -> Option<&'a str> {
+pub(super) fn last_value<'a>(options: &'a [String], flag: &str) -> Option<&'a str> {
     let mut value = None;
     for (index, option) in options.iter().enumerate() {
         let next = options.get(index + 1).map(String::as_str);

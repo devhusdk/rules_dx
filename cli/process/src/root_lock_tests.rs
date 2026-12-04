@@ -40,8 +40,7 @@ impl Runner for FakeBazel {
         }
         if argv.iter().any(|arg| arg == "--lockfile_mode=error") {
             let module = fs::read_to_string(cwd.join("MODULE.bazel"))?;
-            let current =
-                fs::read_to_string(cwd.join(ROOT_LOCK))? == format!("lock of {module}");
+            let current = fs::read_to_string(cwd.join(ROOT_LOCK))? == format!("lock of {module}");
             return Ok(ChildStatus::exited(if current { self.exit } else { 37 }));
         }
         if self.exit == 0i32 {
@@ -228,7 +227,16 @@ fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one()
             "tidy",
             None,
         ),
-        ("failed", "untidy", None, true, 3i32, Err(3i32), "untidy", None),
+        (
+            "failed",
+            "untidy",
+            None,
+            true,
+            3i32,
+            Err(3i32),
+            "untidy",
+            None,
+        ),
         (
             "untidy include",
             include,

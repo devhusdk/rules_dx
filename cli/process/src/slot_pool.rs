@@ -1,13 +1,13 @@
 #[cfg(test)]
 #[path = "slot_pool_tests.rs"]
 mod slot_pool_tests;
-use std::fs::{File, OpenOptions};
-use std::io;
 use core::ops::Range;
-use std::path::{Path, PathBuf};
 use dx_atomic_fs::lease;
 use std::fs;
 use std::fs::TryLockError;
+use std::fs::{File, OpenOptions};
+use std::io;
+use std::path::{Path, PathBuf};
 
 /// Max heap gib.
 pub const MAX_HEAP_GIB: u64 = 18;

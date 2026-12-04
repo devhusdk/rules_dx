@@ -882,7 +882,7 @@ fn child_status_from_exit_keeps_the_code_or_the_known_signal() {
     );
 }
 
-pub(in crate) fn probe_argv(flags: &[&str]) -> Vec<String> {
+pub(crate) fn probe_argv(flags: &[&str]) -> Vec<String> {
     let mut argv = vec![dx_testing::process_probe().to_string_lossy().into_owned()];
     argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
     argv
@@ -938,7 +938,10 @@ fn override_broken_marker_reports_unreadable() {
         "No such file or directory".to_owned(),
     );
     let err = discover(Path::new("/repo"), Some(Path::new("/other")), &fs).expect_err("broken");
-    assert!(matches!(err, DiscoverError::UnreadableOverride { path: _, reason: _ }));
+    assert!(matches!(
+        err,
+        DiscoverError::UnreadableOverride { path: _, reason: _ }
+    ));
     assert!(err.to_string().contains("workspace_unreadable"));
     assert!(err.to_string().contains("/other"));
     assert!(err.to_string().contains("No such file"));
@@ -952,7 +955,10 @@ fn ancestor_broken_marker_reports_unreadable() {
         "No such file or directory".to_owned(),
     );
     let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("broken ancestor");
-    assert!(matches!(err, DiscoverError::UnreadableMarker { path: _, reason: _ }));
+    assert!(matches!(
+        err,
+        DiscoverError::UnreadableMarker { path: _, reason: _ }
+    ));
     assert!(err.to_string().contains("workspace_unreadable"));
 }
 
@@ -1091,7 +1097,10 @@ fn real_fs_broken_marker_carries_io_hint() {
     link(&missing, &marker).expect("broken link");
     let err = discover_real(&root, Some(root.as_path())).expect_err("broken override");
     assert!(
-        matches!(err, DiscoverError::UnreadableOverride { path: _, reason: _ }),
+        matches!(
+            err,
+            DiscoverError::UnreadableOverride { path: _, reason: _ }
+        ),
         "got {err:?}"
     );
     assert!(err.to_string().contains("workspace_unreadable"));

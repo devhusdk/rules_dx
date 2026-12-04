@@ -35,6 +35,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use core::time::Duration;
 pub use dx_process_core::{
     BAZEL_CHILD_ENV, EnvChange, apply_bazel_env, bazel_env_defaults, capture, groups,
     init_bazel_env, interrupted, launcher_argv0, lifecycle, make_writable, procs, record_interrupt,
@@ -48,12 +49,11 @@ pub use rc::{
     set_share, set_share_source, share, startup_output_paths, user_cache_dir,
 };
 pub use runner::{BinaryRunner, Holding};
-pub use stderr_tail::last_bazel_stderr;
 use std::env;
 use std::fs;
 use std::fs::File;
 use std::process::Stdio;
-use core::time::Duration;
+pub use stderr_tail::last_bazel_stderr;
 
 /// Agent envs.
 pub const AGENT_ENVS: [&str; 13] = [
@@ -168,6 +168,8 @@ pub enum DiscoverError {
     /// Invalid override.
     /// Invalid override.
     /// Invalid override.
+    /// Invalid override.
+    /// Invalid override.
     #[error("--workspace {path} has no MODULE.bazel (workspace_not_found)", path = path.display())]
     InvalidOverride { path: PathBuf },
     #[error(
@@ -180,7 +182,11 @@ pub enum DiscoverError {
     /// Not found.
     /// Not found.
     /// Not found.
+    /// Not found.
+    /// Not found.
     NotFound { searched: Vec<PathBuf> },
+    /// Unreadable marker.
+    /// Unreadable marker.
     /// Unreadable marker.
     /// Unreadable marker.
     /// Unreadable marker.
@@ -188,6 +194,8 @@ pub enum DiscoverError {
     /// Unreadable marker.
     #[error("{path}/MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
     UnreadableMarker { path: PathBuf, reason: String },
+    /// Unreadable override.
+    /// Unreadable override.
     /// Unreadable override.
     /// Unreadable override.
     /// Unreadable override.
@@ -204,6 +212,8 @@ pub enum DiscoverError {
     /// Unsupported legacy.
     /// Unsupported legacy.
     /// Unsupported legacy.
+    /// Unsupported legacy.
+    /// Unsupported legacy.
     UnsupportedLegacy { dir: PathBuf },
 }
 
@@ -215,11 +225,15 @@ pub enum StartupOptionError {
     /// Missing value.
     /// Missing value.
     /// Missing value.
+    /// Missing value.
+    /// Missing value.
     #[error("missing value: --bazel-startup-option --{flag} needs =<path>")]
     MissingValue { flag: String },
     #[error(
         "unsupported startup option: --{flag}; want --output_base=<path>|--output_user_root=<path>"
     )]
+    /// Unsupported startup.
+    /// Unsupported startup.
     /// Unsupported startup.
     /// Unsupported startup.
     /// Unsupported startup.
@@ -368,7 +382,10 @@ pub trait Runner {
         held: &[&File],
     ) -> io::Result<Option<ChildStatus>> {
         let _: &[&File] = held;
-        withdraw.map_or_else(|| self.run(argv, cwd, env).map(Some), |withdraw| self.run_withdrawable(argv, cwd, env, withdraw))
+        withdraw.map_or_else(
+            || self.run(argv, cwd, env).map(Some),
+            |withdraw| self.run_withdrawable(argv, cwd, env, withdraw),
+        )
     }
 
     /// Run hermetic.
@@ -496,7 +513,10 @@ pub fn home_dir() -> Option<PathBuf> {
     home_with(|name| env::var_os(name)).map(PathBuf::from)
 }
 
-pub(in crate) fn home_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<T> where T: AsRef<OsStr> {
+pub(crate) fn home_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<T>
+where
+    T: AsRef<OsStr>,
+{
     let non_empty = |name: &str| env_get(name).filter(|value| !value.as_ref().is_empty());
     non_empty("HOME").or_else(|| non_empty("USERPROFILE"))
 }
@@ -619,28 +639,31 @@ pub fn discover(
 /// Returns an error when the operation fails.
 pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBuf, DiscoverError> {
     let effective_start = canonicalize_or_keep(start);
-    override_dir.map_or_else(|| match discover(&effective_start, None, &RealFs) {
+    override_dir.map_or_else(
+        || match discover(&effective_start, None, &RealFs) {
             Ok(workspace) => Ok(canonicalize_or_keep(&workspace)),
             Err(err) => Err(err),
-        }, |raw| {
-        let (effective, display) = resolve_override_effective(raw, &effective_start);
-        match discover(&effective_start, Some(&effective), &RealFs) {
-            Ok(workspace) => Ok(workspace),
-            Err(DiscoverError::InvalidOverride { path: _ }) => {
-                Err(DiscoverError::InvalidOverride { path: display })
+        },
+        |raw| {
+            let (effective, display) = resolve_override_effective(raw, &effective_start);
+            match discover(&effective_start, Some(&effective), &RealFs) {
+                Ok(workspace) => Ok(workspace),
+                Err(DiscoverError::InvalidOverride { path: _ }) => {
+                    Err(DiscoverError::InvalidOverride { path: display })
+                }
+                Err(DiscoverError::UnsupportedLegacy { dir: _ }) => {
+                    Err(DiscoverError::UnsupportedLegacy { dir: display })
+                }
+                Err(DiscoverError::UnreadableOverride { reason, path: _ }) => {
+                    Err(DiscoverError::UnreadableOverride {
+                        path: display,
+                        reason,
+                    })
+                }
+                Err(err) => Err(err), // LCOV_EXCL_LINE - reason: discover with an override never returns another error, issue: 8104
             }
-            Err(DiscoverError::UnsupportedLegacy { dir: _ }) => {
-                Err(DiscoverError::UnsupportedLegacy { dir: display })
-            }
-            Err(DiscoverError::UnreadableOverride { reason, path: _ }) => {
-                Err(DiscoverError::UnreadableOverride {
-                    path: display,
-                    reason,
-                })
-            }
-            Err(err) => Err(err), // LCOV_EXCL_LINE - reason: discover with an override never returns another error, issue: 8104
-        }
-    })
+        },
+    )
 }
 
 /// Bazel run dir.
@@ -682,10 +705,7 @@ fn output_base_of_value(value: Option<OsString>) -> Option<PathBuf> {
 #[must_use]
 #[inline]
 pub fn workspace_start(cwd: &Path) -> PathBuf {
-    bazel_run_dir(
-        env::var_os("BUILD_WORKSPACE_DIRECTORY").as_deref(),
-        cwd,
-    )
+    bazel_run_dir(env::var_os("BUILD_WORKSPACE_DIRECTORY").as_deref(), cwd)
 }
 
 /// Current directory.
@@ -971,7 +991,9 @@ pub fn check_protected(
     let mut kept = Vec::with_capacity(user_args.len());
     for arg in user_args {
         let name = flag_name(arg);
-        let guard = name.as_ref().and_then(|name| protected.iter().find(|flag| flag.name == *name));
+        let guard = name
+            .as_ref()
+            .and_then(|name| protected.iter().find(|flag| flag.name == *name));
         match (guard, name) {
             (Some(guard), _) => match &guard.required {
                 Some(required) if arg == required => kept.push(required.clone()),
@@ -1149,10 +1171,7 @@ pub fn version_line(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Strin
     first_line_within(vec![path.as_os_str().to_owned(), "--version".into()], stop)
 }
 
-fn first_line_within(
-    argv: Vec<OsString>,
-    stop: &dyn Fn() -> Option<i32>,
-) -> Option<String> {
+fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
     let spec = lifecycle::SpawnSpec {
         argv,
         cwd: PathBuf::from("."),
@@ -1167,12 +1186,16 @@ fn first_line_within(
         lifecycle::ChildOutcome::Finished {
             exit: lifecycle::Exit::Code(0),
             stdout,
-            stderr: _
+            stderr: _,
         } => String::from_utf8_lossy(&stdout)
             .lines()
             .next()
             .map(|line| line.trim().to_owned()),
-        lifecycle::ChildOutcome::Finished { exit: _, stdout: _, stderr: _ }
+        lifecycle::ChildOutcome::Finished {
+            exit: _,
+            stdout: _,
+            stderr: _,
+        }
         | lifecycle::ChildOutcome::TimedOut
         | lifecycle::ChildOutcome::OutputTooLarge { limit: _ } => None,
     }

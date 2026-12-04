@@ -2,9 +2,9 @@
 #[path = "root_lock_tests.rs"]
 mod root_lock_tests;
 use crate::{BazelHead, Runner};
+use std::fs;
 use std::io;
 use std::path::Path;
-use std::fs;
 use std::path::PathBuf;
 
 /// Root lock.
@@ -39,6 +39,8 @@ pub enum Freshness {
     /// Stale.
     /// Stale.
     /// Stale.
+    /// Stale.
+    /// Stale.
     Stale { code: i32 },
 }
 
@@ -63,8 +65,12 @@ pub enum RefreshError {
     /// Exited.
     /// Exited.
     /// Exited.
+    /// Exited.
+    /// Exited.
     #[error("`{argv}` exited {code}")]
     Exited { argv: String, code: i32 },
+    /// Read.
+    /// Read.
     /// Read.
     /// Read.
     /// Read.
@@ -77,6 +83,8 @@ pub enum RefreshError {
     /// Restore.
     /// Restore.
     /// Restore.
+    /// Restore.
+    /// Restore.
     #[error("cannot restore {path}: {message}")]
     Restore { path: String, message: String },
     /// Signaled.
@@ -84,8 +92,12 @@ pub enum RefreshError {
     /// Signaled.
     /// Signaled.
     /// Signaled.
+    /// Signaled.
+    /// Signaled.
     #[error("`{argv}` was stopped by a signal")]
     Signaled { argv: String },
+    /// Spawn.
+    /// Spawn.
     /// Spawn.
     /// Spawn.
     /// Spawn.

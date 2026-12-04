@@ -1,5 +1,6 @@
 //! Checks that one rendered mdBook site holds together as a browsable website.
 
+use core::error::Error;
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -9,29 +10,44 @@ use documentation_ir::tool::{PathIoError, path_io};
 /// One rendered site tree to inspect.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rendered {
+    /// The root.
     pub root: PathBuf,
+    /// The landing.
     pub landing: bool,
 }
 
 /// One page of a rendered site.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
+    /// The route.
     pub route: String,
+    /// The title.
     pub title: String,
+    /// The ids.
     pub ids: Vec<String>,
+    /// The links.
     pub links: Vec<String>,
+    /// The assets.
     pub assets: Vec<String>,
+    /// The has viewport.
     pub has_viewport: bool,
+    /// The has nav.
     pub has_nav: bool,
+    /// The headings.
     pub headings: Vec<String>,
+    /// The list items.
     pub list_items: usize,
+    /// The tables.
     pub tables: usize,
+    /// The code blocks.
     pub code_blocks: usize,
+    /// The highlighted.
     pub highlighted: usize,
 }
 
 /// The usage line for one rendered-site inspection.
 #[must_use]
+#[inline]
 pub fn usage() -> String {
     let mut line = String::from("usage: site_check --rendered DIR [--landing] [--forbid TEXT]");
     line.push_str("...");
@@ -43,6 +59,7 @@ pub fn usage() -> String {
 /// # Errors
 ///
 /// Returns the first directory that cannot be listed or page that cannot be read.
+#[inline]
 pub fn pages(root: &Path) -> Result<Vec<Page>, PathIoError> {
     let mut out = Vec::new();
     walk(root, root, &mut out)?;
@@ -91,7 +108,7 @@ fn first_between(html: &str, open: &str, close: &str) -> String {
         return String::new();
     };
     rest.split_once(close)
-        .map(|(head, _)| head.trim().to_string())
+        .map(|(head, _)| head.trim().to_owned())
         .unwrap_or_default()
 }
 
@@ -147,7 +164,7 @@ fn attributes(html: &str, name: &str) -> Vec<String> {
         let Some((value, remainder)) = tail.split_once('"') else {
             break;
         };
-        out.push(value.to_string());
+        out.push(value.to_owned());
         rest = remainder;
     }
     out
@@ -163,7 +180,7 @@ fn attribute_values(html: &str, name: &str) -> Vec<String> {
             break;
         };
         if !before.contains("data-") {
-            out.push(value.to_string());
+            out.push(value.to_owned());
         }
         rest = remainder;
     }
@@ -172,15 +189,17 @@ fn attribute_values(html: &str, name: &str) -> Vec<String> {
 
 /// Splits one rendered target into its route and its anchor.
 #[must_use]
+#[inline]
 pub fn split_target(target: &str) -> (String, String) {
     match target.split_once('#') {
-        Some((route, anchor)) => (route.to_string(), anchor.to_string()),
-        None => (target.to_string(), String::new()),
+        Some((route, anchor)) => (route.to_owned(), anchor.to_owned()),
+        None => (target.to_owned(), String::new()),
     }
 }
 
 /// Returns True when one link target never leaves the site.
 #[must_use]
+#[inline]
 pub fn is_internal(target: &str) -> bool {
     !target.is_empty()
         && !target.starts_with('#')
@@ -191,6 +210,7 @@ pub fn is_internal(target: &str) -> bool {
 
 /// Percent-decodes one URL fragment, or None when the encoding is malformed.
 #[must_use]
+#[inline]
 pub fn decode_fragment(fragment: &str) -> Option<String> {
     let bytes = fragment.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -210,6 +230,7 @@ pub fn decode_fragment(fragment: &str) -> Option<String> {
 
 /// Resolves one relative link to the route it addresses inside the site.
 #[must_use]
+#[inline]
 pub fn resolve(from: &str, target: &str) -> String {
     let base = from.rsplit_once('/').map_or("", |(dir, _)| dir);
     let mut segments: Vec<&str> = base.split('/').filter(|part| !part.is_empty()).collect();
@@ -217,7 +238,7 @@ pub fn resolve(from: &str, target: &str) -> String {
         match part {
             "" | "." => {}
             ".." => {
-                segments.pop();
+                let _unused1 = segments.pop();
             }
             other => segments.push(other),
         }
@@ -232,22 +253,24 @@ pub fn resolve(from: &str, target: &str) -> String {
 
 /// Returns the file one resolved link addresses inside the site.
 #[must_use]
+#[inline]
 pub fn page_name(root: &Path, target: &str) -> String {
     if target.is_empty() || target == "./" || target == "." {
-        return "index.html".to_string();
+        return "index.html".to_owned();
     }
     let trimmed = target.trim_end_matches('/');
     if trimmed.is_empty() {
-        return "index.html".to_string();
+        return "index.html".to_owned();
     }
     if target.ends_with('/') || root.join(trimmed).is_dir() {
         return format!("{trimmed}/index.html");
     }
-    trimmed.to_string()
+    trimmed.to_owned()
 }
 
 /// Returns True when one page is a fragment the site serves beside its chapters.
 #[must_use]
+#[inline]
 pub fn is_fragment(route: &str) -> bool {
     matches!(route, "toc.html" | "print.html" | "404.html")
 }
@@ -255,19 +278,27 @@ pub fn is_fragment(route: &str) -> bool {
 /// Why one logical asset does not resolve to a single file.
 #[derive(Debug)]
 pub enum AssetError {
+    /// The list case.
     List {
+        /// The logical.
         logical: String,
+        /// The source.
         source: PathIoError,
     },
+    /// The missing case.
     Missing {
+        /// The logical.
         logical: String,
     },
+    /// The several case.
     Several {
+        /// The logical.
         logical: String,
     },
 }
 
 impl fmt::Display for AssetError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::List { logical, source } => {
@@ -279,8 +310,9 @@ impl fmt::Display for AssetError {
     }
 }
 
-impl std::error::Error for AssetError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for AssetError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::List { source, .. } => Some(source),
             Self::Missing { .. } | Self::Several { .. } => None,
@@ -294,6 +326,7 @@ impl std::error::Error for AssetError {
 /// # Errors
 ///
 /// Returns an error when the directory cannot be listed or holds no match or several.
+#[inline]
 pub fn asset(root: &Path, logical: &str) -> Result<PathBuf, AssetError> {
     let (dir, name) = logical.rsplit_once('/').unwrap_or(("", logical));
     let (stem, ext) = name.split_once('.').unwrap_or((name, ""));
@@ -332,31 +365,54 @@ pub fn asset(root: &Path, logical: &str) -> Result<PathBuf, AssetError> {
 /// One reason a rendered site does not hold together.
 #[derive(Debug)]
 pub enum RenderedFinding {
+    /// The read case.
     Read(PathIoError),
+    /// The asset case.
     Asset(AssetError),
+    /// The no pages case.
     NoPages,
+    /// The no index case.
     NoIndex,
+    /// The no print case.
     NoPrint,
+    /// The no search object case.
     NoSearchObject,
+    /// The no title.
     NoTitle { route: String },
+    /// The no heading.
     NoHeading { route: String },
+    /// The no viewport.
     NoViewport { route: String },
+    /// The no navigation.
     NoNavigation { route: String },
+    /// The empty link.
     EmptyLink { route: String },
+    /// The missing link.
     MissingLink { route: String, link: String },
+    /// The malformed anchor.
     MalformedAnchor { route: String, link: String },
+    /// The missing anchor.
     MissingAnchor { route: String, link: String },
+    /// The missing asset.
     MissingAsset { route: String, asset: String },
+    /// The no search toggle case.
     NoSearchToggle,
+    /// The no sidebar toggle case.
     NoSidebarToggle,
+    /// The no code block case.
     NoCodeBlock,
+    /// The no highlighted code case.
     NoHighlightedCode,
+    /// The no list case.
     NoList,
+    /// The repeated route.
     RepeatedRoute { route: String },
+    /// The publishes.
     Publishes { route: String, needle: String },
 }
 
 impl fmt::Display for RenderedFinding {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
@@ -417,7 +473,7 @@ fn check_page(
             continue;
         }
         let (target, anchor) = split_target(link);
-        let target = target.split('?').next().unwrap_or("").to_string();
+        let target = target.split('?').next().unwrap_or("").to_owned();
         if target.is_empty() && !link.contains('#') && !link.starts_with('?') {
             errors.push(RenderedFinding::EmptyLink { route: route() });
             continue;
@@ -479,6 +535,7 @@ fn check_page(
 
 /// Returns the findings for one rendered site, empty when it holds.
 #[must_use]
+#[inline]
 pub fn check_rendered(rendered: &Rendered, forbid: &[String]) -> Vec<RenderedFinding> {
     let root = rendered.root.as_path();
     let pages = match pages(root) {
@@ -490,7 +547,7 @@ pub fn check_rendered(rendered: &Rendered, forbid: &[String]) -> Vec<RenderedFin
     }
     let mut ids: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for page in &pages {
-        ids.insert(page.route.clone(), page.ids.clone());
+        let _unused2 = ids.insert(page.route.clone(), page.ids.clone());
     }
 
     if !root.join("index.html").is_file() {
@@ -589,6 +646,7 @@ fn first_publisher<'a>(
 
 /// Returns a report naming one route per rendered page, for negative-case fixtures.
 #[must_use]
+#[inline]
 pub fn route_report(rendered: &Rendered) -> String {
     let pages = match pages(rendered.root.as_path()) {
         Ok(pages) => pages,

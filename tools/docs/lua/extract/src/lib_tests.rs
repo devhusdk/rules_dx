@@ -96,7 +96,7 @@ fn rejects_unknown_formats_and_kinds() {
     let error = convert(&document(vec![]), "bad package").unwrap_err();
     assert!(matches!(error, LuaExtractError::InvalidPackage { .. }));
     assert_eq!(error.to_string(), "invalid package 'bad package'");
-    let error = convert(&document(vec![json!(1)]), "geo").unwrap_err();
+    let error = convert(&document(vec![json!(1_u64)]), "geo").unwrap_err();
     assert!(matches!(error, LuaExtractError::NotObject { .. }));
     assert_eq!(
         error.to_string(),

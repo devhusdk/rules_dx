@@ -1,22 +1,25 @@
+//! Starlark harness exit test.
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::{Mutex, PoisonError};
+use std::env::consts::EXE_SUFFIX;
+use std::fs;
 
 static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
 fn write(path: &Path, bytes: &[u8]) {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
+        fs::create_dir_all(parent)
             .unwrap_or_else(|err| panic!("cannot create {}: {err}", parent.display()));
     }
-    std::fs::write(path, bytes)
+    fs::write(path, bytes)
         .unwrap_or_else(|err| panic!("cannot write {}: {err}", path.display()));
 }
 
 /// A fork during the copy inherits the write fd and exec of `exe` fails with ETXTBSY.
 fn spawn_copy(exe: &Path, cmd: &mut Command) -> Child {
     let _guard = SPAWN_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    std::fs::copy(dx_testing::env_file("STARLARK_HARNESS_BIN"), exe)
+    fs::copy(dx_testing::env_file("STARLARK_HARNESS_BIN"), exe)
         .unwrap_or_else(|err| panic!("cannot copy the harness to {}: {err}", exe.display()));
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -28,7 +31,7 @@ fn spawn_copy(exe: &Path, cmd: &mut Command) -> Child {
 fn run_case(name: &str, expected: &str, actual: &str) -> Output {
     let scratch = dx_test_scratch::scratch(&format!("starlark-harness-exit-{name}")).unwrap();
     let dir = scratch.path();
-    let exe = dir.join(format!("probe_test{}", std::env::consts::EXE_SUFFIX));
+    let exe = dir.join(format!("probe_test{}", EXE_SUFFIX));
     let manifest = serde_json::json!({
         "version": 2,
         "name": "//pkg:probe",
@@ -53,6 +56,10 @@ fn run_case(name: &str, expected: &str, actual: &str) -> Output {
         .wait_with_output()
         .unwrap_or_else(|err| panic!("cannot wait for {}: {err}", exe.display()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
 #[test]
 fn a_failing_check_exits_one_and_prints_the_fail_line() {
@@ -92,7 +99,7 @@ fn passing_checks_exit_zero() {
 fn a_missing_manifest_env_exits_one() {
     let scratch = dx_test_scratch::scratch("starlark-harness-exit-noenv").unwrap();
     let dir = scratch.path();
-    let exe = dir.join(format!("probe_test{}", std::env::consts::EXE_SUFFIX));
+    let exe = dir.join(format!("probe_test{}", EXE_SUFFIX));
     let mut cmd = Command::new(&exe);
     cmd.env_remove("STARLARK_HARNESS_MANIFEST").current_dir(dir);
     let child = spawn_copy(&exe, &mut cmd);
@@ -106,4 +113,5 @@ fn a_missing_manifest_env_exits_one() {
         stderr.starts_with("starlark_harness: missing environment"),
         "{stderr}"
     );
+}
 }

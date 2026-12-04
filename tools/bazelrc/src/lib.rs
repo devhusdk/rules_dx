@@ -1,7 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::fmt::Write as _;
 use std::collections::BTreeSet;
-use std::fmt::Write as _;
 
 pub const PRESET_BAZEL_VERSION: &str = env!("DX_PRESET_BAZEL_VERSION");
 
@@ -615,8 +615,8 @@ pub enum PresetError {
     OwnedCollision { lines: String },
 }
 
-impl std::fmt::Display for PresetError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for PresetError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::OwnedCollision { lines } => write!(
                 formatter,
@@ -626,7 +626,7 @@ impl std::fmt::Display for PresetError {
     }
 }
 
-impl std::error::Error for PresetError {}
+impl core::error::Error for PresetError {}
 
 #[cfg(test)]
 mod tests {

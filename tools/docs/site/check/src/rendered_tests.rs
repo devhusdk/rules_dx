@@ -141,7 +141,7 @@ fn every_page_is_found_and_parsed() {
     assert_eq!(page.code_blocks, 1, "{page:?}");
     assert_eq!(page.highlighted, 1, "{page:?}");
     assert_eq!(page.headings, vec!["Page", "Usage"], "{page:?}");
-    assert!(page.ids.contains(&"usage".to_string()), "{page:?}");
+    assert!(page.ids.contains(&"usage".to_owned()), "{page:?}");
     fs::remove_dir_all(dir).expect("remove the rendered site");
 }
 
@@ -341,7 +341,7 @@ fn a_site_without_an_index_page_fails() {
 fn a_forbidden_needle_is_reported_with_its_page() {
     let guard = site("rendered-forbid");
     let dir = guard.path();
-    let findings = check_rendered(&rendered(dir), &["sidebar-toggle-anchor".to_string()]);
+    let findings = check_rendered(&rendered(dir), &["sidebar-toggle-anchor".to_owned()]);
     assert!(
         findings.iter().any(|finding| matches!(
             finding,
@@ -555,7 +555,7 @@ fn a_vanished_page_fails_the_forbid_scan() {
     let guard = site("rendered-vanished");
     let dir = guard.path();
     let gone = [Page {
-        route: "gone.html".to_string(),
+        route: "gone.html".to_owned(),
         ..Page::default()
     }];
     let error = first_publisher(dir, &gone, "x").unwrap_err();

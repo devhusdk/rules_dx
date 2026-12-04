@@ -7,10 +7,29 @@ use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Se
 use dx_exec_core::common::{
     Env, check_stdout_write, emit_built, frozen_summary, offline_summary, pre_exec, windows_env,
 };
+use dx_exec_core::failure;
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
+use dx_path::workspace;
 use dx_plan::args::Invocation;
+use dx_plan::slots::Phase;
+use dx_plan::slots::Stop;
+use dx_process::root_lock;
+use dx_update::backend;
+use dx_update::backend::BackendError;
+use dx_update::backend::BackendPlan;
+use dx_update::backend::CheckPlan;
+use dx_update::backend::Run;
+use dx_update::backend::StagedRun;
+use dx_update::backend::UvClosure;
+use dx_update::outcome::SetOutcome;
+use dx_update::outcome::SetStatus;
 use std::collections::BTreeMap;
+use std::env;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 
 pub(super) fn execute_configured(
     invocation: &Invocation,
@@ -49,7 +68,7 @@ pub(super) fn execute_configured(
     let mut gate = SlotGate {
         err: &mut *err,
         events: &mut *out,
-        phase: dx_plan::slots::Phase::new(invocation.command),
+        phase: Phase::new(invocation.command),
         busy: None,
     };
     let bazel = QueryBazel {
@@ -69,7 +88,7 @@ pub(super) fn execute_configured(
             &mut gate,
         ) {
             drop(gate);
-            return dx_exec_core::failure::slot_stop(invocation.output, out, err, stop);
+            return failure::slot_stop(invocation.output, out, err, stop);
         }
     }
     let refresh_failure = if invocation.applies()
@@ -78,9 +97,9 @@ pub(super) fn execute_configured(
         && outcomes
             .attempted
             .iter()
-            .any(|outcome| outcome.status == dx_update::outcome::SetStatus::Updated)
+            .any(|outcome| outcome.status == SetStatus::Updated)
     {
-        dx_process::root_lock::refresh(runner, workspace, &invocation.bazel_head()).err()
+        root_lock::refresh(runner, workspace, &invocation.bazel_head()).err()
     } else {
         None
     };
@@ -104,26 +123,19 @@ pub(super) fn execute_configured(
         verbose,
         mode,
         locks,
-        refresh_failure: refresh_failure.map(|error| {
-            format!(
-                "{} not refreshed: {error}",
-                dx_process::root_lock::ROOT_LOCK
-            )
-        }),
+        refresh_failure: refresh_failure
+            .map(|error| format!("{} not refreshed: {error}", root_lock::ROOT_LOCK)),
     })
 }
 
 #[derive(Default)]
 struct Outcomes {
-    attempted: Vec<dx_update::outcome::SetOutcome>,
+    attempted: Vec<SetOutcome>,
     details: BTreeMap<String, SetDetail>,
 }
 
-fn stop_of(gate: &mut SlotGate<'_>, code: i32) -> dx_plan::slots::Stop {
-    gate.busy.take().map_or(
-        dx_plan::slots::Stop::Signal(code),
-        dx_plan::slots::Stop::Busy,
-    )
+fn stop_of(gate: &mut SlotGate<'_>, code: i32) -> Stop {
+    gate.busy.take().map_or(Stop::Signal(code), Stop::Busy)
 }
 
 fn run_configured_target(
@@ -131,10 +143,10 @@ fn run_configured_target(
     target: &ResolvedTarget,
     runner: &dyn dx_process::Runner,
     tools: &mut UvTools<'_>,
-    workspace: &std::path::Path,
+    workspace: &Path,
     invocation: &Invocation,
     gate: &mut SlotGate<'_>,
-) -> Result<(), dx_plan::slots::Stop> {
+) -> Result<(), Stop> {
     let Outcomes { attempted, details } = &mut *outcomes;
     let mode = RunMode::of(invocation);
     let set = &target.set;
@@ -143,8 +155,8 @@ fn run_configured_target(
         record_named(attempted, details, &set.name, status, message);
         return Ok(());
     }
-    if let Some(error) = dx_update::backend::host_env_refusal(set, mode == RunMode::Check, &|key| {
-        std::env::var_os(key).is_some()
+    if let Some(error) = backend::host_env_refusal(set, mode == RunMode::Check, &|key| {
+        env::var_os(key).is_some()
     }) {
         record_backend_error(attempted, details, &error, verb, &set.name);
         return Ok(());
@@ -157,45 +169,40 @@ fn run_configured_target(
             record_backend_error(attempted, details, &error, verb, &set.name);
             return Ok(());
         }
-        Ok(dx_update::backend::CheckPlan::Pinned) => {
+        Ok(CheckPlan::Pinned) => {
             record_named(
                 attempted,
                 details,
                 &set.name,
-                dx_update::outcome::SetStatus::Pinned,
+                SetStatus::Pinned,
                 pinned_line(set),
             );
             return Ok(());
         }
-        Ok(dx_update::backend::CheckPlan::Unavailable) => {
+        Ok(CheckPlan::Unavailable) => {
             record_named(
                 attempted,
                 details,
                 &set.name,
-                dx_update::outcome::SetStatus::Unsupported,
+                SetStatus::Unsupported,
                 unavailable_message(&set.name),
             );
             return Ok(());
         }
-        Ok(dx_update::backend::CheckPlan::Staged(run)) => {
+        Ok(CheckPlan::Staged(run)) => {
             return run_staged(outcomes, target, &run, runner, workspace, mode, gate);
         }
-        Ok(dx_update::backend::CheckPlan::Run { argv, env }) => {
-            vec![dx_update::backend::Run { argv, env }]
+        Ok(CheckPlan::Run { argv, env }) => {
+            vec![Run { argv, env }]
         }
-        Ok(dx_update::backend::CheckPlan::Sequence(runs)) => runs,
+        Ok(CheckPlan::Sequence(runs)) => runs,
     };
-    let bazel = runs
-        .iter()
-        .any(|run| dx_update::backend::runs_bazel(&run.argv));
+    let bazel = runs.iter().any(|run| backend::runs_bazel(&run.argv));
     let guarded = (mode == RunMode::Check && bazel).then(|| CheckGuard::take(workspace, set));
     let launched = launch_all(gate, runner, workspace, &runs)?;
     let ok = match mode {
-        RunMode::Update => (
-            dx_update::outcome::SetStatus::Updated,
-            success_line(set, &target.request),
-        ),
-        RunMode::Check => (dx_update::outcome::SetStatus::Current, current_line(set)),
+        RunMode::Update => (SetStatus::Updated, success_line(set, &target.request)),
+        RunMode::Check => (SetStatus::Current, current_line(set)),
     };
     let (status, message) = runner_status(launched, verb, &set.name, ok);
     if let Some(wrote) = guarded.and_then(|guard| guard.restore(workspace)) {
@@ -209,9 +216,9 @@ fn run_configured_target(
 fn launch_all(
     gate: &mut SlotGate<'_>,
     runner: &dyn dx_process::Runner,
-    workspace: &std::path::Path,
-    runs: &[dx_update::backend::Run],
-) -> Result<std::io::Result<dx_process::ChildStatus>, dx_plan::slots::Stop> {
+    workspace: &Path,
+    runs: &[Run],
+) -> Result<io::Result<dx_process::ChildStatus>, Stop> {
     let mut launched = Ok(dx_process::ChildStatus::exited(0));
     for run in runs {
         if let Err(code) = gate.before(&run.argv) {
@@ -226,7 +233,7 @@ fn launch_all(
 }
 
 fn record_check_wrote(
-    attempted: &mut Vec<dx_update::outcome::SetOutcome>,
+    attempted: &mut Vec<SetOutcome>,
     details: &mut BTreeMap<String, SetDetail>,
     set: &dependency_sets::ResolvedSet,
     verb: &str,
@@ -237,7 +244,7 @@ fn record_check_wrote(
         attempted,
         details,
         &set.name,
-        dx_update::outcome::SetStatus::Failed,
+        SetStatus::Failed,
         format!(
             "failed to {verb} {}: check_wrote: {} (restored){hint}",
             set.name,
@@ -250,15 +257,15 @@ fn record_check_wrote(
 }
 
 fn plan_target(
-    workspace: &std::path::Path,
+    workspace: &Path,
     target: &ResolvedTarget,
     invocation: &Invocation,
     mode: RunMode,
-    closure: &dx_update::backend::UvClosure,
-) -> Result<dx_update::backend::CheckPlan, dx_update::backend::BackendError> {
+    closure: &UvClosure,
+) -> Result<CheckPlan, BackendError> {
     let head = invocation.bazel_head();
     match mode {
-        RunMode::Update => dx_update::backend::plan_configured(
+        RunMode::Update => backend::plan_configured(
             workspace,
             &target.set,
             &target.request,
@@ -268,18 +275,12 @@ fn plan_target(
             closure,
         )
         .map(|plan| match plan {
-            dx_update::backend::BackendPlan::Run { argv, env } => {
-                dx_update::backend::CheckPlan::Run { argv, env }
-            }
-            dx_update::backend::BackendPlan::Staged(run) => {
-                dx_update::backend::CheckPlan::Staged(run)
-            }
-            dx_update::backend::BackendPlan::Sequence(runs) => {
-                dx_update::backend::CheckPlan::Sequence(runs)
-            }
-            dx_update::backend::BackendPlan::Noop => dx_update::backend::CheckPlan::Pinned,
+            BackendPlan::Run { argv, env } => CheckPlan::Run { argv, env },
+            BackendPlan::Staged(run) => CheckPlan::Staged(run),
+            BackendPlan::Sequence(runs) => CheckPlan::Sequence(runs),
+            BackendPlan::Noop => CheckPlan::Pinned,
         }),
-        RunMode::Check => dx_update::backend::check_configured(
+        RunMode::Check => backend::check_configured(
             workspace,
             &target.set,
             &target.request,
@@ -292,14 +293,14 @@ fn plan_target(
 }
 
 fn precheck(
-    workspace: &std::path::Path,
+    workspace: &Path,
     set: &dependency_sets::ResolvedSet,
     mode: RunMode,
-) -> Option<(dx_update::outcome::SetStatus, String)> {
+) -> Option<(SetStatus, String)> {
     let verb = mode.verb();
     if let Err(error) = dependency_sets::check_files(workspace, set, mode == RunMode::Check) {
         return Some((
-            dx_update::outcome::SetStatus::Failed,
+            SetStatus::Failed,
             format!("failed to {verb} {}: {error}", set.name),
         ));
     }
@@ -313,14 +314,14 @@ fn precheck(
         && let Err(error) = dependency_sets::check_lock_ready(workspace, set)
     {
         return Some((
-            dx_update::outcome::SetStatus::Unsupported,
+            SetStatus::Unsupported,
             format!("cannot {verb} {}: {error}", set.name),
         ));
     }
     None
 }
 
-fn settings_status(error: &dependency_sets::DependencySetsError) -> dx_update::outcome::SetStatus {
+fn settings_status(error: &dependency_sets::DependencySetsError) -> SetStatus {
     match error {
         dependency_sets::DependencySetsError::UnsupportedSettings { .. }
         | dependency_sets::DependencySetsError::UnsupportedNpmLayout { .. }
@@ -328,7 +329,7 @@ fn settings_status(error: &dependency_sets::DependencySetsError) -> dx_update::o
         | dependency_sets::DependencySetsError::UnsupportedMavenHub { .. }
         | dependency_sets::DependencySetsError::UnsupportedCargoHub { .. }
         | dependency_sets::DependencySetsError::UnsupportedGoLayout { .. } => {
-            dx_update::outcome::SetStatus::Unsupported
+            SetStatus::Unsupported
         }
         dependency_sets::DependencySetsError::Read { .. }
         | dependency_sets::DependencySetsError::NotUtf8 { .. }
@@ -348,22 +349,16 @@ fn settings_status(error: &dependency_sets::DependencySetsError) -> dx_update::o
         | dependency_sets::DependencySetsError::StaleCpanLock { .. }
         | dependency_sets::DependencySetsError::StaleCabalLock { .. }
         | dependency_sets::DependencySetsError::InvalidRepository { .. }
-        | dependency_sets::DependencySetsError::Hubs { .. } => {
-            dx_update::outcome::SetStatus::Failed
-        }
+        | dependency_sets::DependencySetsError::Hubs { .. } => SetStatus::Failed,
     }
 }
 
-fn closure_for(
-    ecosystem: Ecosystem,
-    tools: &mut UvTools<'_>,
-    rejected: bool,
-) -> dx_update::backend::UvClosure {
+fn closure_for(ecosystem: Ecosystem, tools: &mut UvTools<'_>, rejected: bool) -> UvClosure {
     match ecosystem {
         Ecosystem::Uv if !rejected => tools.closure(),
-        Ecosystem::Npm => dx_update::backend::UvClosure {
-            yarn: std::env::var(dx_update::backend::YARN_BIN_VAR).ok(),
-            npm: std::env::var(dx_update::backend::NPM_BIN_VAR).ok(),
+        Ecosystem::Npm => UvClosure {
+            yarn: env::var(backend::YARN_BIN_VAR).ok(),
+            npm: env::var(backend::NPM_BIN_VAR).ok(),
             ..Default::default()
         },
         Ecosystem::Uv
@@ -387,7 +382,7 @@ fn closure_for(
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => dx_update::backend::UvClosure::default(),
+        | Ecosystem::Bicep => UvClosure::default(),
     }
 }
 
@@ -426,15 +421,15 @@ fn check_wrote_hint(ecosystem: Ecosystem) -> &'static str {
 fn launch(
     gate: &mut SlotGate<'_>,
     runner: &dyn dx_process::Runner,
-    workspace: &std::path::Path,
+    workspace: &Path,
     argv: &[String],
     extra: &[(String, String)],
-) -> std::io::Result<dx_process::ChildStatus> {
+) -> io::Result<dx_process::ChildStatus> {
     let mut env_refs: Vec<(&str, &str)> = extra
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
-    let bazel = dx_update::backend::runs_bazel(argv);
+    let bazel = backend::runs_bazel(argv);
     let windows_env = if bazel { Vec::new() } else { windows_env() };
     for (key, value) in &windows_env {
         env_refs.push((key, value.as_str()));
@@ -452,12 +447,12 @@ fn launch(
 fn run_staged(
     outcomes: &mut Outcomes,
     target: &ResolvedTarget,
-    run: &dx_update::backend::StagedRun,
+    run: &StagedRun,
     runner: &dyn dx_process::Runner,
-    workspace: &std::path::Path,
+    workspace: &Path,
     mode: RunMode,
     gate: &mut SlotGate<'_>,
-) -> Result<(), dx_plan::slots::Stop> {
+) -> Result<(), Stop> {
     use dx_update::outcome::SetStatus;
     let Outcomes { attempted, details } = outcomes;
     let set = &target.set;
@@ -530,42 +525,25 @@ fn run_staged(
     Ok(())
 }
 
-type GuardedFile = (String, Option<std::path::PathBuf>, Option<Vec<u8>>);
+type GuardedFile = (String, Option<PathBuf>, Option<Vec<u8>>);
 
 struct CheckGuard {
     files: Vec<GuardedFile>,
 }
 
 impl CheckGuard {
-    fn take(workspace: &std::path::Path, set: &ResolvedSet) -> CheckGuard {
-        let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
-        paths.sort();
-        paths.dedup();
-        CheckGuard {
-            files: paths
-                .into_iter()
-                .map(|rel| {
-                    let resolved =
-                        dx_path::workspace::resolve_target_in_workspace(workspace, rel).ok();
-                    let before = resolved.as_ref().and_then(|path| std::fs::read(path).ok());
-                    (rel.clone(), resolved, before)
-                })
-                .collect(),
-        }
-    }
-
-    fn restore(self, workspace: &std::path::Path) -> Option<Vec<String>> {
+    fn restore(self, workspace: &Path) -> Option<Vec<String>> {
         let mut wrote = Vec::new();
         for (rel, stored, before) in self.files {
             let Some(stored) = stored else {
                 continue;
             };
-            let now = dx_path::workspace::resolve_target_in_workspace(workspace, &rel);
+            let now = workspace::resolve_target_in_workspace(workspace, &rel);
             if now.as_ref().ok() != Some(&stored) {
                 let link = workspace.join(&rel);
-                if std::fs::symlink_metadata(&link)
+                if fs::symlink_metadata(&link)
                     .is_ok_and(|metadata| metadata.file_type().is_symlink())
-                    && let Err(error) = std::fs::remove_file(&link)
+                    && let Err(error) = fs::remove_file(&link)
                 {
                     tracing::warn!(%error, path = %link.display(), "cannot remove the escaping link");
                 }
@@ -577,18 +555,34 @@ impl CheckGuard {
                 wrote.push(rel);
                 continue;
             }
-            if std::fs::read(&stored).ok() == before {
+            if fs::read(&stored).ok() == before {
                 continue;
             }
             if let Err(error) = match &before {
                 Some(bytes) => dx_atomic_fs::write_atomic(&stored, bytes),
-                None => std::fs::remove_file(&stored),
+                None => fs::remove_file(&stored),
             } {
                 tracing::warn!(%error, path = %stored.display(), "cannot restore the checked file");
             }
             wrote.push(rel);
         }
         (!wrote.is_empty()).then_some(wrote)
+    }
+
+    fn take(workspace: &Path, set: &ResolvedSet) -> Self {
+        let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
+        paths.sort();
+        paths.dedup();
+        Self {
+            files: paths
+                .into_iter()
+                .map(|rel| {
+                    let resolved = workspace::resolve_target_in_workspace(workspace, rel).ok();
+                    let before = resolved.as_ref().and_then(|path| fs::read(path).ok());
+                    (rel.clone(), resolved, before)
+                })
+                .collect(),
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::fmt::Write as _;
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::path::Path;
 
 pub const MANIFEST: &str = "dx-sha256sums.txt";

@@ -2,397 +2,416 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+//! Checks actionlint.
 
-use dx_testing::runfiles_root;
+extern crate alloc;
 
-const CONFIG: &str = ".github/actionlint.yaml";
+#[cfg(test)]
+mod tests {
+    use alloc::collections::BTreeMap;
+    use core::slice;
+    use std::fs;
+    use std::io::Write as _;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output, Stdio};
+    use std::thread;
 
-const PROJECT_MARKER: &str = ".git";
+    use dx_testing::runfiles_root;
 
-const WORKFLOWS: &str = ".github/workflows";
+    const CONFIG: &str = ".github/actionlint.yaml";
 
-const CALLERS: [&str; 1] = ["examples/docs-ci/caller.yml"];
+    const PROJECT_MARKER: &str = ".git";
 
-const FIXTURE_DIR: &str = "tools/ci/actionlint_fixtures";
+    const WORKFLOWS: &str = ".github/workflows";
 
-const FIXTURE_WORKFLOWS: [&str; 2] = ["invalid.yml", "reusable.yml"];
+    const CALLERS: [&str; 1] = ["examples/docs-ci/caller.yml"];
 
-const ACTIONS: &str = ".github/actions";
+    const FIXTURE_DIR: &str = "tools/ci/actionlint_fixtures";
 
-const ACTION_FILE: &str = "action.yml";
+    const FIXTURE_WORKFLOWS: [&str; 2] = ["invalid.yml", "reusable.yml"];
 
-const ACTION_SCHEMA: &str = "vendor.github-actions";
+    const ACTIONS: &str = ".github/actions";
 
-const FIXTURE_ACTIONS: [&str; 1] = ["broken"];
+    const ACTION_FILE: &str = "action.yml";
 
-const SHELLCHECK_EXCLUDES: &str = "SC1091,SC2194,SC2050,SC2153,SC2154,SC2157,SC2043";
+    const ACTION_SCHEMA: &str = "vendor.github-actions";
 
-const EXPECTED_ACTION_FINDINGS: [&str; 2] = [
-    "$.runs.steps[0]: {'name': 'Missing shell', 'run': 'echo \"no shell\"'} is valid under each of",
-    "$.runs.steps[1]: shellcheck reported issue in this script: SC2086:",
-];
+    const FIXTURE_ACTIONS: [&str; 1] = ["broken"];
 
-const OVERSIZED_HEADER: &str =
-    "on: push\njobs:\n  oversized:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n";
+    const SHELLCHECK_EXCLUDES: &str = "SC1091,SC2194,SC2050,SC2153,SC2154,SC2157,SC2043";
 
-const OVERSIZED_SCRIPT_LINES: usize = 2048;
+    const EXPECTED_ACTION_FINDINGS: [&str; 2] = [
+        "$.runs.steps[0]: {'name': 'Missing shell', 'run': 'echo \"no shell\"'} is valid under each of",
+        "$.runs.steps[1]: shellcheck reported issue in this script: SC2086:",
+    ];
 
-const LARGEST_PIPE_BUFFER: usize = 64 * 1024;
+    const OVERSIZED_HEADER: &str =
+        "on: push\njobs:\n  oversized:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n";
 
-const EXPECTED_FIXTURE_FINDINGS: [&str; 5] = [
-    "input \"runner\" is required by \"./.github/workflows/reusable.yml\" reusable workflow [workflow-call]",
-    "input \"platform\" is not defined in \"./.github/workflows/reusable.yml\" reusable workflow",
-    "could not read reusable workflow file for \"./.github/workflows/absent.yml\"",
-    "got unexpected character",
-    "shellcheck reported issue in this script: SC2086:",
-];
+    const OVERSIZED_SCRIPT_LINES: usize = 2048;
 
-fn tool(variable: &str) -> PathBuf {
-    let path = dx_testing::env_file(variable);
-    assert!(
-        path.is_file(),
-        "{variable} names {} which is absent",
-        path.display()
-    );
-    path
-}
+    const LARGEST_PIPE_BUFFER: usize = 64 * 1024;
 
-fn stage(files: &[(String, String)]) -> dx_test_scratch::TempDir {
-    let staged = dx_test_scratch::scratch("actionlint").unwrap();
-    let root = staged.path();
-    std::fs::create_dir_all(root.join(PROJECT_MARKER)).expect("project marker");
-    for (source, target) in files {
-        let path = root.join(target);
-        std::fs::create_dir_all(path.parent().expect("staged parent")).expect("staged directory");
-        std::fs::copy(runfiles_root().join(source), &path).expect("staged workflow");
-    }
-    staged
-}
+    const EXPECTED_FIXTURE_FINDINGS: [&str; 5] = [
+        "input \"runner\" is required by \"./.github/workflows/reusable.yml\" reusable workflow [workflow-call]",
+        "input \"platform\" is not defined in \"./.github/workflows/reusable.yml\" reusable workflow",
+        "could not read reusable workflow file for \"./.github/workflows/absent.yml\"",
+        "got unexpected character",
+        "shellcheck reported issue in this script: SC2086:",
+    ];
 
-fn lint(root: &Path, workflows: &[String]) -> Output {
-    let mut command = Command::new(tool("DX_ACTIONLINT"));
-    command.current_dir(root);
-    command.arg("-config-file").arg(root.join(CONFIG));
-    command.arg("-shellcheck").arg(tool("DX_SHELLCHECK"));
-    command.arg("-pyflakes=");
-    command.arg("-no-color");
-    command.arg("-oneline");
-    for workflow in workflows {
-        command.arg(workflow);
-    }
-    command.output().expect("actionlint runs")
-}
-
-fn findings(run: &Output) -> Vec<String> {
-    String::from_utf8_lossy(&run.stdout)
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-fn shipped() -> Vec<(String, String)> {
-    let mut files = vec![(CONFIG.to_owned(), CONFIG.to_owned())];
-    for workflow in dx_testing::workflow_files() {
-        files.push((workflow.clone(), workflow));
-    }
-    for caller in CALLERS {
-        files.push((caller.to_owned(), caller.to_owned()));
-    }
-    files
-}
-
-fn fixture() -> Vec<(String, String)> {
-    let mut files = vec![(CONFIG.to_owned(), CONFIG.to_owned())];
-    for name in FIXTURE_WORKFLOWS {
-        files.push((
-            format!("{FIXTURE_DIR}/{WORKFLOWS}/{name}"),
-            format!("{WORKFLOWS}/{name}"),
-        ));
-    }
-    files
-}
-
-fn workflows(files: &[(String, String)]) -> Vec<String> {
-    files
-        .iter()
-        .map(|(_, target)| target.clone())
-        .skip(1)
-        .collect()
-}
-
-#[test]
-fn every_shipped_workflow_passes_actionlint() {
-    let files = shipped();
-    let targets = workflows(&files);
-    let exported = dx_testing::workflow_files().len();
-    assert_eq!(
-        targets.len(),
-        exported + CALLERS.len(),
-        "the sweep must cover every exported workflow plus both consumer starters"
-    );
-    let staged = stage(&files);
-    let root = staged.path();
-    let run = lint(root, &targets);
-    assert!(
-        run.status.success(),
-        "actionlint rejected {} workflows:\n{}",
-        targets.len(),
-        String::from_utf8_lossy(&run.stdout)
-    );
-}
-
-#[test]
-fn the_invalid_fixture_reports_every_semantic_failure() {
-    let files = fixture();
-    let targets = workflows(&files);
-    let staged = stage(&files);
-    let root = staged.path();
-    let run = lint(root, &targets);
-    let reported = findings(&run);
-    assert!(
-        !run.status.success(),
-        "actionlint passed the invalid fixture:\n{}",
-        String::from_utf8_lossy(&run.stdout)
-    );
-    assert_eq!(
-        reported.len(),
-        EXPECTED_FIXTURE_FINDINGS.len(),
-        "the invalid fixture must report exactly its own failures:\n{}",
-        reported.join("\n")
-    );
-    for expected in EXPECTED_FIXTURE_FINDINGS {
+    fn tool(variable: &str) -> PathBuf {
+        let path = dx_testing::env_file(variable);
         assert!(
-            reported.iter().any(|line| line.contains(expected)),
-            "the invalid fixture never reported {expected:?}:\n{}",
+            path.is_file(),
+            "{variable} names {} which is absent",
+            path.display()
+        );
+        path
+    }
+
+    fn stage(files: &[(String, String)]) -> dx_test_scratch::TempDir {
+        let staged = dx_test_scratch::scratch("actionlint").unwrap();
+        let root = staged.path();
+        fs::create_dir_all(root.join(PROJECT_MARKER)).expect("project marker");
+        for &(ref source, ref target) in files {
+            let path = root.join(target);
+            fs::create_dir_all(path.parent().expect("staged parent")).expect("staged directory");
+            let _unused = fs::copy(runfiles_root().join(source), &path).expect("staged workflow");
+        }
+        staged
+    }
+
+    fn lint(root: &Path, workflows: &[String]) -> Output {
+        let mut command = Command::new(tool("DX_ACTIONLINT"));
+        let _unused = command.current_dir(root);
+        let _unused = command.arg("-config-file").arg(root.join(CONFIG));
+        let _unused = command.arg("-shellcheck").arg(tool("DX_SHELLCHECK"));
+        let _unused = command.arg("-pyflakes=");
+        let _unused = command.arg("-no-color");
+        let _unused = command.arg("-oneline");
+        for workflow in workflows {
+            let _unused = command.arg(workflow);
+        }
+        command.output().expect("actionlint runs")
+    }
+
+    fn findings(run: &Output) -> Vec<String> {
+        String::from_utf8_lossy(&run.stdout)
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn shipped() -> Vec<(String, String)> {
+        let mut files = vec![(CONFIG.to_owned(), CONFIG.to_owned())];
+        for workflow in dx_testing::workflow_files() {
+            files.push((workflow.clone(), workflow));
+        }
+        for caller in CALLERS {
+            files.push((caller.to_owned(), caller.to_owned()));
+        }
+        files
+    }
+
+    fn fixture() -> Vec<(String, String)> {
+        let mut files = vec![(CONFIG.to_owned(), CONFIG.to_owned())];
+        for name in FIXTURE_WORKFLOWS {
+            files.push((
+                format!("{FIXTURE_DIR}/{WORKFLOWS}/{name}"),
+                format!("{WORKFLOWS}/{name}"),
+            ));
+        }
+        files
+    }
+
+    fn workflows(files: &[(String, String)]) -> Vec<String> {
+        files
+            .iter()
+            .map(|&(_, ref target)| target.clone())
+            .skip(1)
+            .collect()
+    }
+
+    #[test]
+    fn every_shipped_workflow_passes_actionlint() {
+        let files = shipped();
+        let targets = workflows(&files);
+        let exported = dx_testing::workflow_files().len();
+        assert_eq!(
+            targets.len(),
+            exported + CALLERS.len(),
+            "the sweep must cover every exported workflow plus both consumer starters"
+        );
+        let staged = stage(&files);
+        let root = staged.path();
+        let run = lint(root, &targets);
+        assert!(
+            run.status.success(),
+            "actionlint rejected {} workflows:\n{}",
+            targets.len(),
+            String::from_utf8_lossy(&run.stdout)
+        );
+    }
+
+    #[test]
+    fn the_invalid_fixture_reports_every_semantic_failure() {
+        let files = fixture();
+        let targets = workflows(&files);
+        let staged = stage(&files);
+        let root = staged.path();
+        let run = lint(root, &targets);
+        let reported = findings(&run);
+        assert!(
+            !run.status.success(),
+            "actionlint passed the invalid fixture:\n{}",
+            String::from_utf8_lossy(&run.stdout)
+        );
+        assert_eq!(
+            reported.len(),
+            EXPECTED_FIXTURE_FINDINGS.len(),
+            "the invalid fixture must report exactly its own failures:\n{}",
+            reported.join("\n")
+        );
+        for expected in EXPECTED_FIXTURE_FINDINGS {
+            assert!(
+                reported.iter().any(|line| line.contains(expected)),
+                "the invalid fixture never reported {expected:?}:\n{}",
+                reported.join("\n")
+            );
+        }
+    }
+
+    fn oversized_script() -> String {
+        let mut lines: Vec<String> = (0..OVERSIZED_SCRIPT_LINES)
+            .map(|line| {
+                format!("          echo \"line {line} pads the script past every pipe buffer\"")
+            })
+            .collect();
+        lines.push("          echo $HOME".to_owned());
+        lines.join("\n")
+    }
+
+    #[test]
+    fn a_run_script_larger_than_a_pipe_buffer_reaches_shellcheck() {
+        let script = oversized_script();
+        assert!(
+            script.len() > LARGEST_PIPE_BUFFER,
+            "the script must overrun the pipe buffer on every platform"
+        );
+        let staged = stage(&[(CONFIG.to_owned(), CONFIG.to_owned())]);
+        let root = staged.path();
+        let target = format!("{WORKFLOWS}/oversized.yml");
+        fs::create_dir_all(root.join(WORKFLOWS)).expect("workflow directory");
+        fs::write(root.join(&target), format!("{OVERSIZED_HEADER}{script}\n"))
+            .expect("oversized workflow");
+        let run = lint(root, &[target]);
+        let reported = findings(&run);
+        assert!(
+            matches!(
+                reported.as_slice(),
+                [only] if only.contains("shellcheck reported issue in this script: SC2086:")
+            ),
+            "shellcheck must report only the unquoted expansion at the end of the oversized script:\n{}",
             reported.join("\n")
         );
     }
-}
 
-fn oversized_script() -> String {
-    let mut lines: Vec<String> = (0..OVERSIZED_SCRIPT_LINES)
-        .map(|line| {
-            format!("          echo \"line {line} pads the script past every pipe buffer\"")
-        })
-        .collect();
-    lines.push("          echo $HOME".to_owned());
-    lines.join("\n")
-}
-
-#[test]
-fn a_run_script_larger_than_a_pipe_buffer_reaches_shellcheck() {
-    let script = oversized_script();
-    assert!(
-        script.len() > LARGEST_PIPE_BUFFER,
-        "the script must overrun the pipe buffer on every platform"
-    );
-    let staged = stage(&[(CONFIG.to_owned(), CONFIG.to_owned())]);
-    let root = staged.path();
-    let target = format!("{WORKFLOWS}/oversized.yml");
-    std::fs::create_dir_all(root.join(WORKFLOWS)).expect("workflow directory");
-    std::fs::write(root.join(&target), format!("{OVERSIZED_HEADER}{script}\n"))
-        .expect("oversized workflow");
-    let run = lint(root, &[target]);
-    let reported = findings(&run);
-    assert!(
-        matches!(
-            reported.as_slice(),
-            [only] if only.contains("shellcheck reported issue in this script: SC2086:")
-        ),
-        "shellcheck must report only the unquoted expansion at the end of the oversized script:\n{}",
-        reported.join("\n")
-    );
-}
-
-fn shipped_actions() -> Vec<(String, PathBuf)> {
-    let names: Vec<String> = dx_testing::env_text("DX_ACTIONS")
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect();
-    let paths = dx_testing::env_files("DX_ACTIONS");
-    let actions: Vec<(String, PathBuf)> = names.into_iter().zip(paths).collect();
-    assert!(!actions.is_empty(), "DX_ACTIONS names no action");
-    for (name, path) in &actions {
-        let directory = name
-            .strip_prefix(ACTIONS)
-            .and_then(|rest| rest.strip_suffix(ACTION_FILE))
-            .and_then(|rest| rest.strip_prefix('/'))
-            .and_then(|rest| rest.strip_suffix('/'));
-        assert!(
-            directory.is_some_and(|directory| !directory.is_empty() && !directory.contains('/')),
-            "{name} is not {ACTIONS}/<name>/{ACTION_FILE}"
-        );
-        assert!(
-            path.is_file(),
-            "{name} resolves to {} which is absent",
-            path.display()
-        );
-    }
-    actions
-}
-
-fn fixture_actions() -> Vec<(String, PathBuf)> {
-    FIXTURE_ACTIONS
-        .iter()
-        .map(|name| {
-            let relative = format!("{ACTIONS}/{name}/{ACTION_FILE}");
-            let path = runfiles_root().join(FIXTURE_DIR).join(&relative);
-            (relative, path)
-        })
-        .collect()
-}
-
-fn schema_path_depth(path: &serde_json::Value) -> usize {
-    path.as_str()
-        .unwrap_or_default()
-        .matches(['.', '['])
-        .count()
-}
-
-fn schema_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
-    let names: std::collections::BTreeMap<String, &str> = actions
-        .iter()
-        .map(|(name, path)| (dx_testing::path_text(path), name.as_str()))
-        .collect();
-    let mut command = Command::new(tool("DX_CHECK_JSONSCHEMA"));
-    command.arg("--builtin-schema").arg(ACTION_SCHEMA);
-    command.arg("--output-format").arg("json");
-    command.arg("--verbose");
-    command.arg("--color").arg("never");
-    for (_, path) in actions {
-        command.arg(path);
-    }
-    let run = command.output().expect("check-jsonschema runs");
-    let report: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
-        panic!(
-            "check-jsonschema printed no JSON report ({error}):\n{}{}",
-            String::from_utf8_lossy(&run.stdout),
-            String::from_utf8_lossy(&run.stderr)
-        )
-    });
-    let name_of = |error: &serde_json::Value| {
-        let filename = error["filename"].as_str().unwrap_or_default();
-        names.get(filename).copied().unwrap_or(filename).to_owned()
-    };
-    let mut found = Vec::new();
-    for error in report["parse_errors"].as_array().into_iter().flatten() {
-        found.push(format!(
-            "{}: {}",
-            name_of(error),
-            error["message"].as_str().unwrap_or_default()
-        ));
-    }
-    for error in report["errors"].as_array().into_iter().flatten() {
-        let candidates = error["sub_errors"]
-            .as_array()
-            .map_or_else(|| std::slice::from_ref(error), Vec::as_slice);
-        let deepest = candidates
-            .iter()
-            .map(|cause| schema_path_depth(&cause["path"]))
-            .max()
-            .unwrap_or_default();
-        let causes: Vec<String> = candidates
-            .iter()
-            .filter(|cause| schema_path_depth(&cause["path"]) == deepest)
-            .map(|cause| {
-                format!(
-                    "{}: {}",
-                    cause["path"].as_str().unwrap_or_default(),
-                    cause["message"].as_str().unwrap_or_default()
-                )
-            })
+    fn shipped_actions() -> Vec<(String, PathBuf)> {
+        let names = dx_testing::env_text("DX_ACTIONS");
+        let paths = dx_testing::env_files("DX_ACTIONS");
+        let actions: Vec<(String, PathBuf)> = names
+            .split_whitespace()
+            .map(str::to_owned)
+            .zip(paths)
             .collect();
-        found.push(format!("{}: {}", name_of(error), causes.join("; ")));
+        assert!(!actions.is_empty(), "DX_ACTIONS names no action");
+        for &(ref name, ref path) in &actions {
+            let directory = name
+                .strip_prefix(ACTIONS)
+                .and_then(|rest| rest.strip_suffix(ACTION_FILE))
+                .and_then(|rest| rest.strip_prefix('/'))
+                .and_then(|rest| rest.strip_suffix('/'));
+            assert!(
+                directory.is_some_and(|dir| !dir.is_empty() && !dir.contains('/')),
+                "{name} is not {ACTIONS}/<name>/{ACTION_FILE}"
+            );
+            assert!(
+                path.is_file(),
+                "{name} resolves to {} which is absent",
+                path.display()
+            );
+        }
+        actions
     }
-    assert_eq!(
-        run.status.success(),
-        found.is_empty(),
-        "check-jsonschema exit status disagrees with its report:\n{}{}",
-        String::from_utf8_lossy(&run.stdout),
-        String::from_utf8_lossy(&run.stderr)
-    );
-    found
-}
 
-fn without_expressions(script: &str) -> String {
-    let mut sanitized = String::with_capacity(script.len());
-    let mut rest = script;
-    while let Some((before, after)) = rest.split_once("${{") {
-        let Some((inside, tail)) = after.split_once("}}") else {
-            break;
+    fn fixture_actions() -> Vec<(String, PathBuf)> {
+        FIXTURE_ACTIONS
+            .iter()
+            .map(|name| {
+                let relative = format!("{ACTIONS}/{name}/{ACTION_FILE}");
+                let path = runfiles_root().join(FIXTURE_DIR).join(&relative);
+                (relative, path)
+            })
+            .collect()
+    }
+
+    fn schema_path_depth(path: &serde_json::Value) -> usize {
+        path.as_str()
+            .unwrap_or_default()
+            .matches(['.', '['])
+            .count()
+    }
+
+    fn schema_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
+        let names: BTreeMap<String, &str> = actions
+            .iter()
+            .map(|&(ref name, ref path)| (dx_testing::path_text(path), name.as_str()))
+            .collect();
+        let mut command = Command::new(tool("DX_CHECK_JSONSCHEMA"));
+        let _unused = command.arg("--builtin-schema").arg(ACTION_SCHEMA);
+        let _unused = command.arg("--output-format").arg("json");
+        let _unused = command.arg("--verbose");
+        let _unused = command.arg("--color").arg("never");
+        for &(_, ref path) in actions {
+            let _unused = command.arg(path);
+        }
+        let run = command.output().expect("check-jsonschema runs");
+        let report: serde_json::Value =
+            serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
+                panic!(
+                    "check-jsonschema printed no JSON report ({error}):\n{}{}",
+                    String::from_utf8_lossy(&run.stdout),
+                    String::from_utf8_lossy(&run.stderr)
+                )
+            });
+        let name_of = |error: &serde_json::Value| {
+            let filename = error["filename"].as_str().unwrap_or_default();
+            names.get(filename).copied().unwrap_or(filename).to_owned()
         };
-        sanitized.push_str(before);
-        sanitized.push_str(&"_".repeat("${{".len() + inside.len() + "}}".len()));
-        rest = tail;
-    }
-    sanitized.push_str(rest);
-    sanitized
-}
-
-fn shellcheck_dialect(shell: &str) -> Option<&'static str> {
-    match shell.split_once(' ').map_or(shell, |(program, _)| program) {
-        "bash" => Some("bash"),
-        "sh" => Some("sh"),
-        _ => None,
-    }
-}
-
-fn shellcheck(dialect: &str, script: &str) -> Vec<serde_json::Value> {
-    let setup = if dialect == "bash" {
-        "set -eo pipefail"
-    } else {
-        "set -e"
-    };
-    let input = format!("{setup}\n{}\n", without_expressions(script));
-    let mut child = Command::new(tool("DX_SHELLCHECK"))
-        .args(["--norc", "-f", "json", "-x", "--shell", dialect])
-        .args(["-e", SHELLCHECK_EXCLUDES, "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("shellcheck starts");
-    let mut stdin = child.stdin.take().expect("shellcheck stdin");
-    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let run = child.wait_with_output().expect("shellcheck runs");
-    writer
-        .join()
-        .expect("stdin writer finishes")
-        .expect("script reaches shellcheck");
-    serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
-        panic!(
-            "shellcheck printed no JSON report ({error}):\n{}{}",
+        let mut found = Vec::new();
+        for error in report["parse_errors"].as_array().into_iter().flatten() {
+            found.push(format!(
+                "{}: {}",
+                name_of(error),
+                error["message"].as_str().unwrap_or_default()
+            ));
+        }
+        for error in report["errors"].as_array().into_iter().flatten() {
+            let candidates = error["sub_errors"]
+                .as_array()
+                .map_or_else(|| slice::from_ref(error), Vec::as_slice);
+            let deepest = candidates
+                .iter()
+                .map(|cause| schema_path_depth(&cause["path"]))
+                .max()
+                .unwrap_or_default();
+            let causes: Vec<String> = candidates
+                .iter()
+                .filter(|cause| schema_path_depth(&cause["path"]) == deepest)
+                .map(|cause| {
+                    format!(
+                        "{}: {}",
+                        cause["path"].as_str().unwrap_or_default(),
+                        cause["message"].as_str().unwrap_or_default()
+                    )
+                })
+                .collect();
+            found.push(format!("{}: {}", name_of(error), causes.join("; ")));
+        }
+        assert_eq!(
+            run.status.success(),
+            found.is_empty(),
+            "check-jsonschema exit status disagrees with its report:\n{}{}",
             String::from_utf8_lossy(&run.stdout),
             String::from_utf8_lossy(&run.stderr)
-        )
-    })
-}
+        );
+        found
+    }
 
-fn script_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
-    let mut found = Vec::new();
-    for (name, path) in actions {
-        let text = std::fs::read_to_string(path).expect("action metadata reads");
-        let Ok(action) = ci_workflow::parse(name, &text) else {
-            continue;
-        };
-        if action["runs"]["using"].as_str() != Some("composite") {
-            continue;
+    fn without_expressions(script: &str) -> String {
+        let mut sanitized = String::with_capacity(script.len());
+        let mut rest = script;
+        while let Some((before, after)) = rest.split_once("${{") {
+            let Some((inside, tail)) = after.split_once("}}") else {
+                break;
+            };
+            sanitized.push_str(before);
+            sanitized.push_str(
+                &"_".repeat(
+                    "${{"
+                        .len()
+                        .saturating_add(inside.len())
+                        .saturating_add("}}".len()),
+                ),
+            );
+            rest = tail;
         }
-        let steps = action["runs"]["steps"].as_array().into_iter().flatten();
-        for (index, step) in steps.enumerate() {
-            let Some(script) = step["run"].as_str() else {
+        sanitized.push_str(rest);
+        sanitized
+    }
+
+    fn shellcheck_dialect(shell: &str) -> Option<&'static str> {
+        match shell.split_once(' ').map_or(shell, |(program, _)| program) {
+            "bash" => Some("bash"),
+            "sh" => Some("sh"),
+            _ => None,
+        }
+    }
+
+    fn shellcheck(dialect: &str, script: &str) -> Vec<serde_json::Value> {
+        let setup = if dialect == "bash" {
+            "set -eo pipefail"
+        } else {
+            "set -e"
+        };
+        let input = format!("{setup}\n{}\n", without_expressions(script));
+        let mut child = Command::new(tool("DX_SHELLCHECK"))
+            .args(["--norc", "-f", "json", "-x", "--shell", dialect])
+            .args(["-e", SHELLCHECK_EXCLUDES, "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("shellcheck starts");
+        let mut stdin = child.stdin.take().expect("shellcheck stdin");
+        let writer = thread::spawn(move || stdin.write_all(input.as_bytes()));
+        let run = child.wait_with_output().expect("shellcheck runs");
+        writer
+            .join()
+            .expect("stdin writer finishes")
+            .expect("script reaches shellcheck");
+        serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
+            panic!(
+                "shellcheck printed no JSON report ({error}):\n{}{}",
+                String::from_utf8_lossy(&run.stdout),
+                String::from_utf8_lossy(&run.stderr)
+            )
+        })
+    }
+
+    fn script_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
+        let mut found = Vec::new();
+        for &(ref name, ref path) in actions {
+            let text = fs::read_to_string(path).expect("action metadata reads");
+            let Ok(action) = ci_workflow::parse(name, &text) else {
                 continue;
             };
-            let shell = step["shell"].as_str().unwrap_or("bash");
-            let Some(dialect) = shellcheck_dialect(shell) else {
+            if action["runs"]["using"].as_str() != Some("composite") {
                 continue;
-            };
-            for issue in shellcheck(dialect, script) {
-                found.push(format!(
+            }
+            let steps = action["runs"]["steps"].as_array().into_iter().flatten();
+            for (index, step) in steps.enumerate() {
+                let Some(script) = step["run"].as_str() else {
+                    continue;
+                };
+                let shell = step["shell"].as_str().unwrap_or("bash");
+                let Some(dialect) = shellcheck_dialect(shell) else {
+                    continue;
+                };
+                for issue in shellcheck(dialect, script) {
+                    found.push(format!(
                     "{name}: $.runs.steps[{index}]: shellcheck reported issue in this script: SC{}:{}:{}:{}: {}",
                     issue["code"],
                     issue["level"].as_str().unwrap_or_default(),
@@ -400,45 +419,46 @@ fn script_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
                     issue["column"],
                     issue["message"].as_str().unwrap_or_default().trim_end_matches('.')
                 ));
+                }
             }
         }
+        found
     }
-    found
-}
 
-fn action_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
-    let mut found = schema_findings(actions);
-    found.extend(script_findings(actions));
-    found
-}
+    fn action_findings(actions: &[(String, PathBuf)]) -> Vec<String> {
+        let mut found = schema_findings(actions);
+        found.extend(script_findings(actions));
+        found
+    }
 
-#[test]
-fn every_shipped_action_passes_the_schema_and_shellcheck() {
-    let actions = shipped_actions();
-    let found = action_findings(&actions);
-    assert!(
-        found.is_empty(),
-        "{} of {} actions have findings:\n{}",
-        found.len(),
-        actions.len(),
-        found.join("\n")
-    );
-}
-
-#[test]
-fn the_broken_action_fixture_reports_every_failure() {
-    let found = action_findings(&fixture_actions());
-    assert_eq!(
-        found.len(),
-        EXPECTED_ACTION_FINDINGS.len(),
-        "the broken action must report exactly its own failures:\n{}",
-        found.join("\n")
-    );
-    for expected in EXPECTED_ACTION_FINDINGS {
+    #[test]
+    fn every_shipped_action_passes_the_schema_and_shellcheck() {
+        let actions = shipped_actions();
+        let found = action_findings(&actions);
         assert!(
-            found.iter().any(|line| line.contains(expected)),
-            "the broken action never reported {expected:?}:\n{}",
+            found.is_empty(),
+            "{} of {} actions have findings:\n{}",
+            found.len(),
+            actions.len(),
             found.join("\n")
         );
+    }
+
+    #[test]
+    fn the_broken_action_fixture_reports_every_failure() {
+        let found = action_findings(&fixture_actions());
+        assert_eq!(
+            found.len(),
+            EXPECTED_ACTION_FINDINGS.len(),
+            "the broken action must report exactly its own failures:\n{}",
+            found.join("\n")
+        );
+        for expected in EXPECTED_ACTION_FINDINGS {
+            assert!(
+                found.iter().any(|line| line.contains(expected)),
+                "the broken action never reported {expected:?}:\n{}",
+                found.join("\n")
+            );
+        }
     }
 }

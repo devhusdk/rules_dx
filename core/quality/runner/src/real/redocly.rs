@@ -1,9 +1,10 @@
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::redocly::parse_redocly;
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use quality_adapter::api_spec_preflight::{self, Problem};
 use quality_adapter::launch::ResolvedTool;
-use quality_adapter::parsers::FileFinding;
 use quality_adapter::{ColumnEncoding, Finding, TextPosition, ToolSeverity, commands, parsers};
 
 use super::check::ToolDef;
@@ -98,7 +99,7 @@ impl RealBackend {
             let cwd = scratch.root().join(&invocation.cwd_rel);
             findings.extend(parsed(
                 tool_id,
-                parsers::parse_redocly(
+                parse_redocly(
                     &out.stdout,
                     out.code,
                     &absolute.to_string_lossy(),

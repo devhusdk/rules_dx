@@ -4,8 +4,8 @@ use crate::GenerateError;
 use crate::tools_gen::ToolConfig;
 
 pub struct Reference {
-    pub label: String,
     pub export: Option<String>,
+    pub label: String,
 }
 
 pub fn targets(config: &ToolConfig, text: &str) -> Vec<String> {
@@ -19,18 +19,20 @@ pub fn targets(config: &ToolConfig, text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The `dx_paths` function.
 #[must_use]
+#[inline]
 pub fn dx_paths(text: &str) -> Vec<String> {
-    let is_path = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '-');
+    let is_path = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '/' | '-');
     let mut out = Vec::new();
     let mut rest = text;
     while let Some((before, after)) = rest.find(".dx/").and_then(|at| rest.split_at_checked(at)) {
         let start = before
             .char_indices()
-            .rfind(|(_, c)| !is_path(*c))
-            .map_or(0, |(i, c)| i + c.len_utf8());
+            .rfind(|(_, ch)| !is_path(*ch))
+            .map_or(0, |(i, ch)| i + ch.len_utf8());
         let end = after
-            .find(|c: char| !is_path(c))
+            .find(|ch: char| !is_path(ch))
             .map_or(rest.len(), |i| before.len() + i);
         let Some(token) = rest.get(start..end) else {
             break;
@@ -101,7 +103,7 @@ fn is_build(path: &str) -> bool {
     matches!(path.rsplit('/').next(), Some("BUILD" | "BUILD.bazel"))
 }
 
-fn package<'a>(path: &'a str, files: &BTreeSet<String>) -> Option<&'a str> {
+fn package<'input>(path: &'input str, files: &BTreeSet<String>) -> Option<&'input str> {
     let mut dir = path;
     while let Some((parent, _)) = dir.rsplit_once('/') {
         if files.contains(&format!("{parent}/BUILD.bazel"))
@@ -124,7 +126,7 @@ fn normalize(value: &str) -> Option<String> {
         match part {
             "" | "." => {}
             ".." => {
-                parts.pop()?;
+                let _unused1 = parts.pop()?;
             }
             part => parts.push(part),
         }
@@ -157,7 +159,7 @@ fn values(syntax: &str, key: &str, text: &str) -> Vec<String> {
                     .map(str::to_owned),
             ),
             "toml" => {
-                let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''));
+                let quote = value.chars().next().filter(|ch| matches!(ch, '"' | '\''));
                 if let Some((inner, _)) = quote.and_then(|quote| value.get(1..)?.split_once(quote))
                 {
                     out.push(inner.to_owned());

@@ -15,7 +15,7 @@ pub(crate) struct Tokenized {
     pub passthrough: Vec<String>,
 }
 
-pub(crate) fn without_usage(text: &str) -> String {
+pub(in crate) fn without_usage(text: &str) -> String {
     let mut out = String::new();
     let mut skipping = false;
     for line in text.lines() {

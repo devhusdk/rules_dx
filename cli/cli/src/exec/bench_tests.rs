@@ -1,11 +1,14 @@
 use super::test_support::{Harness, write_bep_artifact};
+use std::fs;
+
+const HAND_MADE: &str = r#"{"schema":"dx-bench/v1","results":[{"name":"parse","unit":"ms","mean":1.5,"stddev":0.25,"iterations":50}]}"#;
 
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = !0u32;
     for byte in bytes {
         crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xEDB8_8320 & (!(crc & 1)).wrapping_add(1));
+        for _ in 0_i32..8_i32 {
+            crc = (crc >> 1_i32) ^ (0xEDB8_8320 & (!(crc & 1)).wrapping_add(1));
         }
     }
     !crc
@@ -61,8 +64,6 @@ fn zip_with(name: &str, content: &[u8]) -> Vec<u8> {
     zip_of(&[(name, content)])
 }
 
-const HAND_MADE: &str = r#"{"schema":"dx-bench/v1","results":[{"name":"parse","unit":"ms","mean":1.5,"stddev":0.25,"iterations":50}]}"#;
-
 fn bench_harness(name: &str, outputs: Option<Vec<u8>>) -> Harness {
     let harness = Harness::new(name);
     harness.query.script_stdout("//app:parse_bench\n");
@@ -76,7 +77,7 @@ fn bench_harness(name: &str, outputs: Option<Vec<u8>>) -> Harness {
         .into_iter()
         .collect();
     let line = serde_json::json!({
-        "id": {"testResult": {"label": "//app:parse_bench", "run": 1, "shard": 1, "attempt": 1}},
+        "id": {"testResult": {"label": "//app:parse_bench", "run": 1_i32, "shard": 1_i32, "attempt": 1_i32}},
         "testResult": {
             "status": "PASSED",
             "testActionOutput": files
@@ -99,7 +100,7 @@ fn bench_prints_the_table_and_writes_last_json() {
         Some(zip_with("dx-bench.json", HAND_MADE.as_bytes())),
     );
     let (code, out, err) = harness.run(&["bench", "//..."]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(out.contains("//app:parse_bench"), "{out}");
     let row: Vec<&str> = out
         .lines()
@@ -124,12 +125,12 @@ fn bench_prints_the_table_and_writes_last_json() {
         assert!(bazel.contains(&flag.to_owned()), "{flag} in {bazel:?}");
     }
     assert!(bazel.contains(&"//app:parse_bench".to_owned()), "{bazel:?}");
-    let last = std::fs::read_to_string(harness.workspace.join(".dx/local/bench/last.json"))
+    let last = fs::read_to_string(harness.workspace.join(".dx/local/bench/last.json"))
         .expect("last.json");
-    let last: serde_json::Value = serde_json::from_str(&last).expect("json");
-    assert_eq!(last["schema"], "dx-bench/v1");
-    assert_eq!(last["targets"][0]["label"], "//app:parse_bench");
-    assert_eq!(last["targets"][0]["results"][0]["mean"], 1.5);
+    let last_2: serde_json::Value = serde_json::from_str(&last).expect("json");
+    assert_eq!(last_2["schema"], "dx-bench/v1");
+    assert_eq!(last_2["targets"][0]["label"], "//app:parse_bench");
+    assert_eq!(last_2["targets"][0]["results"][0]["mean"], 1.5_f64);
 }
 
 #[test]
@@ -144,14 +145,14 @@ fn bench_reads_bytestream_test_outputs_through_info_roots() {
         .join("app")
         .join("parse_bench")
         .join("test.outputs");
-    std::fs::create_dir_all(&dir).expect("testlogs dir");
-    std::fs::write(
+    fs::create_dir_all(&dir).expect("testlogs dir");
+    fs::write(
         dir.join("outputs.zip"),
         zip_with("dx-bench.json", HAND_MADE.as_bytes()),
     )
     .expect("outputs.zip");
     let line = serde_json::json!({
-        "id": {"testResult": {"label": "//app:parse_bench", "run": 1, "shard": 1, "attempt": 1}},
+        "id": {"testResult": {"label": "//app:parse_bench", "run": 1_i32, "shard": 1_i32, "attempt": 1_i32}},
         "testResult": {
             "status": "PASSED",
             "testActionOutput": [{
@@ -161,14 +162,14 @@ fn bench_reads_bytestream_test_outputs_through_info_roots() {
         },
     })
     .to_string();
-    let harness = Harness {
+    let harness_2 = Harness {
         raw_bep: Some(vec![line]),
         ..harness
     };
-    let (code, out, err) = harness.run(&["bench"]);
-    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = harness_2.run(&["bench"]);
+    assert_eq!(code, 0_i32, "{out}{err}");
     assert!(out.contains("parse  1.5"), "{out}");
-    assert!(harness.workspace.join(".dx/local/bench/last.json").exists());
+    assert!(harness_2.workspace.join(".dx/local/bench/last.json").exists());
 }
 
 #[test]
@@ -178,7 +179,7 @@ fn bench_json_output_is_the_merged_document() {
         Some(zip_with("dx-bench.json", HAND_MADE.as_bytes())),
     );
     let (code, out, err) = harness.run(&["bench", "--output=json"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     let document: serde_json::Value = serde_json::from_str(out.trim()).expect("one json document");
     assert_eq!(document["targets"][0]["results"][0]["name"], "parse");
 }
@@ -187,7 +188,7 @@ fn bench_json_output_is_the_merged_document() {
 fn bench_fails_when_a_passing_test_wrote_no_file() {
     let harness = bench_harness("bench-missing", None);
     let (code, _, err) = harness.run(&["bench"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("//app:parse_bench: dx-bench.json was not written"),
         "{err}"
@@ -205,27 +206,27 @@ fn compare_run(name: &str, current: f64, baseline: f64, fail_on: &str) -> (i32, 
         name,
         Some(zip_with("dx-bench.json", doc(current).as_bytes())),
     );
-    std::fs::write(harness.workspace.join("a.json"), doc(baseline)).expect("baseline");
+    fs::write(harness.workspace.join("a.json"), doc(baseline)).expect("baseline");
     harness.run(&["bench", "--compare", "a.json", fail_on, "--output=json"])
 }
 
 #[test]
 fn a_thirty_percent_slowdown_fails_at_twenty_and_passes_at_fifty() {
     let (code, out, err) = compare_run("bench-cmp-20", 13.0, 10.0, "--max-regression=20");
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("parse is 30.0% slower"), "{err}");
     let document: serde_json::Value = serde_json::from_str(out.trim()).expect("json");
     let result = &document["targets"][0]["results"][0];
-    assert_eq!(result["baseline"], 10.0);
-    assert!((result["delta_pct"].as_f64().expect("delta") - 30.0).abs() < 1e-9);
-    let (code, _, err) = compare_run("bench-cmp-50", 13.0, 10.0, "--max-regression=50");
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(result["baseline"], 10.0_f64);
+    assert!((result["delta_pct"].as_f64().expect("delta") - 30.0).abs() < 1e-9_f64);
+    let (code_2, _, err_2) = compare_run("bench-cmp-50", 13.0, 10.0, "--max-regression=50");
+    assert_eq!(code_2, 0_i32, "{err_2}");
 }
 
 #[test]
 fn a_change_inside_two_stddevs_is_not_a_regression() {
     let (code, _, err) = compare_run("bench-cmp-noise", 10.1, 10.0, "--max-regression=0");
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
 }
 
 #[test]
@@ -234,9 +235,9 @@ fn compare_adds_baseline_columns_to_the_table() {
         "bench-cmp-table",
         Some(zip_with("dx-bench.json", doc(13.0).as_bytes())),
     );
-    std::fs::write(harness.workspace.join("a.json"), doc(10.0)).expect("baseline");
+    fs::write(harness.workspace.join("a.json"), doc(10.0)).expect("baseline");
     let (code, out, err) = harness.run(&["bench", "--compare", "a.json"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(out.contains("baseline  delta %"), "{out}");
     let row: Vec<&str> = out
         .lines()
@@ -251,7 +252,7 @@ fn compare_adds_baseline_columns_to_the_table() {
 fn regression_gate_needs_a_baseline() {
     let harness = bench_harness("bench-cmp-none", None);
     let (code, _, err) = harness.run(&["bench", "--max-regression=20"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("needs --compare"), "{err}");
 }
 
@@ -260,7 +261,7 @@ fn bench_without_tagged_tests_is_no_tests() {
     let harness = Harness::new("bench-none");
     harness.query.script_stdout("");
     let (code, _, err) = harness.run(&["bench"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("no_tests"), "{err}");
     assert!(harness.build_argv.borrow().is_empty());
 }

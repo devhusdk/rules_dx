@@ -105,7 +105,7 @@ fn inert(words: &[String]) -> bool {
     true
 }
 
-pub(crate) fn changes_builds(base: &str, head: &str) -> bool {
+pub(in crate) fn changes_builds(base: &str, head: &str) -> bool {
     effective(base) != effective(head)
 }
 

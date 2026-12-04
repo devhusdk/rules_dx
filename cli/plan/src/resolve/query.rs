@@ -17,7 +17,7 @@ pub fn quote_set(items: &[String]) -> String {
         .join(" ")
 }
 
-pub(crate) fn quote_label(label: &str) -> String {
+pub(in crate) fn quote_label(label: &str) -> String {
     dx_codegen::quote_label(label)
 }
 
@@ -30,7 +30,7 @@ fn query_argv(expression: &str, startup_options: &[String]) -> Vec<String> {
     argv
 }
 
-pub(crate) fn run_label_query(
+pub(in crate) fn run_label_query(
     expression: &str,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -64,7 +64,7 @@ pub fn run_label_query_file(
 }
 
 #[expect(clippy::disallowed_methods, reason = "query takes no build settings")]
-pub(crate) fn run_partial_label_query_file(
+pub(in crate) fn run_partial_label_query_file(
     expression: &str,
     label: &str,
     workspace: &Path,
@@ -92,7 +92,7 @@ fn write_query_file(
     Ok(file)
 }
 
-pub(crate) fn run_query_file(
+pub(in crate) fn run_query_file(
     expression: &str,
     label: &str,
     workspace: &Path,

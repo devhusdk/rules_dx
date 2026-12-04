@@ -1,19 +1,33 @@
 #![expect(unsafe_code, reason = "Command::pre_exec is unsafe")]
 
+use crate::fd;
+use crate::signals;
+use core::fmt::Arguments;
+use core::str;
+use rustix::fs;
+use rustix::fs::Mode;
+use rustix::fs::OFlags;
 use std::ffi::CString;
-use std::os::fd::{IntoRawFd, OwnedFd};
-use std::os::unix::process::CommandExt;
+use std::fs::File;
+use std::io;
+use std::io::Cursor;
+use std::io::ErrorKind;
+use std::os::fd::{IntoRawFd as _, OwnedFd};
+use std::os::unix::process::CommandExt as _;
+use std::process;
 use std::process::Command;
 
+/// The `die_with_parent` function.
 #[cfg(any(target_os = "linux", target_os = "android"))]
+#[inline]
 pub fn die_with_parent(command: &mut Command, signo: i32) {
-    let parent = std::process::id();
+    let parent = process::id();
     // SAFETY: the hook calls only prctl and getppid, which are async-signal-safe.
-    unsafe {
+    let _unused1 = unsafe {
         command.pre_exec(move || {
             crate::process::die_with_parent(signo)?;
             if std::os::unix::process::parent_id() != parent {
-                return Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe));
+                return Err(io::Error::from(ErrorKind::BrokenPipe));
             }
             Ok(())
         })
@@ -128,31 +142,31 @@ fn watch_parent(parent: libc::pid_t, child: libc::pid_t, signo: i32) -> ! {
     }
 }
 
+/// The `inherit` function.
+#[inline]
 pub fn inherit(command: &mut Command, fds: Vec<OwnedFd>) {
     if fds.is_empty() {
         return;
     }
     // SAFETY: the hook only calls fcntl on descriptors it owns.
-    unsafe {
+    let _unused2 = unsafe {
         command.pre_exec(move || {
             for fd in &fds {
-                crate::fd::set_inheritable(fd)?;
+                fd::set_inheritable(fd)?;
             }
             Ok(())
         })
     };
 }
 
+/// The `in_terminal` function.
+#[inline]
 pub fn in_terminal(command: &mut Command, tty: CString) {
     // SAFETY: the hook calls only setsid, open and ioctl, which are async-signal-safe,
-    unsafe {
+    let _unused3 = unsafe {
         command.pre_exec(move || {
-            rustix::process::setsid()?;
-            let fd = rustix::fs::open(
-                tty.as_c_str(),
-                rustix::fs::OFlags::RDWR,
-                rustix::fs::Mode::empty(),
-            )?;
+            let _unused4 = rustix::process::setsid()?;
+            let fd = fs::open(tty.as_c_str(), OFlags::RDWR, Mode::empty())?;
             rustix::process::ioctl_tiocsctty(&fd)?;
             let _kept_across_exec = fd.into_raw_fd();
             Ok(())
@@ -160,15 +174,19 @@ pub fn in_terminal(command: &mut Command, tty: CString) {
     };
 }
 
+/// The `ignore_signal` function.
+#[inline]
 pub fn ignore_signal(command: &mut Command, signo: i32) {
     // SAFETY: the hook calls only signal, which is async-signal-safe.
-    unsafe { command.pre_exec(move || crate::signals::ignore(signo)) };
+    let _unused5 = unsafe { command.pre_exec(move || signals::ignore(signo)) };
 }
 
+/// The `record_start` function.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub fn record_start(command: &mut Command, file: std::fs::File, namespace: String, boot: String) {
+#[inline]
+pub fn record_start(command: &mut Command, file: File, namespace: String, boot: String) {
     // SAFETY: the hook reads and writes only through stack buffers and raw descriptor calls,
-    unsafe {
+    let _unused6 = unsafe {
         command.pre_exec(move || {
             write_start_line(&file, &namespace, &boot);
             Ok(())
@@ -177,10 +195,10 @@ pub fn record_start(command: &mut Command, file: std::fs::File, namespace: Strin
 }
 
 #[cfg(target_os = "linux")]
-fn write_start_line(file: &std::fs::File, namespace: &str, boot: &str) {
-    use std::io::Read;
+fn write_start_line(file: &File, namespace: &str, boot: &str) {
+    use std::io::Read as _;
     let mut stat = [0u8; 4096];
-    let Ok(mut source) = std::fs::File::open("/proc/self/stat") else {
+    let Ok(mut source) = File::open("/proc/self/stat") else {
         return;
     };
     let Ok(read) = source.read(&mut stat) else {
@@ -189,7 +207,7 @@ fn write_start_line(file: &std::fs::File, namespace: &str, boot: &str) {
     let Some(start) = stat
         .get(..read)
         .and_then(crate::process::stat_start)
-        .and_then(|start| std::str::from_utf8(start).ok())
+        .and_then(|start| str::from_utf8(start).ok())
     else {
         return;
     };
@@ -208,12 +226,12 @@ fn write_start_line(file: &std::fs::File, namespace: &str, boot: &str) {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn write_line(file: &std::fs::File, start: std::fmt::Arguments<'_>, namespace: &str, boot: &str) {
-    use std::io::Write;
-    use std::os::unix::fs::FileExt;
-    let pid = std::process::id();
+fn write_line(file: &File, start: Arguments<'_>, namespace: &str, boot: &str) {
+    use std::io::Write as _;
+    use std::os::unix::fs::FileExt as _;
+    let pid = process::id();
     let mut line = [0u8; 1024];
-    let mut cursor = std::io::Cursor::new(&mut line[..]);
+    let mut cursor = Cursor::new(&mut line[..]);
     if writeln!(cursor, "{pid} {namespace} {start} {boot}").is_err() {
         return;
     }

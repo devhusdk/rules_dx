@@ -16,7 +16,7 @@ struct Call {
     expression: String,
 }
 
-pub(crate) struct FakeQuery {
+pub(in crate) struct FakeQuery {
     calls: RefCell<Vec<Call>>,
     outputs: RefCell<Vec<QueryResult>>,
     registry: BTreeMap<String, Vec<u8>>,
@@ -31,7 +31,7 @@ impl FakeQuery {
             .collect()
     }
 
-    pub(crate) fn expressions(&self) -> Vec<String> {
+    pub(in crate) fn expressions(&self) -> Vec<String> {
         self.calls
             .borrow()
             .iter()

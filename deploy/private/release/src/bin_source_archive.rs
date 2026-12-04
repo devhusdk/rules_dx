@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(parsed.tag, "v1.0.0");
         assert_eq!(parsed.commit, "abc");
         assert_eq!(parsed.out_dir, PathBuf::from("/out"));
-        assert!(parsed.overrides.is_empty());
+        assert_eq!(parsed.overrides, [] as [(&str, std::path::PathBuf); 0]);
     }
 
     #[test]
@@ -172,7 +172,7 @@ mod tests {
         let argv = argv_of(&["s", "v1.0.0", &commit, "/out", "--pins", "/nope/p.bzl"]);
         let parsed = parse_source_archive_args(&argv).expect("parsed");
         let error = write_with(&parsed, Some(PathBuf::from("/ws"))).expect_err("no file");
-        assert!(matches!(error, ReleaseError::Io { .. }));
+        assert!(matches!(error, ReleaseError::Io { tool: _, source: _ }));
         assert!(
             error
                 .to_string()
@@ -198,7 +198,7 @@ mod tests {
         let argv = argv_of(&["source_archive", "v1.0.0", "abc", "/out"]);
         let parsed = parse_source_archive_args(&argv).expect("parsed");
         let error = write_with(&parsed, None).expect_err("no workspace");
-        assert!(matches!(error, ReleaseError::NoWorkspace { .. }));
+        assert!(matches!(error, ReleaseError::NoWorkspace { tool: _ }));
         assert_eq!(
             error.to_string(),
             "source_archive: BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
@@ -214,7 +214,7 @@ mod tests {
         let error = write_with(&parsed, Some(PathBuf::from("/ws"))).expect_err("bad tag");
         assert!(matches!(
             error,
-            ReleaseError::Tag(dx_release_tools::TagError::NotVPrefixed { .. })
+            ReleaseError::Tag(dx_release_tools::TagError::NotVPrefixed { tag: _ })
         ));
         assert!(error.to_string().contains("must be v<SemVer>"), "{error}");
     }

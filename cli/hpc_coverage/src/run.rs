@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub fn hpc_dir(mix: &Path) -> PathBuf {
+pub(crate) fn hpc_dir(mix: &Path) -> PathBuf {
     let parent = mix.parent().unwrap_or(mix);
     let mut ancestors: Vec<&Path> = parent.ancestors().collect();
     ancestors.reverse();
@@ -18,14 +18,14 @@ pub fn hpc_dir(mix: &Path) -> PathBuf {
         .to_path_buf()
 }
 
-pub fn hpc_dirs(mix: &[OsString]) -> Vec<PathBuf> {
+pub(crate) fn hpc_dirs(mix: &[OsString]) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = mix.iter().map(|file| hpc_dir(Path::new(file))).collect();
     dirs.sort();
     dirs.dedup();
     dirs
 }
 
-pub fn tix_path(outputs: &Path, test: &Path) -> PathBuf {
+pub(crate) fn tix_path(outputs: &Path, test: &Path) -> PathBuf {
     let stem = test
         .file_stem()
         .map_or_else(|| "test".into(), OsStr::to_os_string);
@@ -34,7 +34,7 @@ pub fn tix_path(outputs: &Path, test: &Path) -> PathBuf {
     outputs.join(name)
 }
 
-pub fn lcov_args(coverage: &Path, tix: &Path, dirs: &[PathBuf]) -> Vec<OsString> {
+pub(crate) fn lcov_args(coverage: &Path, tix: &Path, dirs: &[PathBuf]) -> Vec<OsString> {
     let mut args = vec![
         coverage.join("haskell.dat").into_os_string(),
         tix.as_os_str().to_os_string(),
@@ -54,7 +54,10 @@ fn status(program: &OsString, args: &[OsString], env: &[(&str, &OsString)]) -> R
 
 const USAGE: &str = "usage: hpc_coverage <test> <hpc_lcov> [<mix file>...] -- [<test argument>...]";
 
-pub fn run(args: &[OsString], env: &dyn Fn(&str) -> Option<OsString>) -> Result<i32, String> {
+pub(crate) fn run(
+    args: &[OsString],
+    env: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<i32, String> {
     let [test, lcov, rest @ ..] = args else {
         return Err(USAGE.to_owned());
     };

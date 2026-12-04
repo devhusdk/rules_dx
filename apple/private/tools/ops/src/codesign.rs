@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::signing::{
@@ -8,6 +10,7 @@ use crate::signing::{
 use crate::util::{Env, Failure, Outcome, has_extension, missing, reject, scratch, usage};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
+/// The prefix.
 pub const PREFIX: &str = "dx-apple-sign";
 
 const HELP: &str = "usage: bazel run <sign> -- (--certificate <identity.p12> --password-file <file> | --identity <SHA-1 or name> [--keychain <keychain>]) --out <App.app>";
@@ -191,7 +194,7 @@ fn identity_sha1(
         }));
     }
     let _: &Path = work;
-    let mut matches = std::collections::BTreeSet::new();
+    let mut matches = BTreeSet::new();
     for line in listed.stdout.lines() {
         let mut fields = line.split_whitespace();
         let (Some(first), Some(hash)) = (fields.next(), fields.next()) else {
@@ -210,7 +213,7 @@ fn identity_sha1(
             rest.rsplit_once('"').map_or(rest, |(label, _)| label)
         });
         if hash.eq_ignore_ascii_case(identity) || label.contains(identity) {
-            matches.insert(hash.to_uppercase());
+            let _unused1 = matches.insert(hash.to_uppercase());
         }
     }
     match matches.len() {
@@ -226,6 +229,7 @@ fn identity_sha1(
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     private_files();
     let [bundle_id, archive, declared, flag_args @ ..] = args else {
@@ -339,7 +343,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
 
     let work = scratch(env, "sign")?;
     let unpacked = work.path().join("unpacked");
-    std::fs::create_dir_all(&unpacked)
+    fs::create_dir_all(&unpacked)
         .map_err(|e| usage(format!("cannot create {}: {e}", unpacked.display())))?;
     let archive_text = text(&archive);
     let unpack = if has_extension(&archive_text, "app") {
@@ -409,7 +413,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
                 declared.display()
             )));
         }
-        let xml = std::fs::read_to_string(&converted).unwrap_or_default();
+        let xml = fs::read_to_string(&converted).unwrap_or_default();
         entitlement_keys = keys(&xml).into_iter().collect::<Vec<_>>().join(",");
         if debuggable(&xml) {
             return Err(usage(
@@ -505,7 +509,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let report = format!(
         "bundle_id={bundle_id}\nteam={team}\nauthority={authority}\ncertificate_sha1={sha1}\ntimestamp={timestamp}\nentitlements={entitlement_keys}\narchs={archs}\nruntime=yes\n"
     );
-    std::fs::write(&notes, report)
+    fs::write(&notes, report)
         .map_err(|e| usage(format!("cannot write {}: {e}", notes.display())))?;
     println!("{PREFIX}: wrote {} and {}", out.display(), notes.display());
     Ok(0)

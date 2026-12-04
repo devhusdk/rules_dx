@@ -1,16 +1,23 @@
 # gazelle:ignore
 load("//svelte:defs.bzl", "svelte_library", "svelte_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "subject_compatible_with")
+load("//javascript:defs.bzl", "javascript_library")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
+javascript_library(
+    name = "helper_lib",
+    srcs = ["helper.js"],
+)
+
 svelte_library(
     name = "conformance",
     srcs = ["Hello.svelte"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_svelte"],
+    deps = [":helper_lib"],
 )
 
 svelte_library(

@@ -2,7 +2,15 @@ use std::ffi::OsString;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use dx_http::Client;
+use dx_http::Settings;
 use dx_process::EnvChange;
+use dx_shim::protocol;
+use dx_shim::protocol::EnvGet;
+use std::env;
+use std::env::consts::ARCH;
+use std::fs;
+use std::process;
 
 const SIGNATURE: [u8; 6] = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
 const MAX_SIGNATURE_CANDIDATES: usize = 16;
@@ -11,21 +19,30 @@ const MARKER: &str = ".dx-complete";
 const RELEASES: &str = "https://github.com/git-for-windows/git/releases/download";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The pin type.
 pub struct Pin {
+    /// The arch field.
     pub arch: &'static str,
-    pub version: &'static str,
-    pub tag: &'static str,
+    /// The asset field.
     pub asset: &'static str,
+    /// The sha256 field.
     pub sha256: &'static str,
+    /// The tag field.
+    pub tag: &'static str,
+    /// The version field.
+    pub version: &'static str,
 }
 
 impl Pin {
     #[must_use]
+    /// Url.
+    #[inline]
     pub fn url(&self) -> String {
         format!("{RELEASES}/{}/{}", self.tag, self.asset)
     }
 }
 
+/// The pins constant.
 pub const PINS: [Pin; 2] = [
     Pin {
         arch: "x86_64",
@@ -44,34 +61,48 @@ pub const PINS: [Pin; 2] = [
 ];
 
 #[must_use]
+/// Pin for.
+#[inline]
 pub fn pin_for(arch: &str) -> Option<&'static Pin> {
     PINS.iter().find(|pin| pin.arch == arch)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The portable git type.
 pub struct PortableGit {
+    /// The root field.
     pub root: PathBuf,
 }
 
 impl PortableGit {
     #[must_use]
+    /// Bash.
+    #[inline]
     pub fn bash(&self) -> PathBuf {
         self.root.join("usr").join("bin").join("bash.exe")
     }
 
     #[must_use]
+    /// Git.
+    #[inline]
     pub fn git(&self) -> PathBuf {
         self.root.join("cmd").join("git.exe")
     }
 
+    /// Bazel env.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn bazel_env(
         &self,
         path: Option<OsString>,
     ) -> Result<Vec<(&'static str, EnvChange)>, String> {
         let mut dirs = vec![self.root.join("cmd")];
-        dirs.extend(std::env::split_paths(&path.unwrap_or_default()));
+        dirs.extend(env::split_paths(&path.unwrap_or_default()));
         dirs.push(self.root.join("usr").join("bin"));
-        let joined = std::env::join_paths(dirs)
+        let joined = env::join_paths(dirs)
             .map_err(|error| format!("cannot build PATH for PortableGit: {error}"))?;
         Ok(vec![
             ("BAZEL_SH", EnvChange::Set(self.bash().into_os_string())),
@@ -80,6 +111,12 @@ impl PortableGit {
     }
 }
 
+/// Ensure.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn ensure(
     cache_root: &Path,
     pin: &Pin,
@@ -93,7 +130,7 @@ pub fn ensure(
     if git.root.join(MARKER).is_file() {
         return Ok(git);
     }
-    let staging = parent.join(format!("{name}.partial-{}", std::process::id()));
+    let staging = parent.join(format!("{name}.partial-{}", process::id()));
     let result = stage(&staging, pin, download).and_then(|content| install(&content, &git.root));
     dx_atomic_fs::discard_dir(&staging);
     result.map(|()| git)
@@ -105,7 +142,7 @@ fn stage(
     download: &dyn Fn(&Path) -> Result<String, String>,
 ) -> Result<PathBuf, String> {
     dx_atomic_fs::discard_dir(staging);
-    std::fs::create_dir_all(staging)
+    fs::create_dir_all(staging)
         .map_err(|error| format!("cannot create {}: {error}", staging.display()))?;
     let archive = staging.join(pin.asset);
     let sha256 = download(&archive)?;
@@ -136,7 +173,7 @@ fn stage(
 
 fn install(content: &Path, root: &Path) -> Result<(), String> {
     dx_atomic_fs::discard_dir(root);
-    match std::fs::rename(content, root) {
+    match fs::rename(content, root) {
         Ok(()) => Ok(()),
         Err(_) if root.join(MARKER).is_file() => Ok(()),
         Err(error) => Err(format!(
@@ -146,9 +183,15 @@ fn install(content: &Path, root: &Path) -> Result<(), String> {
     }
 }
 
+/// Extract sfx.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn extract_sfx(archive: &Path, dest: &Path) -> Result<(), String> {
-    let bytes = std::fs::read(archive)
-        .map_err(|error| format!("cannot read {}: {error}", archive.display()))?;
+    let bytes =
+        fs::read(archive).map_err(|error| format!("cannot read {}: {error}", archive.display()))?;
     let mut last = format!("{} holds no 7z archive", archive.display());
     let offsets = bytes
         .windows(SIGNATURE.len())
@@ -171,17 +214,23 @@ pub fn extract_sfx(archive: &Path, dest: &Path) -> Result<(), String> {
     Err(last)
 }
 
-pub fn provision(env_get: dx_shim::protocol::EnvGet<'_>) -> Result<PortableGit, String> {
-    let arch = std::env::consts::ARCH;
+/// Provision.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn provision(env_get: EnvGet<'_>) -> Result<PortableGit, String> {
+    let arch = ARCH;
     let pin = pin_for(arch).ok_or_else(|| format!("no PortableGit is pinned for {arch}"))?;
-    let cache_root = dx_shim::protocol::cache_root(env_get, true)
+    let cache_root = protocol::cache_root(env_get, true)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "cannot find a cache directory; set DX_CACHE_DIR".to_owned())?;
     ensure(&cache_root, pin, &|dest| fetch(pin, dest))
 }
 
 fn fetch(pin: &Pin, dest: &Path) -> Result<String, String> {
-    let client = dx_http::Client::new(dx_http::Settings::default()).map_err(|e| e.to_string())?;
+    let client = Client::new(Settings::default()).map_err(|error| error.to_string())?;
     client
         .download_to(&pin.url(), &[], dest, DOWNLOAD_LIMIT)
         .map_err(|error| error.to_string())

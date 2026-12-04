@@ -16,7 +16,7 @@ pub(crate) fn language<'path>(workspace: &Path, path: &'path str) -> Option<&'pa
     Some(lang)
 }
 
-pub(crate) fn languages(workspace: &Path, path: &str) -> Vec<String> {
+pub(in crate) fn languages(workspace: &Path, path: &str) -> Vec<String> {
     if path != MODULE_TEMPLATE {
         return language(workspace, path)
             .map(str::to_owned)

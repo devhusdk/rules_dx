@@ -26,7 +26,11 @@ pub(super) fn plan(
                     set: set.name.clone(),
                 });
             }
-            let Some(manifest) = set.manifests.first().and_then(|m| m.rsplit('/').next()) else {
+            let Some(manifest) = set
+                .manifests
+                .first()
+                .and_then(|map_value| map_value.rsplit('/').next())
+            else {
                 return Err(BackendError::Unsupported {
                     set: set.name.clone(),
                     reason: "the set has no .opam file",

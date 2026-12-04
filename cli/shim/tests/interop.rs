@@ -2,7 +2,8 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-mod support;
+#[path = "support/server.rs"]
+mod release_server;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,7 +25,7 @@ fn shim_bin() -> PathBuf {
 }
 
 fn pins_text(fake: &[u8]) -> String {
-    let sha = support::sha256_hex(fake);
+    let sha = dx_digest::sha256_hex(fake);
     let manifest: String = [
         "dx-linux-arm64",
         "dx-linux-x86_64",
@@ -97,19 +98,19 @@ fn tools_dx(workspace: &Path, env: &[(&str, &Path)]) -> std::process::Output {
 
 #[test]
 fn tools_dx_runs_a_binary_the_shim_downloaded() {
-    let server = support::Server::start();
-    let (asset, file) = support::host_asset();
+    let server = release_server::Server::start();
+    let (asset, file) = release_server::host_asset();
     let fake = fake_dx();
     server.release(VERSION, &asset, &fake, &fake);
     let cache = tempfile::tempdir().expect("cache");
     let dest = dx_shim::protocol::bin_dir(cache.path(), VERSION).join(file);
-    fetch::install(&Request {
-        version: VERSION,
-        asset: &asset,
-        url: &server.url(VERSION, &asset),
-        dest: &dest,
-        checksum: &ChecksumSource::Sidecar,
-    })
+    fetch::install(&Request::new(
+        VERSION,
+        &asset,
+        &server.url(VERSION, &asset),
+        &dest,
+        &ChecksumSource::Sidecar,
+    ))
     .expect("shim installs");
     let ws = workspace(&fake);
     let output = tools_dx(ws.path(), &[("DX_CACHE_DIR", cache.path())]);
@@ -130,7 +131,7 @@ fn tools_dx_runs_a_binary_the_shim_downloaded() {
 #[test]
 fn shim_runs_a_binary_in_the_tools_dx_layout() {
     let home = tempfile::tempdir().expect("home");
-    let (_, file) = support::host_asset();
+    let (_, file) = release_server::host_asset();
     let fake = fake_dx();
     let dir = home.path().join(".cache/dx/bin").join(VERSION);
     std::fs::create_dir_all(&dir).expect("mkdir");
@@ -150,7 +151,7 @@ fn shim_runs_a_binary_in_the_tools_dx_layout() {
         .current_dir(ws.path())
         .env_clear()
         .env("HOME", home.path())
-        .env("DX_RELEASE_BASE_URL", support::dead_base());
+        .env("DX_RELEASE_BASE_URL", release_server::dead_base());
     if cfg!(windows) {
         command.env("USERPROFILE", home.path());
         if let Some(root) = std::env::var_os("SystemRoot") {
@@ -168,16 +169,16 @@ fn shim_runs_a_binary_in_the_tools_dx_layout() {
 
 #[test]
 fn shim_reads_the_pins_adopt_writes() {
-    let (asset, _) = support::host_asset();
+    let (asset, _) = release_server::host_asset();
     let fake = fake_dx();
     let text = pins_text(&fake);
     assert_eq!(
         dx_shim::protocol::pinned_hash(&text, VERSION, &asset),
-        Some(support::sha256_hex(&fake))
+        Some(dx_digest::sha256_hex(&fake))
     );
     let crlf = text.replace('\n', "\r\n");
     assert_eq!(
         dx_shim::protocol::pinned_hash(&crlf, VERSION, &asset),
-        Some(support::sha256_hex(&fake))
+        Some(dx_digest::sha256_hex(&fake))
     );
 }

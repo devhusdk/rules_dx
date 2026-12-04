@@ -1,5 +1,5 @@
-use std::fmt::Write as _;
-use std::io::Read;
+use core::fmt::Write as _;
+use std::io::{self, Read as _, Write as _};
 
 fn name_len(text: &str) -> usize {
     text.bytes()
@@ -16,32 +16,40 @@ fn digits_len(text: &str) -> usize {
 }
 
 fn url_len(text: &str) -> Option<usize> {
-    let mut rest = text.strip_prefix("https://github.com/")?;
-    let mut used = text.len() - rest.len();
-    for _ in 0..2 {
-        let name = name_len(rest);
-        rest = after(rest, name).strip_prefix('/').filter(|_| name > 0)?;
-        used += name + 1;
+    let mut tail = text.strip_prefix("https://github.com/")?;
+    let mut used = text.len().saturating_sub(tail.len());
+    for _ in 0_u8..2_u8 {
+        let name = name_len(tail);
+        tail = after(tail, name).strip_prefix('/').filter(|_| name > 0)?;
+        used = used.saturating_add(name).saturating_add(1);
     }
     let kind = ["pull/", "issues/"]
         .into_iter()
-        .find(|kind| rest.starts_with(kind))?;
-    let digits = digits_len(after(rest, kind.len()));
-    (digits > 0).then_some(used + kind.len() + digits)
+        .find(|kind| tail.starts_with(kind))?;
+    let digits = digits_len(after(tail, kind.len()));
+    (digits > 0).then_some(used.saturating_add(kind.len()).saturating_add(digits))
 }
 
 fn short_len(text: &str) -> Option<usize> {
     let owner = name_len(text);
-    let rest = after(text, owner).strip_prefix('/').filter(|_| owner > 0)?;
-    let repo = name_len(rest);
-    let rest = after(rest, repo).strip_prefix('#').filter(|_| repo > 0)?;
-    let digits = digits_len(rest);
-    (digits > 0).then_some(owner + 1 + repo + 1 + digits)
+    let after_owner = after(text, owner).strip_prefix('/').filter(|_| owner > 0)?;
+    let repo = name_len(after_owner);
+    let after_repo = after(after_owner, repo)
+        .strip_prefix('#')
+        .filter(|_| repo > 0)?;
+    let digits = digits_len(after_repo);
+    (digits > 0).then_some(
+        owner
+            .saturating_add(1)
+            .saturating_add(repo)
+            .saturating_add(1)
+            .saturating_add(digits),
+    )
 }
 
 fn bare_len(text: &str) -> Option<usize> {
     let digits = digits_len(text.strip_prefix('#')?);
-    (digits > 0).then_some(1 + digits)
+    (digits > 0).then_some(digits.saturating_add(1))
 }
 
 fn take(text: &str, matcher: fn(&str) -> Option<usize>) -> (Vec<String>, String) {
@@ -50,23 +58,25 @@ fn take(text: &str, matcher: fn(&str) -> Option<usize>) -> (Vec<String>, String)
     let mut at = 0;
     while at < text.len() {
         if let Some(len) = matcher(after(text, at)) {
-            found.push(text.get(at..at + len).unwrap_or_default().to_string());
-            at += len;
+            let end = at.saturating_add(len);
+            found.push(text.get(at..end).unwrap_or_default().to_owned());
+            at = end;
             continue;
         }
         let step = after(text, at).chars().next().map_or(1, char::len_utf8);
-        left.push_str(text.get(at..at + step).unwrap_or_default());
-        at += step;
+        let end = at.saturating_add(step);
+        left.push_str(text.get(at..end).unwrap_or_default());
+        at = end;
     }
     (found, left)
 }
 
-pub fn refs(local_repo: &str, line: &str) -> String {
-    let (urls, rest) = take(line, url_len);
-    let (shorts, rest) = take(&rest, short_len);
-    let (bares, rest) = take(&rest, bare_len);
-    let release = rest
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+pub(crate) fn refs(local_repo: &str, line: &str) -> String {
+    let (urls, after_urls) = take(line, url_len);
+    let (shorts, after_shorts) = take(&after_urls, short_len);
+    let (bares, remainder) = take(&after_shorts, bare_len);
+    let release = remainder
+        .split(|symbol: char| !(symbol.is_alphanumeric() || symbol == '_'))
         .any(|word| word.eq_ignore_ascii_case("release"));
     let column = |repo: &str| {
         if release && !repo.eq_ignore_ascii_case(local_repo) {
@@ -82,8 +92,8 @@ pub fn refs(local_repo: &str, line: &str) -> String {
         let owner = parts.next().unwrap_or_default();
         let repo = parts.next().unwrap_or_default();
         let number = parts.next_back().unwrap_or_default();
-        let column = column(&format!("{owner}/{repo}"));
-        writeln!(out, "{owner}/{repo} {number} {url}{column}").unwrap_or_default();
+        let marker = column(&format!("{owner}/{repo}"));
+        writeln!(out, "{owner}/{repo} {number} {url}{marker}").unwrap_or_default();
     }
     for short in shorts {
         let (repo, number) = short.split_once('#').unwrap_or_default();
@@ -100,16 +110,15 @@ pub fn refs(local_repo: &str, line: &str) -> String {
     out
 }
 
-pub fn print(args: &[String]) -> Result<(), String> {
-    let [local_repo] = args else {
-        return Err("usage: producers_bin --blocker-refs OWNER/REPO".to_string());
+pub(crate) fn print(args: &[String]) -> Result<(), String> {
+    let (Some(local_repo), 1) = (args.first(), args.len()) else {
+        return Err("usage: producers_bin --blocker-refs OWNER/REPO".to_owned());
     };
     let mut line = String::new();
-    std::io::stdin()
+    let _read: usize = io::stdin()
         .read_to_string(&mut line)
         .map_err(|error| error.to_string())?;
-    print!("{}", refs(local_repo, &line));
-    Ok(())
+    write!(io::stdout(), "{}", refs(local_repo, &line)).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -163,7 +172,7 @@ mod tests {
     #[test]
     fn malformed_refs_are_skipped() {
         assert_eq!(refs(LOCAL, "https://github.com/a/b/pull/ a/b# x/y# /y"), "");
-        assert_eq!(refs(LOCAL, "# 1 é #2"), "devhusdk/rules_dx 2 #2\n");
+        assert_eq!(refs(LOCAL, "# 1 \u{e9} #2"), "devhusdk/rules_dx 2 #2\n");
     }
 
     #[test]

@@ -1,19 +1,11 @@
-use dx_testing::{path_text, scratch_dir};
-use std::path::{Path, PathBuf};
+//! Replays compile check steps through a fake step binary.
 
-fn fake(args: &[String]) -> ! {
-    eprintln!("{}", args[0]);
-    if let Some(file) = args.get(2).filter(|f| !f.is_empty()) {
-        match std::fs::read(file) {
-            Ok(bytes) => {
-                use std::io::Write;
-                std::io::stderr().write_all(&bytes).expect("write stderr");
-            }
-            Err(e) => eprintln!("{file}: {e}"),
-        }
-    }
-    std::process::exit(args[1].parse().expect("exit code"));
-}
+use dx_testing::{path_text, scratch_dir};
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 struct Env {
     me: String,
@@ -21,62 +13,88 @@ struct Env {
 }
 
 impl Env {
+    fn path(&self, name: &str) -> String {
+        path_text(&self.tmp.join(name))
+    }
+
+    fn read(&self, name: &str) -> Result<String, String> {
+        read(&self.tmp.join(name))
+    }
+
     fn run(&self, name: &str, options: &[&str], steps: &[&[&str]]) -> i32 {
         let mut args = vec![
             self.path(&format!("{name}.log")),
             self.path(&format!("{name}.exit")),
         ];
-        args.extend(options.iter().map(|&o| o.to_owned()));
+        args.extend(options.iter().map(|&option| option.to_owned()));
         args.push("--".to_owned());
-        for (i, step) in steps.iter().enumerate() {
-            if i > 0 {
+        for (index, step) in steps.iter().enumerate() {
+            if index > 0 {
                 args.push("--dx-next--".to_owned());
             }
             args.push(self.me.clone());
             args.push("--fake".to_owned());
-            args.extend(step.iter().map(|&s| s.to_owned()));
+            args.extend(step.iter().map(|&part| part.to_owned()));
         }
         dx_compile_check::run_process(&args)
     }
-
-    fn read(&self, name: &str) -> String {
-        read(&self.tmp.join(name))
-    }
-
-    fn path(&self, name: &str) -> String {
-        path_text(&self.tmp.join(name))
-    }
 }
 
-fn read(path: &Path) -> String {
-    let text =
-        std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-    text.trim_end_matches('\n').to_owned()
+fn fake(args: &[String]) -> Result<ExitCode, String> {
+    let mut stderr = io::stderr();
+    let log = args.first().ok_or("fake needs a log line")?;
+    writeln!(stderr, "{log}").map_err(|error| format!("write stderr: {error}"))?;
+    if let Some(file) = args.get(2).filter(|name| !name.is_empty()) {
+        match fs::read(file) {
+            Ok(bytes) => stderr
+                .write_all(&bytes)
+                .map_err(|error| format!("write stderr: {error}"))?,
+            Err(error) => writeln!(stderr, "{file}: {error}")
+                .map_err(|write_error| format!("write stderr: {write_error}"))?,
+        }
+    }
+    let code = args.get(1).ok_or("fake needs an exit code")?;
+    let code: u8 = code.parse().map_err(|error| format!("exit code: {error}"))?;
+    Ok(ExitCode::from(code))
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    if args.get(1).map(String::as_str) == Some("--fake") {
-        fake(&args[2..]);
-    }
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().collect();
+    let result = match args.get(1).map(String::as_str) {
+        Some("--fake") => fake(args.get(2..).unwrap_or_default()),
+        _ => replay().map(|()| ExitCode::SUCCESS),
+    };
+    result.unwrap_or_else(|error| {
+        drop(writeln!(io::stderr(), "replay_test: {error}"));
+        ExitCode::FAILURE
+    })
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    let text = fs::read_to_string(path).map_err(|error| format!("read {}: {error}", path.display()))?;
+    Ok(text.trim_end_matches('\n').to_owned())
+}
+
+fn replay() -> Result<(), String> {
+    let exe = env::current_exe().map_err(|error| format!("current exe: {error}"))?;
     let env = Env {
-        me: path_text(&std::env::current_exe().expect("current exe")),
+        me: path_text(&exe),
         tmp: scratch_dir("compile_check"),
     };
 
     assert_eq!(
         env.run("a", &[], &[&["one", "0"], &["two", "3"]]),
-        0,
+        0_i32,
         "the replay exits 0"
     );
-    assert_eq!(env.read("a.exit"), "3", "status is the last exit code");
-    assert_eq!(env.read("a.log"), "one\ntwo", "both steps log");
+    assert_eq!(env.read("a.exit")?, "3", "status is the last exit code");
+    assert_eq!(env.read("a.log")?, "one\ntwo", "both steps log");
 
-    env.run("b", &[], &[&["one", "1"], &["two", "0"]]);
-    assert_eq!(env.read("b.exit"), "1", "first failure is the status");
-    assert_eq!(env.read("b.log"), "one", "later steps do not run");
+    let _status: i32 = env.run("b", &[], &[&["one", "1"], &["two", "0"]]);
+    assert_eq!(env.read("b.exit")?, "1", "first failure is the status");
+    assert_eq!(env.read("b.log")?, "one", "later steps do not run");
 
-    env.run(
+    let _status: i32 = env.run(
         "c",
         &[
             "--alias",
@@ -92,12 +110,12 @@ fn main() {
         ]],
     );
     assert_eq!(
-        env.read("c.log"),
+        env.read("c.log")?,
         "File \"p/m.ml\", line 2, X and aXb",
         "aliases are fixed strings"
     );
 
-    std::fs::write(env.tmp.join("flags"), "-a\n-b\n").expect("write flags");
+    fs::write(env.tmp.join("flags"), "-a\n-b\n").map_err(|error| format!("write flags: {error}"))?;
     let flags = env.path("flags");
     let flags_out = env.path("flags.out");
     assert_eq!(
@@ -108,37 +126,42 @@ fn main() {
             ],
             &[&["x", "0", &flags]]
         ),
-        0,
+        0_i32,
         "append exits 0"
     );
-    assert_eq!(env.read("flags"), "-a\n-b", "the original is unchanged");
+    assert_eq!(env.read("flags")?, "-a\n-b", "the original is unchanged");
     assert_eq!(
-        env.read("flags.out"),
+        env.read("flags.out")?,
         "-a\n-b\n-c\n-d e",
         "append adds one line per flag"
     );
     assert_eq!(
-        env.read("d.log"),
+        env.read("d.log")?,
         "x\n-a\n-b\n-c\n-d e",
         "the step reads the copy"
     );
 
     let none_out = env.path("none.out");
     let missing = env.path("missing");
-    env.run(
+    let _status: i32 = env.run(
         "e",
         &["--append", "4", &none_out, "--line", "-c"],
         &[&["x", "0", &missing]],
     );
-    assert_eq!(env.read("e.exit"), "2", "missing append source is an error");
     assert_eq!(
-        env.read("e.log"),
-        "compile_check: no file at argv[4] to append to"
+        env.read("e.exit")?,
+        "2",
+        "missing append source is an error"
+    );
+    assert_eq!(
+        env.read("e.log")?,
+        "compile_check: no file at argv[4] to append to",
+        "the error names the missing source"
     );
 
     assert_eq!(
         env.run("f", &["--bogus"], &[&["x", "0"]]),
-        2,
+        2_i32,
         "unknown option must fail"
     );
 
@@ -153,8 +176,8 @@ fn main() {
             "x".to_owned(),
             "0".to_owned(),
         ]),
-        1,
+        1_i32,
         "an unwritable log fails the replay"
     );
-    println!("PASS");
+    writeln!(io::stdout(), "PASS").map_err(|error| format!("write stdout: {error}"))
 }

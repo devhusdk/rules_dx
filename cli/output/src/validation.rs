@@ -1,99 +1,138 @@
+use crate::lifecycle::SCHEMA_MAJOR;
+use std::io::Error;
+use std::io::ErrorKind;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// The output error.
 pub enum OutputError {
     #[error("unknown output mode {value:?}")]
+    /// The unknown output mode case.
     UnknownOutputMode { value: String },
     #[error("conflicting stdout report with {mode} mode: reports must target files")]
+    /// The conflicting stdout report case.
     ConflictingStdoutReport { mode: &'static str },
     #[error("second stdout report: at most one report may target stdout")]
+    /// The second stdout report case.
     SecondStdoutReport,
     #[error("empty {field}: want a non-empty value")]
+    /// The empty field case.
     EmptyField { field: &'static str },
     #[error("invalid command mode {value:?}: want default or check")]
+    /// The bad command mode case.
     BadCommandMode { value: String },
     #[error("invalid severity {value:?}")]
+    /// The bad severity case.
     BadSeverity { value: String },
     #[error("invalid capability source {value:?}: want cli-grammar|workspace-record|unobserved")]
+    /// The bad source case.
     BadSource { value: String },
     #[error("invalid capability availability {value:?}: want available|unavailable|unknown")]
+    /// The bad availability case.
     BadAvailability { value: String },
     #[error("invalid {field} {value:?}")]
+    /// The bad value case.
     BadValue { field: &'static str, value: String },
     #[error("invalid threshold {value:?}")]
+    /// The bad threshold case.
     BadThreshold { value: String },
     #[error("invalid color {value:?}: want auto|always|never")]
+    /// The bad color case.
     BadColor { value: String },
     #[error("invalid path {path:?}: {reason}")]
+    /// The bad path case.
     BadPath { path: String, reason: &'static str },
     #[error("invalid digest for {field} {value:?}")]
+    /// The bad digest case.
     BadDigest { field: &'static str, value: String },
     #[error("invalid edit at index {index}: {reason}")]
+    /// The bad edit case.
     BadEdit { index: usize, reason: &'static str },
     #[error("range without path: ranges require a file path")]
+    /// The range without path case.
     RangeWithoutPath,
     #[error("inverted range: start must not exceed end")]
+    /// The inverted range case.
     InvertedRange,
     #[error("unexpected resolution: check-mode diagnostics carry no resolution")]
+    /// The unexpected resolution case.
     UnexpectedResolution,
     #[error("missing failure reason for {path:?}")]
+    /// The missing reason case.
     MissingReason { path: String },
     #[error("unexpected failure reason for {path:?}: only refused changes carry a reason")]
+    /// The unexpected reason case.
     UnexpectedReason { path: String },
     #[error("not an event: value is not an NDJSON event object")]
+    /// The not an event case.
     NotAnEvent,
     #[error("unregistered event {event:?}")]
+    /// The unregistered event case.
     UnregisteredEvent { event: String },
-    #[error("unsupported schema {major}.{minor}: want major {want}", want = crate::lifecycle::SCHEMA_MAJOR)]
+    #[error("unsupported schema {major}.{minor}: want major {want}", want = SCHEMA_MAJOR)]
+    /// The unsupported schema case.
     UnsupportedSchema { major: u64, minor: u64 },
     #[error("I/O error: {message}")]
+    /// The io case.
     Io {
-        kind: std::io::ErrorKind,
+        /// The kind.
+        kind: ErrorKind,
+        /// The message.
         message: String,
     },
     #[error("invalid correlation {value:?}: want 1-128 chars of [A-Za-z0-9/_:.-]")]
+    /// The bad correlation case.
     BadCorrelation { value: String },
 }
 
 impl OutputError {
     #[must_use]
+    /// Implements is broken pipe.
+    #[inline]
     pub fn is_broken_pipe(&self) -> bool {
         match self {
-            OutputError::Io { kind, .. } => *kind == std::io::ErrorKind::BrokenPipe,
-            OutputError::UnknownOutputMode { .. }
-            | OutputError::ConflictingStdoutReport { .. }
-            | OutputError::SecondStdoutReport
-            | OutputError::EmptyField { .. }
-            | OutputError::BadCommandMode { .. }
-            | OutputError::BadSeverity { .. }
-            | OutputError::BadSource { .. }
-            | OutputError::BadAvailability { .. }
-            | OutputError::BadValue { .. }
-            | OutputError::BadThreshold { .. }
-            | OutputError::BadColor { .. }
-            | OutputError::BadPath { .. }
-            | OutputError::BadDigest { .. }
-            | OutputError::BadEdit { .. }
-            | OutputError::RangeWithoutPath
-            | OutputError::InvertedRange
-            | OutputError::UnexpectedResolution
-            | OutputError::MissingReason { .. }
-            | OutputError::UnexpectedReason { .. }
-            | OutputError::NotAnEvent
-            | OutputError::UnregisteredEvent { .. }
-            | OutputError::UnsupportedSchema { .. }
-            | OutputError::BadCorrelation { .. } => false,
+            OutputError::Io { kind, .. } => *kind == ErrorKind::BrokenPipe,
+            Self::UnknownOutputMode { .. }
+            | Self::ConflictingStdoutReport { .. }
+            | Self::SecondStdoutReport
+            | Self::EmptyField { .. }
+            | Self::BadCommandMode { .. }
+            | Self::BadSeverity { .. }
+            | Self::BadSource { .. }
+            | Self::BadAvailability { .. }
+            | Self::BadValue { .. }
+            | Self::BadThreshold { .. }
+            | Self::BadColor { .. }
+            | Self::BadPath { .. }
+            | Self::BadDigest { .. }
+            | Self::BadEdit { .. }
+            | Self::RangeWithoutPath
+            | Self::InvertedRange
+            | Self::UnexpectedResolution
+            | Self::MissingReason { .. }
+            | Self::UnexpectedReason { .. }
+            | Self::NotAnEvent
+            | Self::UnregisteredEvent { .. }
+            | Self::UnsupportedSchema { .. }
+            | Self::BadCorrelation { .. } => false,
         }
     }
 }
 
-impl From<std::io::Error> for OutputError {
-    fn from(error: std::io::Error) -> Self {
-        OutputError::Io {
+impl From<Error> for OutputError {
+    #[inline]
+    fn from(error: Error) -> Self {
+        Self::Io {
             kind: error.kind(),
             message: error.to_string(),
         }
     }
 }
 
+/// Implements check path.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_path(path: &str) -> Result<(), OutputError> {
     match dx_path::reject_reason(path) {
         None => Ok(()),
@@ -104,6 +143,12 @@ pub fn check_path(path: &str) -> Result<(), OutputError> {
     }
 }
 
+/// Implements parse digest.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_digest(field: &'static str, text: &str) -> Result<[u8; 32], OutputError> {
     dx_digest::parse_hex(text)
         .ok()
@@ -113,6 +158,12 @@ pub fn parse_digest(field: &'static str, text: &str) -> Result<[u8; 32], OutputE
         })
 }
 
+/// Implements check correlation.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_correlation(value: &str) -> Result<(), OutputError> {
     if value.is_empty() || value.len() > 128 {
         return Err(OutputError::BadCorrelation {
@@ -131,12 +182,22 @@ pub fn check_correlation(value: &str) -> Result<(), OutputError> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The edit.
 pub struct Edit {
+    /// The start.
     pub start: u64,
+    /// The end.
     pub end: u64,
+    /// The replacement.
     pub replacement: String,
 }
 
+/// Implements check edits.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn check_edits(edits: &[Edit]) -> Result<(), OutputError> {
     if edits.is_empty() {
         return Err(OutputError::BadEdit {
@@ -232,10 +293,10 @@ mod tests {
     #[test]
     fn digests_require_lowercase_hex() {
         assert_eq!(parse_digest("d", DIGEST).expect("valid").len(), 32);
-        assert!(parse_digest("d", &DIGEST.to_uppercase()).is_err());
-        assert!(parse_digest("d", "0123").is_err());
-        assert!(parse_digest("d", &format!("{DIGEST}00")).is_err());
-        assert!(parse_digest("d", &"zz".repeat(32)).is_err());
+        let _error1 = parse_digest("d", &DIGEST.to_uppercase()).expect_err("expected an error");
+        let _error2 = parse_digest("d", "0123").expect_err("expected an error");
+        let _error3 = parse_digest("d", &format!("{DIGEST}00")).expect_err("expected an error");
+        let _error4 = parse_digest("d", &"zz".repeat(32)).expect_err("expected an error");
     }
 
     #[test]

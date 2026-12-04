@@ -2056,9 +2056,9 @@ fn batch_argv_counts_bytes_and_utf16_units() {
     assert_eq!(argv_sizes(OsStr::new("")), (0, 0));
     assert_eq!(argv_sizes(OsStr::new("abc")), (3, 3));
     assert_eq!(argv_sizes(OsStr::new("--mode")), (6, 6));
-    assert_eq!(argv_sizes(OsStr::new("é")), (2, 1));
-    assert_eq!(argv_sizes(OsStr::new("字")), (3, 1));
-    assert_eq!(argv_sizes(OsStr::new("🦀")), (4, 2));
+    assert_eq!(argv_sizes(OsStr::new("\u{e9}")), (2, 1));
+    assert_eq!(argv_sizes(OsStr::new("\u{5b57}")), (3, 1));
+    assert_eq!(argv_sizes(OsStr::new("\u{1f980}")), (4, 2));
 }
 
 fn batch_cost(head: &[OsString], batch: &[&Path]) -> (usize, usize) {
@@ -2277,7 +2277,7 @@ fn probe_spawn_preserves_shell_metacharacters() {
     let tricky = vec![
         OsString::from("--stderr-text=with space"),
         OsString::from("--stderr-text=quote\"back\\slash'tick`dollar$"),
-        OsString::from("--stderr-text=uniçødé-字-🦀"),
+        OsString::from("--stderr-text=uni\u{e7}\u{f8}d\u{e9}-\u{5b57}-\u{1f980}"),
         OsString::from("--stderr-text="),
         OsString::from("--stderr-text=--mode"),
     ];
@@ -2292,7 +2292,7 @@ fn probe_spawn_preserves_shell_metacharacters() {
         .map(str::to_owned)
         .collect();
     lines.pop();
-    let expected: Vec<String> = std::iter::once("--print-argv".to_owned())
+    let expected: Vec<String> = core::iter::once("--print-argv".to_owned())
         .chain(tricky.iter().map(|arg| arg.to_string_lossy().into_owned()))
         .collect();
     assert_eq!(lines, expected);
@@ -2315,7 +2315,7 @@ fn spotbugs_check_rejects_aux_jar_that_cannot_be_joined() {
     clippy::unnecessary_wraps,
     reason = "the signature must match the fallible callback it is passed as"
 )]
-fn infallible(invocation: Invocation) -> Result<Invocation, std::convert::Infallible> {
+fn infallible(invocation: Invocation) -> Result<Invocation, core::convert::Infallible> {
     Ok(invocation)
 }
 

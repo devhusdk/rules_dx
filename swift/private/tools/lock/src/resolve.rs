@@ -570,6 +570,7 @@ impl Resolver for Swift<'_> {
     }
 }
 
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--swift"]) {
         Ok(split) => split,

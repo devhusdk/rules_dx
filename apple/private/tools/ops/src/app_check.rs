@@ -1,9 +1,12 @@
 use std::collections::BTreeSet;
+use std::fs;
+use std::io::Error;
 use std::path::{Path, PathBuf};
 
 use crate::util::{Failure, Outcome, reject, unzip, usage};
 use crate::xcode::{CODESIGN, PLUTIL, Tools, components};
 
+/// The prefix.
 pub const PREFIX: &str = "apple_macos_app";
 
 const LOAD_COMMANDS: [&str; 4] = [
@@ -14,14 +17,21 @@ const LOAD_COMMANDS: [&str; 4] = [
 ];
 
 #[derive(Debug, Default, PartialEq, Eq)]
+/// The loads.
 pub struct Loads {
+    /// The platforms.
     pub platforms: BTreeSet<String>,
+    /// The minos.
     pub minos: Vec<String>,
+    /// The rpaths.
     pub rpaths: Vec<String>,
+    /// The loads.
     pub loads: Vec<String>,
 }
 
 #[must_use]
+/// Implements parse loads.
+#[inline]
 pub fn parse_loads(text: &str) -> Loads {
     let mut found = Loads::default();
     let mut command = "";
@@ -35,7 +45,7 @@ pub fn parse_loads(text: &str) -> Loads {
         }
         match first {
             "platform" => {
-                found.platforms.insert(second.to_owned());
+                let _unused1 = found.platforms.insert(second.to_owned());
             }
             "minos" => found.minos.push(second.to_owned()),
             "path" if command == "LC_RPATH" => found.rpaths.push(second.to_owned()),
@@ -74,7 +84,7 @@ fn names(list: &str) -> Vec<&str> {
 }
 
 fn files_below(dir: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
@@ -199,7 +209,7 @@ impl Check<'_> {
                     "{rel} has absolute rpath {rpath}; use @executable_path or @loader_path"
                 )));
             }
-            rpaths.insert(rpath.clone());
+            let _unused2 = rpaths.insert(rpath.clone());
         }
         for load in &found.loads {
             let embedded = if system_path(load) {
@@ -220,7 +230,7 @@ impl Check<'_> {
                     "{rel} loads {load}, which is missing from the bundle"
                 )));
             }
-            loads.insert(load.clone());
+            let _unused3 = loads.insert(load.clone());
         }
         Ok(Some(minos.to_owned()))
     }
@@ -257,7 +267,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
         ));
     };
     let tree = scratch.join("tree");
-    std::fs::create_dir_all(&tree)
+    fs::create_dir_all(&tree)
         .map_err(|error| usage(format!("cannot create {}: {error}", tree.display())))?;
     let archive_path = Path::new(archive);
     unzip(archive_path, &tree).map_err(|error| {
@@ -354,7 +364,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
             "{bundle} has signature '{shown}', want adhoc"
         )));
     }
-    let bytes = std::fs::read(&main)
+    let bytes = fs::read(&main)
         .map_err(|error| usage(format!("cannot read {}: {error}", main.display())))?;
     let sha = dx_digest::sha256_hex(&bytes);
 
@@ -375,10 +385,10 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
         array(names(resources)),
         quote(&sha),
     );
-    let write = |path: &Path, from: Result<(), std::io::Error>| {
+    let write = |path: &Path, from: Result<(), Error>| {
         from.map_err(|error| usage(format!("cannot write {}: {error}", path.display())))
     };
-    write(Path::new(out), std::fs::copy(archive_path, out).map(|_| ()))?;
+    write(Path::new(out), fs::copy(archive_path, out).map(|_| ()))?;
     write(
         Path::new(identity),
         dx_atomic_fs::write_scratch(Path::new(identity), text.as_bytes()),
@@ -387,6 +397,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
     let identity = args.first().map_or("", String::as_str);
     let scratch = PathBuf::from(format!("{identity}.scratch"));

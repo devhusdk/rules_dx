@@ -72,7 +72,15 @@ fn two_sources_staging_as_one_path_fail() {
         ("a/lib/x.dart", "a/lib/x.dart"),
     ]);
     let error = plan(&packages, &srcs, "p", "//a:docs").unwrap_err();
-    assert!(matches!(error, DartDocError::StageClash { .. }));
+    assert!(matches!(
+        error,
+        DartDocError::StageClash {
+            label: _,
+            first: _,
+            path: _,
+            staged: _
+        }
+    ));
     assert_eq!(
         error.to_string(),
         "dart_doc_shard //a:docs: a/lib/x.dart and bazel-out/bin/a/lib/x.dart both stage as p/lib/x.dart"
@@ -141,7 +149,10 @@ fn rows_name_the_bad_line_and_the_unread_file() {
     fs::write(&file, "a\tb\nnotab\n").unwrap();
     let path = file.display().to_string();
     let error = rows(&path).unwrap_err();
-    assert!(matches!(error, DartDocError::MalformedRow { .. }));
+    assert!(matches!(
+        error,
+        DartDocError::MalformedRow { line: _, path: _ }
+    ));
     assert_eq!(
         error.to_string(),
         format!("malformed line 'notab' in {path}")

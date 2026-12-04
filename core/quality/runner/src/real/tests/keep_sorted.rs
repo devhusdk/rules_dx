@@ -1,4 +1,10 @@
 use super::*;
+use quality_result::proto::Diagnostic;
+use std::fs;
+
+static BATCHED_SPAWNS: SpawnCount = SpawnCount::new();
+static FLAKY_SPAWNS: SpawnCount = SpawnCount::new();
+static POISONED_SPAWNS: SpawnCount = SpawnCount::new();
 
 #[test]
 fn keep_sorted_lint_reports_and_fix_sorts() {
@@ -27,7 +33,7 @@ fn keep_sorted_lint_reports_and_fix_sorts() {
                 &single("notes.txt", KEEP_SORTED_CLEAN)
             )
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
     let fixed = backend
         .apply_fix("keep_sorted", "notes.txt", KEEP_SORTED_DIRTY, "lint")
@@ -37,7 +43,7 @@ fn keep_sorted_lint_reports_and_fix_sorts() {
         backend
             .diagnose("keep_sorted", "lint", &single("notes.txt", &fixed))
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
 }
 
@@ -48,17 +54,14 @@ fn keep_sorted_lint_pipeline_fixes_dirty_files_to_stable() {
     let files = vec![file("notes.txt", KEEP_SORTED_DIRTY)];
     let result = run_real_pipeline("//core/quality:test", "lint", &stages, &files, &backend)
         .expect("real pipeline");
-    assert_eq!(result.convergence, Convergence::Stable as i32);
+    assert_eq!(result.convergence, i32::from(Convergence::Stable));
     assert_eq!(result.completed_rounds, 2);
     assert_eq!(result.initial_diagnostics.len(), 1);
     assert_eq!(result.initial_diagnostics[0].tool_id, "keep_sorted");
-    assert_eq!(
-        result.terminal_diagnostics,
-        [] as [quality_result::proto::Diagnostic; 0]
-    );
+    assert_eq!(result.terminal_diagnostics, Vec::<Diagnostic>::new());
     assert_eq!(result.replacements.len(), 1);
     assert_eq!(result.replacements[0].path, "notes.txt");
-    assert!(encode_validated(&result).is_ok());
+    let _encoded = encode_validated(&result).expect("result validates");
 }
 
 fn keep_sorted_empty_exit(
@@ -116,7 +119,7 @@ fn keep_sorted_delegated_fix_is_check_only() {
     let patched = backend
         .apply_fix("keep_sorted", "notes.txt", KEEP_SORTED_DIRTY, "lint")
         .expect("check-only keeps input");
-    std::fs::remove_file(&path).expect("remove upstream fixture");
+    fs::remove_file(&path).expect("remove upstream fixture");
     assert_eq!(patched, KEEP_SORTED_DIRTY);
 }
 
@@ -138,7 +141,13 @@ fn keep_sorted_direct_failures_fail_the_action() {
         assert!(
             matches!(
                 err,
-                RunnerError::ToolOutput { .. } | RunnerError::UnplaceableFinding { .. }
+                RunnerError::ToolOutput {
+                    tool_id: _,
+                    detail: _
+                } | RunnerError::UnplaceableFinding {
+                    tool_id: _,
+                    detail: _
+                }
             ),
             "unexpected error: {err}"
         );
@@ -149,19 +158,15 @@ fn batched_keep_sorted_spawns() -> usize {
     BATCHED_SPAWNS.get()
 }
 
-static BATCHED_SPAWNS: SpawnCount = SpawnCount::new();
-
 fn batched_keep_sorted(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    BATCHED_SPAWNS.bump();
+    let _spawn = BATCHED_SPAWNS.bump();
     assert_within_budget(argv);
     keep_sorted_multi_behavior(argv, cwd, env)
 }
-
-static FLAKY_SPAWNS: SpawnCount = SpawnCount::new();
 
 fn flaky_keep_sorted(
     argv: &[OsString],
@@ -174,8 +179,6 @@ fn flaky_keep_sorted(
     }
     keep_sorted_multi_behavior(argv, cwd, env)
 }
-
-static POISONED_SPAWNS: SpawnCount = SpawnCount::new();
 
 fn poisoned_keep_sorted(
     argv: &[OsString],
@@ -233,7 +236,7 @@ fn keep_sorted_batches_match_single_file_results() {
     for (path, body) in &files {
         let alone = backend_for("keep_sorted", plain_tool(), keep_sorted_multi_behavior);
         let mut one = BTreeMap::new();
-        one.insert(path.clone(), body.clone());
+        let _prev = one.insert(path.clone(), body.clone());
         singles.extend(
             alone
                 .diagnose("keep_sorted", "lint", &one)
@@ -256,7 +259,13 @@ fn keep_sorted_middle_batch_spawn_failure_aborts() {
     let err = backend
         .diagnose("keep_sorted", "lint", &files)
         .expect_err("middle batch fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("batch 2/"), "{err}");
 }
 
@@ -268,6 +277,12 @@ fn keep_sorted_middle_batch_garbage_aborts() {
     let err = backend
         .diagnose("keep_sorted", "lint", &files)
         .expect_err("middle batch fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolOutput {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("batch 2/"), "{err}");
 }

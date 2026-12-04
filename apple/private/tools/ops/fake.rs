@@ -1,26 +1,26 @@
 #![expect(dead_code, reason = "each test uses a subset of the helpers")]
 
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::collections::HashMap;
 
 use dx_apple_ops::util::{Cmd, Output, Runner};
 
 type Handler = Box<dyn Fn(&Cmd) -> Output>;
 
-pub struct Fake {
+pub(crate) struct Fake {
     pub calls: RefCell<Vec<Cmd>>,
     handler: Handler,
 }
 
 impl Fake {
-    pub fn new(handler: impl Fn(&Cmd) -> Output + 'static) -> Fake {
-        Fake {
+    pub(crate) fn new(handler: impl Fn(&Cmd) -> Output + 'static) -> Self {
+        Self {
             calls: RefCell::new(Vec::new()),
             handler: Box::new(handler),
         }
     }
 
-    pub fn log(&self) -> Vec<String> {
+    pub(crate) fn log(&self) -> Vec<String> {
         self.calls
             .borrow()
             .iter()
@@ -41,7 +41,7 @@ impl Runner for Fake {
     }
 }
 
-pub fn ok(stdout: &str) -> Output {
+pub(crate) fn ok(stdout: &str) -> Output {
     Output {
         code: Some(0),
         stdout: stdout.to_owned(),
@@ -49,7 +49,7 @@ pub fn ok(stdout: &str) -> Output {
     }
 }
 
-pub fn fail(code: i32, stderr: &str) -> Output {
+pub(crate) fn fail(code: i32, stderr: &str) -> Output {
     Output {
         code: Some(code),
         stdout: String::new(),
@@ -57,11 +57,11 @@ pub fn fail(code: i32, stderr: &str) -> Output {
     }
 }
 
-pub fn args(values: &[&str]) -> Vec<String> {
+pub(crate) fn args(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
 }
 
-pub fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+pub(crate) fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let map: HashMap<String, String> = pairs
         .iter()
         .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))

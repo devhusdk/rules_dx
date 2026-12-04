@@ -1,5 +1,10 @@
+use crate::signing;
 use std::collections::BTreeSet;
+use std::fs;
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 
 use crate::signing::{
     Flags, Keychain, absolute, base64_decode, caller, codesign, detail, entries, fingerprint, keys,
@@ -8,12 +13,16 @@ use crate::signing::{
 use crate::util::{Env, Outcome, missing, reject, scratch, unzip, usage};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
+/// The prefix.
 pub const PREFIX: &str = "dx-apple-export";
 
 const HELP: &str = "usage: bazel run <export> -- --certificate <identity.p12> --password-file <file> --out <App.ipa>";
 
+/// Implements listing.
+#[inline]
+#[must_use]
 pub fn listing(ipa: &Path) -> Option<BTreeSet<String>> {
-    let names = dx_archive::zip_names(std::fs::File::open(ipa).ok()?).ok()?;
+    let names = dx_archive::zip_names(File::open(ipa).ok()?).ok()?;
     Some(
         names
             .into_iter()
@@ -31,9 +40,11 @@ fn digits(stamp: &str) -> String {
 }
 
 #[must_use]
+/// Implements now.
+#[inline]
 pub fn now() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| {
             i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
         });
@@ -61,6 +72,8 @@ pub fn now() -> String {
 }
 
 #[must_use]
+/// Implements build version.
+#[inline]
 pub fn build_version(listing: &str) -> (String, String) {
     let (mut command, mut platform, mut minos) = (String::new(), String::new(), String::new());
     for line in listing.lines() {
@@ -89,6 +102,7 @@ fn covers(app_identifier: &str, team: &str, bundle_id: &str) -> bool {
 
 /// # Errors
 /// Returns an error when the operation fails.
+#[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     private_files();
     let [bundle_id, ipa, profile, flag_args @ ..] = args else {
@@ -171,13 +185,13 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         .into_owned();
     let before = listing(&ipa).unwrap_or_default();
 
-    let embedded = std::fs::read(app.join("embedded.mobileprovision")).map_err(|error| {
+    let embedded = fs::read(app.join("embedded.mobileprovision")).map_err(|error| {
         usage(format!(
             "{} embeds no provisioning profile: {error}",
             ipa.display()
         ))
     })?;
-    if std::fs::read(&profile).ok().as_deref() != Some(embedded.as_slice()) {
+    if fs::read(&profile).ok().as_deref() != Some(embedded.as_slice()) {
         return Err(usage(format!(
             "{} embeds a provisioning profile other than the declared {}",
             ipa.display(),
@@ -193,7 +207,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         )));
     }
     let decoded = work_dir.join("profile.plist");
-    std::fs::write(&decoded, &decoded_text.stdout).map_err(|e| usage(e.to_string()))?;
+    fs::write(&decoded, &decoded_text.stdout).map_err(|e| usage(e.to_string()))?;
     let shown = profile.display();
     let team = value(tools, "TeamIdentifier.0", &decoded).ok_or_else(|| {
         usage(format!(
@@ -260,7 +274,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let mut app_keys = BTreeSet::new();
     if !signed.stdout.is_empty() {
         let file = work_dir.join("entitlements.plist");
-        std::fs::write(&file, &signed.stdout)
+        fs::write(&file, &signed.stdout)
             .map_err(|error| usage(format!("cannot write the entitlements of {name}: {error}")))?;
         if !tools
             .tool(PLUTIL, &["-convert", "xml1", &text(&file)])
@@ -268,7 +282,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         {
             return Err(unreadable());
         }
-        app_keys = keys(&std::fs::read_to_string(&file).unwrap_or_default());
+        app_keys = keys(&fs::read_to_string(&file).unwrap_or_default());
         entitlements = Some(file);
     }
     if let Some(extra) = app_keys.difference(&allowed_keys).next() {
@@ -289,7 +303,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             continue;
         };
         let file = work_dir.join("profile-cert.der");
-        if std::fs::write(&file, bytes).is_ok()
+        if fs::write(&file, bytes).is_ok()
             && fingerprint(tools, &file, "DER").as_deref() == Some(sha1.as_str())
         {
             listed = true;
@@ -360,7 +374,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             "signed {name} fails codesign --verify --deep --strict"
         )));
     }
-    let details = crate::signing::describe(tools, &["-dvv"], &app)
+    let details = signing::describe(tools, &["-dvv"], &app)
         .ok_or_else(|| reject(format!("cannot read the signature of {name}")))?;
     let signed_team = detail(&details, "TeamIdentifier=");
     let authority = detail(&details, "Authority=");
@@ -406,13 +420,13 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     }
 
     let entitlement_keys = app_keys.into_iter().collect::<Vec<_>>().join(",");
-    std::fs::copy(&signed_ipa, &out)
+    fs::copy(&signed_ipa, &out)
         .map_err(|e| usage(format!("cannot write {}: {e}", out.display())))?;
     let notes = PathBuf::from(format!("{}.txt", out.display()));
     let report = format!(
         "bundle_id={bundle_id}\nteam={team}\nprofile_name={profile_name}\nprofile_uuid={profile_uuid}\nprofile_expires={expires}\ncertificate_sha1={sha1}\nauthority={authority}\nentitlements={entitlement_keys}\narchs={archs}\nplatform=iphoneos\nminos={minos}\n"
     );
-    std::fs::write(&notes, report)
+    fs::write(&notes, report)
         .map_err(|e| usage(format!("cannot write {}: {e}", notes.display())))?;
     println!("{PREFIX}: wrote {} and {}", out.display(), notes.display());
     Ok(0)

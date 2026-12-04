@@ -1,24 +1,31 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::io::{self, BufRead, BufReader, Read, Write};
+use core::net::IpAddr;
+use core::net::Ipv4Addr;
+use core::net::Ipv6Addr;
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
+use std::fs;
+use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const ACCEPT_POLL: Duration = Duration::from_millis(50);
 const MAX_LINE: u64 = 8192;
 const MAX_HEADERS: usize = 100;
 
+/// The `Site` struct.
 pub struct Site {
     listener: TcpListener,
-    root: PathBuf,
     prefix: String,
+    root: PathBuf,
 }
 
+/// The `Handle` struct.
 pub struct Handle {
     addr: SocketAddr,
     stop: Arc<AtomicBool>,
@@ -26,7 +33,12 @@ pub struct Handle {
 }
 
 impl Site {
-    pub fn bind(host: &str, port: u16, root: PathBuf, base: &str) -> io::Result<Site> {
+    /// The `bind` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn bind(host: &str, port: u16, root: PathBuf, base: &str) -> io::Result<Self> {
         let listener = TcpListener::bind((host, port))?;
         let trimmed = base.trim_matches('/');
         let prefix = if trimmed.is_empty() {
@@ -34,17 +46,27 @@ impl Site {
         } else {
             format!("/{trimmed}/")
         };
-        Ok(Site {
+        Ok(Self {
             listener,
             root,
             prefix,
         })
     }
 
+    /// The `local_addr` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
     }
 
+    /// The `serve_until` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn serve_until(self, stop: &dyn Fn() -> bool) -> io::Result<()> {
         let root: Arc<Path> = Arc::from(self.root);
         let prefix: Arc<str> = Arc::from(self.prefix);
@@ -61,6 +83,11 @@ impl Site {
         Ok(())
     }
 
+    /// The `spawn` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn spawn(self) -> io::Result<Handle> {
         let addr = self.listener.local_addr()?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -85,13 +112,16 @@ impl Site {
 }
 
 impl Handle {
+    /// The `local_addr` function.
     #[must_use]
+    #[inline]
     pub fn local_addr(&self) -> SocketAddr {
         self.addr
     }
 }
 
 impl Drop for Handle {
+    #[inline]
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         let wake = SocketAddr::new(loopback_for(&self.addr), self.addr.port());
@@ -102,11 +132,11 @@ impl Drop for Handle {
     }
 }
 
-fn loopback_for(addr: &SocketAddr) -> std::net::IpAddr {
+fn loopback_for(addr: &SocketAddr) -> IpAddr {
     if addr.ip().is_unspecified() {
         match addr {
-            SocketAddr::V4(_) => std::net::Ipv4Addr::LOCALHOST.into(),
-            SocketAddr::V6(_) => std::net::Ipv6Addr::LOCALHOST.into(),
+            SocketAddr::V4(_) => Ipv4Addr::LOCALHOST.into(),
+            SocketAddr::V6(_) => Ipv6Addr::LOCALHOST.into(),
         }
     } else {
         addr.ip()
@@ -116,7 +146,7 @@ fn loopback_for(addr: &SocketAddr) -> std::net::IpAddr {
 fn spawn_connection(stream: TcpStream, root: &Arc<Path>, prefix: &Arc<str>) {
     let root = Arc::clone(root);
     let prefix = Arc::clone(prefix);
-    thread::spawn(move || {
+    let _unused1 = thread::spawn(move || {
         drop(serve(stream, &root, &prefix));
     });
 }
@@ -162,7 +192,7 @@ fn serve(mut stream: TcpStream, root: &Path, prefix: &str) -> io::Result<()> {
     } else {
         file
     };
-    let Ok(body) = std::fs::read(&candidate) else {
+    let Ok(body) = fs::read(&candidate) else {
         return reply(&mut stream, 404, "text/plain", b"Not Found", with_body);
     };
     reply(&mut stream, 200, content_type(&candidate), &body, with_body)
@@ -208,7 +238,7 @@ fn percent_decode(text: &str) -> Option<String> {
             if !hex.iter().all(u8::is_ascii_hexdigit) {
                 return None;
             }
-            out.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+            out.push(u8::from_str_radix(core::str::from_utf8(&hex).ok()?, 16).ok()?);
         } else {
             out.push(byte);
         }
@@ -305,7 +335,7 @@ mod tests {
         let mut stream = TcpStream::connect(handle.local_addr()).expect("connect");
         write!(stream, "{method} {path} HTTP/1.1\r\nHost: x\r\n\r\n").expect("send");
         let mut raw = Vec::new();
-        stream.read_to_end(&mut raw).expect("read");
+        let _unused2 = stream.read_to_end(&mut raw).expect("read");
         let text = String::from_utf8_lossy(&raw).into_owned();
         let (head, body) = text.split_once("\r\n\r\n").expect("head and body");
         Response {
@@ -427,7 +457,7 @@ mod tests {
             let mut stream = TcpStream::connect(addr).expect("connect");
             write!(stream, "GET / HTTP/1.1\r\nHost: x\r\n\r\n").expect("send");
             let mut raw = String::new();
-            stream.read_to_string(&mut raw).expect("read");
+            let _unused3 = stream.read_to_string(&mut raw).expect("read");
             assert!(raw.ends_with("<h1>home</h1>"), "{raw}");
             stop.store(true, Ordering::SeqCst);
             server.join().expect("server thread").expect("serve");

@@ -1,8 +1,10 @@
-use quality_adapter::parsers::FileFinding;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::weeder::parse_weeder;
 use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
 use super::{Path, RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use std::fs;
 
 const HIE_REL: &str = "weeder.hie";
 const CONFIG_FILE: &str = "weeder.toml";
@@ -33,14 +35,14 @@ impl RealBackend {
             ));
         }
         let config = scratch.root().join(CONFIG_FILE);
-        std::fs::write(&config, DEFAULT_CONFIG)
+        fs::write(&config, DEFAULT_CONFIG)
             .map_err(|err| execution(tool_id, format!("weeder config: {err}")))?;
         let invocation = commands::weeder_check(&tool.binary, &config, &hie);
         let out = self.run(tool_id, tool, &invocation, scratch)?;
         let names: Vec<&str> = staged.pairs.iter().map(|(rel, _)| rel.as_str()).collect();
         let mut findings = parsed(
             tool_id,
-            parsers::parse_weeder(&out.stdout, &out.stderr, out.code, &names),
+            parse_weeder(&out.stdout, &out.stderr, out.code, &names),
         )?;
         for found in &mut findings {
             if let Some((_, absolute)) = staged.pairs.iter().find(|(rel, _)| *rel == found.file) {

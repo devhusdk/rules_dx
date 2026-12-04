@@ -1,17 +1,27 @@
+use crate::locks;
 use dx_error::DxError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The notice entry type.
 pub struct NoticeEntry {
-    pub package: String,
-    pub set: String,
-    pub version: String,
+    /// The license.
     pub license: String,
+    /// The package.
+    pub package: String,
+    /// The set.
+    pub set: String,
+    /// The text path.
     pub text_path: String,
+    /// The text sha256.
     pub text_sha256: String,
+    /// The version.
+    pub version: String,
 }
 
-pub fn parse_notice_manifest(text: &str) -> Result<Vec<NoticeEntry>, DxError> {
-    let text = crate::locks::strip_bom(text);
+/// Parse notice manifest.
+#[inline]
+pub fn parse_notice_manifest(input: &str) -> Result<Vec<NoticeEntry>, DxError> {
+    let text = locks::strip_bom(input);
     let mut entries = Vec::new();
     for (index, raw) in text.lines().enumerate() {
         let line = raw.trim();
@@ -19,10 +29,18 @@ pub fn parse_notice_manifest(text: &str) -> Result<Vec<NoticeEntry>, DxError> {
             continue;
         }
         let fields: Vec<&str> = line.split('|').collect();
-        let [package, set, version, license, text_path, text_sha256] = fields.as_slice() else {
+        let &[
+            ref package,
+            ref set,
+            ref version,
+            ref license,
+            ref text_path,
+            ref text_sha256,
+        ] = fields.as_slice()
+        else {
             return Err(DxError::failure(format!(
                 "notice manifest line {}: want 6 '|' fields 'package|set|version|license|text|sha256' where text is a per-package relative path (for example 'cargo/serde/LICENSE'), got {}",
-                index + 1,
+                index.saturating_add(1),
                 fields.len()
             )));
         };
@@ -41,51 +59,62 @@ pub fn parse_notice_manifest(text: &str) -> Result<Vec<NoticeEntry>, DxError> {
         {
             return Err(DxError::failure(format!(
                 "notice manifest line {}: package, set, version, and license must be non-empty",
-                index + 1
+                index.saturating_add(1)
             )));
         }
         if entry.text_path.is_empty() {
             if !entry.text_sha256.is_empty() {
                 return Err(DxError::failure(format!(
                     "notice manifest line {}: sha256 must be empty when no text file is named",
-                    index + 1
+                    index.saturating_add(1)
                 )));
             }
         } else if let Err(problem) = notice_text_path_error(&entry.text_path) {
             return Err(DxError::failure(format!(
                 "notice manifest line {}: text '{}' {problem}",
-                index + 1,
+                index.saturating_add(1),
                 entry.text_path
             )));
         } else if !dx_digest::is_lower_hex(&entry.text_sha256, 32) {
             return Err(DxError::failure(format!(
                 "notice manifest line {}: sha256 for text '{}' must be 64 lowercase hex characters",
-                index + 1,
+                index.saturating_add(1),
                 entry.text_path
             )));
         }
         entries.push(entry);
     }
-    entries.sort_by(|a, b| {
-        (&a.package, &a.set, &a.version, &a.license)
-            .cmp(&(&b.package, &b.set, &b.version, &b.license))
+    entries.sort_by(|left, right| {
+        (&left.package, &left.set, &left.version, &left.license).cmp(&(
+            &right.package,
+            &right.set,
+            &right.version,
+            &right.license,
+        ))
     });
     for pair in entries.windows(2) {
-        let [a, b] = pair else {
+        let [first, second] = pair else {
             continue;
         };
-        if (&a.package, &a.set, &a.version, &a.license)
-            == (&b.package, &b.set, &b.version, &b.license)
+        if (&first.package, &first.set, &first.version, &first.license)
+            == (
+                &second.package,
+                &second.set,
+                &second.version,
+                &second.license,
+            )
         {
             return Err(DxError::failure(format!(
                 "notice manifest: duplicate entry {}@{} ({}) [{}]",
-                a.package, a.version, a.license, a.set
+                first.package, first.version, first.license, first.set
             )));
         }
     }
     Ok(entries)
 }
 
+/// Notice text path error.
+#[inline]
 pub fn notice_text_path_error(text_path: &str) -> Result<(), DxError> {
     if text_path.contains('\\') {
         return Err(DxError::failure("must use '/' separators, not '\\'"));
@@ -107,12 +136,16 @@ pub fn notice_text_path_error(text_path: &str) -> Result<(), DxError> {
 }
 
 #[must_use]
+/// Notice text sha256.
+#[inline]
 pub fn notice_text_sha256(words: &str) -> String {
     let mut body = words.trim_end_matches('\n').to_owned();
     body.push('\n');
     dx_digest::sha256_hex(body.as_bytes())
 }
 
+/// Render notice manifest.
+#[inline]
 pub fn render_notice_manifest(header: &str, entries: &[NoticeEntry]) -> Result<String, DxError> {
     if let Some(bad) = field_separator(header) {
         return Err(DxError::failure(format!(
@@ -120,9 +153,13 @@ pub fn render_notice_manifest(header: &str, entries: &[NoticeEntry]) -> Result<S
         )));
     }
     let mut sorted: Vec<&NoticeEntry> = entries.iter().collect();
-    sorted.sort_by(|a, b| {
-        (&a.package, &a.set, &a.version, &a.license)
-            .cmp(&(&b.package, &b.set, &b.version, &b.license))
+    sorted.sort_by(|left, right| {
+        (&left.package, &left.set, &left.version, &left.license).cmp(&(
+            &right.package,
+            &right.set,
+            &right.version,
+            &right.license,
+        ))
     });
     let mut out = String::new();
     if !header.is_empty() {
@@ -130,20 +167,20 @@ pub fn render_notice_manifest(header: &str, entries: &[NoticeEntry]) -> Result<S
         out.push_str(header);
         out.push('\n');
     }
-    for e in sorted {
+    for entry in sorted {
         let fields = [
-            ("package", &e.package),
-            ("set", &e.set),
-            ("version", &e.version),
-            ("license", &e.license),
-            ("text", &e.text_path),
-            ("sha256", &e.text_sha256),
+            ("package", &entry.package),
+            ("set", &entry.set),
+            ("version", &entry.version),
+            ("license", &entry.license),
+            ("text", &entry.text_path),
+            ("sha256", &entry.text_sha256),
         ];
         for (name, value) in fields {
             if let Some(bad) = field_separator(value) {
                 return Err(DxError::failure(format!(
                     "notice manifest: {name} {value:?} of {}@{} must not contain {bad}",
-                    e.package, e.version
+                    entry.package, entry.version
                 )));
             }
         }
@@ -182,33 +219,33 @@ mod tests {
 
     #[test]
     fn render_parse_round_trip_is_order_independent() {
-        let a = entry("aaa", "A\n");
-        let b = entry("bbb", "B\n");
-        let one = render_notice_manifest("gen", &[a.clone(), b.clone()]).expect("renders");
-        let two = render_notice_manifest("gen", &[b.clone(), a.clone()]).expect("renders");
+        let first = entry("aaa", "A\n");
+        let second = entry("bbb", "B\n");
+        let one = render_notice_manifest("gen", &[first.clone(), second.clone()]).expect("renders");
+        let two = render_notice_manifest("gen", &[second.clone(), first.clone()]).expect("renders");
         assert_eq!(one, two);
         assert!(one.starts_with("# gen\n"));
-        assert_eq!(parse_notice_manifest(&one), Ok(vec![a, b]));
+        assert_eq!(parse_notice_manifest(&one), Ok(vec![first, second]));
     }
 
     #[test]
     fn render_refuses_separators_in_fields_and_header() {
         for bad in ["a|b", "a\nb", "a\rb"] {
             let mut fields: Vec<NoticeEntry> = Vec::new();
-            for index in 0..6 {
-                let mut e = entry("aaa", "A\n");
+            for index in 0_u8..6_u8 {
+                let mut field = entry("aaa", "A\n");
                 match index {
-                    0 => e.package = bad.to_owned(),
-                    1 => e.set = bad.to_owned(),
-                    2 => e.version = bad.to_owned(),
-                    3 => e.license = bad.to_owned(),
-                    4 => e.text_path = bad.to_owned(),
-                    _ => e.text_sha256 = bad.to_owned(),
+                    0_u8 => field.package = bad.to_owned(),
+                    1_u8 => field.set = bad.to_owned(),
+                    2_u8 => field.version = bad.to_owned(),
+                    3_u8 => field.license = bad.to_owned(),
+                    4_u8 => field.text_path = bad.to_owned(),
+                    _ => field.text_sha256 = bad.to_owned(),
                 }
-                fields.push(e);
+                fields.push(field);
             }
-            for e in fields {
-                let err = render_notice_manifest("gen", &[e]).expect_err("separator in field");
+            for entry in fields {
+                let err = render_notice_manifest("gen", &[entry]).expect_err("separator in field");
                 assert!(err.message().contains("must not contain"), "{err}");
             }
             let err = render_notice_manifest(bad, &[]).expect_err("separator in header");
@@ -232,8 +269,8 @@ mod tests {
     #[test]
     fn text_path_rejects_drive_letters_and_nul() {
         for path in ["C:/x/LICENSE", "C:x/LICENSE", "a/b:stream", "a/\0b"] {
-            assert!(notice_text_path_error(path).is_err(), "{path:?}");
+            drop(notice_text_path_error(path).expect_err(&format!("{path:?}")));
         }
-        assert!(notice_text_path_error("cargo/serde/LICENSE").is_ok());
+        drop(notice_text_path_error("cargo/serde/LICENSE").unwrap());
     }
 }

@@ -1,29 +1,49 @@
+/// The default log filter.
+use core::fmt::Arguments;
+use core::sync::atomic::AtomicU8;
+use core::sync::atomic::Ordering;
+use std::env;
+use std::io;
+use std::io::Write;
 pub const DEFAULT_LOG_FILTER: &str = "warn";
+/// The verbose log filter.
 pub const VERBOSE_LOG_FILTER: &str = "info";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// The color mode.
 pub enum ColorMode {
     #[default]
+    /// The auto case.
     Auto,
+    /// The always case.
     Always,
+    /// The never case.
     Never,
 }
 
 impl ColorMode {
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    /// Implements as str.
+    #[inline]
+    pub const fn as_str(self) -> &'static str {
         match self {
-            ColorMode::Auto => "auto",
-            ColorMode::Always => "always",
-            ColorMode::Never => "never",
+            Self::Auto => "auto",
+            Self::Always => "always",
+            Self::Never => "never",
         }
     }
 
+    /// Implements parse.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, crate::OutputError> {
         match text {
-            "auto" => Ok(ColorMode::Auto),
-            "always" => Ok(ColorMode::Always),
-            "never" => Ok(ColorMode::Never),
+            "auto" => Ok(Self::Auto),
+            "always" => Ok(Self::Always),
+            "never" => Ok(Self::Never),
             _ => Err(crate::OutputError::BadColor {
                 value: text.to_owned(),
             }),
@@ -31,25 +51,31 @@ impl ColorMode {
     }
 }
 
-static COLOR_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static COLOR_OVERRIDE: AtomicU8 = AtomicU8::new(0);
 
+/// Implements set color override.
+#[inline]
 pub fn set_color_override(mode: ColorMode) {
     let value = match mode {
         ColorMode::Auto => 0,
         ColorMode::Always => 1,
         ColorMode::Never => 2,
     };
-    COLOR_OVERRIDE.store(value, std::sync::atomic::Ordering::SeqCst);
+    COLOR_OVERRIDE.store(value, Ordering::SeqCst);
 }
 
+/// Implements color override.
+#[inline]
 pub fn color_override() -> ColorMode {
-    match COLOR_OVERRIDE.load(std::sync::atomic::Ordering::SeqCst) {
+    match COLOR_OVERRIDE.load(Ordering::SeqCst) {
         1 => ColorMode::Always,
         2 => ColorMode::Never,
         _ => ColorMode::Auto,
     }
 }
 
+/// Implements init diagnostics.
+#[inline]
 pub fn init_diagnostics(verbose: bool) {
     use tracing_subscriber::{EnvFilter, fmt};
     let filter = EnvFilter::new(if verbose {
@@ -60,7 +86,7 @@ pub fn init_diagnostics(verbose: bool) {
     drop(
         fmt()
             .with_env_filter(filter)
-            .with_writer(std::io::stderr)
+            .with_writer(io::stderr)
             .with_ansi(color_enabled())
             .try_init(),
     );
@@ -68,12 +94,16 @@ pub fn init_diagnostics(verbose: bool) {
 }
 
 #[must_use]
+/// Implements colors allowed.
+#[inline]
 pub fn colors_allowed(no_color_present: bool, tty: bool) -> bool {
     colors_allowed_for(ColorMode::Auto, no_color_present, tty)
 }
 
 #[must_use]
-pub fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) -> bool {
+/// Implements colors allowed for.
+#[inline]
+pub const fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) -> bool {
     match mode {
         ColorMode::Always => true,
         ColorMode::Never => false,
@@ -82,6 +112,8 @@ pub fn colors_allowed_for(mode: ColorMode, no_color_present: bool, tty: bool) ->
 }
 
 #[must_use]
+/// Implements color enabled for.
+#[inline]
 pub fn color_enabled_for(mode: ColorMode) -> bool {
     match mode {
         ColorMode::Auto => {
@@ -92,21 +124,27 @@ pub fn color_enabled_for(mode: ColorMode) -> bool {
 }
 
 fn no_color_present() -> bool {
-    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+    env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
 }
 
 #[must_use]
+/// Implements color enabled.
+#[inline]
 pub fn color_enabled() -> bool {
     color_enabled_for(color_override())
 }
 
 #[must_use]
+/// Implements stdout is terminal.
+#[inline]
 pub fn stdout_is_terminal() -> bool {
     use std::io::IsTerminal as _;
-    std::io::stdout().is_terminal()
+    io::stdout().is_terminal()
 }
 
 #[must_use]
+/// Implements truncate line.
+#[inline]
 pub fn truncate_line(line: &str, limit: usize) -> String {
     if line.len() <= limit {
         return line.to_owned();
@@ -118,6 +156,8 @@ pub fn truncate_line(line: &str, limit: usize) -> String {
     format!("{head}...")
 }
 
+/// Implements first diagnostic line.
+#[inline]
 pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> String {
     let text = String::from_utf8_lossy(bytes);
     match text.lines().map(str::trim).find(|line| !line.is_empty()) {
@@ -127,11 +167,16 @@ pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> Stri
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The excerpt.
 pub struct Excerpt {
+    /// The text.
     pub text: String,
+    /// The truncated.
     pub truncated: bool,
 }
 
+/// Implements diagnostic excerpt.
+#[inline]
 pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> Option<Excerpt> {
     const HEAD_AFTER: usize = 5;
     let text = String::from_utf8_lossy(bytes);
@@ -176,11 +221,11 @@ pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> O
         all.join("\n")
     };
     while tail.len() > usize::from(!gap) && joined(&head, &tail).len() > max_bytes {
-        tail.remove(0);
+        let _unused1 = tail.remove(0);
         truncated = true;
     }
     while head.len() > 1 && joined(&head, &tail).len() > max_bytes {
-        head.pop();
+        let _unused2 = head.pop();
         truncated = true;
     }
     let mut text = joined(&head, &tail);
@@ -194,12 +239,16 @@ pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> O
     Some(Excerpt { text, truncated })
 }
 
+/// Implements init diagnostics with color.
+#[inline]
 pub fn init_diagnostics_with_color(verbose: bool, color: ColorMode) {
     set_color_override(color);
     init_diagnostics(verbose);
 }
 
-pub fn write_stderr(err: &mut dyn std::io::Write, text: std::fmt::Arguments<'_>) {
+/// Implements write stderr.
+#[inline]
+pub fn write_stderr(err: &mut dyn Write, text: Arguments<'_>) {
     if let Err(error) = err.write_fmt(text) {
         tracing::info!(%error, "stderr write failed");
     }
@@ -208,10 +257,19 @@ pub fn write_stderr(err: &mut dyn std::io::Write, text: std::fmt::Arguments<'_>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+    use std::fs;
+    use std::io::Error;
+    use std::io::ErrorKind;
+    use std::io::Result;
+    use std::io::Write;
+    use std::path::Path;
+    use std::process;
+    use std::process::Command;
 
-    fn discard(path: &std::path::Path) {
-        if let Err(error) = std::fs::remove_file(path)
-            && error.kind() != std::io::ErrorKind::NotFound
+    fn discard(path: &Path) {
+        if let Err(error) = fs::remove_file(path)
+            && error.kind() != ErrorKind::NotFound
         {
             panic!("cannot remove {}: {error}", path.display());
         }
@@ -219,13 +277,13 @@ mod tests {
 
     struct BrokenWriter;
 
-    impl std::io::Write for BrokenWriter {
-        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::other("closed"))
+    impl Write for BrokenWriter {
+        fn write(&mut self, _: &[u8]) -> Result<usize> {
+            Err(Error::other("closed"))
         }
 
-        fn flush(&mut self) -> std::io::Result<()> {
-            Err(std::io::Error::other("closed"))
+        fn flush(&mut self) -> Result<()> {
+            Err(Error::other("closed"))
         }
     }
 
@@ -425,7 +483,7 @@ mod tests {
     #[test]
     fn diagnostics_init_filters_levels_and_follows_color_gate() {
         const ANSI: &str = "\x1b[";
-        if let Ok(spec) = std::env::var("DX_OUTPUT_DIAG_CHILD") {
+        if let Ok(spec) = env::var("DX_OUTPUT_DIAG_CHILD") {
             let (verbose, mode) = spec.split_once(':').expect("verbose:mode");
             let verbose = verbose == "true";
             let mode = ColorMode::parse(mode).expect("mode");
@@ -438,14 +496,14 @@ mod tests {
             return;
         }
         let run = |spec: &str, envs: &[(&str, &str)]| -> String {
-            let mut cmd = std::process::Command::new(std::env::current_exe().expect("test binary"));
-            cmd.args([INIT_TEST_PATH, "--exact"]);
+            let mut cmd = Command::new(env::current_exe().expect("test binary"));
+            let _unused3 = cmd.args([INIT_TEST_PATH, "--exact"]);
             for key in ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "RUST_LOG"] {
-                cmd.env_remove(key);
+                let _unused4 = cmd.env_remove(key);
             }
-            cmd.env("DX_OUTPUT_DIAG_CHILD", spec);
+            let _unused5 = cmd.env("DX_OUTPUT_DIAG_CHILD", spec);
             for (k, v) in envs {
-                cmd.env(k, v);
+                let _unused6 = cmd.env(k, v);
             }
             let output = cmd.output().expect("spawn diagnostics child");
             let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -521,11 +579,11 @@ mod tests {
 
     #[test]
     fn a_piped_stdout_is_no_terminal() {
-        if std::env::var_os("DX_OUTPUT_PIPED_CHILD").is_some() {
+        if env::var_os("DX_OUTPUT_PIPED_CHILD").is_some() {
             assert!(!stdout_is_terminal(), "the parent pipes this stdout");
             return;
         }
-        let child = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        let child = Command::new(env::current_exe().expect("test binary"))
             .args([
                 "diagnostics::tests::a_piped_stdout_is_no_terminal",
                 "--exact",
@@ -545,27 +603,26 @@ mod tests {
     )]
     #[test]
     fn no_color_env_lookup_sees_empty_values() {
-        if let Some(raw) = std::env::var_os("DX_OUTPUT_NO_COLOR_CHILD") {
+        if let Some(raw) = env::var_os("DX_OUTPUT_NO_COLOR_CHILD") {
             let raw = raw.to_string_lossy().into_owned();
             let (_, sentinel) = raw.split_once(':').expect("mode:path");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { std::env::set_var("NO_COLOR", "") }
+            unsafe { env::set_var("NO_COLOR", "") }
             assert!(!no_color_present(), "an empty NO_COLOR is ignored");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { std::env::set_var("NO_COLOR", "1") }
+            unsafe { env::set_var("NO_COLOR", "1") }
             assert!(no_color_present(), "a non-empty NO_COLOR counts");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { std::env::remove_var("NO_COLOR") }
+            unsafe { env::remove_var("NO_COLOR") }
             assert!(!no_color_present(), "removing NO_COLOR restores absence");
-            std::fs::write(sentinel, b"ok").expect("sentinel");
+            fs::write(sentinel, b"ok").expect("sentinel");
             return;
         }
-        let sentinel =
-            std::env::temp_dir().join(format!("dx-output-no-color-{}", std::process::id()));
+        let sentinel = env::temp_dir().join(format!("dx-output-no-color-{}", process::id()));
         discard(&sentinel);
-        let before = std::env::var_os("NO_COLOR");
+        let before = env::var_os("NO_COLOR");
         let spawn = |mode: &str| {
-            std::process::Command::new(std::env::current_exe().expect("test binary"))
+            Command::new(env::current_exe().expect("test binary"))
                 .args([
                     "diagnostics::tests::no_color_env_lookup_sees_empty_values",
                     "--exact",
@@ -583,7 +640,7 @@ mod tests {
         assert!(ok.status.success(), "child failed: {ok_out}{ok_err}");
         assert!(sentinel.exists(), "child ran the assertions: {ok_out}");
         assert_eq!(
-            std::env::var_os("NO_COLOR"),
+            env::var_os("NO_COLOR"),
             before,
             "child NO_COLOR mutation dies with the child"
         );
@@ -598,8 +655,8 @@ mod tests {
             ColorMode::Always
         );
         assert_eq!(ColorMode::parse("never").expect("never"), ColorMode::Never);
-        assert!(ColorMode::parse("AUTO").is_err());
-        assert!(ColorMode::parse("yes").is_err());
+        let _error1 = ColorMode::parse("AUTO").expect_err("expected an error");
+        let _error2 = ColorMode::parse("yes").expect_err("expected an error");
         assert_eq!(ColorMode::Auto.as_str(), "auto");
         assert_eq!(ColorMode::Always.as_str(), "always");
         assert_eq!(ColorMode::Never.as_str(), "never");

@@ -7,7 +7,7 @@ use super::grammar::{Cli, option_at};
 use crate::plan;
 use crate::reports;
 
-pub(crate) const OTHER_ENV: [(&str, &str, &str); 3] = [
+pub(in crate) const OTHER_ENV: [(&str, &str, &str); 3] = [
     ("NO_COLOR", "non-empty", "Disable color output."),
     (
         "BUILD_WORKSPACE_DIRECTORY",
@@ -342,7 +342,7 @@ fn examples_text(command: Command) -> String {
     out
 }
 
-pub(crate) fn after_long_help(command: Command) -> String {
+pub(in crate) fn after_long_help(command: Command) -> String {
     let mut out = examples_text(command);
     out.push_str(command.scopes_text());
     out.push('\n');

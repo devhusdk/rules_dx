@@ -247,7 +247,7 @@ fn mismatched_code_span_run_skips_gracefully() {
 fn cli_files(files: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
     files
         .iter()
-        .map(|(k, v)| ((*k).to_string(), v.as_bytes().to_vec()))
+        .map(|(k, v)| ((*k).to_owned(), v.as_bytes().to_vec()))
         .collect()
 }
 
@@ -255,18 +255,18 @@ fn run_harness(
     files: &BTreeMap<String, Vec<u8>>,
     args: &[&str],
 ) -> (i32, Vec<String>, Vec<String>) {
-    let owned_args: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
+    let owned_args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let mut out = Vec::new();
     let mut err = Vec::new();
     let code = run_cli(
         &owned_args,
         &|path| {
             files.get(path).cloned().ok_or_else(|| MarkdownError::Io {
-                message: "missing fixture".to_string(),
+                message: "missing fixture".to_owned(),
             })
         },
-        &mut |line| out.push(line.to_string()),
-        &mut |line| err.push(line.to_string()),
+        &mut |line| out.push(line.to_owned()),
+        &mut |line| err.push(line.to_owned()),
     );
     (code, out, err)
 }
@@ -332,16 +332,13 @@ fn cli_unreadable_file_fails_closed() {
     let (code, out, err) = run_harness(&files, &["--source", "page.md=/exec/page.md"]);
     assert_eq!(code, 2);
     assert!(out.is_empty());
-    assert_eq!(
-        err,
-        vec!["cannot read page.md: missing fixture".to_string()]
-    );
+    assert_eq!(err, vec!["cannot read page.md: missing fixture".to_owned()]);
 }
 
 #[test]
 fn cli_non_utf8_reports_path() {
     let mut files = cli_files(&[("/exec/messy.md", "# T\n\nSee [gone](gone.md).\n")]);
-    files.insert("/exec/bad.md".to_string(), vec![0xff, 0xfe]);
+    files.insert("/exec/bad.md".to_owned(), vec![0xff, 0xfe]);
     let (code, out, err) = run_harness(
         &files,
         &[
@@ -353,7 +350,7 @@ fn cli_non_utf8_reports_path() {
     );
     assert_eq!(code, 2);
     assert!(out.is_empty(), "{out:?}");
-    assert_eq!(err, vec!["not UTF-8: bad.md".to_string()]);
+    assert_eq!(err, vec!["not UTF-8: bad.md".to_owned()]);
 }
 
 #[test]

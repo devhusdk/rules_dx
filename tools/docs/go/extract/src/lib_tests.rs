@@ -1,6 +1,8 @@
 use super::*;
 use serde_json::json;
+use std::env;
 use std::fs;
+use std::process;
 
 fn item(kind: &str, name: &str, recv: &str, type_kind: &str) -> Value {
     json!({
@@ -104,7 +106,7 @@ fn malformed_documents_are_rejected() {
         (
             {
                 let mut doc = full();
-                doc["schema"] = json!(2);
+                doc["schema"] = json!(2_u64);
                 doc
             },
             "schema 2 is not supported",
@@ -112,7 +114,7 @@ fn malformed_documents_are_rejected() {
         (
             {
                 let mut doc = full();
-                doc.as_object_mut().unwrap().remove("config");
+                let _unused1 = doc.as_object_mut().unwrap().remove("config");
                 doc
             },
             "has no 'config'",
@@ -163,8 +165,8 @@ fn malformed_documents_are_rejected() {
 
 #[test]
 fn run_reports_an_unreadable_input() {
-    let base = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-    let missing = base.join(format!("go-extract-missing-{}.json", std::process::id()));
+    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, Into::into);
+    let missing = base.join(format!("go-extract-missing-{}.json", process::id()));
     let options = Options {
         json: missing.display().to_string(),
         out: base.join("unused.pb").display().to_string(),
@@ -196,8 +198,8 @@ fn argv_is_parsed() {
 
 #[test]
 fn run_writes_nothing_on_failure() {
-    let base = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-    let dir = base.join(format!("go-extract-{}", std::process::id()));
+    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, Into::into);
+    let dir = base.join(format!("go-extract-{}", process::id()));
     fs::create_dir_all(&dir).unwrap();
     let json = dir.join("in.json");
     let out = dir.join("out.pb");

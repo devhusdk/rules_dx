@@ -1,18 +1,20 @@
 use super::apply_collected_changes;
 use dx_apply::RealFileSystem;
 use dx_digest::blake3 as digest;
+use dx_exec_core::common;
 use dx_exec_core::common::{
     FileChange, REASON_INCOMPLETE_COLLECTION, REASON_INVALID_EDITS, REASON_OUTSIDE_SCOPE,
     REASON_STALE_SOURCE, REASON_WRITE_FAILED,
 };
 use dx_exec_quality_testing::{FailingWrites, temp_dir};
+use std::fs;
 
 fn write_workspace(name: &str, files: &[(&str, &[u8])]) -> tempfile::TempDir {
     let workspace = temp_dir(name);
     for (path, bytes) in files {
         let full = workspace.path().join(path);
-        std::fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
-        std::fs::write(&full, bytes).expect("write source");
+        fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
+        fs::write(&full, bytes).expect("write source");
     }
     workspace
 }
@@ -38,7 +40,7 @@ fn check_mode_writes_nothing() {
         &[change],
     );
     assert_eq!(
-        std::fs::read(workspace.path().join("src/a.rs")).expect("read back"),
+        fs::read(workspace.path().join("src/a.rs")).expect("read back"),
         b"BAD\n"
     );
     assert!(outcome.applied.is_empty());
@@ -58,7 +60,7 @@ fn incomplete_collection_writes_nothing() {
         &[change],
     );
     assert_eq!(
-        std::fs::read(workspace.path().join("src/a.rs")).expect("read back"),
+        fs::read(workspace.path().join("src/a.rs")).expect("read back"),
         b"BAD\n"
     );
     assert_eq!(outcome.applied.get("src/a.rs"), Some(&false));
@@ -89,11 +91,11 @@ fn stale_source_untouched_while_valid_file_applies() {
         &[valid, stale],
     );
     assert_eq!(
-        std::fs::read(workspace.path().join("src/a.rs")).expect("read back"),
+        fs::read(workspace.path().join("src/a.rs")).expect("read back"),
         b"GOOD\n"
     );
     assert_eq!(
-        std::fs::read(workspace.path().join("src/b.rs")).expect("read back"),
+        fs::read(workspace.path().join("src/b.rs")).expect("read back"),
         b"STALE\n"
     );
     assert_eq!(outcome.applied.get("src/a.rs"), Some(&true));
@@ -111,7 +113,7 @@ fn failed_write_leaves_source_untouched() {
     let fs = FailingWrites::new(&[workspace.path().join("src/a.rs")]);
     let outcome = apply_collected_changes(&fs, workspace.path(), true, true, None, &[change]);
     assert_eq!(
-        std::fs::read(workspace.path().join("src/a.rs")).expect("read back"),
+        fs::read(workspace.path().join("src/a.rs")).expect("read back"),
         b"BAD\n"
     );
     assert_eq!(outcome.applied.get("src/a.rs"), Some(&false));
@@ -133,11 +135,11 @@ fn failed_write_keeps_other_written_files() {
     let outcome =
         apply_collected_changes(&fs, workspace.path(), true, true, None, &[first, second]);
     assert_eq!(
-        std::fs::read(workspace.path().join("src/a.rs")).expect("read back"),
+        fs::read(workspace.path().join("src/a.rs")).expect("read back"),
         b"BAD\n"
     );
     assert_eq!(
-        std::fs::read(workspace.path().join("src/b.rs")).expect("read back"),
+        fs::read(workspace.path().join("src/b.rs")).expect("read back"),
         b"FINE\n"
     );
     assert_eq!(outcome.applied.get("src/a.rs"), Some(&false));
@@ -152,7 +154,7 @@ fn failed_write_keeps_other_written_files() {
 #[test]
 fn symlinked_source_is_written_through_the_link() {
     let workspace = write_workspace("apply-link", &[("common/shared.py", b"BAD\n")]);
-    std::fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
+    fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
     let link = workspace.path().join("src/shared.py");
     std::os::unix::fs::symlink("../common/shared.py", &link).expect("symlink");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
@@ -165,13 +167,13 @@ fn symlinked_source_is_written_through_the_link() {
         &[change],
     );
     assert!(
-        std::fs::symlink_metadata(&link)
+        fs::symlink_metadata(&link)
             .expect("link metadata")
             .file_type()
             .is_symlink()
     );
     assert_eq!(
-        std::fs::read(workspace.path().join("common/shared.py")).expect("read back"),
+        fs::read(workspace.path().join("common/shared.py")).expect("read back"),
         b"GOOD\n"
     );
     assert_eq!(outcome.applied.get("src/shared.py"), Some(&true));
@@ -183,7 +185,7 @@ fn symlinked_source_is_written_through_the_link() {
 fn symlink_leaving_workspace_is_not_applied() {
     let outside = write_workspace("apply-link-outside", &[("shared.py", b"BAD\n")]);
     let workspace = write_workspace("apply-link-inside", &[]);
-    std::fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
+    fs::create_dir_all(workspace.path().join("src")).expect("mkdir");
     let link = workspace.path().join("src/shared.py");
     std::os::unix::fs::symlink(outside.path().join("shared.py"), &link).expect("symlink");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
@@ -196,22 +198,19 @@ fn symlink_leaving_workspace_is_not_applied() {
         &[change],
     );
     assert!(
-        std::fs::symlink_metadata(&link)
+        fs::symlink_metadata(&link)
             .expect("link metadata")
             .file_type()
             .is_symlink()
     );
     assert_eq!(
-        std::fs::read(outside.path().join("shared.py")).expect("read back"),
+        fs::read(outside.path().join("shared.py")).expect("read back"),
         b"BAD\n"
     );
     assert_eq!(outcome.applied.get("src/shared.py"), Some(&false));
     assert_eq!(
         outcome.not_applied,
-        vec![(
-            "src/shared.py".to_owned(),
-            dx_exec_core::common::REASON_OUTSIDE_WORKSPACE
-        )]
+        vec![("src/shared.py".to_owned(), common::REASON_OUTSIDE_WORKSPACE)]
     );
 }
 
@@ -233,11 +232,11 @@ fn a_change_outside_the_writable_paths_is_refused() {
         &[inside, outside],
     );
     assert_eq!(
-        std::fs::read(workspace.path().join("svc/a.rs")).expect("read back"),
+        fs::read(workspace.path().join("svc/a.rs")).expect("read back"),
         b"GOOD\n"
     );
     assert_eq!(
-        std::fs::read(workspace.path().join("lib/BUILD.bazel")).expect("read back"),
+        fs::read(workspace.path().join("lib/BUILD.bazel")).expect("read back"),
         b"BAD\n"
     );
     assert_eq!(outcome.applied.get("lib/BUILD.bazel"), Some(&false));
@@ -264,7 +263,7 @@ fn invalid_edits_rejected_without_write() {
         &[change],
     );
     assert_eq!(
-        std::fs::read(workspace.path().join("src/a.rs")).expect("read back"),
+        fs::read(workspace.path().join("src/a.rs")).expect("read back"),
         b"BAD\n"
     );
     assert_eq!(outcome.applied.get("src/a.rs"), Some(&false));

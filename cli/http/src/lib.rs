@@ -1,5 +1,9 @@
+//! Http.
 #![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 
+extern crate alloc;
+
+/// Github.
 pub mod github;
 mod proxy;
 mod rewrites;
@@ -10,8 +14,8 @@ mod lib_tests;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _};
 use std::path::Path;
-use std::sync::Arc;
-use std::time::Duration;
+use alloc::sync::Arc;
+use core::time::Duration;
 
 use dx_digest::Sha256Writer;
 use ureq::RequestBuilder;
@@ -19,28 +23,46 @@ use ureq::tls::{PemItem, RootCerts, TlsConfig, TlsProvider};
 use ureq::typestate::WithBody;
 
 use proxy::Proxies;
+use rustls::crypto::ring;
+use std::borrow::Cow;
+use std::env;
+use std::fmt::Display;
+use std::fs;
+use std::thread;
+use ureq::tls;
 
 pub use rewrites::Rewrites;
 
 pub use ureq::http::HeaderMap;
 
+/// Ca bundle env.
 pub const CA_BUNDLE_ENV: &str = "SSL_CERT_FILE";
 
 const CHUNK: usize = 64 * 1024;
 
+/// Settings.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settings {
+    /// Https only.
     pub https_only: bool,
+    /// User agent.
     pub user_agent: String,
+    /// Connect timeout.
     pub connect_timeout: Duration,
+    /// Idle timeout.
     pub idle_timeout: Duration,
+    /// Attempts.
     pub attempts: u32,
+    /// First backoff.
     pub first_backoff: Duration,
+    /// Max backoff.
     pub max_backoff: Duration,
+    /// Follow redirects.
     pub follow_redirects: bool,
 }
 
 impl Default for Settings {
+    #[inline]
     fn default() -> Self {
         Self {
             https_only: true,
@@ -55,22 +77,30 @@ impl Default for Settings {
     }
 }
 
+/// Error.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum Error {
+    /// Config.
     #[error("{0}")]
     Config(String),
+    /// Status.
     #[error("HTTP {code} from {url}")]
     Status { url: String, code: u16 },
+    /// Transport.
     #[error("{url}: {message}")]
     Transport { url: String, message: String },
+    /// Too large.
     #[error("{url}: the body is larger than {limit} bytes")]
     TooLarge { url: String, limit: u64 },
+    /// Write.
     #[error("cannot store {url}: {message}")]
     Write { url: String, message: String },
+    /// Blocked.
     #[error("{0}")]
     Blocked(String),
 }
 
+/// Client.
 #[derive(Debug)]
 pub struct Client {
     agent: ureq::Agent,
@@ -80,10 +110,22 @@ pub struct Client {
 }
 
 impl Client {
+    /// New.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn new(settings: Settings) -> Result<Self, Error> {
-        Self::with_env(settings, |name| std::env::var(name).ok())
+        Self::with_env(settings, |name| env::var(name).ok())
     }
 
+    /// With env.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn with_env(
         settings: Settings,
         env: impl Fn(&str) -> Option<String>,
@@ -92,7 +134,7 @@ impl Client {
         let proxies = Proxies::from_env(&env);
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
-            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .unversioned_rustls_crypto_provider(Arc::new(ring::default_provider()))
             .root_certs(root_certs(&env)?)
             .build();
         let agent = ureq::Agent::config_builder()
@@ -115,7 +157,9 @@ impl Client {
         })
     }
 
+    /// With rewrites.
     #[must_use]
+    #[inline]
     pub fn with_rewrites(self, rewrites: Rewrites) -> Self {
         Self { rewrites, ..self }
     }
@@ -135,6 +179,12 @@ impl Client {
         Err(last.unwrap_or_else(|| Error::Blocked(url.to_owned())))
     }
 
+    /// Head.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn head(&self, url: &str, headers: &[(&str, &str)]) -> Result<HeaderMap, Error> {
         self.each_url(url, |url| {
             self.retrying(|| {
@@ -144,12 +194,24 @@ impl Client {
         })
     }
 
+    /// Bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn bytes(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<Vec<u8>, Error> {
         let mut body = Vec::new();
         self.stream(url, headers, limit, &mut body)?;
         Ok(body)
     }
 
+    /// Text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn text(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<String, Error> {
         String::from_utf8(self.bytes(url, headers, limit)?).map_err(|error| Error::Transport {
             url: url.to_owned(),
@@ -157,12 +219,24 @@ impl Client {
         })
     }
 
+    /// Sha256.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn sha256(&self, url: &str, headers: &[(&str, &str)], limit: u64) -> Result<String, Error> {
         let mut sink = Sha256Writer::new();
         self.stream(url, headers, limit, &mut sink)?;
         Ok(sink.finish_hex())
     }
 
+    /// Download into.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn download_into(
         &self,
         url: &str,
@@ -178,6 +252,12 @@ impl Client {
         Ok(sink.hash.finish_hex())
     }
 
+    /// Download to.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn download_to(
         &self,
         url: &str,
@@ -196,6 +276,12 @@ impl Client {
         Ok(sha)
     }
 
+    /// Send.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn send(
         &self,
         method: Method,
@@ -219,7 +305,7 @@ impl Client {
                 Err(Failure::Transient(error)) if last => return Err(error),
                 Ok(_) | Err(Failure::Transient(_)) => {}
             }
-            std::thread::sleep(backoff);
+            thread::sleep(backoff);
             backoff = backoff.saturating_mul(2).min(self.settings.max_backoff);
             tries += 1;
         }
@@ -350,7 +436,7 @@ impl Client {
                     return Err(error);
                 }
                 Err(Failure::Transient(_)) => {
-                    std::thread::sleep(backoff);
+                    thread::sleep(backoff);
                     backoff = backoff.saturating_mul(2).min(self.settings.max_backoff);
                     tries += 1;
                 }
@@ -359,20 +445,31 @@ impl Client {
     }
 }
 
+/// Method.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Method {
+    /// Get.
     Get,
+    /// Head.
     Head,
+    /// Post.
     Post,
+    /// Put.
     Put,
+    /// Patch.
     Patch,
+    /// Delete.
     Delete,
 }
 
+/// Body.
 #[derive(Debug)]
 pub enum Body<'a> {
+    /// Empty.
     Empty,
+    /// Bytes.
     Bytes(&'a [u8]),
+    /// File.
     File(File),
 }
 
@@ -389,21 +486,29 @@ impl Body<'_> {
     }
 }
 
+/// Response.
 #[derive(Debug)]
 pub struct Response {
+    /// Status.
     pub status: u16,
+    /// Headers.
     pub headers: HeaderMap,
+    /// Body.
     pub body: Vec<u8>,
 }
 
 impl Response {
+    /// Header.
     #[must_use]
+    #[inline]
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.get(name).and_then(|value| value.to_str().ok())
     }
 
+    /// Text.
     #[must_use]
-    pub fn text(&self) -> std::borrow::Cow<'_, str> {
+    #[inline]
+    pub fn text(&self) -> alloc::borrow::Cow<'_, str> {
         String::from_utf8_lossy(&self.body)
     }
 }
@@ -420,7 +525,7 @@ enum Failure {
 impl Failure {
     fn into_error(self) -> Error {
         match self {
-            Failure::Transient(error) | Failure::Final(error) => error,
+            Self::Transient(error) | Self::Final(error) => error,
         }
     }
 }
@@ -469,10 +574,10 @@ fn root_certs(env: &dyn Fn(&str) -> Option<String>) -> Result<RootCerts, Error> 
         return Ok(RootCerts::PlatformVerifier);
     };
     let unusable =
-        |reason: &dyn std::fmt::Display| Error::Config(format!("{CA_BUNDLE_ENV}={path}: {reason}"));
-    let pem = std::fs::read(&path).map_err(|error| unusable(&error))?;
+        |reason: &dyn core::fmt::Display| Error::Config(format!("{CA_BUNDLE_ENV}={path}: {reason}"));
+    let pem = fs::read(&path).map_err(|error| unusable(&error))?;
     let mut certs = Vec::new();
-    for item in ureq::tls::parse_pem(&pem) {
+    for item in tls::parse_pem(&pem) {
         if let PemItem::Certificate(cert) = item.map_err(|error| unusable(&error))? {
             certs.push(cert);
         }

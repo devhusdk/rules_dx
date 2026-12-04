@@ -2774,6 +2774,7 @@ pub fn ansible_lint_check(
 }
 
 /// `--offline --nocolor --fix=<rules> --project-dir <dir>`, an optional `-c <config>`, and a leading `--dx-collections-path` when collection roots are staged.
+///
 /// The safe rules only reformat YAML, reorder keys and tidy Jinja spacing; `unsafe_fixes` runs every transform.
 pub fn ansible_lint_fix(
     binary: &Path,
@@ -3530,7 +3531,7 @@ pub fn plan_batches_with_budget<'a>(
         let fits = current.is_empty()
             || (current_bytes + file_bytes < budget && current_units + file_units < budget);
         if !fits {
-            batches.push(std::mem::take(&mut current));
+            batches.push(core::mem::take(&mut current));
             current_bytes = head_bytes;
             current_units = head_units;
         }
@@ -3587,7 +3588,7 @@ pub fn plan_invocation_batches_with_budget<'a, E>(
         let fits = current.is_empty()
             || (current_bytes + file_bytes <= budget && current_units + file_units <= budget);
         if !fits {
-            batches.push(std::mem::take(&mut current));
+            batches.push(core::mem::take(&mut current));
             current_bytes = head_bytes;
             current_units = head_units;
         }

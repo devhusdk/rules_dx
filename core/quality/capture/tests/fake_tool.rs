@@ -10,10 +10,10 @@ fn main() {
         .unwrap_or(2_i32);
     let stderr = args.next().unwrap_or_default();
     for arg in args {
-        println!("ARG:{arg}");
+        drop(writeln!(io::stdout(), "ARG:{arg}"));
     }
     if !stderr.is_empty() {
-        eprintln!("{stderr}");
+        drop(writeln!(io::stderr(), "{stderr}"));
     }
     process::exit(code);
 }

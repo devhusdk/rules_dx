@@ -1,5 +1,10 @@
+//! Solo adopt fixture crate.
+
 pub mod net;
 
+/// Joins words with single spaces.
+#[inline]
+#[must_use]
 pub fn join(words: &[&str]) -> String {
     words.join(" ")
 }

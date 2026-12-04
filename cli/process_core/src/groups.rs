@@ -1,29 +1,178 @@
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
+#[cfg(unix)]
+mod sys {
+    use crate::procs;
+    use dx_os_sys::process::{self, Presence};
+    use std::fs;
+    use std::io;
+    use std::os::unix::process::parent_id;
 
-const STALE_EMPTY: Duration = Duration::from_secs(60);
+    pub(in super) fn group_alive(pgid: i32) -> bool {
+        pgid > 1_i32 && process::probe(pgid.saturating_neg()) == Presence::Reachable
+    }
+
+    pub(in super) fn own_groups() -> Vec<i32> {
+        let parent = i32::try_from(parent_id()).unwrap_or(0_i32);
+        vec![
+            process::own_group(),
+            process::own_session().unwrap_or(-1),
+            process::group_of(parent).unwrap_or(-1),
+        ]
+    }
+
+    pub(in super) fn boot_id() -> String {
+        procs::boot_id().unwrap_or_else(|| "-".to_owned())
+    }
+
+    pub(in super) fn gone(pid: i32) -> bool {
+        process::probe(pid) == Presence::Missing
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(in super) fn leader(pid: i32) -> super::Leader {
+        settle_leader(
+            leader_from_stat(fs::read_to_string(format!("/proc/{pid}/stat"))),
+            || gone(pid),
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(in super) fn settle_leader(read: super::Leader, gone: impl FnOnce() -> bool) -> super::Leader {
+        match read {
+            super::Leader::Unknown if gone() => super::Leader::Absent,
+            other
+            @ (super::Leader::Present(_) | super::Leader::Absent | super::Leader::Unknown) => other,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(in super) fn leader_from_stat(stat: io::Result<String>) -> super::Leader {
+        use super::Leader;
+        match stat {
+            Ok(contents) => contents
+                .rsplit_once(')')
+                .and_then(|(_, rest)| rest.split_whitespace().nth(19).map(str::to_owned))
+                .map_or(Leader::Unknown, Leader::Present),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Leader::Absent,
+            Err(_) => Leader::Unknown,
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(in super) fn leader(pid: i32) -> super::Leader {
+        use super::Leader;
+        if gone(pid) {
+            return Leader::Absent;
+        }
+        start_time(pid).map_or(Leader::Unknown, Leader::Present)
+    }
+
+    pub(in super) fn signal_group(pgid: i32, signo: i32) {
+        if pgid > 1_i32 {
+            drop(process::signal(pgid.saturating_neg(), signo));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(in super) fn namespace() -> String {
+        fs::read_link("/proc/self/ns/pid")
+            .map_or_else(|_| "-".to_owned(), |link| link.display().to_string())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(in super) fn cmdline(pgid: i32) -> String {
+        fs::read(format!("/proc/{pgid}/cmdline"))
+            .map(|bytes| {
+                let text = String::from_utf8_lossy(&bytes).replace('\0', " ");
+                text.chars().take(200).collect::<String>()
+            })
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(in super) fn namespace() -> String {
+        "-".to_owned()
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(in super) fn cmdline(_pgid: i32) -> String {
+        String::new()
+    }
+
+    pub(in super) fn start_time(pid: i32) -> Option<String> {
+        procs::start_time(u32::try_from(pid).ok()?)
+    }
+}
+
+#[cfg(not(unix))]
+mod sys {
+    use crate::procs;
+
+    pub(in super) fn group_alive(_pgid: i32) -> bool {
+        false
+    }
+
+    pub(in super) fn namespace() -> String {
+        "-".to_owned()
+    }
+
+    pub(in super) fn cmdline(_pgid: i32) -> String {
+        String::new()
+    }
+
+    pub(in super) fn start_time(pid: i32) -> Option<String> {
+        procs::start_time(u32::try_from(pid).ok()?)
+    }
+
+    pub(in super) fn own_groups() -> Vec<i32> {
+        Vec::new()
+    }
+
+    pub(in super) fn boot_id() -> String {
+        "-".to_owned()
+    }
+
+    pub(in super) fn leader(_pid: i32) -> super::Leader {
+        super::Leader::Unknown
+    }
+}
+
+use core::sync::atomic::{AtomicU32, Ordering};
+use core::time::Duration;
+use std::fs::{self, File};
+use std::io::{self, Seek as _, SeekFrom, Write as _};
+use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use std::process::Command;
+use std::process;
+use std::sync::OnceLock;
+#[cfg(unix)]
+use std::thread;
+#[cfg(unix)]
+use std::time::Instant;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use dx_atomic_fs::{discard_file, lease};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use dx_os_sys::spawn;
+
+/// The code of the message about a stopped leftover process group.
+pub const CODE_ORPHAN_PROCESS_GROUP_STOPPED: &str = "orphan_process_group_stopped";
+
 const GROUPS_DIR_NAME: &str = "process-groups";
+const LOG_CAP: u64 = 64 * 1024;
+const LOG_NAME: &str = "reaped.log";
+const STALE_EMPTY: Duration = Duration::from_secs(60);
 
 static LEASE_DIR: OnceLock<PathBuf> = OnceLock::new();
 static SEQUENCE: AtomicU32 = AtomicU32::new(0);
 
+/// A leftover process group that was stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reaped {
-    pub pid: u32,
+    /// The process group.
     pub pgid: i32,
-}
-
-pub fn set_lease_root(root: &Path) {
-    drop(
-        LEASE_DIR.set(
-            root.join(dx_atomic_fs::lease::LEASES_DIR_NAME)
-                .join(GROUPS_DIR_NAME),
-        ),
-    );
+    /// The process that held the lease.
+    pub pid: u32,
 }
 
 pub(crate) struct GroupLease {
@@ -31,62 +180,105 @@ pub(crate) struct GroupLease {
     path: PathBuf,
 }
 
-pub(crate) fn lease_dir() -> Option<&'static Path> {
-    LEASE_DIR.get().map(PathBuf::as_path)
-}
-
 impl GroupLease {
-    pub(crate) fn acquire_in(dir: &Path) -> Option<GroupLease> {
+    pub(crate) fn acquire_in(dir: &Path) -> Option<Self> {
         let name = format!(
             "{}-{}.lock",
-            std::process::id(),
+            process::id(),
             SEQUENCE.fetch_add(1, Ordering::SeqCst)
         );
         let path = dir.join(name);
-        let file = dx_atomic_fs::lease::try_lock_file(&path, true)
-            .ok()
-            .flatten()?;
-        Some(GroupLease { file, path })
-    }
-
-    pub(crate) fn record(&self, pgid: i32) -> std::io::Result<()> {
-        self.write_line(lease_line(pgid))
-    }
-
-    pub(crate) fn record_unwritten(&self, pgid: i32) -> std::io::Result<()> {
-        if self.file.metadata().is_ok_and(|meta| meta.len() == 0) {
-            self.record(pgid)?;
-        }
-        Ok(())
+        let file = lease::try_lock_file(&path, true).ok().flatten()?;
+        Some(Self { file, path })
     }
 
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 
+    pub(crate) fn record(&self, pgid: i32) -> io::Result<()> {
+        self.write_line(lease_line(pgid))
+    }
+
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    pub(crate) fn record_from_child(&self, command: &mut std::process::Command) {
+    pub(crate) fn record_from_child(&self, command: &mut Command) {
         if let Ok(file) = self.file.try_clone() {
-            dx_os_sys::spawn::record_start(command, file, sys::namespace(), sys::boot_id());
+            spawn::record_start(command, file, sys::namespace(), sys::boot_id());
         }
     }
 
-    fn write_line(&self, line: Option<String>) -> std::io::Result<()> {
+    pub(crate) fn record_unwritten(&self, pgid: i32) -> io::Result<()> {
+        if self.file.metadata().is_ok_and(|meta| meta.len() == 0) {
+            self.record(pgid)?;
+        }
+        Ok(())
+    }
+
+    fn write_line(&self, line: Option<String>) -> io::Result<()> {
         let mut file = &self.file;
         file.set_len(0)?;
-        file.seek(SeekFrom::Start(0))?;
-        let Some(line) = line else {
+        let _: u64 = file.seek(SeekFrom::Start(0))?;
+        let Some(text) = line else {
             return Ok(());
         };
-        writeln!(file, "{line}")?;
+        writeln!(file, "{text}")?;
         file.flush()
     }
 }
 
 impl Drop for GroupLease {
     fn drop(&mut self) {
-        dx_atomic_fs::discard_file(&self.path);
+        discard_file(&self.path);
     }
+}
+
+#[cfg_attr(
+    all(not(unix), not(test)),
+    expect(dead_code, reason = "only unix observes a present or absent leader")
+)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Leader {
+    Absent,
+    Present(String),
+    Unknown,
+}
+
+struct Recorded {
+    boot: String,
+    namespace: String,
+    pgid: i32,
+    start: String,
+}
+
+#[derive(Debug, Clone)]
+struct Observed {
+    boot: String,
+    group_alive: bool,
+    leader: Leader,
+    namespace: String,
+    own: Vec<i32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    Drop,
+    Keep,
+    Stop,
+}
+
+/// Sets the directory that holds the process group leases under `root`.
+#[inline]
+pub fn set_lease_root(root: &Path) {
+    drop(
+        LEASE_DIR.set(
+            root.join(lease::LEASES_DIR_NAME)
+                .join(GROUPS_DIR_NAME),
+        ),
+    );
+}
+
+pub(crate) fn lease_dir() -> Option<&'static Path> {
+    LEASE_DIR.get().map(PathBuf::as_path)
 }
 
 pub(crate) fn lease_line(pgid: i32) -> Option<String> {
@@ -97,166 +289,15 @@ fn lease_text(pgid: i32, start: &str) -> String {
     format!("{pgid} {} {start} {}", sys::namespace(), sys::boot_id())
 }
 
-#[cfg_attr(
-    all(not(unix), not(test)),
-    expect(dead_code, reason = "only unix observes a present or absent leader")
-)]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Leader {
-    Present(String),
-    Absent,
-    Unknown,
-}
-
-#[cfg(unix)]
-mod sys {
-    use dx_os_sys::process::Presence;
-
-    pub fn group_alive(pgid: i32) -> bool {
-        pgid > 1 && dx_os_sys::process::probe(-pgid) == Presence::Reachable
-    }
-
-    pub fn own_groups() -> Vec<i32> {
-        let parent = i32::try_from(std::os::unix::process::parent_id()).unwrap_or(0);
-        vec![
-            dx_os_sys::process::own_group(),
-            dx_os_sys::process::own_session().unwrap_or(-1),
-            dx_os_sys::process::group_of(parent).unwrap_or(-1),
-        ]
-    }
-
-    pub fn boot_id() -> String {
-        crate::procs::boot_id().unwrap_or_else(|| "-".to_owned())
-    }
-
-    pub fn gone(pid: i32) -> bool {
-        dx_os_sys::process::probe(pid) == Presence::Missing
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn leader(pid: i32) -> super::Leader {
-        settle_leader(
-            leader_from_stat(std::fs::read_to_string(format!("/proc/{pid}/stat"))),
-            || gone(pid),
-        )
-    }
-
-    #[cfg(target_os = "linux")]
-    pub(super) fn settle_leader(read: super::Leader, gone: impl FnOnce() -> bool) -> super::Leader {
-        match read {
-            super::Leader::Unknown if gone() => super::Leader::Absent,
-            other
-            @ (super::Leader::Present(_) | super::Leader::Absent | super::Leader::Unknown) => other,
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    pub(super) fn leader_from_stat(stat: std::io::Result<String>) -> super::Leader {
-        use super::Leader;
-        match stat {
-            Ok(stat) => stat
-                .rsplit_once(')')
-                .and_then(|(_, rest)| rest.split_whitespace().nth(19).map(str::to_owned))
-                .map_or(Leader::Unknown, Leader::Present),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Leader::Absent,
-            Err(_) => Leader::Unknown,
-        }
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    pub fn leader(pid: i32) -> super::Leader {
-        use super::Leader;
-        if gone(pid) {
-            return Leader::Absent;
-        }
-        start_time(pid).map_or(Leader::Unknown, Leader::Present)
-    }
-
-    pub fn signal_group(pgid: i32, signo: i32) {
-        if pgid > 1 {
-            drop(dx_os_sys::process::signal(-pgid, signo));
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn namespace() -> String {
-        std::fs::read_link("/proc/self/ns/pid")
-            .map_or_else(|_| "-".to_owned(), |link| link.display().to_string())
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn cmdline(pgid: i32) -> String {
-        std::fs::read(format!("/proc/{pgid}/cmdline"))
-            .map(|bytes| {
-                let text = String::from_utf8_lossy(&bytes).replace('\0', " ");
-                text.chars().take(200).collect::<String>()
-            })
-            .unwrap_or_default()
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    pub fn namespace() -> String {
-        "-".to_owned()
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    pub fn cmdline(_pgid: i32) -> String {
-        String::new()
-    }
-
-    pub fn start_time(pid: i32) -> Option<String> {
-        crate::procs::start_time(u32::try_from(pid).ok()?)
-    }
-}
-
-#[cfg(not(unix))]
-mod sys {
-    pub fn group_alive(_pgid: i32) -> bool {
-        false
-    }
-
-    pub fn namespace() -> String {
-        "-".to_owned()
-    }
-
-    pub fn cmdline(_pgid: i32) -> String {
-        String::new()
-    }
-
-    pub fn start_time(pid: i32) -> Option<String> {
-        crate::procs::start_time(u32::try_from(pid).ok()?)
-    }
-
-    pub fn own_groups() -> Vec<i32> {
-        Vec::new()
-    }
-
-    pub fn boot_id() -> String {
-        "-".to_owned()
-    }
-
-    pub fn leader(_pid: i32) -> super::Leader {
-        super::Leader::Unknown
-    }
-}
-
 fn group_alive(pgid: i32) -> bool {
     sys::group_alive(pgid)
 }
 
+/// Stops the process groups that earlier dx runs left behind.
+#[inline]
 #[must_use]
 pub fn reap_orphans() -> Vec<Reaped> {
-    match lease_dir() {
-        Some(dir) => reap_in(dir),
-        None => Vec::new(),
-    }
-}
-
-struct Recorded {
-    pgid: i32,
-    namespace: String,
-    start: String,
-    boot: String,
+    lease_dir().map_or_else(Vec::new, reap_in)
 }
 
 fn parse_lease(text: &str) -> Option<Recorded> {
@@ -267,22 +308,6 @@ fn parse_lease(text: &str) -> Option<Recorded> {
         start: parts.next()?.to_owned(),
         boot: parts.next()?.to_owned(),
     })
-}
-
-#[derive(Debug, Clone)]
-struct Observed {
-    namespace: String,
-    group_alive: bool,
-    leader: Leader,
-    boot: String,
-    own: Vec<i32>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Verdict {
-    Stop,
-    Drop,
-    Keep,
 }
 
 fn verdict(recorded: &Recorded, now: &Observed) -> Verdict {
@@ -304,8 +329,8 @@ fn verdict(recorded: &Recorded, now: &Observed) -> Verdict {
     if now.own.contains(&recorded.pgid) {
         return Verdict::Drop;
     }
-    match &now.leader {
-        Leader::Present(start) if *start == recorded.start => Verdict::Stop,
+    match now.leader {
+        Leader::Present(ref start) if *start == recorded.start => Verdict::Stop,
         Leader::Present(_) => Verdict::Drop,
         Leader::Unknown => Verdict::Keep,
         Leader::Absent => Verdict::Stop,
@@ -314,37 +339,34 @@ fn verdict(recorded: &Recorded, now: &Observed) -> Verdict {
 
 fn observe(recorded: &Recorded) -> Observed {
     Observed {
-        namespace: sys::namespace(),
+        boot: sys::boot_id(),
         group_alive: group_alive(recorded.pgid),
         leader: sys::leader(recorded.pgid),
-        boot: sys::boot_id(),
+        namespace: sys::namespace(),
         own: sys::own_groups(),
     }
 }
 
-const LOG_NAME: &str = "reaped.log";
-const LOG_CAP: u64 = 64 * 1024;
-
 fn log_decision(dir: &Path, what: &str, pid: u32, recorded: &Recorded, now: &Observed) {
     let log = dir.join(LOG_NAME);
-    if std::fs::metadata(&log).is_ok_and(|meta| meta.len() > LOG_CAP)
-        && std::fs::rename(&log, dir.join(format!("{LOG_NAME}.1"))).is_err()
+    if fs::metadata(&log).is_ok_and(|meta| meta.len() > LOG_CAP)
+        && fs::rename(&log, dir.join(format!("{LOG_NAME}.1"))).is_err()
     {
         return;
     }
     let cmdline = sys::cmdline(recorded.pgid);
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
     let line = format!(
         "{secs} {what} reaper={} lease_pid={pid} pgid={} recorded_start={} leader={:?} cmdline={:?}\n",
-        std::process::id(),
+        process::id(),
         recorded.pgid,
         recorded.start,
         now.leader,
         cmdline
     );
-    if let Ok(mut file) = std::fs::OpenOptions::new()
+    if let Ok(mut file) = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&log)
@@ -358,7 +380,7 @@ fn reap_in(dir: &Path) -> Vec<Reaped> {
 }
 
 fn reap_with(dir: &Path, observe: fn(&Recorded) -> Observed, stop: fn(&Recorded)) -> Vec<Reaped> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut reaped = Vec::new();
@@ -367,11 +389,10 @@ fn reap_with(dir: &Path, observe: fn(&Recorded) -> Observed, stop: fn(&Recorded)
         let Some(pid) = lease_pid(&path) else {
             continue;
         };
-        let Ok(Some(mut file)) = dx_atomic_fs::lease::try_lock_file(&path, false) else {
+        let Ok(Some(mut file)) = lease::try_lock_file(&path, false) else {
             continue;
         };
-        let mut text = String::new();
-        drop(file.read_to_string(&mut text));
+        let text = io::read_to_string(&mut file).unwrap_or_default();
         if let Some(recorded) = parse_lease(&text) {
             let now = observe(&recorded);
             match verdict(&recorded, &now) {
@@ -386,12 +407,12 @@ fn reap_with(dir: &Path, observe: fn(&Recorded) -> Observed, stop: fn(&Recorded)
                     log_decision(dir, "stop", pid, &recorded, &now);
                     stop(&recorded);
                     reaped.push(Reaped {
-                        pid,
                         pgid: recorded.pgid,
+                        pid,
                     });
                 }
             }
-            dx_atomic_fs::discard_file(&path);
+            discard_file(&path);
         } else {
             let old = entry
                 .metadata()
@@ -400,7 +421,7 @@ fn reap_with(dir: &Path, observe: fn(&Recorded) -> Observed, stop: fn(&Recorded)
                 .and_then(|time| time.elapsed().ok())
                 .is_some_and(|age| age >= STALE_EMPTY);
             if old {
-                dx_atomic_fs::discard_file(&path);
+                discard_file(&path);
             }
         }
     }
@@ -410,7 +431,7 @@ fn reap_with(dir: &Path, observe: fn(&Recorded) -> Observed, stop: fn(&Recorded)
 
 fn lease_pid(path: &Path) -> Option<u32> {
     let name = path.file_name()?.to_str()?;
-    let stem = name.strip_suffix(dx_atomic_fs::lease::LEASE_FILE_SUFFIX)?;
+    let stem = name.strip_suffix(lease::LEASE_FILE_SUFFIX)?;
     stem.split_once('-')?.0.parse().ok()
 }
 
@@ -421,8 +442,8 @@ fn still_recorded(recorded: &Recorded) -> bool {
 
 #[cfg(unix)]
 fn leader_matches(leader: &Leader, start: &str) -> bool {
-    match leader {
-        Leader::Present(now) => now == start,
+    match *leader {
+        Leader::Present(ref now) => now == start,
         Leader::Absent => true,
         Leader::Unknown => false,
     }
@@ -435,9 +456,10 @@ fn stop_group(recorded: &Recorded) {
     const REAP_GRACE: Duration = Duration::from_secs(2);
     let pgid = recorded.pgid;
     sys::signal_group(pgid, SIGTERM);
-    let deadline = std::time::Instant::now() + REAP_GRACE;
-    while group_alive(pgid) && std::time::Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
+    let started = Instant::now();
+    let deadline = started.checked_add(REAP_GRACE).unwrap_or(started);
+    while group_alive(pgid) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(20));
     }
     if group_alive(pgid) && still_recorded(recorded) {
         sys::signal_group(pgid, SIGKILL);
@@ -447,8 +469,8 @@ fn stop_group(recorded: &Recorded) {
 #[cfg(not(unix))]
 fn stop_group(_recorded: &Recorded) {}
 
-pub const CODE_ORPHAN_PROCESS_GROUP_STOPPED: &str = "orphan_process_group_stopped";
-
+/// The message for a stopped leftover process group.
+#[inline]
 #[must_use]
 pub fn reaped_message(group: &Reaped) -> String {
     format!(

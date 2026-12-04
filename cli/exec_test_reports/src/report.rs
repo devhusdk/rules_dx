@@ -6,7 +6,13 @@ use super::{
     notice_event, output_locations, render_junit, report_event, report_failed_with_next,
     test_outcome_event, write_report_document,
 };
+use core::iter;
+use dx_error::DxError;
 use dx_exec_core::common::check_stdout_write;
+use dx_lcov::Disposition;
+use dx_lcov::LcovError;
+use std::fs;
+use std::fs::File;
 
 pub(super) fn emit_outcomes(
     output: OutputMode,
@@ -44,7 +50,7 @@ pub(super) fn emit_outcomes(
             }
         }
         filtered_notice(output, out, err, filtered)?;
-    } else if matches!(output, OutputMode::Text { .. }) {
+    } else if matches!(output, OutputMode::Text { quiet: _ }) {
         filtered_notice(output, out, err, filtered)?;
         for outcome in reported
             .iter()
@@ -69,7 +75,7 @@ pub(super) fn emit_outcome(
         if !quiet {
             emit_built(out, test_outcome_event(outcome))?;
         }
-    } else if matches!(output, OutputMode::Text { .. }) {
+    } else if matches!(output, OutputMode::Text { quiet: _ }) {
         if outcome.outcome == "passed_after_retry" {
             let attempt = outcome
                 .attempt
@@ -121,11 +127,11 @@ pub(super) fn write_failed_line(err: &mut dyn Write, outcome: &TestOutcome) {
 }
 
 pub(super) struct ReportSink<'a> {
-    pub(super) out: &'a mut dyn Write,
     pub(super) err: &'a mut dyn Write,
+    pub(super) out: &'a mut dyn Write,
     pub(super) output: OutputMode,
-    pub(super) workspace: &'a Path,
     pub(super) stdout_report: bool,
+    pub(super) workspace: &'a Path,
 }
 
 impl ReportSink<'_> {
@@ -145,7 +151,7 @@ impl ReportSink<'_> {
                 self.out,
                 report_event(name, destination.display(), complete),
             )?;
-        } else if matches!(self.output, OutputMode::Text { .. }) && !self.stdout_report {
+        } else if matches!(self.output, OutputMode::Text { quiet: _ }) && !self.stdout_report {
             check_stdout_write(writeln!(
                 self.out,
                 "Wrote {name} report to {}.",
@@ -171,7 +177,7 @@ pub(super) fn render_report(
     if format == StandardFormat::Sources {
         return match sources_document {
             Some(document) if detail.is_empty() => Ok(document.to_owned()),
-            _ => Err(dx_error::DxError::failure(if detail.is_empty() {
+            _ => Err(DxError::failure(if detail.is_empty() {
                 "no coverage source account is available"
             } else {
                 detail
@@ -180,11 +186,11 @@ pub(super) fn render_report(
     }
     match verb {
         WorkflowVerb::Test => {
-            render_junit(suites).map_err(|error| dx_error::DxError::failure(error.to_string()))
+            render_junit(suites).map_err(|error| DxError::failure(error.to_string()))
         }
         WorkflowVerb::Coverage => {
             if lcov_documents.is_empty() && !detail.is_empty() {
-                Err(dx_error::DxError::failure(detail))
+                Err(DxError::failure(detail))
             } else if lcov_documents.is_empty() {
                 Ok(String::new())
             } else {
@@ -199,7 +205,7 @@ pub(super) fn render_report(
         | WorkflowVerb::Bench
         | WorkflowVerb::Run
         | WorkflowVerb::Fetch
-        | WorkflowVerb::Vendor => Err(dx_error::DxError::failure(detail)), // LCOV_EXCL_LINE - reason: defensive arm, issue: 1055
+        | WorkflowVerb::Vendor => Err(DxError::failure(detail)), // LCOV_EXCL_LINE - reason: defensive arm, issue: 1055
     }
 }
 
@@ -307,11 +313,11 @@ pub(super) fn coverage_summary(
         .filter(|(_, (covered, eligible))| covered < eligible)
         .map(|(path, (covered, eligible))| (path, *covered, *eligible))
         .collect();
-    worst.sort_by(|a, b| {
-        (a.1 * b.2)
-            .cmp(&(b.1 * a.2))
-            .then((b.2 - b.1).cmp(&(a.2 - a.1)))
-            .then(a.0.cmp(b.0))
+    worst.sort_by(|first, second| {
+        (first.1 * second.2)
+            .cmp(&(second.1 * first.2))
+            .then((second.2 - second.1).cmp(&(first.2 - first.1)))
+            .then(first.0.cmp(second.0))
     });
     if worst.is_empty() {
         return;
@@ -332,9 +338,9 @@ pub(super) fn account_sources(
     workspace: &Path,
 ) -> CellAccount {
     dx_lcov::account(&sources.manifests, lcov_documents, &|path| {
-        std::fs::read(workspace.join(path))
+        fs::read(workspace.join(path))
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .map_err(|error| dx_lcov::LcovError::Io {
+            .map_err(|error| LcovError::Io {
                 message: format!("{path}: {error}"),
             })
     })
@@ -346,10 +352,10 @@ pub(super) fn sources_report(sources: &Sources, account: &CellAccount) -> String
         .iter()
         .map(|(path, disposition)| {
             let name = match disposition {
-                dx_lcov::Disposition::Eligible => "eligible",
-                dx_lcov::Disposition::Support => "support",
-                dx_lcov::Disposition::Excluded => "excluded",
-                dx_lcov::Disposition::Unsupported => "unsupported",
+                Disposition::Eligible => "eligible",
+                Disposition::Support => "support",
+                Disposition::Excluded => "excluded",
+                Disposition::Unsupported => "unsupported",
             };
             (path.as_str(), name)
         })
@@ -391,7 +397,7 @@ pub(super) fn coverage_sources(
         .tracked_unavailable
         .iter()
         .map(|why| (warning, CODE_COVERAGE_SOURCES, why));
-    let notices = std::iter::once((info, CODE_COVERAGE_SOURCES, &summary))
+    let notices = iter::once((info, CODE_COVERAGE_SOURCES, &summary))
         .chain(unavailable)
         .chain(
             errors
@@ -406,10 +412,10 @@ pub(super) fn coverage_sources(
             OutputMode::Json => {
                 emit_built(out, notice_event(&notice(code, message.clone())))?;
             }
-            OutputMode::Text { .. } if code == CODE_COVERAGE_SOURCES => {
+            OutputMode::Text { quiet: _ } if code == CODE_COVERAGE_SOURCES => {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             }
-            OutputMode::Text { .. } => {
+            OutputMode::Text { quiet: _ } => {
                 dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
             }
             OutputMode::Diff => {}
@@ -458,7 +464,7 @@ pub(super) fn read_events(
     bazel_code: i32,
     query_runner: &dyn QueryRunner,
 ) -> Result<(TestEvents, Option<String>), dx_error::DxError> {
-    let file = match std::fs::File::open(bep) {
+    let file = match File::open(bep) {
         Ok(file) => file,
         Err(error) if bazel_code != 0 => {
             return Ok((
@@ -467,7 +473,7 @@ pub(super) fn read_events(
             ));
         }
         Err(error) => {
-            return Err(dx_error::DxError::failure(format!(
+            return Err(DxError::failure(format!(
                 "failed to read build events: {error}"
             )));
         }
@@ -476,9 +482,9 @@ pub(super) fn read_events(
         Some(output_locations(invocation, workspace, verb, query_runner))
     }) {
         Ok(events) => match events.problem.clone() {
-            Some(problem) if bazel_code == 0 => Err(dx_error::DxError::failure(format!(
-                "invalid build events: {problem}"
-            ))),
+            Some(problem) if bazel_code == 0 => {
+                Err(DxError::failure(format!("invalid build events: {problem}")))
+            }
             Some(problem) => Ok((events, Some(format!("build events end early: {problem}")))),
             None => Ok((events, None)),
         },
@@ -486,8 +492,6 @@ pub(super) fn read_events(
             TestEvents::default(),
             Some(format!("invalid build events: {error}")),
         )),
-        Err(error) => Err(dx_error::DxError::failure(format!(
-            "invalid build events: {error}"
-        ))),
+        Err(error) => Err(DxError::failure(format!("invalid build events: {error}"))),
     }
 }

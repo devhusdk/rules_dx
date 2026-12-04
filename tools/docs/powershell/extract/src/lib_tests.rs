@@ -1,4 +1,6 @@
 use super::*;
+use crate::convert::clean;
+use crate::exports::wildcard_match;
 use documentation_ir::proto::{DocIr, Symbol};
 use serde_json::{Value, json};
 use std::fs;
@@ -79,19 +81,19 @@ fn extension(symbol: &Symbol, key: &str) -> Option<String> {
     symbol
         .extensions
         .iter()
-        .find(|e| e.key == key)
-        .map(|e| String::from_utf8(e.value.clone()).expect("utf8"))
+        .find(|ext| ext.key == key)
+        .map(|ext| String::from_utf8(ext.value.clone()).expect("utf8"))
 }
 
 #[test]
 fn signature_plain_function_is_positional_without_common_parameters() {
-    let mut f = function("Get-Thing", 1);
-    f["params"] = json!([
+    let mut func = function("Get-Thing", 1);
+    func["params"] = json!([
         param("Name", Some("string"), json!([])),
         param("Force", Some("switch"), json!([])),
         param("Count", None, json!([])),
     ]);
-    let symbol = only(&api(vec![file("m.psm1", vec![f])]));
+    let symbol = only(&api(vec![file("m.psm1", vec![func])]));
     assert_eq!(
         symbol.signature_text,
         "Get-Thing [[-Name] <string>] [[-Count] <Object>] [-Force]"
@@ -100,9 +102,9 @@ fn signature_plain_function_is_positional_without_common_parameters() {
 
 #[test]
 fn signature_lists_default_set_first_then_ordinal() {
-    let mut f = function("Add-Entry", 1);
-    f["cmdlet_binding"] = json!({"default_set": "Entry", "positional_binding": true});
-    f["params"] = json!([
+    let mut func = function("Add-Entry", 1);
+    func["cmdlet_binding"] = json!({"default_set": "Entry", "positional_binding": true});
+    func["params"] = json!([
         param(
             "Ledger",
             Some("object"),
@@ -120,7 +122,7 @@ fn signature_lists_default_set_first_then_ordinal() {
             json!([set("Transfer", true, None)])
         ),
     ]);
-    let symbol = only(&api(vec![file("m.psm1", vec![f])]));
+    let symbol = only(&api(vec![file("m.psm1", vec![func])]));
     assert_eq!(
         symbol.signature_text,
         "Add-Entry [-Ledger] <object> [-Memo <string>] [<CommonParameters>]\n\
@@ -130,10 +132,10 @@ fn signature_lists_default_set_first_then_ordinal() {
 
 #[test]
 fn signature_without_positional_binding_names_every_parameter() {
-    let mut f = function("Set-Thing", 1);
-    f["cmdlet_binding"] = json!({"default_set": null, "positional_binding": false});
-    f["params"] = json!([param("Name", Some("string"), json!([]))]);
-    let symbol = only(&api(vec![file("m.psm1", vec![f])]));
+    let mut func = function("Set-Thing", 1);
+    func["cmdlet_binding"] = json!({"default_set": null, "positional_binding": false});
+    func["params"] = json!([param("Name", Some("string"), json!([]))]);
+    let symbol = only(&api(vec![file("m.psm1", vec![func])]));
     assert_eq!(
         symbol.signature_text,
         "Set-Thing [-Name <string>] [<CommonParameters>]"
@@ -142,13 +144,13 @@ fn signature_without_positional_binding_names_every_parameter() {
 
 #[test]
 fn signature_parameter_attribute_makes_function_advanced() {
-    let mut f = function("Get-Thing", 1);
-    f["params"] = json!([param(
+    let mut func = function("Get-Thing", 1);
+    func["params"] = json!([param(
         "Name",
         Some("string"),
         json!([set("__AllParameterSets", true, None)])
     )]);
-    let symbol = only(&api(vec![file("m.psm1", vec![f])]));
+    let symbol = only(&api(vec![file("m.psm1", vec![func])]));
     assert_eq!(
         symbol.signature_text,
         "Get-Thing [-Name] <string> [<CommonParameters>]"
@@ -161,7 +163,7 @@ fn exports_all_functions_without_export_calls() {
         file("a.ps1", vec![function("Get-B", 1)]),
         file("b.ps1", vec![function("Get-A", 3)]),
     ]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard.symbols.iter().map(|sym| sym.id.as_str()).collect();
     assert_eq!(ids, ["powershell:Demo:Get-A", "powershell:Demo:Get-B"]);
     assert_eq!(shard.language, "powershell");
     assert_eq!(shard.package, "Demo");
@@ -169,12 +171,12 @@ fn exports_all_functions_without_export_calls() {
 
 #[test]
 fn exports_literal_export_module_member_only() {
-    let mut f = file(
+    let mut func = file(
         "m.psm1",
         vec![function("Get-A", 1), function("Get-Helper", 5)],
     );
-    f["exports"] = json!({"kind": "literal", "functions": ["get-a"]});
-    let symbol = only(&api(vec![f]));
+    func["exports"] = json!({"kind": "literal", "functions": ["get-a"]});
+    let symbol = only(&api(vec![func]));
     assert_eq!(symbol.id, "powershell:Demo:Get-A");
 }
 
@@ -192,9 +194,9 @@ fn exports_script_scope_function_under_its_bare_name() {
 fn exports_skip_global_definition_named_by_export_module_member() {
     let mut global = function("Get-Foo", 1);
     global["scope"] = json!("global");
-    let mut f = file("m.psm1", vec![global, function("Get-Bar", 5)]);
-    f["exports"] = json!({"kind": "literal", "functions": ["Get-Foo", "Get-Bar"]});
-    let symbol = only(&api(vec![f]));
+    let mut func = file("m.psm1", vec![global, function("Get-Bar", 5)]);
+    func["exports"] = json!({"kind": "literal", "functions": ["Get-Foo", "Get-Bar"]});
+    let symbol = only(&api(vec![func]));
     assert_eq!(symbol.id, "powershell:Demo:Get-Bar");
 }
 
@@ -215,7 +217,11 @@ fn exports_manifest_wildcards_ignore_case() {
         "functions_to_export": ["get-ledger*", "Remove-Entry"],
         "aliases_to_export": null
     });
-    let ids: Vec<String> = shard(&value).symbols.into_iter().map(|s| s.id).collect();
+    let ids: Vec<String> = shard(&value)
+        .symbols
+        .into_iter()
+        .map(|sym| sym.id)
+        .collect();
     assert_eq!(
         ids,
         [
@@ -234,24 +240,24 @@ fn exports_manifest_star_keeps_every_function() {
 
 #[test]
 fn exports_reject_undefined_name() {
-    let mut f = file("m.psm1", vec![function("Get-A", 1)]);
-    f["exports"] = json!({"kind": "literal", "functions": ["Get-A", "Get-Missing"]});
+    let mut func = file("m.psm1", vec![function("Get-A", 1)]);
+    func["exports"] = json!({"kind": "literal", "functions": ["Get-A", "Get-Missing"]});
     assert_eq!(
-        message(&api(vec![f.clone()])),
+        message(&api(vec![func.clone()])),
         "m.psm1: exports 'Get-Missing' but no source file defines it"
     );
     assert!(matches!(
-        error(&api(vec![f])),
-        PowershellExtractError::UndefinedExport { .. }
+        error(&api(vec![func])),
+        PowershellExtractError::UndefinedExport { rel: _, pattern: _ }
     ));
 }
 
 #[test]
 fn exports_reject_empty_set() {
-    let mut f = file("m.psm1", vec![function("Get-A", 1)]);
-    f["exports"] = json!({"kind": "literal", "functions": []});
+    let mut func = file("m.psm1", vec![function("Get-A", 1)]);
+    func["exports"] = json!({"kind": "literal", "functions": []});
     assert!(matches!(
-        error(&api(vec![f])),
+        error(&api(vec![func])),
         PowershellExtractError::NoExports
     ));
 }
@@ -267,15 +273,15 @@ fn exports_wildcard_match_rules() {
 
 #[test]
 fn rejects_dynamic_export() {
-    let mut f = file("m.psm1", vec![function("Get-A", 1)]);
-    f["exports"] = json!({"kind": "dynamic", "functions": []});
+    let mut func = file("m.psm1", vec![function("Get-A", 1)]);
+    func["exports"] = json!({"kind": "dynamic", "functions": []});
     assert_eq!(
-        message(&api(vec![f.clone()])),
+        message(&api(vec![func.clone()])),
         "m.psm1: Export-ModuleMember -Function is not a literal list"
     );
     assert!(matches!(
-        error(&api(vec![f])),
-        PowershellExtractError::DynamicExport { .. }
+        error(&api(vec![func])),
+        PowershellExtractError::DynamicExport { rel: _ }
     ));
 }
 
@@ -319,7 +325,7 @@ fn rejects_unknown_schema() {
     assert!(matches!(error(&extra), PowershellExtractError::ApiShape(_)));
     assert!(matches!(
         error(&value),
-        PowershellExtractError::UnsupportedSchema { .. }
+        PowershellExtractError::UnsupportedSchema { schema: _ }
     ));
     assert_eq!(message(&json!({"files": []})), "API JSON has no schema");
     assert!(matches!(
@@ -334,17 +340,21 @@ fn rejects_unknown_schema() {
 
 #[test]
 fn extensions_sorted_with_aliases_config_and_incomplete() {
-    let mut f = function("Add-Entry", 4);
-    f["aliases"] = json!(["ae", "addent"]);
-    f["params"] = json!([param("Amount", Some("int"), json!([]))]);
-    let mut value = api(vec![file("m.psm1", vec![f])]);
+    let mut func = function("Add-Entry", 4);
+    func["aliases"] = json!(["ae", "addent"]);
+    func["params"] = json!([param("Amount", Some("int"), json!([]))]);
+    let mut value = api(vec![file("m.psm1", vec![func])]);
     value["manifest"] = json!({
         "rel": "pkg/m.psd1",
         "module_version": "2.1.0",
         "aliases_to_export": ["ae"]
     });
     let symbol = only(&value);
-    let keys: Vec<&str> = symbol.extensions.iter().map(|e| e.key.as_str()).collect();
+    let keys: Vec<&str> = symbol
+        .extensions
+        .iter()
+        .map(|ext| ext.key.as_str())
+        .collect();
     assert_eq!(
         keys,
         [
@@ -385,9 +395,9 @@ fn extensions_sorted_config_carries_rule_config() {
 
 #[test]
 fn incomplete_names_missing_help() {
-    let mut f = function("Get-A", 1);
-    f["help"] = Value::Null;
-    let symbol = only(&api(vec![file("m.psm1", vec![f])]));
+    let mut func = function("Get-A", 1);
+    func["help"] = Value::Null;
+    let symbol = only(&api(vec![file("m.psm1", vec![func])]));
     assert_eq!(
         extension(&symbol, "powershell.incomplete").as_deref(),
         Some("help")
@@ -397,14 +407,14 @@ fn incomplete_names_missing_help() {
 
 #[test]
 fn incomplete_names_undocumented_params_case_insensitively() {
-    let mut f = function("Get-A", 1);
-    f["help"] = help("", "", json!({"NAME": "The name."}));
-    f["params"] = json!([
+    let mut func = function("Get-A", 1);
+    func["help"] = help("", "", json!({"NAME": "The name."}));
+    func["params"] = json!([
         param("Name", None, json!([])),
         param("Count", None, json!([])),
         param("Depth", None, json!([])),
     ]);
-    let symbol = only(&api(vec![file("m.psm1", vec![f])]));
+    let symbol = only(&api(vec![file("m.psm1", vec![func])]));
     assert_eq!(
         extension(&symbol, "powershell.incomplete").as_deref(),
         Some("synopsis;params=Count,Depth")
@@ -415,8 +425,8 @@ fn incomplete_names_undocumented_params_case_insensitively() {
 
 #[test]
 fn crlf_help_is_normalized() {
-    let mut f = function("Get-A", 7);
-    f["help"] = json!({
+    let mut func = function("Get-A", 7);
+    func["help"] = json!({
         "synopsis": "Gets A.\r\n\r\n",
         "description": "Line one.\r\nLine two.\r\n",
         "parameters": {},
@@ -424,8 +434,8 @@ fn crlf_help_is_normalized() {
         "outputs": ["The A.\r\n"],
         "notes": ""
     });
-    f["output_types"] = json!(["string"]);
-    let symbol = only(&api(vec![file("dir/m.psm1", vec![f])]));
+    func["output_types"] = json!(["string"]);
+    let symbol = only(&api(vec![file("dir/m.psm1", vec![func])]));
     assert_eq!(symbol.doc_markdown, "Gets A.\n\nLine one.\nLine two.");
     assert_eq!(symbol.examples, ["Get-A\n\nGets it."]);
     let returns = symbol.returns.expect("returns");
@@ -446,9 +456,9 @@ fn no_output_on_error() {
     let dir = scratch.path();
     let input = dir.join("api.json");
     let out = dir.join("out.ir.pb");
-    let mut f = file("m.psm1", vec![function("Get-A", 1)]);
-    f["exports"] = json!({"kind": "dynamic", "functions": []});
-    fs::write(&input, api(vec![f]).to_string()).expect("write input");
+    let mut func = file("m.psm1", vec![function("Get-A", 1)]);
+    func["exports"] = json!({"kind": "dynamic", "functions": []});
+    fs::write(&input, api(vec![func]).to_string()).expect("write input");
     let options = Options {
         api: input.to_string_lossy().into_owned(),
         out: out.to_string_lossy().into_owned(),
@@ -457,7 +467,7 @@ fn no_output_on_error() {
     };
     assert!(matches!(
         run(&options),
-        Err(PowershellExtractError::DynamicExport { .. })
+        Err(PowershellExtractError::DynamicExport { rel: _ })
     ));
     assert!(!out.exists());
     let unread = Options {
@@ -493,7 +503,11 @@ fn no_output_on_error_but_written_on_success() {
 
 #[test]
 fn parse_reads_every_flag() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>()
+    };
     let options = parse(&args(&[
         "--api",
         "a.json",

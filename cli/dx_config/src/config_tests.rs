@@ -94,7 +94,13 @@ fn a_dangling_symlink_is_not_a_missing_file() {
     let scratch = dx_test_scratch::scratch("dx_config_").unwrap();
     let dir = scratch.path().to_path_buf();
     std::os::unix::fs::symlink(dir.join("gone.toml"), dir.join("dx.toml")).unwrap();
-    assert!(matches!(load(&dir), Err(LoadProblem::Read { .. })));
+    assert!(matches!(
+        load(&dir),
+        Err(LoadProblem::Read {
+            path: _,
+            message: _
+        })
+    ));
 }
 
 #[test]

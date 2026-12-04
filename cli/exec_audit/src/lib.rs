@@ -248,15 +248,19 @@ impl From<&AuditError> for DxError {
             AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
                 Self::infra(message)
             }
-            AuditError::NoOwningSet { .. }
-            | AuditError::NotUtf8 { .. }
-            | AuditError::AdvisoryUnsupported { .. }
-            | AuditError::AdvisoryUtf8 { .. }
-            | AuditError::AdvisoryParse { .. }
-            | AuditError::LockMissing { .. }
-            | AuditError::LockParse { .. }
-            | AuditError::LockUnsupported { .. }
-            | AuditError::LicenseInvalid { .. }
+            | AuditError::OfflineRequired { set: _, detail: _ } => Self::infra(message),
+            AuditError::NoOwningSet { scope: _, sets: _ }
+            | AuditError::NotUtf8 { rel: _ }
+            | AuditError::AdvisoryUnsupported { set: _ }
+            | AuditError::AdvisoryUtf8 { set: _, rel: _ }
+            | AuditError::AdvisoryParse { set: _, detail: _ }
+            | AuditError::LockMissing { rel: _ }
+            | AuditError::LockParse { rel: _, detail: _ }
+            | AuditError::LockUnsupported {
+                set: _,
+                expected: _,
+            }
+            | AuditError::LicenseInvalid { error: _ }
             | AuditError::SecurityInvalid(_)
             | AuditError::Hub(_) => Self::failure(message),
         }

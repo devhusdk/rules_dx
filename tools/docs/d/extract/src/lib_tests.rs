@@ -18,14 +18,18 @@ fn shard(config: &str) -> DocIr {
         generated: false,
     }];
     let mut texts = BTreeMap::new();
-    texts.insert("src/geometry.d".to_owned(), SOURCE.to_owned());
+    let _previous: Option<String> = texts.insert("src/geometry.d".to_owned(), SOURCE.to_owned());
     convert(JSON, &sources, &texts, "geometry", config).expect("converts")
 }
 
 #[test]
 fn ids_kinds_and_visibility() {
     let shard = shard("");
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|symbol| symbol.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [
@@ -38,8 +42,8 @@ fn ids_kinds_and_visibility() {
         ]
     );
     let kinds: Vec<i32> = shard.symbols.iter().map(|s| s.kind).collect();
-    assert_eq!(kinds[2], SymbolKind::Method as i32);
-    assert_eq!(kinds[5], SymbolKind::Constant as i32);
+    assert_eq!(kinds[2], i32::from(SymbolKind::Method));
+    assert_eq!(kinds[5], i32::from(SymbolKind::Constant));
 }
 
 #[test]
@@ -96,7 +100,11 @@ fn run_reports_an_unreadable_input() {
 
 #[test]
 fn parse_reads_every_flag() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|item| (*item).to_owned())
+            .collect::<Vec<_>>()
+    };
     let all = args(&[
         "--api",
         "a",

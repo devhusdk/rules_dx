@@ -5,18 +5,23 @@
 
 use crate::fatbin::{library_search_paths, needed_libraries};
 use crate::machine;
+use core::any::Any;
+use core::fmt::Debug;
+use core::iter;
 use dx_deploy_tools::{archive_extract, archive_listing};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
-fn must<T, E: std::fmt::Debug>(result: Result<T, E>, what: &str) -> T {
+fn must<T, E: Debug>(result: Result<T, E>, what: &str) -> T {
     result.unwrap_or_else(|error| panic!("{what}: {error:?}"))
 }
 
 /// The names in a consumer archive, in the order the archive lists them.
 #[must_use]
+#[inline]
 pub fn listing(archive: &Path) -> Vec<String> {
     must(archive_listing(archive), "list archive")
         .into_iter()
@@ -26,18 +31,21 @@ pub fn listing(archive: &Path) -> Vec<String> {
 
 /// A consumer archive unpacked into a scratch directory that lives as long as this value.
 pub struct Unpacked {
+    /// The dir.
     pub dir: PathBuf,
+    /// The scratch.
     pub scratch: PathBuf,
-    _guard: Box<dyn std::any::Any>,
+    _guard: Box<dyn Any>,
 }
 
 /// Unpacks `archive` under a fresh scratch directory named after `prefix`.
 #[must_use]
+#[inline]
 pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
     let guard = must(dx_test_scratch::scratch(prefix), "scratch");
     let scratch = guard.path().to_path_buf();
     let dir = scratch.join("out");
-    must(archive_extract(archive, &dir), "extract archive");
+    let _unused1 = must(archive_extract(archive, &dir), "extract archive");
     Unpacked {
         dir,
         scratch,
@@ -48,6 +56,7 @@ pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
 /// The `name version kind` triples of the `runtime:` lines in an IDENTITY file.
 #[must_use]
 #[expect(clippy::panic, reason = "test helper: a malformed line fails the test")]
+#[inline]
 pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
     identity
         .lines()
@@ -63,9 +72,11 @@ pub fn identity_runtimes(identity: &str) -> Vec<[&str; 3]> {
 
 /// One GCC consumer archive and what it must hold, for one CPU architecture.
 pub struct GccArchive<'a> {
+    /// The scratch prefix.
     pub scratch_prefix: &'a str,
     /// Every member the archive lists, sorted.
     pub members: &'a [&'a str],
+    /// The app.
     pub app: &'a str,
     /// The `machine` name every ELF member must report.
     pub machine: &'a str,
@@ -73,10 +84,12 @@ pub struct GccArchive<'a> {
     pub runtimes: &'a [[&'a str; 3]],
     /// Libraries the app must need and the archive must ship next to it.
     pub shipped_libs: &'a [&'a str],
+    /// The stdout.
     pub stdout: &'a str,
 }
 
 /// Checks that a GCC archive lists the expected members and runs on a clean environment.
+#[inline]
 pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
     let mut names = listing(archive);
     names.sort();
@@ -85,7 +98,7 @@ pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
     let unpacked = unpack(archive, case.scratch_prefix);
     let dir = &unpacked.dir;
     let identity = must(
-        std::fs::read_to_string(dir.join("IDENTITY.txt")),
+        fs::read_to_string(dir.join("IDENTITY.txt")),
         "read IDENTITY",
     );
     let runtimes = identity_runtimes(&identity);
@@ -97,7 +110,7 @@ pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
     }
 
     let app = dir.join(case.app);
-    let meta = must(std::fs::symlink_metadata(&app), "stat app");
+    let meta = must(fs::symlink_metadata(&app), "stat app");
     assert!(meta.file_type().is_file(), "app is not a regular file");
     #[cfg(unix)]
     {
@@ -106,8 +119,8 @@ pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
     }
     assert!(meta.len() > 1000, "app is {} bytes", meta.len());
 
-    for file in std::iter::once(&case.app).chain(case.shipped_libs) {
-        let bytes = must(std::fs::read(dir.join(file)), "read member");
+    for file in iter::once(&case.app).chain(case.shipped_libs) {
+        let bytes = must(fs::read(dir.join(file)), "read member");
         assert_eq!(
             machine(&bytes).as_deref(),
             Some(case.machine),
@@ -116,7 +129,7 @@ pub fn assert_gcc_archive(archive: &Path, case: &GccArchive) {
         );
     }
 
-    let bytes = must(std::fs::read(&app), "read app");
+    let bytes = must(fs::read(&app), "read app");
     let needed = must(needed_libraries(&bytes), "needed libraries");
     for lib in ["libstdc++.so.6", "libgcc_s.so.1"] {
         let shipped = case.shipped_libs.contains(&lib);

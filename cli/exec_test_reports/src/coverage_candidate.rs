@@ -1,18 +1,20 @@
+use dx_adopt::load_graph;
 use dx_exec_core::common::git_output;
+use dx_path::bazel_package;
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, RuleGraph};
 use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Candidate {
-    pub(super) sha: String,
     pub(super) dirty: bool,
+    pub(super) sha: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Unavailable {
-    NotGit,
     Failed(String),
+    NotGit,
 }
 
 fn inside_work_tree(workspace: &Path, runner: &dyn QueryRunner) -> bool {
@@ -61,7 +63,7 @@ fn has_package(workspace: &Path, file: &str, cache: &mut HashMap<String, bool>) 
             break *known;
         }
         walked.push(dir);
-        if dx_path::bazel_package::is_package_dir(&workspace.join(dir)) {
+        if bazel_package::is_package_dir(&workspace.join(dir)) {
             break true;
         }
         if dir.is_empty() {
@@ -95,7 +97,7 @@ pub(super) fn tracked_orphans(
         .filter(|path| !path.is_empty())
         .map(|path| String::from_utf8_lossy(path).into_owned())
         .collect();
-    let ignored = dx_adopt::load_graph::read_bazelignore(workspace)
+    let ignored = load_graph::read_bazelignore(workspace)
         .map_err(|error| Unavailable::Failed(error.to_string()))?;
     let mut cache = HashMap::new();
     let candidates: Vec<String> = dx_lcov::orphan_candidates(&tracked, &ignored)
@@ -118,10 +120,13 @@ pub(super) fn tracked_orphans(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::cell::RefCell;
     use dx_plan::resolve::QueryResult;
+    use dx_testing::cli;
     use dx_testing::cli::strings;
-    use std::cell::RefCell;
     use std::collections::VecDeque;
+    use std::fs;
+    use std::io;
 
     #[derive(Default)]
     struct Script(RefCell<VecDeque<QueryResult>>);
@@ -140,7 +145,7 @@ mod tests {
         }
 
         fn script_graph(&self, rules: &[String]) {
-            self.push(0, &dx_testing::cli::graph_stdout(rules), "");
+            self.push(0, &cli::graph_stdout(rules), "");
         }
 
         fn script_failure(&self, code: i32, stderr: &str) {
@@ -149,11 +154,11 @@ mod tests {
     }
 
     impl QueryRunner for Script {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> std::io::Result<QueryResult> {
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             self.0
                 .borrow_mut()
                 .pop_front()
-                .ok_or_else(|| std::io::Error::other("unscripted query"))
+                .ok_or_else(|| io::Error::other("unscripted query"))
         }
     }
 
@@ -165,11 +170,11 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         for file in files {
             let path = dir.path().join(file);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, "").expect("write");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, "").expect("write");
         }
         if !ignore.is_empty() {
-            std::fs::write(dir.path().join(".bazelignore"), ignore).expect("ignore");
+            fs::write(dir.path().join(".bazelignore"), ignore).expect("ignore");
         }
         dir
     }
@@ -260,9 +265,9 @@ mod tests {
         );
         let tracked = "p/used.rs\0p/data.go\0p/arm.rs\0p/manual.rs\0p/orphan.rs\0p/BUILD.bazel\0";
         let rules = [
-            dx_testing::cli::graph_rule("//p:lib", &["//p:used.rs", "//p:arm.rs"], &[]),
-            dx_testing::cli::graph_rule("//p:t", &["//p:data.go"], &[]),
-            dx_testing::cli::graph_rule("//p:m", &["//p:manual.rs"], &["manual"]),
+            cli::graph_rule("//p:lib", &["//p:used.rs", "//p:arm.rs"], &[]),
+            cli::graph_rule("//p:t", &["//p:data.go"], &[]),
+            cli::graph_rule("//p:m", &["//p:manual.rs"], &["manual"]),
         ];
         assert_eq!(run(&dir, tracked, &rules), Ok(strings(&["p/orphan.rs"])));
     }
@@ -274,7 +279,7 @@ mod tests {
             "vendor\n",
         );
         let tracked = "vendor/x.rs\0.dx/s.rs\0loose/y.rs\0p/a.rs\0";
-        let rules = [dx_testing::cli::graph_rule("//p:lib", &["//p:a.rs"], &[])];
+        let rules = [cli::graph_rule("//p:lib", &["//p:a.rs"], &[])];
         assert_eq!(run(&dir, tracked, &rules), Ok(Vec::new()));
     }
 }

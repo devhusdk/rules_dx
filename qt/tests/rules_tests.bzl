@@ -28,6 +28,8 @@ _WINDOWS = ["@platforms//os:windows"]
 
 _COMPILER = str(Label("//cc:compiler"))
 
+_FEATURES = "//command_line_option:features"
+
 def _unit_checks():
     return [
         expect_equal("host cell linux x86_64", qt_host_cell(["@platforms//os:linux", "@platforms//cpu:x86_64"]), "linux_x86_64"),
@@ -35,9 +37,10 @@ def _unit_checks():
         expect_equal("host cell unqualified os", qt_host_cell(["@platforms//os:freebsd", "@platforms//cpu:x86_64"]), ""),
         expect_equal("platforms attribute wins", qt_platforms(struct(platforms = [Label("//qt:macos_arm64")]), [Label("@bazel_tools//tools:host_platform")]), [str(Label("//qt:macos_arm64"))]),
         expect_equal("chosen platform keeps", qt_platforms(struct(platforms = []), [Label("//qt:linux_arm64")]), []),
-        expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: ""}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc"}),
-        expect_equal("linux qt platform keeps compiler", qt_platform_settings({_COMPILER: "gcc"}, [QT_PLATFORMS["linux_x86_64"]]), {_COMPILER: "gcc"}),
-        expect_equal("current platform keeps compiler", qt_platform_settings({_COMPILER: "clang"}, []), {_COMPILER: "clang"}),
+        expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc", _FEATURES: []}),
+        expect_equal("linux qt platform keeps compiler", qt_platform_settings({_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_COMPILER: "gcc", _FEATURES: []}),
+        expect_equal("current platform keeps compiler", qt_platform_settings({_COMPILER: "clang", _FEATURES: []}, []), {_COMPILER: "clang", _FEATURES: []}),
+        expect_equal("qt platform restores static cpp runtimes", qt_platform_settings({_COMPILER: "", _FEATURES: ["a", "-static_link_cpp_runtimes", "b"]}, []), {_COMPILER: "", _FEATURES: ["a", "b"]}),
         expect_equal("consumer identity linux_arm64", qt_consumer_identity("linux_arm64"), struct(arch = "aarch64", os = "linux", min_runtime = "glibc-2.39")),
         expect_equal("consumer identity linux_x86_64", qt_consumer_identity("linux_x86_64"), struct(arch = "x86_64", os = "linux", min_runtime = "glibc-2.34")),
         expect_equal("consumer identity macos_arm64", qt_consumer_identity("macos_arm64"), struct(arch = "aarch64", os = "macos", min_runtime = "macos-14.4")),

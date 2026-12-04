@@ -6,13 +6,17 @@ const JSON: &str = r#"{"format":1,"language":"elixir","tool":"Code.fetch_docs","
 {"kind":"macro","module":"Geo.Shape","name":"empty?","arity":0,"signature":"empty?()","params":[],"doc":"d","file":"a/shape.ex","line":9}]}"#;
 
 fn args(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| (*s).to_owned()).collect()
+    list.iter().map(|item| (*item).to_owned()).collect()
 }
 
 #[test]
 fn converts_modules_and_members() {
     let shard = convert(JSON, "geo").expect("converts");
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|symbol| symbol.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [
@@ -26,50 +30,65 @@ fn converts_modules_and_members() {
     let incomplete = shard.symbols[1]
         .extensions
         .iter()
-        .any(|e| e.key == KEY_INCOMPLETE);
+        .any(|extension| extension.key == KEY_INCOMPLETE);
     assert!(incomplete);
 }
 
 #[test]
 fn rejects_unknown_language_and_empty_symbols() {
     let bad = JSON.replace("\"elixir\"", "\"cobol\"");
-    let error = convert(&bad, "geo").expect_err("rejected");
-    assert!(matches!(error, BeamExtractError::UnknownLanguage { .. }));
+    let language = convert(&bad, "geo").expect_err("rejected");
+    assert!(matches!(
+        language,
+        BeamExtractError::UnknownLanguage { language: _ }
+    ));
     assert_eq!(
-        error.to_string(),
+        language.to_string(),
         "driver JSON has unknown language 'cobol'"
     );
     let empty = r#"{"format":1,"language":"erlang","tool":"edoc","version":"1","symbols":[]}"#;
-    let error = convert(empty, "geo").expect_err("rejected");
-    assert!(matches!(error, BeamExtractError::NoPublicApi { .. }));
+    let none = convert(empty, "geo").expect_err("rejected");
+    assert!(matches!(
+        none,
+        BeamExtractError::NoPublicApi {
+            language: _,
+            package: _
+        }
+    ));
     assert_eq!(
-        error.to_string(),
+        none.to_string(),
         "driver JSON lists no public erlang API of package 'geo'"
     );
 }
 
 #[test]
 fn rejects_malformed_documents() {
-    let error = convert("{", "geo").expect_err("rejected");
-    assert!(matches!(error, BeamExtractError::Malformed(_)));
+    let malformed = convert("{", "geo").expect_err("rejected");
+    assert!(matches!(malformed, BeamExtractError::Malformed(_)));
     assert_eq!(
-        error.to_string(),
+        malformed.to_string(),
         "driver JSON is malformed: EOF while parsing an object at line 1 column 1"
     );
     let symbols = r#"{"format":1,"language":"erlang","tool":"edoc","version":"1","symbols":{}}"#;
-    let error = convert(symbols, "geo").expect_err("rejected");
-    assert!(matches!(error, BeamExtractError::Json(_)));
-    assert_eq!(error.to_string(), "driver JSON 'symbols' is not a list");
+    let json = convert(symbols, "geo").expect_err("rejected");
+    assert!(matches!(json, BeamExtractError::Json(_)));
+    assert_eq!(json.to_string(), "driver JSON 'symbols' is not a list");
     let kind = JSON.replace("\"macro\"", "\"record\"");
-    let error = convert(&kind, "geo").expect_err("rejected");
-    assert!(matches!(error, BeamExtractError::UnknownKind { .. }));
+    let unknown = convert(&kind, "geo").expect_err("rejected");
+    assert!(matches!(
+        unknown,
+        BeamExtractError::UnknownKind { at: _, kind: _ }
+    ));
     assert_eq!(
-        error.to_string(),
+        unknown.to_string(),
         "driver JSON symbol 2 has unknown kind 'record'"
     );
-    let error = convert(JSON, "a:b").expect_err("rejected");
-    assert!(matches!(error, BeamExtractError::InvalidPackage { .. }));
-    assert_eq!(error.to_string(), "invalid package 'a:b'");
+    let invalid = convert(JSON, "a:b").expect_err("rejected");
+    assert!(matches!(
+        invalid,
+        BeamExtractError::InvalidPackage { package: _ }
+    ));
+    assert_eq!(invalid.to_string(), "invalid package 'a:b'");
 }
 
 #[test]

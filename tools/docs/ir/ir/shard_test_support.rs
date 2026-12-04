@@ -27,7 +27,9 @@ pub fn extension<'a>(symbol: &'a Symbol, key: &str) -> Result<Option<&'a str>, S
         .extensions
         .iter()
         .find(|e| e.key == key)
-        .map(|e| std::str::from_utf8(&e.value).map_err(|error| format!("extension {key}: {error}")))
+        .map(|e| {
+            core::str::from_utf8(&e.value).map_err(|error| format!("extension {key}: {error}"))
+        })
         .transpose()
 }
 

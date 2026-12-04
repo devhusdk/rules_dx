@@ -1,7 +1,11 @@
+//! Checks the ansible collections hub contains ansible.posix.
+
+use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 fn find(dir: &Path, suffix: &Path) -> Option<PathBuf> {
-    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+    for entry in fs::read_dir(dir).ok()?.flatten() {
         let path = entry.path();
         if path.ends_with(suffix) {
             return Some(path);
@@ -15,17 +19,22 @@ fn find(dir: &Path, suffix: &Path) -> Option<PathBuf> {
     None
 }
 
-#[test]
-fn hub_has_dxtest_tiny() {
-    let root = PathBuf::from(std::env::var_os("TEST_SRCDIR").expect("TEST_SRCDIR"));
-    let manifest = find(
-        &root,
-        Path::new("ansible_collections/ansible/posix/MANIFEST.json"),
-    )
-    .expect("hub has no ansible.posix MANIFEST.json");
-    let base = manifest.parent().expect("manifest dir");
-    assert!(
-        base.join("plugins/modules/acl.py").is_file(),
-        "hub is missing acl.py"
-    );
+#[cfg(test)]
+mod tests {
+    use super::{Path, PathBuf, env, find};
+
+    #[test]
+    fn hub_has_dxtest_tiny() {
+        let root = PathBuf::from(env::var_os("TEST_SRCDIR").expect("TEST_SRCDIR"));
+        let manifest = find(
+            &root,
+            Path::new("ansible_collections/ansible/posix/MANIFEST.json"),
+        )
+        .expect("hub has no ansible.posix MANIFEST.json");
+        let base = manifest.parent().expect("manifest dir");
+        assert!(
+            base.join("plugins/modules/acl.py").is_file(),
+            "hub is missing acl.py"
+        );
+    }
 }

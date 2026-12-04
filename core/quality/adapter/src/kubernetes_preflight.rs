@@ -80,7 +80,7 @@ fn decode(bytes: &[u8]) -> Result<(&str, usize), Problem> {
             &format!("the file is larger than {MAX_MANIFEST_BYTES} bytes"),
         ));
     }
-    let text = std::str::from_utf8(bytes)
+    let text = core::str::from_utf8(bytes)
         .map_err(|error| syntax(1, 0, &format!("the file is not UTF-8: {error}")))?;
     Ok(match text.strip_prefix(BOM) {
         Some(rest) => (rest, BOM.len_utf8()),
@@ -121,7 +121,7 @@ fn yaml_documents(text: &str, bom: usize) -> Result<Vec<(Document, bool)>, Probl
         .iter()
         .skip(1)
         .copied()
-        .chain(std::iter::once(text.len()));
+        .chain(core::iter::once(text.len()));
     raws.into_iter()
         .zip(starts.iter().copied().zip(ends))
         .map(|(raw, (start, end))| {
@@ -263,7 +263,8 @@ mod tests {
 
     #[test]
     fn positions_after_multibyte_text_stay_right() {
-        let text = "# é\napiVersion: v1\nkind: Pod\n---\n# ü\napiVersion: v1\nkind: Service\n";
+        let text =
+            "# \u{e9}\napiVersion: v1\nkind: Pod\n---\n# \u{fc}\napiVersion: v1\nkind: Service\n";
         let checked = check_file("m.yaml", text.as_bytes());
         let second = &checked.documents[1];
         assert_eq!(text.get(second.start..second.start + 3), Some("---"));

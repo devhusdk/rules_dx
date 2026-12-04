@@ -1,7 +1,9 @@
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use core::cmp::Ordering;
 
 use dx_module_bazel::{ModuleError, ModuleFile, Value, compare_module_versions};
+use std::fs;
+use std::path::Path;
 
 /// Modules released together whose floors must move together.
 const SAME_FLOOR: &[&[&str]] = &[&["rules_rust", "rules_rust_wasm_bindgen"]];
@@ -159,16 +161,16 @@ fn consumer_fragments_pin_consumer_deps_at_their_floors() {
     );
     let consumers = probe
         .parent()
-        .and_then(std::path::Path::parent)
+        .and_then(Path::parent)
         .expect("consumers directory");
     let mut problems = Vec::new();
     let mut seen = 0;
-    for entry in std::fs::read_dir(consumers).expect("read consumers") {
+    for entry in fs::read_dir(consumers).expect("read consumers") {
         let path = entry
             .expect("consumer entry")
             .path()
             .join("module_fragment.bazel");
-        if let Ok(source) = std::fs::read_to_string(&path) {
+        if let Ok(source) = fs::read_to_string(&path) {
             seen += 1;
             let label = path
                 .parent()

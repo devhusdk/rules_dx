@@ -15,6 +15,10 @@
     "maven_install.json"
   ],
   "setup": {
+    "flags": [
+      "build --experimental_strict_java_deps=error",
+      "build --javacopt=-Xlint:all"
+    ],
     "hubs": [
       {
         "ecosystem": "maven",

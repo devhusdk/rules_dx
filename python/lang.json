@@ -16,7 +16,8 @@
   ],
   "setup": {
     "flags": [
-      "common --modify_execution_info=PySdist.*=+block-network"
+      "common --modify_execution_info=PySdist.*=+block-network",
+      "build --test_env=PYTHONWARNINGS=error"
     ],
     "hubs": [
       {

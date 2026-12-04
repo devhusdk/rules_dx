@@ -1,4 +1,8 @@
+use core::iter;
+use dx_error::stdio;
+use std::env;
 use std::ffi::OsStr;
+use std::io;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -52,10 +56,12 @@ struct Cli {
     bazel_args: Vec<String>,
 }
 
+/// The `run_process` function.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let cli = match Cli::try_parse_from(
-        std::iter::once("dx tool_resolve").chain(args.iter().map(String::as_str)),
+        iter::once("dx tool_resolve").chain(args.iter().map(String::as_str)),
     ) {
         Ok(cli) => cli,
         Err(error) => {
@@ -67,20 +73,20 @@ pub fn run_process(args: &[String]) -> i32 {
             };
         }
     };
-    let github_env = std::env::var_os("GITHUB_ENV");
-    let workspace_env = std::env::var_os("BUILD_WORKSPACE_DIRECTORY");
+    let github_env = env::var_os("GITHUB_ENV");
+    let workspace_env = env::var_os("BUILD_WORKSPACE_DIRECTORY");
     match run(cli, github_env.as_deref(), workspace_env.as_deref()) {
-        Ok(line) => match writeln!(std::io::stdout().lock(), "{line}") {
+        Ok(line) => match writeln!(io::stdout().lock(), "{line}") {
             Ok(()) => 0,
             Err(error) => {
-                dx_error::stdio::eprint_line(format_args!(
+                stdio::eprint_line(format_args!(
                     "{RESOLVE_CODE}: could not write to standard output: {error}"
                 ));
                 ErrorKind::Failure.exit_code()
             }
         },
         Err(error) => {
-            dx_error::stdio::eprint_line(format_args!("{error}"));
+            stdio::eprint_line(format_args!("{error}"));
             ErrorKind::Failure.exit_code()
         }
     }

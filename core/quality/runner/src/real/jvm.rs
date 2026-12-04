@@ -3,7 +3,7 @@ use quality_adapter::{commands, parsers};
 use super::check::ToolDef;
 use super::{Path, PathBuf, RealBackend, execution, missing_base, parsed, reanchor};
 
-pub(super) const TOOLS: &[ToolDef] = &[
+pub(in super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "scalafmt",
         run: |backend, call| {

@@ -50,7 +50,7 @@ fn join_rel(root: &str, rel: &str) -> String {
     }
 }
 
-pub(super) const TOOL: ToolDef = ToolDef {
+pub(in super) const TOOL: ToolDef = ToolDef {
     id: "helm",
     run: |backend, call| backend.check_helm(call.tool_id, call.tool, call.staged, call.config),
 };
@@ -217,7 +217,7 @@ fn kubeconform_tool(binary: PathBuf) -> RealTool {
 }
 
 impl RealBackend {
-    pub(super) fn check_helm(
+    pub(in super) fn check_helm(
         &self,
         tool_id: &str,
         tool: &RealTool,

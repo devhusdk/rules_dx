@@ -7,13 +7,13 @@ use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed
 const UNRESTORED_HINT: &str =
     " (declare the module with bicep.registry_module in MODULE.bazel and add it to deps)";
 
-pub(super) const TOOL: ToolDef = ToolDef {
+pub(in super) const TOOL: ToolDef = ToolDef {
     id: "bicep",
     run: |backend, call| backend.check_bicep(call.tool_id, call.tool, call.capability, call.staged),
 };
 
 impl RealBackend {
-    pub(super) fn check_bicep(
+    pub(in super) fn check_bicep(
         &self,
         tool_id: &str,
         tool: &RealTool,

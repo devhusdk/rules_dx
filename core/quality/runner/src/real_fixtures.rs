@@ -10,9 +10,9 @@ use crate::{FileInput, StageSpec};
 use std::cell::RefCell;
 use std::fmt::Write as _;
 
-pub(super) type Spawn = SpawnFn;
+pub(in super) type Spawn = SpawnFn;
 
-pub(super) fn json_escape(raw: &str) -> String {
+pub(in super) fn json_escape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for char in raw.chars() {
         match char {
@@ -27,21 +27,21 @@ pub(super) fn json_escape(raw: &str) -> String {
     out
 }
 
-pub(super) const BUILDIFIER_MIXED: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":false,"valid":true,"warnings":[{"start":{"line":1,"column":1},"end":{"line":1,"column":2},"category":"module-docstring","message":"The file has no module docstring."}]}]}"#;
-pub(super) const BUILDIFIER_FAR: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":true,"valid":true,"warnings":[{"start":{"line":99,"column":1},"end":{"line":99,"column":2},"category":"module-docstring","message":"Far away."}]}]}"#;
-pub(super) const TAPLO_BLOCK: &str = "error: invalid TOML\n  \u{250c}\u{2500} FILE:2:5\n  \u{2502}  \n2 \u{2502}   b = \n  \u{2502} \u{256d}\u{2500}\u{2500}\u{2500}\u{2500}^\n  \u{2502} \u{2570}^ expected value\n";
-pub(super) const VALE_ALERT: &str = r#"{"FILE": [{"Action": {"Name": "", "Params": null}, "Span": [5, 10], "Check": "Test.Cotton", "Description": "", "Link": "", "Message": "Avoid cotton.", "Severity": "error", "Match": "cotton", "Line": 1}]}"#;
-pub(super) const RUFF_F401: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"FILE","fix":{"applicability":"safe","edits":[],"message":"Remove unused import"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
-pub(super) const RUFF_UNFORMATTED: &str = r#"[{"cell":null,"code":"unformatted","end_location":{"column":3,"row":1},"filename":"FILE","fix":null,"location":{"column":3,"row":1},"message":"File would be reformatted","name":"unformatted","noqa_row":null,"severity":"error","url":null}]"#;
-pub(super) const DELEGATED_CLIPPY_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/src/lib-123.d","emit":"dep-info"}
+pub(in super) const BUILDIFIER_MIXED: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":false,"valid":true,"warnings":[{"start":{"line":1,"column":1},"end":{"line":1,"column":2},"category":"module-docstring","message":"The file has no module docstring."}]}]}"#;
+pub(in super) const BUILDIFIER_FAR: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":true,"valid":true,"warnings":[{"start":{"line":99,"column":1},"end":{"line":99,"column":2},"category":"module-docstring","message":"Far away."}]}]}"#;
+pub(in super) const TAPLO_BLOCK: &str = "error: invalid TOML\n  \u{250c}\u{2500} FILE:2:5\n  \u{2502}  \n2 \u{2502}   b = \n  \u{2502} \u{256d}\u{2500}\u{2500}\u{2500}\u{2500}^\n  \u{2502} \u{2570}^ expected value\n";
+pub(in super) const VALE_ALERT: &str = r#"{"FILE": [{"Action": {"Name": "", "Params": null}, "Span": [5, 10], "Check": "Test.Cotton", "Description": "", "Link": "", "Message": "Avoid cotton.", "Severity": "error", "Match": "cotton", "Line": 1}]}"#;
+pub(in super) const RUFF_F401: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"FILE","fix":{"applicability":"safe","edits":[],"message":"Remove unused import"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
+pub(in super) const RUFF_UNFORMATTED: &str = r#"[{"cell":null,"code":"unformatted","end_location":{"column":3,"row":1},"filename":"FILE","fix":null,"location":{"column":3,"row":1},"message":"File would be reformatted","name":"unformatted","noqa_row":null,"severity":"error","url":null}]"#;
+pub(in super) const DELEGATED_CLIPPY_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/src/lib-123.d","emit":"dep-info"}
 {"$message_type":"diagnostic","message":"length comparison to zero","code":{"code":"clippy::len_zero","explanation":null},"level":"warning","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"use is_empty","code":null,"level":"help","spans":[{"file_name":"src/main.rs","byte_start":8,"byte_end":20,"line_start":1,"line_end":1,"column_start":9,"column_end":21,"is_primary":true,"text":[],"label":null,"suggested_replacement":"!v.is_empty()","suggestion_applicability":"MachineApplicable","expansion":null}],"children":[],"rendered":null}],"rendered":null}
 {"$message_type":"diagnostic","message":"1 warning emitted","code":null,"level":"warning","spans":[],"children":[],"rendered":null}"#;
 
-pub(super) const DELEGATED_RUSTC_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/dx/qual/libdx_qual-1134879743.rlib","emit":"link"}
+pub(in super) const DELEGATED_RUSTC_WARN: &str = r#"{"$message_type":"artifact","artifact":"bazel-out/k8-fastbuild/bin/dx/qual/libdx_qual-1134879743.rlib","emit":"link"}
 {"$message_type":"diagnostic","message":"mismatched types","code":{"code":"E0308","explanation":null},"level":"error","spans":[{"file_name":"src/main.rs","byte_start":24,"byte_end":29,"line_start":2,"line_end":2,"column_start":13,"column_end":17,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}
 {"$message_type":"diagnostic","message":"aborting due to previous error","code":null,"level":"error","spans":[],"children":[],"rendered":null}"#;
 
-pub(super) fn plain_tool() -> RealTool {
+pub(in super) fn plain_tool() -> RealTool {
     RealTool {
         binary: PathBuf::from("/fake/bin/tool"),
         extra_env: Vec::new(),
@@ -56,7 +56,7 @@ pub(super) fn plain_tool() -> RealTool {
     }
 }
 
-pub(super) fn bound_tool(rel: &str, bytes: &[u8]) -> RealTool {
+pub(in super) fn bound_tool(rel: &str, bytes: &[u8]) -> RealTool {
     RealTool {
         config_rel: Some(rel.to_owned()),
         tool_files: vec![(rel.to_owned(), bytes.to_vec())],
@@ -64,21 +64,21 @@ pub(super) fn bound_tool(rel: &str, bytes: &[u8]) -> RealTool {
     }
 }
 
-pub(super) fn rustfmt_tool() -> RealTool {
+pub(in super) fn rustfmt_tool() -> RealTool {
     RealTool {
         edition: Some("2021".to_owned()),
         ..bound_tool("rustfmt.toml", b"")
     }
 }
 
-pub(super) fn gofumpt_tool() -> RealTool {
+pub(in super) fn gofumpt_tool() -> RealTool {
     RealTool {
         edition: Some("go1.26".to_owned()),
         ..plain_tool()
     }
 }
 
-pub(super) fn upstream_file(name: &str, body: &str) -> tempfile::NamedTempFile {
+pub(in super) fn upstream_file(name: &str, body: &str) -> tempfile::NamedTempFile {
     let mut file = tempfile::Builder::new()
         .prefix(format!("dx-delegated-{name}-").as_str())
         .tempfile_in(std::env::temp_dir())
@@ -87,7 +87,7 @@ pub(super) fn upstream_file(name: &str, body: &str) -> tempfile::NamedTempFile {
     file
 }
 
-pub(super) fn roslyn_exit_key(sarif: &Path) -> String {
+pub(in super) fn roslyn_exit_key(sarif: &Path) -> String {
     let stem = sarif
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -95,7 +95,7 @@ pub(super) fn roslyn_exit_key(sarif: &Path) -> String {
     format!("dx-roslyn/{stem}/exit")
 }
 
-pub(super) fn delegated_tool(path: PathBuf) -> RealTool {
+pub(in super) fn delegated_tool(path: PathBuf) -> RealTool {
     RealTool {
         binary: PathBuf::new(),
         tool_files: vec![(roslyn_exit_key(&path), b"0\n".to_vec())],
@@ -104,7 +104,7 @@ pub(super) fn delegated_tool(path: PathBuf) -> RealTool {
     }
 }
 
-pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBackend {
+pub(in super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBackend {
     let mut tools = BTreeMap::new();
     tools.insert(tool_id.to_owned(), tool);
     RealBackend {
@@ -118,13 +118,13 @@ pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBa
     }
 }
 
-pub(super) fn single(path: &str, text: &str) -> BTreeMap<String, String> {
+pub(in super) fn single(path: &str, text: &str) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     files.insert(path.to_owned(), text.to_owned());
     files
 }
 
-pub(super) fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
+pub(in super) fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec {
     StageSpec {
         tool_id: tool.to_owned(),
         class_ids: classes.iter().map(ToString::to_string).collect(),
@@ -132,18 +132,18 @@ pub(super) fn stage(tool: &str, classes: &[&str], sources: &[&str]) -> StageSpec
     }
 }
 
-pub(super) fn file(path: &str, body: &str) -> FileInput {
+pub(in super) fn file(path: &str, body: &str) -> FileInput {
     FileInput {
         path: path.to_owned(),
         bytes: body.as_bytes().to_vec(),
     }
 }
 
-pub(super) fn assert_hermetic(env: &[(OsString, OsString)]) {
+pub(in super) fn assert_hermetic(env: &[(OsString, OsString)]) {
     assert_hermetic_with(env, false);
 }
 
-pub(super) fn assert_hermetic_scratch_home(env: &[(OsString, OsString)]) {
+pub(in super) fn assert_hermetic_scratch_home(env: &[(OsString, OsString)]) {
     assert_hermetic_with(env, true);
 }
 
@@ -197,13 +197,13 @@ fn assert_hermetic_with(env: &[(OsString, OsString)], allow_scratch_home: bool) 
     assert_eq!(pinned("TZ"), OsString::from("UTC"));
 }
 
-pub(super) fn last_file(argv: &[OsString]) -> String {
+pub(in super) fn last_file(argv: &[OsString]) -> String {
     argv.last()
         .map(|arg| arg.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
 
-pub(super) fn trim_end(line: &[u8]) -> &[u8] {
+pub(in super) fn trim_end(line: &[u8]) -> &[u8] {
     let mut end = line.len();
     while end > 0 && (line[end - 1] == b' ' || line[end - 1] == b'\t') {
         end -= 1;
@@ -211,7 +211,7 @@ pub(super) fn trim_end(line: &[u8]) -> &[u8] {
     &line[..end]
 }
 
-pub(super) fn roundtrip_rustfmt(
+pub(in super) fn roundtrip_rustfmt(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -304,7 +304,7 @@ fn module_tree(file: &Path, tree: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn module_files(argv: &[OsString]) -> Result<Vec<PathBuf>, String> {
+pub(in super) fn module_files(argv: &[OsString]) -> Result<Vec<PathBuf>, String> {
     let mut tree = Vec::new();
     for arg in argv.iter().skip(1) {
         let path = Path::new(arg);
@@ -321,7 +321,7 @@ fn has_trailing_space(bytes: &[u8]) -> bool {
         .any(|line| line.ends_with(b" ") || line.ends_with(b"\t"))
 }
 
-pub(super) fn module_rustfmt(
+pub(in super) fn module_rustfmt(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -365,7 +365,7 @@ pub(super) fn module_rustfmt(
     })
 }
 
-pub(super) fn placeholder_children_rustfmt(
+pub(in super) fn placeholder_children_rustfmt(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -389,7 +389,7 @@ pub(super) fn placeholder_children_rustfmt(
     module_rustfmt(argv, cwd, env)
 }
 
-pub(super) fn unclosed_rustfmt(
+pub(in super) fn unclosed_rustfmt(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -417,7 +417,7 @@ pub(super) fn unclosed_rustfmt(
     })
 }
 
-pub(super) fn buildifier_plain(
+pub(in super) fn buildifier_plain(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -431,10 +431,10 @@ pub(super) fn buildifier_plain(
     })
 }
 
-pub(super) const BUILDIFIER_INVALID: &str =
+pub(in super) const BUILDIFIER_INVALID: &str =
     r#"{"files":[{"filename":"FILE","formatted":false,"valid":false,"warnings":[]}]}"#;
 
-pub(super) fn buildifier_invalid(
+pub(in super) fn buildifier_invalid(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -449,7 +449,7 @@ pub(super) fn buildifier_invalid(
     })
 }
 
-pub(super) fn buildifier_hinted(
+pub(in super) fn buildifier_hinted(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -462,7 +462,7 @@ pub(super) fn buildifier_hinted(
     buildifier_plain(argv, cwd, env)
 }
 
-pub(super) fn buildifier_far(
+pub(in super) fn buildifier_far(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -476,7 +476,7 @@ pub(super) fn buildifier_far(
     })
 }
 
-pub(super) fn garbage_stdout(
+pub(in super) fn garbage_stdout(
     _argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -489,15 +489,15 @@ pub(super) fn garbage_stdout(
     })
 }
 
-pub(super) const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"FILE","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#;
-pub(super) const BIOME_LINT_CLEAN: &str =
+pub(in super) const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"FILE","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#;
+pub(in super) const BIOME_LINT_CLEAN: &str =
     r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[],"command":"lint"}"#;
-pub(super) const BIOME_FMT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"FILE","start":{"line":0,"column":0},"end":{"line":0,"column":0}}}],"command":"format"}"#;
-pub(super) const BIOME_FMT_CLEAN: &str = r#"{"summary":{},"diagnostics":[],"command":"format"}"#;
-pub(super) const ESLINT_DIRTY: &str = r#"[{"filePath":"FILE","messages":[{"ruleId":"no-unused-vars","severity":2,"message":"'unusedVar' is assigned a value but never used.","line":1,"column":7,"endLine":1,"endColumn":16}],"errorCount":1,"warningCount":0}]"#;
-pub(super) const KEEP_SORTED_DIRTY: &str = "# keep-sorted start\nc\nb\na\n# keep-sorted end\n";
-pub(super) const KEEP_SORTED_CLEAN: &str = "# keep-sorted start\na\nb\nc\n# keep-sorted end\n";
-pub(super) const KEEP_SORTED_MESSAGE: &str = "These lines are out of order.";
+pub(in super) const BIOME_FMT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"FILE","start":{"line":0,"column":0},"end":{"line":0,"column":0}}}],"command":"format"}"#;
+pub(in super) const BIOME_FMT_CLEAN: &str = r#"{"summary":{},"diagnostics":[],"command":"format"}"#;
+pub(in super) const ESLINT_DIRTY: &str = r#"[{"filePath":"FILE","messages":[{"ruleId":"no-unused-vars","severity":2,"message":"'unusedVar' is assigned a value but never used.","line":1,"column":7,"endLine":1,"endColumn":16}],"errorCount":1,"warningCount":0}]"#;
+pub(in super) const KEEP_SORTED_DIRTY: &str = "# keep-sorted start\nc\nb\na\n# keep-sorted end\n";
+pub(in super) const KEEP_SORTED_CLEAN: &str = "# keep-sorted start\na\nb\nc\n# keep-sorted end\n";
+pub(in super) const KEEP_SORTED_MESSAGE: &str = "These lines are out of order.";
 
 fn keep_sorted_block(text: &str) -> Option<(usize, usize, Vec<&str>)> {
     let lines: Vec<&str> = text.lines().collect();
@@ -511,7 +511,7 @@ fn keep_sorted_block(text: &str) -> Option<(usize, usize, Vec<&str>)> {
     Some((start, end, lines[start + 1..end].to_vec()))
 }
 
-pub(super) fn keep_sorted_behavior(
+pub(in super) fn keep_sorted_behavior(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -577,7 +577,7 @@ pub(super) fn keep_sorted_behavior(
     })
 }
 
-pub(super) fn keep_sorted_multi_behavior(
+pub(in super) fn keep_sorted_multi_behavior(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -632,14 +632,14 @@ pub(super) fn keep_sorted_multi_behavior(
     })
 }
 
-pub(super) fn biome_config_dir_arg(argv: &[OsString]) -> String {
+pub(in super) fn biome_config_dir_arg(argv: &[OsString]) -> String {
     argv.windows(2)
         .find(|pair| pair[0] == "--config-path")
         .map(|pair| pair[1].to_string_lossy().into_owned())
         .expect("--config-path is always passed")
 }
 
-pub(super) fn roundtrip_biome(
+pub(in super) fn roundtrip_biome(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -730,7 +730,7 @@ pub(super) fn roundtrip_biome(
     })
 }
 
-pub(super) fn biome_defaults(
+pub(in super) fn biome_defaults(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -746,7 +746,7 @@ pub(super) fn biome_defaults(
     roundtrip_biome(argv, cwd, env)
 }
 
-pub(super) fn biome_hinted(
+pub(in super) fn biome_hinted(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -765,7 +765,7 @@ pub(super) fn biome_hinted(
     roundtrip_biome(argv, cwd, env)
 }
 
-pub(super) fn roundtrip_gplint(
+pub(in super) fn roundtrip_gplint(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -809,7 +809,7 @@ pub(super) fn roundtrip_gplint(
     })
 }
 
-pub(super) fn roundtrip_graphql_eslint(
+pub(in super) fn roundtrip_graphql_eslint(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -855,7 +855,7 @@ pub(super) fn roundtrip_graphql_eslint(
     })
 }
 
-pub(super) fn roundtrip_eslint(
+pub(in super) fn roundtrip_eslint(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -907,7 +907,7 @@ pub(super) fn roundtrip_eslint(
     })
 }
 
-pub(super) fn roundtrip_prettier(
+pub(in super) fn roundtrip_prettier(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -969,7 +969,7 @@ pub(super) fn roundtrip_prettier(
     })
 }
 
-pub(super) fn missing_spawn(
+pub(in super) fn missing_spawn(
     _argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -978,7 +978,7 @@ pub(super) fn missing_spawn(
     Err(io::Error::new(io::ErrorKind::NotFound, "no such binary"))
 }
 
-pub(super) fn fatal_fix(
+pub(in super) fn fatal_fix(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -992,7 +992,7 @@ pub(super) fn fatal_fix(
     })
 }
 
-pub(super) fn taplo_either(
+pub(in super) fn taplo_either(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1017,7 +1017,7 @@ pub(super) fn taplo_either(
     })
 }
 
-pub(super) fn taplo_reads_disk(
+pub(in super) fn taplo_reads_disk(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1049,7 +1049,7 @@ pub(super) fn taplo_reads_disk(
     })
 }
 
-pub(super) fn taplo_garbage(
+pub(in super) fn taplo_garbage(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1063,7 +1063,7 @@ pub(super) fn taplo_garbage(
     })
 }
 
-pub(super) fn assert_ruff_hermetic(argv: &[OsString], env: &[(OsString, OsString)]) {
+pub(in super) fn assert_ruff_hermetic(argv: &[OsString], env: &[(OsString, OsString)]) {
     assert_hermetic(env);
     assert!(
         argv.iter().any(|arg| arg == "--no-cache"),
@@ -1075,7 +1075,7 @@ pub(super) fn assert_ruff_hermetic(argv: &[OsString], env: &[(OsString, OsString
     );
 }
 
-pub(super) fn roundtrip_ruff(
+pub(in super) fn roundtrip_ruff(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1088,7 +1088,7 @@ pub(super) fn roundtrip_ruff(
     ruff_behavior(argv)
 }
 
-pub(super) fn roundtrip_ruff_hinted(
+pub(in super) fn roundtrip_ruff_hinted(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1105,7 +1105,7 @@ pub(super) fn roundtrip_ruff_hinted(
     ruff_behavior(argv)
 }
 
-pub(super) fn ruff_behavior(argv: &[OsString]) -> io::Result<ChildOutput> {
+pub(in super) fn ruff_behavior(argv: &[OsString]) -> io::Result<ChildOutput> {
     let file = last_file(argv);
     let bytes = std::fs::read(&file).expect("checked file is materialized");
     let text = String::from_utf8(bytes).expect("fix bytes stay UTF-8");
@@ -1179,7 +1179,7 @@ pub(super) fn ruff_behavior(argv: &[OsString]) -> io::Result<ChildOutput> {
     })
 }
 
-pub(super) fn ruff_multi_behavior(
+pub(in super) fn ruff_multi_behavior(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1217,7 +1217,7 @@ pub(super) fn ruff_multi_behavior(
     })
 }
 
-pub(super) fn roundtrip_ty(
+pub(in super) fn roundtrip_ty(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1251,7 +1251,7 @@ pub(super) fn roundtrip_ty(
     })
 }
 
-pub(super) fn roundtrip_pydoclint(
+pub(in super) fn roundtrip_pydoclint(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1281,7 +1281,7 @@ pub(super) fn roundtrip_pydoclint(
     })
 }
 
-pub(super) fn vale_hinted(
+pub(in super) fn vale_hinted(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1299,7 +1299,7 @@ pub(super) fn vale_hinted(
     })
 }
 
-pub(super) fn roundtrip_redocly(
+pub(in super) fn roundtrip_redocly(
     argv: &[OsString],
     cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1394,7 +1394,7 @@ fn ruff_style_notebook(mut notebook: serde_json::Value) -> Vec<u8> {
     out
 }
 
-pub(super) fn ruff_notebook_behavior(
+pub(in super) fn ruff_notebook_behavior(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],
@@ -1497,7 +1497,7 @@ fn notebook_outputs_cli(argv: &[OsString]) -> ChildOutput {
     }
 }
 
-pub(super) fn notebook_outputs_behavior(
+pub(in super) fn notebook_outputs_behavior(
     argv: &[OsString],
     _cwd: &Path,
     _env: &[(OsString, OsString)],
@@ -1505,7 +1505,7 @@ pub(super) fn notebook_outputs_behavior(
     Ok(notebook_outputs_cli(argv))
 }
 
-pub(super) fn notebook_outputs_tampering_behavior(
+pub(in super) fn notebook_outputs_tampering_behavior(
     argv: &[OsString],
     _cwd: &Path,
     _env: &[(OsString, OsString)],
@@ -1523,7 +1523,7 @@ pub(super) fn notebook_outputs_tampering_behavior(
     Ok(out)
 }
 
-pub(super) fn notebook_outputs_malformed_behavior(
+pub(in super) fn notebook_outputs_malformed_behavior(
     _argv: &[OsString],
     _cwd: &Path,
     _env: &[(OsString, OsString)],
@@ -1535,7 +1535,7 @@ pub(super) fn notebook_outputs_malformed_behavior(
     })
 }
 
-pub(super) fn notebook_outputs_crash_behavior(
+pub(in super) fn notebook_outputs_crash_behavior(
     _argv: &[OsString],
     _cwd: &Path,
     _env: &[(OsString, OsString)],
@@ -1547,7 +1547,7 @@ pub(super) fn notebook_outputs_crash_behavior(
     })
 }
 
-pub(super) fn notebook_outputs_missing_behavior(
+pub(in super) fn notebook_outputs_missing_behavior(
     _argv: &[OsString],
     _cwd: &Path,
     _env: &[(OsString, OsString)],
@@ -1596,9 +1596,9 @@ fn scratch_home_checker_accepts_home_under_tmpdir() {
     assert_hermetic_scratch_home(&hermetic_env(Some("/scratch/t/home")));
 }
 
-pub(super) const MISSPELLED: &str = concat!("te", "h");
+pub(in super) const MISSPELLED: &str = concat!("te", "h");
 
-pub(super) fn typos_behavior(
+pub(in super) fn typos_behavior(
     argv: &[OsString],
     _cwd: &Path,
     env: &[(OsString, OsString)],

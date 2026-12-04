@@ -90,13 +90,13 @@ fn parse_staged(
     }
 }
 
-pub(super) const TOOL: ToolDef = ToolDef {
+pub(in super) const TOOL: ToolDef = ToolDef {
     id: "rustfmt",
     run: |backend, call| backend.check_rustfmt(call.tool, call.staged),
 };
 
 impl RealBackend {
-    pub(super) fn check_rustfmt(
+    pub(in super) fn check_rustfmt(
         &self,
         tool: &RealTool,
         staged: &StagedScratch,
@@ -143,7 +143,7 @@ impl RealBackend {
         Ok(kept)
     }
 
-    pub(super) fn rustfmt_fix_invocation(
+    pub(in super) fn rustfmt_fix_invocation(
         &self,
         tool: &RealTool,
         refs: &[&Path],
@@ -162,7 +162,7 @@ impl RealBackend {
     }
 }
 
-pub(super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> Outcome {
+pub(in super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> Outcome {
     if out.code == Some(0) {
         return Outcome::Fixed;
     }

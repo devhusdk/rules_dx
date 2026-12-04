@@ -1,5 +1,14 @@
 use serde::{Deserialize, Serialize};
 
+pub(in crate) const REASON_GIT: &str = "unsupported git revision";
+pub(in crate) const REASON_PRIVATE: &str = "unidentified private package";
+pub(in crate) const REASON_VERSION_SYNTAX: &str = "unsupported version syntax";
+
+pub(in crate) const UNKNOWN_SEVERITY: &str = "unknown";
+
+/// The vuln rule prefix.
+pub const VULN_RULE_PREFIX: &str = "vuln";
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 /// The locked package type.
 pub struct LockedPackage {
@@ -46,15 +55,15 @@ impl LockedPackage {
 #[serde(rename_all = "lowercase")]
 /// The advisory kind enum.
 pub enum AdvisoryKind {
+    /// The notice variant.
+    Notice,
+    /// The unmaintained variant.
+    Unmaintained,
+    /// The unsound variant.
+    Unsound,
     #[default]
     /// The vulnerability variant.
     Vulnerability,
-    /// The unsound variant.
-    Unsound,
-    /// The unmaintained variant.
-    Unmaintained,
-    /// The notice variant.
-    Notice,
     /// The yanked variant.
     Yanked,
 }
@@ -76,6 +85,7 @@ impl AdvisoryKind {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 /// The advisory type.
+#[non_exhaustive]
 pub struct Advisory {
     /// The id.
     pub id: String,
@@ -96,34 +106,42 @@ pub struct Advisory {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The vuln finding type.
+#[non_exhaustive]
 pub struct VulnFinding {
     /// The advisory.
     pub advisory: String,
-    /// The package.
-    pub package: String,
-    /// The version.
-    pub version: String,
-    /// The set.
-    pub set: String,
-    /// The severity.
-    pub severity: String,
-    /// The level.
-    pub level: &'static str,
     /// The fixed.
     pub fixed: Vec<String>,
     /// The kind.
     pub kind: AdvisoryKind,
+    /// The level.
+    pub level: &'static str,
+    /// The package.
+    pub package: String,
+    /// The set.
+    pub set: String,
+    /// The severity.
+    pub severity: String,
+    /// The version.
+    pub version: String,
 }
-
-pub(in crate) const REASON_GIT: &str = "unsupported git revision";
-pub(in crate) const REASON_PRIVATE: &str = "unidentified private package";
-pub(in crate) const REASON_VERSION_SYNTAX: &str = "unsupported version syntax";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate) enum VersionScope {
     Affected,
-    Unaffected,
     Incomplete,
+    Unaffected,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The unassessed type.
+pub struct Unassessed {
+    /// The package.
+    pub package: String,
+    /// The reason.
+    pub reason: &'static str,
+    /// The set.
+    pub set: String,
 }
 
 pub(in crate) fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> VersionScope {
@@ -137,22 +155,6 @@ pub(in crate) fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> 
     }
     result
 }
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-/// The unassessed type.
-pub struct Unassessed {
-    /// The package.
-    pub package: String,
-    /// The set.
-    pub set: String,
-    /// The reason.
-    pub reason: &'static str,
-}
-
-pub(in crate) const UNKNOWN_SEVERITY: &str = "unknown";
-
-/// The vuln rule prefix.
-pub const VULN_RULE_PREFIX: &str = "vuln";
 
 #[must_use]
 pub(in crate) fn normalize_level(severity: &str) -> &'static str {

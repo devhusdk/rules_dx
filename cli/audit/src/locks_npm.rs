@@ -1,8 +1,10 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 use std::collections;
 use std::path::Path;
+
+const PACKAGE_LOCK_VERSION: u64 = 3;
 
 #[must_use]
 pub(in crate) fn is_npm_git_reference(text: &str) -> bool {
@@ -65,7 +67,7 @@ pub(in crate) fn package_lock_name(path: &str) -> Option<String> {
     }
     if last.contains('/') {
         let parts: Vec<&str> = last.split('/').collect();
-        if let [scope, name] = parts.as_slice()
+        if let &[ref scope, ref name] = parts.as_slice()
             && !scope.is_empty()
             && !name.is_empty()
         {
@@ -137,8 +139,6 @@ fn entry_text(
             }),
     }
 }
-
-const PACKAGE_LOCK_VERSION: u64 = 3;
 
 fn check_package_lock_version(
     object: &serde_json::Map<String, serde_json::Value>,
@@ -222,7 +222,13 @@ pub fn parse_package_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             });
         }
     }
-    out.sort_by(|left, right| (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version && earlier.is_git == later.is_git);
+    out.sort_by(|left, right| {
+        (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git))
+    });
+    out.dedup_by(|later, earlier| {
+        earlier.name == later.name
+            && earlier.version == later.version
+            && earlier.is_git == later.is_git
+    });
     Ok(out)
 }

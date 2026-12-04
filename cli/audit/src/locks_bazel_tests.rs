@@ -5,6 +5,10 @@ const DIGEST_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const DIGEST_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const ARCHIVE_SHA: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 
+const HTTP_FILE: &str = "@@bazel_tools//tools/build_defs/repo:http.bzl%http_file";
+const EXT_A: &str = "@@rules_a+//:ext.bzl%a";
+const EXT_B: &str = "@@rules_b+//:ext.bzl%b";
+
 fn no_includes(label: &str) -> Result<String, DxError> {
     Err(dx_error::DxError::failure(format!("no include {label}")))
 }
@@ -26,7 +30,7 @@ fn lock(modules: &[(&str, &str)]) -> String {
         format!("{REGISTRY}/bazel_registry.json"),
         serde_json::json!(DIGEST_B),
     )]);
-    for (name, version) in modules {
+    for &(ref name, ref version) in modules {
         hashes.extend([(
             format!("{REGISTRY}/modules/{name}/{version}/MODULE.bazel"),
             serde_json::json!(DIGEST_B),
@@ -444,10 +448,6 @@ archive_override(module_name = "rules_foo", urls = "https://example.com/foo.tar.
     assert_eq!(inputs[0].origin, "https://example.com/foo.tar.gz");
 }
 
-const HTTP_FILE: &str = "@@bazel_tools//tools/build_defs/repo:http.bzl%http_file";
-const EXT_A: &str = "@@rules_a+//:ext.bzl%a";
-const EXT_B: &str = "@@rules_b+//:ext.bzl%b";
-
 fn lock_with_extensions(extensions: serde_json::Value) -> String {
     let mut root: serde_json::Value = serde_json::from_str(&lock(&[])).expect("json");
     root["moduleExtensions"] = extensions;
@@ -462,9 +462,7 @@ fn spec(attributes: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({"repoRuleId": HTTP_FILE, "attributes": attributes})
 }
 
-fn extension_inputs_of(
-    extensions: serde_json::Value,
-) -> Result<Vec<BazelInput>, DxError> {
+fn extension_inputs_of(extensions: serde_json::Value) -> Result<Vec<BazelInput>, DxError> {
     inputs_of("", &lock_with_extensions(extensions))
 }
 

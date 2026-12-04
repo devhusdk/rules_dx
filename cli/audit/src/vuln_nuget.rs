@@ -2,23 +2,23 @@ use super::VersionScope;
 use core::cmp;
 use core::cmp::Ordering;
 
-fn compare_nuget_numeric(left: &str, right: &str) -> cmp::Ordering {
-    if left.len() != right.len() {
-        return left.len().cmp(&right.len());
-    }
-    left.cmp(right)
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum NugetPrereleaseLabel {
-    Numeric(String),
     Alpha(String),
+    Numeric(String),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct NugetVersion {
     parts: [String; 4],
     prerelease: Option<Vec<NugetPrereleaseLabel>>,
+}
+
+fn compare_nuget_numeric(left: &str, right: &str) -> cmp::Ordering {
+    if left.len() != right.len() {
+        return left.len().cmp(&right.len());
+    }
+    left.cmp(right)
 }
 
 fn parse_nuget_version(version: &str) -> Option<NugetVersion> {
@@ -103,7 +103,9 @@ fn parse_nuget_version(version: &str) -> Option<NugetVersion> {
                         stripped.to_owned()
                     }));
                 } else {
-                    labels.push(NugetPrereleaseLabel::Alpha(label_trimmed.to_ascii_lowercase()));
+                    labels.push(NugetPrereleaseLabel::Alpha(
+                        label_trimmed.to_ascii_lowercase(),
+                    ));
                 }
             }
             if labels.is_empty() {
@@ -137,31 +139,31 @@ pub(in crate) fn nuget_compare(left: &str, right: &str) -> core::cmp::Ordering {
                     for pair in left_labels.iter().zip(&right_labels) {
                         match pair {
                             (
-                                NugetPrereleaseLabel::Numeric(left_num),
-                                NugetPrereleaseLabel::Numeric(right_num),
+                                &NugetPrereleaseLabel::Numeric(ref left_num),
+                                &NugetPrereleaseLabel::Numeric(ref right_num),
+                            ) => match compare_nuget_numeric(left_num, right_num) {
+                                Ordering::Equal => continue,
+                                other @ (Ordering::Less | Ordering::Greater) => return other,
+                            },
+                            (
+                                &NugetPrereleaseLabel::Numeric(_),
+                                &NugetPrereleaseLabel::Alpha(_),
                             ) => {
-                                match compare_nuget_numeric(left_num, right_num) {
-                                    Ordering::Equal => continue,
-                                    other @ (Ordering::Less
-                                    | Ordering::Greater) => return other,
-                                }
-                            }
-                            (NugetPrereleaseLabel::Numeric(_), NugetPrereleaseLabel::Alpha(_)) => {
                                 return Ordering::Less;
                             }
-                            (NugetPrereleaseLabel::Alpha(_), NugetPrereleaseLabel::Numeric(_)) => {
+                            (
+                                &NugetPrereleaseLabel::Alpha(_),
+                                &NugetPrereleaseLabel::Numeric(_),
+                            ) => {
                                 return Ordering::Greater;
                             }
                             (
-                                NugetPrereleaseLabel::Alpha(left_text),
-                                NugetPrereleaseLabel::Alpha(right_text),
-                            ) => {
-                                match left_text.cmp(right_text) {
-                                    Ordering::Equal => continue,
-                                    other @ (Ordering::Less
-                                    | Ordering::Greater) => return other,
-                                }
-                            }
+                                &NugetPrereleaseLabel::Alpha(ref left_text),
+                                &NugetPrereleaseLabel::Alpha(ref right_text),
+                            ) => match left_text.cmp(right_text) {
+                                Ordering::Equal => continue,
+                                other @ (Ordering::Less | Ordering::Greater) => return other,
+                            },
                         }
                     }
                     left_labels.len().cmp(&right_labels.len())
@@ -245,7 +247,7 @@ pub(in crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
         return VersionScope::Incomplete;
     }
     let parts: Vec<&str> = inner.split(',').collect();
-    if let [only] = parts.as_slice() {
+    if let &[ref only] = parts.as_slice() {
         let bound = only.trim();
         if bound.is_empty() {
             return VersionScope::Incomplete;
@@ -258,7 +260,7 @@ pub(in crate) fn nuget_assess(scope: &str, version: &str) -> VersionScope {
         }
         return scope_from(nuget_version_eq(bound, version_trimmed));
     }
-    let [lower, upper] = parts.as_slice() else {
+    let &[ref lower, ref upper] = parts.as_slice() else {
         return VersionScope::Incomplete;
     };
     let lower_trimmed = lower.trim().to_owned();

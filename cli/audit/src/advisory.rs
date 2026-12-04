@@ -1,5 +1,5 @@
-use std::path::{Path, PathBuf};
 use std::env;
+use std::path::{Path, PathBuf};
 
 /// The code advisory refresh failed.
 pub const CODE_ADVISORY_REFRESH_FAILED: &str = "advisory_refresh_failed";
@@ -10,6 +10,9 @@ pub const CACHE_REL: &str = ".dx/local/advisory";
 pub(in crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
 
 pub(in crate) const TRIVY_DIR: &str = "trivy";
+
+/// The pypi family.
+pub const PYPI_FAMILY: &str = "pypi";
 
 #[must_use]
 /// Advisory family.
@@ -33,9 +36,6 @@ pub fn yanked_family(set: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-
-/// The pypi family.
-pub const PYPI_FAMILY: &str = "pypi";
 
 #[must_use]
 /// Advisory source.

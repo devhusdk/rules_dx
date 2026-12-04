@@ -90,7 +90,7 @@ fn npm_branch_assess(branch: &str, locked: &Version) -> VersionScope {
 
 fn npm_bounds<'t>(tokens: &'t [&'t str], hyphen: bool) -> Vec<&'t str> {
     match tokens {
-        [first, _, last] if hyphen => vec![*first, *last],
+        &[ref first, _, ref last] if hyphen => vec![*first, *last],
         _ => tokens.to_vec(),
     }
 }
@@ -98,7 +98,7 @@ fn npm_bounds<'t>(tokens: &'t [&'t str], hyphen: bool) -> Vec<&'t str> {
 fn npm_normalize_branch(branch: &str) -> String {
     let source = branch.replace(',', " ");
     let tokens: Vec<&str> = source.split_whitespace().collect();
-    if let [first, "-", last] = tokens.as_slice()
+    if let &[ref first, "-", ref last] = tokens.as_slice()
         && npm_is_bare_wildcard(last)
     {
         let bound = if npm_is_bare_wildcard(first) {
@@ -108,7 +108,7 @@ fn npm_normalize_branch(branch: &str) -> String {
         };
         return format!(">={bound}");
     }
-    if let [only] = tokens.as_slice()
+    if let &[ref only] = tokens.as_slice()
         && npm_is_bare_wildcard(only)
     {
         return "*".to_owned();
@@ -156,7 +156,9 @@ fn npm_wildcard_is_trailing(token: &str) -> bool {
 fn npm_has_leading_zero(token: &str) -> bool {
     npm_core(token).split('.').any(|part| {
         let part_trimmed = part.trim();
-        part_trimmed.len() > 1 && part_trimmed.starts_with('0') && part_trimmed.bytes().all(|byte| byte.is_ascii_digit())
+        part_trimmed.len() > 1
+            && part_trimmed.starts_with('0')
+            && part_trimmed.bytes().all(|byte| byte.is_ascii_digit())
     })
 }
 
@@ -166,8 +168,12 @@ fn npm_core(token: &str) -> &str {
         .strip_prefix('v')
         .or_else(|| token_trimmed.strip_prefix('V'))
         .unwrap_or(token_trimmed);
-    let token_release = token_unprefixed.split_once('+').map_or(token_unprefixed, |(before, _)| before);
-    token_release.split_once('-').map_or(token_release, |(before, _)| before)
+    let token_release = token_unprefixed
+        .split_once('+')
+        .map_or(token_unprefixed, |(before, _)| before);
+    token_release
+        .split_once('-')
+        .map_or(token_release, |(before, _)| before)
 }
 
 fn npm_is_bare_wildcard(token: &str) -> bool {

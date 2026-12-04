@@ -1,5 +1,11 @@
 use super::AuditFamily;
 
+/// The exit success.
+pub const EXIT_SUCCESS: i32 = dx_error::EXIT_SUCCESS;
+
+/// The exit failure.
+pub const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// The family status enum.
 pub enum FamilyStatus {
@@ -22,16 +28,11 @@ pub struct FamilyOutcome {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The audit report type.
+#[non_exhaustive]
 pub struct AuditReport {
     /// The outcomes.
     pub outcomes: Vec<FamilyOutcome>,
 }
-
-/// The exit success.
-pub const EXIT_SUCCESS: i32 = dx_error::EXIT_SUCCESS;
-
-/// The exit failure.
-pub const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
 
 impl AuditFamily {
     fn order(self) -> u8 {
@@ -53,15 +54,6 @@ impl AuditReport {
     }
 
     #[must_use]
-    pub(in crate) fn is_clean(&self) -> bool {
-        !self.outcomes.is_empty()
-            && self
-                .outcomes
-                .iter()
-                .all(|outcome| outcome.status == FamilyStatus::Clean)
-    }
-
-    #[must_use]
     /// Incomplete.
     #[inline]
     pub fn incomplete(&self) -> Vec<AuditFamily> {
@@ -70,6 +62,15 @@ impl AuditReport {
             .filter(|outcome| outcome.status == FamilyStatus::Incomplete)
             .map(|outcome| outcome.family)
             .collect()
+    }
+
+    #[must_use]
+    pub(in crate) fn is_clean(&self) -> bool {
+        !self.outcomes.is_empty()
+            && self
+                .outcomes
+                .iter()
+                .all(|outcome| outcome.status == FamilyStatus::Clean)
     }
 }
 

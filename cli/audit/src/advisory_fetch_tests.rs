@@ -1,8 +1,8 @@
 use super::*;
-use crate::vuln::parse_snapshot;
 use crate::advisory;
 use crate::vuln;
 use crate::vuln::LockedPackage;
+use crate::vuln::parse_snapshot;
 use std::fs;
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -35,7 +35,7 @@ fn entries() -> Vec<(String, Vec<u8>)> {
 
 fn zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut writer = dx_archive::ZipWriter::new();
-    for (name, body) in entries {
+    for &(ref name, ref body) in entries {
         writer.add_file(name, body, 0o644).expect("add");
     }
     writer.finish().expect("zip")
@@ -57,7 +57,10 @@ fn an_osv_archive_becomes_one_snapshot_the_audit_can_read() {
     );
     assert!(matches!(
         osv_records("cargo", b"not a zip"),
-        Err(FetchError::Archive { .. })
+        Err(FetchError::Archive {
+            family: _family,
+            detail: _detail
+        })
     ));
 }
 
@@ -77,7 +80,14 @@ fn every_broken_entry_is_reported_with_its_name() {
     for body in ["{", "", "[{\"id\":}]"] {
         let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("broken JSON");
         assert!(
-            matches!(error, FetchError::BadEntryJson { .. }),
+            matches!(
+                error,
+                FetchError::BadEntryJson {
+                    family: _family,
+                    name: _name,
+                    detail: _detail
+                }
+            ),
             "{body:?}: {error}"
         );
         assert!(error.to_string().contains("all/1.json"), "{error}");
@@ -85,7 +95,14 @@ fn every_broken_entry_is_reported_with_its_name() {
     for body in ["42", "\"text\"", "null", "true"] {
         let error = merge_entries("cargo", &[entry("all/1.json", body)]).expect_err("not one");
         assert!(
-            matches!(error, FetchError::BadEntry { .. }),
+            matches!(
+                error,
+                FetchError::BadEntry {
+                    family: _family,
+                    name: _name,
+                    detail: _detail
+                }
+            ),
             "{body:?}: {error}"
         );
         assert!(error.to_string().contains("all/1.json"), "{error}");
@@ -159,7 +176,7 @@ fn a_refused_url_stops_the_whole_batch_before_any_transfer() {
         (url, copy.clone()),
         ("http://osv.dev/all.zip".to_owned(), dir.path().join("x")),
     ]);
-    assert!(matches!(result, Err(FetchError::BadUrl { .. })));
+    assert!(matches!(result, Err(FetchError::BadUrl { url: _url })));
     assert!(!copy.exists());
 }
 
@@ -180,7 +197,10 @@ fn an_unreachable_host_is_reported_with_its_url() {
     let url = format!("https://127.0.0.1:{port}/all.zip");
     let result = fetch_many_with(&[(url.clone(), dir.path().join("all.zip"))], limits, 4);
     match result {
-        Err(FetchError::Fetch { url: failed, .. }) => assert_eq!(failed, url),
+        Err(FetchError::Fetch {
+            url: failed,
+            detail: _detail,
+        }) => assert_eq!(failed, url),
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -197,7 +217,10 @@ fn file_urls_are_copied_without_a_transfer() {
     let missing = advisory::file_url(&dir.path().join("gone.zip")).expect("url");
     assert!(matches!(
         fetch_many(&[(missing, destination)]),
-        Err(FetchError::Fetch { .. })
+        Err(FetchError::Fetch {
+            url: _url,
+            detail: _detail
+        })
     ));
 }
 

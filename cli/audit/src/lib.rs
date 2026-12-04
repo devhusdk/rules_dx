@@ -62,10 +62,10 @@ pub const DEFAULT_SCOPE: &str = "//...";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// The audit family enum.
 pub enum AuditFamily {
-    /// The security variant.
-    Security,
     /// The license variant.
     License,
+    /// The security variant.
+    Security,
 }
 
 impl AuditFamily {
@@ -106,9 +106,9 @@ impl AuditRequest {
     /// Effective scopes.
     #[inline]
     pub fn effective_scopes(&self) -> Vec<String> {
-        match &self.scope {
+        match self.scope {
             AuditScope::Default => vec![DEFAULT_SCOPE.to_owned()],
-            AuditScope::Only(scopes) => scopes.clone(),
+            AuditScope::Only(ref scopes) => scopes.clone(),
         }
     }
 }

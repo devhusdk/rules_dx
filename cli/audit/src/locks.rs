@@ -1,45 +1,63 @@
+#[path = "locks_bazel.rs"]
+mod locks_bazel;
+
+#[path = "locks_cabal.rs"]
+mod locks_cabal;
+
+#[path = "locks_cargo.rs"]
+mod locks_cargo;
+
+#[path = "locks_composer.rs"]
+mod locks_composer;
+
+#[path = "locks_cpan.rs"]
+mod locks_cpan;
+
+#[path = "locks_dub.rs"]
+mod locks_dub;
+
+#[path = "locks_fpm.rs"]
+mod locks_fpm;
+
+#[path = "locks_hex.rs"]
+mod locks_hex;
+
+#[path = "locks_julia.rs"]
+mod locks_julia;
+
+#[path = "locks_licenses.rs"]
+mod locks_licenses;
+
+#[path = "locks_luarocks.rs"]
+mod locks_luarocks;
+
+#[path = "locks_npm.rs"]
+mod locks_npm;
+
+#[path = "locks_opam.rs"]
+mod locks_opam;
+
+#[path = "locks_paket.rs"]
+mod locks_paket;
+
+#[path = "locks_pnpm.rs"]
+mod locks_pnpm;
+
+#[path = "locks_pub.rs"]
+mod locks_pub;
+
+#[path = "locks_ruby.rs"]
+mod locks_ruby;
+
+#[path = "locks_swift.rs"]
+mod locks_swift;
+
+#[path = "locks_uv.rs"]
+mod locks_uv;
+
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 use dx_gomod::GoReplacementTarget;
-
-#[path = "locks_bazel.rs"]
-mod locks_bazel;
-#[path = "locks_cabal.rs"]
-mod locks_cabal;
-#[path = "locks_cargo.rs"]
-mod locks_cargo;
-#[path = "locks_composer.rs"]
-mod locks_composer;
-#[path = "locks_cpan.rs"]
-mod locks_cpan;
-#[path = "locks_dub.rs"]
-mod locks_dub;
-#[path = "locks_fpm.rs"]
-mod locks_fpm;
-#[path = "locks_hex.rs"]
-mod locks_hex;
-#[path = "locks_julia.rs"]
-mod locks_julia;
-#[path = "locks_licenses.rs"]
-mod locks_licenses;
-#[path = "locks_luarocks.rs"]
-mod locks_luarocks;
-#[path = "locks_npm.rs"]
-mod locks_npm;
-#[path = "locks_opam.rs"]
-mod locks_opam;
-#[path = "locks_paket.rs"]
-mod locks_paket;
-#[path = "locks_pnpm.rs"]
-mod locks_pnpm;
-#[path = "locks_pub.rs"]
-mod locks_pub;
-#[path = "locks_ruby.rs"]
-mod locks_ruby;
-#[path = "locks_swift.rs"]
-mod locks_swift;
-#[path = "locks_uv.rs"]
-mod locks_uv;
 
 pub use locks_bazel::*;
 pub use locks_cabal::*;
@@ -61,6 +79,13 @@ pub use locks_ruby::*;
 pub use locks_swift::*;
 pub use locks_uv::*;
 
+#[cfg(test)]
+pub(in crate) use locks_npm::package_lock_name;
+#[cfg(test)]
+pub(in crate) use locks_paket::split_paket_line;
+#[cfg(test)]
+pub(in crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
+
 /// Go locked packages.
 #[inline]
 pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
@@ -74,7 +99,7 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             .replacement_for(&requirement.module, &requirement.version)
             .map(|replacement| &replacement.target)
         {
-            Some(GoReplacementTarget::FilePath(_)) => continue,
+            Some(&GoReplacementTarget::FilePath(_)) => continue,
             Some(GoReplacementTarget::Module { module, version }) => {
                 out.push(LockedPackage::new("go", module, version));
             }
@@ -184,13 +209,6 @@ pub(in crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
     }
     None
 }
-
-#[cfg(test)]
-pub(in crate) use locks_npm::package_lock_name;
-#[cfg(test)]
-pub(in crate) use locks_paket::split_paket_line;
-#[cfg(test)]
-pub(in crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
 
 #[cfg(test)]
 #[path = "locks_tests.rs"]

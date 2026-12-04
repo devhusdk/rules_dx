@@ -6,9 +6,13 @@ use super::is_npm_git_reference;
 
 use yarn_lock_parser::parse_str;
 
-use crate::vuln::LockedPackage;
 use crate::locks;
+use crate::vuln::LockedPackage;
 use core::mem;
+
+const PNPM_LOCKFILE_MAJOR: u64 = 9;
+
+const YARN_V1_HEADER: &str = "# synthetic\n# yarn lockfile v1\n\n";
 
 fn pnpm_resolution_is_git(resolution: &yaml_serde::Value) -> bool {
     let Some(mapping) = resolution.as_mapping() else {
@@ -46,8 +50,6 @@ fn pnpm_resolution_is_git(resolution: &yaml_serde::Value) -> bool {
     false
 }
 
-const PNPM_LOCKFILE_MAJOR: u64 = 9;
-
 fn check_pnpm_lockfile_version(value: &yaml_serde::Value) -> Result<(), DxError> {
     let unsupported = |found: String| {
         DxError::failure(format!(
@@ -55,7 +57,7 @@ fn check_pnpm_lockfile_version(value: &yaml_serde::Value) -> Result<(), DxError>
         ))
     };
     let version = match value.get("lockfileVersion") {
-        None | Some(yaml_serde::Value::Null) => return Err(unsupported("(missing)".to_owned())),
+        None | Some(&yaml_serde::Value::Null) => return Err(unsupported("(missing)".to_owned())),
         Some(version) => version,
     };
     let major = if let Some(text) = version.as_str() {
@@ -99,7 +101,7 @@ fn pnpm_packages_from_value(
     out: &mut Vec<LockedPackage>,
 ) -> Result<(), DxError> {
     let packages = match value.get("packages") {
-        None | Some(yaml_serde::Value::Null) => return Ok(()),
+        None | Some(&yaml_serde::Value::Null) => return Ok(()),
         Some(packages) => packages,
     };
     let Some(mapping) = packages.as_mapping() else {
@@ -198,12 +200,16 @@ pub fn parse_pnpm_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             return Err(DxError::failure("invalid lock: missing packages"));
         }
     }
-    out.sort_by(|left, right| (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version && earlier.is_git == later.is_git);
+    out.sort_by(|left, right| {
+        (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git))
+    });
+    out.dedup_by(|later, earlier| {
+        earlier.name == later.name
+            && earlier.version == later.version
+            && earlier.is_git == later.is_git
+    });
     Ok(out)
 }
-
-const YARN_V1_HEADER: &str = "# synthetic\n# yarn lockfile v1\n\n";
 
 fn yarn_stanzas(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -293,20 +299,20 @@ fn yarn_entry_package(entry: &yarn_lock_parser::Entry) -> Option<LockedPackage> 
     let is_workspace = entry
         .descriptors
         .iter()
-        .any(|(_, range)| range.trim().starts_with("workspace:"));
+        .any(|&(_, ref range)| range.trim().starts_with("workspace:"));
     if yarn_is_local_protocol(version) || yarn_is_local_protocol(resolved) || is_workspace {
         return None;
     }
     let is_git = entry
         .descriptors
         .iter()
-        .any(|(_, range)| is_npm_git_reference(range))
+        .any(|&(_, ref range)| is_npm_git_reference(range))
         || is_npm_git_reference(version)
         || is_npm_git_reference(yarn_resolution_spec(resolved));
     let alias = entry
         .descriptors
         .iter()
-        .find_map(|(_, range)| yarn_alias_target(range))
+        .find_map(|&(_, ref range)| yarn_alias_target(range))
         .filter(|real| real != name);
     let mut package = LockedPackage {
         is_git,
@@ -368,8 +374,14 @@ pub fn parse_yarn_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             }
         }
     }
-    out.sort_by(|left, right| (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version && earlier.is_git == later.is_git);
+    out.sort_by(|left, right| {
+        (&left.name, &left.version, left.is_git).cmp(&(&right.name, &right.version, right.is_git))
+    });
+    out.dedup_by(|later, earlier| {
+        earlier.name == later.name
+            && earlier.version == later.version
+            && earlier.is_git == later.is_git
+    });
     Ok(out)
 }
 

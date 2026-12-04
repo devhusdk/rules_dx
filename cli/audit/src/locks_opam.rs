@@ -1,13 +1,13 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
 
 #[derive(Debug, Eq, PartialEq)]
 enum Token {
+    Close(char),
+    Open(char),
     Text(String),
     Word(String),
-    Open(char),
-    Close(char),
 }
 
 /// Parse opam locked.
@@ -19,9 +19,9 @@ pub fn parse_opam_locked(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         .ok_or_else(|| DxError::failure("invalid opam.locked: missing depends"))?;
     let mut out = Vec::new();
     while let Some(token) = tokens.get(index) {
-        let name = match token {
+        let name = match *token {
             Token::Close(']') => break,
-            Token::Text(name) => name,
+            Token::Text(ref name) => name,
             Token::Word(_) | Token::Open(_) | Token::Close(_) => {
                 index = index.saturating_add(1);
                 continue;
@@ -82,7 +82,8 @@ fn depends_start(tokens: &[Token]) -> Option<usize> {
             Token::Open(_) => depth = depth.saturating_add(1),
             Token::Close(_) => depth = depth.saturating_sub(1),
             Token::Word(word) if depth == 0 && word == "depends:" => {
-                return (tokens.get(index.saturating_add(1)) == Some(&Token::Open('['))).then_some(index.saturating_add(2));
+                return (tokens.get(index.saturating_add(1)) == Some(&Token::Open('[')))
+                    .then_some(index.saturating_add(2));
             }
             Token::Text(_) | Token::Word(_) => {}
         }

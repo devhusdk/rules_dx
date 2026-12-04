@@ -3,11 +3,11 @@ use super::{
     VersionScope, VulnFinding, canonical_severity, family_assess, go_assess, is_version_family,
     maven_assess, normalize_level, nuget_assess, pypi_assess, ruby_assess, split_gem_lock_version,
 };
+use crate::exception;
 use crate::exception::{
     ExceptionProblem, FindingRef, RiskException, cargo_assess, check_expiry, npm_assess,
     validate_exception,
 };
-use crate::exception;
 
 #[must_use]
 pub(in crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionScope {
@@ -41,7 +41,10 @@ pub fn exact_scope(set: &str, version: &str) -> String {
     let version_trimmed = version.trim();
     match set {
         "nuget" | "maven" => version_trimmed.to_owned(),
-        "cargo" | "go" => format!("={}", version_trimmed.split('+').next().unwrap_or(version_trimmed)),
+        "cargo" | "go" => format!(
+            "={}",
+            version_trimmed.split('+').next().unwrap_or(version_trimmed)
+        ),
         "npm" | "ruby" | "uv" | "cpan" => format!("={version_trimmed}"),
         family if is_version_family(family) => format!("={version_trimmed}"),
         _ => version_trimmed.to_owned(),
@@ -150,8 +153,8 @@ pub fn match_packages(
             findings.push(VulnFinding {
                 advisory: advisory.id.clone(),
                 package: package.name.clone(),
-                version: match &package.platform {
-                    Some(platform) => format!("{}-{platform}", package.version),
+                version: match package.platform {
+                    Some(ref platform) => format!("{}-{platform}", package.version),
                     None => package.version.clone(),
                 },
                 set: package.set.clone(),
@@ -162,8 +165,13 @@ pub fn match_packages(
             });
         }
     }
-    findings
-        .sort_by(|left, right| (&left.set, &left.package, &left.advisory).cmp(&(&right.set, &right.package, &right.advisory)));
+    findings.sort_by(|left, right| {
+        (&left.set, &left.package, &left.advisory).cmp(&(
+            &right.set,
+            &right.package,
+            &right.advisory,
+        ))
+    });
     unassessed.sort_by(|left, right| (&left.set, &left.package).cmp(&(&right.set, &right.package)));
     unassessed.dedup();
     (findings, unassessed)

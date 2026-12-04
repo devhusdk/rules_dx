@@ -75,10 +75,7 @@ fn known_severity_word(text: &str) -> Option<String> {
     }
 }
 
-fn osv_severity_text(
-    vuln: &schema::Vulnerability,
-    affected: &schema::Affected,
-) -> String {
+fn osv_severity_text(vuln: &schema::Vulnerability, affected: &schema::Affected) -> String {
     if let Some(list) = affected.severity.as_ref() {
         for entry in list {
             if let Some(word) = known_severity_word(&entry.score) {
@@ -98,8 +95,8 @@ fn osv_severity_text(
         affected.ecosystem_specific.as_ref(),
         vuln.database_specific.as_ref(),
     ] {
-        if let Some(serde_json::Value::Object(map)) = value
-            && let Some(serde_json::Value::String(score)) = map.get("severity")
+        if let Some(&serde_json::Value::Object(ref map)) = value
+            && let Some(&serde_json::Value::String(ref score)) = map.get("severity")
             && let Some(word) = known_severity_word(score)
         {
             return word;
@@ -110,8 +107,8 @@ fn osv_severity_text(
 
 fn osv_kind(affected: &schema::Affected) -> AdvisoryKind {
     let word = match affected.database_specific.as_ref() {
-        Some(serde_json::Value::Object(map)) => match map.get("informational") {
-            Some(serde_json::Value::String(word)) => word.trim().to_ascii_lowercase(),
+        Some(&serde_json::Value::Object(ref map)) => match map.get("informational") {
+            Some(&serde_json::Value::String(ref word)) => word.trim().to_ascii_lowercase(),
             _ => return AdvisoryKind::Vulnerability,
         },
         _ => return AdvisoryKind::Vulnerability,

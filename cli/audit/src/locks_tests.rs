@@ -1,8 +1,94 @@
 use super::*;
-use crate::vuln::{Advisory, LockedPackage};
 use crate::locks::locks_licenses;
 use crate::vuln;
+use crate::vuln::{Advisory, LockedPackage};
 use core::slice;
+
+const UV_LOCK: &str = r#"
+version = 1
+requires-python = ">=3.9"
+
+[manifest]
+members = ["app", "lib-one"]
+
+[[package]]
+name = "app"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [{ name = "Django" }]
+
+[[package]]
+name = "lib-one"
+version = "0.2.0"
+source = { editable = "libs/one" }
+
+[[package]]
+name = "django"
+version = "3.2.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "sqlparse"
+version = "0.4.1"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "gitdep"
+version = "1.0"
+source = { git = "https://example.com/gitdep.git?rev=abc#abc" }
+
+[[package]]
+name = "vendored"
+version = "1.0"
+source = { path = "vendor/vendored-1.0.tar.gz" }
+
+[[package]]
+name = "internal"
+version = "2.0"
+source = { registry = "https://pypi.corp.example/simple" }
+
+[[package]]
+name = "localdir"
+version = "1.0"
+source = { directory = "../localdir" }
+
+[[package]]
+name = "direct"
+version = "1.0"
+source = { url = "https://example.com/direct-1.0.whl" }
+"#;
+
+#[test]
+fn uv_lock_lists_transitive_packages_and_marks_unassessable_sources() {
+    let packages = parse_uv_lock(UV_LOCK).expect("parses");
+    let names: Vec<&str> = packages
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "direct", "django", "gitdep", "internal", "localdir", "sqlparse", "vendored"
+        ]
+    );
+    assert!(packages.iter().all(|package| package.set == "uv"));
+    let flags: Vec<(&str, bool, bool)> = packages
+        .iter()
+        .map(|package| (package.name.as_str(), package.is_git, package.is_private))
+        .collect();
+    assert_eq!(
+        flags,
+        vec![
+            ("direct", false, true),
+            ("django", false, false),
+            ("gitdep", true, false),
+            ("internal", false, true),
+            ("localdir", false, true),
+            ("sqlparse", false, false),
+            ("vendored", false, true),
+        ]
+    );
+}
 
 #[test]
 fn lock_fallback_parsers_match_normal_paths() {
@@ -520,7 +606,10 @@ fn yarn_berry_workspace_entries_are_skipped() {
 fn yarn_v1_npm_alias_is_reported_under_the_real_package() {
     let text = "# yarn lockfile v1\n\n\"alias@npm:real@^1.0.0\":\n  version \"1.2.0\"\n  resolved \"https://registry.yarnpkg.com/real/-/real-1.2.0.tgz#abc\"\n\n\"scoped@npm:@scope/real@^1\":\n  version \"1.3.0\"\n  resolved \"https://registry.yarnpkg.com/@scope/real/-/real-1.3.0.tgz#def\"\n";
     let packages = parse_yarn_lock(text).expect("parses");
-    let real = packages.iter().find(|pkg| pkg.name == "real").expect("real");
+    let real = packages
+        .iter()
+        .find(|pkg| pkg.name == "real")
+        .expect("real");
     assert_eq!(real.version, "1.2.0");
     assert_eq!(real.location.as_deref(), Some("alias"));
     assert!(
@@ -915,10 +1004,7 @@ fn license_extractors_skip_malformed_entries_without_inventing_ids() {
 
     let text = r#"{"packages":{"node_modules/str":"1.0.0","node_modules/nov":{"license":"MIT"},"node_modules/nolic":{"version":"1.0.0","license":" "}},"dependencies":{"  ":{"version":"1.0.0"},"obj":"1.0.0","nover":{"license":"MIT"},"nolic":{"version":"1.0.0","license":""}}}"#;
     let licensed = npm_licenses(text, &[]);
-    assert_eq!(
-        licensed,
-        Vec::<locks_licenses::LicensedPackage>::new()
-    );
+    assert_eq!(licensed, Vec::<locks_licenses::LicensedPackage>::new());
     assert_eq!(
         npm_licenses("[]", &[]),
         Vec::<locks_licenses::LicensedPackage>::new()
@@ -1238,92 +1324,6 @@ fn go_mod_nonselected_replacement_reports_the_original_version() {
     assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].version, "v1.2.0");
-}
-
-const UV_LOCK: &str = r#"
-version = 1
-requires-python = ">=3.9"
-
-[manifest]
-members = ["app", "lib-one"]
-
-[[package]]
-name = "app"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [{ name = "Django" }]
-
-[[package]]
-name = "lib-one"
-version = "0.2.0"
-source = { editable = "libs/one" }
-
-[[package]]
-name = "django"
-version = "3.2.0"
-source = { registry = "https://pypi.org/simple" }
-
-[[package]]
-name = "sqlparse"
-version = "0.4.1"
-source = { registry = "https://pypi.org/simple" }
-
-[[package]]
-name = "gitdep"
-version = "1.0"
-source = { git = "https://example.com/gitdep.git?rev=abc#abc" }
-
-[[package]]
-name = "vendored"
-version = "1.0"
-source = { path = "vendor/vendored-1.0.tar.gz" }
-
-[[package]]
-name = "internal"
-version = "2.0"
-source = { registry = "https://pypi.corp.example/simple" }
-
-[[package]]
-name = "localdir"
-version = "1.0"
-source = { directory = "../localdir" }
-
-[[package]]
-name = "direct"
-version = "1.0"
-source = { url = "https://example.com/direct-1.0.whl" }
-"#;
-
-#[test]
-fn uv_lock_lists_transitive_packages_and_marks_unassessable_sources() {
-    let packages = parse_uv_lock(UV_LOCK).expect("parses");
-    let names: Vec<&str> = packages
-        .iter()
-        .map(|package| package.name.as_str())
-        .collect();
-    assert_eq!(
-        names,
-        vec![
-            "direct", "django", "gitdep", "internal", "localdir", "sqlparse", "vendored"
-        ]
-    );
-    assert!(packages.iter().all(|package| package.set == "uv"));
-    let flags: Vec<(&str, bool, bool)> = packages
-        .iter()
-        .map(|package| (package.name.as_str(), package.is_git, package.is_private))
-        .collect();
-    assert_eq!(
-        flags,
-        vec![
-            ("direct", false, true),
-            ("django", false, false),
-            ("gitdep", true, false),
-            ("internal", false, true),
-            ("localdir", false, true),
-            ("sqlparse", false, false),
-            ("vendored", false, true),
-        ]
-    );
 }
 
 #[test]

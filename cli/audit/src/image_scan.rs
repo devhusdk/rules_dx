@@ -4,15 +4,15 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::advisory;
 use crate::advisory::{CACHE_REL, CODE_ADVISORY_REFRESH_FAILED, TRIVY_DIR};
 use crate::exception::RiskException;
-use crate::advisory;
 use crate::vuln;
+use core::time::Duration;
 use dx_atomic_fs::commit;
 use dx_atomic_fs::lease;
 use dx_config::conventions;
 use std::time;
-use core::time::Duration;
 
 const FETCH_TIMEOUT: time::Duration = Duration::from_mins(15);
 const LOCK_NAME: &str = "trivy.lock";
@@ -24,25 +24,18 @@ pub const IMAGE_SET: &str = "oci";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The image finding type.
+#[non_exhaustive]
 pub struct ImageFinding {
-    /// The id.
-    pub id: String,
-    /// The package.
-    pub package: String,
-    /// The installed.
-    pub installed: String,
     /// The fixed.
     pub fixed: String,
+    /// The id.
+    pub id: String,
+    /// The installed.
+    pub installed: String,
+    /// The package.
+    pub package: String,
     /// The severity.
     pub severity: String,
-}
-
-fn null_as_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 #[derive(Deserialize)]
@@ -63,16 +56,24 @@ struct ReportResult {
 
 #[derive(Deserialize)]
 struct ReportVulnerability {
-    #[serde(rename = "VulnerabilityID", default)]
-    id: String,
-    #[serde(rename = "PkgName", default)]
-    package: String,
-    #[serde(rename = "InstalledVersion", default)]
-    installed: String,
     #[serde(rename = "FixedVersion", default)]
     fixed: String,
+    #[serde(rename = "VulnerabilityID", default)]
+    id: String,
+    #[serde(rename = "InstalledVersion", default)]
+    installed: String,
+    #[serde(rename = "PkgName", default)]
+    package: String,
     #[serde(rename = "Severity", default)]
     severity: String,
+}
+
+fn null_as_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 /// Severity list.

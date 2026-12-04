@@ -1,29 +1,21 @@
-use serde::Deserialize;
-use std::path::PathBuf;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
+use serde::Deserialize;
+use std::path::PathBuf;
 
 use super::advisory;
 use super::vuln::{Advisory, AdvisoryKind};
+use core::str;
 use std::collections;
 use std::fs;
 use std::io::Cursor;
 use std::path::Path;
-use core::str;
 use std::sync::Mutex;
 use std::thread;
 
 pub(in crate) const PARALLEL_MAX: u32 = 16;
 
 const BODY_LIMIT: u64 = 2 << 30;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate) struct FetchLimits {
-    pub connect_timeout_seconds: u32,
-    pub stall_timeout_seconds: u32,
-    pub retries: u32,
-    pub retry_delay_seconds: u32,
-}
 
 pub(in crate) const DEFAULT_LIMITS: FetchLimits = FetchLimits {
     connect_timeout_seconds: 30,
@@ -32,29 +24,24 @@ pub(in crate) const DEFAULT_LIMITS: FetchLimits = FetchLimits {
     retry_delay_seconds: 5,
 };
 
+const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
+    max_entries: 1 << 21,
+    max_entry_bytes: 64 << 20,
+    max_total_bytes: 4 << 30,
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate) struct FetchLimits {
+    pub connect_timeout_seconds: u32,
+    pub retries: u32,
+    pub retry_delay_seconds: u32,
+    pub stall_timeout_seconds: u32,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 /// The fetch error enum.
+#[non_exhaustive]
 pub enum FetchError {
-    #[error("{url:?} is not an https or file URL")]
-    /// The bad url variant.
-    BadUrl {
-        /// The url.
-        url: String,
-    },
-    #[error("fetch limits {limits:?} leave no room for one transfer")]
-    /// The bad limits variant.
-    BadLimits {
-        /// The limits.
-        limits: FetchLimits,
-    },
-    #[error("could not fetch {url}: {detail}")]
-    /// The fetch variant.
-    Fetch {
-        /// The url.
-        url: String,
-        /// The detail.
-        detail: String,
-    },
     #[error("the {family} archive is unreadable: {detail}")]
     /// The archive variant.
     Archive {
@@ -62,18 +49,6 @@ pub enum FetchError {
         family: String,
         /// The detail.
         detail: String,
-    },
-    #[error("the {family} archive holds no JSON entry")]
-    /// The no json entries variant.
-    NoJsonEntries {
-        /// The family.
-        family: String,
-    },
-    #[error("the {family} data holds no advisory")]
-    /// The no advisories variant.
-    NoAdvisories {
-        /// The family.
-        family: String,
     },
     #[error("{family} entry {name:?} is not an advisory object or array: {detail}")]
     /// The bad entry variant.
@@ -95,10 +70,66 @@ pub enum FetchError {
         /// The detail.
         detail: String,
     },
+    #[error("fetch limits {limits:?} leave no room for one transfer")]
+    /// The bad limits variant.
+    BadLimits {
+        /// The limits.
+        limits: FetchLimits,
+    },
+    #[error("{url:?} is not an https or file URL")]
+    /// The bad url variant.
+    BadUrl {
+        /// The url.
+        url: String,
+    },
+    #[error("could not fetch {url}: {detail}")]
+    /// The fetch variant.
+    Fetch {
+        /// The url.
+        url: String,
+        /// The detail.
+        detail: String,
+    },
+    #[error("the {family} data holds no advisory")]
+    /// The no advisories variant.
+    NoAdvisories {
+        /// The family.
+        family: String,
+    },
+    #[error("the {family} archive holds no JSON entry")]
+    /// The no json entries variant.
+    NoJsonEntries {
+        /// The family.
+        family: String,
+    },
 }
 
-pub(in crate) fn check_fetch(downloads: &[(String, PathBuf)], limits: FetchLimits) -> Result<(), FetchError> {
-    for (url, _) in downloads {
+#[derive(Deserialize)]
+struct CpanRelease {
+    dists: collections::BTreeMap<String, CpanDistribution>,
+}
+
+#[derive(Deserialize)]
+struct CpanDistribution {
+    #[serde(default)]
+    advisories: Vec<CpanAdvisory>,
+}
+
+#[derive(Deserialize)]
+struct CpanAdvisory {
+    #[serde(default)]
+    affected_versions: Vec<String>,
+    #[serde(default)]
+    fixed_versions: Vec<String>,
+    id: String,
+    severity: Option<String>,
+}
+
+pub(in crate) fn check_fetch(
+    downloads: &[(String, PathBuf)],
+    limits: FetchLimits,
+) -> Result<(), FetchError> {
+    for &(ref url, _) in downloads {
         if !advisory::is_accepted_url(url) {
             return Err(FetchError::BadUrl { url: url.clone() });
         }
@@ -141,7 +172,7 @@ pub(in crate) fn fetch_many_with(
 ) -> Result<(), FetchError> {
     check_fetch(downloads, limits)?;
     let mut remote = Vec::new();
-    for (url, destination) in downloads {
+    for &(ref url, ref destination) in downloads {
         match advisory::file_url_path(url) {
             Some(source) => {
                 fs::copy(&source, destination).map_err(|error| FetchError::Fetch {
@@ -157,14 +188,16 @@ pub(in crate) fn fetch_many_with(
     }
     let client = client(limits)?;
     let next = AtomicUsize::new(0);
-    let workers = remote.len().min(usize::try_from(parallel_max.max(1)).unwrap_or(usize::MAX));
+    let workers = remote
+        .len()
+        .min(usize::try_from(parallel_max.max(1)).unwrap_or(usize::MAX));
     let failures = Mutex::new(Vec::new());
     thread::scope(|scope| {
         for _ in 0..workers {
             let _worker = scope.spawn(|| {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some((url, destination)) = remote.get(index) else {
+                    let Some(&(ref url, ref destination)) = remote.get(index) else {
                         return;
                     };
                     if let Err(error) = client.download_to(url, &[], destination, BODY_LIMIT) {
@@ -188,12 +221,6 @@ pub(in crate) fn fetch_many_with(
         None => Ok(()),
     }
 }
-
-const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 1 << 21,
-    max_entry_bytes: 64 << 20,
-    max_total_bytes: 4 << 30,
-};
 
 pub(in crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
     let mut entries = Vec::new();
@@ -220,7 +247,10 @@ pub(in crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, Fe
     merge_entries(family, &entries)
 }
 
-pub(in crate) fn merge_entries(family: &str, entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, FetchError> {
+pub(in crate) fn merge_entries(
+    family: &str,
+    entries: &[(String, Vec<u8>)],
+) -> Result<Vec<u8>, FetchError> {
     let mut ordered: Vec<&(String, Vec<u8>)> = entries.iter().collect();
     ordered.sort_by(|left, right| left.0.cmp(&right.0));
     if ordered.is_empty() {
@@ -229,7 +259,7 @@ pub(in crate) fn merge_entries(family: &str, entries: &[(String, Vec<u8>)]) -> R
         });
     }
     let mut advisories: Vec<serde_json::Value> = Vec::new();
-    for (name, bytes) in ordered {
+    for &(ref name, ref bytes) in ordered {
         let value: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|error| FetchError::BadEntryJson {
                 family: family.to_owned(),
@@ -275,27 +305,6 @@ pub fn records(family: &str, body: &[u8]) -> Result<Vec<u8>, FetchError> {
         detail: error.to_string(),
     })?;
     cpan_records(text)
-}
-
-#[derive(Deserialize)]
-struct CpanRelease {
-    dists: collections::BTreeMap<String, CpanDistribution>,
-}
-
-#[derive(Deserialize)]
-struct CpanDistribution {
-    #[serde(default)]
-    advisories: Vec<CpanAdvisory>,
-}
-
-#[derive(Deserialize)]
-struct CpanAdvisory {
-    id: String,
-    #[serde(default)]
-    affected_versions: Vec<String>,
-    #[serde(default)]
-    fixed_versions: Vec<String>,
-    severity: Option<String>,
 }
 
 /// Cpan records.
@@ -349,7 +358,7 @@ pub fn yanked_advisories(set: &str, yanked: &[(String, String)]) -> Vec<Advisory
     sorted.dedup();
     sorted
         .into_iter()
-        .map(|(name, version)| Advisory {
+        .map(|&(ref name, ref version)| Advisory {
             id: format!("YANKED-{version}"),
             package: name.clone(),
             versions: format!("={version}"),

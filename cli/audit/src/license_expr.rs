@@ -15,18 +15,19 @@ pub enum Tier {
 pub enum IdClass {
     /// The allow variant.
     Allow,
-    /// The review variant.
-    Review,
-    /// The deny variant.
-    Deny,
     /// The blocked variant.
     Blocked,
+    /// The deny variant.
+    Deny,
+    /// The review variant.
+    Review,
     /// The unlisted variant.
     Unlisted,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord)]
 /// The tier outcome enum.
+#[non_exhaustive]
 pub enum TierOutcome {
     /// The allow variant.
     Allow,
@@ -38,7 +39,13 @@ pub enum TierOutcome {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The license expr enum.
+#[non_exhaustive]
 pub enum LicenseExpr {
+    /// The and variant.
+    And(
+        /// The and value.
+        Vec<LicenseExpr>,
+    ),
     /// The ident variant.
     Ident(
         /// The ident value.
@@ -49,11 +56,8 @@ pub enum LicenseExpr {
         /// The or value.
         Vec<LicenseExpr>,
     ),
-    /// The and variant.
-    And(
-        /// The and value.
-        Vec<LicenseExpr>,
-    ),
+    /// The unknown variant.
+    Unknown,
     /// The with variant.
     With {
         /// The base.
@@ -63,8 +67,6 @@ pub enum LicenseExpr {
         /// The text.
         text: String,
     },
-    /// The unknown variant.
-    Unknown,
 }
 
 #[must_use]
@@ -100,8 +102,8 @@ pub(in crate) fn parse_license(text: &str) -> LicenseExpr {
 }
 
 fn leaf_expr(req: &expression::ExpressionReq) -> LicenseExpr {
-    match &req.req.addition {
-        Some(addition) => {
+    match req.req.addition {
+        Some(ref addition) => {
             let base = req.req.license.to_string();
             let exception = addition.to_string();
             LicenseExpr::With {
@@ -117,17 +119,31 @@ fn leaf_expr(req: &expression::ExpressionReq) -> LicenseExpr {
 fn merge_or(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
     let mut disjuncts = match lhs {
         LicenseExpr::Or(items) => items,
-        other @ (LicenseExpr::Ident(_)
-        | LicenseExpr::And(_)
-        | LicenseExpr::With { .. }
-        | LicenseExpr::Unknown) => vec![other],
+        other @ (LicenseExpr::Ident(_) | LicenseExpr::And(_) | LicenseExpr::Unknown) => vec![other],
+        LicenseExpr::With {
+            base,
+            exception,
+            text,
+        } => vec![LicenseExpr::With {
+            base,
+            exception,
+            text,
+        }],
     };
     match rhs {
         LicenseExpr::Or(mut items) => disjuncts.append(&mut items),
-        other @ (LicenseExpr::Ident(_)
-        | LicenseExpr::And(_)
-        | LicenseExpr::With { .. }
-        | LicenseExpr::Unknown) => disjuncts.push(other),
+        other @ (LicenseExpr::Ident(_) | LicenseExpr::And(_) | LicenseExpr::Unknown) => {
+            disjuncts.push(other);
+        }
+        LicenseExpr::With {
+            base,
+            exception,
+            text,
+        } => disjuncts.push(LicenseExpr::With {
+            base,
+            exception,
+            text,
+        }),
     }
     LicenseExpr::Or(disjuncts)
 }
@@ -135,17 +151,31 @@ fn merge_or(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
 fn merge_and(lhs: LicenseExpr, rhs: LicenseExpr) -> LicenseExpr {
     let mut conjuncts = match lhs {
         LicenseExpr::And(items) => items,
-        other @ (LicenseExpr::Ident(_)
-        | LicenseExpr::Or(_)
-        | LicenseExpr::With { .. }
-        | LicenseExpr::Unknown) => vec![other],
+        other @ (LicenseExpr::Ident(_) | LicenseExpr::Or(_) | LicenseExpr::Unknown) => vec![other],
+        LicenseExpr::With {
+            base,
+            exception,
+            text,
+        } => vec![LicenseExpr::With {
+            base,
+            exception,
+            text,
+        }],
     };
     match rhs {
         LicenseExpr::And(mut items) => conjuncts.append(&mut items),
-        other @ (LicenseExpr::Ident(_)
-        | LicenseExpr::Or(_)
-        | LicenseExpr::With { .. }
-        | LicenseExpr::Unknown) => conjuncts.push(other),
+        other @ (LicenseExpr::Ident(_) | LicenseExpr::Or(_) | LicenseExpr::Unknown) => {
+            conjuncts.push(other);
+        }
+        LicenseExpr::With {
+            base,
+            exception,
+            text,
+        } => conjuncts.push(LicenseExpr::With {
+            base,
+            exception,
+            text,
+        }),
     }
     LicenseExpr::And(conjuncts)
 }
@@ -172,13 +202,13 @@ pub fn evaluate(
     lookup: &dyn Fn(&str) -> IdClass,
     approved: &dyn Fn(&str) -> bool,
 ) -> TierOutcome {
-    match expr {
-        LicenseExpr::Ident(id) => evaluate_ident(id, tier, lookup, approved),
+    match *expr {
+        LicenseExpr::Ident(ref id) => evaluate_ident(id, tier, lookup, approved),
         LicenseExpr::Unknown => match tier {
             Tier::Distributed => TierOutcome::Deny,
             Tier::Internal => TierOutcome::Allow,
         },
-        LicenseExpr::Or(disjuncts) => {
+        LicenseExpr::Or(ref disjuncts) => {
             let mut outcome = TierOutcome::Deny;
             for disjunct in disjuncts {
                 let next = evaluate(disjunct, tier, lookup, approved);
@@ -191,7 +221,7 @@ pub fn evaluate(
             }
             outcome
         }
-        LicenseExpr::And(conjuncts) => {
+        LicenseExpr::And(ref conjuncts) => {
             let mut outcome = TierOutcome::Allow;
             for conjunct in conjuncts {
                 let next = evaluate(conjunct, tier, lookup, approved);
@@ -204,7 +234,11 @@ pub fn evaluate(
             }
             outcome
         }
-        LicenseExpr::With { base, text, .. } => {
+        LicenseExpr::With {
+            ref base,
+            ref text,
+            exception: _exception,
+        } => {
             if approved(text) {
                 return TierOutcome::Allow;
             }
@@ -255,7 +289,7 @@ mod tests {
     fn table(entries: &[(&str, IdClass)]) -> HashMap<String, IdClass> {
         entries
             .iter()
-            .map(|(id, class)| ((*id).to_owned(), *class))
+            .map(|&(ref id, ref class)| ((*id).to_owned(), *class))
             .collect()
     }
 

@@ -12,6 +12,21 @@ pub(in crate) const VERSION_FAMILIES: &[&str] = &[
     "cran",
 ];
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Debian(String);
+
+impl Ord for Debian {
+    fn cmp(&self, other: &Self) -> Ordering {
+        debian_compare(self.0.as_bytes(), other.0.as_bytes())
+    }
+}
+
+impl PartialOrd for Debian {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 #[must_use]
 pub(in crate) fn is_version_family(set: &str) -> bool {
     VERSION_FAMILIES.contains(&set)
@@ -75,7 +90,7 @@ fn split_clause(part: &str) -> Option<(&str, &str)> {
     [">=", "<=", "!=", "==", ">", "<", "="]
         .into_iter()
         .find_map(|op| part_trimmed.strip_prefix(op).map(|rest| (op, rest.trim())))
-        .filter(|(_, rest)| !rest.is_empty())
+        .filter(|&(_, ref rest)| !rest.is_empty())
 }
 
 fn strip_v(text: &str) -> &str {
@@ -112,7 +127,9 @@ fn cpan_key(text: &str) -> Option<Vec<u64>> {
             .collect::<Option<Vec<_>>>()
             .map(trim_zeros);
     }
-    let (whole, fraction) = text_unprefixed.split_once('.').unwrap_or((text_unprefixed, ""));
+    let (whole, fraction) = text_unprefixed
+        .split_once('.')
+        .unwrap_or((text_unprefixed, ""));
     let mut parts = vec![whole.parse::<u64>().ok()?];
     if !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
@@ -165,25 +182,10 @@ fn composer_key(text: &str) -> Option<(Vec<u64>, u8, u64)> {
     Some((trim_zeros(parts), rank, number_value))
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct Debian(String);
-
-impl Ord for Debian {
-    fn cmp(&self, other: &Self) -> Ordering {
-        debian_compare(self.0.as_bytes(), other.0.as_bytes())
-    }
-}
-
-impl PartialOrd for Debian {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
 fn debian_weight(byte: Option<&u8>) -> i32 {
     match byte {
         None => 0,
-        Some(b'~') => -1,
+        Some(&b'~') => -1,
         Some(byte) if byte.is_ascii_alphabetic() => i32::from(*byte),
         Some(byte) => i32::from(*byte).saturating_add(256),
     }

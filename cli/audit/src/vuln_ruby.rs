@@ -12,6 +12,72 @@ struct GemVersion {
     segments: Vec<Segment>,
 }
 
+impl GemVersion {
+    fn bump(&self) -> Option<Self> {
+        let mut segments = self.segments.clone();
+        while matches!(segments.last(), Some(Segment::Text(_))) {
+            let _last = segments.pop();
+        }
+        if segments.len() > 1 {
+            let _last = segments.pop();
+        }
+        match segments.last_mut()? {
+            Segment::Num(value) => *value = value.checked_add(1)?,
+            Segment::Text(_) => return None,
+        }
+        Some(Self { segments })
+    }
+
+    fn canonical(&self) -> Vec<Segment> {
+        let split = self
+            .segments
+            .iter()
+            .position(|segment| matches!(segment, Segment::Text(_)))
+            .unwrap_or(self.segments.len());
+        let (head_part, tail_part) = self.segments.split_at_checked(split).unwrap_or_default();
+        let mut head = head_part.to_vec();
+        let mut tail = tail_part.to_vec();
+        for part in [&mut head, &mut tail] {
+            while matches!(part.last(), Some(Segment::Num(0))) {
+                let _last = part.pop();
+            }
+        }
+        head.extend(tail);
+        head
+    }
+
+    fn compare(&self, other: &Self) -> Ordering {
+        let left = self.canonical();
+        let right = other.canonical();
+        let zero = Segment::Num(0);
+        for index in 0..left.len().max(right.len()) {
+            let left_seg = left.get(index).unwrap_or(&zero);
+            let right_seg = right.get(index).unwrap_or(&zero);
+            let order = match (left_seg, right_seg) {
+                (Segment::Num(lhs), Segment::Num(rhs)) => lhs.cmp(rhs),
+                (Segment::Text(lhs), Segment::Text(rhs)) => lhs.cmp(rhs),
+                (Segment::Text(_), Segment::Num(_)) => Ordering::Less,
+                (Segment::Num(_), Segment::Text(_)) => Ordering::Greater,
+            };
+            if order != Ordering::Equal {
+                return order;
+            }
+        }
+        Ordering::Equal
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Op {
+    Eq,
+    Ge,
+    Gt,
+    Le,
+    Lt,
+    Ne,
+    Pessimistic,
+}
+
 #[must_use]
 pub(in crate) fn split_gem_lock_version(text: &str) -> (&str, Option<&str>) {
     match text.split_once('-') {
@@ -90,72 +156,6 @@ fn push_segments(piece: &str, out: &mut Vec<Segment>) -> Option<()> {
     Some(())
 }
 
-impl GemVersion {
-    fn canonical(&self) -> Vec<Segment> {
-        let split = self
-            .segments
-            .iter()
-            .position(|segment| matches!(segment, Segment::Text(_)))
-            .unwrap_or(self.segments.len());
-        let (head_part, tail_part) = self.segments.split_at_checked(split).unwrap_or_default();
-        let mut head = head_part.to_vec();
-        let mut tail = tail_part.to_vec();
-        for part in [&mut head, &mut tail] {
-            while matches!(part.last(), Some(Segment::Num(0))) {
-                let _last = part.pop();
-            }
-        }
-        head.extend(tail);
-        head
-    }
-
-    fn compare(&self, other: &Self) -> Ordering {
-        let left = self.canonical();
-        let right = other.canonical();
-        let zero = Segment::Num(0);
-        for index in 0..left.len().max(right.len()) {
-            let left_seg = left.get(index).unwrap_or(&zero);
-            let right_seg = right.get(index).unwrap_or(&zero);
-            let order = match (left_seg, right_seg) {
-                (Segment::Num(lhs), Segment::Num(rhs)) => lhs.cmp(rhs),
-                (Segment::Text(lhs), Segment::Text(rhs)) => lhs.cmp(rhs),
-                (Segment::Text(_), Segment::Num(_)) => Ordering::Less,
-                (Segment::Num(_), Segment::Text(_)) => Ordering::Greater,
-            };
-            if order != Ordering::Equal {
-                return order;
-            }
-        }
-        Ordering::Equal
-    }
-
-    fn bump(&self) -> Option<Self> {
-        let mut segments = self.segments.clone();
-        while matches!(segments.last(), Some(Segment::Text(_))) {
-            let _last = segments.pop();
-        }
-        if segments.len() > 1 {
-            let _last = segments.pop();
-        }
-        match segments.last_mut()? {
-            Segment::Num(value) => *value = value.checked_add(1)?,
-            Segment::Text(_) => return None,
-        }
-        Some(Self { segments })
-    }
-}
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Op {
-    Eq,
-    Ne,
-    Gt,
-    Lt,
-    Ge,
-    Le,
-    Pessimistic,
-}
-
 fn parse_requirement(scope: &str) -> Option<Vec<(Op, GemVersion)>> {
     if scope.len() > 4096 {
         return None;
@@ -226,7 +226,7 @@ pub(in crate) fn ruby_assess(scope: &str, version: &str, platform: Option<&str>)
     let Some(locked) = parse_gem_version(version_trimmed) else {
         return VersionScope::Incomplete;
     };
-    for (op, bound) in &requirement {
+    for &(ref op, ref bound) in &requirement {
         match satisfies(*op, bound, &locked) {
             Some(true) => {}
             Some(false) => return VersionScope::Unaffected,

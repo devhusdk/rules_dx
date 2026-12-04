@@ -3,6 +3,8 @@ use super::{licenses_schema, security_schema};
 const SECURITY_TOML: &str = include_str!("../../../security.toml");
 const LICENSES_TOML: &str = include_str!("../../../license.toml");
 
+const CONFIG_DOC: &str = include_str!("../../../docs/cli/commands/config.md");
+
 fn validator(schema: &str) -> jsonschema::Validator {
     jsonschema::validator_for(&serde_json::from_str(schema).unwrap()).unwrap()
 }
@@ -36,8 +38,6 @@ fn schema_version_is_required_and_extends_is_unknown() {
         assert!(!schema_2.is_valid(&toml_value("schema_version = 1\nextends = \"base.toml\"")));
     }
 }
-
-const CONFIG_DOC: &str = include_str!("../../../docs/cli/commands/config.md");
 
 fn table_keys(file: &str, table: &str) -> Vec<String> {
     let heading = format!("### {file} {table}");

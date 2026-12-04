@@ -1,6 +1,21 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-use crate::locks;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The cargo lock entry type.
+pub struct CargoLockEntry {
+    /// The checksum.
+    pub checksum: Option<String>,
+    /// The dependencies.
+    pub dependencies: Vec<(String, String)>,
+    /// The name.
+    pub name: String,
+    /// The source.
+    pub source: Option<String>,
+    /// The version.
+    pub version: String,
+}
 
 /// Parse cargo lock.
 #[inline]
@@ -21,7 +36,7 @@ pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
                 "invalid lock: empty package name or version",
             ));
         }
-        let Some(source) = &package.source else {
+        let Some(ref source) = package.source else {
             continue;
         };
         if source.is_git() {
@@ -39,21 +54,6 @@ pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-/// The cargo lock entry type.
-pub struct CargoLockEntry {
-    /// The name.
-    pub name: String,
-    /// The version.
-    pub version: String,
-    /// The source.
-    pub source: Option<String>,
-    /// The checksum.
-    pub checksum: Option<String>,
-    /// The dependencies.
-    pub dependencies: Vec<(String, String)>,
 }
 
 /// Cargo lock graph.

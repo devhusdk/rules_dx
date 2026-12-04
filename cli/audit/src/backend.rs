@@ -25,10 +25,14 @@ pub struct BackendPlan {
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 /// The backend error enum.
+#[non_exhaustive]
 pub enum BackendError {
     #[error("audit backend needs an explicit report destination")]
     /// The missing report path variant.
     MissingReportPath,
+    #[error("audit backend needs an explicit temp directory for the hermetic environment")]
+    /// The missing temp dir variant.
+    MissingTempDir,
     #[error("audit backend needs an explicit hermetic gitleaks binary path")]
     /// The missing tool variant.
     MissingTool,
@@ -38,9 +42,6 @@ pub enum BackendError {
         /// The tool.
         tool: String,
     },
-    #[error("audit backend needs an explicit temp directory for the hermetic environment")]
-    /// The missing temp dir variant.
-    MissingTempDir,
 }
 
 impl From<BackendError> for dx_error::DxError {
@@ -143,7 +144,7 @@ mod tests {
         assert!(plan.argv.contains(&"2".to_owned()));
         assert!(!plan.argv.contains(&"--config".to_owned()));
         assert_eq!(plan.env, vec![("TMPDIR".to_owned(), "/tmp/dx".to_owned())]);
-        assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
+        assert!(!plan.env.iter().any(|&(ref key, _)| key == "PATH"));
     }
 
     #[test]
@@ -206,7 +207,7 @@ mod tests {
             plan.env,
             vec![("TMPDIR".to_owned(), "/tmp/dx-run".to_owned())]
         );
-        assert!(!plan.env.iter().any(|(key, _)| key == "PATH"));
+        assert!(!plan.env.iter().any(|&(ref key, _)| key == "PATH"));
     }
 
     #[test]

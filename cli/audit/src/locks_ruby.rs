@@ -1,13 +1,13 @@
+use crate::locks;
 use crate::locks::{indent_of, split_paren_spec};
 use crate::vuln::{LockedPackage, split_gem_lock_version};
 use dx_error::DxError;
-use crate::locks;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Source {
-    Registry,
     Git,
     Path,
+    Registry,
 }
 
 /// Parse gemfile lock.
@@ -68,8 +68,18 @@ pub fn parse_gemfile_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     if !saw_section {
         return Err(DxError::failure("invalid lock: missing GEM section"));
     }
-    out.sort_by(|left, right| (&left.name, &left.version, &left.platform).cmp(&(&right.name, &right.version, &right.platform)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version && earlier.platform == later.platform);
+    out.sort_by(|left, right| {
+        (&left.name, &left.version, &left.platform).cmp(&(
+            &right.name,
+            &right.version,
+            &right.platform,
+        ))
+    });
+    out.dedup_by(|later, earlier| {
+        earlier.name == later.name
+            && earlier.version == later.version
+            && earlier.platform == later.platform
+    });
     Ok(out)
 }
 

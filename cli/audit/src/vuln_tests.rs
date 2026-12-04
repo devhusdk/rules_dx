@@ -1,10 +1,10 @@
 use super::*;
-use crate::exception::{ExceptionProblem, RiskException, cargo_assess, version_in_scope};
 use crate::exception;
+use crate::exception::{ExceptionProblem, RiskException, cargo_assess, version_in_scope};
 use crate::locks;
 use crate::vuln;
-use osv::schema;
 use core::cmp::Ordering;
+use osv::schema;
 
 #[test]
 fn osv_range_boundaries_project_to_native_ecosystem_scopes() {
@@ -475,25 +475,13 @@ fn maven_version_ordering_follows_upstream_subset() {
     assert!(maven_version_eq("1.0.0-foo.0.0", "1-foo"));
     assert!(maven_version_eq("1-a1", "1-alpha-1"));
     assert_eq!(maven_compare("1-alpha", "1-beta"), Ordering::Less);
-    assert_eq!(
-        maven_compare("1-beta", "1-milestone"),
-        Ordering::Less
-    );
-    assert_eq!(
-        maven_compare("1-milestone", "1-rc"),
-        Ordering::Less
-    );
-    assert_eq!(
-        maven_compare("1-rc", "1-snapshot"),
-        Ordering::Less
-    );
+    assert_eq!(maven_compare("1-beta", "1-milestone"), Ordering::Less);
+    assert_eq!(maven_compare("1-milestone", "1-rc"), Ordering::Less);
+    assert_eq!(maven_compare("1-rc", "1-snapshot"), Ordering::Less);
     assert_eq!(maven_compare("1-snapshot", "1"), Ordering::Less);
     assert_eq!(maven_compare("1", "1-sp"), Ordering::Less);
     assert_eq!(maven_compare("1", "1-foo"), Ordering::Less);
-    assert_eq!(
-        maven_compare("5.aardvark", "5.zebra"),
-        Ordering::Less
-    );
+    assert_eq!(maven_compare("5.aardvark", "5.zebra"), Ordering::Less);
     assert_eq!(maven_compare("1-K", "1.7"), Ordering::Less);
     assert_eq!(maven_compare("1-foo2", "1-foo10"), Ordering::Less);
     assert_eq!(maven_compare("1.foo", "1-foo"), Ordering::Equal);
@@ -505,35 +493,17 @@ fn maven_version_ordering_follows_upstream_subset() {
 
 #[test]
 fn maven_ordering_matches_comparable_version() {
-    assert_eq!(
-        maven_compare("1.0.0.beta", "1-beta"),
-        Ordering::Equal
-    );
-    assert_eq!(
-        maven_compare("2.0.0.beta", "2-beta"),
-        Ordering::Equal
-    );
-    assert_eq!(
-        maven_compare("1.0.0.X1", "1.0.0-X1"),
-        Ordering::Equal
-    );
+    assert_eq!(maven_compare("1.0.0.beta", "1-beta"), Ordering::Equal);
+    assert_eq!(maven_compare("2.0.0.beta", "2-beta"), Ordering::Equal);
+    assert_eq!(maven_compare("1.0.0.X1", "1.0.0-X1"), Ordering::Equal);
     assert!(maven_version_eq("1.0.0.Final", "1.0.0"));
     assert!(maven_version_eq("2.4.0.RELEASE", "2.4.0"));
     assert!(maven_version_eq("1.0.0-cr1", "1.0.0-rc1"));
     assert!(maven_version_eq("1.0.0-M1", "1.0.0-milestone-1"));
     assert_eq!(maven_compare("1.0_rc1", "1.0"), Ordering::Greater);
-    assert_eq!(
-        maven_compare("1.0_rc1", "1.0-cr1"),
-        Ordering::Greater
-    );
-    assert_eq!(
-        maven_compare("0-rc", "0.milestone"),
-        Ordering::Greater
-    );
-    assert_eq!(
-        maven_compare("1.0.0.beta", "1-alpha"),
-        Ordering::Greater
-    );
+    assert_eq!(maven_compare("1.0_rc1", "1.0-cr1"), Ordering::Greater);
+    assert_eq!(maven_compare("0-rc", "0.milestone"), Ordering::Greater);
+    assert_eq!(maven_compare("1.0.0.beta", "1-alpha"), Ordering::Greater);
     assert_eq!(
         maven_compare("1.0.0-beta", "1.0.0-alpha"),
         Ordering::Greater
@@ -637,32 +607,17 @@ fn nuget_version_ordering_follows_upstream_subset() {
     assert!(nuget_version_eq("1.0.0.0", "1.0.0"));
     assert!(nuget_version_eq("10.1.201", "10.1.201.0"));
     assert!(nuget_version_eq("1.0.7+r3456", "1.0.7"));
-    assert_eq!(
-        nuget_compare("1.0.0+build", "1.0.0"),
-        Ordering::Equal
-    );
+    assert_eq!(nuget_compare("1.0.0+build", "1.0.0"), Ordering::Equal);
     assert_eq!(nuget_compare("1.10", "1.9"), Ordering::Greater);
-    assert_eq!(
-        nuget_compare("2.0.0.1", "2.0.0"),
-        Ordering::Greater
-    );
+    assert_eq!(nuget_compare("2.0.0.1", "2.0.0"), Ordering::Greater);
     assert_eq!(nuget_compare("1.0.0", "1.0.0.1"), Ordering::Less);
-    assert_eq!(
-        nuget_compare("1.0.0", "1.0.0-alpha"),
-        Ordering::Greater
-    );
-    assert_eq!(
-        nuget_compare("1.0.0-alpha", "1.0.0"),
-        Ordering::Less
-    );
+    assert_eq!(nuget_compare("1.0.0", "1.0.0-alpha"), Ordering::Greater);
+    assert_eq!(nuget_compare("1.0.0-alpha", "1.0.0"), Ordering::Less);
     assert_eq!(
         nuget_compare("1.0.0-alpha.9", "1.0.0-alpha.10"),
         Ordering::Less
     );
-    assert_eq!(
-        nuget_compare("1.0.0-1", "1.0.0-alpha"),
-        Ordering::Less
-    );
+    assert_eq!(nuget_compare("1.0.0-1", "1.0.0-alpha"), Ordering::Less);
     assert!(nuget_version_eq("1.0.0-alpha", "1.0.0-Alpha"));
     assert!(nuget_version_eq("1.0.0-ALPHA", "1.0.0-alpha"));
     assert_eq!(
@@ -673,10 +628,7 @@ fn nuget_version_ordering_follows_upstream_subset() {
         nuget_compare("1.0.0-beta", "1.0.0-alpha"),
         Ordering::Greater
     );
-    assert_eq!(
-        nuget_compare("2.0.0-alpha", "1.9.9"),
-        Ordering::Greater
-    );
+    assert_eq!(nuget_compare("2.0.0-alpha", "1.9.9"), Ordering::Greater);
 }
 
 #[test]
@@ -726,10 +678,7 @@ fn nuget_ranges_cover_intervals_minimums_and_edges() {
 #[test]
 fn nuget_malformed_versions_and_bounds_fail_closed() {
     assert_eq!(nuget_compare("", "1.0"), Ordering::Equal);
-    assert_eq!(
-        nuget_compare(&"1".repeat(300), "1.0"),
-        Ordering::Equal
-    );
+    assert_eq!(nuget_compare(&"1".repeat(300), "1.0"), Ordering::Equal);
     assert_eq!(nuget_compare("banana", "1.0"), Ordering::Equal);
     assert!(!nuget_version_eq("", "1.0"));
     assert!(!nuget_version_eq("1.0", &"1".repeat(300)));
@@ -755,14 +704,8 @@ fn nuget_malformed_versions_and_bounds_fail_closed() {
 
 #[test]
 fn nuget_prerelease_labels_compare_numeric_then_alpha_upstream() {
-    assert_eq!(
-        nuget_compare("1.0-1.beta", "1.0-1.beta"),
-        Ordering::Equal
-    );
-    assert_eq!(
-        nuget_compare("1.0-alpha", "1.0-2"),
-        Ordering::Greater
-    );
+    assert_eq!(nuget_compare("1.0-1.beta", "1.0-1.beta"), Ordering::Equal);
+    assert_eq!(nuget_compare("1.0-alpha", "1.0-2"), Ordering::Greater);
 }
 
 #[test]
@@ -822,7 +765,10 @@ fn git_and_private_packages_are_incomplete_never_clean() {
     assert!(unassessed.iter().any(|item| item.reason == REASON_GIT));
     assert!(unassessed.iter().any(|item| item.reason == REASON_PRIVATE));
     assert_eq!(
-        unassessed.iter().filter(|item| item.reason == REASON_GIT).count(),
+        unassessed
+            .iter()
+            .filter(|item| item.reason == REASON_GIT)
+            .count(),
         2
     );
 }
@@ -862,11 +808,13 @@ fn exception_problems_fail_and_obsolete_is_reported() {
         ..exception("cargo", "GHSA-gone", "gone", "*")
     };
     let (_, problems_3) = apply_exceptions(&findings, &[obsolete], "2026-09-18");
-    assert!(
-        problems_3
-            .iter()
-            .any(|item| matches!(item, ExceptionProblem::Obsolete { .. }))
-    );
+    assert!(problems_3.iter().any(|item| matches!(
+        item,
+        ExceptionProblem::Obsolete {
+            advisory: _advisory,
+            package: _package
+        }
+    )));
 }
 
 #[test]
@@ -1401,7 +1349,7 @@ fn osv_shaped_scopes_are_never_incomplete() {
     for set in ["cargo", "npm", "go", "maven", "nuget", "ruby", "uv"] {
         let mut scopes: Vec<String> = intervals
             .iter()
-            .map(|(lower, upper, inclusive)| {
+            .map(|&(ref lower, ref upper, ref inclusive)| {
                 interval_to_scope(set, lower, upper, *inclusive).expect("scope")
             })
             .collect();

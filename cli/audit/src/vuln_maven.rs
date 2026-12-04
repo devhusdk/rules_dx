@@ -1,14 +1,14 @@
 use super::{VersionScope, any_scope};
-use mvn_version::ComparableVersion;
 use core::cmp::Ordering;
+use mvn_version::ComparableVersion;
 
 const MAX_VERSION_LEN: usize = 256;
 const MAX_SCOPE_LEN: usize = 4096;
 
 struct MavenInterval {
     lower: Option<String>,
-    upper: Option<String>,
     lower_inclusive: bool,
+    upper: Option<String>,
     upper_inclusive: bool,
 }
 
@@ -72,15 +72,15 @@ fn maven_interval(
     upper_inclusive: bool,
 ) -> Option<MavenInterval> {
     let parts: Vec<&str> = content.split(',').collect();
-    let (lower, upper) = match parts.as_slice() {
-        [bound] => {
+    let (lower, upper) = match *parts.as_slice() {
+        [ref bound] => {
             let bound = bound.trim();
             if bound.is_empty() {
                 return None;
             }
             (bound.to_owned(), bound.to_owned())
         }
-        [low, high] => {
+        [ref low, ref high] => {
             let low = low.trim();
             let high = high.trim();
             if low.is_empty() && high.is_empty() {
@@ -123,7 +123,10 @@ fn maven_intervals(scope: &str) -> Option<Vec<Option<MavenInterval>>> {
                 close_index = close_index.saturating_add(1);
             }
             let closer = chars.get(close_index)?;
-            let content: String = chars.get(index.saturating_add(1)..close_index)?.iter().collect();
+            let content: String = chars
+                .get(index.saturating_add(1)..close_index)?
+                .iter()
+                .collect();
             intervals.push(maven_interval(&content, current == '[', *closer == ']'));
             index = close_index.saturating_add(1);
         } else if current == ',' || current.is_whitespace() {
@@ -139,14 +142,14 @@ fn maven_intervals(scope: &str) -> Option<Vec<Option<MavenInterval>>> {
 }
 
 fn interval_matches(interval: &MavenInterval, version: &ComparableVersion) -> bool {
-    if let Some(lower) = &interval.lower {
+    if let Some(ref lower) = interval.lower {
         match version.cmp(&comparable_maven(lower)) {
             Ordering::Less => return false,
             Ordering::Equal if !interval.lower_inclusive => return false,
             Ordering::Equal | Ordering::Greater => {}
         }
     }
-    if let Some(upper) = &interval.upper {
+    if let Some(ref upper) = interval.upper {
         match version.cmp(&comparable_maven(upper)) {
             Ordering::Greater => return false,
             Ordering::Equal if !interval.upper_inclusive => return false,
@@ -190,9 +193,9 @@ pub(in crate) fn maven_assess(scope: &str, version: &str) -> VersionScope {
         return VersionScope::Incomplete;
     };
     let comparable = comparable_maven(version_trimmed);
-    any_scope(intervals.iter().map(|interval| match interval {
+    any_scope(intervals.iter().map(|interval| match *interval {
         None => VersionScope::Incomplete,
-        Some(interval) if interval_matches(interval, &comparable) => VersionScope::Affected,
+        Some(ref interval) if interval_matches(interval, &comparable) => VersionScope::Affected,
         Some(_) => VersionScope::Unaffected,
     }))
 }

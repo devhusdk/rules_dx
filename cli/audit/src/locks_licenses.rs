@@ -1,20 +1,20 @@
 use super::locks_npm::package_lock_identity;
-use crate::vuln::LockedPackage;
 use crate::license_policy;
 use crate::vuln;
+use crate::vuln::LockedPackage;
 use alloc::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The licensed package type.
 pub struct LicensedPackage {
-    /// The name.
-    pub name: String,
-    /// The version.
-    pub version: String,
-    /// The set.
-    pub set: String,
     /// The license.
     pub license: String,
+    /// The name.
+    pub name: String,
+    /// The set.
+    pub set: String,
+    /// The version.
+    pub version: String,
 }
 
 #[must_use]
@@ -167,9 +167,7 @@ pub fn inventory_licenses(
         .map(|package| {
             let mut license = "UNKNOWN".to_owned();
             for entry in inventory {
-                if entry.set != set
-                    || !vuln::same_package(set, &entry.package, &package.name)
-                {
+                if entry.set != set || !vuln::same_package(set, &entry.package, &package.name) {
                     continue;
                 }
                 if vuln::version_affected(set, &entry.versions, &package.version) {

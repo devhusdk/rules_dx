@@ -1,21 +1,21 @@
-use dx_error::DxError;
 use crate::locks;
+use dx_error::DxError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// The notice entry type.
 pub struct NoticeEntry {
+    /// The license.
+    pub license: String,
     /// The package.
     pub package: String,
     /// The set.
     pub set: String,
-    /// The version.
-    pub version: String,
-    /// The license.
-    pub license: String,
     /// The text path.
     pub text_path: String,
     /// The text sha256.
     pub text_sha256: String,
+    /// The version.
+    pub version: String,
 }
 
 /// Parse notice manifest.
@@ -29,7 +29,15 @@ pub fn parse_notice_manifest(input: &str) -> Result<Vec<NoticeEntry>, DxError> {
             continue;
         }
         let fields: Vec<&str> = line.split('|').collect();
-        let [package, set, version, license, text_path, text_sha256] = fields.as_slice() else {
+        let &[
+            ref package,
+            ref set,
+            ref version,
+            ref license,
+            ref text_path,
+            ref text_sha256,
+        ] = fields.as_slice()
+        else {
             return Err(DxError::failure(format!(
                 "notice manifest line {}: want 6 '|' fields 'package|set|version|license|text|sha256' where text is a per-package relative path (for example 'cargo/serde/LICENSE'), got {}",
                 index.saturating_add(1),
@@ -77,15 +85,24 @@ pub fn parse_notice_manifest(input: &str) -> Result<Vec<NoticeEntry>, DxError> {
         entries.push(entry);
     }
     entries.sort_by(|left, right| {
-        (&left.package, &left.set, &left.version, &left.license)
-            .cmp(&(&right.package, &right.set, &right.version, &right.license))
+        (&left.package, &left.set, &left.version, &left.license).cmp(&(
+            &right.package,
+            &right.set,
+            &right.version,
+            &right.license,
+        ))
     });
     for pair in entries.windows(2) {
         let [first, second] = pair else {
             continue;
         };
         if (&first.package, &first.set, &first.version, &first.license)
-            == (&second.package, &second.set, &second.version, &second.license)
+            == (
+                &second.package,
+                &second.set,
+                &second.version,
+                &second.license,
+            )
         {
             return Err(DxError::failure(format!(
                 "notice manifest: duplicate entry {}@{} ({}) [{}]",
@@ -137,8 +154,12 @@ pub fn render_notice_manifest(header: &str, entries: &[NoticeEntry]) -> Result<S
     }
     let mut sorted: Vec<&NoticeEntry> = entries.iter().collect();
     sorted.sort_by(|left, right| {
-        (&left.package, &left.set, &left.version, &left.license)
-            .cmp(&(&right.package, &right.set, &right.version, &right.license))
+        (&left.package, &left.set, &left.version, &left.license).cmp(&(
+            &right.package,
+            &right.set,
+            &right.version,
+            &right.license,
+        ))
     });
     let mut out = String::new();
     if !header.is_empty() {

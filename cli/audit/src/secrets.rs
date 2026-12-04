@@ -1,18 +1,11 @@
-use dx_error::DxError;
 use core::str;
+use dx_error::DxError;
 
 /// The tool env var.
 pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";
 
 /// The tool label.
 pub const TOOL_LABEL: &str = dx_families::GITLEAKS;
-
-#[must_use]
-/// Resolve command.
-#[inline]
-pub fn resolve_command() -> String {
-    format!("export \"$(dx tool_resolve --label {TOOL_LABEL} --var {TOOL_ENV_VAR} --print)\"")
-}
 
 pub(in crate) const SARIF_FORMAT: &str = "sarif";
 
@@ -45,6 +38,24 @@ pub const IGNORED_QUERY: [&str; 6] = [
 ];
 
 const IGNORED_ALLOWLIST_DESCRIPTION: &str = "git-ignored paths";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+/// The secret finding type.
+pub struct SecretFinding {
+    /// The message.
+    pub message: String,
+    /// The path.
+    pub path: Option<String>,
+    /// The rule.
+    pub rule: String,
+}
+
+#[must_use]
+/// Resolve command.
+#[inline]
+pub fn resolve_command() -> String {
+    format!("export \"$(dx tool_resolve --label {TOOL_LABEL} --var {TOOL_ENV_VAR} --print)\"")
+}
 
 /// Parse ignored.
 #[inline]
@@ -85,7 +96,7 @@ pub fn scoped_config(
     };
     match table.get("extend") {
         None if user.is_none() => {}
-        Some(toml::Value::Table(extend))
+        Some(&toml::Value::Table(ref extend))
             if extend.get("path").and_then(toml::Value::as_str) == Some(BASE_CONFIG_PATH) => {}
         _ => {
             return Err(DxError::failure(format!(
@@ -142,7 +153,7 @@ fn require_descriptions(text: &str, allowlists: &[toml::Value]) -> Result<(), Dx
     let headers: Vec<usize> = text
         .lines()
         .enumerate()
-        .filter(|(_, line)| {
+        .filter(|&(_, ref line)| {
             let header = line.split('#').next().unwrap_or_default().trim();
             matches!(header, "[[allowlists]]" | "[allowlist]")
         })
@@ -161,17 +172,6 @@ fn require_descriptions(text: &str, allowlists: &[toml::Value]) -> Result<(), Dx
         }
     }
     Ok(())
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-/// The secret finding type.
-pub struct SecretFinding {
-    /// The rule.
-    pub rule: String,
-    /// The message.
-    pub message: String,
-    /// The path.
-    pub path: Option<String>,
 }
 
 /// Triage sarif.
@@ -195,8 +195,8 @@ pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
                 .and_then(|location| location.physical_location.as_ref())
                 .and_then(|physical| physical.artifact_location.as_ref())
                 .and_then(|artifact| artifact.uri.clone());
-            let message = match &path {
-                Some(uri) => format!("{rule} detected in {uri}"),
+            let message = match path {
+                Some(ref uri) => format!("{rule} detected in {uri}"),
                 None => format!("{rule} detected"),
             };
             findings.push(SecretFinding {
@@ -206,7 +206,9 @@ pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
             });
         }
     }
-    findings.sort_by(|left, right| (&left.rule, &left.message, &left.path).cmp(&(&right.rule, &right.message, &right.path)));
+    findings.sort_by(|left, right| {
+        (&left.rule, &left.message, &left.path).cmp(&(&right.rule, &right.message, &right.path))
+    });
     Ok(findings)
 }
 
@@ -403,7 +405,10 @@ paths = ['''vendor/.*''']
         assert!(error.message().starts_with(".gitleaks.toml:8:"), "{error}");
         let blank = user.replace("paths = [\"b\"]", "description = \" \"");
         let error_2 = scoped_config(Some(&blank), &[], BASE).expect_err("blank description");
-        assert!(error_2.message().starts_with(".gitleaks.toml:8:"), "{error_2}");
+        assert!(
+            error_2.message().starts_with(".gitleaks.toml:8:"),
+            "{error_2}"
+        );
     }
 
     #[test]

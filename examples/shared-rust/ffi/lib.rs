@@ -1,3 +1,4 @@
+//! Crate root.
 #![expect(
     unsafe_code,
     reason = "the C interface exports unmangled symbols that read and write caller buffers"
@@ -5,7 +6,10 @@
 
 use std::sync::{Mutex, MutexGuard};
 
+use core::ptr;
 use shared_tasks::{Board, asset_report, reply};
+use std::slice;
+use std::str;
 
 static BOARD: Mutex<Option<Board>> = Mutex::new(None);
 
@@ -23,16 +27,16 @@ unsafe fn text<'a>(data: *const u8, len: usize) -> Option<&'a str> {
         &[][..]
     } else {
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        unsafe { std::slice::from_raw_parts(data, len) }
+        unsafe { slice::from_raw_parts(data, len) }
     };
-    std::str::from_utf8(bytes).ok()
+    str::from_utf8(bytes).ok()
 }
 
 unsafe fn copy_out(value: &str, out: *mut u8, cap: usize) -> usize {
     if !out.is_null() && cap > 0 {
         let count = value.len().min(cap - 1);
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, count) };
+        unsafe { ptr::copy_nonoverlapping(value.as_ptr(), out, count) };
         // SAFETY: count is below cap, so out plus count stays inside the caller's buffer.
         let end = unsafe { out.add(count) };
         // SAFETY: end points inside the caller's writable buffer.
@@ -75,11 +79,9 @@ pub unsafe extern "C" fn tasks_apply(data: *const u8, len: usize, out: *mut u8, 
 /// `out` must point to `cap` writable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tasks_summary(out: *mut u8, cap: usize) -> usize {
-    match board().as_ref() {
-        // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        Some(current) => unsafe { copy_out(&current.summary().to_string(), out, cap) },
-        None => 0,
-    }
+    board().as_ref().map_or(0, |current| unsafe {
+        copy_out(&current.summary().to_string(), out, cap)
+    })
 }
 
 /// # Safety
@@ -104,7 +106,7 @@ pub unsafe extern "C" fn tasks_asset_report(
         &[][..]
     } else {
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        unsafe { std::slice::from_raw_parts(data, len) }
+        unsafe { slice::from_raw_parts(data, len) }
     };
     // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
     unsafe { copy_out(&asset_report(name, bytes), out, cap) }
@@ -134,14 +136,14 @@ mod tests {
     fn c_interface_drives_the_board() {
         let seed = "[x] One\n[ ] Two @notes.txt\n";
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        assert_eq!(unsafe { tasks_load(seed.as_ptr(), seed.len()) }, 2);
+        assert_eq!(unsafe { tasks_load(seed.as_ptr(), seed.len()) }, 2i32);
         assert_eq!(summary(), "tasks=2 done=1 open=1 assets=1");
-        assert_eq!(apply("add Three"), (0, "ok:added 3".to_owned()));
-        assert_eq!(apply("done 9"), (1, "err:no_such_task".to_owned()));
+        assert_eq!(apply("add Three"), (0i32, "ok:added 3".to_owned()));
+        assert_eq!(apply("done 9"), (1i32, "err:no_such_task".to_owned()));
         assert_eq!(summary(), "tasks=3 done=1 open=2 assets=1");
         let bad = "nope";
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.
-        assert_eq!(unsafe { tasks_load(bad.as_ptr(), bad.len()) }, -1);
+        assert_eq!(unsafe { tasks_load(bad.as_ptr(), bad.len()) }, -1i32);
         assert_eq!(summary(), "tasks=3 done=1 open=2 assets=1");
         let mut small = [0u8; 4];
         // SAFETY: callers pass pointers to live buffers whose lengths match the length arguments.

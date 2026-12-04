@@ -15,7 +15,11 @@ dx_web_app(
     client_test = True,
     config = "vite.config.mjs",
     library = svelte_library,
-    library_srcs = glob(["src/**/*.svelte"]),
+    library_deps = ["//:node_modules/clsx"],
+    library_srcs = glob([
+        "src/**/*.svelte",
+        "src/**/*.d.ts",
+    ]),
     package_json = "package.json",
     public = glob(["public/**"]),
     ssr_entry = "src/entry-server.ts",

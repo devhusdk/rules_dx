@@ -19,10 +19,10 @@
 #include <QTest>
 
 #include <algorithm>
-#include <cstdio>
+#include <iostream>
 #include <memory>
 
-#if defined(__APPLE__)
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
 #elif defined(_WIN32)
 #include <windows.h>
@@ -31,6 +31,8 @@
 
 #include <process.h>
 
+#include <cstdio>
+
 #include <vector>
 #endif
 
@@ -38,7 +40,9 @@
 
 namespace {
 
-#if defined(_WIN32)
+constexpr int kDarkGray = 96;
+
+#ifdef _WIN32
 const QStringList kHostPrefixes = {"C:/Qt/", "C:/msys64/", "C:/vcpkg/"};
 #elif defined(__APPLE__)
 const QStringList kHostPrefixes = {"/usr/local/", "/opt/",
@@ -59,7 +63,7 @@ const QStringList kHostRuntime = {
     "libstdc++.so.6",
 };
 
-#if defined(_WIN32)
+#ifdef _WIN32
 QSet<QString> MappedObjects() {
   QSet<QString> paths;
   std::vector<HMODULE> modules(1024);
@@ -133,8 +137,8 @@ QSet<QString> MappedObjects() {
 
 QString Soname(const QString &path) {
   const QString name = path.section(QLatin1Char('/'), -1);
-  const qsizetype so = name.indexOf(QStringLiteral(".so"));
-  const qsizetype version = name.indexOf(QLatin1Char('.'), so + 4);
+  const qsizetype suffix = name.indexOf(QStringLiteral(".so"));
+  const qsizetype version = name.indexOf(QLatin1Char('.'), suffix + 4);
   return version < 0 ? name : name.left(version);
 }
 
@@ -148,16 +152,18 @@ void GuiTest::runsOnTheOffscreenPlatform() {
 }
 
 void GuiTest::seesOnlyThePinnedFonts() {
-#if defined(_WIN32)
+#ifdef _WIN32
   QCOMPARE(QFontDatabase::families(), QStringList{PinnedFont()});
 #elif defined(__APPLE__)
   QVERIFY(!PinnedFont().isEmpty());
   QVERIFY2(QFontDatabase::families().contains(PinnedFont()),
            qPrintable(PinnedFont()));
 #else
-  const QStringList generic = {QStringLiteral("Monospace"),
-                               QStringLiteral("Sans Serif"),
-                               QStringLiteral("Serif")};
+  const QStringList generic = {
+      QStringLiteral("Monospace"),
+      QStringLiteral("Sans Serif"),
+      QStringLiteral("Serif"),
+  };
   QCOMPARE(QFontDatabase::families(),
            QStringList{QStringLiteral("DejaVu Sans")} + generic);
   for (const QString &family : generic) {
@@ -176,9 +182,9 @@ void GuiTest::rendersTheForm() {
   const QImage image = form.label->grab().toImage();
   QVERIFY(!image.isNull());
   int ink = 0;
-  for (int y = 0; y < image.height(); ++y) {
-    for (int x = 0; x < image.width(); ++x) {
-      ink += qGray(image.pixel(x, y)) < 96 ? 1 : 0;
+  for (int row = 0; row < image.height(); ++row) {
+    for (int col = 0; col < image.width(); ++col) {
+      ink += qGray(image.pixel(col, row)) < kDarkGray ? 1 : 0;
     }
   }
   QVERIFY2(ink > 20, qPrintable(QStringLiteral("%1 dark pixels").arg(ink)));
@@ -196,7 +202,7 @@ void GuiTest::rendersQuickInSoftware() {
       "    Rectangle { x: 20; width: 20; height: 30; color: \"#0000ff\" }\n"
       "}\n",
       QUrl());
-  std::unique_ptr<QObject> root(component.create());
+  const std::unique_ptr<QObject> root(component.create());
   QVERIFY2(root != nullptr, qPrintable(component.errorString()));
   auto *window = qobject_cast<QQuickWindow *>(root.get());
   QVERIFY(window != nullptr);
@@ -224,10 +230,10 @@ void GuiTest::loadsOnlyPinnedLibraries() {
     }
   }
   QVERIFY2(leaks.isEmpty(), qPrintable(leaks.join(QLatin1Char('\n'))));
-#if defined(_WIN32)
+#ifdef _WIN32
   if (qEnvironmentVariableIsSet("DX_QT_TRACE_MODULES")) {
     for (const QString &path : MappedObjects()) {
-      std::fprintf(stderr, "dx-module: %s\n", path.toUtf8().constData());
+      std::cerr << "dx-module: " << path.toUtf8().constData() << "\n";
     }
   }
   for (const char *name : {"Qt6Core.dll", "Qt6Qml.dll", "Qt6Quick.dll"}) {
@@ -252,17 +258,23 @@ void GuiTest::loadsOnlyPinnedLibraries() {
     QVERIFY2(names.contains(QLatin1String(name)), name);
   }
 #else
-  for (const char *name :
-       {"libqoffscreen.so", "libQt6Widgets.so.6", "libQt6Quick.so.6",
-        "libfontconfig.so.1", "libfreetype.so.6", "libdbus-1.so.3",
-        "libGL.so.1", "libxkbcommon.so.0"}) {
+  for (const char *name : {
+           "libqoffscreen.so",
+           "libQt6Widgets.so.6",
+           "libQt6Quick.so.6",
+           "libfontconfig.so.1",
+           "libfreetype.so.6",
+           "libdbus-1.so.3",
+           "libGL.so.1",
+           "libxkbcommon.so.0",
+       }) {
     QVERIFY2(names.contains(QLatin1String(name)), name);
   }
 #endif
 }
 
 void GuiTest::loadsOneQtCore() {
-#if defined(_WIN32)
+#ifdef _WIN32
   const QString core = QStringLiteral("Qt6Core.dll");
 #elif defined(__APPLE__)
   const QString core = QStringLiteral("QtCore");
@@ -275,12 +287,12 @@ void GuiTest::loadsOneQtCore() {
       loaded.append(path);
     }
   }
-  std::fprintf(stderr, "dx-qtcore: %s\n",
-               loaded.join(QLatin1Char(' ')).toUtf8().constData());
+  std::cerr << "dx-qtcore: "
+            << loaded.join(QLatin1Char(' ')).toUtf8().constData() << "\n";
   QVERIFY2(loaded.size() == 1, qPrintable(loaded.join(QLatin1Char('\n'))));
 }
 
-#if defined(_WIN32)
+#ifdef _WIN32
 namespace {
 QtMessageHandler previousHandler = nullptr;
 
@@ -290,7 +302,7 @@ void exitOnFatal(QtMsgType type, const QMessageLogContext &context,
   if (previousHandler != nullptr) {
     previousHandler(type, context, message);
   } else {
-    std::fprintf(stderr, "%s\n", qPrintable(message));
+    std::cerr << qPrintable(message) << "\n";
   }
   if (type == QtFatalMsg) {
     std::fflush(nullptr);
@@ -301,10 +313,10 @@ void exitOnFatal(QtMsgType type, const QMessageLogContext &context,
 #endif
 
 int main(int argc, char **argv) {
-#if defined(_WIN32)
+#ifdef _WIN32
   previousHandler = qInstallMessageHandler(exitOnFatal);
 #endif
-  QApplication app(argc, argv);
+  const QApplication app(argc, argv);
   GuiTest test;
   return QTest::qExec(&test, argc, argv);
 }

@@ -116,6 +116,7 @@ rust_binary(
     deps = [":dx_release_tools"],
 )
 
+# keep
 rust_test(
     name = "dx_release_tools_test",
     size = "small",
@@ -139,7 +140,6 @@ rust_test(
     aliases = aliases(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
-        normal_dev = True,
     ),
     coverage_lib = ":dx_release_tools",
     crate_name = "dx_release_tools",
@@ -149,7 +149,6 @@ rust_test(
     deps = all_crate_deps(
         package_name = "deploy/private/dx_release_tools",
         normal = True,
-        normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -167,6 +166,7 @@ rust_test(
         "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
         "@crates//:serde",
+        "@crates//:tempfile",
     ],
 )
 

@@ -1,5 +1,8 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::error;
+use documentation_ir::tool;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
@@ -20,31 +23,48 @@ const KEY_INCOMPLETE: &str = "ocaml.incomplete";
 const KEY_CONFIG: &str = "ocaml.config";
 const KEY_ITEM: &str = "ocaml.item";
 
+/// The `OcamlExtractError` enum.
 #[derive(Debug)]
 pub enum OcamlExtractError {
+    /// The `Io` variant.
     Io(PathIoError),
+    /// The `Stat` variant.
     Stat {
+        /// The `path` field.
         path: PathBuf,
+        /// The `source` field.
         source: io::Error,
     },
+    /// The `InvalidPackage` variant.
     InvalidPackage {
+        /// The `package` field.
         package: String,
     },
+    /// The `Malformed` variant.
     Malformed {
+        /// The `key` field.
         key: String,
+        /// The `source` field.
         source: serde_json::Error,
     },
+    /// The `NotBelowPackage` variant.
     NotBelowPackage {
+        /// The `key` field.
         key: String,
     },
+    /// The `NoPublicApi` variant.
     NoPublicApi {
+        /// The `package` field.
         package: String,
     },
+    /// The `InvalidIr` variant.
     InvalidIr(documentation_ir::Error),
+    /// The `Write` variant.
     Write(WriteShardError),
 }
 
 impl fmt::Display for OcamlExtractError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => error.fmt(f),
@@ -66,8 +86,9 @@ impl fmt::Display for OcamlExtractError {
     }
 }
 
-impl std::error::Error for OcamlExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl error::Error for OcamlExtractError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
             Self::Stat { source, .. } => Some(source),
@@ -81,27 +102,37 @@ impl std::error::Error for OcamlExtractError {
     }
 }
 
+/// The `Options` struct.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// The `html` field.
     pub html: Vec<String>,
+    /// The `package` field.
     pub package: String,
+    /// The `config` field.
     pub config: String,
+    /// The `out` field.
     pub out: String,
 }
 
+/// The `run_process` function.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("ocaml_extract", usage(), parse_args, run, args)
+    tool::run_process("ocaml_extract", usage(), parse_args, run, args)
 }
 
+/// The `usage` function.
 #[must_use]
+#[inline]
 pub fn usage() -> &'static str {
     "usage: ocaml_extract --html DIR... --package NAME [--config TEXT] --out FILE"
 }
 
+/// The `parse_args` function.
+#[inline]
 pub fn parse_args(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags =
-        documentation_ir::tool::flags(args, &["--html", "--package", "--config", "--out"])?;
+    let mut flags = tool::flags(args, &["--html", "--package", "--config", "--out"])?;
     let package = flags.one("--package")?;
     let config = flags.optional("--config")?.unwrap_or_default();
     let out = flags.one("--out")?;
@@ -119,6 +150,8 @@ pub fn parse_args(args: &[String]) -> Result<Options, FlagError> {
     })
 }
 
+/// The `run` function.
+#[inline]
 pub fn run(options: &Options) -> Result<(), OcamlExtractError> {
     let mut pages = Vec::new();
     for html in &options.html {
@@ -126,7 +159,7 @@ pub fn run(options: &Options) -> Result<(), OcamlExtractError> {
     }
     pages.sort_by(|a, b| a.0.cmp(&b.0));
     let shard = convert(&pages, &options.package, &options.config)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(OcamlExtractError::Write)
+    tool::write_shard(&options.out, &shard).map_err(OcamlExtractError::Write)
 }
 
 fn collect(
@@ -224,7 +257,7 @@ fn page_names(key: &str) -> Result<(Vec<String>, &'static str), OcamlExtractErro
             key: key.to_owned(),
         });
     }
-    segments.remove(0);
+    let _unused1 = segments.remove(0);
     let mut names = Vec::new();
     let mut label = "module";
     for segment in segments {
@@ -297,6 +330,8 @@ fn qualified(path: &str) -> String {
         .join(".")
 }
 
+/// The `convert` function.
+#[inline]
 pub fn convert(
     pages: &[(String, String)],
     package: &str,

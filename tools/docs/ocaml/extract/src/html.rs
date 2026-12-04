@@ -1,20 +1,20 @@
-use std::fmt::Write as _;
+use core::fmt::Write as _;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Node {
     pub name: String,
     pub attrs: Vec<(String, String)>,
-    pub children: Vec<Node>,
+    pub children: Vec<Self>,
     pub text: String,
 }
 
 const VOID: [&str; 7] = ["br", "hr", "img", "meta", "link", "input", "wbr"];
 
 impl Node {
-    pub fn root(children: Vec<Node>) -> Node {
-        Node {
+    pub fn root(children: Vec<Self>) -> Self {
+        Self {
             children,
-            ..Node::default()
+            ..Self::default()
         }
     }
 

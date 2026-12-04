@@ -1,70 +1,116 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod lib_tests;
 
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_path::state;
+use dx_path::state::ADVISORY;
+use std::env;
+use std::fs;
+use std::fs::Permissions;
 
-#[must_use]
-pub fn usage() -> String {
-    "usage: bootstrap-offline --bundle DIR [--advisory DIR] [--install-dir DIR] [--workspace DIR]"
-        .to_string()
-}
-
+/// Bootstrap error.
 #[derive(Debug)]
 pub enum BootstrapError {
-    FlagNeedsDir(String),
-    UnknownArgument(String),
-    NoInstallDir,
-    MissingBundle,
-    BundleNotFound(String),
+    /// Advisory entry.
+    AdvisoryEntry(PathBuf),
+    /// Advisory not aday.
+    AdvisoryNotADay(String),
+    /// Advisory not found.
+    AdvisoryNotFound(String),
+    /// Bundle missing dir.
     BundleMissingDir {
+        /// Str.
         dir: &'static str,
+        /// Bundle.
         bundle: String,
     },
-    UnsupportedHost {
-        os: String,
-        arch: String,
-    },
-    NoHostLauncher(&'static str),
-    UnpinnedLauncher(&'static str),
-    MissingManifest(PathBuf),
-    ManifestMissingFile {
+    /// Bundle not found.
+    BundleNotFound(String),
+    /// Checksum mismatch.
+    ChecksumMismatch {
+        /// Name.
         name: String,
+        /// Got.
+        got: String,
+        /// Want.
+        want: String,
+    },
+    /// Copy.
+    Copy {
+        /// From.
+        from: PathBuf,
+        /// To.
+        to: PathBuf,
+        /// Source.
+        source: io::Error,
+    },
+    /// Create.
+    Create {
+        /// Path.
+        path: PathBuf,
+        /// Source.
+        source: io::Error,
+    },
+    /// Flag needs dir.
+    FlagNeedsDir(String),
+    /// Installed mismatch.
+    InstalledMismatch {
+        /// Target.
+        target: PathBuf,
+        /// Got.
+        got: String,
+        /// Want.
+        want: String,
+    },
+    /// Io.
+    Io(PathIoError),
+    /// Manifest empty.
+    ManifestEmpty(PathBuf),
+    /// Manifest missing file.
+    ManifestMissingFile {
+        /// Name.
+        name: String,
+        /// Manifest.
         manifest: PathBuf,
     },
-    ManifestEmpty(PathBuf),
-    ChecksumMismatch {
-        name: String,
-        got: String,
-        want: String,
-    },
-    InstalledMismatch {
-        target: PathBuf,
-        got: String,
-        want: String,
-    },
-    AdvisoryNotFound(String),
-    AdvisoryNotADay(String),
-    AdvisoryEntry(PathBuf),
-    Create {
-        path: PathBuf,
-        source: io::Error,
-    },
+    /// Missing bundle.
+    MissingBundle,
+    /// Missing manifest.
+    MissingManifest(PathBuf),
+    /// Str.
+    NoHostLauncher(&'static str),
+    /// No install dir.
+    NoInstallDir,
+    /// Permissions.
     Permissions {
+        /// Path.
         path: PathBuf,
+        /// Source.
         source: io::Error,
     },
-    Copy {
-        from: PathBuf,
-        to: PathBuf,
-        source: io::Error,
+    /// Unknown argument.
+    UnknownArgument(String),
+    /// Str.
+    UnpinnedLauncher(&'static str),
+    /// Unsupported host.
+    UnsupportedHost {
+        /// Os.
+        os: String,
+        /// Arch.
+        arch: String,
     },
-    Io(PathIoError),
 }
 
 impl fmt::Display for BootstrapError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::FlagNeedsDir(flag) => write!(f, "{flag} needs a DIR"),
@@ -128,27 +174,43 @@ impl fmt::Display for BootstrapError {
     }
 }
 
-impl std::error::Error for BootstrapError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl Error for BootstrapError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Create { source, .. }
-            | Self::Permissions { source, .. }
-            | Self::Copy { source, .. } => Some(source),
+            Self::Create { source, path: _ }
+            | Self::Permissions { source, path: _ }
+            | Self::Copy {
+                source,
+                from: _,
+                to: _,
+            } => Some(source),
             Self::Io(error) => error.source(),
             Self::FlagNeedsDir(_)
             | Self::UnknownArgument(_)
             | Self::NoInstallDir
             | Self::MissingBundle
             | Self::BundleNotFound(_)
-            | Self::BundleMissingDir { .. }
-            | Self::UnsupportedHost { .. }
+            | Self::BundleMissingDir { dir: _, bundle: _ }
+            | Self::UnsupportedHost { os: _, arch: _ }
             | Self::NoHostLauncher(_)
             | Self::UnpinnedLauncher(_)
             | Self::MissingManifest(_)
-            | Self::ManifestMissingFile { .. }
+            | Self::ManifestMissingFile {
+                name: _,
+                manifest: _,
+            }
             | Self::ManifestEmpty(_)
-            | Self::ChecksumMismatch { .. }
-            | Self::InstalledMismatch { .. }
+            | Self::ChecksumMismatch {
+                name: _,
+                got: _,
+                want: _,
+            }
+            | Self::InstalledMismatch {
+                target: _,
+                got: _,
+                want: _,
+            }
             | Self::AdvisoryNotFound(_)
             | Self::AdvisoryNotADay(_)
             | Self::AdvisoryEntry(_) => None,
@@ -157,32 +219,55 @@ impl std::error::Error for BootstrapError {
 }
 
 impl From<PathIoError> for BootstrapError {
+    #[inline]
     fn from(error: PathIoError) -> Self {
         Self::Io(error)
     }
 }
 
+/// Options.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Options {
-    pub bundle: Option<String>,
+    /// Advisory.
     pub advisory: Option<String>,
+    /// Bundle.
+    pub bundle: Option<String>,
+    /// Install dir.
     pub install_dir: String,
+    /// Workspace.
     pub workspace: String,
 }
 
+/// Command.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
-    Help,
+    /// Bootstrap.
     Bootstrap(Options),
+    /// Help.
+    Help,
 }
 
+/// Usage.
+#[must_use]
+#[inline]
+pub fn usage() -> String {
+    "usage: bootstrap-offline --bundle DIR [--advisory DIR] [--install-dir DIR] [--workspace DIR]"
+        .to_owned()
+}
+
+/// Parse args.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn parse_args(args: &[String]) -> Result<Command, BootstrapError> {
     let mut options = Options {
         bundle: None,
         advisory: None,
         install_dir: String::new(),
-        workspace: std::env::current_dir()
-            .map_or_else(|_| ".".to_string(), |p| p.to_string_lossy().into_owned()),
+        workspace: env::current_dir()
+            .map_or_else(|_| ".".to_owned(), |p| p.to_string_lossy().into_owned()),
     };
     let mut install_dir = None;
     let mut index = 0;
@@ -192,7 +277,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, BootstrapError> {
             "--bundle" | "--advisory" | "--install-dir" | "--workspace"
         ) && args.len() < index + 2
         {
-            return Err(BootstrapError::FlagNeedsDir(flag.to_string()));
+            return Err(BootstrapError::FlagNeedsDir(flag.to_owned()));
         }
         match flag {
             "--bundle" => options.bundle = args.get(index + 1).cloned(),
@@ -204,19 +289,21 @@ pub fn parse_args(args: &[String]) -> Result<Command, BootstrapError> {
                 }
             }
             "-h" | "--help" => return Ok(Command::Help),
-            _ => return Err(BootstrapError::UnknownArgument(flag.to_string())),
+            _ => return Err(BootstrapError::UnknownArgument(flag.to_owned())),
         }
         index += 2;
     }
-    let home = std::env::var("HOME").ok();
-    let profile = std::env::var("USERPROFILE").ok();
+    let home = env::var("HOME").ok();
+    let profile = env::var("USERPROFILE").ok();
     options.install_dir = install_dir
         .or_else(|| default_install_dir(home.as_deref(), profile.as_deref()))
         .ok_or(BootstrapError::NoInstallDir)?;
     Ok(Command::Bootstrap(options))
 }
 
+/// Default install dir.
 #[must_use]
+#[inline]
 pub fn default_install_dir(home: Option<&str>, profile: Option<&str>) -> Option<String> {
     let base = home
         .filter(|h| !h.is_empty())
@@ -230,7 +317,9 @@ pub fn default_install_dir(home: Option<&str>, profile: Option<&str>) -> Option<
     )
 }
 
+/// Host launcher.
 #[must_use]
+#[inline]
 pub fn host_launcher(os: &str, arch: &str) -> Option<&'static str> {
     match (os, arch) {
         ("linux", "x86_64") => Some("bazelisk-linux-amd64"),
@@ -243,7 +332,9 @@ pub fn host_launcher(os: &str, arch: &str) -> Option<&'static str> {
     }
 }
 
+/// Is plain date.
 #[must_use]
+#[inline]
 pub fn is_plain_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if !value.is_ascii()
@@ -253,7 +344,7 @@ pub fn is_plain_date(value: &str) -> bool {
     {
         return false;
     }
-    let digits = |range: std::ops::Range<usize>| -> Option<u32> {
+    let digits = |range: core::ops::Range<usize>| -> Option<u32> {
         let part = value.get(range)?;
         part.bytes()
             .all(|b| b.is_ascii_digit())
@@ -274,18 +365,22 @@ pub fn is_plain_date(value: &str) -> bool {
     (1..=last).contains(&day)
 }
 
+/// Manifest entry.
+#[inline]
 pub fn manifest_entry(line: &str) -> Option<(String, String)> {
     let line = line.trim();
     if line.is_empty() || line.starts_with('#') {
         return None;
     }
     let mut parts = line.splitn(2, char::is_whitespace);
-    let want = parts.next()?.trim().to_string();
-    let name = parts.next().unwrap_or("").trim().to_string();
+    let want = parts.next()?.trim().to_owned();
+    let name = parts.next().unwrap_or("").trim().to_owned();
     Some((want, name))
 }
 
+/// Pinned.
 #[must_use]
+#[inline]
 pub fn pinned(manifest: &str, name: &str) -> Option<String> {
     manifest.lines().find_map(|line| {
         let (want, named) = manifest_entry(line)?;
@@ -293,26 +388,32 @@ pub fn pinned(manifest: &str, name: &str) -> Option<String> {
     })
 }
 
+/// Run.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError> {
     let Some(raw) = options.bundle.as_deref().filter(|b| !b.is_empty()) else {
         return Err(BootstrapError::MissingBundle);
     };
-    let bundle = match std::fs::canonicalize(raw) {
+    let bundle = match fs::canonicalize(raw) {
         Ok(path) if path.is_dir() => path,
-        _ => return Err(BootstrapError::BundleNotFound(raw.to_string())),
+        _ => return Err(BootstrapError::BundleNotFound(raw.to_owned())),
     };
     let bazelisk = bundle.join("bazelisk");
     if !bazelisk.is_dir() {
         return Err(BootstrapError::BundleMissingDir {
             dir: "bazelisk",
-            bundle: raw.to_string(),
+            bundle: raw.to_owned(),
         });
     }
     let advisory = options.advisory.as_deref().map(advisory_day).transpose()?;
     let Some(asset) = host_launcher(os, arch) else {
         return Err(BootstrapError::UnsupportedHost {
-            os: os.to_string(),
-            arch: arch.to_string(),
+            os: os.to_owned(),
+            arch: arch.to_owned(),
         });
     };
     let source = bazelisk.join(asset);
@@ -327,7 +428,7 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
     let got = digest(&source);
     if got != want {
         return Err(BootstrapError::ChecksumMismatch {
-            name: asset.to_string(),
+            name: asset.to_owned(),
             got,
             want,
         });
@@ -336,8 +437,8 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
     let installed = install(&source, &options.install_dir, asset, &want)?;
     let copied = advisory
         .map(|(from, day)| {
-            let to = dx_path::state::local_dir(Path::new(&options.workspace))
-                .join(dx_path::state::ADVISORY)
+            let to = state::local_dir(Path::new(&options.workspace))
+                .join(ADVISORY)
                 .join(&day);
             copy_tree(&from, &to).map(|()| (day, to))
         })
@@ -360,16 +461,16 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
 }
 
 fn advisory_day(raw: &str) -> Result<(PathBuf, String), BootstrapError> {
-    let dir = match std::fs::canonicalize(raw) {
+    let dir = match fs::canonicalize(raw) {
         Ok(path) if path.is_dir() => path,
-        _ => return Err(BootstrapError::AdvisoryNotFound(raw.to_string())),
+        _ => return Err(BootstrapError::AdvisoryNotFound(raw.to_owned())),
     };
     let day = dir
         .file_name()
         .and_then(|name| name.to_str())
         .filter(|name| is_plain_date(name))
-        .ok_or_else(|| BootstrapError::AdvisoryNotADay(raw.to_string()))?
-        .to_string();
+        .ok_or_else(|| BootstrapError::AdvisoryNotADay(raw.to_owned()))?
+        .to_owned();
     Ok((dir, day))
 }
 
@@ -404,7 +505,7 @@ fn verify(dir: &Path) -> Result<String, BootstrapError> {
         if name.is_empty() || !file.is_file() {
             let named = if name.is_empty() { "<empty>" } else { &name };
             return Err(BootstrapError::ManifestMissingFile {
-                name: named.to_string(),
+                name: named.to_owned(),
                 manifest: path,
             });
         }
@@ -427,7 +528,7 @@ fn install(
     want: &str,
 ) -> Result<PathBuf, BootstrapError> {
     let dir = Path::new(install_dir);
-    std::fs::create_dir_all(dir).map_err(|source| BootstrapError::Create {
+    fs::create_dir_all(dir).map_err(|source| BootstrapError::Create {
         path: dir.to_path_buf(),
         source,
     })?;
@@ -446,18 +547,18 @@ fn install(
         return Err(BootstrapError::InstalledMismatch {
             target,
             got,
-            want: want.to_string(),
+            want: want.to_owned(),
         });
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).map_err(
-            |source| BootstrapError::Permissions {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&target, Permissions::from_mode(0o755)).map_err(|source| {
+            BootstrapError::Permissions {
                 path: target.clone(),
                 source,
-            },
-        )?;
+            }
+        })?;
     }
     Ok(target)
 }
@@ -474,7 +575,3 @@ fn copy(from: &Path, to: &Path) -> Result<(), BootstrapError> {
 fn digest(path: &Path) -> String {
     dx_digest::sha256_file_hex(path).unwrap_or_default()
 }
-
-#[cfg(test)]
-#[path = "lib_tests.rs"]
-mod lib_tests;

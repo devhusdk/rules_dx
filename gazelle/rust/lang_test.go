@@ -233,6 +233,23 @@ func TestGenerateStaleRules(t *testing.T) {
 	}
 }
 
+func TestGenerateKeepsLibraryWithGeneratedSrcs(t *testing.T) {
+	f := rule.EmptyFile("BUILD.bazel", "crates/demo")
+	gen := rule.NewRule(libraryKind, "demo_tools")
+	gen.SetAttr("srcs", []string{":demo_tools_gen"})
+	gen.SetAttr("crate_root", ":demo_tools_gen")
+	f.Rules = append(f.Rules, gen, rule.NewRule(libraryKind, "old"))
+	result := NewLanguage().GenerateRules(withSubdirs(language.GenerateArgs{
+		Config: &config.Config{RepoRoot: t.TempDir()},
+		Dir:    t.TempDir(),
+		Rel:    "crates/demo",
+		File:   f,
+	}))
+	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
+		t.Fatalf("empty rules = %v, want only old", result.Empty)
+	}
+}
+
 func TestGenerateKeepsCrateWrapperOfHandwrittenLibrary(t *testing.T) {
 	root := t.TempDir()
 	writeFixture(t, root, "tools/guard/guard.rs", "#[cfg(test)]\nmod tests {\n    #[test]\n    fn works() {}\n}\n")

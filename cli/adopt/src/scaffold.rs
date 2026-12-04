@@ -1,5 +1,8 @@
-use dx_error::DxError;
+use super::{AdoptError, DX_VERSION, release_pins};
+use crate::Ownership;
 use crate::families;
+use alloc::collections::BTreeSet;
+use dx_error::DxError;
 use dx_merge::jsonc;
 use dx_merge::yaml_scalar;
 use dx_path::state;
@@ -7,13 +10,9 @@ use dx_process::capture;
 use serde_json::{Value, from_str, json, to_string_pretty};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Component, PathBuf};
-use alloc::collections::BTreeSet;
-use std::path::Path;
-use crate::Ownership;
-use super::{AdoptError, DX_VERSION, release_pins};
+use std::path::{Component, Path, PathBuf};
 
-pub(in crate) const DEVCONTAINER_JSON: &str = concat!(
+pub(crate) const DEVCONTAINER_JSON: &str = concat!(
     "{\n",
     "  \"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu@sha256:b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95\",\n",
     "  \"features\": {\n",
@@ -36,17 +35,17 @@ pub const GITHUB_SETTINGS_NOTES: [&str; 5] = [
     "next: set the Actions secrets DX_UPDATE_APP_ID and DX_UPDATE_APP_PRIVATE_KEY so dx-update PRs trigger CI",
 ];
 
-pub(in crate) const ENVRC_CONTENT: &str = concat!(
+pub(crate) const ENVRC_CONTENT: &str = concat!(
     "# Puts the managed bin on PATH. Reloads when `dx sync` selects a new setup.\n",
     "PATH_add .dx/local/bin\n",
     "watch_file .dx/local/current\n",
 );
 
-pub(in crate) const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
+pub(crate) const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
 
-pub(in crate) const IDE_CHECK_OUTPUT_BASE: &str = ".dx/local/ide/rust_check";
+pub(crate) const IDE_CHECK_OUTPUT_BASE: &str = ".dx/local/ide/rust_check";
 
-pub(in crate) const BAZELIGNORE_LINES: [&str; 1] = [".dx/local"];
+pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".dx/local"];
 
 const EDITORCONFIG_CONTENT: &str = concat!(
     "root = true\n",
@@ -128,24 +127,24 @@ const DX_TOML_PATTERN: &str = "/dx\\.toml$";
 
 const DX_UPDATE_WORKFLOW: &str = include_str!("../templates/dx-update.yml");
 
-pub(in crate) const CONSUMER_WORKFLOW_OWNER: &str = "devhusdk";
+pub(crate) const CONSUMER_WORKFLOW_OWNER: &str = "devhusdk";
 
-pub(in crate) const CONSUMER_WORKFLOW_REPO: &str = "rules_dx";
+pub(crate) const CONSUMER_WORKFLOW_REPO: &str = "rules_dx";
 
-pub(in crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-consumer.yml";
+pub(crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-consumer.yml";
 
 /// Commit the consumer workflow is pinned to.
 pub const CONSUMER_WORKFLOW_PIN: &str = "bc34dc821bd34f237c54ec29b4ef85b0e5c2f800";
 
-pub(in crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
+pub(crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
 
-pub(in crate) const GITLAB_CI_PATH: &str = ".gitlab-ci.yml";
+pub(crate) const GITLAB_CI_PATH: &str = ".gitlab-ci.yml";
 
 const GITLAB_TEMPLATE_URL: &str = "https://raw.githubusercontent.com/devhusdk/rules_dx/";
 
 const GITLAB_TEMPLATE_PATH: &str = "/ci/gitlab/dx.gitlab-ci.yml";
 
-pub(in crate) const DEFAULT_BRANCH_FALLBACK: &str = "main";
+pub(crate) const DEFAULT_BRANCH_FALLBACK: &str = "main";
 
 const GOPLS: &str = include_str!("../../../core/quality/configs/gopls/gopls.json");
 
@@ -216,17 +215,17 @@ pub enum CiProvider {
 
 /// Editor tool config files found at the repo root.
 #[derive(Clone, Debug, Default)]
-pub(in crate) struct EditorTools {
+pub(crate) struct EditorTools {
     /// Biome config file name, or empty.
-    pub(in crate) biome_config: String,
+    pub(crate) biome_config: String,
     /// ESLint config file name, or empty.
-    pub(in crate) eslint_config: String,
+    pub(crate) eslint_config: String,
     /// Ruff config file name, or empty.
-    pub(in crate) ruff_config: String,
+    pub(crate) ruff_config: String,
     /// Tool ids the repo selects, or all when unset.
-    pub(in crate) selected: Option<BTreeSet<String>>,
+    pub(crate) selected: Option<BTreeSet<String>>,
     /// Stylelint config file name, or empty.
-    pub(in crate) stylelint_config: String,
+    pub(crate) stylelint_config: String,
 }
 
 /// Paths a scaffold run wrote or refused.
@@ -268,7 +267,7 @@ impl EditorTools {
     /// # Errors
     /// Returns an error when the config cannot be loaded.
     #[inline]
-    pub(in crate) fn detect(root: &Path) -> Result<Self, AdoptError> {
+    pub(crate) fn detect(root: &Path) -> Result<Self, AdoptError> {
         let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
             detail: error.to_string(),
         })?;
@@ -312,23 +311,20 @@ impl EditorTools {
 }
 
 #[inline]
-pub(in crate) fn with_header(ownership: Ownership, path: &str, body: &str) -> String {
-    ownership.header(path, None).map_or_else(
-        || body.to_owned(),
-        |header| format!("{header}\n{body}"),
-    )
+pub(crate) fn with_header(ownership: Ownership, path: &str, body: &str) -> String {
+    ownership
+        .header(path, None)
+        .map_or_else(|| body.to_owned(), |header| format!("{header}\n{body}"))
 }
 
 #[must_use]
 #[inline]
-pub(in crate) fn bazelignore_content() -> String {
+pub(crate) fn bazelignore_content() -> String {
     format!("{}\n", BAZELIGNORE_LINES.join("\n"))
 }
 
 fn dx_toml_schema_url() -> String {
-    format!(
-        "https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json"
-    )
+    format!("https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json")
 }
 
 fn render_editor_recommendations(extensions: &BTreeSet<String>, tools: &EditorTools) -> String {
@@ -358,7 +354,7 @@ pub fn render_consumer_module_setup() -> String {
 }
 
 #[inline]
-pub(in crate) fn validate_init_module(module_name: &str) -> Result<String, AdoptError> {
+pub(crate) fn validate_init_module(module_name: &str) -> Result<String, AdoptError> {
     let module = if module_name.is_empty() {
         "my_project"
     } else {
@@ -368,8 +364,9 @@ pub(in crate) fn validate_init_module(module_name: &str) -> Result<String, Adopt
     let first_ok = chars
         .next()
         .is_some_and(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit());
-    let rest_ok = chars
-        .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '.' || ch == '-' || ch == '_');
+    let rest_ok = chars.all(|ch| {
+        ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '.' || ch == '-' || ch == '_'
+    });
     if !first_ok || !rest_ok {
         return Err(AdoptError::InitInvalidModule {
             module: module_name.to_owned(),
@@ -399,13 +396,10 @@ fn remote_is_gitlab(url: &str) -> bool {
 
 #[must_use]
 #[inline]
-pub(in crate) fn detect_default_branch(root: &Path) -> String {
+pub(crate) fn detect_default_branch(root: &Path) -> String {
     let git = |args: &[&str]| -> Option<String> {
-        let out = capture::run_checked(
-            capture::git(root).args(args),
-            capture::DEFAULT_TIMEOUT,
-        )
-        .ok()?;
+        let out =
+            capture::run_checked(capture::git(root).args(args), capture::DEFAULT_TIMEOUT).ok()?;
         Some(out.stdout_text().trim().to_owned())
     };
     let from_origin = git(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
@@ -441,7 +435,7 @@ pub fn render_consumer_caller() -> String {
 
 #[must_use]
 #[inline]
-pub(in crate) fn render_consumer_caller_for(branch: &str) -> String {
+pub(crate) fn render_consumer_caller_for(branch: &str) -> String {
     let body = format!(
         "name: ci\non:\n  pull_request: {{}}\n  merge_group:\n    types: [checks_requested]\n  push:\n    branches: [{branch}]\n  workflow_dispatch: {{}}\njobs:\n  dx:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{CONSUMER_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      remote_cache: ${{{{ vars.DX_REMOTE_CACHE }}}}\n      deploy_dry_run: true\n    secrets:\n      BUILDBUDDY_API_KEY: ${{{{ secrets.BUILDBUDDY_API_KEY }}}}\n      REMOTE_CACHE_HEADER: ${{{{ secrets.REMOTE_CACHE_HEADER }}}}\n    permissions:\n      actions: read\n      contents: write\n      pull-requests: write\n",
     );
@@ -460,11 +454,31 @@ pub fn render_gitlab_caller() -> String {
 
 #[must_use]
 #[inline]
-pub(in crate) fn render_release_caller() -> String {
+pub(crate) fn render_release_caller() -> String {
     let body = format!(
         "name: release\non:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n    inputs:\n      deployables:\n        description: 'JSON array of deployment labels to publish, in order. Empty publishes every deployment tagged release.'\n        required: false\n        default: ''\n      publish:\n        description: 'Publish after the dry run. A dispatch from a branch only plans and dry-runs; publishing needs a tag.'\n        type: boolean\n        default: false\njobs:\n  release:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{RELEASE_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      deployables: ${{{{ inputs.deployables }}}}\n      publish: ${{{{ github.event_name != 'workflow_dispatch' || inputs.publish }}}}\n    secrets: inherit\n    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n      packages: write\n",
     );
     with_header(Ownership::Pin, ".github/workflows/release.yml", &body)
+}
+
+fn rust_analyzer_settings(ide: &str, base: &str) -> Value {
+    json!({
+        "rust-analyzer.workspace.discoverConfig": {
+            "command": [
+                format!("{ide}/rust_analyzer/discover_bazel_rust_project.exe"),
+                format!("--bazel_startup_option={base}"),
+                "{arg}",
+            ],
+            "progressLabel": "rules_rust",
+            "filesToWatch": ["BUILD", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"],
+        },
+        "rust-analyzer.check.overrideCommand": [
+            format!("{ide}/rust_analyzer/flycheck.exe"),
+            format!("--output-base=${{workspaceFolder}}/{IDE_CHECK_OUTPUT_BASE}"),
+            "--saved-file",
+            "$saved_file",
+        ],
+    })
 }
 
 fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> Value {
@@ -491,26 +505,7 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
             target.extend(table.clone());
         }
     };
-    add(
-        &[".rs"],
-        json!({
-            "rust-analyzer.workspace.discoverConfig": {
-                "command": [
-                    format!("{ide}/rust_analyzer/discover_bazel_rust_project.exe"),
-                    format!("--bazel_startup_option={base}"),
-                    "{arg}",
-                ],
-                "progressLabel": "rules_rust",
-                "filesToWatch": ["BUILD", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"],
-            },
-            "rust-analyzer.check.overrideCommand": [
-                format!("{ide}/rust_analyzer/flycheck.exe"),
-                format!("--output-base=${{workspaceFolder}}/{IDE_CHECK_OUTPUT_BASE}"),
-                "--saved-file",
-                "$saved_file",
-            ],
-        }),
-    );
+    add(&[".rs"], rust_analyzer_settings(&ide, &base));
     let mut python = json!({
         "python.defaultInterpreterPath": format!("{ide}/python/python"),
         "python.analysis.extraPaths": [format!("{ide}/python/site-packages")],
@@ -518,19 +513,19 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
     if tools.is_selected("ruff")
         && let Some(map) = python.as_object_mut()
     {
-        map.insert(
+        let _: Option<Value> = map.insert(
             "ruff.configuration".to_owned(),
             owned(&tools.ruff_config, ".dx/config/ruff/base.toml").into(),
         );
-        map.insert("ruff.path".to_owned(), json!([bin("ruff")]));
+        let _: Option<Value> = map.insert("ruff.path".to_owned(), json!([bin("ruff")]));
     }
     add(&[".py", ".pyi"], python);
     let mut js = json!({"typescript.tsdk": format!("{ide}/typescript/lib")});
     if tools.is_selected("eslint")
         && let Some(map) = js.as_object_mut()
     {
-        map.insert("eslint.runtime".to_owned(), bin("node").into());
-        map.insert(
+        let _: Option<Value> = map.insert("eslint.runtime".to_owned(), bin("node").into());
+        let _: Option<Value> = map.insert(
             "eslint.options".to_owned(),
             json!({
                 "overrideConfigFile": owned(&tools.eslint_config, ".dx/config/eslint/base.mjs"),
@@ -540,9 +535,9 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
     if tools.is_selected("biome")
         && let Some(map) = js.as_object_mut()
     {
-        map.insert("biome.lsp.bin".to_owned(), bin("biome").into());
+        let _: Option<Value> = map.insert("biome.lsp.bin".to_owned(), bin("biome").into());
         if !tools.biome_config.is_empty() {
-            map.insert(
+            let _: Option<Value> = map.insert(
                 "biome.configurationPath".to_owned(),
                 owned(&tools.biome_config, "").into(),
             );
@@ -603,9 +598,8 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
 
 #[must_use]
 #[inline]
-pub(in crate) fn render_editor_settings(extensions: &BTreeSet<String>, tools: &EditorTools) -> String {
-    let mut text =
-        to_string_pretty(&editor_settings_value(extensions, tools)).unwrap_or_default();
+pub(crate) fn render_editor_settings(extensions: &BTreeSet<String>, tools: &EditorTools) -> String {
+    let mut text = to_string_pretty(&editor_settings_value(extensions, tools)).unwrap_or_default();
     text.push('\n');
     text
 }
@@ -893,7 +887,7 @@ fn plan_init_files_full(
 }
 
 #[inline]
-pub(in crate) fn scaffold_dest_within_root(
+pub(crate) fn scaffold_dest_within_root(
     root: &Path,
     relative: &str,
 ) -> Result<PathBuf, AdoptError> {
@@ -1076,7 +1070,7 @@ fn write_file(dest: &Path, content: &str) -> Result<(), AdoptError> {
 
 #[cfg(test)]
 #[inline]
-pub(in crate) fn entries(
+pub(crate) fn entries(
     run: impl FnOnce(&mut Applied) -> Result<(), AdoptError>,
 ) -> Result<Vec<String>, AdoptError> {
     let mut applied = Applied::default();
@@ -1095,16 +1089,21 @@ pub(in crate) fn entries(
 mod tests {
     #[cfg(unix)]
     mod symlinks {
-        use std::fs;
-        use std::path::Path;
         use crate::scaffold::tests::apply_init;
         use crate::scaffold::{entries as applied, scaffold_dest_within_root};
+        use std::fs;
         use std::os::unix::fs::symlink;
+        use std::path::Path;
 
         fn entries(dir: &Path) -> Vec<String> {
             let mut names: Vec<String> = fs::read_dir(dir)
                 .expect("read")
-                .map(|res| res.expect("entry").file_name().to_string_lossy().into_owned())
+                .map(|res| {
+                    res.expect("entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
                 .collect();
             names.sort();
             names
@@ -1144,35 +1143,35 @@ mod tests {
             let root = scratch.path().join("root");
             fs::create_dir_all(root.join("real")).expect("real");
             symlink(root.join("real"), root.join(".github")).expect("symlink");
-            let written = applied(|sink| apply_init(&root, "demo", sink)).expect("internal link allowed");
+            let written =
+                applied(|sink| apply_init(&root, "demo", sink)).expect("internal link allowed");
             assert!(written.contains(&".github/workflows/ci.yml".to_owned()));
             assert!(root.join("real/workflows/ci.yml").is_file());
             scratch.close().expect("cleanup");
         }
     }
 
-    use alloc::collections::BTreeSet;
-    use serde_json::{Value, from_str, json};
+    use super::{
+        AdoptError, Applied, CONSUMER_WORKFLOW_OWNER, CONSUMER_WORKFLOW_PATH,
+        CONSUMER_WORKFLOW_PIN, CONSUMER_WORKFLOW_REPO, CiProvider, DEVCONTAINER_JSON, DX_VERSION,
+        ENVRC_CONTENT, EditorTools, FileKind, GOPLS, LANGUAGE_EDITOR_EXTENSIONS, Ownership,
+        ScaffoldFile, apply_scaffold, bazelignore_content, bazelignore_covers_dx,
+        detect_default_branch, editor_settings_value, entries, merge_owned, owned_file_drift,
+        pick_default_branch, plan_init_files, plan_init_files_at, plan_init_files_full,
+        refresh_scaffold, remote_is_gitlab, render_consumer_caller, render_consumer_caller_for,
+        render_editor_recommendations, render_editor_settings, render_gitlab_caller,
+        render_release_caller, validate_init_module, with_header,
+    };
     use crate::build_output;
-    use crate::scaffold;
+    use alloc::collections::BTreeSet;
     use dx_merge::jsonc;
     use dx_process::capture;
+    use serde_json::{Value, from_str, json};
     use std::env;
     use std::fs;
     use std::path::Path;
     use std::process;
     use std::process::Command;
-    use super::{
-        AdoptError, Applied, CONSUMER_WORKFLOW_OWNER, CONSUMER_WORKFLOW_PATH, CONSUMER_WORKFLOW_PIN,
-        CONSUMER_WORKFLOW_REPO, CiProvider, DEVCONTAINER_JSON, DX_VERSION, ENVRC_CONTENT,
-        EditorTools, FileKind, GOPLS, LANGUAGE_EDITOR_EXTENSIONS, Ownership, ScaffoldFile,
-        apply_scaffold, bazelignore_content, bazelignore_covers_dx, detect_default_branch,
-        editor_settings_value, entries, merge_owned, owned_file_drift, pick_default_branch,
-        plan_init_files, plan_init_files_at, plan_init_files_full, refresh_scaffold,
-        remote_is_gitlab, render_consumer_caller, render_consumer_caller_for,
-        render_editor_recommendations, render_editor_settings, render_gitlab_caller,
-        render_release_caller, validate_init_module, with_header,
-    };
 
     const OLD_SHA_FOR_GITLAB: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -1183,11 +1182,7 @@ mod tests {
         module_name: &str,
         applied: &mut Applied,
     ) -> Result<(), AdoptError> {
-        apply_scaffold(
-            root,
-            &plan_init_files_at(root, module_name, None)?,
-            applied,
-        )
+        apply_scaffold(root, &plan_init_files_at(root, module_name, None)?, applied)
     }
 
     #[test]
@@ -1344,12 +1339,8 @@ mod tests {
     #[test]
     fn a_gitlab_pin_moves_only_the_commit() {
         let old = render_gitlab_caller().replace(CONSUMER_WORKFLOW_PIN, OLD_SHA_FOR_GITLAB);
-        let merged = merge_owned(
-            FileKind::GitlabPin,
-            &old,
-            &render_gitlab_caller(),
-        )
-        .expect("merge");
+        let merged =
+            merge_owned(FileKind::GitlabPin, &old, &render_gitlab_caller()).expect("merge");
         assert_eq!(merged, render_gitlab_caller());
     }
 
@@ -1449,8 +1440,7 @@ mod tests {
             .find(|file| file.path == ".devcontainer/devcontainer.json")
             .expect("devcontainer scaffold");
         assert_eq!(scaffold.content, DEVCONTAINER_JSON);
-        let parsed: Value =
-            from_str(&scaffold.content).expect("valid JSON");
+        let parsed: Value = from_str(&scaffold.content).expect("valid JSON");
         let image = parsed["image"].as_str().expect("image string");
         let (_, digest) = image
             .split_once("@sha256:")
@@ -1485,8 +1475,7 @@ mod tests {
             .iter()
             .find(|file| file.path == ".vscode/settings.json")
             .expect("settings scaffold");
-        let parsed: Value =
-            from_str(&settings.content).expect("valid JSON");
+        let parsed: Value = from_str(&settings.content).expect("valid JSON");
         assert_eq!(
             parsed["clangd.path"],
             Value::from("${workspaceFolder}/.dx/local/bin/clangd")
@@ -1531,8 +1520,7 @@ mod tests {
             .iter()
             .find(|file| file.path == ".vscode/extensions.json")
             .expect("extensions scaffold");
-        let parsed: Value =
-            from_str(&extensions.content).expect("valid JSON");
+        let parsed: Value = from_str(&extensions.content).expect("valid JSON");
         scratch.close().expect("cleanup");
         parsed["recommendations"]
             .as_array()
@@ -1799,10 +1787,7 @@ mod tests {
 
     #[test]
     fn init_module_names_are_lowercase_module_shaped() {
-        assert_eq!(
-            validate_init_module("").expect("default"),
-            "my_project"
-        );
+        assert_eq!(validate_init_module("").expect("default"), "my_project");
         for valid in ["demo", "my_project", "a.b-c_d", "x"] {
             assert_eq!(
                 validate_init_module(valid).expect("valid"),
@@ -1834,9 +1819,7 @@ mod tests {
             "9lives"
         );
         assert_eq!(
-            validate_init_module("Bad Name")
-                .unwrap_err()
-                .to_string(),
+            validate_init_module("Bad Name").unwrap_err().to_string(),
             "invalid module name for dx init: \"Bad Name\": module names start with [a-z0-9] and use [a-z0-9._-] only"
         );
     }
@@ -1880,11 +1863,7 @@ mod tests {
         let dir = env::temp_dir().join(format!("dx-adopt-branch-{}", process::id()));
         fs::create_dir_all(&dir).expect("temp dir");
         let git = |args: &[&str]| {
-            capture::run_checked(
-                capture::git(&dir).args(args),
-                capture::DEFAULT_TIMEOUT,
-            )
-            .is_ok()
+            capture::run_checked(capture::git(&dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
         };
         if git(&["init", "-q"]) && git(&["config", "init.defaultBranch", "trunk"]) {
             assert_eq!(detect_default_branch(&dir), "trunk");
@@ -1903,11 +1882,7 @@ mod tests {
         dx_atomic_fs::discard_dir(&dir);
         fs::create_dir_all(&dir).expect("temp dir");
         let git = |args: &[&str]| {
-            capture::run_checked(
-                capture::git(&dir).args(args),
-                capture::DEFAULT_TIMEOUT,
-            )
-            .is_ok()
+            capture::run_checked(capture::git(&dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
         };
         if git(&["init", "-q"])
             && git(&["config", "init.defaultBranch", "trunk"])
@@ -1994,13 +1969,11 @@ mod tests {
     fn go_files_get_the_gopls_view() {
         let go: BTreeSet<String> = [".go".to_owned()].into();
         let settings: Value =
-            from_str(&render_editor_settings(&go, &EditorTools::default()))
-                .expect("json");
+            from_str(&render_editor_settings(&go, &EditorTools::default())).expect("json");
         assert_eq!(settings["ui.diagnostic.staticcheck"], true);
         assert_eq!(settings["ui.diagnostic.analyses"]["shadow"], true);
         assert!(settings.get("go.vetFlags").is_none());
-        let none =
-            render_editor_settings(&BTreeSet::new(), &EditorTools::default());
+        let none = render_editor_settings(&BTreeSet::new(), &EditorTools::default());
         assert!(!none.contains("ui.diagnostic"), "{none}");
     }
 
@@ -2011,7 +1984,10 @@ mod tests {
         let error = EditorTools::detect(root.path()).expect_err("broken");
         assert!(error.to_string().starts_with("dx.toml: "), "{error}");
         let plan_error = plan_init_files_at(root.path(), "demo", None).expect_err("broken");
-        assert!(plan_error.to_string().starts_with("dx.toml: "), "{plan_error}");
+        assert!(
+            plan_error.to_string().starts_with("dx.toml: "),
+            "{plan_error}"
+        );
     }
 
     #[test]
@@ -2021,8 +1997,7 @@ mod tests {
         let none = EditorTools::detect(root.path()).expect("detect");
         assert_eq!(none.ruff_config, "");
         let py: BTreeSet<String> = [".py".to_owned()].into();
-        let settings: Value =
-            from_str(&render_editor_settings(&py, &none)).expect("json");
+        let settings: Value = from_str(&render_editor_settings(&py, &none)).expect("json");
         assert_eq!(
             settings["ruff.configuration"],
             "${workspaceFolder}/.dx/config/ruff/base.toml"
@@ -2030,8 +2005,7 @@ mod tests {
         fs::write(root.path().join("ruff.toml"), "").expect("write");
         let tools = EditorTools::detect(root.path()).expect("detect");
         assert_eq!(tools.ruff_config, "ruff.toml");
-        let settings_with: Value =
-            from_str(&render_editor_settings(&py, &tools)).expect("json");
+        let settings_with: Value = from_str(&render_editor_settings(&py, &tools)).expect("json");
         assert_eq!(
             settings_with["ruff.configuration"],
             "${workspaceFolder}/ruff.toml"
@@ -2137,7 +2111,10 @@ mod tests {
         let user = r#"{"evenBetterToml.schema.associations": {"mine": "x"}}"#;
         let merged = merge_owned(FileKind::VscodeKeys, user, &settings).expect("merge");
         let merged_json: Value = from_str(&merged).expect("json");
-        assert_eq!(merged_json["evenBetterToml.schema.associations"]["mine"], "x");
+        assert_eq!(
+            merged_json["evenBetterToml.schema.associations"]["mine"],
+            "x"
+        );
         assert_eq!(
             merged_json["evenBetterToml.schema.associations"]["/dx\\.toml$"],
             url
@@ -2215,10 +2192,7 @@ mod tests {
         let _: bool = files.insert(".sh".to_owned());
         let value = editor_settings_value(&files, &EditorTools::default());
         let bin = "${workspaceFolder}/.dx/local/bin";
-        assert_eq!(
-            value["ruff.path"],
-            json!([format!("{bin}/ruff")])
-        );
+        assert_eq!(value["ruff.path"], json!([format!("{bin}/ruff")]));
         assert_eq!(value["biome.lsp.bin"], format!("{bin}/biome"));
         assert_eq!(
             value["shellcheck.executablePath"],
@@ -2261,8 +2235,7 @@ mod tests {
             root["eslint.options"]["overrideConfigFile"],
             "${workspaceFolder}/eslint.config.mjs"
         );
-        let gopls: Value =
-            from_str(GOPLS).expect("gopls json");
+        let gopls: Value = from_str(GOPLS).expect("gopls json");
         for (key, view) in gopls.as_object().into_iter().flatten() {
             assert_eq!(&root[key.as_str()], view, "{key}");
         }
@@ -2442,7 +2415,12 @@ mod tests {
         assert_eq!(applied, Applied::default());
         let names: Vec<String> = fs::read_dir(&root)
             .expect("read")
-            .map(|res| res.expect("entry").file_name().to_string_lossy().into_owned())
+            .map(|res| {
+                res.expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
             .collect();
         assert_eq!(names, vec![".vscode".to_owned()]);
         scratch.close().expect("cleanup");
@@ -2457,10 +2435,7 @@ mod tests {
         let init = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
         assert!(init.contains(&"refused:.envrc".to_owned()), "{init:?}");
         assert!(init.contains(&".dx/pins".to_owned()), "{init:?}");
-        assert_eq!(
-            fs::read_to_string(root.join(".envrc")).unwrap(),
-            "mine\n"
-        );
+        assert_eq!(fs::read_to_string(root.join(".envrc")).unwrap(), "mine\n");
         scratch.close().expect("cleanup");
     }
 
@@ -2633,7 +2608,11 @@ mod tests {
         let wrote = refreshed(root);
         assert_eq!(wrote, [".github/workflows/ci.yml"]);
         let new = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read");
-        let changed = old.lines().zip(new.lines()).filter(|&(old_line, new_line)| old_line != new_line).count();
+        let changed = old
+            .lines()
+            .zip(new.lines())
+            .filter(|&(old_line, new_line)| old_line != new_line)
+            .count();
         assert_eq!(changed, 1, "{new}");
         assert_eq!(old.lines().count(), new.lines().count());
         assert_eq!(new, render_consumer_caller());

@@ -46,7 +46,6 @@ const BAZELISK_PIN: &str = include_str!("../../../tools/bazelisk/pin.env");
 
 const BAZEL_WRAPPER_BAT: &str = include_str!("../templates/bazel.bat");
 
-
 const LAUNCHER_SH: &str = r#"#!/bin/sh
 set -eu
 DX_PINS=.dx/pins
@@ -1153,7 +1152,10 @@ mod tests {
             fs::remove_file(wrapped.path("tools/dx")).expect("rm");
             let (code_after, _, err_after) = wrapped.run(&[], &["info"]);
             assert_eq!(code_after, Some(0_i32), "{err_after}");
-            assert!(err_after.contains("failed (exit 127); running Bazel"), "{err_after}");
+            assert!(
+                err_after.contains("failed (exit 127); running Bazel"),
+                "{err_after}"
+            );
             assert_eq!(wrapped.log("real.log"), "1|info||info|");
         }
 
@@ -1175,8 +1177,8 @@ mod tests {
         use core::any;
         use std::fs;
         use std::fs::Permissions;
-        use std::path;
         use std::os::unix::fs::PermissionsExt as _;
+        use std::path;
         use std::process::Command;
 
         const PAYLOAD: &str = "#!/bin/sh\necho ran \"$@\"\n";
@@ -1249,8 +1251,7 @@ mod tests {
             }
 
             fn downloads(&self) -> usize {
-                fs::read_to_string(self.base.join("calls"))
-                    .map_or(0, |text| text.lines().count())
+                fs::read_to_string(self.base.join("calls")).map_or(0, |text| text.lines().count())
             }
 
             fn git_calls(&self) -> usize {
@@ -1334,11 +1335,7 @@ mod tests {
                 )
             }
 
-            fn run_in(
-                &self,
-                cwd: &Path,
-                args: &[&str],
-            ) -> (Option<i32>, String, String) {
+            fn run_in(&self, cwd: &Path, args: &[&str]) -> (Option<i32>, String, String) {
                 self.run_env(cwd, &[], args)
             }
 
@@ -1378,7 +1375,11 @@ mod tests {
             let slot = fx.add_slot(true);
             fs::write(fx.base.join("repo/.dx/pins"), "0.0.1\n").expect("stale pin");
             let (code, out, err) = fx.run_in(&slot.join("sub"), &["status"]);
-            assert_eq!((code, out.as_str()), (Some(0_i32), "slot status\n"), "{err}");
+            assert_eq!(
+                (code, out.as_str()),
+                (Some(0_i32), "slot status\n"),
+                "{err}"
+            );
             assert_eq!(fx.downloads(), 0);
         }
 
@@ -1394,7 +1395,11 @@ mod tests {
             assert_eq!((code, out.as_str()), (Some(0_i32), "ran status\n"), "{err}");
             fs::remove_file(fx.base.join("stub/git")).expect("rm git");
             let (code_after, out_after, err_after) = fx.run_in(&slot, &["status"]);
-            assert_eq!((code_after, out_after.as_str()), (Some(0_i32), "ran status\n"), "{err_after}");
+            assert_eq!(
+                (code_after, out_after.as_str()),
+                (Some(0_i32), "ran status\n"),
+                "{err_after}"
+            );
         }
 
         #[test]
@@ -1408,7 +1413,11 @@ mod tests {
                 "{err}"
             );
             let (code_after, out_after, err_after) = fx.run_in(&fx.base.join("repo"), &["status"]);
-            assert_eq!((code_after, out_after.as_str()), (Some(0_i32), "ran status\n"), "{err_after}");
+            assert_eq!(
+                (code_after, out_after.as_str()),
+                (Some(0_i32), "ran status\n"),
+                "{err_after}"
+            );
             assert_eq!(fx.git_calls(), 0);
         }
 
@@ -1518,7 +1527,11 @@ mod tests {
             assert_eq!(fx.downloads(), 1, "the sidecar is never fetched");
             assert_eq!(fx.cached(), vec!["dx-linux-x86_64"]);
             let (code_cached, out_cached, err_cached) = fx.run(&["status"]);
-            assert_eq!((code_cached, out_cached.as_str()), (Some(0_i32), "ran status\n"), "{err_cached}");
+            assert_eq!(
+                (code_cached, out_cached.as_str()),
+                (Some(0_i32), "ran status\n"),
+                "{err_cached}"
+            );
             assert_eq!(fx.downloads(), 1, "cached run must not download");
         }
 
@@ -1835,7 +1848,8 @@ mod tests {
             {
                 let fx_local = Fixture::new(&format!("dx-launcher-localbase{i}-"), true, None);
                 let env_local = [("DX_RELEASE_BASE_URL", base)];
-                let (code_local, out_local, err_local) = fx_local.run_env(&fx_local.base, &env_local, &["status"]);
+                let (code_local, out_local, err_local) =
+                    fx_local.run_env(&fx_local.base, &env_local, &["status"]);
                 assert_eq!(
                     (code_local, out_local.as_str()),
                     (Some(0_i32), "ran status\n"),
@@ -2569,7 +2583,8 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         for line in BAZELISK_PIN.lines().filter(|line| !line.is_empty()) {
             assert!(sh.lines().any(|candidate| candidate == line), "{line}");
             assert!(
-                cmd.lines().any(|candidate| candidate == format!("set \"{line}\"")),
+                cmd.lines()
+                    .any(|candidate| candidate == format!("set \"{line}\"")),
                 "{line}"
             );
         }
@@ -2705,9 +2720,15 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             );
         }
         let twice = format!("1.2.3 {digest} dx-linux-x86_64\n1.2.3 {digest} dx-linux-x86_64");
-        assert!(matches!(LauncherPins::from_pin_lines(twice.lines()), Err(AdoptError::LauncherPins { detail: _ })));
+        assert!(matches!(
+            LauncherPins::from_pin_lines(twice.lines()),
+            Err(AdoptError::LauncherPins { detail: _ })
+        ));
         let mixed = format!("1.2.3 {digest} dx-linux-x86_64\n1.2.4 {digest} dx-linux-arm64");
-        assert!(matches!(LauncherPins::from_pin_lines(mixed.lines()), Err(AdoptError::LauncherPins { detail: _ })));
+        assert!(matches!(
+            LauncherPins::from_pin_lines(mixed.lines()),
+            Err(AdoptError::LauncherPins { detail: _ })
+        ));
     }
 
     #[test]
@@ -2732,20 +2753,27 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             assert!(LauncherPins::from_sha256sums(&text).is_err(), "{extra:?}");
         }
         let unknown = format!("{MANIFEST}{digest}  dx-foo.tar.gz\n");
-        assert!(matches!(LauncherPins::from_sha256sums(&unknown), Err(AdoptError::LauncherPins { detail: _ })));
+        assert!(matches!(
+            LauncherPins::from_sha256sums(&unknown),
+            Err(AdoptError::LauncherPins { detail: _ })
+        ));
     }
 
     #[test]
     fn from_sha256sums_skips_symbols_lines() {
         let digest = "a".repeat(64);
-        let symbols =
-            format!("{digest}  dx-windows-x86_64-pdb.zip\n{digest}  dx-windows-arm64-pdb.zip.spdx.json\n");
+        let symbols = format!(
+            "{digest}  dx-windows-x86_64-pdb.zip\n{digest}  dx-windows-arm64-pdb.zip.spdx.json\n"
+        );
         assert_eq!(
             LauncherPins::from_sha256sums(&format!("{MANIFEST}{symbols}")).expect("combined"),
             LauncherPins::from_sha256sums(MANIFEST).expect("manifest")
         );
         let linux = format!("{MANIFEST}{digest}  dx-linux-x86_64-pdb.zip\n");
-        assert!(matches!(LauncherPins::from_sha256sums(&linux), Err(AdoptError::LauncherPins { detail: _ })));
+        assert!(matches!(
+            LauncherPins::from_sha256sums(&linux),
+            Err(AdoptError::LauncherPins { detail: _ })
+        ));
     }
 
     #[test]
@@ -2757,9 +2785,15 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             LauncherPins::from_sha256sums(&combined).expect("combined"),
             LauncherPins::from_sha256sums(MANIFEST).expect("manifest")
         );
-        assert!(matches!(LauncherPins::from_sha256sums(&format!("{combined}{sbom}")), Err(AdoptError::LauncherPins { detail: _ })));
+        assert!(matches!(
+            LauncherPins::from_sha256sums(&format!("{combined}{sbom}")),
+            Err(AdoptError::LauncherPins { detail: _ })
+        ));
         let unknown = format!("{MANIFEST}{digest}  dx-foo.tar.gz.spdx.json\n");
-        assert!(matches!(LauncherPins::from_sha256sums(&unknown), Err(AdoptError::LauncherPins { detail: _ })));
+        assert!(matches!(
+            LauncherPins::from_sha256sums(&unknown),
+            Err(AdoptError::LauncherPins { detail: _ })
+        ));
     }
 
     #[test]
@@ -2873,8 +2907,8 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
             first,
             vec!["tools/dx", "tools/dx.cmd", "tools/bazel", "tools/bazel.bat"]
         );
-        let current =
-            scaffold::entries(|applied| write_launcher_files(dir.path(), applied)).expect("current");
+        let current = scaffold::entries(|applied| write_launcher_files(dir.path(), applied))
+            .expect("current");
         assert_eq!(
             current,
             vec![
@@ -2967,10 +3001,7 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         assert_eq!(stale_launchers(dir.path()), vec!["tools/dx"]);
         let wrote = refresh_launcher_files(dir.path()).expect("refresh");
         assert_eq!(wrote, vec!["tools/dx"]);
-        let mode = fs::metadata(&sh_path)
-            .expect("meta")
-            .permissions()
-            .mode();
+        let mode = fs::metadata(&sh_path).expect("meta").permissions().mode();
         assert_eq!(mode & 0o777, 0o755);
         assert_eq!(stale_launchers(dir.path()), Vec::<String>::new());
     }
@@ -3025,7 +3056,8 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
         fs::create_dir_all(dir.path().join("tools")).expect("tools");
         let custom = dir.path().join(BAZEL_WRAPPER_SH_REL);
         fs::write(&custom, "exec \"$BAZEL_REAL\" \"$@\"\n").expect("custom");
-        let wrote = scaffold::entries(|applied| write_launcher_files(dir.path(), applied)).expect("w");
+        let wrote =
+            scaffold::entries(|applied| write_launcher_files(dir.path(), applied)).expect("w");
         assert!(
             wrote.contains(&"refused:tools/bazel".to_owned()),
             "{wrote:?}"
@@ -3079,8 +3111,8 @@ if [ $n -eq 1 ]; then echo "$v"; else echo "$1: $v"; fi
 
     #[test]
     fn the_repo_bazel_wrapper_is_the_one_dx_init_writes() {
-        let repo = fs::read_to_string(dx_testing::env_file("DX_REPO_BAZEL_WRAPPER"))
-            .expect("tools/bazel");
+        let repo =
+            fs::read_to_string(dx_testing::env_file("DX_REPO_BAZEL_WRAPPER")).expect("tools/bazel");
         assert_eq!(repo, render_bazel_wrapper_sh());
     }
 

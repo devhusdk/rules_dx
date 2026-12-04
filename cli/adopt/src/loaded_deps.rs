@@ -110,8 +110,7 @@ fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptErr
         read_to_string(root.join(rel))
             .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
-    load_with_includes(text, &read_include)
-        .map_err(|error| error.into_error(refuse))
+    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse))
 }
 
 fn imports_ts_compiler(modules: &[ModuleFile]) -> bool {

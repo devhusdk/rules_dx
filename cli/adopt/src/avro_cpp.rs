@@ -125,8 +125,7 @@ fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> 
         read_to_string(root.join(rel))
             .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
-    load_with_includes(text, &read_include)
-        .map_err(|error| error.into_error(refuse))
+    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse))
 }
 
 fn plan_overrides(includes: &[ModuleFile], out: &mut String) -> Result<(), AdoptError> {

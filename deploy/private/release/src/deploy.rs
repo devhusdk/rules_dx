@@ -130,11 +130,7 @@ pub fn signing_deploy(
         resolve,
     )?
     .remove(0);
-    let pin = CosignPin {
-        path: &cosign,
-        version: &config.cosign_version,
-        sha256: &config.cosign_sha256,
-    };
+    let pin = CosignPin::new(&cosign, &config.cosign_version, &config.cosign_sha256);
     signing_run(
         &config.identity,
         &config.issuer,

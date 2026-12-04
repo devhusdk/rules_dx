@@ -655,8 +655,8 @@ mod tests {
             ColorMode::Always
         );
         assert_eq!(ColorMode::parse("never").expect("never"), ColorMode::Never);
-        assert!(ColorMode::parse("AUTO").is_err());
-        assert!(ColorMode::parse("yes").is_err());
+        let _error1 = ColorMode::parse("AUTO").expect_err("expected an error");
+        let _error2 = ColorMode::parse("yes").expect_err("expected an error");
         assert_eq!(ColorMode::Auto.as_str(), "auto");
         assert_eq!(ColorMode::Always.as_str(), "always");
         assert_eq!(ColorMode::Never.as_str(), "never");

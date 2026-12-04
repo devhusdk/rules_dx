@@ -1631,7 +1631,7 @@ mod tests {
         assert_eq!(event["schema"], schema());
         assert_eq!(event["mode"], Value::String("default".to_owned()));
         assert!(event.get("dry_run").is_none());
-        assert!(command_started("lint", "fancy").is_err());
+        let _error1 = command_started("lint", "fancy").expect_err("expected an error");
     }
 
     #[test]
@@ -1642,7 +1642,7 @@ mod tests {
         );
         let event = quality_started("lint", "default", true).expect("started");
         assert_eq!(event["unsafe_fixes"], Value::Bool(true));
-        assert!(quality_started("lint", "fancy", true).is_err());
+        let _error2 = quality_started("lint", "fancy", true).expect_err("expected an error");
     }
 
     #[test]
@@ -1663,8 +1663,8 @@ mod tests {
         assert_eq!(event["event"], Value::String("report".to_owned()));
         assert_eq!(event["format"], Value::String("sarif".to_owned()));
         assert_eq!(event["results_complete"], Value::Bool(true));
-        assert!(report_event("", "out.sarif", true).is_err());
-        assert!(report_event("sarif", "", true).is_err());
+        let _error3 = report_event("", "out.sarif", true).expect_err("expected an error");
+        let _error4 = report_event("sarif", "", true).expect_err("expected an error");
     }
 
     #[test]
@@ -1672,8 +1672,8 @@ mod tests {
         let event = selection_event(DIGEST, DIGEST, DIGEST).expect("selection");
         assert_eq!(event["event"], Value::String("selection".to_owned()));
         assert_eq!(event["setup_id"], Value::String(DIGEST.to_owned()));
-        assert!(selection_event("nope", DIGEST, DIGEST).is_err());
-        assert!(selection_event(DIGEST, DIGEST, "nope").is_err());
+        let _error5 = selection_event("nope", DIGEST, DIGEST).expect_err("expected an error");
+        let _error6 = selection_event(DIGEST, DIGEST, "nope").expect_err("expected an error");
     }
 
     #[test]
@@ -1735,11 +1735,12 @@ mod tests {
         assert_eq!(event["path"], Value::String("src/app.py".to_owned()));
         assert_eq!(event["phase"], Value::String("execute".to_owned()));
         assert!(event.get("flag").is_none());
-        assert!(error_event("", "m", None, None, None).is_err());
-        assert!(error_event("c", "", None, None, None).is_err());
-        assert!(error_event("c", "m", Some("/abs"), None, None).is_err());
-        assert!(error_event("c", "m", None, Some(""), None).is_err());
-        assert!(error_event("c", "m", None, None, Some("")).is_err());
+        let _error7 = error_event("", "m", None, None, None).expect_err("expected an error");
+        let _error8 = error_event("c", "", None, None, None).expect_err("expected an error");
+        let _error9 =
+            error_event("c", "m", Some("/abs"), None, None).expect_err("expected an error");
+        let _error10 = error_event("c", "m", None, Some(""), None).expect_err("expected an error");
+        let _error11 = error_event("c", "m", None, None, Some("")).expect_err("expected an error");
     }
 
     #[test]
@@ -1946,13 +1947,13 @@ mod tests {
         );
         let mut bad = capability.clone();
         bad.source = "probed".to_owned();
-        assert!(capability_event(&bad).is_err());
+        let _error12 = capability_event(&bad).expect_err("expected an error");
         bad.source = "cli-grammar".to_owned();
         bad.availability = "maybe".to_owned();
-        assert!(capability_event(&bad).is_err());
+        let _error13 = capability_event(&bad).expect_err("expected an error");
         bad.availability = "available".to_owned();
         bad.name = String::new();
-        assert!(capability_event(&bad).is_err());
+        let _error14 = capability_event(&bad).expect_err("expected an error");
     }
 
     #[test]
@@ -1969,7 +1970,7 @@ mod tests {
         assert_eq!(event["state"], "current");
         let mut bad = file.clone();
         bad.state.clear();
-        assert!(owned_file_event(&bad).is_err());
+        let _error15 = owned_file_event(&bad).expect_err("expected an error");
     }
 
     #[test]
@@ -2020,7 +2021,7 @@ mod tests {
             server: false,
             disk_bytes: None,
         });
-        assert!(bad.is_err());
+        let _error16 = bad.expect_err("expected an error");
     }
 
     #[test]
@@ -2076,10 +2077,10 @@ mod tests {
                 .is_none()
         );
         finding.strength = "bogus".to_owned();
-        assert!(init_plan_event(&finding).is_err());
+        let _error17 = init_plan_event(&finding).expect_err("expected an error");
         finding.strength = "hard".to_owned();
         finding.file = String::new();
-        assert!(init_plan_event(&finding).is_err());
+        let _error18 = init_plan_event(&finding).expect_err("expected an error");
     }
 
     #[test]
@@ -2101,9 +2102,9 @@ mod tests {
             detail: "d".to_owned(),
             hint: "h".to_owned(),
         };
-        assert!(status_event(&bad).is_err());
+        let _error19 = status_event(&bad).expect_err("expected an error");
         bad.severity = String::new();
-        assert!(status_event(&bad).is_err());
+        let _error20 = status_event(&bad).expect_err("expected an error");
         assert!(
             status_event(&StatusEvent {
                 name: String::new(),
@@ -2137,17 +2138,20 @@ mod tests {
             Value::String("run://app:bin".to_owned())
         );
         let operation = operation_event("update", "execute", None).expect("op");
-        assert!(with_correlation(operation.clone(), "").is_err());
-        assert!(with_correlation(operation, "has space").is_err());
+        let _error21 = with_correlation(operation.clone(), "").expect_err("expected an error");
+        let _error22 = with_correlation(operation, "has space").expect_err("expected an error");
         let prose = Value::String("Running lint".to_owned());
-        assert!(with_correlation(prose, "update:cargo").is_err());
+        let _error23 = with_correlation(prose, "update:cargo").expect_err("expected an error");
     }
 
     #[test]
     fn schema_is_four_four_with_forward_compat() {
         assert_eq!(SCHEMA_MAJOR, 4);
         assert_eq!(SCHEMA_MINOR, 4);
-        assert_eq!(schema(), serde_json::json!({"major": 4_u64, "minor": 4_u64}));
+        assert_eq!(
+            schema(),
+            serde_json::json!({"major": 4_u64, "minor": 4_u64})
+        );
         assert!(!EVENTS.contains(&"test_case"));
         assert!(!EVENTS.contains(&"mutation"));
         let correlated = with_correlation(
@@ -2262,8 +2266,10 @@ mod tests {
             "check/lint",
         );
         assert_eq!(twice.expect_err("nested twice"), OutputError::NotAnEvent);
-        assert!(nest_phase_event(Value::Null, "check", "lint", "check/lint").is_err());
-        assert!(nest_phase_event(schema(), "check", "lint", "check/lint").is_err());
+        let _error24 = nest_phase_event(Value::Null, "check", "lint", "check/lint")
+            .expect_err("expected an error");
+        let _error25 = nest_phase_event(schema(), "check", "lint", "check/lint")
+            .expect_err("expected an error");
         assert!(
             nest_phase_event(
                 command_finished(0, &FinishedCounts::default()),
@@ -2355,10 +2361,13 @@ mod tests {
             ..TestOutcome::default()
         })
         .expect("incomplete");
-        assert_eq!(incomplete["artifacts"], serde_json::json!({"missing": 1_u64}));
+        assert_eq!(
+            incomplete["artifacts"],
+            serde_json::json!({"missing": 1_u64})
+        );
         assert_eq!(incomplete["evidence_complete"], false);
         assert_eq!(incomplete["cases_omitted"], 3_u64);
-        assert!(test_outcome_event(&TestOutcome::default()).is_err());
+        let _error26 = test_outcome_event(&TestOutcome::default()).expect_err("expected an error");
         assert!(
             test_outcome_event(&TestOutcome {
                 target: "//a:t".to_owned(),
@@ -2589,7 +2598,7 @@ mod build_failure_tests {
         let event = build_failure_event(&failure).expect("event");
         assert!(event["diagnostics"]["items"][0].get("related").is_none());
         failure.diagnostics[0].related = vec![related("", "text")];
-        assert!(build_failure_event(&failure).is_err());
+        let _error27 = build_failure_event(&failure).expect_err("expected an error");
     }
 
     #[test]
@@ -2612,7 +2621,7 @@ mod build_failure_tests {
     fn an_empty_stage_is_rejected() {
         let mut failure = sample();
         failure.stage.clear();
-        assert!(build_failure_event(&failure).is_err());
+        let _error28 = build_failure_event(&failure).expect_err("expected an error");
     }
 
     fn coverage_fixture() -> CoverageEvent {
@@ -2717,27 +2726,27 @@ mod build_failure_tests {
     fn changed_line_coverage_event_rejects_bad_fields() {
         let mut gate = changed_fixture();
         gate.dx_version.clear();
-        assert!(changed_line_coverage_event(&gate).is_err());
+        let _error29 = changed_line_coverage_event(&gate).expect_err("expected an error");
         let mut gate = changed_fixture();
         gate.result = "maybe".to_owned();
-        assert!(changed_line_coverage_event(&gate).is_err());
+        let _error30 = changed_line_coverage_event(&gate).expect_err("expected an error");
         let mut gate = changed_fixture();
         gate.minimum = 101;
-        assert!(changed_line_coverage_event(&gate).is_err());
+        let _error31 = changed_line_coverage_event(&gate).expect_err("expected an error");
         let mut gate = changed_fixture();
         gate.covered_lines = 5;
-        assert!(changed_line_coverage_event(&gate).is_err());
+        let _error32 = changed_line_coverage_event(&gate).expect_err("expected an error");
         let mut gate = changed_fixture();
         gate.uncovered = vec![(String::new(), 1)];
-        assert!(changed_line_coverage_event(&gate).is_err());
+        let _error33 = changed_line_coverage_event(&gate).expect_err("expected an error");
         let mut gate = changed_fixture();
         gate.uninstrumented = vec![String::new()];
-        assert!(changed_line_coverage_event(&gate).is_err());
+        let _error34 = changed_line_coverage_event(&gate).expect_err("expected an error");
         let mut gate = changed_fixture();
         gate.result = "unavailable".to_owned();
         gate.base.clear();
         gate.merge_base.clear();
-        assert!(changed_line_coverage_event(&gate).is_ok());
+        let _value35 = changed_line_coverage_event(&gate).expect("expected success");
     }
 
     #[test]
@@ -2747,9 +2756,9 @@ mod build_failure_tests {
         let event = coverage_event(&coverage).expect("coverage");
         assert!(event.get("minimum").is_none(), "{event}");
         coverage.cell.clear();
-        assert!(coverage_event(&coverage).is_err());
+        let _error36 = coverage_event(&coverage).expect_err("expected an error");
         let mut coverage = coverage_fixture();
         coverage.dx_version.clear();
-        assert!(coverage_event(&coverage).is_err());
+        let _error37 = coverage_event(&coverage).expect_err("expected an error");
     }
 }

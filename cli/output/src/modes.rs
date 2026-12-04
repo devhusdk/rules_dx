@@ -135,12 +135,12 @@ mod tests {
             OutputMode::parse("text", true).expect("quiet"),
             OutputMode::Text { quiet: true }
         );
-        assert!(OutputMode::parse("diff", false).is_err());
+        let _error1 = OutputMode::parse("diff", false).expect_err("expected an error");
         assert_eq!(
             OutputMode::parse("json", true).expect("json"),
             OutputMode::Json
         );
-        assert!(OutputMode::parse("xml", false).is_err());
+        let _error2 = OutputMode::parse("xml", false).expect_err("expected an error");
     }
 
     #[test]
@@ -150,13 +150,13 @@ mod tests {
             OutputModeName::parse("text").expect("text"),
             OutputModeName::Text
         );
-        assert!(OutputModeName::parse("diff").is_err());
+        let _error3 = OutputModeName::parse("diff").expect_err("expected an error");
         assert_eq!(
             OutputModeName::parse("json").expect("json"),
             OutputModeName::Json
         );
-        assert!(OutputModeName::parse("TEXT").is_err());
-        assert!(OutputModeName::parse("xml").is_err());
+        let _error4 = OutputModeName::parse("TEXT").expect_err("expected an error");
+        let _error5 = OutputModeName::parse("xml").expect_err("expected an error");
         let mut values: Vec<String> = OutputModeName::value_variants()
             .iter()
             .map(|variant| {

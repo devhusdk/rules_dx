@@ -129,6 +129,6 @@ mod tests {
 
     #[test]
     fn rejects_a_line_that_is_not_json() {
-        assert!(findings("warning: not json").is_err());
+        let _error1 = findings("warning: not json").expect_err("expected an error");
     }
 }

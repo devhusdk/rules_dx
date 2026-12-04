@@ -125,7 +125,7 @@ mod tests {
             Threshold::parse("warning").expect("warning"),
             Threshold::Warning
         );
-        assert!(Threshold::parse("never").is_err());
+        let _error1 = Threshold::parse("never").expect_err("expected an error");
         assert_eq!(Severity::parse("error").expect("error"), Severity::Error);
     }
 
@@ -134,7 +134,7 @@ mod tests {
         use clap::ValueEnum;
         assert_eq!(Threshold::parse("info").expect("info"), Threshold::Info);
         assert_eq!(Threshold::parse("error").expect("error"), Threshold::Error);
-        assert!(Threshold::parse("WARNING").is_err());
+        let _error2 = Threshold::parse("WARNING").expect_err("expected an error");
         let mut values: Vec<String> = Threshold::value_variants()
             .iter()
             .map(|variant| {

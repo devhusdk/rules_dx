@@ -293,10 +293,10 @@ mod tests {
     #[test]
     fn digests_require_lowercase_hex() {
         assert_eq!(parse_digest("d", DIGEST).expect("valid").len(), 32);
-        assert!(parse_digest("d", &DIGEST.to_uppercase()).is_err());
-        assert!(parse_digest("d", "0123").is_err());
-        assert!(parse_digest("d", &format!("{DIGEST}00")).is_err());
-        assert!(parse_digest("d", &"zz".repeat(32)).is_err());
+        let _error1 = parse_digest("d", &DIGEST.to_uppercase()).expect_err("expected an error");
+        let _error2 = parse_digest("d", "0123").expect_err("expected an error");
+        let _error3 = parse_digest("d", &format!("{DIGEST}00")).expect_err("expected an error");
+        let _error4 = parse_digest("d", &"zz".repeat(32)).expect_err("expected an error");
     }
 
     #[test]

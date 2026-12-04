@@ -227,12 +227,14 @@ mod tests {
         let _unused9 = change_event(&change, ChangeEffect::Proposed, None, false).expect("change");
         let mut no_digest = change.clone();
         no_digest.source_digest = None;
-        assert!(change_event(&no_digest, ChangeEffect::Proposed, None, false).is_err());
+        let _error1 = change_event(&no_digest, ChangeEffect::Proposed, None, false)
+            .expect_err("expected an error");
         let _unused10 =
             change_event(&create(), ChangeEffect::Applied, None, false).expect("create");
         let mut create_digest = create();
         create_digest.source_digest = Some(DIGEST.to_owned());
-        assert!(change_event(&create_digest, ChangeEffect::Proposed, None, false).is_err());
+        let _error2 = change_event(&create_digest, ChangeEffect::Proposed, None, false)
+            .expect_err("expected an error");
     }
 
     #[test]
@@ -344,10 +346,12 @@ mod tests {
             end: 0,
             replacement: "b".to_owned(),
         });
-        assert!(change_event(&two_edits, ChangeEffect::Proposed, None, false).is_err());
+        let _error3 = change_event(&two_edits, ChangeEffect::Proposed, None, false)
+            .expect_err("expected an error");
         let mut shifted = create();
         shifted.edits[0].start = 3;
         shifted.edits[0].end = 3;
-        assert!(change_event(&shifted, ChangeEffect::Proposed, None, false).is_err());
+        let _error4 = change_event(&shifted, ChangeEffect::Proposed, None, false)
+            .expect_err("expected an error");
     }
 }

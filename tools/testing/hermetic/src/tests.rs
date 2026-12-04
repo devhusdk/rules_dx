@@ -202,13 +202,13 @@ fn manifest_rejects_escaping_files_and_empty_patterns() {
 
 #[test]
 fn verdict_requires_the_intended_failure_reason() {
-    assert!(verdict(&Expect::Pass, 0, "").is_ok());
+    let _value1 = verdict(&Expect::Pass, 0, "").expect("expected success");
     assert_eq!(
         verdict(&Expect::Pass, 1, "").unwrap_err(),
         "exited 1, want 0"
     );
     let fail = Expect::Fail(NETWORK_MARKER.to_owned());
-    assert!(verdict(&fail, 1, "connect: Network is unreachable").is_ok());
+    let _value2 = verdict(&fail, 1, "connect: Network is unreachable").expect("expected success");
     assert_eq!(
         verdict(&fail, 0, "Network is unreachable").unwrap_err(),
         "succeeded, want a failure"
@@ -344,8 +344,8 @@ fn artifacts_hash_and_identify_each_listed_file() {
         ]
     );
     assert_eq!(unique_machines(&found), vec!["aarch64"]);
-    assert!(artifacts(dir.path(), "bazel-out/bin/tree\n").is_err());
-    assert!(artifacts(dir.path(), "bazel-out/bin/missing\n").is_err());
+    let _error3 = artifacts(dir.path(), "bazel-out/bin/tree\n").expect_err("expected an error");
+    let _error4 = artifacts(dir.path(), "bazel-out/bin/missing\n").expect_err("expected an error");
 }
 
 #[test]
@@ -1125,7 +1125,7 @@ fn detected_windows_sh_reads_the_rules_shell_build() {
 #[test]
 fn check_windows_sh_rejects_the_wsl_stub_and_an_empty_path() {
     let root = r"C:\Windows";
-    assert!(check_windows_sh("C:/msys64/usr/bin/bash.exe", root).is_ok());
+    let _value5 = check_windows_sh("C:/msys64/usr/bin/bash.exe", root).expect("expected success");
     let stub = check_windows_sh("c:/windows/system32/bash.exe", root).unwrap_err();
     assert!(stub.contains("WSL stub"), "{stub}");
     assert!(check_windows_sh("", root).is_err());
@@ -1306,7 +1306,7 @@ fn bazelisk_refuses_wrapper_scripts() {
         )
     );
     let path = dir.path().to_string_lossy().into_owned();
-    assert!(find_bazelisk(None, &path).is_err());
+    let _error6 = find_bazelisk(None, &path).expect_err("expected an error");
     let mach_o = dir.path().join("mach-o");
     fs::write(
         &mach_o,
@@ -1320,7 +1320,8 @@ fn bazelisk_refuses_wrapper_scripts() {
         mach_o
     );
     let missing = dir.path().join("missing");
-    assert!(find_bazelisk(Some(&missing.to_string_lossy()), "").is_err());
+    let _error7 =
+        find_bazelisk(Some(&missing.to_string_lossy()), "").expect_err("expected an error");
     let real = dir.path().join("real").join("bazel");
     fs::create_dir_all(real.parent().unwrap()).unwrap();
     fs::write(&real, fake_elf()).unwrap();
@@ -1541,7 +1542,7 @@ fn coverage_sources_count_found_and_hit_lines() {
             },
         ]
     );
-    assert!(coverage_sources("DA:1,1\n").is_err());
+    let _error8 = coverage_sources("DA:1,1\n").expect_err("expected an error");
 }
 
 #[test]
@@ -1940,7 +1941,7 @@ fn macos_evidence_is_checked_against_macos_markers() {
     stale["exec"]["os"] = json!("linux");
     assert!(verify_evidence(&stale, "abc123", &manifest).is_err());
     let linux = good_evidence();
-    assert!(verify_evidence(&linux, "abc123", &manifest).is_ok());
+    let _value9 = verify_evidence(&linux, "abc123", &manifest).expect("expected success");
 }
 
 #[test]

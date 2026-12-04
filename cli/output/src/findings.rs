@@ -791,7 +791,7 @@ mod tests {
         );
         let mut bad = notice.clone();
         bad.language = None;
-        assert!(notice_event(&bad).is_err());
+        let _error1 = notice_event(&bad).expect_err("expected an error");
     }
 
     #[test]
@@ -937,7 +937,7 @@ mod tests {
             language: None,
             import: None,
         };
-        assert!(notice_event(&bad_level).is_err());
+        let _error2 = notice_event(&bad_level).expect_err("expected an error");
         bad_level.severity = "info".to_owned();
         let event = notice_event(&bad_level).expect("plain notice");
         assert_eq!(event["severity"], Value::String("info".to_owned()));
@@ -1119,7 +1119,7 @@ mod tests {
         assert_eq!(event["origins"][1]["target"], Value::from("//src:b"));
         assert_eq!(event["origins"][1]["configuration"], Value::from("unknown"));
         diagnostic.origins[0].producer = String::new();
-        assert!(diagnostic_event(&diagnostic).is_err());
+        let _error3 = diagnostic_event(&diagnostic).expect_err("expected an error");
     }
 
     #[test]
@@ -1147,7 +1147,10 @@ mod tests {
         record.related_spans = vec![Some((at(1, 2), at(1, 5))), None];
         let event = finding_value(&record);
         assert_eq!(event["related"][0]["location"], Value::from("lines"));
-        assert_eq!(event["related"][0]["range"]["end_column"], Value::from(5_u64));
+        assert_eq!(
+            event["related"][0]["range"]["end_column"],
+            Value::from(5_u64)
+        );
         assert_eq!(event["related"][1]["location"], Value::from("unknown"));
         record.related_spans.clear();
         let event = finding_value(&record);

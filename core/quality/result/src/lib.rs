@@ -698,7 +698,7 @@ mod tests {
                 replacement: b"y".to_vec(),
             },
         ];
-        assert!(validate(&result).is_ok());
+        let _value1 = validate(&result).expect("expected success");
     }
 
     #[test]
@@ -710,7 +710,7 @@ mod tests {
         let mut result = sample();
         result.convergence = Convergence::IterationLimit as i32;
         result.replacements = vec![];
-        assert!(validate(&result).is_ok());
+        let _value2 = validate(&result).expect("expected success");
     }
 
     #[test]
@@ -807,13 +807,13 @@ mod tests {
 
         let mut result = sample();
         result.terminal_diagnostics = vec![valid()];
-        assert!(validate(&result).is_ok());
+        let _value3 = validate(&result).expect("expected success");
 
         let mut diagnostic = valid();
         diagnostic.build_dep = Some(proto::BuildDep::default());
         let mut result = sample();
         result.terminal_diagnostics = vec![diagnostic.clone()];
-        assert!(validate(&result).is_ok());
+        let _value4 = validate(&result).expect("expected success");
         diagnostic.path = "p/BUILD.bazel".to_owned();
         diagnostic.start_byte = Some(0);
         diagnostic.end_byte = Some(1);
@@ -941,14 +941,14 @@ mod tests {
             message: "n".to_owned(),
             ..Default::default()
         };
-        assert!(with(base.clone()).is_ok());
+        let _value5 = with(base.clone()).expect("expected success");
         let located = proto::Related {
             path: "src/b.rs".to_owned(),
             start_byte: Some(1),
             end_byte: Some(2),
             ..base.clone()
         };
-        assert!(with(located.clone()).is_ok());
+        let _value6 = with(located.clone()).expect("expected success");
         assert_eq!(
             with(proto::Related {
                 role: String::new(),

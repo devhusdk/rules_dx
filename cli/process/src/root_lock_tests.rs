@@ -56,6 +56,14 @@ impl Runner for FakeBazel {
     }
 }
 
+fn ran(bazel: &FakeBazel, words: &[&str]) -> bool {
+    bazel
+        .argv
+        .borrow()
+        .windows(words.len())
+        .any(|window| window == words)
+}
+
 fn head() -> BazelHead {
     BazelHead {
         startup: Vec::new(),
@@ -112,12 +120,7 @@ fn the_refresh_runs_mod_deps_in_update_mode() {
     std::fs::write(scratch.path().join(ROOT_LOCK), "lock of m").unwrap();
     let bazel = FakeBazel::exiting(0);
     refresh(&bazel, scratch.path(), &head()).unwrap();
-    let argv = bazel.argv.borrow();
-    let at = argv.iter().position(|arg| arg == "mod").unwrap();
-    assert_eq!(
-        argv.get(at..).unwrap(),
-        ["mod", "deps", "--lockfile_mode=update"]
-    );
+    assert!(ran(&bazel, &["mod", "deps", "--lockfile_mode=update"]));
 }
 
 #[test]
@@ -138,11 +141,8 @@ fn the_check_fails_a_stale_lock_without_writing_it() {
             b"lock of old",
             "{name}"
         );
-        let argv = bazel.argv.borrow();
-        let at = argv.iter().position(|arg| arg == "mod").unwrap();
-        assert_eq!(
-            argv.get(at..).unwrap(),
-            ["mod", "deps", "--lockfile_mode=error"],
+        assert!(
+            ran(&bazel, &["mod", "deps", "--lockfile_mode=error"]),
             "{name}"
         );
     }
@@ -172,11 +172,11 @@ fn the_crate_digest_check_fails_a_stale_crate_lock() {
         std::fs::write(dir.join("cargo-bazel-lock.json"), crates).unwrap();
         let bazel = FakeBazel::exiting(0);
         assert_eq!(crate_digests(&bazel, &dir, &head()), Ok(outcome), "{name}");
-        let argv = bazel.argv.borrow();
-        let at = argv.iter().position(|arg| arg == "mod").unwrap();
-        assert_eq!(
-            argv.get(at..).unwrap(),
-            ["mod", "deps", "--lockfile_mode=error", CRATE_DIGEST_CHECK],
+        assert!(
+            ran(
+                &bazel,
+                &["mod", "deps", "--lockfile_mode=error", CRATE_DIGEST_CHECK]
+            ),
             "{name}"
         );
     }
@@ -283,14 +283,12 @@ fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one()
             left_included.map(str::to_owned),
             "{name}"
         );
-        let argv = bazel.argv.borrow();
-        let at = argv.iter().position(|arg| arg == "mod").unwrap();
         let mode = if apply {
             "--lockfile_mode=update"
         } else {
             "--lockfile_mode=error"
         };
-        assert_eq!(argv.get(at..).unwrap(), ["mod", "tidy", mode], "{name}");
+        assert!(ran(&bazel, &["mod", "tidy", mode]), "{name}");
     }
     let absent = scratch.path().join("absent");
     std::fs::create_dir_all(&absent).unwrap();

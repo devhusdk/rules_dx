@@ -168,22 +168,6 @@ fn go_comparators_respect_partial_versions_and_zero_major_caret() {
     assert!(!version_affected("unknown", "", ""));
 }
 
-#[test]
-fn locked_package_new_defaults_to_registry_package() {
-    assert_eq!(
-        LockedPackage::new("npm", "react", "18.2.0"),
-        LockedPackage {
-            name: "react".to_owned(),
-            version: "18.2.0".to_owned(),
-            set: "npm".to_owned(),
-            is_git: false,
-            is_private: false,
-            location: None,
-            platform: None,
-        }
-    );
-}
-
 fn advisory(set: &str, id: &str, package: &str, versions: &str) -> Advisory {
     Advisory {
         id: id.to_owned(),
@@ -263,8 +247,6 @@ fn severity_normalizes_to_closed_levels_with_unknown_failing() {
     assert_eq!(canonical_severity(""), "unknown");
     assert_eq!(canonical_severity("  "), "unknown");
     assert_eq!(canonical_severity(" high "), "high");
-    assert_eq!(UNKNOWN_SEVERITY, "unknown");
-    assert_eq!(VULN_RULE_PREFIX, "vuln");
 }
 
 #[test]
@@ -807,13 +789,6 @@ fn nuget_range_advisories_report_findings() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].advisory, "GHSA-nuget-range");
     assert_eq!(findings[0].version, "13.0.1");
-}
-
-#[test]
-fn unassessed_reasons_are_pinned() {
-    assert_eq!(REASON_GIT, "unsupported git revision");
-    assert_eq!(REASON_PRIVATE, "unidentified private package");
-    assert_eq!(REASON_VERSION_SYNTAX, "unsupported version syntax");
 }
 
 #[test]

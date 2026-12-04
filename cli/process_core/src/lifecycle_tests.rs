@@ -391,10 +391,11 @@ fn timeout_kills_a_group_whose_leader_exits_on_term() {
     let spec = controlled_spec(
         scratch.path(),
         vec!["sh".into(), "-c".into(), script.into()],
-        Duration::from_millis(1000),
+        Duration::from_secs(3600),
     );
     assert_eq!(
-        run_within(&spec, INTERACTIVE).expect("timeout is an outcome"),
+        run_within_until(&spec, INTERACTIVE, &|| pidfile.exists().then_some(15))
+            .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
     let pid: u32 = std::fs::read_to_string(&pidfile)
@@ -439,9 +440,11 @@ fn a_detachable_run_leaves_a_detached_server_running() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-lifecycle-detachable").unwrap();
     let lock = scratch.path().join("server.alive");
-    let spec = daemon_probe(scratch.path(), &lock, 30000, Descendants::Detachable);
+    let mut spec = daemon_probe(scratch.path(), &lock, 30000, Descendants::Detachable);
+    spec.timeout = Duration::from_secs(3600);
     assert_eq!(
-        run_within(&spec, INTERACTIVE).expect("timeout is an outcome"),
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
+            .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
     assert_still_held(&lock);
@@ -459,11 +462,12 @@ fn a_detachable_run_reaps_an_attached_descendant() {
             "--descendant-sleep-ms=30000",
             &format!("--descendant-alive-lock={}", lock.display()),
         ]),
-        Duration::from_millis(1000),
+        Duration::from_secs(3600),
     );
     spec.descendants = Descendants::Detachable;
     assert_eq!(
-        run_within(&spec, INTERACTIVE).expect("timeout is an outcome"),
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
+            .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
     assert_released(&lock);
@@ -514,11 +518,12 @@ fn a_detachable_run_reaps_a_client_but_keeps_its_detached_server() {
             &format!("--nested-server-lock={}", lock.display()),
             "--sleep-ms=30000",
         ]),
-        Duration::from_millis(1000),
+        Duration::from_secs(3600),
     );
     spec.descendants = Descendants::Detachable;
     assert_eq!(
-        run_within(&spec, INTERACTIVE).expect("timeout is an outcome"),
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15))
+            .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
     assert_still_held(&lock);

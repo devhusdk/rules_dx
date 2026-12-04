@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: grpc adds its checked-in upb output directories to every include path, so its copies of the well-known-type headers shadow the ones generated from protobuf; drop when a grpc release stops adding them)
+Upstream: grpc/grpc#43924
 diff --git a/bazel/grpc_build_system.bzl b/bazel/grpc_build_system.bzl
 --- a/bazel/grpc_build_system.bzl
 +++ b/bazel/grpc_build_system.bzl

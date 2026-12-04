@@ -53,6 +53,7 @@ fn capability(command: Command) -> Option<&'static str> {
         | Command::Deploy
         | Command::Check
         | Command::Clean
+        | Command::Lock
         | Command::Update
         | Command::Sync
         | Command::Init

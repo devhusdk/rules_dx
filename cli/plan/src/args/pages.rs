@@ -60,6 +60,7 @@ impl Command {
             Command::Fuzz => "fuzz.md",
             Command::Config => "config.md",
             Command::Fetch => "fetch.md",
+            Command::Lock => "lock.md",
         }
     }
 }

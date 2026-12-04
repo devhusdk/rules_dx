@@ -34,6 +34,7 @@ mod help_launcher_tests;
 pub(crate) mod ide_refresh;
 #[cfg(test)]
 mod link_check_tests;
+mod lock;
 mod lock_tools;
 mod managed;
 mod managed_codegen;
@@ -380,6 +381,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Fetch => workflow::execute_workflow(invocation, env),
         Command::Generate => generate::execute_generate(invocation, env),
         Command::Clean => clean::execute_clean(invocation, env),
+        Command::Lock => lock::execute_lock(invocation, env),
         Command::Sync => managed::execute_managed(invocation, env),
         Command::Security if invocation.verify.is_some() => {
             security_verify::execute_verify(invocation, env)
@@ -456,11 +458,12 @@ mod tests {
         (Command::Fetch, &["fetch"]),
     ];
 
-    const NO_BAZEL_BUILD: [Command; 11] = [
+    const NO_BAZEL_BUILD: [Command; 12] = [
         Command::Init,
         Command::Security,
         Command::License,
         Command::Clean,
+        Command::Lock,
         Command::Update,
         Command::Upgrade,
         Command::Status,

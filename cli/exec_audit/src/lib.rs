@@ -1461,6 +1461,7 @@ fn audit_family_of(command: Command) -> Option<dx_audit::AuditFamily> {
         | Command::Deploy
         | Command::Check
         | Command::Clean
+        | Command::Lock
         | Command::Update
         | Command::Sync
         | Command::Init

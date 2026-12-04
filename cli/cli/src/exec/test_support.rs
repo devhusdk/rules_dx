@@ -731,9 +731,16 @@ impl Runner for FakeRunner {
         }
         if let Some(lock) = &self.recorded_lock
             && bazel_subcommand(argv) == Some("mod")
-            && argv.iter().any(|arg| arg == "--lockfile_mode=error")
+            && let Some(mode) = argv
+                .iter()
+                .find_map(|arg| arg.strip_prefix("--lockfile_mode="))
         {
-            let current = std::fs::read(cwd.join("MODULE.bazel.lock"))? == *lock;
+            let path = cwd.join("MODULE.bazel.lock");
+            if mode == "update" {
+                std::fs::write(&path, lock)?;
+                return Ok(ChildStatus::exited(0));
+            }
+            let current = std::fs::read(&path)? == *lock;
             return Ok(ChildStatus::exited(if current { 0 } else { 37 }));
         }
         if bazel_subcommand(argv) == Some("run")

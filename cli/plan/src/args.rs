@@ -16,7 +16,7 @@ pub enum ArgsError {
     #[error("{text}")]
     Usage { text: String },
     #[error(
-        "missing command: want security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch"
+        "missing command: want security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock"
     )]
     MissingCommand,
     #[error("option {option:?} is not supported by dx {command}: {}", unsupported_hint(.command, .option))]

@@ -690,6 +690,22 @@ Exit codes: `0`, `1`, `2`.
 | `--verbose` | `-v` |  |  |
 | `--workspace` |  |  |  |
 
+### `dx lock`
+
+Exit codes: `0`, `1`, `2`.
+
+| Flag | Also | Values | Default |
+| --- | --- | --- | --- |
+| `--bazel-startup-option` |  |  |  |
+| `--build-slots` |  |  |  |
+| `--build-slots-wait` |  |  |  |
+| `--check` |  |  |  |
+| `--color` |  | `auto`, `always`, `never` |  |
+| `--output` | `-o` | `text`, `json` |  |
+| `--quiet` | `-q` |  |  |
+| `--verbose` | `-v` |  |  |
+| `--workspace` |  |  |  |
+
 ## Environment variables
 
 | Variable | Value | Default for |

@@ -142,6 +142,7 @@ pub fn spec(command: Command) -> CommandSpec {
             reports: &[],
         },
         Command::Bench
+        | Command::Lock
         | Command::Init
         | Command::Upgrade
         | Command::Worktree
@@ -634,6 +635,7 @@ mod tests {
             | Command::Deploy
             | Command::Check
             | Command::Clean
+            | Command::Lock
             | Command::Update
             | Command::Sync
             | Command::Init

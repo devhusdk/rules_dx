@@ -16,7 +16,7 @@ struct Failure {
     log: PathBuf,
 }
 
-pub fn print(args: &[String]) -> Result<(), String> {
+pub(crate) fn print(args: &[String]) -> Result<(), String> {
     const USAGE: &str = "usage: producers_bin --test-log-tails (--bep FILE)...";
     let (pairs, []) = args.as_chunks::<2>() else {
         return Err(USAGE.to_owned());
@@ -223,7 +223,7 @@ mod tests {
         )
         .expect("bep");
         let (found, without_log) = bep_failures(&bep, dir.path()).expect("read");
-        assert!(found.is_empty());
+        assert_eq!(found, [] as [test_log_tails::Failure; 0]);
         assert_eq!(without_log, 1);
     }
 

@@ -1,11 +1,11 @@
 //! Asserts the opt-in bundle layout, its settings, and its serving.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use core::time::Duration;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
-use std::time::Duration;
 
 const PACKAGE: &str = "javascript/tests/fixtures/web_app/bundle";
 const SERVE: &str = "DX_WEB_SERVE";

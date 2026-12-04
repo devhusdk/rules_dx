@@ -13,6 +13,7 @@ mod run;
 #[cfg(test)]
 mod run_tests;
 
+#[must_use]
 pub fn main() -> std::process::ExitCode {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     match run::run(&args, &|name| std::env::var_os(name)) {

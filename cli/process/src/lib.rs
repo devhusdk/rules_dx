@@ -102,7 +102,10 @@ pub fn home_dir() -> Option<PathBuf> {
     home_with(|name| std::env::var_os(name)).map(PathBuf::from)
 }
 
-pub(crate) fn home_with<T: AsRef<OsStr>>(env_get: impl Fn(&str) -> Option<T>) -> Option<T> {
+pub(crate) fn home_with<T>(env_get: impl Fn(&str) -> Option<T>) -> Option<T>
+where
+    T: AsRef<OsStr>,
+{
     let non_empty = |name: &str| env_get(name).filter(|value| !value.as_ref().is_empty());
     non_empty("HOME").or_else(|| non_empty("USERPROFILE"))
 }
@@ -209,13 +212,13 @@ pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBu
         let (effective, display) = resolve_override_effective(raw, &effective_start);
         match discover(&effective_start, Some(&effective), &RealFs) {
             Ok(workspace) => Ok(workspace),
-            Err(DiscoverError::InvalidOverride { .. }) => {
+            Err(DiscoverError::InvalidOverride { path: _ }) => {
                 Err(DiscoverError::InvalidOverride { path: display })
             }
-            Err(DiscoverError::UnsupportedLegacy { .. }) => {
+            Err(DiscoverError::UnsupportedLegacy { dir: _ }) => {
                 Err(DiscoverError::UnsupportedLegacy { dir: display })
             }
-            Err(DiscoverError::UnreadableOverride { reason, .. }) => {
+            Err(DiscoverError::UnreadableOverride { reason, path: _ }) => {
                 Err(DiscoverError::UnreadableOverride {
                     path: display,
                     reason,
@@ -231,7 +234,7 @@ pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBu
     }
 }
 
-pub fn bazel_run_dir(value: Option<&std::ffi::OsStr>, cwd: &Path) -> PathBuf {
+pub fn bazel_run_dir(value: Option<&OsStr>, cwd: &Path) -> PathBuf {
     let dir = value
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
@@ -268,7 +271,7 @@ pub fn workspace_start(cwd: &Path) -> PathBuf {
     )
 }
 
-pub fn current_directory() -> std::io::Result<PathBuf> {
+pub fn current_directory() -> io::Result<PathBuf> {
     Ok(bazel_run_dir(
         std::env::var_os("BUILD_WORKING_DIRECTORY").as_deref(),
         &std::env::current_dir()?,
@@ -625,7 +628,7 @@ pub fn build_workflow_argv(
     labels: &[String],
     startup_options: &[String],
 ) -> Result<Vec<String>, DxError> {
-    let share = rc::share();
+    let share = share();
     build_workflow_argv_with(
         ArgvPolicy {
             rc: current(),
@@ -698,7 +701,7 @@ pub fn broken_pipe_code() -> i32 {
 
 #[must_use]
 pub fn interrupted_code(signo: i32) -> i32 {
-    128_i32.saturating_add(signo)
+    128i32.saturating_add(signo)
 }
 
 #[must_use]
@@ -845,7 +848,7 @@ pub enum PinnedVar {
 
 impl PinnedVar {
     #[must_use]
-    pub fn classify(value: Option<std::ffi::OsString>) -> Self {
+    pub fn classify(value: Option<OsString>) -> Self {
         match value {
             None => Self::Unset,
             Some(value) if value.is_empty() => Self::Unset,
@@ -885,22 +888,19 @@ fn github_token_from(lookup: impl Fn(&str) -> Option<String>) -> Option<String> 
         .find_map(|name| lookup(name).filter(|value| !value.is_empty()))
 }
 
-const VERSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+const VERSION_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(10);
 
 const VERSION_CLEANUP: lifecycle::CleanupBudget = lifecycle::CleanupBudget {
-    graceful: std::time::Duration::from_secs(1),
-    forced: std::time::Duration::from_secs(1),
-    drain: std::time::Duration::from_secs(1),
+    graceful: core::time::Duration::from_secs(1),
+    forced: core::time::Duration::from_secs(1),
+    drain: core::time::Duration::from_secs(1),
 };
 
 pub fn version_line(path: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
     first_line_within(vec![path.as_os_str().to_owned(), "--version".into()], stop)
 }
 
-fn first_line_within(
-    argv: Vec<std::ffi::OsString>,
-    stop: &dyn Fn() -> Option<i32>,
-) -> Option<String> {
+fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Option<String> {
     let spec = lifecycle::SpawnSpec {
         argv,
         cwd: PathBuf::from("."),
@@ -915,14 +915,18 @@ fn first_line_within(
         lifecycle::ChildOutcome::Finished {
             exit: lifecycle::Exit::Code(0),
             stdout,
-            ..
+            stderr: _,
         } => String::from_utf8_lossy(&stdout)
             .lines()
             .next()
             .map(|line| line.trim().to_owned()),
-        lifecycle::ChildOutcome::Finished { .. }
+        lifecycle::ChildOutcome::Finished {
+            exit: _,
+            stdout: _,
+            stderr: _,
+        }
         | lifecycle::ChildOutcome::TimedOut
-        | lifecycle::ChildOutcome::OutputTooLarge { .. } => None,
+        | lifecycle::ChildOutcome::OutputTooLarge { limit: _ } => None,
     }
 }
 

@@ -79,13 +79,15 @@ pub struct GraphCache {
 }
 
 impl GraphCache {
+    #[must_use]
     pub fn new(workspace: &Path, file: &str, argv: &[String]) -> Self {
-        GraphCache {
+        Self {
             path: dx_path::state::local_dir(workspace).join(file),
             key: cache_key(argv, workspace),
         }
     }
 
+    #[must_use]
     pub fn read(&self) -> Option<Vec<u8>> {
         let key = self.key.as_deref()?;
         let bytes = std::fs::read(&self.path).ok()?;

@@ -11,7 +11,7 @@ struct Forward {
     attrs: BTreeSet<String>,
 }
 
-pub fn forwards_json(query: &str) -> Result<String, String> {
+pub(crate) fn forwards_json(query: &str) -> Result<String, String> {
     let mut forwards = Vec::new();
     for line in query.lines().filter(|line| !line.trim().is_empty()) {
         let target: Value =

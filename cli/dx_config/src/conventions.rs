@@ -1,4 +1,4 @@
-use chrono::{Datelike, NaiveDate};
+use chrono::{Datelike as _, NaiveDate};
 use dx_path::label::Label;
 
 pub const CURRENT_SCHEMA_VERSION: u32 = 1;

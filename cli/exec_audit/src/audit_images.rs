@@ -6,7 +6,7 @@ use dx_audit::image_scan::{
 use dx_error::DxError;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_output::{DiagnosticEvent, Severity, Threshold};
-use dx_tool_resolve::Bazel;
+use dx_tool_resolve::Bazel as _;
 use std::path::Path;
 
 const TRIVY: PinnedTool<'static> = PinnedTool {
@@ -233,7 +233,7 @@ fn report_image(
     findings: Vec<ImageFinding>,
     result: &mut ImagesResult,
 ) {
-    let mut counts = [0_usize; 4];
+    let mut counts = [0usize; 4];
     for found in findings {
         result.candidates.push(VulnCandidate {
             advisory: found.id.clone(),

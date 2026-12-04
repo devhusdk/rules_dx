@@ -86,14 +86,14 @@ pub struct TarWriter {
 
 impl Default for TarWriter {
     fn default() -> Self {
-        TarWriter::new()
+        Self::new()
     }
 }
 
 impl TarWriter {
     #[must_use]
     pub fn new() -> Self {
-        TarWriter {
+        Self {
             builder: tar::Builder::new(Vec::new()),
             seen: HashSet::new(),
         }
@@ -157,7 +157,7 @@ pub struct TarStream<W: Write> {
 
 impl<W: Write> TarStream<W> {
     pub fn new(sink: W) -> Self {
-        TarStream {
+        Self {
             sink,
             seen: HashSet::new(),
             written: 0,
@@ -214,7 +214,7 @@ pub struct ZipWriter {
 
 impl Default for ZipWriter {
     fn default() -> Self {
-        ZipWriter::new()
+        Self::new()
     }
 }
 
@@ -231,7 +231,7 @@ fn zip_options(mode: u32) -> zip::write::SimpleFileOptions {
 impl ZipWriter {
     #[must_use]
     pub fn new() -> Self {
-        ZipWriter {
+        Self {
             writer: zip::ZipWriter::new(io::Cursor::new(Vec::new())),
             seen: HashSet::new(),
         }

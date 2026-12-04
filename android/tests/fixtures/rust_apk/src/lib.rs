@@ -5,7 +5,7 @@
     reason = "the activity loads unmangled C entry points and reads an asset buffer"
 )]
 
-use std::sync::atomic::{AtomicI32, Ordering};
+use core::sync::atomic::{AtomicI32, Ordering};
 
 const ASSET_TEXT: &str = "hello from the packaged asset";
 
@@ -41,20 +41,16 @@ impl Lifecycle {
     fn allows(self, next: Self) -> bool {
         matches!(
             (self, next),
-            (Self::Created, Self::Started)
-                | (Self::Started, Self::Resumed)
-                | (Self::Started, Self::Stopped)
+            (Self::Created | Self::Stopped, Self::Started)
+                | (Self::Started | Self::Paused, Self::Resumed)
+                | (Self::Started | Self::Paused, Self::Stopped)
                 | (Self::Resumed, Self::Paused)
-                | (Self::Paused, Self::Resumed)
-                | (Self::Paused, Self::Stopped)
-                | (Self::Stopped, Self::Started)
-                | (Self::Stopped, Self::Destroyed)
-                | (Self::Created, Self::Destroyed)
+                | (Self::Stopped | Self::Created, Self::Destroyed)
         )
     }
 }
 
-/// Status reported to the NativeActivity entry point after startup.
+/// Status reported to the `NativeActivity` entry point after startup.
 #[unsafe(no_mangle)]
 pub extern "C" fn app_main() -> i32 {
     LIFECYCLE.store(Lifecycle::Created as i32, Ordering::SeqCst);
@@ -101,11 +97,12 @@ pub unsafe extern "C" fn app_asset_check(data: *const u8, len: usize) -> i32 {
         return 1;
     }
     // SAFETY: the pointer and length describe a live byte buffer, or the pointer is null and checked first.
-    let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+    let bytes = unsafe { core::slice::from_raw_parts(data, len) };
     i32::from(bytes.trim_ascii_end() != ASSET_TEXT.as_bytes())
 }
 
 /// Asset path the application loads at startup.
+#[must_use]
 pub fn asset_name() -> &'static str {
     "message.txt"
 }
@@ -173,6 +170,6 @@ mod tests {
         // SAFETY: the pointer and length describe a live byte buffer, or the pointer is null and checked first.
         assert_eq!(unsafe { app_asset_check(bad.as_ptr(), bad.len()) }, 1);
         // SAFETY: the pointer and length describe a live byte buffer, or the pointer is null and checked first.
-        assert_eq!(unsafe { app_asset_check(std::ptr::null(), 0) }, 1);
+        assert_eq!(unsafe { app_asset_check(core::ptr::null(), 0) }, 1);
     }
 }

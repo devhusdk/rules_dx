@@ -4,12 +4,12 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
-use std::io::{BufRead, BufReader, Read, Write};
+use core::time::Duration;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
-use std::time::Duration;
 
 const SERVE: &str = "DX_WEB_SERVE";
 const SERVE_ISOLATED: &str = "DX_WEB_SERVE_ISOLATED";
@@ -63,7 +63,7 @@ impl Server {
             );
         }
         let port = ready_port(&line);
-        Server { child, port }
+        Self { child, port }
     }
 
     fn stop(self) {
@@ -122,12 +122,12 @@ fn request(port: u16, method: &str, path: &str) -> Response {
     loop {
         let mut line = String::new();
         reader.read_line(&mut line).expect("header line");
-        let line = line.trim().to_string();
+        let line = line.trim().to_owned();
         if line.is_empty() {
             break;
         }
         let (name, value) = line.split_once(':').expect("header pair");
-        headers.push((name.trim().to_lowercase(), value.trim().to_string()));
+        headers.push((name.trim().to_lowercase(), value.trim().to_owned()));
     }
     let mut body = Vec::new();
     reader.read_to_end(&mut body).expect("response body");

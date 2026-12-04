@@ -13,7 +13,7 @@ fn schema_version_is_required_and_checked() {
     assert_eq!(check_schema_version(Some(&value("1"))), Ok(()));
     assert!(matches!(
         check_schema_version(Some(&value("\"1\""))),
-        Err(ConventionProblem::BadSchemaVersion { .. })
+        Err(ConventionProblem::BadSchemaVersion { found: _ })
     ));
     for (text, found) in [("2", 2), ("0", 0), ("-1", -1)] {
         let problem = check_schema_version(Some(&value(text))).unwrap_err();
@@ -33,7 +33,10 @@ fn expiry_needs_a_valid_future_date() {
     assert_eq!(check_expiry("2030-01-01", "2029-12-31"), Ok(()));
     assert!(matches!(
         check_expiry("2029-12-31", "2029-12-31"),
-        Err(ConventionProblem::Expired { .. })
+        Err(ConventionProblem::Expired {
+            expires: _,
+            today: _
+        })
     ));
     for bad in [
         "",
@@ -46,7 +49,7 @@ fn expiry_needs_a_valid_future_date() {
         assert!(
             matches!(
                 check_expiry(bad, "2029-01-01"),
-                Err(ConventionProblem::InvalidDate { .. })
+                Err(ConventionProblem::InvalidDate { value: _ })
             ),
             "{bad}"
         );

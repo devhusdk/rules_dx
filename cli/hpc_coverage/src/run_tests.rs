@@ -80,7 +80,7 @@ fn a_covered_run_without_a_tix_file_fails() {
     let scratch = dx_test_scratch::scratch("hpc_coverage_no_tix_").unwrap();
     let dir = scratch.path().to_path_buf();
     let test = std::env::current_exe().unwrap().into_os_string();
-    let outputs = dir.clone().into_os_string();
+    let outputs = dir.into_os_string();
     let env = move |name: &str| match name {
         "COVERAGE_DIR" => Some(OsString::from("cov")),
         "TEST_UNDECLARED_OUTPUTS_DIR" => Some(outputs.clone()),

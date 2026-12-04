@@ -56,7 +56,12 @@ pub struct Raw {
 }
 
 pub fn value_done(stack: &mut [Frame]) {
-    if let Some(Frame::Map { expecting_key, .. }) = stack.last_mut() {
+    if let Some(Frame::Map {
+        expecting_key,
+        pointer: _,
+        key: _,
+    }) = stack.last_mut()
+    {
         *expecting_key = true;
     }
 }
@@ -300,7 +305,7 @@ pub fn toml_index(text: &str) -> Result<Index, SyntaxAt> {
 }
 
 fn start(
-    span: Option<std::ops::Range<usize>>,
+    span: Option<core::ops::Range<usize>>,
     lines: &Lines<'_>,
     or: (u64, u64),
 ) -> Result<(u64, u64), SyntaxAt> {

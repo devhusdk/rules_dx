@@ -206,7 +206,10 @@ impl<'g, 'a> Creators<'g, 'a> {
                 }
             }
             Some(Binding::Alias(other)) => self.target(rel, package, &other, via, depth + 1)?,
-            Some(Binding::Call { callee, .. }) if callee == "repository_rule" => Target::Rule,
+            Some(Binding::Call {
+                callee,
+                implementation: _,
+            }) if callee == "repository_rule" => Target::Rule,
             Some(_) => Target::Other,
         })
     }

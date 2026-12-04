@@ -15,23 +15,23 @@ struct Machine {
 }
 
 impl Machine {
-    fn local() -> Machine {
+    fn local() -> Self {
         let mut env = HashMap::new();
         env.insert("HOME", "/home/u".to_owned());
         env.insert("XDG_CACHE_HOME", "/xdg".to_owned());
         env.insert("ProgramData", "/programdata".to_owned());
-        Machine {
+        Self {
             env,
             files: HashMap::new(),
         }
     }
 
-    fn env(mut self, name: &'static str, value: &str) -> Machine {
+    fn env(mut self, name: &'static str, value: &str) -> Self {
         self.env.insert(name, value.to_owned());
         self
     }
 
-    fn file(mut self, path: &str, text: &str) -> Machine {
+    fn file(mut self, path: &str, text: &str) -> Self {
         self.files.insert(PathBuf::from(path), text.to_owned());
         self
     }
@@ -369,7 +369,7 @@ fn local_policy() -> RcPolicy {
     RcPolicy {
         read_user_rc: true,
         disk_cache: Some("/c/dx/disk-cache".to_owned()),
-        bazel_disk_cache: Some(std::path::PathBuf::from("/c/dx/disk-cache")),
+        bazel_disk_cache: Some(PathBuf::from("/c/dx/disk-cache")),
         local_cpu: VerbMask::ALL,
         local_memory: VerbMask::ALL,
         disk_cache_gc: true,
@@ -660,13 +660,11 @@ fn a_share_round_trips_through_its_env_value() {
     }
 }
 
-static SHARE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static SHARE_LOCK: Mutex<()> = Mutex::new(());
 
 #[test]
 fn the_process_share_clears_only_its_own_value() {
-    let _guard = SHARE_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     set_share(Some(SHARE_4));
     assert_eq!(share(), Some(SHARE_4));
     clear_share(&LocalShare {
@@ -680,10 +678,8 @@ fn the_process_share_clears_only_its_own_value() {
 
 #[test]
 fn a_live_share_source_is_read_on_every_call() {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    let _guard = SHARE_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    use core::sync::atomic::{AtomicU64, Ordering};
+    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let cpus = Arc::new(AtomicU64::new(8));
     let seen = Arc::clone(&cpus);
     let token = set_share_source(move || LocalShare {
@@ -716,9 +712,7 @@ fn a_live_share_source_is_read_on_every_call() {
 
 #[test]
 fn a_poisoned_share_lock_is_left_alone() {
-    let _guard = SHARE_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _guard = SHARE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     set_share(Some(SHARE_4));
     drop(
         std::thread::spawn(|| {
@@ -1030,7 +1024,7 @@ fn default_user_roots_follow_test_tmpdir_then_xdg_then_home() {
 #[test]
 fn no_user_name_means_no_default_user_roots() {
     let machine = Machine::local();
-    assert_eq!(repo_caches(&machine, &[]), [] as [std::path::PathBuf; 0]);
+    assert_eq!(repo_caches(&machine, &[]), [] as [PathBuf; 0]);
     let logname = Machine::local().env("LOGNAME", "me");
     assert_eq!(
         repo_caches(&logname, &[]).first(),
@@ -1250,9 +1244,7 @@ fn a_slot_idle_adds_a_startup_flag_and_an_idle_delay() {
     assert!(head.contains(&"--max_idle_secs=300".to_owned()));
     assert_eq!(
         head.last(),
-        Some(&crate::slot_pool::slot_heap_arg(
-            crate::slot_pool::available_memory()
-        ))
+        Some(&slot_pool::slot_heap_arg(slot_pool::available_memory()))
     );
     let plain = RcPolicy::from_env_in(&|_| None, Path::new("/ws"), &|_| None, None);
     assert_eq!(plain.slot_idle_secs, None);
@@ -1327,7 +1319,10 @@ fn profile_dir_gives_each_build_call_its_own_trace_and_execution_log() {
             "{log}: {options:?}"
         );
     }
-    assert!(policy.verb_options("query", None, &[]).is_empty());
+    assert_eq!(
+        policy.verb_options("query", None, &[]),
+        [] as [std::string::String; 0]
+    );
     assert_eq!(Machine::local().policy().profile_dir, None);
 }
 

@@ -164,7 +164,11 @@ impl fmt::Display for BumpError {
             Self::DigestInput(source) => write!(f, "{DIGEST_RECORD}: {source}"),
             Self::Io(source) => write!(f, "{source}"),
             Self::Git { args, source } => write!(f, "git {args}: {source}"),
-            Self::MissingInput { commit, file, .. } => write!(f, "{commit} has no {file}"),
+            Self::MissingInput {
+                commit,
+                file,
+                source: _,
+            } => write!(f, "{commit} has no {file}"),
             Self::NoAffectedOnPr { commit } => write!(
                 f,
                 "{commit} has no affected_on_pr input in {CONSUMER_WORKFLOW}"
@@ -180,18 +184,23 @@ impl fmt::Display for BumpError {
     }
 }
 
-impl std::error::Error for BumpError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for BumpError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::DigestInput(source) | Self::Io(source) => Some(source),
-            Self::Git { source, .. } | Self::MissingInput { source, .. } => Some(source),
-            Self::Version { .. }
-            | Self::Commit { .. }
-            | Self::NoMarker { .. }
-            | Self::DigestLine { .. }
-            | Self::NoAffectedOnPr { .. }
+            Self::Git { source, args: _ }
+            | Self::MissingInput {
+                source,
+                commit: _,
+                file: _,
+            } => Some(source),
+            Self::Version { version: _ }
+            | Self::Commit { commit: _ }
+            | Self::NoMarker { file: _, marker: _ }
+            | Self::DigestLine { line: _ }
+            | Self::NoAffectedOnPr { commit: _ }
             | Self::WorkflowRefValue
-            | Self::Unexpected { .. }
+            | Self::Unexpected { arg: _ }
             | Self::Usage
             | Self::Lock(_)
             | Self::Workspace => None,
@@ -630,7 +639,7 @@ mod tests {
         fixture(dir.path());
         for bad in ["1.2", "v1.2.3", "01.2.3", "1.2.x", "1.2.3-", ""] {
             let error = bump(dir.path(), bad, NEW).unwrap_err();
-            assert!(matches!(error, BumpError::Version { .. }), "{bad}");
+            assert!(matches!(error, BumpError::Version { version: _ }), "{bad}");
             assert_eq!(
                 error.to_string(),
                 format!("`{bad}` is not a version like 1.2.3")
@@ -638,7 +647,7 @@ mod tests {
         }
         assert!(valid_version("1.2.3-rc.1"));
         let error = bump(dir.path(), "1.2.3", "abc").unwrap_err();
-        assert!(matches!(error, BumpError::Commit { .. }));
+        assert!(matches!(error, BumpError::Commit { commit: _ }));
         assert_eq!(error.to_string(), "`abc` is not a 40 character commit");
         assert!(read(dir.path(), "cli/prebuilt/pins.bzl").contains("\"linux_x86_64\": \"00\""));
     }
@@ -658,7 +667,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
         assert!(
-            matches!(error, BumpError::Io(PathIoError::Read { .. })),
+            matches!(
+                error,
+                BumpError::Io(PathIoError::Read { path: _, source: _ })
+            ),
             "{error}"
         );
         assert!(error.to_string().contains("MODULE.bazel"), "{error}");
@@ -670,7 +682,10 @@ mod tests {
         fixture(dir.path());
         fs::write(dir.path().join("cli/prebuilt/pins.bzl"), "x\n").unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
-        assert!(matches!(error, BumpError::NoMarker { .. }), "{error}");
+        assert!(
+            matches!(error, BumpError::NoMarker { file: _, marker: _ }),
+            "{error}"
+        );
         assert_eq!(
             error.to_string(),
             "cli/prebuilt/pins.bzl: no line with `DX_VERSION = \"`"
@@ -695,7 +710,10 @@ mod tests {
         )
         .unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
-        assert!(matches!(error, BumpError::NoMarker { .. }), "{error}");
+        assert!(
+            matches!(error, BumpError::NoMarker { file: _, marker: _ }),
+            "{error}"
+        );
         assert_eq!(
             error.to_string(),
             "cli/prebuilt/pins.bzl: no line with `PINS = `"
@@ -708,7 +726,10 @@ mod tests {
         fixture(dir.path());
         fs::write(dir.path().join(DIGEST_RECORD), "nospace\n").unwrap();
         let error = bump(dir.path(), "1.2.3", NEW).unwrap_err();
-        assert!(matches!(error, BumpError::DigestLine { .. }), "{error}");
+        assert!(
+            matches!(error, BumpError::DigestLine { line: _ }),
+            "{error}"
+        );
         assert_eq!(
             error.to_string(),
             "tools/ci/starter_pin.sha256: malformed line `nospace`"
@@ -723,7 +744,7 @@ mod tests {
         assert!(matches!(error, BumpError::WorkflowRefValue));
         assert_eq!(error.to_string(), "--workflow-ref needs a commit");
         let error = run(&args(&["--bogus"]), root.clone()).unwrap_err();
-        assert!(matches!(error, BumpError::Unexpected { .. }));
+        assert!(matches!(error, BumpError::Unexpected { arg: _ }));
         assert_eq!(
             error.to_string(),
             format!("unexpected argument `--bogus`\n{USAGE}")
@@ -738,7 +759,7 @@ mod tests {
             "BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
         );
         let error = run(&args(&["1.2"]), root).unwrap_err();
-        assert!(matches!(error, BumpError::Version { .. }));
+        assert!(matches!(error, BumpError::Version { version: _ }));
         assert_eq!(error.to_string(), "`1.2` is not a version like 1.2.3");
     }
 }

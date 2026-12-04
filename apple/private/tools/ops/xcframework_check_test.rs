@@ -37,8 +37,8 @@ fn loads(platform: &str, minos: &str) -> String {
 struct Tree(BTreeMap<String, String>, Vec<(String, String)>);
 
 impl Tree {
-    fn new() -> Tree {
-        let mut tree = Tree(BTreeMap::new(), Vec::new());
+    fn new() -> Self {
+        let mut tree = Self(BTreeMap::new(), Vec::new());
         tree.set(INDEX, ROOT_PLIST);
         tree.library(DEVICE, "iPhoneOS", &[("arm64", "2")]);
         tree.library(
@@ -503,7 +503,7 @@ fn a_broken_archive_fails() {
     );
     let left: Vec<_> = std::fs::read_dir(&out_dir).unwrap().collect();
     assert!(left.is_empty(), "left {left:?}");
-    assert!(fake.log().is_empty());
+    assert_eq!(fake.log(), [] as [std::string::String; 0]);
 }
 
 #[test]

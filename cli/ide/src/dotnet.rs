@@ -1,7 +1,7 @@
 use crate::{Ctx, Plugin, link};
 use dx_error::DxError;
 
-pub const PLUGIN: Plugin = Plugin {
+pub(crate) const PLUGIN: Plugin = Plugin {
     name: "dotnet",
     extensions: &["cs", "fs", "fsi", "fsx"],
     commands: &[("csharp", "dotnet_tool"), ("fsharp", "dotnet_tool")],

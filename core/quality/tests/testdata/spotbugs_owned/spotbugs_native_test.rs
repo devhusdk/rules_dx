@@ -1,4 +1,4 @@
-//! SpotBugs reports missing classes without the dependency on the aux classpath and succeeds with it.
+//! `SpotBugs` reports missing classes without the dependency on the aux classpath and succeeds with it.
 
 use dx_testing::{env_file, env_files, path_text, run};
 use std::path::PathBuf;

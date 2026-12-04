@@ -4,7 +4,7 @@ pub mod cli;
 pub mod entry;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
-use object::{Architecture, Object};
+use object::{Architecture, Object as _};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -139,7 +139,11 @@ impl fmt::Display for SymbolsError {
                 "{}: want one DWARF file, found {found}",
                 bundle.display()
             ),
-            Self::DwarfOutsideBundle { dwarf, bundle, .. } => {
+            Self::DwarfOutsideBundle {
+                dwarf,
+                bundle,
+                source: _,
+            } => {
                 write!(f, "{} is not inside {}", dwarf.display(), bundle.display())
             }
             Self::Io(error) => error.fmt(f),
@@ -147,29 +151,48 @@ impl fmt::Display for SymbolsError {
     }
 }
 
-impl std::error::Error for SymbolsError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for SymbolsError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Unreadable { source, .. } | Self::Corrupt { source, .. } => Some(source),
-            Self::DsymUnreadable { source, .. } | Self::Io(source) => Some(source),
-            Self::WrongFormat { .. }
-            | Self::BadHeader { .. }
-            | Self::Truncated { .. }
-            | Self::NoBuildId { .. }
-            | Self::NoUuid { .. }
+            Self::Unreadable {
+                source,
+                what: _,
+                format: _,
+            }
+            | Self::Corrupt { source, what: _ } => Some(source),
+            Self::DsymUnreadable { source, bundle: _ } | Self::Io(source) => Some(source),
+            Self::WrongFormat { what: _, format: _ }
+            | Self::BadHeader { what: _ }
+            | Self::Truncated { what: _ }
+            | Self::NoBuildId { what: _ }
+            | Self::NoUuid { what: _ }
             | Self::NoCodeView
-            | Self::BuildIdMismatch { .. }
-            | Self::UuidMismatch { .. }
-            | Self::ArchMismatch { .. }
-            | Self::GuidMismatch { .. }
-            | Self::AgeMismatch { .. }
-            | Self::MachineMismatch { .. }
+            | Self::BuildIdMismatch {
+                binary: _,
+                debug: _,
+            }
+            | Self::UuidMismatch { binary: _, dsym: _ }
+            | Self::ArchMismatch {
+                binary: _,
+                other: _,
+                debug: _,
+            }
+            | Self::GuidMismatch { binary: _, pdb: _ }
+            | Self::AgeMismatch { binary: _, pdb: _ }
+            | Self::MachineMismatch { binary: _, pdb: _ }
             | Self::PdbCorrupt
             | Self::NoInfoStream
             | Self::NoDbiStream
             | Self::NoPdbName
-            | Self::DwarfCount { .. } => None,
-            Self::DwarfOutsideBundle { source, .. } => Some(source),
+            | Self::DwarfCount {
+                bundle: _,
+                found: _,
+            } => None,
+            Self::DwarfOutsideBundle {
+                source,
+                dwarf: _,
+                bundle: _,
+            } => Some(source),
         }
     }
 }
@@ -486,9 +509,9 @@ pub fn compare_pdb(pe: &PeId, pdb: &PdbId) -> Result<PdbPair, SymbolsError> {
         });
     }
     let arch = match pe.machine {
-        0x8664 => "x86_64".to_string(),
-        0xaa64 => "aarch64".to_string(),
-        0x14c => "i386".to_string(),
+        0x8664 => "x86_64".to_owned(),
+        0xaa64 => "aarch64".to_owned(),
+        0x14c => "i386".to_owned(),
         other => format!("machine_{other:#x}"),
     };
     Ok(PdbPair {

@@ -13,12 +13,12 @@ struct Env {
 
 fn gnu() -> Vec<cc_context::CompilerIdentity> {
     vec![cc_context::CompilerIdentity {
-        configuration: "k8-fastbuild".to_string(),
-        compiler: "clang".to_string(),
-        family: "clang".to_string(),
+        configuration: "k8-fastbuild".to_owned(),
+        compiler: "clang".to_owned(),
+        family: "clang".to_owned(),
         driver: cc_context::Driver::Gnu,
-        abi: "itanium".to_string(),
-        target: "x86_64-linux-gnu".to_string(),
+        abi: "itanium".to_owned(),
+        target: "x86_64-linux-gnu".to_owned(),
     }]
 }
 
@@ -90,7 +90,7 @@ fn produce(
     let commands = graph
         .compile_commands(&env.tree, &gnu())
         .map_err(|err| err.to_string())?;
-    let sources = vec!["cc/tests/fixtures/compilation_db/probe.c".to_string()];
+    let sources = vec!["cc/tests/fixtures/compilation_db/probe.c".to_owned()];
     let entries = cc_context::database(&commands, &env.tree, label, &sources)
         .map_err(|err| err.to_string())?;
     let dir = env.root.path().join(out);
@@ -141,12 +141,12 @@ fn the_legacy_configuration_reports_a_real_include_and_macro_finding() {
     assert!(
         entries[0]
             .arguments
-            .contains(&"-DDX_ENABLE_LEGACY_BRANCH".to_string())
+            .contains(&"-DDX_ENABLE_LEGACY_BRANCH".to_owned())
     );
     assert!(
         commands[0].inputs.contains(
             &"bazel-out/k8-fastbuild/bin/cc/tests/fixtures/compilation_db/generated/limits.h"
-                .to_string()
+                .to_owned()
         ),
         "{:?}",
         commands[0].inputs
@@ -193,7 +193,7 @@ fn the_plain_configuration_is_clean_because_the_macro_is_absent() {
     assert!(
         !entries[0]
             .arguments
-            .contains(&"-DDX_ENABLE_LEGACY_BRANCH".to_string())
+            .contains(&"-DDX_ENABLE_LEGACY_BRANCH".to_owned())
     );
     let (code, text) = tidy(&env, "plain");
     assert_eq!(code, Some(0), "{text}");
@@ -216,7 +216,7 @@ fn a_consumer_defined_macro_wins_over_the_generated_default() {
     assert!(
         entries[0]
             .arguments
-            .contains(&"-DDX_ZERO_RESULT=9".to_string())
+            .contains(&"-DDX_ZERO_RESULT=9".to_owned())
     );
     let (code, text) = tidy(&env, "consumer");
     assert_eq!(code, Some(1), "{text}");
@@ -249,7 +249,7 @@ fn two_configurations_of_one_source_do_not_leak_into_one_database() {
     assert_eq!(
         error,
         cc_context::Error::ConflictingSource {
-            input: "cc/tests/fixtures/compilation_db/probe.c".to_string(),
+            input: "cc/tests/fixtures/compilation_db/probe.c".to_owned(),
             count: 2
         }
     );
@@ -270,21 +270,21 @@ fn missing_context_fails_closed_instead_of_running_with_no_flags() {
     assert_eq!(
         absent,
         cc_context::Error::NoCompileAction {
-            mnemonic: cc_context::COMPILE_MNEMONIC.to_string(),
-            label: "//cc/tests/fixtures/compilation_db:absent".to_string()
+            mnemonic: cc_context::COMPILE_MNEMONIC.to_owned(),
+            label: "//cc/tests/fixtures/compilation_db:absent".to_owned()
         }
     );
     let unknown = cc_context::database(
         &commands,
         &env.tree,
         "//cc/tests/fixtures/compilation_db:probe_legacy",
-        &["cc/tests/fixtures/compilation_db/absent.c".to_string()],
+        &["cc/tests/fixtures/compilation_db/absent.c".to_owned()],
     )
     .expect_err("absent source");
     assert_eq!(
         unknown,
         cc_context::Error::MissingSource {
-            input: "cc/tests/fixtures/compilation_db/absent.c".to_string()
+            input: "cc/tests/fixtures/compilation_db/absent.c".to_owned()
         }
     );
     assert!(!env.root.path().join("missing").exists());
@@ -308,7 +308,7 @@ fn an_unbound_policy_fails_closed() {
         cc_context::read_policy(&wrong).expect_err("wrong extension"),
         cc_context::Error::WrongPolicyExtension {
             path: wrong.to_string_lossy().into_owned(),
-            want: cc_context::POLICY_EXTENSION.to_string()
+            want: cc_context::POLICY_EXTENSION.to_owned()
         }
     );
 }
@@ -333,7 +333,7 @@ fn a_response_file_carries_the_real_target_flags() {
         .position(|arg| arg == "-DDX_ENABLE_LEGACY_BRANCH")
         .expect("define present");
     graph.actions[0].arguments[index] =
-        "@bazel-out/k8-fastbuild/bin/probe_legacy.params".to_string();
+        "@bazel-out/k8-fastbuild/bin/probe_legacy.params".to_owned();
     let commands = graph.compile_commands(&env.tree, &gnu()).expect("commands");
     assert!(
         commands[0]
@@ -386,7 +386,7 @@ fn msvc_tidy(name: &str, extra: &str) -> (Option<i32>, String) {
     );
     let mut msvc = gnu();
     msvc[0].driver = cc_context::Driver::Msvc;
-    msvc[0].target = "x86_64-pc-windows-msvc".to_string();
+    msvc[0].target = "x86_64-pc-windows-msvc".to_owned();
     let graph = cc_context::AqueryGraph::parse(&text).expect("graph");
     let commands = graph.compile_commands(&env.tree, &msvc).expect("commands");
     let entries = cc_context::database(&commands, &env.tree, "//:a", &[]).expect("database");

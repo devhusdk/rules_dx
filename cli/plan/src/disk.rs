@@ -6,6 +6,16 @@ pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
 pub const WARN_BELOW_BYTES: u64 = 20 << 30;
 
+/// Overrides the free-space floor of the low-disk notice, so a test does not depend on the host disk.
+pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
+
+#[must_use]
+pub fn warn_below(configured: Option<&str>) -> u64 {
+    configured
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(WARN_BELOW_BYTES)
+}
+
 #[must_use]
 pub fn disk_paths(workspace: &Path, argv: &[String]) -> Vec<PathBuf> {
     disk_paths_with(workspace, argv, configured_temp_dir())
@@ -77,8 +87,9 @@ pub fn low(
     probe: &dyn Fn(&Path) -> Option<u64>,
     workspace: &Path,
     argv: &[String],
+    below: u64,
 ) -> Option<(PathBuf, u64)> {
-    tightest(probe, workspace, argv).filter(|(_, free)| *free < WARN_BELOW_BYTES)
+    tightest(probe, workspace, argv).filter(|(_, free)| *free < below)
 }
 
 #[must_use]
@@ -117,10 +128,20 @@ mod tests {
     fn low_warns_under_the_floor_and_shortage_only_when_full() {
         let ws = Path::new("/ws");
         let free = |gib: u64| move |_: &Path| Some(gib << 30);
-        assert!(low(&free(19), ws, &[]).is_some());
-        assert!(low(&free(21), ws, &[]).is_none());
-        assert!(low(&|_| None, ws, &[]).is_none());
+        assert!(low(&free(19), ws, &[], WARN_BELOW_BYTES).is_some());
+        assert!(low(&free(21), ws, &[], WARN_BELOW_BYTES).is_none());
+        assert!(low(&|_| None, ws, &[], WARN_BELOW_BYTES).is_none());
+        assert!(low(&free(21), ws, &[], 22 << 30).is_some());
+        assert!(low(&free(19), ws, &[], 0).is_none());
         assert!(shortage(&free(19), ws, &[]).is_none());
+    }
+
+    #[test]
+    fn the_floor_is_the_configured_byte_count_or_the_default() {
+        assert_eq!(warn_below(Some("0")), 0);
+        assert_eq!(warn_below(Some(" 123 ")), 123);
+        assert_eq!(warn_below(None), WARN_BELOW_BYTES);
+        assert_eq!(warn_below(Some("lots")), WARN_BELOW_BYTES);
     }
 
     #[test]

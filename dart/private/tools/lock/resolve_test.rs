@@ -123,7 +123,10 @@ fn pub_args_run_get_or_upgrade() {
     assert!(!all.contains(&"get"), "{all:?}");
     let names = ["http".to_owned(), "path".to_owned()];
     let some = pub_args(Some(&names));
-    let upgrade = some.iter().position(|arg| *arg == "upgrade").expect("upgrade");
+    let upgrade = some
+        .iter()
+        .position(|arg| *arg == "upgrade")
+        .expect("upgrade");
     assert_eq!(some[upgrade + 1..upgrade + 3], ["http", "path"], "{some:?}");
 }
 

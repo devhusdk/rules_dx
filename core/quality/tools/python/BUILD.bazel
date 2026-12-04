@@ -180,7 +180,7 @@ py_unittest_test(
         "cmakelint_main_test.py",
         "tool_bootstrap.py",
     ],
-    dep_group = "dx-python-tools",
+    dep_group = "dx-python-tools-test",
     deps = [
         "@dx_quality_pypi//cmakelint",
         "@dx_quality_pypi//pytest",
@@ -254,7 +254,7 @@ py_unittest_test(
         "ansible_windows.py",
         "tool_bootstrap.py",
     ],
-    dep_group = "dx-python-tools",
+    dep_group = "dx-python-tools-test",
     deps = ["@dx_quality_pypi//pytest"],
 )
 
@@ -299,7 +299,7 @@ py_unittest_test(
         "griffe_dump_test.py",
         "tool_bootstrap.py",
     ],
-    dep_group = "dx-python-tools",
+    dep_group = "dx-python-tools-test",
     deps = [
         "@dx_quality_pypi//griffelib",
         "@dx_quality_pypi//pytest",
@@ -336,7 +336,7 @@ py_unittest_test(
         "tool_bootstrap.py",
         "tool_bootstrap_test.py",
     ],
-    dep_group = "dx-python-tools",
+    dep_group = "dx-python-tools-test",
     deps = ["@dx_quality_pypi//pytest"],
 )
 

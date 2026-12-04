@@ -24,7 +24,7 @@ py_unittest_test(
         "render.py",
         "render_test.py",
     ],
-    dep_group = "dx-python-tools",
+    dep_group = "dx-python-tools-test",
     deps = ["@dx_quality_pypi//pytest"],
 )
 
@@ -45,7 +45,7 @@ py_unittest_test(
         "//:BUILD.bazel",
         "//:MODULE.bazel",
     ] + _USER_PATCHES,
-    dep_group = "dx-python-tools",
+    dep_group = "dx-python-tools-test",
     env = {
         "ROOT_BUILD": "$(rootpath //:BUILD.bazel)",
         "ROOT_MODULE": "$(rootpath //:MODULE.bazel)",

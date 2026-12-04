@@ -98,7 +98,7 @@ fn unchanged_packages_are_kept_without_a_download() {
     .expect("manifest");
     let registry = Registry::new();
     assert_eq!(lock(dir.path(), &registry), Ok(Outcome::Written));
-    assert!(registry.0.asked().is_empty());
+    assert_eq!(registry.0.asked(), [] as [std::string::String; 0]);
 }
 
 #[test]

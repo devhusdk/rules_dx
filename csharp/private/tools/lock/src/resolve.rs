@@ -351,7 +351,7 @@ impl Paket {
     /// # Errors
     /// Fails when the package cannot be unpacked or Paket fails.
     pub fn install(&self, scratch: &Scratch) -> Result<(), Error> {
-        let failed = |error: &dyn std::fmt::Display| Error::new(format!("paket: {error}"));
+        let failed = |error: &dyn core::fmt::Display| Error::new(format!("paket: {error}"));
         let root = scratch.tmp().join("paket");
         dx_archive::extract(
             &self.nupkg,
@@ -550,6 +550,7 @@ impl Resolver for Nuget<'_> {
     }
 }
 
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let (paths, rest) = match dx_lock::tool_paths(args, &["--dotnet", "--paket"]) {
         Ok(split) => split,

@@ -7,8 +7,7 @@ use quality_adapter::{
 use super::check::{ToolDef, group_by_parent, without_scratch_url};
 use super::{
     DEADNIX_SHIPPED, Path, PathBuf, RealBackend, RealTool, RunnerError, config_lines,
-    dependency_failure,
-    execution, parsed, reanchor, staging, yamlfmt_document_start,
+    dependency_failure, execution, parsed, reanchor, staging, yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -347,7 +346,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let name = source
                 .file_name()
                 .map_or("image", |base| base.to_str().unwrap_or("image"));
-            let invocation = commands::trivy_image_config_check(&tool.binary, &layout, &cache);
+            let relative = Path::new(OCI_LAYOUT_DIR_REL);
+            let invocation = commands::trivy_image_config_check(&tool.binary, relative, &cache);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
             parsed(
                 tool_id,
@@ -355,7 +355,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     &out.stdout,
                     &out.stderr,
                     out.code,
-                    &layout.to_string_lossy(),
+                    OCI_LAYOUT_DIR_REL,
                     name,
                     file,
                 ),
@@ -783,7 +783,6 @@ fn module_source_finding(
 const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_config/config.txt");
 const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/config.txt");
 
-
 const ARM_DIR_REL: &str = "dx-bicep-arm";
 
 const DOCKER_ARCHIVE_REL: &str = "dx-oci-image.tar";
@@ -871,6 +870,7 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> std::io::Result<()
     Ok(())
 }
 
+/// Trivy reads `--input` as `path:tag`, so a Windows drive letter breaks an absolute path; the scan runs from the scratch root with this relative one.
 const OCI_LAYOUT_DIR_REL: &str = "dx-oci-layout";
 
 fn copy_layout(from: &Path, to: &Path) -> std::io::Result<()> {

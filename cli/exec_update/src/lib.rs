@@ -1,3 +1,4 @@
+//! The crate.
 mod dep_edit;
 mod github;
 mod patch_drop;
@@ -21,6 +22,8 @@ pub use patch_drop::released_in_bumps;
 pub use update_outdated::registry_fetch;
 pub use update_version::COMMIT_JSON_ENV;
 
+/// The `execute_update` function.
+#[inline]
 pub fn execute_update(invocation: &Invocation, env: Env<'_>, dispatch: Dispatch<'_>) -> i32 {
     debug_assert!(
         invocation.command == Command::Update,

@@ -1,11 +1,16 @@
+use crate::tools_gen;
+use dx_config::config;
 use std::collections::{BTreeMap, BTreeSet};
+use std::env;
+use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 use crate::{GenerateError, Inputs, RootBuild, render};
 
 fn inputs(toml: Option<&str>, families: &[&str], root_files: &[&str]) -> Inputs {
     Inputs {
-        config: toml.map(|text| dx_config::config::parse(text).expect("valid dx.toml")),
+        config: toml.map(|text| config::parse(text).expect("valid dx.toml")),
         repo: "rules_dx".to_owned(),
         root_files: root_files.iter().map(|file| (*file).to_owned()).collect(),
         root_build: Some(RootBuild {
@@ -30,7 +35,7 @@ fn summary(out: &BTreeMap<String, Vec<u8>>) -> String {
         if let Some(base) = path.strip_prefix(".dx/config/") {
             let dir = base.split('/').next().expect("tool dir");
             if dir != "gitleaks" {
-                let config = crate::tools_gen::TOOL_CONFIGS
+                let config = tools_gen::TOOL_CONFIGS
                     .iter()
                     .find(|config| crate::config_dir(config) == dir)
                     .expect("a base belongs to a tool");
@@ -278,7 +283,7 @@ fn renders_no_dx_toml() {
     common --@rules_dx//config:clippy_flag=-Aclippy::redundant_pub_crate
     common --@rules_dx//config:clippy_flag=-Aclippy::implicit_return
     common --@rules_dx//config:clippy_flag=-Aclippy::mod_module_files
-    common --@rules_dx//config:clippy_flag=-Aclippy::pub_without_shorthand
+    common --@rules_dx//config:clippy_flag=-Aclippy::pub_with_shorthand
     common --@rules_dx//config:clippy_flag=-Aclippy::unseparated_literal_suffix
     common --@rules_dx//config:clippy_flag=-Aclippy::question_mark_used
     common --@rules_dx//config:clippy_flag=-Aclippy::ref_patterns
@@ -574,7 +579,7 @@ fn renders_rust() {
     common --@rules_dx//config:clippy_flag=-Aclippy::redundant_pub_crate
     common --@rules_dx//config:clippy_flag=-Aclippy::implicit_return
     common --@rules_dx//config:clippy_flag=-Aclippy::mod_module_files
-    common --@rules_dx//config:clippy_flag=-Aclippy::pub_without_shorthand
+    common --@rules_dx//config:clippy_flag=-Aclippy::pub_with_shorthand
     common --@rules_dx//config:clippy_flag=-Aclippy::unseparated_literal_suffix
     common --@rules_dx//config:clippy_flag=-Aclippy::question_mark_used
     common --@rules_dx//config:clippy_flag=-Aclippy::ref_patterns
@@ -604,7 +609,7 @@ fn renders_rust() {
 
 #[test]
 fn rendered_bazel_files_pass_buildifier() {
-    let Ok(buildifier) = std::env::var("DX_BUILDIFIER") else {
+    let Ok(buildifier) = env::var("DX_BUILDIFIER") else {
         panic!("DX_BUILDIFIER names the pinned buildifier");
     };
     let mut cases = [
@@ -624,15 +629,15 @@ fn rendered_bazel_files_pass_buildifier() {
     let dir = scratch.path();
     for (index, case) in cases.iter().enumerate() {
         for (path, bytes) in rendered(case) {
-            if !std::path::Path::new(&path)
+            if !Path::new(&path)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("bazel"))
             {
                 continue;
             }
             let file = dir.join(index.to_string()).join(&path);
-            std::fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
-            std::fs::write(&file, bytes).expect("write");
+            fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+            fs::write(&file, bytes).expect("write");
             let output = Command::new(&buildifier)
                 .args([
                     "--mode=check",
@@ -709,11 +714,9 @@ fn gazelle_leaves_generated_files_alone() {
         ("python", "DX_FIXPOINT_OUTPUT", "BUILD.bazel"),
         ("existing_exports", "DX_FIXPOINT_EXISTING_EXPORTS", "BUILD"),
     ] {
-        let workspace = std::env::var(env).unwrap_or_else(|_| panic!("{env} names the fixture"));
-        let fixture = std::path::Path::new(&workspace)
-            .parent()
-            .expect("fixture dir");
-        let read = |path: &str| std::fs::read_to_string(fixture.join(path)).expect("fixture file");
+        let workspace = env::var(env).unwrap_or_else(|_| panic!("{env} names the fixture"));
+        let fixture = Path::new(&workspace).parent().expect("fixture dir");
+        let read = |path: &str| fs::read_to_string(fixture.join(path)).expect("fixture file");
         let mut case = case(name);
         let out = rendered(&case);
         for (rendered_path, fixture_path) in [(root, "BUILD"), (".dx/BUILD.bazel", ".dx/BUILD")] {
@@ -794,10 +797,10 @@ fn a_disabled_family_is_dropped() {
 
 #[test]
 fn the_generated_policy_fixture_is_the_rendered_policy() {
-    let Ok(fixture) = std::env::var("DX_GENERATED_POLICY") else {
+    let Ok(fixture) = env::var("DX_GENERATED_POLICY") else {
         panic!("DX_GENERATED_POLICY names the analysed generated policy");
     };
-    let fixture = std::fs::read_to_string(fixture).expect("fixture");
+    let fixture = fs::read_to_string(fixture).expect("fixture");
     let rendered = text(&rendered(&case("no_dx_toml")), ".dx/BUILD.bazel");
     assert_eq!(fixture, rendered);
 }
@@ -1062,10 +1065,7 @@ fn only_a_workspace_whose_languages_need_no_cc_turns_the_cc_toolchains_off() {
         let found = rc(None, families);
         assert!(!found.contains(&off), "{found}");
     }
-    let named = rc(
-        Some("schema_version = 1\n[families.cc]\n"),
-        &["python"],
-    );
+    let named = rc(Some("schema_version = 1\n[families.cc]\n"), &["python"]);
     assert!(!named.contains(&off), "{named}");
 }
 

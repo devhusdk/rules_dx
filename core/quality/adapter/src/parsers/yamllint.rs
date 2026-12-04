@@ -1,9 +1,17 @@
-use super::{
+//! Parser for yamllint output.
+
+use super::common::{
     FileFinding, ParseError, columned, finding, lines, located, missing, require_findings,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
+/// Parses yamllint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_yamllint(
     stdout: &[u8],
     code: Option<i32>,
@@ -54,7 +62,8 @@ mod tests {
     const DIRTY: &str = "Sample.yaml:1:1: [warning] missing document start \"---\" (document-start)\nSample.yaml:2:7: [error] too few spaces after comma (commas)\nSample.yaml:2:2: [error] syntax error: expected ',', but got ':' (syntax)\n";
     #[test]
     fn yamllint_reports_level_message_and_rule() {
-        let findings = parse_yamllint(DIRTY.as_bytes(), Some(1), &["Sample.yaml"]).expect("parsed");
+        let findings =
+            parse_yamllint(DIRTY.as_bytes(), Some(1_i32), &["Sample.yaml"]).expect("parsed");
         assert_eq!(findings.len(), 3);
         assert_eq!(findings[0].finding.rule_id, "document-start");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
@@ -68,7 +77,7 @@ mod tests {
         assert_eq!(findings[2].finding.rule_id, "syntax");
         let warned = parse_yamllint(
             DIRTY.lines().next().unwrap().as_bytes(),
-            Some(0),
+            Some(0_i32),
             &["Sample.yaml"],
         )
         .expect("warnings exit 0");
@@ -76,19 +85,28 @@ mod tests {
     }
     #[test]
     fn yamllint_rejects_output_outside_the_grammar() {
-        let clean = parse_yamllint(b"", Some(0), &["Sample.yaml"]).expect("parsed");
+        let clean = parse_yamllint(b"", Some(0_i32), &["Sample.yaml"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_yamllint(b"", Some(1), &["Sample.yaml"]).is_err());
-        assert!(parse_yamllint(DIRTY.as_bytes(), Some(1), &["other.yaml"]).is_err());
+        assert!(
+            parse_yamllint(b"", Some(1_i32), &["Sample.yaml"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_yamllint(DIRTY.as_bytes(), Some(1_i32), &["other.yaml"])
+                .err()
+                .is_some()
+        );
         assert!(
             parse_yamllint(
                 b"Sample.yaml:1:1: [info] x (r)\n",
-                Some(1),
+                Some(1_i32),
                 &["Sample.yaml"]
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(parse_yamllint(&[0xff], Some(1), &["x"]).is_err());
+        assert!(parse_yamllint(&[0xff], Some(1_i32), &["x"]).err().is_some());
     }
 
     #[test]
@@ -97,7 +115,7 @@ mod tests {
         let findings = parse_yamllint(
             "C:\\tmp\\a.yaml:3:1: [warning] missing document start \"---\" (document-start)\n"
                 .as_bytes(),
-            Some(1),
+            Some(1_i32),
             &[file],
         )
         .expect("parsed");

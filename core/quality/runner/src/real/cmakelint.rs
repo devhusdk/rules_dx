@@ -1,6 +1,7 @@
+use quality_adapter::parsers::cmakelint::parse_cmakelint;
+use quality_adapter::parsers::common::FileFinding;
 use std::path::Path;
 
-use quality_adapter::parsers::FileFinding;
 use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
@@ -88,7 +89,7 @@ impl RealBackend {
         let strs: Vec<&str> = names.iter().map(String::as_str).collect();
         parsed(
             tool_id,
-            parsers::parse_cmakelint(&out.stdout, &out.stderr, out.code, &strs),
+            parse_cmakelint(&out.stdout, &out.stderr, out.code, &strs),
         )
     }
 }

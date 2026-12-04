@@ -1,5 +1,7 @@
+//! Parser for nvcc syntax output.
+
 use super::clang_syntax::{diagnostic, include_entry, locate, split_rule};
-use super::{FileFinding, ParseError, finding, lines, require_findings};
+use super::common::{FileFinding, ParseError, finding, lines, require_findings};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -51,6 +53,12 @@ fn is_noise(line: &str) -> bool {
             }))
 }
 
+/// Parses nvcc syntax.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_nvcc_syntax(
     stderr: &[u8],
     code: Option<i32>,
@@ -153,8 +161,16 @@ mod tests {
 
     #[test]
     fn nvcc_fatal_without_a_finding_fails_closed() {
-        assert!(parse("nvcc fatal   : Unknown option '--bogus'\n", 1).is_err());
-        assert!(parse("ptxas /tmp/tmpxft_1.ptx, line 5; error   : bad\n", 1).is_err());
+        assert!(
+            parse("nvcc fatal   : Unknown option '--bogus'\n", 1)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse("ptxas /tmp/tmpxft_1.ptx, line 5; error   : bad\n", 1)
+                .err()
+                .is_some()
+        );
         let actual = parse("", 0).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
@@ -163,14 +179,14 @@ mod tests {
     fn a_header_in_the_target_set_is_reported() {
         let text = "cuda/b.cuh(2): error: expected a \";\"\n";
         let found =
-            parse_nvcc_syntax(text.as_bytes(), Some(1), &[FILE, "cuda/b.cuh"]).expect("parsed");
+            parse_nvcc_syntax(text.as_bytes(), Some(1_i32), &[FILE, "cuda/b.cuh"]).expect("parsed");
         assert_eq!(found[0].file, "cuda/b.cuh");
     }
 
     #[test]
     fn a_foreign_header_is_dropped_and_fails_closed() {
         let text = "other/c.cuh(2): error: boom\n";
-        assert!(parse(text, 1).is_err());
+        assert!(parse(text, 1).err().is_some());
         let warned = parse(text.replace("error", "warning").as_str(), 0).expect("parsed");
         assert!(warned.is_empty(), "{warned:?}");
     }
@@ -186,6 +202,10 @@ mod tests {
 
     #[test]
     fn non_utf8_input_is_an_error() {
-        assert!(parse_nvcc_syntax(&[0xff], Some(1), &[FILE]).is_err());
+        assert!(
+            parse_nvcc_syntax(&[0xff], Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 }

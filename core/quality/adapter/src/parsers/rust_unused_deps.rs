@@ -1,8 +1,10 @@
+//! Parser for rust unused deps output.
+
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::ParseError;
+use super::common::ParseError;
 
 pub const RULE_ID: &str = "unused_crate_dependencies";
 

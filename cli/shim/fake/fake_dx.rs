@@ -1,10 +1,15 @@
-use std::io::{Read, Write};
+//! Fake dx binary that echoes its shim name and arguments.
+
+use std::env;
+use std::ffi::OsStr;
+use std::io::{self, Read as _, Write as _};
+use std::process;
 
 #[expect(clippy::unwrap_used, reason = "tracked in #12395")]
 fn main() {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let mut out = std::io::stdout().lock();
-    let shim = std::env::var_os("DX_SHIM").unwrap_or_default();
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    let mut out = io::stdout().lock();
+    let shim = env::var_os("DX_SHIM").unwrap_or_default();
     out.write_all(b"shim=").unwrap();
     out.write_all(&bytes(&shim)).unwrap();
     out.write_all(b"\n").unwrap();
@@ -14,40 +19,40 @@ fn main() {
         out.write_all(b"]\n").unwrap();
     }
     out.flush().unwrap();
-    match args.first().and_then(|a| a.to_str()) {
+    match args.first().and_then(|first| first.to_str()) {
         Some("stdin") => {
             let mut input = Vec::new();
-            std::io::stdin().read_to_end(&mut input).unwrap();
+            let _read = io::stdin().read_to_end(&mut input).unwrap();
             out.write_all(&input).unwrap();
             out.flush().unwrap();
         }
         Some("exit") => {
             let code = args
                 .get(1)
-                .and_then(|a| a.to_str())
-                .and_then(|a| a.parse().ok());
-            std::process::exit(code.unwrap_or(0));
+                .and_then(|second| second.to_str())
+                .and_then(|text| text.parse().ok());
+            process::exit(code.unwrap_or(0_i32));
         }
         #[cfg(unix)]
         Some("kill") => {
-            use std::os::unix::process::CommandExt;
-            let err = std::process::Command::new("/bin/sh")
+            use std::os::unix::process::CommandExt as _;
+            let err = process::Command::new("/bin/sh")
                 .args(["-c", "kill -TERM $$"])
                 .exec();
-            eprintln!("exec: {err}");
-            std::process::abort();
+            writeln!(io::stderr(), "exec: {err}").unwrap();
+            process::abort();
         }
         _ => {}
     }
 }
 
 #[cfg(unix)]
-fn bytes(value: &std::ffi::OsStr) -> Vec<u8> {
-    use std::os::unix::ffi::OsStrExt;
+fn bytes(value: &OsStr) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt as _;
     value.as_bytes().to_vec()
 }
 
 #[cfg(not(unix))]
-fn bytes(value: &std::ffi::OsStr) -> Vec<u8> {
+fn bytes(value: &OsStr) -> Vec<u8> {
     value.to_string_lossy().into_owned().into_bytes()
 }

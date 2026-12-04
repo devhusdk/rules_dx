@@ -1,3 +1,4 @@
+use core::str;
 use dx_diff::{FilePatch, PatchKind, render_patch};
 use dx_exec_core::common::{FileChange, SourceRead, apply_to_bytes};
 use std::collections::BTreeMap;
@@ -27,7 +28,7 @@ pub(crate) fn render_diff_patch(
                 path: change.path.clone(),
             });
         };
-        let Ok(original_text) = std::str::from_utf8(original) else {
+        let Ok(original_text) = str::from_utf8(original) else {
             return Err(PatchError::NonUtf8Source {
                 path: change.path.clone(),
             });
@@ -73,8 +74,8 @@ mod tests {
         let original = b"line one\nline two\n";
         let long_body = format!("{}\n", "x".repeat(10_000));
         let mut sources = BTreeMap::new();
-        sources.insert("src/a.py".to_owned(), SourceRead::Bytes(original.to_vec()));
-        sources.insert(
+        let _unused1 = sources.insert("src/a.py".to_owned(), SourceRead::Bytes(original.to_vec()));
+        let _unused2 = sources.insert(
             "src/long.py".to_owned(),
             SourceRead::Bytes(b"old\n".to_vec()),
         );

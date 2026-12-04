@@ -7,6 +7,8 @@
     )
 )]
 
+extern crate alloc;
+
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use dx_digest::{DIGEST_LEN, blake3 as digest};
@@ -18,7 +20,7 @@ use quality_result::{
 };
 
 pub mod entry;
-pub mod real;
+mod real;
 pub mod request;
 
 #[must_use]

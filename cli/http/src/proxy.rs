@@ -86,6 +86,7 @@ fn proxy(name: &str, value: &str, bypass: &[String]) -> Result<Proxy, Error> {
 
 #[cfg(test)]
 mod tests {
+    use ureq::http::Uri;
     use super::*;
 
     fn env(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
@@ -97,7 +98,7 @@ mod tests {
         }
     }
 
-    fn uri(url: &str) -> ureq::http::Uri {
+    fn uri(url: &str) -> Uri {
         url.parse().expect("uri")
     }
 

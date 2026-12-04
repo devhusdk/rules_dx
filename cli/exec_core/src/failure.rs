@@ -1,71 +1,122 @@
+use crate::bazel_hint;
 use crate::common::{CODE_INVALID_RESULT, emit_event, flush_out, stdout_output_code};
+use crate::guidance;
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
 };
+use dx_plan::args::Command;
+use dx_plan::args::help;
 use dx_plan::resolve::{QueryFailure, ResolveError};
+use dx_plan::slots::SLOTS_BUSY_CODE;
+use dx_plan::slots::Stop;
 use dx_process::{interrupted, interrupted_code, operational_code, pre_exec_code};
+use std::io;
 use std::io::Write;
+use std::panic;
+use std::panic::PanicHookInfo;
+use std::sync::OnceLock;
+use std::thread;
 
+/// The code invalid arguments.
 pub const CODE_INVALID_ARGUMENTS: &str = "invalid_arguments";
+/// The code invalid scope.
 pub const CODE_INVALID_SCOPE: &str = "invalid_scope";
+/// The code no owner.
 pub const CODE_NO_OWNER: &str = "no_owner";
+/// The code no tests.
 pub const CODE_NO_TESTS: &str = "no_tests";
+/// The code not deployable.
 pub const CODE_NOT_DEPLOYABLE: &str = "not_deployable";
+/// The code query launch failed.
 pub const CODE_QUERY_LAUNCH_FAILED: &str = "query_launch_failed";
+/// The code query failed.
 pub const CODE_QUERY_FAILED: &str = "query_failed";
+/// The code bazel failed.
 pub const CODE_BAZEL_FAILED: &str = "bazel_failed";
+/// The code tests failed.
 pub const CODE_TESTS_FAILED: &str = "tests_failed";
+/// The code application failed.
 pub const CODE_APPLICATION_FAILED: &str = "application_failed";
+/// The code analysis failed.
 pub const CODE_ANALYSIS_FAILED: &str = "analysis_failed";
+/// The code disk full.
 pub const CODE_DISK_FULL: &str = "disk_full";
+/// The code server crashed.
 pub const CODE_SERVER_CRASHED: &str = "server_crashed";
+/// The code server out of memory.
 pub const CODE_SERVER_OUT_OF_MEMORY: &str = "server_out_of_memory";
+/// The code lockfile drift.
 pub const CODE_LOCKFILE_DRIFT: &str = "lockfile_drift";
+/// The code stale generated.
 pub const CODE_STALE_GENERATED: &str = "stale_generated";
+/// The code fetch failed.
 pub const CODE_FETCH_FAILED: &str = "fetch_failed";
+/// The code no toolchain.
 pub const CODE_NO_TOOLCHAIN: &str = "no_toolchain";
+/// The code module not found.
 pub const CODE_MODULE_NOT_FOUND: &str = "module_not_found";
+/// The code path too long.
 pub const CODE_PATH_TOO_LONG: &str = "path_too_long";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The cause.
 pub enum Cause {
+    /// The input case.
     Input,
+    /// The defaults case.
     Defaults,
+    /// The query launch case.
     QueryLaunch,
+    /// The query case.
     Query,
+    /// The analysis case.
     Analysis,
+    /// The bazel case.
     Bazel,
+    /// The test case.
     Test,
+    /// The application case.
     Application,
+    /// The tool unavailable case.
     ToolUnavailable,
+    /// The collection case.
     Collection,
+    /// The report case.
     Report,
+    /// The host case.
     Host,
+    /// The operational case.
     Operational,
+    /// The unknown case.
     Unknown,
 }
 
 impl Cause {
+    /// Implements name.
+    #[inline]
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Cause::Input => "input",
-            Cause::Defaults => "defaults",
-            Cause::QueryLaunch => "query_launch",
-            Cause::Query => "query",
-            Cause::Analysis => "analysis",
-            Cause::Bazel => "bazel",
-            Cause::Test => "test",
-            Cause::Application => "application",
-            Cause::ToolUnavailable => "tool_unavailable",
-            Cause::Collection => "collection",
-            Cause::Report => "report",
-            Cause::Host => "host",
-            Cause::Operational => "operational",
-            Cause::Unknown => "unknown",
+            Self::Input => "input",
+            Self::Defaults => "defaults",
+            Self::QueryLaunch => "query_launch",
+            Self::Query => "query",
+            Self::Analysis => "analysis",
+            Self::Bazel => "bazel",
+            Self::Test => "test",
+            Self::Application => "application",
+            Self::ToolUnavailable => "tool_unavailable",
+            Self::Collection => "collection",
+            Self::Report => "report",
+            Self::Host => "host",
+            Self::Operational => "operational",
+            Self::Unknown => "unknown",
         }
     }
 
-    pub fn of(code: &str) -> Cause {
+    /// Implements of.
+    #[inline]
+    pub fn of(code: &str) -> Self {
         match code {
             "invalid_arguments"
             | "invalid_scope"
@@ -77,43 +128,52 @@ impl Cause {
             | "not_deployable"
             | "completion_failed"
             | "unresolved_workspace"
-            | "unreadable_working_directory" => Cause::Input,
-            "invalid_defaults" => Cause::Defaults,
-            "query_launch_failed" => Cause::QueryLaunch,
-            "query_failed" => Cause::Query,
-            "analysis_failed" => Cause::Analysis,
+            | "unreadable_working_directory" => Self::Input,
+            "invalid_defaults" => Self::Defaults,
+            "query_launch_failed" => Self::QueryLaunch,
+            "query_failed" => Self::Query,
+            "analysis_failed" => Self::Analysis,
             "bazel_failed" | "lockfile_drift" | "stale_generated" | "fetch_failed"
-            | "no_toolchain" | "module_not_found" => Cause::Bazel,
-            "tests_failed" => Cause::Test,
-            "application_failed" => Cause::Application,
-            "launch_failed" | "unsupported_platform" => Cause::ToolUnavailable,
+            | "no_toolchain" | "module_not_found" => Self::Bazel,
+            "tests_failed" => Self::Test,
+            "application_failed" => Self::Application,
+            "launch_failed" | "unsupported_platform" => Self::ToolUnavailable,
             "unreadable_bep" | "invalid_bep" | "collection_failed" | "invalid_result" => {
-                Cause::Collection
+                Self::Collection
             }
-            "report_failed" => Cause::Report,
-            "disk_full" | "server_crashed" | "server_out_of_memory" | "path_too_long" => {
-                Cause::Host
-            }
-            "bazel_signalled" => Cause::Unknown,
-            _ => Cause::Operational,
+            "report_failed" => Self::Report,
+            "disk_full" | "server_crashed" | "server_out_of_memory" | "path_too_long" => Self::Host,
+            "bazel_signalled" => Self::Unknown,
+            _ => Self::Operational,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// The failure.
 pub struct Failure {
+    /// The code.
     pub code: String,
+    /// The message.
     pub message: String,
+    /// The exit.
     pub exit: i32,
+    /// The status.
     pub status: Option<i32>,
+    /// The excerpt.
     pub excerpt: Option<Excerpt>,
+    /// The phase.
     pub phase: Option<&'static str>,
+    /// The usage.
     pub usage: bool,
 }
 
 impl Failure {
+    /// Implements new.
+    #[inline]
+    #[must_use]
     pub fn new(code: &str, message: &str, exit: i32) -> Self {
-        Failure {
+        Self {
             code: code.to_owned(),
             message: message.to_owned(),
             exit,
@@ -124,11 +184,17 @@ impl Failure {
         }
     }
 
+    /// Implements without usage.
+    #[inline]
+    #[must_use]
     pub fn without_usage(mut self) -> Self {
         self.usage = false;
         self
     }
 
+    /// Implements cause.
+    #[inline]
+    #[must_use]
     pub fn cause(&self) -> Cause {
         Cause::of(&self.code)
     }
@@ -142,6 +208,9 @@ impl Failure {
             && self.exit == pre_exec_code()
     }
 
+    /// Implements resolve.
+    #[inline]
+    #[must_use]
     pub fn resolve(error: &ResolveError) -> Self {
         let (code, exit) = match error {
             ResolveError::QueryFailed {
@@ -177,7 +246,7 @@ impl Failure {
             ResolveError::NotDeployable { .. } => (CODE_NOT_DEPLOYABLE, pre_exec_code()),
             ResolveError::Config { .. } => ("invalid_config", pre_exec_code()),
         };
-        let mut failure = Failure::new(code, &error.to_string(), exit);
+        let mut failure = Self::new(code, &error.to_string(), exit);
         failure.phase = Some("resolve");
         match error {
             ResolveError::QueryFailed {
@@ -223,10 +292,10 @@ impl Failure {
 }
 
 fn next_hint(failure: &Failure) -> Option<String> {
-    crate::bazel_hint::recorded()
+    bazel_hint::recorded()
         .filter(|hint| hint.code == failure.code)
         .map(|hint| hint.next)
-        .or_else(|| crate::guidance::next_action(&failure.code).map(str::to_owned))
+        .or_else(|| guidance::next_action(&failure.code).map(str::to_owned))
 }
 
 fn next_step(failure: &Failure) -> Option<String> {
@@ -237,6 +306,12 @@ fn next_step(failure: &Failure) -> Option<String> {
     Some(hint.strip_prefix("next: ").unwrap_or(&hint).to_owned())
 }
 
+/// Implements error event of.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
     let cause = failure.cause();
     let next = next_step(failure);
@@ -263,6 +338,12 @@ pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
         .map_err(|error| stdout_output_code(&error))
 }
 
+/// Implements emit failure events.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn emit_failure_events(out: &mut dyn Write, failure: &Failure) -> Result<(), i32> {
     emit_event(out, &error_event_of(failure)?)?;
     emit_event(
@@ -278,19 +359,23 @@ pub fn emit_failure_events(out: &mut dyn Write, failure: &Failure) -> Result<(),
     flush_out(out)
 }
 
-static USAGE_COMMAND: std::sync::OnceLock<dx_plan::args::Command> = std::sync::OnceLock::new();
+static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
 
-pub fn set_usage_command(command: dx_plan::args::Command) {
+/// Implements set usage command.
+#[inline]
+pub fn set_usage_command(command: Command) {
     USAGE_COMMAND.set(command).unwrap_or(());
 }
 
 fn usage_text() -> String {
     match USAGE_COMMAND.get() {
         Some(command) => command.usage().to_owned(),
-        None => dx_plan::args::help::usage_banner(),
+        None => help::usage_banner(),
     }
 }
 
+/// Implements cancel.
+#[inline]
 pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, signo: i32) -> i32 {
     dx_output::write_stderr(
         err,
@@ -307,24 +392,20 @@ pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, sign
     exit
 }
 
-pub fn slot_stop(
-    output: OutputMode,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    stop: dx_plan::slots::Stop,
-) -> i32 {
+/// Implements slot stop.
+#[inline]
+pub fn slot_stop(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, stop: Stop) -> i32 {
     match stop {
-        dx_plan::slots::Stop::Signal(signo) => cancel(output, out, err, signo),
-        dx_plan::slots::Stop::Busy(holder) => {
+        Stop::Signal(signo) => cancel(output, out, err, signo),
+        Stop::Busy(holder) => {
             let message = format!("no build slot freed in time (held by {holder})");
-            let failure =
-                Failure::new(dx_plan::slots::SLOTS_BUSY_CODE, &message, 1).without_usage();
+            let failure = Failure::new(SLOTS_BUSY_CODE, &message, 1).without_usage();
             report_failure(output, out, err, &failure)
         }
     }
 }
 
-fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
+fn panic_message(info: &PanicHookInfo<'_>) -> String {
     let payload = info.payload();
     let text = payload
         .downcast_ref::<&str>()
@@ -342,11 +423,13 @@ fn write_panic_events(out: &mut dyn Write, message: &str) {
     emit_failure_events(out, &failure).unwrap_or(());
 }
 
+/// Implements install panic events.
+#[inline]
 pub fn install_panic_events() {
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        if std::thread::current().name() == Some("main") {
-            write_panic_events(&mut std::io::stdout().lock(), &panic_message(info));
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        if thread::current().name() == Some("main") {
+            write_panic_events(&mut io::stdout().lock(), &panic_message(info));
         }
         previous(info);
     }));
@@ -356,14 +439,18 @@ fn write_panic_hint(err: &mut dyn Write) {
     dx_output::write_stderr(err, format_args!("dx: {}\n", dx_process::BUG_REPORT_HINT));
 }
 
+/// Implements install panic hint.
+#[inline]
 pub fn install_panic_hint() {
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
         previous(info);
-        write_panic_hint(&mut std::io::stderr().lock());
+        write_panic_hint(&mut io::stderr().lock());
     }));
 }
 
+/// Implements report failure.
+#[inline]
 pub fn report_failure(
     output: OutputMode,
     out: &mut dyn Write,
@@ -404,6 +491,10 @@ pub fn report_failure(
 
 #[cfg(test)]
 mod tests {
+    use crate::common;
+    use core::str;
+    use dx_plan::slots::Stop;
+    use std::path::PathBuf;
     #[test]
     fn the_panic_hint_names_the_bug_template_and_dx_version() {
         let mut err = Vec::new();
@@ -446,7 +537,7 @@ mod tests {
     #[test]
     fn a_busy_slot_wait_fails_with_slots_busy_and_closes_the_json_stream() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let stop = dx_plan::slots::Stop::Busy("pid 7".to_owned());
+        let stop = Stop::Busy("pid 7".to_owned());
         let code = slot_stop(OutputMode::Json, &mut out, &mut err, stop);
         assert_eq!(code, 1);
         let events: Vec<serde_json::Value> = String::from_utf8(out)
@@ -505,7 +596,7 @@ mod tests {
     #[test]
     fn a_refusal_prints_one_line_and_no_usage() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let exit = crate::common::refusal(
+        let exit = common::refusal(
             OutputMode::Text { quiet: false },
             &mut out,
             &mut err,
@@ -519,7 +610,7 @@ mod tests {
     fn a_scope_failure_prints_no_usage() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let failure = Failure::new(CODE_INVALID_SCOPE, "bad scope", pre_exec_code());
-        report_failure(
+        let _unused1 = report_failure(
             OutputMode::Text { quiet: false },
             &mut out,
             &mut err,
@@ -531,7 +622,7 @@ mod tests {
     }
 
     fn events(out: &[u8]) -> Vec<serde_json::Value> {
-        std::str::from_utf8(out)
+        str::from_utf8(out)
             .expect("utf8")
             .lines()
             .map(|line| serde_json::from_str(line).expect("NDJSON"))
@@ -586,7 +677,7 @@ mod tests {
     fn disk_full_from_a_query_has_host_cause_and_exit_36() {
         let error = query_error(QueryFailure::DiskFull {
             status: 36,
-            path: std::path::PathBuf::from("/ob"),
+            path: PathBuf::from("/ob"),
             free: 1 << 20,
             excerpt: None,
         });
@@ -712,7 +803,7 @@ mod tests {
         assert_eq!(events[0]["event"], "error");
         assert_eq!(events[0]["code"], "query_failed");
         assert_eq!(events[0]["cause"], "query");
-        assert_eq!(events[0]["status"], 7);
+        assert_eq!(events[0]["status"], 7_u64);
         assert_eq!(events[0]["phase"], "resolve");
         assert_eq!(events[0]["excerpt"], "Loading: 1 package\nERROR: boom");
         assert_eq!(events[0]["truncated"], false);
@@ -756,7 +847,7 @@ mod tests {
             truncated: true,
         });
         let mut err = Vec::new();
-        report_failure(
+        let _unused2 = report_failure(
             OutputMode::Text { quiet: true },
             &mut Vec::new(),
             &mut err,

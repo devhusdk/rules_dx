@@ -1,10 +1,18 @@
-use super::{
+//! Parser for rustfmt output.
+
+use super::common::{
     FileFinding, ParseError, check_output_size, code_name, finding, known_lexical, missing,
     unformatted_at,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
+/// Parses rustfmt.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_rustfmt(
     stdout: &[u8],
     stderr: &[u8],
@@ -59,7 +67,7 @@ pub fn parse_rustfmt(
             ));
         }
     }
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0_i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!(
@@ -126,7 +134,7 @@ mod tests {
         let dirty = parse_rustfmt(
             b"Diff in /s/dirty.rs:1:\n-fn  main( ){}\n+fn main() {}\n",
             b"",
-            Some(1),
+            Some(1_i32),
             &["/s/dirty.rs"],
         )
         .expect("parsed");
@@ -138,7 +146,7 @@ mod tests {
         let broken = parse_rustfmt(
             b"",
             b"error: this file contains an unclosed delimiter\n --> /s/broken.rs:1:12\n  |\n",
-            Some(1),
+            Some(1_i32),
             &["/s/broken.rs"],
         )
         .expect("parsed");
@@ -153,18 +161,37 @@ mod tests {
         );
         assert!(broken[0].finding.message.starts_with("error:"));
 
-        let actual = parse_rustfmt(b"", b"", Some(0), &["/s/clean.rs"]).expect("parsed");
+        let actual = parse_rustfmt(b"", b"", Some(0_i32), &["/s/clean.rs"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_rustfmt(b"", b"", Some(1), &["/s/clean.rs"]).is_err());
         assert!(
-            parse_rustfmt(b"Diff in /s/other.rs:1:\n", b"", Some(1), &["/s/clean.rs"]).is_err()
+            parse_rustfmt(b"", b"", Some(1_i32), &["/s/clean.rs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_rustfmt(
+                b"Diff in /s/other.rs:1:\n",
+                b"",
+                Some(1_i32),
+                &["/s/clean.rs"]
+            )
+            .err()
+            .is_some()
         );
     }
 
     #[test]
     fn rustfmt_rejects_bytes_headers_and_locations() {
-        assert!(parse_rustfmt(b"\xff", b"", Some(1), &["/s/x.rs"]).is_err());
-        assert!(parse_rustfmt(b"", b"\xff", Some(1), &["/s/x.rs"]).is_err());
+        assert!(
+            parse_rustfmt(b"\xff", b"", Some(1_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_rustfmt(b"", b"\xff", Some(1_i32), &["/s/x.rs"])
+                .err()
+                .is_some()
+        );
         for header in [
             "Diff in nocolon",
             "Diff in /s/x.rs:1:extra",
@@ -172,21 +199,24 @@ mod tests {
             "Diff in :0:",
         ] {
             assert!(
-                parse_rustfmt(header.as_bytes(), b"", Some(1), &["/s/x.rs"]).is_err(),
+                parse_rustfmt(header.as_bytes(), b"", Some(1_i32), &["/s/x.rs"])
+                    .err()
+                    .is_some(),
                 "header: {header}"
             );
         }
         let actual =
-            parse_rustfmt(b"", b" --> /s/x.rs:1:1\n", Some(0), &["/s/x.rs"]).expect("parsed");
+            parse_rustfmt(b"", b" --> /s/x.rs:1:1\n", Some(0_i32), &["/s/x.rs"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
         assert!(
             parse_rustfmt(
                 b"",
                 b"error: boom\n --> /s/x.rs:a:b\n",
-                Some(1),
+                Some(1_i32),
                 &["/s/x.rs"]
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 
@@ -196,7 +226,7 @@ mod tests {
         let found = parse_rustfmt(
             b"Diff in /s/src/../shared/util.rs:1:\n",
             b"",
-            Some(1),
+            Some(1_i32),
             &files,
         )
         .expect("parsed");
@@ -205,13 +235,13 @@ mod tests {
         let found = parse_rustfmt(
             b"",
             b"error: x\n --> /s/src/./../shared/util.rs:2:3\n",
-            Some(1),
+            Some(1_i32),
             &files,
         )
         .expect("parsed");
         assert_eq!(found[0].file, "/s/shared/util.rs");
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
-        let err = parse_rustfmt(b"Diff in /s/src/../other.rs:1:\n", b"", Some(1), &files)
+        let err = parse_rustfmt(b"Diff in /s/src/../other.rs:1:\n", b"", Some(1_i32), &files)
             .expect_err("unknown");
         assert!(
             matches!(err, ParseError::UnknownFile { ref path, .. } if path == "/s/src/../other.rs")
@@ -220,10 +250,11 @@ mod tests {
             parse_rustfmt(
                 b"Diff in /s/../../shared/util.rs:1:\n",
                 b"",
-                Some(1),
+                Some(1_i32),
                 &files
             )
-            .is_err()
+            .err()
+            .is_some()
         );
     }
 }

@@ -4,27 +4,36 @@
 //! mnemonic.
 //! With `--kinds` it also builds one Linux-compatible target of each `entry_points` kind of every `<lang>/lang.json`.
 //! `--shard i/n` keeps the kind targets whose top-level package is the i-th of every n, counting from 0.
+
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
+extern crate alloc;
+
 use dx_testing_exec_log as exec_log;
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
+use std::io::{self, Write as _};
+use std::env;
+use std::fs;
+
+/// Spawns `diff` reports when `--top` is not given.
+const TOP: usize = 20;
 
 fn entry_points(workspace: &Path) -> Result<Vec<String>, String> {
     let mut names = BTreeSet::new();
-    let dirs = std::fs::read_dir(workspace).map_err(|e| format!("{}: {e}", workspace.display()))?;
+    let dirs = fs::read_dir(workspace).map_err(|err| format!("{}: {err}", workspace.display()))?;
     for dir in dirs {
-        let path = dir.map_err(|e| e.to_string())?.path().join("lang.json");
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        let path = dir.map_err(|err| err.to_string())?.path().join("lang.json");
+        let Ok(text) = fs::read_to_string(&path) else {
             continue;
         };
         let json: serde_json::Value =
-            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+            serde_json::from_str(&text).map_err(|err| format!("{}: {err}", path.display()))?;
         let list = json
             .get("entry_points")
             .and_then(serde_json::Value::as_array)
@@ -35,13 +44,13 @@ fn entry_points(workspace: &Path) -> Result<Vec<String>, String> {
 }
 
 fn kinds_query(names: &[String]) -> String {
-    let names = names.join("|");
-    format!("kind('^({names}|_({names})_forward) rule$', //...) except attr(tags, manual, //...)")
+    let joined = names.join("|");
+    format!("kind('^({joined}|_({joined})_forward) rule$', //...) except attr(tags, manual, //...)")
 }
 
 fn entry_point_kind(kind: &str) -> &str {
     kind.strip_prefix('_')
-        .and_then(|k| k.strip_suffix("_forward"))
+        .and_then(|key| key.strip_suffix("_forward"))
         .unwrap_or(kind)
 }
 
@@ -49,8 +58,8 @@ fn label_kinds(output: &str) -> Vec<(String, String)> {
     output
         .lines()
         .filter_map(|line| {
-            let (kind, label) = line.rsplit_once(' ')?;
-            let kind = entry_point_kind(kind.strip_suffix(" rule")?);
+            let (rule, label) = line.rsplit_once(' ')?;
+            let kind = entry_point_kind(rule.strip_suffix(" rule")?);
             Some((label.to_owned(), kind.to_owned()))
         })
         .collect()
@@ -61,11 +70,11 @@ fn unbuilt_kinds(
     labels: &[(String, String)],
     compatible: &BTreeSet<String>,
 ) -> (Vec<String>, Vec<String>) {
-    let matched: BTreeSet<&str> = labels.iter().map(|(_, k)| k.as_str()).collect();
+    let matched: BTreeSet<&str> = labels.iter().map(|pair| pair.1.as_str()).collect();
     let built: BTreeSet<&str> = labels
         .iter()
-        .filter(|(l, _)| compatible.contains(l))
-        .map(|(_, k)| k.as_str())
+        .filter(|pair| compatible.contains(&pair.0))
+        .map(|pair| pair.1.as_str())
         .collect();
     let unmatched = names
         .iter()
@@ -80,7 +89,7 @@ fn unbuilt_kinds(
     (unmatched, incompatible)
 }
 
-fn compatible_expr() -> &'static str {
+const fn compatible_expr() -> &'static str {
     "str(target.label) if 'IncompatiblePlatformProvider' not in (providers(target) or {}) else ''"
 }
 
@@ -92,9 +101,10 @@ fn one_per_kind(labels: &[(String, String)], compatible: &BTreeSet<String>) -> V
     let mut picked = BTreeMap::new();
     let mut sorted: Vec<_> = labels.iter().collect();
     sorted.sort();
-    for (label, kind) in sorted {
+    for pair in sorted {
+        let (label, kind) = (&pair.0, &pair.1);
         if compatible.contains(label) {
-            picked.entry(kind.as_str()).or_insert_with(|| label.clone());
+            let _: &mut _ = picked.entry(kind.as_str()).or_insert_with(|| label.clone());
         }
     }
     let targets: BTreeSet<String> = picked.into_values().collect();
@@ -107,7 +117,7 @@ fn capture(argv: &[String], workspace: &Path) -> Result<String, String> {
         .args(args)
         .current_dir(workspace)
         .output()
-        .map_err(|e| format!("{program}: {e}"))?;
+        .map_err(|err| format!("{program}: {err}"))?;
     if !output.status.success() {
         return Err(format!(
             "`{}` exited with {}: {}",
@@ -132,15 +142,15 @@ fn kind_targets(bazel: &str, out: &Path, workspace: &Path) -> Result<Vec<String>
         ],
         workspace,
     )?);
-    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    fs::create_dir_all(out).map_err(|err| format!("{}: {err}", out.display()))?;
     let set = out.join("kinds.cquery");
     let expr = labels
         .iter()
-        .map(|(l, _)| l.as_str())
+        .map(|pair| pair.0.as_str())
         .collect::<Vec<_>>()
         .join(" ");
-    std::fs::write(&set, format!("set({expr})")).map_err(|e| format!("{}: {e}", set.display()))?;
-    let compatible = capture(
+    fs::write(&set, format!("set({expr})")).map_err(|err| format!("{}: {err}", set.display()))?;
+    let listing = capture(
         &[
             bazel.to_owned(),
             "cquery".to_owned(),
@@ -152,29 +162,29 @@ fn kind_targets(bazel: &str, out: &Path, workspace: &Path) -> Result<Vec<String>
         ],
         workspace,
     )?;
-    let compatible = compatible
+    let compatible = listing
         .lines()
-        .filter(|l| !l.is_empty())
-        .map(|l| main_repo_label(l).to_owned())
+        .filter(|item| !item.is_empty())
+        .map(|item| main_repo_label(item).to_owned())
         .collect();
     let (unmatched, incompatible) = unbuilt_kinds(&names, &labels, &compatible);
     if !unmatched.is_empty() {
-        eprintln!("kinds with no non-manual target: {}", unmatched.join(" "));
+        writeln!(io::stderr(), "kinds with no non-manual target: {}", unmatched.join(" ")).map_err(|err| err.to_string())?;
     }
     if !incompatible.is_empty() {
-        eprintln!(
+        writeln!(io::stderr(), 
             "kinds with no Linux-compatible target: {}",
             incompatible.join(" ")
-        );
+        ).map_err(|err| err.to_string())?;
     }
     Ok(one_per_kind(&labels, &compatible))
 }
 
 fn build_argv(bazel: &str, out: &Path, name: &str, patterns: &[String]) -> Vec<String> {
-    let out = out.display();
+    let shown = out.display();
     let mut argv = vec![
         bazel.to_owned(),
-        format!("--output_base={out}/{name}/base"),
+        format!("--output_base={shown}/{name}/base"),
         "build".to_owned(),
         "--lockfile_mode=error".to_owned(),
         "--skip_incompatible_explicit_targets".to_owned(),
@@ -183,11 +193,11 @@ fn build_argv(bazel: &str, out: &Path, name: &str, patterns: &[String]) -> Vec<S
         "--remote_executor=".to_owned(),
         "--experimental_remote_downloader=".to_owned(),
         "--noshow_progress".to_owned(),
-        format!("--execution_log_compact_file={out}/{name}.log"),
+        format!("--execution_log_compact_file={shown}/{name}.log"),
     ];
     // Flags go before `--` so that a `-//pkg/...` pattern after it excludes instead of failing as an option.
     let (flags, targets): (Vec<&String>, Vec<&String>) =
-        patterns.iter().partition(|p| p.starts_with("--"));
+        patterns.iter().partition(|item| item.starts_with("--"));
     argv.extend(flags.into_iter().cloned());
     argv.push("--".to_owned());
     argv.extend(targets.into_iter().cloned());
@@ -207,7 +217,7 @@ fn run(argv: &[String], workspace: &Path) -> Result<(), String> {
         .args(args)
         .current_dir(workspace)
         .status()
-        .map_err(|e| format!("{program}: {e}"))?;
+        .map_err(|err| format!("{program}: {err}"))?;
     if status.success() {
         Ok(())
     } else {
@@ -224,7 +234,7 @@ fn build(
 ) -> Result<(), String> {
     let start = Instant::now();
     run(&build_argv(bazel, out, name, patterns), workspace)?;
-    println!("{name}: {}s", start.elapsed().as_secs());
+    writeln!(io::stdout(), "{name}: {}s", start.elapsed().as_secs()).map_err(|err| err.to_string())?;
     let base = out.join(name).join("base");
     run(
         &[
@@ -242,27 +252,24 @@ fn build(
     }
 }
 
-/// Spawns `diff` reports when `--top` is not given.
-const TOP: usize = 20;
-
 fn diff_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {
     let mut logs = Vec::new();
     let mut top = TOP;
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
         if arg == "--top" {
-            let value = args.next().ok_or("--top needs a number")?;
-            top = value.parse().map_err(|e| format!("--top {value}: {e}"))?;
+            let value = rest.next().ok_or("--top needs a number")?;
+            top = value.parse().map_err(|err| format!("--top {value}: {err}"))?;
         } else {
             logs.push(cwd.join(arg));
         }
     }
-    let [first, second] = logs.as_slice() else {
+    let (Some(first), Some(second), 2) = (logs.first(), logs.get(1), logs.len()) else {
         return Err("diff takes two execution logs".to_owned());
     };
     let parse = |path: &PathBuf| {
-        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        exec_log::ExecLog::parse(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+        let bytes = fs::read(path).map_err(|err| format!("{}: {err}", path.display()))?;
+        exec_log::ExecLog::parse(&bytes).map_err(|err| format!("{}: {err}", path.display()))
     };
     exec_log::diff(&parse(first)?, &parse(second)?, top)
 }
@@ -272,17 +279,17 @@ fn family(label: &str) -> &str {
     path.split(['/', ':']).next().unwrap_or(path)
 }
 
-fn shard(targets: Vec<String>, index: usize, count: usize) -> Vec<String> {
-    let families: BTreeSet<&str> = targets.iter().map(|t| family(t)).collect();
+fn shard(targets: &[String], index: usize, count: usize) -> Vec<String> {
+    let families: BTreeSet<&str> = targets.iter().map(|item| family(item)).collect();
     let keep: BTreeSet<&str> = families
         .into_iter()
         .enumerate()
-        .filter(|(i, _)| i % count == index)
-        .map(|(_, f)| f)
+        .filter(|entry| entry.0.checked_rem(count) == Some(index))
+        .map(|entry| entry.1)
         .collect();
     targets
         .iter()
-        .filter(|t| keep.contains(family(t)))
+        .filter(|item| keep.contains(family(item)))
         .cloned()
         .collect()
 }
@@ -290,24 +297,24 @@ fn shard(targets: Vec<String>, index: usize, count: usize) -> Vec<String> {
 fn parse_shard(arg: &str) -> Result<(usize, usize), String> {
     let bad = || format!("--shard {arg}: want i/n with i < n");
     let (index, count) = arg.split_once('/').ok_or_else(bad)?;
-    let index: usize = index.parse().map_err(|e| format!("{}: {e}", bad()))?;
-    let count: usize = count.parse().map_err(|e| format!("{}: {e}", bad()))?;
-    if index < count {
-        Ok((index, count))
+    let first: usize = index.parse().map_err(|err| format!("{}: {err}", bad()))?;
+    let total: usize = count.parse().map_err(|err| format!("{}: {err}", bad()))?;
+    if first < total {
+        Ok((first, total))
     } else {
         Err(bad())
     }
 }
 
 fn main() -> Result<(), String> {
-    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let argv: Vec<String> = env::args().skip(1).collect();
     if let Some(("diff", rest)) = argv.split_first().map(|(mode, rest)| (mode.as_str(), rest)) {
-        let cwd = std::env::var_os("BUILD_WORKING_DIRECTORY").map_or_else(
-            || std::env::current_dir().map_err(|e| e.to_string()),
+        let cwd = env::var_os("BUILD_WORKING_DIRECTORY").map_or_else(
+            || env::current_dir().map_err(|err| err.to_string()),
             |dir| Ok(PathBuf::from(dir)),
         )?;
         for line in diff_mode(rest, &cwd)? {
-            println!("{line}");
+            writeln!(io::stdout(), "{line}").map_err(|err| err.to_string())?;
         }
         return Ok(());
     }
@@ -326,30 +333,30 @@ fn main() -> Result<(), String> {
             _ => patterns.push(arg),
         }
     }
-    let bazel = bazel.ok_or("--bazel is required")?;
-    let out = out.ok_or("--out is required")?;
+    let bazel_bin = bazel.ok_or("--bazel is required")?;
+    let out_dir = out.ok_or("--out is required")?;
     let workspace = PathBuf::from(
-        std::env::var("BUILD_WORKSPACE_DIRECTORY")
+        env::var("BUILD_WORKSPACE_DIRECTORY")
             .map_err(|error| format!("run with `bazel run`: {error}"))?,
     );
     if kinds {
-        let targets = shard(kind_targets(&bazel, &out, &workspace)?, part.0, part.1);
-        println!("kinds: {} targets", targets.len());
+        let targets = shard(&kind_targets(&bazel_bin, &out_dir, &workspace)?, part.0, part.1);
+        writeln!(io::stdout(), "kinds: {} targets", targets.len()).map_err(|err| err.to_string())?;
         patterns.extend(targets);
     }
     if patterns.is_empty() {
         return Err("at least one pattern or --kinds is required".to_owned());
     }
     for name in ["first", "second"] {
-        build(&bazel, &out, name, &patterns, &workspace)?;
+        build(&bazel_bin, &out_dir, name, &patterns, &workspace)?;
     }
     let read = |name: &str| {
-        let path = out.join(format!("{name}.log"));
-        std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
+        let path = out_dir.join(format!("{name}.log"));
+        fs::read(&path).map_err(|err| format!("{}: {err}", path.display()))
     };
     let found = compare(&read("first")?, &read("second")?)?;
     for line in &found {
-        eprintln!("{line}");
+        writeln!(io::stderr(), "{line}").map_err(|err| err.to_string())?;
     }
     if found.is_empty() {
         Ok(())
@@ -360,6 +367,9 @@ fn main() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use std::env;
+    use std::fs;
+    use std::process;
     use super::*;
 
     const FIRST: &[u8] = include_bytes!("exec_log/fixtures/first.log.zst");
@@ -402,17 +412,17 @@ mod tests {
 
     #[test]
     fn the_entry_points_are_read_from_each_lang_json() {
-        let dir = std::env::temp_dir().join(format!("determinism_kinds_{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("determinism_kinds_{}", process::id()));
         for (lang, names) in [("x", "[\"b\", \"a\"]"), ("y", "[\"a\", \"c\"]")] {
-            std::fs::create_dir_all(dir.join(lang)).unwrap();
-            std::fs::write(
+            fs::create_dir_all(dir.join(lang)).unwrap();
+            fs::write(
                 dir.join(lang).join("lang.json"),
                 format!("{{\"entry_points\": {names}}}"),
             )
             .unwrap();
         }
         assert_eq!(entry_points(&dir).unwrap(), ["a", "b", "c"]);
-        std::fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -443,9 +453,9 @@ mod tests {
     #[test]
     fn the_shard_argument_is_index_over_count() {
         assert_eq!(parse_shard("1/3"), Ok((1, 3)));
-        assert!(parse_shard("3/3").is_err());
-        assert!(parse_shard("1").is_err());
-        assert!(parse_shard("").is_err());
+        drop(parse_shard("3/3").unwrap_err());
+        drop(parse_shard("1").unwrap_err());
+        drop(parse_shard("").unwrap_err());
     }
 
     #[test]
@@ -497,33 +507,33 @@ mod tests {
 
     #[test]
     fn diff_mode_reads_two_logs() {
-        let dir = PathBuf::from(std::env::var("TEST_TMPDIR").unwrap());
-        std::fs::write(dir.join("cache_first.log.zst"), CACHE_FIRST).unwrap();
-        std::fs::write(dir.join("cache_second.log.zst"), CACHE_SECOND).unwrap();
+        let dir = PathBuf::from(env::var("TEST_TMPDIR").unwrap());
+        fs::write(dir.join("cache_first.log.zst"), CACHE_FIRST).unwrap();
+        fs::write(dir.join("cache_second.log.zst"), CACHE_SECOND).unwrap();
         let args =
-            |list: &[&str]| -> Vec<String> { list.iter().map(|a| (*a).to_owned()).collect() };
+            |list: &[&str]| -> Vec<String> { list.iter().map(|left| (*left).to_owned()).collect() };
         let lines = diff_mode(
             &args(&["cache_first.log.zst", "cache_second.log.zst"]),
             &dir,
         )
         .unwrap();
         assert!(
-            lines.iter().any(|l| l.starts_with("  input changed.txt: ")),
+            lines.iter().any(|item| item.starts_with("  input changed.txt: ")),
             "{lines:?}"
         );
-        let lines = diff_mode(
+        let top_lines = diff_mode(
             &args(&["--top", "1", "cache_first.log.zst", "cache_second.log.zst"]),
             &dir,
         )
         .unwrap();
-        assert!(lines[0].contains(" //:changed Genrule "), "{lines:?}");
-        assert!(lines[1].starts_with("  origin: changed.txt: "), "{lines:?}");
-        assert!(lines[2].starts_with("  input changed.txt: "), "{lines:?}");
-        assert_eq!(lines[3], "not remote cacheable, ran every time:");
-        assert!(lines[4].starts_with("  Genrule: 1, "), "{lines:?}");
-        assert_eq!(lines.len(), 5, "{lines:?}");
-        assert!(diff_mode(&args(&["cache_first.log.zst"]), &dir).is_err());
-        assert!(diff_mode(&args(&["--top", "x", "a", "b"]), &dir).is_err());
-        assert!(diff_mode(&args(&["missing", "cache_second.log.zst"]), &dir).is_err());
+        assert!(top_lines[0].contains(" //:changed Genrule "), "{top_lines:?}");
+        assert!(top_lines[1].starts_with("  origin: changed.txt: "), "{top_lines:?}");
+        assert!(top_lines[2].starts_with("  input changed.txt: "), "{top_lines:?}");
+        assert_eq!(top_lines[3], "not remote cacheable, ran every time:");
+        assert!(top_lines[4].starts_with("  Genrule: 1, "), "{top_lines:?}");
+        assert_eq!(top_lines.len(), 5, "{top_lines:?}");
+        drop(diff_mode(&args(&["cache_first.log.zst"]), &dir).unwrap_err());
+        drop(diff_mode(&args(&["--top", "x", "a", "b"]), &dir).unwrap_err());
+        drop(diff_mode(&args(&["missing", "cache_second.log.zst"]), &dir).unwrap_err());
     }
 }

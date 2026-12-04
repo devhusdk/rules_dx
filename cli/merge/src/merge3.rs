@@ -1,13 +1,18 @@
 use similar::{Algorithm, DiffOp, capture_diff_slices};
 
+/// Labels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Labels<'a> {
+    /// Ours.
     pub ours: &'a str,
+    /// Base.
     pub base: &'a str,
+    /// Theirs.
     pub theirs: &'a str,
 }
 
 impl Default for Labels<'_> {
+    #[inline]
     fn default() -> Self {
         Self {
             ours: "ours",
@@ -17,13 +22,20 @@ impl Default for Labels<'_> {
     }
 }
 
+/// Merge3.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Merge3 {
+    /// Merged.
     Merged(String),
+    /// Conflicts.
+    /// Conflicts.
+    /// Conflicts.
     Conflicts { text: String, hunks: usize },
 }
 
+/// Merge3.
 #[must_use]
+#[inline]
 pub fn merge3(ancestor: &str, ours: &str, theirs: &str, labels: Labels<'_>) -> Merge3 {
     let base: Vec<&str> = ancestor.split_inclusive('\n').collect();
     let our: Vec<&str> = ours.split_inclusive('\n').collect();

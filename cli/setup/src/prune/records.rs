@@ -1,16 +1,26 @@
 use crate::{GenerationId, SetupPair, setup_hex};
 
+/// SetupRecordView.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupRecordView {
+    /// Hex.
     pub hex: String,
+    /// Environment hex.
     pub environment_hex: String,
+    /// Generated hex.
     pub generated_hex: String,
 }
 
+/// RecordProblem.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RecordProblem {
+    /// MalformedDigest.
+    /// MalformedDigest.
     #[error("malformed digest {value:?}: want 64-character lowercase hex")]
     MalformedDigest { value: String },
+    /// Spoofed.
+    /// Spoofed.
+    /// Spoofed.
     #[error("spoofed record {record:?}: links resolve to {pair:?}")]
     Spoofed { record: String, pair: String },
 }
@@ -23,6 +33,12 @@ fn validated_generation_id(hex: &str) -> Result<GenerationId, RecordProblem> {
         })
 }
 
+/// Validate record.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_record(
     hex: &str,
     environment_hex: &str,

@@ -1,7 +1,7 @@
+use core::time::Duration;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::{SetupPair, read_current_pair};
 use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
@@ -9,23 +9,37 @@ use dx_atomic_fs::lease::{self, GenerationUse, SharedLease};
 
 use crate::prune::PruneError;
 use crate::prune::apply::map_lock_error;
+use dx_path::state;
 
+/// HoldError.
 #[derive(Debug, thiserror::Error)]
 pub enum HoldError {
+    /// Prune.
     #[error(transparent)]
     Prune(#[from] PruneError),
+    /// Str.
+    /// Str.
+    /// Str.
     #[error("generation .dx/local/{kind}/{hex} is being removed; retry after cleanup finishes")]
     Removing { kind: &'static str, hex: String },
+    /// Lease.
     #[error("cannot lease .dx/local/{kind}/{hex}: {reason}")]
     Lease {
+        /// Str.
         kind: &'static str,
+        /// Hex.
         hex: String,
+        /// Reason.
         reason: String,
     },
+    /// Generation.
+    /// Generation.
+    /// Generation.
     #[error("selected generation {path:?} is not usable: {reason}", path = path.display())]
     Generation { path: PathBuf, reason: String },
 }
 
+/// HeldSelection.
 #[derive(Debug)]
 pub struct HeldSelection {
     pair: SetupPair,
@@ -33,11 +47,15 @@ pub struct HeldSelection {
 }
 
 impl HeldSelection {
+    /// Pair.
     #[must_use]
+    #[inline]
     pub fn pair(&self) -> &SetupPair {
         &self.pair
     }
 
+    /// Into files.
+    #[inline]
     pub fn into_files(self) -> Vec<File> {
         self.leases
             .into_iter()
@@ -46,6 +64,12 @@ impl HeldSelection {
     }
 }
 
+/// Hold current.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn hold_current(
     workspace_root: &Path,
     timeout: Duration,
@@ -56,7 +80,7 @@ pub fn hold_current(
         }
         .into());
     }
-    let dx_dir = dx_path::state::local_dir(workspace_root);
+    let dx_dir = state::local_dir(workspace_root);
     match fs::metadata(&dx_dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {

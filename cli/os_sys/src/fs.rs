@@ -3,20 +3,30 @@
     expect(unsafe_code, reason = "GetDiskFreeSpaceExW has no safe std API")
 )]
 
+use core::mem;
+use rustix::fs;
 use std::io;
 #[cfg(unix)]
-use std::os::fd::{AsFd, AsRawFd};
+use std::os::fd::{AsFd, AsRawFd as _};
 use std::path::Path;
 
+/// The `Space` struct.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Space {
+    /// The `free` field.
     pub free: u64,
+    /// The `total` field.
     pub total: u64,
 }
 
+/// The `space` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[cfg(unix)]
+#[inline]
 pub fn space(dir: &Path) -> io::Result<Space> {
-    let stat = rustix::fs::statvfs(dir)?;
+    let stat = fs::statvfs(dir)?;
     let overflow = || io::Error::other(format!("statvfs of {} overflows u64", dir.display()));
     Ok(Space {
         free: stat
@@ -50,6 +60,7 @@ pub fn space(dir: &Path) -> io::Result<Space> {
     Ok(Space { free, total })
 }
 
+/// The `write_locked` function.
 #[cfg(unix)]
 #[expect(
     unsafe_code,
@@ -59,9 +70,10 @@ pub fn space(dir: &Path) -> io::Result<Space> {
     clippy::cast_possible_truncation,
     reason = "the fcntl lock constants fit the short flock fields"
 )]
+#[inline]
 pub fn write_locked(file: impl AsFd) -> io::Result<bool> {
     // SAFETY: a zeroed `flock` is a valid value; every field the call reads is set below.
-    let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+    let mut lock: libc::flock = unsafe { mem::zeroed() };
     lock.l_type = libc::F_WRLCK as libc::c_short;
     lock.l_whence = libc::SEEK_SET as libc::c_short;
     lock.l_start = 0;

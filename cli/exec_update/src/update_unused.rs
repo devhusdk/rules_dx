@@ -1,3 +1,5 @@
+use core::mem;
+use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{
     Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
     hex_backend,
@@ -8,6 +10,7 @@ use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
 use dx_plan::resolve::{QueryRunner, run_label_query_file};
 use std::collections::BTreeMap;
+use std::fs;
 use std::io::Write;
 use std::path::Path;
 
@@ -16,16 +19,16 @@ pub(crate) const CODE_UPDATE_MISSING: &str = "update_missing";
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Unused {
-    pub set: String,
-    pub name: String,
-    pub manifest: String,
     pub line: usize,
+    pub manifest: String,
+    pub name: String,
+    pub set: String,
 }
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Missing {
-    pub set: String,
     pub name: String,
+    pub set: String,
     pub via: Via,
 }
 
@@ -38,8 +41,8 @@ pub(super) enum Via {
 impl Via {
     fn describe(&self) -> String {
         match self {
-            Via::Import { file, line } => format!("imported in {file}:{line}"),
-            Via::Label(label) => format!("used by {label}"),
+            Self::Import { file, line } => format!("imported in {file}:{line}"),
+            Self::Label(label) => format!("used by {label}"),
         }
     }
 }
@@ -54,7 +57,7 @@ fn depcheck_language(set: &ResolvedSet) -> Result<Option<Language>, dx_adopt::Ad
 
 fn crate_name(label: &str) -> Option<String> {
     let parsed = Label::parse(label)?;
-    parsed.repo_name()?;
+    let _unused1 = parsed.repo_name()?;
     let target = parsed.name;
     let semver = |text: &str| {
         let core = text.split(['-', '+']).next().unwrap_or("");
@@ -62,7 +65,7 @@ fn crate_name(label: &str) -> Option<String> {
         parts.len() == 3
             && parts
                 .iter()
-                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                .all(|part| !part.is_empty() && part.bytes().all(|second| second.is_ascii_digit()))
     };
     let target = target.split_once("__").map_or(target, |(krate, _)| krate);
     let name = target
@@ -80,11 +83,12 @@ fn graph_only(ecosystem: Ecosystem) -> bool {
 }
 
 fn uv_hub(workspace: &Path, manifest: &str) -> Option<String> {
-    let text = std::fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
+    let text = fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
     let module = dx_module_bazel::ModuleFile::parse(&text).ok()?;
     let projects = module.uv_projects().ok()?;
     let project = projects.iter().find(|project| {
-        dx_module_bazel::label_path(project.pyproject).is_ok_and(|p| p == manifest)
+        dx_module_bazel::label_path(project.pyproject)
+            .is_ok_and(|path_value| path_value == manifest)
     })?;
     Some(project.hub_name.to_owned())
 }
@@ -93,7 +97,7 @@ fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Vec<String> {
     let Some(lock) = set.locks.iter().find(|lock| lock.ends_with(".lock.json")) else {
         return Vec::new();
     };
-    let Ok(text) = std::fs::read_to_string(workspace.join(lock)) else {
+    let Ok(text) = fs::read_to_string(workspace.join(lock)) else {
         return Vec::new();
     };
     let Ok(serde_json::Value::Object(root)) = serde_json::from_str::<serde_json::Value>(&text)
@@ -181,7 +185,8 @@ fn used_labels(
         let mut used = BTreeMap::new();
         for label in &labels {
             if let Some(name) = crate_name(label) {
-                used.entry(format!(":{name}"))
+                let _unused2 = used
+                    .entry(format!(":{name}"))
                     .or_insert_with(|| label.clone());
             }
         }
@@ -190,14 +195,14 @@ fn used_labels(
     let mut used = BTreeMap::new();
     for label in &labels {
         if let Some(key) = label_key(label) {
-            used.entry(key).or_insert_with(|| label.clone());
+            let _unused3 = used.entry(key).or_insert_with(|| label.clone());
         }
     }
     Some(used)
 }
 
 fn maven_declared(workspace: &Path, repository: &str) -> Option<Vec<dx_depcheck::DeclaredDep>> {
-    let text = std::fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
+    let text = fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
     let module = dx_module_bazel::ModuleFile::parse(&text).ok()?;
     let mut out = Vec::new();
     for artifact in module.maven_artifacts_of(repository).ok()? {
@@ -223,7 +228,7 @@ fn maven_declared(workspace: &Path, repository: &str) -> Option<Vec<dx_depcheck:
 
 fn underscored(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
         .collect()
 }
 
@@ -311,7 +316,7 @@ fn named_in_deps(
     };
     let labels: Vec<String> = labels
         .iter()
-        .map(|l| underscored(&l.to_lowercase()))
+        .map(|line_value| underscored(&line_value.to_lowercase()))
         .collect();
     let Ok(declared) = dx_depcheck::declared(eco, manifest) else {
         return Vec::new();
@@ -378,7 +383,9 @@ pub(super) fn find(
             }
         }
     }
-    out.sort_by(|a, b| (&a.set, &a.name).cmp(&(&b.set, &b.name)));
+    out.sort_by(|left_value, second| {
+        (&left_value.set, &left_value.name).cmp(&(&second.set, &second.name))
+    });
     out.dedup();
     Ok(out)
 }
@@ -386,8 +393,8 @@ pub(super) fn find(
 fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, dx_adopt::AdoptError> {
     let locks = set.ecosystem.lockfiles();
     let wanted = match (set.ecosystem, hex_backend(set)?) {
-        (Ecosystem::Hex, Some(HexBackend::Rebar3)) => dx_adopt::dependency_sets::REBAR_LOCK,
-        (Ecosystem::Hex, _) => dx_adopt::dependency_sets::mix_lock()?,
+        (Ecosystem::Hex, Some(HexBackend::Rebar3)) => dependency_sets::REBAR_LOCK,
+        (Ecosystem::Hex, _) => dependency_sets::mix_lock()?,
         _ => return Ok(locks.first().map_or("", String::as_str)),
     };
     Ok(locks
@@ -457,11 +464,13 @@ pub(super) fn find_missing(
             }
         }
     }
-    out.sort_by(|a, b| (&a.set, &a.name).cmp(&(&b.set, &b.name)));
+    out.sort_by(|left_value, second| {
+        (&left_value.set, &left_value.name).cmp(&(&second.set, &second.name))
+    });
     out.dedup_by(|later, kept| {
         let same = later.set == kept.set && later.name == kept.name;
         if same && matches!(later.via, Via::Label(_)) {
-            std::mem::swap(later, kept);
+            mem::swap(later, kept);
         }
         same
     });
@@ -499,7 +508,7 @@ fn missing_hubs(
                 || Path::new(name)
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("bazel"))
-                || excepted.iter().any(|e| e == name)
+                || excepted.iter().any(|err| err == name)
             {
                 continue;
             }
@@ -595,6 +604,11 @@ pub(super) fn emit_json(out: &mut dyn Write, unused: &[Unused]) -> Result<(), i3
 mod tests {
     use super::*;
     use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
+    use dx_adopt::lock_hubs;
+    use dx_plan::resolve::QueryResult;
+    use std::fs;
+    use std::io;
+    use std::sync::Mutex;
 
     fn manifest_of(ecosystem: Ecosystem) -> &'static str {
         ecosystem.manifest_name()
@@ -617,18 +631,14 @@ mod tests {
     struct NoQuery;
 
     impl QueryRunner for NoQuery {
-        fn run_query(
-            &self,
-            _argv: &[String],
-            _cwd: &Path,
-        ) -> std::io::Result<dx_plan::resolve::QueryResult> {
-            Err(std::io::Error::other("no bazel"))
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Err(io::Error::other("no bazel"))
         }
     }
 
-    struct Labels<'a>(&'a str);
+    struct Labels<'input>(&'input str);
 
-    struct HubAndUser<'a>(&'a str, &'a str);
+    struct HubAndUser<'input>(&'input str, &'input str);
 
     fn at_hub(ecosystem: &str, text: &str) -> String {
         let hub = dx_families::hub(ecosystem)
@@ -639,14 +649,10 @@ mod tests {
     }
 
     impl QueryRunner for HubAndUser<'_> {
-        fn run_query(
-            &self,
-            argv: &[String],
-            cwd: &Path,
-        ) -> std::io::Result<dx_plan::resolve::QueryResult> {
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
             let rdeps = argv.iter().any(|arg| {
                 arg.strip_prefix("--query_file=")
-                    .and_then(|file| std::fs::read_to_string(file).ok())
+                    .and_then(|file| fs::read_to_string(file).ok())
                     .is_some_and(|text| text.starts_with("rdeps("))
             });
             Labels(if rdeps { self.1 } else { self.0 }).run_query(argv, cwd)
@@ -654,12 +660,8 @@ mod tests {
     }
 
     impl QueryRunner for Labels<'_> {
-        fn run_query(
-            &self,
-            _argv: &[String],
-            _cwd: &Path,
-        ) -> std::io::Result<dx_plan::resolve::QueryResult> {
-            Ok(dx_plan::resolve::QueryResult {
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Ok(QueryResult {
                 code: Some(0),
                 stdout: self.0.as_bytes().to_vec(),
                 stderr: Vec::new(),
@@ -696,20 +698,16 @@ mod tests {
         resolved
     }
 
-    struct Recorded(std::sync::Mutex<Vec<String>>, &'static str);
+    struct Recorded(Mutex<Vec<String>>, &'static str);
 
     impl QueryRunner for Recorded {
-        fn run_query(
-            &self,
-            argv: &[String],
-            cwd: &Path,
-        ) -> std::io::Result<dx_plan::resolve::QueryResult> {
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
             for arg in argv {
                 if let Some(file) = arg.strip_prefix("--query_file=") {
-                    let text = std::fs::read_to_string(file)?;
+                    let text = fs::read_to_string(file)?;
                     self.0
                         .lock()
-                        .map_err(|poisoned| std::io::Error::other(poisoned.to_string()))?
+                        .map_err(|poisoned| io::Error::other(poisoned.to_string()))?
                         .push(text);
                 }
             }
@@ -755,7 +753,7 @@ mod tests {
             "@@rules_rust++crate+crates//serde-1.0.229:serde-1.0.229\n@@rules_rust++crate+crates//:cc\n",
         );
         let found = find(root, &resolved, &query, &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -768,7 +766,7 @@ mod tests {
         let resolved = cargo_set(root, manifest);
         let query = Labels("@@rules_rust++crate+crates//:ripgrep__rg\n");
         let found = find(root, &resolved, &query, &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -781,7 +779,7 @@ mod tests {
             "[package]\nname = \"x\"\n\n[dependencies]\ncc = \"1\"\n",
             "deps",
         );
-        let query = Recorded(std::sync::Mutex::default(), "@@m++crate+dx_crates//:cc\n");
+        let query = Recorded(Mutex::default(), "@@m++crate+dx_crates//:cc\n");
         assert!(
             find(root, &resolved, &query, &[]).expect("hubs").is_empty(),
             "{:?}",
@@ -801,7 +799,7 @@ mod tests {
         );
         write(root, "rs/src/lib.rs", "use serde::Serialize;\n");
         let found = find(root, &resolved, &Labels("//app:lib\n"), &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -814,7 +812,7 @@ mod tests {
         let labels = at_hub("cargo", "@{hub}//:cc\n");
         let query = Labels(&labels);
         let found = find(root, &resolved, &query, &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -822,7 +820,7 @@ mod tests {
         find(root, resolved, &Labels(labels), &[])
             .expect("hubs")
             .into_iter()
-            .map(|u| u.name)
+            .map(|unit| unit.name)
             .collect()
     }
 
@@ -925,10 +923,7 @@ mod tests {
             "{\"groups\": {\"main\": {}, \"docs\": {}}}\n",
         );
         resolved[0].set.locks = vec![
-            format!(
-                "dn/{}",
-                dx_adopt::lock_hubs::state_of("nuget").expect("hub")
-            ),
+            format!("dn/{}", lock_hubs::state_of("nuget").expect("hub")),
             format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]),
         ];
         assert_eq!(
@@ -951,7 +946,7 @@ mod tests {
         );
         write(root, "rs/src/lib.rs", "use serde::Serialize;\n");
         let found = find(root, &resolved, &NoQuery, &[]).expect("hubs");
-        let names: Vec<&str> = found.iter().map(|u| u.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
 
@@ -1014,7 +1009,7 @@ mod tests {
             find(root, &resolved, query, &[])
                 .expect("hubs")
                 .into_iter()
-                .map(|u| u.name)
+                .map(|unit| unit.name)
                 .collect()
         };
         assert_eq!(names(&NoQuery), ["github.com/a/b", "github.com/c/d"]);

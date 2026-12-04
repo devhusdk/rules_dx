@@ -2,13 +2,17 @@
 
 use std::fmt;
 
+/// The `LedgerError` enum.
 #[derive(Debug, PartialEq, Eq)]
 pub enum LedgerError {
+    /// The `NotPositive` variant.
     NotPositive(i32),
+    /// The `Overflow` variant.
     Overflow(i32),
 }
 
 impl fmt::Display for LedgerError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotPositive(amount) => write!(f, "amount {amount} is not positive"),
@@ -17,6 +21,7 @@ impl fmt::Display for LedgerError {
     }
 }
 
+/// The `Ledger` struct.
 #[derive(Debug, Default)]
 pub struct Ledger {
     entries: Vec<i32>,
@@ -24,6 +29,11 @@ pub struct Ledger {
 }
 
 impl Ledger {
+    /// The `add` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn add(&mut self, amount: i32) -> Result<i32, LedgerError> {
         if amount <= 0 {
             return Err(LedgerError::NotPositive(amount));
@@ -37,20 +47,26 @@ impl Ledger {
         Ok(total)
     }
 
-    pub fn count(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn total(&self) -> i32 {
-        self.total
-    }
-
+    /// The `checksum` function.
+    #[inline]
     pub fn checksum(&self) -> u32 {
         let mut adler = adler2::Adler32::new();
         for entry in &self.entries {
             adler.write_slice(&entry.to_le_bytes());
         }
         adler.checksum()
+    }
+
+    /// The `count` function.
+    #[inline]
+    pub fn count(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// The `total` function.
+    #[inline]
+    pub fn total(&self) -> i32 {
+        self.total
     }
 }
 

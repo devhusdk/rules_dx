@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
 
 #[expect(dead_code, reason = "the test uses a subset of the generated client")]

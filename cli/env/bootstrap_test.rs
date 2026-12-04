@@ -28,7 +28,7 @@ fn host(name: &str) -> String {
         .and_then(|names| names.first())
         .and_then(|first| first.as_str())
         .unwrap_or_else(|| panic!("metadata has no host name for {name}"))
-        .to_string()
+        .to_owned()
 }
 
 fn tool_count() -> usize {

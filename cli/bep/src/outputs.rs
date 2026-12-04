@@ -417,7 +417,7 @@ impl OutputEvents {
                         .read_artifact(&path)
                         .map_err(|error| BepError::UnreadableArtifact {
                             path: path.display().to_string(),
-                            message: e.to_string(),
+                            message: error.to_string(),
                         })?;
                 collected.push(CollectedArtifact {
                     exec_path: path,

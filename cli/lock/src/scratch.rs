@@ -1,6 +1,6 @@
+use core::time::Duration;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use crate::Error;
 
@@ -9,7 +9,7 @@ pub struct Scratch {
     set: PathBuf,
 }
 
-pub const RESOLVER_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+pub const RESOLVER_TIMEOUT: Duration = Duration::from_mins(30);
 
 const DIRS: [(&str, &[&str]); 4] = [
     ("home", &["HOME", "USERPROFILE"]),

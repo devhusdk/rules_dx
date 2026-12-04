@@ -1,6 +1,6 @@
 use super::*;
 use crate::ChildStatus;
-use std::cell::RefCell;
+use core::cell::RefCell;
 
 struct FakeBazel {
     exit: i32,
@@ -103,7 +103,7 @@ fn the_refresh_rewrites_a_stale_lock_and_leaves_a_fresh_one_alone() {
         }
         let bazel = FakeBazel::exiting(exit);
         let got = refresh(&bazel, &dir, &head()).map_err(|error| {
-            let RefreshError::Exited { code, .. } = error else {
+            let RefreshError::Exited { code, argv: _ } = error else {
                 panic!("{name}: {error}");
             };
             code
@@ -267,7 +267,7 @@ fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one()
         }
         let bazel = FakeBazel::exiting(exit);
         let got = tidy(&bazel, &dir, &head(), apply).map_err(|error| {
-            let RefreshError::Exited { code, .. } = error else {
+            let RefreshError::Exited { code, argv: _ } = error else {
                 panic!("{name}: {error}");
             };
             code

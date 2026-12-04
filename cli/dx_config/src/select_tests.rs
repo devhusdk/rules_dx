@@ -127,11 +127,15 @@ fn plus_and_minus_edit_the_curated_list() {
 fn mixed_edits_and_unknown_skips_are_rejected() {
     assert!(matches!(
         problem("schema_version = 1\n[families.cc]\nlint = [\"+yamllint\", \"typos\"]\n"),
-        SelectionProblem::MixedEdit { .. }
+        SelectionProblem::MixedEdit { family: _, tool: _ }
     ));
     assert!(matches!(
         problem("schema_version = 1\nskip_tools = [\"nope\"]\n"),
-        SelectionProblem::UnknownTool { .. }
+        SelectionProblem::UnknownTool {
+            family: _,
+            tool: _,
+            hint: _
+        }
     ));
 }
 

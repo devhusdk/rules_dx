@@ -1,12 +1,21 @@
-use std::collections::{BTreeMap, BTreeSet};
+//! A fake resolver that reads a JSON registry and prints a lock resolution.
+
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::thread;
 
 use serde_json::{Value, json};
 
 static NULL: Value = Value::Null;
 
-fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
+fn field<'value>(value: &'value Value, key: &str) -> &'value Value {
     value.get(key).unwrap_or(&NULL)
 }
 
@@ -25,7 +34,7 @@ fn closure(index: &Value, roots: &[String]) -> Result<BTreeSet<String>, String> 
     while let Some(name) = pending.pop() {
         let entry = field(index, "packages")
             .get(&name)
-            .ok_or(format!("{name} is not in the registry"))?;
+            .ok_or_else(|| format!("{name} is not in the registry"))?;
         if found.insert(name) {
             pending.extend(names(field(entry, "deps")));
         }
@@ -34,10 +43,9 @@ fn closure(index: &Value, roots: &[String]) -> Result<BTreeSet<String>, String> 
 }
 
 fn scratch_dir(variable: &str, cwd: &Path) -> Result<PathBuf, String> {
-    let dir = PathBuf::from(std::env::var(variable).map_err(|e| format!("{variable}: {e}"))?);
+    let dir = PathBuf::from(env::var(variable).map_err(|error| format!("{variable}: {error}"))?);
     let canonical = |path: &Path| {
-        std::fs::canonicalize(path)
-            .map_err(|error| format!("{variable}: {}: {error}", path.display()))
+        fs::canonicalize(path).map_err(|error| format!("{variable}: {}: {error}", path.display()))
     };
     if dir.is_dir() && canonical(&dir)?.parent() == canonical(cwd)?.parent() {
         Ok(dir)
@@ -50,14 +58,14 @@ fn scratch_dir(variable: &str, cwd: &Path) -> Result<PathBuf, String> {
 }
 
 fn resolve(index_path: &str) -> Result<String, String> {
-    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
+    let cwd = env::current_dir().map_err(|error| error.to_string())?;
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     for variable in [home, "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "TMPDIR"] {
-        scratch_dir(variable, &cwd)?;
+        drop(scratch_dir(variable, &cwd)?);
     }
     let read = |path: &Path| -> Result<Value, String> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let text =
+            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
         serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
     };
     let index = read(Path::new(index_path))?;
@@ -68,7 +76,7 @@ fn resolve(index_path: &str) -> Result<String, String> {
     for name in dev.union(&required).collect::<Vec<_>>().into_iter().rev() {
         let entry = field(field(&index, "packages"), name);
         let archive = field(entry, "archive").as_str().unwrap_or_default();
-        packages.insert(
+        drop(packages.insert(
             name.clone(),
             json!({
                 "name": name,
@@ -81,40 +89,36 @@ fn resolve(index_path: &str) -> Result<String, String> {
                 "provides": field(entry, "provides"),
                 "dev": !required.contains(name),
             }),
-        );
+        ));
     }
-    let state: String = packages
-        .iter()
-        .map(|(name, package)| {
-            format!(
-                "{name} {}\n",
-                field(package, "version").as_str().unwrap_or_default()
-            )
-        })
-        .collect();
-    std::fs::write(cwd.join("fixture.state"), state).map_err(|error| error.to_string())?;
+    let mut state = String::new();
+    for (name, package) in &packages {
+        let version = field(package, "version").as_str().unwrap_or_default();
+        writeln!(state, "{name} {version}").map_err(|error| error.to_string())?;
+    }
+    fs::write(cwd.join("fixture.state"), state).map_err(|error| error.to_string())?;
     let listed: Vec<&Value> = packages.values().rev().collect();
     Ok(json!({ "packages": listed }).to_string())
 }
 
 fn park_forever() -> ! {
     loop {
-        std::thread::park();
+        thread::park();
     }
 }
 
 fn main() -> ExitCode {
-    let index = std::env::args().nth(1).unwrap_or_default();
+    let index = env::args().nth(1).unwrap_or_default();
     if index == "--hang" {
         park_forever();
     }
     match resolve(&index) {
         Ok(resolution) => {
-            println!("{resolution}");
+            drop(writeln!(io::stdout(), "{resolution}"));
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("fixture_resolver: {error}");
+            drop(writeln!(io::stderr(), "fixture_resolver: {error}"));
             ExitCode::FAILURE
         }
     }

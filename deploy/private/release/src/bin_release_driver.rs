@@ -23,7 +23,7 @@ fn resolve_assets(argv: &[String]) -> &[String] {
     argv.get(3..).unwrap_or(&[])
 }
 
-const GH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+const GH_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(300);
 
 struct GhBackend {
     program: String,
@@ -88,11 +88,11 @@ impl fmt::Display for StageError {
     }
 }
 
-impl std::error::Error for StageError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for StageError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::InvalidPath { .. } => None,
-            Self::Hash { source, .. } => Some(source),
+            Self::InvalidPath { asset: _ } => None,
+            Self::Hash { source, asset: _ } => Some(source),
         }
     }
 }
@@ -386,7 +386,7 @@ mod tests {
         let error = live("v1.2.3", None, "1", git_unread).expect_err("no commit");
         assert!(matches!(
             error,
-            ReleaseError::Tag(TagError::NoCommit { .. })
+            ReleaseError::Tag(TagError::NoCommit { tag: _ })
         ));
         assert!(
             error
@@ -634,10 +634,16 @@ mod tests {
     #[test]
     fn stage_errors_keep_their_text() {
         let error = stage_assets(&["..".to_owned()]).unwrap_err();
-        assert!(matches!(error, StageError::InvalidPath { .. }));
+        assert!(matches!(error, StageError::InvalidPath { asset: _ }));
         assert_eq!(error.to_string(), "release: invalid asset path ..");
         let error = stage_assets(&["/nonexistent/a.bin".to_owned()]).unwrap_err();
-        assert!(matches!(error, StageError::Hash { .. }));
+        assert!(matches!(
+            error,
+            StageError::Hash {
+                asset: _,
+                source: _
+            }
+        ));
         assert!(
             error
                 .to_string()

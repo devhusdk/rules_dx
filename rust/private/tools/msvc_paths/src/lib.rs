@@ -32,8 +32,8 @@ impl Rewriter {
     pub fn new(root: &str, prefix: &str) -> Self {
         let root = root.strip_prefix(r"\\?\").unwrap_or(root);
         Self {
-            root: root.trim_end_matches(is_sep_char).to_string(),
-            prefix: prefix.to_string(),
+            root: root.trim_end_matches(is_sep_char).to_owned(),
+            prefix: prefix.to_owned(),
         }
     }
 
@@ -128,7 +128,7 @@ pub fn encode(text: &str, encoding: Encoding) -> Vec<u8> {
     }
 }
 
-fn invalid(err: impl std::error::Error + Send + Sync + 'static) -> io::Error {
+fn invalid(err: impl core::error::Error + Send + Sync + 'static) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, err)
 }
 
@@ -280,14 +280,14 @@ mod tests {
             let mut seen = Vec::new();
             let mut args = vec![format!("@{}", path.display())];
             edit_args(&mut args, |arg| {
-                seen.push(arg.to_string());
+                seen.push(arg.to_owned());
                 Ok(rewriter.rewrite(arg))
             })
             .unwrap();
             assert_eq!(seen[1], "/OUT:say \"hi\"");
             assert_eq!(
                 decode(&fs::read(&path).unwrap()).unwrap(),
-                (want.to_string(), encoding)
+                (want.to_owned(), encoding)
             );
         }
     }

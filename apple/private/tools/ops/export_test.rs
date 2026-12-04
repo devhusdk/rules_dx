@@ -98,7 +98,7 @@ fn devices(expires: &'static str, identifier: &'static str, extra_entitlement: b
                 "sha1 Fingerprint={}\n",
                 SHA1.as_bytes()
                     .chunks(2)
-                    .map(|c| std::str::from_utf8(c).unwrap())
+                    .map(|c| core::str::from_utf8(c).unwrap())
                     .collect::<Vec<_>>()
                     .join(":")
             )),

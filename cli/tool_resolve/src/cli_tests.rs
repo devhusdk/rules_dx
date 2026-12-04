@@ -41,12 +41,19 @@ fn missing_github_env_without_print_or_file_is_a_usage_error() {
         ResolveError::Usage { detail } => {
             assert!(detail.contains("GITHUB_ENV"), "{detail}");
         }
-        other @ (ResolveError::CqueryFailed { .. }
-        | ResolveError::NoArtifact { .. }
-        | ResolveError::InfoFailed { .. }
-        | ResolveError::MissingArtifact { .. }
-        | ResolveError::MissingOutput { .. }
-        | ResolveError::EnvWrite { .. }) => {
+        other @ (ResolveError::CqueryFailed {
+            label: _,
+            detail: _,
+        }
+        | ResolveError::NoArtifact { label: _ }
+        | ResolveError::InfoFailed { key: _, detail: _ }
+        | ResolveError::MissingArtifact { label: _, path: _ }
+        | ResolveError::MissingOutput { label: _, path: _ }
+        | ResolveError::EnvWrite {
+            var: _,
+            path: _,
+            detail: _,
+        }) => {
             panic!("a missing GITHUB_ENV must be a usage error: {other}")
         }
     }

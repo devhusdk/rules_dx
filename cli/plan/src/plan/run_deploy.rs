@@ -378,7 +378,7 @@ mod tests {
             shell_join(&strings(&["--name=a;rm -rf x"])),
             "'--name=a;rm -rf x'"
         );
-        assert_eq!(shell_join(&strings(&["é"])), "'é'");
+        assert_eq!(shell_join(&strings(&["\u{e9}"])), "'\u{e9}'");
         assert_eq!(shell_join(&strings(&["^x"])), "'^x'");
         assert_eq!(
             shell_join(&strings(&[

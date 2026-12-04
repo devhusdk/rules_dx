@@ -1,3 +1,113 @@
+use std::fmt;
+
+use serde::Deserialize;
+
+pub const STATEMENT_TYPE: &str = "https://in-toto.io/Statement/v1";
+pub const PREDICATE_TYPE: &str = "https://slsa.dev/provenance/v1";
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Digest {
+    #[serde(default)]
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Subject {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub digest: Digest,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Builder {
+    #[serde(default)]
+    pub id: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct RunDetails {
+    #[serde(default)]
+    pub builder: Builder,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Predicate {
+    #[serde(rename = "runDetails", default)]
+    pub run_details: RunDetails,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Statement {
+    #[serde(rename = "_type", default)]
+    pub kind: String,
+    #[serde(rename = "predicateType", default)]
+    pub predicate_type: String,
+    #[serde(default)]
+    pub subject: Vec<Subject>,
+    #[serde(default)]
+    pub predicate: Predicate,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProvenanceError {
+    StatementType,
+    PredicateType,
+    Subject { digest: String, base: String },
+    Builder { id: String, detail: String },
+}
+
+impl fmt::Display for ProvenanceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::StatementType => f.write_str("provenance missing in-toto Statement v1"),
+            Self::PredicateType => f.write_str("provenance missing SLSA v1 predicate"),
+            Self::Subject { digest, base } => {
+                write!(f, "provenance missing subject digest {digest} for {base}")
+            }
+            Self::Builder { id, detail } => write!(
+                f,
+                "provenance builder.id '{id}' is not an allowlisted workflow identity: {detail}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ProvenanceError {}
+
+pub fn statement_error(
+    statement: &Statement,
+    base: &str,
+    digest: &str,
+    builder: &str,
+) -> Result<(), ProvenanceError> {
+    if statement.kind != STATEMENT_TYPE {
+        return Err(ProvenanceError::StatementType);
+    }
+    if statement.predicate_type != PREDICATE_TYPE {
+        return Err(ProvenanceError::PredicateType);
+    }
+    if !statement
+        .subject
+        .iter()
+        .any(|subject| subject.name == base && subject.digest.sha256 == digest)
+    {
+        return Err(ProvenanceError::Subject {
+            digest: digest.to_owned(),
+            base: base.to_owned(),
+        });
+    }
+    let id = &statement.predicate.run_details.builder.id;
+    let detail = match crate::provenance_builder_error(id) {
+        Err(error) => error.to_string(),
+        Ok(()) if id == builder => return Ok(()),
+        Ok(()) => format!("want '{builder}'"),
+    };
+    Err(ProvenanceError::Builder {
+        id: id.clone(),
+        detail,
+    })
+}
 
 #[cfg(test)]
 mod tests {
@@ -95,119 +205,4 @@ mod tests {
             assert!(err.contains("is not an allowlisted"), "{err}");
         }
     }
-}
-use alloc::fmt;
-
-use serde::Deserialize;
-
-pub(in crate) const STATEMENT_TYPE: &str = "https://in-toto.io/Statement/v1";
-pub(in crate) const PREDICATE_TYPE: &str = "https://slsa.dev/provenance/v1";
-
-#[derive(Clone, Debug, Default, Deserialize)]
-pub(in crate) struct Digest {
-    #[serde(default)]
-    pub sha256: String,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-pub(in crate) struct Subject {
-    #[serde(default)]
-    pub digest: Digest,
-    #[serde(default)]
-    pub name: String,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-pub(in crate) struct Builder {
-    #[serde(default)]
-    pub id: String,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-pub(in crate) struct RunDetails {
-    #[serde(default)]
-    pub builder: Builder,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-pub(in crate) struct Predicate {
-    #[serde(rename = "runDetails", default)]
-    pub run_details: RunDetails,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-pub(in crate) struct Statement {
-    #[serde(rename = "_type", default)]
-    pub kind: String,
-    #[serde(default)]
-    pub predicate: Predicate,
-    #[serde(rename = "predicateType", default)]
-    pub predicate_type: String,
-    #[serde(default)]
-    pub subject: Vec<Subject>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ProvenanceError {
-    Builder { detail: String  id: String,},
-    PredicateType,
-    StatementType,
-    Subject { base: String  digest: String,},
-}
-
-impl fmt::Display for ProvenanceError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::StatementType => f.write_str("provenance missing in-toto Statement v1"),
-            Self::PredicateType => f.write_str("provenance missing SLSA v1 predicate"),
-            Self::Subject { ref digest, ref base } => {
-                write!(f, "provenance missing subject digest {digest} for {base}")
-            }
-            Self::Builder { ref id, ref detail } => write!(
-                f,
-                "provenance builder.id '{id}' is not an allowlisted workflow identity: {detail}"
-            ),
-        }
-    }
-}
-
-impl core::error::Error for ProvenanceError {
-    #[inline]
-    fn cause(&self) -> Option<&dyn Error> {
-        self.source()
-    }
-}
-
-pub(in crate) fn statement_error(
-    statement: &Statement,
-    base: &str,
-    digest: &str,
-    builder: &str,
-) -> Result<(), ProvenanceError> {
-    if statement.kind != STATEMENT_TYPE {
-        return Err(ProvenanceError::StatementType);
-    }
-    if statement.predicate_type != PREDICATE_TYPE {
-        return Err(ProvenanceError::PredicateType);
-    }
-    if !statement
-        .subject
-        .iter()
-        .any(|subject| subject.name == base && subject.digest.sha256 == digest)
-    {
-        return Err(ProvenanceError::Subject {
-            digest: digest.to_owned(),
-            base: base.to_owned(),
-        });
-    }
-    let id = &statement.predicate.run_details.builder.id;
-    let detail = match crate::provenance_builder_error(id) {
-        Err(error) => error.to_string(),
-        Ok(()) if id == builder => return Ok(()),
-        Ok(()) => format!("want '{builder}'"),
-    };
-    Err(ProvenanceError::Builder {
-        id: id.clone(),
-        detail,
-    })
 }

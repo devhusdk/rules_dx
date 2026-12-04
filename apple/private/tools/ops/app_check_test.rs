@@ -45,8 +45,8 @@ enum Entry {
 struct Bundle(Vec<(String, Entry)>);
 
 impl Bundle {
-    fn new() -> Bundle {
-        let mut bundle = Bundle(Vec::new());
+    fn new() -> Self {
+        let mut bundle = Self(Vec::new());
         bundle.file("Info.plist", plist("com.example.ledger", "1.0"));
         bundle.file(
             "MacOS/Ledger",

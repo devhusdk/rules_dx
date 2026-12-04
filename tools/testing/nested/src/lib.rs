@@ -14,7 +14,7 @@ pub mod compose;
 pub mod record;
 pub mod shared;
 
-use std::cell::{Ref, RefCell};
+use core::cell::{Ref, RefCell};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -99,7 +99,7 @@ const STRIPPED: &[&str] = &[
 fn fnv1a(text: &str) -> u64 {
     text.to_lowercase()
         .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        .fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
         })
 }
@@ -142,7 +142,7 @@ impl Config {
     /// # Errors
     ///
     /// Returns `Err` when the operation fails.
-    pub fn from_env() -> Result<Config, String> {
+    pub fn from_env() -> Result<Self, String> {
         Self::from_parts(&|name| std::env::var_os(name), &resolve_runfile)
     }
 
@@ -154,8 +154,11 @@ impl Config {
     pub fn from_parts(
         lookup: &dyn Fn(&str) -> Option<OsString>,
         resolve: &dyn Fn(&str, &str) -> Result<PathBuf, String>,
-    ) -> Result<Config, String> {
-        let text = |name: &str| lookup(name).and_then(|v| v.to_str().map(str::to_owned));
+    ) -> Result<Self, String> {
+        let text = |name: &str| {
+            let v = lookup(name)?;
+            v.to_str().map(str::to_owned)
+        };
         let tmpdir = env_path(lookup, TMPDIR_ENV).ok_or_else(|| {
             format!("{TMPDIR_ENV} is not set; a nested Bazel runs only inside a test")
         })?;
@@ -190,7 +193,7 @@ impl Config {
                 .map_err(|error| format!("{SHARED_LIMIT_ENV}={limit}: {error}"))?,
             None => shared::DEFAULT_LIMIT,
         };
-        Ok(Config {
+        Ok(Self {
             root,
             bazel,
             heap,
@@ -232,7 +235,7 @@ pub fn pinned_bazel(pinned: PathBuf) -> Result<PathBuf, String> {
 
 #[cfg(unix)]
 fn make_executable(path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
         .map_err(|error| format!("cannot chmod {}: {error}", path.display()))
 }
@@ -391,7 +394,7 @@ pub fn shim_main() -> i32 {
 
 #[cfg(unix)]
 fn run_launcher(mut command: Command, program: &std::ffi::OsStr) -> i32 {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     let error = command.exec();
     eprintln!(
         "nested bazel shim: cannot run {}: {error}",
@@ -526,14 +529,14 @@ fn slashed(path: &Path) -> String {
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "kill has no safe std API")]
 mod signal {
-    pub const SIGTERM: i32 = 15;
-    pub const SIGKILL: i32 = 9;
+    pub(crate) const SIGTERM: i32 = 15;
+    pub(crate) const SIGKILL: i32 = 9;
 
     unsafe extern "C" {
         fn kill(pid: i32, sig: i32) -> i32;
     }
 
-    pub fn send(pid: u32, sig: i32) -> bool {
+    pub(crate) fn send(pid: u32, sig: i32) -> bool {
         let Ok(pid) = i32::try_from(pid) else {
             return false;
         };
@@ -541,7 +544,7 @@ mod signal {
         unsafe { kill(pid, sig) == 0 }
     }
 
-    pub fn alive(pid: u32) -> bool {
+    pub(crate) fn alive(pid: u32) -> bool {
         send(pid, 0)
     }
 
@@ -554,11 +557,11 @@ mod signal {
     #[cfg(not(target_os = "linux"))]
     const CONT: i32 = 19;
 
-    pub fn suspend(pid: u32) -> bool {
+    pub(crate) fn suspend(pid: u32) -> bool {
         send(pid, STOP)
     }
 
-    pub fn resume(pid: u32) -> bool {
+    pub(crate) fn resume(pid: u32) -> bool {
         send(pid, CONT)
     }
 }
@@ -669,8 +672,8 @@ struct Processes {
 
 impl Processes {
     #[cfg(unix)]
-    fn snapshot() -> Processes {
-        Processes {
+    fn snapshot() -> Self {
+        Self {
             table: dx_process::procs::command_line_table(),
         }
     }
@@ -915,9 +918,9 @@ impl Server {
     /// # Errors
     ///
     /// Returns `Err` when the operation fails.
-    pub fn acquire(config: Config) -> Result<Server, String> {
+    pub fn acquire(config: Config) -> Result<Self, String> {
         let home = config.root.clone();
-        let mut server = Server {
+        let mut server = Self {
             config,
             home,
             reaper: None,
@@ -1132,7 +1135,7 @@ fn spawn_reaper(
     home: &Path,
     stderr: std::process::Stdio,
 ) -> Option<Child> {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     let workspaces = home.join(WORKSPACES);
     Command::new(launcher)
         .env(REAP_ENV, owner.to_string())
@@ -1271,7 +1274,7 @@ fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> 
             stdout: String::from_utf8_lossy(&stdout).into_owned(),
             stderr: String::from_utf8_lossy(&stderr).into_owned(),
         }),
-        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { .. } => Err(format!(
+        ChildOutcome::TimedOut | ChildOutcome::OutputTooLarge { limit: _ } => Err(format!(
             "{command:?} did not finish within {}s and was stopped",
             limit.as_secs()
         )),
@@ -1281,7 +1284,7 @@ fn output_within(command: &mut Command, limit: Duration) -> Result<Run, String> 
 #[cfg(unix)]
 fn exit_status(exit: dx_process::lifecycle::Exit) -> std::process::ExitStatus {
     use dx_process::lifecycle::Exit;
-    use std::os::unix::process::ExitStatusExt;
+    use std::os::unix::process::ExitStatusExt as _;
     match exit {
         Exit::Code(code) => std::process::ExitStatus::from_raw((code & 0xff) << 8),
         Exit::Signal(signal) => std::process::ExitStatus::from_raw(signal),
@@ -1383,14 +1386,14 @@ pub fn seed_lock_json(lock: &str) -> Result<String, String> {
     let parsed: serde_json::Value =
         serde_json::from_str(lock).map_err(|error| format!("MODULE.bazel.lock: {error}"))?;
     let serde_json::Value::Object(map) = parsed else {
-        return Err("MODULE.bazel.lock: not a JSON object".to_string());
+        return Err("MODULE.bazel.lock: not a JSON object".to_owned());
     };
     if !map.contains_key("lockFileVersion") {
-        return Err("MODULE.bazel.lock: no lockFileVersion".to_string());
+        return Err("MODULE.bazel.lock: no lockFileVersion".to_owned());
     }
     match map.get("facts") {
         Some(serde_json::Value::Object(facts)) if !facts.is_empty() => {}
-        _ => return Err("MODULE.bazel.lock: no extension facts to seed".to_string()),
+        _ => return Err("MODULE.bazel.lock: no extension facts to seed".to_owned()),
     }
     let mut seeded = serde_json::Map::new();
     for (key, value) in map {
@@ -1700,8 +1703,8 @@ impl Case {
     /// # Errors
     ///
     /// Returns `Err` when the `rules_dx` checkout cannot be found.
-    pub fn consumer(name: &str, extra_module: &str) -> Result<Case, String> {
-        Ok(Case::consumer_at(
+    pub fn consumer(name: &str, extra_module: &str) -> Result<Self, String> {
+        Ok(Self::consumer_at(
             name,
             &dx_testing::rules_dx_source()?,
             extra_module,
@@ -1711,7 +1714,7 @@ impl Case {
     /// Like `consumer`, with `rules_dx` read from `rules`.
     #[must_use]
     #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
-    pub fn consumer_at(name: &str, rules: &Path, extra_module: &str) -> Case {
+    pub fn consumer_at(name: &str, rules: &Path, extra_module: &str) -> Self {
         let case = case(name);
         case.write(
             ".bazelversion",
@@ -1731,20 +1734,20 @@ impl Case {
 
     /// Starts a case from the `<lang>/tests/consumer` fixture in the `DX_CONSUMER_JSON` snapshot.
     ///
-    /// The module gets the fixture's extension lines, the rules_dx patches `dx generate` gives and
+    /// The module gets the fixture's extension lines, the `rules_dx` patches `dx generate` gives and
     /// `extra_module`; every other fixture file is written as is.
     ///
     /// # Errors
     ///
     /// Returns `Err` when the snapshot, the fixture module or the `rules_dx` checkout is missing.
-    pub fn language_consumer(name: &str, lang: &str, extra_module: &str) -> Result<Case, String> {
-        Case::languages_consumer(name, &[lang], extra_module)
+    pub fn language_consumer(name: &str, lang: &str, extra_module: &str) -> Result<Self, String> {
+        Self::languages_consumer(name, &[lang], extra_module)
     }
 
     /// Starts a case from the `<lang>/tests/consumer` fixtures of `langs` in the
     /// `DX_CONSUMER_JSON` snapshot: the first at the workspace root, each later one under `<lang>/`.
     ///
-    /// The module gets the first fixture's extension lines, the rules_dx patches `dx generate` gives and
+    /// The module gets the first fixture's extension lines, the `rules_dx` patches `dx generate` gives and
     /// `extra_module`; every other fixture file is written as is. When no language in `langs`
     /// needs a C or C++ toolchain, the preset turns them off the way `dx generate` does.
     ///
@@ -1756,7 +1759,7 @@ impl Case {
         name: &str,
         langs: &[&str],
         extra_module: &str,
-    ) -> Result<Case, String> {
+    ) -> Result<Self, String> {
         let first = langs.first().ok_or("languages_consumer needs a language")?;
         let snapshot = dx_testing::rlocation(dx_testing::env_text("DX_CONSUMER_JSON").trim())
             .map_err(|error| format!("DX_CONSUMER_JSON: {error}"))?;
@@ -1765,7 +1768,7 @@ impl Case {
             .get("consumer.MODULE.bazel")
             .ok_or_else(|| format!("{first}/tests/consumer/consumer.MODULE.bazel is missing"))?;
         let source = dx_testing::rules_dx_source()?;
-        let case = Case::consumer_at(
+        let case = Self::consumer_at(
             name,
             &source,
             &format!("{}{extra_module}", compose::module_body(module)),
@@ -1839,7 +1842,7 @@ fn collect_files(dir: &Path, root: &Path, files: &mut Vec<(PathBuf, Vec<u8>)>) {
     }
 }
 
-impl std::ops::Deref for Case {
+impl core::ops::Deref for Case {
     type Target = Path;
 
     fn deref(&self) -> &Path {
@@ -1983,7 +1986,7 @@ mod tests {
     }
 
     fn scratch(prefix: &str) -> tempfile::TempDir {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::Builder::new()
             .prefix(prefix)
             .tempdir()
@@ -2020,7 +2023,7 @@ mod tests {
         let first_root = {
             let first = case("first");
             first.write("MODULE.bazel", "");
-            first.root.clone()
+            first.root
         };
         {
             let second = case("second");
@@ -2058,10 +2061,10 @@ mod tests {
     }
 
     impl Fixture {
-        fn new() -> Fixture {
+        fn new() -> Self {
             let dir = scratch("nested-config-");
             std::fs::write(dir.path().join("bazel"), "").expect("write bazel");
-            Fixture { dir }
+            Self { dir }
         }
 
         fn tmpdir(&self) -> PathBuf {
@@ -2237,10 +2240,10 @@ mod tests {
     }
 
     fn env_of(command: &Command, key: &str) -> Option<OsString> {
-        command
+        let (_, value) = command
             .get_envs()
-            .find(|(name, _)| *name == OsStr::new(key))
-            .and_then(|(_, value)| value.map(OsStr::to_owned))
+            .find(|(name, _)| *name == OsStr::new(key))?;
+        value.map(OsStr::to_owned)
     }
 
     #[test]
@@ -2362,7 +2365,7 @@ mod tests {
         std::fs::write(root.join("MODULE.bazel"), "").expect("write");
         std::os::unix::fs::symlink(&outside, root.join("bazel-out")).expect("link");
         {
-            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(
                 root.join("pkg/locked"),
                 std::fs::Permissions::from_mode(0o500),
@@ -2644,10 +2647,8 @@ mod portable_tests {
         let bazel_sh = |envs: &[(&str, &str)]| {
             let mut command = Command::new("/x");
             apply_env_at(Path::new("/h"), &mut command, envs, &[]);
-            command
-                .get_envs()
-                .find(|(key, _)| *key == "BAZEL_SH")
-                .and_then(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
+            let (_, value) = command.get_envs().find(|(key, _)| *key == "BAZEL_SH")?;
+            value.map(|value| value.to_string_lossy().into_owned())
         };
         let toolchain = sh_toolchain_applies().then(|| SH_TOOLCHAIN_PATH.to_owned());
         assert_eq!(bazel_sh(&[]), toolchain);
@@ -2866,7 +2867,7 @@ mod portable_tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let bazel = dir.path().join("bazel");
         std::fs::write(&bazel, "").expect("write bazel");
-        let asked = std::cell::RefCell::new(Vec::new());
+        let asked = core::cell::RefCell::new(Vec::new());
         let lookup = |name: &str| {
             asked.borrow_mut().push(name.to_owned());
             Some(match name {
@@ -2976,7 +2977,7 @@ mod portable_tests {
 #[cfg(test)]
 mod suspend_tests {
     use super::*;
-    use std::time::Duration;
+    use core::time::Duration;
 
     struct Echo {
         child: Child,
@@ -2985,7 +2986,7 @@ mod suspend_tests {
     }
 
     impl Echo {
-        fn start() -> Echo {
+        fn start() -> Self {
             let mut child = probe_command(&["echo"])
                 .stdin(std::process::Stdio::piped())
                 .stdout(std::process::Stdio::piped())
@@ -3002,7 +3003,7 @@ mod suspend_tests {
                     }
                 }
             });
-            Echo {
+            Self {
                 child,
                 input,
                 replies,

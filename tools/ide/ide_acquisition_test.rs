@@ -24,7 +24,7 @@ fn check_one_env(
             output
                 .status
                 .code()
-                .map_or("a signal".to_string(), |c| format!("code {c}")),
+                .map_or("a signal".to_owned(), |c| format!("code {c}")),
         ));
     }
     if !combined.contains(expected) {

@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{self, Read, Seek, Write};
+use std::io::{self, Read, Seek, Write as _};
 use std::path::Path;
 
 mod write;
@@ -21,14 +21,14 @@ const ZIP_EMPTY_MAGIC: &[u8] = b"PK\x05\x06";
 
 impl Format {
     #[must_use]
-    pub fn from_name(name: &str) -> Option<Format> {
+    pub fn from_name(name: &str) -> Option<Self> {
         let name = name.to_ascii_lowercase();
         if name.ends_with(".tar.gz") {
-            Some(Format::TarGz)
+            Some(Self::TarGz)
         } else if name.ends_with(".tar") {
-            Some(Format::Tar)
+            Some(Self::Tar)
         } else if name.ends_with(".zip") {
-            Some(Format::Zip)
+            Some(Self::Zip)
         } else {
             None
         }
@@ -37,17 +37,17 @@ impl Format {
     #[must_use]
     pub fn suffix(self) -> &'static str {
         match self {
-            Format::Tar => ".tar",
-            Format::TarGz => ".tar.gz",
-            Format::Zip => ".zip",
+            Self::Tar => ".tar",
+            Self::TarGz => ".tar.gz",
+            Self::Zip => ".zip",
         }
     }
 
     fn magic_matches(self, head: &[u8]) -> bool {
         match self {
-            Format::Tar => true,
-            Format::TarGz => head.starts_with(GZIP_MAGIC),
-            Format::Zip => head.starts_with(ZIP_MAGIC) || head.starts_with(ZIP_EMPTY_MAGIC),
+            Self::Tar => true,
+            Self::TarGz => head.starts_with(GZIP_MAGIC),
+            Self::Zip => head.starts_with(ZIP_MAGIC) || head.starts_with(ZIP_EMPTY_MAGIC),
         }
     }
 }
@@ -61,7 +61,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits {
+        Self {
             max_entries: 4096,
             max_entry_bytes: 512 << 20,
             max_total_bytes: 1 << 30,
@@ -84,7 +84,7 @@ fn invalid_input(message: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
-fn context(what: impl std::fmt::Display) -> impl FnOnce(io::Error) -> io::Error {
+fn context(what: impl core::fmt::Display) -> impl FnOnce(io::Error) -> io::Error {
     move |e| io::Error::new(e.kind(), format!("{what}: {e}"))
 }
 
@@ -692,10 +692,10 @@ impl Read for Capped<'_> {
     }
 }
 
-fn walk_tar<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>>(
-    source: impl Read,
-    run: &mut Visit<F>,
-) -> io::Result<()> {
+fn walk_tar<F>(source: impl Read, run: &mut Visit<F>) -> io::Result<()>
+where
+    F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
+{
     let mut tar = tar::Archive::new(source);
     for entry in tar.entries()? {
         let mut entry = entry?;
@@ -728,10 +728,10 @@ fn walk_tar<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>>(
     Ok(())
 }
 
-fn walk_zip<F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>>(
-    source: impl Read + Seek,
-    run: &mut Visit<F>,
-) -> io::Result<()> {
+fn walk_zip<F>(source: impl Read + Seek, run: &mut Visit<F>) -> io::Result<()>
+where
+    F: FnMut(&Entry, &mut dyn Read) -> io::Result<()>,
+{
     let mut zip = zip::ZipArchive::new(source).map_err(|e| invalid(format!("zip: {e}")))?;
     for index in 0..zip.len() {
         let mut entry = zip

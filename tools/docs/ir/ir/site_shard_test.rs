@@ -51,7 +51,7 @@ fn symbols_carry_signatures_docs_and_repo_sources() {
     assert_eq!(area.signature_text, "pub fn area(&self) -> f64");
     assert_eq!(
         area.relations.as_ref().map(|r| r.member_of.clone()),
-        Some(vec!["rust:docs_fixture:shapes.Circle".to_string()])
+        Some(vec!["rust:docs_fixture:shapes.Circle".to_owned()])
     );
 }
 
@@ -61,7 +61,7 @@ fn a_crate_root_reexport_is_an_alias_of_the_canonical_symbol() {
     let circle = symbol(&shard, "rust:docs_fixture:shapes.Circle").unwrap();
     assert_eq!(
         circle.relations.as_ref().map(|r| r.reexported_as.clone()),
-        Some(vec!["rust:docs_fixture:Circle".to_string()])
+        Some(vec!["rust:docs_fixture:Circle".to_owned()])
     );
 }
 

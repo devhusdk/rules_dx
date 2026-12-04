@@ -215,7 +215,7 @@ fn unquote(text: &str) -> &str {
 }
 
 pub fn declared_schema(bytes: &[u8], filetype: Filetype) -> Option<String> {
-    let text = std::str::from_utf8(bytes).ok()?;
+    let text = core::str::from_utf8(bytes).ok()?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     match filetype {
         Filetype::Json => match serde_json::from_str::<Value>(text).ok()? {
@@ -540,7 +540,7 @@ pub fn pointer_of(json_path: &str) -> Option<String> {
 }
 
 fn strip_bom(bytes: &[u8]) -> Result<&str, SyntaxAt> {
-    let text = std::str::from_utf8(bytes)
+    let text = core::str::from_utf8(bytes)
         .map_err(|error| SyntaxAt::new(1, 0, &format!("the file is not UTF-8: {error}")))?;
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
 }

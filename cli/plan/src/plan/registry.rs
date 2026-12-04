@@ -233,7 +233,7 @@ fn quality_owner(file: &str) -> Option<&'static dx_families::QualityFiles> {
 }
 
 pub fn all_aspect_labels() -> Vec<String> {
-    use clap::ValueEnum;
+    use clap::ValueEnum as _;
     let mut labels: Vec<String> = Command::value_variants()
         .iter()
         .flat_map(|command| {
@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn labels_point_at_the_file_that_defines_the_aspect() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let entry = spec(*command);
             for label in entry.aspects {
@@ -481,7 +481,7 @@ mod tests {
 
     #[test]
     fn every_non_core_aspect_label_maps_to_one_language_file() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let entry = spec(*command);
             for label in entry.aspects {
@@ -586,7 +586,7 @@ mod tests {
 
     #[test]
     fn every_language_file_has_aspects() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for language in dx_families::quality_languages() {
             let used = Command::value_variants().iter().any(|command| {
                 let entry = spec(*command);
@@ -610,7 +610,7 @@ mod tests {
 
     #[test]
     fn registry_aspects_are_relative_to_rules_dx() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for command in Command::value_variants() {
             let entry = spec(*command);
             for aspect in entry.aspects {
@@ -756,7 +756,7 @@ mod tests {
 
     #[test]
     fn every_standard_format_reaches_at_least_one_command() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         for format in [
             StandardFormat::Sarif,
             StandardFormat::Junit,

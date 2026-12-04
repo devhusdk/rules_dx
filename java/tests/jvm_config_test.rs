@@ -3,7 +3,7 @@
 //! Each config is "every rule of the pinned tool minus the documented exclusions", so a tool upgrade
 //! that adds a rule fails here until the rule is either picked up or excluded with a reason.
 use std::collections::BTreeSet;
-use std::io::Read;
+use std::io::Read as _;
 
 use dx_testing::{env_file, env_files, resolve_runfiles};
 use quick_xml::events::{BytesStart, Event};
@@ -40,7 +40,10 @@ const DETEKT_EXCLUDED: &[(&str, &str)] = &[(
 
 /// Warts the config leaves off, grouped by reason; the others are listed in the config files.
 const WART_EXCLUDED: &[(&str, &[&str])] = &[
-    ("a group whose members the config lists one by one", &["Unsafe"]),
+    (
+        "a group whose members the config lists one by one",
+        &["Unsafe"],
+    ),
     (
         "bans every == and has no alternative without a typeclass library",
         &["Equals"],
@@ -82,7 +85,7 @@ fn attribute(element: &BytesStart<'_>, key: &str) -> Option<String> {
 /// The `<rule>` elements that sit directly under `<ruleset>`, as `(attribute, deprecated)`.
 fn ruleset_rules(xml: &str, key: &str) -> Vec<(String, bool)> {
     let mut reader = Reader::from_str(xml);
-    let (mut depth, mut rules) = (0_usize, Vec::new());
+    let (mut depth, mut rules) = (0usize, Vec::new());
     loop {
         let event = reader
             .read_event()
@@ -135,8 +138,10 @@ fn pmd_config(file: &str) -> Vec<String> {
             reference
                 .strip_prefix("category/java/")
                 .and_then(|rest| rest.split_once(".xml/"))
-                .map(|(category, rule)| format!("{category}/{rule}"))
-                .unwrap_or_else(|| panic!("{file}: unexpected rule reference {reference}"))
+                .map_or_else(
+                    || panic!("{file}: unexpected rule reference {reference}"),
+                    |(category, rule)| format!("{category}/{rule}"),
+                )
         })
         .collect()
 }
@@ -334,7 +339,7 @@ fn class_parents(class: &[u8]) -> Vec<String> {
     }
     let name = |entry: usize| classes.get(&entry).and_then(|n| utf8.get(n)).cloned();
     let interfaces = u16_at(at + 6);
-    std::iter::once(name(u16_at(at + 4)))
+    core::iter::once(name(u16_at(at + 4)))
         .chain((0..interfaces).map(|n| name(u16_at(at + 8 + 2 * n))))
         .flatten()
         .collect()
@@ -349,7 +354,7 @@ fn wart_names(jar_env: &str) -> Set {
     let mut read = |entry: &str| -> Option<Vec<u8>> {
         let mut member = archive.by_name(entry).ok()?;
         let mut bytes = Vec::new();
-        std::io::Read::read_to_end(&mut member, &mut bytes).ok()?;
+        Read::read_to_end(&mut member, &mut bytes).ok()?;
         Some(bytes)
     };
     let mut is_wart = |class: &str| -> bool {

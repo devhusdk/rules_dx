@@ -1,39 +1,73 @@
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use dx_process::capture;
+//! Resolves which `dx` release a workspace pins and where it is cached.
+
+use core::fmt::{self, Display, Formatter};
+use core::time::Duration;
 use std::env;
-use std::env::consts::ARCH;
-use std::env::consts::OS;
-use std::error::Error;
-use std::fmt::Display;
-use std::fmt::Formatter;
-use std::fmt;
+use std::env::consts::{ARCH, OS};
+use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
+use dx_process::capture;
+
+pub(crate) const DEFAULT_RELEASE_BASE: &str =
+    "https://github.com/devhusdk/rules_dx/releases/download";
+pub(crate) const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
+pub(crate) const EXIT_USAGE: i32 = dx_error::EXIT_USAGE;
+/// The version of this shim.
 pub const SHIM_VERSION: &str = "0.0.3";
-pub const DEFAULT_RELEASE_BASE: &str = "https://github.com/devhusdk/rules_dx/releases/download";
-
+pub(crate) const SUPPORTED: &str = "linux x86_64/arm64, macos x86_64/arm64, windows x86_64/arm64";
+/// Where a workspace pins the sha256 of each release asset.
 pub const VERSION_FILE: &str = ".dx/pins";
-pub const EXIT_USAGE: i32 = dx_error::EXIT_USAGE;
-pub const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
+const SYSCTL_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Looks up an environment variable by name.
+pub type EnvGet<'env> = &'env dyn Fn(&str) -> Option<OsString>;
+
+/// Where the release version came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VersionSource {
+    Bazel,
+    Env,
+    ModuleBazel,
+}
+
+/// The route a launch takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Route {
+    Bazel,
+    Env(String),
+    Module {
+        pins: Option<String>,
+        version: String,
+    },
+}
+
+/// A launch failure with the process exit code to report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchError {
-    pub code: i32,
-    pub message: String,
+    pub(crate) code: i32,
+    message: String,
+}
+
+/// A supported host operating system and architecture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Platform {
+    pub(crate) arch: &'static str,
+    pub(crate) os: &'static str,
 }
 
 impl LaunchError {
-    pub fn failure(message: impl Into<String>) -> Self {
+    pub(crate) fn failure<S: Into<String>>(message: S) -> Self {
         Self {
             code: EXIT_FAILURE,
             message: message.into(),
         }
     }
 
-    pub fn usage(message: impl Into<String>) -> Self {
+    pub(crate) fn usage<S: Into<String>>(message: S) -> Self {
         Self {
             code: EXIT_USAGE,
             message: message.into(),
@@ -42,16 +76,26 @@ impl LaunchError {
 }
 
 impl Display for LaunchError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "dx: {}", self.message)
+    #[inline]
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        write!(formatter, "dx: {}", self.message)
     }
 }
 
-impl Error for LaunchError {}
-#[must_use]
-pub fn version_is_valid(version: &str) -> bool {
+impl Display for VersionSource {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match *self {
+            Self::Bazel => "bazel",
+            Self::Env => "DX_VERSION",
+            Self::ModuleBazel => "MODULE.bazel",
+        })
+    }
+}
+
+pub(crate) fn version_is_valid(version: &str) -> bool {
     !version.is_empty() && semver::Version::parse(version).is_ok()
 }
+
 fn without_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
@@ -59,14 +103,16 @@ fn without_bom(text: &str) -> &str {
 fn read_optional(path: &Path) -> Result<Option<String>, LaunchError> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(LaunchError::failure(format!(
-            "cannot read {}: {e}",
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(LaunchError::failure(format!(
+            "cannot read {}: {error}",
             path.display()
         ))),
     }
 }
 
+/// The sha256 pinned for `version` and `asset`, when `text` pins one.
+#[inline]
 #[must_use]
 pub fn pinned_hash(text: &str, version: &str, asset: &str) -> Option<String> {
     without_bom(text).lines().find_map(|line| {
@@ -74,11 +120,13 @@ pub fn pinned_hash(text: &str, version: &str, asset: &str) -> Option<String> {
         let [line_version, hash, line_asset] = fields[..] else {
             return None;
         };
-        let is_hash = hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit());
+        let is_hash = hash.len() == 64 && hash.chars().all(|ch| ch.is_ascii_hexdigit());
         (line_version == version && line_asset == asset && is_hash).then(|| hash.to_owned())
     })
 }
 
+/// The `rules_dx` version a `MODULE.bazel` depends on, when it is a plain release.
+#[inline]
 #[must_use]
 pub fn module_version(text: &str) -> Option<String> {
     let text = without_bom(text);
@@ -100,40 +148,11 @@ pub fn module_version(text: &str) -> Option<String> {
         && !version.starts_with('.')
         && version
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'));
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '+' | '-'));
     (deps.next().is_none() && plain).then(|| version.to_owned())
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum VersionSource {
-    Env,
-    ModuleBazel,
-    Bazel,
-}
-
-impl Display for VersionSource {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            VersionSource::Env => "DX_VERSION",
-            VersionSource::ModuleBazel => "MODULE.bazel",
-            VersionSource::Bazel => "bazel",
-        })
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Route {
-    Env(String),
-    Module {
-        version: String,
-        pins: Option<String>,
-    },
-    Bazel,
-}
-
-pub type EnvGet<'a> = &'a dyn Fn(&str) -> Option<OsString>;
-
-fn utf8_env(env_get: EnvGet, name: &str) -> Result<Option<String>, LaunchError> {
+fn utf8_env(env_get: EnvGet<'_>, name: &str) -> Result<Option<String>, LaunchError> {
     match env_get(name).filter(|value| !value.is_empty()) {
         None => Ok(None),
         Some(value) => value
@@ -144,7 +163,7 @@ fn utf8_env(env_get: EnvGet, name: &str) -> Result<Option<String>, LaunchError> 
     }
 }
 
-pub fn resolve_version(env_get: EnvGet, cwd: &Path) -> Result<Route, LaunchError> {
+pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, LaunchError> {
     if let Some(value) = utf8_env(env_get, "DX_VERSION")? {
         if !version_is_valid(&value) {
             return Err(LaunchError::usage(format!(
@@ -163,22 +182,17 @@ pub fn resolve_version(env_get: EnvGet, cwd: &Path) -> Result<Route, LaunchError
         Some(root) => read_optional(&root.join(VERSION_FILE))?,
         None => None,
     };
-    Ok(Route::Module { version, pins })
+    Ok(Route::Module { pins, version })
 }
 
-#[must_use]
-pub fn find_module_file(cwd: &Path) -> Option<PathBuf> {
+pub(crate) fn find_module_file(cwd: &Path) -> Option<PathBuf> {
     cwd.ancestors()
         .map(|dir| dir.join("MODULE.bazel"))
         .find(|candidate| candidate.is_file())
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Platform {
-    pub os: &'static str,
-    pub arch: &'static str,
-}
 
-pub const SUPPORTED: &str = "linux x86_64/arm64, macos x86_64/arm64, windows x86_64/arm64";
+/// The platform for `os` and `arch` names, when dx ships a binary for it.
+#[inline]
 #[must_use]
 pub fn platform(os: &str, arch: &str) -> Option<Platform> {
     let os = match os {
@@ -192,15 +206,18 @@ pub fn platform(os: &str, arch: &str) -> Option<Platform> {
         "aarch64" => "arm64",
         _ => return None,
     };
-    Some(Platform { os, arch })
+    Some(Platform { arch, os })
 }
 
-#[must_use]
-pub fn unsupported_platform(version: &str, os: &str, arch: &str) -> LaunchError {
+pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> LaunchError {
     LaunchError::failure(format!(
         "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run @rules_dx//dx/launch:dx -- ..."
     ))
 }
+
+/// The architecture to fetch for, preferring arm64 under Rosetta.
+#[inline]
+#[must_use]
 pub fn effective_arch(
     os: &'static str,
     arch: &'static str,
@@ -215,8 +232,6 @@ pub fn effective_arch(
     if on_apple_silicon { "aarch64" } else { arch }
 }
 
-const SYSCTL_TIMEOUT: Duration = Duration::from_secs(10);
-
 fn read_sysctl(key: &str) -> Option<String> {
     let path = env::var_os("PATH").unwrap_or_default();
     let mut dirs: Vec<_> = env::split_paths(&path).collect();
@@ -229,21 +244,36 @@ fn read_sysctl(key: &str) -> Option<String> {
     String::from_utf8(output.stdout).ok()
 }
 
+/// The host operating system and architecture names.
+#[inline]
 #[must_use]
 pub fn host_platform() -> (&'static str, &'static str) {
     let (os, arch) = (OS, ARCH);
     (os, effective_arch(os, arch, &read_sysctl))
 }
+
+/// The release asset name for `platform`.
+#[inline]
 #[must_use]
 pub fn asset_name(platform: Platform) -> String {
     format!("dx-{}-{}", platform.os, platform.arch)
 }
+
+/// The cached file name for `platform`.
+#[inline]
 #[must_use]
 pub fn cache_file_name(platform: Platform) -> String {
     let exe = if platform.os == "windows" { ".exe" } else { "" };
     format!("{}{exe}", asset_name(platform))
 }
-pub fn cache_root(env_get: EnvGet, windows: bool) -> Result<Option<PathBuf>, LaunchError> {
+
+/// The dx cache directory, or `None` when no home directory is known.
+///
+/// # Errors
+///
+/// Fails when `DX_CACHE_DIR` or the home variable is not an absolute path.
+#[inline]
+pub fn cache_root(env_get: EnvGet<'_>, windows: bool) -> Result<Option<PathBuf>, LaunchError> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
     if let Some(dir) = non_empty("DX_CACHE_DIR") {
         let dir = PathBuf::from(dir);
@@ -272,19 +302,26 @@ pub fn cache_root(env_get: EnvGet, windows: bool) -> Result<Option<PathBuf>, Lau
     }
     Ok(Some(home.join(".cache").join("dx")))
 }
+
+/// The directory holding the binaries of `version`.
+#[inline]
 #[must_use]
 pub fn bin_dir(root: &Path, version: &str) -> PathBuf {
     root.join("bin").join(version)
 }
+
+/// The cached binary path of `version` for `platform`.
+#[inline]
 #[must_use]
 pub fn bin_path(root: &Path, version: &str, platform: Platform) -> PathBuf {
     bin_dir(root, version).join(cache_file_name(platform))
 }
-#[must_use]
-pub fn release_url(base: &str, version: &str, asset: &str) -> String {
+
+pub(crate) fn release_url(base: &str, version: &str, asset: &str) -> String {
     format!("{}/v{version}/{asset}", base.trim_end_matches('/'))
 }
-pub fn release_base(env_get: EnvGet) -> Result<String, LaunchError> {
+
+pub(crate) fn release_base(env_get: EnvGet<'_>) -> Result<String, LaunchError> {
     let Some(base) = utf8_env(env_get, "DX_RELEASE_BASE_URL")? else {
         return Ok(DEFAULT_RELEASE_BASE.to_owned());
     };
@@ -308,8 +345,7 @@ fn redact(base: &str) -> String {
     }
 }
 
-#[must_use]
-pub fn base_is_allowed(base: &str) -> bool {
+pub(crate) fn base_is_allowed(base: &str) -> bool {
     if let Some(rest) = base.strip_prefix("https://") {
         let authority = rest.split('/').next().unwrap_or("");
         return !authority.contains('@') && !authority.starts_with(':') && !authority.is_empty();
@@ -321,11 +357,10 @@ pub fn base_is_allowed(base: &str) -> bool {
     if authority.contains('@') {
         return false;
     }
-    let host = if let Some(v6) = authority.strip_prefix('[') {
-        v6.split(']').next().unwrap_or("")
-    } else {
-        authority.split(':').next().unwrap_or("")
-    };
+    let host = authority.strip_prefix('[').map_or_else(
+        || authority.split(':').next().unwrap_or(""),
+        |v6| v6.split(']').next().unwrap_or(""),
+    );
     matches!(host, "127.0.0.1" | "::1" | "localhost")
 }
 

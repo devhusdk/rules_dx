@@ -1,4 +1,4 @@
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal as _, Write};
 use std::sync::Mutex;
 
 const KEEP_BYTES: usize = 256 * 1024;

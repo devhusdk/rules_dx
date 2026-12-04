@@ -88,30 +88,38 @@ pub enum AuditError {
 impl From<PolicyError> for AuditError {
     fn from(error: PolicyError) -> Self {
         match error {
-            PolicyError::Read { rel, error } => AuditError::Read { rel, error },
-            PolicyError::NotUtf8 { rel } => AuditError::NotUtf8 { rel },
-            PolicyError::SecurityInvalid(problem) => AuditError::SecurityInvalid(problem),
+            PolicyError::Read { rel, error } => Self::Read { rel, error },
+            PolicyError::NotUtf8 { rel } => Self::NotUtf8 { rel },
+            PolicyError::SecurityInvalid(problem) => Self::SecurityInvalid(problem),
         }
     }
 }
 
 impl AuditError {
+    #[must_use]
     pub fn code(&self) -> &'static str {
         match self {
-            AuditError::AdvisoryUnsupported { .. }
-            | AuditError::AdvisoryUtf8 { .. }
-            | AuditError::AdvisoryParse { .. }
-            | AuditError::AdvisoryFetch { .. } => dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED,
-            AuditError::OfflineRequired { .. } => CODE_OFFLINE_REQUIRED,
-            AuditError::NoOwningSet { .. }
-            | AuditError::Read { .. }
-            | AuditError::NotUtf8 { .. }
-            | AuditError::LockMissing { .. }
-            | AuditError::LockParse { .. }
-            | AuditError::LockUnsupported { .. }
-            | AuditError::LicenseInvalid { .. }
-            | AuditError::SecurityInvalid(_)
-            | AuditError::Hub(_) => CODE_AUDIT_FAILED,
+            Self::AdvisoryUnsupported { set: _ }
+            | Self::AdvisoryUtf8 { set: _, rel: _ }
+            | Self::AdvisoryParse { set: _, detail: _ }
+            | Self::AdvisoryFetch {
+                set: _,
+                family: _,
+                detail: _,
+            } => dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED,
+            Self::OfflineRequired { set: _, detail: _ } => CODE_OFFLINE_REQUIRED,
+            Self::NoOwningSet { scope: _, sets: _ }
+            | Self::Read { rel: _, error: _ }
+            | Self::NotUtf8 { rel: _ }
+            | Self::LockMissing { rel: _ }
+            | Self::LockParse { rel: _, detail: _ }
+            | Self::LockUnsupported {
+                set: _,
+                expected: _,
+            }
+            | Self::LicenseInvalid { error: _ }
+            | Self::SecurityInvalid(_)
+            | Self::Hub(_) => CODE_AUDIT_FAILED,
         }
     }
 }
@@ -120,21 +128,27 @@ impl From<&AuditError> for DxError {
     fn from(error: &AuditError) -> Self {
         let message = error.to_string();
         match error {
-            AuditError::Read { error, .. } => DxError::from_io(message, error),
-            AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
-                DxError::infra(message)
+            AuditError::Read { error, rel: _ } => Self::from_io(message, error),
+            AuditError::AdvisoryFetch {
+                set: _,
+                family: _,
+                detail: _,
             }
-            AuditError::NoOwningSet { .. }
-            | AuditError::NotUtf8 { .. }
-            | AuditError::AdvisoryUnsupported { .. }
-            | AuditError::AdvisoryUtf8 { .. }
-            | AuditError::AdvisoryParse { .. }
-            | AuditError::LockMissing { .. }
-            | AuditError::LockParse { .. }
-            | AuditError::LockUnsupported { .. }
-            | AuditError::LicenseInvalid { .. }
+            | AuditError::OfflineRequired { set: _, detail: _ } => Self::infra(message),
+            AuditError::NoOwningSet { scope: _, sets: _ }
+            | AuditError::NotUtf8 { rel: _ }
+            | AuditError::AdvisoryUnsupported { set: _ }
+            | AuditError::AdvisoryUtf8 { set: _, rel: _ }
+            | AuditError::AdvisoryParse { set: _, detail: _ }
+            | AuditError::LockMissing { rel: _ }
+            | AuditError::LockParse { rel: _, detail: _ }
+            | AuditError::LockUnsupported {
+                set: _,
+                expected: _,
+            }
+            | AuditError::LicenseInvalid { error: _ }
             | AuditError::SecurityInvalid(_)
-            | AuditError::Hub(_) => DxError::failure(message),
+            | AuditError::Hub(_) => Self::failure(message),
         }
     }
 }
@@ -482,19 +496,26 @@ pub(crate) fn bazel_inputs_for_configured(
         AuditError::Read { rel, error } if error.kind() == std::io::ErrorKind::NotFound => {
             AuditError::LockMissing { rel }
         }
-        other @ (AuditError::NoOwningSet { .. }
-        | AuditError::Read { .. }
-        | AuditError::NotUtf8 { .. }
-        | AuditError::AdvisoryUnsupported { .. }
-        | AuditError::AdvisoryUtf8 { .. }
-        | AuditError::AdvisoryParse { .. }
-        | AuditError::AdvisoryFetch { .. }
-        | AuditError::LockMissing { .. }
-        | AuditError::LockParse { .. }
-        | AuditError::LockUnsupported { .. }
-        | AuditError::LicenseInvalid { .. }
+        other @ (AuditError::NoOwningSet { scope: _, sets: _ }
+        | AuditError::Read { rel: _, error: _ }
+        | AuditError::NotUtf8 { rel: _ }
+        | AuditError::AdvisoryUnsupported { set: _ }
+        | AuditError::AdvisoryUtf8 { set: _, rel: _ }
+        | AuditError::AdvisoryParse { set: _, detail: _ }
+        | AuditError::AdvisoryFetch {
+            set: _,
+            family: _,
+            detail: _,
+        }
+        | AuditError::LockMissing { rel: _ }
+        | AuditError::LockParse { rel: _, detail: _ }
+        | AuditError::LockUnsupported {
+            set: _,
+            expected: _,
+        }
+        | AuditError::LicenseInvalid { error: _ }
         | AuditError::SecurityInvalid(_)
-        | AuditError::OfflineRequired { .. }
+        | AuditError::OfflineRequired { set: _, detail: _ }
         | AuditError::Hub(_)) => other,
     })?;
     let module_dir = module_rel.rsplit_once('/').map_or("", |(dir, _)| dir);
@@ -574,6 +595,7 @@ pub fn load_license_policy(
         .map_err(|error| AuditError::LicenseInvalid { error })
 }
 
+#[must_use]
 pub fn tier_for_roots(
     policy: &dx_audit::license_policy::LicensePolicy,
     roots: &[String],
@@ -648,6 +670,7 @@ fn gitleaks_path(
     })
 }
 
+#[must_use]
 pub fn excluded_dirs(excludes: &[String]) -> Vec<String> {
     excludes
         .iter()
@@ -963,8 +986,7 @@ fn collect_target(
     let base = dx_audit::advisory::source_base();
     let base = base.as_deref();
     let mut advisories =
-        advisory_live::load_advisories(workspace, &key, &label, today, offline, base)
-            .map_err(fail)?;
+        load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
     advisories.append(
         &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
             .map_err(fail)?,
@@ -1306,7 +1328,15 @@ fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         unowned,
         today,
         offline,
-        ..
+        runner: _,
+        temp_dir: _,
+        pid: _,
+        nonce: _,
+        scopes: _,
+        excludes: _,
+        query_runner: _,
+        startup: _,
+        bazel_options: _,
     } = *inputs;
     let bazel = inputs.bazel();
     let (secret_findings, secrets_incomplete, diagnostics) = inputs.secrets(&bazel);
@@ -1886,7 +1916,7 @@ fn text_summary(out: &mut dyn Write, err: &mut dyn Write, s: &AuditSummary<'_>) 
 }
 
 fn severity_counts(diagnostics: &[DiagnosticEvent]) -> [u64; 3] {
-    let mut counts = [0_u64; 3];
+    let mut counts = [0u64; 3];
     for diagnostic in diagnostics {
         match diagnostic.severity {
             Severity::Info => counts[0] += 1,
@@ -1999,7 +2029,10 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         out,
         err,
         audit_today,
-        ..
+        ci: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
     } = env;
     let Some(family) = audit_family_of(invocation.command) else {
         return pre_exec(
@@ -2088,7 +2121,7 @@ fn conclude_audit(
     if let Some(accepted) = run.accepted.take() {
         return report_accepted(invocation, out, err, accepted);
     }
-    let report = dx_audit::outcome::AuditReport::aggregate(std::mem::take(&mut run.outcomes));
+    let report = dx_audit::outcome::AuditReport::aggregate(core::mem::take(&mut run.outcomes));
     let mut exit = dx_audit::outcome::exit_code(&report);
     let mut sarif_complete = !run.any_incomplete && report.incomplete().is_empty();
     let counts = severity_counts(&run.diagnostics);

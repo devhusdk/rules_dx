@@ -98,8 +98,7 @@ fn clangd_reports_diagnostic_and_definition_for_generated_sources() {
                 && item
                     .get("message")
                     .and_then(serde_json::Value::as_str)
-                    .map(|message| message.contains("unknown_identifier"))
-                    .unwrap_or(false)
+                    .is_some_and(|message| message.contains("unknown_identifier"))
         })
         .unwrap_or_else(|| panic!("undeclared identifier diagnostic, saw {diagnostics}"));
     assert_eq!(

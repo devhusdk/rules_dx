@@ -1247,8 +1247,16 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
         .map(|row| row.holder)
         .collect();
     assert_eq!(holders.len(), 2);
-    assert!(holders[0].as_deref().is_some_and(|handle_value| handle_value.contains("a1")));
-    assert!(holders[1].as_deref().is_some_and(|handle_value| handle_value.contains("a2")));
+    assert!(
+        holders[0]
+            .as_deref()
+            .is_some_and(|handle_value| handle_value.contains("a1"))
+    );
+    assert!(
+        holders[1]
+            .as_deref()
+            .is_some_and(|handle_value| handle_value.contains("a2"))
+    );
     let adopted = ops::add(&pool, &host, &second, &forced("feature/a")).expect("forced");
     assert!(adopted.reused);
     assert_eq!(adopted.slot, added.slot);
@@ -1478,13 +1486,21 @@ fn add_keeps_free_slots_with_unpushed_commits_above_the_limit() {
     let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     fs::write(left_value.path.join("n.txt"), "n\n").expect("write");
-    let _unused59 = dx_test_scratch::git(&left_value.path, &left_value.path, &["add", "n.txt"]).unwrap();
-    let _unused60 =
-        dx_test_scratch::git(&left_value.path, &left_value.path, &["commit", "--quiet", "-m", "local"]).unwrap();
+    let _unused59 =
+        dx_test_scratch::git(&left_value.path, &left_value.path, &["add", "n.txt"]).unwrap();
+    let _unused60 = dx_test_scratch::git(
+        &left_value.path,
+        &left_value.path,
+        &["commit", "--quiet", "-m", "local"],
+    )
+    .unwrap();
     host.advance(10);
     let _unused61 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
     let _unused62 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
-    assert!(pool.record(left_value.slot).is_some_and(|reader| !reader.held));
+    assert!(
+        pool.record(left_value.slot)
+            .is_some_and(|reader| !reader.held)
+    );
     host.max_slots.store(1, Ordering::SeqCst);
     let listing = ops::list(&pool, &host, true).expect("list");
     assert!(
@@ -1494,7 +1510,10 @@ fn add_keeps_free_slots_with_unpushed_commits_above_the_limit() {
             .all(|row| row.slot != Some(left_value.slot) || !row.prunable)
     );
     let _unused63 = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
-    assert!(left_value.path.exists(), "the free slot with unpushed work stays");
+    assert!(
+        left_value.path.exists(),
+        "the free slot with unpushed work stays"
+    );
     assert!(pool.record(left_value.slot).is_some());
 }
 
@@ -2237,7 +2256,10 @@ fn low_disk_still_reuses_the_newest_free_slot() {
         total: 400 * GIB,
     }]);
     let warm = ops::add(&pool, &host, &me, &create("feature/d")).expect("d");
-    assert_eq!(warm.slot, right_value.slot, "the warmest slot first, low disk or not");
+    assert_eq!(
+        warm.slot, right_value.slot,
+        "the warmest slot first, low disk or not"
+    );
 }
 
 fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf {
@@ -2784,8 +2806,8 @@ fn reclaim_keeps_the_workspace_slot() {
     let base_a = output_base(&roots, "a", &left_value.path);
     let base_b = output_base(&roots, "b", &right_value.path);
     host.script_space(&[LOW, LOW, LOW, OK]);
-    let message =
-        super::reclaim_for_build_with(&left_value.path, &fixture.cache, &host).expect("a reclaim message");
+    let message = super::reclaim_for_build_with(&left_value.path, &fixture.cache, &host)
+        .expect("a reclaim message");
     assert!(base_a.exists(), "the workspace being built keeps its base");
     assert!(!base_b.exists());
     assert!(
@@ -3052,7 +3074,10 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
     assert!(!base_b.exists());
     assert!(base_a.exists());
     assert!(base_c.exists());
-    assert_eq!(host.shutdown_paths(), vec![ch.path.clone(), right_value.path.clone()]);
+    assert_eq!(
+        host.shutdown_paths(),
+        vec![ch.path.clone(), right_value.path.clone()]
+    );
     assert_eq!(released.warnings.len(), 1);
     assert_eq!(released.warnings[0].code, "disk_low");
     assert!(
@@ -3211,7 +3236,11 @@ fn add_deletes_free_slots_idle_for_thirty_days() {
     let ch = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
     let slots: Vec<u32> = pool.records().iter().map(|record| record.slot).collect();
     assert_eq!(slots, vec![ch.slot]);
-    let leftover = if ch.slot == left_value.slot { &right_value.path } else { &left_value.path };
+    let leftover = if ch.slot == left_value.slot {
+        &right_value.path
+    } else {
+        &left_value.path
+    };
     assert!(!leftover.exists());
 }
 
@@ -3699,9 +3728,9 @@ mod hooks {
         });
         let lookup = |dir: &Path| {
             calls.set(calls.get() + 1);
-            let slot = dir
-                .ancestors()
-                .find(|path_value| path_value.starts_with("/pool") && path_value.parent() == Some(Path::new("/pool")))?;
+            let slot = dir.ancestors().find(|path_value| {
+                path_value.starts_with("/pool") && path_value.parent() == Some(Path::new("/pool"))
+            })?;
             Some((slot.to_path_buf(), lease_record(Some("a1"))))
         };
         hook::guard(&input, &who("s1", 1), &lookup)
@@ -4374,9 +4403,11 @@ mod hooks {
         let me = who("s1", 10);
         let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
         let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-        let _unused151 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
+        let _unused151 =
+            ops::release(&pool, &host, &me, &left_value.path, true).expect("release a");
         host.advance(10);
-        let _unused152 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
+        let _unused152 =
+            ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
         let base_a = output_base(&roots, "a", &left_value.path);
         let base_b = output_base(&roots, "b", &right_value.path);
         host.script_space(&[LOW, LOW, OK]);
@@ -6061,7 +6092,12 @@ fn release_keeps_the_lease_when_the_shutdown_was_interrupted() {
     assert_eq!(error.signal, Some(15));
     assert!(pool.records().iter().all(|record| record.held));
     assert_eq!(
-        dx_test_scratch::git(&left_value.path, &left_value.path, &["branch", "--show-current"]).unwrap(),
+        dx_test_scratch::git(
+            &left_value.path,
+            &left_value.path,
+            &["branch", "--show-current"]
+        )
+        .unwrap(),
         "feature/a"
     );
     let listed = dx_test_scratch::git(
@@ -6148,7 +6184,7 @@ fn git_run_removes_a_worktree_whose_dir_name_is_not_utf8() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt as _;
     let fixture = Fixture::new();
-    let dir = fixture.main.join(OsStr::from_bytes(right_value"wt-\xff"));
+    let dir = fixture.main.join(OsStr::from_bytes(b"wt-\xff"));
     let add = [
         OsStr::new("worktree"),
         OsStr::new("add"),

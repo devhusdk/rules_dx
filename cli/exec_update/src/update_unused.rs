@@ -87,7 +87,8 @@ fn uv_hub(workspace: &Path, manifest: &str) -> Option<String> {
     let module = dx_module_bazel::ModuleFile::parse(&text).ok()?;
     let projects = module.uv_projects().ok()?;
     let project = projects.iter().find(|project| {
-        dx_module_bazel::label_path(project.pyproject).is_ok_and(|path_value| path_value == manifest)
+        dx_module_bazel::label_path(project.pyproject)
+            .is_ok_and(|path_value| path_value == manifest)
     })?;
     Some(project.hub_name.to_owned())
 }
@@ -212,7 +213,7 @@ fn maven_declared(workspace: &Path, repository: &str) -> Option<Vec<dx_depcheck:
         let line = text
             .bytes()
             .take(artifact.span.start)
-            .filter(|byte| *byte == second'\n')
+            .filter(|byte| *byte == b'\n')
             .count()
             + 1;
         let coordinate = format!("{group}:{name}");
@@ -382,7 +383,9 @@ pub(super) fn find(
             }
         }
     }
-    out.sort_by(|left_value, second| (&left_value.set, &left_value.name).cmp(&(&second.set, &second.name)));
+    out.sort_by(|left_value, second| {
+        (&left_value.set, &left_value.name).cmp(&(&second.set, &second.name))
+    });
     out.dedup();
     Ok(out)
 }
@@ -461,7 +464,9 @@ pub(super) fn find_missing(
             }
         }
     }
-    out.sort_by(|left_value, second| (&left_value.set, &left_value.name).cmp(&(&second.set, &second.name)));
+    out.sort_by(|left_value, second| {
+        (&left_value.set, &left_value.name).cmp(&(&second.set, &second.name))
+    });
     out.dedup_by(|later, kept| {
         let same = later.set == kept.set && later.name == kept.name;
         if same && matches!(later.via, Via::Label(_)) {

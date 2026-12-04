@@ -252,7 +252,9 @@ pub fn validate_var(var: &str) -> Result<(), ResolveError> {
 pub fn validate_label(label: &str) -> Result<(), ResolveError> {
     if label.is_empty()
         || label.starts_with('-')
-        || label.chars().any(|ch| ch.is_whitespace() || ch.is_control())
+        || label
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
     {
         return Err(ResolveError::Usage {
             detail: format!("--label {label:?} is not a plain Bazel label"),
@@ -287,7 +289,7 @@ pub fn join_under(root: &str, rel: &str) -> PathBuf {
 
 fn stays_under_root(rel: &str) -> bool {
     !rel.starts_with(['/', '\\'])
-        && !rel.as_bytes().get(1).is_some_and(|second| *second == second':')
+        && !rel.as_bytes().get(1).is_some_and(|second| *second == b':')
         && rel.split(['/', '\\']).all(|part| part != "..")
 }
 
@@ -336,7 +338,7 @@ pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
         let mut last = [0_u8; 1];
         let _unused1 = handle.seek(SeekFrom::End(-1))?;
         handle.read_exact(&mut last)?;
-        if last != *second"\n" {
+        if last != *b"\n" {
             entry.push('\n');
         }
     }

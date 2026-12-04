@@ -55,7 +55,11 @@ fn find<'input>(shard: &'input DocIr, id: &str) -> &'input Symbol {
 #[test]
 fn maps_every_kind_with_ids_signatures_and_membership() {
     let shard = convert_ok(json!([button()]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|text_value| text_value.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [
@@ -143,7 +147,7 @@ fn config_is_recorded_on_every_symbol() {
     let shard = convert_ok(json!([button()]));
     for symbol in &shard.symbols {
         assert_eq!(symbol.extensions[0].key, "vue.config");
-        assert_eq!(symbol.extensions[0].value, second"tsconfig.json");
+        assert_eq!(symbol.extensions[0].value, b"tsconfig.json");
     }
 }
 
@@ -248,7 +252,11 @@ fn run_reports_an_unreadable_input() {
 
 #[test]
 fn parse_reads_every_flag() {
-    let args = |list: &[&str]| list.iter().map(|text_value| (*text_value).to_owned()).collect::<Vec<_>>();
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|text_value| (*text_value).to_owned())
+            .collect::<Vec<_>>()
+    };
     let ok = parse(&args(&[
         "--meta",
         "m",
@@ -293,7 +301,11 @@ fn member_and_component_names_are_escaped_in_ids() {
         "slots": [{"name": "a/../../x", "type": "any"}],
     });
     let shard = convert_ok(json!([component]));
-    let ids: Vec<&str> = shard.symbols.iter().map(|text_value| text_value.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|text_value| text_value.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [

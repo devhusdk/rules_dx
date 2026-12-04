@@ -385,17 +385,3 @@ no_copy_test(
     size = "small",
     target_under_test = "@llvm//runtimes/msvc:msvc_static_runtime_libraries",
 )
-
-cc_library(
-    name = "tests",
-    testonly = True,
-    srcs = [
-        "mingw_coff.c",
-        "msvc_fixture.cc",
-    ],
-    hdrs = [
-        "mingw_coff.h",
-        "msvc_fixture.h",
-    ],
-    visibility = ["//visibility:public"],
-)

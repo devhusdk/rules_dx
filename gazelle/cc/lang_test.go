@@ -463,10 +463,15 @@ func TestHandwrittenLibraryKeptWhenNamedDifferently(t *testing.T) {
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
 		File:         f,
-		RegularFiles: []string{"demo.cc"},
+		RegularFiles: []string{"demo.cc", "facts.cc"},
 	})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Errorf("emptied %d rules, want only the stale old", len(result.Empty))
+	}
+	for _, r := range result.Gen {
+		if r.Name() == "demo" && slices.Contains(r.AttrStrings("srcs"), "facts.cc") {
+			t.Errorf("demo srcs %v repeat facts.cc from the hand-written facts library", r.AttrStrings("srcs"))
+		}
 	}
 }
 

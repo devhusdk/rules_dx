@@ -391,7 +391,12 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			headers = append(headers, name)
 		}
 	}
-	claimed := handwrittenSources(args.File, kinds)
+	libName, _ := dirLibraryName(args, spec)
+	claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
+		// A kept library name is chosen from the sources, so any library of
+		// the kind may be the one regenerated.
+		return name == libName || spec.KeepLibraryName && kind == spec.LibraryKind
+	})
 	for src := range handwrittenTestSources(args.File, spec.Tests) {
 		claimed[src] = true
 	}
@@ -402,7 +407,17 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	sort.Strings(tests)
 	testOwns := ownsGeneratedTest(spec.Tests)
 	if len(sources) == 0 && len(headers) == 0 && len(tests) == 0 {
-		return MergeStaleOwned(args.File, language.GenerateResult{}, kinds, withoutNestedSources(args.Dir, testOwns))
+		var owns func(*rule.Rule) bool
+		if spec.OwnsByName {
+			owns = ownsByName(args.Dir, "")
+		}
+		if testOwns != nil {
+			byName := owns
+			owns = func(r *rule.Rule) bool {
+				return testOwns(r) && (byName == nil || byName(r))
+			}
+		}
+		return MergeStaleOwned(args.File, language.GenerateResult{}, kinds, withoutNestedSources(args.Dir, owns))
 	}
 	hasLib := len(sources) > 0 || len(headers) > 0
 	var lib dirLibrary
@@ -492,19 +507,11 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	var owns func(*rule.Rule) bool
 	if spec.OwnsByName {
-		owns = func(r *rule.Rule) bool {
-			if hasLib && r.Name() == lib.name {
-				return true
-			}
-			for _, attr := range []string{"srcs", "hdrs"} {
-				for _, src := range r.AttrStrings(attr) {
-					if _, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(src))); err == nil {
-						return false
-					}
-				}
-			}
-			return true
+		libName := ""
+		if hasLib {
+			libName = lib.name
 		}
+		owns = ownsByName(args.Dir, libName)
 	}
 	if testOwns != nil {
 		byName := owns
@@ -527,6 +534,24 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		}
 	}
 	return MergeStaleOwned(args.File, result, kinds, owns)
+}
+
+// ownsByName treats a rule as generated only when it is the directory library
+// or none of its srcs and hdrs exist on disk.
+func ownsByName(dir, libName string) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool {
+		if libName != "" && r.Name() == libName {
+			return true
+		}
+		for _, attr := range []string{"srcs", "hdrs"} {
+			for _, src := range r.AttrStrings(attr) {
+				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src))); err == nil {
+					return false
+				}
+			}
+		}
+		return true
+	}
 }
 
 func withoutNestedSources(dir string, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
@@ -553,7 +578,10 @@ type dirLibrary struct {
 	empty   bool
 }
 
-func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo) map[string]bool {
+// handwrittenSources returns files named by rules the generator will not
+// rewrite. A rule of an owned kind counts too, unless it is the directory
+// library itself, because the generator regenerates only that one.
+func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regenerated func(kind, name string) bool) map[string]bool {
 	named := make(map[string]bool)
 	if file == nil || file.File == nil {
 		return named
@@ -563,8 +591,14 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo) map[str
 		if !ok {
 			return
 		}
+		attrs := []string{"srcs", "hdrs", "main", "struct"}
 		if fn, ok := call.X.(*build.Ident); ok {
-			if _, owned := kinds[fn.Name]; owned || fn.Name == "filegroup" {
+			if _, owned := kinds[fn.Name]; owned {
+				if regenerated(fn.Name, ruleName(call)) {
+					return
+				}
+				attrs = []string{"srcs", "hdrs"}
+			} else if fn.Name == "filegroup" {
 				return
 			}
 		}
@@ -574,7 +608,7 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo) map[str
 				continue
 			}
 			key, ok := assign.LHS.(*build.Ident)
-			if !ok || !slices.Contains([]string{"srcs", "hdrs", "main", "struct"}, key.Name) {
+			if !ok || !slices.Contains(attrs, key.Name) {
 				continue
 			}
 			build.Walk(assign.RHS, func(v build.Expr, _ []build.Expr) {
@@ -585,6 +619,21 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo) map[str
 		}
 	})
 	return named
+}
+
+func ruleName(call *build.CallExpr) string {
+	for _, arg := range call.List {
+		assign, ok := arg.(*build.AssignExpr)
+		if !ok {
+			continue
+		}
+		if key, ok := assign.LHS.(*build.Ident); ok && key.Name == "name" {
+			if s, ok := assign.RHS.(*build.StringExpr); ok {
+				return s.Value
+			}
+		}
+	}
+	return ""
 }
 
 func exportedFiles(file *rule.File) map[string]bool {
@@ -653,15 +702,19 @@ func ExistingLibraryName(file *rule.File, kind string, sources []string) (string
 	return "", false
 }
 
-func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources, headers []string, rep Reporter) (dirLibrary, bool) {
+func dirLibraryName(args language.GenerateArgs, spec SingleDirSpec) (string, error) {
+	if args.Rel != "" {
+		return spec.DirName(args.Rel)
+	}
 	var hints []string
-	if args.Rel == "" && spec.RootHint != nil {
+	if spec.RootHint != nil {
 		hints = append(hints, spec.RootHint(args))
 	}
-	name, err := PackageTargetName(args, hints...)
-	if args.Rel != "" {
-		name, err = spec.DirName(args.Rel)
-	}
+	return PackageTargetName(args, hints...)
+}
+
+func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources, headers []string, rep Reporter) (dirLibrary, bool) {
+	name, err := dirLibraryName(args, spec)
 	if err != nil {
 		rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 		return dirLibrary{}, false

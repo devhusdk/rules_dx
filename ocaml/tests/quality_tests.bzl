@@ -1,12 +1,12 @@
 """Pin tests for the OCaml source-built tools."""
 
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//core/quality/artifacts:ocaml_duniverse.bzl", "PACKAGES", "PATCHES")
 load("//ocaml/private/quality:repos.bzl", "patch_package")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_VERSION")
 
-ZANUDA = DATA["dx_quality_pins"]["sources"]["zanuda"]
+ZANUDA = QUALITY_DATA["dx_quality_pins"]["sources"]["zanuda"]
 ZANUDA_OCAML_RANGES = ZANUDA["ocaml_ranges"]
 
 def _version(text):

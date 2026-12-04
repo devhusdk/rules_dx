@@ -1,12 +1,12 @@
 """Selection tests for standalone tool artifact repositories."""
 
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//core/private/testing:providers.bzl", "DxSubjectInfo")
 load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "EMULATED_TOOLS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS", "UNAVAILABLE_TARGET", "UNSUPPORTED_TOOLS", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "resolved_entries", "unsupported_platforms")
 
-_TOOL_ARTIFACTS = [a for t in DATA["dx_quality_tools"].values() for a in t.values()]
+_TOOL_ARTIFACTS = [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]
 
 _CONSTRAINT_LABELS = {
     "cpu_arm64": "@platforms//cpu:arm64",

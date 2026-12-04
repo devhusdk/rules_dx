@@ -3,6 +3,7 @@
 load("//core:repo.bzl", "ARCHIVE_TYPES")
 load("//core:toolchain.bzl", "digest_problems", "pin_checks")
 load("//core/private:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
+load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
 def _archive(pin):
@@ -24,9 +25,9 @@ def _checks():
             if "ghcr_scope" in pin:
                 checks += pin_checks({cell: cells[cell]}, "sha256:" + pin["sha256"])
         checks += pin_checks({c: v for c, v in cells.items() if "ghcr_scope" not in pins["cells"][c]}, pins["version"])
-    for name, pins in PINS.items() + DATA.items() + ARCHIVES.items():
+    for name, pins in PINS.items() + DATA.items() + QUALITY_DATA.items() + ARCHIVES.items():
         checks.append(expect_equal(name + " digests and urls", digest_problems(name, pins), []))
-    for name, pins in DATA.items():
+    for name, pins in DATA.items() + QUALITY_DATA.items():
         if not any([key in pins for key in ["cells", "archives", "hex"]]):
             continue
         cell_entries = pins.get("cells", {}).values()

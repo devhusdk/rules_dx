@@ -1,6 +1,6 @@
 """Unit tests for canonical platform identities."""
 
-load("//core/private:pins_data.bzl", "DATA")
+load("//core/private:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/private/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load(":hub.bzl", "ARTIFACT_PLATFORMS", "TOOL_PLATFORMS")
 load(
@@ -46,7 +46,7 @@ def platforms_tests(name):
         expect_equal("a remote executor differs from the cli host", [identity_key(host_identity("linux", "x86_64")), identity_key(execution_identity("windows", "x86_64"))], ["linux_x86_64", "windows_x86_64"]),
         expect_equal("windows arm64 stays unclaimed", is_supported_key("windows_arm64"), False),
     ]
-    for artifact in [a for t in DATA["dx_quality_tools"].values() for a in t.values()]:
+    for artifact in [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]:
         checks.append(expect_equal(
             artifact["tool"] + " " + artifact["os"] + "_" + artifact["cpu"] + " keys through the canonical mapping",
             artifact_platform_key(artifact),

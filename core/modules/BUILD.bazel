@@ -276,9 +276,13 @@ rust_test(
 run_binary(
     name = "pins_data_generated",
     srcs = ["//:MODULE.bazel"] + PINS_DATA_INPUTS,
-    outs = ["generated/pins_data.bzl"],
+    outs = [
+        "generated/pins_data.bzl",
+        "generated/quality_pins_data.bzl",
+    ],
     args = [
         "$(execpath generated/pins_data.bzl)",
+        "$(execpath generated/quality_pins_data.bzl)",
         "$(execpath //:MODULE.bazel)",
         "--",
     ] + ["$(execpath %s)" % label for label in PINS_DATA_INPUTS],
@@ -288,7 +292,10 @@ run_binary(
 write_source_files(
     name = "update_pins_data",
     check_that_out_file_exists = False,
-    files = {"//core/private:pins_data.bzl": "generated/pins_data.bzl"},
+    files = {
+        "//core/private:pins_data.bzl": "generated/pins_data.bzl",
+        "//core/private:quality_pins_data.bzl": "generated/quality_pins_data.bzl",
+    },
     visibility = ["//visibility:private"],
 )
 

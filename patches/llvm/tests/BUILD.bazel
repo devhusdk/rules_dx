@@ -4,6 +4,7 @@ load("@llvm//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
+load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
 load(
     ":msvc_analysis.bzl",
@@ -76,6 +77,14 @@ runtime_roots_macos_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":same_name_runtimes",
+)
+
+crt1_runtime_configuration_test(
+    name = "crt1_runtime_configuration_test",
+    size = "small",
+    runtime = "@llvm//runtimes/glibc:glibc_Scrt1.object",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = "@llvm//runtimes/glibc:glibc_crt1.object",
 )
 
 rust_test(
@@ -191,6 +200,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "crt1_runtime_configuration_test.bzl",
         "fuzzer_build.bzl",
         "prebuilt_runtimes_parity.bzl",
         "runtime_roots_test.bzl",

@@ -105,6 +105,7 @@ single_version_override(
         "//patches/llvm:prebuilt_runtimes.patch",
         "//patches/llvm:prebuilt_runtimes_toolchain.patch",
         "//patches/llvm:macos_adhoc_codesign.patch",
+        "//patches/llvm:glibc_crt1_runtime_configuration.patch",
     ],
     version = "0.8.27",
 )

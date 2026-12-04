@@ -215,6 +215,7 @@ rust_test(
         ":dx_release_tools",
         "//tools/testing:dx_testing",
         "@crates//:serde_json",
+        "@crates//:yaml_serde",
     ],
 )
 

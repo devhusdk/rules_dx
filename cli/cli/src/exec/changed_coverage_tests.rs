@@ -2,6 +2,13 @@ use super::test_support::*;
 use dx_exec_test_reports::changed_lines;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use std::path::Path;
+use dx_plan::args::Invocation;
+use dx_plan::resolve::base;
+use dx_testing::cli;
+use std::fs;
+use std::fs::Permissions;
+use std::io;
+use std::process::Command;
 
 const SOURCES_ASPECT: &str = "//core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
 const OWNS_A: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
@@ -270,7 +277,7 @@ fn changed_line_minimum_comes_from_dx_toml() {
     assert_eq!(gate_event(&out)["result"], "fail");
 }
 
-fn run_phase(harness: &Harness, base: impl Fn(&mut dx_plan::args::Invocation)) -> (i32, String) {
+fn run_phase(harness: &Harness, base: impl Fn(&mut Invocation)) -> (i32, String) {
     let mut phase = dx_plan::args::apply_here(
         &invocation(&["coverage", "--output=json"]),
         &harness.workspace,
@@ -349,8 +356,8 @@ fn without_the_flag_dx_runs_no_git() {
 struct RealGit;
 
 impl QueryRunner for RealGit {
-    fn run_query(&self, argv: &[String], cwd: &Path) -> std::io::Result<QueryResult> {
-        let output = std::process::Command::new(&argv[0])
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        let output = Command::new(&argv[0])
             .args(&argv[1..])
             .current_dir(cwd)
             .output()?;
@@ -369,8 +376,8 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
     let git = |args: &[&str]| dx_test_scratch::git(root, root, args).unwrap();
     let write = |path: &str, text: &str| {
         let full = root.join(path);
-        std::fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
-        std::fs::write(full, text).expect("write");
+        fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
+        fs::write(full, text).expect("write");
     };
     let body: String = (1_i32..=20_i32)
         .map(|n| format!("line_{n} = {n}\n"))
@@ -390,7 +397,7 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
     write("ws/src/my file.py", "x = 1\ny = 2\n");
     write("ws/.dx/local/state.txt", "ignored\n");
     let workspace = root.join("ws");
-    let (branch, base) = dx_plan::resolve::base::named_base(&workspace, &RealGit, None)
+    let (branch, base) = base::named_base(&workspace, &RealGit, None)
         .unwrap_or_else(|_| panic!("merge-base"));
     assert_eq!(branch, "main");
     let added = changed_lines(&workspace, &RealGit, &base).expect("changed lines");
@@ -405,13 +412,13 @@ fn real_git_keys_modified_files_under_diff_prefix_config() {
     for key in ["diff.mnemonicPrefix", "diff.noprefix"] {
         let repo = temp_dir("changed-prefix-config");
         let root = repo.path();
-        std::fs::create_dir_all(root.join("pkg")).expect("mkdir");
-        std::fs::write(root.join("pkg/A.rs"), "a\nb\n").expect("write");
+        fs::create_dir_all(root.join("pkg")).expect("mkdir");
+        fs::write(root.join("pkg/A.rs"), "a\nb\n").expect("write");
         drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
         drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
         drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
         drop(dx_test_scratch::git(root, root, &["config", key, "true"]).unwrap());
-        std::fs::write(root.join("pkg/A.rs"), "a\nb\nc\n").expect("write");
+        fs::write(root.join("pkg/A.rs"), "a\nb\nc\n").expect("write");
         let added = changed_lines(root, &RealGit, "HEAD").expect("changed lines");
         assert_eq!(added["pkg/A.rs"], [3].into_iter().collect(), "{key}");
     }
@@ -420,7 +427,7 @@ fn real_git_keys_modified_files_under_diff_prefix_config() {
 #[test]
 fn bare_test_runs_everything_without_git() {
     let harness = Harness::new("bare-no-git");
-    let words = dx_testing::cli::strings(&["test", "--output=text"]);
+    let words = cli::strings(&["test", "--output=text"]);
     let inv = dx_plan::args::parse(&words).expect("parse");
     let (_, _, err) = harness.execute_with(&inv, &harness.runner());
     assert!(harness.query.git_calls.borrow().is_empty());
@@ -431,7 +438,7 @@ fn bare_test_runs_everything_without_git() {
 #[test]
 fn explicit_affected_without_git_exits_2() {
     let harness = Harness::new("explicit-no-git");
-    let words = dx_testing::cli::strings(&["test", "--affected", "--output=text"]);
+    let words = cli::strings(&["test", "--affected", "--output=text"]);
     let inv = dx_plan::args::parse(&words).expect("parse");
     let (code, _, err) = harness.execute_with(&inv, &harness.runner());
     assert_eq!(code, 2_i32, "{err}");
@@ -445,8 +452,8 @@ fn untracked_non_utf8_source_counts_every_line() {
         "SF:src/a.py\nDA:1,1\nend_of_record\nSF:src/n.py\nDA:1,1\nDA:2,0\nend_of_record\n",
     );
     let full = harness.workspace.join("src/n.py");
-    std::fs::create_dir_all(full.parent().expect("parent")).expect("parent dir");
-    std::fs::write(&full, b"a = 1\nb = '\xe9'\n").expect("latin-1 source");
+    fs::create_dir_all(full.parent().expect("parent")).expect("parent dir");
+    fs::write(&full, b"a = 1\nb = '\xe9'\n").expect("latin-1 source");
     script_changes(&harness, "", "src/n.py\0");
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
@@ -466,8 +473,8 @@ fn unreadable_untracked_source_is_unavailable() {
     );
     harness.write_source("src/n.py", "a = 1\n");
     let full = harness.workspace.join("src/n.py");
-    std::fs::set_permissions(&full, std::fs::Permissions::from_mode(0o000)).expect("chmod");
-    if std::fs::read(&full).is_ok() {
+    fs::set_permissions(&full, Permissions::from_mode(0o000)).expect("chmod");
+    if fs::read(&full).is_ok() {
         return;
     }
     script_changes(&harness, "", "src/n.py\0");

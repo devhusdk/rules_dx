@@ -4,6 +4,10 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 use std::rc::Rc;
+use dx_update::backend;
+use dx_update::backend::UV_VERSION_LINE;
+use std::fs;
+use th::PathBuf;
 
 pub(in super) struct ScriptRunner {
     pub calls: Rc<RefCell<Vec<Vec<String>>>>,
@@ -13,14 +17,14 @@ pub(in super) struct ScriptRunner {
     pub pinned: bool,
     pub version: Option<String>,
     pub launches: RefCell<Vec<Launch>>,
-    pub writes: RefCell<Vec<(std::path::PathBuf, Vec<u8>)>>,
+    pub writes: RefCell<Vec<(std::paPathBuf, Vec<u8>)>>,
     pub staged_outputs: RefCell<Vec<(String, Vec<u8>)>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in super) struct Launch {
     pub argv: Vec<String>,
-    pub cwd: std::path::PathBuf,
+    pub cwd: std::paPathBuf,
     pub env: Vec<(String, String)>,
     pub hermetic: bool,
 }
@@ -51,7 +55,7 @@ impl ScriptRunner {
             io_error: false,
             hermetic_envs: RefCell::new(Vec::new()),
             pinned: true,
-            version: Some(dx_update::backend::UV_VERSION_LINE.to_owned()),
+            version: Some(UV_VERSION_LINE.to_owned()),
             launches: RefCell::new(Vec::new()),
             writes: RefCell::new(Vec::new()),
             staged_outputs: RefCell::new(Vec::new()),
@@ -79,7 +83,7 @@ impl ScriptRunner {
         });
         self.calls.borrow_mut().push(argv.to_vec());
         for (path, bytes) in self.writes.borrow_mut().drain(..) {
-            std::fs::write(&path, bytes)?;
+            fs::write(&path, bytes)?;
         }
         let folder = argv
             .iter()
@@ -95,7 +99,7 @@ impl ScriptRunner {
             });
         if let Some(folder) = folder {
             for (name, bytes) in self.staged_outputs.borrow_mut().drain(..) {
-                std::fs::write(Path::new(&folder).join(name), bytes)?;
+                fs::write(Path::new(&folder).join(name), bytes)?;
             }
         }
         let key = Self::key_for(argv);
@@ -113,7 +117,7 @@ impl ScriptRunner {
                 .unwrap_or_default();
             format!("consumer-uv:{dir}")
         } else if let Some(dir) = argv
-            .contains(&dx_update::backend::pnpm_label())
+            .contains(&backend::pnpm_label())
             .then(|| argv.iter().skip_while(|arg| *arg != "--dir").nth(1))
             .flatten()
             .filter(|dir| dx_path::posix_str(dir).contains("/consumer-npm/"))
@@ -131,13 +135,13 @@ impl ScriptRunner {
             format!("consumer-cargo:{repository}")
         } else if argv.contains(&"//rust/tests/fixtures/hello:hello".to_owned()) {
             "cargo".to_owned()
-        } else if argv.contains(&dx_update::backend::pnpm_label())
+        } else if argv.contains(&backend::pnpm_label())
             && argv
                 .iter()
                 .any(|arg| arg.contains("javascript/private/quality"))
         {
             "npm-tools".to_owned()
-        } else if argv.contains(&dx_update::backend::pnpm_label()) {
+        } else if argv.contains(&backend::pnpm_label()) {
             "npm".to_owned()
         } else if argv.contains(&maven_pin()) {
             "maven".to_owned()

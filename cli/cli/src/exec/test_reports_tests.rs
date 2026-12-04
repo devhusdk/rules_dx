@@ -1,4 +1,8 @@
 use super::test_support::*;
+use dx_plan::args;
+use dx_plan::args::AffectedHandoff;
+use dx_plan::args::ArgsError;
+use std::fs;
 
 fn missing_uri(name: &str) -> String {
     if cfg!(windows) {
@@ -26,7 +30,7 @@ fn test_junit_file_report_succeeds() {
     let (code, out, _) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0_i32, "{out}");
     assert!(out.contains("Wrote junit report to out.xml."));
-    let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
+    let document = fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("<testsuites name=\"dx\""), "{text}");
     assert!(text.contains("<testsuite name=\"//a:t\""), "{text}");
@@ -121,7 +125,7 @@ fn coverage_lcov_file_report_succeeds() {
     };
     let (code, out, _) = harness.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
     assert_eq!(code, 0_i32, "{out}");
-    let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
+    let document = fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, MINIMAL_LCOV.as_bytes());
 }
 
@@ -270,15 +274,15 @@ fn check_coverage_phase_applies_the_dx_toml_minimum() {
     let harness = coverage_harness("cov-threshold-config-check", HALF_LCOV.as_bytes());
     let harness = with_sources(harness, PY_SOURCES);
     harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
-    let mut check = dx_plan::args::apply_here(
+    let mut check = args::apply_here(
         &invocation(&["check", "--affected", "--coverage", "--output=text"]),
         &harness.workspace,
         &harness.cwd,
     )
     .expect("resolve workspace");
-    check.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+    check.affected_handoff = Some(AffectedHandoff {
         coverage_tests: vec!["//a:t".to_owned()],
-        ..dx_plan::args::AffectedHandoff::default()
+        ..AffectedHandoff::default()
     });
     let phase = check
         .umbrella_request()
@@ -338,8 +342,8 @@ fn coverage_min_coverage_fails_without_executable_lines() {
 fn coverage_min_coverage_rejects_invalid_markers() {
     let harness = Harness::new("cov-threshold-markers");
     let source = harness.workspace.join("src/lib.rs");
-    std::fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
-    std::fs::write(&source, "// LCOV_EXCL_LINE\nfn a() {}\n").expect("write");
+    fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
+    fs::write(&source, "// LCOV_EXCL_LINE\nfn a() {}\n").expect("write");
     let uri = write_bep_artifact(
         &harness,
         "coverage.dat",
@@ -363,8 +367,8 @@ fn coverage_min_coverage_rejects_invalid_markers() {
 fn coverage_min_coverage_counts_d_sources() {
     let harness = Harness::new("cov-threshold-d");
     let source = harness.workspace.join("src/adder.d");
-    std::fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
-    std::fs::write(&source, "int add(int a, int b) {\n    return a + b;\n}\n").expect("write");
+    fs::create_dir_all(source.parent().expect("parent")).expect("mkdir");
+    fs::write(&source, "int add(int a, int b) {\n    return a + b;\n}\n").expect("write");
     let uri = write_bep_artifact(
         &harness,
         "coverage.dat",
@@ -488,7 +492,7 @@ fn coverage_sources_report_lists_owned_and_absent() {
     ]);
     assert_eq!(code, 0_i32, "{err}");
     let document: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&path).expect("sources report")).unwrap();
+        serde_json::from_slice(&fs::read(&path).expect("sources report")).unwrap();
     assert_eq!(document["record_version"], serde_json::json!(2_i32));
     assert_eq!(document["orphans"], serde_json::json!([]));
     assert_eq!(document["absent"], serde_json::json!(["src/b.py"]));
@@ -504,8 +508,8 @@ const ORPHAN_MANIFEST: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
 const ORPHAN_MESSAGE: &str = "tracked source not owned by any Bazel target: src/orphan.py";
 
 fn script_checkout(harness: &Harness) {
-    std::fs::create_dir_all(harness.workspace.join("src")).expect("mkdir");
-    std::fs::write(harness.workspace.join("src/BUILD.bazel"), "").expect("build");
+    fs::create_dir_all(harness.workspace.join("src")).expect("mkdir");
+    fs::write(harness.workspace.join("src/BUILD.bazel"), "").expect("build");
     harness.query.script_checkout_git(0, "true\n");
     harness.query.script_checkout_git(0, "abc123\n");
     harness.query.script_checkout_git(0, "");
@@ -541,7 +545,7 @@ fn coverage_tracked_orphan_is_a_notice_without_minimum() {
     assert_eq!(code, 0_i32, "{err}");
     assert!(err.contains(ORPHAN_MESSAGE), "{err}");
     let document: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&path).expect("sources report")).unwrap();
+        serde_json::from_slice(&fs::read(&path).expect("sources report")).unwrap();
     assert_eq!(document["orphans"], serde_json::json!(["src/orphan.py"]));
     assert_eq!(
         document["candidate"],
@@ -947,13 +951,13 @@ fn test_missing_bep_keeps_bazel_code() {
         serde_json::json!(2_i32)
     );
     let document: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(harness.workspace.join("r.json")).expect("results report"),
+        &fs::read(harness.workspace.join("r.json")).expect("results report"),
     )
     .expect("results json");
     assert_eq!(document["exit_code"], serde_json::json!(2_i32));
     assert_eq!(document["complete"], serde_json::json!(false));
     assert_eq!(document["results"], serde_json::json!([]));
-    let junit = std::fs::read_to_string(harness.workspace.join("j.xml")).expect("junit");
+    let junit = fs::read_to_string(harness.workspace.join("j.xml")).expect("junit");
     assert!(junit.contains("dx.infrastructure"), "{junit}");
     assert!(junit.contains("build events are unavailable"), "{junit}");
 }
@@ -991,7 +995,7 @@ fn test_cut_off_bep_keeps_bazel_code_and_results() {
         "{out}"
     );
     let document: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(harness.workspace.join("r.json")).expect("results report"),
+        &fs::read(harness.workspace.join("r.json")).expect("results report"),
     )
     .expect("results json");
     assert_eq!(document["exit_code"], serde_json::json!(37_i32));
@@ -999,7 +1003,7 @@ fn test_cut_off_bep_keeps_bazel_code_and_results() {
     let results = document["results"].as_array().expect("results");
     assert_eq!(results.len(), 1, "{document}");
     assert_eq!(results[0]["target"], serde_json::json!("//a:t"));
-    let junit = std::fs::read_to_string(harness.workspace.join("j.xml")).expect("junit");
+    let junit = fs::read_to_string(harness.workspace.join("j.xml")).expect("junit");
     assert!(junit.contains("<testsuite name=\"//a:t\""), "{junit}");
 }
 
@@ -1035,7 +1039,7 @@ fn coverage_missing_bep_keeps_bazel_code() {
 fn test_ignores_non_xml_entries() {
     let harness = Harness::new("test-ignore-log");
     let xml = write_bep_artifact(&harness, "ok.xml", MINIMAL_TEST_XML.as_bytes());
-    std::fs::write(harness.temp.join("ok.log"), b"log").expect("log");
+    fs::write(harness.temp.join("ok.log"), b"log").expect("log");
     let log_uri = format!("file://{}", harness.temp.join("ok.log").display());
     let harness = Harness {
         raw_bep: Some(vec![test_result_line(
@@ -1455,7 +1459,7 @@ fn coverage_partial_report_is_written_and_marked_incomplete() {
         err.contains("coverage.dat for //a:missing"),
         "the partial report names the missing target artifact: {err}"
     );
-    let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
+    let document = fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, MINIMAL_LCOV.as_bytes());
 }
 
@@ -1697,7 +1701,7 @@ fn test_report_json_emits_report_event() {
 
 #[test]
 fn test_rejects_diff_output_at_parse() {
-    let err = dx_plan::args::parse(
+    let err = args::parse(
         &["test", "--diff", "--report=junit=out.xml"]
             .iter()
             .map(ToString::to_string)
@@ -1706,7 +1710,7 @@ fn test_rejects_diff_output_at_parse() {
     .expect_err("diff rejected");
     assert_eq!(
         err,
-        dx_plan::args::ArgsError::UnsupportedOption {
+        ArgsError::UnsupportedOption {
             command: "test",
             option: "--diff".to_owned(),
         }
@@ -1741,7 +1745,7 @@ fn coverage_lcov_without_trailing_newline_gets_newline() {
     };
     let (code, out, _) = harness.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
     assert_eq!(code, 0_i32, "{out}");
-    let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
+    let document = fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert!(document.ends_with(b"\n"), "{document:?}");
 }
 
@@ -1794,7 +1798,7 @@ fn test_file_outputs_skip_bazel_info() {
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0_i32, "{out}{err}");
-    let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
+    let document = fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("tests=\"1\""), "{text}");
     assert!(harness.query.info_calls.borrow().is_empty());
@@ -1811,8 +1815,8 @@ fn test_bytestream_outputs_resolve_through_info_testlogs() {
         harness.temp.display(),
     ));
     let root = testlogs.join("a").join("t");
-    std::fs::create_dir_all(&root).expect("testlogs dir");
-    std::fs::write(root.join("test.xml"), MINIMAL_TEST_XML).expect("test.xml");
+    fs::create_dir_all(&root).expect("testlogs dir");
+    fs::write(root.join("test.xml"), MINIMAL_TEST_XML).expect("test.xml");
     let harness = Harness {
         raw_bep: Some(vec![test_result_line(
             "//a:t",
@@ -1825,7 +1829,7 @@ fn test_bytestream_outputs_resolve_through_info_testlogs() {
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0_i32, "{out}{err}");
-    let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
+    let document = fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("tests=\"1\""), "{text}");
     let calls = harness.query.info_calls.borrow();
@@ -1860,8 +1864,8 @@ fn test_bytestream_outputs_resolve_through_configuration_mnemonic() {
         .join("testlogs")
         .join("a")
         .join("t");
-    std::fs::create_dir_all(&root).expect("testlogs dir");
-    std::fs::write(root.join("test.xml"), MINIMAL_TEST_XML).expect("test.xml");
+    fs::create_dir_all(&root).expect("testlogs dir");
+    fs::write(root.join("test.xml"), MINIMAL_TEST_XML).expect("test.xml");
     let configuration = serde_json::json!({
         "id": {"configuration": {"id": "cfgST"}},
         "configuration": {"mnemonic": "k8-fastbuild-ST-x"},
@@ -1890,7 +1894,7 @@ fn test_bytestream_outputs_resolve_through_configuration_mnemonic() {
     let (code, out, err) = harness.run(&["test", "--output=json", "--report=junit=out.xml"]);
     assert_eq!(code, 0_i32, "{out}{err}");
     assert!(!out.contains("incomplete_results"), "{out}");
-    let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
+    let document = fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("tests=\"1\""), "{text}");
 }
@@ -1905,8 +1909,8 @@ fn test_info_carries_startup_options_before_the_verb() {
         harness.temp.join("execroot").display(),
     ));
     let root = testlogs.join("a").join("t");
-    std::fs::create_dir_all(&root).expect("testlogs dir");
-    std::fs::write(root.join("test.xml"), MINIMAL_TEST_XML).expect("test.xml");
+    fs::create_dir_all(&root).expect("testlogs dir");
+    fs::write(root.join("test.xml"), MINIMAL_TEST_XML).expect("test.xml");
     let harness = Harness {
         raw_bep: Some(vec![test_result_line(
             "//a:t",
@@ -1942,12 +1946,12 @@ fn test_sharded_and_retried_bytestream_outputs_keep_identity() {
         .script_info(&format!("bazel-testlogs: {}\n", testlogs.display()));
     let unit = testlogs.join("a").join("t");
     let attempts = unit.join("shard_1_of_2").join("test_attempts");
-    std::fs::create_dir_all(&attempts).expect("attempt dir");
-    std::fs::create_dir_all(unit.join("shard_2_of_2")).expect("shard dir");
-    std::fs::write(attempts.join("attempt_1.xml"), MINIMAL_TEST_XML).expect("attempt xml");
-    std::fs::write(unit.join("shard_1_of_2").join("test.xml"), MINIMAL_TEST_XML)
+    fs::create_dir_all(&attempts).expect("attempt dir");
+    fs::create_dir_all(unit.join("shard_2_of_2")).expect("shard dir");
+    fs::write(attempts.join("attempt_1.xml"), MINIMAL_TEST_XML).expect("attempt xml");
+    fs::write(unit.join("shard_1_of_2").join("test.xml"), MINIMAL_TEST_XML)
         .expect("shard xml");
-    std::fs::write(unit.join("shard_2_of_2").join("test.xml"), MINIMAL_TEST_XML)
+    fs::write(unit.join("shard_2_of_2").join("test.xml"), MINIMAL_TEST_XML)
         .expect("shard xml");
     let entry = || {
         vec![(
@@ -1966,7 +1970,7 @@ fn test_sharded_and_retried_bytestream_outputs_keep_identity() {
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0_i32, "{out}{err}");
-    let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
+    let document = fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("tests=\"3\""), "{text}");
 }
@@ -1985,7 +1989,7 @@ fn two_runs_of_one_label_render_distinct_case_names() {
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0_i32, "{out}{err}");
-    let text = std::fs::read_to_string(harness.workspace.join("out.xml")).expect("junit");
+    let text = fs::read_to_string(harness.workspace.join("out.xml")).expect("junit");
     assert!(
         text.contains(r#"<testcase name="passes [run=0]""#),
         "{text}"
@@ -2016,7 +2020,7 @@ fn invalid_utf8_test_xml_still_counts() {
         ),
         "{err}"
     );
-    let text = std::fs::read_to_string(harness.workspace.join("out.xml")).expect("junit");
+    let text = fs::read_to_string(harness.workspace.join("out.xml")).expect("junit");
     assert!(text.contains(r#"<testcase name="raw""#), "{text}");
 }
 
@@ -2057,8 +2061,8 @@ fn test_unreadable_bytestream_names_label_and_identity() {
 fn test_workspace_fallback_survives_without_info() {
     let harness = Harness::new("test-no-info");
     let root = harness.workspace.join("bazel-testlogs").join("a").join("t");
-    std::fs::create_dir_all(&root).expect("testlogs dir");
-    std::fs::write(root.join("test.xml"), MINIMAL_TEST_XML).expect("test.xml");
+    fs::create_dir_all(&root).expect("testlogs dir");
+    fs::write(root.join("test.xml"), MINIMAL_TEST_XML).expect("test.xml");
     let harness = Harness {
         raw_bep: Some(vec![test_result_line(
             "//a:t",
@@ -2167,7 +2171,7 @@ fn the_passed_count_matches_the_results_report() {
     let outcomes = events_of_kind(&events, "test_outcome");
     assert!(outcomes.is_empty(), "{out}");
     let results: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(harness.workspace.join("res.json")).expect("results report"),
+        &fs::read(harness.workspace.join("res.json")).expect("results report"),
     )
     .expect("results json");
     let entries = results["results"].as_array().expect("results");
@@ -2279,7 +2283,7 @@ fn test_flaky_result_reports_passed_after_retry() {
     );
     let read_results = || -> serde_json::Value {
         serde_json::from_slice(
-            &std::fs::read(harness.workspace.join("res.json")).expect("results report"),
+            &fs::read(harness.workspace.join("res.json")).expect("results report"),
         )
         .expect("results json")
     };
@@ -2532,7 +2536,7 @@ fn test_zero_case_xml_reports_zero_counts() {
     let events = json_events(&out);
     assert!(events_of_kind(&events, "test_outcome").is_empty(), "{out}");
     let results: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(harness.workspace.join("res.json")).expect("results report"),
+        &fs::read(harness.workspace.join("res.json")).expect("results report"),
     )
     .expect("results json");
     let entry = &results["results"][0];
@@ -2697,7 +2701,7 @@ fn test_complete_run_passes() {
     let (code, _, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
     assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
-    let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
+    let document = fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("<testsuite name=\"//a:t\""), "{text}");
 }
@@ -2741,8 +2745,8 @@ fn test_label_pattern_without_tests_reports_no_tests() {
         bazel_code: 4,
         ..Harness::new("test-no-tests-pattern")
     };
-    std::fs::create_dir_all(harness.workspace.join("a")).expect("mkdir");
-    std::fs::write(harness.workspace.join("a/BUILD.bazel"), "").expect("build");
+    fs::create_dir_all(harness.workspace.join("a")).expect("mkdir");
+    fs::write(harness.workspace.join("a/BUILD.bazel"), "").expect("build");
     let (code, out, err) = harness.run(&["test", "--output=json", "//a/..."]);
     assert_eq!(code, 4_i32, "{out}{err}");
     let events = json_events(&out);
@@ -3067,7 +3071,7 @@ fn test_coverage_outcomes_mark_only_final_attempt_evidence() {
         serde_json::json!({"passed": 1_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
     let results: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(harness.workspace.join("res.json")).expect("results report"),
+        &fs::read(harness.workspace.join("res.json")).expect("results report"),
     )
     .expect("results json");
     let entries = results["results"].as_array().expect("results");
@@ -3115,7 +3119,7 @@ fn a_result_without_xml_beside_one_with_xml_is_incomplete() {
             ),
             "{err}"
         );
-    let document = std::fs::read_to_string(harness.workspace.join("out.xml")).expect("junit");
+    let document = fs::read_to_string(harness.workspace.join("out.xml")).expect("junit");
     assert!(
         document.contains("<testsuite name=\"//a:ok\""),
         "{document}"
@@ -3185,7 +3189,7 @@ fn readable_reports_emit_each_case_with_its_identity() {
         ])
     );
     let document: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(harness.workspace.join("res.json")).expect("results report"),
+        &fs::read(harness.workspace.join("res.json")).expect("results report"),
     )
     .expect("results json");
     let entries = document["results"].as_array().expect("results");
@@ -3380,7 +3384,7 @@ fn passed_count_is_per_run_and_shard() {
     assert_eq!(tests["passed"], serde_json::json!(4_i32), "{out}");
     assert_eq!(tests["failed"], serde_json::json!(0_i32), "{out}");
     let results: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(harness.workspace.join("res.json")).expect("results report"),
+        &fs::read(harness.workspace.join("res.json")).expect("results report"),
     )
     .expect("results json");
     let passed = results["results"]
@@ -3436,7 +3440,7 @@ fn default_results_report_failure_fails_the_run() {
         )]),
         ..harness
     };
-    std::fs::create_dir_all(harness.workspace.join(".dx/local/results.json")).expect("block");
+    fs::create_dir_all(harness.workspace.join(".dx/local/results.json")).expect("block");
     let (code, out, _) = harness.run(&["test", "--output=json"]);
     assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
@@ -3468,7 +3472,7 @@ fn default_results_report_failure_keeps_the_bazel_code() {
         )]),
         ..harness
     };
-    std::fs::create_dir_all(harness.workspace.join(".dx/local/results.json")).expect("block");
+    fs::create_dir_all(harness.workspace.join(".dx/local/results.json")).expect("block");
     let (code, out, _) = harness.run(&["test", "--output=json"]);
     assert_eq!(code, 3_i32, "{out}");
     let events = json_events(&out);
@@ -3492,7 +3496,7 @@ fn results_document_run_id_matches_command_finished() {
     let events = json_events(&out);
     let finished = events.last().expect("command_finished");
     let run_id = finished["run_id"].as_str().expect("run_id in event");
-    let file = std::fs::read_to_string(harness.workspace.join(".dx/local/results.json"))
+    let file = fs::read_to_string(harness.workspace.join(".dx/local/results.json"))
         .expect("results file");
     let document: serde_json::Value = serde_json::from_str(&file).expect("json");
     assert_eq!(document["run_id"], run_id);
@@ -3521,7 +3525,7 @@ fn explicit_results_report_carries_the_run_id() {
     let finished = events.last().expect("command_finished");
     let run_id = finished["run_id"].as_str().expect("run_id in event");
     let file =
-        std::fs::read_to_string(harness.workspace.join("elsewhere.json")).expect("results file");
+        fs::read_to_string(harness.workspace.join("elsewhere.json")).expect("results file");
     let document: serde_json::Value = serde_json::from_str(&file).expect("json");
     assert_eq!(document["run_id"], run_id);
     assert!(!harness.workspace.join(".dx/local/results.json").exists());
@@ -3566,7 +3570,7 @@ fn case_detail_is_bounded_and_says_so() {
     assert!(message.chars().all(|c| c == 'é'));
     assert!(outcome.get("failing_cases_omitted").is_none(), "{out}");
     let document: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(harness.workspace.join("res.json")).expect("results report"),
+        &fs::read(harness.workspace.join("res.json")).expect("results report"),
     )
     .expect("results json");
     let cases = document["results"][0]["cases"].as_array().expect("cases");
@@ -4022,7 +4026,7 @@ fn coverage_fails_when_collectorless_tests_mix_with_lcov() {
     ]);
     assert_eq!(code, 1_i32, "{err}");
     assert_eq!(err.matches("no_coverage_collector").count(), 1, "{err}");
-    let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
+    let document = fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, MINIMAL_LCOV.as_bytes());
 }
 
@@ -4115,7 +4119,7 @@ fn coverage_reports_kcov_lcov_from_untagged_zig_tests() {
     ]);
     assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("no coverage collector"), "{err}");
-    let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
+    let document = fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, kcov.as_bytes());
 }
 
@@ -4144,7 +4148,7 @@ fn coverage_reports_kcov_lcov_from_untagged_fortran_tests() {
     ]);
     assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("no coverage collector"), "{err}");
-    let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
+    let document = fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, kcov.as_bytes());
 }
 
@@ -4173,7 +4177,7 @@ fn coverage_reports_bisect_lcov_from_untagged_ocaml_tests() {
     ]);
     assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("no coverage collector"), "{err}");
-    let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
+    let document = fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, lcov.as_bytes());
 }
 

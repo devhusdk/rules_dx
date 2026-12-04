@@ -12,6 +12,7 @@ use dx_plan::args::{BuildMode, Invocation};
 use dx_plan::plan::{plan_run, shell_join};
 use dx_plan::resolve::{QueryRunner, exclude, resolve, run_label_query_file};
 use dx_process::Runner;
+use std::fs;
 
 const DEFAULT_SECONDS: u64 = 60;
 const CRASH_EXIT: i32 = 77;
@@ -32,7 +33,7 @@ fn out_dir(label: &str) -> String {
 }
 
 fn newest_crash(workspace: &Path, dir: &str) -> Option<String> {
-    let entries = std::fs::read_dir(workspace.join(dir)).ok()?;
+    let entries = fs::read_dir(workspace.join(dir)).ok()?;
     let newest = entries
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("crash-"))
@@ -108,7 +109,7 @@ fn fuzz_targets(
     let mut status = 0_i32;
     for label in &labels {
         let dir = out_dir(label);
-        if let Err(error) = std::fs::create_dir_all(workspace.join(&dir)) {
+        if let Err(error) = fs::create_dir_all(workspace.join(&dir)) {
             dx_output::write_stderr(err, format_args!("dx: cannot create {dir}: {error}\n"));
             return 1;
         }

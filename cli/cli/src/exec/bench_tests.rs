@@ -1,4 +1,5 @@
 use super::test_support::{Harness, write_bep_artifact};
+use std::fs;
 
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = !0u32;
@@ -124,7 +125,7 @@ fn bench_prints_the_table_and_writes_last_json() {
         assert!(bazel.contains(&flag.to_owned()), "{flag} in {bazel:?}");
     }
     assert!(bazel.contains(&"//app:parse_bench".to_owned()), "{bazel:?}");
-    let last = std::fs::read_to_string(harness.workspace.join(".dx/local/bench/last.json"))
+    let last = fs::read_to_string(harness.workspace.join(".dx/local/bench/last.json"))
         .expect("last.json");
     let last: serde_json::Value = serde_json::from_str(&last).expect("json");
     assert_eq!(last["schema"], "dx-bench/v1");
@@ -144,8 +145,8 @@ fn bench_reads_bytestream_test_outputs_through_info_roots() {
         .join("app")
         .join("parse_bench")
         .join("test.outputs");
-    std::fs::create_dir_all(&dir).expect("testlogs dir");
-    std::fs::write(
+    fs::create_dir_all(&dir).expect("testlogs dir");
+    fs::write(
         dir.join("outputs.zip"),
         zip_with("dx-bench.json", HAND_MADE.as_bytes()),
     )
@@ -205,7 +206,7 @@ fn compare_run(name: &str, current: f64, baseline: f64, fail_on: &str) -> (i32, 
         name,
         Some(zip_with("dx-bench.json", doc(current).as_bytes())),
     );
-    std::fs::write(harness.workspace.join("a.json"), doc(baseline)).expect("baseline");
+    fs::write(harness.workspace.join("a.json"), doc(baseline)).expect("baseline");
     harness.run(&["bench", "--compare", "a.json", fail_on, "--output=json"])
 }
 
@@ -234,7 +235,7 @@ fn compare_adds_baseline_columns_to_the_table() {
         "bench-cmp-table",
         Some(zip_with("dx-bench.json", doc(13.0).as_bytes())),
     );
-    std::fs::write(harness.workspace.join("a.json"), doc(10.0)).expect("baseline");
+    fs::write(harness.workspace.join("a.json"), doc(10.0)).expect("baseline");
     let (code, out, err) = harness.run(&["bench", "--compare", "a.json"]);
     assert_eq!(code, 0_i32, "{err}");
     assert!(out.contains("baseline  delta %"), "{out}");

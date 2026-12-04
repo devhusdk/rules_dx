@@ -6,6 +6,11 @@ use dx_plan::args::{Command, Invocation};
 use dx_testing::cli::json_events;
 use serde_json::Value;
 use std::cell::RefCell;
+use dx_plan::args;
+use dx_plan::args::AffectedHandoff;
+use dx_plan::plan;
+use dx_testing::cli;
+use std::fs;
 
 fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Vec<(Option<&'static str>, String)>) {
     let harness = umbrella_clean(name);
@@ -21,9 +26,9 @@ fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Vec<(Option<&'static str>
 }
 
 fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocation {
-    let parsed = dx_plan::args::parse_with_ci(&dx_testing::cli::strings(words), &|_| None, false)
+    let parsed = args::parse_with_ci(&cli::strings(words), &|_| None, false)
         .expect("parse");
-    dx_plan::args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
+    args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
 }
 
 type BothWays = ([Vec<(PhaseRun, String, String)>; 2], [Vec<Vec<String>>; 2]);
@@ -77,7 +82,7 @@ fn both_ways_for(
 }
 
 fn leftover_events(harness: &Harness) -> Vec<String> {
-    std::fs::read_dir(&harness.temp)
+    fs::read_dir(&harness.temp)
         .expect("temp")
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
@@ -146,11 +151,11 @@ const TYPECHECK_TARGET: &str = "//a:t";
 
 fn affected_scopes(harness: &Harness) -> Invocation {
     let mut inv = umbrella_invocation(harness, &["check", "--output=json"]);
-    inv.targets = dx_testing::cli::strings(&[FORMAT_TARGET, LINT_TARGET, TYPECHECK_TARGET]);
-    inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
-        format: dx_testing::cli::strings(&[FORMAT_TARGET]),
-        lint: dx_testing::cli::strings(&[FORMAT_TARGET, LINT_TARGET]),
-        typecheck: dx_testing::cli::strings(&[FORMAT_TARGET, LINT_TARGET, TYPECHECK_TARGET]),
+    inv.targets = cli::strings(&[FORMAT_TARGET, LINT_TARGET, TYPECHECK_TARGET]);
+    inv.affected_handoff = Some(AffectedHandoff {
+        format: cli::strings(&[FORMAT_TARGET]),
+        lint: cli::strings(&[FORMAT_TARGET, LINT_TARGET]),
+        typecheck: cli::strings(&[FORMAT_TARGET, LINT_TARGET, TYPECHECK_TARGET]),
         ..Default::default()
     });
     inv
@@ -271,7 +276,7 @@ fn check_runs_generate_and_one_quality_build_with_every_command_aspect() {
     assert_eq!(builds.len(), 2, "{builds:?}");
     let passed = aspects_of(&builds[1]);
     for command in [Command::Format, Command::Lint, Command::Typecheck] {
-        for aspect in dx_plan::plan::bundles(&[command], None).aspects {
+        for aspect in plan::bundles(&[command], None).aspects {
             assert!(
                 passed.iter().any(|name| name == aspect),
                 "{aspect} missing from {passed:?}"
@@ -335,11 +340,11 @@ fn the_shared_build_bundles_the_families_of_every_phase_scope() {
     harness.write_source("tool/BUILD.bazel", "");
     harness.write_source("tool/main.py", "x = 1\n");
     let mut inv = umbrella_invocation(&harness, &["check", "--output=json"]);
-    inv.targets = dx_testing::cli::strings(&["//docs:guide", "//tool:main"]);
-    inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
-        format: dx_testing::cli::strings(&["//docs:guide"]),
-        lint: dx_testing::cli::strings(&["//docs:guide", "//tool:main"]),
-        typecheck: dx_testing::cli::strings(&["//docs:guide", "//tool:main"]),
+    inv.targets = cli::strings(&["//docs:guide", "//tool:main"]);
+    inv.affected_handoff = Some(AffectedHandoff {
+        format: cli::strings(&["//docs:guide"]),
+        lint: cli::strings(&["//docs:guide", "//tool:main"]),
+        typecheck: cli::strings(&["//docs:guide", "//tool:main"]),
         ..Default::default()
     });
     let (_, builds) = both_ways_for(&harness, &[], &inv);

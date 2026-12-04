@@ -1,6 +1,7 @@
 use super::super::delivery_sink::{Fault, Sink};
 use super::super::test_support::*;
 use std::io;
+use std::fs;
 
 const SOURCE: &str = "rust/tests/fixtures/hello/BUILD.bazel";
 
@@ -20,7 +21,7 @@ fn launches(harness: &Harness) -> usize {
 }
 
 fn source(harness: &Harness) -> Vec<u8> {
-    std::fs::read(harness.workspace.join(SOURCE)).expect("source")
+    fs::read(harness.workspace.join(SOURCE)).expect("source")
 }
 
 #[test]

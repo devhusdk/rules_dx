@@ -4,6 +4,8 @@ use dx_exec_core::common::{ExecError, collect_targets};
 use dx_path::{PathProblem, WorkspaceRelativePath};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::fmt::Display;
+use std::fs;
 
 pub(in crate) type ManagedCodegenCollection = (Vec<dx_bep::TargetOutput>, dx_codegen::CollectedPlan);
 
@@ -37,7 +39,7 @@ fn logical_path(path: &str) -> Result<WorkspaceRelativePath, ExecError> {
     })
 }
 
-fn invalid_plan(reason: impl std::fmt::Display) -> dx_error::DxError {
+fn invalid_plan(reason: impl Display) -> dx_error::DxError {
     dx_error::DxError::failure(format!("invalid codegen plan: {reason}"))
 }
 
@@ -123,11 +125,11 @@ pub(in crate) fn stage_codegen_generation(
         }
         let leaf = resolved.path.join_to_root(&dir);
         if let Some(parent) = leaf.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| {
+            fs::create_dir_all(parent).map_err(|e| {
                 dx_error::DxError::failure(format!("cannot create {}: {e}", parent.display()))
             })?;
         }
-        let needs_link = match std::fs::symlink_metadata(&leaf) {
+        let needs_link = match fs::symlink_metadata(&leaf) {
             Ok(meta) => {
                 if meta.file_type().is_dir() && !meta.file_type().is_symlink() {
                     return Err(invalid_plan(format!(
@@ -135,10 +137,10 @@ pub(in crate) fn stage_codegen_generation(
                         entry.logical_path
                     )));
                 }
-                match std::fs::read_link(&leaf) {
+                match fs::read_link(&leaf) {
                     Ok(current) if current == *artifact => false,
                     _ => {
-                        std::fs::remove_file(&leaf).map_err(|e| {
+                        fs::remove_file(&leaf).map_err(|e| {
                             dx_error::DxError::failure(format!(
                                 "cannot replace {}: {e}",
                                 leaf.display()
@@ -174,12 +176,14 @@ mod tests {
     use super::super::test_support::*;
     use super::*;
     use dx_setup::{GENERATED_DIR_NAME, read_current_pair};
+    use dx_path::state;
+    use std::fs;
 
     #[test]
     fn managed_live_invalid_codegen_shard_fails_closed() {
         let mut harness = Harness::new("managed-bad-codegen-shard");
         let shard = harness.temp.join("bad.dxcodegen.pb");
-        std::fs::write(&shard, b"not a codegen shard").expect("shard");
+        fs::write(&shard, b"not a codegen shard").expect("shard");
         harness.raw_bep = Some(managed_shard_bep(&shard, dx_codegen::OUTPUT_GROUP));
         let (code, _, err) = harness.run(&["sync"]);
         assert_eq!(code, 1_i32, "{err}");
@@ -270,7 +274,7 @@ mod tests {
             .to_string();
             assert!(message.contains("invalid codegen plan"), "{message}");
             assert!(
-                !dx_path::state::local_dir(&workspace)
+                !state::local_dir(&workspace)
                     .join(GENERATED_DIR_NAME)
                     .join(id.as_str())
                     .exists(),
@@ -291,34 +295,34 @@ mod tests {
             codegen_entry("nested/b.txt", &second),
         ];
         drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("stage"));
-        let dir = dx_path::state::local_dir(&workspace)
+        let dir = state::local_dir(&workspace)
             .join(GENERATED_DIR_NAME)
             .join(id.as_str());
         assert_eq!(
-            std::fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
+            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
             first
         );
         assert_eq!(
-            std::fs::read_link(dir.join("nested/b.txt")).expect("leaf"),
+            fs::read_link(dir.join("nested/b.txt")).expect("leaf"),
             second
         );
         drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("restage"));
         assert_eq!(
-            std::fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
+            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
             first
         );
-        std::fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
+        fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
         symlink_leaf(&second, &dir.join("gen/a.txt")).expect("stale leaf");
         drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair stale"));
         assert_eq!(
-            std::fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
+            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
             first
         );
-        std::fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
-        std::fs::write(dir.join("gen/a.txt"), "foreign").expect("foreign leaf");
+        fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
+        fs::write(dir.join("gen/a.txt"), "foreign").expect("foreign leaf");
         drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair foreign"));
         assert_eq!(
-            std::fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
+            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
             first
         );
         let doubled = vec![
@@ -370,8 +374,8 @@ mod tests {
         .expect_err("case conflict")
         .to_string();
         assert!(message.contains("differ only by case"), "{message}");
-        std::fs::create_dir_all(workspace.join("gen")).expect("source dir");
-        std::fs::write(workspace.join("gen/owned.txt"), "source").expect("source");
+        fs::create_dir_all(workspace.join("gen")).expect("source dir");
+        fs::write(workspace.join("gen/owned.txt"), "source").expect("source");
         let message = stage_codegen_generation(
             &workspace,
             &workspace,
@@ -397,7 +401,7 @@ mod tests {
         let dir_id = dx_setup::GenerationId::new(&"2".repeat(64)).expect("fixture id");
         let (dir, _lease) = ensure_generation_dir(&workspace, GENERATED_DIR_NAME, dir_id.as_str())
             .expect("gen dir");
-        std::fs::create_dir_all(dir.join("gen/blocked")).expect("blocking dir");
+        fs::create_dir_all(dir.join("gen/blocked")).expect("blocking dir");
         let message = stage_codegen_generation(
             &workspace,
             &workspace,
@@ -414,7 +418,7 @@ mod tests {
         let (parent_dir, _held) =
             ensure_generation_dir(&workspace, GENERATED_DIR_NAME, parent_id.as_str())
                 .expect("gen dir");
-        std::fs::write(parent_dir.join("sub"), "file").expect("blocking file");
+        fs::write(parent_dir.join("sub"), "file").expect("blocking file");
         let message = stage_codegen_generation(
             &workspace,
             &workspace,
@@ -432,8 +436,8 @@ mod tests {
         let workspace = fixture.workspace().to_path_buf();
         let first = fixture.first.clone();
         let id = empty_generated_id();
-        std::fs::create_dir_all(workspace.join("gen")).expect("source dir");
-        std::fs::write(workspace.join("gen/owned.txt"), "source").expect("source");
+        fs::create_dir_all(workspace.join("gen")).expect("source dir");
+        fs::write(workspace.join("gen/owned.txt"), "source").expect("source");
         let message = stage_codegen_generation(
             &workspace,
             &workspace,
@@ -453,15 +457,15 @@ mod tests {
             &[codegen_replacement_entry("gen/owned.txt", &first)],
         )
         .expect("contracted collision stages"));
-        let dir = dx_path::state::local_dir(&workspace)
+        let dir = state::local_dir(&workspace)
             .join(GENERATED_DIR_NAME)
             .join(id.as_str());
         assert_eq!(
-            std::fs::read_link(dir.join("gen/owned.txt")).expect("leaf"),
+            fs::read_link(dir.join("gen/owned.txt")).expect("leaf"),
             first
         );
         assert_eq!(
-            std::fs::read(workspace.join("gen/owned.txt")).expect("source"),
+            fs::read(workspace.join("gen/owned.txt")).expect("source"),
             b"source"
         );
         let bad = dx_codegen::ProjectionEntry {
@@ -492,7 +496,7 @@ mod tests {
             &[codegen_entry("a.txt", &first)],
         )
         .expect("stage"));
-        let dir = dx_path::state::local_dir(&workspace)
+        let dir = state::local_dir(&workspace)
             .join(GENERATED_DIR_NAME)
             .join(id.as_str());
         set_mode(&dir, 0o555);

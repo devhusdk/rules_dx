@@ -1,4 +1,5 @@
 use super::test_support::Harness;
+use std::fs;
 
 #[test]
 fn disk_on_prune_fails_with_usage() {
@@ -42,7 +43,7 @@ fn misplaced_flag_under_json_reports_invalid_arguments() {
 }
 
 fn set_primary(harness: &Harness, mode: &str) {
-    std::fs::write(
+    fs::write(
         harness.workspace.join(".git").join("config"),
         format!("[core]\n\trepositoryformatversion = 0\n[dx]\n\tprimary = {mode}\n"),
     )

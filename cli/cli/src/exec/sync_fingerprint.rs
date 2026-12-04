@@ -1,5 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
+use dx_path::state;
+use std::fs;
+use std::io;
 
 const VERSION: &str = "v2";
 
@@ -31,7 +34,7 @@ pub(in crate) fn record(
     workspace: &Path,
     record: &Record,
     error: Option<&str>,
-) -> std::io::Result<()> {
+) -> io::Result<()> {
     let mut text = format!("{VERSION} {}\n", digest(workspace, record));
     match error {
         None => text.push_str("ok\n"),
@@ -53,13 +56,13 @@ pub(in crate) fn record(
         text.push_str(&format!("source {}\n", source.to_string_lossy()));
     }
     dx_atomic_fs::write_atomic(
-        &dx_path::state::sync_fingerprint_path(workspace),
+        &state::sync_fingerprint_path(workspace),
         text.as_bytes(),
     )
 }
 
 pub(in crate) fn check(workspace: &Path) -> Check {
-    let Ok(text) = std::fs::read_to_string(dx_path::state::sync_fingerprint_path(workspace)) else {
+    let Ok(text) = fs::read_to_string(state::sync_fingerprint_path(workspace)) else {
         return Check::Missing;
     };
     let mut lines = text.lines();
@@ -134,7 +137,7 @@ fn digest(workspace: &Path, record: &Record) -> String {
 }
 
 fn stat(path: &Path) -> Option<(u64, u128)> {
-    let metadata = std::fs::metadata(path).ok()?;
+    let metadata = fs::metadata(path).ok()?;
     let mtime = metadata
         .modified()
         .ok()
@@ -146,17 +149,21 @@ fn stat(path: &Path) -> Option<(u64, u128)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_path::state;
+    use std::fs;
+    use std::fs::File;
+    use std::time::Duration;
 
     fn workspace() -> tempfile::TempDir {
         let temp = tempfile::tempdir().expect("temp");
-        std::fs::create_dir_all(dx_path::state::local_dir(temp.path())).expect("local");
-        std::fs::write(temp.path().join("MODULE.bazel"), "module(name = \"w\")\n").expect("module");
+        fs::create_dir_all(state::local_dir(temp.path())).expect("local");
+        fs::write(temp.path().join("MODULE.bazel"), "module(name = \"w\")\n").expect("module");
         temp
     }
 
     fn artifact(temp: &tempfile::TempDir) -> Record {
         let path = temp.path().join("out.rs");
-        std::fs::write(&path, "pub fn a() {}\n").expect("artifact");
+        fs::write(&path, "pub fn a() {}\n").expect("artifact");
         Record {
             targets: Vec::new(),
             artifacts: vec![path],
@@ -173,8 +180,8 @@ mod tests {
     #[test]
     fn missing_for_an_unknown_version() {
         let temp = workspace();
-        std::fs::write(
-            dx_path::state::sync_fingerprint_path(temp.path()),
+        fs::write(
+            state::sync_fingerprint_path(temp.path()),
             "v0 abc\nok\ntargets\n",
         )
         .expect("write");
@@ -187,7 +194,7 @@ mod tests {
         let record = artifact(&temp);
         super::record(temp.path(), &record, None).expect("record");
         assert_eq!(check(temp.path()), Check::Same);
-        std::fs::write(&record.artifacts[0], "pub fn a() {}\npub fn b() {}\n").expect("rewrite");
+        fs::write(&record.artifacts[0], "pub fn a() {}\npub fn b() {}\n").expect("rewrite");
         assert_eq!(check(temp.path()), Check::Changed(record));
     }
 
@@ -196,7 +203,7 @@ mod tests {
         let temp = workspace();
         let record = artifact(&temp);
         super::record(temp.path(), &record, None).expect("record");
-        std::fs::write(temp.path().join("dx.toml"), "[scope]\n").expect("dx.toml");
+        fs::write(temp.path().join("dx.toml"), "[scope]\n").expect("dx.toml");
         assert_eq!(check(temp.path()), Check::Changed(record));
     }
 
@@ -212,15 +219,15 @@ mod tests {
             check(temp.path()),
             Check::SameFailed("codegen broke".to_owned())
         );
-        std::fs::remove_file(&record.artifacts[0]).expect("remove");
+        fs::remove_file(&record.artifacts[0]).expect("remove");
         assert_eq!(check(temp.path()), Check::Changed(record));
     }
 
     fn with_sources(temp: &tempfile::TempDir) -> Record {
         let package = temp.path().join("api");
-        std::fs::create_dir_all(&package).expect("package");
-        std::fs::write(package.join("BUILD.bazel"), "").expect("build");
-        std::fs::write(package.join("a.proto"), "syntax = \"proto3\";\n").expect("proto");
+        fs::create_dir_all(&package).expect("package");
+        fs::write(package.join("BUILD.bazel"), "").expect("build");
+        fs::write(package.join("a.proto"), "syntax = \"proto3\";\n").expect("proto");
         Record {
             sources: vec![
                 PathBuf::from("api/BUILD.bazel"),
@@ -244,14 +251,14 @@ mod tests {
         let record = with_sources(&temp);
         super::record(temp.path(), &record, None).expect("record");
         let source = temp.path().join("api/a.proto");
-        let before = std::fs::metadata(&source)
+        let before = fs::metadata(&source)
             .and_then(|metadata| metadata.modified())
             .expect("mtime");
-        std::fs::write(&source, "syntax = \"proto2\";\n").expect("edit");
-        std::fs::File::options()
+        fs::write(&source, "syntax = \"proto2\";\n").expect("edit");
+        File::options()
             .write(true)
             .open(&source)
-            .and_then(|file| file.set_modified(before + std::time::Duration::from_secs(2)))
+            .and_then(|file| file.set_modified(before + Duration::from_secs(2)))
             .expect("set mtime");
         assert_eq!(check(temp.path()), Check::Changed(record));
     }
@@ -261,7 +268,7 @@ mod tests {
         let temp = workspace();
         let record = with_sources(&temp);
         super::record(temp.path(), &record, None).expect("record");
-        std::fs::write(temp.path().join("api/b.proto"), "").expect("add");
+        fs::write(temp.path().join("api/b.proto"), "").expect("add");
         assert_eq!(check(temp.path()), Check::Changed(record));
     }
 
@@ -270,7 +277,7 @@ mod tests {
         let temp = workspace();
         let record = with_sources(&temp);
         super::record(temp.path(), &record, None).expect("record");
-        std::fs::create_dir_all(temp.path().join("api/v2")).expect("new package");
+        fs::create_dir_all(temp.path().join("api/v2")).expect("new package");
         assert_eq!(check(temp.path()), Check::Changed(record));
     }
 }

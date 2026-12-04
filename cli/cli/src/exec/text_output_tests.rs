@@ -2,6 +2,7 @@ use super::test_support::*;
 use dx_plan::resolve::QueryResult;
 use quality_result::proto::Convergence;
 use quality_result::{decode_validated, encode_validated};
+use std::fs;
 
 fn located(source: &str, start: u64, end: u64) -> Harness {
     let mut harness = Harness::new("text-location");
@@ -109,7 +110,7 @@ fn managed_changes_print_the_exact_quoted_apply_command() {
         "{err}"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     let (_, json_out, json_err) = harness.run(&["lint", "//...", "--output=json"]);

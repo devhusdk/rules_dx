@@ -16,6 +16,10 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Duration;
 #[cfg(target_os = "linux")]
 use std::time::Instant;
+use dx_plan::disk::WARN_BELOW_ENV;
+use dx_plan::slots::MAX_SLOTS;
+use dx_plan::slots::Slot;
+use std::thread;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
@@ -79,7 +83,7 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
         .env("HOME", base)
         .env("DX_BUILD_SLOTS", "auto")
         .env("TMPDIR", &tmp)
-        .env(dx_plan::disk::WARN_BELOW_ENV, "0")
+        .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BAZEL_LOG", &log)
         .env("FAKE_PROBE", dx_testing::process_probe())
         .env("FAKE_PROBE_ARGS", probe_args)
@@ -493,7 +497,7 @@ fn wait_until_stopped(pid: i32) {
             return;
         }
         assert!(Instant::now() < deadline, "{pid} never stopped: {stat}");
-        std::thread::sleep(Duration::from_millis(5));
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -982,7 +986,7 @@ fn hang_up_waits_for_every_reader_copy() {
         .spawn()
         .expect("cat starts");
     let observer = writer.try_clone().expect("writer clone");
-    let waiter = std::thread::spawn(move || hang_up(reader, &writer));
+    let waiter = thread::spawn(move || hang_up(reader, &writer));
     assert!(
         !reader_gone(&observer, Duration::ZERO),
         "the pipe read as closed while the child held the read end"
@@ -1223,12 +1227,12 @@ fn generate_and_adoption_with_a_failing_destination_start_nothing() {
     }
 }
 
-fn hold_all_slots(base: &Path) -> Vec<dx_plan::slots::Slot> {
+fn hold_all_slots(base: &Path) -> Vec<Slot> {
     let slots = base.join(".cache/dx/slots");
     fs::create_dir_all(&slots).expect("slot dir");
-    (0..dx_plan::slots::MAX_SLOTS)
+    (0..MAX_SLOTS)
         .map(|_| {
-            dx_plan::slots::acquire(&slots, dx_plan::slots::MAX_SLOTS, "other-tree", &mut |_| {})
+            dx_plan::slots::acquire(&slots, MAX_SLOTS, "other-tree", &mut |_| {})
                 .expect("slot")
         })
         .collect()

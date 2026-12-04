@@ -1,13 +1,15 @@
 use super::test_support::*;
 use serde_json::{Value, json};
+use std::fs;
+use std::io::ErrorKind;
 
 const ERROR_LINE: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"app/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"rendered":null}"#;
 
 fn stderr_uri(harness: &Harness, name: &str, text: &str) -> String {
     let dir = harness.temp.join("stderr");
-    std::fs::create_dir_all(&dir).expect("dir");
+    fs::create_dir_all(&dir).expect("dir");
     let path = dir.join(name);
-    std::fs::write(&path, text).expect("stderr");
+    fs::write(&path, text).expect("stderr");
     format!("file://{}", path.to_string_lossy())
 }
 
@@ -46,7 +48,7 @@ fn with_bep(name: &str, code: i32, lines: Vec<String>) -> Harness {
 }
 
 fn read_report(harness: &Harness, name: &str) -> Value {
-    let text = std::fs::read_to_string(harness.workspace.join(name)).expect("report file");
+    let text = fs::read_to_string(harness.workspace.join(name)).expect("report file");
     serde_json::from_str(&text).expect("report is JSON")
 }
 
@@ -162,7 +164,7 @@ fn secrets_and_command_lines_never_reach_the_report() {
         vec![action("//c:bin", "CppLink", Some(&uri))],
     );
     drop(harness.run(&["build", "--report=failures=f.json"]));
-    let text = std::fs::read_to_string(harness.workspace.join("f.json")).expect("file");
+    let text = fs::read_to_string(harness.workspace.join("f.json")).expect("file");
     assert!(!text.contains("hunter2"), "{text}");
     assert!(!text.contains("SECRET_TOKEN"), "{text}");
     let failure = &serde_json::from_str::<Value>(&text).expect("json")["failures"][0];
@@ -216,14 +218,14 @@ fn a_cancelled_build_is_a_cancelled_record_and_keeps_bazels_code() {
 #[test]
 fn a_failed_write_keeps_bazels_code_and_the_old_bytes() {
     let harness = with_bep("fr-write", 3, vec![action("//c:bin", "CppLink", None)]);
-    std::fs::write(harness.workspace.join("f.json"), "old").expect("old");
+    fs::write(harness.workspace.join("f.json"), "old").expect("old");
     let (code, out, err) = harness.run(&["build", "--report=failures=missing/f.json"]);
     assert_eq!(code, 3_i32, "{out}");
     assert!(err.contains("report_failed"), "{err}");
     let (code, _, err) = harness.run(&["build", "--report=failures=."]);
     assert_eq!(code, 3_i32, "{err}");
     assert_eq!(
-        std::fs::read_to_string(harness.workspace.join("f.json")).expect("old"),
+        fs::read_to_string(harness.workspace.join("f.json")).expect("old"),
         "old"
     );
 }
@@ -270,7 +272,7 @@ fn a_broken_stdout_keeps_bazels_code() {
         let code = harness.run_streams(
             &inv,
             &runner,
-            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut Vec::new(),
         );
         assert_eq!(code, 5_i32, "{words:?}");
@@ -297,7 +299,7 @@ fn a_broken_stdout_fails_the_announcement_only_when_bazel_passed() {
         );
         let inv = invocation(&["build", "--report=failures=f.json"]);
         let mut out = Sink::new(
-            Fault::WriteFails(std::io::ErrorKind::BrokenPipe),
+            Fault::WriteFails(ErrorKind::BrokenPipe),
             before.writes() + 1,
         );
         let code = harness.run_streams(&inv, &runner, &mut out, &mut Vec::new());

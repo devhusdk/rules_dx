@@ -6,6 +6,8 @@ use dx_shim::protocol;
 
 use dx_exec_core::common::emit_built;
 use dx_exec_core::notice_codes::{CODE_DX_CACHED, CODE_DX_NOT_CACHED};
+use std::env;
+use std::fs;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate) enum Cached {
@@ -26,7 +28,7 @@ pub(in crate) struct Host<'a> {
 }
 
 fn read_optional(path: &Path) -> io::Result<Option<String>> {
-    match std::fs::read_to_string(path) {
+    match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
@@ -76,7 +78,7 @@ pub(in crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
         return Ok(Cached::Mismatch { version, asset });
     }
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|error| annotate(dir, &error))?;
+        fs::create_dir_all(dir).map_err(|error| annotate(dir, &error))?;
     }
     dx_atomic_fs::copy_atomic(host.exe, &path).map_err(|error| annotate(&path, &error))?;
     let copied = dx_digest::sha256_file_hex(&path).map_err(|error| annotate(&path, &error))?;
@@ -133,12 +135,12 @@ pub(in crate) fn cache_running_dx(
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
     let (os, arch) = protocol::host_platform();
-    let cached = std::env::current_exe()
+    let cached = env::current_exe()
         .map_err(|error| format!("locating the running dx: {error}"))
         .and_then(|exe| {
             ensure(&Host {
                 workspace,
-                env_get: &|name| std::env::var_os(name),
+                env_get: &|name| env::var_os(name),
                 os,
                 arch,
                 exe: &exe,

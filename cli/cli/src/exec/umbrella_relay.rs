@@ -8,6 +8,7 @@ use dx_output::{
 use dx_process::stdout_io_code;
 use serde_json::Value;
 use std::io::{self, Write};
+use std::mem;
 
 pub(in super) struct Relay<'a> {
     out: &'a mut dyn Write,
@@ -107,7 +108,7 @@ impl<'a> Relay<'a> {
             }
             return Ok(true);
         }
-        let rest = std::mem::take(&mut self.pending);
+        let rest = mem::take(&mut self.pending);
         self.line(&rest)?;
         if let Some(phase_err) = selection_stop.filter(|_| !self.saw_error) {
             let message = selection_stop_message(self.phase, code, phase_err);
@@ -118,7 +119,7 @@ impl<'a> Relay<'a> {
                 None,
                 Some(self.phase),
             )) {
-                let held = std::mem::take(&mut self.held);
+                let held = mem::take(&mut self.held);
                 self.forward(event)?;
                 self.held = held;
             }
@@ -146,7 +147,7 @@ impl<'a> Relay<'a> {
                 .and_then(|event| with_correlation(event, &correlation)),
             )?;
         }
-        for event in std::mem::take(&mut self.held) {
+        for event in mem::take(&mut self.held) {
             emit_event(self.out, &event)?;
         }
         if !self.finished {

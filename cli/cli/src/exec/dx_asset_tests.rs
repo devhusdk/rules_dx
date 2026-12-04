@@ -2,6 +2,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::*;
+use std::fs;
 
 const VERSION: &str = "1.2.3";
 const BINARY: &[u8] = b"pinned dx binary";
@@ -16,15 +17,15 @@ struct Fixture {
 fn fixture(module: Option<&str>, pins: Option<&str>) -> Fixture {
     let dir = tempfile::tempdir().expect("tempdir");
     let workspace = dir.path().join("ws");
-    std::fs::create_dir_all(workspace.join(".dx")).expect("workspace");
+    fs::create_dir_all(workspace.join(".dx")).expect("workspace");
     if let Some(module) = module {
-        std::fs::write(workspace.join("MODULE.bazel"), module).expect("module");
+        fs::write(workspace.join("MODULE.bazel"), module).expect("module");
     }
     if let Some(pins) = pins {
-        std::fs::write(workspace.join(protocol::VERSION_FILE), pins).expect("pins");
+        fs::write(workspace.join(protocol::VERSION_FILE), pins).expect("pins");
     }
     let exe = dir.path().join("dx");
-    std::fs::write(&exe, BINARY).expect("exe");
+    fs::write(&exe, BINARY).expect("exe");
     Fixture {
         cache: dir.path().join("cache"),
         workspace,
@@ -74,7 +75,7 @@ fn places_the_running_dx_when_it_matches_the_pin() {
             path: path.clone(),
         }
     );
-    assert_eq!(std::fs::read(&path).expect("cached file"), BINARY);
+    assert_eq!(fs::read(&path).expect("cached file"), BINARY);
     assert_eq!(
         run(&fixture, "linux", "x86_64").expect("again"),
         Cached::Present {

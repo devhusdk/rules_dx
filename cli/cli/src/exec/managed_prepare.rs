@@ -5,6 +5,7 @@ use super::managed_env::{collect_managed_env, empty_env_id, stage_env_side};
 use dx_exec_core::common::{
     CODE_INVALID_BEP, CODE_INVALID_RESULT, CODE_MANAGED_COMMIT_FAILED, CODE_UNREADABLE_BEP,
 };
+use ic_fs::lease::SharedLease;
 
 pub(in crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxError {
     match error {
@@ -38,7 +39,7 @@ pub(in crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
 
 pub(in crate) struct PreparedSync {
     pub sides: dx_setup::PreparedSides,
-    pub leases: Vec<dx_atomic_fs::lease::SharedLease>,
+    pub leases: Vec<dx_atomSharedLease>,
     pub artifacts: Vec<PathBuf>,
     pub sources: Vec<PathBuf>,
 }

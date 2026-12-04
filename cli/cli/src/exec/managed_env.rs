@@ -3,6 +3,7 @@ use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::fs;
 
 pub(in crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
 
@@ -59,7 +60,7 @@ pub(in crate) fn stage_env_generation(
         }
     }
     let artifacts = dir.join(ENV_ARTIFACTS_DIR);
-    std::fs::create_dir_all(&artifacts).map_err(|e| {
+    fs::create_dir_all(&artifacts).map_err(|e| {
         dx_error::DxError::failure(format!("cannot create {}: {e}", artifacts.display()))
     })?;
     for entry in projection {
@@ -71,7 +72,7 @@ pub(in crate) fn stage_env_generation(
             )));
         }
         let leaf = artifacts.join(&entry.key);
-        let needs_link = match std::fs::symlink_metadata(&leaf) {
+        let needs_link = match fs::symlink_metadata(&leaf) {
             Ok(meta) => {
                 if meta.file_type().is_dir() && !meta.file_type().is_symlink() {
                     return Err(dx_error::DxError::failure(format!(
@@ -79,10 +80,10 @@ pub(in crate) fn stage_env_generation(
                         entry.key
                     )));
                 }
-                match std::fs::read_link(&leaf) {
+                match fs::read_link(&leaf) {
                     Ok(current) if current == *artifact => false,
                     _ => {
-                        std::fs::remove_file(&leaf).map_err(|e| {
+                        fs::remove_file(&leaf).map_err(|e| {
                             dx_error::DxError::failure(format!(
                                 "cannot replace {}: {e}",
                                 leaf.display()
@@ -127,12 +128,16 @@ mod tests {
     use super::super::test_support::*;
     use super::*;
     use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
+    use dx_atomic_fs::lease::GenerationUse;
+    use dx_path::state;
+    use std::fs;
+    use std::time::Duration;
 
     #[test]
     fn managed_live_invalid_env_shard_fails_closed() {
         let mut harness = Harness::new("managed-bad-env-shard");
         let shard = harness.temp.join("bad.dxenv.pb");
-        std::fs::write(&shard, b"not an env shard").expect("shard");
+        fs::write(&shard, b"not an env shard").expect("shard");
         harness.raw_bep = Some(managed_shard_bep(&shard, dx_env_plan::OUTPUT_GROUP));
         let (code, _, err) = harness.run(&["sync"]);
         assert_eq!(code, 1_i32, "{err}");
@@ -165,8 +170,8 @@ mod tests {
             stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage");
         assert!(
             dx_atomic_fs::lease::shared_held(
-                &dx_path::state::local_dir(&workspace),
-                dx_atomic_fs::lease::GenerationUse::Environment,
+                &state::local_dir(&workspace),
+                GenerationUse::Environment,
                 id.as_str(),
             )
             .expect("probe"),
@@ -174,12 +179,12 @@ mod tests {
         );
         drop(lease);
         let path = dx_atomic_fs::lease::lease_path(
-            &dx_path::state::local_dir(&workspace),
-            dx_atomic_fs::lease::GenerationUse::Environment,
+            &state::local_dir(&workspace),
+            GenerationUse::Environment,
             id.as_str(),
         )
         .expect("lease path");
-        let freed = dx_test_wait::lock_free(&path, std::time::Duration::from_secs(5));
+        let freed = dx_test_wait::lock_free(&path, Duration::from_secs(5));
         assert!(
             freed.is_ok(),
             "releasing the staging lease makes the generation prunable again: {freed:?}"
@@ -198,18 +203,18 @@ mod tests {
             env_entry("k1", "v1", &first),
         ];
         drop(stage_env_generation(&workspace, &id, &projection).expect("stage"));
-        let dir = dx_path::state::local_dir(&workspace)
+        let dir = state::local_dir(&workspace)
             .join(ENVIRONMENTS_DIR_NAME)
             .join(id.as_str());
         assert_eq!(
-            std::fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
+            fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
             first
         );
         assert_eq!(
-            std::fs::read_link(dir.join("artifacts/k2")).expect("leaf"),
+            fs::read_link(dir.join("artifacts/k2")).expect("leaf"),
             second
         );
-        let values = std::fs::read_to_string(dir.join("values.json")).expect("values");
+        let values = fs::read_to_string(dir.join("values.json")).expect("values");
         assert_eq!(values, "{\"k1\":\"v1\",\"k2\":\"x\\\"y\"}");
         assert!(
             !dir.join("values.json.next").exists(),
@@ -217,14 +222,14 @@ mod tests {
         );
         drop(stage_env_generation(&workspace, &id, &projection).expect("restage"));
         assert_eq!(
-            std::fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
+            fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
             first
         );
-        std::fs::remove_file(dir.join("artifacts/k1")).expect("remove leaf");
+        fs::remove_file(dir.join("artifacts/k1")).expect("remove leaf");
         symlink_leaf(&second, &dir.join("artifacts/k1")).expect("stale leaf");
         drop(stage_env_generation(&workspace, &id, &projection).expect("repair stale"));
         assert_eq!(
-            std::fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
+            fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
             first
         );
         let doubled = vec![env_entry("k1", "v1", &first), env_entry("k1", "v1", &first)];
@@ -262,8 +267,8 @@ mod tests {
         let (dir, _lease) =
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, dir_id.as_str())
                 .expect("gen dir");
-        std::fs::create_dir_all(dir.join("artifacts")).expect("artifacts dir");
-        std::fs::create_dir_all(dir.join("artifacts/k")).expect("blocking dir");
+        fs::create_dir_all(dir.join("artifacts")).expect("artifacts dir");
+        fs::create_dir_all(dir.join("artifacts/k")).expect("blocking dir");
         let message = stage_env_generation(&workspace, &dir_id, &[env_entry("k", "v", &first)])
             .expect_err("generation collision")
             .to_string();
@@ -275,7 +280,7 @@ mod tests {
         let (blocked_dir, _held) =
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, blocked_id.as_str())
                 .expect("gen dir");
-        std::fs::write(blocked_dir.join("artifacts"), "file").expect("blocking file");
+        fs::write(blocked_dir.join("artifacts"), "file").expect("blocking file");
         let message = stage_env_generation(&workspace, &blocked_id, &[env_entry("k", "v", &first)])
             .expect_err("artifacts creation")
             .to_string();
@@ -284,7 +289,7 @@ mod tests {
         let (publish_dir, _published) =
             ensure_generation_dir(&workspace, ENVIRONMENTS_DIR_NAME, publish_id.as_str())
                 .expect("gen dir");
-        std::fs::create_dir_all(publish_dir.join("values.json")).expect("blocking dir");
+        fs::create_dir_all(publish_dir.join("values.json")).expect("blocking dir");
         let message = stage_env_generation(&workspace, &publish_id, &[env_entry("k", "v", &first)])
             .expect_err("values publish")
             .to_string();
@@ -300,7 +305,7 @@ mod tests {
         let second = fixture.second.clone();
         let id = empty_env_id();
         drop(stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage"));
-        let dir = dx_path::state::local_dir(&workspace)
+        let dir = state::local_dir(&workspace)
             .join(ENVIRONMENTS_DIR_NAME)
             .join(id.as_str());
         set_mode(&dir.join("artifacts"), 0o555);

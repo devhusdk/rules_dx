@@ -3,6 +3,7 @@ use dx_digest::blake3 as digest;
 use quality_result::assert_all_equal;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
+use std::fs;
 
 #[test]
 fn json_clean_check_succeeds() {
@@ -29,7 +30,7 @@ fn sarif_unreadable_snapshot_fails_report() {
         "//test:corpus".to_owned(),
         harness.valid_result(vec![Harness::diagnostic("unused", false)], vec![]),
     ));
-    std::fs::remove_file(harness.workspace.join("src/a.py")).expect("remove");
+    fs::remove_file(harness.workspace.join("src/a.py")).expect("remove");
     let (code, _, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1_i32);
     assert!(err.contains("dx: report_failed: failed to render SARIF report"));
@@ -52,8 +53,8 @@ fn sarif_stale_snapshot_fails_report() {
 #[test]
 fn sarif_non_utf8_snapshot_fails_report() {
     let mut harness = Harness::new("sarif-nonutf8");
-    std::fs::create_dir_all(harness.workspace.join("src")).expect("dirs");
-    std::fs::write(harness.workspace.join("src/a.py"), b"\xff").expect("bytes");
+    fs::create_dir_all(harness.workspace.join("src")).expect("dirs");
+    fs::write(harness.workspace.join("src/a.py"), b"\xff").expect("bytes");
     drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![Harness::diagnostic("unused", false)], vec![]),
@@ -174,7 +175,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     let (check_code, check_out, _) = check.run(&["lint", "--output=json", "--include-edits"]);
     assert_eq!(check_code, 1_i32);
     assert_eq!(
-        std::fs::read(check.workspace.join("src/a.py")).expect("source"),
+        fs::read(check.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     let check_changes = changes(&check_out);
@@ -183,7 +184,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
     let (default_code, default_out, _) = default.run(&["lint", "--output=json", "--include-edits"]);
     assert_eq!(default_code, 1_i32);
     assert_eq!(
-        std::fs::read(default.workspace.join("src/a.py")).expect("source"),
+        fs::read(default.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     let default_changes = changes(&default_out);
@@ -193,7 +194,7 @@ fn json_check_and_default_emit_identical_change_with_byte_equality() {
         applied.run(&["lint", "--apply", "--output=json", "--include-edits"]);
     assert_eq!(apply_code, 0_i32);
     assert_eq!(
-        std::fs::read(applied.workspace.join("src/a.py")).expect("source"),
+        fs::read(applied.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
     );
     let change = &check_changes[0];
@@ -226,7 +227,7 @@ fn diff_check_and_default_emit_identical_patch_with_byte_equality() {
     let (check_code, check_out, _) = check.run(&["lint", "--diff"]);
     assert_eq!(check_code, 1_i32);
     assert_eq!(
-        std::fs::read(check.workspace.join("src/a.py")).expect("source"),
+        fs::read(check.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     assert_eq!(
@@ -238,7 +239,7 @@ fn diff_check_and_default_emit_identical_patch_with_byte_equality() {
     let (default_code, default_out, _) = default.run(&["lint", "--diff"]);
     assert_eq!(default_code, 1_i32);
     assert_eq!(
-        std::fs::read(default.workspace.join("src/a.py")).expect("source"),
+        fs::read(default.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     assert_eq!(
@@ -262,9 +263,9 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
     harness.write_source("src/a.py", "x = 1\n");
     harness.write_source("src/b.py", "a = 1\n");
     harness.write_source("src/c.py", "m = 1\n");
-    let original_a = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let original_b = std::fs::read(harness.workspace.join("src/b.py")).expect("source");
-    let original_c = std::fs::read(harness.workspace.join("src/c.py")).expect("source");
+    let original_a = fs::read(harness.workspace.join("src/a.py")).expect("source");
+    let original_b = fs::read(harness.workspace.join("src/b.py")).expect("source");
+    let original_c = fs::read(harness.workspace.join("src/c.py")).expect("source");
     let change_a = harness.replacement_at(
         "src/a.py",
         digest(&original_a).to_vec(),
@@ -331,15 +332,15 @@ fn apply_mode_applies_in_sorted_path_order_despite_reversed_arrival() {
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0_i32);
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/b.py")).expect("source"),
+        fs::read(harness.workspace.join("src/b.py")).expect("source"),
         b"b = 1\n"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/c.py")).expect("source"),
+        fs::read(harness.workspace.join("src/c.py")).expect("source"),
         b"z = 1\n"
     );
     let events = json_events(&out);
@@ -377,7 +378,7 @@ fn apply_depends_on_bytes_not_git_status() {
         let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
         assert_eq!(code, 0_i32, "{status}");
         assert_eq!(
-            std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"y = 1\n",
             "{status}"
         );
@@ -387,12 +388,12 @@ fn apply_depends_on_bytes_not_git_status() {
             "{status}: apply must launch Bazel exactly once, no rerun"
         );
         assert_eq!(
-            std::fs::read(harness.workspace.join(".git/HEAD")).expect("git head"),
+            fs::read(harness.workspace.join(".git/HEAD")).expect("git head"),
             b"ref: refs/heads/main\n",
             "{status}"
         );
         assert_eq!(
-            std::fs::read(harness.workspace.join(format!(".git/status-{status}")))
+            fs::read(harness.workspace.join(format!(".git/status-{status}")))
                 .expect("git status marker"),
             status.as_bytes(),
             "{status}"
@@ -417,7 +418,7 @@ fn apply_depends_on_bytes_not_git_status() {
     assert_eq!(code, 1_i32);
     assert!(err.contains("Not applied: src/a.py (stale_source)"));
     assert_eq!(
-        std::fs::read(stale.workspace.join("src/a.py")).expect("source"),
+        fs::read(stale.workspace.join("src/a.py")).expect("source"),
         b"z = 2\n"
     );
 }
@@ -427,8 +428,8 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
     let mut harness = Harness::new("invalid-edits-sibling");
     harness.write_source("src/a.py", "x = 1\n");
     harness.write_source("src/b.py", "a = 1\n");
-    let original_a = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
-    let original_b = std::fs::read(harness.workspace.join("src/b.py")).expect("source");
+    let original_a = fs::read(harness.workspace.join("src/a.py")).expect("source");
+    let original_b = fs::read(harness.workspace.join("src/b.py")).expect("source");
     let change_a = harness.replacement_at(
         "src/a.py",
         digest(&original_a).to_vec(),
@@ -475,11 +476,11 @@ fn invalid_edits_in_one_file_do_not_block_valid_sibling() {
     let (code, out, err) = harness.run(&["lint", "--apply", "--output=text"]);
     assert_eq!(code, 1_i32);
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/b.py")).expect("source"),
+        fs::read(harness.workspace.join("src/b.py")).expect("source"),
         original_b
     );
     assert!(out.contains("Applied 1 file(s)."));
@@ -545,20 +546,20 @@ fn failed_report_write_keeps_stale_report_bytes() {
     ));
     harness.write_source("reports/out.sarif", "stale\n");
     let reports = harness.workspace.join("reports");
-    let mut permissions = std::fs::metadata(&reports).expect("metadata").permissions();
+    let mut permissions = fs::metadata(&reports).expect("metadata").permissions();
     permissions.set_readonly(true);
-    std::fs::set_permissions(&reports, permissions).expect("readonly");
+    fs::set_permissions(&reports, permissions).expect("readonly");
     let (code, _, err) =
         harness.run(&["lint", "--output=text", "--report=sarif=reports/out.sarif"]);
-    let mut permissions = std::fs::metadata(&reports).expect("metadata").permissions();
+    let mut permissions = fs::metadata(&reports).expect("metadata").permissions();
     #[expect(
         clippy::permissions_set_readonly_false,
         reason = "the test restores write access"
     )]
     permissions.set_readonly(false);
-    std::fs::set_permissions(&reports, permissions).expect("writable");
+    fs::set_permissions(&reports, permissions).expect("writable");
     let report =
-        std::fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
+        fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
     if dx_test_scratch::running_as_root() {
         assert_eq!(code, 0_i32, "{err}");
         assert_ne!(report, "stale\n");

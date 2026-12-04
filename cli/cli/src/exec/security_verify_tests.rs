@@ -3,6 +3,10 @@ use crate::exec::test_support::Harness;
 use dx_process::{ChildStatus, PinnedVar, Runner};
 use std::cell::RefCell;
 use std::io;
+use base64::engine::general_purpose::STANDARD;
+use dx_plan::args;
+use dx_testing::cli;
+use std::fs;
 
 const SIGNER: &str = "https://github.com/acme/tool/.github/workflows/release.yml@refs/tags/v1.0.0";
 
@@ -31,7 +35,7 @@ fn certificate(uri: &str, critical: bool) -> Vec<u8> {
 }
 
 fn bundle_json(kind: BundleKind, uri: &str) -> String {
-    let raw = base64::engine::general_purpose::STANDARD.encode(certificate(uri, false));
+    let raw = STANDARD.encode(certificate(uri, false));
     let content = match kind {
         BundleKind::Message => r#""messageSignature":{"signature":"AA=="}"#,
         BundleKind::Attestation => r#""dsseEnvelope":{"payload":"AA=="}"#,
@@ -67,7 +71,7 @@ fn read_bundle_tells_message_from_attestation_bundles() {
 #[test]
 fn read_bundle_reads_a_pem_certificate_in_the_cert_field() {
     let der = certificate(SIGNER, false);
-    let engine = base64::engine::general_purpose::STANDARD;
+    let engine = STANDARD;
     let pem = format!(
         "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
         engine.encode(der)
@@ -139,13 +143,13 @@ impl Runner for VerifyRunner {
 fn verify(name: &str, runner: &VerifyRunner, extra: &[&str]) -> (i32, String, String) {
     let harness = Harness::new(name);
     let file = harness.temp.join("tool.tar.gz");
-    std::fs::write(&file, b"archive").expect("asset");
+    fs::write(&file, b"archive").expect("asset");
     let bundle = harness.temp.join("tool.tar.gz.sigstore.json");
-    std::fs::write(&bundle, bundle_json(BundleKind::Message, SIGNER)).expect("bundle");
+    fs::write(&bundle, bundle_json(BundleKind::Message, SIGNER)).expect("bundle");
     let file = file.to_string_lossy().into_owned();
     let mut words = vec!["security", "--verify", file.as_str(), "--repo", "acme/tool"];
     words.extend_from_slice(extra);
-    let invocation = dx_plan::args::parse(&dx_testing::cli::strings(&words)).expect("parse");
+    let invocation = args::parse(&cli::strings(&words)).expect("parse");
     harness.execute_with(&invocation, runner)
 }
 

@@ -7,8 +7,24 @@ use std::cell::{Cell, RefCell};
 use std::io::{self, Write};
 use std::path::Path;
 use std::rc::Rc;
+use dx_plan::args::AffectedHandoff;
+use dx_plan::args::BuildMode;
+use dx_plan::plan::BAZEL_SETTINGS;
+use dx_plan::plan::GENERATE_ENV_SCOPE;
+use dx_plan::plan::WorkflowVerb;
+use dx_plan::reports;
+use dx_plan::resolve::ResolvedScope;
+use dx_plan::resolve::SelectionContext;
+use dx_process::capture::DEFAULT_TIMEOUT;
+use quality_result::proto::Convergence;
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::ErrorKind;
+use std::process;
+use std::slice;
 
-fn setting_args(argv: &[String]) -> std::collections::BTreeSet<String> {
+fn setting_args(argv: &[String]) -> BTreeSet<String> {
     argv.iter()
         .filter(|arg| arg.starts_with("--@"))
         .cloned()
@@ -17,13 +33,13 @@ fn setting_args(argv: &[String]) -> std::collections::BTreeSet<String> {
 
 #[test]
 fn umbrella_phases_and_test_share_the_bazel_settings() {
-    let resolved = dx_plan::resolve::ResolvedScope {
+    let resolved = ResolvedScope {
         scope: dx_process::Scope::Repository,
         targets: Vec::new(),
         excluded: Vec::new(),
         kept: Vec::new(),
     };
-    let shared: std::collections::BTreeSet<String> = dx_plan::plan::BAZEL_SETTINGS
+    let shared: BTreeSet<String> = BAZEL_SETTINGS
         .iter()
         .map(ToString::to_string)
         .collect();
@@ -40,16 +56,16 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
         dx_plan::plan::plan_docs(&resolved, &[], "/tmp/bep.json", &[], None).expect("docs plan");
     argvs.push(("docs".to_owned(), docs.argv));
     let test = dx_plan::plan::plan_workflow(
-        dx_plan::plan::WorkflowVerb::Test,
+        WorkflowVerb::Test,
         &resolved,
         &[],
         Some("/tmp/bep.json"),
-        Some(dx_plan::args::BuildMode::Dev),
+        Some(BuildMode::Dev),
         &[],
     )
     .expect("test plan");
     argvs.push(("test".to_owned(), test.argv));
-    let build_mode = dx_plan::args::BuildMode::Dev;
+    let build_mode = BuildMode::Dev;
     let label = "//app:bin".to_owned();
     let planned = [
         (
@@ -58,7 +74,7 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
         ),
         (
             "run build",
-            dx_plan::plan::plan_run_build(std::slice::from_ref(&label), &[], build_mode, &[]),
+            dx_plan::plan::plan_run_build(slice::from_ref(&label), &[], build_mode, &[]),
         ),
         (
             "deploy build",
@@ -81,8 +97,8 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
     )
     .expect("managed plan");
     argvs.push(("sync".to_owned(), plan.argv));
-    let selection = dx_plan::resolve::SelectionContext::for_test_execution(
-        dx_plan::args::BuildMode::Dev,
+    let selection = SelectionContext::for_test_execution(
+        BuildMode::Dev,
         &[],
         &[],
     );
@@ -102,7 +118,7 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
 fn capture_path(harness: &Harness, phase: &str, index: u64) -> PathBuf {
     harness.temp.join(format!(
         "umbrella-{phase}-{}-{index}.sarif",
-        std::process::id()
+        process::id()
     ))
 }
 
@@ -122,14 +138,14 @@ impl Rewrite {
     fn apply(self, path: &Path) {
         match self {
             Rewrite::Remove => {
-                std::fs::remove_file(path).expect("remove capture");
+                fs::remove_file(path).expect("remove capture");
             }
             Rewrite::Block => {
-                std::fs::remove_file(path).expect("remove capture");
-                std::fs::create_dir_all(path).expect("capture directory");
+                fs::remove_file(path).expect("remove capture");
+                fs::create_dir_all(path).expect("capture directory");
             }
             Rewrite::Bytes(payload) => {
-                std::fs::write(path, payload).expect("rewrite capture");
+                fs::write(path, payload).expect("rewrite capture");
             }
         }
     }
@@ -183,8 +199,8 @@ impl<R: Runner> Runner for FailAt<R> {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
         {
-            let rest = std::fs::read_to_string(bep).unwrap_or_default();
-            std::fs::write(bep, format!("{}\n{rest}", self.bep_line))?;
+            let rest = fs::read_to_string(bep).unwrap_or_default();
+            fs::write(bep, format!("{}\n{rest}", self.bep_line))?;
         }
         Ok(ChildStatus::exited(self.code))
     }
@@ -305,14 +321,14 @@ impl Runner for StagedRunner {
             (&self.apply_files, &self.apply_intended)
         };
         for (path, bytes) in files {
-            std::fs::write(path, bytes)?;
+            fs::write(path, bytes)?;
         }
         if let Some(path) = env
             .iter()
             .find_map(|(key, value)| (*key == GENERATE_ENV_INTENDED).then_some(*value))
             && let Some(witness) = intended
         {
-            std::fs::write(path, witness)?;
+            fs::write(path, witness)?;
         }
         self.seen_env.borrow_mut().push(
             env.iter()
@@ -323,7 +339,7 @@ impl Runner for StagedRunner {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
         {
-            std::fs::write(bep, self.bep_lines.join("\n"))?;
+            fs::write(bep, self.bep_lines.join("\n"))?;
         }
         Ok(ChildStatus {
             code: self.code,
@@ -409,7 +425,7 @@ fn fix_apply_format_edit_then_verify(
 
 fn merged_runs(harness: &Harness) -> Vec<Value> {
     let document: Value =
-        serde_json::from_slice(&std::fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
+        serde_json::from_slice(&fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
             .expect("SARIF JSON");
     assert_eq!(document["version"], serde_json::json!("2.1.0"));
     assert_eq!(
@@ -425,7 +441,7 @@ fn check_rejects_build_output_and_names_the_file() {
     let git = |args: &[&str]| {
         drop(dx_process::capture::run_checked(
             dx_process::capture::git(&harness.workspace).args(args),
-            dx_process::capture::DEFAULT_TIMEOUT,
+            DEFAULT_TIMEOUT,
         )
         .unwrap_or_else(|error| panic!("{error}")));
     };
@@ -442,7 +458,7 @@ fn dirty_build_output(name: &str) -> Harness {
     let harness = umbrella_clean(name);
     drop(dx_process::capture::run_checked(
         dx_process::capture::git(&harness.workspace).args(["init", "-q"]),
-        dx_process::capture::DEFAULT_TIMEOUT,
+        DEFAULT_TIMEOUT,
     )
     .unwrap_or_else(|error| panic!("{error}")));
     harness.write_source("cli/target/debug/dx", "binary");
@@ -505,12 +521,12 @@ fn check_reports_a_git_failure_from_the_build_output_check() {
     let git = |args: &[&str]| {
         drop(dx_process::capture::run_checked(
             dx_process::capture::git(&harness.workspace).args(args),
-            dx_process::capture::DEFAULT_TIMEOUT,
+            DEFAULT_TIMEOUT,
         )
         .unwrap_or_else(|error| panic!("{error}")));
     };
     git(&["init", "-q"]);
-    std::fs::write(harness.workspace.join(".git/index"), b"garbage").expect("index");
+    fs::write(harness.workspace.join(".git/index"), b"garbage").expect("index");
     let (code, out, err) = harness.run(&["check", "--output=text"]);
     assert_eq!(code, 2_i32, "{out}{err}");
     assert!(err.contains("build-output check failed"), "{out}{err}");
@@ -678,7 +694,7 @@ fn check_runs_every_phase_after_ordinary_findings() {
         "{err}"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n",
         "check mode never mutates"
     );
@@ -751,7 +767,7 @@ fn fix_applies_generate_mutation_after_clean_quality() {
         "{out}"
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     assert_eq!(
@@ -790,7 +806,7 @@ fn fix_apply_verifies_quality_apply_with_clean_recheck() {
     );
     assert_eq!(code, 0_i32, "{out}{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n",
         "the apply pass wrote the validated edit"
     );
@@ -852,7 +868,7 @@ fn check_apply_workspace_config_scope_applies_crate_fixes() {
     assert_eq!(code, 0_i32, "{out}{err}");
     assert!(out.contains("Running format analysis for //..."), "{out}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n",
         "the config scope stands for the workspace, so the edit is in scope"
     );
@@ -951,7 +967,7 @@ fn fix_apply_fails_when_verification_finds_drift() {
     );
     assert_eq!(code, 1_i32, "{out}{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n",
         "only the apply pass writes; verification never does"
     );
@@ -1110,7 +1126,7 @@ fn clean_verification_delivers_nothing() {
 fn oscillating(harness: &Harness) -> Vec<u8> {
     let mut result = quality_result::decode_validated(&harness.valid_result(vec![], vec![]))
         .expect("valid result");
-    result.convergence = quality_result::proto::Convergence::Oscillation as i32;
+    result.convergence = Convergence::Oscillation as i32;
     result.completed_rounds = 2;
     quality_result::encode_validated(&result).expect("encode")
 }
@@ -1131,7 +1147,7 @@ fn check_and_fix_keep_going_after_a_diagnostic_free_unstable_phase() {
         assert!(out.contains("Running lint analysis"), "{words:?}: {out}");
         assert!(out.contains("Running generate"), "{words:?}: {out}");
         assert_eq!(
-            std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+            fs::read(harness.workspace.join("src/a.py")).expect("source"),
             b"x = 1\n",
             "{words:?} keeps the source bytes"
         );
@@ -1173,7 +1189,7 @@ fn fix_apply_verification_fails_on_an_unstable_recheck() {
     let unstable =
         quality_result::decode_validated(&harness.result_full(vec![], vec![], vec![], vec![]))
             .map(|mut result| {
-                result.convergence = quality_result::proto::Convergence::Oscillation as i32;
+                result.convergence = Convergence::Oscillation as i32;
                 result.completed_rounds = 2;
                 quality_result::encode_validated(&result).expect("encode")
             })
@@ -1191,7 +1207,7 @@ fn fix_apply_verification_fails_on_an_unstable_recheck() {
     );
     assert_eq!(code, 1_i32, "{out}{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n",
         "the stable apply pass wrote its edit"
     );
@@ -1216,7 +1232,7 @@ fn fix_keeps_going_when_a_later_phase_goes_stale() {
     assert!(out.contains("Running typecheck analysis"), "{out}");
     assert!(out.contains("Running generate"), "{out}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n",
         "format applied before lint went stale"
     );
@@ -1254,7 +1270,7 @@ fn fix_apply_fails_when_format_refuses_a_stale_source() {
     let (code, out, err) = harness.run(&["check", "--apply", "--output=text"]);
     assert_eq!(code, 1_i32, "{out}{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"z = 2\n"
     );
     assert!(
@@ -1397,7 +1413,7 @@ fn fix_apply_partial_failure_rechecks_passing_phases() {
     assert_ne!(lint_code, 0, "{out}");
     assert_eq!(i64::from(code), lint_code, "{out}{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n",
         "format applied before lint failed"
     );
@@ -1430,7 +1446,7 @@ fn fix_apply_partial_failure_reports_a_failing_recheck() {
     let unstable =
         quality_result::decode_validated(&harness.result_full(vec![], vec![], vec![], vec![]))
             .map(|mut result| {
-                result.convergence = quality_result::proto::Convergence::Oscillation as i32;
+                result.convergence = Convergence::Oscillation as i32;
                 result.completed_rounds = 2;
                 quality_result::encode_validated(&result).expect("encode")
             })
@@ -1469,7 +1485,7 @@ fn fix_apply_does_not_recheck_the_failed_phase() {
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1_i32, "{out}{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n",
         "format applied before typecheck failed"
     );
@@ -1678,7 +1694,7 @@ fn umbrella_sarif_merges_executed_phases_in_order() {
         serde_json::json!(true)
     );
     let document: Value =
-        serde_json::from_slice(&std::fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
+        serde_json::from_slice(&fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
             .expect("SARIF JSON");
     assert_eq!(
         document["runs"].as_array().expect("runs").len(),
@@ -1724,7 +1740,7 @@ fn fix_sarif_covers_only_executed_phases() {
         "a run stopped at the shared build leaves the report incomplete"
     );
     let document: Value =
-        serde_json::from_slice(&std::fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
+        serde_json::from_slice(&fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
             .expect("SARIF JSON");
     assert_eq!(
         document["runs"].as_array().expect("runs").len(),
@@ -1766,7 +1782,7 @@ fn umbrella_sarif_skips_phase_that_could_not_render() {
         "{out}"
     );
     let document: Value =
-        serde_json::from_slice(&std::fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
+        serde_json::from_slice(&fs::read(harness.workspace.join("out.sarif")).expect("sarif"))
             .expect("SARIF JSON");
     assert!(
         document["runs"].as_array().expect("runs").is_empty(),
@@ -1797,7 +1813,7 @@ fn umbrella_report_write_failure_fails() {
 #[test]
 fn umbrella_report_into_a_directory_ends_with_one_finished() {
     let harness = umbrella_clean("umbrella-report-dir");
-    std::fs::create_dir_all(harness.workspace.join("out.sarif")).expect("directory");
+    fs::create_dir_all(harness.workspace.join("out.sarif")).expect("directory");
     let (code, out, _) = harness.run(&["check", "--output=json", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
@@ -2209,10 +2225,10 @@ fn check_merged_document_is_deterministic() {
         &["check", "--output=text", "--report=sarif=out.sarif"],
     );
     assert_eq!(code, 1_i32, "{err}");
-    let first = std::fs::read(harness.workspace.join("out.sarif")).expect("first");
+    let first = fs::read(harness.workspace.join("out.sarif")).expect("first");
     let (code, _, err) = harness.run(&["check", "--output=text", "--report=sarif=out.sarif"]);
     assert_eq!(code, 0_i32, "{err}");
-    let complete = std::fs::read(harness.workspace.join("out.sarif")).expect("second");
+    let complete = fs::read(harness.workspace.join("out.sarif")).expect("second");
     assert_eq!(merged_runs(&harness).len(), 2);
     assert_ne!(first, complete, "the broken run never reaches the document");
 }
@@ -2225,7 +2241,7 @@ fn umbrella_broken_pipe_stdout_fails_with_141() {
         &["check", "--output=text", "--report=sarif=out.sarif"],
     );
     let runner = harness.runner();
-    let mut out = dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe);
+    let mut out = dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe);
     let mut err = Vec::new();
     assert_eq!(harness.run_streams(&inv, &runner, &mut out, &mut err), 141_i32);
     assert_eq!(
@@ -2285,18 +2301,18 @@ fn collector_classifies_every_capture_state() {
     let good = dir.path().join("good.sarif");
     let bad = dir.path().join("bad.sarif");
     let missing = dir.path().join("missing.sarif");
-    std::fs::write(
+    fs::write(
         &good,
-        dx_plan::reports::render_sarif(
+        reports::render_sarif(
             &["lint-tool".to_owned()],
             &[],
-            &std::collections::BTreeMap::new(),
+            &BTreeMap::new(),
             true,
         )
         .expect("render"),
     )
     .expect("good capture");
-    std::fs::write(&bad, b"{}").expect("bad capture");
+    fs::write(&bad, b"{}").expect("bad capture");
 
     let mut collector = PhaseCollector::default();
     for phase in UMBRELLA_PHASES {
@@ -2344,12 +2360,12 @@ fn collector_merges_a_complete_run_deterministically() {
         .iter()
         .map(|name| {
             let path = dir.path().join(format!("{name}.sarif"));
-            std::fs::write(
+            fs::write(
                 &path,
-                dx_plan::reports::render_sarif(
+                reports::render_sarif(
                     &[format!("{name}-tool")],
                     &[],
-                    &std::collections::BTreeMap::new(),
+                    &BTreeMap::new(),
                     true,
                 )
                 .expect("render"),
@@ -2458,7 +2474,7 @@ fn affected_checks_plan_a_phase_only_for_each_non_empty_test_list() {
         (Vec::new(), coverage.clone(), vec!["coverage"]),
         (tests, coverage, vec!["test", "coverage"]),
     ] {
-        inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+        inv.affected_handoff = Some(AffectedHandoff {
             tests: plain,
             coverage_tests: covered,
             ..Default::default()
@@ -2586,7 +2602,7 @@ fn check_affected_hints_name_dx_check_apply_with_the_affected_flag() {
     let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
     inv.affected = false;
     inv.targets = vec!["//test:corpus".to_owned(), "//test:other".to_owned()];
-    inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+    inv.affected_handoff = Some(AffectedHandoff {
         generate: vec!["//test/...".to_owned()],
         format: vec!["//test:corpus".to_owned()],
         lint: vec!["//test:corpus".to_owned()],
@@ -2617,7 +2633,7 @@ fn commits_harness(name: &str, config: &str, subject: &str) -> (Harness, Invocat
     let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
     inv.affected = false;
     inv.targets = vec!["//test:corpus".to_owned()];
-    inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+    inv.affected_handoff = Some(AffectedHandoff {
         base: Some(base),
         generate: vec!["//test/...".to_owned()],
         format: inv.targets.clone(),
@@ -2673,7 +2689,7 @@ impl<R: Runner> Runner for Upstream<R> {
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         match argv.iter().skip_while(|arg| *arg != "--released").nth(1) {
             Some(file) => {
-                std::fs::write(file, self.json)?;
+                fs::write(file, self.json)?;
                 Ok(ChildStatus::exited(self.code))
             }
             None => self.inner.run(argv, cwd, env),
@@ -2698,7 +2714,7 @@ fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocat
     let mut inv = umbrella_invocation(&harness, &["check", "--affected", output]);
     inv.affected = false;
     inv.targets = vec!["//test:corpus".to_owned()];
-    inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+    inv.affected_handoff = Some(AffectedHandoff {
         base: Some(base),
         generate: vec!["//test/...".to_owned()],
         format: inv.targets.clone(),
@@ -2772,7 +2788,7 @@ fn check_affected_generate_runs_on_affected_packages() {
     let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
     inv.affected = false;
     inv.targets = vec!["//test:corpus".to_owned(), "//test:other".to_owned()];
-    inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+    inv.affected_handoff = Some(AffectedHandoff {
         generate: vec!["//test/...".to_owned()],
         format: vec!["//test:corpus".to_owned()],
         lint: vec!["//test:corpus".to_owned()],
@@ -2788,7 +2804,7 @@ fn check_affected_generate_runs_on_affected_packages() {
         .borrow()
         .iter()
         .flatten()
-        .filter(|(key, _)| key == dx_plan::plan::GENERATE_ENV_SCOPE)
+        .filter(|(key, _)| key == GENERATE_ENV_SCOPE)
         .map(|(_, value)| value.clone())
         .collect();
     assert_eq!(
@@ -2805,7 +2821,7 @@ fn check_affected_skips_format_and_lint_when_their_scope_is_empty() {
     let mut inv = umbrella_invocation(&harness, &["check", "--affected", "--output=text"]);
     inv.affected = false;
     inv.targets = vec!["//test:corpus".to_owned()];
-    inv.affected_handoff = Some(dx_plan::args::AffectedHandoff {
+    inv.affected_handoff = Some(AffectedHandoff {
         generate: vec!["//test/...".to_owned()],
         typecheck: vec!["//test:corpus".to_owned()],
         ..Default::default()
@@ -2891,18 +2907,18 @@ fn collector_keeps_what_a_failed_phase_wrote() {
     let good = dir.path().join("good.sarif");
     let bad = dir.path().join("bad.sarif");
     let missing = dir.path().join("missing.sarif");
-    std::fs::write(
+    fs::write(
         &good,
-        dx_plan::reports::render_sarif(
+        reports::render_sarif(
             &["lint-tool".to_owned()],
             &[],
-            &std::collections::BTreeMap::new(),
+            &BTreeMap::new(),
             true,
         )
         .expect("render"),
     )
     .expect("good capture");
-    std::fs::write(&bad, b"{").expect("bad capture");
+    fs::write(&bad, b"{").expect("bad capture");
     for (path, expected) in [
         (&good, Vec::new()),
         (&bad, vec![("lint", "sarif capture is malformed")]),
@@ -3104,7 +3120,7 @@ fn check_reports_generate_drift_first_and_runs_every_phase() {
     assert_eq!(changes[0]["effect"], "proposed");
     assert!(events_of_kind(&events, "mutation").is_empty(), "{out}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
     assert!(!harness.workspace.join("src/BUILD.bazel").exists());
@@ -3137,14 +3153,14 @@ impl<R: Runner> Runner for StaleBuild<R> {
             let launch = self.generate_launches.get();
             self.generate_launches.set(launch + 1);
             if launch == 0 {
-                std::fs::write(&self.build, &self.fixed)?;
-                std::fs::write(path, &self.apply_witness)?;
+                fs::write(&self.build, &self.fixed)?;
+                fs::write(path, &self.apply_witness)?;
             } else {
-                std::fs::write(path, intended_witness("check", true, "", ""))?;
+                fs::write(path, intended_witness("check", true, "", ""))?;
             }
             return Ok(status);
         }
-        let build = std::fs::read_to_string(&self.build).unwrap_or_default();
+        let build = fs::read_to_string(&self.build).unwrap_or_default();
         if build.contains(self.source) {
             return Ok(status);
         }
@@ -3152,7 +3168,7 @@ impl<R: Runner> Runner for StaleBuild<R> {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
         {
-            std::fs::write(bep, format!("{}\n{LAST_EVENT}", self.bep_line))?;
+            fs::write(bep, format!("{}\n{LAST_EVENT}", self.bep_line))?;
         }
         Ok(ChildStatus::exited(1))
     }
@@ -3203,7 +3219,7 @@ fn fix_apply_generates_srcs_before_quality_builds_a_new_source() {
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 0_i32, "{out}{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/BUILD.bazel")).expect("BUILD"),
+        fs::read(harness.workspace.join("src/BUILD.bazel")).expect("BUILD"),
         fixed
     );
     let events = json_events(&out);
@@ -3312,7 +3328,7 @@ fn check_apply_reruns_generate_after_a_lint_compile_error() {
     let (code, out, err) = harness.execute_with(&inv, &runner);
     assert_eq!(code, 1_i32, "{out}{err}");
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n",
         "format applied before lint stopped the run"
     );
@@ -3357,7 +3373,7 @@ fn fix_apply_verification_nonces_differ_from_the_rerun() {
         3,
         "generate, rerun and verify/generate: {paths:?}"
     );
-    let distinct: std::collections::BTreeSet<&String> = paths.iter().collect();
+    let distinct: BTreeSet<&String> = paths.iter().collect();
     assert_eq!(distinct.len(), paths.len(), "{paths:?}");
 }
 
@@ -3433,10 +3449,10 @@ fn phase_kind_stops_on_selection_host_cancel_or_failed_generate() {
 
 #[test]
 fn parse_capture_keeps_only_well_formed_documents() {
-    let document = dx_plan::reports::render_sarif(
+    let document = reports::render_sarif(
         &["lint-tool".to_owned()],
         &[],
-        &std::collections::BTreeMap::new(),
+        &BTreeMap::new(),
         true,
     )
     .expect("render");
@@ -3486,7 +3502,7 @@ fn fix_apply_on_a_file_writes_no_other_file() {
         .query
         .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
     let (code, out, err) = harness.run(&["check", "--apply", "--output=text", "pkg/a.py"]);
-    let read = |path: &str| std::fs::read_to_string(harness.workspace.join(path)).expect("read");
+    let read = |path: &str| fs::read_to_string(harness.workspace.join(path)).expect("read");
     assert_eq!(read("other/BUILD.bazel"), "abc\n", "{out}{err}");
     assert_eq!(read("pkg/BUILD.bazel"), "py_library()\n", "{out}{err}");
     assert_eq!(read("pkg/a.py"), "x = 1\n", "{out}{err}");

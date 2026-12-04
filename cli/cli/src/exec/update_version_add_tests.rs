@@ -1,4 +1,8 @@
 use super::test_support::*;
+use dx_plan::args;
+use dx_testing::cli;
+use std::fs;
+use std::io::ErrorKind;
 
 const CARGO_PATH: &str = "rust/tests/fixtures/hello/Cargo.toml";
 
@@ -12,7 +16,7 @@ fn seed(harness: &Harness, path: &str, text: &str) {
 }
 
 fn read(harness: &Harness, path: &str) -> String {
-    std::fs::read_to_string(harness.workspace.join(path)).expect("manifest")
+    fs::read_to_string(harness.workspace.join(path)).expect("manifest")
 }
 
 #[test]
@@ -70,7 +74,7 @@ fn configured_uv_set_adds_a_requirement_before_the_refresh() {
 fn json_add_exits_with_the_stdout_code_when_the_start_event_cannot_land() {
     let harness = Harness::new("update-add-start-broken");
     seed(&harness, CARGO_PATH, "[dependencies]\nanyhow = \"1\"\n");
-    let parsed = dx_plan::args::parse(&dx_testing::cli::strings(&[
+    let parsed = args::parse(&cli::strings(&[
         "update",
         "dx_crates:serde",
         "1.0.200",
@@ -79,14 +83,14 @@ fn json_add_exits_with_the_stdout_code_when_the_start_event_cannot_land() {
     ]))
     .expect("parse");
     let inv =
-        dx_plan::args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace");
+        args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace");
     let runner = harness.runner();
     let mut err = Vec::new();
     assert_eq!(
         harness.run_streams(
             &inv,
             &runner,
-            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut err
         ),
         dx_process::broken_pipe_code()
@@ -108,9 +112,9 @@ fn apply_refuses_a_manifest_linking_outside_the_workspace() {
         .parent()
         .expect("parent")
         .join("outside-add.toml");
-    std::fs::write(&outside, before).expect("outside");
+    fs::write(&outside, before).expect("outside");
     let at = harness.workspace.join(CARGO_PATH);
-    std::fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
+    fs::create_dir_all(at.parent().expect("parent")).expect("dirs");
     std::os::unix::fs::symlink(&outside, &at).expect("link");
     let (code, out, err) = harness.run(&["update", "dx_crates:serde", "1.0.200", "--apply"]);
     assert_ne!(code, 0_i32, "{out}{err}");
@@ -118,7 +122,7 @@ fn apply_refuses_a_manifest_linking_outside_the_workspace() {
         format!("{out}{err}").contains("leaves the workspace"),
         "{out}{err}"
     );
-    assert_eq!(std::fs::read_to_string(&outside).expect("outside"), before);
+    assert_eq!(fs::read_to_string(&outside).expect("outside"), before);
 }
 
 const CARGO_A: &str =

@@ -23,6 +23,15 @@ pub(in crate) use crate::test_support::parsed as invocation;
 pub(in crate) use dx_testing::cli::{
     event, event_kinds, events_of_kind, graph_rule, graph_rule_of_kind, json_events,
 };
+use dx_audit::secrets::BASE_CONFIG_PATH;
+use dx_os_sys::fd;
+use dx_path::state;
+use dx_plan::args;
+use dx_plan::args::help;
+use dx_plan::plan;
+use dx_testing::cli;
+use std::os::unix::fs::PermissionsExt;
+use std::process;
 
 pub(in crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
     dx_test_scratch::scratch(&format!("dx-exec-test-{prefix}-")).unwrap()
@@ -107,7 +116,7 @@ impl ScriptQuery {
     }
 
     pub(crate) fn script_graph(&self, rules: &[String]) {
-        self.script_stdout(&dx_testing::cli::graph_stdout(rules));
+        self.script_stdout(&cli::graph_stdout(rules));
     }
 
     pub(crate) fn stand_sources(&self, code: i32, labels: &[&str]) {
@@ -267,7 +276,7 @@ impl Harness {
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
         dx_testing::empty_git_repo(&workspace);
-        let base = workspace.join(dx_audit::secrets::BASE_CONFIG_PATH);
+        let base = workspace.join(BASE_CONFIG_PATH);
         std::fs::create_dir_all(base.parent().expect("parent")).expect("base dir");
         std::fs::write(base, "[extend]\nuseDefault = true\n").expect("write gitleaks base");
         Harness {
@@ -487,9 +496,9 @@ impl Harness {
     }
 
     fn parse_words(&self, words: &[&str], ci: bool) -> Result<Invocation, String> {
-        let inv = dx_plan::args::parse_with_ci(&dx_testing::cli::strings(words), &|_| None, ci)
-            .map_err(|error| format!("dx: {error}\n{}\n", dx_plan::args::help::usage_banner()))?;
-        dx_plan::args::apply_here(&inv, &self.workspace, &self.cwd)
+        let inv = args::parse_with_ci(&cli::strings(words), &|_| None, ci)
+            .map_err(|error| format!("dx: {error}\n{}\n", help::usage_banner()))?;
+        args::apply_here(&inv, &self.workspace, &self.cwd)
             .map_err(|detail| format!("dx: {detail}\n"))
     }
 
@@ -558,7 +567,7 @@ impl Harness {
             runner,
             query_runner: &self.query,
             temp_dir: &self.temp,
-            pid: std::process::id(),
+            pid: process::id(),
             nonce: 0,
             out,
             err,
@@ -1013,7 +1022,7 @@ pub(in crate) fn commit_clean_pair(harness: &Harness, env: char, gen_id: char) -
     drop(commit_pair(&harness.workspace, &pair).expect("commit pair"));
     for (dir, tag) in [(ENVIRONMENTS_DIR_NAME, env), (GENERATED_DIR_NAME, gen_id)] {
         std::fs::create_dir_all(
-            dx_path::state::local_dir(&harness.workspace)
+            state::local_dir(&harness.workspace)
                 .join(dir)
                 .join(tag.to_string().repeat(64)),
         )
@@ -1104,7 +1113,7 @@ pub(in crate) fn set_mode(path: &Path, mode: u32) {
     let mut permissions = std::fs::metadata(path)
         .expect("mode metadata")
         .permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, mode);
+    PermissionsExt::set_mode(&mut permissions, mode);
     std::fs::set_permissions(path, permissions).expect("set mode");
 }
 
@@ -1218,7 +1227,7 @@ pub(in crate) fn failed_action(
 #[cfg(unix)]
 #[cfg(unix)]
 pub(in crate) fn reader_gone(writer: &io::PipeWriter, wait: Duration) -> bool {
-    dx_os_sys::fd::wait_readable(writer, wait).expect("poll")
+    fd::wait_readable(writer, wait).expect("poll")
 }
 
 #[cfg(unix)]
@@ -1277,7 +1286,7 @@ impl<R: Runner> Runner for AspectRunner<R> {
         let passed: BTreeSet<String> = aspects
             .split(',')
             .map(|label| {
-                dx_plan::plan::bundle_event_key(label)
+                plan::bundle_event_key(label)
                     .unwrap_or_else(|| dx_bep::aspect_key(label).to_owned())
             })
             .collect();

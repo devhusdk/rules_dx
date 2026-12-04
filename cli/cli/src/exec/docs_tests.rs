@@ -2,6 +2,14 @@ use super::test_support::*;
 use dx_exec_docs::{CODE_SERVE_FAILED, PreviewServer, RunningPreview, execute_docs_with};
 use dx_plan::resolve::QueryResult;
 use dx_testing::cli::strings;
+use dx_plan::args;
+use dx_plan::plan::BAZEL_SETTINGS;
+use std::cell::RefCell;
+use std::fs;
+use std::io;
+use std::io::Error;
+use std::path::Path;
+use std::path::PathBuf;
 
 fn site_bep(harness: &Harness, rels: &[&str]) -> Vec<String> {
     let mut lines = Vec::new();
@@ -264,7 +272,7 @@ fn docs_conflicting_and_startup_options_are_pre_exec() {
 
 #[test]
 fn docs_port_requires_serve() {
-    let err = dx_plan::args::parse(&strings(&["docs", "--port=8080"]))
+    let err = args::parse(&strings(&["docs", "--port=8080"]))
         .expect_err("port without serve must fail");
     assert!(err.to_string().contains("--port"), "{err}");
     for words in [
@@ -272,13 +280,13 @@ fn docs_port_requires_serve() {
         vec!["docs", "--open"],
         vec!["docs", "--port=0", "--serve"],
     ] {
-        assert!(dx_plan::args::parse(&strings(&words)).is_err(), "{words:?}");
+        assert!(args::parse(&strings(&words)).is_err(), "{words:?}");
     }
 }
 
 #[test]
 fn docs_rejects_apply() {
-    let err = dx_plan::args::parse(&strings(&["docs", "--serve", "--apply"]))
+    let err = args::parse(&strings(&["docs", "--serve", "--apply"]))
         .expect_err("docs takes no --apply");
     assert!(err.to_string().contains("--apply"), "{err}");
 }
@@ -333,9 +341,9 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
     assert!(!event_kinds(&events).contains(&"command_started"), "{out}");
 
     let harness = Harness::new("docs-resolve-launch");
-    std::fs::create_dir_all(harness.workspace.join("docs")).expect("docs dir");
-    std::fs::write(harness.workspace.join("docs/page.md"), "# page\n").expect("page");
-    std::fs::write(harness.workspace.join("docs/BUILD.bazel"), "").expect("build");
+    fs::create_dir_all(harness.workspace.join("docs")).expect("docs dir");
+    fs::write(harness.workspace.join("docs/page.md"), "# page\n").expect("page");
+    fs::write(harness.workspace.join("docs/BUILD.bazel"), "").expect("build");
     let (code, out, _) = harness.run(&["docs", "docs/page.md", "--output=json"]);
     assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
@@ -347,9 +355,9 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
     assert!(!event_kinds(&events).contains(&"command_started"), "{out}");
 
     let harness = Harness::new("docs-resolve-query");
-    std::fs::create_dir_all(harness.workspace.join("docs")).expect("docs dir");
-    std::fs::write(harness.workspace.join("docs/page.md"), "# page\n").expect("page");
-    std::fs::write(harness.workspace.join("docs/BUILD.bazel"), "").expect("build");
+    fs::create_dir_all(harness.workspace.join("docs")).expect("docs dir");
+    fs::write(harness.workspace.join("docs/page.md"), "# page\n").expect("page");
+    fs::write(harness.workspace.join("docs/BUILD.bazel"), "").expect("build");
     harness.query.outputs.borrow_mut().push(QueryResult {
         code: Some(1_i32),
         stdout: Vec::new(),
@@ -458,7 +466,7 @@ fn docs_serve_needs_a_rendered_entry_page() {
 struct FakePreview {
     bind_error: bool,
     run_error: bool,
-    bound: std::cell::RefCell<Vec<(String, u16, std::path::PathBuf)>>,
+    bound: RefCell<Vec<(String, u16, PathBuf)>>,
 }
 
 struct FakeRunning {
@@ -470,10 +478,10 @@ impl PreviewServer for FakePreview {
         &self,
         host: &str,
         port: u16,
-        root: &std::path::Path,
-    ) -> std::io::Result<Box<dyn RunningPreview>> {
+        root: &Path,
+    ) -> io::Result<Box<dyn RunningPreview>> {
         if self.bind_error {
-            return Err(std::io::Error::other("address in use"));
+            return Err(Error::other("address in use"));
         }
         self.bound
             .borrow_mut()
@@ -485,9 +493,9 @@ impl PreviewServer for FakePreview {
 }
 
 impl RunningPreview for FakeRunning {
-    fn run(self: Box<Self>) -> std::io::Result<()> {
+    fn run(self: Box<Self>) -> io::Result<()> {
         if self.fail {
-            Err(std::io::Error::other("listener died"))
+            Err(Error::other("listener died"))
         } else {
             Ok(())
         }
@@ -572,7 +580,7 @@ fn docs_serve_binds_host_and_opens_browser() {
     assert_eq!((bound[0].0.as_str(), bound[0].1), ("example.test", 8080));
     assert_eq!(run.argvs.len(), 2, "{:?}", run.argvs);
     let build = &run.argvs[0];
-    for setting in dx_plan::plan::BAZEL_SETTINGS {
+    for setting in BAZEL_SETTINGS {
         assert!(build.contains(&setting.to_owned()), "{build:?}");
     }
     assert_eq!(

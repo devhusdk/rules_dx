@@ -1,6 +1,7 @@
 use super::delivery_sink::{Fault, Sink};
 use super::test_support::*;
 use std::io;
+use std::fs;
 
 fn harness(name: &str, fixable: bool) -> Harness {
     let mut harness = Harness::new(name);
@@ -32,7 +33,7 @@ fn run(harness: &Harness, words: &[&str], sink: &mut Sink) -> (i32, String) {
 }
 
 fn source(harness: &Harness) -> Vec<u8> {
-    std::fs::read(harness.workspace.join("src/a.py")).expect("source")
+    fs::read(harness.workspace.join("src/a.py")).expect("source")
 }
 
 fn launches(harness: &Harness) -> usize {

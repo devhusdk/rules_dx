@@ -1,6 +1,11 @@
 use super::test_support::*;
 use dx_exec_reports::build_failures::{ReportedFailures, report_build_failures};
 use serde_json::{Value, json};
+use std::fs;
+use std::io;
+use std::io::Error;
+use std::io::ErrorKind;
+use std::io::Write;
 
 const ERROR_LINE: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"app/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":"not found in this scope","suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"a local variable with a similar name exists: `x`","level":"help","spans":[{"file_name":"app/src/main.rs","line_start":3,"column_start":5,"is_primary":true,"label":null,"suggested_replacement":"x","suggestion_applicability":"MaybeIncorrect"}],"children":[]}],"rendered":null}"#;
 const LINK_LINE: &str = r#"{"$message_type":"diagnostic","message":"linking with `cc` failed: exit status: 1","code":null,"level":"error","spans":[],"children":[],"rendered":null}"#;
@@ -178,7 +183,7 @@ fn a_failed_test_build_writes_no_infrastructure_case_to_junit() {
     let harness = with_bep("bf-junit", 1, vec![action]);
     let (code, _, _) = harness.run(&["test", "--report=junit=out.xml"]);
     assert_eq!(code, 1_i32);
-    let text = std::fs::read_to_string(harness.workspace.join("out.xml")).expect("junit");
+    let text = fs::read_to_string(harness.workspace.join("out.xml")).expect("junit");
     assert!(!text.contains("<testcase"), "{text}");
 }
 
@@ -418,17 +423,17 @@ struct BrokenPipe {
     writes: usize,
 }
 
-impl std::io::Write for BrokenPipe {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+impl Write for BrokenPipe {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.writes += 1;
         if self.writes == 1 {
             return Ok(buf.len());
         }
-        Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+        Err(Error::from(ErrorKind::BrokenPipe))
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
-        Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+    fn flush(&mut self) -> io::Result<()> {
+        Err(Error::from(ErrorKind::BrokenPipe))
     }
 }
 
@@ -519,7 +524,7 @@ fn test_and_coverage_leave_testonly_support_targets_out_of_the_top_level() {
 
 fn summary_of(harness: &Harness, lines: &[String]) -> ReportedFailures {
     let bep = harness.temp.join("summary.bep.json");
-    std::fs::write(&bep, lines.join("\n")).expect("bep");
+    fs::write(&bep, lines.join("\n")).expect("bep");
     let (mut out, mut err) = (Vec::new(), Vec::new());
     report_build_failures(&bep, dx_output::OutputMode::Json, &mut out, &mut err).expect("reported")
 }

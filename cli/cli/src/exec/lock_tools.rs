@@ -2,6 +2,7 @@ use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{BazelHead, Runner};
 use std::collections::HashMap;
 use std::path::Path;
+use dx_update::backend;
 
 const PROBE_EXPR: &str = "--starlark:expr=str(target.label) + ' ' + ('incompatible' if 'IncompatiblePlatformProvider' in (providers(target) or {}) else ' '.join([f.path for f in target.files.to_list()]))";
 
@@ -99,7 +100,7 @@ pub(in crate) fn run_argv(
 ) -> Vec<String> {
     let mut argv = match launcher {
         Some(launcher) => vec![launcher.to_owned(), "--dir".to_owned(), dir.to_owned()],
-        None => dx_update::backend::resolver_run_argv(head, resolver, dir),
+        None => backend::resolver_run_argv(head, resolver, dir),
     };
     if check {
         argv.push("--check".to_owned());
@@ -207,7 +208,7 @@ fn build<'a>(
     resolvers: &[&'a str],
 ) -> HashMap<&'a str, String> {
     let attempt = |batch: &[&str]| {
-        let argv = dx_update::backend::resolver_build_argv(head, batch);
+        let argv = backend::resolver_build_argv(head, batch);
         match runner.run(&argv, workspace, run_env) {
             Ok(status) if status.code == Some(0_i32) => None,
             Ok(status) => Some(format!(

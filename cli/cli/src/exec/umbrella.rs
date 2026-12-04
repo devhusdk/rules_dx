@@ -26,6 +26,11 @@ use serde_json::{Value, json};
 use serde_sarif::sarif::Sarif;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_update::conventional;
+use dx_update::conventional::LOG_ARGS;
+use std::fs;
+use std::io::ErrorKind;
 
 pub(in crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
@@ -147,8 +152,8 @@ impl PhaseCollector {
             let Some(capture) = phase.capture.as_mut() else {
                 continue;
             };
-            capture.state = match std::fs::read(&capture.path) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => CaptureState::Absent,
+            capture.state = match fs::read(&capture.path) {
+                Err(error) if error.kind() == ErrorKind::NotFound => CaptureState::Absent,
                 Err(error) => {
                     tracing::info!(%error, path = %capture.path.display(), "cannot read sarif capture");
                     CaptureState::Unreadable
@@ -1601,7 +1606,7 @@ pub(in super) fn lint_commits(
         return Ok(false);
     }
     let range = format!("{base}..HEAD");
-    let args = [&dx_update::conventional::LOG_ARGS[..], &[range.as_str()]].concat();
+    let args = [&LOG_ARGS[..], &[range.as_str()]].concat();
     let Some(log) = git(workspace, &args) else {
         dx_output::write_stderr(
             err,
@@ -1609,7 +1614,7 @@ pub(in super) fn lint_commits(
         );
         return Ok(false);
     };
-    let bad = dx_update::conventional::lint(&log);
+    let bad = conventional::lint(&log);
     let command = command.name();
     for (hash, subject) in &bad {
         let sha = hash.get(..12).unwrap_or(hash);
@@ -1630,7 +1635,7 @@ pub(in super) fn lint_commits(
 fn git(workspace: &Path, args: &[&str]) -> Option<String> {
     let mut command = dx_process::capture::git(workspace);
     command.args(args);
-    match dx_process::capture::run_checked(&mut command, dx_process::capture::DEFAULT_TIMEOUT) {
+    match dx_process::capture::run_checked(&mut command, DEFAULT_TIMEOUT) {
         Ok(output) => Some(output.stdout_text()),
         Err(error) => {
             tracing::info!(%error, ?args, "git failed");

@@ -200,10 +200,7 @@ fn strict_here_conflicts_stay_imperative_and_ordered() {
     assert!(
         matches!(
             parse(&strings(&["status", "--here", "//pkg:target"])),
-            Err(ArgsError::UnsupportedOption {
-                command: _,
-                option: _
-            })
+            Err(ArgsError::UnsupportedOption { .. })
         ),
         "the command gate must outrank the scope conflict"
     );
@@ -240,7 +237,7 @@ fn strict_help_verb_redirects_to_generated_help() {
     assert_eq!(verb, flag, "help verb must redirect to per-command help");
     for flag in ["--help", "-h"] {
         match parse(&strings(&[flag])) {
-            Err(ArgsError::Help { text: _ }) => {}
+            Err(ArgsError::Help { .. }) => {}
             other => panic!("{flag}: want Help, got {other:?}"),
         }
     }
@@ -250,7 +247,7 @@ fn strict_help_verb_redirects_to_generated_help() {
         vec!["clean", "-h"],
     ] {
         match parse(&strings(&argv)) {
-            Err(ArgsError::Help { text: _ }) => {}
+            Err(ArgsError::Help { .. }) => {}
             other => panic!("{argv:?}: want Help, got {other:?}"),
         }
     }
@@ -259,7 +256,7 @@ fn strict_help_verb_redirects_to_generated_help() {
 #[test]
 fn strict_help_is_generated_from_the_same_grammar() {
     const GLOBAL_LONGS: [&str; 4] = ["workspace", "quiet", "verbose", "color"];
-    use clap::ValueEnum as _;
+    use clap::ValueEnum;
     let text = match parse(&strings(&["--help"])) {
         Err(ArgsError::Help { text }) => text,
         other => panic!("want Help, got {other:?}"),
@@ -326,10 +323,7 @@ fn strict_known_flags_on_wrong_commands_fail_as_unsupported() {
         assert!(
             matches!(
                 parse(&strings(&words)),
-                Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
-                })
+                Err(ArgsError::UnsupportedOption { .. })
             ),
             "words: {words:?} must fail as unsupported, got {:?}",
             parse(&strings(&words))
@@ -339,7 +333,7 @@ fn strict_known_flags_on_wrong_commands_fail_as_unsupported() {
 
 #[test]
 fn strict_every_command_help_pins_usage_scopes_exits_output() {
-    use clap::ValueEnum as _;
+    use clap::ValueEnum;
     for command in Command::value_variants() {
         let argv: Vec<String> = strings(&[command.name(), "--help"]);
         let text = match parse(&argv) {
@@ -365,7 +359,7 @@ fn strict_every_command_help_pins_usage_scopes_exits_output() {
 #[test]
 fn strict_non_utf8_argv_fails_as_invalid_scope() {
     use std::ffi::OsString;
-    use std::os::unix::ffi::OsStringExt as _;
+    use std::os::unix::ffi::OsStringExt;
     let raw = OsString::from_vec(vec![0xff]);
     let lossy = raw.to_string_lossy().into_owned();
     assert!(raw.to_str().is_none(), "fixture must be non-UTF8");

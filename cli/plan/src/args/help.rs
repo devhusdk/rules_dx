@@ -3,24 +3,14 @@ use std::ffi::OsStr;
 use super::ArgsError;
 use super::command::Command;
 use super::grammar::{Cli, option_at};
-use crate::plan;
-use crate::reports;
 
-fn skip_flag<S>(args: &[S], index: usize, arg: &str) -> usize
-where
-    S: AsRef<OsStr>,
-{
+fn skip_flag<S: AsRef<OsStr>>(args: &[S], index: usize, arg: &str) -> usize {
     let next = args.get(index + 1).and_then(|next| next.as_ref().to_str());
     let used_next = option_at(arg, next).is_some_and(|option| option.used_next);
     index + 1 + usize::from(used_next)
 }
 
-/// Help command in.
-#[inline]
-pub fn help_command_in<S>(args: &[S]) -> Option<Command>
-where
-    S: AsRef<OsStr>,
-{
+pub fn help_command_in<S: AsRef<OsStr>>(args: &[S]) -> Option<Command> {
     let mut index = 0;
     while let Some(raw) = args.get(index) {
         let arg = raw.as_ref().to_str()?;
@@ -36,10 +26,7 @@ where
     None
 }
 
-pub(crate) fn help_verb_error_in<S>(args: &[S]) -> Option<ArgsError>
-where
-    S: AsRef<OsStr>,
-{
+pub(crate) fn help_verb_error_in<S: AsRef<OsStr>>(args: &[S]) -> Option<ArgsError> {
     let mut index = 0;
     let mut help_at: Option<usize> = None;
     while let Some(raw) = args.get(index) {
@@ -84,23 +71,19 @@ where
         Some(word) if word == "help" => Some(ArgsError::Help {
             text: render_top_help(),
         }),
-        Some(word) => Command::parse(&word).map_or_else(
-            || {
-                Some(ArgsError::Usage {
-                    text: unknown_command_text(&word),
-                })
-            },
-            |command| {
-                Some(ArgsError::Help {
-                    text: render_command_help(command),
-                })
-            },
-        ),
+        Some(word) => match Command::parse(&word) {
+            Some(command) => Some(ArgsError::Help {
+                text: render_command_help(command),
+            }),
+            None => Some(ArgsError::Usage {
+                text: unknown_command_text(&word),
+            }),
+        },
     }
 }
 
 pub(crate) fn unknown_command_text(word: &str) -> String {
-    use clap::CommandFactory as _;
+    use clap::CommandFactory;
     let root = Cli::command();
     let names: Vec<String> = root
         .get_subcommands()
@@ -115,7 +98,7 @@ pub(crate) fn unknown_command_text(word: &str) -> String {
 }
 
 pub(crate) fn render_top_help() -> String {
-    use clap::CommandFactory as _;
+    use clap::CommandFactory;
     let mut out = String::new();
     if let Some(about) = Cli::command().get_about() {
         out.push_str(&format!("dx - {about}\n\n"));
@@ -176,10 +159,8 @@ pub(crate) fn exit_codes(command: Command) -> &'static str {
     }
 }
 
-/// Runs bazel.
 #[must_use]
-#[inline]
-pub const fn runs_bazel(command: Command) -> bool {
+pub fn runs_bazel(command: Command) -> bool {
     !matches!(
         command,
         Command::Security
@@ -193,9 +174,7 @@ pub const fn runs_bazel(command: Command) -> bool {
     )
 }
 
-/// Usage banner.
 #[must_use]
-#[inline]
 pub fn usage_banner() -> String {
     let commands = Command::pipe_list();
     format!(
@@ -213,7 +192,7 @@ pub(crate) fn output_modes(command: Command) -> String {
 }
 
 fn report_clause(command: Command) -> String {
-    let formats = reports::format_names(plan::spec(command).reports).join("|");
+    let formats = crate::reports::format_names(crate::plan::spec(command).reports).join("|");
     if formats.is_empty() {
         return "--report has no standard format for this command.".to_owned();
     }
@@ -383,7 +362,7 @@ mod tests {
 
     #[test]
     fn every_command_has_two_examples_that_parse() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             let lines: Vec<&&str> = super::EXAMPLES
                 .iter()
@@ -395,7 +374,7 @@ mod tests {
                 let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
                 let outcome = parse(&words);
                 assert!(
-                    !matches!(outcome, Err(ArgsError::Usage { text: _ })),
+                    !matches!(outcome, Err(ArgsError::Usage { .. })),
                     "stale example `dx {line}`: {outcome:?}"
                 );
             }
@@ -404,7 +383,7 @@ mod tests {
 
     #[test]
     fn every_command_has_a_help_subcommand() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let root = super::super::grammar::cli_command();
         for command in Command::value_variants() {
             assert!(
@@ -439,7 +418,7 @@ mod tests {
     #[test]
     fn top_help_environment_names_every_env_default() {
         let text = super::render_top_help();
-        for (env, flag, shape) in ENV_DEFAULTS {
+        for (env, flag, shape) in dx_adopt::defaults::ENV_DEFAULTS {
             assert!(
                 text.contains(&format!("  {env}=<{shape}>")),
                 "top help never names {env}"
@@ -499,7 +478,7 @@ mod tests {
 
     #[test]
     fn per_command_help_names_owned_flags_and_reconciles_bazel_naming() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let clean = match parse(&strings(&["clean", "--help"])) {
             Err(ArgsError::Help { text }) => text,
             other => panic!("clean --help: want Help, got {other:?}"),
@@ -644,7 +623,7 @@ mod tests {
 
     #[test]
     fn output_line_names_only_accepted_modes_and_registry_reports() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             let command = *command;
             let help = render_command_help(command);
@@ -659,7 +638,7 @@ mod tests {
                     modes.push(mode);
                 }
             }
-            let reports = reports::format_names(plan::spec(command).reports);
+            let reports = crate::reports::format_names(crate::plan::spec(command).reports);
             let report = if reports.is_empty() {
                 "--report has no standard format for this command.".to_owned()
             } else {

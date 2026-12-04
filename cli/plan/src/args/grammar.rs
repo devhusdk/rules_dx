@@ -5,31 +5,20 @@ use clap::{Args, Parser, ValueEnum};
 
 use super::command::COMMANDS;
 use super::invocation::ReportRequest;
-use std::env;
-use std::path::PathBuf;
-use std::sync::OnceLock;
 
-/// Agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Agent {
-    /// Claude.
     Claude,
-    /// Codex.
     Codex,
-    /// Gemini.
     Gemini,
-    /// Copilot.
     Copilot,
 }
 
 impl Agent {
-    /// All.
     pub const ALL: [Self; 4] = [Self::Claude, Self::Codex, Self::Gemini, Self::Copilot];
 
-    /// Name.
     #[must_use]
-    #[inline]
-    pub const fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
@@ -39,14 +28,10 @@ impl Agent {
     }
 }
 
-/// Ci.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Ci {
-    /// Github.
     Github,
-    /// Gitlab.
     Gitlab,
-    /// None.
     None,
 }
 
@@ -72,13 +57,12 @@ fn non_empty(raw: &str) -> Result<String, dx_error::DxError> {
     }
 }
 
-/// Fuzz seconds.
 #[must_use]
-#[inline]
 pub fn fuzz_seconds(raw: &str) -> Option<u64> {
-    let (digits, unit) = raw
-        .strip_suffix(['s', 'm', 'h'])
-        .map_or((raw, Some('s')), |digits| (digits, raw.chars().last()));
+    let (digits, unit) = match raw.strip_suffix(['s', 'm', 'h']) {
+        Some(digits) => (digits, raw.chars().last()),
+        None => (raw, Some('s')),
+    };
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
@@ -193,14 +177,14 @@ macro_rules! flag_group {
     ($(#[$group_attr:meta])* $name:ident, { $(#[$attr:meta])* $field:ident : $ty:ty $(,)? }) => {
         $(#[$group_attr])*
         #[derive(Args)]
-        pub(in crate) struct $name {
+        pub(crate) struct $name {
             $(#[$group_attr])*
             $(#[$attr])*
             pub(crate) $field: $ty,
         }
 
         impl $name {
-            pub(crate) const fn put(self, flags: &mut Flags) {
+            pub(crate) fn put(self, flags: &mut Flags) {
                 flags.$field = self.$field;
             }
         }
@@ -211,7 +195,7 @@ macro_rules! composite_group {
     ($(#[$group_attr:meta])* $name:ident, { $( $(#[$attr:meta])* $field:ident : $ty:ty ),* $(,)? }) => {
         $(#[$group_attr])*
         #[derive(Args)]
-        pub(in crate) struct $name {
+        pub(crate) struct $name {
             $( $(#[$attr])* #[command(flatten)] pub(crate) $field: $ty, )*
         }
 
@@ -601,7 +585,7 @@ flag_group! {
 }
 
 flag_group! {
-    /// Run bazel vendor into DIR (default `vendor_src`) instead of bazel fetch.
+    /// Run bazel vendor into DIR (default vendor_src) instead of bazel fetch.
     VendorFlag, {
         #[arg(
             long,
@@ -969,7 +953,7 @@ macro_rules! command_args {
         $(
             $(#[$group_attr])*
             #[derive(Args)]
-            pub(in crate) struct $variant {
+            pub(crate) struct $variant {
                 #[command(flatten)]
                 pub(crate) common: CommonArgs,
                 $(
@@ -994,7 +978,7 @@ macro_rules! command_args {
         )*
 
         #[derive(clap::Subcommand)]
-        pub(in crate) enum Verb {
+        pub(crate) enum Verb {
             $(
                 #[command(
                     name = COMMANDS[$index].name,
@@ -1019,7 +1003,7 @@ macro_rules! command_args {
             }
         }
 
-        pub(in crate) fn subcommand_args(command: super::command::Command) -> clap::Command {
+        pub(crate) fn subcommand_args(command: super::command::Command) -> clap::Command {
             match command {
                 $(
                     super::command::Command::$variant => <$variant>::augment_args(
@@ -1270,22 +1254,19 @@ pub(crate) struct Cli {
     pub(crate) verb: Option<Verb>,
 }
 
-/// Cli command.
 #[must_use]
-#[inline]
 pub fn cli_command() -> clap::Command {
-    use clap::CommandFactory as _;
-    let cwd = dx_process::current_directory().unwrap_or_else(|_| PathBuf::from("."));
+    use clap::CommandFactory;
+    let cwd = dx_process::current_directory().unwrap_or_else(|_| std::path::PathBuf::from("."));
     let start = dx_process::workspace_start(&cwd);
-    super::completion::with_scope_completers(Cli::command(), env::args_os().skip(1), &start, &cwd)
+    super::completion::with_scope_completers(
+        Cli::command(),
+        std::env::args_os().skip(1),
+        &start,
+        &cwd,
+    )
 }
 
-/// Man page.
-#[inline]
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
 pub fn man_page() -> std::io::Result<Vec<u8>> {
     let mut buffer = Vec::new();
     clap_mangen::Man::new(cli_command())
@@ -1295,7 +1276,7 @@ pub fn man_page() -> std::io::Result<Vec<u8>> {
 }
 
 pub(crate) fn value_options() -> &'static BTreeSet<String> {
-    static OPTIONS: std::sync::OnceLock<BTreeSet<String>> = OnceLock::new();
+    static OPTIONS: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
     OPTIONS.get_or_init(|| {
         let mut command = <Cli as clap::CommandFactory>::command();
         command.build();
@@ -1328,7 +1309,7 @@ fn takes_next_word(arg: &clap::Arg) -> bool {
 }
 
 pub(crate) fn short_flags() -> &'static [char] {
-    static SHORTS: std::sync::OnceLock<Vec<char>> = OnceLock::new();
+    static SHORTS: std::sync::OnceLock<Vec<char>> = std::sync::OnceLock::new();
     SHORTS.get_or_init(|| {
         let mut command = <Cli as clap::CommandFactory>::command();
         command.build();
@@ -1410,7 +1391,8 @@ fn next_is_value(name: &str, next: &str) -> bool {
 }
 
 fn hyphen_value_options() -> &'static (BTreeSet<String>, BTreeSet<String>) {
-    static OPTIONS: std::sync::OnceLock<(BTreeSet<String>, BTreeSet<String>)> = OnceLock::new();
+    static OPTIONS: std::sync::OnceLock<(BTreeSet<String>, BTreeSet<String>)> =
+        std::sync::OnceLock::new();
     OPTIONS.get_or_init(|| {
         let mut command = <Cli as clap::CommandFactory>::command();
         command.build();
@@ -1440,9 +1422,7 @@ fn collect_hyphen_options(
     }
 }
 
-/// Advertised flags.
 #[must_use]
-#[inline]
 pub fn advertised_flags(command: super::command::Command) -> Vec<String> {
     let sub = subcommand_args(command);
     let mut flags = Vec::new();
@@ -1459,18 +1439,14 @@ pub fn advertised_flags(command: super::command::Command) -> Vec<String> {
     flags
 }
 
-/// Accepts long.
 #[must_use]
-#[inline]
 pub fn accepts_long(command: super::command::Command, long: &str) -> bool {
     subcommand_args(command)
         .get_arguments()
         .any(|arg| arg.get_long() == Some(long))
 }
 
-/// Advertises passthrough.
 #[must_use]
-#[inline]
 pub fn advertises_passthrough(command: super::command::Command) -> bool {
     subcommand_args(command)
         .get_arguments()
@@ -1490,21 +1466,20 @@ pub(crate) fn takes_app_args(command: super::command::Command) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::args::parser;
-    use clap::error::ErrorKind;
-    use std::iter;
 
-    fn kind_of(words: &[&str]) -> ErrorKind {
+    fn kind_of(words: &[&str]) -> clap::error::ErrorKind {
         Cli::try_parse_from(
-            iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+            std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
         )
         .err()
-        .map_or(ErrorKind::UnknownArgument, |error| error.kind())
+        .map_or(clap::error::ErrorKind::UnknownArgument, |error| {
+            error.kind()
+        })
     }
 
     #[test]
     fn every_grammar_index_names_its_own_command() {
-        use clap::{CommandFactory as _, ValueEnum as _};
+        use clap::{CommandFactory, ValueEnum};
         let cli = Cli::command();
         for (index, command) in super::super::command::Command::value_variants()
             .iter()
@@ -1530,7 +1505,7 @@ mod tests {
     #[test]
     fn takes_app_args_holds_for_run_and_deploy_only() {
         use super::super::command::Command;
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             assert_eq!(
                 takes_app_args(*command),
@@ -1544,7 +1519,7 @@ mod tests {
     fn bazel_option_parses_only_under_run() {
         let parses = |words: &[&str]| {
             Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
             )
             .is_ok()
         };
@@ -1563,7 +1538,7 @@ mod tests {
         ] {
             assert_eq!(
                 kind_of(&words),
-                ErrorKind::ArgumentConflict,
+                clap::error::ErrorKind::ArgumentConflict,
                 "words: {words:?}"
             );
         }
@@ -1575,7 +1550,7 @@ mod tests {
         ] {
             assert_eq!(
                 kind_of(&words),
-                ErrorKind::ValueValidation,
+                clap::error::ErrorKind::ValueValidation,
                 "words: {words:?}"
             );
         }
@@ -1590,11 +1565,11 @@ mod tests {
         ] {
             assert_eq!(
                 kind_of(&words),
-                ErrorKind::UnknownArgument,
+                clap::error::ErrorKind::UnknownArgument,
                 "words: {words:?}"
             );
             Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
             )
             .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}"));
         }
@@ -1602,7 +1577,7 @@ mod tests {
 
     #[test]
     fn output_modes_follow_the_command_family() {
-        let accepts = |words: &[&str]| kind_of(words) == ErrorKind::UnknownArgument;
+        let accepts = |words: &[&str]| kind_of(words) == clap::error::ErrorKind::UnknownArgument;
         for words in [
             vec!["build", "-o", "json"],
             vec!["lint", "--diff"],
@@ -1612,15 +1587,21 @@ mod tests {
             assert!(accepts(&words), "words: {words:?}");
         }
         for (words, kind) in [
-            (vec!["build", "--diff"], ErrorKind::UnknownArgument),
-            (vec!["security", "--diff"], ErrorKind::UnknownArgument),
+            (
+                vec!["build", "--diff"],
+                clap::error::ErrorKind::UnknownArgument,
+            ),
+            (
+                vec!["security", "--diff"],
+                clap::error::ErrorKind::UnknownArgument,
+            ),
             (
                 vec!["completion", "bash", "-o", "json"],
-                ErrorKind::UnknownArgument,
+                clap::error::ErrorKind::UnknownArgument,
             ),
         ] {
             let got = Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
             );
             assert_eq!(
                 got.err().map(|error| error.kind()),
@@ -1639,7 +1620,7 @@ mod tests {
             vec!["lint", "-qo=json"],
         ] {
             let cli = Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
+                std::iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
             )
             .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}"));
             let (_, flags, _, _) = cli.verb.expect("verb").into_parts();
@@ -1652,12 +1633,12 @@ mod tests {
         let mut command = <Cli as clap::CommandFactory>::command();
         command.build();
         let mut stack = vec![&command];
-        let mut seen = 0_i32;
+        let mut seen = 0;
         while let Some(command) = stack.pop() {
             for arg in command.get_arguments() {
                 let expected = takes_next_word(arg);
                 if let Some(letter) = arg.get_short() {
-                    seen += 1_i32;
+                    seen += 1;
                     assert!(
                         short_flags().contains(&letter),
                         "-{letter} is in short_flags"
@@ -1680,7 +1661,7 @@ mod tests {
             }
             stack.extend(command.get_subcommands());
         }
-        assert!(seen > 0_i32);
+        assert!(seen > 0);
         for option in ["--output", "-o", "--workspace", "--bazel-option"] {
             assert!(value_options().contains(option), "{option} takes a value");
         }
@@ -1761,7 +1742,7 @@ mod tests {
             };
             let mut args = vec!["dx", verb];
             args.extend(words.split(' '));
-            let early = parser::early_output_flag(&args[1..]);
+            let early = crate::args::parser::early_output_flag(&args[1..]);
             let expected = match Cli::try_parse_from(&args) {
                 Ok(cli) => cli.verb.expect("verb").into_parts().1.output,
                 Err(_) => None,
@@ -1781,7 +1762,7 @@ mod tests {
         ] {
             assert_eq!(
                 kind_of(&words),
-                ErrorKind::UnknownArgument,
+                clap::error::ErrorKind::UnknownArgument,
                 "words: {words:?}"
             );
         }

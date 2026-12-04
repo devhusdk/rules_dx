@@ -61,7 +61,7 @@ fn tutorial_python_files() -> Vec<(String, String)> {
             .strip_prefix("Create `")
             .and_then(|rest| rest.strip_suffix("`."))
         {
-            path = Some(name.to_owned());
+            path = Some(name.to_string());
         }
     }
     files

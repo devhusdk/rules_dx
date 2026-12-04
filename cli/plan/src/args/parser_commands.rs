@@ -2,7 +2,7 @@ use super::super::command::owners::{AFFECTED_OWNERS, BUILD_MODE_OWNERS};
 use super::super::scope_error;
 use super::super::{ArgsError, Command, OperationMode, assert_usage};
 use super::parse;
-use clap::ValueEnum as _;
+use clap::ValueEnum;
 use dx_output::{OutputMode, Threshold};
 use dx_testing::cli::strings;
 
@@ -106,10 +106,7 @@ fn an_owned_option_is_accepted_only_by_its_owner() {
                     command.name()
                 ),
                 Err(
-                    ArgsError::UnsupportedOption {
-                        option: named,
-                        command: _,
-                    }
+                    ArgsError::UnsupportedOption { option: named, .. }
                     | ArgsError::UnknownOption { option: named, .. },
                 ) => {
                     assert!(
@@ -209,10 +206,7 @@ fn a_global_gate_is_accepted_exactly_where_the_registry_declares() {
                     "dx {} accepts {flag} but the registry says it does not: {words:?}",
                     command.name()
                 ),
-                Err(ArgsError::UnsupportedOption {
-                    option: named,
-                    command: _,
-                }) => {
+                Err(ArgsError::UnsupportedOption { option: named, .. }) => {
                     assert_eq!(
                         named,
                         flag,
@@ -285,7 +279,7 @@ fn an_output_mode_is_gated_exactly_where_the_registry_declares_it() {
                     };
                     assert_eq!(got.output, expected, "dx {} {words:?}", command.name());
                 }
-                Err(ArgsError::UnsupportedOption { option, command: _ }) => {
+                Err(ArgsError::UnsupportedOption { option, .. }) => {
                     assert_eq!(
                         option,
                         flag,
@@ -459,10 +453,7 @@ fn run_bazel_options_route_apart_from_app_args() {
         assert!(
             matches!(
                 parse(&strings(&[command, "--bazel-option=--jobs=4", "//a"])),
-                Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
-                })
+                Err(ArgsError::UnsupportedOption { .. })
             ),
             "{command}"
         );
@@ -535,10 +526,7 @@ fn output_contract_has_no_silent_ignore() {
         assert!(
             matches!(
                 parse(&strings(&words)),
-                Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
-                })
+                Err(ArgsError::UnsupportedOption { .. })
             ),
             "words: {words:?}"
         );
@@ -581,7 +569,7 @@ fn bazel_is_an_unknown_command() {
 }
 
 #[test]
-fn and_coverage_keep_test_arg_passthrough_verbatim() {
+fn test_and_coverage_keep_test_arg_passthrough_verbatim() {
     for command in ["test", "coverage"] {
         let got = parse(&strings(&[
             command,
@@ -617,10 +605,7 @@ fn version_flags_stay_with_their_commands() {
         assert!(
             matches!(
                 parse(&strings(&words)),
-                Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
-                })
+                Err(ArgsError::UnsupportedOption { .. })
             ),
             "words: {words:?}"
         );
@@ -684,12 +669,10 @@ fn docs_check_serve_port_parse() {
         assert!(
             matches!(
                 parse(&strings(&words)),
-                Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
-                } | ArgsError::MissingValue { option: _ }
-                    | ArgsError::UnknownOption { option: _ }
-                    | ArgsError::Usage { text: _ })
+                Err(ArgsError::UnsupportedOption { .. }
+                    | ArgsError::MissingValue { .. }
+                    | ArgsError::UnknownOption { .. }
+                    | ArgsError::Usage { .. })
             ),
             "words: {words:?}"
         );
@@ -752,10 +735,10 @@ fn managed_commands_parse_repo_and_exact_scopes() {
             matches!(
                 parse(&strings(&words)),
                 Err(ArgsError::EmptyScope
-                    | ArgsError::RelativeLabel { scope: _ }
-                    | ArgsError::InvalidScope { scope: _ }
-                    | ArgsError::UnknownOption { option: _ }
-                    | ArgsError::Usage { text: _ })
+                    | ArgsError::RelativeLabel { .. }
+                    | ArgsError::InvalidScope { .. }
+                    | ArgsError::UnknownOption { .. }
+                    | ArgsError::Usage { .. })
             ),
             "words: {words:?}"
         );
@@ -768,10 +751,7 @@ fn managed_commands_parse_repo_and_exact_scopes() {
         assert!(
             matches!(
                 parse(&strings(&words)),
-                Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
-                })
+                Err(ArgsError::UnsupportedOption { .. })
             ),
             "words: {words:?}"
         );
@@ -822,7 +802,7 @@ fn watch_takes_here_and_affected_as_the_wrapped_command_does() {
     assert_eq!(got.targets, vec!["lint".to_owned()]);
     assert!(matches!(
         parse(&strings(&["watch", "run", "//:demo", "--here"])),
-        Err(ArgsError::UnsupportedOption { option, command: _ }) if option == "--here"
+        Err(ArgsError::UnsupportedOption { option, .. }) if option == "--here"
     ));
 }
 
@@ -839,7 +819,7 @@ fn watch_defers_fail_on_to_the_wrapped_command() {
     ));
     assert!(matches!(
         parse(&strings(&["watch", "--fail-on=error"])),
-        Err(ArgsError::MissingValue { option: _ })
+        Err(ArgsError::MissingValue { .. })
     ));
     let got = parse(&strings(&["watch", "docs", "--fail-on=error"]))
         .expect("the runtime rejects a non-watchable target");
@@ -1314,10 +1294,7 @@ fn update_outdated_is_a_read_only_listing() {
         assert!(
             matches!(
                 parse(&strings(&words)),
-                Err(ArgsError::UnsupportedOption {
-                    command: _,
-                    option: _
-                } | ArgsError::UnknownOption { option: _ })
+                Err(ArgsError::UnsupportedOption { .. } | ArgsError::UnknownOption { .. })
             ),
             "{words:?}"
         );

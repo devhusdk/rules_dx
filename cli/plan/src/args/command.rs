@@ -1,187 +1,120 @@
-/// Command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Command {
-    /// Security.
     Security,
-    /// License.
     License,
-    /// Lint.
     Lint,
-    /// Typecheck.
     Typecheck,
-    /// Format.
     Format,
-    /// Generate.
     Generate,
-    /// Build.
     Build,
-    /// Test.
     Test,
-    /// Coverage.
     Coverage,
-    /// Bench.
     Bench,
-    /// Run.
     Run,
-    /// Deploy.
     Deploy,
-    /// Check.
     Check,
-    /// Clean.
     Clean,
-    /// Update.
     Update,
-    /// Sync.
     Sync,
-    /// Init.
     Init,
-    /// Upgrade.
     Upgrade,
-    /// Status.
     Status,
-    /// Watch.
     Watch,
-    /// Completion.
     Completion,
-    /// Docs.
     Docs,
-    /// Worktree.
     Worktree,
-    /// Fuzz.
     Fuzz,
-    /// Config.
     Config,
-    /// Fetch.
     Fetch,
-    /// Lock.
     Lock,
 }
 
-/// First slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FirstSlot {
-    /// None.
     None,
-    /// Update sets.
     UpdateSets,
-    /// Watch tasks.
     WatchTasks,
-    /// Completion shells.
     CompletionShells,
 }
 
-/// Labels policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LabelsPolicy {
-    /// Always.
     Always,
-    /// Never.
     Never,
-    /// Only empty.
     OnlyEmpty,
-    /// Only non empty.
     OnlyNonEmpty,
 }
 
-/// Workflow verb.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkflowVerb {
-    /// Build.
     Build,
-    /// Test.
     Test,
-    /// Coverage.
     Coverage,
-    /// Bench.
     Bench,
-    /// Run.
     Run,
-    /// Fetch.
     Fetch,
-    /// Vendor.
     Vendor,
 }
 
 impl WorkflowVerb {
-    /// Name.
     #[must_use]
-    #[inline]
-    pub const fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
-            Self::Build => "build",
-            Self::Test => "test",
-            Self::Coverage => "coverage",
-            Self::Bench => "bench",
-            Self::Run => "run",
-            Self::Fetch => "fetch",
-            Self::Vendor => "vendor",
+            WorkflowVerb::Build => "build",
+            WorkflowVerb::Test => "test",
+            WorkflowVerb::Coverage => "coverage",
+            WorkflowVerb::Bench => "bench",
+            WorkflowVerb::Run => "run",
+            WorkflowVerb::Fetch => "fetch",
+            WorkflowVerb::Vendor => "vendor",
         }
     }
 
-    /// Bazel command.
     #[must_use]
-    #[inline]
     pub fn bazel_command(self) -> &'static str {
         match self {
-            Self::Bench => "test",
-            other @ (Self::Build
-            | Self::Test
-            | Self::Coverage
-            | Self::Run
-            | Self::Fetch
-            | Self::Vendor) => other.name(),
+            WorkflowVerb::Bench => "test",
+            other @ (WorkflowVerb::Build
+            | WorkflowVerb::Test
+            | WorkflowVerb::Coverage
+            | WorkflowVerb::Run
+            | WorkflowVerb::Fetch
+            | WorkflowVerb::Vendor) => other.name(),
         }
     }
 
-    /// Collects reports.
     #[must_use]
-    #[inline]
-    pub const fn collects_reports(self) -> bool {
-        matches!(self, Self::Test | Self::Coverage | Self::Bench)
+    pub fn collects_reports(self) -> bool {
+        matches!(
+            self,
+            WorkflowVerb::Test | WorkflowVerb::Coverage | WorkflowVerb::Bench
+        )
     }
 }
 
-/// Command meta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandMeta {
-    /// Command.
     pub command: Command,
-    /// Str.
     pub name: &'static str,
-    /// Str.
     pub scope_policy: &'static str,
-    /// Str.
     pub describe: &'static str,
-    /// Str.
     pub usage: &'static str,
-    /// Str.
     pub scopes: &'static str,
-    /// Is managed.
     pub is_managed: bool,
-    /// Is adoption.
     pub is_adoption: bool,
-    /// Default release.
     pub default_release: bool,
-    /// Workflow verb.
     pub workflow_verb: Option<WorkflowVerb>,
-    /// First slot.
     pub first_slot: FirstSlot,
-    /// Labels.
     pub labels: LabelsPolicy,
 }
 
-/// Output caps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputCaps {
-    /// Text.
     pub text: bool,
-    /// Json.
     pub json: bool,
-    /// Streamed.
     pub streamed: bool,
 }
 
-/// Commands.
 pub static COMMANDS: [&CommandMeta; 27] = [
     &SECURITY,
     &LICENSE,
@@ -618,46 +551,42 @@ static LOCK: CommandMeta = CommandMeta {
 };
 
 impl Command {
-    /// Meta.
     #[must_use]
-    #[inline]
     pub fn meta(self) -> &'static CommandMeta {
         match self {
-            Self::Security => &SECURITY,
-            Self::License => &LICENSE,
-            Self::Lint => &LINT,
-            Self::Typecheck => &TYPECHECK,
-            Self::Format => &FORMAT,
-            Self::Generate => &GENERATE,
-            Self::Build => &BUILD,
-            Self::Test => &TEST,
-            Self::Coverage => &COVERAGE,
-            Self::Bench => &BENCH,
-            Self::Run => &RUN,
-            Self::Deploy => &DEPLOY,
-            Self::Check => &CHECK,
-            Self::Clean => &CLEAN,
-            Self::Update => &UPDATE,
-            Self::Sync => &SYNC,
-            Self::Init => &INIT,
-            Self::Upgrade => &UPGRADE,
-            Self::Status => &STATUS,
-            Self::Watch => &WATCH,
-            Self::Completion => &COMPLETION,
-            Self::Docs => &DOCS,
-            Self::Worktree => &WORKTREE,
-            Self::Fuzz => &FUZZ,
-            Self::Config => &CONFIG,
-            Self::Fetch => &FETCH,
-            Self::Lock => &LOCK,
+            Command::Security => &SECURITY,
+            Command::License => &LICENSE,
+            Command::Lint => &LINT,
+            Command::Typecheck => &TYPECHECK,
+            Command::Format => &FORMAT,
+            Command::Generate => &GENERATE,
+            Command::Build => &BUILD,
+            Command::Test => &TEST,
+            Command::Coverage => &COVERAGE,
+            Command::Bench => &BENCH,
+            Command::Run => &RUN,
+            Command::Deploy => &DEPLOY,
+            Command::Check => &CHECK,
+            Command::Clean => &CLEAN,
+            Command::Update => &UPDATE,
+            Command::Sync => &SYNC,
+            Command::Init => &INIT,
+            Command::Upgrade => &UPGRADE,
+            Command::Status => &STATUS,
+            Command::Watch => &WATCH,
+            Command::Completion => &COMPLETION,
+            Command::Docs => &DOCS,
+            Command::Worktree => &WORKTREE,
+            Command::Fuzz => &FUZZ,
+            Command::Config => &CONFIG,
+            Command::Fetch => &FETCH,
+            Command::Lock => &LOCK,
         }
     }
 
-    /// Pipe list.
     #[must_use]
-    #[inline]
     pub fn pipe_list() -> String {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         Self::value_variants()
             .iter()
             .map(|command| command.name())
@@ -665,53 +594,39 @@ impl Command {
             .join("|")
     }
 
-    /// Scope policy.
     #[must_use]
-    #[inline]
     pub fn scope_policy(self) -> &'static str {
         self.meta().scope_policy
     }
 
-    /// Name.
     #[must_use]
-    #[inline]
     pub fn name(self) -> &'static str {
         self.meta().name
     }
 
-    /// Parse.
     #[must_use]
-    #[inline]
     pub fn parse(text: &str) -> Option<Self> {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         Self::from_str(text, false).ok()
     }
 
-    /// Workflow verb.
     #[must_use]
-    #[inline]
     pub fn workflow_verb(self) -> Option<WorkflowVerb> {
         self.meta().workflow_verb
     }
 
-    /// Is managed.
     #[must_use]
-    #[inline]
     pub fn is_managed(self) -> bool {
         self.meta().is_managed
     }
 
-    /// Is adoption.
     #[must_use]
-    #[inline]
     pub fn is_adoption(self) -> bool {
         self.meta().is_adoption
     }
 
-    /// Output caps.
     #[must_use]
-    #[inline]
-    pub const fn output_caps(self) -> OutputCaps {
+    pub fn output_caps(self) -> OutputCaps {
         use Command::{
             Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Fetch, Format,
             Fuzz, Generate, Init, License, Lint, Lock, Run, Security, Status, Sync, Test,
@@ -732,58 +647,43 @@ impl Command {
         }
     }
 
-    /// Supports json.
     #[must_use]
-    #[inline]
     pub fn supports_json(self) -> bool {
         self.output_caps().json
     }
 
-    /// Supports diff.
     #[must_use]
-    #[inline]
     pub fn supports_diff(self) -> bool {
         super::grammar::accepts_long(self, "diff")
     }
 
-    /// Supports here.
     #[must_use]
-    #[inline]
     pub fn supports_here(self) -> bool {
-        super::grammar::accepts_long(self, "here") && self != Self::Watch
+        super::grammar::accepts_long(self, "here") && self != Command::Watch
     }
 
-    /// Supports apply.
     #[must_use]
-    #[inline]
     pub fn supports_apply(self) -> bool {
         super::grammar::accepts_long(self, "apply")
     }
 
-    /// Supports fail on.
     #[must_use]
-    #[inline]
     pub fn supports_fail_on(self) -> bool {
-        super::grammar::accepts_long(self, "fail-on") && !matches!(self, Self::Watch | Self::Bench)
+        super::grammar::accepts_long(self, "fail-on")
+            && !matches!(self, Command::Watch | Command::Bench)
     }
 
-    /// Describe.
     #[must_use]
-    #[inline]
     pub fn describe(self) -> &'static str {
         self.meta().describe
     }
 
-    /// Usage.
     #[must_use]
-    #[inline]
     pub fn usage(self) -> &'static str {
         self.meta().usage
     }
 
-    /// Required slot.
     #[must_use]
-    #[inline]
     pub fn required_slot(self) -> Option<&'static str> {
         let rest = self.usage().strip_prefix("Usage: dx ")?.split_once(' ')?.1;
         let mut slot: Option<(usize, usize)> = None;
@@ -810,9 +710,7 @@ impl Command {
         (!slot.is_empty()).then_some(slot)
     }
 
-    /// Scopes text.
     #[must_use]
-    #[inline]
     pub fn scopes_text(self) -> &'static str {
         self.meta().scopes
     }
@@ -847,7 +745,7 @@ mod tests {
 
     #[test]
     fn every_json_command_writes_the_common_envelope() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants()
             .iter()
             .copied()
@@ -864,7 +762,7 @@ mod tests {
                 ),
                 "dx {name} command_started"
             );
-            for (code, status) in [(0_i32, "ok"), (1_i32, "failed"), (3_i32, "failed")] {
+            for (code, status) in [(0, "ok"), (1, "failed"), (3, "failed")] {
                 let finished =
                     dx_output::command_finished(code, &dx_output::FinishedCounts::default());
                 assert_eq!(
@@ -882,7 +780,7 @@ mod tests {
 
     #[test]
     fn support_sets_are_pinned() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let all = Command::value_variants();
         let set = |pred: fn(Command) -> bool| -> Vec<Command> {
             all.iter().copied().filter(|c| pred(*c)).collect()
@@ -953,7 +851,7 @@ mod tests {
     #[test]
     fn apply_commands_are_exactly_the_grammar_apply_owners() {
         use super::owners::APPLY_COMMANDS;
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             assert_eq!(
                 APPLY_COMMANDS.contains(command),
@@ -995,7 +893,7 @@ mod tests {
 
     #[test]
     fn command_names_are_clap_value_enum() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let commands = [
             Command::Security,
             Command::License,
@@ -1040,7 +938,7 @@ mod tests {
 
     #[test]
     fn registry_names_round_trip_and_reject_excluded_commands() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             assert_eq!(Command::parse(command.name()), Some(*command));
         }
@@ -1094,7 +992,7 @@ mod tests {
 
     #[test]
     fn fallback_usage_registry_is_single_sourced() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let list = Command::pipe_list();
         let missing_text = super::super::ArgsError::MissingCommand.to_string();
         let unknown_text = super::super::help::unknown_command_text("bogus");
@@ -1118,7 +1016,7 @@ mod tests {
 
     #[test]
     fn scope_defaults_partition_covers_all_commands() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             let policy = command.scope_policy();
             assert!(
@@ -1175,7 +1073,7 @@ mod tests {
 
     #[test]
     fn value_sets_and_man_parity_are_pinned() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let bad_output = super::super::ArgsError::BadOutput {
             value: "yaml".to_owned(),
         }
@@ -1230,7 +1128,7 @@ mod tests {
 
     #[test]
     fn dx_man_page_sections_every_command() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let bytes = super::super::grammar::man_page().expect("man page renders");
         let page = String::from_utf8(bytes).expect("man page is utf-8");
         assert!(
@@ -1265,7 +1163,7 @@ mod tests {
 
     #[test]
     fn required_slot_reads_whole_words_of_the_usage_tail() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         for command in Command::value_variants() {
             let Some(slot) = command.required_slot() else {
                 continue;
@@ -1295,7 +1193,7 @@ mod tests {
 
     #[test]
     fn every_command_that_needs_a_positional_spells_it_in_its_usage() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let mut required: Vec<(&str, Option<&str>)> = Command::value_variants()
             .iter()
             .filter(|command| matches!(command, Command::Completion | Command::Watch))
@@ -1316,7 +1214,7 @@ mod tests {
 
     #[test]
     fn table_covers_every_command_exactly_once() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         assert_eq!(COMMANDS.len(), Command::value_variants().len());
         for (index, entry) in COMMANDS.iter().enumerate() {
             assert_eq!(
@@ -1358,7 +1256,7 @@ mod tests {
 
     #[test]
     fn every_workflow_verb_is_the_command_it_runs() {
-        use clap::ValueEnum as _;
+        use clap::ValueEnum;
         let mut verbs: Vec<&'static str> = Vec::new();
         for command in Command::value_variants() {
             let Some(verb) = command.workflow_verb() else {

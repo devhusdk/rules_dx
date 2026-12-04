@@ -70,7 +70,7 @@ fn plain_words(command: Command) -> Vec<String> {
 
 #[test]
 fn bare_commands_check_by_default_and_check_spelling_agrees() {
-    use clap::ValueEnum as _;
+    use clap::ValueEnum;
     for command in Command::value_variants() {
         let command = *command;
         let bare = parse(&plain_words(command)).unwrap_or_else(|error| panic!("parse: {error}"));
@@ -101,7 +101,7 @@ fn repeated_apply_is_idempotent() {
 #[test]
 fn apply_is_accepted_exactly_by_the_apply_commands() {
     use super::super::command::owners::APPLY_COMMANDS;
-    use clap::ValueEnum as _;
+    use clap::ValueEnum;
     for command in Command::value_variants() {
         let command = *command;
         let mut words = plain_words(command);
@@ -564,7 +564,7 @@ fn audit_update_parse_and_reject_unsupported_options() {
 
 #[test]
 fn every_command_without_a_passthrough_refuses_it_the_same_way() {
-    use clap::ValueEnum as _;
+    use clap::ValueEnum;
     let refusing: Vec<Command> = Command::value_variants()
         .iter()
         .copied()
@@ -643,7 +643,7 @@ fn startup_options_accept_a_separate_dashed_token() {
         ]))
         .expect_err("a separate non-startup word is taken as the token");
         assert!(
-            matches!(err, ArgsError::BadStartupOption { value: _ }),
+            matches!(err, ArgsError::BadStartupOption { .. }),
             "{swallowed} produced {err:?}"
         );
         assert!(
@@ -685,7 +685,7 @@ fn startup_options_reject_missing_and_unqualified_tokens() {
     ] {
         let err = parse(&strings(&words)).expect_err("unqualified must fail");
         assert!(
-            matches!(err, ArgsError::BadStartupOption { value: _ }),
+            matches!(err, ArgsError::BadStartupOption { .. }),
             "{words:?} produced {err:?}"
         );
         assert!(
@@ -773,10 +773,7 @@ fn accept_needs_a_reason_and_an_expiry() {
             vec![command, "--accept", "x", "--expires", "2999-01-01"],
         ] {
             assert!(
-                matches!(
-                    parse(&strings(&words)),
-                    Err(ArgsError::MissingValue { option: _ })
-                ),
+                matches!(parse(&strings(&words)), Err(ArgsError::MissingValue { .. })),
                 "{words:?}"
             );
         }

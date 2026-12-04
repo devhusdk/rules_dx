@@ -26,6 +26,7 @@ const XCODE_SDKROOT: &str = "__BAZEL_XCODE_SDKROOT__";
 
 /// A parsed `dx capture` command line.
 #[derive(Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Request {
     /// Program and arguments to run.
     pub command: Vec<String>,
@@ -45,6 +46,7 @@ pub struct Request {
 
 /// Values substituted for Bazel placeholders.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Placeholders<'value> {
     /// Replaces the Xcode developer directory placeholder.
     pub developer_dir: Option<&'value str>,
@@ -159,17 +161,18 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
     let Some((name, rest)) = command.split_first() else {
         return Err("no program after --".to_owned());
     };
-    let mut stderr_log = None;
-    let mut stdout_stdio = None;
-    let mut stderr_stdio = None;
-    if let Some(path) = &request.stderr {
-        let file = create(path)?;
-        stderr_log = Some(clone(&file, path)?);
-        if request.stdout.as_ref() == Some(path) {
-            stdout_stdio = Some(Stdio::from(clone(&file, path)?));
+    let (mut stderr_log, mut stdout_stdio, stderr_stdio) = match request.stderr.as_ref() {
+        Some(path) => {
+            let file = create(path)?;
+            let log = clone(&file, path)?;
+            let shared = (request.stdout.as_ref() == Some(path))
+                .then(|| clone(&file, path))
+                .transpose()?
+                .map(Stdio::from);
+            (Some(log), shared, Some(Stdio::from(file)))
         }
-        stderr_stdio = Some(Stdio::from(file));
-    }
+        None => (None, None, None),
+    };
     if let Some(path) = request
         .stdout
         .as_ref()
@@ -177,12 +180,12 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
     {
         stdout_stdio = Some(Stdio::from(create(path)?));
     }
-    let status = Command::new(program(name))
+    let outcome = Command::new(program(name))
         .args(rest)
         .stdout(stdout_stdio.unwrap_or_else(Stdio::inherit))
         .stderr(stderr_stdio.unwrap_or_else(Stdio::inherit))
         .status();
-    match status {
+    match outcome {
         Ok(status) => Ok(exit_code(status)),
         Err(spawn_error) => {
             let message = format!("capture: {name}: {spawn_error}\n");
@@ -205,7 +208,7 @@ fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
 /// cannot be expanded.
 #[inline]
 pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> {
-    if let Some(message) = &request.fail {
+    if let Some(message) = request.fail.as_ref() {
         drop(writeln!(io::stderr(), "{message}"));
         return Ok(1i32);
     }
@@ -215,7 +218,7 @@ pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> 
         request.command.clone()
     };
     let code = spawn(request, &command)?;
-    if let Some(path) = &request.status {
+    if let Some(path) = request.status.as_ref() {
         fs::write(path, format!("{code}\n"))
             .map_err(|error| format!("{}: {error}", path.display()))?;
         return Ok(0i32);
@@ -229,7 +232,10 @@ fn text(value: OsString) -> Result<String, String> {
         .map_err(|raw| format!("not UTF-8: {}", raw.to_string_lossy()))
 }
 
-fn execute<I: IntoIterator<Item = OsString>>(args: I) -> Result<i32, String> {
+fn execute<I>(args: I) -> Result<i32, String>
+where
+    I: IntoIterator<Item = OsString>,
+{
     let words = args.into_iter().map(text).collect::<Result<Vec<_>, _>>()?;
     let request = parse(words).map_err(|error| format!("{error}\n{USAGE}"))?;
     let current = env::current_dir().map_err(|error| error.to_string())?;
@@ -251,7 +257,10 @@ fn execute<I: IntoIterator<Item = OsString>>(args: I) -> Result<i32, String> {
 /// Runs the subcommand with the arguments after `capture` and returns its exit code.
 #[inline]
 #[must_use]
-pub fn run_process<I: IntoIterator<Item = OsString>>(args: I) -> i32 {
+pub fn run_process<I>(args: I) -> i32
+where
+    I: IntoIterator<Item = OsString>,
+{
     execute(args).unwrap_or_else(|error| {
         drop(writeln!(io::stderr(), "capture: {error}"));
         2i32

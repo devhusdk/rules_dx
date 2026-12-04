@@ -1,91 +1,120 @@
+//! Crate root.
+use core::num::ParseIntError;
 use std::fmt;
-use std::num::ParseIntError;
 
+use core::error::Error;
 pub use shared_tasks_model::{ParseError, Task, TitleError, format_board, parse_board};
 
+/// Core version.
 pub const CORE_VERSION: &str = "2.0.0";
 
+/// Command error.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommandError {
-    Empty,
-    Unknown(String),
-    MissingArgument(&'static str),
-    BadId(String, ParseIntError),
-    NoSuchTask(u32),
+    /// Already done.
     AlreadyDone(u32),
-    NotDone(u32),
-    Title(TitleError),
+    /// Bad asset.
     BadAsset(String),
+    /// Bad id.
+    BadId(String, ParseIntError),
+    /// Empty.
+    Empty,
+    /// Full.
     Full,
+    /// Str.
+    MissingArgument(&'static str),
+    /// No such task.
+    NoSuchTask(u32),
+    /// Not done.
+    NotDone(u32),
+    /// Title.
+    Title(TitleError),
+    /// Unknown.
+    Unknown(String),
 }
 
 impl CommandError {
+    /// Kind.
+    #[inline]
     pub fn kind(&self) -> &'static str {
         match self {
-            CommandError::Empty => "empty_command",
-            CommandError::Unknown(_) => "unknown_command",
-            CommandError::MissingArgument(_) => "missing_argument",
-            CommandError::BadId(..) => "bad_id",
-            CommandError::NoSuchTask(_) => "no_such_task",
-            CommandError::AlreadyDone(_) => "already_done",
-            CommandError::NotDone(_) => "not_done",
-            CommandError::Title(error) => error.kind(),
-            CommandError::BadAsset(_) => "bad_asset",
-            CommandError::Full => "board_full",
+            Self::Empty => "empty_command",
+            Self::Unknown(_) => "unknown_command",
+            Self::MissingArgument(_) => "missing_argument",
+            Self::BadId(..) => "bad_id",
+            Self::NoSuchTask(_) => "no_such_task",
+            Self::AlreadyDone(_) => "already_done",
+            Self::NotDone(_) => "not_done",
+            Self::Title(error) => error.kind(),
+            Self::BadAsset(_) => "bad_asset",
+            Self::Full => "board_full",
         }
     }
 }
 
 impl fmt::Display for CommandError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CommandError::Empty => write!(f, "command is empty"),
-            CommandError::Unknown(verb) => write!(f, "unknown command {verb:?}"),
-            CommandError::MissingArgument(what) => write!(f, "missing {what}"),
-            CommandError::BadId(raw, error) => write!(f, "{raw:?} is not a task id: {error}"),
-            CommandError::NoSuchTask(id) => write!(f, "no task {id}"),
-            CommandError::AlreadyDone(id) => write!(f, "task {id} is already done"),
-            CommandError::NotDone(id) => write!(f, "task {id} is not done"),
-            CommandError::Title(error) => write!(f, "invalid title: {}", error.kind()),
-            CommandError::BadAsset(name) => write!(f, "{name:?} is not a flat asset name"),
-            CommandError::Full => {
+            Self::Empty => write!(f, "command is empty"),
+            Self::Unknown(verb) => write!(f, "unknown command {verb:?}"),
+            Self::MissingArgument(what) => write!(f, "missing {what}"),
+            Self::BadId(raw, error) => write!(f, "{raw:?} is not a task id: {error}"),
+            Self::NoSuchTask(id) => write!(f, "no task {id}"),
+            Self::AlreadyDone(id) => write!(f, "task {id} is already done"),
+            Self::NotDone(id) => write!(f, "task {id} is not done"),
+            Self::Title(error) => write!(f, "invalid title: {}", error.kind()),
+            Self::BadAsset(name) => write!(f, "{name:?} is not a flat asset name"),
+            Self::Full => {
                 write!(f, "board holds {} tasks", shared_tasks_model::MAX_TASKS)
             }
         }
     }
 }
 
-impl std::error::Error for CommandError {}
+impl Error for CommandError {}
 
+/// Event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    /// Added.
     Added(u32),
-    Done(u32),
-    Reopened(u32),
+    /// Attached.
     Attached(u32, String),
+    /// Done.
+    Done(u32),
+    /// Removed.
     Removed(u32),
+    /// Reopened.
+    Reopened(u32),
 }
 
 impl fmt::Display for Event {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Event::Added(id) => write!(f, "added {id}"),
-            Event::Done(id) => write!(f, "done {id}"),
-            Event::Reopened(id) => write!(f, "reopened {id}"),
-            Event::Attached(id, asset) => write!(f, "attached {asset} to {id}"),
-            Event::Removed(id) => write!(f, "removed {id}"),
+            Self::Added(id) => write!(f, "added {id}"),
+            Self::Done(id) => write!(f, "done {id}"),
+            Self::Reopened(id) => write!(f, "reopened {id}"),
+            Self::Attached(id, asset) => write!(f, "attached {asset} to {id}"),
+            Self::Removed(id) => write!(f, "removed {id}"),
         }
     }
 }
 
+/// Summary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Summary {
-    pub total: usize,
-    pub done: usize,
+    /// Assets.
     pub assets: usize,
+    /// Done.
+    pub done: usize,
+    /// Total.
+    pub total: usize,
 }
 
 impl fmt::Display for Summary {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
@@ -98,43 +127,31 @@ impl fmt::Display for Summary {
     }
 }
 
+/// Board.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Board {
-    tasks: Vec<Task>,
     next_id: u32,
+    tasks: Vec<Task>,
 }
 
 impl Board {
-    pub fn load(text: &str) -> Result<Self, ParseError> {
-        let tasks = parse_board(text)?;
-        let next_id = tasks.iter().map(|task| task.id).max().unwrap_or(0) + 1;
-        Ok(Board { tasks, next_id })
-    }
-
-    pub fn tasks(&self) -> &[Task] {
-        &self.tasks
-    }
-
-    pub fn save(&self) -> String {
-        format_board(&self.tasks)
-    }
-
-    pub fn summary(&self) -> Summary {
-        Summary {
-            total: self.tasks.len(),
-            done: self.tasks.iter().filter(|task| task.done).count(),
-            assets: self
-                .tasks
-                .iter()
-                .filter(|task| task.asset.is_some())
-                .count(),
+    fn add(&mut self, title: &str) -> Result<Event, CommandError> {
+        if self.tasks.len() >= shared_tasks_model::MAX_TASKS {
+            return Err(CommandError::Full);
         }
+        let task = Task::new(self.next_id, title).map_err(CommandError::Title)?;
+        let id = task.id;
+        self.tasks.push(task);
+        self.next_id += 1;
+        Ok(Event::Added(id))
     }
 
-    pub fn render(&self) -> Vec<String> {
-        self.tasks.iter().map(Task::to_string).collect()
-    }
-
+    /// Apply.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
     pub fn apply(&mut self, command: &str) -> Result<Event, CommandError> {
         let command = command.trim();
         let (verb, rest) = command
@@ -185,23 +202,55 @@ impl Board {
         }
     }
 
-    fn add(&mut self, title: &str) -> Result<Event, CommandError> {
-        if self.tasks.len() >= shared_tasks_model::MAX_TASKS {
-            return Err(CommandError::Full);
-        }
-        let task = Task::new(self.next_id, title).map_err(CommandError::Title)?;
-        let id = task.id;
-        self.tasks.push(task);
-        self.next_id += 1;
-        Ok(Event::Added(id))
-    }
-
     fn find(&mut self, raw: &str) -> Result<&mut Task, CommandError> {
         let id = parse_id(raw)?;
         self.tasks
             .iter_mut()
             .find(|task| task.id == id)
             .ok_or(CommandError::NoSuchTask(id))
+    }
+    /// Load.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn load(text: &str) -> Result<Self, ParseError> {
+        let tasks = parse_board(text)?;
+        let next_id = tasks.iter().map(|task| task.id).max().unwrap_or(0) + 1;
+        Ok(Self { tasks, next_id })
+    }
+
+    /// Render.
+    #[inline]
+    pub fn render(&self) -> Vec<String> {
+        self.tasks.iter().map(Task::to_string).collect()
+    }
+
+    /// Save.
+    #[inline]
+    pub fn save(&self) -> String {
+        format_board(&self.tasks)
+    }
+
+    /// Summary.
+    #[inline]
+    pub fn summary(&self) -> Summary {
+        Summary {
+            total: self.tasks.len(),
+            done: self.tasks.iter().filter(|task| task.done).count(),
+            assets: self
+                .tasks
+                .iter()
+                .filter(|task| task.asset.is_some())
+                .count(),
+        }
+    }
+
+    /// Tasks.
+    #[inline]
+    pub fn tasks(&self) -> &[Task] {
+        &self.tasks
     }
 }
 
@@ -214,14 +263,20 @@ fn parse_id(raw: &str) -> Result<u32, CommandError> {
         .map_err(|error| CommandError::BadId(raw.to_owned(), error))
 }
 
+/// Asset digest.
+#[inline]
 pub fn asset_digest(bytes: &[u8]) -> String {
     format!("adler32:{:08x}", adler2::adler32_slice(bytes))
 }
 
+/// Asset report.
+#[inline]
 pub fn asset_report(name: &str, bytes: &[u8]) -> String {
     format!("asset {name} bytes={} {}", bytes.len(), asset_digest(bytes))
 }
 
+/// Reply.
+#[inline]
 pub fn reply(board: &mut Board, command: &str) -> String {
     match board.apply(command) {
         Ok(event) => format!("ok:{event}"),

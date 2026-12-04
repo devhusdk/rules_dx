@@ -1,27 +1,16 @@
 //! Runs the independent shared-tasks consumer in a real Firefox.
-
-use std::io::{BufRead, BufReader};
+use core::time::Duration;
+use std::io::{BufRead as _, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
-use std::time::Duration;
 
 use dx_site_browser::{Browser, wait_for};
+use std::env;
+use std::thread;
 
 const CONSUMER_SERVE: &str = "DX_SHARED_CONSUMER_SERVE";
 const FIREFOX: &str = "DX_FIREFOX";
-
-fn ready_port(line: &str) -> u16 {
-    let url = line.split("url=").nth(1).expect("ready url");
-    url.split(':')
-        .nth(2)
-        .expect("url port")
-        .split('/')
-        .next()
-        .expect("port value")
-        .parse()
-        .expect("numeric port")
-}
 
 struct Server {
     child: Child,
@@ -30,7 +19,7 @@ struct Server {
 
 impl Server {
     fn start() -> Self {
-        let rel = std::env::var(CONSUMER_SERVE).expect("consumer serve env is set");
+        let rel = env::var(CONSUMER_SERVE).expect("consumer serve env is set");
         let path = dx_testing::resolve_runfiles(&rel);
         let mut child = Command::new(&path)
             .arg("--port=0")
@@ -40,7 +29,7 @@ impl Server {
             .expect("spawn the consumer server");
         let stdout = child.stdout.take().expect("piped stdout");
         let (done, ready) = channel();
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             let mut line = String::new();
             let outcome = BufReader::new(stdout).read_line(&mut line);
             done.send((outcome, line)).unwrap_or_default();
@@ -50,7 +39,7 @@ impl Server {
             .expect("consumer server ready");
         outcome.expect("read the ready line");
         let port = ready_port(&line);
-        Server { child, port }
+        Self { child, port }
     }
 
     fn url(&self, path: &str) -> String {
@@ -63,6 +52,18 @@ impl Drop for Server {
         drop(self.child.kill());
         drop(self.child.wait());
     }
+}
+
+fn ready_port(line: &str) -> u16 {
+    let url = line.split("url=").nth(1).expect("ready url");
+    url.split(':')
+        .nth(2)
+        .expect("url port")
+        .split('/')
+        .next()
+        .expect("port value")
+        .parse()
+        .expect("numeric port")
 }
 
 fn firefox_binary() -> PathBuf {

@@ -1,6 +1,9 @@
+//! Crate root.
 use core::hash::{Hash, Hasher as _};
 use std::collections::hash_map::DefaultHasher;
 
+/// Digest.
+#[inline]
 pub fn digest<T>(value: T) -> u64
 where
     T: Hash,

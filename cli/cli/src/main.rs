@@ -26,9 +26,12 @@ use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
 use dx_exec_core::common;
 use dx_exec_core::common::flush_out;
+use dx_http::Client;
+use dx_http::Settings;
 use dx_merge::lock;
 use dx_os_sys::errno::ErrnoGuard;
 use dx_os_sys::signals;
+use dx_output::NoticeEvent;
 use dx_output::{OutputMode, write_stderr};
 use dx_path::state;
 use dx_plan::args;
@@ -46,6 +49,7 @@ use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_plan::slots;
 use dx_plan::slots::AfterFirstLine;
 use dx_plan::slots::Gate;
+use dx_process::BinaryRunner;
 use dx_process::capture;
 use dx_process::groups;
 use dx_process::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
@@ -54,6 +58,7 @@ use dx_process::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStd
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
 use dx_tool_resolve::cli;
 use env_shard::writer;
+use io::ErrorKind;
 use quality_adapter::xml_check;
 use quality_runner::entry;
 use std::env;
@@ -64,11 +69,6 @@ use std::process;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
-use dx_http::Client;
-use dx_http::Settings;
-use dx_output::NoticeEvent;
-use dx_process::BinaryRunner;
-use io::ErrorKind;
 
 #[cfg(unix)]
 extern "C" fn forward_to_child(signo: i32) {
@@ -597,7 +597,7 @@ fn run() -> i32 {
         Err(code) => return code,
     };
     plan::set_pattern_dir(temp_dir.path());
-    let inherit_stdout = matches!(invocation.output, OutputMode::Text { .. })
+    let inherit_stdout = matches!(invocation.output, OutputMode::Text { quiet: _ })
         && !invocation
             .reports
             .iter()

@@ -207,11 +207,11 @@ impl Probe {
                 status
             }
             Err(error) => {
-                if let Err(e) = self.child.kill() {
-                    eprintln!("kill dx: {e}");
+                if let Err(error_value) = self.child.kill() {
+                    eprintln!("kill dx: {error_value}");
                 }
-                if let Err(e) = self.child.wait() {
-                    eprintln!("wait dx: {e}");
+                if let Err(error_value) = self.child.wait() {
+                    eprintln!("wait dx: {error_value}");
                 }
                 panic!(
                     "dx did not exit: {error}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
@@ -247,8 +247,8 @@ impl Drop for Probe {
                 -(i32::try_from(self.child.id()).expect("pid fits i32")),
                 SIGKILL,
             ));
-            if let Err(e) = self.child.wait() {
-                eprintln!("wait dx: {e}");
+            if let Err(error) = self.child.wait() {
+                eprintln!("wait dx: {error}");
             }
         }
     }

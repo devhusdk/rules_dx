@@ -3,8 +3,15 @@ use dx_os_sys::process::{Presence, SIGHUP, SIGINT, SIGKILL, SIGTERM, group_of, p
 #[cfg(target_os = "linux")]
 use dx_os_sys::process::{SIGCONT, SIGSTOP, await_stop, queue_unattributed};
 use dx_os_sys::spawn;
+use dx_os_sys::tty;
 #[cfg(target_os = "linux")]
 use dx_os_sys::tty::foreground_group;
+use dx_plan::disk::WARN_BELOW_ENV;
+use dx_plan::slots;
+use dx_plan::slots::MAX_SLOTS;
+use dx_plan::slots::Slot;
+use fs::File;
+use fs::OpenOptions;
 use std::ffi::CString;
 use std::fs;
 use std::io;
@@ -13,17 +20,10 @@ use std::io::Write;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::thread;
 use std::time::Duration;
 #[cfg(target_os = "linux")]
 use std::time::Instant;
-use dx_os_sys::tty;
-use dx_plan::disk::WARN_BELOW_ENV;
-use dx_plan::slots;
-use dx_plan::slots::MAX_SLOTS;
-use dx_plan::slots::Slot;
-use fs::File;
-use fs::OpenOptions;
-use std::thread;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
@@ -1235,10 +1235,7 @@ fn hold_all_slots(base: &Path) -> Vec<Slot> {
     let slots = base.join(".cache/dx/slots");
     fs::create_dir_all(&slots).expect("slot dir");
     (0..MAX_SLOTS)
-        .map(|_| {
-            slots::acquire(&slots, MAX_SLOTS, "other-tree", &mut |_| {})
-                .expect("slot")
-        })
+        .map(|_| slots::acquire(&slots, MAX_SLOTS, "other-tree", &mut |_| {}).expect("slot"))
         .collect()
 }
 

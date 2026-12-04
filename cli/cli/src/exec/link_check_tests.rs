@@ -1,8 +1,8 @@
 use dx_exec_quality_testing::{online_link_request, serve_links};
 use serde_json::json;
-use std::path::Path;
 use std::fs;
 use std::path;
+use std::path::Path;
 
 fn link_request_bep(request: &Path) -> Vec<String> {
     vec![

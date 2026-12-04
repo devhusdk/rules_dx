@@ -1,23 +1,23 @@
+use dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
 use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
 use dx_atomic_fs::lease;
 use dx_atomic_fs::managed::{EntryKind, classify, remove_managed};
 use dx_error::DxError;
+use dx_exec_core::common;
 use dx_exec_core::common::{
     CODE_BAZEL_FAILED, CODE_CLEAN_FAILED, CODE_CLEAN_REMOVED, Env, check_stdout_write, emit_built,
     emit_event, emit_started, operational, report_dx_error, run_bazel_output,
 };
+use dx_output::OutputMode;
 use dx_output::{FinishedCounts, NoticeEvent, command_finished, notice_event};
 use dx_path::state::{CLEAN_ENTRIES, LEASES, LOCAL_DIR, local_dir};
 use dx_plan::args::Invocation;
+use dx_worktree::bazel;
+use io::ErrorKind;
 use std::fs;
 use std::io;
 use std::path::Path;
 use std::time::Duration;
-use dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT;
-use dx_exec_core::common;
-use dx_output::OutputMode;
-use dx_worktree::bazel;
-use io::ErrorKind;
 
 #[cfg(not(test))]
 const CLEAN_LOCK_TIMEOUT: Duration = DEFAULT_COMMIT_LOCK_TIMEOUT;
@@ -42,7 +42,7 @@ fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {
     Some(argv)
 }
 
-pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,
@@ -52,8 +52,7 @@ pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
     } = env;
     let bazel_clean = bazel_clean_argv(invocation);
     if let Some(argv) = &bazel_clean
-        && let Some(reason) =
-            bazel::refusal(workspace, argv.get(1..).unwrap_or_default())
+        && let Some(reason) = bazel::refusal(workspace, argv.get(1..).unwrap_or_default())
     {
         return common::refusal(invocation.output, out, err, reason);
     }
@@ -227,11 +226,11 @@ fn tree_bytes(path: &Path) -> u64 {
 mod tests {
     use super::super::test_support::*;
     use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
-    use std::time::Duration;
     use dx_atomic_fs::lease::GenerationUse;
     use dx_worktree::bazel::SLOT_CLEAN;
     use dx_worktree::pool::Record;
     use std::path::PathBuf;
+    use std::time::Duration;
 
     fn local(harness: &Harness, name: &str) -> PathBuf {
         harness.workspace.join(".dx/local").join(name)
@@ -308,20 +307,12 @@ mod tests {
         let root = local(&harness, "");
         let held = "a".repeat(64);
         let dead = "b".repeat(64);
-        let _lease = lease::acquire_shared(
-            &root,
-            GenerationUse::Environment,
-            &held,
-            Duration::ZERO,
-        )
-        .expect("live lease");
+        let _lease =
+            lease::acquire_shared(&root, GenerationUse::Environment, &held, Duration::ZERO)
+                .expect("live lease");
         drop(
-            lease::try_acquire_exclusive(
-                &root,
-                GenerationUse::Environment,
-                &dead,
-            )
-            .expect("dead lease"),
+            lease::try_acquire_exclusive(&root, GenerationUse::Environment, &dead)
+                .expect("dead lease"),
         );
         let (code, out, err) = harness.run(&["clean"]);
         assert_eq!(code, 0, "{out}{err}");

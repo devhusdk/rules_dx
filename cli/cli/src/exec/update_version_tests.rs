@@ -574,10 +574,7 @@ fn consumer_maven_set_edits_only_its_own_install_and_repins() {
         "{:?}",
         runs[0]
     );
-    assert_eq!(
-        *harness.seen_env.borrow(),
-        vec![backend::maven_env(true)]
-    );
+    assert_eq!(*harness.seen_env.borrow(), vec![backend::maven_env(true)]);
 }
 
 #[test]
@@ -1032,8 +1029,7 @@ fn unreadable_and_non_utf8_manifests_fail_without_refresh() {
         for invalid_utf8 in [false, true] {
             let harness = Harness::new("update-unreadable");
             if invalid_utf8 {
-                fs::write(harness.workspace.join(".bazelversion"), [0xff])
-                    .expect("invalid bytes");
+                fs::write(harness.workspace.join(".bazelversion"), [0xff]).expect("invalid bytes");
             }
             let output = if json {
                 "--output=json"
@@ -1274,8 +1270,8 @@ fn gha_tag_resolves_and_widens_every_workflow() {
     ]);
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(err, "", "{err}");
-    let widened = fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
-        .expect("workflow");
+    let widened =
+        fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml")).expect("workflow");
     assert!(
         widened.contains(&format!("actions/checkout@{sha}")),
         "{widened}"
@@ -1320,8 +1316,7 @@ fn gha_tag_already_current_is_no_change() {
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(err, "", "{err}");
     assert_eq!(
-        fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml"))
-            .expect("workflow"),
+        fs::read_to_string(harness.workspace.join(".github/workflows/ci.yml")).expect("workflow"),
         format!("jobs:\n  b:\n    steps:\n      - uses: actions/checkout@{sha} # v5\n")
     );
     let events = json_events(&out);
@@ -1498,10 +1493,9 @@ fn live_github_actions_fails_closed_and_writes_no_workflow() {
         assert!(err.contains(expected), "{name}: {err}");
         assert!(err.contains(".github/workflows"), "{name}: {err}");
         for (file, lines) in &workflows {
-            let text = fs::read_to_string(
-                harness.workspace.join(format!(".github/workflows/{file}")),
-            )
-            .expect("workflow");
+            let text =
+                fs::read_to_string(harness.workspace.join(format!(".github/workflows/{file}")))
+                    .expect("workflow");
             assert_eq!(&text, &lines.concat(), "{name} must widen nothing");
         }
     }
@@ -1680,8 +1674,7 @@ fn github_actions_writes_only_changed_workflows() {
             .contains(GHA_SHA)
     );
     assert_eq!(
-        fs::read_to_string(harness.workspace.join(".github/workflows/b.yml"))
-            .expect("workflow"),
+        fs::read_to_string(harness.workspace.join(".github/workflows/b.yml")).expect("workflow"),
         pinned
     );
 }

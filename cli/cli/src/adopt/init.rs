@@ -435,37 +435,40 @@ fn emit_check_plan(
 ) -> Result<(), i32> {
     let workspace = target.root.as_path();
     let module = target.module.as_str();
-    if let Some(f) = dx_adopt::workspace_finding(workspace) {
+    if let Some(file_value) = dx_adopt::workspace_finding(workspace) {
         if json {
             let event = init_plan_event(&PlanFindingEvent {
-                kind: f.kind.id().to_owned(),
-                subject: f.subject,
-                before: f.before,
-                after: f.after,
-                file: f.file,
-                line: f.line,
-                hint: f.hint,
+                kind: file_value.kind.id().to_owned(),
+                subject: file_value.subject,
+                before: file_value.before,
+                after: file_value.after,
+                file: file_value.file,
+                line: file_value.line,
+                hint: file_value.hint,
                 strength: "advisory".to_owned(),
             });
             emit_built(out, event)?;
         } else if !summaries_suppressed(invocation) {
             write_stderr(
                 err,
-                format_args!("advisory: {} ({}:{})\n", f.hint, f.file, f.line),
+                format_args!(
+                    "advisory: {} ({}:{})\n",
+                    file_value.hint, file_value.file, file_value.line
+                ),
             );
         }
     }
     if let (Some(plan), true) = (plan, json) {
-        for f in &plan.findings {
+        for file_value in &plan.findings {
             let event = init_plan_event(&PlanFindingEvent {
-                kind: f.kind.id().to_owned(),
-                subject: f.subject.clone(),
-                before: f.before.clone(),
-                after: f.after.clone(),
-                file: f.file.clone(),
-                line: f.line,
-                hint: f.hint.clone(),
-                strength: if f.hard { "hard" } else { "advisory" }.to_owned(),
+                kind: file_value.kind.id().to_owned(),
+                subject: file_value.subject.clone(),
+                before: file_value.before.clone(),
+                after: file_value.after.clone(),
+                file: file_value.file.clone(),
+                line: file_value.line,
+                hint: file_value.hint.clone(),
+                strength: if file_value.hard { "hard" } else { "advisory" }.to_owned(),
             });
             emit_built(out, event)?;
         }
@@ -543,7 +546,7 @@ fn check_init(
     let other: Vec<String> = prefixed(&target.prefix, wiring.other).collect();
     let invalid_pin = match dx_adopt::read_version_pin(workspace) {
         Ok(pin) => Some(pin).filter(|pin| !dx_adopt::pin_is_valid(pin)),
-        Err(AdoptError::MissingVersionPin { .. }) => None,
+        Err(AdoptError::MissingVersionPin { command: _ }) => None,
         Err(error) => {
             return report_dx_error(
                 invocation.output,
@@ -1142,13 +1145,13 @@ mod tests {
             .filter(|error| error["event"] == "init_plan")
             .collect();
         assert_eq!(plan.len(), 1, "{out}");
-        let f = plan[0];
-        assert_eq!(f["kind"], "override_conflict");
-        assert_eq!(f["subject"], "rules_cc");
-        assert_eq!(f["path"], "MODULE.bazel");
-        assert_eq!(f["line"], 3);
-        assert_eq!(f["strength"], "advisory");
-        assert!(f["hint"].as_str().is_some_and(|head| !head.is_empty()));
+        let file = plan[0];
+        assert_eq!(file["kind"], "override_conflict");
+        assert_eq!(file["subject"], "rules_cc");
+        assert_eq!(file["path"], "MODULE.bazel");
+        assert_eq!(file["line"], 3);
+        assert_eq!(file["strength"], "advisory");
+        assert!(file["hint"].as_str().is_some_and(|head| !head.is_empty()));
     }
 
     #[test]

@@ -1,9 +1,9 @@
 use super::test_support::*;
+use super::workflow;
 use dx_plan::args;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::args::ArgsError;
 use std::fs;
-use super::workflow;
 
 fn missing_uri(name: &str) -> String {
     if cfg!(windows) {
@@ -1950,10 +1950,8 @@ fn test_sharded_and_retried_bytestream_outputs_keep_identity() {
     fs::create_dir_all(&attempts).expect("attempt dir");
     fs::create_dir_all(unit.join("shard_2_of_2")).expect("shard dir");
     fs::write(attempts.join("attempt_1.xml"), MINIMAL_TEST_XML).expect("attempt xml");
-    fs::write(unit.join("shard_1_of_2").join("test.xml"), MINIMAL_TEST_XML)
-        .expect("shard xml");
-    fs::write(unit.join("shard_2_of_2").join("test.xml"), MINIMAL_TEST_XML)
-        .expect("shard xml");
+    fs::write(unit.join("shard_1_of_2").join("test.xml"), MINIMAL_TEST_XML).expect("shard xml");
+    fs::write(unit.join("shard_2_of_2").join("test.xml"), MINIMAL_TEST_XML).expect("shard xml");
     let entry = || {
         vec![(
             String::from("test.xml"),
@@ -3497,8 +3495,8 @@ fn results_document_run_id_matches_command_finished() {
     let events = json_events(&out);
     let finished = events.last().expect("command_finished");
     let run_id = finished["run_id"].as_str().expect("run_id in event");
-    let file = fs::read_to_string(harness.workspace.join(".dx/local/results.json"))
-        .expect("results file");
+    let file =
+        fs::read_to_string(harness.workspace.join(".dx/local/results.json")).expect("results file");
     let document: serde_json::Value = serde_json::from_str(&file).expect("json");
     assert_eq!(document["run_id"], run_id);
     assert_eq!(document["record_version"], 1);
@@ -3525,8 +3523,7 @@ fn explicit_results_report_carries_the_run_id() {
     let events = json_events(&out);
     let finished = events.last().expect("command_finished");
     let run_id = finished["run_id"].as_str().expect("run_id in event");
-    let file =
-        fs::read_to_string(harness.workspace.join("elsewhere.json")).expect("results file");
+    let file = fs::read_to_string(harness.workspace.join("elsewhere.json")).expect("results file");
     let document: serde_json::Value = serde_json::from_str(&file).expect("json");
     assert_eq!(document["run_id"], run_id);
     assert!(!harness.workspace.join(".dx/local/results.json").exists());

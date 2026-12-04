@@ -1,19 +1,19 @@
 use super::managed_staging::{ensure_generation_dir, symlink_leaf};
 use dx_atomic_fs::lease::SharedLease;
-use dx_exec_core::common::{ExecError, collect_targets};
-use std::collections::BTreeMap;
-use std::path::Path;
 use dx_error::DxError;
+use dx_exec_core::common::{ExecError, collect_targets};
 use dx_setup::GenerationId;
+use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 
-pub(crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
+pub(in crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
 
-pub(crate) const ENV_VALUES_FILE: &str = "values.json";
+pub(in crate) const ENV_VALUES_FILE: &str = "values.json";
 
-pub(crate) type ManagedEnvCollection = (Vec<dx_bep::TargetOutput>, dx_env_plan::CollectedPlan);
+pub(in crate) type ManagedEnvCollection = (Vec<dx_bep::TargetOutput>, dx_env_plan::CollectedPlan);
 
-pub(crate) fn collect_managed_env(
+pub(in crate) fn collect_managed_env(
     bep: &Path,
     workspace: &Path,
 ) -> Result<ManagedEnvCollection, dx_error::DxError> {
@@ -23,7 +23,7 @@ pub(crate) fn collect_managed_env(
     Ok((outputs, plan))
 }
 
-pub(crate) fn empty_env_id() -> dx_setup::GenerationId {
+pub(in crate) fn empty_env_id() -> dx_setup::GenerationId {
     GenerationId::from_digest(dx_env_plan::plan_digest("[]"))
 }
 
@@ -39,7 +39,7 @@ fn validate_env_key(key: &str) -> Result<(), ExecError> {
     Ok(())
 }
 
-pub(crate) fn stage_env_generation(
+pub(in crate) fn stage_env_generation(
     state_root: &Path,
     id: &dx_setup::GenerationId,
     projection: &[dx_env_plan::ProjectionEntry],
@@ -86,10 +86,7 @@ pub(crate) fn stage_env_generation(
                     Ok(current) if current == *artifact => false,
                     _ => {
                         fs::remove_file(&leaf).map_err(|error| {
-                            DxError::failure(format!(
-                                "cannot replace {}: {error}",
-                                leaf.display()
-                            ))
+                            DxError::failure(format!("cannot replace {}: {error}", leaf.display()))
                         })?;
                         true
                     }
@@ -107,9 +104,8 @@ pub(crate) fn stage_env_generation(
         .iter()
         .map(|(key, (value, _))| (*key, *value))
         .collect();
-    let rendered = serde_json::to_string(&values).map_err(|error| {
-        DxError::failure(format!("cannot render values.json: {error}"))
-    })?;
+    let rendered = serde_json::to_string(&values)
+        .map_err(|error| DxError::failure(format!("cannot render values.json: {error}")))?;
     let target = dir.join(ENV_VALUES_FILE);
     dx_atomic_fs::write_atomic(&target, rendered.as_bytes()).map_err(|error| {
         DxError::failure(format!("cannot publish {}: {error}", target.display()))
@@ -117,7 +113,7 @@ pub(crate) fn stage_env_generation(
     Ok(lease)
 }
 
-pub(crate) fn stage_env_side(
+pub(in crate) fn stage_env_side(
     state_root: &Path,
     plan: &dx_env_plan::CollectedPlan,
 ) -> Result<(dx_setup::GenerationId, SharedLease), dx_error::DxError> {
@@ -130,11 +126,11 @@ pub(crate) fn stage_env_side(
 mod tests {
     use super::super::test_support::*;
     use super::*;
-    use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
     use dx_atomic_fs::lease;
     use dx_atomic_fs::lease::GenerationUse;
     use dx_path::state;
     use dx_setup::GenerationId;
+    use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
     use std::fs;
     use std::time::Duration;
 

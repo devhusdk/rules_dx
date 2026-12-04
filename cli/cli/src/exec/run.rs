@@ -1,28 +1,28 @@
+use super::workflow;
 use dx_exec_core::common::{
     AppExit, CODE_APPLICATION_FAILED, CODE_INVALID_ARGUMENTS, Env, app_exited_line,
     app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child,
     pre_exec, report_dx_error, resolve_failed, run_bazel, run_bazel_app,
     run_bazel_app_withdrawable, run_bazel_withdrawable,
 };
+use dx_exec_core::failure;
+use dx_output::validation;
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started, operation_event};
 use dx_plan::args::Invocation;
 use dx_plan::plan::{BuildPlan, plan_run, plan_run_build};
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::resolve_run;
+use dx_plan::slots::Phase;
 use std::io::Write;
 use std::path::Path;
-use dx_exec_core::failure;
-use dx_output::validation;
-use dx_plan::slots::Phase;
-use super::workflow;
 
 const WITHDRAW_SIGNAL: i32 = 15;
 
-pub(crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_app(invocation, env, None)
 }
 
-pub(crate) fn execute_run_until(
+pub(in crate) fn execute_run_until(
     invocation: &Invocation,
     env: Env<'_>,
     withdraw: &dyn Fn() -> bool,
@@ -98,12 +98,7 @@ impl Launcher<'_> {
         let json = invocation.output == OutputMode::Json;
         let mut phase = Phase::new(invocation.command);
         if let Err(stop) = phase.need(true, &mut *err, &mut *out) {
-            return Some(failure::slot_stop(
-                invocation.output,
-                out,
-                err,
-                stop,
-            ));
+            return Some(failure::slot_stop(invocation.output, out, err, stop));
         }
         let mut options = invocation.quiet_bazel_options();
         let trace = if invocation.timings {
@@ -150,15 +145,8 @@ impl Launcher<'_> {
             Err(exit) => return Some(exit),
         };
         if let Some(trace) = &trace
-            && let Err(exit) = workflow::announce_profile(
-                invocation,
-                self.workspace,
-                out,
-                err,
-                trace,
-                None,
-                None,
-            )
+            && let Err(exit) =
+                workflow::announce_profile(invocation, self.workspace, out, err, trace, None, None)
         {
             return Some(kept_child(err, code, exit));
         }
@@ -400,15 +388,15 @@ fn run_targets(
 mod tests {
     use super::super::test_support::*;
     use super::*;
-    use dx_exec_core::failure::Failure;
-    use dx_plan::args::Command;
-    use dx_plan::args::parse;
-    use dx_plan::resolve::ResolveError;
     use crate::exec;
     use crate::test_support;
+    use dx_exec_core::failure::Failure;
     use dx_output::validation;
+    use dx_plan::args::Command;
     use dx_plan::args::ReportRequest;
+    use dx_plan::args::parse;
     use dx_plan::plan::BAZEL_SETTINGS;
+    use dx_plan::resolve::ResolveError;
     use dx_plan::slots;
     use dx_plan::slots::Gate;
     use dx_plan::slots::SLOT_ENV_VAR;
@@ -651,9 +639,11 @@ mod tests {
             assert_eq!(finished["event"], serde_json::json!("command_finished"));
             assert_eq!(finished["exit_code"], serde_json::json!(1), "{}", run.out);
             assert!(
-                harness.seen_env.borrow().iter().all(|env| env
+                harness
+                    .seen_env
+                    .borrow()
                     .iter()
-                    .all(|(key, _)| key != SLOT_ENV_VAR)),
+                    .all(|env| env.iter().all(|(key, _)| key != SLOT_ENV_VAR)),
                 "{words:?}"
             );
         }

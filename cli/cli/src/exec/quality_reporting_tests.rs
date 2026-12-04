@@ -1,9 +1,9 @@
 use super::test_support::*;
 use dx_digest::blake3 as digest;
+use proto::Severity;
 use quality_result::assert_all_equal;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
-use proto::Severity;
 use std::fs;
 
 #[test]
@@ -559,8 +559,7 @@ fn failed_report_write_keeps_stale_report_bytes() {
     )]
     permissions.set_readonly(false);
     fs::set_permissions(&reports, permissions).expect("writable");
-    let report =
-        fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
+    let report = fs::read_to_string(harness.workspace.join("reports/out.sarif")).expect("report");
     if dx_test_scratch::running_as_root() {
         assert_eq!(code, 0, "{err}");
         assert_ne!(report, "stale\n");

@@ -125,8 +125,8 @@ fn bench_prints_the_table_and_writes_last_json() {
         assert!(bazel.contains(&flag.to_owned()), "{flag} in {bazel:?}");
     }
     assert!(bazel.contains(&"//app:parse_bench".to_owned()), "{bazel:?}");
-    let last = fs::read_to_string(harness.workspace.join(".dx/local/bench/last.json"))
-        .expect("last.json");
+    let last =
+        fs::read_to_string(harness.workspace.join(".dx/local/bench/last.json")).expect("last.json");
     let last: serde_json::Value = serde_json::from_str(&last).expect("json");
     assert_eq!(last["schema"], "dx-bench/v1");
     assert_eq!(last["targets"][0]["label"], "//app:parse_bench");

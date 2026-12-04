@@ -1,17 +1,12 @@
 use super::super::test_support::*;
 use super::*;
-use dx_plan::args::Invocation;
-use dx_plan::plan::GENERATE_ENV_INTENDED;
-use dx_process::{ChildStatus, Runner};
-use std::cell::{Cell, RefCell};
-use std::io::{self, Write};
-use std::path::Path;
-use std::rc::Rc;
 use dx_plan::args;
 use dx_plan::args::AffectedHandoff;
 use dx_plan::args::BuildMode;
+use dx_plan::args::Invocation;
 use dx_plan::plan;
 use dx_plan::plan::BAZEL_SETTINGS;
+use dx_plan::plan::GENERATE_ENV_INTENDED;
 use dx_plan::plan::GENERATE_ENV_SCOPE;
 use dx_plan::plan::WorkflowVerb;
 use dx_plan::reports;
@@ -20,13 +15,18 @@ use dx_plan::resolve::SelectionContext;
 use dx_process::Scope;
 use dx_process::capture;
 use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_process::{ChildStatus, Runner};
 use dx_setup::SetupScope;
 use quality_result::proto::Convergence;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
+use std::io::{self, Write};
+use std::path::Path;
 use std::process;
+use std::rc::Rc;
 use std::slice;
 
 fn setting_args(argv: &[String]) -> BTreeSet<String> {
@@ -44,10 +44,7 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
         excluded: Vec::new(),
         kept: Vec::new(),
     };
-    let shared: BTreeSet<String> = BAZEL_SETTINGS
-        .iter()
-        .map(ToString::to_string)
-        .collect();
+    let shared: BTreeSet<String> = BAZEL_SETTINGS.iter().map(ToString::to_string).collect();
     let mut argvs = Vec::new();
     for phase in UMBRELLA_PHASES {
         let plan = if phase == Command::Generate {
@@ -57,8 +54,7 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
         };
         argvs.push((format!("{phase:?}"), plan.expect("phase plan").argv));
     }
-    let docs =
-        plan::plan_docs(&resolved, &[], "/tmp/bep.json", &[], None).expect("docs plan");
+    let docs = plan::plan_docs(&resolved, &[], "/tmp/bep.json", &[], None).expect("docs plan");
     argvs.push(("docs".to_owned(), docs.argv));
     let test = plan::plan_workflow(
         WorkflowVerb::Test,
@@ -73,10 +69,7 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
     let build_mode = BuildMode::Dev;
     let label = "//app:bin".to_owned();
     let planned = [
-        (
-            "run",
-            plan::plan_run(&label, &[], &[], build_mode, &[]),
-        ),
+        ("run", plan::plan_run(&label, &[], &[], build_mode, &[])),
         (
             "run build",
             plan::plan_run_build(slice::from_ref(&label), &[], build_mode, &[]),
@@ -102,11 +95,7 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
     )
     .expect("managed plan");
     argvs.push(("sync".to_owned(), plan.argv));
-    let selection = SelectionContext::for_test_execution(
-        BuildMode::Dev,
-        &[],
-        &[],
-    );
+    let selection = SelectionContext::for_test_execution(BuildMode::Dev, &[], &[]);
     let cquery = selection
         .selection_argv("cquery", &[], "tests(//...)")
         .expect("cquery argv");
@@ -121,10 +110,9 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
 }
 
 fn capture_path(harness: &Harness, phase: &str, index: u64) -> PathBuf {
-    harness.temp.join(format!(
-        "umbrella-{phase}-{}-{index}.sarif",
-        process::id()
-    ))
+    harness
+        .temp
+        .join(format!("umbrella-{phase}-{}-{index}.sarif", process::id()))
 }
 
 fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocation {
@@ -444,11 +432,8 @@ fn merged_runs(harness: &Harness) -> Vec<Value> {
 fn check_rejects_build_output_and_names_the_file() {
     let harness = umbrella_clean("umbrella-check-build-output");
     let git = |args: &[&str]| {
-        capture::run_checked(
-            capture::git(&harness.workspace).args(args),
-            DEFAULT_TIMEOUT,
-        )
-        .unwrap_or_else(|error| panic!("{error}"));
+        capture::run_checked(capture::git(&harness.workspace).args(args), DEFAULT_TIMEOUT)
+            .unwrap_or_else(|error| panic!("{error}"));
     };
     git(&["init", "-q"]);
     harness.write_source("cli/target/debug/dx", "binary");
@@ -524,11 +509,8 @@ fn check_ignores_source_named_target_committed_on_main() {
 fn check_reports_a_git_failure_from_the_build_output_check() {
     let harness = umbrella_clean("umbrella-check-git-failed");
     let git = |args: &[&str]| {
-        capture::run_checked(
-            capture::git(&harness.workspace).args(args),
-            DEFAULT_TIMEOUT,
-        )
-        .unwrap_or_else(|error| panic!("{error}"));
+        capture::run_checked(capture::git(&harness.workspace).args(args), DEFAULT_TIMEOUT)
+            .unwrap_or_else(|error| panic!("{error}"));
     };
     git(&["init", "-q"]);
     fs::write(harness.workspace.join(".git/index"), b"garbage").expect("index");
@@ -2311,13 +2293,8 @@ fn collector_classifies_every_capture_state() {
     let missing = dir.path().join("missing.sarif");
     fs::write(
         &good,
-        reports::render_sarif(
-            &["lint-tool".to_owned()],
-            &[],
-            &BTreeMap::new(),
-            true,
-        )
-        .expect("render"),
+        reports::render_sarif(&["lint-tool".to_owned()], &[], &BTreeMap::new(), true)
+            .expect("render"),
     )
     .expect("good capture");
     fs::write(&bad, b"{}").expect("bad capture");
@@ -2370,13 +2347,8 @@ fn collector_merges_a_complete_run_deterministically() {
             let path = dir.path().join(format!("{name}.sarif"));
             fs::write(
                 &path,
-                reports::render_sarif(
-                    &[format!("{name}-tool")],
-                    &[],
-                    &BTreeMap::new(),
-                    true,
-                )
-                .expect("render"),
+                reports::render_sarif(&[format!("{name}-tool")], &[], &BTreeMap::new(), true)
+                    .expect("render"),
             )
             .expect("capture");
             path
@@ -2917,13 +2889,8 @@ fn collector_keeps_what_a_failed_phase_wrote() {
     let missing = dir.path().join("missing.sarif");
     fs::write(
         &good,
-        reports::render_sarif(
-            &["lint-tool".to_owned()],
-            &[],
-            &BTreeMap::new(),
-            true,
-        )
-        .expect("render"),
+        reports::render_sarif(&["lint-tool".to_owned()], &[], &BTreeMap::new(), true)
+            .expect("render"),
     )
     .expect("good capture");
     fs::write(&bad, b"{").expect("bad capture");
@@ -3457,13 +3424,8 @@ fn phase_kind_stops_on_selection_host_cancel_or_failed_generate() {
 
 #[test]
 fn parse_capture_keeps_only_well_formed_documents() {
-    let document = reports::render_sarif(
-        &["lint-tool".to_owned()],
-        &[],
-        &BTreeMap::new(),
-        true,
-    )
-    .expect("render");
+    let document = reports::render_sarif(&["lint-tool".to_owned()], &[], &BTreeMap::new(), true)
+        .expect("render");
     let parsed = parse_capture(document.as_bytes()).expect("round trip");
     assert_eq!(parsed["version"], serde_json::json!("2.1.0"));
     assert_eq!(parse_capture(b"   "), Err(CaptureState::Malformed));

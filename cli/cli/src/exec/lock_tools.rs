@@ -1,16 +1,16 @@
+use super::generate;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{BazelHead, Runner};
+use dx_update::backend;
 use std::collections::HashMap;
 use std::path::Path;
-use dx_update::backend;
-use super::generate;
 
 const PROBE_EXPR: &str = "--starlark:expr=str(target.label) + ' ' + ('incompatible' if 'IncompatiblePlatformProvider' in (providers(target) or {}) else ' '.join([f.path for f in target.files.to_list()]))";
 
 const KEEP_ANALYSIS_STATE: [&str; 2] = ["--track_incremental_state", "--keep_state_after_build"];
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Resolver {
+pub(in crate) enum Resolver {
     Incompatible,
     Unbuilt(String),
     Built(Option<String>),
@@ -22,7 +22,7 @@ enum Probe {
     Executable(String),
 }
 
-pub(crate) fn ready<'a>(
+pub(in crate) fn ready<'a>(
     query: &dyn QueryRunner,
     runner: &dyn Runner,
     workspace: &Path,
@@ -73,12 +73,12 @@ pub(crate) fn ready<'a>(
     states
 }
 
-pub(crate) fn keep_analysis_state(mut head: BazelHead) -> BazelHead {
+pub(in crate) fn keep_analysis_state(mut head: BazelHead) -> BazelHead {
     head.options.extend(KEEP_ANALYSIS_STATE.map(str::to_owned));
     head
 }
 
-pub(crate) fn incompatible(
+pub(in crate) fn incompatible(
     query: &dyn QueryRunner,
     workspace: &Path,
     head: &BazelHead,
@@ -92,7 +92,7 @@ pub(crate) fn incompatible(
     )
 }
 
-pub(crate) fn run_argv(
+pub(in crate) fn run_argv(
     head: &BazelHead,
     resolver: &str,
     launcher: Option<&str>,
@@ -109,7 +109,7 @@ pub(crate) fn run_argv(
     argv
 }
 
-pub(crate) fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
+pub(in crate) fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
     [
         ("BUILD_WORKSPACE_DIRECTORY", workspace),
         ("BUILD_WORKING_DIRECTORY", workspace),
@@ -180,12 +180,7 @@ fn query_failure(verb: &str, result: &QueryResult) -> String {
         .map(str::trim)
         .find(|line| line.starts_with("ERROR:"))
         .map_or_else(
-            || {
-                format!(
-                    "bazel {verb} exited {}",
-                    generate::exit_text(result.code)
-                )
-            },
+            || format!("bazel {verb} exited {}", generate::exit_text(result.code)),
             str::to_owned,
         )
 }
@@ -212,10 +207,7 @@ fn build<'a>(
         let argv = backend::resolver_build_argv(head, batch);
         match runner.run(&argv, workspace, run_env) {
             Ok(status) if status.code == Some(0) => None,
-            Ok(status) => Some(format!(
-                "bazel exited {}",
-                generate::exit_text(status.code)
-            )),
+            Ok(status) => Some(format!("bazel exited {}", generate::exit_text(status.code))),
             Err(error) => Some(error.to_string()),
         }
     };

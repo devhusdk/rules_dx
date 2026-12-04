@@ -98,7 +98,7 @@ impl dx_ide::Runner for BazelBuild<'_> {
     }
 }
 
-pub(crate) fn refresh(
+pub(in crate) fn refresh(
     workspace: &Path,
     query_runner: &dyn QueryRunner,
     startup: &[String],
@@ -117,11 +117,11 @@ pub(crate) fn refresh(
     }
 }
 
-pub(crate) fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputError> {
+pub(in crate) fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputError> {
     notice_event(&NoticeEvent::warning(CODE_IDE_REFRESH_FAILED, message))
 }
 
-pub(crate) fn refresh_and_warn(
+pub(in crate) fn refresh_and_warn(
     workspace: &Path,
     query_runner: &dyn QueryRunner,
     startup: &[String],

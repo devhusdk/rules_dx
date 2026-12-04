@@ -76,7 +76,7 @@ fn links_to_agents(workspace: &Path) -> bool {
         fs::canonicalize(&path),
         fs::canonicalize(workspace.join(AGENTS)),
     ) {
-        (Ok(a), Ok(b)) => a == b,
+        (Ok(first), secondOk(b)) => fsecondrst == b,
         _ => fs::read_link(&path)
             .is_ok_and(|link| link == Path::new(AGENTS) || link == Path::new("./AGENTS.md")),
     }

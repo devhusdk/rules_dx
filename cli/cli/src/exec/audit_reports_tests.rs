@@ -91,13 +91,13 @@ fn license_policy_read_failures_and_empty_default_are_explicit() {
     fs::write(&path, [0xff]).expect("invalid utf8");
     assert!(matches!(
         dx_exec_audit::load_license_policy(&harness.workspace),
-        Err(AuditError::NotUtf8 { .. })
+        Err(AuditError::NotUtf8 { rel: _ })
     ));
     fs::remove_file(&path).expect("remove");
     fs::create_dir_all(&path).expect("directory");
     assert!(matches!(
         dx_exec_audit::load_license_policy(&harness.workspace),
-        Err(AuditError::Read { .. })
+        Err(AuditError::Read { rel: _, error: _ })
     ));
 }
 
@@ -524,8 +524,7 @@ fn secrets_scan_skips_git_ignored_paths() {
     assert!(config.is_absolute(), "{config:?}");
     assert!(config.starts_with(&harness.temp), "{config:?}");
     let written = fs::read_to_string(&config).expect("config");
-    let base = path::absolute(harness.workspace.join(BASE_CONFIG_PATH))
-        .expect("absolute base");
+    let base = path::absolute(harness.workspace.join(BASE_CONFIG_PATH)).expect("absolute base");
     let expected = secrets::scoped_config(
         Some(USER_CONFIG),
         &[r"^ign(?:/|$)".to_owned(), r"^local\.env$".to_owned()],
@@ -680,26 +679,25 @@ fn advisory_loader_rejects_unusable_advisory_data() {
         )
         .expect_err(variant);
         let expected = match variant {
-            "invalid-json" => matches!(error, AuditError::AdvisoryParse { .. }),
-            _ => matches!(error, AuditError::AdvisoryFetch { .. }),
+            "invalid-json" => matches!(error, AuditError::AdvisoryParse { set: _, detail: _ }),
+            _ => matches!(
+                error,
+                AuditError::AdvisoryFetch {
+                    set: _,
+                    family: _,
+                    detail: _
+                }
+            ),
         };
         assert!(expected, "{variant}: {error}");
-        assert_eq!(
-            error.code(),
-            CODE_ADVISORY_REFRESH_FAILED,
-            "{variant}"
-        );
+        assert_eq!(error.code(), CODE_ADVISORY_REFRESH_FAILED, "{variant}");
     }
 }
 
 #[test]
 fn audit_live_names_the_lockfile_each_finding_came_from() {
     use dx_plan::args::parse;
-    fn sarif_paths(
-        harness: &Harness,
-        report: &str,
-        driver: &str,
-    ) -> BTreeMap<String, String> {
+    fn sarif_paths(harness: &Harness, report: &str, driver: &str) -> BTreeMap<String, String> {
         let sarif = fs::read_to_string(harness.workspace.join(report)).expect("sarif");
         let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
         let runs = value["runs"].as_array().expect("runs");
@@ -709,8 +707,7 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
                 run["tool"]["driver"]["name"] == serde_json::Value::String(driver.to_owned())
             })
             .unwrap_or_else(|| panic!("{driver} run in {value}"));
-        let mut by_package: BTreeMap<String, String> =
-            BTreeMap::default();
+        let mut by_package: BTreeMap<String, String> = BTreeMap::default();
         for result in run["results"].as_array().expect("results") {
             let message = result["message"]["text"].as_str().expect("message");
             let package = message.split('@').next().expect("package").to_owned();
@@ -757,10 +754,7 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
         let by_package = sarif_paths(&harness, report, driver);
         assert_eq!(
             by_package.get("pnpmonly").map(String::as_str),
-            Ecosystem::Npm
-                .lockfiles()
-                .first()
-                .map(String::as_str),
+            Ecosystem::Npm.lockfiles().first().map(String::as_str),
             "{command}: {by_package:?}"
         );
     }
@@ -848,10 +842,7 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
     assert_eq!(vuln["rule"], serde_json::json!("vuln/GHSA-go-test-0001"));
     assert_eq!(
         vuln["path"],
-        serde_json::json!(format!(
-            "third_party/go/{}",
-            Ecosystem::Go.manifest_name()
-        ))
+        serde_json::json!(format!("third_party/go/{}", Ecosystem::Go.manifest_name()))
     );
     let message = vuln["message"].as_str().expect("message");
     assert!(
@@ -1013,8 +1004,7 @@ fn license_spdx_report_is_valid_and_repeatable() {
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
         assert_eq!(code, 0, "{out_text}{err_text}");
-        documents
-            .push(fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx"));
+        documents.push(fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx"));
     }
     assert_eq!(documents[0], documents[1]);
     assert_eq!(
@@ -1052,9 +1042,8 @@ fn license_writes_spdx_and_cyclonedx_from_one_run() {
         assert_eq!(code, 0, "{out_text}{err_text}");
         let spdx = fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx");
         assert_eq!(dx_sbom_schema::spdx_errors(&spdx), Vec::<String>::new());
-        documents.push(
-            fs::read_to_string(harness.workspace.join("out.cdx.json")).expect("cyclonedx"),
-        );
+        documents
+            .push(fs::read_to_string(harness.workspace.join("out.cdx.json")).expect("cyclonedx"));
     }
     assert_eq!(documents[0], documents[1]);
     assert_eq!(
@@ -1238,10 +1227,7 @@ fn audit_errors_stay_typed_with_stable_display() {
     };
     assert_eq!(
         read.to_string(),
-        format!(
-            "could not read {}: boom",
-            Ecosystem::Npm.lockfiles()[0]
-        )
+        format!("could not read {}: boom", Ecosystem::Npm.lockfiles()[0])
     );
     assert!(read.source().is_some());
     assert_eq!(
@@ -1293,10 +1279,7 @@ fn audit_errors_stay_typed_with_stable_display() {
             detail: "boom".to_owned(),
         }
         .to_string(),
-        format!(
-            "could not parse {}: boom",
-            Ecosystem::Npm.lockfiles()[0]
-        )
+        format!("could not parse {}: boom", Ecosystem::Npm.lockfiles()[0])
     );
     let security = AuditError::SecurityInvalid(SecurityProblem::InvalidToml {
         message: "schema_version is missing".to_owned(),
@@ -1315,7 +1298,10 @@ fn audit_errors_stay_typed_with_stable_display() {
         None,
     )
     .expect_err("offline without data fails");
-    assert!(matches!(missing, AuditError::OfflineRequired { .. }));
+    assert!(matches!(
+        missing,
+        AuditError::OfflineRequired { set: _, detail: _ }
+    ));
     assert!(missing.to_string().contains("offline_required"));
     let lock_missing = AuditError::LockMissing {
         rel: Ecosystem::Cargo.lockfiles()[0].clone(),

@@ -1,7 +1,7 @@
 use super::test_support::*;
 use dx_plan::args::parse;
-use dx_plan::resolve::QueryResult;
 use dx_plan::plan::BAZEL_SETTINGS;
+use dx_plan::resolve::QueryResult;
 
 fn deploy_query_output(output: &str) -> QueryResult {
     QueryResult {

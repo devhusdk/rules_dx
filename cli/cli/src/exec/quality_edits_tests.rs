@@ -1,8 +1,8 @@
 use super::test_support::*;
 use dx_digest::blake3 as digest;
+use proto::Severity;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
-use proto::Severity;
 use std::fs;
 
 #[test]
@@ -694,8 +694,7 @@ fn json_apply_removes_unused_build_deps() {
     harness.results.insert("//test:corpus".to_owned(), result);
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0, "{out}");
-    let after =
-        fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
+    let after = fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert!(
         !after.contains("//a:a") && !after.contains("//b:b"),
         "{after}"
@@ -727,8 +726,7 @@ fn unused_dep_is_reported_on_its_build_line_and_apply_removes_it() {
 
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0, "{out}");
-    let after =
-        fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
+    let after = fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert!(
         !after.contains(":clean") && after.contains(":used"),
         "{after}"
@@ -787,8 +785,7 @@ fn missing_and_unused_deps_are_placed_and_apply_fixes_both() {
 
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0, "{out}");
-    let after =
-        fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
+    let after = fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert_eq!(
         after,
         "rust_library(\n    name = \"lib\",\n    deps = [\n        \":used\",\n        \"//q:needed\",\n    ],\n)\n"
@@ -800,8 +797,7 @@ fn external_missing_dep_is_reported_and_left_alone() {
     let harness = missing_and_unused_dep("missing-external", "@@x//:y");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1, "{out}");
-    let after =
-        fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
+    let after = fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert!(
         !after.contains("x//:y") && !after.contains(":clean"),
         "{after}"
@@ -834,8 +830,7 @@ fn apply_inserts_an_external_dep_by_its_apparent_name() {
     harness.query.script_stdout("{\"maven\": \"+maven+maven\"}");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 0, "{out}");
-    let after =
-        fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
+    let after = fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     let hub = &dx_families::hub("maven")
         .expect("setup.hubs entry maven")
         .hub;
@@ -854,8 +849,7 @@ fn external_dep_without_a_mapping_stays_unfixable() {
     harness.query.script_stdout("{\"other\": \"+other+other\"}");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
     assert_eq!(code, 1, "{out}");
-    let after =
-        fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
+    let after = fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert!(!after.contains("guava"), "{after}");
     let finding = json_events(&out)
         .into_iter()

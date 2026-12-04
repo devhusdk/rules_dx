@@ -1,8 +1,8 @@
-use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 use dx_path::state;
 use std::fs;
 use std::io;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 const VERSION: &str = "v2";
 
@@ -16,25 +16,21 @@ const INPUTS: [&str; 6] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Record {
-    pub(crate) targets: Vec<String>,
-    pub(crate) artifacts: Vec<PathBuf>,
-    pub(crate) sources: Vec<PathBuf>,
+pub(in crate) struct Record {
+    pub(in crate) targets: Vec<String>,
+    pub(in crate) artifacts: Vec<PathBuf>,
+    pub(in crate) sources: Vec<PathBuf>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Check {
+pub(in crate) enum Check {
     Missing,
     Changed(Record),
     Same,
     SameFailed(String),
 }
 
-pub(crate) fn record(
-    workspace: &Path,
-    record: &Record,
-    error: Option<&str>,
-) -> io::Result<()> {
+pub(in crate) fn record(workspace: &Path, record: &Record, error: Option<&str>) -> io::Result<()> {
     let mut text = format!("{VERSION} {}\n", digest(workspace, record));
     match error {
         None => text.push_str("ok\n"),
@@ -55,13 +51,10 @@ pub(crate) fn record(
     for source in &record.sources {
         text.push_str(&format!("source {}\n", source.to_string_lossy()));
     }
-    dx_atomic_fs::write_atomic(
-        &state::sync_fingerprint_path(workspace),
-        text.as_bytes(),
-    )
+    dx_atomic_fs::write_atomic(&state::sync_fingerprint_path(workspace), text.as_bytes())
 }
 
-pub(crate) fn check(workspace: &Path) -> Check {
+pub(in crate) fn check(workspace: &Path) -> Check {
     let Ok(text) = fs::read_to_string(state::sync_fingerprint_path(workspace)) else {
         return Check::Missing;
     };

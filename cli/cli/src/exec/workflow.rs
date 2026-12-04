@@ -1,5 +1,10 @@
+use super::dx_asset;
 use super::profile_report;
 use super::run::execute_run;
+use crate::exec::test_filter;
+use crate::startup;
+use dx_error::DxError;
+use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
     CODE_UNREADABLE_BEP, Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built,
     emit_event, emit_started, flush_out, kept_child, operational, pre_exec, read_actions,
@@ -13,33 +18,28 @@ use dx_exec_test_reports::{LiveTests, Streamed, TestReportsRequest, execute_test
 use dx_output::{
     ActionCounts, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
 };
+use dx_path::state;
 use dx_plan::args::{Command, Invocation};
+use dx_plan::plan::BuildPlan;
 use dx_plan::plan::{WorkflowVerb, bep_path, plan_workflow, results_path, run_id};
 use dx_plan::reports::{Destination, PlannedReport, StandardFormat, plan_reports};
+use dx_plan::resolve::QueryRunner;
+use dx_plan::resolve::ResolvedScope;
 use dx_plan::resolve::{
     ResolveError, SelectionContext, exclude_test_support, resolve, resolve_for_test_with_selection,
 };
-use std::io::Write;
-use crate::exec::test_filter;
-use crate::startup;
-use dx_error::DxError;
-use dx_exec_core::common::ActionTally;
-use dx_path::state;
-use dx_plan::plan::BuildPlan;
-use dx_plan::resolve::QueryRunner;
-use dx_plan::resolve::ResolvedScope;
 use std::fs;
 use std::fs::File;
 use std::io::BufReader;
+use std::io::Write;
 use std::path::Path;
 use std::time::Instant;
-use super::dx_asset;
 
-pub(crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_workflow(invocation, env, &mut false, &mut false)
 }
 
-pub(crate) fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
+pub(in crate) fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
     let mut complete = false;
     let mut host = false;
     let code = run_workflow(invocation, env, &mut complete, &mut host);
@@ -309,10 +309,7 @@ struct ReportSet {
     stdout: bool,
 }
 
-fn plan_report_set(
-    invocation: &Invocation,
-    workspace: &Path,
-) -> Result<ReportSet, String> {
+fn plan_report_set(invocation: &Invocation, workspace: &Path) -> Result<ReportSet, String> {
     let results_default = invocation.output == OutputMode::Json
         && !matches!(invocation.command, Command::Build | Command::Fetch)
         && !invocation
@@ -620,10 +617,7 @@ fn finish_build(
     code
 }
 
-pub(super) fn prepare_trace(
-    workspace: &Path,
-    run_id: &str,
-) -> Result<String, dx_error::DxError> {
+pub(super) fn prepare_trace(workspace: &Path, run_id: &str) -> Result<String, dx_error::DxError> {
     let dir = profile_report::dir(workspace);
     fs::create_dir_all(&dir).map_err(|error| {
         DxError::from_io(
@@ -775,10 +769,7 @@ mod tests {
             ..AffectedHandoff::default()
         });
         let configured = super::with_coverage_minimums(&coverage, dir.path()).expect("config");
-        assert_eq!(
-            configured.coverage_minimums,
-            CoverageConfig::default()
-        );
+        assert_eq!(configured.coverage_minimums, CoverageConfig::default());
     }
 
     #[test]
@@ -876,8 +867,7 @@ mod tests {
     #[test]
     fn agent_env_test_run_is_short_quiet_and_complete() {
         let env = |name: &str| (name == "CLAUDECODE").then(|| "1".to_owned());
-        let inv = args::parse_with(&cli::strings(&["test", "//..."]), &env)
-            .expect("parse");
+        let inv = args::parse_with(&cli::strings(&["test", "//..."]), &env).expect("parse");
         let harness = Harness::new("agent-done");
         let run = harness.probe_with(&inv, &[Some(0)]);
         for flag in AGENT_QUIET_FLAGS {

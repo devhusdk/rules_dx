@@ -1,6 +1,8 @@
 use super::affected::{no_affected_targets, writable_paths};
 use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
+use super::workflow;
+use dx_config::CommitsPolicy;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, CODE_COLLECTION_FAILED, CODE_COMMIT_NOT_CONVENTIONAL,
     CODE_PATCH_UPSTREAM_RELEASED, CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED,
@@ -12,6 +14,7 @@ use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_exec_quality::check_build::SharedChecks;
 use dx_exec_quality::execute_quality_request;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
+use dx_output::OutputError;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
     nest_phase_event, notice_event, quality_started, read_event, report_event, with_correlation,
@@ -21,23 +24,20 @@ use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner, path_filter, widen_config_scopes};
-use dx_process::{Runner, interrupted};
-use serde_json::{Value, json};
-use serde_sarif::sarif::Sarif;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use dx_config::CommitsPolicy;
-use dx_output::OutputError;
 use dx_process::capture;
 use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_process::{Runner, interrupted};
 use dx_update::conventional;
 use dx_update::conventional::LOG_ARGS;
+use serde_json::{Value, json};
+use serde_sarif::sarif::Sarif;
 use std::fs;
 use std::io::ErrorKind;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::str;
-use super::workflow;
 
-pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
+pub(in crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
     Command::Format,
     Command::Lint,
@@ -826,7 +826,7 @@ fn announce_report(
     };
     if output == OutputMode::Json {
         emit_built(out, report_event(format, destination, complete))?;
-    } else if matches!(output, OutputMode::Text { .. }) {
+    } else if matches!(output, OutputMode::Text { quiet: _ }) {
         check_stdout_write(writeln!(out, "{note}"))?;
     } else if output == OutputMode::Diff {
         check_stdout_write(writeln!(err, "{note}"))?;
@@ -834,7 +834,7 @@ fn announce_report(
     Ok(())
 }
 
-pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut request = match invocation.umbrella_request() {
         Ok(request) => request,
         Err(message) => {
@@ -857,7 +857,7 @@ pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_umbrella_request(&request, env)
 }
 
-pub(crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,

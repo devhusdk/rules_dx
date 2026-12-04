@@ -13,9 +13,7 @@ fn banner() -> String {
 fn help_process_exits_zero_with_brand() {
     let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
     let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    let binary = Path::new(&root)
-        .join(workspace)
-        .join("cli/cli/dx");
+    let binary = Path::new(&root).join(workspace).join("cli/cli/dx");
     assert_cmd::Command::new(binary)
         .arg("--help")
         .assert()
@@ -27,9 +25,7 @@ fn help_process_exits_zero_with_brand() {
 fn usage_errors_print_the_command_usage() {
     let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
     let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    let binary = Path::new(&root)
-        .join(workspace)
-        .join("cli/cli/dx");
+    let binary = Path::new(&root).join(workspace).join("cli/cli/dx");
     let scratch = dx_test_scratch::scratch("usage-banner-").unwrap();
     fs::write(scratch.path().join("MODULE.bazel"), "").expect("scratch workspace");
     let rendered = |argv: &[&str]| -> String {
@@ -74,9 +70,7 @@ fn usage_errors_print_the_command_usage() {
 fn clap_renders_the_error_and_supplies_the_suggestion() {
     let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
     let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    let binary = Path::new(&root)
-        .join(workspace)
-        .join("cli/cli/dx");
+    let binary = Path::new(&root).join(workspace).join("cli/cli/dx");
     let scratch = dx_test_scratch::scratch("clap-error-").unwrap();
     fs::write(scratch.path().join("MODULE.bazel"), "").expect("scratch workspace");
     let rendered = |argv: &[&str]| -> String {

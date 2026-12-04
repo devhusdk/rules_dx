@@ -114,21 +114,21 @@ impl Watch {
         fs::read_to_string(self.state.with_file_name("stderr")).unwrap_or_default()
     }
 
-    fn launch(&self, n: usize) -> String {
-        fs::read_to_string(self.state.join(format!("start-{n}"))).unwrap_or_default()
+    fn launch(&self, count: usize) -> String {
+        fs::read_to_string(self.state.join(format!("start-{count}"))).unwrap_or_default()
     }
 }
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        if let Err(e) = fs::write(self.state.join("stop"), "") {
-            eprintln!("write stop: {e}");
+        if let Err(error) = fs::write(self.state.join("stop"), "") {
+            eprintln!("write stop: {error}");
         }
-        if let Err(e) = self.child.kill() {
-            eprintln!("kill watch: {e}");
+        if let Err(error) = self.child.kill() {
+            eprintln!("kill watch: {error}");
         }
-        if let Err(e) = self.child.wait() {
-            eprintln!("wait watch: {e}");
+        if let Err(error) = self.child.wait() {
+            eprintln!("wait watch: {error}");
         }
     }
 }
@@ -152,7 +152,7 @@ fn watch_run_builds_then_runs_the_app_again_after_each_change() {
             state.join(format!("alive-{next}")).exists()
         });
     }
-    for (n, verb) in [
+    for (count, verb) in [
         (1, "build"),
         (2, "run"),
         (3, "build"),
@@ -160,11 +160,11 @@ fn watch_run_builds_then_runs_the_app_again_after_each_change() {
         (5, "build"),
         (6, "run"),
     ] {
-        let launch = watch.launch(n);
+        let launch = watch.launch(count);
         let words: Vec<&str> = launch.split_whitespace().collect();
         assert!(
             words.contains(&verb) && words.last() == Some(&"//app:bin"),
-            "launch {n} should be {verb}: {launch}"
+            "launch {count} should be {verb}: {launch}"
         );
     }
     for old in [2, 4] {

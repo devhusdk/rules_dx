@@ -1,16 +1,16 @@
 use super::test_support::*;
+use super::workflow;
 use dx_exec_test_reports::changed_lines;
-use dx_plan::resolve::{QueryResult, QueryRunner};
-use std::path::Path;
 use dx_plan::args;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::base;
+use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_testing::cli;
 use std::fs;
 use std::fs::Permissions;
 use std::io;
+use std::path::Path;
 use std::process::Command;
-use super::workflow;
 
 const SOURCES_ASPECT: &str = "//core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
 const OWNS_A: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
@@ -399,8 +399,8 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
     write("ws/src/my file.py", "x = 1\ny = 2\n");
     write("ws/.dx/local/state.txt", "ignored\n");
     let workspace = root.join("ws");
-    let (branch, base) = base::named_base(&workspace, &RealGit, None)
-        .unwrap_or_else(|_| panic!("merge-base"));
+    let (branch, base) =
+        base::named_base(&workspace, &RealGit, None).unwrap_or_else(|_| panic!("merge-base"));
     assert_eq!(branch, "main");
     let added = changed_lines(&workspace, &RealGit, &base).expect("changed lines");
     let keys: Vec<&str> = added.keys().map(String::as_str).collect();

@@ -1,4 +1,9 @@
+use super::ide_refresh;
 use super::managed_prepare::{map_commit_error, prepare_error_code, prepare_managed_sides};
+use super::sync_fingerprint;
+use super::sync_fingerprint::Record;
+use super::sync_prune;
+use crate::startup;
 use dx_exec_core::common::{
     CODE_MANAGED_COMMIT_FAILED, CODE_MANAGED_NO_CAPABILITY, CODE_UNREADABLE_BEP, Env,
     bazel_exit_event, bazel_failure_code, check_stdout_write, emit_built, emit_event, kept_child,
@@ -9,19 +14,14 @@ use dx_output::{
     selection_event,
 };
 use dx_plan::args::Invocation;
+use dx_plan::plan::BuildPlan;
 use dx_plan::plan::{bep_path, plan_managed, plan_managed_with_roots};
 use dx_plan::resolve::expand_codegen_roots;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use crate::startup;
-use dx_plan::plan::BuildPlan;
 use dx_setup::CommitError;
 use dx_setup::CommitOutcome;
 use dx_setup::SetupScope;
-use super::ide_refresh;
-use super::sync_fingerprint;
-use super::sync_fingerprint::Record;
-use super::sync_prune;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 struct CollectionPlan {
     plan: BuildPlan,
@@ -29,7 +29,7 @@ struct CollectionPlan {
     op_scope: Option<Vec<String>>,
 }
 
-pub(crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 {
+pub(in crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     debug_assert!(
         invocation.command.is_managed(),
         "managed dispatch guards commands"
@@ -336,10 +336,10 @@ mod tests {
     use super::super::managed_codegen::{empty_generated_id, stage_codegen_side};
     use super::super::managed_env::{empty_env_id, stage_env_side};
     use super::super::test_support::*;
-    use dx_setup::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, read_current_pair};
     use dx_atomic_fs::lease;
     use dx_atomic_fs::lease::GenerationUse;
     use dx_path::state;
+    use dx_setup::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, read_current_pair};
     use std::fs;
     use std::time::Duration;
 

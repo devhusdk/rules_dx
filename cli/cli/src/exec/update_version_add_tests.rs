@@ -82,8 +82,7 @@ fn json_add_exits_with_the_stdout_code_when_the_start_event_cannot_land() {
         "--output=json",
     ]))
     .expect("parse");
-    let inv =
-        args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace");
+    let inv = args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace");
     let runner = harness.runner();
     let mut err = Vec::new();
     assert_eq!(

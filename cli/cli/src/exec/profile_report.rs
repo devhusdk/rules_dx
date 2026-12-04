@@ -1,32 +1,32 @@
-use serde::Deserialize;
-use serde_json::{Value, json};
-use std::io::Read;
-use std::path::{Path, PathBuf};
 use dx_path::state;
 use dx_path::state::TIMINGS;
 use flate2::read::GzDecoder;
+use serde::Deserialize;
+use serde_json::{Value, json};
 use std::fs;
 use std::io;
 use std::io::ErrorKind;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-pub(crate) const CODE_PROFILE_REPORT: &str = "timings_report";
-pub(crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
+pub(in crate) const CODE_PROFILE_REPORT: &str = "timings_report";
+pub(in crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
 
 const TRACE_SUFFIX: &str = ".json.gz";
 const KEPT_TRACES: usize = 5;
 const CRITICAL_SHOWN: usize = 5;
 const SLOWEST_SHOWN: usize = 10;
 
-pub(crate) fn dir(workspace: &Path) -> PathBuf {
+pub(in crate) fn dir(workspace: &Path) -> PathBuf {
     state::local_dir(workspace).join(TIMINGS)
 }
 
-pub(crate) fn profile_path(workspace: &Path, run_id: &str) -> PathBuf {
+pub(in crate) fn profile_path(workspace: &Path, run_id: &str) -> PathBuf {
     dir(workspace).join(format!("{run_id}{TRACE_SUFFIX}"))
 }
 
-pub(crate) fn prune(workspace: &Path) {
+pub(in crate) fn prune(workspace: &Path) {
     let Ok(entries) = fs::read_dir(dir(workspace)) else {
         return;
     };
@@ -42,7 +42,7 @@ pub(crate) fn prune(workspace: &Path) {
     }
 }
 
-pub(crate) fn read_trace(path: &Path) -> io::Result<String> {
+pub(in crate) fn read_trace(path: &Path) -> io::Result<String> {
     let bytes = fs::read(path)?;
     if !bytes.starts_with(&[0x1f, 0x8b]) {
         return String::from_utf8(bytes)
@@ -53,7 +53,7 @@ pub(crate) fn read_trace(path: &Path) -> io::Result<String> {
     Ok(text)
 }
 
-pub(crate) fn report_path(workspace: &Path) -> PathBuf {
+pub(in crate) fn report_path(workspace: &Path) -> PathBuf {
     dir(workspace).join("report.json")
 }
 
@@ -84,10 +84,10 @@ struct EventArgs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Timed {
-    pub(crate) name: String,
-    pub(crate) mnemonic: Option<String>,
-    pub(crate) micros: u64,
+pub(in crate) struct Timed {
+    pub(in crate) name: String,
+    pub(in crate) mnemonic: Option<String>,
+    pub(in crate) micros: u64,
 }
 
 impl Timed {
@@ -100,28 +100,28 @@ impl Timed {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CacheUse {
-    pub(crate) executed: u64,
-    pub(crate) disk: u64,
-    pub(crate) remote: u64,
-    pub(crate) local: u64,
+pub(in crate) struct CacheUse {
+    pub(in crate) executed: u64,
+    pub(in crate) disk: u64,
+    pub(in crate) remote: u64,
+    pub(in crate) local: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Report {
-    pub(crate) wall_micros: u64,
-    pub(crate) critical_micros: u64,
-    pub(crate) critical: Vec<Timed>,
-    pub(crate) slowest: Vec<Timed>,
-    pub(crate) fetch_micros: u64,
-    pub(crate) fetches: u64,
-    pub(crate) cache: Option<CacheUse>,
-    pub(crate) bytes_downloaded: Option<u64>,
-    pub(crate) totals: Option<dx_bep::BuildTotals>,
+pub(in crate) struct Report {
+    pub(in crate) wall_micros: u64,
+    pub(in crate) critical_micros: u64,
+    pub(in crate) critical: Vec<Timed>,
+    pub(in crate) slowest: Vec<Timed>,
+    pub(in crate) fetch_micros: u64,
+    pub(in crate) fetches: u64,
+    pub(in crate) cache: Option<CacheUse>,
+    pub(in crate) bytes_downloaded: Option<u64>,
+    pub(in crate) totals: Option<dx_bep::BuildTotals>,
 }
 
 #[expect(clippy::cast_sign_loss, reason = "display only")]
-pub(crate) fn build(
+pub(in crate) fn build(
     trace: &str,
     cache: Option<CacheUse>,
     bytes_downloaded: Option<u64>,
@@ -219,7 +219,7 @@ impl Report {
         }
     }
 
-    pub(crate) fn text(&self) -> String {
+    pub(in crate) fn text(&self) -> String {
         let mut lines = vec![format!(
             "dx: timings, wall time {}",
             seconds(self.wall_micros())
@@ -284,7 +284,7 @@ impl Report {
         lines.join("\n")
     }
 
-    pub(crate) fn json(&self) -> Value {
+    pub(in crate) fn json(&self) -> Value {
         let timed = |items: &[Timed]| -> Vec<Value> {
             items
                 .iter()

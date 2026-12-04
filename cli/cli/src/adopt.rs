@@ -42,58 +42,70 @@ pub(in crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> dx_er
     use dx_adopt::AdoptError as E;
     let message = match error {
         E::NotADirectory { path } => format!("{prefix}{path} is not a directory"),
-        E::CreateParent { .. }
-        | E::WriteFile { .. }
-        | E::ReadFile { .. }
-        | E::ReadVersionPin { .. }
-        | E::MissingVersionPin { .. }
-        | E::ReadModuleFile { .. }
-        | E::LoadModuleFile { .. }
-        | E::ModulePin { .. }
+        E::CreateParent {
+            parent: _,
+            detail: _,
+        }
+        | E::WriteFile { path: _, detail: _ }
+        | E::ReadFile { path: _, detail: _ }
+        | E::ReadVersionPin { detail: _ }
+        | E::MissingVersionPin { command: _ }
+        | E::ReadModuleFile { detail: _ }
+        | E::LoadModuleFile { detail: _ }
+        | E::ModulePin { path: _, detail: _ }
         | E::EmptyVersion
-        | E::InvalidVersionPin { .. }
+        | E::InvalidVersionPin { version: _ }
         | E::LauncherPins { .. }
-        | E::CreateDxDir { .. }
-        | E::WriteVersionPin { .. }
+        | E::CreateDxDir { detail: _ }
+        | E::WriteVersionPin { detail: _ }
         | E::WatchRefusesCi
-        | E::NotWatchable { .. }
-        | E::UnknownShell { .. }
-        | E::WatchSpawn { .. }
-        | E::WatchFailed { .. }
-        | E::InitInvalidDir { .. }
-        | E::InitInvalidModule { .. }
-        | E::ScaffoldEscapesRoot { .. }
-        | E::WorkspaceScan { .. }
-        | E::Generate { .. }
-        | E::InvalidDefaults { .. }
+        | E::NotWatchable { command: _ }
+        | E::UnknownShell { shell: _ }
+        | E::WatchSpawn { detail: _ }
+        | E::WatchFailed { detail: _ }
+        | E::InitInvalidDir { dir: _, reason: _ }
+        | E::InitInvalidModule {
+            module: _,
+            reason: _,
+        }
+        | E::ScaffoldEscapesRoot { path: _ }
+        | E::WorkspaceScan { detail: _ }
+        | E::Generate { detail: _ }
+        | E::InvalidDefaults { detail: _ }
         | E::DxConfig { .. } => error.to_string(),
     };
     match error {
-        E::InitInvalidDir { .. }
-        | E::InitInvalidModule { .. }
-        | E::UnknownShell { .. }
-        | E::NotWatchable { .. }
+        E::InitInvalidDir { dir: _, reason: _ }
+        | E::InitInvalidModule {
+            module: _,
+            reason: _,
+        }
+        | E::UnknownShell { shell: _ }
+        | E::NotWatchable { command: _ }
         | E::WatchRefusesCi
         | E::EmptyVersion
-        | E::InvalidDefaults { .. } => DxError::usage(message),
-        E::CreateParent { .. }
-        | E::WriteFile { .. }
-        | E::ReadFile { .. }
-        | E::ReadVersionPin { .. }
-        | E::ReadModuleFile { .. }
-        | E::CreateDxDir { .. }
-        | E::WriteVersionPin { .. }
-        | E::WatchSpawn { .. }
-        | E::WorkspaceScan { .. } => DxError::infra(message),
-        E::MissingVersionPin { .. }
-        | E::LoadModuleFile { .. }
-        | E::ModulePin { .. }
-        | E::InvalidVersionPin { .. }
+        | E::InvalidDefaults { detail: _ } => DxError::usage(message),
+        E::CreateParent {
+            parent: _,
+            detail: _,
+        }
+        | E::WriteFile { path: _, detail: _ }
+        | E::ReadFile { path: _, detail: _ }
+        | E::ReadVersionPin { detail: _ }
+        | E::ReadModuleFile { detail: _ }
+        | E::CreateDxDir { detail: _ }
+        | E::WriteVersionPin { detail: _ }
+        | E::WatchSpawn { detail: _ }
+        | E::WorkspaceScan { detail: _ } => DxError::infra(message),
+        E::MissingVersionPin { command: _ }
+        | E::LoadModuleFile { detail: _ }
+        | E::ModulePin { path: _, detail: _ }
+        | E::InvalidVersionPin { version: _ }
         | E::LauncherPins { .. }
-        | E::WatchFailed { .. }
-        | E::ScaffoldEscapesRoot { .. }
-        | E::NotADirectory { .. }
-        | E::Generate { .. }
+        | E::WatchFailed { detail: _ }
+        | E::ScaffoldEscapesRoot { path: _ }
+        | E::NotADirectory { path: _ }
+        | E::Generate { detail: _ }
         | E::DxConfig { .. } => DxError::failure(message),
     }
 }

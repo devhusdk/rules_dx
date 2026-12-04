@@ -15,6 +15,7 @@ use dx_process::Runner;
 
 use dx_output::OutputMode;
 
+use super::config;
 use super::{from_adopt, init_files, pre_exec, summaries_suppressed};
 use crate::exec::ide_refresh;
 use dx_adopt::Applied;
@@ -35,7 +36,6 @@ use dx_update::discover::bcr::DEFAULT_BASE;
 use init_files::Mode;
 use std::collections::BTreeSet;
 use std::fs;
-use super::config;
 
 pub(in crate) const CODE_UPGRADE_FAILED: &str = "upgrade_failed";
 pub(in crate) const CODE_UPGRADE_PENDING: &str = "upgrade_pending";
@@ -133,17 +133,11 @@ fn write_module(
     argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
     let (kind, detail) = match runner.run(&argv, workspace, &[]) {
         Ok(status) if status.code == Some(0) && lock_before.is_none() => return Ok(()),
-        Ok(status) if status.code == Some(0) => {
-            match module_lock::check_general_only(&lock) {
-                Ok(()) => return Ok(()),
-                Err(LockCheckError::Unreadable(message)) => {
-                    (ErrorKind::Infra, message)
-                }
-                Err(LockCheckError::Invalid(message)) => {
-                    (ErrorKind::Failure, message)
-                }
-            }
-        }
+        Ok(status) if status.code == Some(0) => match module_lock::check_general_only(&lock) {
+            Ok(()) => return Ok(()),
+            Err(LockCheckError::Unreadable(message)) => (ErrorKind::Infra, message),
+            Err(LockCheckError::Invalid(message)) => (ErrorKind::Failure, message),
+        },
         Ok(status) => (
             ErrorKind::Failure,
             match status.code {
@@ -219,12 +213,8 @@ fn hand_off(
 }
 
 fn latest_release(fetch: &dyn Fetch) -> Result<String, DxError> {
-    bcr::latest_stable(
-        "rules_dx",
-        DEFAULT_BASE,
-        fetch,
-    )
-    .map_err(|error| DxError::infra(error.to_string()))
+    bcr::latest_stable("rules_dx", DEFAULT_BASE, fetch)
+        .map_err(|error| DxError::infra(error.to_string()))
 }
 
 pub(in crate) fn execute_upgrade(
@@ -279,7 +269,7 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
         pin,
         rerun,
         edit,
-        ..
+        invocation: _,
     } = *preview;
     let edits_module = edit.old != edit.new;
     let mut lines = Vec::new();
@@ -574,7 +564,8 @@ fn finish_upgrade(
         to,
         pin,
         rerun,
-        ..
+        workspace: _,
+        edit: _,
     } = *preview;
     if invocation.output == OutputMode::Json {
         if conflicts > 0 {
@@ -586,10 +577,7 @@ fn finish_upgrade(
     if let Some(message) = &ide_warning {
         write_stderr(
             err,
-            format_args!(
-                "dx: {}: {message}\n",
-                CODE_IDE_REFRESH_FAILED
-            ),
+            format_args!("dx: {}: {message}\n", CODE_IDE_REFRESH_FAILED),
         );
     }
     let line = if rerun {
@@ -655,7 +643,9 @@ fn old_base(workspace: &Path, base: &str, before: Option<&Vec<u8>>, sha: &str) -
     });
     let bytes = match snapshot {
         Some(bytes) => bytes.clone(),
-        None if matches!(sha.len(), 40 | 64) && sha.bytes().all(|b| b.is_ascii_hexdigit()) => {
+        None if matches!(sha.len(), 40 | 64)
+            && sha.bytes().all(|second| second.is_ascii_hexdigit()) =>
+        {
             git(workspace, &["cat-file", "blob", sha], None)?
         }
         None => return None,
@@ -705,7 +695,7 @@ fn merge_overrides(
         let merged = dx_adopt::merge_override(&text, &ancestor, &new_base, sha, &new_sha);
         let (merged, conflict) = match merged {
             Merge3::Merged(merged) => (merged, false),
-            Merge3::Conflicts { text, .. } => (text, true),
+            Merge3::Conflicts { text, hunks: _ } => (text, true),
         };
         if let Err(error) = dx_atomic_fs::write_atomic(&workspace.join(root), merged.as_bytes()) {
             write_stderr(
@@ -730,8 +720,10 @@ fn merge_overrides(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adopt::test_support::{
     use crate::adopt::test_support::NoRunner;
+    use crate::adopt::test_support::{
+        Recorder, event, event_kinds, invocation, json_events, run, run_with,
+    };
     use dx_adopt::Applied;
     use dx_adopt::LauncherState;
     use dx_adopt::user_patches;
@@ -742,8 +734,6 @@ mod tests {
     use init_files::Mode;
     use std::fs;
     use std::io;
-        Recorder, event, event_kinds, invocation, json_events, run, run_with,
-    };
     use std::path::PathBuf;
 
     const OLD: &str = "0.0.0-alpha.1";
@@ -886,10 +876,7 @@ mod tests {
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0, "{out}{err}");
         for (path, text) in &stale {
-            assert_ne!(
-                &fs::read_to_string(root.join(path)).expect("read"),
-                text
-            );
+            assert_ne!(&fs::read_to_string(root.join(path)).expect("read"), text);
             assert!(out.contains(&format!("wrote {path}\n")), "{path}: {out}");
         }
         let (code, out, err) = run(&upgrade(&[]), &root);
@@ -1034,8 +1021,7 @@ mod tests {
         sh_launcher(&root, OLD);
         let ci = root.join(".github/workflows/ci.yml");
         let fresh = dx_adopt::render_consumer_caller();
-        fs::write(&ci, fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1"))
-            .expect("stale");
+        fs::write(&ci, fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1")).expect("stale");
         let mut gone = vec![
             "tools/dx.cmd".to_owned(),
             ".vscode/settings.json".to_owned(),
@@ -1133,8 +1119,7 @@ mod tests {
     fn upgrade_moves_a_newer_pin_back() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-down-", "9.9.9");
         set_module_version(&root, "9.9.9");
-        dx_adopt::write_launcher_files(&root, &mut Applied::default())
-            .expect("launchers");
+        dx_adopt::write_launcher_files(&root, &mut Applied::default()).expect("launchers");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0, "{out}{err}");
         assert!(
@@ -1147,8 +1132,7 @@ mod tests {
     #[test]
     fn upgrade_changes_only_the_pin_file_once_launchers_are_static() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-static-", OLD);
-        dx_adopt::write_launcher_files(&root, &mut Applied::default())
-            .expect("launchers");
+        dx_adopt::write_launcher_files(&root, &mut Applied::default()).expect("launchers");
         write_patches(&root);
         let before = snapshot(&root);
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);

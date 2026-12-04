@@ -1,13 +1,13 @@
 use super::test_support::*;
 use dx_digest::blake3 as digest;
-use quality_result::proto;
-use quality_result::proto::FileSnapshot;
 use dx_exec_core::common::PhaseEffects;
 use dx_exec_core::common::PhaseKind;
 use dx_exec_core::common::PhaseRun;
 use dx_plan::args;
 use dx_testing::cli;
 use proto::Severity;
+use quality_result::proto;
+use quality_result::proto::FileSnapshot;
 use std::ffi::OsString;
 use std::fs;
 
@@ -923,11 +923,7 @@ fn a_bazel_host_failure_ends_the_phase_as_host() {
         );
         let run = quality_phase(&harness, &["format", "--output=text"]);
         assert_eq!(run.code, code, "{:?}", run.kind);
-        assert_eq!(
-            run.kind,
-            PhaseKind::Host,
-            "exit {code}"
-        );
+        assert_eq!(run.kind, PhaseKind::Host, "exit {code}");
     }
 }
 

@@ -1,17 +1,17 @@
 use super::managed_staging::{ensure_generation_dir, symlink_leaf};
 use dx_atomic_fs::lease::SharedLease;
+use dx_error::DxError;
 use dx_exec_core::common::{ExecError, collect_targets};
 use dx_path::{PathProblem, WorkspaceRelativePath};
-use std::collections::BTreeMap;
-use std::path::Path;
-use dx_error::DxError;
 use dx_setup::GenerationId;
+use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::fs;
+use std::path::Path;
 
-pub(crate) type ManagedCodegenCollection = (Vec<dx_bep::TargetOutput>, dx_codegen::CollectedPlan);
+pub(in crate) type ManagedCodegenCollection = (Vec<dx_bep::TargetOutput>, dx_codegen::CollectedPlan);
 
-pub(crate) fn collect_managed_codegen(
+pub(in crate) fn collect_managed_codegen(
     bep: &Path,
     workspace: &Path,
 ) -> Result<ManagedCodegenCollection, dx_error::DxError> {
@@ -21,7 +21,7 @@ pub(crate) fn collect_managed_codegen(
     Ok((outputs, plan))
 }
 
-pub(crate) fn empty_generated_id() -> dx_setup::GenerationId {
+pub(in crate) fn empty_generated_id() -> dx_setup::GenerationId {
     GenerationId::from_digest(dx_codegen::plan_digest("[]"))
 }
 
@@ -95,7 +95,7 @@ fn resolve_logical_entries(
     Ok(entries)
 }
 
-pub(crate) fn stage_codegen_generation(
+pub(in crate) fn stage_codegen_generation(
     state_root: &Path,
     workspace: &Path,
     id: &dx_setup::GenerationId,
@@ -143,10 +143,7 @@ pub(crate) fn stage_codegen_generation(
                     Ok(current) if current == *artifact => false,
                     _ => {
                         fs::remove_file(&leaf).map_err(|error| {
-                            DxError::failure(format!(
-                                "cannot replace {}: {error}",
-                                leaf.display()
-                            ))
+                            DxError::failure(format!("cannot replace {}: {error}", leaf.display()))
                         })?;
                         true
                     }
@@ -163,7 +160,7 @@ pub(crate) fn stage_codegen_generation(
     Ok(lease)
 }
 
-pub(crate) fn stage_codegen_side(
+pub(in crate) fn stage_codegen_side(
     state_root: &Path,
     workspace: &Path,
     plan: &dx_codegen::CollectedPlan,
@@ -177,9 +174,9 @@ pub(crate) fn stage_codegen_side(
 mod tests {
     use super::super::test_support::*;
     use super::*;
-    use dx_setup::{GENERATED_DIR_NAME, read_current_pair};
     use dx_path::state;
     use dx_setup::GenerationId;
+    use dx_setup::{GENERATED_DIR_NAME, read_current_pair};
     use std::fs;
 
     #[test]
@@ -301,33 +298,21 @@ mod tests {
         let dir = state::local_dir(&workspace)
             .join(GENERATED_DIR_NAME)
             .join(id.as_str());
-        assert_eq!(
-            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
-            first
-        );
+        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
         assert_eq!(
             fs::read_link(dir.join("nested/b.txt")).expect("leaf"),
             second
         );
         stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("restage");
-        assert_eq!(
-            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
-            first
-        );
+        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
         fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
         symlink_leaf(&second, &dir.join("gen/a.txt")).expect("stale leaf");
         stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair stale");
-        assert_eq!(
-            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
-            first
-        );
+        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
         fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
         fs::write(dir.join("gen/a.txt"), "foreign").expect("foreign leaf");
         stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair foreign");
-        assert_eq!(
-            fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
-            first
-        );
+        assert_eq!(fs::read_link(dir.join("gen/a.txt")).expect("leaf"), first);
         let doubled = vec![
             codegen_entry("gen/a.txt", &first),
             codegen_entry("gen/a.txt", &first),

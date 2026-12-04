@@ -44,9 +44,9 @@ fn source(harness: &Harness) -> Vec<u8> {
 fn disagreeing_candidates_leave_the_file_untouched_in_every_order() {
     for swap in [false, true] {
         let (mut harness, original) = setup("shared-conflict");
-        let d = digest(&original).to_vec();
-        let one = result_for(&harness, &d, b"y = 1\n", edit(b"y"));
-        let two = result_for(&harness, &d, b"z = 1\n", edit(b"z"));
+        let digit = digest(&original).to_vec();
+        let one = result_for(&harness, &digit, b"y = 1\n", edit(b"y"));
+        let two = result_for(&harness, &digit, b"z = 1\n", edit(b"z"));
         let (first, second) = if swap { (two, one) } else { (one, two) };
         harness.results.insert("//test:one".to_owned(), first);
         harness.results.insert("//test:two".to_owned(), second);
@@ -78,10 +78,10 @@ fn disagreeing_candidates_leave_the_file_untouched_in_every_order() {
 #[test]
 fn identical_candidates_apply_once() {
     let (mut harness, original) = setup("shared-identical");
-    let d = digest(&original).to_vec();
+    let digit = digest(&original).to_vec();
     let terminal = b"y = 1\n";
-    let one = result_for(&harness, &d, terminal, edit(b"y"));
-    let two = result_for(&harness, &d, terminal, edit(b"y"));
+    let one = result_for(&harness, &digit, terminal, edit(b"y"));
+    let two = result_for(&harness, &digit, terminal, edit(b"y"));
     harness.results.insert("//test:one".to_owned(), one);
     harness.results.insert("//test:two".to_owned(), two);
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
@@ -109,12 +109,12 @@ fn identical_candidates_apply_once() {
 #[test]
 fn different_edit_encodings_of_the_same_bytes_agree() {
     let (mut harness, original) = setup("shared-encodings");
-    let d = digest(&original).to_vec();
+    let digit = digest(&original).to_vec();
     let terminal = b"y = 1\n";
-    let one = result_for(&harness, &d, terminal, edit(b"y"));
+    let one = result_for(&harness, &digit, terminal, edit(b"y"));
     let two = result_for(
         &harness,
-        &d,
+        &digit,
         terminal,
         vec![proto::Edit {
             start_byte: 0,
@@ -132,8 +132,8 @@ fn different_edit_encodings_of_the_same_bytes_agree() {
 #[test]
 fn differing_original_digests_conflict_in_check_mode() {
     let (mut harness, original) = setup("shared-original");
-    let d = digest(&original).to_vec();
-    let one = result_for(&harness, &d, b"y = 1\n", edit(b"y"));
+    let digit = digest(&original).to_vec();
+    let one = result_for(&harness, &digit, b"y = 1\n", edit(b"y"));
     let two = result_for(
         &harness,
         digest(b"other\n").as_ref(),
@@ -155,9 +155,9 @@ fn differing_original_digests_conflict_in_check_mode() {
 #[test]
 fn text_mode_reports_one_not_applied_file_for_a_conflict() {
     let (mut harness, original) = setup("shared-text");
-    let d = digest(&original).to_vec();
-    let one = result_for(&harness, &d, b"y = 1\n", edit(b"y"));
-    let two = result_for(&harness, &d, b"y = 1\n", edit(b"z"));
+    let digit = digest(&original).to_vec();
+    let one = result_for(&harness, &digit, b"y = 1\n", edit(b"y"));
+    let two = result_for(&harness, &digit, b"y = 1\n", edit(b"z"));
     harness.results.insert("//test:one".to_owned(), one);
     harness.results.insert("//test:two".to_owned(), two);
     let (code, _, err) = harness.run(&["lint", "--apply"]);
@@ -169,8 +169,8 @@ fn text_mode_reports_one_not_applied_file_for_a_conflict() {
 #[test]
 fn json_check_mode_proposes_apply_in_a_notice_but_apply_does_not() {
     let (mut harness, original) = setup("shared-proposed");
-    let d = digest(&original).to_vec();
-    let one = result_for(&harness, &d, b"y = 1\n", edit(b"y"));
+    let digit = digest(&original).to_vec();
+    let one = result_for(&harness, &digit, b"y = 1\n", edit(b"y"));
     harness.results.insert("//test:one".to_owned(), one);
     let (code, out, _) = harness.run(&["lint", "--output=json"]);
     assert_eq!(code, 1, "{out}");
@@ -208,9 +208,9 @@ fn observer(harness: &Harness, original_digest: &[u8], message: &str) -> Vec<u8>
 fn observer_on_the_editor_original_does_not_conflict_on_apply() {
     for swap in [false, true] {
         let (mut harness, original) = setup("shared-observer-apply");
-        let d = digest(&original).to_vec();
-        let editor = result_for(&harness, &d, b"y = 1\n", edit(b"y"));
-        let watcher = observer(&harness, &d, "observer finding");
+        let digit = digest(&original).to_vec();
+        let editor = result_for(&harness, &digit, b"y = 1\n", edit(b"y"));
+        let watcher = observer(&harness, &digit, "observer finding");
         let (first, second) = if swap {
             (watcher, editor)
         } else {
@@ -241,9 +241,9 @@ fn observer_on_the_editor_original_does_not_conflict_on_apply() {
 fn observer_on_the_editor_original_proposes_in_check_mode() {
     for swap in [false, true] {
         let (mut harness, original) = setup("shared-observer-check");
-        let d = digest(&original).to_vec();
-        let editor = result_for(&harness, &d, b"y = 1\n", edit(b"y"));
-        let watcher = observer(&harness, &d, "observer finding");
+        let digit = digest(&original).to_vec();
+        let editor = result_for(&harness, &digit, b"y = 1\n", edit(b"y"));
+        let watcher = observer(&harness, &digit, "observer finding");
         let (first, second) = if swap {
             (watcher, editor)
         } else {
@@ -265,8 +265,8 @@ fn observer_on_the_editor_original_proposes_in_check_mode() {
 fn observer_on_a_stale_original_still_conflicts() {
     for swap in [false, true] {
         let (mut harness, original) = setup("shared-observer-stale");
-        let d = digest(&original).to_vec();
-        let editor = result_for(&harness, &d, b"y = 1\n", edit(b"y"));
+        let digit = digest(&original).to_vec();
+        let editor = result_for(&harness, &digit, b"y = 1\n", edit(b"y"));
         let watcher = observer(&harness, &digest(b"other\n"), "observer finding");
         let (first, second) = if swap {
             (watcher, editor)

@@ -1,106 +1,106 @@
 use super::{ActionTally, Env, execute};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_exec_quality_testing as quality;
+use dx_os_sys::fd;
+use dx_path::state;
+use dx_plan::args;
 use dx_plan::args::Invocation;
+use dx_plan::plan;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
 use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_process::PinnedVar;
 use dx_process::{ChildStatus, Runner};
 use dx_setup::{
     ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, GenerationId, SetupPair, commit_pair, setup_hex,
 };
+use dx_testing::cli;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::io::{self};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
+use std::process;
 use std::rc::Rc;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
-use dx_audit::secrets::BASE_CONFIG_PATH;
-use dx_os_sys::fd;
-use dx_path::state;
-use dx_plan::args;
-use dx_plan::plan;
-use dx_process::PinnedVar;
-use dx_testing::cli;
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::process;
 
-pub(crate) use crate::test_support::parsed as invocation;
-pub(crate) use dx_testing::cli::{
+pub(in crate) use crate::test_support::parsed as invocation;
+pub(in crate) use dx_testing::cli::{
     event, event_kinds, events_of_kind, graph_rule, graph_rule_of_kind, json_events,
 };
 
-pub(crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
+pub(in crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
     dx_test_scratch::scratch(&format!("dx-exec-test-{prefix}-")).unwrap()
 }
 
-pub(crate) use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
+pub(in crate) use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
 
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each flag switches one fake behavior"
 )]
-pub(crate) struct Harness {
-    pub(crate) workspace: PathBuf,
-    pub(crate) temp: PathBuf,
-    pub(crate) cwd: PathBuf,
-    pub(crate) _workspace_guard: tempfile::TempDir,
-    pub(crate) _temp_guard: tempfile::TempDir,
-    pub(crate) results: BTreeMap<String, Vec<u8>>,
-    pub(crate) bazel_code: i32,
-    pub(crate) generate_code: Option<i32>,
-    pub(crate) fail_target: bool,
-    pub(crate) failed_labels: Vec<String>,
-    pub(crate) io_error: bool,
-    pub(crate) signalled: bool,
-    pub(crate) app_signal: Option<i32>,
-    pub(crate) app_code: Option<i32>,
-    pub(crate) skip_bep: bool,
-    pub(crate) raw_bep: Option<Vec<String>>,
-    pub(crate) unterminated_bep: bool,
-    pub(crate) build_metrics: Option<String>,
-    pub(crate) query: ScriptQuery,
-    pub(crate) intended: Option<Vec<u8>>,
-    pub(crate) patch: Option<Vec<u8>>,
+pub(in crate) struct Harness {
+    pub(in crate) workspace: PathBuf,
+    pub(in crate) temp: PathBuf,
+    pub(in crate) cwd: PathBuf,
+    pub(in crate) _workspace_guard: tempfile::TempDir,
+    pub(in crate) _temp_guard: tempfile::TempDir,
+    pub(in crate) results: BTreeMap<String, Vec<u8>>,
+    pub(in crate) bazel_code: i32,
+    pub(in crate) generate_code: Option<i32>,
+    pub(in crate) fail_target: bool,
+    pub(in crate) failed_labels: Vec<String>,
+    pub(in crate) io_error: bool,
+    pub(in crate) signalled: bool,
+    pub(in crate) app_signal: Option<i32>,
+    pub(in crate) app_code: Option<i32>,
+    pub(in crate) skip_bep: bool,
+    pub(in crate) raw_bep: Option<Vec<String>>,
+    pub(in crate) unterminated_bep: bool,
+    pub(in crate) build_metrics: Option<String>,
+    pub(in crate) query: ScriptQuery,
+    pub(in crate) intended: Option<Vec<u8>>,
+    pub(in crate) patch: Option<Vec<u8>>,
     #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    pub(crate) seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
-    pub(crate) seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
-    pub(crate) free_disk_bytes: Option<u64>,
-    pub(crate) audit_today: Option<String>,
-    pub(crate) actions: ActionTally,
-    pub(crate) proc_root: PathBuf,
-    pub(crate) edit_commit_json: Option<String>,
-    pub(crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
-    pub(crate) launch_codes: Vec<i32>,
-    pub(crate) pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
-    pub(crate) recorded_lock: Option<Vec<u8>>,
+    pub(in crate) seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+    pub(in crate) seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
+    pub(in crate) free_disk_bytes: Option<u64>,
+    pub(in crate) audit_today: Option<String>,
+    pub(in crate) actions: ActionTally,
+    pub(in crate) proc_root: PathBuf,
+    pub(in crate) edit_commit_json: Option<String>,
+    pub(in crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
+    pub(in crate) launch_codes: Vec<i32>,
+    pub(in crate) pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
+    pub(in crate) recorded_lock: Option<Vec<u8>>,
 }
 
-pub(crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
+pub(in crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
 
 #[derive(Default)]
-pub(crate) struct ScriptQuery {
-    pub(crate) calls: RefCell<Vec<Vec<String>>>,
-    pub(crate) expressions: RefCell<Vec<String>>,
-    pub(crate) outputs: RefCell<Vec<QueryResult>>,
-    pub(crate) info_calls: RefCell<Vec<Vec<String>>>,
-    pub(crate) info: RefCell<Option<QueryResult>>,
-    pub(crate) free_disk_bytes: Cell<Option<u64>>,
-    pub(crate) git_outputs: RefCell<Vec<QueryResult>>,
-    pub(crate) git_calls: RefCell<Vec<Vec<String>>>,
-    pub(crate) checkout_git_outputs: RefCell<Vec<QueryResult>>,
-    pub(crate) images_outputs: RefCell<Vec<QueryResult>>,
-    pub(crate) test_support_outputs: RefCell<Vec<QueryResult>>,
-    pub(crate) test_support_expressions: RefCell<Vec<String>>,
-    pub(crate) standing_sources: RefCell<Option<QueryResult>>,
+pub(in crate) struct ScriptQuery {
+    pub(in crate) calls: RefCell<Vec<Vec<String>>>,
+    pub(in crate) expressions: RefCell<Vec<String>>,
+    pub(in crate) outputs: RefCell<Vec<QueryResult>>,
+    pub(in crate) info_calls: RefCell<Vec<Vec<String>>>,
+    pub(in crate) info: RefCell<Option<QueryResult>>,
+    pub(in crate) free_disk_bytes: Cell<Option<u64>>,
+    pub(in crate) git_outputs: RefCell<Vec<QueryResult>>,
+    pub(in crate) git_calls: RefCell<Vec<Vec<String>>>,
+    pub(in crate) checkout_git_outputs: RefCell<Vec<QueryResult>>,
+    pub(in crate) images_outputs: RefCell<Vec<QueryResult>>,
+    pub(in crate) test_support_outputs: RefCell<Vec<QueryResult>>,
+    pub(in crate) test_support_expressions: RefCell<Vec<String>>,
+    pub(in crate) standing_sources: RefCell<Option<QueryResult>>,
 }
 
 impl ScriptQuery {
-    pub(crate) fn script_stdout(&self, owners: &str) {
+    pub(in crate) fn script_stdout(&self, owners: &str) {
         self.outputs.borrow_mut().push(QueryResult {
             code: Some(0),
             stdout: owners.as_bytes().to_vec(),
@@ -108,7 +108,7 @@ impl ScriptQuery {
         });
     }
 
-    pub(crate) fn script_failure(&self, code: i32, stderr: &str) {
+    pub(in crate) fn script_failure(&self, code: i32, stderr: &str) {
         self.outputs.borrow_mut().push(QueryResult {
             code: Some(code),
             stdout: Vec::new(),
@@ -116,11 +116,11 @@ impl ScriptQuery {
         });
     }
 
-    pub(crate) fn script_graph(&self, rules: &[String]) {
+    pub(in crate) fn script_graph(&self, rules: &[String]) {
         self.script_stdout(&cli::graph_stdout(rules));
     }
 
-    pub(crate) fn stand_sources(&self, code: i32, labels: &[&str]) {
+    pub(in crate) fn stand_sources(&self, code: i32, labels: &[&str]) {
         *self.standing_sources.borrow_mut() = Some(QueryResult {
             code: Some(code),
             stdout: labels
@@ -132,7 +132,7 @@ impl ScriptQuery {
         });
     }
 
-    pub(crate) fn script_git(&self, code: i32, stdout: &str) {
+    pub(in crate) fn script_git(&self, code: i32, stdout: &str) {
         self.git_outputs.borrow_mut().push(QueryResult {
             code: Some(code),
             stdout: stdout.as_bytes().to_vec(),
@@ -140,7 +140,7 @@ impl ScriptQuery {
         });
     }
 
-    pub(crate) fn script_checkout_git(&self, code: i32, stdout: &str) {
+    pub(in crate) fn script_checkout_git(&self, code: i32, stdout: &str) {
         self.checkout_git_outputs.borrow_mut().push(QueryResult {
             code: Some(code),
             stdout: stdout.as_bytes().to_vec(),
@@ -148,7 +148,7 @@ impl ScriptQuery {
         });
     }
 
-    pub(crate) fn script_images(&self, stdout: &str) {
+    pub(in crate) fn script_images(&self, stdout: &str) {
         self.images_outputs.borrow_mut().push(QueryResult {
             code: Some(0),
             stdout: stdout.as_bytes().to_vec(),
@@ -156,7 +156,7 @@ impl ScriptQuery {
         });
     }
 
-    pub(crate) fn script_test_support(&self, stdout: &str) {
+    pub(in crate) fn script_test_support(&self, stdout: &str) {
         self.test_support_outputs.borrow_mut().push(QueryResult {
             code: Some(0),
             stdout: stdout.as_bytes().to_vec(),
@@ -164,7 +164,7 @@ impl ScriptQuery {
         });
     }
 
-    pub(crate) fn script_info(&self, output: &str) {
+    pub(in crate) fn script_info(&self, output: &str) {
         self.info.replace(Some(QueryResult {
             code: Some(0),
             stdout: output.as_bytes().to_vec(),
@@ -270,7 +270,7 @@ impl QueryRunner for ScriptQuery {
 }
 
 impl Harness {
-    pub(crate) fn new(name: &str) -> Self {
+    pub(in crate) fn new(name: &str) -> Self {
         let workspace_guard = temp_dir(&format!("{name}-ws"));
         let temp_guard = temp_dir(&format!("{name}-tmp"));
         let workspace = workspace_guard.path().to_path_buf();
@@ -330,11 +330,11 @@ impl Harness {
         }
     }
 
-    pub(crate) fn write_source(&self, path: &str, text: &str) {
+    pub(in crate) fn write_source(&self, path: &str, text: &str) {
         quality::write_source(&self.workspace, path, text);
     }
 
-    pub(crate) fn valid_result(
+    pub(in crate) fn valid_result(
         &self,
         initial: Vec<proto::Diagnostic>,
         replacements: Vec<proto::FileEdits>,
@@ -342,12 +342,12 @@ impl Harness {
         quality::valid_result(&self.workspace, initial, replacements)
     }
 
-    pub(crate) fn paths_result(&self, paths: &[&str], changes: Vec<proto::FileEdits>) -> Vec<u8> {
+    pub(in crate) fn paths_result(&self, paths: &[&str], changes: Vec<proto::FileEdits>) -> Vec<u8> {
         quality::paths_result(&self.workspace, paths, changes)
     }
 
     #[expect(clippy::unused_self, reason = "Harness methods keep one call shape")]
-    pub(crate) fn result_full(
+    pub(in crate) fn result_full(
         &self,
         initial: Vec<proto::Diagnostic>,
         terminal: Vec<proto::Diagnostic>,
@@ -357,11 +357,11 @@ impl Harness {
         quality::result_full(initial, terminal, replacements, snapshots)
     }
 
-    pub(crate) fn diagnostic(message: &str, fixable: bool) -> proto::Diagnostic {
+    pub(in crate) fn diagnostic(message: &str, fixable: bool) -> proto::Diagnostic {
         quality::diagnostic(message, fixable)
     }
 
-    pub(crate) fn diagnostic_with(
+    pub(in crate) fn diagnostic_with(
         severity: i32,
         tool: &str,
         path: &str,
@@ -371,16 +371,16 @@ impl Harness {
         quality::diagnostic_with(severity, tool, path, message, fixable)
     }
 
-    pub(crate) fn replacement(&self, replacement: &[u8]) -> proto::FileEdits {
+    pub(in crate) fn replacement(&self, replacement: &[u8]) -> proto::FileEdits {
         quality::replacement_in(&self.workspace, "src/a.py", replacement)
     }
 
-    pub(crate) fn replacement_in(&self, path: &str, replacement: &[u8]) -> proto::FileEdits {
+    pub(in crate) fn replacement_in(&self, path: &str, replacement: &[u8]) -> proto::FileEdits {
         quality::replacement_in(&self.workspace, path, replacement)
     }
 
     #[expect(clippy::unused_self, reason = "Harness methods keep one call shape")]
-    pub(crate) fn replacement_at(
+    pub(in crate) fn replacement_at(
         &self,
         path: &str,
         original_digest: Vec<u8>,
@@ -389,7 +389,7 @@ impl Harness {
         quality::replacement_at(path, original_digest, edits)
     }
 
-    pub(crate) fn staged_artifacts(&self) -> Vec<(PathBuf, Vec<u8>)> {
+    pub(in crate) fn staged_artifacts(&self) -> Vec<(PathBuf, Vec<u8>)> {
         let mut staged = Vec::new();
         for (label, bytes) in &self.results {
             let safe = label.replace(['/', ':'], "_");
@@ -404,7 +404,7 @@ impl Harness {
             .unwrap_or_else(|| LAST_EVENT.to_owned())
     }
 
-    pub(crate) fn runner(&self) -> FakeRunner {
+    pub(in crate) fn runner(&self) -> FakeRunner {
         if let Some(lines) = &self.raw_bep {
             let mut lines = lines.clone();
             if !self.unterminated_bep {
@@ -492,7 +492,7 @@ impl Harness {
         }
     }
 
-    pub(crate) fn run(&self, words: &[&str]) -> (i32, String, String) {
+    pub(in crate) fn run(&self, words: &[&str]) -> (i32, String, String) {
         self.run_with_ci(words, false)
     }
 
@@ -503,7 +503,7 @@ impl Harness {
             .map_err(|detail| format!("dx: {detail}\n"))
     }
 
-    pub(crate) fn run_with_fs(
+    pub(in crate) fn run_with_fs(
         &self,
         words: &[&str],
         fs: &dyn dx_apply::FileSystem,
@@ -529,7 +529,7 @@ impl Harness {
         )
     }
 
-    pub(crate) fn run_with_ci(&self, words: &[&str], ci: bool) -> (i32, String, String) {
+    pub(in crate) fn run_with_ci(&self, words: &[&str], ci: bool) -> (i32, String, String) {
         let inv = match self.parse_words(words, ci) {
             Ok(inv) => inv,
             Err(detail) => return (2, String::new(), detail),
@@ -547,7 +547,7 @@ impl Harness {
         )
     }
 
-    pub(crate) fn env<'a>(
+    pub(in crate) fn env<'a>(
         &'a self,
         runner: &'a dyn Runner,
         out: &'a mut Vec<u8>,
@@ -556,7 +556,7 @@ impl Harness {
         self.env_with(runner, out, err)
     }
 
-    pub(crate) fn env_with<'a, O: io::Write, E: io::Write>(
+    pub(in crate) fn env_with<'a, O: io::Write, E: io::Write>(
         &'a self,
         runner: &'a dyn Runner,
         out: &'a mut O,
@@ -580,7 +580,7 @@ impl Harness {
         }
     }
 
-    pub(crate) fn run_streams<R: Runner, O: io::Write, E: io::Write>(
+    pub(in crate) fn run_streams<R: Runner, O: io::Write, E: io::Write>(
         &self,
         inv: &Invocation,
         runner: &R,
@@ -590,7 +590,7 @@ impl Harness {
         execute(inv, self.env_with(runner, out, err))
     }
 
-    pub(crate) fn execute_with<R: Runner>(
+    pub(in crate) fn execute_with<R: Runner>(
         &self,
         inv: &Invocation,
         runner: &R,
@@ -605,14 +605,14 @@ impl Harness {
         )
     }
 
-    pub(crate) fn probe_with(&self, inv: &Invocation, codes: &[Option<i32>]) -> ProbeRun {
+    pub(in crate) fn probe_with(&self, inv: &Invocation, codes: &[Option<i32>]) -> ProbeRun {
         let mut out = Vec::new();
         let mut run = self.probe_streams(inv, codes, &mut out, &mut Vec::new());
         run.out = String::from_utf8(out).expect("stdout");
         run
     }
 
-    pub(crate) fn probe_streams<O: io::Write, E: io::Write>(
+    pub(in crate) fn probe_streams<O: io::Write, E: io::Write>(
         &self,
         inv: &Invocation,
         codes: &[Option<i32>],
@@ -636,10 +636,10 @@ impl Harness {
 }
 
 #[derive(Debug)]
-pub(crate) struct ProbeRun {
-    pub(crate) code: i32,
-    pub(crate) out: String,
-    pub(crate) argv: Vec<Vec<String>>,
+pub(in crate) struct ProbeRun {
+    pub(in crate) code: i32,
+    pub(in crate) out: String,
+    pub(in crate) argv: Vec<Vec<String>>,
 }
 
 struct ArgvProbe {
@@ -671,24 +671,24 @@ impl Runner for ArgvProbe {
     }
 }
 
-pub(crate) struct FakeRunner {
-    pub(crate) code: Option<i32>,
-    pub(crate) generate_code: Option<i32>,
-    pub(crate) app_signal: Option<i32>,
-    pub(crate) app_code: Option<i32>,
-    pub(crate) bep_lines: Vec<String>,
-    pub(crate) io_error: bool,
-    pub(crate) skip_bep: bool,
-    pub(crate) intended: Option<Vec<u8>>,
-    pub(crate) patch: Option<Vec<u8>>,
+pub(in crate) struct FakeRunner {
+    pub(in crate) code: Option<i32>,
+    pub(in crate) generate_code: Option<i32>,
+    pub(in crate) app_signal: Option<i32>,
+    pub(in crate) app_code: Option<i32>,
+    pub(in crate) bep_lines: Vec<String>,
+    pub(in crate) io_error: bool,
+    pub(in crate) skip_bep: bool,
+    pub(in crate) intended: Option<Vec<u8>>,
+    pub(in crate) patch: Option<Vec<u8>>,
     #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    pub(crate) seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
-    pub(crate) seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
-    pub(crate) free_disk_bytes: Option<u64>,
-    pub(crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
-    pub(crate) launch_codes: Vec<i32>,
-    pub(crate) pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
-    pub(crate) recorded_lock: Option<Vec<u8>>,
+    pub(in crate) seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+    pub(in crate) seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
+    pub(in crate) free_disk_bytes: Option<u64>,
+    pub(in crate) build_argv: Rc<RefCell<Vec<Vec<String>>>>,
+    pub(in crate) launch_codes: Vec<i32>,
+    pub(in crate) pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
+    pub(in crate) recorded_lock: Option<Vec<u8>>,
 }
 
 impl Runner for FakeRunner {
@@ -778,7 +778,7 @@ fn bazel_subcommand(argv: &[String]) -> Option<&str> {
         .find(|word| !word.starts_with('-'))
 }
 
-pub(crate) fn intended_witness(mode: &str, complete: bool, files: &str, ignored: &str) -> Vec<u8> {
+pub(in crate) fn intended_witness(mode: &str, complete: bool, files: &str, ignored: &str) -> Vec<u8> {
     let result = if files.trim().is_empty() {
         "clean"
     } else {
@@ -787,7 +787,7 @@ pub(crate) fn intended_witness(mode: &str, complete: bool, files: &str, ignored:
     intended_witness_with_result(mode, result, complete, files, ignored)
 }
 
-pub(crate) fn intended_witness_failed(mode: &str, errors: &str) -> Vec<u8> {
+pub(in crate) fn intended_witness_failed(mode: &str, errors: &str) -> Vec<u8> {
     let errors_value: Vec<serde_json::Value> =
         serde_json::from_str(&format!("[{errors}]")).expect("errors JSON");
     serde_json::to_vec(&serde_json::json!({
@@ -799,7 +799,7 @@ pub(crate) fn intended_witness_failed(mode: &str, errors: &str) -> Vec<u8> {
     .expect("witness JSON")
 }
 
-pub(crate) fn intended_witness_with_result(
+pub(in crate) fn intended_witness_with_result(
     mode: &str,
     result: &str,
     complete: bool,
@@ -826,7 +826,7 @@ pub(crate) fn intended_witness_with_result(
     .expect("witness JSON")
 }
 
-pub(crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) -> String {
+pub(in crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) -> String {
     serde_json::json!({
         "path": path,
         "scope_index": 0,
@@ -840,7 +840,7 @@ pub(crate) fn intended_modify(path: &str, original: &[u8], candidate: &[u8]) -> 
     .to_string()
 }
 
-pub(crate) fn intended_create(path: &str, content: &[u8]) -> String {
+pub(in crate) fn intended_create(path: &str, content: &[u8]) -> String {
     serde_json::json!({
         "path": path,
         "scope_index": 0,
@@ -849,7 +849,7 @@ pub(crate) fn intended_create(path: &str, content: &[u8]) -> String {
     .to_string()
 }
 
-pub(crate) fn intended_ignored(path: &str, language: &str, import: &str) -> String {
+pub(in crate) fn intended_ignored(path: &str, language: &str, import: &str) -> String {
     serde_json::json!({
         "path": path,
         "language": language,
@@ -859,13 +859,13 @@ pub(crate) fn intended_ignored(path: &str, language: &str, import: &str) -> Stri
     .to_string()
 }
 
-pub(crate) fn write_bep_artifact(harness: &Harness, name: &str, bytes: &[u8]) -> String {
+pub(in crate) fn write_bep_artifact(harness: &Harness, name: &str, bytes: &[u8]) -> String {
     let path = harness.temp.join(name);
     fs::write(&path, bytes).expect("artifact");
     format!("file://{}", path.display())
 }
 
-pub(crate) fn write_manifest_sources(harness: &Harness, manifest: &str) {
+pub(in crate) fn write_manifest_sources(harness: &Harness, manifest: &str) {
     for path in manifest.lines().filter_map(|line| {
         line.strip_prefix("prod source ")
             .or_else(|| line.strip_prefix("test source "))
@@ -879,7 +879,7 @@ pub(crate) fn write_manifest_sources(harness: &Harness, manifest: &str) {
     }
 }
 
-pub(crate) fn build_metrics_line(
+pub(in crate) fn build_metrics_line(
     created: u64,
     executed_raw: u64,
     disk: u64,
@@ -904,7 +904,7 @@ pub(crate) fn build_metrics_line(
     .to_string()
 }
 
-pub(crate) fn finished_actions(out: &str) -> Option<serde_json::Value> {
+pub(in crate) fn finished_actions(out: &str) -> Option<serde_json::Value> {
     out.lines()
         .rev()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -912,11 +912,11 @@ pub(crate) fn finished_actions(out: &str) -> Option<serde_json::Value> {
         .and_then(|event| event.get("actions").cloned())
 }
 
-pub(crate) fn test_result_line(label: &str, entries: &[(String, String)]) -> String {
+pub(in crate) fn test_result_line(label: &str, entries: &[(String, String)]) -> String {
     test_result_identity_line(label, 1, 1, 1, entries)
 }
 
-pub(crate) fn test_result_identity_line(
+pub(in crate) fn test_result_identity_line(
     label: &str,
     run: u32,
     shard: u32,
@@ -938,7 +938,7 @@ pub(crate) fn test_result_identity_line(
     clippy::too_many_arguments,
     reason = "each argument is a distinct input"
 )]
-pub(crate) fn test_result_full_line(
+pub(in crate) fn test_result_full_line(
     label: &str,
     run: u32,
     shard: u32,
@@ -968,7 +968,7 @@ pub(crate) fn test_result_full_line(
     serde_json::json!({"id": {"testResult": id}, "testResult": body}).to_string()
 }
 
-pub(crate) fn test_summary_line(label: &str, shard_count: u32) -> String {
+pub(in crate) fn test_summary_line(label: &str, shard_count: u32) -> String {
     serde_json::json!({
         "id": {"testSummary": {"label": label}},
         "testSummary": {"overallStatus": "PASSED", "shardCount": shard_count},
@@ -976,7 +976,7 @@ pub(crate) fn test_summary_line(label: &str, shard_count: u32) -> String {
     .to_string()
 }
 
-pub(crate) fn test_flaky_summary_line(label: &str) -> String {
+pub(in crate) fn test_flaky_summary_line(label: &str) -> String {
     serde_json::json!({
         "id": {"testSummary": {"label": label}},
         "testSummary": {"overallStatus": "FLAKY", "attemptCount": 2},
@@ -984,14 +984,14 @@ pub(crate) fn test_flaky_summary_line(label: &str) -> String {
     .to_string()
 }
 
-pub(crate) fn coverage_minimums(harness: &Harness, table: &str) {
+pub(in crate) fn coverage_minimums(harness: &Harness, table: &str) {
     harness.write_source(
         "dx.toml",
         &format!("schema_version = 1\n[coverage]\n{table}\n"),
     );
 }
 
-pub(crate) fn coverage_harness(name: &str, tracefile: &[u8]) -> Harness {
+pub(in crate) fn coverage_harness(name: &str, tracefile: &[u8]) -> Harness {
     let harness = Harness::new(name);
     let uri = write_bep_artifact(&harness, "coverage.dat", tracefile);
     Harness {
@@ -1003,7 +1003,7 @@ pub(crate) fn coverage_harness(name: &str, tracefile: &[u8]) -> Harness {
     }
 }
 
-pub(crate) fn generate_witness(workspace_text: &str, name: &str) -> Harness {
+pub(in crate) fn generate_witness(workspace_text: &str, name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("rust/tests/fixtures/hello/BUILD.bazel", workspace_text);
     harness.intended = Some(intended_witness(
@@ -1015,7 +1015,7 @@ pub(crate) fn generate_witness(workspace_text: &str, name: &str) -> Harness {
     harness
 }
 
-pub(crate) fn commit_clean_pair(harness: &Harness, env: char, gen_id: char) -> String {
+pub(in crate) fn commit_clean_pair(harness: &Harness, env: char, gen_id: char) -> String {
     let pair = SetupPair {
         environment: GenerationId::new(&env.to_string().repeat(64)).expect("environment digest"),
         generated: GenerationId::new(&gen_id.to_string().repeat(64)).expect("generated digest"),
@@ -1032,7 +1032,7 @@ pub(crate) fn commit_clean_pair(harness: &Harness, env: char, gen_id: char) -> S
     setup_hex(&pair)
 }
 
-pub(crate) fn managed_shard_bep(shard: &Path, group: &str) -> Vec<String> {
+pub(in crate) fn managed_shard_bep(shard: &Path, group: &str) -> Vec<String> {
     vec![
         serde_json::json!({
             "id": {"namedSet": {"id": "0"}},
@@ -1050,20 +1050,20 @@ pub(crate) fn managed_shard_bep(shard: &Path, group: &str) -> Vec<String> {
     ]
 }
 
-pub(crate) struct ManagedStageFixture {
-    pub(crate) workspace_guard: tempfile::TempDir,
-    pub(crate) _artifacts_guard: tempfile::TempDir,
-    pub(crate) first: PathBuf,
-    pub(crate) second: PathBuf,
+pub(in crate) struct ManagedStageFixture {
+    pub(in crate) workspace_guard: tempfile::TempDir,
+    pub(in crate) _artifacts_guard: tempfile::TempDir,
+    pub(in crate) first: PathBuf,
+    pub(in crate) second: PathBuf,
 }
 
 impl ManagedStageFixture {
-    pub(crate) fn workspace(&self) -> &Path {
+    pub(in crate) fn workspace(&self) -> &Path {
         self.workspace_guard.path()
     }
 }
 
-pub(crate) fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
+pub(in crate) fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
     let workspace_guard = temp_dir(&format!("{name}-ws"));
     let artifacts_guard = temp_dir(&format!("{name}-artifacts"));
     let first = artifacts_guard.path().join("first.txt");
@@ -1078,7 +1078,7 @@ pub(crate) fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
     }
 }
 
-pub(crate) fn codegen_entry(logical: &str, artifact: &Path) -> dx_codegen::ProjectionEntry {
+pub(in crate) fn codegen_entry(logical: &str, artifact: &Path) -> dx_codegen::ProjectionEntry {
     dx_codegen::ProjectionEntry {
         logical_path: logical.to_owned(),
         artifact: artifact.to_string_lossy().into_owned(),
@@ -1088,7 +1088,7 @@ pub(crate) fn codegen_entry(logical: &str, artifact: &Path) -> dx_codegen::Proje
     }
 }
 
-pub(crate) fn codegen_replacement_entry(
+pub(in crate) fn codegen_replacement_entry(
     logical: &str,
     artifact: &Path,
 ) -> dx_codegen::ProjectionEntry {
@@ -1101,7 +1101,7 @@ pub(crate) fn codegen_replacement_entry(
     }
 }
 
-pub(crate) fn env_entry(key: &str, value: &str, artifact: &Path) -> dx_env_plan::ProjectionEntry {
+pub(in crate) fn env_entry(key: &str, value: &str, artifact: &Path) -> dx_env_plan::ProjectionEntry {
     dx_env_plan::ProjectionEntry {
         key: key.to_owned(),
         value: value.to_owned(),
@@ -1110,15 +1110,13 @@ pub(crate) fn env_entry(key: &str, value: &str, artifact: &Path) -> dx_env_plan:
 }
 
 #[cfg(unix)]
-pub(crate) fn set_mode(path: &Path, mode: u32) {
-    let mut permissions = fs::metadata(path)
-        .expect("mode metadata")
-        .permissions();
+pub(in crate) fn set_mode(path: &Path, mode: u32) {
+    let mut permissions = fs::metadata(path).expect("mode metadata").permissions();
     PermissionsExt::set_mode(&mut permissions, mode);
     fs::set_permissions(path, permissions).expect("set mode");
 }
 
-pub(crate) fn umbrella_clean(name: &str) -> Harness {
+pub(in crate) fn umbrella_clean(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.query.stand_sources(0, &["//src:a.py"]);
     harness.write_source("src/a.py", "x = 1\n");
@@ -1130,7 +1128,7 @@ pub(crate) fn umbrella_clean(name: &str) -> Harness {
     harness
 }
 
-pub(crate) fn umbrella_findings(name: &str) -> Harness {
+pub(in crate) fn umbrella_findings(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.query.stand_sources(0, &["//src:a.py"]);
     harness.write_source("src/a.py", "x = 1\n");
@@ -1144,7 +1142,7 @@ pub(crate) fn umbrella_findings(name: &str) -> Harness {
     harness
 }
 
-pub(crate) fn two_file_replacements(name: &str) -> Harness {
+pub(in crate) fn two_file_replacements(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("src/a.py", "x = 1\n");
     harness.write_source("src/b.py", "a = 1\n");
@@ -1157,7 +1155,7 @@ pub(crate) fn two_file_replacements(name: &str) -> Harness {
     harness
 }
 
-pub(crate) fn unused_build_dep(name: &str) -> Harness {
+pub(in crate) fn unused_build_dep(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source(
         "p/BUILD.bazel",
@@ -1178,7 +1176,7 @@ pub(crate) fn unused_build_dep(name: &str) -> Harness {
     harness
 }
 
-pub(crate) const RENDERED_E0308: &str =
+pub(in crate) const RENDERED_E0308: &str =
     "\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror[E0308]\u{1b}[0m\u{1b}[1m: mismatched types\u{1b}[0m
 \u{1b}[0m \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m--> \u{1b}[0mapp/src/main.rs:4:26
 \u{1b}[0m  \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m
@@ -1188,7 +1186,7 @@ pub(crate) const RENDERED_E0308: &str =
 \u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror\u{1b}[0m\u{1b}[1m: aborting due to 1 previous error\u{1b}[0m
 ";
 
-pub(crate) fn stderr_file(harness: &Harness, name: &str, text: &str) -> String {
+pub(in crate) fn stderr_file(harness: &Harness, name: &str, text: &str) -> String {
     let dir = harness.temp.join("stderr");
     fs::create_dir_all(&dir).expect("dir");
     let path = dir.join(name);
@@ -1196,7 +1194,7 @@ pub(crate) fn stderr_file(harness: &Harness, name: &str, text: &str) -> String {
     format!("file://{}", path.to_string_lossy())
 }
 
-pub(crate) fn failed_action(
+pub(in crate) fn failed_action(
     label: &str,
     config: &str,
     mnemonic: &str,
@@ -1227,12 +1225,12 @@ pub(crate) fn failed_action(
 
 #[cfg(unix)]
 #[cfg(unix)]
-pub(crate) fn reader_gone(writer: &io::PipeWriter, wait: Duration) -> bool {
+pub(in crate) fn reader_gone(writer: &io::PipeWriter, wait: Duration) -> bool {
     fd::wait_readable(writer, wait).expect("poll")
 }
 
 #[cfg(unix)]
-pub(crate) fn hang_up(reader: io::PipeReader, writer: &io::PipeWriter) {
+pub(in crate) fn hang_up(reader: io::PipeReader, writer: &io::PipeWriter) {
     drop(reader);
     let deadline = Instant::now() + Duration::from_secs(30);
     while !reader_gone(writer, Duration::from_secs(1)) {
@@ -1241,36 +1239,36 @@ pub(crate) fn hang_up(reader: io::PipeReader, writer: &io::PipeWriter) {
 }
 
 #[cfg(unix)]
-pub(crate) fn closed_pipe() -> io::PipeWriter {
+pub(in crate) fn closed_pipe() -> io::PipeWriter {
     let (reader, writer) = io::pipe().expect("pipe");
     hang_up(reader, &writer);
     writer
 }
 
 #[cfg(windows)]
-pub(crate) fn closed_pipe() -> io::PipeWriter {
+pub(in crate) fn closed_pipe() -> io::PipeWriter {
     let (reader, writer) = io::pipe().expect("pipe");
     drop(reader);
     writer
 }
 
-pub(crate) fn quiet_proc(harness: &Harness) -> PathBuf {
+pub(in crate) fn quiet_proc(harness: &Harness) -> PathBuf {
     let proc_root = harness.workspace.join("quiet-proc");
     fs::create_dir_all(&proc_root).expect("empty process table");
     proc_root
 }
 
-pub(crate) const FORMAT_ASPECT: &str =
+pub(in crate) const FORMAT_ASPECT: &str =
     r#"@@+dx_quality+dx_quality//:bundles.bzl%format[unsafe_fixes="false"]"#;
-pub(crate) const LINT_ASPECT: &str =
+pub(in crate) const LINT_ASPECT: &str =
     r#"@@+dx_quality+dx_quality//:bundles.bzl%lint[unsafe_fixes="false"]"#;
-pub(crate) const TYPECHECK_ASPECT: &str =
+pub(in crate) const TYPECHECK_ASPECT: &str =
     r#"@@+dx_quality+dx_quality//:bundles.bzl%typecheck[unsafe_fixes="false"]"#;
 
-pub(crate) struct AspectRunner<R> {
-    pub(crate) inner: R,
-    pub(crate) events: Vec<(Option<&'static str>, String)>,
-    pub(crate) builds: RefCell<Vec<Vec<String>>>,
+pub(in crate) struct AspectRunner<R> {
+    pub(in crate) inner: R,
+    pub(in crate) events: Vec<(Option<&'static str>, String)>,
+    pub(in crate) builds: RefCell<Vec<Vec<String>>>,
 }
 
 impl<R: Runner> Runner for AspectRunner<R> {
@@ -1324,14 +1322,14 @@ impl<R: Runner> Runner for AspectRunner<R> {
     }
 }
 
-pub(crate) fn build_labels(argv: &[String]) -> Vec<String> {
+pub(in crate) fn build_labels(argv: &[String]) -> Vec<String> {
     argv.iter()
         .filter(|arg| !arg.starts_with('-') && arg.contains("//"))
         .cloned()
         .collect()
 }
 
-pub(crate) fn aspect_events(
+pub(in crate) fn aspect_events(
     harness: &Harness,
     aspect: &'static str,
     finding: &str,
@@ -1340,7 +1338,7 @@ pub(crate) fn aspect_events(
     target_aspect_events(harness, "//test:corpus", aspect, finding, success)
 }
 
-pub(crate) fn target_aspect_events(
+pub(in crate) fn target_aspect_events(
     harness: &Harness,
     label: &str,
     aspect: &'static str,
@@ -1398,7 +1396,7 @@ pub(crate) fn target_aspect_events(
         .collect()
 }
 
-pub(crate) fn failed_target(label: &str, aspect: &str) -> String {
+pub(in crate) fn failed_target(label: &str, aspect: &str) -> String {
     serde_json::json!({
         "id": {"targetCompleted": {"label": label, "aspect": aspect}},
         "completed": {"success": false},

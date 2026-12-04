@@ -2,28 +2,28 @@ use std::path::{Path, PathBuf};
 
 use super::managed_codegen::{collect_managed_codegen, empty_generated_id, stage_codegen_side};
 use super::managed_env::{collect_managed_env, empty_env_id, stage_env_side};
-use dx_exec_core::common::{
 use dx_atomic_fs::lease::SharedLease;
 use dx_error::DxError;
-use dx_setup::CommitError;
+use dx_exec_core::common::{
     CODE_INVALID_BEP, CODE_INVALID_RESULT, CODE_MANAGED_COMMIT_FAILED, CODE_UNREADABLE_BEP,
 };
+use dx_setup::CommitError;
 
-pub(crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxError {
+pub(in crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxError {
     match error {
-        CommitError::NoCapability => DxError::failure(
-            "selected scope provides neither environment nor codegen capability",
-        ),
-        other @ (CommitError::WorkspaceRoot { .. }
-        | CommitError::Busy { .. }
-        | CommitError::LockFailed { .. }
-        | CommitError::CurrentInvalid { .. }
-        | CommitError::RecordMismatch { .. }
-        | CommitError::Install { .. }) => DxError::failure(other.to_string()),
+        CommitError::NoCapability => {
+            DxError::failure("selected scope provides neither environment nor codegen capability")
+        }
+        other @ (CommitError::WorkspaceRoot { path: _ }
+        | CommitError::Busy { path: _, holder: _ }
+        | CommitError::LockFailed { path: _, reason: _ }
+        | CommitError::CurrentInvalid { reason: _ }
+        | CommitError::RecordMismatch { reason: _ }
+        | CommitError::Install { reason: _ }) => DxError::failure(other.to_string()),
     }
 }
 
-pub(crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
+pub(in crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
     let message = error.message();
     if message.starts_with("failed to read build events: ") {
         CODE_UNREADABLE_BEP
@@ -39,14 +39,14 @@ pub(crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
     }
 }
 
-pub(crate) struct PreparedSync {
-    pub(crate) sides: dx_setup::PreparedSides,
-    pub(crate) leases: Vec<SharedLease>,
-    pub(crate) artifacts: Vec<PathBuf>,
-    pub(crate) sources: Vec<PathBuf>,
+pub(in crate) struct PreparedSync {
+    pub(in crate) sides: dx_setup::PreparedSides,
+    pub(in crate) leases: Vec<SharedLease>,
+    pub(in crate) artifacts: Vec<PathBuf>,
+    pub(in crate) sources: Vec<PathBuf>,
 }
 
-pub(crate) fn prepare_managed_sides(
+pub(in crate) fn prepare_managed_sides(
     workspace: &Path,
     state_root: &Path,
     bep: &Path,
@@ -75,8 +75,8 @@ pub(crate) fn prepare_managed_sides(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use dx_setup::CommitError;
+    use std::path::PathBuf;
 
     #[test]
     fn managed_commit_errors_map_to_failures() {

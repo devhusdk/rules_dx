@@ -2,14 +2,14 @@ use super::test_support::*;
 use dx_exec_core::common::{PhaseKind, PhaseRun};
 use dx_exec_quality::check_build::SharedChecks;
 use dx_exec_quality::execute_quality_phase;
+use dx_plan::args;
+use dx_plan::args::AffectedHandoff;
 use dx_plan::args::{Command, Invocation};
+use dx_plan::plan;
+use dx_testing::cli;
 use dx_testing::cli::json_events;
 use serde_json::Value;
 use std::cell::RefCell;
-use dx_plan::args;
-use dx_plan::args::AffectedHandoff;
-use dx_plan::plan;
-use dx_testing::cli;
 use std::fs;
 
 fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Vec<(Option<&'static str>, String)>) {
@@ -26,8 +26,7 @@ fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Vec<(Option<&'static str>
 }
 
 fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocation {
-    let parsed = args::parse_with_ci(&cli::strings(words), &|_| None, false)
-        .expect("parse");
+    let parsed = args::parse_with_ci(&cli::strings(words), &|_| None, false).expect("parse");
     args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
 }
 

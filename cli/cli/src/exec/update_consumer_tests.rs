@@ -1,3 +1,4 @@
+use super::test_support;
 use super::test_support::Harness;
 use super::test_support::{event_kinds, json_events};
 use super::update_live::{Launch, ScriptRunner, fake_pinned};
@@ -13,7 +14,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
-use super::test_support;
 
 fn uv_call(check: bool, dir: &str) -> Vec<String> {
     let mut argv = vec![fake_pinned("uv"), "lock".to_owned()];
@@ -151,15 +151,11 @@ fn script_resolution(harness: &Harness, base: &Path, rel: &str) {
     let file = base.join(rel);
     fs::create_dir_all(file.parent().expect("parent")).expect("dir");
     fs::write(&file, b"").expect("tool");
-    harness
-        .query
-        .outputs
-        .borrow_mut()
-        .push(QueryResult {
-            code: Some(0),
-            stdout: format!("{rel}\n").into_bytes(),
-            stderr: Vec::new(),
-        });
+    harness.query.outputs.borrow_mut().push(QueryResult {
+        code: Some(0),
+        stdout: format!("{rel}\n").into_bytes(),
+        stderr: Vec::new(),
+    });
     harness.query.script_info(&base.to_string_lossy());
 }
 
@@ -878,8 +874,7 @@ fn consumer_npm_refusals_never_launch_pnpm() {
         "{err}"
     );
     assert!(runner.calls.borrow().is_empty());
-    fs::remove_file(harness.workspace.join("consumer-npm/web/pnpm-lock.yaml"))
-        .expect("drop lock");
+    fs::remove_file(harness.workspace.join("consumer-npm/web/pnpm-lock.yaml")).expect("drop lock");
     let (code, out, err) = run_with(&["update"], &runner, &harness);
     assert_eq!(code, 1, "{out}{err}");
     assert!(err.contains("consumer-npm/web/pnpm-lock.yaml"), "{err}");

@@ -1,7 +1,7 @@
 use super::super::delivery_sink::{Fault, Sink};
 use super::super::test_support::*;
-use std::io;
 use io::ErrorKind;
+use std::io;
 
 fn run(name: &str, words: &[&str], codes: &[Option<i32>], sink: &mut Sink) -> (ProbeRun, String) {
     let harness = Harness::new(name);
@@ -45,10 +45,7 @@ fn a_failed_text_summary_schedules_no_work() {
 
 #[test]
 fn a_failed_final_event_never_returns_success() {
-    for (kind, want) in [
-        (ErrorKind::BrokenPipe, 141),
-        (ErrorKind::StorageFull, 1),
-    ] {
+    for (kind, want) in [(ErrorKind::BrokenPipe, 141), (ErrorKind::StorageFull, 1)] {
         let mut sink = Sink::new(Fault::WriteFails(kind), 2);
         let (run, _) = run(
             "wf-final-fails",

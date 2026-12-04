@@ -1,7 +1,7 @@
 use super::test_support::*;
 use dx_exec_reports::build_failures::{ReportedFailures, report_build_failures};
-use serde_json::{Value, json};
 use dx_output::OutputMode;
+use serde_json::{Value, json};
 use std::fs;
 use std::io;
 use std::io::ErrorKind;

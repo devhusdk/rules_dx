@@ -747,7 +747,7 @@ pub(in crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 
         proc_root,
         edit_commit_json,
     } = env;
-    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { .. });
+    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { quiet: _ });
     let plan = match resolve_plan(invocation, workspace, query_runner, err, text) {
         Ok(plan) => plan,
         Err(failure) => return report(&failure, invocation.output, out, err),
@@ -1105,9 +1105,9 @@ mod tests {
             root,
             "MODULE.bazel",
             &format!(
-                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//fixtures/php:{lock}\")\n",
-                e = hub.ecosystem,
-                x = hub.extension,
+                "{error} = use_extension(\"{item}\", \"{error}\")\n{error}.{tag}(name = \"web\", lock = \"//fixtures/php:{lock}\")\n",
+                error = hub.ecosystem,
+                item = hub.extension,
                 tag = hub.tag.as_deref().expect("tag"),
                 lock = hub.lock.as_deref().expect("lock"),
             ),
@@ -1132,9 +1132,9 @@ mod tests {
             root,
             "MODULE.bazel",
             &format!(
-                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"fx\", cargo_lockfile = \"//fixtures/native:{lock}\", manifests = [\"//fixtures/native:{manifest}\"])\n",
-                e = hub.ecosystem,
-                x = hub.extension,
+                "{error} = use_extension(\"{item}\", \"{error}\")\n{error}.{tag}(name = \"fx\", cargo_lockfile = \"//fixtures/native:{lock}\", manifests = [\"//fixtures/native:{manifest}\"])\n",
+                error = hub.ecosystem,
+                item = hub.extension,
                 tag = hub.tag.as_deref().expect("tag"),
                 lock = hub.lock.as_deref().expect("lock"),
                 manifest = hub.manifest,

@@ -41,7 +41,7 @@ fn newest_crash(workspace: &Path, dir: &str) -> Option<String> {
     Some(format!("{dir}{}", newest.file_name().to_string_lossy()))
 }
 
-pub(crate) fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,

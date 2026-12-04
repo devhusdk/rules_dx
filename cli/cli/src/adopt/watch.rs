@@ -97,7 +97,7 @@ impl Progress {
         if summaries_suppressed(invocation) {
             return Progress::Silent;
         }
-        let text = matches!(invocation.output, OutputMode::Text { .. });
+        let text = matches!(invocation.output, OutputMode::Text { quiet: _ });
         let report_on_stdout = invocation
             .reports
             .iter()

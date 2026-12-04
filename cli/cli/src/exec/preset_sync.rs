@@ -1,9 +1,9 @@
 use std::io::Write;
 use std::path::Path;
 
+use dx_exec_core::common;
 use dx_generate::Mode;
 use dx_plan::args::{Command, Invocation};
-use dx_exec_core::common;
 
 pub fn sync_preset(invocation: &Invocation, workspace: &Path, err: &mut dyn Write) {
     if matches!(
@@ -43,9 +43,7 @@ pub fn sync_preset(invocation: &Invocation, workspace: &Path, err: &mut dyn Writ
     };
     match dx_generate::sync(workspace, mode, &mut dx_adopt::detected_families) {
         Ok(report) => {
-            common::record_preset_rewritten(
-                report.written.iter().chain(&report.deleted).cloned(),
-            );
+            common::record_preset_rewritten(report.written.iter().chain(&report.deleted).cloned());
             for warning in report.warnings {
                 dx_output::write_stderr(err, format_args!("{warning}\n"));
             }

@@ -1,10 +1,5 @@
 use super::test_support::*;
 use dx_adopt::dependency_sets::Ecosystem;
-use dx_process::{ChildStatus, Runner};
-use std::cell::RefCell;
-use std::io;
-use std::path::Path;
-use std::rc::Rc;
 use dx_adopt::lock_hubs;
 use dx_audit::advisory;
 use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
@@ -19,11 +14,16 @@ use dx_process::BinaryRunner;
 use dx_process::PinnedVar;
 use dx_process::capture;
 use dx_process::capture::DEFAULT_TIMEOUT;
+use dx_process::{ChildStatus, Runner};
 use serde_json::Value;
+use std::cell::RefCell;
 use std::fs;
+use std::io;
 use std::path;
+use std::path::Path;
 use std::path::PathBuf;
 use std::process;
+use std::rc::Rc;
 use std::thread;
 
 pub(super) fn hermetic_gitleaks() -> String {
@@ -207,10 +207,7 @@ fn run_on(
     let invocation = parse(&words).expect("parse");
     let mut harness = Harness::new(&format!(
         "audit-live-{}-{}-{}",
-        thread::current()
-            .name()
-            .unwrap_or("test")
-            .replace(':', "_"),
+        thread::current().name().unwrap_or("test").replace(':', "_"),
         argv.join("-").replace('/', "_"),
         id
     ));
@@ -567,12 +564,7 @@ fn run_unpinned(
 ) -> (i32, String, String, Vec<Vec<String>>, Vec<Vec<String>>) {
     use dx_plan::args::parse;
     use dx_testing::cli::strings;
-    assert!(
-        runner
-            .pinned_tool(TOOL_ENV_VAR)
-            .path()
-            .is_none()
-    );
+    assert!(runner.pinned_tool(TOOL_ENV_VAR).path().is_none());
     let invocation = parse(&strings(&["security"])).expect("parse");
     let harness = Harness::new(name);
     write_hubs(&harness);
@@ -594,15 +586,11 @@ fn run_unpinned(
 }
 
 fn script_cquery(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
-    harness
-        .query
-        .outputs
-        .borrow_mut()
-        .push(QueryResult {
-            code: Some(code),
-            stdout: stdout.as_bytes().to_vec(),
-            stderr: stderr.as_bytes().to_vec(),
-        });
+    harness.query.outputs.borrow_mut().push(QueryResult {
+        code: Some(code),
+        stdout: stdout.as_bytes().to_vec(),
+        stderr: stderr.as_bytes().to_vec(),
+    });
 }
 
 #[test]
@@ -1218,11 +1206,8 @@ impl QueryRunner for RealGit {
         if argv.first().map(String::as_str) != Some("git") {
             return Err(io::Error::other(format!("unexpected query {argv:?}")));
         }
-        let output = capture::run_captured(
-            capture::git(cwd).args(&argv[1..]),
-            DEFAULT_TIMEOUT,
-        )
-        .map_err(io::Error::other)?;
+        let output = capture::run_captured(capture::git(cwd).args(&argv[1..]), DEFAULT_TIMEOUT)
+            .map_err(io::Error::other)?;
         Ok(QueryResult {
             code: output.code,
             stdout: output.stdout,

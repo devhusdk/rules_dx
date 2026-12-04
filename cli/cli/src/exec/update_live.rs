@@ -1,14 +1,14 @@
-use dx_process::{ChildStatus, Runner};
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::io;
-use std::path::Path;
-use std::rc::Rc;
 use dx_process::PinnedVar;
+use dx_process::{ChildStatus, Runner};
 use dx_update::backend;
 use dx_update::backend::UV_VERSION_LINE;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fs;
+use std::io;
+use std::path::Path;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 pub(super) struct ScriptRunner {
     pub(super) calls: Rc<RefCell<Vec<Vec<String>>>>,

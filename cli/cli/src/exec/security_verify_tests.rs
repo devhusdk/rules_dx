@@ -1,13 +1,13 @@
 use super::*;
 use crate::exec::test_support::Harness;
-use dx_process::{ChildStatus, PinnedVar, Runner};
-use std::cell::RefCell;
-use std::io;
 use base64::engine::general_purpose::STANDARD;
 use dx_plan::args;
+use dx_process::{ChildStatus, PinnedVar, Runner};
 use dx_testing::cli;
 use io::ErrorKind;
+use std::cell::RefCell;
 use std::fs;
+use std::io;
 
 const SIGNER: &str = "https://github.com/acme/tool/.github/workflows/release.yml@refs/tags/v1.0.0";
 

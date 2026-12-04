@@ -3,6 +3,7 @@ use std::io::Write;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
+use super::managed;
 use super::sync_fingerprint::{self, Check, Record};
 use dx_exec_core::common::{ActionTally, Env};
 use dx_exec_core::notice_codes::CODE_SYNC_FAILED;
@@ -10,13 +11,12 @@ use dx_path::state;
 use dx_path::state::CURRENT;
 use dx_path::state::SETUPS;
 use std::io;
-use super::managed;
 
 #[expect(
     clippy::needless_pass_by_value,
     reason = "the bundle is built for this one call"
 )]
-pub(crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
+pub(in crate) fn after_success(invocation: &Invocation, env: Env<'_>) {
     let builds = matches!(
         invocation.command,
         Command::Build | Command::Test | Command::Coverage | Command::Run | Command::Check

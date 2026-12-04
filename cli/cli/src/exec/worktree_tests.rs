@@ -1,6 +1,6 @@
+use super::test_support;
 use super::test_support::Harness;
 use std::fs;
-use super::test_support;
 
 #[test]
 fn disk_on_prune_fails_with_usage() {

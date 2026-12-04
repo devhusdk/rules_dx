@@ -2,12 +2,12 @@ use dx_exec_core::common::{
     CODE_LOCK_CURRENT, CODE_LOCK_FAILED, CODE_LOCK_MISSING, CODE_LOCK_STALE, CODE_LOCK_UPDATED,
     Env, check_stdout_write, emit_built, emit_event, emit_started, operational,
 };
+use dx_output::OutputMode;
 use dx_output::{FinishedCounts, NoticeEvent, command_finished, notice_event};
 use dx_plan::args::Invocation;
-use dx_process::root_lock::{Freshness, ROOT_LOCK, RootLock};
-use dx_output::OutputMode;
 use dx_process::BazelHead;
 use dx_process::root_lock;
+use dx_process::root_lock::{Freshness, ROOT_LOCK, RootLock};
 
 enum Outcome {
     Done(&'static str, String),
@@ -16,7 +16,7 @@ enum Outcome {
     Failed(String),
 }
 
-pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,

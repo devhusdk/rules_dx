@@ -1,15 +1,15 @@
 use super::{phase_correlation, selection_stop_message};
 use dx_exec_core::common::{CODE_COLLECTION_FAILED, emit_built, emit_event};
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
+use dx_output::OutputError;
 use dx_output::{
     FinishedCounts, OutputMode, command_finished, command_started, error_event, nest_phase_event,
     read_event, with_correlation,
 };
 use dx_process::stdout_io_code;
+use io::ErrorKind;
 use serde_json::Value;
 use std::io::{self, Write};
-use dx_output::OutputError;
-use io::ErrorKind;
 use std::mem;
 use std::str;
 

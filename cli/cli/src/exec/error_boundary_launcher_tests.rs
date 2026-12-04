@@ -1,22 +1,22 @@
 use super::super::test_support::{Harness, closed_pipe, hang_up};
-use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
-use quality_result::proto::FileSnapshot;
-use std::fs;
-use std::io::{BufRead, BufReader};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::PathBuf;
-use std::process::{Command, ExitStatus, Stdio};
-use std::time::Duration;
 use dx_adopt::user_patches;
 use dx_os_sys::process;
+use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
 use dx_path::state;
 use dx_path::state::RULE_GRAPH;
 use dx_plan::disk::WARN_BELOW_ENV;
+use quality_result::proto::FileSnapshot;
+use std::fs;
 use std::io;
+use std::io::{BufRead, BufReader};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
+use std::path::PathBuf;
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::sync::mpsc::RecvTimeoutError;
 use std::thread;
+use std::time::Duration;
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx_rust\", version = \"0.0.0\")\n";
 
@@ -236,9 +236,7 @@ impl Consumer {
         let pgid = i32::try_from(child.id()).expect("pid fits i32");
         let (done, watchdog) = mpsc::channel::<()>();
         thread::spawn(move || {
-            if watchdog.recv_timeout(Duration::from_secs(90))
-                == Err(RecvTimeoutError::Timeout)
-            {
+            if watchdog.recv_timeout(Duration::from_secs(90)) == Err(RecvTimeoutError::Timeout) {
                 drop(process::signal(-pgid, SIGKILL));
             }
         });

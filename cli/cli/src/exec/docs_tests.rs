@@ -1,9 +1,9 @@
 use super::test_support::*;
 use dx_exec_docs::{CODE_SERVE_FAILED, PreviewServer, RunningPreview, execute_docs_with};
-use dx_plan::resolve::QueryResult;
-use dx_testing::cli::strings;
 use dx_plan::args;
 use dx_plan::plan::BAZEL_SETTINGS;
+use dx_plan::resolve::QueryResult;
+use dx_testing::cli::strings;
 use std::cell::RefCell;
 use std::fs;
 use std::io;
@@ -274,8 +274,8 @@ fn docs_conflicting_and_startup_options_are_pre_exec() {
 
 #[test]
 fn docs_port_requires_serve() {
-    let err = args::parse(&strings(&["docs", "--port=8080"]))
-        .expect_err("port without serve must fail");
+    let err =
+        args::parse(&strings(&["docs", "--port=8080"])).expect_err("port without serve must fail");
     assert!(err.to_string().contains("--port"), "{err}");
     for words in [
         vec!["docs", "--host=example.test"],
@@ -288,8 +288,8 @@ fn docs_port_requires_serve() {
 
 #[test]
 fn docs_rejects_apply() {
-    let err = args::parse(&strings(&["docs", "--serve", "--apply"]))
-        .expect_err("docs takes no --apply");
+    let err =
+        args::parse(&strings(&["docs", "--serve", "--apply"])).expect_err("docs takes no --apply");
     assert!(err.to_string().contains("--apply"), "{err}");
 }
 
@@ -476,12 +476,7 @@ struct FakeRunning {
 }
 
 impl PreviewServer for FakePreview {
-    fn bind(
-        &self,
-        host: &str,
-        port: u16,
-        root: &Path,
-    ) -> io::Result<Box<dyn RunningPreview>> {
+    fn bind(&self, host: &str, port: u16, root: &Path) -> io::Result<Box<dyn RunningPreview>> {
         if self.bind_error {
             return Err(io::Error::other("address in use"));
         }

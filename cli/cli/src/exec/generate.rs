@@ -1,12 +1,19 @@
+use super::lock_tools;
+use super::lock_tools::Resolver;
+use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
+use dx_exec_core::common;
 use dx_exec_core::common::{
     CODE_DIFF_FAILED, CODE_GENERATION_FAILED, CODE_INVALID_RESULT, Env, PhaseEffects, PhaseKind,
     PhaseRun, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
     kept_child, operational_output, pre_exec, resolve_failed, run_bazel_output,
 };
+use dx_exec_reports::uv_tools;
+use dx_output::NoticeEvent;
 use dx_output::{
     FinishedCounts, OutputMode, change_value, command_finished, command_started, notice_value,
 };
+use dx_plan::args::Command;
 use dx_plan::args::{GenerateRequest, Invocation};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
@@ -16,19 +23,12 @@ use dx_plan::plan::{
 };
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
-use std::io::Write;
-use std::path::Path;
-use dx_adopt::dependency_sets;
-use dx_exec_core::common;
-use dx_exec_reports::uv_tools;
-use dx_output::NoticeEvent;
-use dx_plan::args::Command;
 use dx_process::BazelHead;
 use dx_update::backend;
 use std::fs;
 use std::io;
-use super::lock_tools;
-use super::lock_tools::Resolver;
+use std::io::Write;
+use std::path::Path;
 
 fn bazel_failed_message(code: i32) -> String {
     format!("Bazel generate failed with exit {code}; results are incomplete")
@@ -483,13 +483,7 @@ fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wirin
         &request.bazel_startup_options,
         false,
     );
-    let argv = match backend::uv_lock_argv(
-        Ecosystem::Uv.lockfile(),
-        ".",
-        &closure,
-        false,
-        false,
-    ) {
+    let argv = match backend::uv_lock_argv(Ecosystem::Uv.lockfile(), ".", &closure, false, false) {
         Ok(argv) => argv,
         Err(error) => {
             wiring.failed(
@@ -650,18 +644,12 @@ impl Wiring {
 
     fn pending(&mut self, err: &mut dyn Write, message: String) {
         self.pending = true;
-        self.say(
-            err,
-            NoticeEvent::warning("wiring_pending", message),
-        );
+        self.say(err, NoticeEvent::warning("wiring_pending", message));
     }
 
     fn failed(&mut self, err: &mut dyn Write, message: String) {
         self.failed = true;
-        self.say(
-            err,
-            NoticeEvent::warning("wiring_failed", message),
-        );
+        self.say(err, NoticeEvent::warning("wiring_failed", message));
     }
 
     fn say(&mut self, err: &mut dyn Write, notice: dx_output::NoticeEvent) {
@@ -674,7 +662,7 @@ impl Wiring {
     }
 }
 
-pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let request = match invocation.generate_request() {
         Ok(request) => request,
         Err(message) => {
@@ -685,7 +673,7 @@ pub(crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_generate_request(&request, env)
 }
 
-pub(crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) -> i32 {
     run_generate_request(
         request,
         env,
@@ -694,7 +682,7 @@ pub(crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) 
     )
 }
 
-pub(crate) fn execute_generate_phase(request: &GenerateRequest, env: Env<'_>) -> PhaseRun {
+pub(in crate) fn execute_generate_phase(request: &GenerateRequest, env: Env<'_>) -> PhaseRun {
     let mut kind = PhaseKind::Selection;
     let mut effects = PhaseEffects::default();
     let code = run_generate_request(request, env, &mut kind, &mut effects);
@@ -1393,9 +1381,9 @@ mod tests {
         harness.write_source(
             "MODULE.bazel",
             &format!(
-                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//php:{lock}\")\n",
-                e = hub.ecosystem,
-                x = hub.extension,
+                "{error} = use_extension(\"{item}\", \"{error}\")\n{error}.{tag}(name = \"web\", lock = \"//php:{lock}\")\n",
+                error = hub.ecosystem,
+                item = hub.extension,
                 tag = hub.tag.as_deref().expect("tag"),
                 lock = hub.lock.as_deref().expect("lock"),
             ),
@@ -1647,9 +1635,9 @@ mod tests {
         ] {
             let hub = dx_families::hub(ecosystem).expect("setup.hubs entry");
             module.push_str(&format!(
-                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"{set}\", lock = \"//{dir}:{lock}\")\n",
-                e = hub.ecosystem,
-                x = hub.extension,
+                "{error} = use_extension(\"{item}\", \"{error}\")\n{error}.{tag}(name = \"{set}\", lock = \"//{dir}:{lock}\")\n",
+                error = hub.ecosystem,
+                item = hub.extension,
                 tag = hub.tag.as_deref().expect("tag"),
                 lock = hub.lock.as_deref().expect("lock"),
             ));
@@ -1862,8 +1850,8 @@ mod tests {
             !err.contains(&format!("{} not written", Ecosystem::Cargo.lockfile())),
             "{err}"
         );
-        let lock = fs::read_to_string(harness.workspace.join(Ecosystem::Cargo.lockfile()))
-            .expect("read");
+        let lock =
+            fs::read_to_string(harness.workspace.join(Ecosystem::Cargo.lockfile())).expect("read");
         assert_eq!(lock, "version = 4\n");
     }
 
@@ -2575,8 +2563,7 @@ mod tests {
 
     fn generate_phase(harness: &Harness, words: &[&str]) -> PhaseRun {
         let parsed = args::parse(&cli::strings(words)).expect("parse");
-        let inv =
-            args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("here");
+        let inv = args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("here");
         let request = inv.generate_request().expect("generate request");
         let runner = harness.runner();
         let mut out = Vec::new();

@@ -5,9 +5,9 @@ use dx_codegen::quote_label;
 use dx_plan::resolve::{QueryFailure, QueryRunner, ResolveError, SelectionContext};
 use serde_json::Value;
 
-pub(crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_test"];
+pub(in crate) const SUPPORTED_CASE_KINDS: [&str; 2] = ["rust_test", "_rust_forward_test"];
 
-pub(crate) fn last_test_filter(options: &[String]) -> Option<String> {
+pub(in crate) fn last_test_filter(options: &[String]) -> Option<String> {
     let mut found = None;
     let mut index = 0;
     while let Some(arg) = options.get(index) {
@@ -22,7 +22,7 @@ pub(crate) fn last_test_filter(options: &[String]) -> Option<String> {
     found.filter(|value| !value.is_empty())
 }
 
-pub(crate) fn tests_expression(targets: &[String]) -> Option<String> {
+pub(in crate) fn tests_expression(targets: &[String]) -> Option<String> {
     let mut include = Vec::new();
     let mut exclude = Vec::new();
     for target in targets {
@@ -44,7 +44,7 @@ pub(crate) fn tests_expression(targets: &[String]) -> Option<String> {
 
 const RULE_ATTRS: &str = "--proto:output_rule_attrs=upstream,use_libtest_harness";
 
-pub(crate) fn rust_filter_args(
+pub(in crate) fn rust_filter_args(
     options: &[String],
     targets: &[String],
     workspace: &Path,
@@ -105,10 +105,7 @@ fn has_false_branch(value: &serde_json::Value) -> bool {
             (key == "booleanValue" && inner.as_bool() == Some(false)) || has_false_branch(inner)
         }),
         Value::Array(items) => items.iter().any(has_false_branch),
-        Value::Null
-        | Value::Bool(_)
-        | Value::Number(_)
-        | Value::String(_) => false,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
     }
 }
 

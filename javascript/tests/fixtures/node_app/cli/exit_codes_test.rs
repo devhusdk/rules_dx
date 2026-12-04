@@ -163,13 +163,13 @@ fn where_reports_the_staged_entry_and_the_pinned_dependency() {
         entry.ends_with("/javascript/tests/fixtures/node_app/cli/main.js"),
         "{entry}"
     );
-    assert!(std::path::Path::new(entry).is_file(), "{entry}");
+    assert!(Path::new(entry).is_file(), "{entry}");
     let data = lines[1].strip_prefix("data ").expect("data line");
     assert!(
         data.ends_with("/javascript/tests/fixtures/node_app/registry/packages.json"),
         "{data}"
     );
-    assert!(std::path::Path::new(data).is_file(), "{data}");
+    assert!(Path::new(data).is_file(), "{data}");
     let semver = lines[2].strip_prefix("semver ").expect("semver line");
     assert!(semver.ends_with(" 7.8.6"), "{semver}");
     assert!(

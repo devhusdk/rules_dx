@@ -61,6 +61,6 @@ fn path_separator() -> &'static str {
     if cfg!(windows) { ";" } else { ":" }
 }
 
-fn bad(message: impl std::fmt::Display) -> std::io::Error {
+fn bad(message: impl core::fmt::Display) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidInput, message.to_string())
 }

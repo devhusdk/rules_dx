@@ -471,11 +471,7 @@ exit "${PROBE_EXIT:-0}"
         }
         let status = command.status().expect("run the launcher");
         let text = std::fs::read_to_string(&out).expect("probe output");
-        (
-            parse(&text, status.code().unwrap_or(-1)),
-            fix.entry.clone(),
-            out,
-        )
+        (parse(&text, status.code().unwrap_or(-1)), fix.entry, out)
     }
 
     fn set_executable(path: &Path) {

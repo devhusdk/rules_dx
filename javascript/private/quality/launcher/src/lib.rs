@@ -191,6 +191,6 @@ fn read(path: &Path) -> io::Result<String> {
         .map_err(|error| bad(format!("cannot read {}: {error}", path.display())))
 }
 
-fn bad(message: impl std::fmt::Display) -> io::Error {
+fn bad(message: impl core::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.to_string())
 }

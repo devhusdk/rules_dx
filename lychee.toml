@@ -4,5 +4,6 @@ timeout = 10
 max_retries = 1
 max_redirects = 5
 
-# An MDX attribute such as src={logo} is a JSX expression, not a link.
-exclude = ["%7B.*%7D"]
+# An MDX attribute such as src={logo} is a JSX expression, not a link; it resolves to a
+# local file whose last segment is the braces.
+exclude = ["^file:.*/%7B[^/]*%7D$"]

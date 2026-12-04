@@ -63,11 +63,6 @@ typos_config(
 dx_generated_policy(
     name = "policy",
     bases = {
-        "bicep": "@rules_dx//core/quality/tiers/bicep:standard",
-        "cfn_lint": "@rules_dx//core/quality/tiers/cfn_lint:standard",
-        "clang_format": "@rules_dx//core/quality/tiers/clang_format:standard",
-        "clang_tidy": "@rules_dx//core/quality/tiers/clang_tidy:standard",
-        "dart": "@rules_dx//core/quality/tiers/dart:standard",
         "detekt": "@rules_dx//core/quality/tiers/detekt:standard",
         "errcheck": "@rules_dx//core/quality/tiers/errcheck:standard",
         "govet": "@rules_dx//core/quality/tiers/govet:standard",
@@ -109,7 +104,6 @@ dx_generated_policy(
                 "trivy_config",
                 "typos",
             ],
-            "tier": "standard",
         },
         "cc": {
             "disabled": [
@@ -121,20 +115,6 @@ dx_generated_policy(
                 "clang_tidy",
                 "typos",
             ],
-            "tier": "standard",
-        },
-        "cloudformation": {
-            "disabled": [
-                "audit",
-                "format",
-                "typecheck",
-            ],
-            "lint": [
-                "cfn_lint",
-                "trivy_config",
-                "typos",
-            ],
-            "tier": "standard",
         },
         "core": {
             "disabled": [
@@ -147,18 +127,6 @@ dx_generated_policy(
                 "zizmor",
             ],
         },
-        "cuda": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
-            "format": ["clang_format"],
-            "lint": [
-                "clang_tidy",
-                "typos",
-            ],
-            "tier": "standard",
-        },
         "d": {
             "disabled": [
                 "audit",
@@ -169,7 +137,6 @@ dx_generated_policy(
                 "dscanner",
                 "typos",
             ],
-            "tier": "standard",
         },
         "dart": {
             "disabled": ["audit"],
@@ -178,7 +145,6 @@ dx_generated_policy(
                 "dart",
                 "typos",
             ],
-            "tier": "standard",
             "typecheck": ["dart"],
         },
         "dockerfile": {
@@ -341,13 +307,6 @@ dx_generated_policy(
                 "deadnix",
                 "typos",
             ],
-        },
-        "objc": {
-            "disabled": ["audit"],
-            "format": ["clang_format"],
-            "lint": ["typos"],
-            "tier": "standard",
-            "typecheck": ["clang_syntax"],
         },
         "ocaml": {
             "disabled": [

@@ -29,34 +29,6 @@ tier = "standard"
 [families.go]
 tier = "standard"
 
-[families.cc]
-tier = "standard"
-
-[families.cuda]
-tier = "standard"
-
-[families.objc]
-tier = "standard"
-
-[families.dart]
-tier = "standard"
-
-[families.d]
-tier = "standard"
-
-[families.cloudformation]
-tier = "standard"
-
-[families.bicep]
-tier = "standard"
-
-[scope]
-exclude = [
-  "//bicep/tests:dirty",
-  "//cloudformation/tests:dirty",
-  "//dockerfile/tests:dirty",
-]
-
 [families.toml]
 format = ["taplo"]
 lint = ["taplo", "typos"]

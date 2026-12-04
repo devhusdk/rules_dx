@@ -1045,7 +1045,7 @@ fn floor_comment_reads_the_lines_directly_above() {
 
 #[test]
 fn module_versions_follow_bazel_order() {
-    use std::cmp::Ordering::{Equal, Greater, Less};
+    use core::cmp::Ordering::{Equal, Greater, Less};
     for (a, b, order) in [
         ("34.0.bcr.1", "34.0.bcr.2", Less),
         ("34.0", "34.0.bcr.1", Less),

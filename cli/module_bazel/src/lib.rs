@@ -1,14 +1,27 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::wildcard_enum_match_arm,
     reason = "the Starlark syntax tree has dozens of variants and each match names the few it reads"
 )]
 
+/// The `flow` module.
 pub mod flow;
+/// The `identity` module.
 pub mod identity;
 
+use core::cmp::Ordering;
+use core::error;
+use core::fmt::Debug;
+use core::fmt::Display;
+use core::fmt::Formatter;
+use core::ops::Range;
+use core::slice;
+use core::slice::SliceIndex;
+use std::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
+use std::fs;
+use std::path::Path;
 
 use starlark_syntax::codemap::Span;
 use starlark_syntax::syntax::ast::{
@@ -17,35 +30,55 @@ use starlark_syntax::syntax::ast::{
 use starlark_syntax::syntax::uniplate::Visit;
 use starlark_syntax::syntax::{AstModule, Dialect};
 
+/// The `Str` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Str {
+    /// The `value` field.
     pub value: String,
+    /// The `span` field.
     pub span: Range<usize>,
 }
 
+/// The `Value` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Value {
+    /// The `Str` variant.
     Str(Str),
-    List(Vec<Value>),
-    Dict(Vec<(Value, Value)>),
+    /// The `List` variant.
+    List(Vec<Self>),
+    /// The `Dict` variant.
+    Dict(Vec<(Self, Self)>),
+    /// The `Ident` variant.
     Ident(String),
+    /// The `Computed` variant.
     Computed { line: usize },
 }
 
+/// The `Call` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Call {
+    /// The `name` field.
     pub name: String,
+    /// The `binding` field.
     pub binding: Option<String>,
+    /// The `line` field.
     pub line: usize,
+    /// The `span` field.
     pub span: Range<usize>,
+    /// The `positional` field.
     pub positional: Vec<Value>,
+    /// The `named` field.
     pub named: Vec<(String, Value)>,
+    /// The `named_spans` field.
     pub named_spans: Vec<Range<usize>>,
+    /// The `unpacked` field.
     pub unpacked: bool,
 }
 
 impl Call {
+    /// The `arg` function.
     #[must_use]
+    #[inline]
     pub fn arg(&self, key: &str) -> Option<&Value> {
         self.named
             .iter()
@@ -53,7 +86,9 @@ impl Call {
             .map(|(_, value)| value)
     }
 
+    /// The `str` function.
     #[must_use]
+    #[inline]
     pub fn str(&self, key: &str) -> Option<&str> {
         match self.arg(key) {
             Some(Value::Str(literal)) => Some(&literal.value),
@@ -61,7 +96,9 @@ impl Call {
         }
     }
 
+    /// The `str_list` function.
     #[must_use]
+    #[inline]
     pub fn str_list(&self, key: &str) -> Vec<&str> {
         match self.arg(key) {
             Some(Value::List(items)) => items
@@ -78,62 +115,91 @@ impl Call {
     }
 }
 
+/// The `ModuleError` enum.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ModuleError {
+    /// The `Syntax` variant.
     #[error("MODULE.bazel does not parse at line {line}: {message}")]
     Syntax { line: usize, message: String },
+    /// The `StarlarkSyntax` variant.
     #[error("Starlark file does not parse at line {line}: {message}")]
     StarlarkSyntax { line: usize, message: String },
+    /// The `NotFound` variant.
     #[error("no bazel_dep {name:?} in MODULE.bazel")]
     NotFound { name: String },
+    /// The `Ambiguous` variant.
     #[error("{count} bazel_dep calls declare {name:?} in MODULE.bazel")]
     Ambiguous { name: String, count: usize },
+    /// The `ComputedName` variant.
     #[error("bazel_dep at line {line} has no literal name")]
     ComputedName { line: usize },
+    /// The `MissingVersion` variant.
     #[error("bazel_dep {name:?} at line {line} has no version")]
     MissingVersion { name: String, line: usize },
+    /// The `ComputedVersion` variant.
     #[error("bazel_dep {name:?} at line {line} has a computed version")]
     ComputedVersion { name: String, line: usize },
+    /// The `ComputedArtifacts` variant.
     #[error("maven artifacts at line {line} are not a list of string literals")]
     ComputedArtifacts { line: usize },
+    /// The `ComputedCargoHub` variant.
     #[error("crate.from_cargo at line {line} needs literal name, cargo_lockfile and manifests")]
     ComputedCargoHub { line: usize },
+    /// The `ComputedMavenHub` variant.
     #[error("maven.install at line {line} needs a literal name and lock_file")]
     ComputedMavenHub { line: usize },
+    /// The `ComputedHub` variant.
     #[error("{tag} at line {line} needs literal arguments")]
     ComputedHub { tag: &'static str, line: usize },
+    /// The `UnsafeString` variant.
     #[error("{value:?} cannot be written into a Starlark string literal")]
     UnsafeString { value: String },
+    /// The `AlreadyDeclared` variant.
     #[error("{name:?} is already declared in MODULE.bazel")]
     AlreadyDeclared { name: String },
+    /// The `NoInsertPoint` variant.
     #[error("cannot insert into MODULE.bazel: {reason}")]
     NoInsertPoint { reason: String },
+    /// The `OverrideNotFound` variant.
     #[error("no single_version_override for {name:?} in MODULE.bazel")]
     OverrideNotFound { name: String },
+    /// The `OverrideAmbiguous` variant.
     #[error("{count} single_version_override calls name {name:?} in MODULE.bazel")]
     OverrideAmbiguous { name: String, count: usize },
+    /// The `OverrideComputedName` variant.
     #[error("single_version_override at line {line} has no literal module_name")]
     OverrideComputedName { line: usize },
+    /// The `OverrideMissingVersion` variant.
     #[error("single_version_override {name:?} at line {line} has no version")]
     OverrideMissingVersion { name: String, line: usize },
+    /// The `OverrideComputedVersion` variant.
     #[error("single_version_override {name:?} at line {line} has a computed version")]
     OverrideComputedVersion { name: String, line: usize },
+    /// The `ItemNotListed` variant.
     #[error("{call} does not list {item:?}")]
     ItemNotListed { call: String, item: String },
 }
 
+/// The `FLOOR_MARKER` constant.
 pub const FLOOR_MARKER: &str = "# floor: ";
 
+/// The `Arg` enum.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Arg {
+    /// The `Str` variant.
     Str(String),
+    /// The `List` variant.
     List(Vec<String>),
+    /// The `Dict` variant.
     Dict(Vec<(String, String)>),
 }
 
+/// The `NewTag` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NewTag {
+    /// The `name` field.
     pub name: String,
+    /// The `args` field.
     pub args: Vec<(String, Arg)>,
 }
 
@@ -186,164 +252,257 @@ impl NewTag {
     }
 }
 
+/// The `CargoHub` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CargoHub<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `cargo_lockfile` field.
     pub cargo_lockfile: Option<&'a str>,
+    /// The `lockfile` field.
     pub lockfile: Option<&'a str>,
+    /// The `manifests` field.
     pub manifests: Vec<&'a Str>,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `RepinPolicy` enum.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RepinPolicy {
+    /// The `Unset` variant.
     Unset,
+    /// The `True` variant.
     True,
+    /// The `False` variant.
     False,
+    /// The `Computed` variant.
     Computed,
 }
 
+/// The `MavenInstall` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MavenInstall<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock_file` field.
     pub lock_file: Option<&'a str>,
+    /// The `fail_if_repin_required` field.
     pub fail_if_repin_required: RepinPolicy,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `NpmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NpmLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `pnpm_lock` field.
     pub pnpm_lock: Option<&'a str>,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `UvProject` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UvProject<'a> {
+    /// The `hub_name` field.
     pub hub_name: &'a str,
+    /// The `pyproject` field.
     pub pyproject: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `GoModFile` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GoModFile<'a> {
+    /// The `go_mod` field.
     pub go_mod: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `RubyLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RubyLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `CpanInstall` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CpanInstall<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `JuliaManifest` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct JuliaManifest<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lockfile` field.
     pub lockfile: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `ComposerLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ComposerLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `LuaRocksLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LuaRocksLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `FpmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FpmLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `ZigLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ZigLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `DubLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DubLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `NugetLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NugetLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `AnsibleCollections` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnsibleCollections<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `BicepLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BicepLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `OpamPackages` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpamPackages<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `SwiftPmLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SwiftPmLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `HaskellPackages` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HaskellPackages<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `PubLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PubLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `MixLock` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MixLock<'a> {
+    /// The `name` field.
     pub name: &'a str,
+    /// The `lock` field.
     pub lock: &'a str,
+    /// The `line` field.
     pub line: usize,
 }
 
+/// The `ModuleFile` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleFile {
     source: String,
@@ -371,11 +530,15 @@ fn dialect() -> Dialect {
 }
 
 impl ModuleFile {
-    pub fn parse(source: &str) -> Result<ModuleFile, ModuleError> {
+    /// The `parse` function.
+    #[inline]
+    pub fn parse(source: &str) -> Result<Self, ModuleError> {
         Self::parse_with(source, &dialect())
     }
 
-    pub fn parse_build(source: &str) -> Result<ModuleFile, ModuleError> {
+    /// The `parse_build` function.
+    #[inline]
+    pub fn parse_build(source: &str) -> Result<Self, ModuleError> {
         let build = Dialect {
             enable_load: true,
             ..dialect()
@@ -383,7 +546,7 @@ impl ModuleFile {
         Self::parse_with(source, &build)
     }
 
-    fn parse_with(source: &str, dialect: &Dialect) -> Result<ModuleFile, ModuleError> {
+    fn parse_with(source: &str, dialect: &Dialect) -> Result<Self, ModuleError> {
         let ast =
             AstModule::parse("MODULE.bazel", source.to_owned(), dialect).map_err(|error| {
                 ModuleError::Syntax {
@@ -395,26 +558,34 @@ impl ModuleFile {
             })?;
         let mut calls = Vec::new();
         collect_calls(&ast, ast.statement(), &mut calls);
-        Ok(ModuleFile {
+        Ok(Self {
             source: source.to_owned(),
             calls,
         })
     }
 
+    /// The `source` function.
     #[must_use]
+    #[inline]
     pub fn source(&self) -> &str {
         &self.source
     }
 
+    /// The `calls` function.
     #[must_use]
+    #[inline]
     pub fn calls(&self) -> &[Call] {
         &self.calls
     }
 
+    /// The `calls_named` function.
+    #[inline]
     pub fn calls_named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Call> + 'a {
         self.calls.iter().filter(move |call| call.name == name)
     }
 
+    /// The `bazel_dep` function.
+    #[inline]
     pub fn bazel_dep(&self, name: &str) -> Result<&Call, ModuleError> {
         let mut found = Vec::new();
         for call in self.calls_named("bazel_dep") {
@@ -439,6 +610,8 @@ impl ModuleFile {
         }
     }
 
+    /// The `bazel_dep_version` function.
+    #[inline]
     pub fn bazel_dep_version(&self, name: &str) -> Result<&Str, ModuleError> {
         let call = self.bazel_dep(name)?;
         match call.arg("version") {
@@ -458,11 +631,15 @@ impl ModuleFile {
         }
     }
 
+    /// The `set_bazel_dep_version` function.
+    #[inline]
     pub fn set_bazel_dep_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         let literal = self.bazel_dep_version(name)?;
         self.replace(literal, version)
     }
 
+    /// The `single_version_override` function.
+    #[inline]
     pub fn single_version_override(&self, name: &str) -> Result<&Call, ModuleError> {
         let mut found = Vec::new();
         for call in self.calls_named("single_version_override") {
@@ -487,6 +664,8 @@ impl ModuleFile {
         }
     }
 
+    /// The `override_version` function.
+    #[inline]
     pub fn override_version(&self, name: &str) -> Result<&Str, ModuleError> {
         let call = self.single_version_override(name)?;
         match call.arg("version") {
@@ -506,11 +685,15 @@ impl ModuleFile {
         }
     }
 
+    /// The `set_override_version` function.
+    #[inline]
     pub fn set_override_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         let literal = self.override_version(name)?;
         self.replace(literal, version)
     }
 
+    /// The `without_override_patch` function.
+    #[inline]
     pub fn without_override_patch(&self, name: &str, label: &str) -> Result<String, ModuleError> {
         let call = self.single_version_override(name)?;
         let items = match call.arg("patches") {
@@ -523,7 +706,7 @@ impl ModuleFile {
             item: label.to_owned(),
         })?;
         if items.len() > 1 {
-            return self.cut(std::slice::from_ref(&item.span));
+            return self.cut(slice::from_ref(&item.span));
         }
         let spans: Vec<Range<usize>> = call
             .named
@@ -535,6 +718,8 @@ impl ModuleFile {
         self.cut(&spans)
     }
 
+    /// The `without_exported_file` function.
+    #[inline]
     pub fn without_exported_file(&self, file: &str) -> Result<String, ModuleError> {
         let found = self.calls_named("exports_files").find_map(|call| {
             let Some(Value::List(items)) = call.positional.first() else {
@@ -543,8 +728,8 @@ impl ModuleFile {
             listed(items, file).map(|item| (call, items.len(), item))
         });
         match found {
-            Some((_, count, item)) if count > 1 => self.cut(std::slice::from_ref(&item.span)),
-            Some((call, _, _)) => self.cut(std::slice::from_ref(&call.span)),
+            Some((_, count, item)) if count > 1 => self.cut(slice::from_ref(&item.span)),
+            Some((call, _, _)) => self.cut(slice::from_ref(&call.span)),
             None => Err(ModuleError::ItemNotListed {
                 call: "exports_files".to_owned(),
                 item: file.to_owned(),
@@ -601,6 +786,8 @@ impl ModuleFile {
         Ok(start..span.end)
     }
 
+    /// The `floor_comment` function.
+    #[inline]
     pub fn floor_comment(&self, name: &str) -> Result<Option<String>, ModuleError> {
         let call = self.bazel_dep(name)?;
         let (_, lines) = self.floor_lines(call)?;
@@ -652,14 +839,18 @@ impl ModuleFile {
         Ok((start, lines))
     }
 
+    /// The `repo_name` function.
     #[must_use]
+    #[inline]
     pub fn repo_name(&self, name: &str) -> Option<&str> {
         self.calls_named("bazel_dep")
             .find(|call| call.str("name") == Some(name))
             .and_then(|call| call.str("repo_name").or_else(|| call.str("name")))
     }
 
+    /// The `extensions` function.
     #[must_use]
+    #[inline]
     pub fn extensions(&self) -> Vec<(&str, &str)> {
         self.calls_named("use_extension")
             .filter_map(|call| {
@@ -671,7 +862,9 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `extension_bindings` function.
     #[must_use]
+    #[inline]
     pub fn extension_bindings(&self, bzl: &str, name: &str) -> Vec<(&str, usize)> {
         self.calls_named("use_extension")
             .filter_map(|call| {
@@ -685,7 +878,9 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `hub_bindings` function.
     #[must_use]
+    #[inline]
     pub fn hub_bindings(&self, extension: &str, name: &str) -> Vec<(&str, usize)> {
         let Some(lang) = extension
             .strip_prefix("@rules_dx//")
@@ -714,7 +909,9 @@ impl ModuleFile {
         found
     }
 
+    /// The `use_repos` function.
     #[must_use]
+    #[inline]
     pub fn use_repos(&self, binding: &str) -> Vec<(&str, usize)> {
         let mut out = Vec::new();
         for call in self.calls_named("use_repo") {
@@ -730,10 +927,14 @@ impl ModuleFile {
         out
     }
 
+    /// The `maven_artifacts` function.
+    #[inline]
     pub fn maven_artifacts(&self) -> Result<Vec<&Str>, ModuleError> {
         self.maven_artifacts_matching(None)
     }
 
+    /// The `maven_artifacts_of` function.
+    #[inline]
     pub fn maven_artifacts_of(&self, install: &str) -> Result<Vec<&Str>, ModuleError> {
         self.maven_artifacts_matching(Some(install))
     }
@@ -783,6 +984,8 @@ impl ModuleFile {
         Ok(artifacts)
     }
 
+    /// The `cargo_hubs` function.
+    #[inline]
     pub fn cargo_hubs(&self) -> Result<Vec<CargoHub<'_>>, ModuleError> {
         let proxies = self.crate_proxies();
         let mut hubs = Vec::new();
@@ -837,7 +1040,9 @@ impl ModuleFile {
         Ok(hubs)
     }
 
+    /// The `cargo_apparent` function.
     #[must_use]
+    #[inline]
     pub fn cargo_apparent(&self, hub: &CargoHub<'_>) -> Option<&str> {
         let proxies = self.crate_proxies();
         for call in self.calls_named("use_repo") {
@@ -861,7 +1066,9 @@ impl ModuleFile {
         None
     }
 
+    /// The `maven_from_tomls` function.
     #[must_use]
+    #[inline]
     pub fn maven_from_tomls(&self) -> Vec<(&str, &str)> {
         let proxies = self.maven_proxies();
         self.calls
@@ -880,6 +1087,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `maven_installs` function.
+    #[inline]
     pub fn maven_installs(&self) -> Result<Vec<MavenInstall<'_>>, ModuleError> {
         let proxies = self.maven_proxies();
         let mut installs = Vec::new();
@@ -920,6 +1129,8 @@ impl ModuleFile {
         Ok(installs)
     }
 
+    /// The `npm_translate_locks` function.
+    #[inline]
     pub fn npm_translate_locks(&self) -> Result<Vec<NpmLock<'_>>, ModuleError> {
         const TAG: &str = "npm.npm_translate_lock";
         self.tags(JS_MODULE, "npm:extensions.bzl", "npm", "npm_translate_lock")
@@ -934,6 +1145,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `uv_projects` function.
+    #[inline]
     pub fn uv_projects(&self) -> Result<Vec<UvProject<'_>>, ModuleError> {
         const TAG: &str = "uv.project";
         self.tags(PY_MODULE, "uv:extensions.bzl", "uv", "project")
@@ -953,6 +1166,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `go_deps_files` function.
+    #[inline]
     pub fn go_deps_files(&self) -> Result<Vec<GoModFile<'_>>, ModuleError> {
         const TAG: &str = "go_deps.from_file";
         let mut out = Vec::new();
@@ -970,6 +1185,8 @@ impl ModuleFile {
         Ok(out)
     }
 
+    /// The `ruby_locks` function.
+    #[inline]
     pub fn ruby_locks(&self) -> Result<Vec<RubyLock<'_>>, ModuleError> {
         const TAG: &str = "ruby.lock";
         self.tags(RUBY_MODULE, "ruby:extensions.bzl", "ruby", "lock")
@@ -983,6 +1200,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `pub_locks` function.
+    #[inline]
     pub fn pub_locks(&self) -> Result<Vec<PubLock<'_>>, ModuleError> {
         let dart = self
             .tags(DART_MODULE, "dart/pub:extensions.bzl", "pub", "from_lock")
@@ -1015,6 +1234,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `mix_locks` function.
+    #[inline]
     pub fn mix_locks(&self) -> Result<Vec<MixLock<'_>>, ModuleError> {
         const TAG: &str = "hex.lock";
         let external = self.tags(RUBY_MODULE, "elixir:extensions.bzl", "hex", "lock");
@@ -1031,6 +1252,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `composer_locks` function.
+    #[inline]
     pub fn composer_locks(&self) -> Result<Vec<ComposerLock<'_>>, ModuleError> {
         const TAG: &str = "php:extensions.bzl composer lock";
         self.tags(RUBY_MODULE, "php:extensions.bzl", "composer", "lock")
@@ -1044,6 +1267,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `luarocks_locks` function.
+    #[inline]
     pub fn luarocks_locks(&self) -> Result<Vec<LuaRocksLock<'_>>, ModuleError> {
         const TAG: &str = "luarocks.lock";
         self.tags(RUBY_MODULE, "lua:extensions.bzl", "luarocks", "lock")
@@ -1057,6 +1282,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `julia_manifests` function.
+    #[inline]
     pub fn julia_manifests(&self) -> Result<Vec<JuliaManifest<'_>>, ModuleError> {
         const TAG: &str = "julia_pkg.from_manifest";
         self.tags(
@@ -1076,6 +1303,8 @@ impl ModuleFile {
         .collect()
     }
 
+    /// The `swiftpm_locks` function.
+    #[inline]
     pub fn swiftpm_locks(&self) -> Result<Vec<SwiftPmLock<'_>>, ModuleError> {
         const TAG: &str = "swiftpm.lock";
         self.dx_tags("swift", "swiftpm", "lock")
@@ -1089,6 +1318,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `cpan_installs` function.
+    #[inline]
     pub fn cpan_installs(&self) -> Result<Vec<CpanInstall<'_>>, ModuleError> {
         const TAG: &str = "cpan.lock";
         self.dx_tags("perl", "cpan", "lock")
@@ -1102,6 +1333,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `fpm_locks` function.
+    #[inline]
     pub fn fpm_locks(&self) -> Result<Vec<FpmLock<'_>>, ModuleError> {
         const TAG: &str = "fpm.lock";
         let own = self.tags_of("//fortran:extensions.bzl", "fpm", "lock");
@@ -1117,6 +1350,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `dub_locks` function.
+    #[inline]
     pub fn dub_locks(&self) -> Result<Vec<DubLock<'_>>, ModuleError> {
         const TAG: &str = "dub.lock";
         let own = self.tags_of("//d:extensions.bzl", "dub", "lock");
@@ -1132,6 +1367,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `nuget_locks` function.
+    #[inline]
     pub fn nuget_locks(&self) -> Result<Vec<NugetLock<'_>>, ModuleError> {
         const TAG: &str = "nuget.lock";
         let own = self.tags_of("//csharp:extensions.bzl", "nuget", "lock");
@@ -1147,6 +1384,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `zig_locks` function.
+    #[inline]
     pub fn zig_locks(&self) -> Result<Vec<ZigLock<'_>>, ModuleError> {
         const TAG: &str = "zig.lock";
         let own = self.tags_of("//zig:extensions.bzl", "zig", "lock");
@@ -1162,6 +1401,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `ansible_collections` function.
+    #[inline]
     pub fn ansible_collections(&self) -> Result<Vec<AnsibleCollections<'_>>, ModuleError> {
         const TAG: &str = "ansible.lock";
         let own = self.tags_of("//ansible:extensions.bzl", "ansible", "lock");
@@ -1182,6 +1423,8 @@ impl ModuleFile {
         .collect()
     }
 
+    /// The `bicep_locks` function.
+    #[inline]
     pub fn bicep_locks(&self) -> Result<Vec<BicepLock<'_>>, ModuleError> {
         const TAG: &str = "bicep.lock";
         let own = self.tags_of("//bicep:extensions.bzl", "bicep", "lock");
@@ -1197,6 +1440,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `opam_packages` function.
+    #[inline]
     pub fn opam_packages(&self) -> Result<Vec<OpamPackages<'_>>, ModuleError> {
         const TAG: &str = "opam.lock";
         let own = self.tags_of("//ocaml:extensions.bzl", "opam", "lock");
@@ -1212,6 +1457,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `haskell_packages` function.
+    #[inline]
     pub fn haskell_packages(&self) -> Result<Vec<HaskellPackages<'_>>, ModuleError> {
         const TAG: &str = "cabal.lock";
         let own = self.tags_of("//haskell:extensions.bzl", "cabal", "lock");
@@ -1268,6 +1515,8 @@ impl ModuleFile {
         })
     }
 
+    /// The `insert_bazel_dep` function.
+    #[inline]
     pub fn insert_bazel_dep(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         for value in [name, version] {
             check_safe(value)?;
@@ -1316,7 +1565,7 @@ impl ModuleFile {
             text.push_str(eol);
             splice(&self.source, self.source.len(), &text)?
         };
-        let reparsed = ModuleFile::parse(&out)?;
+        let reparsed = Self::parse(&out)?;
         if reparsed.bazel_dep_version(name).map(|v| v.value.as_str()) != Ok(version) {
             return Err(ModuleError::NoInsertPoint {
                 reason: "insert did not round-trip".to_owned(),
@@ -1325,6 +1574,8 @@ impl ModuleFile {
         Ok(out)
     }
 
+    /// The `insert_extension_block` function.
+    #[inline]
     pub fn insert_extension_block(
         &self,
         binding: &str,
@@ -1382,9 +1633,9 @@ impl ModuleFile {
             }
         }
         let out = splice(&self.source, self.source.len(), &text)?;
-        let reparsed = ModuleFile::parse(&out)?;
+        let reparsed = Self::parse(&out)?;
         let tag_name = |tag: &NewTag| format!("{binding}.{}", tag.name);
-        let count = |file: &ModuleFile, name: &str| file.calls_named(name).count();
+        let count = |file: &Self, name: &str| file.calls_named(name).count();
         let round_trips = tags.iter().all(|tag| {
             let name = tag_name(tag);
             count(&reparsed, &name) > count(self, &name)
@@ -1397,10 +1648,14 @@ impl ModuleFile {
         Ok(out)
     }
 
+    /// The `insert_maven_artifact` function.
+    #[inline]
     pub fn insert_maven_artifact(&self, coordinate: &str) -> Result<String, ModuleError> {
         self.insert_maven_artifact_in("maven", coordinate)
     }
 
+    /// The `insert_maven_artifact_in` function.
+    #[inline]
     pub fn insert_maven_artifact_in(
         &self,
         repository: &str,
@@ -1498,7 +1753,7 @@ impl ModuleFile {
         } else {
             splice(source, last.span.end, &format!(", {literal}"))?
         };
-        let reparsed = ModuleFile::parse(&out)?;
+        let reparsed = Self::parse(&out)?;
         let mut expected: Vec<String> = self
             .maven_artifacts()?
             .iter()
@@ -1522,7 +1777,9 @@ impl ModuleFile {
         Ok(out)
     }
 
+    /// The `maven_proxies` function.
     #[must_use]
+    #[inline]
     pub fn maven_proxies(&self) -> Vec<&str> {
         let repo = self.repo_name(MAVEN_MODULE).unwrap_or(MAVEN_MODULE);
         let label = format!("@{repo}//:extensions.bzl");
@@ -1560,6 +1817,8 @@ impl ModuleFile {
             .collect()
     }
 
+    /// The `replace` function.
+    #[inline]
     pub fn replace(&self, literal: &Str, value: &str) -> Result<String, ModuleError> {
         if literal.value == value {
             return Ok(self.source.clone());
@@ -1590,9 +1849,11 @@ impl ModuleFile {
     }
 }
 
+/// The `compare_module_versions` function.
 #[must_use]
-pub fn compare_module_versions(a: &str, b: &str) -> std::cmp::Ordering {
-    use std::cmp::Ordering;
+#[inline]
+pub fn compare_module_versions(a: &str, b: &str) -> Ordering {
+    use core::cmp::Ordering;
     fn split(version: &str) -> (Vec<&str>, Option<Vec<&str>>) {
         let version = version.split_once('+').map_or(version, |(head, _)| head);
         let (release, pre) = match version.split_once('-') {
@@ -1691,7 +1952,7 @@ fn listed<'a>(items: &'a [Value], value: &str) -> Option<&'a Str> {
 
 fn text_at<R>(source: &str, range: R) -> Result<&str, ModuleError>
 where
-    R: std::slice::SliceIndex<str, Output = str> + std::fmt::Debug + Clone,
+    R: SliceIndex<str, Output = str> + Debug + Clone,
 {
     source
         .get(range.clone())
@@ -1711,12 +1972,10 @@ fn parse_starlark(source: &str) -> Result<AstModule, ModuleError> {
     })
 }
 
+/// The `loaded_calls` function.
+#[inline]
 pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> {
-    fn walk(
-        expr: &AstExpr,
-        bound: &std::collections::HashMap<&str, (&str, &str)>,
-        out: &mut Vec<(String, String)>,
-    ) {
+    fn walk(expr: &AstExpr, bound: &HashMap<&str, (&str, &str)>, out: &mut Vec<(String, String)>) {
         if let ExprP::Call(callee, _) = &expr.node
             && let ExprP::Identifier(ident) = &callee.node
             && let Some((module, their)) = bound.get(ident.node.ident.as_str())
@@ -1741,13 +2000,18 @@ pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> 
     Ok(out)
 }
 
+/// The `Globals` struct.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Globals {
+    /// The `loads` field.
     pub loads: BTreeMap<String, (String, String)>,
+    /// The `reads` field.
     pub reads: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Globals {
+    /// The `needs` function.
+    #[inline]
     pub fn needs(&self, name: &str) -> BTreeSet<(&str, &str)> {
         let mut seen: BTreeSet<&str> = BTreeSet::new();
         let mut pending = vec![name];
@@ -1780,12 +2044,14 @@ impl Globals {
     }
 }
 
+/// The `globals` function.
+#[inline]
 pub fn globals(source: &str) -> Result<Globals, ModuleError> {
     let ast = parse_starlark(source)?;
     let mut globals = Globals::default();
     for load in ast.loads() {
         for (local, symbol) in load.symbols {
-            globals.loads.insert(
+            let _unused1 = globals.loads.insert(
                 local.to_owned(),
                 (load.module_id.to_owned(), symbol.to_owned()),
             );
@@ -1868,7 +2134,7 @@ fn plain_target(target: &AstAssignTarget) -> bool {
 fn target_names(target: &AstAssignTarget, names: &mut BTreeSet<String>, calls: &mut Calls) {
     match &target.node {
         AssignTargetP::Identifier(ident) => {
-            names.insert(ident.node.ident.clone());
+            let _unused2 = names.insert(ident.node.ident.clone());
         }
         AssignTargetP::Tuple(targets) => {
             for target in targets {
@@ -1887,7 +2153,7 @@ fn statement_names(statement: &AstStmt, names: &mut BTreeSet<String>, calls: &mu
         StmtP::AssignModify(target, _, _) => target_names(target, names, calls),
         StmtP::For(each) => target_names(&each.var, names, calls),
         StmtP::Def(def) => {
-            names.insert(def.name.node.ident.clone());
+            let _unused3 = names.insert(def.name.node.ident.clone());
         }
         StmtP::Statements(_)
         | StmtP::Expression(_)
@@ -1945,12 +2211,12 @@ fn string_method(callee: &AstExpr) -> bool {
 fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut Calls) {
     match &expr.node {
         ExprP::Identifier(ident) => {
-            names.insert(ident.node.ident.clone());
+            let _unused4 = names.insert(ident.node.ident.clone());
         }
         ExprP::Call(callee, _) if string_method(callee) => {}
         ExprP::Call(callee, _) => match pure_builtin(callee) {
             Some(name) => {
-                calls.builtins.insert(name.to_owned());
+                let _unused5 = calls.builtins.insert(name.to_owned());
             }
             None => calls.other = true,
         },
@@ -1959,6 +2225,8 @@ fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut Calls) {
     expr.visit_expr(|child| expr_names(child, names, calls));
 }
 
+/// The `string_literals` function.
+#[inline]
 pub fn string_literals(source: &str) -> Result<Vec<String>, ModuleError> {
     fn walk(expr: &AstExpr, out: &mut Vec<String>) {
         if let ExprP::Literal(AstLiteral::String(literal)) = &expr.node {
@@ -1972,6 +2240,8 @@ pub fn string_literals(source: &str) -> Result<Vec<String>, ModuleError> {
     Ok(out)
 }
 
+/// The `load_labels` function.
+#[inline]
 pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
     let ast = parse_starlark(source)?;
     Ok(ast
@@ -2138,13 +2408,18 @@ fn line_of(ast: &AstModule, span: Span) -> usize {
     ast.file_span(span).resolve_span().begin.line + 1
 }
 
+/// The `LoadError` enum.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadError<E> {
+    /// The `Read` variant.
     Read(E),
+    /// The `Parse` variant.
     Parse(String),
 }
 
 impl<E> LoadError<E> {
+    /// The `into_error` function.
+    #[inline]
     pub fn into_error(self, parse: impl FnOnce(String) -> E) -> E {
         match self {
             Self::Read(error) => error,
@@ -2153,8 +2428,9 @@ impl<E> LoadError<E> {
     }
 }
 
-impl<E: std::fmt::Display> std::fmt::Display for LoadError<E> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<E: Display> Display for LoadError<E> {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
             Self::Parse(message) => f.write_str(message),
@@ -2162,8 +2438,10 @@ impl<E: std::fmt::Display> std::fmt::Display for LoadError<E> {
     }
 }
 
-impl<E: std::fmt::Debug + std::fmt::Display> std::error::Error for LoadError<E> {}
+impl<E: Debug + Display> error::Error for LoadError<E> {}
 
+/// The `load_with_includes` function.
+#[inline]
 pub fn load_with_includes<E>(
     root_text: &str,
     read_include: &dyn Fn(&str) -> Result<String, E>,
@@ -2174,6 +2452,8 @@ pub fn load_with_includes<E>(
         .collect())
 }
 
+/// The `load_with_includes_labeled` function.
+#[inline]
 pub fn load_with_includes_labeled<E>(
     root_text: &str,
     read_include: &dyn Fn(&str) -> Result<String, E>,
@@ -2195,6 +2475,8 @@ fn workspace_label_parts(label: &str) -> Option<Result<(&str, &str), ()>> {
     Some(Ok((package, file)))
 }
 
+/// The `label_path` function.
+#[inline]
 pub fn label_path(label: &str) -> Result<String, String> {
     if label.starts_with('@') {
         return Err(format!(
@@ -2227,6 +2509,8 @@ fn include_parts(label: &str) -> Result<(&str, &str), String> {
     Ok((package, file))
 }
 
+/// The `include_rel` function.
+#[inline]
 pub fn include_rel(module_dir: &str, label: &str) -> Result<String, String> {
     let (package, file) = include_parts(label)?;
     let mut rel = module_dir.to_owned();
@@ -2258,7 +2542,7 @@ fn collect_module<E>(
     for call in module.calls_named("include") {
         match call.positional.first().or_else(|| call.arg("label")) {
             Some(Value::Str(label)) => {
-                include_parts(&label.value).map_err(|error| {
+                let _unused6 = include_parts(&label.value).map_err(|error| {
                     LoadError::Parse(format!("{error} at MODULE.bazel line {}", call.line))
                 })?;
                 labels.push(label.value.clone());
@@ -2289,23 +2573,26 @@ mod tests;
 
 const RULES_DX: &str = "rules_dx";
 
+/// The `rules_dx_repo` function.
 #[must_use]
-pub fn rules_dx_repo(workspace: &std::path::Path) -> String {
+#[inline]
+pub fn rules_dx_repo(workspace: &Path) -> String {
     let read_include = |label: &str| {
         label_path(label)
             .and_then(|rel| {
-                std::fs::read_to_string(workspace.join(&rel))
-                    .map_err(|error| format!("{rel}: {error}"))
+                fs::read_to_string(workspace.join(&rel)).map_err(|error| format!("{rel}: {error}"))
             })
             .map_err(|error| format!("workspace input {label}: {error}"))
     };
-    std::fs::read_to_string(workspace.join("MODULE.bazel")).map_or_else(
+    fs::read_to_string(workspace.join("MODULE.bazel")).map_or_else(
         |_| RULES_DX.to_owned(),
         |text| rules_dx_repo_with(&text, &read_include),
     )
 }
 
+/// The `rules_dx_repo_of` function.
 #[must_use]
+#[inline]
 pub fn rules_dx_repo_of(module_text: &str) -> String {
     rules_dx_repo_with(module_text, &|_| Err("no includes".to_owned()))
 }

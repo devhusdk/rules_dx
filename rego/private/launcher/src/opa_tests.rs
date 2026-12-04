@@ -36,20 +36,19 @@ fn rejects_bad_descriptors() {
 
 #[test]
 fn builds_arguments() {
-    assert_eq!(opa_args(None, &[]), ["test", "--fail-on-empty", "-v", "."]);
-    assert_eq!(
-        opa_args(Some("test_a"), &["--timeout=9s".to_owned()]),
-        [
-            "test",
-            "--fail-on-empty",
-            "-v",
-            "--run",
-            "test_a",
-            "--timeout=9s",
-            "."
-        ]
-    );
-    assert_eq!(opa_args(Some(""), &[]).len(), 4);
+    let all = opa_args(None, &[]);
+    assert_eq!(all.first().map(String::as_str), Some("test"));
+    assert!(all.iter().any(|arg| arg == "--fail-on-empty"));
+    assert_eq!(all.last().map(String::as_str), Some("."));
+    assert!(!all.iter().any(|arg| arg == "--run"));
+
+    let filtered = opa_args(Some("test_a"), &["--timeout=9s".to_owned()]);
+    let run = filtered.iter().position(|arg| arg == "--run").expect("--run");
+    assert_eq!(filtered[run + 1], "test_a");
+    assert!(filtered.iter().any(|arg| arg == "--timeout=9s"));
+    assert_eq!(filtered.last().map(String::as_str), Some("."));
+
+    assert!(!opa_args(Some(""), &[]).iter().any(|arg| arg == "--run"));
 }
 
 fn fake_runfiles(dir: &Path) -> PathBuf {

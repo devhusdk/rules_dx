@@ -1,9 +1,10 @@
-use std::fmt;
+use crate::config::{stderr_line, stdout_line};
+use core::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use pgp::composed::{
-    ArmorOptions, Deserializable, DetachedSignature, SignedPublicKey, SignedSecretKey,
+    ArmorOptions, Deserializable, DetachedSignature, SignedSecretKey,
 };
 use pgp::crypto::hash::HashAlgorithm;
 use pgp::types::Password;
@@ -20,94 +21,168 @@ use crate::run::{
 use crate::{DeployRun, copy_verified, deploy_build_mode, tempfile_stage_dir, zip_archive};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process::capture::RunError;
+use core::error::Error;
+use core::iter;
+use core::str;
+use core::str::Utf8Error;
+use pgp::errors::Error as PgpError;
+use pgp::packet::SecretKey;
+use pgp::packet::SecretSubkey;
+use quick_xml::escape;
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::fs;
 
+const MAVEN_CHECKSUMS: [&str; 4] = ["md5", "sha1", "sha256", "sha512"];
+
+pub(crate) const MAVEN_CENTRAL_CLASSIFIERS: [&str; 2] = ["sources", "javadoc"];
+
+const MAVEN_PUBLISHER_URL: &str = "https://central.sonatype.com/api/v1/publisher/";
+
+pub(crate) const MAVEN_GATE: OwnerGate = OwnerGate {
+    tool: "maven_deploy",
+    action: "staging",
+    credentials: &["MAVEN_USERNAME", "MAVEN_PASSWORD"],
+    approved: "MAVEN_PUBLISH_APPROVED",
+};
+
+const MAVEN_CENTRAL_READ_URL: &str = "https://repo1.maven.org/maven2";
+
+/// Failures of the maven deploy.
 #[derive(Debug)]
-pub enum MavenError {
-    PomUtf8(std::str::Utf8Error),
-    PomXml(quick_xml::Error),
-    PomText(quick_xml::Error),
-    PomEntity(String),
-    PomRoot(String),
-    PomNoProject,
-    ReadPom(PathIoError),
-    PomVersion(String),
-    SigningKey(pgp::errors::Error),
-    Passphrase(pgp::errors::Error),
-    PublicKey(pgp::errors::Error),
-    Signature(pgp::errors::Error),
-    SignatureMismatch,
-    Refused(String),
-    Snapshot,
-    PassphraseWithoutKey,
-    Unsigned,
+#[non_exhaustive]
+pub(crate) enum MavenError {
+    /// Failure: api check.
+    ApiCheck(ApiCheckError),
+    /// Failure: bad credentials.
+    BadCredentials,
+    /// Failure: http client.
     HttpClient(dx_http::Error),
+    /// Failure: japicmp.
+    Japicmp(RunError),
+    /// Failure: no deployment id.
+    NoDeploymentId(String),
+    /// Failure: passphrase.
+    Passphrase(PgpError),
+    /// Failure: passphrase without key.
+    PassphraseWithoutKey,
+    /// Failure: pom entity.
+    PomEntity(String),
+    /// Failure: pom no project.
+    PomNoProject,
+    /// Failure: pom root.
+    PomRoot(String),
+    /// Failure: pom text.
+    PomText(quick_xml::Error),
+    /// Failure: pom utf8.
+    PomUtf8(Utf8Error),
+    /// Failure: pom version.
+    PomVersion(String),
+    /// Failure: pom xml.
+    PomXml(quick_xml::Error),
+    /// Failure: public key.
+    /// Failure: read pom.
+    ReadPom(PathIoError),
+    /// Failure: refused.
+    Refused(String),
+    /// Failure: signature.
+    Signature(PgpError),
+    /// Failure: signature mismatch.
+    SignatureMismatch,
+    /// Failure: signing key.
+    SigningKey(PgpError),
+    /// Failure: snapshot.
+    Snapshot,
+    /// Failure: temp dir.
+    TempDir(io::Error),
+    /// Failure: unsigned.
+    Unsigned,
+    /// Failure: upload.
     Upload {
+        /// The url.
         url: String,
+        /// The source.
         source: dx_http::Error,
     },
-    NoDeploymentId(String),
-    BadCredentials,
+    /// Failure: upload failed.
     UploadFailed {
+        /// The url.
         url: String,
+        /// The status.
         status: u16,
+        /// The text.
         text: String,
     },
-    TempDir(io::Error),
-    Japicmp(RunError),
-    ApiCheck(ApiCheckError),
+}
+
+enum MavenSigningKey {
+    Primary(SecretKey),
+    Subkey(SecretSubkey),
+}
+
+pub(crate) struct MavenFiles<'input> {
+    pub(crate) classified: &'input [(&'input str, &'input Path)],
+    pub(crate) jar: &'input Path,
+    pub(crate) pom: &'input Path,
+}
+
+pub(crate) struct MavenSigner {
+    key: MavenSigningKey,
+}
+
+pub(crate) struct MavenLive {
+    pub(crate) password: String,
+    pub(crate) signer: Option<MavenSigner>,
+    pub(crate) unsigned: bool,
+    pub(crate) username: String,
+}
+
+#[derive(Default)]
+pub(crate) struct MavenLaunch<'input> {
+    pub(crate) api_baseline: &'input str,
+    pub(crate) api_compat: &'input str,
+    pub(crate) artifact: &'input str,
+    pub(crate) group: &'input str,
+    pub(crate) japicmp_rloc: &'input str,
+    pub(crate) jar_rloc: &'input str,
+    pub(crate) java_rloc: &'input str,
+    pub(crate) javadoc_rloc: &'input str,
+    pub(crate) pom_rloc: &'input str,
+    pub(crate) sources_rloc: &'input str,
+    pub(crate) version: &'input str,
 }
 
 impl MavenError {
     fn tool_message(&self) -> String {
-        match self {
+        match *self {
             Self::PomVersion(_) | Self::Refused(_) | Self::ApiCheck(_) => self.to_string(),
-            Self::PomUtf8(_)
-            | Self::PomXml(_)
-            | Self::PomText(_)
-            | Self::PomEntity(_)
-            | Self::PomRoot(_)
-            | Self::PomNoProject
-            | Self::ReadPom(_)
-            | Self::SigningKey(_)
-            | Self::Passphrase(_)
-            | Self::PublicKey(_)
-            | Self::Signature(_)
-            | Self::SignatureMismatch
-            | Self::Snapshot
-            | Self::PassphraseWithoutKey
-            | Self::Unsigned
-            | Self::HttpClient(_)
-            | Self::Upload { .. }
-            | Self::NoDeploymentId(_)
-            | Self::BadCredentials
-            | Self::UploadFailed { .. }
-            | Self::TempDir(_)
-            | Self::Japicmp(_) => format!("maven_deploy: {self}"),
+            Self::PomUtf8(_) | Self::PomXml(_) | Self::PomText(_) | Self::PomEntity(_) | Self::PomRoot(_) | Self::PomNoProject | Self::ReadPom(_) | Self::SigningKey(_) | Self::Passphrase(_) | Self::Signature(_) | Self::SignatureMismatch | Self::Snapshot | Self::PassphraseWithoutKey | Self::Unsigned | Self::HttpClient(_) | Self::NoDeploymentId(_) | Self::BadCredentials | Self::TempDir(_) | Self::Japicmp(_) => format!("maven_deploy: {self}"),
+            Self::Upload { url: ref _url, source: ref _source } => format!("maven_deploy: {self}"),
+            Self::UploadFailed { url: ref _url, status: ref _status, text: ref _text } => format!("maven_deploy: {self}"),
         }
     }
 }
 
 impl fmt::Display for MavenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::PomUtf8(source) => write!(f, "pom is not UTF-8: {source}"),
-            Self::PomXml(source) => write!(f, "pom is not valid XML: {source}"),
-            Self::PomText(source) => write!(f, "pom text is not valid: {source}"),
-            Self::PomEntity(name) => write!(f, "pom uses unknown entity &{name};"),
-            Self::PomRoot(root) => write!(f, "pom root is <{root}>, want <project>"),
+        match *self {
+            Self::PomUtf8(ref source) => write!(f, "pom is not UTF-8: {source}"),
+            Self::PomXml(ref source) => write!(f, "pom is not valid XML: {source}"),
+            Self::PomText(ref source) => write!(f, "pom text is not valid: {source}"),
+            Self::PomEntity(ref name) => write!(f, "pom uses unknown entity &{name};"),
+            Self::PomRoot(ref root) => write!(f, "pom root is <{root}>, want <project>"),
             Self::PomNoProject => f.write_str("pom has no <project> element"),
-            Self::ReadPom(source) => write!(f, "{source}"),
-            Self::PomVersion(message) | Self::Refused(message) => f.write_str(message),
-            Self::SigningKey(source) => write!(
+            Self::ReadPom(ref source) => write!(f, "{source}"),
+            Self::PomVersion(ref message) | Self::Refused(ref message) => f.write_str(message),
+            Self::SigningKey(ref source) => write!(
                 f,
                 "MAVEN_GPG_KEY is not an armored OpenPGP secret key ({source}); refusing"
             ),
-            Self::Passphrase(source) => write!(
+            Self::Passphrase(ref source) => write!(
                 f,
                 "MAVEN_GPG_PASSPHRASE does not unlock MAVEN_GPG_KEY ({source}); refusing"
             ),
-            Self::PublicKey(source) => write!(f, "public key is not valid: {source}"),
-            Self::Signature(source) => write!(f, "signature is not valid: {source}"),
+            Self::Signature(ref source) => write!(f, "signature is not valid: {source}"),
             Self::SignatureMismatch => f.write_str("signature does not match the data and key"),
             Self::Snapshot => f.write_str(
                 "live staging refuses -SNAPSHOT versions; set a release version",
@@ -118,65 +193,91 @@ impl fmt::Display for MavenError {
             Self::Unsigned => f.write_str(
                 "no MAVEN_GPG_KEY; refusing unsigned publish (set MAVEN_GPG_KEY and MAVEN_GPG_PASSPHRASE, or record unsigned staging explicitly with MAVEN_ALLOW_UNSIGNED=1 plus owner approval)",
             ),
-            Self::HttpClient(source) => write!(f, "{source}"),
-            Self::Upload { url, source } => write!(f, "upload to {url} failed: {source}"),
-            Self::NoDeploymentId(url) => {
+            Self::HttpClient(ref source) => write!(f, "{source}"),
+            Self::Upload { ref url, ref source } => write!(f, "upload to {url} failed: {source}"),
+            Self::NoDeploymentId(ref url) => {
                 write!(f, "upload to {url} returned 201 without a deployment id")
             }
             Self::BadCredentials => f.write_str(
                 "the Central Portal rejected MAVEN_USERNAME/MAVEN_PASSWORD; refusing (set them to a Portal user token from https://central.sonatype.com/usertoken)",
             ),
-            Self::UploadFailed { url, status, text } => {
+            Self::UploadFailed { ref url, ref status, ref text } => {
                 write!(f, "upload to {url} failed with HTTP {status}: {text}")
             }
-            Self::TempDir(source) => write!(f, "{source}"),
-            Self::Japicmp(source) => write!(f, "japicmp: {source}"),
-            Self::ApiCheck(source) => write!(f, "{source}"),
+            Self::TempDir(ref source) => write!(f, "{source}"),
+            Self::Japicmp(ref source) => write!(f, "japicmp: {source}"),
+            Self::ApiCheck(ref source) => write!(f, "{source}"),
         }
     }
 }
 
-impl std::error::Error for MavenError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::PomUtf8(source) => Some(source),
-            Self::PomXml(source) | Self::PomText(source) => Some(source),
-            Self::ReadPom(source) => Some(source),
-            Self::SigningKey(source)
-            | Self::Passphrase(source)
-            | Self::PublicKey(source)
-            | Self::Signature(source) => Some(source),
-            Self::HttpClient(source) | Self::Upload { source, .. } => Some(source),
-            Self::TempDir(source) => Some(source),
-            Self::Japicmp(source) => Some(source),
-            Self::ApiCheck(source) => Some(source),
-            Self::PomEntity(_)
-            | Self::PomRoot(_)
-            | Self::PomNoProject
-            | Self::PomVersion(_)
-            | Self::SignatureMismatch
-            | Self::Refused(_)
-            | Self::Snapshot
-            | Self::PassphraseWithoutKey
-            | Self::Unsigned
-            | Self::NoDeploymentId(_)
-            | Self::BadCredentials
-            | Self::UploadFailed { .. } => None,
+impl Error for MavenError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::PomUtf8(ref source) => Some(source),
+            Self::PomXml(ref source) | Self::PomText(ref source) => Some(source),
+            Self::ReadPom(ref source) => Some(source),
+            Self::SigningKey(ref source) | Self::Passphrase(ref source) | Self::Signature(ref source) => Some(source),
+            Self::HttpClient(ref source) => Some(source),
+            Self::Upload { ref source, url: ref _url } => Some(source),
+            Self::TempDir(ref source) => Some(source),
+            Self::Japicmp(ref source) => Some(source),
+            Self::ApiCheck(ref source) => Some(source),
+            Self::PomEntity(_) | Self::PomRoot(_) | Self::PomNoProject | Self::PomVersion(_) | Self::SignatureMismatch | Self::Refused(_) | Self::Snapshot | Self::PassphraseWithoutKey | Self::Unsigned | Self::NoDeploymentId(_) | Self::BadCredentials => None,
+            Self::UploadFailed { url: ref _url, status: ref _status, text: ref _text } => None,
+        }
+    }
+
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+}
+
+impl MavenSigner {
+    pub(crate) fn from_armored(key: &str, passphrase: &str) -> Result<Self, MavenError> {
+        let (secret, _) =
+            SignedSecretKey::from_armor_single(key.as_bytes()).map_err(MavenError::SigningKey)?;
+        let password = Password::from(passphrase);
+        let subkey = secret
+            .secret_subkeys
+            .into_iter()
+            .find(|sub| sub.signatures.iter().any(|sig| sig.key_flags().sign()));
+        let mut key = match subkey {
+            Some(sub) => MavenSigningKey::Subkey(sub.key),
+            None => MavenSigningKey::Primary(secret.primary_key),
+        };
+        let unlocked = match &mut key {
+            MavenSigningKey::Primary(primary) => primary.remove_password(&password),
+            MavenSigningKey::Subkey(sub) => sub.remove_password(&password),
+        };
+        unlocked.map_err(MavenError::Passphrase)?;
+        Ok(Self { key })
+    }
+
+    fn verify(&self, data: &[u8], asc: &str) -> Result<(), MavenError> {
+        let (signature, _) =
+            DetachedSignature::from_armor_single(asc.as_bytes()).map_err(MavenError::Signature)?;
+        let ok = match &self.key {
+            MavenSigningKey::Primary(key) => signature.verify(&key.public_key(), data).is_ok(),
+            MavenSigningKey::Subkey(key) => signature.verify(&key.public_key(), data).is_ok(),
+        };
+        if ok {
+            Ok(())
+        } else {
+            Err(MavenError::SignatureMismatch)
         }
     }
 }
 
 fn report(error: &MavenError) {
-    eprintln!("{}", error.tool_message());
+    stderr_line(format_args!("{}", error.tool_message()));
 }
 
-const MAVEN_CHECKSUMS: [&str; 4] = ["md5", "sha1", "sha256", "sha512"];
-
-pub fn maven_group_path(group: &str) -> String {
+pub(crate) fn maven_group_path(group: &str) -> String {
     group.replace('.', "/")
 }
 
-pub fn maven_coordinates_check(group: &str, artifact: &str, version: &str) -> io::Result<()> {
+pub(crate) fn maven_coordinates_check(group: &str, artifact: &str, version: &str) -> io::Result<()> {
     let bad = |message: String| Err(io::Error::new(io::ErrorKind::InvalidInput, message));
     if group.is_empty() {
         return bad("maven file repo: need a non-empty groupId".to_owned());
@@ -187,18 +288,18 @@ pub fn maven_coordinates_check(group: &str, artifact: &str, version: &str) -> io
     if version.is_empty() {
         return bad("maven file repo: need a non-empty version".to_owned());
     }
-    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
+    let plain = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-');
     if !group.chars().all(plain) || group.split('.').any(str::is_empty) {
         return bad(format!(
             "maven file repo: invalid groupId '{group}': want non-empty [A-Za-z0-9_-] segments separated by single dots"
         ));
     }
-    if !artifact.chars().all(plain) || artifact.chars().all(|c| c == '.') {
+    if !artifact.chars().all(plain) || artifact.chars().all(|ch| ch == '.') {
         return bad(format!(
             "maven file repo: invalid artifactId '{artifact}': want [A-Za-z0-9._-] that is not only dots"
         ));
     }
-    if !version.chars().all(|c| plain(c) || c == '+') || version.chars().all(|c| c == '.') {
+    if !version.chars().all(|ch| plain(ch) || ch == '+') || version.chars().all(|ch| ch == '.') {
         return bad(format!(
             "maven file repo: invalid version '{version}': want [A-Za-z0-9._+-] that is not only dots"
         ));
@@ -206,18 +307,10 @@ pub fn maven_coordinates_check(group: &str, artifact: &str, version: &str) -> io
     Ok(())
 }
 
-pub const MAVEN_CENTRAL_CLASSIFIERS: [&str; 2] = ["sources", "javadoc"];
-
-pub struct MavenFiles<'a> {
-    pub jar: &'a Path,
-    pub pom: &'a Path,
-    pub classified: &'a [(&'a str, &'a Path)],
-}
-
-pub fn maven_central_completeness_error(classified: &[&str]) -> Option<String> {
+pub(crate) fn maven_central_completeness_error(classified: &[&str]) -> Option<String> {
     let missing: Vec<&str> = MAVEN_CENTRAL_CLASSIFIERS
         .into_iter()
-        .filter(|c| !classified.contains(c))
+        .filter(|ch| !classified.contains(ch))
         .collect();
     if missing.is_empty() {
         return None;
@@ -230,13 +323,13 @@ pub fn maven_central_completeness_error(classified: &[&str]) -> Option<String> {
 
 fn maven_classifiers_check(classified: &[(&str, &Path)]) -> io::Result<()> {
     let bad = |message: String| Err(io::Error::new(io::ErrorKind::InvalidInput, message));
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     for (classifier, _) in classified {
         if classifier.is_empty()
             || !classifier
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-            || classifier.chars().all(|c| c == '.')
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+            || classifier.chars().all(|ch| ch == '.')
         {
             return bad(format!(
                 "maven file repo: invalid classifier '{classifier}': want [A-Za-z0-9._-] that is not only dots"
@@ -260,7 +353,7 @@ fn maven_reject_symlinks(
 ) -> io::Result<()> {
     let mut current = outdir.to_path_buf();
     let check = |path: &Path| -> io::Result<()> {
-        match std::fs::symlink_metadata(path) {
+        match fs::symlink_metadata(path) {
             Ok(meta) if meta.file_type().is_symlink() => Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!(
@@ -296,7 +389,7 @@ fn maven_reject_symlinks(
     )
 }
 
-pub fn maven_checksums(bytes: &[u8]) -> [(&'static str, String); 4] {
+pub(crate) fn maven_checksums(bytes: &[u8]) -> [(&'static str, String); 4] {
     use sha1::Digest as _;
     [
         (MAVEN_CHECKSUMS[0], format!("{:x}", md5::Md5::digest(bytes))),
@@ -309,7 +402,7 @@ pub fn maven_checksums(bytes: &[u8]) -> [(&'static str, String); 4] {
     ]
 }
 
-pub fn maven_build_file_repo(
+pub(crate) fn maven_build_file_repo(
     files: &MavenFiles<'_>,
     outdir: &Path,
     group: &str,
@@ -319,7 +412,7 @@ pub fn maven_build_file_repo(
 ) -> io::Result<PathBuf> {
     maven_coordinates_check(group, artifact, version)?;
     maven_classifiers_check(files.classified)?;
-    let mut all_classifiers: Vec<&str> = files.classified.iter().map(|(c, _)| *c).collect();
+    let mut all_classifiers: Vec<&str> = files.classified.iter().map(|pair| pair.0).collect();
     for known in MAVEN_CENTRAL_CLASSIFIERS {
         if !all_classifiers.contains(&known) {
             all_classifiers.push(known);
@@ -331,7 +424,7 @@ pub fn maven_build_file_repo(
         .join(artifact)
         .join(version);
     maven_reject_symlinks(outdir, &rel, artifact, version, &all_classifiers)?;
-    let pom_bytes = std::fs::read(pom_src)?;
+    let pom_bytes = fs::read(pom_src)?;
     if let Some(error) = maven_pom_metadata_error(&pom_bytes, group, artifact, version) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -343,15 +436,15 @@ pub fn maven_build_file_repo(
         .join(maven_group_path(group))
         .join(artifact)
         .join(version);
-    std::fs::create_dir_all(&dest_dir)?;
+    fs::create_dir_all(&dest_dir)?;
     let jar_base = format!("{artifact}-{version}.jar");
     let pom_base = format!("{artifact}-{version}.pom");
     for known in MAVEN_CENTRAL_CLASSIFIERS {
-        if files.classified.iter().any(|(c, _)| *c == known) {
+        if files.classified.iter().any(|pair| pair.0 == known) {
             continue;
         }
         let base = format!("{artifact}-{version}-{known}.jar");
-        for name in std::iter::once(base.clone()).chain(
+        for name in iter::once(base.clone()).chain(
             MAVEN_CHECKSUMS
                 .into_iter()
                 .chain(["asc"])
@@ -359,7 +452,7 @@ pub fn maven_build_file_repo(
         ) {
             let stale = dest_dir.join(name);
             if stale.is_file() {
-                std::fs::remove_file(&stale)?;
+                fs::remove_file(&stale)?;
             }
         }
     }
@@ -369,38 +462,38 @@ pub fn maven_build_file_repo(
     }
     for (src, base) in staged {
         let dest = dest_dir.join(&base);
-        copy_verified(src, &dest)?;
-        let bytes = std::fs::read(&dest)?;
+        let _: String = copy_verified(src, &dest)?;
+        let bytes = fs::read(&dest)?;
         for (suffix, digest) in maven_checksums(&bytes) {
-            std::fs::write(dest_dir.join(format!("{base}.{suffix}")), digest.as_bytes())?;
+            fs::write(dest_dir.join(format!("{base}.{suffix}")), digest.as_bytes())?;
         }
         let asc = dest_dir.join(format!("{base}.asc"));
         match signer {
             Some(signer) => {
                 let out = maven_sign_detached(signer, &dest)?;
                 signer
-                    .verify(&bytes, &std::fs::read_to_string(&out)?)
+                    .verify(&bytes, &fs::read_to_string(&out)?)
                     .map_err(|error| io::Error::other(format!("{error}: {}", out.display())))?;
             }
-            None if asc.is_file() => std::fs::remove_file(&asc)?,
+            None if asc.is_file() => fs::remove_file(&asc)?,
             None => {}
         }
     }
     let metadata_dir = house.join(maven_group_path(group)).join(artifact);
-    std::fs::create_dir_all(&metadata_dir)?;
+    fs::create_dir_all(&metadata_dir)?;
     let metadata = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<metadata>\n  <groupId>{group}</groupId>\n  <artifactId>{artifact}</artifactId>\n  <version>{version}</version>\n  <versioning>\n    <latest>{version}</latest>\n    <release>{version}</release>\n    <versions>\n      <version>{version}</version>\n    </versions>\n  </versioning>\n</metadata>\n"
     );
-    std::fs::write(metadata_dir.join("maven-metadata.xml"), metadata.as_bytes())?;
+    fs::write(metadata_dir.join("maven-metadata.xml"), metadata.as_bytes())?;
     Ok(house)
 }
 
-fn maven_pom_fields(pom: &[u8]) -> Result<std::collections::HashMap<String, String>, MavenError> {
+fn maven_pom_fields(pom: &[u8]) -> Result<HashMap<String, String>, MavenError> {
     use quick_xml::events::Event;
-    let xml = std::str::from_utf8(pom).map_err(MavenError::PomUtf8)?;
+    let xml = str::from_utf8(pom).map_err(MavenError::PomUtf8)?;
     let mut reader = quick_xml::Reader::from_str(xml);
     let mut stack: Vec<String> = Vec::new();
-    let mut fields = std::collections::HashMap::new();
+    let mut fields = HashMap::new();
     let mut root: Option<String> = None;
     loop {
         let event = reader.read_event().map_err(MavenError::PomXml)?;
@@ -445,7 +538,7 @@ fn maven_pom_fields(pom: &[u8]) -> Result<std::collections::HashMap<String, Stri
                         let name = reference
                             .decode()
                             .map_err(|error| MavenError::PomText(error.into()))?;
-                        quick_xml::escape::resolve_predefined_entity(&name)
+                        escape::resolve_predefined_entity(&name)
                             .ok_or_else(|| MavenError::PomEntity(name.into_owned()))?
                             .to_owned()
                     };
@@ -464,7 +557,7 @@ fn maven_pom_fields(pom: &[u8]) -> Result<std::collections::HashMap<String, Stri
     }
 }
 
-pub fn maven_pom_metadata_error(
+pub(crate) fn maven_pom_metadata_error(
     pom: &[u8],
     group: &str,
     artifact: &str,
@@ -537,53 +630,8 @@ fn maven_pom_version(pom: &[u8], expected: &str) -> Result<String, MavenError> {
         .map_err(MavenError::PomVersion)
 }
 
-pub struct MavenSigner {
-    key: MavenSigningKey,
-}
-
-enum MavenSigningKey {
-    Primary(pgp::packet::SecretKey),
-    Subkey(pgp::packet::SecretSubkey),
-}
-
-impl MavenSigner {
-    pub fn from_armored(key: &str, passphrase: &str) -> Result<Self, MavenError> {
-        let (secret, _) =
-            SignedSecretKey::from_armor_single(key.as_bytes()).map_err(MavenError::SigningKey)?;
-        let password = Password::from(passphrase);
-        let subkey = secret
-            .secret_subkeys
-            .into_iter()
-            .find(|sub| sub.signatures.iter().any(|sig| sig.key_flags().sign()));
-        let mut key = match subkey {
-            Some(sub) => MavenSigningKey::Subkey(sub.key),
-            None => MavenSigningKey::Primary(secret.primary_key),
-        };
-        let unlocked = match &mut key {
-            MavenSigningKey::Primary(primary) => primary.remove_password(&password),
-            MavenSigningKey::Subkey(sub) => sub.remove_password(&password),
-        };
-        unlocked.map_err(MavenError::Passphrase)?;
-        Ok(Self { key })
-    }
-
-    fn verify(&self, data: &[u8], asc: &str) -> Result<(), MavenError> {
-        let (signature, _) =
-            DetachedSignature::from_armor_single(asc.as_bytes()).map_err(MavenError::Signature)?;
-        let ok = match &self.key {
-            MavenSigningKey::Primary(key) => signature.verify(&key.public_key(), data).is_ok(),
-            MavenSigningKey::Subkey(key) => signature.verify(&key.public_key(), data).is_ok(),
-        };
-        if ok {
-            Ok(())
-        } else {
-            Err(MavenError::SignatureMismatch)
-        }
-    }
-}
-
-pub fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Result<PathBuf> {
-    let data = std::fs::read(path)?;
+pub(crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Result<PathBuf> {
+    let data = fs::read(path)?;
     let fail = |_| io::Error::other(format!("maven signing: cannot sign {}", path.display()));
     let rng = rand::thread_rng();
     let empty = Password::empty();
@@ -602,35 +650,12 @@ pub fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Result<Path
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".asc");
     let out = path.with_file_name(name);
-    std::fs::write(&out, armored.as_bytes())?;
+    fs::write(&out, armored.as_bytes())?;
     Ok(out)
 }
 
-pub fn maven_verify_detached(
-    public_armored: &str,
-    data: &[u8],
-    asc: &str,
-) -> Result<(), MavenError> {
-    let (public, _) = SignedPublicKey::from_armor_single(public_armored.as_bytes())
-        .map_err(MavenError::PublicKey)?;
-    let (signature, _) =
-        DetachedSignature::from_armor_single(asc.as_bytes()).map_err(MavenError::Signature)?;
-    if signature.verify(&public, data).is_ok()
-        || public
-            .public_subkeys
-            .iter()
-            .any(|sub| signature.verify(sub, data).is_ok())
-    {
-        Ok(())
-    } else {
-        Err(MavenError::SignatureMismatch)
-    }
-}
-
-const MAVEN_PUBLISHER_URL: &str = "https://central.sonatype.com/api/v1/publisher/";
-
 fn maven_bundle_walk(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
+    for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = format!("{rel}{name}");
@@ -638,13 +663,13 @@ fn maven_bundle_walk(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>) ->
         if kind.is_dir() {
             maven_bundle_walk(&entry.path(), &format!("{path}/"), out)?;
         } else if kind.is_file() && name != "maven-metadata.xml" {
-            out.push((path, std::fs::read(entry.path())?));
+            out.push((path, fs::read(entry.path())?));
         }
     }
     Ok(())
 }
 
-pub fn maven_bundle_zip(house: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn maven_bundle_zip(house: &Path) -> io::Result<Vec<u8>> {
     let mut files = Vec::new();
     maven_bundle_walk(house, "", &mut files)?;
     files.sort();
@@ -655,7 +680,7 @@ pub fn maven_bundle_zip(house: &Path) -> io::Result<Vec<u8>> {
     zip_archive(&members)
 }
 
-pub fn maven_upload_bundle(
+pub(crate) fn maven_upload_bundle(
     client: &dx_http::Client,
     base_url: &str,
     bearer: &str,
@@ -692,21 +717,7 @@ pub fn maven_upload_bundle(
     }
 }
 
-pub(crate) const MAVEN_GATE: OwnerGate = OwnerGate {
-    tool: "maven_deploy",
-    action: "staging",
-    credentials: &["MAVEN_USERNAME", "MAVEN_PASSWORD"],
-    approved: "MAVEN_PUBLISH_APPROVED",
-};
-
-pub struct MavenLive {
-    pub username: String,
-    pub password: String,
-    pub signer: Option<MavenSigner>,
-    pub unsigned: bool,
-}
-
-pub fn maven_live_gate(
+pub(crate) fn maven_live_gate(
     env: &dyn Fn(&str) -> String,
     version: &str,
 ) -> Result<MavenLive, MavenError> {
@@ -738,8 +749,6 @@ pub fn maven_live_gate(
         unsigned,
     })
 }
-
-const MAVEN_CENTRAL_READ_URL: &str = "https://repo1.maven.org/maven2";
 
 fn japicmp_changes(output: &str) -> Vec<String> {
     output
@@ -827,22 +836,7 @@ fn maven_api_compare(
     })
 }
 
-#[derive(Default)]
-pub struct MavenLaunch<'a> {
-    pub jar_rloc: &'a str,
-    pub pom_rloc: &'a str,
-    pub sources_rloc: &'a str,
-    pub javadoc_rloc: &'a str,
-    pub group: &'a str,
-    pub artifact: &'a str,
-    pub version: &'a str,
-    pub api_compat: &'a str,
-    pub api_baseline: &'a str,
-    pub japicmp_rloc: &'a str,
-    pub java_rloc: &'a str,
-}
-
-pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
     let MavenLaunch {
         jar_rloc,
         pom_rloc,
@@ -857,15 +851,15 @@ pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
         java_rloc,
     } = *spec;
     if argv.len() > 2 {
-        eprintln!(
+        stderr_line(format_args!(
             "maven_deploy: this deploy target takes at most an output directory; the file repo is exactly the files pinned at analysis time"
-        );
+        ));
         return 1;
     }
     if !version.is_empty()
         && let Err(error) = maven_coordinates_check(group, artifact, version)
     {
-        eprintln!("maven_deploy: {error}");
+        stderr_line(format_args!("maven_deploy: {error}"));
         return 1;
     }
     let Some(run) = DeployRun::start(
@@ -894,7 +888,7 @@ pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
     };
     let version = version.as_str();
     if let Err(error) = maven_coordinates_check(group, artifact, version) {
-        eprintln!("maven_deploy: {error}");
+        stderr_line(format_args!("maven_deploy: {error}"));
         return 1;
     }
     let mut extra: Vec<(&str, PathBuf)> = Vec::new();
@@ -909,9 +903,9 @@ pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
     }
     let mode = ApiCheckMode::parse(api_compat);
     let (Some(mode), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
-        eprintln!(
+        stderr_line(format_args!(
             "maven_deploy: invalid api_compat '{api_compat}' or api_baseline '{api_baseline}'"
-        );
+        ));
         return 1;
     };
     if mode != ApiCheckMode::Off {
@@ -934,7 +928,7 @@ pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
             return 1;
         }
     }
-    let classified: Vec<(&str, &Path)> = extra.iter().map(|(c, p)| (*c, p.as_path())).collect();
+    let classified: Vec<(&str, &Path)> = extra.iter().map(|pair| (pair.0, pair.1.as_path())).collect();
     let files = MavenFiles {
         jar: &jar,
         pom: &pom,
@@ -948,15 +942,15 @@ pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
                 return 1;
             }
         };
-        let names: Vec<&str> = classified.iter().map(|(c, _)| *c).collect();
+        let names: Vec<&str> = classified.iter().map(|pair| pair.0).collect();
         if let Some(error) = maven_central_completeness_error(&names) {
-            eprintln!("{error}");
+            stderr_line(format_args!("{error}"));
             return 1;
         }
         let workdir = match tempfile_stage_dir("maven-deploy-") {
             Ok(dir) => dir,
             Err(error) => {
-                eprintln!("maven_deploy: {error}");
+                stderr_line(format_args!("maven_deploy: {error}"));
                 return 1;
             }
         };
@@ -973,15 +967,15 @@ pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
         let bundle = match bundle {
             Ok(bundle) => bundle,
             Err(error) => {
-                eprintln!("maven_deploy: {error}");
+                stderr_line(format_args!("maven_deploy: {error}"));
                 return 1;
             }
         };
         if live.unsigned {
-            println!(
+            stdout_line(format_args!(
                 "maven_deploy: unsigned staging recorded (MAVEN_ALLOW_UNSIGNED=1 with owner approval; no GPG signature attached)"
-            );
-            println!("maven_deploy: Central Portal validation rejects unsigned bundles");
+            ));
+            stdout_line(format_args!("maven_deploy: Central Portal validation rejects unsigned bundles"));
         }
         let name = format!("{group}:{artifact}:{version}");
         match http::client()
@@ -996,13 +990,13 @@ pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
                 )
             }) {
             Ok(id) => {
-                println!(
+                stdout_line(format_args!(
                     "maven_deploy: uploaded {name} to {MAVEN_PUBLISHER_URL} as deployment {id}"
-                );
-                println!(
+                ));
+                stdout_line(format_args!(
                     "maven_deploy: not published yet; validate and publish the deployment in the Central Portal"
-                );
-                println!("  https://central.sonatype.com/publishing/deployments");
+                ));
+                stdout_line(format_args!("  https://central.sonatype.com/publishing/deployments"));
                 return 0;
             }
             Err(error) => {
@@ -1026,20 +1020,20 @@ pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
     match maven_build_file_repo(&files, outdir, group, artifact, version, signer.as_ref()) {
         Ok(house) => {
             let build_mode = deploy_build_mode();
-            println!(
+            stdout_line(format_args!(
                 "maven_deploy: staged {group}:{artifact}:{version} (build_mode: {build_mode})"
-            );
-            println!("  repo: {}", house.display());
-            println!("  url: file://{}", house.display());
-            println!("  signed: {}", if signer.is_some() { "yes" } else { "no" });
+            ));
+            stdout_line(format_args!("  repo: {}", house.display()));
+            stdout_line(format_args!("  url: file://{}", house.display()));
+            stdout_line(format_args!("  signed: {}", if signer.is_some() { "yes" } else { "no" }));
             for known in MAVEN_CENTRAL_CLASSIFIERS {
-                let present = classified.iter().any(|(c, _)| *c == known);
-                println!("  {known}: {}", if present { "yes" } else { "no" });
+                let present = classified.iter().any(|pair| pair.0 == known);
+                stdout_line(format_args!("  {known}: {}", if present { "yes" } else { "no" }));
             }
             0
         }
         Err(error) => {
-            eprintln!("maven_deploy: {error}");
+            stderr_line(format_args!("maven_deploy: {error}"));
             1
         }
     }
@@ -1047,6 +1041,36 @@ pub fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use pgp::composed::SignedPublicKey;
+
+    fn maven_verify_detached(
+        public_armored: &str,
+        data: &[u8],
+        asc: &str,
+    ) -> Result<(), MavenError> {
+        let (public, _) = SignedPublicKey::from_armor_single(public_armored.as_bytes())
+            .map_err(MavenError::SigningKey)?;
+        let (signature, _) =
+            DetachedSignature::from_armor_single(asc.as_bytes()).map_err(MavenError::Signature)?;
+        if signature.verify(&public, data).is_ok()
+            || public
+                .public_subkeys
+                .iter()
+                .any(|sub| signature.verify(sub, data).is_ok())
+        {
+            Ok(())
+        } else {
+            Err(MavenError::SignatureMismatch)
+        }
+    }
+
+    use std::env;
+    use std::io::Cursor;
+    use std::net::TcpListener;
+    use std::os::unix::fs::symlink;
+    use std::sync::mpsc;
+    use std::sync::mpsc::Receiver;
+    use std::thread;
     use super::*;
     use crate::resolve_runfile;
     use crate::test_support::{env_test_in_child, scratch_dir, with_env};
@@ -1093,7 +1117,7 @@ pub(crate) mod tests {
         )
     }
 
-    fn gate_env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> String + 'a {
+    fn gate_env<'input>(vars: &'input [(&'input str, &'input str)]) -> impl Fn(&str) -> String + 'input {
         move |key: &str| {
             vars.iter()
                 .find(|(name, _)| *name == key)
@@ -1148,7 +1172,7 @@ pub(crate) mod tests {
         let scratch = scratch_dir();
         let jar = dx_testing::env_file("MAVEN_DEMO_JAR");
         let pom = dx_testing::env_file("MAVEN_DEMO_POM");
-        let jar_bytes = std::fs::read(&jar).expect("read jar");
+        let jar_bytes = fs::read(&jar).expect("read jar");
         assert!(jar_bytes.starts_with(b"PK\x03\x04"), "jar is not a zip");
         let (secret, public) = test_key(true);
         let signer = MavenSigner::from_armored(&secret, PASSPHRASE).expect("signer");
@@ -1170,19 +1194,19 @@ pub(crate) mod tests {
             ("maven_demo-0.0.0.jar", &jar),
             ("maven_demo-0.0.0.pom", &pom),
         ] {
-            let staged = std::fs::read(dir.join(base)).expect("staged");
-            assert_eq!(staged, std::fs::read(src).expect("source"), "{base}");
+            let staged = fs::read(dir.join(base)).expect("staged");
+            assert_eq!(staged, fs::read(src).expect("source"), "{base}");
             for (suffix, digest) in maven_checksums(&staged) {
                 let written =
-                    std::fs::read_to_string(dir.join(format!("{base}.{suffix}"))).expect("sum");
+                    fs::read_to_string(dir.join(format!("{base}.{suffix}"))).expect("sum");
                 assert_eq!(written, digest, "{base}.{suffix}");
                 assert!(
                     written
                         .chars()
-                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                        .all(|ch| ch.is_ascii_hexdigit() && !ch.is_ascii_uppercase())
                 );
             }
-            let asc = std::fs::read_to_string(dir.join(format!("{base}.asc"))).expect("asc");
+            let asc = fs::read_to_string(dir.join(format!("{base}.asc"))).expect("asc");
             assert!(asc.starts_with("-----BEGIN PGP SIGNATURE-----"), "{asc}");
             maven_verify_detached(&public, &staged, &asc).expect("signature verifies");
             let mut tampered = staged.clone();
@@ -1212,10 +1236,10 @@ pub(crate) mod tests {
     #[test]
     fn maven_verify_accepts_gnupg_fixture() {
         let public =
-            std::fs::read_to_string(dx_testing::env_file("MAVEN_GNUPG_PUBKEY")).expect("pubkey");
-        let payload = std::fs::read(dx_testing::env_file("MAVEN_GNUPG_PAYLOAD")).expect("payload");
+            fs::read_to_string(dx_testing::env_file("MAVEN_GNUPG_PUBKEY")).expect("pubkey");
+        let payload = fs::read(dx_testing::env_file("MAVEN_GNUPG_PAYLOAD")).expect("payload");
         let asc =
-            std::fs::read_to_string(dx_testing::env_file("MAVEN_GNUPG_SIGNATURE")).expect("asc");
+            fs::read_to_string(dx_testing::env_file("MAVEN_GNUPG_SIGNATURE")).expect("asc");
         maven_verify_detached(&public, &payload, &asc).expect("gnupg signature verifies");
         let mut flipped = payload.clone();
         flipped[0] ^= 1;
@@ -1232,7 +1256,7 @@ pub(crate) mod tests {
             maven_pom_metadata_error(good.as_bytes(), "com.example", "demo", "1.0.0"),
             None
         );
-        let fixture = std::fs::read(dx_testing::env_file("MAVEN_DEMO_POM")).expect("pom fixture");
+        let fixture = fs::read(dx_testing::env_file("MAVEN_DEMO_POM")).expect("pom fixture");
         assert_eq!(
             maven_pom_metadata_error(&fixture, "com.example", "maven_demo", "0.0.0"),
             None
@@ -1436,11 +1460,11 @@ pub(crate) mod tests {
 
     fn staged_house(scratch: &Path) -> PathBuf {
         let jar = scratch.join("maven_demo-1.0.0.jar");
-        std::fs::write(&jar, b"maven-demo-jar-bytes").expect("write jar");
+        fs::write(&jar, b"maven-demo-jar-bytes").expect("write jar");
         let pom = scratch.join("maven_demo-1.0.0.pom");
-        std::fs::write(&pom, central_pom("com.example", "maven_demo", "1.0.0")).expect("pom");
+        fs::write(&pom, central_pom("com.example", "maven_demo", "1.0.0")).expect("pom");
         let outdir = scratch.join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         maven_build_file_repo(
             &MavenFiles {
                 jar: &jar,
@@ -1477,20 +1501,20 @@ pub(crate) mod tests {
     }
 
     struct Stub {
+        request: Receiver<Vec<u8>>,
         url: String,
-        request: std::sync::mpsc::Receiver<Vec<u8>>,
     }
 
     fn stub_server(status: &str, body: String) -> Stub {
         use std::io::{Read as _, Write as _};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!(
             "http://{}/api/v1/publisher/",
             listener.local_addr().expect("addr")
         );
-        let (send, request) = std::sync::mpsc::channel();
+        let (send, request) = mpsc::channel();
         let status = status.to_owned();
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept");
             let mut seen = Vec::new();
             let mut buf = [0u8; 8192];
@@ -1599,7 +1623,7 @@ pub(crate) mod tests {
 
     #[test]
     fn maven_upload_reports_unreachable_host() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let addr = listener.local_addr().expect("addr");
         drop(listener);
         let url = format!("http://{addr}/api/v1/publisher/");
@@ -1623,8 +1647,8 @@ pub(crate) mod tests {
             "prog".to_owned(),
             outdir.path().to_string_lossy().into_owned(),
         ];
-        let jar = std::env::var("MAVEN_DEMO_JAR").expect("jar rloc");
-        let pom = std::env::var("MAVEN_DEMO_POM").expect("pom rloc");
+        let jar = env::var("MAVEN_DEMO_JAR").expect("jar rloc");
+        let pom = env::var("MAVEN_DEMO_POM").expect("pom rloc");
         let cleared = [
             "DX_DEPLOY_LIVE",
             "MAVEN_PUBLISH_APPROVED",
@@ -1653,7 +1677,7 @@ pub(crate) mod tests {
                 &argv,
             )
         };
-        assert_eq!(with_env(&vars, run), 0);
+        assert_eq!(with_env(&vars, run), 0_i32);
         let dir = outdir
             .path()
             .join("maven_demo-repo/com/example/maven_demo/0.0.0");
@@ -1663,13 +1687,13 @@ pub(crate) mod tests {
         let (secret, public) = test_key(false);
         vars.push(("MAVEN_GPG_KEY", Some(&secret)));
         vars.push(("MAVEN_GPG_PASSPHRASE", Some(PASSPHRASE)));
-        assert_eq!(with_env(&vars, run), 0);
-        let jar_bytes = std::fs::read(dir.join("maven_demo-0.0.0.jar")).expect("jar");
-        let asc = std::fs::read_to_string(dir.join("maven_demo-0.0.0.jar.asc")).expect("asc");
+        assert_eq!(with_env(&vars, run), 0_i32);
+        let jar_bytes = fs::read(dir.join("maven_demo-0.0.0.jar")).expect("jar");
+        let asc = fs::read_to_string(dir.join("maven_demo-0.0.0.jar.asc")).expect("asc");
         maven_verify_detached(&public, &jar_bytes, &asc).expect("verifies");
-        let staged: Vec<String> = std::fs::read_dir(&dir)
+        let staged: Vec<String> = fs::read_dir(&dir)
             .expect("list")
-            .map(|entry| std::fs::read_to_string(entry.expect("entry").path()).unwrap_or_default())
+            .map(|entry| fs::read_to_string(entry.expect("entry").path()).unwrap_or_default())
             .collect();
         assert!(
             staged
@@ -1678,7 +1702,7 @@ pub(crate) mod tests {
         );
         vars.pop();
         vars.push(("MAVEN_GPG_PASSPHRASE", Some("wrong")));
-        assert_eq!(with_env(&vars, run), 1);
+        assert_eq!(with_env(&vars, run), 1_i32);
     }
 
     #[cfg(unix)]
@@ -1697,7 +1721,7 @@ pub(crate) mod tests {
         let japicmp = scratch.join("japicmp.jar");
         let jar = scratch.join("new.jar");
         let old_jar = scratch.join("old.jar");
-        std::fs::write(&old_jar, b"old").expect("old jar");
+        fs::write(&old_jar, b"old").expect("old jar");
         let outcome = maven_api_compare((&java, &japicmp), "1.2.0", &jar, &old_jar).expect("ran");
         assert_eq!(
             outcome,
@@ -1706,7 +1730,7 @@ pub(crate) mod tests {
                 changes: vec!["---! REMOVED METHOD: PUBLIC(-) void gone()".to_owned()],
             }
         );
-        let logged = std::fs::read_to_string(&log).expect("args");
+        let logged = fs::read_to_string(&log).expect("args");
         for flag in [
             "--only-incompatible",
             "--error-on-binary-incompatibility",
@@ -1720,15 +1744,15 @@ pub(crate) mod tests {
 
     #[test]
     fn maven_api_compare_with_real_japicmp() {
-        let Some(java) = std::env::var("MAVEN_API_JAVA")
+        let Some(java) = env::var("MAVEN_API_JAVA")
             .ok()
-            .filter(|v| !v.is_empty())
+            .filter(|item| !item.is_empty())
         else {
-            println!("skipped: run under Bazel for the managed JDK and the japicmp pin");
+            stdout_line(format_args!("skipped: run under Bazel for the managed JDK and the japicmp pin"));
             return;
         };
         let resolve = |name: &str| {
-            let rloc = std::env::var(name).expect(name);
+            let rloc = env::var(name).expect(name);
             resolve_runfile(&rloc).expect(name)
         };
         let java = java
@@ -1766,11 +1790,11 @@ pub(crate) mod tests {
     fn maven_repo_builds_layout() {
         let scratch = scratch_dir();
         let jar = scratch.path().join("maven_demo-0.0.0.jar");
-        std::fs::write(&jar, b"maven-demo-jar-bytes-v1").expect("write jar");
+        fs::write(&jar, b"maven-demo-jar-bytes-v1").expect("write jar");
         let pom = scratch.path().join("maven_demo-0.0.0.pom");
-        std::fs::write(&pom, central_pom("com.example", "maven_demo", "0.0.0")).expect("write pom");
+        fs::write(&pom, central_pom("com.example", "maven_demo", "0.0.0")).expect("write pom");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let house = maven_build_file_repo(
             &MavenFiles {
                 jar: &jar,
@@ -1800,11 +1824,11 @@ pub(crate) mod tests {
     fn maven_file_repo_rejects_empty_coordinates() {
         let scratch = scratch_dir();
         let jar = scratch.path().join("demo.jar");
-        std::fs::write(&jar, b"jar").expect("write jar");
+        fs::write(&jar, b"jar").expect("write jar");
         let pom = scratch.path().join("demo.pom");
-        std::fs::write(&pom, b"pom").expect("write pom");
+        fs::write(&pom, b"pom").expect("write pom");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         for (group, artifact, version) in [("", "a", "1"), ("g", "", "1"), ("g", "a", "")] {
             let error = maven_build_file_repo(
                 &MavenFiles {
@@ -1827,12 +1851,12 @@ pub(crate) mod tests {
     fn maven_file_repo_rejects_escaping_coordinates() {
         let scratch = scratch_dir();
         let jar = scratch.path().join("demo.jar");
-        std::fs::write(&jar, b"jar").expect("write jar");
+        fs::write(&jar, b"jar").expect("write jar");
         let pom = scratch.path().join("demo.pom");
-        std::fs::write(&pom, b"pom").expect("write pom");
+        fs::write(&pom, b"pom").expect("write pom");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
-        let before = std::fs::read_dir(scratch.path()).expect("list").count();
+        fs::create_dir_all(&outdir).expect("outdir");
+        let before = fs::read_dir(scratch.path()).expect("list").count();
         for (group, artifact, version) in [
             (".example", "a", "1"),
             ("com.", "a", "1"),
@@ -1862,22 +1886,22 @@ pub(crate) mod tests {
             assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         }
         assert_eq!(
-            std::fs::read_dir(scratch.path()).expect("list").count(),
+            fs::read_dir(scratch.path()).expect("list").count(),
             before
         );
-        assert_eq!(std::fs::read_dir(&outdir).expect("list").count(), 0);
+        assert_eq!(fs::read_dir(&outdir).expect("list").count(), 0);
     }
 
     #[test]
     fn maven_file_repo_keeps_qualified_versions() {
         let scratch = scratch_dir();
         let jar = scratch.path().join("demo.jar");
-        std::fs::write(&jar, b"jar").expect("write jar");
+        fs::write(&jar, b"jar").expect("write jar");
         let pom = scratch.path().join("demo.pom");
-        std::fs::write(&pom, central_pom("com.example", "demo", "1.0-SNAPSHOT+b5"))
+        fs::write(&pom, central_pom("com.example", "demo", "1.0-SNAPSHOT+b5"))
             .expect("write pom");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let house = maven_build_file_repo(
             &MavenFiles {
                 jar: &jar,
@@ -1899,13 +1923,13 @@ pub(crate) mod tests {
 
     fn classified_inputs(scratch: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
         let jar = scratch.join("in.jar");
-        std::fs::write(&jar, b"jar").expect("jar");
+        fs::write(&jar, b"jar").expect("jar");
         let pom = scratch.join("in.pom");
-        std::fs::write(&pom, central_pom("com.example", "demo", "1")).expect("pom");
+        fs::write(&pom, central_pom("com.example", "demo", "1")).expect("pom");
         let src = scratch.join("s.jar");
-        std::fs::write(&src, b"sources").expect("src");
+        fs::write(&src, b"sources").expect("src");
         let doc = scratch.join("d.jar");
-        std::fs::write(&doc, b"javadoc").expect("doc");
+        fs::write(&doc, b"javadoc").expect("doc");
         (jar, pom, src, doc)
     }
 
@@ -1917,8 +1941,8 @@ pub(crate) mod tests {
         let (other, _) = test_key(false);
         let other = MavenSigner::from_armored(&other, PASSPHRASE).expect("other signer");
         let file = scratch.path().join("a.jar");
-        std::fs::write(&file, b"payload").expect("write");
-        let asc = std::fs::read_to_string(maven_sign_detached(&signer, &file).expect("sign"))
+        fs::write(&file, b"payload").expect("write");
+        let asc = fs::read_to_string(maven_sign_detached(&signer, &file).expect("sign"))
             .expect("asc");
         signer.verify(b"payload", &asc).expect("good signature");
         assert!(signer.verify(b"tampered", &asc).is_err());
@@ -1931,7 +1955,7 @@ pub(crate) mod tests {
         let scratch = scratch_dir();
         let (jar, pom, src, doc) = classified_inputs(scratch.path());
         let out = scratch.path().join("out");
-        std::fs::create_dir_all(&out).expect("out");
+        fs::create_dir_all(&out).expect("out");
         let (secret, public) = test_key(true);
         let signer = MavenSigner::from_armored(&secret, PASSPHRASE).expect("signer");
         let classified = [("sources", src.as_path()), ("javadoc", doc.as_path())];
@@ -1950,13 +1974,13 @@ pub(crate) mod tests {
                     "{base}.{suffix}"
                 );
             }
-            let bytes = std::fs::read(dir.join(base)).expect("bytes");
-            let asc = std::fs::read_to_string(dir.join(format!("{base}.asc"))).expect("asc");
+            let bytes = fs::read(dir.join(base)).expect("bytes");
+            let asc = fs::read_to_string(dir.join(format!("{base}.asc"))).expect("asc");
             maven_verify_detached(&public, &bytes, &asc).expect("verifies");
         }
         let first = maven_bundle_zip(&house).expect("zip");
         assert_eq!(first, maven_bundle_zip(&house).expect("zip again"));
-        let names = dx_archive::zip_names(std::io::Cursor::new(first)).expect("names");
+        let names = dx_archive::zip_names(Cursor::new(first)).expect("names");
         for want in [
             "demo-1-sources.jar",
             "demo-1-javadoc.jar.asc",
@@ -1986,7 +2010,7 @@ pub(crate) mod tests {
         let scratch = scratch_dir();
         let (jar, pom, src, _) = classified_inputs(scratch.path());
         let out = scratch.path().join("out");
-        std::fs::create_dir_all(&out).expect("out");
+        fs::create_dir_all(&out).expect("out");
         for classified in [
             vec![("", src.as_path())],
             vec![("..", src.as_path())],
@@ -2011,10 +2035,10 @@ pub(crate) mod tests {
         let (jar, pom, src, _) = classified_inputs(scratch.path());
         let out = scratch.path().join("out");
         let dir = out.join("demo-repo/com/example/demo/1");
-        std::fs::create_dir_all(&dir).expect("dir");
+        fs::create_dir_all(&dir).expect("dir");
         let victim = scratch.path().join("victim");
-        std::fs::write(&victim, b"keep").expect("victim");
-        std::os::unix::fs::symlink(&victim, dir.join("demo-1-sources.jar")).expect("link");
+        fs::write(&victim, b"keep").expect("victim");
+        symlink(&victim, dir.join("demo-1-sources.jar")).expect("link");
         let classified = [("sources", src.as_path())];
         let files = MavenFiles {
             jar: &jar,
@@ -2024,7 +2048,7 @@ pub(crate) mod tests {
         let error = maven_build_file_repo(&files, &out, "com.example", "demo", "1", None)
             .expect_err("symlink");
         assert!(error.to_string().contains("refusing symlink"), "{error}");
-        assert_eq!(std::fs::read(&victim).expect("read"), b"keep");
+        assert_eq!(fs::read(&victim).expect("read"), b"keep");
         let files = MavenFiles {
             jar: &jar,
             pom: &pom,
@@ -2050,15 +2074,15 @@ pub(crate) mod tests {
     fn maven_file_repo_rejects_symlinked_parents() {
         let scratch = scratch_dir();
         let jar = scratch.path().join("demo.jar");
-        std::fs::write(&jar, b"jar").expect("write jar");
+        fs::write(&jar, b"jar").expect("write jar");
         let pom = scratch.path().join("demo.pom");
-        std::fs::write(&pom, b"pom").expect("write pom");
+        fs::write(&pom, b"pom").expect("write pom");
         let outdir = scratch.path().join("out");
-        std::fs::create_dir_all(&outdir).expect("outdir");
+        fs::create_dir_all(&outdir).expect("outdir");
         let outside = scratch.path().join("outside");
-        std::fs::create_dir_all(&outside).expect("outside");
-        std::fs::write(outside.join("sentinel"), b"keep").expect("sentinel");
-        std::os::unix::fs::symlink(&outside, outdir.join("demo-repo")).expect("link");
+        fs::create_dir_all(&outside).expect("outside");
+        fs::write(outside.join("sentinel"), b"keep").expect("sentinel");
+        symlink(&outside, outdir.join("demo-repo")).expect("link");
         let error = maven_build_file_repo(
             &MavenFiles {
                 jar: &jar,
@@ -2073,9 +2097,9 @@ pub(crate) mod tests {
         )
         .expect_err("symlinked repo");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-        assert_eq!(std::fs::read_dir(&outside).expect("list").count(), 1);
+        assert_eq!(fs::read_dir(&outside).expect("list").count(), 1);
         assert_eq!(
-            std::fs::read(outside.join("sentinel")).expect("read"),
+            fs::read(outside.join("sentinel")).expect("read"),
             b"keep"
         );
     }

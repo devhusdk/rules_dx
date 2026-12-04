@@ -418,12 +418,7 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
         }
     }
     if let Some(on) = warnings_as_errors {
-        writeln!(
-            out,
-            "\n# {WARNINGS_COMMENT}\n{}",
-            warnings_flag(repo, on)
-        )
-        .unwrap_or_default();
+        writeln!(out, "\n# {WARNINGS_COMMENT}\n{}", warnings_flag(repo, on)).unwrap_or_default();
     }
     out
 }

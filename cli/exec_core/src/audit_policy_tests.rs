@@ -1,5 +1,5 @@
-use std::fs;
 use super::{PolicyError, load_security_policy, today_utc};
+use std::fs;
 
 #[test]
 fn a_pinned_date_makes_the_audit_date_reproducible() {

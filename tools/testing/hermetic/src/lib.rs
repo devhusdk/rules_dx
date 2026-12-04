@@ -10,6 +10,7 @@ use core::sync::atomic::AtomicU32;
 use core::sync::atomic::Ordering;
 use dx_nested::compose;
 use dx_nested::record;
+use std::collections::BTreeMap;
 use std::env;
 use std::env::consts::ARCH;
 use std::env::consts::EXE_SUFFIX;
@@ -19,9 +20,8 @@ use std::fs::File;
 use std::fs::OpenOptions;
 use std::fs::Permissions;
 use std::path;
-use std::process;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::process;
 use std::process::Command;
 use std::time::Instant;
 
@@ -1256,10 +1256,7 @@ fn timeline(out: &Path, line: &str) {
         return;
     }
     let path = logs.join("timeline.log");
-    if let Ok(mut file) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path)
         && let Err(err) = writeln!(file, "{line}")
     {
         eprintln!("cannot write {}: {err}", path.display());
@@ -2374,13 +2371,8 @@ pub fn bazel_real(stdout: &str) -> Result<PathBuf, String> {
 fn find_bazelisk(chosen: Option<&str>, path: &str) -> Result<PathBuf, String> {
     if let Some(chosen) = chosen.filter(|chosen| !chosen.is_empty()) {
         let mut chosen = PathBuf::from(chosen);
-        let exe = PathBuf::from(format!(
-            "{}{}",
-            chosen.display(),
-            EXE_SUFFIX
-        ));
-        if !EXE_SUFFIX.is_empty() && chosen.extension().is_none() && exe.is_file()
-        {
+        let exe = PathBuf::from(format!("{}{}", chosen.display(), EXE_SUFFIX));
+        if !EXE_SUFFIX.is_empty() && chosen.extension().is_none() && exe.is_file() {
             chosen = exe;
         }
         if !native(&chosen) {
@@ -3201,9 +3193,7 @@ fn run_all(
     )?;
     fs::create_dir_all(root.join("bin"))
         .map_err(|err| format!("cannot create {}: {err}", root.display()))?;
-    let bazelisk = root
-        .join("bin")
-        .join(format!("bazelisk{}", EXE_SUFFIX));
+    let bazelisk = root.join("bin").join(format!("bazelisk{}", EXE_SUFFIX));
     copy(&found, &bazelisk)?;
     executable(&bazelisk)?;
     let shim_dir = root.join("bin").join("shims");
@@ -3425,8 +3415,7 @@ fn run_all(
                 expect: Expect::Fail(marker),
             })?;
         }
-        let downloaded =
-            record::downloads(&fs::read(&download_log).unwrap_or_default());
+        let downloaded = record::downloads(&fs::read(&download_log).unwrap_or_default());
         set(evidence, "downloads", json!(downloaded));
         return Ok(());
     }
@@ -3535,11 +3524,7 @@ fn run_all(
         "target",
         json!({"machines": unique_machines(&built)}),
     );
-    set(
-        evidence,
-        "exec",
-        json!({"os": OS, "arch": ARCH}),
-    );
+    set(evidence, "exec", json!({"os": OS, "arch": ARCH}));
     set(evidence, "artifacts", json!(built));
     let (ambient_marker, network_marker, home_marker) = markers(OS);
     for (name, marker) in [
@@ -3585,8 +3570,7 @@ fn run_all(
         )],
         expect: Expect::Pass,
     })?;
-    let module =
-        fs::read_to_string(session.workspace.join("MODULE.bazel")).unwrap_or_default();
+    let module = fs::read_to_string(session.workspace.join("MODULE.bazel")).unwrap_or_default();
     let mut refetched = refetch_candidates(
         record::contexts(&fs::read(&refetch_log).unwrap_or_default()),
         &module,
@@ -3674,8 +3658,7 @@ fn run_all(
             let output_base = PathBuf::from(windows_output_base(&warm));
             let detected = detected_windows_sh(&output_base);
             set(evidence, "sh_toolchain", json!(detected));
-            let system_root =
-                env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
+            let system_root = env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
             if let Some(detected) = &detected {
                 check_windows_sh(detected, &system_root)?;
             }

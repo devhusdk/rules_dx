@@ -1,5 +1,5 @@
-use jsonschema::draft202012;
 use crate::*;
+use jsonschema::draft202012;
 use serde_json::{Value, json};
 
 const SCHEMA: &str = include_str!("../schema/events.schema.json");

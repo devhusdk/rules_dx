@@ -1,8 +1,8 @@
 //! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::fs;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 
 use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use dx_semver::Version;
@@ -454,8 +454,8 @@ fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<Stri
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let source = fs::read_to_string(&file)
-            .map_err(|error| Error::new(format!("{shown}: {error}")))?;
+        let source =
+            fs::read_to_string(&file).map_err(|error| Error::new(format!("{shown}: {error}")))?;
         for requirement in
             requirements(&source).map_err(|error| Error::new(format!("{shown}: {error}")))?
         {

@@ -285,10 +285,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
             panic!("{missing}: {error:?}");
         };
         assert_eq!(read.path(), dir.join(missing), "{error}");
-        assert!(
-            Error::source(&error).is_some(),
-            "{missing}: {error:?}"
-        );
+        assert!(Error::source(&error).is_some(), "{missing}: {error:?}");
     }
 }
 

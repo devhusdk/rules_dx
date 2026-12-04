@@ -8,9 +8,7 @@ use core::error::Error;
 pub fn invalid_token(error: &clap::Error) -> String {
     match error.get(ContextKind::InvalidArg) {
         Some(ContextValue::String(token)) => token.clone(),
-        Some(ContextValue::Strings(tokens)) => {
-            tokens.first().cloned().unwrap_or_default()
-        }
+        Some(ContextValue::Strings(tokens)) => tokens.first().cloned().unwrap_or_default(),
         _ => String::new(),
     }
 }
@@ -70,9 +68,7 @@ pub fn parse_error(error: &clap::Error, args: &[String]) -> String {
     let kind = error.kind();
     if kind == ErrorKind::UnknownArgument {
         let mut message = format!("unknown flag {:?}", unknown_token(error, args));
-        if let Some(ContextValue::String(arg)) =
-            error.get(ContextKind::SuggestedArg)
-        {
+        if let Some(ContextValue::String(arg)) = error.get(ContextKind::SuggestedArg) {
             message.push_str(&format!("; did you mean {arg}?"));
         }
         message
@@ -91,8 +87,7 @@ pub fn parse_error(error: &clap::Error, args: &[String]) -> String {
             None => format!("invalid value {value:?} for {flag}"),
         }
     } else if kind == ErrorKind::MissingRequiredArgument
-        && let Some(ContextValue::Strings(missing)) =
-            error.get(ContextKind::InvalidArg)
+        && let Some(ContextValue::Strings(missing)) = error.get(ContextKind::InvalidArg)
         && !missing.is_empty()
     {
         let noun = if missing.len() == 1 {
@@ -120,11 +115,11 @@ pub fn first_line(error: &clap::Error) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use clap::error::ContextKind;
     use clap::error::ContextValue;
     use clap::error::ErrorKind;
     use core::iter;
-    use super::*;
 
     #[test]
     fn leading_flag_names_the_bare_flag() {
@@ -158,10 +153,7 @@ mod tests {
             .expect_err("args must be rejected")
     }
 
-    fn with_context(
-        kind: ContextKind,
-        value: ContextValue,
-    ) -> clap::Error {
+    fn with_context(kind: ContextKind, value: ContextValue) -> clap::Error {
         let mut error = clap::Error::new(ErrorKind::InvalidValue);
         error.insert(kind, value);
         error

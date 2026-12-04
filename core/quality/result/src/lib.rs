@@ -1,11 +1,11 @@
 //! The result crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use clap as _;
 use core::fmt::Debug;
 use dx_path::proto_validate;
-use std::collections::BTreeSet;
-use clap as _;
 use prost as _;
+use std::collections::BTreeSet;
 use tracing as _;
 
 /// The build deps module.

@@ -1,3 +1,4 @@
+use super::*;
 use core::time::Duration;
 use std::env;
 use std::env::consts::ARCH;
@@ -7,7 +8,6 @@ use std::fs;
 use std::fs::File;
 use std::fs::Permissions;
 use std::time::SystemTime;
-use super::*;
 
 fn manifest_for(label: &str, languages: &[&str]) -> Manifest {
     Manifest {
@@ -586,8 +586,7 @@ fn verify_accepts_appimage_evidence_with_an_elf_machine() {
 }
 
 fn runfiles_manifest() -> Manifest {
-    let rel =
-        env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
+    let rel = env::var("DX_HERMETIC_MANIFEST").expect("DX_HERMETIC_MANIFEST names the manifest");
     let text =
         fs::read_to_string(dx_testing::resolve_runfiles(&rel)).expect("manifest is readable");
     let mut value: serde_json::Value = serde_json::from_str(&text).expect("manifest is JSON");
@@ -2155,16 +2154,12 @@ fn copy_latest_profile_takes_the_newest_trace() {
         let path = base.join(name);
         fs::write(&path, name).unwrap();
         let file = File::options().write(true).open(&path).unwrap();
-        file.set_modified(now - Duration::from_secs(age))
-            .unwrap();
+        file.set_modified(now - Duration::from_secs(age)).unwrap();
     }
     fs::write(base.join("other.gz"), "other").unwrap();
     let dest = dir.path().join("probe.profile.gz");
     copy_latest_profile(&base, &dest);
-    assert_eq!(
-        fs::read_to_string(&dest).unwrap(),
-        "command-new.profile.gz"
-    );
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "command-new.profile.gz");
 
     let empty = dir.path().join("empty");
     fs::create_dir_all(&empty).unwrap();

@@ -147,8 +147,7 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
             "{key}={name} arch={arch} platform={sdk} minos={newest}\n"
         ));
     }
-    fs::write(Path::new(report), text).map_err(|error: Error| -> Failure {
-        usage(format!("cannot write {report}: {error}"))
-    })?;
+    fs::write(Path::new(report), text)
+        .map_err(|error: Error| -> Failure { usage(format!("cannot write {report}: {error}")) })?;
     Ok(0)
 }

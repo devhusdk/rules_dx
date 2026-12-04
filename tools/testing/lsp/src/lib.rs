@@ -1,15 +1,15 @@
 //! The lsp crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::cell::RefCell;
+use core::fmt;
 use core::fmt::Display;
 use core::fmt::Formatter;
-use core::fmt;
 use core::str;
 use std::fs;
-use std::process::ChildStdin;
-use core::cell::RefCell;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::ChildStdin;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -213,11 +213,7 @@ impl Session {
     ///
     /// Returns an error when the operation fails.
     #[inline]
-    pub fn spawn(
-        binary: &Path,
-        args: &[&str],
-        vars: &[(String, String)],
-    ) -> Result<Self, Error> {
+    pub fn spawn(binary: &Path, args: &[&str], vars: &[(String, String)]) -> Result<Self, Error> {
         let mut command = Command::new(binary);
         command.args(args).env_clear();
         for (key, value) in vars {
@@ -839,8 +835,8 @@ pub fn first_location(result: &serde_json::Value, what: &str) -> Result<serde_js
 
 #[cfg(test)]
 mod tests {
-    use core::iter;
     use super::*;
+    use core::iter;
 
     #[test]
     fn lsp_frame_round_trip() {

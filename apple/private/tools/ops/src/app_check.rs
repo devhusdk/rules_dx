@@ -1,6 +1,6 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Error;
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::util::{Failure, Outcome, reject, unzip, usage};

@@ -67,9 +67,7 @@ pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, Policy
 #[inline]
 pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, PolicyError> {
     match read_workspace_text(workspace, rel) {
-        Err(PolicyError::Read { error, .. }) if error.kind() == ErrorKind::NotFound => {
-            Ok(None)
-        }
+        Err(PolicyError::Read { error, .. }) if error.kind() == ErrorKind::NotFound => Ok(None),
         other => other.map(Some),
     }
 }
@@ -80,9 +78,7 @@ pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, P
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn load_security_policy(
-    workspace: &Path,
-) -> Result<SecurityPolicy, PolicyError> {
+pub fn load_security_policy(workspace: &Path) -> Result<SecurityPolicy, PolicyError> {
     let text = read_policy_text(workspace, "security.toml")?;
     exception::load_security(text.as_deref()).map_err(PolicyError::SecurityInvalid)
 }

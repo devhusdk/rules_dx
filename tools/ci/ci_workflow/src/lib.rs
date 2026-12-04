@@ -1,8 +1,8 @@
 //! The ci workflow crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::sync::OnceLock;
 use serde_json::Value;
+use std::sync::OnceLock;
 
 use dx_testing::read_runfiles;
 

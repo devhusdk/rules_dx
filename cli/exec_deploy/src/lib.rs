@@ -8,20 +8,20 @@
     clippy::wildcard_enum_match_arm
 )]
 
-use dx_plan::plan::quality;
-use dx_plan::resolve::DeployInfo;
-use dx_plan::resolve::QueryRunner;
-use std::fs;
-use std::path::Path;
 use dx_exec_core::common::{
     AppExit, CODE_DEPLOY_NEEDS_HUMAN, Env, Failure, app_signalled_line, pre_exec, report_failure,
     resolve_failed, run_bazel, run_bazel_app,
 };
 use dx_plan::args::{BuildMode, Command, DX_BUILD_MODE_ENV, Invocation, resolve_build_mode};
+use dx_plan::plan::quality;
 use dx_plan::plan::{BuildPlan, plan_deploy_build, plan_deploy_run, shell_join};
 use dx_plan::reports::plan_reports;
+use dx_plan::resolve::DeployInfo;
+use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::{ResolveError, check_deployable, deploy_label_hint, resolve_deploy};
+use std::fs;
 use std::io::Write;
+use std::path::Path;
 
 const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
 
@@ -59,12 +59,7 @@ fn deploy_build_mode(invocation: &Invocation, build_mode_raw: &str) -> BuildMode
     )
 }
 
-fn write_artifact_notes(
-    err: &mut dyn Write,
-    workspace: &Path,
-    label: &str,
-    info: &DeployInfo,
-) {
+fn write_artifact_notes(err: &mut dyn Write, workspace: &Path, label: &str, info: &DeployInfo) {
     if !info.size_budget.is_empty() {
         dx_output::write_stderr(
             err,
@@ -273,8 +268,7 @@ fn publish_command(invocation: &Invocation, label: &str) -> String {
     }
     words.push(label.to_owned());
     if !invocation.app_args().is_empty() {
-        let (safe, withheld) =
-            quality::partition_provenance_options(invocation.app_args());
+        let (safe, withheld) = quality::partition_provenance_options(invocation.app_args());
         words.push("--".to_owned());
         words.extend(safe);
         words.extend(withheld);
@@ -302,9 +296,9 @@ fn size_line(workspace: &Path, stamp: &str, budget: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
     use super::{publish_command, size_line};
     use dx_plan::args::parse;
+    use std::path::Path;
 
     #[test]
     fn publish_command_keeps_the_mode_flag_and_app_args() {

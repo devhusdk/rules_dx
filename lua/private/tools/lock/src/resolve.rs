@@ -3,9 +3,9 @@
 
 mod rockspec;
 
-use std::fs;
 use core::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,

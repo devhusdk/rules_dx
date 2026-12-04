@@ -3,13 +3,13 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
+use crate::fatbin::{library_search_paths, needed_libraries};
+use crate::machine;
 use core::any::Any;
 use core::fmt::Debug;
 use core::iter;
-use std::fs;
-use crate::fatbin::{library_search_paths, needed_libraries};
-use crate::machine;
 use dx_deploy_tools::{archive_extract, archive_listing};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

@@ -1,9 +1,9 @@
 //! The semver crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::cmp::Ordering;
 use core::iter;
 use core::str::FromStr;
-use core::cmp::Ordering;
 
 #[derive(Debug, thiserror::Error)]
 /// The version error.

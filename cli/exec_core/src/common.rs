@@ -1,22 +1,11 @@
-use core::cell::RefCell;
-use core::fmt::Display;
-use core::fmt::Formatter;
-use core::fmt;
-use core::str;
 use crate::bazel_hint;
 use crate::guidance;
-use dx_plan::disk;
-use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
-use dx_plan::disk::WARN_BELOW_ENV;
-use dx_plan::reports;
-use dx_plan::resolve;
-use dx_plan::resolve::ResolveError;
-use dx_process::capture;
-use std::collections::BTreeSet;
-use std::env;
-use std::fs;
-use std::fs::File;
-use std::sync::Mutex;
+use core::cell::Cell;
+use core::cell::RefCell;
+use core::fmt;
+use core::fmt::Display;
+use core::fmt::Formatter;
+use core::str;
 use dx_apply::{FileSystem, RealFileSystem};
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
@@ -25,12 +14,23 @@ use dx_output::{
     Severity, Span, command_started, notice_event, write_event,
 };
 use dx_plan::args::Invocation;
+use dx_plan::disk;
+use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
+use dx_plan::disk::WARN_BELOW_ENV;
+use dx_plan::reports;
 use dx_plan::reports::Destination;
+use dx_plan::resolve;
 use dx_plan::resolve::QueryRunner;
+use dx_plan::resolve::ResolveError;
+use dx_process::capture;
 use dx_process::{Runner, broken_pipe_code, operational_code, pre_exec_code, stdout_io_code};
-use core::cell::Cell;
+use std::collections::BTreeSet;
+use std::env;
+use std::fs;
+use std::fs::File;
 use std::io::{self, BufReader, Write};
 use std::path::Path;
+use std::sync::Mutex;
 
 pub use crate::failure::{
     CODE_ANALYSIS_FAILED, CODE_APPLICATION_FAILED, CODE_BAZEL_FAILED, CODE_DISK_FULL,
@@ -366,11 +366,7 @@ pub fn git_output(
     what: &str,
     args: &[&str],
 ) -> Result<Vec<u8>, dx_error::DxError> {
-    let mut git_argv = vec![
-        capture::git_program()
-            .to_string_lossy()
-            .into_owned(),
-    ];
+    let mut git_argv = vec![capture::git_program().to_string_lossy().into_owned()];
     git_argv.extend(args.iter().map(ToString::to_string));
     let result = runner
         .run_query(&git_argv, workspace)
@@ -454,10 +450,7 @@ impl PhaseKind {
     #[inline]
     pub fn continues(self, apply: bool) -> bool {
         match self {
-            Self::Selection
-            | Self::Host
-            | Self::Cancelled
-            | Self::GenerateFailed => false,
+            Self::Selection | Self::Host | Self::Cancelled | Self::GenerateFailed => false,
             Self::Compile => !apply,
             Self::Clean
             | Self::Findings
@@ -1281,10 +1274,8 @@ fn warn_low_disk(
     if dx_process::is_ci() {
         return Ok(());
     }
-    let below =
-        disk::warn_below(env::var(WARN_BELOW_ENV).ok().as_deref());
-    let Some((path, free)) =
-        disk::low(&|p| runner.free_disk_bytes(p), workspace, argv, below)
+    let below = disk::warn_below(env::var(WARN_BELOW_ENV).ok().as_deref());
+    let Some((path, free)) = disk::low(&|p| runner.free_disk_bytes(p), workspace, argv, below)
     else {
         return Ok(());
     };
@@ -1313,12 +1304,8 @@ fn host_failure(
         return None;
     }
     let (path, free) = disk::shortage(&|p| runner.free_disk_bytes(p), workspace, argv)?;
-    let mut failure = Failure::new(
-        CODE_DISK_FULL,
-        &disk::full_message(code, &path, free),
-        code,
-    )
-    .without_usage();
+    let mut failure =
+        Failure::new(CODE_DISK_FULL, &disk::full_message(code, &path, free), code).without_usage();
     failure.status = Some(code);
     failure.phase = Some("execute");
     Some(report_failure(output, out, err, &failure))

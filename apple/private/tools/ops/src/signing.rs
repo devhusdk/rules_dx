@@ -1,8 +1,8 @@
 use crate::xcode::CODESIGN;
+use std::collections::{BTreeSet, HashMap};
 use std::env;
 use std::fs;
 use std::fs::File;
-use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::util::{Env, Failure, exit_code, usage};

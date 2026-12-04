@@ -1,11 +1,11 @@
-use core::ops::Add;
 use crate::diagnostics::Excerpt;
+use crate::severity::Severity;
+use crate::validation::{OutputError, check_correlation, check_path, parse_digest};
+use core::ops::Add;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Error;
 use std::io::Write;
-use crate::severity::Severity;
-use crate::validation::{OutputError, check_correlation, check_path, parse_digest};
-use serde_json::{Value, json};
 
 /// The schema major.
 pub const SCHEMA_MAJOR: u64 = 4;
@@ -1548,21 +1548,20 @@ pub fn write_event(writer: &mut dyn Write, event: &Value) -> Result<(), OutputEr
             event: name.clone(),
         });
     }
-    let mut buf =
-        serde_json::to_vec(event).map_err(|e| OutputError::from(Error::from(e)))?;
+    let mut buf = serde_json::to_vec(event).map_err(|e| OutputError::from(Error::from(e)))?;
     buf.push(b'\n');
     writer.write_all(&buf).map_err(OutputError::from)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::diagnostics::Excerpt;
+    use serde_json::Value;
     use std::io::Error;
     use std::io::ErrorKind;
     use std::io::Result;
     use std::io::Write;
-    use super::*;
-    use serde_json::Value;
 
     #[test]
     fn failure_events_carry_cause_status_and_excerpt() {
@@ -2490,10 +2489,7 @@ mod tests {
         struct BrokenPipe;
         impl Write for BrokenPipe {
             fn write(&mut self, _buf: &[u8]) -> Result<usize> {
-                Err(Error::new(
-                    ErrorKind::BrokenPipe,
-                    "broken pipe",
-                ))
+                Err(Error::new(ErrorKind::BrokenPipe, "broken pipe"))
             }
             fn flush(&mut self) -> Result<()> {
                 Ok(())

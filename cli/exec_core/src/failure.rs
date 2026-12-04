@@ -1,20 +1,20 @@
 use crate::bazel_hint;
+use crate::common::{CODE_INVALID_RESULT, emit_event, flush_out, stdout_output_code};
 use crate::guidance;
+use dx_output::{
+    Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
+};
 use dx_plan::args::Command;
 use dx_plan::args::help;
+use dx_plan::resolve::{QueryFailure, ResolveError};
 use dx_plan::slots::SLOTS_BUSY_CODE;
 use dx_plan::slots::Stop;
+use dx_process::{interrupted, interrupted_code, operational_code, pre_exec_code};
+use std::io::Write;
 use std::panic;
 use std::panic::PanicHookInfo;
 use std::sync::OnceLock;
 use std::thread;
-use crate::common::{CODE_INVALID_RESULT, emit_event, flush_out, stdout_output_code};
-use dx_output::{
-    Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
-};
-use dx_plan::resolve::{QueryFailure, ResolveError};
-use dx_process::{interrupted, interrupted_code, operational_code, pre_exec_code};
-use std::io::Write;
 
 /// The code invalid arguments.
 pub const CODE_INVALID_ARGUMENTS: &str = "invalid_arguments";
@@ -140,9 +140,7 @@ impl Cause {
                 Self::Collection
             }
             "report_failed" => Self::Report,
-            "disk_full" | "server_crashed" | "server_out_of_memory" | "path_too_long" => {
-                Self::Host
-            }
+            "disk_full" | "server_crashed" | "server_out_of_memory" | "path_too_long" => Self::Host,
             "bazel_signalled" => Self::Unknown,
             _ => Self::Operational,
         }
@@ -390,18 +388,12 @@ pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, sign
 
 /// Implements slot stop.
 #[inline]
-pub fn slot_stop(
-    output: OutputMode,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    stop: Stop,
-) -> i32 {
+pub fn slot_stop(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, stop: Stop) -> i32 {
     match stop {
         Stop::Signal(signo) => cancel(output, out, err, signo),
         Stop::Busy(holder) => {
             let message = format!("no build slot freed in time (held by {holder})");
-            let failure =
-                Failure::new(SLOTS_BUSY_CODE, &message, 1).without_usage();
+            let failure = Failure::new(SLOTS_BUSY_CODE, &message, 1).without_usage();
             report_failure(output, out, err, &failure)
         }
     }
@@ -493,8 +485,8 @@ pub fn report_failure(
 
 #[cfg(test)]
 mod tests {
-    use core::str;
     use crate::common;
+    use core::str;
     use dx_plan::slots::Stop;
     use std::path::PathBuf;
     #[test]

@@ -256,6 +256,7 @@ pub fn write_stderr(err: &mut dyn Write, text: Arguments<'_>) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::env;
     use std::fs;
     use std::io::Error;
@@ -265,7 +266,6 @@ mod tests {
     use std::path::Path;
     use std::process;
     use std::process::Command;
-    use super::*;
 
     fn discard(path: &Path) {
         if let Err(error) = fs::remove_file(path)
@@ -618,8 +618,7 @@ mod tests {
             fs::write(sentinel, b"ok").expect("sentinel");
             return;
         }
-        let sentinel =
-            env::temp_dir().join(format!("dx-output-no-color-{}", process::id()));
+        let sentinel = env::temp_dir().join(format!("dx-output-no-color-{}", process::id()));
         discard(&sentinel);
         let before = env::var_os("NO_COLOR");
         let spawn = |mode: &str| {

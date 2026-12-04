@@ -5,9 +5,9 @@
     reason = "runs local tools that exit on their own"
 )]
 
+use serde as _;
 use std::env;
 use std::fs;
-use serde as _;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 use thiserror as _;

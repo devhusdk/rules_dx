@@ -1,10 +1,10 @@
 //! The print crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::fs;
-use std::process;
 use clap::Parser;
 use quality_result::{decode_validated, proto};
+use std::fs;
+use std::process;
 use thiserror as _;
 
 fn severity_name(value: i32) -> &'static str {

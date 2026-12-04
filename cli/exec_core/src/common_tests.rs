@@ -18,13 +18,13 @@ fn from_bazel_exit_classifies_every_code() {
     }
 }
 
+use super::*;
 use crate::guidance::EVIDENCE_GAP_NEXT;
 use dx_plan::args;
 use dx_plan::disk;
 use dx_plan::resolve::QueryResult;
 use std::fs;
 use std::fs::File;
-use super::*;
 
 #[test]
 fn actions_line_formats_action_counts() {
@@ -50,8 +50,8 @@ fn actions_line_formats_action_counts() {
         "dx: 20 actions, 6 executed, 14 cached\n"
     );
 }
-use dx_output::{FinishedCounts, command_finished};
 use core::cell::RefCell;
+use dx_output::{FinishedCounts, command_finished};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -1227,11 +1227,7 @@ struct GitStub {
 }
 
 impl QueryRunner for GitStub {
-    fn run_query(
-        &self,
-        _argv: &[String],
-        _cwd: &Path,
-    ) -> io::Result<QueryResult> {
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         Ok(QueryResult {
             code: self.code,
             stdout: Vec::new(),

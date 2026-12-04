@@ -34,8 +34,8 @@ pub mod xcode;
 
 use std::env;
 use std::io::Error;
-use std::process::ExitCode;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use util::{Failure, Outcome, System, process_env};
 use xcode::Tools;

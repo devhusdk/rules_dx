@@ -1,5 +1,5 @@
-use dx_plan::plan::quality;
 use dx_plan::args::{HintScope, QualityRequest};
+use dx_plan::plan::quality;
 
 pub use dx_plan::plan::shell_quote as quote;
 
@@ -143,11 +143,11 @@ pub const EVIDENCE_GAP_NEXT: &str =
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use dx_plan::args;
+    use dx_plan::args::Command;
     use dx_plan::args::UmbrellaOrigin;
     use dx_testing::cli;
-    use super::*;
-    use dx_plan::args::Command;
     pub fn request() -> QualityRequest {
         request_of(&[
             "lint",
@@ -273,8 +273,7 @@ mod tests {
     #[test]
     fn startup_option_secrets_are_withheld() {
         let mut secret = request();
-        secret.bazel_startup_options =
-            cli::strings(&["--host_jvm_args=-Dauth.token=hunter2"]);
+        secret.bazel_startup_options = cli::strings(&["--host_jvm_args=-Dauth.token=hunter2"]);
         let line = apply_hint(&secret, 1);
         assert!(!line.contains("hunter2"), "{line}");
         assert!(
@@ -309,8 +308,7 @@ mod tests {
     #[test]
     fn safe_only_options_add_no_note() {
         let mut safe = request();
-        safe.bazel_options =
-            cli::strings(&["--config=ci", "--remote_cache=grpcs://cache.example"]);
+        safe.bazel_options = cli::strings(&["--config=ci", "--remote_cache=grpcs://cache.example"]);
         let line = apply_hint(&safe, 1);
         assert!(
             line.ends_with("-- --config=ci --remote_cache=grpcs://cache.example"),

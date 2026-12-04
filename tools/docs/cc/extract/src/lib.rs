@@ -1,14 +1,14 @@
 //! The extract crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::fmt::Write as _;
 use core::mem;
 use documentation_ir::tool;
 use quick_xml::escape;
 use quick_xml::events::BytesStart;
-use std::path::Path;
 use std::collections::{BTreeMap, BTreeSet};
-use core::fmt::Write as _;
 use std::fs;
+use std::path::Path;
 
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,

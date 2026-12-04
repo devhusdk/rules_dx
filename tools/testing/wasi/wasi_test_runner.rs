@@ -1,6 +1,6 @@
 //! The wasi test runner crate.
-use std::env;
 use std::collections::BTreeMap;
+use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
 

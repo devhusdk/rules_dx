@@ -1,18 +1,18 @@
 //! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use ruzstd::decoding::StreamingDecoder;
-use std::fs;
-use std::io::Cursor;
-use std::io::Error;
-use std::io;
-use std::io::Write;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
+use ruzstd::decoding::StreamingDecoder;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io;
+use std::io::Cursor;
+use std::io::Error;
 use std::io::Read;
+use std::io::Write;
 
 #[must_use]
 /// Implements main candidates.
@@ -376,20 +376,17 @@ fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, 
                 bytes: Vec::new(),
                 exceeded: false,
             };
-            lzma_rs::xz_decompress(&mut Cursor::new(bytes), &mut tar).map_err(
-                |error| {
-                    if tar.exceeded {
-                        format!("xz stream exceeds {XZ_TAR_LIMIT} bytes")
-                    } else {
-                        error.to_string()
-                    }
-                },
-            )?;
+            lzma_rs::xz_decompress(&mut Cursor::new(bytes), &mut tar).map_err(|error| {
+                if tar.exceeded {
+                    format!("xz stream exceeds {XZ_TAR_LIMIT} bytes")
+                } else {
+                    error.to_string()
+                }
+            })?;
             dx_archive::visit_tar(tar.bytes.as_slice(), LIMITS, members.add(wanted))
         }
         Kind::TarZst => {
-            let decoder = StreamingDecoder::new(bytes)
-                .map_err(|error| error.to_string())?;
+            let decoder = StreamingDecoder::new(bytes).map_err(|error| error.to_string())?;
             dx_archive::visit_tar(decoder, LIMITS, members.add(wanted))
         }
     }

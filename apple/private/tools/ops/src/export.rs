@@ -1,10 +1,10 @@
 use crate::signing;
+use std::collections::BTreeSet;
 use std::fs;
 use std::fs::File;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
 
 use crate::signing::{
     Flags, Keychain, absolute, base64_decode, caller, codesign, detail, entries, fingerprint, keys,

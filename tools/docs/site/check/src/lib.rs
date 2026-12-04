@@ -6,10 +6,10 @@ pub mod rendered;
 
 use core::error::Error;
 use core::fmt::Display;
-use std::path::PathBuf;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
+use std::path::PathBuf;
 
 use documentation_ir::tool::{PathIoError, path_io};
 

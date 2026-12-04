@@ -1,6 +1,9 @@
+//! The crate.
 use dx_lock::{Args, Error, Outcome, run};
 use dx_lock_testing::FixtureFetch;
 use perl_lock::{Cpan, packages, parse_requires, parse_snapshot};
+use std::fs;
+use std::path::Path;
 
 const CPANFILE: &str = "requires 'Text::CSV', '== 2.06';\nrequires \"Clone::PP\", '== 1.09';\n";
 
@@ -33,8 +36,8 @@ fn archives() -> FixtureFetch {
 fn set() -> tempfile::TempDir {
     let hub = dx_families::hub("cpan").expect("cpan is registered");
     let dir = tempfile::tempdir().expect("set directory");
-    std::fs::write(dir.path().join(&hub.manifest), CPANFILE).expect("manifest");
-    std::fs::write(
+    fs::write(dir.path().join(&hub.manifest), CPANFILE).expect("manifest");
+    fs::write(
         dir.path().join(hub.state.as_deref().expect("state")),
         SNAPSHOT,
     )
@@ -42,7 +45,7 @@ fn set() -> tempfile::TempDir {
     dir
 }
 
-fn lock(dir: &std::path::Path, archives: &FixtureFetch) -> Result<Outcome, Error> {
+fn lock(dir: &Path, archives: &FixtureFetch) -> Result<Outcome, Error> {
     let hub = dx_families::hub("cpan").expect("cpan is registered");
     run(
         &Cpan::spec(hub),

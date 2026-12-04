@@ -3,11 +3,10 @@ mod preview_server;
 
 #[cfg(test)]
 mod tests {
-    use super::preview_server;
     use core::ops::Deref;
     use core::ops::DerefMut;
     use dx_site_browser::{Browser, wait_for};
-    use preview_server::{Server, firefox_binary, search_query, user_site};
+    use super::preview_server::{Server, firefox_binary, search_query, user_site};
     use std::collections::BTreeSet;
     use std::path::Path;
 

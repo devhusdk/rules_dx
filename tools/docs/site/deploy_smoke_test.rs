@@ -3,7 +3,6 @@ mod preview_server;
 
 #[cfg(test)]
 mod tests {
-    use super::preview_server;
     use dx_site_check::rendered::asset;
     use dx_testing::serde_json;
     use std::env;
@@ -12,7 +11,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use dx_site_browser::{Browser, wait_for};
-    use preview_server::{Server, firefox_binary, search_query, user_site};
+    use super::preview_server::{Server, firefox_binary, search_query, user_site};
 
     const DEPLOYED_URL: &str = "DX_PAGES_URL";
     const READINESS_DEADLINE: Duration = Duration::from_secs(30);

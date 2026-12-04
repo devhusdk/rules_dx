@@ -1,8 +1,8 @@
-pub(crate) struct Tag<'a> {
-    pub name: &'a str,
-    pub attrs: &'a str,
+pub(crate) struct Tag<'input> {
+    pub attrs: &'input str,
     pub empty: bool,
-    pub tail: &'a str,
+    pub name: &'input str,
+    pub tail: &'input str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -18,12 +18,12 @@ pub(crate) fn tags(xml: &str) -> Tags<'_> {
     Tags { rest: xml }
 }
 
-pub(crate) struct Tags<'a> {
-    rest: &'a str,
+pub(crate) struct Tags<'input> {
+    rest: &'input str,
 }
 
-impl<'a> Iterator for Tags<'a> {
-    type Item = Result<Tag<'a>, Unterminated>;
+impl<'input> Iterator for Tags<'input> {
+    type Item = Result<Tag<'input>, Unterminated>;
 
     fn next(&mut self) -> Option<Self::Item> {
         'markup: loop {
@@ -77,7 +77,7 @@ pub(crate) fn attribute(attrs: &str, key: &str) -> Option<String> {
     while let Some((name, tail)) = rest.split_once('=') {
         let name = name.trim();
         let mut quoted = tail.trim_start().chars();
-        let quote = quoted.next().filter(|c| *c == '"' || *c == '\'')?;
+        let quote = quoted.next().filter(|ch| *ch == '"' || *ch == '\'')?;
         let (value, after) = quoted.as_str().split_once(quote)?;
         if name == key {
             return Some(unescape(value));

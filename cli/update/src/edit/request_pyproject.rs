@@ -15,7 +15,7 @@ fn widen_requirement(
 ) -> Result<Option<String>, EditError> {
     let trimmed = requirement.trim_start();
     let name_end = trimmed
-        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+        .find(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
         .unwrap_or(trimmed.len());
     let (name, rest) = trimmed.split_at(name_end);
     if pep503_name(name) != pep503_name(package) {
@@ -31,7 +31,7 @@ fn widen_requirement(
                 .find(']')
                 .ok_or_else(|| unsupported(format!("unterminated extras in {requirement:?}")))?;
             let (extras, after_extras) = after_name
-                .split_at_checked(close + 2)
+                .split_at_checked(close.saturating_add(2))
                 .ok_or_else(|| unsupported(format!("unterminated extras in {requirement:?}")))?;
             (extras, after_extras.trim_start())
         }
@@ -206,12 +206,19 @@ lint = ["ruff>=0.1"]
     fn missing_and_ambiguous_requirements_fail() {
         assert!(matches!(
             widen(PYPROJECT, "absent", "1.0.0"),
-            Err(EditError::NotFound { .. })
+            Err(EditError::NotFound {
+                manifest: _,
+                package: _
+            })
         ));
         let twice = "[project]\ndependencies = [\"a>=1\"]\n[dependency-groups]\ng = [\"a>=2\"]\n";
         assert!(matches!(
             widen(twice, "a", "3.0.0"),
-            Err(EditError::Ambiguous { count: 2, .. })
+            Err(EditError::Ambiguous {
+                count: 2,
+                manifest: _,
+                package: _
+            })
         ));
     }
 
@@ -220,7 +227,10 @@ lint = ["ruff>=0.1"]
         let text = "[project]\ndependencies = [\"a @ https://example.com/a.whl\"]\n";
         assert!(matches!(
             widen(text, "a", "1.0.0"),
-            Err(EditError::UnsupportedManifest { .. })
+            Err(EditError::UnsupportedManifest {
+                manifest: _,
+                reason: _
+            })
         ));
     }
 }

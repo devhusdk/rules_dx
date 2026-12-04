@@ -1,5 +1,8 @@
 use super::*;
+use quality_runner::entry;
 use serde_json::json;
+use std::fs;
+use std::path;
 
 fn roots() -> Roots {
     Roots {
@@ -118,11 +121,11 @@ fn run_returns_the_runner_output_and_removes_its_files() {
     let dir = tempfile::tempdir().unwrap();
     let requests = vec![("a".to_owned(), request())];
     let outcome = run(&requests, &roots(), dir.path(), "t", &|request, output| {
-        assert!(std::fs::read(request).is_ok());
-        std::fs::write(output, b"result").map_err(|error| error.to_string())
+        assert!(fs::read(request).is_ok());
+        fs::write(output, b"result").map_err(|error| error.to_string())
     });
     assert_eq!(outcome.results, vec![b"result".to_vec()]);
-    assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
+    assert!(fs::read_dir(dir.path()).unwrap().next().is_none());
 }
 
 #[test]
@@ -146,11 +149,11 @@ fn broken_links(result: &[u8]) -> Vec<String> {
 #[test]
 fn online_replay_reports_a_broken_link_on_a_local_server() {
     let lychee =
-        std::path::absolute(dx_testing::env_file("DX_TEST_LYCHEE")).expect("absolute lychee path");
+        path::absolute(dx_testing::env_file("DX_TEST_LYCHEE")).expect("absolute lychee path");
     let base = dx_exec_quality_testing::serve_links();
     let exec = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(exec.path().join("docs")).unwrap();
-    std::fs::write(
+    fs::create_dir_all(exec.path().join("docs")).unwrap();
+    fs::write(
         exec.path().join("docs/README.md"),
         format!("# Links\n\n[up]({base}/ok)\n\n[gone]({base}/missing)\n"),
     )
@@ -170,7 +173,7 @@ fn online_replay_reports_a_broken_link_on_a_local_server() {
         scratch.path(),
         "e2e",
         &|request, output| {
-            quality_runner::entry::run_request(request, output, Some("link-check"))
+            entry::run_request(request, output, Some("link-check"))
                 .map_err(|error| error.to_string())
         },
     );

@@ -10,7 +10,7 @@ fn json_mixed_applied_and_not_applied_fail_together() {
     let original_b = std::fs::read(harness.workspace.join("src/b.py")).expect("source");
     harness.write_source("src/b.py", "z = 2\n");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json", "--include-edits"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
@@ -48,10 +48,10 @@ fn json_mixed_applied_and_not_applied_fail_together() {
         events_of_kind(&events, "mutation")
     );
     let finished = event(&events, "command_finished");
-    assert_eq!(finished["exit_code"], serde_json::json!(1));
+    assert_eq!(finished["exit_code"], serde_json::json!(1_i32));
     assert_eq!(
         finished["changes"],
-        serde_json::json!({"create": 0, "modify": 2, "applied": 1, "refused": 1})
+        serde_json::json!({"create": 0_i32, "modify": 2_i32, "applied": 1_i32, "refused": 1_i32})
     );
 }
 
@@ -63,9 +63,9 @@ fn json_changes_emit_in_sorted_path_order_despite_reversed_arrival() {
         harness.replacement_in("src/a.py", b"y"),
     ];
     let bytes = harness.paths_result(&["src/a.py", "src/b.py"], changes);
-    harness.results.insert("//test:corpus".to_owned(), bytes);
+    drop(harness.results.insert("//test:corpus".to_owned(), bytes));
     let (code, out, _) = harness.run(&["lint", "--output=json"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
@@ -75,10 +75,10 @@ fn json_changes_emit_in_sorted_path_order_despite_reversed_arrival() {
         b"a = 1\n"
     );
     let events = json_events(&out);
-    let changes = events_of_kind(&events, "change");
-    assert_eq!(changes.len(), 2);
-    assert_eq!(changes[0]["path"], serde_json::json!("src/a.py"));
-    assert_eq!(changes[1]["path"], serde_json::json!("src/b.py"));
+    let changes_2 = events_of_kind(&events, "change");
+    assert_eq!(changes_2.len(), 2);
+    assert_eq!(changes_2[0]["path"], serde_json::json!("src/a.py"));
+    assert_eq!(changes_2[1]["path"], serde_json::json!("src/b.py"));
 }
 
 #[test]
@@ -94,12 +94,12 @@ fn missing_source_is_unreadable() {
             replacement: b"y".to_vec(),
         }],
     );
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![Harness::diagnostic("unused", true)], vec![change]),
-    );
+    ));
     let (code, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("Not applied: src/missing.py (unreadable_source)"));
 }
 
@@ -117,12 +117,12 @@ fn out_of_bounds_edit_is_invalid() {
             replacement: b"x".to_vec(),
         }],
     );
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![Harness::diagnostic("unused", true)], vec![change]),
-    );
+    ));
     let (code, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
@@ -133,7 +133,7 @@ fn out_of_bounds_edit_is_invalid() {
 #[test]
 fn multibyte_split_edit_is_invalid() {
     let mut harness = Harness::new("multibyte-split");
-    harness.write_source("src/a.py", "héllo\n");
+    harness.write_source("src/a.py", "h\u{e9}llo\n");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
     let change = harness.replacement_at(
         "src/a.py",
@@ -144,12 +144,12 @@ fn multibyte_split_edit_is_invalid() {
             replacement: b"X".to_vec(),
         }],
     );
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![Harness::diagnostic("unused", true)], vec![change]),
-    );
+    ));
     let (code, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         original
@@ -177,12 +177,12 @@ fn non_utf8_source_is_invalid_in_apply_mode() {
             replacement: b"y".to_vec(),
         }],
     );
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![Harness::diagnostic("unused", true)], vec![change]),
-    );
+    ));
     let (code, _, err) = harness.run(&["lint", "--apply", "--output=text"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         original
@@ -199,7 +199,7 @@ fn non_utf8_source_is_invalid_in_apply_mode() {
 fn text_apply_names_each_written_file_in_path_order() {
     let harness = two_file_replacements("text-apply-names");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=text"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0_i32);
     assert!(
         out.contains("Applied: src/a.py\nApplied: src/b.py\nApplied 2 file(s).\n"),
         "{out}"
@@ -219,12 +219,12 @@ fn diff_missing_source_fails() {
             replacement: b"y".to_vec(),
         }],
     );
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![change]),
-    );
+    ));
     let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("cannot render patch without verified source for src/missing.py"));
 }
 
@@ -243,12 +243,12 @@ fn diff_non_utf8_source_fails() {
             replacement: b"y".to_vec(),
         }],
     );
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![change]),
-    );
+    ));
     let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("source for src/a.py is not UTF-8 text"));
 }
 
@@ -266,19 +266,19 @@ fn diff_unappliable_edit_fails() {
             replacement: b"x".to_vec(),
         }],
     );
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![change]),
-    );
+    ));
     let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("cannot apply recorded edits for src/a.py"));
 }
 
 #[test]
 fn diff_non_utf8_candidate_fails() {
     let mut harness = Harness::new("diff-candidate");
-    harness.write_source("src/a.py", "héllo\n");
+    harness.write_source("src/a.py", "h\u{e9}llo\n");
     let original = std::fs::read(harness.workspace.join("src/a.py")).expect("source");
     let change = harness.replacement_at(
         "src/a.py",
@@ -289,12 +289,12 @@ fn diff_non_utf8_candidate_fails() {
             replacement: b"X".to_vec(),
         }],
     );
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![change]),
-    );
+    ));
     let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("cannot apply recorded edits for src/a.py"));
 }
 
@@ -312,12 +312,12 @@ fn diff_identical_candidate_fails_render() {
             replacement: b"x".to_vec(),
         }],
     );
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![change]),
-    );
+    ));
     let (code, _, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("dx: diff_failed: failed to render patch"));
 }
 
@@ -325,13 +325,13 @@ fn diff_identical_candidate_fails_render() {
 fn diff_stale_source_fails_render() {
     let mut harness = Harness::new("diff-stale");
     harness.write_source("src/a.py", "x = 1\n");
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![harness.replacement(b"y")]),
-    );
+    ));
     harness.write_source("src/a.py", "z = 2\n");
     let (code, out, err) = harness.run(&["lint", "--diff"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"z = 2\n"
@@ -344,13 +344,13 @@ fn diff_stale_source_fails_render() {
 fn diff_stale_source_is_not_applied_in_apply_mode() {
     let mut harness = Harness::new("diff-stale-default");
     harness.write_source("src/a.py", "x = 1\n");
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![harness.replacement(b"y")]),
-    );
+    ));
     harness.write_source("src/a.py", "z = 2\n");
     let (code, out, err) = harness.run(&["lint", "--apply", "--diff"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"z = 2\n"
@@ -373,15 +373,15 @@ fn diff_stale_source_is_not_applied_in_apply_mode() {
 fn json_apply_marks_remaining_resolution() {
     let mut harness = Harness::new("remaining");
     harness.write_source("src/a.py", "x = 1\n");
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(
             vec![Harness::diagnostic("unused", false)],
             vec![harness.replacement(b"y")],
         ),
-    );
+    ));
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
@@ -392,7 +392,7 @@ fn json_apply_marks_remaining_resolution() {
     assert!(remaining.get("range").is_none(), "{out}");
     let change = event(&events, "change");
     assert_eq!(change["effect"], serde_json::json!("applied"));
-    assert_eq!(change["edit_count"], serde_json::json!(1));
+    assert_eq!(change["edit_count"], serde_json::json!(1_i32));
     assert!(
         change.get("edits").is_none(),
         "no replacement bodies: {out}"
@@ -401,7 +401,7 @@ fn json_apply_marks_remaining_resolution() {
     let finished = event(&events, "command_finished");
     assert_eq!(
         finished["changes"],
-        serde_json::json!({"create": 0, "modify": 1, "applied": 1, "refused": 0})
+        serde_json::json!({"create": 0_i32, "modify": 1_i32, "applied": 1_i32, "refused": 0_i32})
     );
 }
 
@@ -437,12 +437,12 @@ fn json_apply_reports_a_reappearing_finding_once_at_its_written_position() {
     );
     let mut result = quality_result::decode_validated(&bytes).expect("valid result");
     result.terminal_snapshot[0].digest = digest(written).to_vec();
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         quality_result::encode_validated(&result).expect("encode"),
-    );
+    ));
     let (code, out, err) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         written
@@ -456,10 +456,10 @@ fn json_apply_reports_a_reappearing_finding_once_at_its_written_position() {
     let diagnostic = diagnostics[0];
     assert!(diagnostic.get("resolution").is_none(), "{diagnostic}");
     let range = &diagnostic["range"];
-    assert_eq!(range["start_byte"], 4, "{diagnostic}");
-    assert_eq!(range["end_byte"], 11, "{diagnostic}");
-    assert_eq!(range["start_line"], 1, "{diagnostic}");
-    assert_eq!(range["start_column"], 5, "{diagnostic}");
+    assert_eq!(range["start_byte"], 4_i32, "{diagnostic}");
+    assert_eq!(range["end_byte"], 11_i32, "{diagnostic}");
+    assert_eq!(range["start_line"], 1_i32, "{diagnostic}");
+    assert_eq!(range["start_column"], 5_i32, "{diagnostic}");
 }
 
 #[test]
@@ -469,15 +469,15 @@ fn json_apply_marks_not_applied_resolution() {
         ..Harness::new("not-applied")
     };
     harness.write_source("src/a.py", "x = 1\n");
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(
             vec![Harness::diagnostic("unused", true)],
             vec![harness.replacement(b"y")],
         ),
-    );
+    ));
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
@@ -496,7 +496,7 @@ fn json_apply_marks_not_applied_resolution() {
 fn json_apply_drops_applied_fixable_finding() {
     let harness = umbrella_findings("fixed-dropped");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     assert_eq!(
         std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
         b"y = 1\n"
@@ -515,11 +515,11 @@ fn json_apply_drops_applied_fixable_finding() {
     let finished = event(&events, "command_finished");
     assert_eq!(
         finished["diagnostics"],
-        serde_json::json!({"info": 0, "warning": 0, "error": 0})
+        serde_json::json!({"info": 0_i32, "warning": 0_i32, "error": 0_i32})
     );
     assert_eq!(
         finished["changes"],
-        serde_json::json!({"create": 0, "modify": 1, "applied": 1, "refused": 0})
+        serde_json::json!({"create": 0_i32, "modify": 1_i32, "applied": 1_i32, "refused": 0_i32})
     );
 }
 
@@ -527,19 +527,19 @@ fn json_apply_drops_applied_fixable_finding() {
 fn json_counts_cover_all_severities() {
     let mut harness = Harness::new("counts");
     harness.write_source("src/a.py", "x = 1\n");
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(
             vec![
                 Harness::diagnostic_with(
-                    proto::Severity::Info as i32,
+                    i32::from(proto::Severity::Info),
                     "lint-tool",
                     "src/a.py",
                     "note",
                     false,
                 ),
                 Harness::diagnostic_with(
-                    proto::Severity::Error as i32,
+                    i32::from(proto::Severity::Error),
                     "lint-tool",
                     "src/a.py",
                     "broken",
@@ -548,23 +548,23 @@ fn json_counts_cover_all_severities() {
             ],
             vec![],
         ),
-    );
+    ));
     let (code, out, _) = harness.run(&["lint", "--output=json"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     let events = json_events(&out);
     assert_eq!(
         event(&events, "command_finished")["diagnostics"],
-        serde_json::json!({"info": 1, "warning": 0, "error": 1})
+        serde_json::json!({"info": 1_i32, "warning": 0_i32, "error": 1_i32})
     );
 }
 
 fn write_failure(name: &str) -> (Harness, FailingWrites) {
     let mut harness = Harness::new(name);
     harness.write_source("src/a.py", "x = 1\n");
-    harness.results.insert(
+    drop(harness.results.insert(
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![harness.replacement(b"y")]),
-    );
+    ));
     let fs = FailingWrites::new(&[harness.workspace.join("src/a.py")]);
     (harness, fs)
 }
@@ -573,7 +573,7 @@ fn write_failure(name: &str) -> (Harness, FailingWrites) {
 fn diff_apply_write_failure_prints_the_patch_and_fails() {
     let (harness, fs) = write_failure("diff-write-failed");
     let (code, out, err) = harness.run_with_fs(&["format", "--apply", "--diff"], &fs);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(out.contains("--- a/src/a.py"), "{out}");
     assert!(
         err.contains("Not applied: src/a.py (write_failed)"),
@@ -590,7 +590,7 @@ fn diff_apply_with_a_stale_file_prints_the_patch_for_the_rest() {
     let harness = two_file_replacements("diff-stale-partial");
     harness.write_source("src/a.py", "z = 2\n");
     let (code, out, err) = harness.run(&["format", "--apply", "--diff"]);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(out.contains("--- a/src/b.py"), "{out}");
     assert!(!out.contains("src/a.py"), "{out}");
     assert!(
@@ -607,7 +607,7 @@ fn diff_apply_with_a_stale_file_prints_the_patch_for_the_rest() {
 fn write_failure_fails_text_and_json_apply() {
     let (harness, fs) = write_failure("text-write-failed");
     let (code, out, err) = harness.run_with_fs(&["format", "--apply", "--output=text"], &fs);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(
         err.contains("Not applied: src/a.py (write_failed)"),
         "{err}"
@@ -615,21 +615,21 @@ fn write_failure_fails_text_and_json_apply() {
     assert!(err.contains("next: "), "{err}");
     assert!(!out.contains("Applied"), "{out}");
 
-    let (harness, fs) = write_failure("json-write-failed");
-    let (code, out, err) = harness.run_with_fs(&["format", "--apply", "--output=json"], &fs);
-    assert_eq!(code, 1, "{out}{err}");
-    let events = json_events(&out);
+    let (harness_2, fs_2) = write_failure("json-write-failed");
+    let (code_4, out_4, err_2) = harness_2.run_with_fs(&["format", "--apply", "--output=json"], &fs_2);
+    assert_eq!(code_4, 1_i32, "{out_4}{err_2}");
+    let events = json_events(&out_4);
     let change = event(&events, "change");
     assert_eq!(change["effect"], serde_json::json!("refused"));
     assert_eq!(change["reason"], serde_json::json!("write_failed"));
     let finished = event(&events, "command_finished");
-    assert_eq!(finished["exit_code"], serde_json::json!(1));
+    assert_eq!(finished["exit_code"], serde_json::json!(1_i32));
     assert_eq!(
         finished["changes"],
-        serde_json::json!({"create": 0, "modify": 1, "applied": 0, "refused": 1})
+        serde_json::json!({"create": 0_i32, "modify": 1_i32, "applied": 0_i32, "refused": 1_i32})
     );
     assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
+        std::fs::read(harness_2.workspace.join("src/a.py")).expect("source"),
         b"x = 1\n"
     );
 }
@@ -647,7 +647,7 @@ fn write_failure_keeps_the_original_finding_in_sarif() {
         ],
         &fs,
     );
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(
         err.contains("Not applied: src/a.py (write_failed)"),
         "{err}"
@@ -689,9 +689,9 @@ fn json_apply_removes_unused_build_deps() {
         })
         .collect();
     let result = harness.result_full(found.clone(), found, vec![], vec![]);
-    harness.results.insert("//test:corpus".to_owned(), result);
+    drop(harness.results.insert("//test:corpus".to_owned(), result));
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let after =
         std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert!(
@@ -711,7 +711,7 @@ fn json_apply_removes_unused_build_deps() {
 fn unused_dep_is_reported_on_its_build_line_and_apply_removes_it() {
     let harness = unused_build_dep("unused-dep-line");
     let (code, out, _) = harness.run(&["lint", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let finding = json_events(&out)
         .into_iter()
         .find(|event| event["event"] == serde_json::json!("diagnostic"))
@@ -719,12 +719,12 @@ fn unused_dep_is_reported_on_its_build_line_and_apply_removes_it() {
     assert_eq!(finding["path"], serde_json::json!("p/BUILD.bazel"), "{out}");
     assert_eq!(
         finding["range"]["start_line"],
-        serde_json::json!(4),
+        serde_json::json!(4_i32),
         "{out}"
     );
 
-    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    let (code_3, out_3, _) = harness.run(&["lint", "--apply", "--output=json"]);
+    assert_eq!(code_3, 0_i32, "{out_3}");
     let after =
         std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert!(
@@ -762,7 +762,7 @@ fn missing_and_unused_dep(name: &str, missing_label: &str) -> Harness {
         })
         .collect();
     let result = harness.result_full(found.clone(), found, vec![], vec![]);
-    harness.results.insert("//test:corpus".to_owned(), result);
+    drop(harness.results.insert("//test:corpus".to_owned(), result));
     harness
 }
 
@@ -770,21 +770,21 @@ fn missing_and_unused_dep(name: &str, missing_label: &str) -> Harness {
 fn missing_and_unused_deps_are_placed_and_apply_fixes_both() {
     let harness = missing_and_unused_dep("missing-and-unused", "@@//q:needed");
     let (code, out, _) = harness.run(&["lint", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let lines: Vec<i64> = json_events(&out)
         .into_iter()
         .filter(|event| event["event"] == serde_json::json!("diagnostic"))
         .filter(|event| {
             event["message"]
                 .as_str()
-                .is_some_and(|m| m.ends_with("needed"))
+                .is_some_and(|message| message.ends_with("needed"))
         })
         .map(|event| event["range"]["start_line"].as_i64().expect("line"))
         .collect();
     assert_eq!(lines, vec![3], "{out}");
 
-    let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    let (code_2, out_2, _) = harness.run(&["lint", "--apply", "--output=json"]);
+    assert_eq!(code_2, 0_i32, "{out_2}");
     let after =
         std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert_eq!(
@@ -797,7 +797,7 @@ fn missing_and_unused_deps_are_placed_and_apply_fixes_both() {
 fn external_missing_dep_is_reported_and_left_alone() {
     let harness = missing_and_unused_dep("missing-external", "@@x//:y");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let after =
         std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert!(
@@ -809,7 +809,7 @@ fn external_missing_dep_is_reported_and_left_alone() {
         .find(|event| {
             event["message"]
                 .as_str()
-                .is_some_and(|m| m.ends_with("needed"))
+                .is_some_and(|message| message.ends_with("needed"))
         })
         .expect("the external finding stays");
     assert_eq!(finding["path"], serde_json::json!("p/BUILD.bazel"), "{out}");
@@ -831,7 +831,7 @@ fn apply_inserts_an_external_dep_by_its_apparent_name() {
     let harness = missing_and_unused_dep("missing-apparent", "@@+maven+maven//:guava");
     harness.query.script_stdout("{\"maven\": \"+maven+maven\"}");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let after =
         std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     let hub = &dx_families::hub("maven")
@@ -851,7 +851,7 @@ fn external_dep_without_a_mapping_stays_unfixable() {
     let harness = missing_and_unused_dep("missing-unmapped", "@@+maven+maven//:guava");
     harness.query.script_stdout("{\"other\": \"+other+other\"}");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let after =
         std::fs::read_to_string(harness.workspace.join("p/BUILD.bazel")).expect("BUILD file");
     assert!(!after.contains("guava"), "{after}");
@@ -860,7 +860,7 @@ fn external_dep_without_a_mapping_stays_unfixable() {
         .find(|event| {
             event["message"]
                 .as_str()
-                .is_some_and(|m| m.ends_with("needed"))
+                .is_some_and(|message| message.ends_with("needed"))
         })
         .expect("the finding stays");
     assert_ne!(finding["fixable"], serde_json::json!(true), "{out}");
@@ -871,7 +871,7 @@ fn external_dep_without_a_mapping_stays_unfixable() {
 fn main_repo_missing_dep_runs_no_repo_mapping() {
     let harness = missing_and_unused_dep("missing-no-mapping-call", "@@//q:needed");
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     assert!(
         mapping_call(&harness).is_empty(),
         "{:?}",
@@ -898,9 +898,9 @@ fn sarif_reports_a_placed_missing_dep_that_gets_no_edit() {
         label: "@@//p:used".to_owned(),
     });
     let result = harness.result_full(vec![diagnostic.clone()], vec![diagnostic], vec![], vec![]);
-    harness.results.insert("//test:corpus".to_owned(), result);
+    drop(harness.results.insert("//test:corpus".to_owned(), result));
     let (code, out, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(!err.contains("report_failed"), "{err}");
     let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
     assert!(sarif.contains("p/BUILD.bazel"), "{sarif}");

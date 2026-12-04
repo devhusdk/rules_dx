@@ -1,3 +1,5 @@
+use core::error::Error;
+use std::fs;
 use std::path::Path;
 
 use documentation_ir::encode_shard;
@@ -15,15 +17,15 @@ fn args(list: &[&str]) -> Vec<String> {
 fn write(dir: &Path, name: &str, body: &str) {
     let path = dir.join(name);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).expect("parent");
+        fs::create_dir_all(parent).expect("parent");
     }
-    std::fs::write(path, body).expect("write");
+    fs::write(path, body).expect("write");
 }
 
 fn write_shard(dir: &Path, ids: &[&str]) {
     let shard = DocIr {
-        language: "rust".to_string(),
-        package: "demo".to_string(),
+        language: "rust".to_owned(),
+        package: "demo".to_owned(),
         symbols: ids
             .iter()
             .map(|id| Symbol {
@@ -33,7 +35,7 @@ fn write_shard(dir: &Path, ids: &[&str]) {
             .collect(),
     };
     let bytes = encode_shard(&shard).expect("encode");
-    std::fs::write(dir.join("shard.ir.pb"), bytes).expect("write");
+    fs::write(dir.join("shard.ir.pb"), bytes).expect("write");
 }
 
 fn inputs(dir: &Path) -> Inputs {
@@ -70,7 +72,7 @@ fn an_empty_link_target_is_recognised() {
 #[test]
 fn every_inline_target_on_a_line_is_found() {
     let found = inline_targets("[a](one.md) and [b](two.md)");
-    assert_eq!(found, vec!["one.md".to_string(), "two.md".to_string()]);
+    assert_eq!(found, vec!["one.md".to_owned(), "two.md".to_owned()]);
 }
 
 #[test]
@@ -275,7 +277,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
         write_shard(dir, &["rust:demo:T"]);
         write(dir, "guide.md", "# Guide\n");
         write(dir, "records.json", "[]");
-        std::fs::remove_file(dir.join(missing)).expect("remove");
+        fs::remove_file(dir.join(missing)).expect("remove");
         let mut inputs = inputs(dir);
         inputs.records = Some(dir.join("records.json").to_string_lossy().into_owned());
         let error = check(&inputs).unwrap_err();
@@ -283,10 +285,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
             panic!("{missing}: {error:?}");
         };
         assert_eq!(read.path(), dir.join(missing), "{error}");
-        assert!(
-            std::error::Error::source(&error).is_some(),
-            "{missing}: {error:?}"
-        );
+        assert!(Error::source(&error).is_some(), "{missing}: {error:?}");
     }
 }
 
@@ -327,7 +326,7 @@ fn a_search_record_url_must_resolve_to_a_rendered_page() {
 #[test]
 fn links_inside_a_code_fence_are_not_checked() {
     let text = "[a](a.md)\n```powershell\n[Environment]::Set('x')\n[b](b.md)\n```\n[c](c.md)\n";
-    let found = link_targets(&["guide.md".to_string()], &[text.to_string()], "");
+    let found = link_targets(&["guide.md".to_owned()], &[text.to_owned()], "");
     let targets: Vec<&str> = found.iter().map(|(_, target)| target.as_str()).collect();
     assert_eq!(targets, ["a.md", "c.md"]);
 }

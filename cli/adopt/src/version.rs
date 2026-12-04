@@ -1,147 +1,40 @@
-use std::path::Path;
+use std::env::var_os;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
+use dx_atomic_fs::write_atomic;
 use dx_error::DxError;
-use dx_module_bazel::ModuleFile;
+use dx_error::stdio::eprint_line;
+use dx_module_bazel::{ModuleFile, include_rel, load_with_includes};
+use dx_path::state::DX_DIR;
 
 use super::AdoptError;
+use crate::launcher::RELEASE_ASSETS;
+use crate::{LauncherPins, init_apply_command, release_pins};
 
+/// Dx version.
 pub const DX_VERSION: &str = "0.0.3";
+/// Module version.
 pub const MODULE_VERSION: &str = "0.0.3";
 
-#[must_use]
-pub fn pin_is_valid(pin: &str) -> bool {
-    !pin.is_empty() && semver::Version::parse(pin).is_ok()
-}
-
-#[must_use]
-pub fn pin_rewrite_hint() -> String {
-    "dx init --apply".to_owned()
-}
-
-#[must_use]
-pub fn version_move_hint(from: &str, to: &str) -> String {
-    if version_pin_matches_module(from, to) {
-        "dx status".to_owned()
-    } else {
-        format!("dx upgrade --to {to}")
-    }
-}
-
-#[must_use]
-pub fn version_pin_matches_module(dx_version: &str, module_version: &str) -> bool {
-    if dx_version.is_empty() || module_version.is_empty() {
-        return false;
-    }
-    let Ok(dx) = semver::Version::parse(dx_version) else {
-        return false;
-    };
-    let Ok(module) = semver::Version::parse(module_version) else {
-        return false;
-    };
-    dx == module
-}
-
-pub fn read_version_pin(root: &Path) -> Result<String, AdoptError> {
-    let raw = read_pin_file(root)?;
-    let first = raw.lines().next().unwrap_or_default();
-    Ok(first
-        .split_whitespace()
-        .next()
-        .unwrap_or_default()
-        .to_owned())
-}
-
-pub fn read_version_pins(root: &Path) -> Result<crate::LauncherPins, AdoptError> {
-    let raw = read_pin_file(root)?;
-    crate::LauncherPins::from_pin_lines(raw.lines())
-}
-
-fn read_pin_file(root: &Path) -> Result<String, AdoptError> {
-    std::fs::read_to_string(root.join(".dx/pins")).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            AdoptError::MissingVersionPin {
-                command: crate::init_apply_command(root),
-            }
-        } else {
-            AdoptError::ReadVersionPin {
-                detail: format!(".dx/pins: {e}"),
-            }
-        }
-    })
-}
-
-pub fn write_version_pin(root: &Path, version: &str) -> Result<(), AdoptError> {
-    write_version_pins(root, version, &crate::release_pins(version)?)
-}
-
-pub fn refresh_stale_pins(
-    workspace: Option<&Path>,
-    module_version: &str,
-    pins: impl FnOnce() -> Result<crate::LauncherPins, AdoptError>,
-) {
-    let Some(root) = workspace else { return };
-    if matches!(
-        read_version_pin(root),
-        Err(AdoptError::MissingVersionPin { .. })
-    ) {
-        return;
-    }
-    let has_all_hashes = |held: &crate::LauncherPins| {
-        crate::launcher::RELEASE_ASSETS
-            .iter()
-            .all(|asset| held.get(asset).is_some_and(|hash| !hash.is_empty()))
-    };
-    if read_version_pin(root).is_ok_and(|v| v == module_version)
-        && read_version_pins(root).is_ok_and(|held| has_all_hashes(&held))
-    {
-        return;
-    }
-    let Ok(pins) = pins() else { return };
-    if !has_all_hashes(&pins) {
-        return;
-    }
-    if let Err(error) = write_version_pins(root, module_version, &pins) {
-        dx_error::stdio::eprint_line(format_args!("dx: cannot refresh the version pins: {error}"));
-    }
-}
-
-pub fn refresh_stale_pins_from_env() {
-    let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY").map(std::path::PathBuf::from);
-    refresh_stale_pins(workspace.as_deref(), MODULE_VERSION, || {
-        crate::release_pins(MODULE_VERSION)
-    });
-}
-
-pub fn write_version_pins(
-    root: &Path,
-    version: &str,
-    pins: &crate::LauncherPins,
-) -> Result<(), AdoptError> {
-    if version.is_empty() {
-        return Err(AdoptError::EmptyVersion);
-    }
-    let dir = root.join(dx_path::state::DX_DIR);
-    std::fs::create_dir_all(&dir).map_err(|e| AdoptError::CreateDxDir {
-        detail: e.to_string(),
-    })?;
-    let text = pins.to_lines(version);
-    dx_atomic_fs::write_atomic(&dir.join("pins"), text.as_bytes()).map_err(|e| {
-        AdoptError::WriteVersionPin {
-            detail: e.to_string(),
-        }
-    })
-}
-
+/// Module dependency.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleDependency {
-    pub workspace_module: Option<(String, Option<String>)>,
+    /// Declared.
     pub declared: Option<String>,
+    /// Override kind.
     pub override_kind: Option<String>,
+    /// Override source.
     pub override_source: Option<String>,
+    /// Workspace module.
+    pub workspace_module: Option<(String, Option<String>)>,
 }
 
 impl ModuleDependency {
+    /// Resolved version.
     #[must_use]
+    #[inline]
     pub fn resolved_version(&self) -> Option<&str> {
         match (
             self.override_kind.as_deref(),
@@ -155,6 +48,174 @@ impl ModuleDependency {
     }
 }
 
+/// Pin is valid.
+#[must_use]
+#[inline]
+pub fn pin_is_valid(pin: &str) -> bool {
+    !pin.is_empty() && semver::Version::parse(pin).is_ok()
+}
+
+/// Pin rewrite hint.
+#[must_use]
+#[inline]
+pub fn pin_rewrite_hint() -> String {
+    "dx init --apply".to_owned()
+}
+
+/// Version move hint.
+#[must_use]
+#[inline]
+pub fn version_move_hint(from: &str, to: &str) -> String {
+    if version_pin_matches_module(from, to) {
+        "dx status".to_owned()
+    } else {
+        format!("dx upgrade --to {to}")
+    }
+}
+
+/// Version pin matches module.
+#[must_use]
+#[inline]
+pub fn version_pin_matches_module(dx_version: &str, module_version: &str) -> bool {
+    if dx_version.is_empty() || module_version.is_empty() {
+        return false;
+    }
+    let Ok(dx) = semver::Version::parse(dx_version) else {
+        return false;
+    };
+    let Ok(module) = semver::Version::parse(module_version) else {
+        return false;
+    };
+    dx == module
+}
+
+/// Read version pin.
+///
+/// # Errors
+///
+/// Returns an error when the pin file is missing or unreadable.
+#[inline]
+pub fn read_version_pin(root: &Path) -> Result<String, AdoptError> {
+    let raw = read_pin_file(root)?;
+    let first = raw.lines().next().unwrap_or_default();
+    Ok(first
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_owned())
+}
+
+/// Read version pins.
+///
+/// # Errors
+///
+/// Returns an error when the pin file is missing or unreadable.
+#[inline]
+pub fn read_version_pins(root: &Path) -> Result<LauncherPins, AdoptError> {
+    let raw = read_pin_file(root)?;
+    LauncherPins::from_pin_lines(raw.lines())
+}
+
+fn read_pin_file(root: &Path) -> Result<String, AdoptError> {
+    fs::read_to_string(root.join(".dx/pins")).map_err(|err| {
+        if err.kind() == ErrorKind::NotFound {
+            AdoptError::MissingVersionPin {
+                command: init_apply_command(root),
+            }
+        } else {
+            AdoptError::ReadVersionPin {
+                detail: format!(".dx/pins: {err}"),
+            }
+        }
+    })
+}
+
+/// Write version pin.
+///
+/// # Errors
+///
+/// Returns an error when the pins cannot be resolved or written.
+#[inline]
+pub fn write_version_pin(root: &Path, version: &str) -> Result<(), AdoptError> {
+    write_version_pins(root, version, &release_pins(version)?)
+}
+
+/// Refresh stale pins.
+#[inline]
+pub fn refresh_stale_pins<F>(
+    workspace: Option<&Path>,
+    module_version: &str,
+    load_pins: F,
+) where
+    F: FnOnce() -> Result<LauncherPins, AdoptError>,
+{
+    let Some(root) = workspace else { return };
+    if matches!(
+        read_version_pin(root),
+        Err(AdoptError::MissingVersionPin { command: _ })
+    ) {
+        return;
+    }
+    let has_all_hashes = |held: &LauncherPins| {
+        RELEASE_ASSETS
+            .iter()
+            .all(|asset| held.get(asset).is_some_and(|hash| !hash.is_empty()))
+    };
+    if read_version_pin(root).is_ok_and(|pin| pin == module_version)
+        && read_version_pins(root).is_ok_and(|held| has_all_hashes(&held))
+    {
+        return;
+    }
+    let Ok(fresh) = load_pins() else { return };
+    if !has_all_hashes(&fresh) {
+        return;
+    }
+    if let Err(error) = write_version_pins(root, module_version, &fresh) {
+        eprint_line(format_args!("dx: cannot refresh the version pins: {error}"));
+    }
+}
+
+/// Refresh stale pins from env.
+#[inline]
+pub fn refresh_stale_pins_from_env() {
+    let workspace = var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
+    refresh_stale_pins(workspace.as_deref(), MODULE_VERSION, || {
+        release_pins(MODULE_VERSION)
+    });
+}
+
+/// Write version pins.
+///
+/// # Errors
+///
+/// Returns an error when the version is empty or the pin file cannot be written.
+#[inline]
+pub fn write_version_pins(
+    root: &Path,
+    version: &str,
+    pins: &LauncherPins,
+) -> Result<(), AdoptError> {
+    if version.is_empty() {
+        return Err(AdoptError::EmptyVersion);
+    }
+    let dir = root.join(DX_DIR);
+    fs::create_dir_all(&dir).map_err(|err| AdoptError::CreateDxDir {
+        detail: err.to_string(),
+    })?;
+    let text = pins.to_lines(version);
+    write_atomic(&dir.join("pins"), text.as_bytes()).map_err(|err| {
+        AdoptError::WriteVersionPin {
+            detail: err.to_string(),
+        }
+    })
+}
+
+/// Parse module dependency.
+///
+/// # Errors
+///
+/// Returns an error when the module file or its includes cannot be loaded.
+#[inline]
 pub fn parse_module_dependency(
     text: &str,
     read_include: &dyn Fn(&str) -> Result<String, DxError>,
@@ -165,7 +226,7 @@ pub fn parse_module_dependency(
         override_kind: None,
         override_source: None,
     };
-    let modules = dx_module_bazel::load_with_includes(text, read_include)
+    let modules = load_with_includes(text, read_include)
         .map_err(|error| error.into_error(DxError::failure))?;
     for call in modules.iter().flat_map(ModuleFile::calls) {
         let name = call.name.as_str();
@@ -206,7 +267,9 @@ pub fn parse_module_dependency(
     Ok(dependency)
 }
 
+/// Local path overrides.
 #[must_use]
+#[inline]
 pub fn local_path_overrides(text: &str) -> Vec<String> {
     let Ok(module) = ModuleFile::parse(text) else {
         return Vec::new();
@@ -217,32 +280,45 @@ pub fn local_path_overrides(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Read module dependency.
+///
+/// # Errors
+///
+/// Returns an error when MODULE.bazel or its includes cannot be read.
+#[inline]
 pub fn read_module_dependency(root: &Path) -> Result<ModuleDependency, AdoptError> {
-    let text = std::fs::read_to_string(root.join("MODULE.bazel")).map_err(|e| {
+    let text = fs::read_to_string(root.join("MODULE.bazel")).map_err(|err| {
         AdoptError::ReadModuleFile {
-            detail: e.to_string(),
+            detail: err.to_string(),
         }
     })?;
     let read_include = |label: &str| -> Result<String, DxError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(DxError::failure)?;
-        std::fs::read_to_string(root.join(rel))
-            .map_err(|e| DxError::infra(format!("cannot read included {label}: {e}")))
+        let rel = include_rel("", label).map_err(DxError::failure)?;
+        fs::read_to_string(root.join(rel))
+            .map_err(|err| DxError::infra(format!("cannot read included {label}: {err}")))
     };
     parse_module_dependency(&text, &read_include).map_err(|error| AdoptError::LoadModuleFile {
         detail: error.message().to_owned(),
     })
 }
 
+/// Module rules dx version.
+#[inline]
 pub fn module_rules_dx_version(root: &Path) -> Option<String> {
     let dependency = read_module_dependency(root).ok()?;
-    let resolved = dependency.resolved_version().filter(|v| pin_is_valid(v));
-    let declared = dependency.declared.as_deref().filter(|v| pin_is_valid(v));
+    let resolved = dependency.resolved_version().filter(|ver| pin_is_valid(ver));
+    let declared = dependency
+        .declared
+        .as_deref()
+        .filter(|ver| pin_is_valid(ver));
     resolved.or(declared).map(str::to_owned)
 }
 
+/// Module dependency status.
 #[must_use]
+#[inline]
 pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
-    if let Some((name, _)) = &dependency.workspace_module
+    if let Some(&(ref name, _)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
         return "ok";
@@ -254,20 +330,22 @@ pub fn module_dependency_status(dependency: &ModuleDependency) -> &'static str {
     }
 }
 
+/// Render module dependency.
 #[must_use]
+#[inline]
 pub fn render_module_dependency(dependency: &ModuleDependency) -> String {
-    if let Some((name, version)) = &dependency.workspace_module
+    if let Some(&(ref name, ref version)) = dependency.workspace_module.as_ref()
         && name == "rules_dx"
     {
-        return match version {
-            Some(version) => format!("rules_dx {version} (workspace module)"),
-            None => "rules_dx unknown version (workspace module)".to_owned(),
-        };
+        return version.as_ref().map_or_else(
+            || "rules_dx unknown version (workspace module)".to_owned(),
+            |ver| format!("rules_dx {ver} (workspace module)"),
+        );
     }
     match (
-        &dependency.declared,
-        &dependency.override_kind,
-        &dependency.override_source,
+        dependency.declared.as_ref(),
+        dependency.override_kind.as_ref(),
+        dependency.override_source.as_ref(),
     ) {
         (Some(version), None, _) => format!("rules_dx {version}"),
         (Some(version), Some(kind), Some(source)) => {
@@ -287,9 +365,11 @@ pub fn render_module_dependency(dependency: &ModuleDependency) -> String {
 
 #[cfg(test)]
 pub(crate) fn repo_text(path: &str) -> String {
-    let source = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
-    std::fs::read_to_string(Path::new(&source).join(workspace).join(path))
+    use std::env::var;
+
+    let source = var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    fs::read_to_string(Path::new(&source).join(workspace).join(path))
         .unwrap_or_else(|error| panic!("{path} ships as test data: {error}"))
 }
 
@@ -310,55 +390,55 @@ pub(crate) mod consumer_setup {
     use dx_module_bazel::{Call, ModuleFile, Value};
 
     #[derive(Clone, Debug, Eq, PartialEq)]
-    pub struct ConsumerSetup {
-        pub deps: Vec<(String, String)>,
-        pub extensions: Vec<(String, String)>,
-        pub repos: Vec<(String, String)>,
-        pub registered: Vec<String>,
-        pub tags: Vec<Call>,
-        pub repo_names: Vec<(String, String)>,
+    pub(crate) struct ConsumerSetup {
+        pub(crate) deps: Vec<(String, String)>,
+        pub(crate) extensions: Vec<(String, String)>,
+        pub(crate) registered: Vec<String>,
+        pub(crate) repo_names: Vec<(String, String)>,
+        pub(crate) repos: Vec<(String, String)>,
+        pub(crate) tags: Vec<Call>,
     }
 
     impl ConsumerSetup {
-        pub fn dep_version(&self, name: &str) -> Option<&str> {
+        pub(crate) fn dep_version(&self, name: &str) -> Option<&str> {
             self.deps
                 .iter()
-                .find(|(dep, _)| dep == name)
-                .map(|(_, version)| version.as_str())
+                .find(|&&(ref dep, _)| dep == name)
+                .map(|&(_, ref version)| version.as_str())
         }
 
-        pub fn repo_name(&self, name: &str) -> Option<&str> {
+        pub(crate) fn repo_name(&self, name: &str) -> Option<&str> {
             self.repo_names
                 .iter()
-                .find(|(dep, _)| dep == name)
-                .map(|(_, repo)| repo.as_str())
-        }
-
-        pub fn tag_arg(&self, tag: &str, key: &str) -> Option<String> {
-            self.tag(tag)
-                .and_then(|call| call.str(key))
-                .map(str::to_owned)
-        }
-
-        pub fn tag_list_arg(&self, tag: &str, key: &str) -> Vec<String> {
-            self.tag(tag)
-                .map(|call| call.str_list(key).into_iter().map(str::to_owned).collect())
-                .unwrap_or_default()
+                .find(|&&(ref dep, _)| dep == name)
+                .map(|&(_, ref repo)| repo.as_str())
         }
 
         fn tag(&self, tag: &str) -> Option<&Call> {
             self.tags.iter().find(|call| call.name == tag)
         }
-    }
 
-    fn literal(value: &Value) -> Option<String> {
-        match value {
-            Value::Str(literal) => Some(literal.value.clone()),
-            Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => None,
+        pub(crate) fn tag_arg(&self, tag: &str, key: &str) -> Option<String> {
+            self.tag(tag)
+                .and_then(|call| call.str(key))
+                .map(str::to_owned)
+        }
+
+        pub(crate) fn tag_list_arg(&self, tag: &str, key: &str) -> Vec<String> {
+            self.tag(tag)
+                .map(|call| call.str_list(key).into_iter().map(str::to_owned).collect())
+                .unwrap_or_default()
         }
     }
 
-    pub fn parse_consumer_setup(text: &str) -> ConsumerSetup {
+    fn literal(value: &Value) -> Option<String> {
+        match *value {
+            Value::Str(ref literal) => Some(literal.value.clone()),
+            Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { line: _ } => None,
+        }
+    }
+
+    pub(crate) fn parse_consumer_setup(text: &str) -> ConsumerSetup {
         let mut setup = ConsumerSetup {
             deps: Vec::new(),
             extensions: Vec::new(),
@@ -381,14 +461,14 @@ pub(crate) mod consumer_setup {
                     }
                 }
                 "use_extension" => {
-                    if let [label, tag, ..] = call.positional.as_slice()
-                        && let (Some(label), Some(tag)) = (literal(label), literal(tag))
+                    if let [first, second, ..] = call.positional.as_slice()
+                        && let (Some(label), Some(tag)) = (literal(first), literal(second))
                     {
                         setup.extensions.push((label, tag));
                     }
                 }
                 "use_repo" => {
-                    if let [Value::Ident(var), repos @ ..] = call.positional.as_slice() {
+                    if let &[Value::Ident(ref var), ref repos @ ..] = call.positional.as_slice() {
                         for repo in repos.iter().filter_map(literal) {
                             setup.repos.push((var.clone(), repo));
                         }
@@ -409,15 +489,21 @@ pub(crate) mod consumer_setup {
 
 #[cfg(test)]
 mod tests {
+    use std::env::temp_dir;
+    use std::process;
+
+    use dx_module_bazel::Call;
+
     use super::consumer_setup::parse_consumer_setup;
     use super::*;
 
-    fn full_pins() -> crate::LauncherPins {
-        let text: String = crate::launcher::RELEASE_ASSETS
+    fn full_pins() -> LauncherPins {
+        let lines: Vec<String> = RELEASE_ASSETS
             .iter()
             .map(|asset| format!("{}  {asset}\n", "a".repeat(64)))
             .collect();
-        crate::LauncherPins::from_sha256sums(&text).expect("pins")
+        let text = lines.concat();
+        LauncherPins::from_sha256sums(&text).expect("pins")
     }
 
     fn pins_dir(content: Option<&str>) -> dx_test_scratch::TempDir {
@@ -429,7 +515,7 @@ mod tests {
     }
 
     fn pins_text(dir: &dx_test_scratch::TempDir) -> Option<String> {
-        std::fs::read_to_string(dir.path().join(".dx/pins")).ok()
+        fs::read_to_string(dir.path().join(".dx/pins")).ok()
     }
 
     #[test]
@@ -443,7 +529,7 @@ mod tests {
     fn refresh_leaves_the_tree_alone_when_it_cannot_help() {
         let dir = pins_dir(Some("1.0.0\n"));
         refresh_stale_pins(Some(dir.path()), "2.0.0", || {
-            Ok(crate::LauncherPins::unreleased())
+            Ok(LauncherPins::unreleased())
         });
         refresh_stale_pins(Some(dir.path()), "2.0.0", || Err(AdoptError::EmptyVersion));
         refresh_stale_pins(None, "2.0.0", || Ok(full_pins()));
@@ -453,7 +539,7 @@ mod tests {
         assert_eq!(pins_text(&missing), None);
         let bare = pins_dir(Some("2.0.0\n"));
         refresh_stale_pins(Some(bare.path()), "2.0.0", || {
-            Ok(crate::LauncherPins::unreleased())
+            Ok(LauncherPins::unreleased())
         });
         assert_eq!(pins_text(&bare).unwrap(), "2.0.0\n");
     }
@@ -589,6 +675,10 @@ mod tests {
         assert_eq!(single.resolved_version(), Some("2.0.0"));
         assert_eq!(git.resolved_version(), None);
         assert_eq!(local.resolved_version(), Some("1.2.3"));
+    }
+
+    #[test]
+    fn module_dependency_status_follows_module_version() {
         let pinned = dep(&format!(
             "module(name = \"demo\")\nsingle_version_override(module_name = \"rules_dx\", version = \"{MODULE_VERSION}\")\n"
         ));
@@ -624,7 +714,7 @@ mod tests {
             "module(name = \"demo\")\nlocal_path_override(module_name = \"a\", path = \"../a\")\ngit_override(module_name = \"b\", remote = \"r\")\nlocal_path_override(module_name = \"c\", path = \"third_party/c\")\n",
         );
         assert_eq!(paths, vec!["../a".to_owned(), "third_party/c".to_owned()]);
-        assert_eq!(local_path_overrides("not starlark ("), [] as [String; 0]);
+        assert_eq!(local_path_overrides("not starlark ("), Vec::<String>::new());
     }
 
     #[test]
@@ -646,19 +736,20 @@ mod tests {
             render_module_dependency(&empty),
             "unknown (no rules_dx dependency in MODULE.bazel)"
         );
-        assert!(parse_module_dependency("bazel_dep(name = \"rules_dx\"", &no_includes).is_err());
+        let _error = parse_module_dependency("bazel_dep(name = \"rules_dx\"", &no_includes)
+            .unwrap_err();
         let root =
-            std::env::temp_dir().join(format!("dx-adopt-moduledep-{}-missing", std::process::id()));
+            temp_dir().join(format!("dx-adopt-moduledep-{}-missing", process::id()));
         dx_atomic_fs::discard_dir(&root);
-        std::fs::create_dir_all(&root).expect("dir");
+        fs::create_dir_all(&root).expect("dir");
         assert!(matches!(
             read_module_dependency(&root),
-            Err(AdoptError::ReadModuleFile { .. })
+            Err(AdoptError::ReadModuleFile { detail: _ })
         ));
-        std::fs::create_dir_all(root.join("MODULE.bazel")).expect("module dir");
+        fs::create_dir_all(root.join("MODULE.bazel")).expect("module dir");
         assert!(matches!(
             read_module_dependency(&root),
-            Err(AdoptError::ReadModuleFile { .. })
+            Err(AdoptError::ReadModuleFile { detail: _ })
         ));
         dx_atomic_fs::discard_dir(&root);
     }
@@ -688,7 +779,7 @@ mod tests {
             "bazel_dep(name = \"rules_dx\", version = \"1.2.3\")\nbazel_dep(name = \"x\", version = \"1.0.0\"\n",
             &no_includes,
         );
-        assert!(unterminated.is_err());
+        let _error = unterminated.unwrap_err();
     }
 
     #[test]
@@ -742,11 +833,11 @@ mod tests {
         assert_eq!(setup.tag_arg("rust.toolchain", "missing"), None);
         assert_eq!(
             setup.tag_list_arg("rust.toolchain", "missing"),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
         assert_eq!(
             setup.tag_list_arg("missing.tag", "versions"),
-            [] as [String; 0]
+            Vec::<String>::new()
         );
     }
 
@@ -779,9 +870,9 @@ mod tests {
         );
         assert_eq!(
             setup.deps,
-            [] as [(std::string::String, std::string::String); 0]
+            Vec::<(String, String)>::new()
         );
-        assert_eq!(setup.registered, [] as [String; 0]);
-        assert_eq!(setup.tags, [] as [dx_module_bazel::Call; 0]);
+        assert_eq!(setup.registered, Vec::<String>::new());
+        assert_eq!(setup.tags, Vec::<Call>::new());
     }
 }

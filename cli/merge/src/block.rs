@@ -1,6 +1,8 @@
 use crate::Error;
 
+/// Span.
 #[must_use]
+#[inline]
 pub fn span(text: &str, begin: &str, end: &str) -> Option<(usize, usize)> {
     let start = text.find(begin)?;
     let stop = start + text.get(start..)?.find(end)? + end.len();
@@ -15,16 +17,26 @@ pub fn span(text: &str, begin: &str, end: &str) -> Option<(usize, usize)> {
     Some((start, stop))
 }
 
+/// Orphaned.
 #[must_use]
+#[inline]
 pub fn orphaned(text: &str, begin: &str, end: &str) -> bool {
     text.contains(begin) && span(text, begin, end).is_none()
 }
 
+/// Eol.
 #[must_use]
+#[inline]
 pub fn eol(text: &str) -> &'static str {
     if text.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
+/// Merge.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn merge(text: &str, begin: &str, end: &str, block: &str) -> Result<String, Error> {
     if orphaned(text, begin, end) {
         return Err(Error::OrphanedMarker {

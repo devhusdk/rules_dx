@@ -1,70 +1,39 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
+use std::env::consts::{ARCH, OS};
 use std::path::Path;
 use std::sync::LazyLock;
 
+use serde_json::Value;
+
+use crate::families::file_extensions;
+use crate::status::host_name;
+
+/// License extension line.
 pub const LICENSE_EXTENSION_LINE: &str =
     "dx_licenses = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_licenses\")";
 
 const LICENSE_TERMS: &str = include_str!("../../../core/licenses/pins.json");
 
-static TERMS: LazyLock<serde_json::Value> =
+static TERMS: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(LICENSE_TERMS).unwrap_or_default());
 
-#[must_use]
-pub fn terms_sha256(id: &str) -> Option<&'static str> {
-    TERMS.get(id)?.get("terms_sha256")?.as_str()
-}
-
-fn is_sha256(word: &str) -> bool {
-    word.len() == 64 && word.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
+/// Needed license.
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
 pub struct NeededLicense {
+    /// Id.
     pub id: String,
+    /// Language.
     pub language: String,
-}
-
-#[must_use]
-pub fn known_license_ids() -> BTreeSet<String> {
-    dx_families::licenses()
-        .iter()
-        .flat_map(|entry| entry.licenses.iter().map(|license| license.id.clone()))
-        .collect()
-}
-
-#[must_use]
-pub fn host_platform() -> Option<&'static str> {
-    crate::status::host_name(std::env::consts::OS, std::env::consts::ARCH)
-}
-
-#[must_use]
-pub fn needed_licenses(root: &Path, platform: &str) -> BTreeSet<NeededLicense> {
-    let marks = crate::families::file_extensions(root);
-    dx_families::licenses()
-        .iter()
-        .filter(|entry| entry.marks.iter().any(|mark| marks.contains(mark)))
-        .flat_map(|entry| {
-            entry
-                .licenses
-                .iter()
-                .filter(|license| license.platforms.iter().any(|p| p == platform))
-                .map(|license| NeededLicense {
-                    id: license.id.clone(),
-                    language: entry.language.clone(),
-                })
-        })
-        .collect()
 }
 
 #[derive(Clone, Copy, Default)]
 struct Strings {
-    open: Option<char>,
     escaped: bool,
+    open: Option<char>,
 }
 
 impl Strings {
-    fn code(&mut self, ch: char) -> bool {
+    const fn code(&mut self, ch: char) -> bool {
         match self.open {
             Some(_) if self.escaped => self.escaped = false,
             Some(_) if ch == '\\' => self.escaped = true,
@@ -75,6 +44,55 @@ impl Strings {
         }
         false
     }
+}
+
+/// Terms sha256.
+#[must_use]
+#[inline]
+pub fn terms_sha256(id: &str) -> Option<&'static str> {
+    TERMS.get(id)?.get("terms_sha256")?.as_str()
+}
+
+fn is_sha256(word: &str) -> bool {
+    word.len() == 64 && word.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Known license ids.
+#[must_use]
+#[inline]
+pub fn known_license_ids() -> BTreeSet<String> {
+    dx_families::licenses()
+        .iter()
+        .flat_map(|entry| entry.licenses.iter().map(|license| license.id.clone()))
+        .collect()
+}
+
+/// Host platform.
+#[must_use]
+#[inline]
+pub fn host_platform() -> Option<&'static str> {
+    host_name(OS, ARCH)
+}
+
+/// Needed licenses.
+#[must_use]
+#[inline]
+pub fn needed_licenses(root: &Path, platform: &str) -> BTreeSet<NeededLicense> {
+    let marks = file_extensions(root);
+    dx_families::licenses()
+        .iter()
+        .filter(|entry| entry.marks.iter().any(|mark| marks.contains(mark)))
+        .flat_map(|entry| {
+            entry
+                .licenses
+                .iter()
+                .filter(|license| license.platforms.iter().any(|candidate| candidate == platform))
+                .map(|license| NeededLicense {
+                    id: license.id.clone(),
+                    language: entry.language.clone(),
+                })
+        })
+        .collect()
 }
 
 fn strip_comment(line: &str) -> &str {
@@ -88,12 +106,12 @@ fn strip_comment(line: &str) -> &str {
 }
 
 fn call_body(text: &str) -> &str {
-    let mut depth = 1usize;
+    let mut depth = 1_usize;
     for (index, ch) in text.char_indices() {
         match ch {
-            '(' => depth += 1,
+            '(' => depth = depth.saturating_add(1),
             ')' => {
-                depth -= 1;
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     return text.get(..index).unwrap_or_default();
                 }
@@ -111,7 +129,7 @@ fn quoted(text: &str) -> Vec<String> {
     for ch in text.chars() {
         let was_open = strings.open.is_some();
         let escaping = strings.escaped;
-        strings.code(ch);
+        let _is_code = strings.code(ch);
         match (was_open, strings.open.is_some()) {
             (false, true) => current = Some(String::new()),
             (true, false) => found.extend(current.take()),
@@ -131,7 +149,7 @@ fn extension_names(text: &str) -> Vec<String> {
     let mut rest = text;
     while let Some((before, after)) = rest.split_once("use_extension(") {
         let body = call_body(after);
-        let start = before.rfind('\n').map_or(0, |line| line + 1);
+        let start = before.rfind('\n').map_or(0, |line| line.saturating_add(1));
         if let Some((name, _)) = before.get(start..).unwrap_or_default().split_once('=')
             && quoted(body).iter().any(|word| word == "dx_licenses")
         {
@@ -142,6 +160,8 @@ fn extension_names(text: &str) -> Vec<String> {
     names
 }
 
+/// Accepted license ids.
+#[inline]
 pub fn accepted_license_ids(module: &str) -> BTreeSet<String> {
     let text: String = module
         .lines()
@@ -170,6 +190,8 @@ pub fn accepted_license_ids(module: &str) -> BTreeSet<String> {
     ids
 }
 
+/// Render license accept.
+#[inline]
 pub fn render_license_accept(module: &str, ids: &BTreeSet<String>) -> String {
     if ids.is_empty() {
         return String::new();
@@ -180,32 +202,35 @@ pub fn render_license_accept(module: &str, ids: &BTreeSet<String>) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     let mut lines = String::new();
-    let name = if let Some(name) = extension_names(&text).into_iter().next() {
-        name
-    } else {
-        lines.push_str(LICENSE_EXTENSION_LINE);
-        lines.push('\n');
-        "dx_licenses".to_owned()
-    };
+    let name = extension_names(&text)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| {
+            lines.push_str(LICENSE_EXTENSION_LINE);
+            lines.push('\n');
+            "dx_licenses".to_owned()
+        });
     let list: Vec<String> = ids.iter().map(|id| format!("\"{id}\"")).collect();
     let pins: Vec<String> = ids
         .iter()
         .filter_map(|id| terms_sha256(id).map(|hash| format!("\"{id}\": \"{hash}\"")))
         .collect();
     if pins.is_empty() {
-        lines.push_str(&format!("{name}.accept(ids = [{}])\n", list.join(", ")));
+        lines = format!("{lines}{name}.accept(ids = [{}])\n", list.join(", "));
     } else {
-        lines.push_str(&format!(
-            "{name}.accept(ids = [{}], terms_sha256 = {{{}}})\n",
+        lines = format!(
+            "{lines}{name}.accept(ids = [{}], terms_sha256 = {{{}}})\n",
             list.join(", "),
             pins.join(", ")
-        ));
+        );
     }
     lines
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn set(ids: &[&str]) -> BTreeSet<String> {
@@ -287,7 +312,7 @@ mod tests {
     fn needed_licenses_follow_the_files_and_the_platform() {
         let scratch = dx_test_scratch::scratch("dx-adopt-licenses-").unwrap();
         let root = scratch.path();
-        std::fs::write(root.join("main.cc"), "int main() {}\n").expect("write");
+        fs::write(root.join("main.cc"), "int main() {}\n").expect("write");
         let needed = needed_licenses(root, "windows_x86_64");
         assert!(
             needed.contains(&NeededLicense {

@@ -1,3 +1,5 @@
+//! Runs dx-bench tests and compares their results with a baseline.
+
 #![deny(
     clippy::indexing_slicing,
     clippy::let_underscore_must_use,
@@ -7,6 +9,7 @@
     clippy::wildcard_enum_match_arm
 )]
 
+use core::iter;
 use dx_bep::{TestResultRecord, collect_test_events};
 use dx_error::DxError;
 use dx_exec_core::common::{
@@ -17,14 +20,19 @@ use dx_exec_core::failure::CODE_NO_TESTS;
 use dx_http::Method;
 use dx_http::github::{self, GitHub};
 use dx_output::OutputMode;
+use dx_path::state;
 use dx_plan::args::Invocation;
-use dx_plan::plan::{WorkflowVerb, bep_path, plan_workflow};
+use dx_plan::plan::{BuildPlan, WorkflowVerb, bep_path, plan_workflow};
+use dx_plan::platform::platform_key;
 use dx_plan::resolve::{
     ResolvedScope, SelectionContext, exclude, resolve_for_test_with_selection, run_label_query_file,
 };
 use dx_process::Scope;
 use serde::{Deserialize, Serialize};
-use std::io::BufReader;
+use serde_json::{Value, json};
+use std::env::consts;
+use std::fs::{self, File};
+use std::io::{self, BufReader, Read as _};
 use std::path::{Path, PathBuf};
 
 const SCHEMA: &str = "dx-bench/v1";
@@ -33,20 +41,22 @@ const UNZIPPED_BENCH_FILE: &str = "test.outputs/dx-bench.json";
 const CODE_BENCH_RESULTS: &str = "bench_results";
 const CODE_BENCH_COMPARE: &str = "bench_compare";
 const CODE_BENCH_REGRESSION: &str = "bench_regression";
+const MAX_ARTIFACT_BYTES: u64 = 256 << 20;
+const MAX_BENCH_BYTES: u64 = 16 << 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Measurement {
-    name: String,
-    unit: String,
-    mean: f64,
-    stddev: f64,
     iterations: u64,
+    mean: f64,
+    name: String,
+    stddev: f64,
+    unit: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct BenchFile {
-    schema: String,
     results: Vec<Measurement>,
+    schema: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -62,9 +72,9 @@ struct Baseline {
 
 #[derive(Debug, Deserialize)]
 struct BaselineFile {
-    schema: String,
     #[serde(default)]
     results: Vec<Measurement>,
+    schema: String,
     #[serde(default)]
     targets: Vec<TargetResultsIn>,
 }
@@ -76,7 +86,19 @@ struct TargetResultsIn {
 }
 
 impl Baseline {
-    fn parse(bytes: &[u8]) -> Result<Baseline, DxError> {
+    fn find(&self, label: &str, name: &str) -> Option<&Measurement> {
+        self.rows
+            .iter()
+            .find(|entry| entry.1.name == name && entry.0.as_deref() == Some(label))
+            .or_else(|| {
+                self.rows
+                    .iter()
+                    .find(|entry| entry.1.name == name && entry.0.is_none())
+            })
+            .map(|entry| &entry.1)
+    }
+
+    fn parse(bytes: &[u8]) -> Result<Self, DxError> {
         let file: BaselineFile = serde_json::from_slice(bytes)
             .map_err(|error| DxError::failure(format!("invalid baseline: {error}")))?;
         if file.schema != SCHEMA {
@@ -92,19 +114,7 @@ impl Baseline {
                 rows.push((Some(target.label.clone()), row));
             }
         }
-        Ok(Baseline { rows })
-    }
-
-    fn find(&self, label: &str, name: &str) -> Option<&Measurement> {
-        self.rows
-            .iter()
-            .find(|(seen, row)| row.name == name && seen.as_deref() == Some(label))
-            .or_else(|| {
-                self.rows
-                    .iter()
-                    .find(|(seen, row)| row.name == name && seen.is_none())
-            })
-            .map(|(_, row)| row)
+        Ok(Self { rows })
     }
 }
 
@@ -115,14 +125,14 @@ struct Delta {
 }
 
 fn delta(row: &Measurement, base: &Measurement) -> Option<Delta> {
-    if base.mean <= 0.0 {
+    if base.mean <= 0.0_f64 {
         return None;
     }
     let change = row.mean - base.mean;
-    let noise = 2.0 * row.stddev.max(base.stddev);
+    let noise = 2.0_f64 * row.stddev.max(base.stddev);
     Some(Delta {
         baseline: base.mean,
-        percent: change / base.mean * 100.0,
+        percent: change / base.mean * 100.0_f64,
         regression_beyond_noise: change > noise,
     })
 }
@@ -135,7 +145,7 @@ fn load_baseline(
 ) -> Result<Baseline, DxError> {
     let path = workspace.join(reference);
     if path.is_file() {
-        let bytes = std::fs::read(&path).map_err(|error| {
+        let bytes = fs::read(&path).map_err(|error| {
             DxError::from_io(format!("cannot read {}: {error}", path.display()), &error)
         })?;
         return Baseline::parse(&bytes);
@@ -144,7 +154,7 @@ fn load_baseline(
     Baseline::parse(&bytes)
 }
 
-fn github_json(github: &GitHub, url: &str) -> Result<serde_json::Value, DxError> {
+fn github_json(github: &GitHub, url: &str) -> Result<Value, DxError> {
     let response = github
         .send(Method::Get, url, None)
         .map_err(|error| DxError::infra(error.to_string()))?;
@@ -160,10 +170,8 @@ fn github_json(github: &GitHub, url: &str) -> Result<serde_json::Value, DxError>
     })
 }
 
-const MAX_ARTIFACT_BYTES: u64 = 256 << 20;
-
 fn download_baseline(reference: &str, github: &GitHub, scratch: &Path) -> Result<Vec<u8>, DxError> {
-    let platform = dx_plan::platform::platform_key(std::env::consts::OS, std::env::consts::ARCH)
+    let platform = platform_key(consts::OS, consts::ARCH)
         .ok_or_else(|| DxError::failure("this platform has no dx-bench artifact"))?;
     let repo_error = |error: dx_http::Error| DxError::failure(error.to_string());
     let runs = github_json(
@@ -177,7 +185,7 @@ fn download_baseline(reference: &str, github: &GitHub, scratch: &Path) -> Result
     )?;
     let run = runs
         .pointer("/workflow_runs/0/id")
-        .and_then(serde_json::Value::as_u64)
+        .and_then(Value::as_u64)
         .ok_or_else(|| DxError::failure(format!("no workflow run found on {reference:?}")))?;
     let name = format!("dx-bench-{platform}");
     let artifacts = github_json(
@@ -191,10 +199,10 @@ fn download_baseline(reference: &str, github: &GitHub, scratch: &Path) -> Result
     )?;
     let artifact = artifacts
         .pointer("/artifacts/0/id")
-        .and_then(serde_json::Value::as_u64)
+        .and_then(Value::as_u64)
         .ok_or_else(|| DxError::failure(format!("run {run} has no {name} artifact")))?;
     let archive = scratch.join("baseline.zip");
-    github
+    let _downloaded = github
         .download(
             &github
                 .repo_url(&format!("/actions/artifacts/{artifact}/zip"))
@@ -207,14 +215,18 @@ fn download_baseline(reference: &str, github: &GitHub, scratch: &Path) -> Result
 }
 
 fn baseline_from_zip(archive: &Path, name: &str) -> Result<Vec<u8>, DxError> {
-    let io_error = |error: std::io::Error| {
+    let io_error = |error: io::Error| {
         DxError::from_io(format!("cannot read the {name} artifact: {error}"), &error)
     };
-    let file = std::fs::File::open(archive).map_err(io_error)?;
+    let file = File::open(archive).map_err(io_error)?;
     let mut files: Vec<String> = dx_archive::zip_names(file)
         .map_err(io_error)?
         .into_iter()
-        .filter(|entry| entry.ends_with(".json"))
+        .filter(|entry| {
+            Path::new(entry)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+        })
         .collect();
     files.sort();
     let chosen = files
@@ -246,16 +258,14 @@ fn parse_bench_file(bytes: &[u8]) -> Result<Vec<Measurement>, DxError> {
     Ok(file.results)
 }
 
-const MAX_BENCH_BYTES: u64 = 16 << 20;
-
-fn read_unzipped(path: &Path) -> std::io::Result<Vec<u8>> {
-    use std::io::Read;
-    let file = std::fs::File::open(path)?;
+fn read_unzipped(path: &Path) -> io::Result<Vec<u8>> {
+    let file = File::open(path)?;
     let mut bytes = Vec::new();
-    file.take(MAX_BENCH_BYTES.saturating_add(1))
+    let _read = file
+        .take(MAX_BENCH_BYTES.saturating_add(1))
         .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_BENCH_BYTES {
-        return Err(std::io::Error::other(format!(
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_BENCH_BYTES {
+        return Err(io::Error::other(format!(
             "{BENCH_FILE} exceeds {MAX_BENCH_BYTES} bytes"
         )));
     }
@@ -263,7 +273,7 @@ fn read_unzipped(path: &Path) -> std::io::Result<Vec<u8>> {
 }
 
 fn read_result(result: &TestResultRecord) -> Result<Vec<Measurement>, DxError> {
-    let zip = result
+    let zipped = result
         .files
         .iter()
         .find(|file| file.name.ends_with("outputs.zip"));
@@ -271,8 +281,10 @@ fn read_result(result: &TestResultRecord) -> Result<Vec<Measurement>, DxError> {
         .files
         .iter()
         .find(|file| file.name == UNZIPPED_BENCH_FILE);
-    let read = match (zip, unzipped) {
-        (Some(zip), _) => dx_archive::read_zip_member(&zip.exec_path, BENCH_FILE, MAX_BENCH_BYTES),
+    let read = match (zipped, unzipped) {
+        (Some(archive), _) => {
+            dx_archive::read_zip_member(&archive.exec_path, BENCH_FILE, MAX_BENCH_BYTES)
+        }
         (None, Some(file)) => read_unzipped(&file.exec_path).map(Some),
         (None, None) => Ok(None),
     };
@@ -299,13 +311,13 @@ fn render_table(label: &str, results: &[Measurement], baseline: Option<&Baseline
                 row.stddev.to_string(),
                 row.unit.clone(),
             ];
-            if let Some(baseline) = baseline {
-                let found = baseline
+            if let Some(known) = baseline {
+                let found = known
                     .find(label, &row.name)
                     .and_then(|base| delta(row, base));
-                if let Some(found) = found {
-                    cells.push(found.baseline.to_string());
-                    cells.push(format!("{:+.1}", found.percent));
+                if let Some(change) = found {
+                    cells.push(change.baseline.to_string());
+                    cells.push(format!("{:+.1}", change.percent));
                 } else {
                     cells.push("-".to_owned());
                     cells.push("-".to_owned());
@@ -315,13 +327,13 @@ fn render_table(label: &str, results: &[Measurement], baseline: Option<&Baseline
         })
         .collect();
     let mut widths = vec![0; head.len()];
-    for row in std::iter::once(&head).chain(rows.iter()) {
+    for row in iter::once(&head).chain(rows.iter()) {
         for (width, cell) in widths.iter_mut().zip(row) {
             *width = (*width).max(cell.chars().count());
         }
     }
     let mut text = format!("{label}\n");
-    for row in std::iter::once(&head).chain(rows.iter()) {
+    for row in iter::once(&head).chain(rows.iter()) {
         let line: Vec<String> = row
             .iter()
             .zip(&widths)
@@ -333,11 +345,11 @@ fn render_table(label: &str, results: &[Measurement], baseline: Option<&Baseline
     text
 }
 
-fn merged_document(targets: &[TargetResults]) -> serde_json::Value {
-    serde_json::json!({"schema": SCHEMA, "targets": targets})
+fn merged_document(targets: &[TargetResults]) -> Value {
+    json!({"schema": SCHEMA, "targets": targets})
 }
 
-fn add_deltas(document: &mut serde_json::Value, baseline: &Baseline) {
+fn add_deltas(document: &mut Value, baseline: &Baseline) {
     let Some(targets) = document["targets"].as_array_mut() else {
         return;
     };
@@ -353,9 +365,9 @@ fn add_deltas(document: &mut serde_json::Value, baseline: &Baseline) {
             let found = baseline
                 .find(&label, &row.name)
                 .and_then(|base| delta(&row, base));
-            if let Some(found) = found {
-                result["baseline"] = found.baseline.into();
-                result["delta_pct"] = found.percent.into();
+            if let Some(change) = found {
+                result["baseline"] = change.baseline.into();
+                result["delta_pct"] = change.percent.into();
             }
         }
     }
@@ -382,14 +394,17 @@ fn regressions(targets: &[TargetResults], baseline: &Baseline, limit: u32) -> Ve
     found
 }
 
-fn write_last(workspace: &Path, document: &serde_json::Value) -> std::io::Result<()> {
-    let dir = dx_path::state::local_dir(workspace).join(dx_path::state::BENCH);
-    std::fs::create_dir_all(&dir)?;
-    let mut text = serde_json::to_string_pretty(document).map_err(std::io::Error::other)?;
+fn write_last(workspace: &Path, document: &Value) -> io::Result<()> {
+    let dir = state::local_dir(workspace).join(state::BENCH);
+    fs::create_dir_all(&dir)?;
+    let mut text = serde_json::to_string_pretty(document).map_err(io::Error::other)?;
     text.push('\n');
     dx_atomic_fs::write_atomic(&dir.join("last.json"), text.as_bytes())
 }
 
+/// Runs the bench workflow and returns the exit code.
+#[inline]
+#[must_use]
 pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     if invocation.bench_regression.is_some() && invocation.bench_compare.is_none() {
         return operational(
@@ -408,14 +423,11 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
         Ok(planned) => planned,
         Err(exit) => return exit,
     };
-    let Env {
-        workspace,
-        runner,
-        query_runner,
-        out,
-        err,
-        ..
-    } = env;
+    let workspace = env.workspace;
+    let runner = env.runner;
+    let query_runner = env.query_runner;
+    let out = env.out;
+    let err = env.err;
     if invocation.chatty()
         && let Err(exit) = check_stdout_write(writeln!(out, "{}", plan.summary))
     {
@@ -428,7 +440,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
             return exit;
         }
     };
-    let events = std::fs::File::open(&bep)
+    let parsed = File::open(&bep)
         .map_err(|error| format!("failed to read build events: {error}"))
         .and_then(|file| {
             collect_test_events(BufReader::new(file), || {
@@ -442,9 +454,9 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
             .map_err(|error| format!("invalid build events: {error}"))
         });
     dx_atomic_fs::discard_file(&bep);
-    let events = match events {
+    let events = match parsed {
         Ok(events) => events,
-        Err(message) if bazel_code == 0 => {
+        Err(message) if bazel_code == 0_i32 => {
             return operational(invocation, out, err, CODE_INVALID_BEP, &message);
         }
         Err(_) => return bazel_code,
@@ -460,8 +472,8 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
             &format!("could not write .dx/local/bench/last.json: {error}"),
         );
     }
-    if let Some(baseline) = &baseline {
-        add_deltas(&mut document, baseline);
+    if let Some(known) = baseline.as_ref() {
+        add_deltas(&mut document, known);
     }
     let shown = if invocation.output == OutputMode::Json {
         format!("{document}\n")
@@ -478,14 +490,14 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     for problem in &problems {
         dx_output::write_stderr(err, format_args!("dx: {CODE_BENCH_RESULTS}: {problem}\n"));
     }
-    let slower = match (&baseline, invocation.bench_regression) {
-        (Some(baseline), Some(limit)) => regressions(&targets, baseline, limit),
+    let slower = match (baseline.as_ref(), invocation.bench_regression) {
+        (Some(known), Some(limit)) => regressions(&targets, known, limit),
         _ => Vec::new(),
     };
     for line in &slower {
         dx_output::write_stderr(err, format_args!("dx: {CODE_BENCH_REGRESSION}: {line}\n"));
     }
-    if bazel_code == 0 && (!problems.is_empty() || !slower.is_empty()) {
+    if bazel_code == 0_i32 && (!problems.is_empty() || !slower.is_empty()) {
         return 1;
     }
     bazel_code
@@ -495,7 +507,7 @@ fn load_compare_baseline(
     invocation: &Invocation,
     env: &mut Env<'_>,
 ) -> Result<Option<Baseline>, i32> {
-    let Some(reference) = &invocation.bench_compare else {
+    let Some(reference) = invocation.bench_compare.as_ref() else {
         return Ok(None);
     };
     let workspace = env.workspace;
@@ -506,7 +518,7 @@ fn load_compare_baseline(
     match loaded {
         Ok(baseline) => Ok(Some(baseline)),
         Err(error) => {
-            let error = DxError::new(
+            let compare_error = DxError::new(
                 error.kind(),
                 format!("cannot compare with {reference:?}: {error}"),
             );
@@ -515,16 +527,13 @@ fn load_compare_baseline(
                 env.out,
                 env.err,
                 CODE_BENCH_COMPARE,
-                &error,
+                &compare_error,
             ))
         }
     }
 }
 
-fn plan_bench(
-    invocation: &Invocation,
-    env: &mut Env<'_>,
-) -> Result<(dx_plan::plan::BuildPlan, PathBuf), i32> {
+fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, PathBuf), i32> {
     let workspace = env.workspace;
     let selection = SelectionContext::unconfigured_with_options(
         invocation.raw_bazel_options(),
@@ -594,14 +603,14 @@ fn passed_targets(results: &[TestResultRecord]) -> (Vec<TargetResults>, Vec<Stri
             continue;
         }
         match read_result(result) {
-            Ok(results) => targets.push(TargetResults {
+            Ok(rows) => targets.push(TargetResults {
                 label: result.label.clone(),
-                results,
+                results: rows,
             }),
             Err(problem) => problems.push(format!("{}: {problem}", result.label)),
         }
     }
-    targets.sort_by(|a, b| a.label.cmp(&b.label));
+    targets.sort_by(|left, right| left.label.cmp(&right.label));
     (targets, problems)
 }
 
@@ -714,7 +723,7 @@ mod tests {
         let baseline = Baseline::parse(merged).expect("parse");
         assert!(baseline.find("//a:b", "x").is_some());
         assert!(baseline.find("//a:c", "x").is_none());
-        assert!(Baseline::parse(br#"{"schema":"other"}"#).is_err());
+        Baseline::parse(br#"{"schema":"other"}"#).unwrap_err();
     }
 
     #[test]
@@ -726,7 +735,7 @@ mod tests {
             .expect("add");
         zip.add_file("nested/last.json", b"{\"last\":1}", 0o644)
             .expect("add");
-        std::fs::write(&archive, zip.finish().expect("zip")).expect("write");
+        fs::write(&archive, zip.finish().expect("zip")).expect("write");
         assert_eq!(
             baseline_from_zip(&archive, "dx-bench-linux").expect("reads"),
             b"{\"last\":1}"
@@ -739,7 +748,7 @@ mod tests {
         let archive = dir.path().join("baseline.zip");
         let mut zip = dx_archive::ZipWriter::new();
         zip.add_file("notes.txt", b"x", 0o644).expect("add");
-        std::fs::write(&archive, zip.finish().expect("zip")).expect("write");
+        fs::write(&archive, zip.finish().expect("zip")).expect("write");
         let error = baseline_from_zip(&archive, "dx-bench-linux").expect_err("no json");
         assert!(
             error.message().contains("no json file"),

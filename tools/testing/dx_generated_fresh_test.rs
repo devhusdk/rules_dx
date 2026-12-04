@@ -1,3 +1,10 @@
+//! Dx generated fresh test.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+use std::fs;
+
 #[test]
 fn dx_build_matches_dx_generate() {
     let root = dx_testing::rules_dx_source().unwrap();
@@ -6,9 +13,10 @@ fn dx_build_matches_dx_generate() {
     let want = planned
         .get(".dx/BUILD.bazel")
         .expect("dx generate renders .dx/BUILD.bazel");
-    let have = std::fs::read(root.join(".dx/BUILD.bazel")).expect("read .dx/BUILD.bazel");
+    let have = fs::read(root.join(".dx/BUILD.bazel")).expect("read .dx/BUILD.bazel");
     assert!(
         *want == have,
         ".dx/BUILD.bazel differs from the dx generate output; run `tools/dx generate --apply`"
     );
+}
 }

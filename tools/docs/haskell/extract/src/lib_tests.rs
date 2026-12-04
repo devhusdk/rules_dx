@@ -11,19 +11,23 @@ fn shard(config: &str) -> DocIr {
         generated: false,
     }];
     let mut texts = BTreeMap::new();
-    texts.insert("src/Geometry.hs".to_owned(), SOURCE.to_owned());
+    texts.extend([("src/Geometry.hs".to_owned(), SOURCE.to_owned())]);
     convert(HOOGLE, &sources, &texts, "geometry", config).expect("converts")
 }
 
-fn find<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
+fn find<'shard>(shard: &'shard DocIr, id: &str) -> &'shard Symbol {
     shard
         .symbols
         .iter()
-        .find(|s| s.id == format!("haskell:geometry:{id}"))
+        .find(|symbol| symbol.id == format!("haskell:geometry:{id}"))
         .unwrap_or_else(|| {
             panic!(
                 "no {id} in {:?}",
-                shard.symbols.iter().map(|s| &s.id).collect::<Vec<_>>()
+                shard
+                    .symbols
+                    .iter()
+                    .map(|symbol| &symbol.id)
+                    .collect::<Vec<_>>()
             )
         })
 }
@@ -31,36 +35,40 @@ fn find<'a>(shard: &'a DocIr, id: &str) -> &'a Symbol {
 #[test]
 fn ids_kinds_and_instances_dropped() {
     let shard = shard("");
-    let ids: Vec<&str> = shard.symbols.iter().map(|s| s.id.as_str()).collect();
+    let ids: Vec<&str> = shard
+        .symbols
+        .iter()
+        .map(|symbol| symbol.id.as_str())
+        .collect();
     assert_eq!(ids.len(), 9, "{ids:?}");
-    assert_eq!(find(&shard, "Geometry").kind, SymbolKind::Module as i32);
+    assert_eq!(find(&shard, "Geometry").kind, i32::from(SymbolKind::Module));
     assert_eq!(
         find(&shard, "Geometry.Circle").kind,
-        SymbolKind::Class as i32
+        i32::from(SymbolKind::Class)
     );
     assert_eq!(
         find(&shard, "Geometry.Circle.Circle").kind,
-        SymbolKind::EnumVariant as i32
+        i32::from(SymbolKind::EnumVariant)
     );
     assert_eq!(
         find(&shard, "Geometry.Circle.radius").kind,
-        SymbolKind::Field as i32
+        i32::from(SymbolKind::Field)
     );
     assert_eq!(
         find(&shard, "Geometry.Area").kind,
-        SymbolKind::Interface as i32
+        i32::from(SymbolKind::Interface)
     );
     assert_eq!(
         find(&shard, "Geometry.Area.areaOf").kind,
-        SymbolKind::Method as i32
+        i32::from(SymbolKind::Method)
     );
     assert_eq!(
         find(&shard, "Geometry.area").kind,
-        SymbolKind::Function as i32
+        i32::from(SymbolKind::Function)
     );
     assert_eq!(
         find(&shard, "Geometry.Radius").kind,
-        SymbolKind::TypeAlias as i32
+        i32::from(SymbolKind::TypeAlias)
     );
     assert!(!ids.iter().any(|id| id.contains("instance")));
 }
@@ -123,7 +131,7 @@ fn run_reports_a_missing_hoogle_dir() {
     let error = run(&options).unwrap_err();
     assert!(matches!(
         error,
-        HaskellExtractError::Read(PathIoError::List { .. })
+        HaskellExtractError::Read(PathIoError::List { path: _path, source: _source })
     ));
     assert!(
         error
@@ -135,7 +143,11 @@ fn run_reports_a_missing_hoogle_dir() {
 
 #[test]
 fn parse_reads_every_flag() {
-    let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(|text| (*text).to_owned())
+            .collect::<Vec<_>>()
+    };
     let all = args(&[
         "--hoogle",
         "a",

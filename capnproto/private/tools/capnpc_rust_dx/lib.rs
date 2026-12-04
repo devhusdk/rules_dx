@@ -1,10 +1,15 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
+use capnp::message::ReaderOptions;
+use capnp::serialize;
+use capnpc::codegen::CodeGenerationCommand;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -16,11 +21,11 @@ const STD_SCHEMA: &str = "capnp/schema.capnp";
 #[derive(Debug, Default)]
 struct Args {
     capnp: PathBuf,
-    root: PathBuf,
     import_paths: Vec<PathBuf>,
     out: PathBuf,
     own: Vec<String>,
     provide: BTreeMap<String, String>,
+    root: PathBuf,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
@@ -44,7 +49,7 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 let spec = value("--provide")?;
                 let (path, krate) = spec
                     .split_once('=')
-                    .filter(|(p, c)| !p.is_empty() && !c.is_empty())
+                    .filter(|(path_value, ch)| !path_value.is_empty() && !ch.is_empty())
                     .ok_or_else(|| format!("--provide wants IMPORT_PATH=CRATE, got {spec}"))?;
                 if args.provide.insert(path.into(), krate.into()).is_some() {
                     return Err(format!("--provide given twice for {path}"));
@@ -81,7 +86,7 @@ fn module_name(path: &str) -> Result<String, String> {
 
 fn generated_path(path: &str) -> Result<String, String> {
     let module = module_name(path)?;
-    let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+    let dir = path.rsplit_once('/').map_or("", |(dir_value, _)| dir_value);
     Ok(if dir.is_empty() {
         format!("{module}.rs")
     } else {
@@ -100,7 +105,10 @@ fn owned_modules(own: &[String]) -> Result<Vec<(String, String)>, String> {
             ));
         }
     }
-    Ok(seen.into_iter().map(|(m, p)| (p, m)).collect())
+    Ok(seen
+        .into_iter()
+        .map(|(map_value, path_value)| (path_value, map_value))
+        .collect())
 }
 
 fn resolve_provides(
@@ -108,40 +116,47 @@ fn resolve_provides(
     own: &BTreeSet<String>,
     provide: &BTreeMap<String, String>,
 ) -> Result<HashMap<u64, String>, String> {
-    let nodes = request.get_nodes().map_err(|e| e.to_string())?;
+    let nodes = request
+        .get_nodes()
+        .map_err(|error_value| error_value.to_string())?;
     let mut names: HashMap<u64, String> = HashMap::new();
     for n in nodes {
         if matches!(n.which(), Ok(node::File(()))) {
             let name = n
                 .get_display_name()
-                .map_err(|e| e.to_string())?
+                .map_err(|error_value| error_value.to_string())?
                 .to_string()
-                .map_err(|e| e.to_string())?;
-            names.insert(n.get_id(), name);
+                .map_err(|error_value| error_value.to_string())?;
+            let _unused1 = names.insert(n.get_id(), name);
         }
     }
-    let requested = request.get_requested_files().map_err(|e| e.to_string())?;
+    let requested = request
+        .get_requested_files()
+        .map_err(|error_value| error_value.to_string())?;
     let mut requested_names = BTreeSet::new();
     let mut map: HashMap<u64, String> = HashMap::new();
     for file in requested {
         let filename = file
             .get_filename()
-            .map_err(|e| e.to_string())?
+            .map_err(|error_value| error_value.to_string())?
             .to_string()
-            .map_err(|e| e.to_string())?;
+            .map_err(|error_value| error_value.to_string())?;
         if !own.contains(&filename) {
             return Err(format!(
                 "capnp compiled {filename}, which is not an owned schema"
             ));
         }
-        requested_names.insert(filename.clone());
-        for import in file.get_imports().map_err(|e| e.to_string())? {
+        let _unused2 = requested_names.insert(filename.clone());
+        for import in file
+            .get_imports()
+            .map_err(|error_value| error_value.to_string())?
+        {
             let id = import.get_id();
             let written = import
                 .get_name()
-                .map_err(|e| e.to_string())?
+                .map_err(|error_value| error_value.to_string())?
                 .to_string()
-                .map_err(|e| e.to_string())?;
+                .map_err(|error_value| error_value.to_string())?;
             let path = names.get(&id).ok_or_else(|| {
                 format!("{filename}: import {written} has no file node in the request")
             })?;
@@ -149,9 +164,9 @@ fn resolve_provides(
                 continue;
             }
             if let Some(krate) = provide.get(path) {
-                map.insert(id, krate.clone());
+                let _unused3 = map.insert(id, krate.clone());
             } else if path == STD_SCHEMA {
-                map.insert(id, "capnp".to_string());
+                let _unused4 = map.insert(id, "capnp".to_owned());
             } else if path.starts_with(STD_PREFIX) {
             } else {
                 return Err(format!(
@@ -184,44 +199,44 @@ fn run(args: &Args) -> Result<(), String> {
     let own: BTreeSet<String> = args.own.iter().cloned().collect();
 
     let mut command = Command::new(&args.capnp);
-    command
+    let _unused5 = command
         .env_remove("PWD")
         .args(["compile", "-o", "-", "--no-standard-import"])
         .args(
             args.import_paths
                 .iter()
-                .map(|p| format!("--import-path={}", p.display())),
+                .map(|path_value| format!("--import-path={}", path_value.display())),
         )
         .arg(format!("--src-prefix={}", args.root.display()))
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
     for path in &args.own {
-        command.arg(args.root.join(path));
+        let _unused6 = command.arg(args.root.join(path));
     }
     let output = command
         .output()
-        .map_err(|e| format!("cannot run {}: {e}", args.capnp.display()))?;
+        .map_err(|error_value| format!("cannot run {}: {error_value}", args.capnp.display()))?;
     if !output.status.success() {
         return Err(format!("capnp compile failed with {}", output.status));
     }
 
-    let message = capnp::serialize::read_message(
-        output.stdout.as_slice(),
-        capnp::message::ReaderOptions::new(),
-    )
-    .map_err(|e| format!("capnp wrote an unreadable CodeGeneratorRequest: {e}"))?;
+    let message = serialize::read_message(output.stdout.as_slice(), ReaderOptions::new()).map_err(
+        |error_value| format!("capnp wrote an unreadable CodeGeneratorRequest: {error_value}"),
+    )?;
     let request = message
         .get_root::<code_generator_request::Reader<'_>>()
-        .map_err(|e| format!("capnp wrote an unreadable CodeGeneratorRequest: {e}"))?;
+        .map_err(|error_value| {
+            format!("capnp wrote an unreadable CodeGeneratorRequest: {error_value}")
+        })?;
     let provides = resolve_provides(request, &own, &args.provide)?;
 
-    let mut generator = capnpc::codegen::CodeGenerationCommand::new();
-    generator
+    let mut generator = CodeGenerationCommand::new();
+    let _unused7 = generator
         .output_directory(&args.out)
         .crates_provide_map(provides);
     generator
         .run(output.stdout.as_slice())
-        .map_err(|e| format!("capnpc code generation failed: {e}"))?;
+        .map_err(|error_value| format!("capnpc code generation failed: {error_value}"))?;
 
     for path in &args.own {
         let generated = args.out.join(generated_path(path)?);
@@ -229,11 +244,13 @@ fn run(args: &Args) -> Result<(), String> {
             return Err(format!("capnpc did not write {}", generated.display()));
         }
     }
-    std::fs::write(args.out.join("lib.rs"), lib_rs(&modules)?)
-        .map_err(|e| format!("cannot write lib.rs: {e}"))
+    fs::write(args.out.join("lib.rs"), lib_rs(&modules)?)
+        .map_err(|error_value| format!("cannot write lib.rs: {error_value}"))
 }
 
+/// The `run_process` function.
 #[must_use]
+#[inline]
 pub fn run_process(raw: &[String]) -> i32 {
     match parse_args(raw).and_then(|args| run(&args)) {
         Ok(()) => 0,
@@ -247,12 +264,11 @@ pub fn run_process(raw: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capnp::message::Builder;
+    use capnp::message::HeapAllocator;
 
-    fn request(
-        files: &[(&str, &[(&str, u64)])],
-        extra: &[(&str, u64)],
-    ) -> capnp::message::Builder<capnp::message::HeapAllocator> {
-        let mut message = capnp::message::Builder::new_default();
+    fn request(files: &[(&str, &[(&str, u64)])], extra: &[(&str, u64)]) -> Builder<HeapAllocator> {
+        let mut message = Builder::new_default();
         {
             let mut root = message.init_root::<code_generator_request::Builder<'_>>();
             let mut all: Vec<(String, u64)> =
@@ -295,7 +311,7 @@ mod tests {
         let own = files.iter().map(|(n, _)| n.to_string()).collect();
         let provide = provide
             .iter()
-            .map(|(p, c)| (p.to_string(), c.to_string()))
+            .map(|(path_value, ch)| (path_value.to_string(), ch.to_string()))
             .collect();
         resolve_provides(reader, &own, &provide)
     }

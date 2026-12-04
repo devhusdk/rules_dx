@@ -1,6 +1,6 @@
+use crate::parsers::common::FileFinding;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::parsers::FileFinding;
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zig_ast_check";

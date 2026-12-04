@@ -6,6 +6,11 @@
 use std::io;
 use std::time::{Duration, Instant};
 
+/// The `wait_gone` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn wait_gone(pid: u32, limit: Duration) -> io::Result<bool> {
     let deadline = Instant::now() + limit;
     wait_gone_until(pid, deadline)

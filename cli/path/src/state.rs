@@ -1,35 +1,64 @@
 use std::path::{Path, PathBuf};
 
+/// Dx dir.
 pub const DX_DIR: &str = ".dx";
+/// Local dir.
 pub const LOCAL_DIR: &str = ".dx/local";
 
+/// Setups.
 pub const SETUPS: &str = "setups";
+/// Current.
 pub const CURRENT: &str = "current";
+/// Current next.
 pub const CURRENT_NEXT: &str = "current.next";
+/// Environments.
 pub const ENVIRONMENTS: &str = "environments";
+/// Generated.
 pub const GENERATED: &str = "generated";
+/// Bin.
 pub const BIN: &str = "bin";
+/// Bin next.
 pub const BIN_NEXT: &str = "bin.next";
+/// Bin prev.
 pub const BIN_PREV: &str = "bin.prev";
+/// Leases.
 pub const LEASES: &str = "leases";
+/// Commit lock.
 pub const COMMIT_LOCK: &str = ".commit.lock";
+/// Commit lock holder.
 pub const COMMIT_LOCK_HOLDER: &str = ".commit.lock.holder";
+/// Results.
 pub const RESULTS: &str = "results.json";
+/// Docs.
 pub const DOCS: &str = "docs";
+/// Timings.
 pub const TIMINGS: &str = "timings";
+/// Fuzz.
 pub const FUZZ: &str = "fuzz";
+/// Bench.
 pub const BENCH: &str = "bench";
+/// Advisory.
 pub const ADVISORY: &str = "advisory";
+/// Ide.
 pub const IDE: &str = "ide";
+/// Profile.
 pub const PROFILE: &str = "profile";
+/// Launcher.
 pub const LAUNCHER: &str = "launcher";
+/// Fingerprint.
 pub const FINGERPRINT: &str = "fingerprint";
+/// Sync lock.
 pub const SYNC_LOCK: &str = "sync.lock";
+/// Sync fingerprint.
 pub const SYNC_FINGERPRINT: &str = "sync.fingerprint";
+/// Rule graph.
 pub const RULE_GRAPH: &str = "rule_graph";
+/// Test support.
 pub const TEST_SUPPORT: &str = "test_support";
+/// Skipped targets.
 pub const SKIPPED_TARGETS: &str = "skipped_targets";
 
+/// Local entries.
 pub const LOCAL_ENTRIES: [&str; 13] = [
     SETUPS,
     CURRENT,
@@ -46,6 +75,7 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_FINGERPRINT,
 ];
 
+/// Clean entries.
 pub const CLEAN_ENTRIES: [&str; 16] = [
     SETUPS,
     ENVIRONMENTS,
@@ -66,31 +96,43 @@ pub const CLEAN_ENTRIES: [&str; 16] = [
 ];
 
 #[must_use]
+/// Dx dir.
+#[inline]
 pub fn dx_dir(workspace: &Path) -> PathBuf {
     workspace.join(DX_DIR)
 }
 
 #[must_use]
+/// Local dir.
+#[inline]
 pub fn local_dir(workspace: &Path) -> PathBuf {
     dx_dir(workspace).join("local")
 }
 
 #[must_use]
+/// Fingerprint path.
+#[inline]
 pub fn fingerprint_path(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(FINGERPRINT)
 }
 
 #[must_use]
+/// Sync fingerprint path.
+#[inline]
 pub fn sync_fingerprint_path(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(SYNC_FINGERPRINT)
 }
 
 #[must_use]
+/// Sync lock path.
+#[inline]
 pub fn sync_lock_path(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(SYNC_LOCK)
 }
 
 #[must_use]
+/// Launcher dir.
+#[inline]
 pub fn launcher_dir(workspace: &Path) -> PathBuf {
     local_dir(workspace).join(LAUNCHER)
 }

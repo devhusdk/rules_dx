@@ -1,54 +1,61 @@
 use super::AuditFamily;
 
+/// The exit success.
+pub const EXIT_SUCCESS: i32 = dx_error::EXIT_SUCCESS;
+
+/// The exit failure.
+pub const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The family status enum.
 pub enum FamilyStatus {
+    /// The clean variant.
     Clean,
+    /// The findings variant.
     Findings,
+    /// The incomplete variant.
     Incomplete,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The family outcome type.
 pub struct FamilyOutcome {
+    /// The family.
     pub family: AuditFamily,
+    /// The status.
     pub status: FamilyStatus,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The audit report type.
+#[non_exhaustive]
 pub struct AuditReport {
+    /// The outcomes.
     pub outcomes: Vec<FamilyOutcome>,
 }
-
-pub const EXIT_SUCCESS: i32 = dx_error::EXIT_SUCCESS;
-
-pub const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
 
 impl AuditFamily {
     fn order(self) -> u8 {
         match self {
-            AuditFamily::Security => 0,
-            AuditFamily::License => 1,
+            Self::Security => 0,
+            Self::License => 1,
         }
     }
 }
 
 impl AuditReport {
     #[must_use]
-    pub fn aggregate(outcomes: Vec<FamilyOutcome>) -> AuditReport {
+    /// Aggregate.
+    #[inline]
+    pub fn aggregate(outcomes: Vec<FamilyOutcome>) -> Self {
         let mut sorted = outcomes;
         sorted.sort_by_key(|outcome| outcome.family.order());
-        AuditReport { outcomes: sorted }
+        Self { outcomes: sorted }
     }
 
     #[must_use]
-    pub fn is_clean(&self) -> bool {
-        !self.outcomes.is_empty()
-            && self
-                .outcomes
-                .iter()
-                .all(|outcome| outcome.status == FamilyStatus::Clean)
-    }
-
-    #[must_use]
+    /// Incomplete.
+    #[inline]
     pub fn incomplete(&self) -> Vec<AuditFamily> {
         self.outcomes
             .iter()
@@ -56,9 +63,20 @@ impl AuditReport {
             .map(|outcome| outcome.family)
             .collect()
     }
+
+    #[must_use]
+    pub(in crate) fn is_clean(&self) -> bool {
+        !self.outcomes.is_empty()
+            && self
+                .outcomes
+                .iter()
+                .all(|outcome| outcome.status == FamilyStatus::Clean)
+    }
 }
 
 #[must_use]
+/// Exit code.
+#[inline]
 pub fn exit_code(report: &AuditReport) -> i32 {
     if report.outcomes.is_empty() || report.is_clean() {
         EXIT_SUCCESS
@@ -82,9 +100,9 @@ mod tests {
             outcome(AuditFamily::License, FamilyStatus::Clean),
         ]);
         assert!(report.is_clean());
-        assert_eq!(report.incomplete(), [] as [AuditFamily; 0]);
+        assert_eq!(report.incomplete(), Vec::<AuditFamily>::new());
         assert_eq!(exit_code(&report), EXIT_SUCCESS);
-        assert_eq!(exit_code(&report), 0);
+        assert_eq!(exit_code(&report), 0_i32);
     }
 
     #[test]
@@ -95,7 +113,7 @@ mod tests {
         ]);
         assert!(!report.is_clean());
         assert_eq!(exit_code(&report), EXIT_FAILURE);
-        assert_eq!(exit_code(&report), 1);
+        assert_eq!(exit_code(&report), 1_i32);
     }
 
     #[test]
@@ -106,7 +124,7 @@ mod tests {
         ]);
         assert!(!report.is_clean());
         assert_eq!(report.incomplete(), vec![AuditFamily::License]);
-        assert_eq!(exit_code(&report), 1);
+        assert_eq!(exit_code(&report), 1_i32);
     }
 
     #[test]
@@ -127,6 +145,6 @@ mod tests {
     fn empty_report_exits_zero_without_claiming_clean() {
         let report = AuditReport::aggregate(vec![]);
         assert!(!report.is_clean());
-        assert_eq!(exit_code(&report), 0);
+        assert_eq!(exit_code(&report), 0_i32);
     }
 }

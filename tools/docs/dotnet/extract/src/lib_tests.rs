@@ -1,5 +1,6 @@
 use super::*;
 use documentation_ir::proto::SymbolKind;
+use documentation_ir::tool::Source;
 use std::fs;
 
 fn settings() -> Settings {
@@ -23,9 +24,9 @@ fn settings() -> Settings {
 }
 
 fn item(doc_id: &str, kind: &str, name: &str, parent: Option<&str>) -> String {
-    let parent = parent.map_or("null".to_owned(), |p| format!("\"{p}\""));
+    let parent_json = parent.map_or_else(|| "null".to_owned(), |name| format!("\"{name}\""));
     format!(
-        r#"{{"doc_id":"{doc_id}","kind":"{kind}","name":"{name}","parent_doc_id":{parent},"summary":"Docs.","file":"lib/A.cs","line":3}}"#
+        r#"{{"doc_id":"{doc_id}","kind":"{kind}","name":"{name}","parent_doc_id":{parent_json},"summary":"Docs.","file":"lib/A.cs","line":3}}"#
     )
 }
 
@@ -45,7 +46,7 @@ fn ids(json: &str) -> Vec<String> {
         .unwrap()
         .symbols
         .into_iter()
-        .map(|s| s.id)
+        .map(|symbol| symbol.id)
         .collect()
 }
 
@@ -76,7 +77,7 @@ fn kinds_map_onto_symbol_kinds() {
     ] {
         let json = api(&[item("T:A.X", kind, "X", None)]);
         let shard = convert(&json, &settings()).unwrap();
-        assert_eq!(shard.symbols[0].kind, expected as i32, "{kind}");
+        assert_eq!(shard.symbols[0].kind, i32::from(expected), "{kind}");
     }
 }
 
@@ -145,7 +146,7 @@ fn overload_suffix_is_stable_when_overloads_move_or_grow() {
     for id in suffixed {
         let tail = id.rsplit("~~").next().unwrap();
         assert_eq!(tail.len(), 8);
-        assert!(tail.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(tail.bytes().all(|byte| byte.is_ascii_hexdigit()));
     }
 }
 
@@ -156,7 +157,14 @@ fn case_folded_collisions_fail() {
         item("T:A.foo", "class", "foo", None),
     ]);
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(error, DotnetExtractError::IdCollision { .. }));
+    assert!(matches!(
+        error,
+        DotnetExtractError::IdCollision {
+            doc_id: _doc_id,
+            id: _id,
+            other: _other
+        }
+    ));
     assert!(error.to_string().contains("case folding"), "{error}");
 }
 
@@ -167,7 +175,10 @@ fn duplicate_doc_ids_fail() {
         item("T:A.Foo", "class", "Foo", None),
     ]);
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(error, DotnetExtractError::DuplicateDocId { .. }));
+    assert!(matches!(
+        error,
+        DotnetExtractError::DuplicateDocId { doc_id: _doc_id }
+    ));
     assert_eq!(error.to_string(), "duplicate doc id 'T:A.Foo'");
 }
 
@@ -178,13 +189,21 @@ fn sources_map_through_the_manifest() {
         item("T:A.X", "class", "X", None)
     );
     let shard = convert(&json, &settings()).unwrap();
-    let generated = shard.symbols.iter().find(|s| s.id.ends_with(":G")).unwrap();
+    let generated = shard
+        .symbols
+        .iter()
+        .find(|symbol| symbol.id.ends_with(":G"))
+        .unwrap();
     let source = generated.source.as_ref().unwrap();
     assert_eq!(
         (source.file.as_str(), source.line, source.generated),
         ("gen/G.cs", 7, true)
     );
-    let plain = shard.symbols.iter().find(|s| s.id.ends_with(":X")).unwrap();
+    let plain = shard
+        .symbols
+        .iter()
+        .find(|symbol| symbol.id.ends_with(":X"))
+        .unwrap();
     assert!(!plain.source.as_ref().unwrap().generated);
 }
 
@@ -192,7 +211,13 @@ fn sources_map_through_the_manifest() {
 fn sources_outside_the_manifest_fail() {
     let json = api(&[item("T:A.X", "class", "X", None)]).replace("lib/A.cs", "lib/Other.cs");
     let error = convert(&json, &settings()).unwrap_err();
-    assert!(matches!(error, DotnetExtractError::UndeclaredSource { .. }));
+    assert!(matches!(
+        error,
+        DotnetExtractError::UndeclaredSource {
+            doc_id: _doc_id,
+            file: _file
+        }
+    ));
     assert_eq!(
         error.to_string(),
         "'T:A.X' is declared in 'lib/Other.cs', which is not a declared source"
@@ -206,7 +231,7 @@ fn incomplete_markers_and_missing_summaries_are_recorded() {
     let ext = shard.symbols[0]
         .extensions
         .iter()
-        .find(|e| e.key == "csharp.incomplete")
+        .find(|extension| extension.key == "csharp.incomplete")
         .unwrap();
     assert_eq!(ext.value, b"nullable annotations;summary");
 }
@@ -227,7 +252,7 @@ fn malformed_and_foreign_inputs_are_rejected() {
     let unsupported = convert(&wrong, &settings()).unwrap_err();
     assert!(matches!(
         unsupported,
-        DotnetExtractError::UnsupportedSchema { .. }
+        DotnetExtractError::UnsupportedSchema { schema: _schema }
     ));
     assert_eq!(
         unsupported.to_string(),
@@ -251,7 +276,10 @@ fn malformed_and_foreign_inputs_are_rejected() {
     let mismatch = convert(&api(&[item("T:A.X", "class", "X", None)]), &other).unwrap_err();
     assert!(matches!(
         mismatch,
-        DotnetExtractError::LanguageMismatch { .. }
+        DotnetExtractError::LanguageMismatch {
+            expected: _expected,
+            found: _found
+        }
     ));
     assert_eq!(
         mismatch.to_string(),
@@ -261,7 +289,12 @@ fn malformed_and_foreign_inputs_are_rejected() {
 
 #[test]
 fn parse_reads_flags_and_requires_a_known_language() {
-    let args = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let args = |values: &[&str]| {
+        values
+            .iter()
+            .map(|text| (*text).to_owned())
+            .collect::<Vec<_>>()
+    };
     let full = [
         "--api",
         "a",
@@ -279,7 +312,12 @@ fn parse_reads_flags_and_requires_a_known_language() {
     let mut bad = full.to_vec();
     bad[3] = "vb";
     let error = parse(&args(&bad)).unwrap_err();
-    assert!(matches!(error, DotnetExtractError::UnknownLanguage { .. }));
+    assert!(matches!(
+        error,
+        DotnetExtractError::UnknownLanguage {
+            language: _language
+        }
+    ));
     assert_eq!(
         error.to_string(),
         "--language must be csharp or fsharp, got 'vb'"
@@ -323,5 +361,5 @@ fn run_writes_nothing_on_error() {
     fs::write(&srcs, "lib/A.cs\tlib/A.cs\t0\n").unwrap();
     fs::write(&api_path, api(&[item("T:A.X", "class", "X", None)])).unwrap();
     run(&options).unwrap();
-    assert!(documentation_ir::decode_shard(&fs::read(&out).unwrap()).is_ok());
+    let _decoded = documentation_ir::decode_shard(&fs::read(&out).unwrap()).unwrap();
 }

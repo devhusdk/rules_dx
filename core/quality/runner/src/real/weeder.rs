@@ -1,4 +1,5 @@
-use quality_adapter::parsers::FileFinding;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::weeder::parse_weeder;
 use quality_adapter::{commands, parsers};
 
 use super::check::ToolDef;
@@ -40,7 +41,7 @@ impl RealBackend {
         let names: Vec<&str> = staged.pairs.iter().map(|(rel, _)| rel.as_str()).collect();
         let mut findings = parsed(
             tool_id,
-            parsers::parse_weeder(&out.stdout, &out.stderr, out.code, &names),
+            parse_weeder(&out.stdout, &out.stderr, out.code, &names),
         )?;
         for found in &mut findings {
             if let Some((_, absolute)) = staged.pairs.iter().find(|(rel, _)| *rel == found.file) {

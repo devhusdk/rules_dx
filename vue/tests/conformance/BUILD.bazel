@@ -1,16 +1,23 @@
 # gazelle:ignore
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "subject_compatible_with")
 load("//vue:defs.bzl", "vue_library", "vue_test")
+load("//javascript:defs.bzl", "javascript_library")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
+javascript_library(
+    name = "helper_lib",
+    srcs = ["helper.js"],
+)
+
 vue_library(
     name = "conformance",
     srcs = ["HelloWorld.vue"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
+    deps = [":helper_lib"],
 )
 
 vue_library(

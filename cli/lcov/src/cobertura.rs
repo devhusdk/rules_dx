@@ -1,9 +1,16 @@
+use core::num::NonZeroU32;
 use std::collections::BTreeMap;
-use std::num::NonZeroU32;
 
 use crate::LcovError;
 use crate::xml::{attribute, tags, unescape};
+use core::str::FromStr;
 
+/// Cobertura to lcov.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn cobertura_to_lcov(xml: &str) -> Result<String, LcovError> {
     let mut files: BTreeMap<String, BTreeMap<u32, u64>> = BTreeMap::new();
     let mut current: Option<String> = None;
@@ -73,7 +80,7 @@ pub fn cobertura_to_lcov(xml: &str) -> Result<String, LcovError> {
     Ok(out)
 }
 
-fn numeric<T: std::str::FromStr>(attrs: &str, key: &str) -> Result<T, LcovError> {
+fn numeric<T: FromStr>(attrs: &str, key: &str) -> Result<T, LcovError> {
     attribute(attrs, key)
         .and_then(|value| value.parse().ok())
         .ok_or_else(|| cobertura_error(&format!("line element without a valid {key}")))

@@ -6,6 +6,12 @@ use crate::Error;
 
 const BOM: &str = "\u{feff}";
 
+/// Set keys.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn set_keys(text: &str, edits: &[(&[&str], Value)]) -> Result<String, Error> {
     edit(text, true, |root| {
         for (path, value) in edits {
@@ -26,6 +32,12 @@ pub fn set_keys(text: &str, edits: &[(&[&str], Value)]) -> Result<String, Error>
     })
 }
 
+/// Remove keys.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn remove_keys(text: &str, paths: &[&[&str]]) -> Result<String, Error> {
     edit(text, false, |root| {
         for path in paths {
@@ -42,6 +54,12 @@ pub fn remove_keys(text: &str, paths: &[&[&str]]) -> Result<String, Error> {
     })
 }
 
+/// Append missing.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn append_missing(text: &str, path: &[&str], value: &Value) -> Result<String, Error> {
     edit(text, true, |root| {
         let (last, parents) = path.split_last().ok_or_else(|| wrong_type(&[]))?;
@@ -64,6 +82,12 @@ pub fn append_missing(text: &str, path: &[&str], value: &Value) -> Result<String
     })
 }
 
+/// Remove array values.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn remove_array_values(text: &str, path: &[&str], values: &[Value]) -> Result<String, Error> {
     edit(text, false, |root| {
         let Some((last, parents)) = path.split_last() else {
@@ -85,6 +109,12 @@ pub fn remove_array_values(text: &str, path: &[&str], values: &[Value]) -> Resul
     })
 }
 
+/// Rename key.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn rename_key(
     text: &str,
     parents: &[&str],
@@ -135,6 +165,12 @@ fn walk_existing(mut object: CstObject, parents: &[&str]) -> Option<CstObject> {
     Some(object)
 }
 
+/// Parse.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse(text: &str) -> Result<Value, Error> {
     let body = text.strip_prefix(BOM).unwrap_or(text);
     let root = CstRootNode::parse(body, &ParseOptions::default())

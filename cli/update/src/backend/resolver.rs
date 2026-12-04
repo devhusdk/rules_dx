@@ -23,10 +23,10 @@ fn resolver_argv(
     Ok(bazel(head, "run", &args))
 }
 
-fn upgrade_flags<'a>(
+fn upgrade_flags<'input>(
     set: &ResolvedSet,
-    request: &'a Selection,
-) -> Result<Vec<&'a str>, BackendError> {
+    request: &'input Selection,
+) -> Result<Vec<&'input str>, BackendError> {
     match (set.ecosystem, request) {
         (Ecosystem::Pub, Selection::Full) => Ok(vec!["--upgrade-all"]),
         (Ecosystem::Pub, Selection::Packages(names)) => Ok(names

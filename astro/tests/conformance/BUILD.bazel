@@ -1,16 +1,23 @@
 # gazelle:ignore
 load("//astro:defs.bzl", "astro_library", "astro_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "subject_compatible_with")
+load("//javascript:defs.bzl", "javascript_library")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
+javascript_library(
+    name = "helper_lib",
+    srcs = ["helper.js"],
+)
+
 astro_library(
     name = "conformance",
     srcs = ["Hello.astro"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_astro"],
+    deps = [":helper_lib"],
 )
 
 astro_library(

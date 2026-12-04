@@ -1,3 +1,4 @@
+//! Clang diagnostics test.
 use dx_testing::{env_file as file, env_text as text};
 
 fn compile(source: &str) -> dx_testing::Run {
@@ -36,6 +37,10 @@ fn tidy(source: &str) -> dx_testing::Run {
     )
     .expect("clang-tidy runs")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
 #[test]
 fn clean_source_compiles_and_lints() {
@@ -122,4 +127,5 @@ fn config_fails_on_bug_and_style_checks() {
         let out = config_output(source);
         assert!(out.contains(&format!("[{check}")), "{source} {check}: {out}");
     }
+}
 }

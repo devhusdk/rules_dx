@@ -1,32 +1,41 @@
-use std::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::str::from_utf8;
 
 use dx_generate::base_path;
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 use dx_merge::merge3::{Labels, Merge3, merge3};
 use dx_process::shell::word as shell_word;
 
+use crate::ownership::split_override_header;
 use crate::rule_keys::{rule_report, rule_settings};
 
+/// Upgrade intent.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UpgradeIntent {
+    /// Apply.
     pub apply: bool,
+    /// Workspace.
     pub workspace: Option<String>,
 }
 
+/// Upgrade retry command.
 #[must_use]
+#[inline]
 pub fn upgrade_retry_command(to: &str, intent: &UpgradeIntent) -> String {
     let mut command = format!("dx upgrade --to {}", shell_word(to));
     if intent.apply {
         command.push_str(" --apply");
     }
-    if let Some(workspace) = &intent.workspace {
+    if let Some(workspace) = intent.workspace.as_ref() {
         command.push_str(" --workspace ");
         command.push_str(&shell_word(workspace));
     }
     command
 }
 
+/// Upgrade recovery message.
 #[must_use]
+#[inline]
 pub fn upgrade_recovery_message(to: &str, intent: &UpgradeIntent) -> String {
     format!(
         "recovery: rerun `{}` (idempotent)",
@@ -34,7 +43,9 @@ pub fn upgrade_recovery_message(to: &str, intent: &UpgradeIntent) -> String {
     )
 }
 
+/// Base changes.
 #[must_use]
+#[inline]
 pub fn base_changes(
     old: &BTreeMap<String, Vec<u8>>,
     new: &BTreeMap<String, Vec<u8>>,
@@ -50,16 +61,16 @@ pub fn base_changes(
                 (Some(_), None) => "removed",
                 _ => return Vec::new(),
             };
-            let config = TOOL_CONFIGS
+            let found = TOOL_CONFIGS
                 .iter()
-                .find(|config| base_path(config).as_deref() == Some(path));
-            let tool = config.map_or_else(
+                .find(|candidate| base_path(candidate).as_deref() == Some(path));
+            let tool = found.map_or_else(
                 || path.split('/').nth(2).unwrap_or(path).to_owned(),
-                |config| config.id.to_owned(),
+                |tool_config| tool_config.id.to_owned(),
             );
             if change == "changed"
-                && let Some(config) = config
-                && let Some(report) = rule_report_for(config, &old[path], &new[path])
+                && let Some(tool_config) = found
+                && let Some(report) = rule_report_for(tool_config, &old[path], &new[path])
             {
                 return report;
             }
@@ -76,14 +87,16 @@ fn rule_report_for(config: &ToolConfig, old: &[u8], new: &[u8]) -> Option<Vec<St
         rule_settings(
             config.ext,
             config.rule_keys,
-            std::str::from_utf8(bytes).ok()?,
+            from_utf8(bytes).ok()?,
         )
     };
     let report = rule_report(config.id, &read(old)?, &read(new)?);
     (!report.is_empty()).then_some(report)
 }
 
+/// Merge override.
 #[must_use]
+#[inline]
 pub fn merge_override(
     root: &str,
     ancestor: &str,
@@ -91,8 +104,8 @@ pub fn merge_override(
     old_sha: &str,
     new_sha: &str,
 ) -> Merge3 {
-    let (header, body) = crate::ownership::split_override_header(root);
-    let header = header.replacen(
+    let (original_header, body) = split_override_header(root);
+    let header = original_header.replacen(
         &format!("dx: override of base {old_sha}"),
         &format!("dx: override of base {new_sha}"),
         1,
@@ -112,12 +125,16 @@ pub fn merge_override(
     }
 }
 
+/// Override conflict message.
 #[must_use]
+#[inline]
 pub fn override_conflict_message(file: &str) -> String {
     format!("{file}: merge conflict, resolve the markers")
 }
 
+/// Override missing base message.
 #[must_use]
+#[inline]
 pub fn override_missing_base_message(file: &str, sha: &str, tool: &str) -> String {
     format!("{file}: base {sha} not in history; compare with dx config diff {tool}")
 }
@@ -129,7 +146,7 @@ mod tests {
     fn files(entries: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
         entries
             .iter()
-            .map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()))
+            .map(|&(path, text)| (path.to_owned(), text.as_bytes().to_vec()))
             .collect()
     }
 
@@ -153,7 +170,7 @@ mod tests {
                 "tsc: base removed (.dx/config/tsconfig/base.json)",
             ]
         );
-        assert_eq!(base_changes(&old, &old), [] as [String; 0]);
+        assert_eq!(base_changes(&old, &old), Vec::<String>::new());
     }
 
     #[test]
@@ -252,10 +269,10 @@ mod tests {
 
     #[test]
     fn shell_word_matches_dx_shell_quote_allowlist() {
-        assert_eq!(super::shell_word("50%,core"), "50%,core");
-        assert_eq!(super::shell_word("tag:v1,x=y@z+w"), "tag:v1,x=y@z+w");
-        assert_eq!(super::shell_word("my repo"), "'my repo'");
-        assert_eq!(super::shell_word("a$b"), "'a$b'");
+        assert_eq!(shell_word("50%,core"), "50%,core");
+        assert_eq!(shell_word("tag:v1,x=y@z+w"), "tag:v1,x=y@z+w");
+        assert_eq!(shell_word("my repo"), "'my repo'");
+        assert_eq!(shell_word("a$b"), "'a$b'");
     }
 
     #[test]

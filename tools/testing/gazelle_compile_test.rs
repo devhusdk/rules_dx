@@ -1,10 +1,116 @@
-use std::collections::BTreeMap;
+//! Gazelle compile test.
+
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::env;
+use std::fs;
 
 const RESOLVE: &str = "# gazelle:resolve ";
 
+struct Fixture {
+    _scratch: dx_test_scratch::TempDir,
+    external: BTreeMap<String, Vec<PathBuf>>,
+    root: PathBuf,
+}
+
+impl Fixture {
+    fn classpath(&self, package: &str, skip: Option<&str>) -> Vec<PathBuf> {
+        let mut entries = files("DX_CLASSPATH");
+        for dep in deps(&self.root, package) {
+            if skip == Some(dep.as_str()) {
+                continue;
+            }
+            if let Some(local) = dep.strip_prefix("//") {
+                let package_name = local.split(':').next().expect("local package");
+                let (run, classes) = self.compile(package_name, None);
+                assert!(run.status.success(), "{dep}: {}", run.combined());
+                entries.push(classes);
+            } else {
+                let jars = self
+                    .external
+                    .get(&dep)
+                    .unwrap_or_else(|| panic!("{dep} has a jar in DX_DEPS"));
+                entries.extend(jars.iter().cloned());
+            }
+        }
+        entries
+    }
+
+    fn compile(&self, package: &str, skip: Option<&str>) -> (dx_testing::Run, PathBuf) {
+        let tag: String = format!("{package}-{}", skip.unwrap_or("all"))
+            .chars()
+            .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
+            .collect();
+        let classes = self.root.join("bazel-classes").join(tag);
+        fs::create_dir_all(&classes).expect("create classes directory");
+        let classpath = env::join_paths(self.classpath(package, skip))
+            .expect("classpath entries join")
+            .to_string_lossy()
+            .into_owned();
+        let out = classes.to_string_lossy().into_owned();
+        let mut args: Vec<&str> = match var("DX_LANGUAGE").as_str() {
+            "java" => vec!["-Xlint:all", "-Werror", "-proc:none"],
+            "kotlin" => vec!["-Werror", "-no-stdlib", "-no-reflect"],
+            "scala" => vec!["-usejavacp", "-Werror"],
+            other => panic!("unknown DX_LANGUAGE {other}"),
+        };
+        args.extend(["-d", out.as_str()]);
+        if !classpath.is_empty() {
+            args.extend(["-classpath", classpath.as_str()]);
+        }
+        let sources = self.sources(package);
+        assert!(!sources.is_empty(), "{package} has sources");
+        args.extend(sources.iter().map(String::as_str));
+        let run = dx_testing::run(&file("DX_COMPILER"), &args, &[]).expect("compiler runs");
+        (run, classes)
+    }
+
+    fn generate(name: &str) -> Self {
+        let scratch = dx_test_scratch::scratch(name).unwrap();
+        let root = scratch.path().to_path_buf();
+        copy_tree(&fixture_dir(), &root);
+        let run = gazelle(&root);
+        assert!(run.status.success(), "{}", run.combined());
+        Self {
+            _scratch: scratch,
+            root,
+            external: external(),
+        }
+    }
+
+    fn imports(&self, package: &str) -> usize {
+        self.sources(package)
+            .iter()
+            .map(|source| fs::read_to_string(source).expect("read source"))
+            .map(|text| {
+                text.lines()
+                    .filter(|line| line.trim_start().starts_with("import "))
+                    .count()
+            })
+            .sum()
+    }
+
+    fn sources(&self, package: &str) -> Vec<String> {
+        let ext = var("DX_EXTENSION");
+        let mut out: Vec<String> = fs::read_dir(self.root.join(package))
+            .expect("read generated package")
+            .map(|entry| entry.expect("package entry").path())
+            .filter(|path| path.extension().is_some_and(|found| found == ext.as_str()))
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        out.sort();
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
 fn var(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("{name} is set"))
+    env::var(name).unwrap_or_else(|_| panic!("{name} is set"))
 }
 
 fn file(name: &str) -> PathBuf {
@@ -26,16 +132,16 @@ fn fixture_dir() -> PathBuf {
 }
 
 fn copy_tree(from: &Path, to: &Path) {
-    for entry in std::fs::read_dir(from).expect("read fixture directory") {
-        let entry = entry.expect("fixture entry");
-        let source = entry.path();
-        let name = entry.file_name();
-        if std::fs::metadata(&source)
+    for entry in fs::read_dir(from).expect("read fixture directory") {
+        let found = entry.expect("fixture entry");
+        let source = found.path();
+        let name = found.file_name();
+        if fs::metadata(&source)
             .expect("fixture metadata")
             .is_dir()
         {
             let target = to.join(&name);
-            std::fs::create_dir_all(&target).expect("create fixture directory");
+            fs::create_dir_all(&target).expect("create fixture directory");
             copy_tree(&source, &target);
         } else if name != "BUILD.out" {
             let target = if name == "BUILD.in" {
@@ -43,17 +149,17 @@ fn copy_tree(from: &Path, to: &Path) {
             } else {
                 to.join(&name)
             };
-            let bytes = std::fs::read(&source).expect("read fixture file");
-            std::fs::write(&target, bytes).expect("write fixture file");
+            let bytes = fs::read(&source).expect("read fixture file");
+            fs::write(&target, bytes).expect("write fixture file");
         }
     }
 }
 
 fn packages(dir: &Path, rel: &str, out: &mut Vec<String>) {
-    for entry in std::fs::read_dir(dir).expect("read fixture directory") {
-        let entry = entry.expect("fixture entry");
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
+    for entry in fs::read_dir(dir).expect("read fixture directory") {
+        let found = entry.expect("fixture entry");
+        let path = found.path();
+        let name = found.file_name().to_string_lossy().into_owned();
         if path.is_dir() {
             let child = if rel.is_empty() {
                 name
@@ -80,7 +186,7 @@ fn quoted(line: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 fn build_file(root: &Path, package: &str) -> String {
-    std::fs::read_to_string(root.join(package).join("BUILD.bazel"))
+    fs::read_to_string(root.join(package).join("BUILD.bazel"))
         .expect("read generated BUILD.bazel")
 }
 
@@ -109,7 +215,7 @@ fn resolves(root: &Path, package: &str) -> BTreeMap<String, Vec<String>> {
             continue;
         };
         let fields: Vec<&str> = rest.split_whitespace().collect();
-        if let [_, import, label] = fields.as_slice() {
+        if let (Some(import), Some(label), 3) = (fields.get(1), fields.get(2), fields.len()) {
             out.entry((*label).to_owned())
                 .or_default()
                 .push((*import).to_owned());
@@ -125,8 +231,8 @@ fn external() -> BTreeMap<String, Vec<PathBuf>> {
             let (label, jars) = pair
                 .split_once('=')
                 .expect("DX_DEPS pairs are label=jar,jar");
-            let jars = jars.split(',').map(dx_testing::resolve_runfiles).collect();
-            (label.to_owned(), jars)
+            let resolved = jars.split(',').map(dx_testing::resolve_runfiles).collect();
+            (label.to_owned(), resolved)
         })
         .collect()
 }
@@ -146,107 +252,11 @@ fn last_segment(name: &str) -> &str {
     name.rsplit(['.', '/', ':']).next().unwrap_or(name)
 }
 
-struct Fixture {
-    _scratch: dx_test_scratch::TempDir,
-    root: PathBuf,
-    external: BTreeMap<String, Vec<PathBuf>>,
-}
-
-impl Fixture {
-    fn generate(name: &str) -> Self {
-        let scratch = dx_test_scratch::scratch(name).unwrap();
-        let root = scratch.path().to_path_buf();
-        copy_tree(&fixture_dir(), &root);
-        let run = gazelle(&root);
-        assert!(run.status.success(), "{}", run.combined());
-        Self {
-            _scratch: scratch,
-            root,
-            external: external(),
-        }
-    }
-
-    fn sources(&self, package: &str) -> Vec<String> {
-        let ext = var("DX_EXTENSION");
-        let mut out: Vec<String> = std::fs::read_dir(self.root.join(package))
-            .expect("read generated package")
-            .map(|entry| entry.expect("package entry").path())
-            .filter(|path| path.extension().is_some_and(|found| found == ext.as_str()))
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect();
-        out.sort();
-        out
-    }
-
-    fn classpath(&self, package: &str, skip: Option<&str>) -> Vec<PathBuf> {
-        let mut entries = files("DX_CLASSPATH");
-        for dep in deps(&self.root, package) {
-            if skip == Some(dep.as_str()) {
-                continue;
-            }
-            if let Some(local) = dep.strip_prefix("//") {
-                let local = local.split(':').next().expect("local package");
-                let (run, classes) = self.compile(local, None);
-                assert!(run.status.success(), "{dep}: {}", run.combined());
-                entries.push(classes);
-            } else {
-                let jars = self
-                    .external
-                    .get(&dep)
-                    .unwrap_or_else(|| panic!("{dep} has a jar in DX_DEPS"));
-                entries.extend(jars.iter().cloned());
-            }
-        }
-        entries
-    }
-
-    fn compile(&self, package: &str, skip: Option<&str>) -> (dx_testing::Run, PathBuf) {
-        let tag: String = format!("{package}-{}", skip.unwrap_or("all"))
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-            .collect();
-        let classes = self.root.join("bazel-classes").join(tag);
-        std::fs::create_dir_all(&classes).expect("create classes directory");
-        let classpath = std::env::join_paths(self.classpath(package, skip))
-            .expect("classpath entries join")
-            .to_string_lossy()
-            .into_owned();
-        let out = classes.to_string_lossy().into_owned();
-        let mut args: Vec<&str> = match var("DX_LANGUAGE").as_str() {
-            "java" => vec!["-Xlint:all", "-Werror", "-proc:none"],
-            "kotlin" => vec!["-Werror", "-no-stdlib", "-no-reflect"],
-            "scala" => vec!["-usejavacp", "-Werror"],
-            other => panic!("unknown DX_LANGUAGE {other}"),
-        };
-        args.extend(["-d", out.as_str()]);
-        if !classpath.is_empty() {
-            args.extend(["-classpath", classpath.as_str()]);
-        }
-        let sources = self.sources(package);
-        assert!(!sources.is_empty(), "{package} has sources");
-        args.extend(sources.iter().map(String::as_str));
-        let run = dx_testing::run(&file("DX_COMPILER"), &args, &[]).expect("compiler runs");
-        (run, classes)
-    }
-
-    fn imports(&self, package: &str) -> usize {
-        self.sources(package)
-            .iter()
-            .map(|source| std::fs::read_to_string(source).expect("read source"))
-            .map(|text| {
-                text.lines()
-                    .filter(|line| line.trim_start().starts_with("import "))
-                    .count()
-            })
-            .sum()
-    }
-}
-
 #[test]
 fn generated_build_files_match_goldens() {
     let fixture = Fixture::generate("goldens");
     for package in fixture_packages() {
-        let want = std::fs::read_to_string(fixture_dir().join(&package).join("BUILD.out"))
+        let want = fs::read_to_string(fixture_dir().join(&package).join("BUILD.out"))
             .expect("read BUILD.out");
         let got = build_file(&fixture.root, &package);
         assert_eq!(got.trim(), want.trim(), "{package}/BUILD.bazel");
@@ -271,7 +281,7 @@ fn generated_deps_compile() {
 #[test]
 fn each_missing_dep_fails_to_compile_and_names_the_symbol() {
     let fixture = Fixture::generate("missing");
-    let mut checked = 0;
+    let mut checked = 0_usize;
     for package in fixture_packages() {
         let mapped = resolves(&fixture.root, &package);
         for dep in deps(&fixture.root, &package) {
@@ -290,10 +300,10 @@ fn each_missing_dep_fails_to_compile_and_names_the_symbol() {
                 symbols.iter().any(|symbol| output.contains(symbol)),
                 "{package} without {dep} does not name any of {symbols:?}: {output}"
             );
-            checked += 1;
+            checked += 1_usize;
         }
     }
-    assert!(checked > 0, "the fixture has generated deps");
+    assert!(checked > 0_usize, "the fixture has generated deps");
 }
 
 #[test]
@@ -316,10 +326,10 @@ fn platform_only_package_has_no_deps_and_compiles_on_the_platform_classpath() {
 #[test]
 fn each_removed_mapping_fails_as_unresolved() {
     let hint = var("DX_UNRESOLVED_HINT");
-    let mut checked = 0;
+    let mut checked = 0_usize;
     for package in fixture_packages() {
         let input = fixture_dir().join(&package).join("BUILD.in");
-        let Ok(text) = std::fs::read_to_string(&input) else {
+        let Ok(text) = fs::read_to_string(&input) else {
             continue;
         };
         let lines: Vec<&str> = text.lines().collect();
@@ -337,10 +347,10 @@ fn each_removed_mapping_fails_as_unresolved() {
             let kept: Vec<&str> = lines
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| *i != index)
-                .map(|(_, line)| *line)
+                .filter(|entry| entry.0 != index)
+                .map(|entry| *entry.1)
                 .collect();
-            std::fs::write(root.join(&package).join("BUILD.bazel"), kept.join("\n"))
+            fs::write(root.join(&package).join("BUILD.bazel"), kept.join("\n"))
                 .expect("write BUILD.bazel");
             let run = gazelle(&root);
             let output = run.combined();
@@ -348,8 +358,9 @@ fn each_removed_mapping_fails_as_unresolved() {
             let named = format!("unresolved import \"{import}");
             assert!(output.contains(&named), "without {line}: {output}");
             assert!(output.contains(&hint), "without {line}: {output}");
-            checked += 1;
+            checked += 1_usize;
         }
     }
-    assert!(checked > 0, "the fixture has # gazelle:resolve mappings");
+    assert!(checked > 0_usize, "the fixture has # gazelle:resolve mappings");
+}
 }

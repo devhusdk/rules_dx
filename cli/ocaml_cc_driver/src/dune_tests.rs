@@ -82,7 +82,7 @@ fn parses_library_archives_and_stubs() {
 
 #[test]
 fn rejects_bad_requests() {
-    assert!(parse(&[]).is_err());
+    let _error1 = parse(&[]).expect_err("expected an error");
     assert!(
         parse(&args(&["nope"]))
             .unwrap_err()

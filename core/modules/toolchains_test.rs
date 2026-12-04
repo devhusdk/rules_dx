@@ -4,6 +4,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::Value;
+use std::fs;
+use std::iter;
 
 struct Toolchain {
     name: String,
@@ -13,7 +15,7 @@ struct Toolchain {
 }
 
 fn json(path: &Path) -> Value {
-    serde_json::from_str(&std::fs::read_to_string(path).expect("read json")).expect("parse json")
+    serde_json::from_str(&fs::read_to_string(path).expect("read json")).expect("parse json")
 }
 
 fn quoted(text: &str) -> Vec<String> {
@@ -81,7 +83,7 @@ fn strings(value: &Value) -> Vec<String> {
 }
 
 fn packages(root: &Path) -> Vec<String> {
-    let mut found: Vec<String> = std::fs::read_dir(root.join("toolchains"))
+    let mut found: Vec<String> = fs::read_dir(root.join("toolchains"))
         .expect("read toolchains")
         .map(|entry| {
             entry
@@ -153,9 +155,8 @@ fn each_package(check: impl Fn(&str, &Value, &Value, &str)) {
     assert!(!names.is_empty(), "no toolchains/<lang> package");
     for lang in names {
         let manifest = json(&root.join(&lang).join("lang.json"));
-        let build =
-            std::fs::read_to_string(root.join("toolchains").join(&lang).join("BUILD.bazel"))
-                .expect("read BUILD.bazel");
+        let build = fs::read_to_string(root.join("toolchains").join(&lang).join("BUILD.bazel"))
+            .expect("read BUILD.bazel");
         check(&lang, &table, &manifest, &build);
     }
 }
@@ -208,7 +209,7 @@ fn outside_labels_come_from_the_table_platforms_or_the_language() {
             owns.extend(strings(&extra["target_settings"]));
             hubs.push(hub_of(extra["target"].as_str().expect("extra target")));
         }
-        let kinds = std::iter::once(spec).chain(spec["extra"].as_array().into_iter().flatten());
+        let kinds = iter::once(spec).chain(spec["extra"].as_array().into_iter().flatten());
         for kind in kinds {
             for group in kind["constraints"]
                 .as_object()

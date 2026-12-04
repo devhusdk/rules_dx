@@ -1,11 +1,16 @@
-use super::{FileFinding, ParseError, as_text, code_name, point};
+//! Parser for cmakelint output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, point};
 use crate::{ColumnEncoding, Finding, ToolSeverity};
 
 const TOOL: &str = "cmakelint";
 
 const TOTAL: &str = "Total Errors: ";
 
-fn split_line<'a>(line: &'a str, files: &[&'a str]) -> Option<(&'a str, u64, &'a str, &'a str)> {
+fn split_line<'input>(
+    line: &'input str,
+    files: &[&'input str],
+) -> Option<(&'input str, u64, &'input str, &'input str)> {
     let mut best: Option<(&str, u64, &str, &str)> = None;
     for file in files {
         let Some(rest) = line.strip_prefix(file).and_then(|r| r.strip_prefix(':')) else {
@@ -36,6 +41,12 @@ fn split_line<'a>(line: &'a str, files: &[&'a str]) -> Option<(&'a str, u64, &'a
     best
 }
 
+/// Parses cmakelint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_cmakelint(
     stdout: &[u8],
     stderr: &[u8],
@@ -43,7 +54,7 @@ pub fn parse_cmakelint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let stderr = String::from_utf8_lossy(stderr);
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {}: {}", code_name(code), stderr.trim()),
@@ -137,13 +148,13 @@ mod tests {
 
     #[test]
     fn cmakelint_clean_run_is_clean() {
-        let actual = run("", "Total Errors: 0\n", Some(0)).expect("clean");
+        let actual = run("", "Total Errors: 0\n", Some(0_i32)).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn cmakelint_reports_line_only_findings() {
-        let findings = run(DIRTY, "Total Errors: 2\n", Some(1)).expect("parsed");
+        let findings = run(DIRTY, "Total Errors: 2\n", Some(1_i32)).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "CMakeLists.txt");
         assert_eq!(findings[0].finding.rule_id, "readability/wonkycase");
@@ -158,50 +169,79 @@ mod tests {
     #[test]
     fn cmakelint_matches_paths_against_known_files() {
         let findings =
-            run("w:x/b.cmake:3: m [a/b]\n", "Total Errors: 1\n", Some(1)).expect("parsed");
+            run("w:x/b.cmake:3: m [a/b]\n", "Total Errors: 1\n", Some(1_i32)).expect("parsed");
         assert_eq!(findings[0].file, "w:x/b.cmake");
-        assert!(run("other.cmake:3: m [a/b]\n", "Total Errors: 1\n", Some(1)).is_err());
+        assert!(
+            run("other.cmake:3: m [a/b]\n", "Total Errors: 1\n", Some(1_i32))
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn cmakelint_requires_a_matching_total() {
-        assert!(run("", "", Some(0)).is_err());
-        assert!(run(DIRTY, "", Some(1)).is_err());
-        assert!(run(DIRTY, "Total Errors: 1\n", Some(1)).is_err());
-        assert!(run(DIRTY, "Total Errors: x\n", Some(1)).is_err());
-        assert!(run("", "Total Errors: 0\nTotal Errors: 0\n", Some(0)).is_err());
-        assert!(run("", "Total Errors: 3\n", Some(0)).is_err());
+        assert!(run("", "", Some(0_i32)).err().is_some());
+        assert!(run(DIRTY, "", Some(1_i32)).err().is_some());
+        assert!(run(DIRTY, "Total Errors: 1\n", Some(1_i32)).err().is_some());
+        assert!(run(DIRTY, "Total Errors: x\n", Some(1_i32)).err().is_some());
+        assert!(
+            run("", "Total Errors: 0\nTotal Errors: 0\n", Some(0_i32))
+                .err()
+                .is_some()
+        );
+        assert!(run("", "Total Errors: 3\n", Some(0_i32)).err().is_some());
     }
 
     #[test]
     fn cmakelint_exit_code_must_agree_with_findings() {
-        assert!(run(DIRTY, "Total Errors: 2\n", Some(0)).is_err());
-        assert!(run("", "Total Errors: 0\n", Some(1)).is_err());
+        assert!(run(DIRTY, "Total Errors: 2\n", Some(0_i32)).err().is_some());
+        assert!(run("", "Total Errors: 0\n", Some(1_i32)).err().is_some());
     }
 
     #[test]
     fn cmakelint_rejects_other_exit_codes_and_crashes() {
-        assert!(run("", "Total Errors: 0\n", Some(32)).is_err());
-        assert!(run("", "Total Errors: 0\n", Some(2)).is_err());
-        assert!(run("", "Total Errors: 0\n", None).is_err());
+        assert!(run("", "Total Errors: 0\n", Some(32_i32)).err().is_some());
+        assert!(run("", "Total Errors: 0\n", Some(2_i32)).err().is_some());
+        assert!(run("", "Total Errors: 0\n", None).err().is_some());
         let crash = "Traceback (most recent call last):\n  boom\nTotal Errors: 0\n";
-        assert!(run("", crash, Some(0)).is_err());
+        assert!(run("", crash, Some(0_i32)).err().is_some());
     }
 
     #[test]
     fn cmakelint_ignored_files_and_odd_lines_are_errors() {
-        assert!(run("Ignoring file: x.txt\n", "Total Errors: 0\n", Some(0)).is_err());
+        assert!(
+            run("Ignoring file: x.txt\n", "Total Errors: 0\n", Some(0_i32))
+                .err()
+                .is_some()
+        );
         assert!(
             run(
                 "Exception occurred while processing 'CMakeLists.txt:1':\n",
                 "Total Errors: 0\n",
-                Some(0)
+                Some(0_i32)
             )
-            .is_err()
+            .err()
+            .is_some()
         );
-        assert!(run("CMakeLists.txt:x: m [a/b]\n", "Total Errors: 1\n", Some(1)).is_err());
-        assert!(run("CMakeLists.txt:1: m\n", "Total Errors: 1\n", Some(1)).is_err());
-        assert!(run("\n", "Total Errors: 0\n", Some(0)).is_err());
-        assert!(parse_cmakelint(&[0xff], b"Total Errors: 0\n", Some(0), FILES).is_err());
+        assert!(
+            run(
+                "CMakeLists.txt:x: m [a/b]\n",
+                "Total Errors: 1\n",
+                Some(1_i32)
+            )
+            .err()
+            .is_some()
+        );
+        assert!(
+            run("CMakeLists.txt:1: m\n", "Total Errors: 1\n", Some(1_i32))
+                .err()
+                .is_some()
+        );
+        assert!(run("\n", "Total Errors: 0\n", Some(0_i32)).err().is_some());
+        assert!(
+            parse_cmakelint(&[0xff], b"Total Errors: 0\n", Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
     }
 }

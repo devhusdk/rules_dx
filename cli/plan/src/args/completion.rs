@@ -1,7 +1,7 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use core::time::Duration;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, EnvPolicy, Exit, SpawnSpec,
@@ -46,7 +46,7 @@ pub fn try_complete() -> Result<bool, dx_error::DxError> {
         .map_err(|error| dx_error::DxError::infra(error.to_string()))
 }
 
-pub fn with_scope_completers(
+pub(in crate) fn with_scope_completers(
     command: clap::Command,
     words: impl IntoIterator<Item = OsString>,
     start: &Path,
@@ -341,7 +341,7 @@ fn run_label_query(spec: &SpawnSpec) -> Vec<String> {
 }
 
 fn parse_labels(stdout: &[u8]) -> Vec<String> {
-    let Ok(text) = std::str::from_utf8(stdout) else {
+    let Ok(text) = core::str::from_utf8(stdout) else {
         return Vec::new();
     };
     let mut out: Vec<String> = text
@@ -1271,7 +1271,7 @@ mod tests {
 
     #[test]
     fn target_query_runs_once_per_package_and_filters() {
-        use std::cell::RefCell;
+        use core::cell::RefCell;
         let seen: RefCell<Vec<String>> = RefCell::new(Vec::new());
         let query = |_: &Path, package: &str| {
             seen.borrow_mut().push(package.to_owned());
@@ -1308,7 +1308,7 @@ mod tests {
 
     #[test]
     fn target_query_skips_nested_workspaces_and_ignored_dirs() {
-        use std::cell::RefCell;
+        use core::cell::RefCell;
         let scratch = module_workspace();
         let root = scratch.path();
         for dir in ["pkg", "nested/inner", "deep/x", "ignored/sub"] {

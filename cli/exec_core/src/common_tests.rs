@@ -19,6 +19,12 @@ fn from_bazel_exit_classifies_every_code() {
 }
 
 use super::*;
+use crate::guidance::EVIDENCE_GAP_NEXT;
+use dx_plan::args;
+use dx_plan::disk;
+use dx_plan::resolve::QueryResult;
+use std::fs;
+use std::fs::File;
 
 #[test]
 fn actions_line_formats_action_counts() {
@@ -44,8 +50,8 @@ fn actions_line_formats_action_counts() {
         "dx: 20 actions, 6 executed, 14 cached\n"
     );
 }
+use core::cell::RefCell;
 use dx_output::{FinishedCounts, command_finished};
-use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -173,7 +179,7 @@ impl Runner for ProbeRunner {
 }
 
 fn bazel_invocation() -> Invocation {
-    dx_plan::args::parse(&["build".to_owned(), "//...".to_owned()]).expect("parse")
+    args::parse(&["build".to_owned(), "//...".to_owned()]).expect("parse")
 }
 
 #[test]
@@ -245,7 +251,7 @@ impl Runner for CallRunner {
         _cwd: &Path,
         _env: &[(&str, &str)],
         withdraw: Option<&dyn Fn() -> bool>,
-        _held: &[&std::fs::File],
+        _held: &[&File],
     ) -> io::Result<Option<dx_process::ChildStatus>> {
         self.calls.borrow_mut().push("run_app");
         Ok(
@@ -551,7 +557,7 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], "disk_full");
     assert_eq!(errors[0]["cause"], "host");
-    assert_eq!(errors[0]["status"], 36);
+    assert_eq!(errors[0]["status"], 36_u64);
     assert_eq!(errors[0]["phase"], "execute");
     let finished: Vec<_> = events
         .iter()
@@ -579,7 +585,7 @@ fn other_exits_on_a_nearly_full_disk_only_warn() {
     assert!(!err.contains("disk_full"), "{err}");
     assert_eq!(
         runner.probed.borrow().len(),
-        dx_plan::disk::disk_paths(Path::new("/ws"), &["--output_base=/ob".to_owned()]).len()
+        disk::disk_paths(Path::new("/ws"), &["--output_base=/ob".to_owned()]).len()
     );
 }
 
@@ -888,7 +894,7 @@ fn report_failed_with_next_replaces_the_default_next_step() {
             &mut err,
             OutputMode::Text { quiet: false },
             "boom",
-            Some(crate::guidance::EVIDENCE_GAP_NEXT),
+            Some(EVIDENCE_GAP_NEXT),
         ),
         Ok(())
     );
@@ -987,7 +993,7 @@ fn write_report_document_honours_the_destination() {
     )
     .expect("write");
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("out.sarif")).expect("report"),
+        fs::read_to_string(dir.path().join("out.sarif")).expect("report"),
         "{}\n"
     );
     assert!(out.is_empty(), "{out:?}");
@@ -1015,10 +1021,10 @@ fn write_report_file_refuses_a_parent_that_is_not_a_directory() {
     assert!(err.reason.contains("parent directory"), "{err}");
     assert!(err.reason.contains("does not exist"), "{err}");
     assert!(!dir.path().join("nested").exists());
-    std::fs::create_dir_all(dir.path().join("nested")).expect("mkdir");
+    fs::create_dir_all(dir.path().join("nested")).expect("mkdir");
     write_report_file(dir.path(), "nested/out.sarif", "{}\n").expect("write");
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("nested/out.sarif")).expect("report"),
+        fs::read_to_string(dir.path().join("nested/out.sarif")).expect("report"),
         "{}\n"
     );
     let err = write_report_file(dir.path(), "nested", "{}\n").expect_err("is a directory");
@@ -1028,12 +1034,12 @@ fn write_report_file_refuses_a_parent_that_is_not_a_directory() {
 #[test]
 fn write_report_file_keeps_stale_content_on_failure() {
     let dir = tempfile::tempdir().expect("tempdir");
-    std::fs::write(dir.path().join("out.sarif"), "stale\n").expect("stale");
-    std::fs::create_dir_all(dir.path().join("blocked")).expect("mkdir");
+    fs::write(dir.path().join("out.sarif"), "stale\n").expect("stale");
+    fs::create_dir_all(dir.path().join("blocked")).expect("mkdir");
     let err = write_report_file(dir.path(), "blocked", "{}\n").expect_err("directory");
     assert!(err.reason.contains("destination is a directory"), "{err}");
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("out.sarif")).expect("stale kept"),
+        fs::read_to_string(dir.path().join("out.sarif")).expect("stale kept"),
         "stale\n"
     );
 }
@@ -1047,7 +1053,7 @@ fn write_report_file_reports_unwritable_destinations() {
     assert!(err.destination.ends_with(&name), "{err}");
     assert!(!err.reason.is_empty(), "{err}");
     assert_eq!(
-        std::fs::read_dir(dir.path()).expect("list").count(),
+        fs::read_dir(dir.path()).expect("list").count(),
         0,
         "no report or staging file is left"
     );
@@ -1059,7 +1065,7 @@ fn write_report_file_resolves_absolute_destinations_as_given() {
     let absolute = dir.path().join("abs.sarif").display().to_string();
     write_report_file(dir.path(), &absolute, "{}\n").expect("absolute write");
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("abs.sarif")).expect("report"),
+        fs::read_to_string(dir.path().join("abs.sarif")).expect("report"),
         "{}\n"
     );
 }
@@ -1074,13 +1080,13 @@ fn collect_targets_names_the_failure_by_stage() {
     assert_eq!(bep_error_code(&error), CODE_UNREADABLE_BEP);
     assert!(message.contains("failed to read build events"), "{message}");
 
-    std::fs::write(&bep, "").expect("bep");
+    fs::write(&bep, "").expect("bep");
     let error = collect_targets(&bep, "", dir.path()).expect_err("empty group");
     let message = error.message();
     assert_eq!(error.exit_code(), 1);
     assert!(message.contains("invalid BEP config"), "{message}");
 
-    std::fs::write(&bep, "{not json").expect("bep");
+    fs::write(&bep, "{not json").expect("bep");
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("bad");
     let message = error.message();
     assert_eq!(error.exit_code(), 1);
@@ -1091,7 +1097,7 @@ fn collect_targets_names_the_failure_by_stage() {
 fn collect_targets_rejects_a_cut_off_last_line() {
     let dir = tempfile::tempdir().expect("tempdir");
     let bep = dir.path().join("cut.json");
-    std::fs::write(
+    fs::write(
         &bep,
         "{\"id\": {\"namedSetOfFiles\": {\"id\": \"1\"}}}\n{\"id\":{\"targetCo",
     )
@@ -1221,12 +1227,8 @@ struct GitStub {
 }
 
 impl QueryRunner for GitStub {
-    fn run_query(
-        &self,
-        _argv: &[String],
-        _cwd: &Path,
-    ) -> io::Result<dx_plan::resolve::QueryResult> {
-        Ok(dx_plan::resolve::QueryResult {
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Ok(QueryResult {
             code: self.code,
             stdout: Vec::new(),
             stderr: self.stderr.to_vec(),
@@ -1277,7 +1279,7 @@ fn a_git_failure_with_a_line_keeps_its_exit_status() {
 fn remove_scratch_removes_a_file() {
     let dir = tempfile::tempdir().expect("tempdir");
     let file = dir.path().join("events.bep");
-    std::fs::write(&file, b"x").expect("write scratch");
+    fs::write(&file, b"x").expect("write scratch");
     remove_scratch(&file);
     assert!(!file.exists());
 }
@@ -1293,7 +1295,7 @@ fn remove_scratch_returns_for_a_missing_path() {
 fn remove_scratch_returns_and_keeps_a_directory() {
     let dir = tempfile::tempdir().expect("tempdir");
     let nested = dir.path().join("nested");
-    std::fs::create_dir_all(&nested).expect("create dir");
+    fs::create_dir_all(&nested).expect("create dir");
     remove_scratch(&nested);
     assert!(nested.is_dir());
 }

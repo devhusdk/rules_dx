@@ -1,10 +1,26 @@
+//! Bep crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::iter::Enumerate;
+use std::fs::File;
+use std::io;
+use std::io::BufReader;
+use std::io::ErrorKind;
+use std::io::Lines;
+use std::path::Component;
+extern crate alloc;
+
+/// Failures helpers.
 pub mod failures;
+/// Ledger helpers.
 pub mod ledger;
+/// Log tail helpers.
 pub mod log_tail;
+/// Metrics helpers.
 pub mod metrics;
+/// Outputs helpers.
 pub mod outputs;
+/// Test outputs helpers.
 pub mod test_outputs;
 
 pub use failures::{
@@ -23,30 +39,42 @@ pub use test_outputs::{
 };
 
 use dx_path::label::{Label, Repo};
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
+/// Artifact reader.
 pub trait ArtifactReader {
-    fn read_artifact(&self, path: &Path) -> std::io::Result<Vec<u8>>;
+    /// Read artifact.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Collector config.
 pub struct CollectorConfig {
     output_group: String,
     foreign: Foreign,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Foreign.
 pub struct Foreign {
+    /// The aspects.
     pub aspects: BTreeSet<String>,
+    /// The labels.
     pub labels: BTreeSet<String>,
 }
 
 impl Foreign {
     #[must_use]
+    /// Covers.
+    #[inline]
     pub fn covers(&self, label: Option<&str>, aspect: Option<&str>) -> bool {
-        aspect.is_some_and(|aspect| self.aspects.contains(aspect_key(aspect)))
+        aspect.is_some_and(|name| self.aspects.contains(aspect_key(name)))
             || label
                 .and_then(target_key)
                 .is_some_and(|key| self.labels.contains(&key))
@@ -54,34 +82,48 @@ impl Foreign {
 }
 
 impl CollectorConfig {
+    /// New.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn new(output_group: &str) -> Result<Self, BepError> {
         if output_group.is_empty() {
             return Err(BepError::EmptyOutputGroup);
         }
-        Ok(CollectorConfig {
+        Ok(Self {
             output_group: output_group.to_owned(),
             foreign: Foreign::default(),
         })
     }
 
     #[must_use]
+    /// Output group.
+    #[inline]
     pub fn output_group(&self) -> &str {
         &self.output_group
     }
 
     #[must_use]
+    /// Without.
+    #[inline]
     pub fn without(mut self, foreign: Foreign) -> Self {
         self.foreign = foreign;
         self
     }
 
     #[must_use]
+    /// Is foreign.
+    #[inline]
     pub fn is_foreign(&self, label: Option<&str>, aspect: Option<&str>) -> bool {
         self.foreign.covers(label, aspect)
     }
 }
 
 #[must_use]
+/// Target key.
+#[inline]
 pub fn target_key(label: &str) -> Option<String> {
     let parsed = Label::parse(label).filter(|parsed| !parsed.relative)?;
     let main = matches!(
@@ -95,55 +137,104 @@ pub fn target_key(label: &str) -> Option<String> {
 }
 
 #[must_use]
+/// Aspect key.
+#[inline]
 pub fn aspect_key(aspect: &str) -> &str {
     let named = aspect.split_once("//").map_or(aspect, |(_, rest)| rest);
     named.split_once('[').map_or(named, |(name, _)| name)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Collected artifact.
 pub struct CollectedArtifact {
+    /// The exec path.
     pub exec_path: PathBuf,
+    /// The bytes.
     pub bytes: Vec<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Target output.
 pub struct TargetOutput {
+    /// The label.
     pub label: String,
+    /// The aspect.
     pub aspect: Option<String>,
+    /// The configuration.
     pub configuration: Option<String>,
+    /// The success.
     pub success: bool,
+    /// The declared.
     pub declared: bool,
+    /// The incomplete.
     pub incomplete: bool,
+    /// The artifacts.
     pub artifacts: Vec<CollectedArtifact>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// Bep error.
 pub enum BepError {
     #[error("empty output group: want a non-empty output group name")]
+    /// The empty output group case.
     EmptyOutputGroup,
     #[error("malformed event at line {line}: {reason}")]
-    MalformedEvent { line: u64, reason: String },
+    /// The malformed event case.
+    MalformedEvent {
+        /// The line.
+        line: u64,
+        /// The reason.
+        reason: String,
+    },
     #[error("unsupported artifact URI {uri:?}: want a local file:// URI")]
-    UnsupportedUri { uri: String },
+    /// The unsupported uri case.
+    UnsupportedUri {
+        /// The uri.
+        uri: String,
+    },
     #[error("unsupported artifact URI: {0}")]
+    /// The bad file uri case.
     BadFileUri(dx_path::UriError),
     #[error("missing named set {id:?} referenced at line {line}")]
-    MissingNamedSet { id: String, line: u64 },
+    /// The missing named set case.
+    MissingNamedSet {
+        /// The id.
+        id: String,
+        /// The line.
+        line: u64,
+    },
     #[error("unreadable artifact {path:?}: {message}")]
-    UnreadableArtifact { path: String, message: String },
+    /// The unreadable artifact case.
+    UnreadableArtifact {
+        /// The path.
+        path: String,
+        /// The message.
+        message: String,
+    },
     #[error(
         "missing test output {name:?} for {label} (run {run}, shard {shard}, attempt {attempt}): {reason}"
     )]
+    /// The missing test output case.
     MissingTestOutput {
+        /// The label.
         label: String,
+        /// The name.
         name: String,
+        /// The run.
         run: u32,
+        /// The shard.
         shard: u32,
+        /// The attempt.
         attempt: u32,
+        /// The reason.
         reason: String,
     },
     #[error("non-UTF-8 artifact path {path:?}: want a UTF-8 exec path")]
-    NonUtf8ArtifactPath { path: String },
+    /// The non utf8 artifact path case.
+    NonUtf8ArtifactPath {
+        /// The path.
+        path: String,
+    },
 }
 
 pub(crate) fn malformed(line: u64, path: &str, detail: &str) -> BepError {
@@ -154,13 +245,13 @@ pub(crate) fn malformed(line: u64, path: &str, detail: &str) -> BepError {
 }
 
 pub(crate) struct EventLines<R: BufRead> {
-    lines: std::iter::Enumerate<std::io::Lines<R>>,
+    lines: Enumerate<Lines<R>>,
     pub(crate) tail: Option<(u64, String)>,
 }
 
 impl<R: BufRead> EventLines<R> {
     pub(crate) fn new(reader: R) -> Self {
-        EventLines {
+        Self {
             lines: reader.lines().enumerate(),
             tail: None,
         }
@@ -173,17 +264,17 @@ impl<R: BufRead> Iterator for EventLines<R> {
     fn next(&mut self) -> Option<Self::Item> {
         loop {
             let (index, line) = self.lines.next()?;
-            let line_no = (index + 1) as u64;
+            let line_no = u64::try_from(index.saturating_add(1)).unwrap_or(u64::MAX);
             let parsed = match line {
                 Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
-                    .map_err(|e| (text.trim().is_empty(), format!("invalid JSON: {e}"))),
-                Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
-                    Err((false, format!("unreadable stream line: {e}")))
+                    .map_err(|error| (text.trim().is_empty(), format!("invalid JSON: {error}"))),
+                Err(error) if error.kind() == ErrorKind::InvalidData => {
+                    Err((false, format!("unreadable stream line: {error}")))
                 }
-                Err(e) => {
+                Err(error) => {
                     return Some(Err(BepError::MalformedEvent {
                         line: line_no,
-                        reason: format!("unreadable stream line: {e}"),
+                        reason: format!("unreadable stream line: {error}"),
                     }));
                 }
             };
@@ -199,25 +290,28 @@ impl<R: BufRead> Iterator for EventLines<R> {
     }
 }
 
-pub(crate) fn readable_lines(reader: impl BufRead) -> impl Iterator<Item = String> {
+pub(crate) fn readable_lines<R>(reader: R) -> impl Iterator<Item = String>
+where
+    R: BufRead,
+{
     reader
         .lines()
         .map_while(|line| match line {
-            Err(error) if error.kind() != std::io::ErrorKind::InvalidData => None,
+            Err(error) if error.kind() != ErrorKind::InvalidData => None,
             other => Some(other.ok()),
         })
         .flatten()
 }
 
-fn visit_events(
-    path: &Path,
-    mut visit: impl FnMut(&serde_json::Value) -> bool,
-) -> std::io::Result<()> {
-    let reader = std::io::BufReader::new(std::fs::File::open(path)?);
-    for line in reader.lines() {
-        let line = match line {
-            Ok(line) => line,
-            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => continue,
+fn visit_events<V>(path: &Path, mut visit: V) -> io::Result<()>
+where
+    V: FnMut(&serde_json::Value) -> bool,
+{
+    let reader = BufReader::new(File::open(path)?);
+    for result in reader.lines() {
+        let line = match result {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::InvalidData => continue,
             Err(error) => return Err(error),
         };
         let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else {
@@ -230,7 +324,13 @@ fn visit_events(
     Ok(())
 }
 
-pub fn stream_started(path: &Path) -> std::io::Result<bool> {
+/// Stream started.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn stream_started(path: &Path) -> io::Result<bool> {
     let mut started = false;
     visit_events(path, |event| {
         started = event
@@ -244,7 +344,13 @@ pub fn stream_started(path: &Path) -> std::io::Result<bool> {
     Ok(started)
 }
 
-pub fn stream_build_tool_version(path: &Path) -> std::io::Result<Option<String>> {
+/// Stream build tool version.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn stream_build_tool_version(path: &Path) -> io::Result<Option<String>> {
     let mut found = None;
     visit_events(path, |event| {
         if event
@@ -267,7 +373,7 @@ pub(crate) fn is_plain_relative(value: &str) -> bool {
         && Path::new(value).components().all(|part| {
             matches!(
                 part,
-                std::path::Component::Normal(_) | std::path::Component::CurDir
+                Component::Normal(_) | Component::CurDir
             )
         })
 }
@@ -277,11 +383,15 @@ pub(crate) fn file_uri_to_path(uri: &str) -> Result<PathBuf, BepError> {
 }
 
 #[must_use]
+/// Is bytestream uri.
+#[inline]
 pub fn is_bytestream_uri(uri: &str) -> bool {
     uri.starts_with("bytestream://")
 }
 
 #[must_use]
+/// Local path for bep file.
+#[inline]
 pub fn local_path_for_bep_file(workspace: &Path, path_prefix: &[String], name: &str) -> PathBuf {
     let mut path = dx_path::without_verbatim(workspace);
     for part in path_prefix {
@@ -307,6 +417,7 @@ fn test_output_segments(name: &str) -> Vec<String> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Output locations.
 pub struct OutputLocations {
     workspace: PathBuf,
     execution_root: Option<PathBuf>,
@@ -316,8 +427,10 @@ pub struct OutputLocations {
 
 impl OutputLocations {
     #[must_use]
+    /// New.
+    #[inline]
     pub fn new(workspace: &Path) -> Self {
-        OutputLocations {
+        Self {
             workspace: workspace.to_path_buf(),
             execution_root: None,
             testlogs: None,
@@ -325,6 +438,8 @@ impl OutputLocations {
         }
     }
 
+    /// Apply bazel info.
+    #[inline]
     pub fn apply_bazel_info(&mut self, output: &[u8]) {
         let text = String::from_utf8_lossy(output);
         for line in text.lines() {
@@ -344,20 +459,18 @@ impl OutputLocations {
     }
 
     fn testlogs_root(&self) -> PathBuf {
-        match &self.testlogs {
-            Some(root) => root.clone(),
-            None => dx_path::without_verbatim(&self.workspace).join("bazel-testlogs"),
-        }
+        self.testlogs.as_ref().map_or_else(
+            || dx_path::without_verbatim(&self.workspace).join("bazel-testlogs"),
+            PathBuf::clone,
+        )
     }
 
     fn config_testlogs_root(&self, mnemonic: &str) -> PathBuf {
-        let mut root = match &self.output_path {
-            Some(root) => root.clone(),
-            None => dx_path::without_verbatim(&self.workspace).join("bazel-out"),
-        };
-        root.push(mnemonic);
-        root.push("testlogs");
-        root
+        let base = self.output_path.as_ref().map_or_else(
+            || dx_path::without_verbatim(&self.workspace).join("bazel-out"),
+            PathBuf::clone,
+        );
+        base.join(mnemonic).join("testlogs")
     }
 
     pub(crate) fn prefix_testlogs_root(&self, prefix: &[String]) -> Option<PathBuf> {
@@ -371,12 +484,19 @@ impl OutputLocations {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Test output identity.
 pub struct TestOutputIdentity {
+    /// The run.
     pub run: u32,
+    /// The shard.
     pub shard: u32,
+    /// The attempt.
     pub attempt: u32,
+    /// The run total.
     pub run_total: u32,
+    /// The shard total.
     pub shard_total: u32,
+    /// The attempt total.
     pub attempt_total: u32,
 }
 
@@ -384,7 +504,7 @@ fn testlogs_label_parts(label: &str) -> Option<(Option<&str>, &str, &str)> {
     let parsed = Label::parse(label).filter(|parsed| !parsed.relative)?;
     let repo = match parsed.repo {
         Repo::Local => None,
-        Repo::Canonical(repo) => Some(repo).filter(|repo| !repo.is_empty()),
+        Repo::Canonical(repo) => Some(repo).filter(|name| !name.is_empty()),
         Repo::Apparent(repo) => Some(repo),
     };
     Some((repo, parsed.package, parsed.name))
@@ -410,6 +530,12 @@ fn is_path_segment(value: &str) -> bool {
     !value.is_empty() && value != "." && value != ".." && !value.contains(['/', '\\', '\0'])
 }
 
+/// Testlog path.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn testlog_path(
     locations: &OutputLocations,
     mnemonic: Option<&str>,
@@ -417,10 +543,12 @@ pub fn testlog_path(
     name: &str,
     identity: TestOutputIdentity,
 ) -> Result<PathBuf, BepError> {
-    let root = match mnemonic.filter(|m| is_path_segment(m)) {
-        Some(mnemonic) => locations.config_testlogs_root(mnemonic),
-        None => locations.testlogs_root(),
-    };
+    let root = mnemonic
+        .filter(|segment| is_path_segment(segment))
+        .map_or_else(
+            || locations.testlogs_root(),
+            |name| locations.config_testlogs_root(name),
+        );
     testlog_path_under(root, label, name, identity, false)
 }
 
@@ -448,7 +576,7 @@ pub(crate) fn testlog_path_under(
     })?;
     if !package.split('/').all(is_path_segment) && !package.is_empty()
         || !is_plain_relative(target)
-        || repo.is_some_and(|repo| !is_path_segment(repo))
+        || repo.is_some_and(|name| !is_path_segment(name))
     {
         return Err(missing_test_output(
             label,
@@ -458,9 +586,9 @@ pub(crate) fn testlog_path_under(
         ));
     }
     let mut path = root;
-    if let (Some(repo), false) = (repo, root_names_repo) {
+    if let (Some(owner), false) = (repo, root_names_repo) {
         path.push("external");
-        path.push(repo);
+        path.push(owner);
     }
     if !package.is_empty() {
         path.push(package);
@@ -499,6 +627,8 @@ pub(crate) fn testlog_path_under(
 }
 
 #[must_use]
+/// Is shard artifact.
+#[inline]
 pub fn is_shard_artifact(path: &Path, suffix: &str) -> bool {
     path.as_os_str()
         .as_encoded_bytes()
@@ -506,6 +636,8 @@ pub fn is_shard_artifact(path: &Path, suffix: &str) -> bool {
 }
 
 #[must_use]
+/// Exec matches.
+#[inline]
 pub fn exec_matches(artifact_path: &Path, exec_path: &str) -> bool {
     if exec_path.is_empty() {
         return false;
@@ -517,6 +649,8 @@ pub fn exec_matches(artifact_path: &Path, exec_path: &str) -> bool {
 }
 
 #[must_use]
+/// Suffix matches.
+#[inline]
 pub fn suffix_matches(artifact: &str, exec_path: &str) -> bool {
     bytes_suffix_matches(artifact.as_bytes(), exec_path.as_bytes())
 }
@@ -530,12 +664,18 @@ fn bytes_suffix_matches(artifact: &[u8], exec_path: &[u8]) -> bool {
         .is_some_and(|head| head.ends_with(b"/"))
 }
 
+/// Non shard artifact paths.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn non_shard_artifact_paths(
     outputs: &[TargetOutput],
     suffix: &str,
 ) -> Result<Vec<String>, BepError> {
     let mut paths = Vec::new();
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for output in outputs {
         for artifact in &output.artifacts {
             if !is_shard_artifact(&artifact.exec_path, suffix) {
@@ -557,19 +697,23 @@ pub fn non_shard_artifact_paths(
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+    use std::fs;
+    use std::io;
+    use std::io::ErrorKind;
     use super::*;
 
-    fn started_in(text: &str) -> std::io::Result<bool> {
-        let dir = tempfile::tempdir().expect("tempdir");
+    fn started_in(text: &str) -> io::Result<bool> {
+        let dir = tempfile::tempdir()?;
         let path = dir.path().join("bep.json");
-        std::fs::write(&path, text).expect("write");
+        fs::write(&path, text)?;
         stream_started(&path)
     }
 
     #[test]
     fn stream_started_reads_only_real_started_events() {
         let missing = stream_started(Path::new("/nonexistent/dx/bep.json")).unwrap_err();
-        assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(missing.kind(), ErrorKind::NotFound);
         assert!(!started_in("").unwrap());
         assert!(
             !started_in("{\"id\":{\"started\":{}},\"aborted\":{\"reason\":\"INTERNAL\"}}\n")
@@ -631,11 +775,11 @@ mod tests {
 
     #[cfg(unix)]
     fn non_utf8(prefix: &str, byte: u8, suffix: &str) -> PathBuf {
-        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::ffi::OsStringExt as _;
         let mut bytes = prefix.as_bytes().to_vec();
         bytes.push(byte);
         bytes.extend_from_slice(suffix.as_bytes());
-        PathBuf::from(std::ffi::OsString::from_vec(bytes))
+        PathBuf::from(OsString::from_vec(bytes))
     }
 
     #[cfg(unix)]
@@ -681,7 +825,7 @@ mod tests {
     fn build_tool_version_comes_from_the_started_event() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("bep.json");
-        std::fs::write(
+        fs::write(
             &path,
             "garbage\n{\"id\":{\"started\":{}},\"started\":{\"buildToolVersion\":\"9.0.0\"}}\n",
         )
@@ -690,13 +834,13 @@ mod tests {
             stream_build_tool_version(&path).unwrap().as_deref(),
             Some("9.0.0")
         );
-        std::fs::write(
+        fs::write(
             &path,
             "{\"id\":{\"started\":{}},\"started\":{}}\n{\"id\":{\"progress\":{}}}\n",
         )
         .expect("write");
         assert_eq!(stream_build_tool_version(&path).unwrap(), None);
-        assert!(stream_build_tool_version(Path::new("/nonexistent/dx/bep.json")).is_err());
+        drop(stream_build_tool_version(Path::new("/nonexistent/dx/bep.json")).unwrap_err());
     }
 
     fn on_windows<T>(windows: T, other: T) -> T {
@@ -985,8 +1129,8 @@ mod tests {
             testlog_path(&locations, None, "//a:t", "test.stderr", IDENTITY).expect("stderr"),
             want_path("/ws", &["bazel-testlogs", "a", "t", "test.err"])
         );
-        assert!(testlog_path(&locations, None, "//a:t", "../x", IDENTITY).is_err());
-        assert!(testlog_path(&locations, None, "//a:t", "test.outputs__../x", IDENTITY).is_err());
+        drop(testlog_path(&locations, None, "//a:t", "../x", IDENTITY).unwrap_err());
+        drop(testlog_path(&locations, None, "//a:t", "test.outputs__../x", IDENTITY).unwrap_err());
     }
 
     #[test]
@@ -1044,7 +1188,8 @@ mod tests {
                 run,
                 shard,
                 attempt,
-                ..
+                name: _,
+                reason: _,
             } = err
             else {
                 panic!("want MissingTestOutput, got {err:?}");
@@ -1235,7 +1380,7 @@ mod tests {
         bytes.extend_from_slice(
             b"{\"id\":{\"started\":{}},\"started\":{\"buildToolVersion\":\"9.0.0\"}}\n",
         );
-        std::fs::write(&path, bytes).expect("write");
+        fs::write(&path, bytes).expect("write");
         assert!(stream_started(&path).expect("read"));
         assert_eq!(
             stream_build_tool_version(&path).expect("read").as_deref(),

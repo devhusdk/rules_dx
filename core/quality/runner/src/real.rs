@@ -1,3 +1,4 @@
+use quality_adapter::parsers::common::ParseError;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -6,7 +7,6 @@ use std::path::{Path, PathBuf};
 use quality_adapter::commands::{self, Invocation};
 use quality_adapter::exec::{self, ChildOutput, MirrorFile, Scratch};
 use quality_adapter::launch;
-use quality_adapter::parsers::ParseError;
 
 use crate::RunnerError;
 
@@ -857,7 +857,7 @@ mod tests {
         scratch.path().join("out")
     }
 
-    use quality_adapter::parsers::ParseError;
+    use quality_adapter::parsers::common::ParseError;
 
     #[test]
     fn incomplete_analysis_is_a_tool_execution_failure() {

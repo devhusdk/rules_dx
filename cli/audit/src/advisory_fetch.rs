@@ -1,60 +1,135 @@
+use core::sync::atomic::{AtomicUsize, Ordering};
+use core::time::Duration;
 use serde::Deserialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use super::advisory;
 use super::vuln::{Advisory, AdvisoryKind};
+use core::str;
+use std::collections;
+use std::fs;
+use std::io::Cursor;
+use std::path::Path;
+use std::sync::Mutex;
+use std::thread;
 
-pub const PARALLEL_MAX: u32 = 16;
+pub(in crate) const PARALLEL_MAX: u32 = 16;
 
 const BODY_LIMIT: u64 = 2 << 30;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct FetchLimits {
-    pub connect_timeout_seconds: u32,
-    pub stall_timeout_seconds: u32,
-    pub retries: u32,
-    pub retry_delay_seconds: u32,
-}
-
-pub const DEFAULT_LIMITS: FetchLimits = FetchLimits {
+pub(in crate) const DEFAULT_LIMITS: FetchLimits = FetchLimits {
     connect_timeout_seconds: 30,
     stall_timeout_seconds: 60,
     retries: 3,
     retry_delay_seconds: 5,
 };
 
+const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
+    max_entries: 1 << 21,
+    max_entry_bytes: 64 << 20,
+    max_total_bytes: 4 << 30,
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate) struct FetchLimits {
+    pub connect_timeout_seconds: u32,
+    pub retries: u32,
+    pub retry_delay_seconds: u32,
+    pub stall_timeout_seconds: u32,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// The fetch error enum.
+#[non_exhaustive]
 pub enum FetchError {
-    #[error("{url:?} is not an https or file URL")]
-    BadUrl { url: String },
-    #[error("fetch limits {limits:?} leave no room for one transfer")]
-    BadLimits { limits: FetchLimits },
-    #[error("could not fetch {url}: {detail}")]
-    Fetch { url: String, detail: String },
     #[error("the {family} archive is unreadable: {detail}")]
-    Archive { family: String, detail: String },
-    #[error("the {family} archive holds no JSON entry")]
-    NoJsonEntries { family: String },
-    #[error("the {family} data holds no advisory")]
-    NoAdvisories { family: String },
-    #[error("{family} entry {name:?} is not an advisory object or array: {detail}")]
-    BadEntry {
+    /// The archive variant.
+    Archive {
+        /// The family.
         family: String,
+        /// The detail.
+        detail: String,
+    },
+    #[error("{family} entry {name:?} is not an advisory object or array: {detail}")]
+    /// The bad entry variant.
+    BadEntry {
+        /// The family.
+        family: String,
+        /// The name.
         name: String,
+        /// The detail.
         detail: String,
     },
     #[error("{family} entry {name:?} is not valid JSON: {detail}")]
+    /// The bad entry json variant.
     BadEntryJson {
+        /// The family.
         family: String,
+        /// The name.
         name: String,
+        /// The detail.
         detail: String,
+    },
+    #[error("fetch limits {limits:?} leave no room for one transfer")]
+    /// The bad limits variant.
+    BadLimits {
+        /// The limits.
+        limits: FetchLimits,
+    },
+    #[error("{url:?} is not an https or file URL")]
+    /// The bad url variant.
+    BadUrl {
+        /// The url.
+        url: String,
+    },
+    #[error("could not fetch {url}: {detail}")]
+    /// The fetch variant.
+    Fetch {
+        /// The url.
+        url: String,
+        /// The detail.
+        detail: String,
+    },
+    #[error("the {family} data holds no advisory")]
+    /// The no advisories variant.
+    NoAdvisories {
+        /// The family.
+        family: String,
+    },
+    #[error("the {family} archive holds no JSON entry")]
+    /// The no json entries variant.
+    NoJsonEntries {
+        /// The family.
+        family: String,
     },
 }
 
-pub fn check_fetch(downloads: &[(String, PathBuf)], limits: FetchLimits) -> Result<(), FetchError> {
-    for (url, _) in downloads {
+#[derive(Deserialize)]
+struct CpanRelease {
+    dists: collections::BTreeMap<String, CpanDistribution>,
+}
+
+#[derive(Deserialize)]
+struct CpanDistribution {
+    #[serde(default)]
+    advisories: Vec<CpanAdvisory>,
+}
+
+#[derive(Deserialize)]
+struct CpanAdvisory {
+    #[serde(default)]
+    affected_versions: Vec<String>,
+    #[serde(default)]
+    fixed_versions: Vec<String>,
+    id: String,
+    severity: Option<String>,
+}
+
+pub(in crate) fn check_fetch(
+    downloads: &[(String, PathBuf)],
+    limits: FetchLimits,
+) -> Result<(), FetchError> {
+    for &(ref url, _) in downloads {
         if !advisory::is_accepted_url(url) {
             return Err(FetchError::BadUrl { url: url.clone() });
         }
@@ -84,21 +159,23 @@ fn client(limits: FetchLimits) -> Result<dx_http::Client, FetchError> {
     })
 }
 
+/// Fetch many.
+#[inline]
 pub fn fetch_many(downloads: &[(String, PathBuf)]) -> Result<(), FetchError> {
     fetch_many_with(downloads, DEFAULT_LIMITS, PARALLEL_MAX)
 }
 
-pub fn fetch_many_with(
+pub(in crate) fn fetch_many_with(
     downloads: &[(String, PathBuf)],
     limits: FetchLimits,
     parallel_max: u32,
 ) -> Result<(), FetchError> {
     check_fetch(downloads, limits)?;
     let mut remote = Vec::new();
-    for (url, destination) in downloads {
+    for &(ref url, ref destination) in downloads {
         match advisory::file_url_path(url) {
             Some(source) => {
-                std::fs::copy(&source, destination).map_err(|error| FetchError::Fetch {
+                fs::copy(&source, destination).map_err(|error| FetchError::Fetch {
                     url: url.clone(),
                     detail: error.to_string(),
                 })?;
@@ -111,14 +188,16 @@ pub fn fetch_many_with(
     }
     let client = client(limits)?;
     let next = AtomicUsize::new(0);
-    let workers = remote.len().min(parallel_max.max(1) as usize);
-    let failures = std::sync::Mutex::new(Vec::new());
-    std::thread::scope(|scope| {
+    let workers = remote
+        .len()
+        .min(usize::try_from(parallel_max.max(1)).unwrap_or(usize::MAX));
+    let failures = Mutex::new(Vec::new());
+    thread::scope(|scope| {
         for _ in 0..workers {
-            scope.spawn(|| {
+            let _worker = scope.spawn(|| {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some((url, destination)) = remote.get(index) else {
+                    let Some(&(ref url, ref destination)) = remote.get(index) else {
                         return;
                     };
                     if let Err(error) = client.download_to(url, &[], destination, BODY_LIMIT) {
@@ -135,28 +214,22 @@ pub fn fetch_many_with(
             });
         }
     });
-    let mut failures = failures.into_inner().unwrap_or_default();
-    failures.sort_by_key(|(index, _)| *index);
-    match failures.into_iter().next() {
+    let mut failures_checked = failures.into_inner().unwrap_or_default();
+    failures_checked.sort_by_key(|(index, _)| *index);
+    match failures_checked.into_iter().next() {
         Some((_, failure)) => Err(failure),
         None => Ok(()),
     }
 }
 
-const ARCHIVE_LIMITS: dx_archive::Limits = dx_archive::Limits {
-    max_entries: 1 << 21,
-    max_entry_bytes: 64 << 20,
-    max_total_bytes: 4 << 30,
-};
-
-pub fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
+pub(in crate) fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> {
     let mut entries = Vec::new();
     dx_archive::visit(
-        std::io::Cursor::new(archive),
+        Cursor::new(archive),
         dx_archive::Format::Zip,
         ARCHIVE_LIMITS,
         |name, kind, body| {
-            let is_json = std::path::Path::new(name)
+            let is_json = Path::new(name)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
             if kind == dx_archive::EntryKind::File && is_json {
@@ -174,7 +247,10 @@ pub fn osv_records(family: &str, archive: &[u8]) -> Result<Vec<u8>, FetchError> 
     merge_entries(family, &entries)
 }
 
-pub fn merge_entries(family: &str, entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, FetchError> {
+pub(in crate) fn merge_entries(
+    family: &str,
+    entries: &[(String, Vec<u8>)],
+) -> Result<Vec<u8>, FetchError> {
     let mut ordered: Vec<&(String, Vec<u8>)> = entries.iter().collect();
     ordered.sort_by(|left, right| left.0.cmp(&right.0));
     if ordered.is_empty() {
@@ -183,7 +259,7 @@ pub fn merge_entries(family: &str, entries: &[(String, Vec<u8>)]) -> Result<Vec<
         });
     }
     let mut advisories: Vec<serde_json::Value> = Vec::new();
-    for (name, bytes) in ordered {
+    for &(ref name, ref bytes) in ordered {
         let value: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|error| FetchError::BadEntryJson {
                 family: family.to_owned(),
@@ -217,11 +293,13 @@ pub fn merge_entries(family: &str, entries: &[(String, Vec<u8>)]) -> Result<Vec<
     })
 }
 
+/// Records.
+#[inline]
 pub fn records(family: &str, body: &[u8]) -> Result<Vec<u8>, FetchError> {
     if family != "cpan" {
         return osv_records(family, body);
     }
-    let text = std::str::from_utf8(body).map_err(|error| FetchError::BadEntryJson {
+    let text = str::from_utf8(body).map_err(|error| FetchError::BadEntryJson {
         family: family.to_owned(),
         name: "cpan-security-advisory.json".to_owned(),
         detail: error.to_string(),
@@ -229,27 +307,8 @@ pub fn records(family: &str, body: &[u8]) -> Result<Vec<u8>, FetchError> {
     cpan_records(text)
 }
 
-#[derive(Deserialize)]
-struct CpanRelease {
-    dists: std::collections::BTreeMap<String, CpanDistribution>,
-}
-
-#[derive(Deserialize)]
-struct CpanDistribution {
-    #[serde(default)]
-    advisories: Vec<CpanAdvisory>,
-}
-
-#[derive(Deserialize)]
-struct CpanAdvisory {
-    id: String,
-    #[serde(default)]
-    affected_versions: Vec<String>,
-    #[serde(default)]
-    fixed_versions: Vec<String>,
-    severity: Option<String>,
-}
-
+/// Cpan records.
+#[inline]
 pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
     let bad = |detail: String| FetchError::BadEntryJson {
         family: "cpan".to_owned(),
@@ -274,7 +333,7 @@ pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
                     fixed: item
                         .fixed_versions
                         .iter()
-                        .map(|v| v.trim_start_matches(['>', '=', ' ']).to_owned())
+                        .map(|value| value.trim_start_matches(['>', '=', ' ']).to_owned())
                         .collect(),
                     set: "cpan".to_owned(),
                     kind: AdvisoryKind::default(),
@@ -291,13 +350,15 @@ pub fn cpan_records(text: &str) -> Result<Vec<u8>, FetchError> {
 }
 
 #[must_use]
+/// Yanked advisories.
+#[inline]
 pub fn yanked_advisories(set: &str, yanked: &[(String, String)]) -> Vec<Advisory> {
     let mut sorted: Vec<&(String, String)> = yanked.iter().collect();
     sorted.sort();
     sorted.dedup();
     sorted
         .into_iter()
-        .map(|(name, version)| Advisory {
+        .map(|&(ref name, ref version)| Advisory {
             id: format!("YANKED-{version}"),
             package: name.clone(),
             versions: format!("={version}"),

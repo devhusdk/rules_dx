@@ -1,20 +1,29 @@
+use crate::fs;
+use crate::process;
+use crate::spawn;
+use std::fs::File;
 use std::path::Path;
+use std::process::Command;
 
+/// The `watch_parent` function.
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
-pub fn watch_parent(command: &mut std::process::Command) {
-    crate::spawn::die_with_parent(command, crate::process::SIGTERM);
+#[inline]
+pub fn watch_parent(command: &mut Command) {
+    spawn::die_with_parent(command, process::SIGTERM);
 }
 
+/// The `server_idle` function.
 #[cfg(unix)]
 #[must_use]
+#[inline]
 pub fn server_idle(lock: &Path) -> Option<bool> {
-    use std::os::unix::fs::MetadataExt;
-    let file = std::fs::File::open(lock).ok()?;
+    use std::os::unix::fs::MetadataExt as _;
+    let file = File::open(lock).ok()?;
     let meta = file.metadata().ok()?;
-    if !meta.is_file() || meta.uid() != crate::process::user_id() {
+    if !meta.is_file() || meta.uid() != process::user_id() {
         return None;
     }
-    crate::fs::write_locked(&file).ok().map(|busy| !busy)
+    fs::write_locked(&file).ok().map(|busy| !busy)
 }
 
 #[cfg(windows)]

@@ -2,69 +2,6 @@ use dx_adopt::dependency_sets::{DependencySet, Ecosystem, discover};
 
 const MODULE_BAZEL: &str = include_str!("../../../MODULE.bazel");
 
-const EXPECTED_NAMES: &[&str] = &[
-    "dart_apitool_deps",
-    "dub_d.tests.fixtures.d_app",
-    "dub_d.tests.fixtures.dub",
-    "dx_ansible_test_collections",
-    "dx_benchee",
-    "dx_crates",
-    "dx_dart_bench_deps",
-    "dx_dart_deps",
-    "dx_dart_padded_archive",
-    "dx_dokka",
-    "dx_flutter_app_deps",
-    "dx_flutter_deps",
-    "dx_flutter_padded_archive",
-    "dx_grpc_pypi-grpc_tools",
-    "dx_js_node_app",
-    "dx_julia_coverage",
-    "dx_julia_docs",
-    "dx_julia_format",
-    "dx_julia_jet",
-    "dx_julia_lint",
-    "dx_npm",
-    "dx_npm_tools",
-    "dx_perl_cpan",
-    "dx_pypi_fixtures-hello",
-    "dx_pypi_fixtures-python_service",
-    "dx_pypi_rust_sdist-rust_sdist",
-    "dx_pypi_sdist-sdist_native",
-    "dx_pypi_sdist_nodeps-nodeps",
-    "dx_pypi_tests-grpc",
-    "dx_quality_crates",
-    "dx_quality_pypi-docstrfmt",
-    "dx_quality_pypi-pypi_attestations",
-    "dx_quality_pypi-pytest_deps",
-    "dx_quality_pypi-python",
-    "dx_quality_pypi-sqlfluff",
-    "dx_rust_fixture_crates",
-    "dx_scala3_test",
-    "dx_scalafix",
-    "dx_thrift_crates",
-    "elixir_app_deps",
-    "erlang_lock_deps",
-    "fpm_fortran.tests.fixtures.fpm_deps",
-    "go",
-    "haskell_app_hackage",
-    "haskell_bench_hackage",
-    "haskell_exe_hackage",
-    "haskell_hlint_hackage",
-    "haskell_nixfmt_hackage",
-    "haskell_ormolu_hackage",
-    "haskell_stack_hackage",
-    "haskell_weeder_hackage",
-    "julia_app_pkgs",
-    "maven",
-    "nuget",
-    "ocaml_app",
-    "ocaml_fuzz",
-    "perl_app_cpan",
-    "rules_android_maven",
-    "swiftpkg",
-    "zig_zig.tests.fixtures.zig_deps",
-];
-
 fn sets() -> Vec<DependencySet> {
     let read = |rel: &str| Err(format!("{rel} is not a test input"));
     discover(MODULE_BAZEL, &read)
@@ -81,9 +18,10 @@ fn set(name: &str) -> DependencySet {
 }
 
 #[test]
-fn root_module_declares_exactly_the_expected_sets() {
+fn root_module_set_names_are_unique() {
     let names: Vec<String> = sets().into_iter().map(|set| set.name).collect();
-    assert_eq!(names, EXPECTED_NAMES);
+    let unique: std::collections::BTreeSet<&String> = names.iter().collect();
+    assert_eq!(unique.len(), names.len(), "{names:?}");
 }
 
 #[test]

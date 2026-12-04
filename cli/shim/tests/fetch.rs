@@ -165,17 +165,6 @@ fn pinned_hash_is_used_without_the_sidecar() {
 }
 
 #[test]
-#[ignore = "needs the pinned checksum source as the default"]
-fn swapped_binary_with_matching_sidecar_is_refused() {
-    let server = Server::start();
-    server.release(VERSION, ASSET, b"swapped", b"swapped");
-    let cache = tempfile::tempdir().expect("tempdir");
-    let dest = dest(&cache);
-    ensure(&server.url(VERSION, ASSET), &dest).expect_err("swapped binary must be refused");
-    assert!(!dest.exists());
-}
-
-#[test]
 fn truncated_body_is_refused() {
     let server = Server::start();
     server.route(

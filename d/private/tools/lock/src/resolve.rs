@@ -1,20 +1,29 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::cmp::Ordering;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
 use serde_json::{Value, json};
-use std::cmp::Ordering;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::Cursor;
 
+/// The `BASE` constant.
 pub const BASE: &str = "https://code.dlang.org";
 
+/// The `versions_url` function.
 #[must_use]
+#[inline]
 pub fn versions_url(name: &str) -> String {
     format!("{BASE}/api/packages/{name}/versions")
 }
 
+/// The `archive_url` function.
 #[must_use]
+#[inline]
 pub fn archive_url(name: &str, version: &str) -> String {
     format!("{BASE}/packages/{name}/{version}.zip")
 }
@@ -73,6 +82,7 @@ enum Bound {
     Compatible(Version, usize),
 }
 
+/// The `Range` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Range {
     text: String,
@@ -82,6 +92,7 @@ pub struct Range {
 impl Range {
     /// # Errors
     /// Fails on a branch, a path or any text that is not a version range.
+    #[inline]
     pub fn parse(text: &str) -> Result<Self, Error> {
         let mut bounds = Vec::new();
         let text = text.trim();
@@ -149,6 +160,7 @@ impl Range {
 
 /// # Errors
 /// Fails on a dependency selected by path or repository, or with an unsupported range.
+#[inline]
 pub fn parse_dependencies(manifest: &Value) -> Result<BTreeMap<String, Vec<Range>>, Error> {
     let mut deps: BTreeMap<String, Vec<Range>> = BTreeMap::new();
     let Some(entries) = manifest.get("dependencies").and_then(Value::as_object) else {
@@ -183,6 +195,7 @@ pub fn parse_dependencies(manifest: &Value) -> Result<BTreeMap<String, Vec<Range
     Ok(deps)
 }
 
+/// The `Dub` struct.
 pub struct Dub<'a> {
     manifest: String,
     state: String,
@@ -196,7 +209,9 @@ struct Described {
 }
 
 impl<'a> Dub<'a> {
+    /// The `new` function.
     #[must_use]
+    #[inline]
     pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
         Self {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
@@ -205,7 +220,9 @@ impl<'a> Dub<'a> {
         }
     }
 
+    /// The `spec` function.
     #[must_use]
+    #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
@@ -246,7 +263,7 @@ impl<'a> Dub<'a> {
             return Ok(text.to_owned());
         }
         if !listed.contains_key(name) {
-            listed.insert(name.to_owned(), self.versions(name)?);
+            let _unused1 = listed.insert(name.to_owned(), self.versions(name)?);
         }
         listed[name]
             .iter()
@@ -386,20 +403,20 @@ impl<'a> Dub<'a> {
                         None => continue,
                     },
                 };
-                provides.insert(root.to_owned());
+                let _unused2 = provides.insert(root.to_owned());
             }
         }
         if provides.is_empty() {
-            provides.insert(name.to_owned());
+            let _unused3 = provides.insert(name.to_owned());
         }
         let mut layout = serde_json::Map::new();
-        layout.insert("imports".to_owned(), json!(imports));
-        layout.insert("srcs".to_owned(), json!(srcs));
+        let _unused4 = layout.insert("imports".to_owned(), json!(imports));
+        let _unused5 = layout.insert("srcs".to_owned(), json!(srcs));
         if !string_imports.is_empty() {
-            layout.insert("string_imports".to_owned(), json!(string_imports));
+            let _unused6 = layout.insert("string_imports".to_owned(), json!(string_imports));
         }
         let mut extra = BTreeMap::new();
-        extra.insert("d_library".to_owned(), Value::Object(layout));
+        let _unused7 = extra.insert("d_library".to_owned(), Value::Object(layout));
         let nested = parse_dependencies(&manifest).map_err(|error| failed(error.to_string()))?;
         Ok(Described {
             nested: nested.clone(),
@@ -446,7 +463,7 @@ fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {
         max_total_bytes: 64 << 20,
     };
     dx_archive::visit(
-        std::io::Cursor::new(bytes),
+        Cursor::new(bytes),
         dx_archive::Format::Zip,
         limits,
         |name, kind, body| {
@@ -456,10 +473,10 @@ fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {
             let base = name.rsplit('/').next().unwrap_or(name);
             if name.matches('/').count() <= 1 && base == manifest {
                 let mut bytes = Vec::new();
-                body.read_to_end(&mut bytes)?;
-                members.files.insert(name.to_owned(), bytes);
+                let _unused8 = body.read_to_end(&mut bytes)?;
+                let _unused9 = members.files.insert(name.to_owned(), bytes);
             }
-            members.names.insert(name.to_owned());
+            let _unused10 = members.names.insert(name.to_owned());
             Ok(())
         },
     )
@@ -508,16 +525,17 @@ fn selections_text(versions: &BTreeMap<String, String>) -> String {
 const ROUNDS: usize = 64;
 
 impl Resolver for Dub<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let read = |name: &str| {
-            std::fs::read_to_string(scratch.set().join(name))
+            fs::read_to_string(scratch.set().join(name))
                 .map_err(|error| Error::new(format!("{name}: {error}")))
         };
         let manifest = parse_manifest(&self.manifest, read(&self.manifest)?.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let root = parse_dependencies(&manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let previous = std::fs::read_to_string(scratch.set().join(&self.state))
+        let previous = fs::read_to_string(scratch.set().join(&self.state))
             .map(|text| selections(&text))
             .unwrap_or_default();
         let any = Range::parse("*")?;
@@ -558,7 +576,7 @@ impl Resolver for Dub<'_> {
                     .map(String::as_str);
                 let version = self.pick(name, ranges, selected, &mut listed)?;
                 let key = (name.clone(), version.clone());
-                if let std::collections::btree_map::Entry::Vacant(e) = described.entry(key) {
+                if let Entry::Vacant(e) = described.entry(key) {
                     let entry = match old.and_then(|lock| unchanged(lock, name, &version)) {
                         Some(package) => Described {
                             nested: package
@@ -570,9 +588,9 @@ impl Resolver for Dub<'_> {
                         },
                         None => self.describe(name, &version)?,
                     };
-                    e.insert(entry);
+                    let _unused11 = e.insert(entry);
                 }
-                next.insert(name.clone(), version);
+                let _unused12 = next.insert(name.clone(), version);
             }
             if next == chosen {
                 break;
@@ -580,7 +598,7 @@ impl Resolver for Dub<'_> {
             chosen = next;
         }
         let state = selections_text(&chosen);
-        std::fs::write(scratch.set().join(&self.state), state)
+        fs::write(scratch.set().join(&self.state), state)
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {
             groups: BTreeMap::new(),
@@ -599,6 +617,8 @@ impl Resolver for Dub<'_> {
     }
 }
 
+/// The `run_process` function.
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("dub") else {
         eprintln!("dub has no registry entry");

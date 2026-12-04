@@ -10,10 +10,10 @@ use tempfile as _;
 
 #[cfg(test)]
 mod tests {
-    use Command;
     use core::slice;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
+    use std::process::Command;
     use std::{env, fs};
 
     use hermetic::{

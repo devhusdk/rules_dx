@@ -130,8 +130,11 @@ fn run_reports_a_missing_hoogle_dir() {
     };
     let error = run(&options).unwrap_err();
     assert!(matches!(
-        error,
-        HaskellExtractError::Read(PathIoError::List { path: _path, source: _source })
+        &error,
+        HaskellExtractError::Read(PathIoError::List {
+            path: _path,
+            source: _source
+        })
     ));
     assert!(
         error

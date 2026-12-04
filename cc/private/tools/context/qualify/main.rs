@@ -5,6 +5,8 @@
     reason = "runs local tools that exit on their own"
 )]
 
+use std::env;
+use std::fs;
 use serde as _;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
@@ -21,7 +23,7 @@ const IDENTITIES: [&str; 2] = [
 ];
 
 fn main() -> ExitCode {
-    match run(std::env::args().skip(1).collect()) {
+    match run(env::args().skip(1).collect()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("{err}");
@@ -100,7 +102,7 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     if targets.is_empty() {
         return Err(Error::Usage("'--target' is required".to_string()));
     }
-    let cwd = std::env::var("BUILD_WORKSPACE_DIRECTORY")
+    let cwd = env::var("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
         .map_err(|err| Error::Usage(format!("run through 'bazel run' (no workspace): {err}")))?;
     let mut runner = Runner {
@@ -179,7 +181,7 @@ fn run(args: Vec<String>) -> Result<(), Error> {
         })?;
     match output {
         Some(path) => {
-            std::fs::write(&path, format!("{text}\n")).map_err(|err| Error::UnwritableOutput {
+            fs::write(&path, format!("{text}\n")).map_err(|err| Error::UnwritableOutput {
                 path,
                 reason: err.to_string(),
             })?;

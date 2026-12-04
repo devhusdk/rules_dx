@@ -1,3 +1,5 @@
+use crate::util::Output;
+use std::fs;
 use std::path::PathBuf;
 
 use crate::signing::{
@@ -11,7 +13,7 @@ pub const PREFIX: &str = "dx-apple-notarize";
 
 const HELP: &str = "usage: bazel run <notarize> -- --app <App.app> (--keychain-profile <name> | --key <AuthKey.p8> --key-id <id> --issuer <uuid>) [--timeout <duration>]";
 
-fn combined(out: &crate::util::Output) -> String {
+fn combined(out: &Output) -> String {
     format!("{}{}", out.stdout, out.stderr)
 }
 
@@ -169,7 +171,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     submit.extend(["--wait", "--timeout", timeout, "--output-format", "json"]);
     let submitted = tools.xcrun(&submit);
     let json = work.path().join("submit.json");
-    std::fs::write(&json, &submitted.stdout)
+    fs::write(&json, &submitted.stdout)
         .map_err(|error| usage(format!("cannot write {}: {error}", json.display())))?;
     let id = value(tools, "id", &json).unwrap_or_default();
     let status = value(tools, "status", &json).unwrap_or_default();

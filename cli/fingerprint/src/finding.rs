@@ -1,3 +1,5 @@
+use dx_path::spelling;
+use dx_path::verbatim;
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// The finding.
 pub struct Finding {
@@ -94,7 +96,7 @@ fn key_of(
 }
 
 fn path_key(path: &str) -> String {
-    let path = dx_path::spelling::posix_str(&dx_path::verbatim::without_verbatim_str(path));
+    let path = spelling::posix_str(&verbatim::without_verbatim_str(path));
     let mut key = if path.starts_with("//") {
         "//".to_owned()
     } else if path.starts_with('/') {

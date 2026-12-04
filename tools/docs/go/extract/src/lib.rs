@@ -1,6 +1,8 @@
 //! The extract crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::error::Error;
+use documentation_ir::tool;
 use std::fmt;
 use std::path::Path;
 
@@ -78,9 +80,9 @@ impl fmt::Display for GoExtractError {
     }
 }
 
-impl std::error::Error for GoExtractError {
+impl Error for GoExtractError {
     #[inline]
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
@@ -119,7 +121,7 @@ pub struct Options {
 /// Implements run process.
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("go_extract", usage(), parse, run, args)
+    tool::run_process("go_extract", usage(), parse, run, args)
 }
 
 #[must_use]
@@ -132,7 +134,7 @@ pub fn usage() -> &'static str {
 /// Implements parse.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(args, &["--json", "--out"])?;
+    let mut flags = tool::flags(args, &["--json", "--out"])?;
     Ok(Options {
         json: flags.one("--json")?,
         out: flags.one("--out")?,
@@ -144,7 +146,7 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
 pub fn run(options: &Options) -> Result<(), GoExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(GoExtractError::Read)?;
     let shard = convert(&json)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(GoExtractError::Write)
+    tool::write_shard(&options.out, &shard).map_err(GoExtractError::Write)
 }
 
 fn source(object: &Map<String, Value>, at: &str) -> Result<SourceRef, JsonError> {

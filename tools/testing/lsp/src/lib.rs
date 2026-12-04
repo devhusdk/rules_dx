@@ -1,6 +1,12 @@
 //! The lsp crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::fmt::Display;
+use core::fmt::Formatter;
+use core::fmt;
+use core::str;
+use std::fs;
+use std::process::ChildStdin;
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -29,9 +35,9 @@ pub enum Error {
     Io(String),
 }
 
-impl std::fmt::Display for Error {
+impl Display for Error {
     #[inline]
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Error::Unavailable(detail) => write!(formatter, "lsp: unavailable server: {detail}"),
             Error::Transport(detail) => write!(formatter, "lsp: transport failed: {detail}"),
@@ -71,7 +77,7 @@ pub fn header_length(head: &[u8]) -> Result<usize, Error> {
     let fields = head
         .strip_suffix(b"\r\n\r\n")
         .ok_or_else(|| Error::Malformed("lsp headers lack the blank line".to_owned()))?;
-    let text = std::str::from_utf8(fields)
+    let text = str::from_utf8(fields)
         .map_err(|err| Error::Malformed(format!("lsp headers are not UTF-8: {err}")))?;
     for line in text.split("\r\n") {
         let (name, value) = line.split_once(':').unwrap_or((line, ""));
@@ -168,7 +174,7 @@ pub fn diagnostics_for(message: &serde_json::Value, uri: &str) -> Option<serde_j
 
 /// The session.
 pub struct Session {
-    stdin: std::process::ChildStdin,
+    stdin: ChildStdin,
     events: Receiver<Result<serde_json::Value, Error>>,
     next_id: i64,
     child: Child,
@@ -589,10 +595,10 @@ pub fn require_context(directory: &Path, name: &str) -> Result<PathBuf, Error> {
 #[inline]
 pub fn write_text(path: &Path, text: &str) -> Result<(), Error> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
+        fs::create_dir_all(parent)
             .map_err(|err| Error::Io(format!("create {}: {err}", parent.display())))?;
     }
-    std::fs::write(path, text).map_err(|err| Error::Io(format!("write {}: {err}", path.display())))
+    fs::write(path, text).map_err(|err| Error::Io(format!("write {}: {err}", path.display())))
 }
 
 #[must_use]
@@ -652,7 +658,7 @@ pub fn scoped_env(root: &Path) -> Result<Vec<(String, String)>, Error> {
     let tmp = root.join("tmp");
     let bin = root.join("bin");
     for dir in [&home, &tmp, &bin] {
-        std::fs::create_dir_all(dir)
+        fs::create_dir_all(dir)
             .map_err(|err| Error::Io(format!("create {}: {err}", dir.display())))?;
     }
     Ok(vec![
@@ -725,6 +731,7 @@ pub fn first_location(result: &serde_json::Value, what: &str) -> Result<serde_js
 
 #[cfg(test)]
 mod tests {
+    use core::iter;
     use super::*;
 
     #[test]
@@ -789,7 +796,7 @@ mod tests {
     #[test]
     fn lsp_frame_rejects_oversized_header() {
         let mut bytes = b"X-Pad: ".to_vec();
-        bytes.extend(std::iter::repeat_n(b'a', 70 * 1024));
+        bytes.extend(iter::repeat_n(b'a', 70 * 1024));
         bytes.extend_from_slice(b"\r\n\r\n");
         let err = read_message(&mut &bytes[..]).expect_err("oversized header must fail");
         assert!(matches!(err, Error::Malformed(_)), "unexpected {err}");

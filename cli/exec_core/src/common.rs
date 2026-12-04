@@ -1,3 +1,22 @@
+use core::cell::RefCell;
+use core::fmt::Display;
+use core::fmt::Formatter;
+use core::fmt;
+use core::str;
+use crate::bazel_hint;
+use crate::guidance;
+use dx_plan::disk;
+use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
+use dx_plan::disk::WARN_BELOW_ENV;
+use dx_plan::reports;
+use dx_plan::resolve;
+use dx_plan::resolve::ResolveError;
+use dx_process::capture;
+use std::collections::BTreeSet;
+use std::env;
+use std::fs;
+use std::fs::File;
+use std::sync::Mutex;
 use dx_apply::{FileSystem, RealFileSystem};
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
@@ -183,7 +202,7 @@ pub fn bazel_failure_code(bazel_code: i32) -> &'static str {
     } else if bazel_code == BAZEL_INTERNAL_ERROR {
         CODE_SERVER_CRASHED
     } else {
-        crate::bazel_hint::refine(CODE_BAZEL_FAILED)
+        bazel_hint::refine(CODE_BAZEL_FAILED)
     }
 }
 
@@ -320,7 +339,7 @@ pub fn git_output(
     args: &[&str],
 ) -> Result<Vec<u8>, dx_error::DxError> {
     let mut git_argv = vec![
-        dx_process::capture::git_program()
+        capture::git_program()
             .to_string_lossy()
             .into_owned(),
     ];
@@ -329,7 +348,7 @@ pub fn git_output(
         .run_query(&git_argv, workspace)
         .map_err(|error| dx_error::DxError::infra(format!("git {what} failed: {error}")))?;
     if result.code != Some(0) {
-        let detail = dx_plan::resolve::git_exit_detail(&result.stderr, result.code);
+        let detail = resolve::git_exit_detail(&result.stderr, result.code);
         return Err(dx_error::DxError::failure(format!(
             "git {what} failed: {detail}"
         )));
@@ -480,7 +499,7 @@ pub fn windows_env() -> Vec<(&'static str, String)> {
     }
     ["SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"]
         .into_iter()
-        .filter_map(|key| std::env::var(key).ok().map(|value| (key, value)))
+        .filter_map(|key| env::var(key).ok().map(|value| (key, value)))
         .collect()
 }
 
@@ -536,7 +555,7 @@ impl ActionTally {
 /// Implements read actions.
 #[inline]
 pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
-    let file = std::fs::File::open(bep).ok()?;
+    let file = File::open(bep).ok()?;
     let summary = dx_bep::collect_action_summary(BufReader::new(file))?;
     let counts = ActionCounts {
         created: summary.created,
@@ -575,7 +594,7 @@ pub struct FsArtifacts;
 impl ArtifactReader for FsArtifacts {
     #[inline]
     fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
-        std::fs::read(path)
+        fs::read(path)
     }
 }
 
@@ -631,7 +650,7 @@ pub fn collect_own_account(
 /// Implements read output events.
 #[inline]
 pub fn read_output_events(bep: &Path) -> Result<dx_bep::OutputEvents, dx_error::DxError> {
-    let file = std::fs::File::open(bep)
+    let file = File::open(bep)
         .map_err(|err| dx_error::DxError::failure(format!("{UNREADABLE_BEP_PREFIX}{err}")))?;
     Ok(dx_bep::read_output_events(BufReader::new(file)))
 }
@@ -676,7 +695,7 @@ pub enum SourceRead {
 /// Implements read verified.
 #[inline]
 pub fn read_verified(file: &Path, expected: &[u8; 32]) -> SourceRead {
-    match std::fs::read(file) {
+    match fs::read(file) {
         Err(_) => SourceRead::Unreadable,
         Ok(bytes) => {
             if digest(&bytes) == *expected {
@@ -699,7 +718,7 @@ pub fn set_field(value: &mut serde_json::Value, key: &str, field: impl Into<serd
 /// Implements apply to bytes.
 #[inline]
 pub fn apply_to_bytes(original: &[u8], edits: &[(u64, u64, String)]) -> Option<Vec<u8>> {
-    let text = std::str::from_utf8(original).ok()?;
+    let text = str::from_utf8(original).ok()?;
     let mut candidate = Vec::with_capacity(original.len());
     let mut cursor = 0usize;
     for (start, end, replacement) in edits {
@@ -758,7 +777,7 @@ pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> Stri
     if diagnostics.is_empty() {
         return format!("no findings in {targets} target(s)");
     }
-    let files: std::collections::BTreeSet<_> = diagnostics
+    let files: BTreeSet<_> = diagnostics
         .iter()
         .filter_map(|d| d.path.as_deref())
         .collect();
@@ -883,7 +902,7 @@ pub fn resolve_failed(
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    error: &dx_plan::resolve::ResolveError,
+    error: &ResolveError,
 ) -> i32 {
     report_failure(output, out, err, &Failure::resolve(error))
 }
@@ -930,7 +949,7 @@ pub fn report_failed_with_next(
     next: Option<&str>,
 ) -> Result<(), i32> {
     dx_output::write_stderr(err, format_args!("dx: {CODE_REPORT_FAILED}: {detail}\n"));
-    let default = crate::guidance::next_action(CODE_REPORT_FAILED);
+    let default = guidance::next_action(CODE_REPORT_FAILED);
     if let Some(next) = next.or(default) {
         dx_output::write_stderr(err, format_args!("{next}\n"));
     }
@@ -956,7 +975,7 @@ pub fn write_report_file(
     destination: &str,
     document: &str,
 ) -> Result<(), ReportWriteError> {
-    let target = dx_plan::reports::resolve_destination(workspace, destination);
+    let target = reports::resolve_destination(workspace, destination);
     let display = target.display().to_string();
     if target.is_dir() {
         return Err(ReportWriteError {
@@ -1014,9 +1033,9 @@ pub struct ReportWriteError {
     pub reason: String,
 }
 
-impl std::fmt::Display for ReportWriteError {
+impl Display for ReportWriteError {
     #[inline]
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}", self.destination, self.reason)
     }
 }
@@ -1107,7 +1126,7 @@ pub fn run_bazel_watched(
 ) -> Result<i32, i32> {
     warn_low_disk(invocation.output, out, err, runner, workspace, argv)?;
     let status = {
-        let streams = std::cell::RefCell::new((&mut *out, &mut *err, watch));
+        let streams = RefCell::new((&mut *out, &mut *err, watch));
         runner.run_watched(argv, workspace, &[], &|| {
             let mut streams = streams.borrow_mut();
             let (out, err, watch) = &mut *streams;
@@ -1175,13 +1194,13 @@ fn warn_low_disk(
         return Ok(());
     }
     let below =
-        dx_plan::disk::warn_below(std::env::var(dx_plan::disk::WARN_BELOW_ENV).ok().as_deref());
+        disk::warn_below(env::var(WARN_BELOW_ENV).ok().as_deref());
     let Some((path, free)) =
-        dx_plan::disk::low(&|p| runner.free_disk_bytes(p), workspace, argv, below)
+        disk::low(&|p| runner.free_disk_bytes(p), workspace, argv, below)
     else {
         return Ok(());
     };
-    let message = dx_plan::disk::low_message(&path, free);
+    let message = disk::low_message(&path, free);
     dx_output::write_stderr(err, format_args!("dx: {CODE_DISK_LOW}: {message}\n"));
     if output != OutputMode::Json {
         return Ok(());
@@ -1202,13 +1221,13 @@ fn host_failure(
     argv: &[String],
     code: i32,
 ) -> Option<i32> {
-    if code != dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT {
+    if code != BAZEL_LOCAL_ENVIRONMENT_EXIT {
         return None;
     }
-    let (path, free) = dx_plan::disk::shortage(&|p| runner.free_disk_bytes(p), workspace, argv)?;
+    let (path, free) = disk::shortage(&|p| runner.free_disk_bytes(p), workspace, argv)?;
     let mut failure = Failure::new(
         CODE_DISK_FULL,
-        &dx_plan::disk::full_message(code, &path, free),
+        &disk::full_message(code, &path, free),
         code,
     )
     .without_usage();
@@ -1379,7 +1398,7 @@ pub fn change_event_for(change: &FileChange) -> ChangeEvent {
 /// Implements remove scratch.
 #[inline]
 pub fn remove_scratch(path: &Path) {
-    match std::fs::remove_file(path) {
+    match fs::remove_file(path) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => tracing::info!(%error, path = %path.display(), "cannot remove scratch file"),
@@ -1406,7 +1425,7 @@ pub fn temp_path_not_utf8() -> String {
     )
 }
 
-static PRESET_REWRITTEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static PRESET_REWRITTEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Implements record preset rewritten.
 #[inline]

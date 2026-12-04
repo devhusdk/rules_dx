@@ -1,4 +1,6 @@
 //! The resolve test crate.
+use std::fs;
+use std::path::Path;
 use std::cell::RefCell;
 
 use dx_lock::{Args, Download, Error, Outcome, run};
@@ -66,12 +68,12 @@ fn archives() -> FixtureFetch {
 
 fn set() -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("set directory");
-    std::fs::write(dir.path().join("app.opam"), MANIFEST).expect("manifest");
-    std::fs::write(dir.path().join("app.opam.locked"), LOCKED).expect("state");
+    fs::write(dir.path().join("app.opam"), MANIFEST).expect("manifest");
+    fs::write(dir.path().join("app.opam.locked"), LOCKED).expect("state");
     dir
 }
 
-fn lock(dir: &std::path::Path, files: &Files, archives: &FixtureFetch) -> Result<Outcome, Error> {
+fn lock(dir: &Path, files: &Files, archives: &FixtureFetch) -> Result<Outcome, Error> {
     let hub = dx_families::hub("opam").expect("opam is registered");
     run(
         &Opam::spec(hub),

@@ -1,5 +1,6 @@
 //! Checks that one rendered mdBook site holds together as a browsable website.
 
+use core::error::Error;
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -309,9 +310,9 @@ impl fmt::Display for AssetError {
     }
 }
 
-impl std::error::Error for AssetError {
+impl Error for AssetError {
     #[inline]
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::List { source, .. } => Some(source),
             Self::Missing { .. } | Self::Several { .. } => None,

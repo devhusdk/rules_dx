@@ -1,3 +1,8 @@
+use core::ops::Add;
+use crate::diagnostics::Excerpt;
+use std::collections::BTreeMap;
+use std::io::Error;
+use std::io::Write;
 use crate::severity::Severity;
 use crate::validation::{OutputError, check_correlation, check_path, parse_digest};
 use serde_json::{Value, json};
@@ -861,7 +866,7 @@ pub struct FailureFacts<'a> {
     /// The status.
     pub status: Option<i32>,
     /// The excerpt.
-    pub excerpt: Option<&'a crate::diagnostics::Excerpt>,
+    pub excerpt: Option<&'a Excerpt>,
     /// The next.
     pub next: Option<&'a str>,
 }
@@ -1316,9 +1321,9 @@ pub struct FindingCounts {
     /// The omitted.
     pub omitted: u64,
     /// The by tool.
-    pub by_tool: std::collections::BTreeMap<String, u64>,
+    pub by_tool: BTreeMap<String, u64>,
     /// The by rule.
-    pub by_rule: std::collections::BTreeMap<String, u64>,
+    pub by_rule: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1336,7 +1341,7 @@ pub struct ActionCounts {
     pub local: u64,
 }
 
-impl std::ops::Add for ActionCounts {
+impl Add for ActionCounts {
     type Output = ActionCounts;
 
     #[inline]
@@ -1433,7 +1438,7 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
 
 /// Implements write event.
 #[inline]
-pub fn write_event(writer: &mut dyn std::io::Write, event: &Value) -> Result<(), OutputError> {
+pub fn write_event(writer: &mut dyn Write, event: &Value) -> Result<(), OutputError> {
     let name = match event {
         Value::Object(map) if map.contains_key("schema") => match map.get("event") {
             Some(Value::String(name)) => name,
@@ -1452,19 +1457,24 @@ pub fn write_event(writer: &mut dyn std::io::Write, event: &Value) -> Result<(),
         });
     }
     let mut buf =
-        serde_json::to_vec(event).map_err(|e| OutputError::from(std::io::Error::from(e)))?;
+        serde_json::to_vec(event).map_err(|e| OutputError::from(Error::from(e)))?;
     buf.push(b'\n');
     writer.write_all(&buf).map_err(OutputError::from)
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::diagnostics::Excerpt;
+    use std::io::Error;
+    use std::io::ErrorKind;
+    use std::io::Result;
+    use std::io::Write;
     use super::*;
     use serde_json::Value;
 
     #[test]
     fn failure_events_carry_cause_status_and_excerpt() {
-        let excerpt = crate::diagnostics::Excerpt {
+        let excerpt = Excerpt {
             text: "ERROR: boom".to_owned(),
             truncated: true,
         };
@@ -2386,19 +2396,19 @@ mod tests {
     #[test]
     fn write_event_reports_broken_pipe() {
         struct BrokenPipe;
-        impl std::io::Write for BrokenPipe {
-            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
+        impl Write for BrokenPipe {
+            fn write(&mut self, _buf: &[u8]) -> Result<usize> {
+                Err(Error::new(
+                    ErrorKind::BrokenPipe,
                     "broken pipe",
                 ))
             }
-            fn flush(&mut self) -> std::io::Result<()> {
+            fn flush(&mut self) -> Result<()> {
                 Ok(())
             }
         }
         let event = command_started("status", "default").expect("started");
-        std::io::Write::flush(&mut BrokenPipe).expect("flush");
+        Write::flush(&mut BrokenPipe).expect("flush");
         let error = write_event(&mut BrokenPipe, &event).expect_err("broken pipe");
         assert!(error.is_broken_pipe());
     }

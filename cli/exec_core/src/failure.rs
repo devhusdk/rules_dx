@@ -1,3 +1,13 @@
+use crate::bazel_hint;
+use crate::guidance;
+use dx_plan::args::Command;
+use dx_plan::args::help;
+use dx_plan::slots::SLOTS_BUSY_CODE;
+use dx_plan::slots::Stop;
+use std::panic;
+use std::panic::PanicHookInfo;
+use std::sync::OnceLock;
+use std::thread;
 use crate::common::{CODE_INVALID_RESULT, emit_event, flush_out, stdout_output_code};
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
@@ -278,10 +288,10 @@ impl Failure {
 }
 
 fn next_hint(failure: &Failure) -> Option<String> {
-    crate::bazel_hint::recorded()
+    bazel_hint::recorded()
         .filter(|hint| hint.code == failure.code)
         .map(|hint| hint.next)
-        .or_else(|| crate::guidance::next_action(&failure.code).map(str::to_owned))
+        .or_else(|| guidance::next_action(&failure.code).map(str::to_owned))
 }
 
 fn next_step(failure: &Failure) -> Option<String> {
@@ -337,18 +347,18 @@ pub fn emit_failure_events(out: &mut dyn Write, failure: &Failure) -> Result<(),
     flush_out(out)
 }
 
-static USAGE_COMMAND: std::sync::OnceLock<dx_plan::args::Command> = std::sync::OnceLock::new();
+static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
 
 /// Implements set usage command.
 #[inline]
-pub fn set_usage_command(command: dx_plan::args::Command) {
+pub fn set_usage_command(command: Command) {
     USAGE_COMMAND.set(command).unwrap_or(());
 }
 
 fn usage_text() -> String {
     match USAGE_COMMAND.get() {
         Some(command) => command.usage().to_owned(),
-        None => dx_plan::args::help::usage_banner(),
+        None => help::usage_banner(),
     }
 }
 
@@ -376,20 +386,20 @@ pub fn slot_stop(
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    stop: dx_plan::slots::Stop,
+    stop: Stop,
 ) -> i32 {
     match stop {
-        dx_plan::slots::Stop::Signal(signo) => cancel(output, out, err, signo),
-        dx_plan::slots::Stop::Busy(holder) => {
+        Stop::Signal(signo) => cancel(output, out, err, signo),
+        Stop::Busy(holder) => {
             let message = format!("no build slot freed in time (held by {holder})");
             let failure =
-                Failure::new(dx_plan::slots::SLOTS_BUSY_CODE, &message, 1).without_usage();
+                Failure::new(SLOTS_BUSY_CODE, &message, 1).without_usage();
             report_failure(output, out, err, &failure)
         }
     }
 }
 
-fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
+fn panic_message(info: &PanicHookInfo<'_>) -> String {
     let payload = info.payload();
     let text = payload
         .downcast_ref::<&str>()
@@ -410,10 +420,10 @@ fn write_panic_events(out: &mut dyn Write, message: &str) {
 /// Implements install panic events.
 #[inline]
 pub fn install_panic_events() {
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        if std::thread::current().name() == Some("main") {
-            write_panic_events(&mut std::io::stdout().lock(), &panic_message(info));
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        if thread::current().name() == Some("main") {
+            write_panic_events(&mut io::stdout().lock(), &panic_message(info));
         }
         previous(info);
     }));
@@ -426,10 +436,10 @@ fn write_panic_hint(err: &mut dyn Write) {
 /// Implements install panic hint.
 #[inline]
 pub fn install_panic_hint() {
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
         previous(info);
-        write_panic_hint(&mut std::io::stderr().lock());
+        write_panic_hint(&mut io::stderr().lock());
     }));
 }
 
@@ -475,6 +485,10 @@ pub fn report_failure(
 
 #[cfg(test)]
 mod tests {
+    use core::str;
+    use crate::common;
+    use dx_plan::slots::Stop;
+    use std::path::PathBuf;
     #[test]
     fn the_panic_hint_names_the_bug_template_and_dx_version() {
         let mut err = Vec::new();
@@ -517,7 +531,7 @@ mod tests {
     #[test]
     fn a_busy_slot_wait_fails_with_slots_busy_and_closes_the_json_stream() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let stop = dx_plan::slots::Stop::Busy("pid 7".to_owned());
+        let stop = Stop::Busy("pid 7".to_owned());
         let code = slot_stop(OutputMode::Json, &mut out, &mut err, stop);
         assert_eq!(code, 1);
         let events: Vec<serde_json::Value> = String::from_utf8(out)
@@ -576,7 +590,7 @@ mod tests {
     #[test]
     fn a_refusal_prints_one_line_and_no_usage() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let exit = crate::common::refusal(
+        let exit = common::refusal(
             OutputMode::Text { quiet: false },
             &mut out,
             &mut err,
@@ -602,7 +616,7 @@ mod tests {
     }
 
     fn events(out: &[u8]) -> Vec<serde_json::Value> {
-        std::str::from_utf8(out)
+        str::from_utf8(out)
             .expect("utf8")
             .lines()
             .map(|line| serde_json::from_str(line).expect("NDJSON"))
@@ -657,7 +671,7 @@ mod tests {
     fn disk_full_from_a_query_has_host_cause_and_exit_36() {
         let error = query_error(QueryFailure::DiskFull {
             status: 36,
-            path: std::path::PathBuf::from("/ob"),
+            path: PathBuf::from("/ob"),
             free: 1 << 20,
             excerpt: None,
         });

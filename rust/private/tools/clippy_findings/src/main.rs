@@ -1,4 +1,6 @@
 //! The clippy findings crate.
+use std::env;
+use std::fs;
 use std::process::ExitCode;
 
 use serde_json::Value;
@@ -23,7 +25,7 @@ fn main() -> ExitCode {
 
 fn run() -> Result<usize, String> {
     let keys =
-        std::env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
+        env::var(DIAGNOSTICS_ENV).map_err(|error| format!("{DIAGNOSTICS_ENV}: {error}"))?;
     let keys: Vec<&str> = keys.split(' ').filter(|key| !key.is_empty()).collect();
     if keys.is_empty() {
         return Err(format!("{DIAGNOSTICS_ENV} names no diagnostics file"));
@@ -36,7 +38,7 @@ fn run() -> Result<usize, String> {
             .rlocation(key)
             .filter(|path| path.exists())
             .ok_or_else(|| format!("{key} is not in the runfiles"))?;
-        let text = std::fs::read_to_string(&path)
+        let text = fs::read_to_string(&path)
             .map_err(|error| format!("{}: {error}", path.display()))?;
         for finding in findings(&text).map_err(|error| format!("{key}: {error}"))? {
             eprintln!("{finding}");

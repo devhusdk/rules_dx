@@ -8,6 +8,11 @@
     clippy::wildcard_enum_match_arm
 )]
 
+use dx_plan::plan::quality;
+use dx_plan::resolve::DeployInfo;
+use dx_plan::resolve::QueryRunner;
+use std::fs;
+use std::path::Path;
 use dx_exec_core::common::{
     AppExit, CODE_DEPLOY_NEEDS_HUMAN, Env, Failure, app_signalled_line, pre_exec, report_failure,
     resolve_failed, run_bazel, run_bazel_app,
@@ -22,8 +27,8 @@ const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
 
 fn deploy_label(
     invocation: &Invocation,
-    workspace: &std::path::Path,
-    query_runner: &dyn dx_plan::resolve::QueryRunner,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
 ) -> Result<String, Failure> {
     resolve_deploy(&invocation.targets).map_err(|error| {
         let mut failure = Failure::resolve(&error);
@@ -56,9 +61,9 @@ fn deploy_build_mode(invocation: &Invocation, build_mode_raw: &str) -> BuildMode
 
 fn write_artifact_notes(
     err: &mut dyn Write,
-    workspace: &std::path::Path,
+    workspace: &Path,
     label: &str,
-    info: &dx_plan::resolve::DeployInfo,
+    info: &DeployInfo,
 ) {
     if !info.size_budget.is_empty() {
         dx_output::write_stderr(
@@ -96,7 +101,7 @@ fn deploy_plans(
 fn run_deploy_app(
     invocation: &Invocation,
     (out, err): (&mut dyn Write, &mut dyn Write),
-    (workspace, runner): (&std::path::Path, &dyn dx_process::Runner),
+    (workspace, runner): (&Path, &dyn dx_process::Runner),
     label: &str,
     argv: &[String],
     build_mode: BuildMode,
@@ -269,7 +274,7 @@ fn publish_command(invocation: &Invocation, label: &str) -> String {
     words.push(label.to_owned());
     if !invocation.app_args().is_empty() {
         let (safe, withheld) =
-            dx_plan::plan::quality::partition_provenance_options(invocation.app_args());
+            quality::partition_provenance_options(invocation.app_args());
         words.push("--".to_owned());
         words.extend(safe);
         words.extend(withheld);
@@ -277,7 +282,7 @@ fn publish_command(invocation: &Invocation, label: &str) -> String {
     shell_join(&words)
 }
 
-fn sbom_line(workspace: &std::path::Path, sbom: &str) -> String {
+fn sbom_line(workspace: &Path, sbom: &str) -> String {
     let base = sbom.rsplit('/').next().unwrap_or(sbom);
     match dx_sbom::spdx_package_count(&workspace.join(sbom)) {
         Some(count) => format!("{base} {count} packages"),
@@ -285,9 +290,9 @@ fn sbom_line(workspace: &std::path::Path, sbom: &str) -> String {
     }
 }
 
-fn size_line(workspace: &std::path::Path, stamp: &str, budget: &str) -> String {
+fn size_line(workspace: &Path, stamp: &str, budget: &str) -> String {
     let checked = (!stamp.is_empty())
-        .then(|| std::fs::read_to_string(workspace.join(stamp)).ok())
+        .then(|| fs::read_to_string(workspace.join(stamp)).ok())
         .flatten();
     match checked {
         Some(text) => format!("{} (size_budget {budget})", text.trim()),
@@ -297,6 +302,7 @@ fn size_line(workspace: &std::path::Path, stamp: &str, budget: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use super::{publish_command, size_line};
     use dx_plan::args::parse;
 
@@ -315,7 +321,7 @@ mod tests {
 
     #[test]
     fn size_line_without_a_readable_stamp_names_only_the_budget() {
-        let dir = std::path::Path::new("/nonexistent-dx-deploy");
+        let dir = Path::new("/nonexistent-dx-deploy");
         assert_eq!(size_line(dir, "", "1MB"), "size_budget 1MB");
         assert_eq!(size_line(dir, "missing.stamp", "1MB"), "size_budget 1MB");
     }

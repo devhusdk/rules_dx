@@ -1,3 +1,6 @@
+use crate::lifecycle::SCHEMA_MAJOR;
+use std::io::Error;
+use std::io::ErrorKind;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 /// The output error.
 pub enum OutputError {
@@ -64,14 +67,14 @@ pub enum OutputError {
     #[error("unregistered event {event:?}")]
     /// The unregistered event case.
     UnregisteredEvent { event: String },
-    #[error("unsupported schema {major}.{minor}: want major {want}", want = crate::lifecycle::SCHEMA_MAJOR)]
+    #[error("unsupported schema {major}.{minor}: want major {want}", want = SCHEMA_MAJOR)]
     /// The unsupported schema case.
     UnsupportedSchema { major: u64, minor: u64 },
     #[error("I/O error: {message}")]
     /// The io case.
     Io {
         /// The kind.
-        kind: std::io::ErrorKind,
+        kind: ErrorKind,
         /// The message.
         message: String,
     },
@@ -86,7 +89,7 @@ impl OutputError {
     #[inline]
     pub fn is_broken_pipe(&self) -> bool {
         match self {
-            OutputError::Io { kind, .. } => *kind == std::io::ErrorKind::BrokenPipe,
+            OutputError::Io { kind, .. } => *kind == ErrorKind::BrokenPipe,
             OutputError::UnknownOutputMode { .. }
             | OutputError::ConflictingStdoutReport { .. }
             | OutputError::SecondStdoutReport
@@ -114,9 +117,9 @@ impl OutputError {
     }
 }
 
-impl From<std::io::Error> for OutputError {
+impl From<Error> for OutputError {
     #[inline]
-    fn from(error: std::io::Error) -> Self {
+    fn from(error: Error) -> Self {
         OutputError::Io {
             kind: error.kind(),
             message: error.to_string(),

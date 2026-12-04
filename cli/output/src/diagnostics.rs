@@ -1,4 +1,10 @@
 /// The default log filter.
+use core::fmt::Arguments;
+use core::sync::atomic::AtomicU8;
+use core::sync::atomic::Ordering;
+use std::env;
+use std::io;
+use std::io::Write;
 pub const DEFAULT_LOG_FILTER: &str = "warn";
 /// The verbose log filter.
 pub const VERBOSE_LOG_FILTER: &str = "info";
@@ -41,7 +47,7 @@ impl ColorMode {
     }
 }
 
-static COLOR_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static COLOR_OVERRIDE: AtomicU8 = AtomicU8::new(0);
 
 /// Implements set color override.
 #[inline]
@@ -51,13 +57,13 @@ pub fn set_color_override(mode: ColorMode) {
         ColorMode::Always => 1,
         ColorMode::Never => 2,
     };
-    COLOR_OVERRIDE.store(value, std::sync::atomic::Ordering::SeqCst);
+    COLOR_OVERRIDE.store(value, Ordering::SeqCst);
 }
 
 /// Implements color override.
 #[inline]
 pub fn color_override() -> ColorMode {
-    match COLOR_OVERRIDE.load(std::sync::atomic::Ordering::SeqCst) {
+    match COLOR_OVERRIDE.load(Ordering::SeqCst) {
         1 => ColorMode::Always,
         2 => ColorMode::Never,
         _ => ColorMode::Auto,
@@ -76,7 +82,7 @@ pub fn init_diagnostics(verbose: bool) {
     drop(
         fmt()
             .with_env_filter(filter)
-            .with_writer(std::io::stderr)
+            .with_writer(io::stderr)
             .with_ansi(color_enabled())
             .try_init(),
     );
@@ -114,7 +120,7 @@ pub fn color_enabled_for(mode: ColorMode) -> bool {
 }
 
 fn no_color_present() -> bool {
-    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+    env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
 }
 
 #[must_use]
@@ -129,7 +135,7 @@ pub fn color_enabled() -> bool {
 #[inline]
 pub fn stdout_is_terminal() -> bool {
     use std::io::IsTerminal as _;
-    std::io::stdout().is_terminal()
+    io::stdout().is_terminal()
 }
 
 #[must_use]
@@ -238,7 +244,7 @@ pub fn init_diagnostics_with_color(verbose: bool, color: ColorMode) {
 
 /// Implements write stderr.
 #[inline]
-pub fn write_stderr(err: &mut dyn std::io::Write, text: std::fmt::Arguments<'_>) {
+pub fn write_stderr(err: &mut dyn Write, text: Arguments<'_>) {
     if let Err(error) = err.write_fmt(text) {
         tracing::info!(%error, "stderr write failed");
     }
@@ -246,11 +252,20 @@ pub fn write_stderr(err: &mut dyn std::io::Write, text: std::fmt::Arguments<'_>)
 
 #[cfg(test)]
 mod tests {
+    use std::env;
+    use std::fs;
+    use std::io::Error;
+    use std::io::ErrorKind;
+    use std::io::Result;
+    use std::io::Write;
+    use std::path::Path;
+    use std::process;
+    use std::process::Command;
     use super::*;
 
-    fn discard(path: &std::path::Path) {
-        if let Err(error) = std::fs::remove_file(path)
-            && error.kind() != std::io::ErrorKind::NotFound
+    fn discard(path: &Path) {
+        if let Err(error) = fs::remove_file(path)
+            && error.kind() != ErrorKind::NotFound
         {
             panic!("cannot remove {}: {error}", path.display());
         }
@@ -258,13 +273,13 @@ mod tests {
 
     struct BrokenWriter;
 
-    impl std::io::Write for BrokenWriter {
-        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::other("closed"))
+    impl Write for BrokenWriter {
+        fn write(&mut self, _: &[u8]) -> Result<usize> {
+            Err(Error::other("closed"))
         }
 
-        fn flush(&mut self) -> std::io::Result<()> {
-            Err(std::io::Error::other("closed"))
+        fn flush(&mut self) -> Result<()> {
+            Err(Error::other("closed"))
         }
     }
 
@@ -464,7 +479,7 @@ mod tests {
     #[test]
     fn diagnostics_init_filters_levels_and_follows_color_gate() {
         const ANSI: &str = "\x1b[";
-        if let Ok(spec) = std::env::var("DX_OUTPUT_DIAG_CHILD") {
+        if let Ok(spec) = env::var("DX_OUTPUT_DIAG_CHILD") {
             let (verbose, mode) = spec.split_once(':').expect("verbose:mode");
             let verbose = verbose == "true";
             let mode = ColorMode::parse(mode).expect("mode");
@@ -477,7 +492,7 @@ mod tests {
             return;
         }
         let run = |spec: &str, envs: &[(&str, &str)]| -> String {
-            let mut cmd = std::process::Command::new(std::env::current_exe().expect("test binary"));
+            let mut cmd = Command::new(env::current_exe().expect("test binary"));
             cmd.args([INIT_TEST_PATH, "--exact"]);
             for key in ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "RUST_LOG"] {
                 cmd.env_remove(key);
@@ -560,11 +575,11 @@ mod tests {
 
     #[test]
     fn a_piped_stdout_is_no_terminal() {
-        if std::env::var_os("DX_OUTPUT_PIPED_CHILD").is_some() {
+        if env::var_os("DX_OUTPUT_PIPED_CHILD").is_some() {
             assert!(!stdout_is_terminal(), "the parent pipes this stdout");
             return;
         }
-        let child = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        let child = Command::new(env::current_exe().expect("test binary"))
             .args([
                 "diagnostics::tests::a_piped_stdout_is_no_terminal",
                 "--exact",
@@ -584,27 +599,27 @@ mod tests {
     )]
     #[test]
     fn no_color_env_lookup_sees_empty_values() {
-        if let Some(raw) = std::env::var_os("DX_OUTPUT_NO_COLOR_CHILD") {
+        if let Some(raw) = env::var_os("DX_OUTPUT_NO_COLOR_CHILD") {
             let raw = raw.to_string_lossy().into_owned();
             let (_, sentinel) = raw.split_once(':').expect("mode:path");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { std::env::set_var("NO_COLOR", "") }
+            unsafe { env::set_var("NO_COLOR", "") }
             assert!(!no_color_present(), "an empty NO_COLOR is ignored");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { std::env::set_var("NO_COLOR", "1") }
+            unsafe { env::set_var("NO_COLOR", "1") }
             assert!(no_color_present(), "a non-empty NO_COLOR counts");
             // SAFETY: this child runs only this test, so no other thread reads the environment.
-            unsafe { std::env::remove_var("NO_COLOR") }
+            unsafe { env::remove_var("NO_COLOR") }
             assert!(!no_color_present(), "removing NO_COLOR restores absence");
-            std::fs::write(sentinel, b"ok").expect("sentinel");
+            fs::write(sentinel, b"ok").expect("sentinel");
             return;
         }
         let sentinel =
-            std::env::temp_dir().join(format!("dx-output-no-color-{}", std::process::id()));
+            env::temp_dir().join(format!("dx-output-no-color-{}", process::id()));
         discard(&sentinel);
-        let before = std::env::var_os("NO_COLOR");
+        let before = env::var_os("NO_COLOR");
         let spawn = |mode: &str| {
-            std::process::Command::new(std::env::current_exe().expect("test binary"))
+            Command::new(env::current_exe().expect("test binary"))
                 .args([
                     "diagnostics::tests::no_color_env_lookup_sees_empty_values",
                     "--exact",
@@ -622,7 +637,7 @@ mod tests {
         assert!(ok.status.success(), "child failed: {ok_out}{ok_err}");
         assert!(sentinel.exists(), "child ran the assertions: {ok_out}");
         assert_eq!(
-            std::env::var_os("NO_COLOR"),
+            env::var_os("NO_COLOR"),
             before,
             "child NO_COLOR mutation dies with the child"
         );

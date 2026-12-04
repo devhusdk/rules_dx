@@ -1,3 +1,10 @@
+use dx_audit::exception;
+use dx_audit::exception::SecurityPolicy;
+use dx_audit::exception::SecurityProblem;
+use dx_path::workspace;
+use std::fs;
+use std::io::Error;
+use std::io::ErrorKind;
 use std::path::Path;
 
 /// The audit today env.
@@ -22,20 +29,20 @@ pub enum PolicyError {
         rel: String,
         #[source]
         /// The error.
-        error: std::io::Error,
+        error: Error,
     },
     #[error("could not read {rel}: not valid UTF-8")]
     /// The not utf8.
     NotUtf8 { rel: String },
     #[error(transparent)]
     /// The security invalid case.
-    SecurityInvalid(dx_audit::exception::SecurityProblem),
+    SecurityInvalid(SecurityProblem),
 }
 
 /// Implements read workspace text.
 #[inline]
 pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, PolicyError> {
-    match dx_path::workspace::resolve_in_workspace(workspace, rel).and_then(std::fs::read) {
+    match workspace::resolve_in_workspace(workspace, rel).and_then(fs::read) {
         Err(error) => Err(PolicyError::Read {
             rel: rel.to_owned(),
             error,
@@ -52,7 +59,7 @@ pub fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, Policy
 #[inline]
 pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, PolicyError> {
     match read_workspace_text(workspace, rel) {
-        Err(PolicyError::Read { error, .. }) if error.kind() == std::io::ErrorKind::NotFound => {
+        Err(PolicyError::Read { error, .. }) if error.kind() == ErrorKind::NotFound => {
             Ok(None)
         }
         other => other.map(Some),
@@ -63,9 +70,9 @@ pub fn read_policy_text(workspace: &Path, rel: &str) -> Result<Option<String>, P
 #[inline]
 pub fn load_security_policy(
     workspace: &Path,
-) -> Result<dx_audit::exception::SecurityPolicy, PolicyError> {
+) -> Result<SecurityPolicy, PolicyError> {
     let text = read_policy_text(workspace, "security.toml")?;
-    dx_audit::exception::load_security(text.as_deref()).map_err(PolicyError::SecurityInvalid)
+    exception::load_security(text.as_deref()).map_err(PolicyError::SecurityInvalid)
 }
 
 #[cfg(test)]

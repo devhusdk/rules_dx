@@ -1,6 +1,9 @@
 //! The agents crate.
 #![cfg(unix)]
 
+use dx_testing::serde_json;
+use dx_testing::serde_json::Value;
+use std::fs;
 use dx_testing::env_file;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -15,14 +18,14 @@ struct Out {
 }
 
 fn read(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
 fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
+        fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
     }
-    std::fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
 struct Env {
@@ -113,9 +116,9 @@ fn scratch_env(name: &str) -> (TempDir, PathBuf, Env) {
     let guard = scratch(name).unwrap();
     let base = guard.path().to_path_buf();
     let home = base.join("home");
-    std::fs::create_dir_all(&home).expect("home");
+    fs::create_dir_all(&home).expect("home");
     let root = base.join("app");
-    std::fs::create_dir_all(&root).expect("root");
+    fs::create_dir_all(&root).expect("root");
     let env = Env {
         base,
         home,
@@ -140,8 +143,8 @@ fn rules_dx_commits_what_dx_init_writes() {
 }
 
 fn hook_commands(settings: &str) -> Vec<(String, String)> {
-    let parsed: dx_testing::serde_json::Value =
-        dx_testing::serde_json::from_str(settings).expect("settings json");
+    let parsed: Value =
+        serde_json::from_str(settings).expect("settings json");
     let hooks = parsed["hooks"].as_object().expect("hooks");
     hooks
         .iter()
@@ -174,8 +177,8 @@ fn cache_dx(env: &Env, version: &str) {
         "x86_64"
     };
     let dir = env.home.join(".cache/dx/bin").join(version);
-    std::fs::create_dir_all(&dir).expect("cache dir");
-    std::fs::copy(env_file("DX_BIN"), dir.join(format!("dx-{os}-{arch}"))).expect("cache dx");
+    fs::create_dir_all(&dir).expect("cache dir");
+    fs::copy(env_file("DX_BIN"), dir.join(format!("dx-{os}-{arch}"))).expect("cache dx");
 }
 
 #[test]
@@ -504,7 +507,7 @@ fn hooks_fall_back_to_the_bazel_run_working_directory() {
     let (_guard, root, env) = hook_repo("dx-agents-hooks-bazel-run-");
     let base = root.parent().expect("base");
     let runfiles = base.join("runfiles");
-    std::fs::create_dir_all(&runfiles).expect("runfiles");
+    fs::create_dir_all(&runfiles).expect("runfiles");
     let dx = env_file("DX_BIN");
     let dx = dx.to_str().expect("utf8");
     let user_dir = [

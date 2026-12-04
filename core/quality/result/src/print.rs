@@ -1,6 +1,8 @@
 //! The print crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use std::fs;
+use std::process;
 use clap::Parser;
 use quality_result::{decode_validated, proto};
 use thiserror as _;
@@ -81,29 +83,29 @@ fn main() {
                 .to_owned();
             tracing::error!("{first}");
             tracing::error!("usage: print_result OUT.pb");
-            std::process::exit(2);
+            process::exit(2);
         }
     };
     if cli.help {
         tracing::error!("usage: print_result OUT.pb");
-        std::process::exit(2);
+        process::exit(2);
     }
     let Some(path) = cli.input else {
         tracing::error!("usage: print_result OUT.pb");
-        std::process::exit(2);
+        process::exit(2);
     };
-    let bytes = match std::fs::read(&path) {
+    let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(err) => {
             tracing::error!("print_result: cannot read {path}: {err}");
-            std::process::exit(1);
+            process::exit(1);
         }
     };
     let result = match decode_validated(&bytes) {
         Ok(result) => result,
         Err(err) => {
             tracing::error!("print_result: invalid result protobuf {path}: {err}");
-            std::process::exit(1);
+            process::exit(1);
         }
     };
     println!("producer {}", result.producer);

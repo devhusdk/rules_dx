@@ -1,6 +1,8 @@
 //! The semver crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::iter;
+use core::str::FromStr;
 use std::cmp::Ordering;
 
 #[derive(Debug, thiserror::Error)]
@@ -177,7 +179,7 @@ impl Version {
         [self.core.major, self.core.minor, self.core.patch]
             .into_iter()
             .chain(self.extra.iter().copied())
-            .chain(std::iter::repeat(0))
+            .chain(iter::repeat(0))
     }
 }
 
@@ -208,7 +210,7 @@ impl PartialEq for Version {
 
 impl Eq for Version {}
 
-impl std::str::FromStr for Version {
+impl FromStr for Version {
     type Err = VersionError;
 
     #[inline]

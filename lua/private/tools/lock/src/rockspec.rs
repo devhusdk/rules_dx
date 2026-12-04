@@ -1,3 +1,4 @@
+use core::iter;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -54,9 +55,9 @@ fn long_bracket(chars: &[char], at: usize) -> Option<(usize, usize)> {
 }
 
 fn long_end(chars: &[char], from: usize, level: usize) -> Option<usize> {
-    let close: Vec<char> = std::iter::once(']')
-        .chain(std::iter::repeat_n('=', level))
-        .chain(std::iter::once(']'))
+    let close: Vec<char> = iter::once(']')
+        .chain(iter::repeat_n('=', level))
+        .chain(iter::once(']'))
         .collect();
     (from..chars.len()).find(|&at| chars.get(at..).is_some_and(|rest| rest.starts_with(&close)))
 }

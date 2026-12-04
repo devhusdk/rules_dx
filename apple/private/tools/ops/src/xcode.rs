@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::util::{Cmd, Env, Failure, Output, Runner, missing, usage};
@@ -52,7 +53,7 @@ fn installed(developer_dir: &Path, want: &str) -> bool {
     let plist = developer_dir
         .parent()
         .map(|contents| contents.join("version.plist"))
-        .and_then(|path| std::fs::read_to_string(path).ok());
+        .and_then(|path| fs::read_to_string(path).ok());
     plist
         .as_deref()
         .and_then(short_version)
@@ -76,7 +77,7 @@ pub fn developer_dir(
     {
         return Ok(preset);
     }
-    let mut apps: Vec<PathBuf> = std::fs::read_dir(applications)
+    let mut apps: Vec<PathBuf> = fs::read_dir(applications)
         .map(|entries| {
             entries
                 .filter_map(Result::ok)

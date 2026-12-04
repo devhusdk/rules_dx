@@ -1,3 +1,5 @@
+use std::env;
+use std::process;
 use super::*;
 use serde_json::json;
 use std::fs;
@@ -163,8 +165,8 @@ fn malformed_documents_are_rejected() {
 
 #[test]
 fn run_reports_an_unreadable_input() {
-    let base = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-    let missing = base.join(format!("go-extract-missing-{}.json", std::process::id()));
+    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, Into::into);
+    let missing = base.join(format!("go-extract-missing-{}.json", process::id()));
     let options = Options {
         json: missing.display().to_string(),
         out: base.join("unused.pb").display().to_string(),
@@ -196,8 +198,8 @@ fn argv_is_parsed() {
 
 #[test]
 fn run_writes_nothing_on_failure() {
-    let base = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-    let dir = base.join(format!("go-extract-{}", std::process::id()));
+    let base = env::var_os("TEST_TMPDIR").map_or_else(env::temp_dir, Into::into);
+    let dir = base.join(format!("go-extract-{}", process::id()));
     fs::create_dir_all(&dir).unwrap();
     let json = dir.join("in.json");
     let out = dir.join("out.pb");

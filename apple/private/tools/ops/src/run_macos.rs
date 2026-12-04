@@ -1,3 +1,5 @@
+use crate::util::Failure;
+use std::fs;
 use std::path::Path;
 
 use crate::util::{Env, Outcome, exit_code, missing, reject, scratch, usage};
@@ -28,13 +30,13 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             )));
         }
         Some(code) => {
-            return Err(crate::util::Failure {
+            return Err(Failure {
                 code: exit_code(Some(code)),
                 message: format!("{zipped} does not unpack: {}", unpacked.stderr.trim()),
             });
         }
     }
-    let mut apps: Vec<_> = std::fs::read_dir(work.path())
+    let mut apps: Vec<_> = fs::read_dir(work.path())
         .map(|entries| {
             entries
                 .filter_map(Result::ok)

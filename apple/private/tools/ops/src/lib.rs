@@ -32,6 +32,9 @@ pub mod xcframework_check;
 /// The xcode module.
 pub mod xcode;
 
+use std::env;
+use std::io::Error;
+use std::process::ExitCode;
 use std::path::PathBuf;
 
 use util::{Failure, Outcome, System, process_env};
@@ -49,9 +52,9 @@ fn report(prefix: &str, outcome: Outcome) -> u8 {
 
 /// Implements main.
 #[inline]
-pub fn main() -> std::process::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    std::process::ExitCode::from(run(&args))
+pub fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    ExitCode::from(run(&args))
 }
 
 /// Implements run.
@@ -158,7 +161,7 @@ fn own_group() -> i32 {
 fn group_alive(group: i32) -> bool {
     // SAFETY: kill with signal 0 only checks that the group exists.
     let rc = unsafe { libc::kill(-group, 0) };
-    rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    rc == 0 || Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
 fn create_test_simulator() -> u8 {

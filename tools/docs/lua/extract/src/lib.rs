@@ -1,6 +1,8 @@
 //! The extract crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::error::Error;
+use documentation_ir::tool;
 use std::fmt;
 use std::path::Path;
 
@@ -73,9 +75,9 @@ impl fmt::Display for LuaExtractError {
     }
 }
 
-impl std::error::Error for LuaExtractError {
+impl Error for LuaExtractError {
     #[inline]
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::Malformed(error) => Some(error),
@@ -115,7 +117,7 @@ pub struct Options {
 /// Implements run process.
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("lua_extract", usage(), parse, run, args)
+    tool::run_process("lua_extract", usage(), parse, run, args)
 }
 
 #[must_use]
@@ -128,7 +130,7 @@ pub fn usage() -> &'static str {
 /// Implements parse.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(args, &["--json", "--package", "--out"])?;
+    let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
     Ok(Options {
         json: flags.one("--json")?,
         package: flags.one("--package")?,
@@ -141,7 +143,7 @@ pub fn parse(args: &[String]) -> Result<Options, FlagError> {
 pub fn run(options: &Options) -> Result<(), LuaExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(LuaExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(LuaExtractError::Write)
+    tool::write_shard(&options.out, &shard).map_err(LuaExtractError::Write)
 }
 
 fn entries<'a>(

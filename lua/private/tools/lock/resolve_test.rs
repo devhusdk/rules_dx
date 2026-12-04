@@ -1,4 +1,6 @@
 //! The resolve test crate.
+use std::fs;
+use std::path::Path;
 use dx_lock::{Args, Download, Error, Outcome, run};
 use dx_lock_testing::FixtureFetch;
 use lua_lock::{BASE, Lua};
@@ -31,11 +33,11 @@ fn archives() -> FixtureFetch {
 
 fn set(manifest: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("set directory");
-    std::fs::write(dir.path().join("app.rockspec"), manifest).expect("manifest");
+    fs::write(dir.path().join("app.rockspec"), manifest).expect("manifest");
     dir
 }
 
-fn lock(dir: &std::path::Path, site: &Site) -> Result<Outcome, Error> {
+fn lock(dir: &Path, site: &Site) -> Result<Outcome, Error> {
     let hub = dx_families::hub("luarocks").expect("luarocks is registered");
     let spec = Lua::spec(hub);
     run(
@@ -61,7 +63,7 @@ fn fetched(site: &Site) -> Vec<String> {
 #[test]
 fn the_registry_fixture_writes_the_golden_lock() {
     assert_eq!(
-        std::fs::read_to_string(dx_testing::env_file("APP")).expect("fixture"),
+        fs::read_to_string(dx_testing::env_file("APP")).expect("fixture"),
         APP
     );
     let dir = set(APP);
@@ -89,7 +91,7 @@ fn the_registry_fixture_writes_the_golden_lock() {
 fn unchanged_rocks_are_kept_without_a_download() {
     let dir = set(APP);
     assert_eq!(lock(dir.path(), &Site::new()), Ok(Outcome::Written));
-    std::fs::write(dir.path().join("app.rockspec"), format!("{APP}\n")).expect("manifest");
+    fs::write(dir.path().join("app.rockspec"), format!("{APP}\n")).expect("manifest");
     let site = Site::new();
     assert_eq!(lock(dir.path(), &site), Ok(Outcome::Written));
     assert_eq!(fetched(&site), Vec::<String>::new());

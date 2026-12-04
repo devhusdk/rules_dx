@@ -3,6 +3,7 @@
 
 mod rockspec;
 
+use std::fs;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -429,7 +430,7 @@ impl Resolver for Lua<'_> {
             .manifest
             .split_once('*')
             .unwrap_or((&self.manifest, ""));
-        let mut names: Vec<String> = std::fs::read_dir(scratch.set())
+        let mut names: Vec<String> = fs::read_dir(scratch.set())
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?
             .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
             .filter(|name| {
@@ -444,7 +445,7 @@ impl Resolver for Lua<'_> {
         }
         let mut queue: Vec<Need> = Vec::new();
         for name in &names {
-            let text = std::fs::read_to_string(scratch.set().join(name))
+            let text = fs::read_to_string(scratch.set().join(name))
                 .map_err(|error| Error::new(format!("{name}: {error}")))?;
             let globals =
                 rockspec::parse(&text).map_err(|error| Error::new(format!("{name}: {error}")))?;

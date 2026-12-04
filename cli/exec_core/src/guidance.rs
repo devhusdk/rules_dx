@@ -1,3 +1,4 @@
+use dx_plan::plan::quality;
 use dx_plan::args::{HintScope, QualityRequest};
 
 pub use dx_plan::plan::shell_quote as quote;
@@ -16,7 +17,7 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
             break;
         };
         index += unit.len();
-        let (safe, withheld) = dx_plan::plan::quality::partition_provenance_options(unit);
+        let (safe, withheld) = quality::partition_provenance_options(unit);
         if withheld.is_empty() && safe == unit {
             words.extend_from_slice(unit);
         } else {
@@ -142,6 +143,9 @@ pub const EVIDENCE_GAP_NEXT: &str =
 
 #[cfg(test)]
 mod tests {
+    use dx_plan::args;
+    use dx_plan::args::UmbrellaOrigin;
+    use dx_testing::cli;
     use super::*;
     use dx_plan::args::Command;
     pub fn request() -> QualityRequest {
@@ -157,7 +161,7 @@ mod tests {
     }
 
     pub fn request_of(words: &[&str]) -> QualityRequest {
-        dx_plan::args::parse(&dx_testing::cli::strings(words))
+        args::parse(&cli::strings(words))
             .expect("parse")
             .quality_request()
             .expect("quality")
@@ -186,7 +190,7 @@ mod tests {
 
     fn umbrella(command: Command, scope: HintScope) -> QualityRequest {
         let mut request = request_of(&["format", "//a:x", "//a:y", "--", "--config=ci"]);
-        request.origin = Some(dx_plan::args::UmbrellaOrigin { command, scope });
+        request.origin = Some(UmbrellaOrigin { command, scope });
         request
     }
 
@@ -241,7 +245,7 @@ mod tests {
     #[test]
     fn hints_redact_url_credentials_and_env_values() {
         let mut secret = request();
-        secret.bazel_options = dx_testing::cli::strings(&[
+        secret.bazel_options = cli::strings(&[
             "--remote_cache=https://u:p@h",
             "--bes_backend=grpcs://u:p@h",
             "--action_env=GH_PAT=x",
@@ -270,7 +274,7 @@ mod tests {
     fn startup_option_secrets_are_withheld() {
         let mut secret = request();
         secret.bazel_startup_options =
-            dx_testing::cli::strings(&["--host_jvm_args=-Dauth.token=hunter2"]);
+            cli::strings(&["--host_jvm_args=-Dauth.token=hunter2"]);
         let line = apply_hint(&secret, 1);
         assert!(!line.contains("hunter2"), "{line}");
         assert!(
@@ -282,7 +286,7 @@ mod tests {
     #[test]
     fn split_secret_values_drop_their_flag_and_keep_order() {
         let mut secret = request();
-        secret.bazel_options = dx_testing::cli::strings(&[
+        secret.bazel_options = cli::strings(&[
             "--keep_going",
             "--copt",
             "-DAPI_KEY=x",
@@ -306,7 +310,7 @@ mod tests {
     fn safe_only_options_add_no_note() {
         let mut safe = request();
         safe.bazel_options =
-            dx_testing::cli::strings(&["--config=ci", "--remote_cache=grpcs://cache.example"]);
+            cli::strings(&["--config=ci", "--remote_cache=grpcs://cache.example"]);
         let line = apply_hint(&safe, 1);
         assert!(
             line.ends_with("-- --config=ci --remote_cache=grpcs://cache.example"),

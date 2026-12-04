@@ -1,3 +1,5 @@
+use core::error::Error;
+use std::fs;
 use std::path::Path;
 
 use documentation_ir::encode_shard;
@@ -15,9 +17,9 @@ fn args(list: &[&str]) -> Vec<String> {
 fn write(dir: &Path, name: &str, body: &str) {
     let path = dir.join(name);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).expect("parent");
+        fs::create_dir_all(parent).expect("parent");
     }
-    std::fs::write(path, body).expect("write");
+    fs::write(path, body).expect("write");
 }
 
 fn write_shard(dir: &Path, ids: &[&str]) {
@@ -33,7 +35,7 @@ fn write_shard(dir: &Path, ids: &[&str]) {
             .collect(),
     };
     let bytes = encode_shard(&shard).expect("encode");
-    std::fs::write(dir.join("shard.ir.pb"), bytes).expect("write");
+    fs::write(dir.join("shard.ir.pb"), bytes).expect("write");
 }
 
 fn inputs(dir: &Path) -> Inputs {
@@ -275,7 +277,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
         write_shard(dir, &["rust:demo:T"]);
         write(dir, "guide.md", "# Guide\n");
         write(dir, "records.json", "[]");
-        std::fs::remove_file(dir.join(missing)).expect("remove");
+        fs::remove_file(dir.join(missing)).expect("remove");
         let mut inputs = inputs(dir);
         inputs.records = Some(dir.join("records.json").to_string_lossy().into_owned());
         let error = check(&inputs).unwrap_err();
@@ -284,7 +286,7 @@ fn each_unreadable_input_is_reported_with_its_path() {
         };
         assert_eq!(read.path(), dir.join(missing), "{error}");
         assert!(
-            std::error::Error::source(&error).is_some(),
+            Error::source(&error).is_some(),
             "{missing}: {error:?}"
         );
     }

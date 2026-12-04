@@ -1,3 +1,5 @@
+use std::fs;
+use std::io::Error;
 use std::path::Path;
 
 use crate::util::{Failure, Outcome, has_extension, reject, usage};
@@ -145,7 +147,7 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
             "{key}={name} arch={arch} platform={sdk} minos={newest}\n"
         ));
     }
-    std::fs::write(Path::new(report), text).map_err(|error: std::io::Error| -> Failure {
+    fs::write(Path::new(report), text).map_err(|error: Error| -> Failure {
         usage(format!("cannot write {report}: {error}"))
     })?;
     Ok(0)

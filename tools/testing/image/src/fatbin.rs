@@ -1,4 +1,5 @@
 /// The fatbin magic.
+use std::env;
 pub const FATBIN_MAGIC: u32 = 0xBA55_ED50;
 const FATBIN_VERSION: u16 = 1;
 const FATBIN_HEADER_SIZE: usize = 16;
@@ -498,7 +499,7 @@ pub fn library_search_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
 /// Implements assert archives hold.
 #[inline]
 pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
-    let archives = std::env::var("DX_CUDA_ARCHIVES").unwrap();
+    let archives = env::var("DX_CUDA_ARCHIVES").unwrap();
     let mut checked = 0;
     for path in archives
         .split_whitespace()
@@ -531,7 +532,7 @@ pub fn assert_archives_hold(expected: &[Entry], suffixes: &[&str]) {
 /// Implements binary with device code.
 #[inline]
 pub fn binary_with_device_code(expected: &[Entry]) -> Vec<u8> {
-    let binary = dx_testing::read_runfile(&std::env::var("DX_CUDA_BINARY").unwrap());
+    let binary = dx_testing::read_runfile(&env::var("DX_CUDA_BINARY").unwrap());
     assert_eq!(
         sorted(device_code(&binary).unwrap()),
         sorted(expected.to_vec())

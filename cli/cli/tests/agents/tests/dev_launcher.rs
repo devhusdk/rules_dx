@@ -3,11 +3,13 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
+use dx_path::state;
+use std::fs;
 use dx_testing::env_file;
 use std::path::{Path, PathBuf};
 
 fn state(root: &Path) -> PathBuf {
-    dx_path::state::launcher_dir(root)
+    state::launcher_dir(root)
 }
 
 fn bazelisk_accepts_patched_version(version: &str) -> bool {
@@ -30,7 +32,7 @@ fn the_bazel_pin_matches_the_pattern_bazelisk_accepts() {
     assert!(bazelisk_accepts_patched_version("9.4.0-dx6"));
     assert!(!bazelisk_accepts_patched_version("9.4.0-dx.1"));
     assert!(!bazelisk_accepts_patched_version("9.3-dx1"));
-    let pin = std::fs::read_to_string(env_file("DX_BAZELVERSION")).expect(".bazelversion");
+    let pin = fs::read_to_string(env_file("DX_BAZELVERSION")).expect(".bazelversion");
     let pin = pin.trim();
     let version = pin.rsplit_once('/').map_or(pin, |(_, version)| version);
     assert!(
@@ -53,10 +55,10 @@ fn lay_out_git(root: &Path, entry: &str, text: Option<&str>) {
     let path = root.join(".git").join(entry);
     match text {
         Some(text) => {
-            std::fs::create_dir_all(root.join(".git")).expect("git dir");
-            std::fs::write(&path, text)
+            fs::create_dir_all(root.join(".git")).expect("git dir");
+            fs::write(&path, text)
         }
-        None => std::fs::create_dir_all(&path),
+        None => fs::create_dir_all(&path),
     }
     .expect("git layout");
 }
@@ -329,6 +331,15 @@ fn policy_flags(policy: &RcPolicy) -> Vec<String> {
 
 #[cfg(unix)]
 mod sh {
+    use core::time::Duration;
+    use std::collections::HashMap;
+    use std::fs;
+    use std::fs::File;
+    use std::io::ErrorKind;
+    use std::process;
+    use std::process::Child;
+    use std::process::Stdio;
+    use std::time::SystemTime;
     use super::*;
     use dx_test_scratch::{TempDir, scratch};
     use dx_testing::shell_script;
@@ -337,52 +348,52 @@ mod sh {
 
     const PAYLOAD: &str = "#!/bin/sh\necho ran \"$@\"\n";
 
-    fn spawn(cmd: &mut Command) -> std::process::Child {
-        cmd.stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
+    fn spawn(cmd: &mut Command) -> Child {
+        cmd.stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .expect("launcher starts")
     }
 
     fn touch_later(path: &Path) {
         if !path.exists() {
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, "\n").expect("create");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, "\n").expect("create");
         }
-        let file = std::fs::File::options()
+        let file = File::options()
             .write(true)
             .open(path)
             .expect("open");
-        file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(3600))
+        file.set_modified(SystemTime::now() + Duration::from_secs(3600))
             .expect("touch");
     }
 
-    fn backdate(path: &Path, ago: std::time::Duration) {
+    fn backdate(path: &Path, ago: Duration) {
         set_mtime(path, ago_from_now(ago));
     }
 
-    fn ago_from_now(ago: std::time::Duration) -> std::time::SystemTime {
-        std::time::SystemTime::now()
+    fn ago_from_now(ago: Duration) -> SystemTime {
+        SystemTime::now()
             .checked_sub(ago)
             .expect("clock past epoch")
     }
 
-    fn set_mtime(path: &Path, when: std::time::SystemTime) {
-        let file = std::fs::File::options()
+    fn set_mtime(path: &Path, when: SystemTime) {
+        let file = File::options()
             .write(true)
             .open(path)
             .expect("open");
         file.set_modified(when).expect("backdate");
     }
 
-    fn backdate_tree(dir: &Path, ago: std::time::Duration) {
+    fn backdate_tree(dir: &Path, ago: Duration) {
         set_tree_mtime(dir, ago_from_now(ago));
     }
 
-    fn set_tree_mtime(dir: &Path, when: std::time::SystemTime) {
-        for entry in std::fs::read_dir(dir).expect("read_dir") {
+    fn set_tree_mtime(dir: &Path, when: SystemTime) {
+        for entry in fs::read_dir(dir).expect("read_dir") {
             let path = entry.expect("entry").path();
-            let kind = std::fs::symlink_metadata(&path)
+            let kind = fs::symlink_metadata(&path)
                 .expect("metadata")
                 .file_type();
             if kind.is_dir() {
@@ -400,15 +411,15 @@ mod sh {
     }
 
     fn checkout(root: &Path) {
-        std::fs::create_dir_all(root.join("cli/cli")).expect("cli dir");
-        std::fs::create_dir_all(root.join(".dx")).expect("dx dir");
-        std::fs::create_dir_all(root.join("tools")).expect("tools dir");
-        std::fs::copy(env_file("DX_MODULE"), root.join("MODULE.bazel")).expect("module");
-        std::fs::write(root.join("cli/cli/BUILD.bazel"), "").expect("build file");
-        std::fs::write(root.join("BUILD.bazel"), "").expect("root build file");
-        std::fs::write(root.join(".dx/bazelrc"), "").expect("preset");
+        fs::create_dir_all(root.join("cli/cli")).expect("cli dir");
+        fs::create_dir_all(root.join(".dx")).expect("dx dir");
+        fs::create_dir_all(root.join("tools")).expect("tools dir");
+        fs::copy(env_file("DX_MODULE"), root.join("MODULE.bazel")).expect("module");
+        fs::write(root.join("cli/cli/BUILD.bazel"), "").expect("build file");
+        fs::write(root.join("BUILD.bazel"), "").expect("root build file");
+        fs::write(root.join(".dx/bazelrc"), "").expect("preset");
         let launcher = root.join("tools/dx");
-        let text = std::fs::read_to_string(env_file("DX_LAUNCHER_SH")).expect("launcher");
+        let text = fs::read_to_string(env_file("DX_LAUNCHER_SH")).expect("launcher");
         dx_testing::executable_script(&launcher, &text);
     }
 
@@ -421,9 +432,9 @@ mod sh {
         let base = guard.path().to_path_buf();
         let root = base.join(dir);
         checkout(&root);
-        std::fs::create_dir_all(base.join("stub")).expect("stub dir");
-        std::fs::create_dir_all(base.join("home")).expect("home");
-        std::fs::write(base.join("payload"), PAYLOAD).expect("payload");
+        fs::create_dir_all(base.join("stub")).expect("stub dir");
+        fs::create_dir_all(base.join("home")).expect("home");
+        fs::write(base.join("payload"), PAYLOAD).expect("payload");
         let stub = base.join("stub/bazel");
         dx_testing::executable_script(
             &stub,
@@ -474,7 +485,7 @@ mod sh {
             cmd
         }
 
-        fn spawn(&self) -> std::process::Child {
+        fn spawn(&self) -> Child {
             spawn(&mut self.command())
         }
 
@@ -503,12 +514,12 @@ mod sh {
         }
 
         fn builds(&self) -> usize {
-            std::fs::read_to_string(self.base.join("calls"))
+            fs::read_to_string(self.base.join("calls"))
                 .map_or(0, |text| text.lines().filter(|l| *l == "build").count())
         }
 
         fn inputs(&self) -> String {
-            std::fs::read_to_string(state(&self.root()).join("inputs")).expect("inputs")
+            fs::read_to_string(state(&self.root()).join("inputs")).expect("inputs")
         }
 
         fn assert_inputs_filtered(&self) {
@@ -521,7 +532,7 @@ mod sh {
         }
 
         fn state_files(&self) -> Vec<String> {
-            let mut names: Vec<String> = std::fs::read_dir(state(&self.root()))
+            let mut names: Vec<String> = fs::read_dir(state(&self.root()))
                 .expect("state dir")
                 .flatten()
                 .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -563,10 +574,10 @@ mod sh {
             let stub = self.base.join("stub/bazel");
             let real = self.base.join("stub/bazel.real");
             if !real.exists() {
-                std::fs::rename(&stub, &real).expect("keep the real stub");
+                fs::rename(&stub, &real).expect("keep the real stub");
             }
             let left = self.base.join("crash-build");
-            std::fs::write(&left, times.to_string()).expect("crash counter");
+            fs::write(&left, times.to_string()).expect("crash counter");
             dx_testing::executable_script(
                 &stub,
                 &format!(
@@ -583,7 +594,7 @@ mod sh {
                 &stub,
                 "#!/bin/sh\n[ -z \"${STUB_ARGS:-}\" ] || { printf '%s\\t' \"$@\"; echo; } >> \"$STUB_ARGS\"\nfor a in \"$@\"; do\n  case \"$a\" in\n    build)\n      echo build >> \"$STUB_LOG\"\n      if [ \"${CARGO_BAZEL_REPIN-}\" != 1 ]; then rm -f bazel-bin/cli/cli/dx; exit 1; fi\n      echo repin >> \"$STUB_LOG\"\n      mkdir -p bazel-bin/cli/cli\n      cp \"$STUB_PAYLOAD\" bazel-bin/cli/cli/dx.$$\n      chmod +x bazel-bin/cli/cli/dx.$$\n      mv bazel-bin/cli/cli/dx.$$ bazel-bin/cli/cli/dx\n      exit 0\n      ;;\n    cquery)\n      exit 0\n      ;;\n    query)\n      echo //cli/cli:BUILD.bazel\n      exit 0\n      ;;\n  esac\ndone\nexit 2\n",
             );
-            std::fs::write(
+            fs::write(
                 self.base.join("payload"),
                 "#!/bin/sh\necho ran \"$@\" ${CARGO_BAZEL_REPIN-unset}\n",
             )
@@ -591,7 +602,7 @@ mod sh {
         }
 
         fn repins(&self) -> usize {
-            std::fs::read_to_string(self.base.join("calls"))
+            fs::read_to_string(self.base.join("calls"))
                 .map_or(0, |text| text.lines().filter(|l| *l == "repin").count())
         }
 
@@ -618,7 +629,7 @@ mod sh {
         ];
         for (env, want) in cases {
             let repo = source_repo("arena-max");
-            std::fs::write(
+            fs::write(
                 repo.base.join("payload"),
                 "#!/bin/sh\necho ran \"$@\" ${MALLOC_ARENA_MAX-unset}\n",
             )
@@ -657,15 +668,15 @@ mod sh {
     fn self_build_through_the_bazel_wrapper_does_not_loop() {
         let repo = source_repo("dx-launcher-wrapper-");
         let base = &repo.base;
-        let wrapper = std::fs::read_to_string(env_file("DX_BAZEL_WRAPPER")).expect("wrapper");
+        let wrapper = fs::read_to_string(env_file("DX_BAZEL_WRAPPER")).expect("wrapper");
         dx_testing::executable_script(&repo.root().join("tools/bazel"), &wrapper);
         let real = base.join("stub/bazel.real");
-        std::fs::rename(base.join("stub/bazel"), &real).expect("keep the real stub");
+        fs::rename(base.join("stub/bazel"), &real).expect("keep the real stub");
         repo.fake(
             "bazel",
             &format!("BAZEL_REAL='{}' exec ./tools/bazel \"$@\"", real.display()),
         );
-        std::fs::write(
+        fs::write(
             base.join("payload"),
             format!("{PAYLOAD}[ \"$1\" != worktree ] || echo \"hook $5\" >> \"$STUB_LOG\"\n"),
         )
@@ -673,7 +684,7 @@ mod sh {
         repo.run_ok();
         repo.run_ok();
         assert_eq!(repo.builds(), 1);
-        let calls = std::fs::read_to_string(base.join("calls")).expect("calls");
+        let calls = fs::read_to_string(base.join("calls")).expect("calls");
         assert!(
             !calls.lines().any(|l| l == "hook build"),
             "the self-build ran the worktree hook it is started from: {calls}"
@@ -690,10 +701,10 @@ mod sh {
     fn a_dx_built_before_the_bazel_hook_does_not_block_the_self_build() {
         let repo = source_repo("dx-launcher-wrapper-stale-");
         let base = &repo.base;
-        let wrapper = std::fs::read_to_string(env_file("DX_BAZEL_WRAPPER")).expect("wrapper");
+        let wrapper = fs::read_to_string(env_file("DX_BAZEL_WRAPPER")).expect("wrapper");
         dx_testing::executable_script(&repo.root().join("tools/bazel"), &wrapper);
         let real = base.join("stub/bazel.real");
-        std::fs::rename(base.join("stub/bazel"), &real).expect("keep the real stub");
+        fs::rename(base.join("stub/bazel"), &real).expect("keep the real stub");
         repo.fake(
             "bazel",
             &format!("BAZEL_REAL='{}' exec ./tools/bazel \"$@\"", real.display()),
@@ -746,7 +757,7 @@ mod sh {
     fn source_launcher_tags_its_state_as_a_cache() {
         let repo = source_repo("dx-launcher-tag-");
         repo.run_ok();
-        let tag = std::fs::read_to_string(state(&repo.root()).join("CACHEDIR.TAG")).expect("tag");
+        let tag = fs::read_to_string(state(&repo.root()).join("CACHEDIR.TAG")).expect("tag");
         assert!(
             tag.starts_with("Signature: 8a477f597d28d172789f06886806bc55\n"),
             "{tag}"
@@ -815,7 +826,7 @@ mod sh {
     fn source_launcher_seeds_the_previous_dx_when_dx_is_up_to_date() {
         let repo = source_repo("dx-launcher-seed-");
         repo.run_ok();
-        std::fs::remove_file(state(&repo.root()).join("dx")).expect("remove the copy");
+        fs::remove_file(state(&repo.root()).join("dx")).expect("remove the copy");
         repo.run_ok();
         assert_eq!(repo.builds(), 1, "seeding the copy does not rebuild");
         repo.assert_state(&["built", "dx", "inputs"], &[]);
@@ -834,7 +845,7 @@ mod sh {
     fn a_worktree_hook_run_does_not_seed_the_previous_dx() {
         let repo = source_repo("dx-launcher-hook-seed-");
         repo.run_ok();
-        std::fs::remove_file(state(&repo.root()).join("dx")).expect("remove the copy");
+        fs::remove_file(state(&repo.root()).join("dx")).expect("remove the copy");
         let (code, out, err) = repo.run_in(&repo.root(), &["worktree", "hook", "guard"]);
         assert_eq!(
             (code, out.as_str()),
@@ -859,7 +870,7 @@ mod sh {
         let repo = source_repo("dx-launcher-follow-");
         repo.run_ok();
         let bin = repo.root().join("bazel-bin/cli/cli/dx");
-        std::fs::remove_file(&bin).expect("remove bin");
+        fs::remove_file(&bin).expect("remove bin");
         dx_testing::executable_script(&bin, "#!/bin/sh\necho outside \"$@\"\n# longer payload\n");
         let (code, out, err) = repo.run();
         assert_eq!((code, out.as_str()), (Some(0), "outside status\n"), "{err}");
@@ -872,7 +883,7 @@ mod sh {
         let repo = source_repo("dx-launcher-mtime-");
         repo.run_ok();
         let mtime = |p: PathBuf| {
-            std::fs::metadata(p)
+            fs::metadata(p)
                 .and_then(|m| m.modified())
                 .expect("mtime")
         };
@@ -950,9 +961,9 @@ mod sh {
         .into_iter()
         .enumerate()
         {
-            let mut text = std::fs::read_to_string(&inputs).expect("inputs");
+            let mut text = fs::read_to_string(&inputs).expect("inputs");
             text.push_str(&format!("//{}\n", src.replacen("/src/", ":src/", 1)));
-            std::fs::write(&inputs, text).expect("inputs");
+            fs::write(&inputs, text).expect("inputs");
             touch_later(&repo.root().join(src));
             let (code, out, err) = repo.run_in(&repo.root(), &["worktree", sub, "x"]);
             assert_eq!(
@@ -971,10 +982,10 @@ mod sh {
         repo.run_ok();
         let root = repo.root();
         let bin = root.join("bazel-bin/cli/cli/dx");
-        std::fs::write(&bin, "#!/bin/sh\necho bin \"$@\"\n").expect("bin payload");
+        fs::write(&bin, "#!/bin/sh\necho bin \"$@\"\n").expect("bin payload");
         let (_, out, err) = repo.run_in(&root, &["worktree", "add", "x"]);
         assert_eq!(out, "ran worktree add x\n", "{err}");
-        std::fs::remove_file(state(&root).join("dx")).expect("remove the copy");
+        fs::remove_file(state(&root).join("dx")).expect("remove the copy");
         let (_, out, err) = repo.run_in(&root, &["worktree", "add", "x"]);
         assert_eq!(out, "bin worktree add x\n", "{err}");
         assert_eq!(repo.builds(), 1);
@@ -1001,7 +1012,7 @@ mod sh {
         let child = spawn(repo.command().env("STUB_BUILD_HOLD", &hold));
         let started = dx_test_wait::path_appears(
             &repo.base.join("hold.started"),
-            std::time::Duration::from_secs(30),
+            Duration::from_secs(30),
         );
         assert!(started.is_ok(), "stub build never started: {started:?}");
         let (code, out, err) = repo.run_in(&repo.root(), &["worktree", "add", "x"]);
@@ -1012,7 +1023,7 @@ mod sh {
         );
         assert!(!hold.exists(), "the build is still held");
         assert_eq!(repo.builds(), 2, "only the held build ran");
-        std::fs::write(&hold, "").expect("release the build");
+        fs::write(&hold, "").expect("release the build");
         child.wait_with_output().expect("launcher exits");
     }
 
@@ -1036,7 +1047,7 @@ mod sh {
         let repo = source_repo("dx-launcher-fast-slot-");
         let slot = repo.base.join("slot");
         checkout(&slot);
-        std::fs::write(slot.join("payload"), "#!/bin/sh\necho slot \"$@\"\n")
+        fs::write(slot.join("payload"), "#!/bin/sh\necho slot \"$@\"\n")
             .expect("slot payload");
         repo.run_in(&slot, &["status"]);
         assert_eq!(repo.builds(), 1);
@@ -1070,7 +1081,7 @@ mod sh {
     fn the_launcher_sweeps_temp_files_of_dead_pids_and_keeps_live_ones() {
         let repo = source_repo("dx-launcher-dead-pid-");
         let dir = state(&repo.root());
-        std::fs::create_dir_all(&dir).expect("state dir");
+        fs::create_dir_all(&dir).expect("state dir");
         let gone = Command::new("sh")
             .args(["-c", ":"])
             .spawn()
@@ -1079,10 +1090,10 @@ mod sh {
         gone.wait_with_output().expect("child exits");
         let dead = ["dx", "built", "inputs", "query", "deps"].map(|p| format!("{p}.{dead_pid}"));
         for name in &dead {
-            std::fs::write(dir.join(name), "").expect("dead temp");
+            fs::write(dir.join(name), "").expect("dead temp");
         }
-        let live = format!("dx.{}", std::process::id());
-        std::fs::write(dir.join(&live), "").expect("live temp");
+        let live = format!("dx.{}", process::id());
+        fs::write(dir.join(&live), "").expect("live temp");
         repo.run_ok();
         for name in &dead {
             assert!(!dir.join(name).exists(), "{name} belongs to a dead pid");
@@ -1108,7 +1119,7 @@ mod sh {
         let home = repo.base.join("home");
         let args = repo.base.join("args");
         let xdg = repo.base.join("xdg cache");
-        let host_rc = std::fs::read_to_string("/etc/bazel.bazelrc").unwrap_or_default();
+        let host_rc = fs::read_to_string("/etc/bazel.bazelrc").unwrap_or_default();
         let host_sets = host_rc.contains("disk_cache");
         let in_home = home.join(".cache/dx/disk-cache");
         let in_xdg = xdg.join("dx/disk-cache");
@@ -1140,7 +1151,7 @@ mod sh {
                     Rc::Extra(extra) => root.join(extra),
                     Rc::System => unreachable!("{name}: /etc is not writable"),
                 };
-                std::fs::write(path, text).expect("rc file");
+                fs::write(path, text).expect("rc file");
             }
             dx_atomic_fs::discard_dir(state(&root));
             dx_atomic_fs::discard_file(&args);
@@ -1156,10 +1167,10 @@ mod sh {
                 stderr.contains("dx: building //cli/cli:dx"),
                 "{name}: {stderr}"
             );
-            let mut lookup: std::collections::HashMap<String, String> = vars.into_iter().collect();
+            let mut lookup: HashMap<String, String> = vars.into_iter().collect();
             lookup.insert("HOME".to_owned(), home.to_string_lossy().into_owned());
             let policy = RcPolicy::from_env(&|key| lookup.get(key).cloned(), &root, &|path| {
-                std::fs::read_to_string(path).ok()
+                fs::read_to_string(path).ok()
             });
             if expected.is_none() || !host_sets {
                 assert_eq!(
@@ -1173,7 +1184,7 @@ mod sh {
                 .iter()
                 .map(ToString::to_string)
                 .collect();
-            let logged = std::fs::read_to_string(&args).expect("bazel argv");
+            let logged = fs::read_to_string(&args).expect("bazel argv");
             let builds = calls_of(&logged, "build");
             assert!(!builds.is_empty(), "{name}: {logged}");
             let build = &builds[0];
@@ -1304,7 +1315,7 @@ mod sh {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        assert_launcher_flags(&std::fs::read_to_string(&args).expect("bazel argv"));
+        assert_launcher_flags(&fs::read_to_string(&args).expect("bazel argv"));
 
         let repo = source_repo("dx-launcher-flags-repin-");
         repo.repin_gated();
@@ -1320,7 +1331,7 @@ mod sh {
             String::from_utf8_lossy(&out.stderr)
         );
         assert!(repo.repins() > 0, "the repin build never ran");
-        let logged = std::fs::read_to_string(&args).expect("bazel argv");
+        let logged = fs::read_to_string(&args).expect("bazel argv");
         assert!(calls_of(&logged, "build").len() > 1, "{logged}");
         assert_launcher_flags(&logged);
     }
@@ -1341,7 +1352,7 @@ mod sh {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        let logged = std::fs::read_to_string(&args).expect("bazel argv");
+        let logged = fs::read_to_string(&args).expect("bazel argv");
         let queries = calls_of(&logged, "query");
         assert!(!queries.is_empty(), "{logged}");
         for query in &queries {
@@ -1396,7 +1407,7 @@ mod sh {
         let repo = source_repo("dx-launcher-slot-");
         let slot = repo.base.join("slot");
         checkout(&slot);
-        std::fs::write(slot.join("payload"), "#!/bin/sh\necho slot \"$@\"\n")
+        fs::write(slot.join("payload"), "#!/bin/sh\necho slot \"$@\"\n")
             .expect("slot payload");
         let (code, out, err) = repo.run_in(&slot.join("cli"), &["status"]);
         assert_eq!((code, out.as_str()), (Some(0), "slot status\n"), "{err}");
@@ -1421,12 +1432,12 @@ mod sh {
         let repo = source_repo("dx-launcher-slot-release-");
         let slot = repo.base.join("slot");
         checkout(&slot);
-        std::fs::write(
+        fs::write(
             slot.join("payload"),
             "#!/bin/sh\necho slot \"$@\"\nexit 3\n",
         )
         .expect("slot payload");
-        std::fs::write(repo.base.join("query-fails"), "").expect("flag");
+        fs::write(repo.base.join("query-fails"), "").expect("flag");
         let (code, out, err) = repo.run_in(&slot, &["worktree", "release", "--force"]);
         assert_eq!(
             (code, out.as_str()),
@@ -1444,12 +1455,12 @@ mod sh {
         use std::os::unix::fs::symlink;
         let ob = base.join(name);
         let main = ob.join("execroot/_main");
-        std::fs::create_dir_all(main.join("bazel-out/k8-fastbuild/bin/cli")).expect("bin");
+        fs::create_dir_all(main.join("bazel-out/k8-fastbuild/bin/cli")).expect("bin");
         for entry in ["cli", "tools", "MODULE.bazel"] {
             symlink(workspace.join(entry), main.join(entry)).expect("link");
         }
         if let Some(text) = marker {
-            std::fs::write(ob.join("execroot/DO_NOT_BUILD_HERE"), text).expect("marker");
+            fs::write(ob.join("execroot/DO_NOT_BUILD_HERE"), text).expect("marker");
         }
         dx_atomic_fs::discard_file(workspace.join("bazel-bin"));
         symlink(
@@ -1481,7 +1492,7 @@ mod sh {
         let repo = source_repo("dx-launcher-execroot-slot-");
         let slot = repo.base.join("slot");
         checkout(&slot);
-        std::fs::write(slot.join("payload"), "#!/bin/sh\necho slot \"$@\"\n").expect("payload");
+        fs::write(slot.join("payload"), "#!/bin/sh\necho slot \"$@\"\n").expect("payload");
         let marker = slot.display().to_string();
         let main = execroot(&repo.base, "ob", &slot, Some(&marker));
         let (code, out, err) = repo.run_in(&slot.join("bazel-bin/cli"), &["status"]);
@@ -1521,7 +1532,7 @@ mod sh {
         let child = spawn(repo.command().env("STUB_BUILD_HOLD", &hold));
         let started = dx_test_wait::path_appears(
             &repo.base.join("hold.started"),
-            std::time::Duration::from_secs(30),
+            Duration::from_secs(30),
         );
         assert!(started.is_ok(), "stub build never started: {started:?}");
         let built = state(&repo.root()).join(format!("built.{}", child.id()));
@@ -1531,7 +1542,7 @@ mod sh {
             .status()
             .expect("kill runs");
         assert!(status.success());
-        std::fs::write(&hold, "").expect("release the build");
+        fs::write(&hold, "").expect("release the build");
         let out = child.wait_with_output().expect("launcher exits");
         let err = String::from_utf8_lossy(&out.stderr).into_owned();
         assert_eq!(out.status.signal(), Some(signo), "{err}");
@@ -1608,7 +1619,7 @@ mod sh {
     fn concurrent_stale_runs_all_succeed_and_keep_the_inputs() {
         let repo = source_repo("dx-launcher-concurrent-");
         let barrier = repo.base.join("barrier");
-        std::fs::create_dir_all(&barrier).expect("barrier dir");
+        fs::create_dir_all(&barrier).expect("barrier dir");
         let children: Vec<_> = (0..4)
             .map(|_| {
                 spawn(
@@ -1644,7 +1655,7 @@ mod sh {
         let repo = source_repo("dx-launcher-empty-inputs-");
         repo.run_ok();
         assert_eq!(repo.builds(), 1);
-        std::fs::write(state(&repo.root()).join("inputs"), "").expect("truncate");
+        fs::write(state(&repo.root()).join("inputs"), "").expect("truncate");
         repo.run_ok();
         assert_eq!(repo.builds(), 2, "an empty input list rebuilds dx");
         repo.assert_inputs_filtered();
@@ -1653,7 +1664,7 @@ mod sh {
     fn source_launcher_runs_the_fresh_dx_when_the_inputs_query_fails() {
         let repo = source_repo("dx-launcher-query-fails-");
         let flag = repo.base.join("query-fails");
-        std::fs::write(&flag, "").expect("flag");
+        fs::write(&flag, "").expect("flag");
         let (code, out, err) = repo.run();
         assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
         assert!(
@@ -1669,13 +1680,13 @@ mod sh {
         assert_eq!((code, out.as_str()), (Some(0), "ran status\n"), "{err}");
         assert_eq!(repo.builds(), 2, "still stale, so it rebuilds");
         repo.assert_state(&["dx"], &["built", "inputs"]);
-        std::fs::remove_file(&flag).expect("clear flag");
+        fs::remove_file(&flag).expect("clear flag");
         repo.run_ok();
         assert_eq!(repo.builds(), 3);
         repo.assert_inputs_filtered();
         repo.run_ok();
         assert_eq!(repo.builds(), 3, "a recorded stamp skips Bazel");
-        std::fs::write(&flag, "").expect("flag");
+        fs::write(&flag, "").expect("flag");
         repo.touch_build_file();
         repo.run_ok();
         assert_eq!(repo.builds(), 4);
@@ -1712,7 +1723,7 @@ mod sh {
     fn source_launcher_runs_the_fresh_dx_when_the_deps_cquery_fails() {
         let repo = source_repo("dx-launcher-cquery-fails-");
         let flag = repo.base.join("cquery-fails");
-        std::fs::write(&flag, "").expect("flag");
+        fs::write(&flag, "").expect("flag");
         let args = repo.base.join("args");
         let mut cmd = repo.command();
         cmd.env("STUB_ARGS", &args);
@@ -1729,7 +1740,7 @@ mod sh {
             ),
             "{err}"
         );
-        let logged = std::fs::read_to_string(&args).expect("stub args");
+        let logged = fs::read_to_string(&args).expect("stub args");
         let verbs: Vec<&str> = logged
             .lines()
             .filter_map(|line| {
@@ -1744,7 +1755,7 @@ mod sh {
         );
         assert_eq!(repo.builds(), 1);
         repo.assert_state(&["dx"], &["built", "inputs"]);
-        std::fs::remove_file(&flag).expect("clear flag");
+        fs::remove_file(&flag).expect("clear flag");
         repo.run_ok();
         assert_eq!(repo.builds(), 2, "the failed cquery left dx stale");
         repo.assert_inputs_filtered();
@@ -1770,14 +1781,14 @@ mod sh {
         repo.touch_build_file();
         repo.run_ok();
         assert_eq!(repo.builds(), 2);
-        assert!(!log.exists(), "{:?}", std::fs::read_to_string(&log));
+        assert!(!log.exists(), "{:?}", fs::read_to_string(&log));
     }
 
     #[test]
     fn source_launcher_does_not_rebuild_when_bazel_leaves_dx_untouched() {
-        let hour = std::time::Duration::from_secs(3600);
+        let hour = Duration::from_secs(3600);
         let repo = source_repo("dx-launcher-untouched-");
-        std::fs::write(repo.base.join("keep-dx"), "").expect("flag");
+        fs::write(repo.base.join("keep-dx"), "").expect("flag");
         repo.run_ok();
         assert_eq!(repo.builds(), 1);
         backdate_tree(&repo.root(), hour * 2);
@@ -1788,7 +1799,7 @@ mod sh {
             "a backdated, unedited tree is not rebuilt"
         );
         let build_file = repo.root().join("cli/cli/BUILD.bazel");
-        std::fs::write(&build_file, "# edited\n").expect("edit");
+        fs::write(&build_file, "# edited\n").expect("edit");
         backdate(&build_file, hour);
         repo.run_ok();
         assert_eq!(repo.builds(), 2);
@@ -1799,7 +1810,7 @@ mod sh {
     #[test]
     fn source_launcher_reports_a_missing_bazel() {
         let repo = source_repo("dx-launcher-no-bazel-");
-        std::fs::remove_file(repo.base.join("stub/bazel")).expect("remove stub");
+        fs::remove_file(repo.base.join("stub/bazel")).expect("remove stub");
         let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
         assert_eq!(code, Some(1), "{err}");
         assert!(err.contains("bazel is not on PATH"), "{err}");
@@ -1810,7 +1821,7 @@ mod sh {
         use std::io::Write;
         let repo = source_repo("dx-launcher-hook-no-dx-");
         let mut cmd = repo.command_in(&repo.root(), &["worktree", "hook", hook]);
-        cmd.stdin(std::process::Stdio::piped());
+        cmd.stdin(Stdio::piped());
         let mut child = spawn(&mut cmd);
         let input = format!(r#"{{"tool_name":"Bash","tool_input":{{"command":"{command}"}}}}"#);
         match child
@@ -1819,7 +1830,7 @@ mod sh {
             .expect("stdin")
             .write_all(input.as_bytes())
         {
-            Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => panic!("write stdin: {e}"),
+            Err(e) if e.kind() != ErrorKind::BrokenPipe => panic!("write stdin: {e}"),
             _ => {}
         }
         let out = child.wait_with_output().expect("launcher runs");
@@ -1850,7 +1861,7 @@ mod sh {
     fn bazelisk_host(name: &str, pinned: bool) -> SourceRepo {
         let repo = source_repo(name);
         let served = repo.base.join("served-bazelisk");
-        std::fs::rename(repo.base.join("stub/bazel"), &served).expect("move stub");
+        fs::rename(repo.base.join("stub/bazel"), &served).expect("move stub");
         let applets = dx_testing::env_files("DX_COREUTILS");
         let sha256sum = applets[0].parent().expect("applets").join("sha256sum");
         let out = Command::new(sha256sum)
@@ -1863,8 +1874,8 @@ mod sh {
         } else {
             "0".repeat(64)
         };
-        std::fs::create_dir_all(repo.root().join("tools/bazelisk")).expect("pin dir");
-        std::fs::write(
+        fs::create_dir_all(repo.root().join("tools/bazelisk")).expect("pin dir");
+        fs::write(
             repo.root().join("tools/bazelisk/pin.env"),
             format!("BAZELISK_VERSION=9.9.9\nBAZELISK_SHA256_LINUX_AMD64={sum}\n"),
         )
@@ -1891,13 +1902,13 @@ mod sh {
         repo.touch_build_file();
         repo.run_ok();
         assert_eq!(repo.builds(), 2);
-        let fetches = std::fs::read_to_string(repo.base.join("fetches")).expect("fetch log");
+        let fetches = fs::read_to_string(repo.base.join("fetches")).expect("fetch log");
         assert_eq!(
             fetches,
             "https://github.com/bazelbuild/bazelisk/releases/download/v9.9.9/bazelisk-linux-amd64\n"
         );
         let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
-        let names: Vec<String> = std::fs::read_dir(&dir)
+        let names: Vec<String> = fs::read_dir(&dir)
             .expect("bazelisk dir")
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
@@ -1907,9 +1918,9 @@ mod sh {
 
     fn rekey_host(repo: &SourceRepo, key: &str, kernel: &str, machine: &str) {
         let pin = repo.root().join("tools/bazelisk/pin.env");
-        let text = std::fs::read_to_string(&pin).expect("pin");
+        let text = fs::read_to_string(&pin).expect("pin");
         let rekeyed = text.replace("BAZELISK_SHA256_LINUX_AMD64", key);
-        std::fs::write(&pin, rekeyed).expect("pin");
+        fs::write(&pin, rekeyed).expect("pin");
         repo.fake(
             "uname",
             &format!("case $1 in -m) echo {machine} ;; *) echo {kernel} ;; esac"),
@@ -1958,7 +1969,7 @@ mod sh {
             let repo = bazelisk_host("dx-launcher-bazelisk-hosts-", true);
             rekey_host(&repo, key, kernel, machine);
             let (_, _, err) = repo.run_in(&repo.root(), &["status"]);
-            let fetches = std::fs::read_to_string(repo.base.join("fetches")).expect("fetch log");
+            let fetches = fs::read_to_string(repo.base.join("fetches")).expect("fetch log");
             assert_eq!(
                 fetches,
                 format!(
@@ -1980,7 +1991,7 @@ mod sh {
         assert!(err.contains("bazel is not on PATH"), "{err}");
         assert_eq!(repo.builds(), 0);
         let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
-        assert_eq!(std::fs::read_dir(&dir).expect("bazelisk dir").count(), 0);
+        assert_eq!(fs::read_dir(&dir).expect("bazelisk dir").count(), 0);
     }
 
     #[test]
@@ -2029,7 +2040,7 @@ mod sh {
         assert!(!err.contains("dx: bazel is not on PATH\n"), "{err}");
         assert_eq!(repo.builds(), 0);
         let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
-        assert_eq!(std::fs::read_dir(&dir).expect("bazelisk dir").count(), 0);
+        assert_eq!(fs::read_dir(&dir).expect("bazelisk dir").count(), 0);
     }
 
     fn released(name: &str, pinned: bool) -> SourceRepo {
@@ -2047,8 +2058,8 @@ mod sh {
         } else {
             "0".repeat(64)
         };
-        std::fs::create_dir_all(repo.root().join("cli/prebuilt")).expect("prebuilt dir");
-        std::fs::write(
+        fs::create_dir_all(repo.root().join("cli/prebuilt")).expect("prebuilt dir");
+        fs::write(
             repo.root().join("cli/prebuilt/pins.bzl"),
             format!(
                 "SCHEMA = 1\n\nDX_VERSION = \"1.2.3\"\n\nURL_TEMPLATE = \"https://github.com/devhusdk/rules_dx/releases/download/v{{version}}/{{asset}}\"\n\nPINS = {{\n    \"dx\": {{\n        \"linux_arm64\": \"{zero}\",\n        \"linux_x86_64\": \"{sum}\",\n    }},\n    \"launcher\": {{\n        \"linux_x86_64\": \"{zero}\",\n    }},\n}}\n",
@@ -2077,7 +2088,7 @@ mod sh {
         repo.run_ok();
         repo.run_ok();
         assert_eq!(repo.builds(), 0);
-        let fetches = std::fs::read_to_string(repo.base.join("fetches")).expect("fetch log");
+        let fetches = fs::read_to_string(repo.base.join("fetches")).expect("fetch log");
         assert_eq!(
             fetches,
             "https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-linux-x86_64\n",
@@ -2103,7 +2114,7 @@ mod sh {
         assert_eq!(repo.builds(), 1);
         let dir = repo.base.join("home/.cache/dx/prebuilt");
         assert_eq!(
-            std::fs::read_dir(dir.join("0".repeat(64)))
+            fs::read_dir(dir.join("0".repeat(64)))
                 .expect("prebuilt dir")
                 .count(),
             0
@@ -2126,7 +2137,7 @@ mod sh {
     #[test]
     fn a_git_checkout_runs_the_pinned_dx_only_at_its_clean_release_tag() {
         let repo = released("dx-launcher-prebuilt-git-", true);
-        std::fs::create_dir_all(repo.root().join(".git")).expect("git dir");
+        fs::create_dir_all(repo.root().join(".git")).expect("git dir");
         let tag = repo.base.join("tag");
         let dirty = repo.base.join("dirty");
         repo.fake(
@@ -2137,20 +2148,20 @@ mod sh {
                 dirty.display()
             ),
         );
-        std::fs::write(&tag, "bbbb\n").expect("tag");
+        fs::write(&tag, "bbbb\n").expect("tag");
         repo.run_ok();
         assert_eq!(repo.builds(), 1, "HEAD is not the release tag");
-        std::fs::write(&tag, "aaaa\n").expect("tag");
-        std::fs::write(&dirty, "").expect("dirty");
+        fs::write(&tag, "aaaa\n").expect("tag");
+        fs::write(&dirty, "").expect("dirty");
         repo.run_ok();
         assert!(
             !repo.base.join("fetches").exists(),
             "a tracked edit builds dx"
         );
-        std::fs::remove_file(&dirty).expect("clean");
+        fs::remove_file(&dirty).expect("clean");
         repo.run_ok();
         assert_eq!(
-            std::fs::read_to_string(repo.base.join("fetches")).expect("fetch log"),
+            fs::read_to_string(repo.base.join("fetches")).expect("fetch log"),
             "https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-linux-x86_64\n"
         );
     }
@@ -2158,8 +2169,8 @@ mod sh {
     #[test]
     fn a_checkout_with_unfilled_pins_builds_dx() {
         let repo = source_repo("dx-launcher-prebuilt-main-");
-        std::fs::create_dir_all(repo.root().join("cli/prebuilt")).expect("prebuilt dir");
-        std::fs::write(
+        fs::create_dir_all(repo.root().join("cli/prebuilt")).expect("prebuilt dir");
+        fs::write(
             repo.root().join("cli/prebuilt/pins.bzl"),
             "SCHEMA = 1\n\nDX_VERSION = \"0.0.0\"\n\nURL_TEMPLATE = \"https://example.invalid/{asset}\"\n\nPINS = {}\n",
         )
@@ -2172,10 +2183,10 @@ mod sh {
     #[test]
     fn a_fork_pin_probes_the_fork_release() {
         let repo = bazelisk_host("dx-launcher-fork-bazel-", true);
-        std::fs::write(repo.root().join(".bazelversion"), "devhusdk/9.4.0-dx6\n")
+        fs::write(repo.root().join(".bazelversion"), "devhusdk/9.4.0-dx6\n")
             .expect("bazelversion");
         let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
-        std::fs::create_dir_all(&dir).expect("bazelisk dir");
+        fs::create_dir_all(&dir).expect("bazelisk dir");
         repo.break_build_at(&dir.join("bazel"));
         let probes = repo.base.join("probes");
         repo.fake(
@@ -2188,7 +2199,7 @@ mod sh {
         let (code, _, err) = repo.run_in(&repo.root(), &["status"]);
         assert_eq!(code, Some(1), "{err}");
         assert_eq!(
-            std::fs::read_to_string(&probes).expect("probe log"),
+            fs::read_to_string(&probes).expect("probe log"),
             "https://github.com/devhusdk/bazel/releases/download/9.4.0-dx6/bazel-9.4.0-dx6-linux-x86_64.sha256\n"
         );
     }
@@ -2196,9 +2207,9 @@ mod sh {
     #[test]
     fn a_failed_first_build_names_a_blocked_bazel_download_host() {
         let repo = bazelisk_host("dx-launcher-blocked-bazel-", true);
-        std::fs::write(repo.root().join(".bazelversion"), "9.4.0\n").expect("bazelversion");
+        fs::write(repo.root().join(".bazelversion"), "9.4.0\n").expect("bazelversion");
         let dir = repo.base.join("home/.cache/dx/bazelisk/9.9.9");
-        std::fs::create_dir_all(&dir).expect("bazelisk dir");
+        fs::create_dir_all(&dir).expect("bazelisk dir");
         repo.break_build_at(&dir.join("bazel"));
         let probes = repo.base.join("probes");
         repo.fake(
@@ -2215,7 +2226,7 @@ mod sh {
             "{err}"
         );
         assert_eq!(
-            std::fs::read_to_string(&probes).expect("probe log"),
+            fs::read_to_string(&probes).expect("probe log"),
             "https://github.com/bazelbuild/bazel/releases/download/9.4.0/bazel-9.4.0-linux-x86_64.sha256\n"
         );
         let out = spawn(
@@ -2253,7 +2264,7 @@ mod sh {
         assert_eq!(code, Some(1), "{err}");
         assert!(err.contains("cannot reach bcr.bazel.build"), "{err}");
         assert_eq!(
-            std::fs::read_to_string(&probes).expect("probe log"),
+            fs::read_to_string(&probes).expect("probe log"),
             "https://bcr.bazel.build/bazel_registry.json\n"
         );
         repo.fake("curl", "exit 0");
@@ -2267,14 +2278,14 @@ mod sh {
     fn source_launcher_runs_dx_exe_natively_under_msys() {
         let repo = source_repo("dx-launcher-msys-");
         let log = repo.base.join("calls.log");
-        std::fs::write(repo.root().join(".bazelrc"), "common --disk_cache=/x\n").expect("rc");
+        fs::write(repo.root().join(".bazelrc"), "common --disk_cache=/x\n").expect("rc");
         repo.fake("uname", "echo MINGW64_NT-10.0");
         repo.fake(
             "cygpath",
             &format!("echo cygpath >> '{}'\necho \"$2\"", log.display()),
         );
         repo.fake("cmd.exe", &format!("echo cmd.exe >> '{}'", log.display()));
-        std::fs::write(
+        fs::write(
             repo.base.join("payload"),
             "#!/bin/sh\nprintf '%s\\n' \"$MSYS2_ARG_CONV_EXCL\" \"$@\"\n",
         )
@@ -2286,7 +2297,7 @@ mod sh {
         assert!(
             !log.exists(),
             "{}",
-            std::fs::read_to_string(&log).unwrap_or_default()
+            fs::read_to_string(&log).unwrap_or_default()
         );
     }
 

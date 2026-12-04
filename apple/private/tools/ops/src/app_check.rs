@@ -1,3 +1,5 @@
+use std::fs;
+use std::io::Error;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -82,7 +84,7 @@ fn names(list: &str) -> Vec<&str> {
 }
 
 fn files_below(dir: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
@@ -265,7 +267,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
         ));
     };
     let tree = scratch.join("tree");
-    std::fs::create_dir_all(&tree)
+    fs::create_dir_all(&tree)
         .map_err(|error| usage(format!("cannot create {}: {error}", tree.display())))?;
     let archive_path = Path::new(archive);
     unzip(archive_path, &tree).map_err(|error| {
@@ -362,7 +364,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
             "{bundle} has signature '{shown}', want adhoc"
         )));
     }
-    let bytes = std::fs::read(&main)
+    let bytes = fs::read(&main)
         .map_err(|error| usage(format!("cannot read {}: {error}", main.display())))?;
     let sha = dx_digest::sha256_hex(&bytes);
 
@@ -383,10 +385,10 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
         array(names(resources)),
         quote(&sha),
     );
-    let write = |path: &Path, from: Result<(), std::io::Error>| {
+    let write = |path: &Path, from: Result<(), Error>| {
         from.map_err(|error| usage(format!("cannot write {}: {error}", path.display())))
     };
-    write(Path::new(out), std::fs::copy(archive_path, out).map(|_| ()))?;
+    write(Path::new(out), fs::copy(archive_path, out).map(|_| ()))?;
     write(
         Path::new(identity),
         dx_atomic_fs::write_scratch(Path::new(identity), text.as_bytes()),

@@ -1,6 +1,7 @@
 //! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use std::fs;
 use std::collections::{BTreeMap, BTreeSet};
 
 use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
@@ -438,7 +439,7 @@ impl<'a> Terraform<'a> {
 }
 
 fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<String>>, Error> {
-    let entries = std::fs::read_dir(scratch.set())
+    let entries = fs::read_dir(scratch.set())
         .map_err(|error| Error::new(format!("{}: {error}", scratch.set().display())))?;
     let mut files: Vec<_> = entries
         .filter_map(Result::ok)
@@ -453,7 +454,7 @@ fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<Stri
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let source = std::fs::read_to_string(&file)
+        let source = fs::read_to_string(&file)
             .map_err(|error| Error::new(format!("{shown}: {error}")))?;
         for requirement in
             requirements(&source).map_err(|error| Error::new(format!("{shown}: {error}")))?
@@ -498,7 +499,7 @@ pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<Strin
 
 fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
     let mut found = BTreeMap::new();
-    let Ok(text) = std::fs::read_to_string(scratch.set().join(state)) else {
+    let Ok(text) = fs::read_to_string(scratch.set().join(state)) else {
         return found;
     };
     let tokens = tokens(&uncommented(&text));
@@ -556,7 +557,7 @@ impl Resolver for Terraform<'_> {
                 (None, None) => self.package(source, &constraint)?,
             });
         }
-        std::fs::write(scratch.set().join(&self.state), state(&packages, &wanted))
+        fs::write(scratch.set().join(&self.state), state(&packages, &wanted))
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {
             groups: BTreeMap::new(),

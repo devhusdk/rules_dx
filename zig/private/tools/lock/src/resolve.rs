@@ -1,6 +1,12 @@
 //! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use ruzstd::decoding::StreamingDecoder;
+use std::fs;
+use std::io::Cursor;
+use std::io::Error;
+use std::io;
+use std::io::Write;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
@@ -299,7 +305,7 @@ impl Members {
     fn add(
         &mut self,
         wanted: &[String],
-    ) -> impl FnMut(&str, dx_archive::EntryKind, &mut dyn Read) -> std::io::Result<()> {
+    ) -> impl FnMut(&str, dx_archive::EntryKind, &mut dyn Read) -> io::Result<()> {
         |name, kind, body| {
             if kind != dx_archive::EntryKind::File {
                 return Ok(());
@@ -331,12 +337,12 @@ struct CappedTar {
     exceeded: bool,
 }
 
-impl std::io::Write for CappedTar {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+impl Write for CappedTar {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let total = u64::try_from(self.bytes.len() + buf.len()).unwrap_or(u64::MAX);
         if total > XZ_TAR_LIMIT {
             self.exceeded = true;
-            return Err(std::io::Error::other(format!(
+            return Err(Error::other(format!(
                 "xz stream exceeds {XZ_TAR_LIMIT} bytes"
             )));
         }
@@ -344,7 +350,7 @@ impl std::io::Write for CappedTar {
         Ok(buf.len())
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
@@ -354,7 +360,7 @@ fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, 
         names: BTreeSet::new(),
         files: BTreeMap::new(),
     };
-    let cursor = std::io::Cursor::new(bytes);
+    let cursor = Cursor::new(bytes);
     match kind {
         Kind::TarGz => dx_archive::visit(
             cursor,
@@ -370,7 +376,7 @@ fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, 
                 bytes: Vec::new(),
                 exceeded: false,
             };
-            lzma_rs::xz_decompress(&mut std::io::Cursor::new(bytes), &mut tar).map_err(
+            lzma_rs::xz_decompress(&mut Cursor::new(bytes), &mut tar).map_err(
                 |error| {
                     if tar.exceeded {
                         format!("xz stream exceeds {XZ_TAR_LIMIT} bytes")
@@ -382,7 +388,7 @@ fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, 
             dx_archive::visit_tar(tar.bytes.as_slice(), LIMITS, members.add(wanted))
         }
         Kind::TarZst => {
-            let decoder = ruzstd::decoding::StreamingDecoder::new(bytes)
+            let decoder = StreamingDecoder::new(bytes)
                 .map_err(|error| error.to_string())?;
             dx_archive::visit_tar(decoder, LIMITS, members.add(wanted))
         }
@@ -429,7 +435,7 @@ fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> 
 impl Resolver for Zig<'_> {
     #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-        let text = std::fs::read_to_string(scratch.set().join(&self.manifest))
+        let text = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let selected = parse_dependencies(&text)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;

@@ -1,6 +1,7 @@
 //! The ci workflow crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use std::sync::OnceLock;
 use serde_json::Value;
 
 use dx_testing::read_runfiles;
@@ -24,7 +25,7 @@ pub fn document(path: &str) -> Result<Value, String> {
 #[inline]
 pub fn all() -> Result<Vec<(String, Value)>, String> {
     type Parsed = Result<Vec<(String, Value)>, String>;
-    static PARSED: std::sync::OnceLock<Parsed> = std::sync::OnceLock::new();
+    static PARSED: OnceLock<Parsed> = OnceLock::new();
     PARSED
         .get_or_init(|| {
             dx_testing::workflow_files()

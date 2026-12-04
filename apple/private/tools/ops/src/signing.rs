@@ -1,3 +1,7 @@
+use crate::xcode::CODESIGN;
+use std::env;
+use std::fs;
+use std::fs::File;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -66,7 +70,7 @@ impl Flags {
 pub fn caller(env: Env<'_>) -> PathBuf {
     env("BUILD_WORKING_DIRECTORY")
         .map(PathBuf::from)
-        .or_else(|| std::env::current_dir().ok())
+        .or_else(|| env::current_dir().ok())
         .unwrap_or_default()
 }
 
@@ -136,7 +140,7 @@ pub fn outside_bazel_out(
 /// Implements entries.
 #[inline]
 pub fn entries(dir: &Path) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+    let mut found: Vec<PathBuf> = fs::read_dir(dir)
         .map(|read| {
             read.filter_map(Result::ok)
                 .map(|entry| entry.path())
@@ -179,7 +183,7 @@ pub fn macho(path: &Path) -> bool {
         return false;
     }
     let mut magic = [0u8; 4];
-    let read = std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut magic));
+    let read = File::open(path).and_then(|mut file| file.read_exact(&mut magic));
     read.is_ok()
         && matches!(
             magic,
@@ -347,7 +351,7 @@ pub fn read_identity(
     let pem = work.join("identity.pem");
     let password = random(tools)?;
     let transfer = work.join("transfer.pass");
-    std::fs::write(&transfer, &password).map_err(|error| {
+    fs::write(&transfer, &password).map_err(|error| {
         usage(format!(
             "cannot write the transfer password for {}: {error}",
             cert.display()
@@ -390,7 +394,7 @@ pub fn read_identity(
             )
             .success();
     dx_atomic_fs::discard_file(&pem);
-    if !exported || std::fs::metadata(&p12).map_or(true, |meta| meta.len() == 0) {
+    if !exported || fs::metadata(&p12).map_or(true, |meta| meta.len() == 0) {
         return Err(unreadable());
     }
     let certs = work.join("identity-cert.pem");
@@ -487,7 +491,7 @@ impl<'a> Keychain<'a> {
                     "-P",
                     &identity.password,
                     "-T",
-                    crate::xcode::CODESIGN,
+                    CODESIGN,
                 ],
                 format!("cannot import {} into the {label} keychain", cert.display()),
             ),
@@ -548,7 +552,7 @@ impl Drop for Keychain<'_> {
 /// Returns an error when the operation fails.
 #[inline]
 pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
-    let out = tools.tool(crate::xcode::CODESIGN, args);
+    let out = tools.tool(CODESIGN, args);
     if out.success() {
         return Ok(());
     }
@@ -572,7 +576,7 @@ pub fn describe(tools: &Tools<'_>, flags: &[&str], target: &Path) -> Option<Stri
     let mut args = flags.to_vec();
     let at = text(target);
     args.push(&at);
-    let out = tools.tool(crate::xcode::CODESIGN, &args);
+    let out = tools.tool(CODESIGN, &args);
     out.success()
         .then(|| format!("{}{}", out.stdout, out.stderr))
 }

@@ -1,3 +1,5 @@
+use std::env;
+use std::io::Error;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -120,7 +122,7 @@ pub fn without_vendored_dirs(text: &str) -> Option<String> {
     )
 }
 
-fn io(context: &str, error: &std::io::Error) -> String {
+fn io(context: &str, error: &Error) -> String {
     format!("{context}: {error}")
 }
 
@@ -229,7 +231,7 @@ fn step_env(
     scratch: &Path,
     ocaml_bin: &Path,
 ) -> Result<BTreeMap<String, String>, String> {
-    let mut env = expand_root(std::env::vars(), root);
+    let mut env = expand_root(env::vars(), root);
     let home = scratch.join("home");
     let tmp = scratch.join("tmp");
     for dir in [&home, &tmp] {
@@ -283,7 +285,7 @@ fn require_file(path: &Path, message: &str) -> Result<(), String> {
 }
 
 pub fn execute(request: &Request) -> Result<(), String> {
-    let root = std::env::current_dir().map_err(|e| io("current directory", &e))?;
+    let root = env::current_dir().map_err(|e| io("current directory", &e))?;
     let scratch = scratch_dir()?;
     let ocaml_bin = root.join(&request.ocaml_bin);
     let env = step_env(&root, scratch.path(), &ocaml_bin)?;

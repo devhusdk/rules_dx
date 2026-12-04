@@ -1,6 +1,11 @@
 //! The extract crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::mem;
+use documentation_ir::tool;
+use quick_xml::escape;
+use quick_xml::events::BytesStart;
+use std::path::Path;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
@@ -32,7 +37,7 @@ pub struct Options {
 /// Implements run process.
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("cc_extract", usage(), parse, run, args)
+    tool::run_process("cc_extract", usage(), parse, run, args)
 }
 
 #[must_use]
@@ -45,7 +50,7 @@ pub fn usage() -> &'static str {
 /// Implements parse.
 #[inline]
 pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut flags = documentation_ir::tool::flags(
+    let mut flags = tool::flags(
         args,
         &["--xml", "--srcs", "--package", "--language", "--out"],
     )?;
@@ -73,7 +78,7 @@ pub fn run(options: &Options) -> Result<(), String> {
             .and_then(|n| n.to_str())
             .unwrap_or_default()
             .to_owned();
-        if !std::path::Path::new(&name)
+        if !Path::new(&name)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("xml"))
             || name == "index.xml"
@@ -90,7 +95,7 @@ pub fn run(options: &Options) -> Result<(), String> {
         .map_err(|error| format!("cannot read {}: {error}", options.srcs))?;
     let docs: Vec<&str> = documents.iter().map(|(_, text)| text.as_str()).collect();
     let shard = convert(&docs, &manifest, &options.package, &options.language)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(String::from)
+    tool::write_shard(&options.out, &shard).map_err(String::from)
 }
 
 pub use documentation_ir::escape_segment;
@@ -143,7 +148,7 @@ impl Node {
     }
 }
 
-fn element(start: &quick_xml::events::BytesStart<'_>) -> Result<Node, String> {
+fn element(start: &BytesStart<'_>) -> Result<Node, String> {
     let mut node = Node {
         name: String::from_utf8_lossy(start.local_name().as_ref()).into_owned(),
         ..Node::default()
@@ -216,7 +221,7 @@ fn parse_xml(text: &str) -> Result<Node, String> {
                     let name = reference
                         .decode()
                         .map_err(|error| format!("Doxygen XML text is not valid: {error}"))?;
-                    quick_xml::escape::resolve_predefined_entity(&name)
+                    escape::resolve_predefined_entity(&name)
                         .ok_or_else(|| format!("Doxygen XML uses unknown entity &{name};"))?
                         .to_owned()
                 };
@@ -441,7 +446,7 @@ fn segments(name: &str) -> Vec<String> {
             _ => {}
         }
         if depth == 0 && c == ':' && bytes.get(index + 1) == Some(&':') {
-            parts.push(std::mem::take(&mut current));
+            parts.push(mem::take(&mut current));
             index += 2;
             continue;
         }

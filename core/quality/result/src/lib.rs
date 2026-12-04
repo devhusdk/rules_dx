@@ -1,6 +1,9 @@
 //! The result crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use core::fmt::Debug;
+use dx_path::proto_validate;
+use std::collections::BTreeSet;
 use clap as _;
 use prost as _;
 use tracing as _;
@@ -189,9 +192,9 @@ fn check_unique_paths(
     paths: impl Iterator<Item = String>,
     duplicate: impl Fn(String) -> Error,
 ) -> Result<(), Error> {
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for path in paths {
-        dx_path::proto_validate::check_unique_insert(&mut seen, path, |existing| {
+        proto_validate::check_unique_insert(&mut seen, path, |existing| {
             duplicate(existing.clone())
         })?;
     }
@@ -374,18 +377,18 @@ fn validate_stage(stage: &Stage, index: usize) -> Result<(), Error> {
 /// Implements encode validated.
 #[inline]
 pub fn encode_validated(result: &QualityResult) -> Result<Vec<u8>, Error> {
-    dx_path::proto_validate::encode_with_validation(result, validate)
+    proto_validate::encode_with_validation(result, validate)
 }
 
 /// Implements decode validated.
 #[inline]
 pub fn decode_validated(bytes: &[u8]) -> Result<QualityResult, Error> {
-    dx_path::proto_validate::decode_with_validation(bytes, validate, Error::Decode)
+    proto_validate::decode_with_validation(bytes, validate, Error::Decode)
 }
 
 /// Implements assert all equal.
 #[inline]
-pub fn assert_all_equal<T: PartialEq + std::fmt::Debug>(items: &[T]) {
+pub fn assert_all_equal<T: PartialEq + Debug>(items: &[T]) {
     assert!(
         !items.is_empty(),
         "assert_all_equal: want at least one item"

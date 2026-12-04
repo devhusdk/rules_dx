@@ -5,6 +5,21 @@
     reason = "runs local tools that exit on their own"
 )]
 
+use core::mem;
+use core::sync::atomic::AtomicU32;
+use core::sync::atomic::Ordering;
+use dx_nested::compose;
+use dx_nested::record;
+use std::env;
+use std::env::consts::ARCH;
+use std::env::consts::EXE_SUFFIX;
+use std::env::consts::OS;
+use std::fs;
+use std::fs::File;
+use std::fs::OpenOptions;
+use std::fs::Permissions;
+use std::path;
+use std::process;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -120,7 +135,7 @@ pub fn sdk_candidates() -> Vec<PathBuf> {
     }
     let mut dirs: Vec<PathBuf> = SDK_DIRS.iter().map(PathBuf::from).collect();
     for (parent, prefix) in SDK_DIR_PREFIXES {
-        let Ok(entries) = std::fs::read_dir(parent) else {
+        let Ok(entries) = fs::read_dir(parent) else {
             continue;
         };
         let mut found: Vec<PathBuf> = entries
@@ -234,7 +249,7 @@ pub fn windows_tool_dirs(
 ) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     let mut versioned_under = |parent: PathBuf, prefix: &str, sub: &str| {
-        let Ok(entries) = std::fs::read_dir(&parent) else {
+        let Ok(entries) = fs::read_dir(&parent) else {
             return;
         };
         let mut found: Vec<PathBuf> = entries
@@ -287,24 +302,24 @@ pub fn windows_msvc_denies(
 
 /// Resolves symlinks and drops the `\\?\` prefix Windows adds, so paths compare equal.
 fn canonical(path: &Path) -> Option<PathBuf> {
-    std::fs::canonicalize(path)
+    fs::canonicalize(path)
         .ok()
         .map(|real| dx_path::without_verbatim(&real))
 }
 
 /// Reads a directory variable, falling back to the default location when Bazel's test environment lacks it.
 fn windows_dir(name: &str, fallback: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
-    std::env::var_os(name).map(PathBuf::from).or_else(fallback)
+    env::var_os(name).map(PathBuf::from).or_else(fallback)
 }
 
 /// The directories the Windows host keeps compilers and interpreters in.
 fn windows_host_dirs() -> Vec<PathBuf> {
-    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
+    let drive = env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
     let program_files = windows_dir("ProgramFiles", || {
         Some(PathBuf::from(format!(r"{drive}\Program Files")))
     });
     let local = windows_dir("LOCALAPPDATA", || {
-        std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join(r"AppData\Local"))
+        env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join(r"AppData\Local"))
     });
     windows_tool_dirs(program_files.as_deref(), local.as_deref())
 }
@@ -807,7 +822,7 @@ pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)>
     for name in names {
         for dir in dirs {
             let mut entries = vec![(*name).to_owned()];
-            if let Ok(listing) = std::fs::read_dir(dir) {
+            if let Ok(listing) = fs::read_dir(dir) {
                 let mut extra: Vec<String> = listing
                     .filter_map(Result::ok)
                     .map(|entry| entry.file_name().to_string_lossy().into_owned())
@@ -817,7 +832,7 @@ pub fn ambient_tools(dirs: &[PathBuf], names: &[&str]) -> Vec<(String, PathBuf)>
                 entries.extend(extra);
             }
             for entry in entries {
-                let file = format!("{entry}{}", std::env::consts::EXE_SUFFIX);
+                let file = format!("{entry}{}", EXE_SUFFIX);
                 let Some(real) = canonical(&dir.join(&file)) else {
                     continue;
                 };
@@ -923,7 +938,7 @@ impl Isolation {
         if let Some(home) = home {
             for entry in HOME_CONFIG {
                 let path = home.join(entry);
-                let Ok(meta) = std::fs::metadata(&path) else {
+                let Ok(meta) = fs::metadata(&path) else {
                     continue;
                 };
                 if kept(&path) {
@@ -945,7 +960,7 @@ impl Isolation {
             ip,
             uid,
             gid,
-            launcher: std::env::var_os(APPCONTAINER_ENV)
+            launcher: env::var_os(APPCONTAINER_ENV)
                 .map(PathBuf::from)
                 .unwrap_or_default(),
             grants: keep.to_vec(),
@@ -1044,7 +1059,7 @@ impl Isolation {
 
 /// Quotes a path for a sandbox profile string, resolving symlinks like `/var`.
 fn profile_path(path: &Path) -> String {
-    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     real.to_string_lossy()
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
@@ -1054,12 +1069,12 @@ impl Isolation {
     /// Wraps one command in a per-run throwaway Windows account made by the launcher.
     #[inline]
     pub fn windows_command(&self, net: Net, inner: &[String]) -> Command {
-        static RUNS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let run = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        static RUNS: AtomicU32 = AtomicU32::new(0);
+        let run = RUNS.fetch_add(1, Ordering::Relaxed);
         let mut command = Command::new(&self.launcher);
         command.args([
             "--name",
-            &format!("dx-hermetic-{}-{run}", std::process::id()),
+            &format!("dx-hermetic-{}-{run}", process::id()),
             "--backend",
             "user",
         ]);
@@ -1236,12 +1251,12 @@ impl Drop for AclGroup {
 fn timeline(out: &Path, line: &str) {
     use std::io::Write;
     let logs = out.join("logs");
-    if let Err(err) = std::fs::create_dir_all(&logs) {
+    if let Err(err) = fs::create_dir_all(&logs) {
         eprintln!("cannot create {}: {err}", logs.display());
         return;
     }
     let path = logs.join("timeline.log");
-    if let Ok(mut file) = std::fs::OpenOptions::new()
+    if let Ok(mut file) = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
@@ -1254,7 +1269,7 @@ fn timeline(out: &Path, line: &str) {
 /// Copies Bazel's newest `command-*.profile.gz` trace in `output_base` to `dest`, if any.
 #[inline]
 pub fn copy_latest_profile(output_base: &Path, dest: &Path) {
-    let Ok(entries) = std::fs::read_dir(output_base) else {
+    let Ok(entries) = fs::read_dir(output_base) else {
         return;
     };
     let newest = entries
@@ -1266,7 +1281,7 @@ pub fn copy_latest_profile(output_base: &Path, dest: &Path) {
         .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
         .max_by_key(|(modified, _)| *modified);
     if let Some((_, path)) = newest
-        && let Err(err) = std::fs::copy(&path, dest)
+        && let Err(err) = fs::copy(&path, dest)
     {
         eprintln!(
             "cannot copy {} to {}: {err}",
@@ -1281,7 +1296,7 @@ fn real_ids() -> Result<(u32, u32), String> {
     if cfg!(windows) {
         return Ok((0, 0));
     }
-    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+    if let Ok(status) = fs::read_to_string("/proc/self/status") {
         let uid = status_id(&status, "Uid:").ok_or("no Uid in /proc/self/status")?;
         let gid = status_id(&status, "Gid:").ok_or("no Gid in /proc/self/status")?;
         return Ok((uid, gid));
@@ -1421,7 +1436,7 @@ impl Session {
 
     fn action_path(&self) -> String {
         action_path(
-            std::env::var("SystemRoot").ok().as_deref(),
+            env::var("SystemRoot").ok().as_deref(),
             Some(&self.root.join("bin").join("shims")),
             &self.applets,
         )
@@ -1435,7 +1450,7 @@ impl Session {
             return Vec::new();
         }
         let temp = self.root.join("tmp");
-        if let Err(err) = std::fs::create_dir_all(&temp) {
+        if let Err(err) = fs::create_dir_all(&temp) {
             eprintln!("cannot create {}: {err}", temp.display());
         }
         let mut env = vec![
@@ -1453,7 +1468,7 @@ impl Session {
             ("TMP".to_owned(), temp.to_string_lossy().into_owned()),
         ];
         for key in windows_passthrough(self.manifest.is_msvc()) {
-            if let Ok(value) = std::env::var(key) {
+            if let Ok(value) = env::var(key) {
                 env.push((key.to_owned(), value));
             }
         }
@@ -1477,7 +1492,7 @@ impl Session {
 
     /// Whether the consumer's generated preset sets the shared settings, as dx reads it.
     fn rust_settings(&self) -> bool {
-        std::fs::read_to_string(self.workspace.join(dx_preset::PRESET_FILE))
+        fs::read_to_string(self.workspace.join(dx_preset::PRESET_FILE))
             .is_ok_and(|text| dx_process::preset_sets_settings(&text, &self.manifest.repo_name))
     }
 
@@ -1520,7 +1535,7 @@ impl Session {
             "XDG_CACHE_HOME" => Some(cache.to_string_lossy().into_owned()),
             _ => None,
         };
-        let read = |path: &Path| std::fs::read_to_string(path).ok();
+        let read = |path: &Path| fs::read_to_string(path).ok();
         dx_process::RcPolicy::from_env(&env_get, &self.workspace, &read).verb_options(
             command,
             None,
@@ -1553,13 +1568,13 @@ impl Session {
     /// startup flags instead.
     fn bazel_bin(&self, output_root: &Path) -> Result<PathBuf, String> {
         let dir = self.root.join("bin").join("path");
-        std::fs::create_dir_all(&dir)
+        fs::create_dir_all(&dir)
             .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
         if cfg!(windows) {
             let dest = dir.join("bazel.exe");
             if !dest.exists() {
-                std::fs::hard_link(&self.bazel, &dest)
-                    .or_else(|_| std::fs::copy(&self.bazel, &dest).map(drop))
+                fs::hard_link(&self.bazel, &dest)
+                    .or_else(|_| fs::copy(&self.bazel, &dest).map(drop))
                     .map_err(|err| format!("cannot link {}: {err}", dest.display()))?;
             }
             return Ok(dir);
@@ -1758,9 +1773,9 @@ impl Session {
         let seconds = started.elapsed().as_secs();
         let log = format!("{}{}", outcome.stdout, outcome.stderr);
         let logs = self.out.join("logs");
-        std::fs::create_dir_all(&logs).map_err(|err| format!("cannot create logs: {err}"))?;
+        fs::create_dir_all(&logs).map_err(|err| format!("cannot create logs: {err}"))?;
         let log_path = logs.join(format!("{name}.log"));
-        std::fs::write(&log_path, &log)
+        fs::write(&log_path, &log)
             .map_err(|err| format!("cannot write {}: {err}", log_path.display()))?;
         let checked = verdict(expect, outcome.exit, &log);
         let (expected, marker) = match expect {
@@ -1787,7 +1802,7 @@ impl Session {
                 .unwrap_or_default()
                 .join("\n");
             let module =
-                std::fs::read_to_string(self.workspace.join("MODULE.bazel")).unwrap_or_default();
+                fs::read_to_string(self.workspace.join("MODULE.bazel")).unwrap_or_default();
             let testlogs = dx_testing::copy_test_logs(
                 &self.workspace.join("bazel-testlogs"),
                 &logs.join(name).join("testlogs"),
@@ -1829,7 +1844,7 @@ pub fn artifacts(workspace: &Path, listed: &str) -> Result<Vec<Value>, String> {
             continue;
         }
         let bytes =
-            std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+            fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
         out.push(json!({
             "path": line,
             "bytes": bytes.len(),
@@ -2281,7 +2296,7 @@ fn git(source: &Path, args: &[&str]) -> Result<String, String> {
 fn native(path: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 20];
-    if std::fs::File::open(path)
+    if File::open(path)
         .and_then(|mut file| file.read_exact(&mut head))
         .is_err()
     {
@@ -2302,7 +2317,7 @@ fn native(path: &Path) -> bool {
 fn read_head(path: &Path) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let mut head = Vec::new();
-    std::fs::File::open(path)
+    File::open(path)
         .and_then(|file| file.take(4096).read_to_end(&mut head))
         .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
     Ok(head)
@@ -2352,7 +2367,7 @@ pub fn bazel_real(stdout: &str) -> Result<PathBuf, String> {
     value("PATH")
         .and_then(|path| path.split(';').next().map(str::to_owned))
         .filter(|dir| !dir.is_empty())
-        .map(|dir| Path::new(&dir).join(format!("bazel{}", std::env::consts::EXE_SUFFIX)))
+        .map(|dir| Path::new(&dir).join(format!("bazel{}", EXE_SUFFIX)))
         .ok_or_else(|| "bazelisk --print_env printed neither BAZEL_REAL nor PATH".to_owned())
 }
 
@@ -2362,9 +2377,9 @@ fn find_bazelisk(chosen: Option<&str>, path: &str) -> Result<PathBuf, String> {
         let exe = PathBuf::from(format!(
             "{}{}",
             chosen.display(),
-            std::env::consts::EXE_SUFFIX
+            EXE_SUFFIX
         ));
-        if !std::env::consts::EXE_SUFFIX.is_empty() && chosen.extension().is_none() && exe.is_file()
+        if !EXE_SUFFIX.is_empty() && chosen.extension().is_none() && exe.is_file()
         {
             chosen = exe;
         }
@@ -2377,8 +2392,8 @@ fn find_bazelisk(chosen: Option<&str>, path: &str) -> Result<PathBuf, String> {
         return Ok(chosen);
     }
     for name in ["bazelisk", "bazel"] {
-        for dir in std::env::split_paths(path).filter(|dir| !dir.as_os_str().is_empty()) {
-            let candidate = dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        for dir in env::split_paths(path).filter(|dir| !dir.as_os_str().is_empty()) {
+            let candidate = dir.join(format!("{name}{}", EXE_SUFFIX));
             if candidate.is_file() && native(&candidate) {
                 return Ok(candidate);
             }
@@ -2389,18 +2404,18 @@ fn find_bazelisk(chosen: Option<&str>, path: &str) -> Result<PathBuf, String> {
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
+        fs::create_dir_all(parent)
             .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
     }
-    std::fs::write(path, text).map_err(|err| format!("cannot write {}: {err}", path.display()))
+    fs::write(path, text).map_err(|err| format!("cannot write {}: {err}", path.display()))
 }
 
 fn copy(from: &Path, to: &Path) -> Result<(), String> {
     if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent)
+        fs::create_dir_all(parent)
             .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
     }
-    std::fs::copy(from, to)
+    fs::copy(from, to)
         .map(|_| ())
         .map_err(|err| format!("cannot copy {} to {}: {err}", from.display(), to.display()))
 }
@@ -2450,7 +2465,7 @@ fn executable(_path: &Path) -> Result<(), String> {
 #[cfg(unix)]
 fn executable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+    fs::set_permissions(path, Permissions::from_mode(0o755))
         .map_err(|err| format!("cannot mark {} executable: {err}", path.display()))
 }
 
@@ -2497,7 +2512,7 @@ fn run_init(manifest: &Manifest, workspace: &Path) -> Result<(), String> {
         workspace_text,
     ];
     if let Some(path) = &manifest.module_fragment {
-        let fragment = std::fs::read_to_string(path)
+        let fragment = fs::read_to_string(path)
             .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
         for id in accepted_licenses(&fragment) {
             args.push("--accept-license".to_owned());
@@ -2520,10 +2535,10 @@ const APPLE_SUPPORT_SKIP: [(&str, &str); 2] = [
 
 fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Result<(), String> {
     run_init(manifest, workspace)?;
-    let snippet = std::fs::read_to_string(workspace.join("MODULE.bazel"))
+    let snippet = fs::read_to_string(workspace.join("MODULE.bazel"))
         .map_err(|err| format!("dx init wrote no MODULE.bazel: {err}"))?;
     let fragment = match &manifest.module_fragment {
-        Some(path) => std::fs::read_to_string(path)
+        Some(path) => fs::read_to_string(path)
             .map_err(|err| format!("cannot read {}: {err}", path.display()))?,
         None => String::new(),
     };
@@ -2536,7 +2551,7 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
         source,
     )?;
     // A floor search resolves candidate versions: DX_CONSUMER_OVERRIDES=module=version,...
-    let module = match std::env::var(dx_floor::OVERRIDES_ENV) {
+    let module = match env::var(dx_floor::OVERRIDES_ENV) {
         Ok(spec) if !spec.trim().is_empty() => {
             dx_floor::apply_overrides(&module, &dx_floor::parse_pairs(&spec)?)?
         }
@@ -2555,7 +2570,7 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
 #[inline]
 pub fn rename_preset(workspace: &Path, repo_name: &str) -> Result<(), String> {
     let path = workspace.join(dx_preset::PRESET_FILE);
-    let text = std::fs::read_to_string(&path)
+    let text = fs::read_to_string(&path)
         .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
     write(
         &path,
@@ -2575,13 +2590,13 @@ pub fn materialize(
     source: &Path,
     ambient: &str,
 ) -> Result<(), String> {
-    std::fs::create_dir_all(workspace)
+    fs::create_dir_all(workspace)
         .map_err(|err| format!("cannot create {}: {err}", workspace.display()))?;
     let repo = &manifest.repo_name;
     materialize_init(manifest, workspace, source)?;
     for (src, dest) in &manifest.files {
         if dest.ends_with("BUILD.bazel") {
-            let text = std::fs::read_to_string(src)
+            let text = fs::read_to_string(src)
                 .map_err(|err| format!("cannot read {}: {err}", src.display()))?;
             write(&workspace.join(dest), &consumer_build(&text, repo))?;
         } else {
@@ -2590,7 +2605,7 @@ pub fn materialize(
     }
     // The composed MODULE.bazel stays.
     let module_path = workspace.join("MODULE.bazel");
-    let module = std::fs::read_to_string(&module_path)
+    let module = fs::read_to_string(&module_path)
         .map_err(|err| format!("cannot read {}: {err}", module_path.display()))?;
     run_init(manifest, workspace)?;
     write(&module_path, &module)?;
@@ -2605,7 +2620,7 @@ fn windows_build() -> Option<String> {
     if !cfg!(windows) {
         return None;
     }
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned());
+    let root = env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned());
     let cmd = Path::new(&root).join("System32").join("cmd.exe");
     let out = Command::new(cmd).args(["/c", "ver"]).output().ok()?;
     let text = String::from_utf8(out.stdout).ok()?;
@@ -2615,7 +2630,7 @@ fn windows_build() -> Option<String> {
 }
 
 fn host() -> Value {
-    let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease")
+    let kernel = fs::read_to_string("/proc/sys/kernel/osrelease")
         .ok()
         .filter(|release| !release.trim().is_empty())
         .or_else(|| {
@@ -2625,8 +2640,8 @@ fn host() -> Value {
         .or_else(windows_build)
         .unwrap_or_default();
     json!({
-        "os": std::env::consts::OS,
-        "arch": std::env::consts::ARCH,
+        "os": OS,
+        "arch": ARCH,
         "kernel": kernel.trim(),
     })
 }
@@ -2689,7 +2704,7 @@ fn windows_output_base(output_root: &Path) -> String {
 #[must_use]
 #[inline]
 pub fn refetch_candidates(contexts: Vec<String>, module: &str) -> Vec<String> {
-    let local = dx_nested::compose::local_override_repos(module);
+    let local = compose::local_override_repos(module);
     contexts
         .into_iter()
         .filter(|context| !local.contains(context))
@@ -2751,7 +2766,7 @@ fn external_dirs(output_root: &Path) -> Vec<PathBuf> {
     if cfg!(windows) {
         return vec![PathBuf::from(windows_output_base(output_root)).join("external")];
     }
-    std::fs::read_dir(output_root)
+    fs::read_dir(output_root)
         .map(|entries| {
             entries
                 .filter_map(Result::ok)
@@ -2789,7 +2804,7 @@ fn local_rule_repo(
     externals
         .iter()
         .filter_map(|external| external_bzl(external, label))
-        .find_map(|bzl| std::fs::read_to_string(bzl).ok())
+        .find_map(|bzl| fs::read_to_string(bzl).ok())
         .is_some_and(|source| declares_local_rule(&source, rule))
 }
 
@@ -2882,7 +2897,7 @@ fn call_arguments(call: &str) -> Vec<String> {
                 depth = depth.saturating_sub(1);
                 current.push(c);
             }
-            ',' if depth == 0 => arguments.push(std::mem::take(&mut current)),
+            ',' if depth == 0 => arguments.push(mem::take(&mut current)),
             _ => current.push(c),
         }
     }
@@ -2894,7 +2909,7 @@ fn call_arguments(call: &str) -> Vec<String> {
 #[must_use]
 #[inline]
 pub fn detected_windows_sh(output_base: &Path) -> Option<String> {
-    let entries = std::fs::read_dir(output_base.join("external")).ok()?;
+    let entries = fs::read_dir(output_base.join("external")).ok()?;
     let repo = entries
         .filter_map(Result::ok)
         .find(|entry| {
@@ -2904,7 +2919,7 @@ pub fn detected_windows_sh(output_base: &Path) -> Option<String> {
                 .ends_with("local_config_shell")
         })?
         .path();
-    let build = std::fs::read_to_string(repo.join("BUILD")).ok()?;
+    let build = fs::read_to_string(repo.join("BUILD")).ok()?;
     let (_, rest) = build.split_once("name = \"windows_sh\"")?;
     let (_, rest) = rest.split_once("path = ")?;
     let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
@@ -3105,7 +3120,7 @@ pub fn isolation_check(
 
 /// The host's Visual Studio and Windows SDK trees, from the Program Files variables.
 fn windows_host_msvc_denies() -> Vec<PathBuf> {
-    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
+    let drive = env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
     let program_files = windows_dir("ProgramFiles", || {
         Some(PathBuf::from(format!(r"{drive}\Program Files")))
     });
@@ -3146,7 +3161,7 @@ pub fn qualify(manifest: Manifest, root: &Path, out: &Path) -> Value {
 /// Returns `Err` when the operation fails.
 #[inline]
 pub fn source_tree(manifest: &Manifest) -> Result<PathBuf, String> {
-    std::fs::canonicalize(&manifest.module_file)
+    fs::canonicalize(&manifest.module_file)
         .map(|real| dx_path::without_verbatim(&real))
         .map_err(|err| format!("cannot resolve the rules_dx source tree: {err}"))?
         .parent()
@@ -3181,14 +3196,14 @@ fn run_all(
         json!({"commit": commit, "dirty": !changes.is_empty(), "changes": changes, "source": source}),
     );
     let found = find_bazelisk(
-        std::env::var("DX_HERMETIC_BAZELISK").ok().as_deref(),
-        &std::env::var("PATH").unwrap_or_default(),
+        env::var("DX_HERMETIC_BAZELISK").ok().as_deref(),
+        &env::var("PATH").unwrap_or_default(),
     )?;
-    std::fs::create_dir_all(root.join("bin"))
+    fs::create_dir_all(root.join("bin"))
         .map_err(|err| format!("cannot create {}: {err}", root.display()))?;
     let bazelisk = root
         .join("bin")
-        .join(format!("bazelisk{}", std::env::consts::EXE_SUFFIX));
+        .join(format!("bazelisk{}", EXE_SUFFIX));
     copy(&found, &bazelisk)?;
     executable(&bazelisk)?;
     let shim_dir = root.join("bin").join("shims");
@@ -3196,13 +3211,13 @@ fn run_all(
     write(&shim, SHIM)?;
     executable(&shim)?;
     let real_home = if cfg!(windows) {
-        std::env::var_os("USERPROFILE").map(PathBuf::from)
+        env::var_os("USERPROFILE").map(PathBuf::from)
     } else {
-        let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+        let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
         real_ids()
             .ok()
             .and_then(|(uid, _)| passwd_home(&passwd, uid))
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .or_else(|| env::var_os("HOME").map(PathBuf::from))
     };
     let keep = vec![root.to_path_buf(), out.to_path_buf(), source.clone()];
     let host = HostPaths::detect();
@@ -3214,7 +3229,7 @@ fn run_all(
     let _acl_group = if cfg!(windows) {
         Some(AclGroup::setup(
             &mut isolation,
-            &format!("dxh-{}", std::process::id()),
+            &format!("dxh-{}", process::id()),
             out,
         )?)
     } else {
@@ -3240,23 +3255,23 @@ fn run_all(
             .first()
             .and_then(|file| file.parent())
             .ok_or("DX_COREUTILS is empty")?;
-        std::path::absolute(dir).map_err(|error| format!("applet directory: {error}"))?
+        path::absolute(dir).map_err(|error| format!("applet directory: {error}"))?
     };
     let path = action_path(
-        std::env::var("SystemRoot").ok().as_deref(),
+        env::var("SystemRoot").ok().as_deref(),
         Some(&shim_dir),
         &applets,
     );
     let bash = if cfg!(windows) {
-        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
+        let drive = env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
         let program_files =
-            std::env::var("ProgramFiles").unwrap_or_else(|_| format!(r"{drive}\Program Files"));
+            env::var("ProgramFiles").unwrap_or_else(|_| format!(r"{drive}\Program Files"));
         let candidates = [
             PathBuf::from(format!(r"{drive}\msys64\usr\bin\bash.exe")),
             PathBuf::from(format!(r"{program_files}\Git\usr\bin\bash.exe")),
         ];
-        let bazel_sh = std::env::var_os("BAZEL_SH").map(PathBuf::from);
-        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
+        let bazel_sh = env::var_os("BAZEL_SH").map(PathBuf::from);
+        let system_root = env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
         Some(
             windows_bash(bazel_sh.as_deref(), &system_root, &candidates)
                 .ok_or("no MSYS bash: set BAZEL_SH")?,
@@ -3337,7 +3352,7 @@ fn run_all(
     });
     let clean_home = root.join("home");
     let planted_home = root.join("home-planted");
-    std::fs::create_dir_all(&clean_home)
+    fs::create_dir_all(&clean_home)
         .map_err(|err| format!("cannot create {}: {err}", clean_home.display()))?;
     let started = Instant::now();
     materialize(
@@ -3383,7 +3398,7 @@ fn run_all(
     write(&planted_home.join(".bazelrc"), HOME_RC)?;
     let repos = root.join("repos");
     let empty_repos = root.join("repos-empty");
-    std::fs::create_dir_all(&empty_repos)
+    fs::create_dir_all(&empty_repos)
         .map_err(|err| format!("cannot create {}: {err}", empty_repos.display()))?;
     let cold = root.join("cold");
     let warm = root.join("warm");
@@ -3411,7 +3426,7 @@ fn run_all(
             })?;
         }
         let downloaded =
-            dx_nested::record::downloads(&std::fs::read(&download_log).unwrap_or_default());
+            record::downloads(&fs::read(&download_log).unwrap_or_default());
         set(evidence, "downloads", json!(downloaded));
         return Ok(());
     }
@@ -3523,10 +3538,10 @@ fn run_all(
     set(
         evidence,
         "exec",
-        json!({"os": std::env::consts::OS, "arch": std::env::consts::ARCH}),
+        json!({"os": OS, "arch": ARCH}),
     );
     set(evidence, "artifacts", json!(built));
-    let (ambient_marker, network_marker, home_marker) = markers(std::env::consts::OS);
+    let (ambient_marker, network_marker, home_marker) = markers(OS);
     for (name, marker) in [
         ("ambient_tool", ambient_marker),
         ("network", network_marker),
@@ -3571,9 +3586,9 @@ fn run_all(
         expect: Expect::Pass,
     })?;
     let module =
-        std::fs::read_to_string(session.workspace.join("MODULE.bazel")).unwrap_or_default();
+        fs::read_to_string(session.workspace.join("MODULE.bazel")).unwrap_or_default();
     let mut refetched = refetch_candidates(
-        dx_nested::record::contexts(&std::fs::read(&refetch_log).unwrap_or_default()),
+        record::contexts(&fs::read(&refetch_log).unwrap_or_default()),
         &module,
     );
     if !refetched.is_empty() {
@@ -3635,7 +3650,7 @@ fn run_all(
         let report_path = session
             .workspace
             .join("bazel-out/_coverage/_coverage_report.dat");
-        let report = std::fs::read_to_string(&report_path)
+        let report = fs::read_to_string(&report_path)
             .map_err(|err| format!("cannot read {}: {err}", report_path.display()))?;
         write(&out.join("coverage.lcov"), &report)?;
         let sources = coverage_sources(&report)?;
@@ -3660,7 +3675,7 @@ fn run_all(
             let detected = detected_windows_sh(&output_base);
             set(evidence, "sh_toolchain", json!(detected));
             let system_root =
-                std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
+                env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
             if let Some(detected) = &detected {
                 check_windows_sh(detected, &system_root)?;
             }
@@ -3719,7 +3734,7 @@ fn run_all(
         command: "build",
         targets: patterns,
         extra: Vec::new(),
-        expect: Expect::Fail(miss_marker(std::env::consts::OS).to_owned()),
+        expect: Expect::Fail(miss_marker(OS).to_owned()),
     })?;
     Ok(())
 }

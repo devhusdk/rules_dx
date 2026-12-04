@@ -3,6 +3,9 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
+use std::env;
+use std::fs;
+use std::process::Command;
 use dx_testing::env_file;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -28,7 +31,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn run(argv: &[String]) -> Output {
-    std::process::Command::new(&argv[0])
+    Command::new(&argv[0])
         .args(&argv[1..])
         .output()
         .expect("spawn cosign")
@@ -54,7 +57,7 @@ fn verify(identity: &str, issuer: &str, subject: &Path) -> Output {
     let scratch = scratch.path();
     let wrapper = trusting_cosign(scratch);
     let dx_verify = env_file("DX_VERIFY_BIN");
-    std::process::Command::new(dx_verify)
+    Command::new(dx_verify)
         .env("DX_VERIFY_COSIGN", wrapper)
         .arg("--binary")
         .arg(subject)
@@ -67,7 +70,7 @@ fn verify(identity: &str, issuer: &str, subject: &Path) -> Output {
 
 #[test]
 fn pinned_cosign_reports_the_pinned_git_version() {
-    let want = std::env::var("DX_COSIGN_VERSION").expect("DX_COSIGN_VERSION");
+    let want = env::var("DX_COSIGN_VERSION").expect("DX_COSIGN_VERSION");
     let output = run(&[cosign(), "version".to_owned()]);
     let text = format!(
         "{}{}",
@@ -91,9 +94,9 @@ fn tampered_bytes_fail() {
     let scratch = dx_test_scratch::scratch("cosign_tamper").unwrap();
     let scratch = scratch.path();
     let tampered = scratch.join("artifact.bin");
-    let mut bytes = std::fs::read(fixture("artifact.bin")).expect("read");
+    let mut bytes = fs::read(fixture("artifact.bin")).expect("read");
     bytes.extend_from_slice(b"tampered");
-    std::fs::write(&tampered, bytes).expect("write");
+    fs::write(&tampered, bytes).expect("write");
     let output = verify(IDENTITY, ISSUER, &tampered);
     assert!(!output.status.success());
     assert!(
@@ -135,9 +138,9 @@ fn sign_blob_argv_parses_with_pinned_cosign() {
     let scratch = scratch.path();
     let bundle = scratch.join("out.bundle");
     let signing_config = scratch.join("signing_config.json");
-    std::fs::write(&signing_config, UNREACHABLE_SIGNING_CONFIG).expect("write signing config");
+    fs::write(&signing_config, UNREACHABLE_SIGNING_CONFIG).expect("write signing config");
     let token = scratch.join("identity_token");
-    std::fs::write(&token, UNSIGNED_IDENTITY_TOKEN).expect("write identity token");
+    fs::write(&token, UNSIGNED_IDENTITY_TOKEN).expect("write identity token");
     let mut argv = dx_release_tools::signing_sign_argv(
         &cosign(),
         fixture("artifact.bin").to_str().expect("utf8"),

@@ -1,4 +1,7 @@
 //! The resolve test crate.
+use std::fs;
+use std::io::Error;
+use std::path::Path;
 use dx_semver as _;
 use md5 as _;
 use serde_json as _;
@@ -31,7 +34,7 @@ fn message() -> String {
 }
 
 fn read(name: &str) -> Result<Vec<u8>, Error> {
-    std::fs::read(dx_testing::env_file(name)).map_err(|error| Error::new(error.to_string()))
+    fs::read(dx_testing::env_file(name)).map_err(|error| Error::new(error.to_string()))
 }
 
 struct Remote(RefCell<Vec<String>>);
@@ -52,11 +55,11 @@ impl Download for Remote {
 fn set(manifest: &str) -> tempfile::TempDir {
     let hub = dx_families::hub("composer").expect("composer is registered");
     let dir = tempfile::tempdir().expect("set directory");
-    std::fs::write(dir.path().join(&hub.manifest), manifest).expect("manifest");
+    fs::write(dir.path().join(&hub.manifest), manifest).expect("manifest");
     dir
 }
 
-fn lock(dir: &std::path::Path, remote: &Remote) -> Result<Outcome, Error> {
+fn lock(dir: &Path, remote: &Remote) -> Result<Outcome, Error> {
     let hub = dx_families::hub("composer").expect("composer is registered");
     let spec = Php::spec(hub);
     run(
@@ -105,7 +108,7 @@ fn a_manifest_writes_the_golden_lock_and_state() {
 fn an_unchanged_package_is_not_downloaded_again() {
     let dir = set(MANIFEST);
     lock(dir.path(), &Remote(RefCell::default())).expect("first lock");
-    std::fs::write(
+    fs::write(
         dir.path().join("composer.json"),
         MANIFEST.replace("    ", "  "),
     )
@@ -135,7 +138,7 @@ impl Download for UnsafeArchive {
     fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
         match url {
             FACTORY_ZIP | MESSAGE_ZIP => {
-                let failed = |error: std::io::Error| Error::new(error.to_string());
+                let failed = |error: Error| Error::new(error.to_string());
                 let mut writer = dx_archive_testing::RawZip::new();
                 writer.add_file("../composer.json", b"{}").map_err(failed)?;
                 writer.finish().map_err(failed)

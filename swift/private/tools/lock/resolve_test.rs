@@ -1,4 +1,7 @@
 //! The resolve test crate.
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 use std::cell::RefCell;
 
 use dx_lock::{Args, Download, Error, Outcome, run};
@@ -37,7 +40,7 @@ impl Download for Archives {
         } else {
             "ARCHIVE"
         };
-        std::fs::read(dx_testing::env_file(name)).map_err(|error| Error::new(error.to_string()))
+        fs::read(dx_testing::env_file(name)).map_err(|error| Error::new(error.to_string()))
     }
 }
 
@@ -54,8 +57,8 @@ fn set(location: &str) -> tempfile::TempDir {
 fn set_named(identity: &str, location: &str) -> tempfile::TempDir {
     let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
     let dir = tempfile::tempdir().expect("set directory");
-    std::fs::write(dir.path().join(&hub.manifest), MANIFEST).expect("manifest");
-    std::fs::write(
+    fs::write(dir.path().join(&hub.manifest), MANIFEST).expect("manifest");
+    fs::write(
         dir.path().join(hub.state.as_deref().expect("state")),
         state(identity, location),
     )
@@ -63,11 +66,11 @@ fn set_named(identity: &str, location: &str) -> tempfile::TempDir {
     dir
 }
 
-fn swift() -> std::path::PathBuf {
+fn swift() -> PathBuf {
     dx_testing::runfiles_root().join(dx_testing::env_text("SWIFT"))
 }
 
-fn lock(dir: &std::path::Path, archives: &Archives) -> Result<Outcome, Error> {
+fn lock(dir: &Path, archives: &Archives) -> Result<Outcome, Error> {
     let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
     let spec = Swift::spec(hub);
     let swift = swift();
@@ -108,7 +111,7 @@ fn a_pinned_package_writes_the_golden_lock() {
 fn bare(manifest: &str) -> tempfile::TempDir {
     let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
     let dir = tempfile::tempdir().expect("set directory");
-    std::fs::write(dir.path().join(&hub.manifest), manifest).expect("manifest");
+    fs::write(dir.path().join(&hub.manifest), manifest).expect("manifest");
     dir
 }
 
@@ -125,7 +128,7 @@ fn a_manifest_with_no_state_file_writes_the_golden_state_and_lock() {
         ]
     );
     let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
-    let state = std::fs::read_to_string(dir.path().join(hub.state.as_deref().expect("state")))
+    let state = fs::read_to_string(dir.path().join(hub.state.as_deref().expect("state")))
         .expect("state");
     assert_eq!(
         state,
@@ -172,7 +175,7 @@ fn an_unchanged_pin_is_kept_without_a_download() {
         Ok(Outcome::Written)
     );
     let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
-    std::fs::write(dir.path().join(&hub.manifest), format!("{MANIFEST}\n")).expect("manifest");
+    fs::write(dir.path().join(&hub.manifest), format!("{MANIFEST}\n")).expect("manifest");
     let archives = Archives(RefCell::default());
     assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
     assert_eq!(archives.0.borrow().as_slice(), Vec::<String>::new());

@@ -1,3 +1,4 @@
+use std::env;
 use std::io;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -48,7 +49,7 @@ pub fn missing(message: impl Into<String>) -> Failure {
 /// Implements process env.
 #[inline]
 pub fn process_env(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.is_empty())
+    env::var(name).ok().filter(|value| !value.is_empty())
 }
 
 #[must_use]

@@ -1,3 +1,4 @@
+use jsonschema::draft202012;
 use crate::*;
 use serde_json::{Value, json};
 
@@ -355,7 +356,7 @@ fn samples() -> Vec<Value> {
 
 #[test]
 fn every_event_sample_matches_the_schema() {
-    let validator = jsonschema::draft202012::new(&schema()).expect("schema compiles");
+    let validator = draft202012::new(&schema()).expect("schema compiles");
     let mut seen = Vec::new();
     for sample in samples() {
         let name = sample["event"].as_str().expect("event").to_owned();
@@ -373,7 +374,7 @@ fn every_event_sample_matches_the_schema() {
 
 #[test]
 fn an_unknown_field_fails_the_schema() {
-    let validator = jsonschema::draft202012::new(&schema()).expect("schema compiles");
+    let validator = draft202012::new(&schema()).expect("schema compiles");
     let mut event = started();
     event["extra"] = json!(1);
     assert!(!validator.is_valid(&event));
@@ -381,7 +382,7 @@ fn an_unknown_field_fails_the_schema() {
 
 #[test]
 fn an_unknown_field_on_a_finished_event_fails_the_schema() {
-    let validator = jsonschema::draft202012::new(&schema()).expect("schema compiles");
+    let validator = draft202012::new(&schema()).expect("schema compiles");
     let phase = nest_phase_event(finished(), "check", "resolve", "c1").expect("phase_finished");
     assert_eq!(phase["event"], "phase_finished");
     assert!(validator.is_valid(&phase), "{phase}");
@@ -395,7 +396,7 @@ fn an_unknown_field_on_a_finished_event_fails_the_schema() {
 
 #[test]
 fn command_finished_requires_a_status() {
-    let validator = jsonschema::draft202012::new(&schema()).expect("schema compiles");
+    let validator = draft202012::new(&schema()).expect("schema compiles");
     let mut event = finished();
     assert_eq!(event["status"], "ok");
     assert!(validator.is_valid(&event));

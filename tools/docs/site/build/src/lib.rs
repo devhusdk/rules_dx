@@ -6,6 +6,8 @@
     reason = "runs local tools that exit on their own"
 )]
 
+use core::error::Error;
+use std::env;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
@@ -101,7 +103,7 @@ impl fmt::Display for ArgsError {
     }
 }
 
-impl std::error::Error for ArgsError {}
+impl Error for ArgsError {}
 
 /// Why the book cannot be assembled or rendered.
 #[derive(Debug)]
@@ -279,9 +281,9 @@ impl fmt::Display for BuildError {
     }
 }
 
-impl std::error::Error for BuildError {
+impl Error for BuildError {
     #[inline]
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
             Self::OutsideApiTree { source, .. } => Some(source),
@@ -640,7 +642,7 @@ fn absolute(path: &str) -> PathBuf {
     if candidate.is_absolute() {
         return candidate;
     }
-    match std::env::current_dir() {
+    match env::current_dir() {
         Ok(cwd) => cwd.join(candidate),
         Err(_) => candidate,
     }

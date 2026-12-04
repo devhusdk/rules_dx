@@ -4,6 +4,9 @@
 
 pub mod rendered;
 
+use core::error::Error;
+use core::fmt::Display;
+use std::path::PathBuf;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
@@ -89,7 +92,7 @@ impl fmt::Display for ArgsError {
     }
 }
 
-impl std::error::Error for ArgsError {}
+impl Error for ArgsError {}
 
 fn parse_rendered(args: &[String]) -> Result<(rendered::Rendered, Vec<String>), ArgsError> {
     let mut rendered = rendered::Rendered::default();
@@ -108,7 +111,7 @@ fn parse_rendered(args: &[String]) -> Result<(rendered::Rendered, Vec<String>), 
             });
         };
         match flag.as_str() {
-            "--rendered" => rendered.root = std::path::PathBuf::from(value),
+            "--rendered" => rendered.root = PathBuf::from(value),
             "--forbid" => forbid.push(value.clone()),
             _ => return Err(ArgsError::Unknown { flag }),
         }
@@ -131,7 +134,7 @@ fn report(refusal: &str) -> i32 {
     1
 }
 
-fn reject(detail: impl std::fmt::Display, usage: impl std::fmt::Display) -> i32 {
+fn reject(detail: impl Display, usage: impl Display) -> i32 {
     eprintln!("site_check: {detail}\n{usage}");
     2
 }
@@ -267,9 +270,9 @@ impl fmt::Display for CheckError {
     }
 }
 
-impl std::error::Error for CheckError {
+impl Error for CheckError {
     #[inline]
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Read(error) => Some(error),
             Self::NoBookTitle

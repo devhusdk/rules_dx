@@ -3,6 +3,9 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
+use std::env;
+use std::fs;
+use std::process::Command;
 use dx_testing::env_file;
 use std::path::{Path, PathBuf};
 
@@ -96,18 +99,18 @@ impl Index {
 
 fn runfile(var: &str) -> PathBuf {
     let path = env_file(var);
-    std::fs::canonicalize(&path).unwrap_or_else(|error| panic!("{var} {}: {error}", path.display()))
+    fs::canonicalize(&path).unwrap_or_else(|error| panic!("{var} {}: {error}", path.display()))
 }
 
 fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
+        fs::create_dir_all(parent).unwrap_or_else(|error| panic!("mkdir: {error}"));
     }
-    std::fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
 fn read(path: &Path) -> Option<Vec<u8>> {
-    std::fs::read(path).ok()
+    fs::read(path).ok()
 }
 
 struct Consumer {
@@ -129,7 +132,7 @@ impl Consumer {
             .map(|file| {
                 let path = base.join(file);
                 let name = file.split('-').next().unwrap_or_default();
-                let built = std::process::Command::new(&python)
+                let built = Command::new(&python)
                     .arg("-c")
                     .arg(WHEEL_SCRIPT)
                     .arg(&path)
@@ -139,7 +142,7 @@ impl Consumer {
                         panic!("build wheel with {}: {error}", python.display())
                     });
                 assert!(built.success(), "wheel build failed");
-                let bytes = std::fs::read(&path)
+                let bytes = fs::read(&path)
                     .unwrap_or_else(|error| panic!("wheel {}: {error}", path.display()));
                 (file.to_owned(), bytes)
             })
@@ -158,7 +161,7 @@ impl Consumer {
         write(&ambient.join("xdg/uv/uv.toml"), HOSTILE_CONFIG);
         #[cfg(unix)]
         {
-            std::fs::create_dir_all(ambient.join("bin")).expect("bin dir");
+            fs::create_dir_all(ambient.join("bin")).expect("bin dir");
             let fake = ambient.join("bin/uv");
             dx_testing::executable_script(
                 &fake,
@@ -195,10 +198,10 @@ impl Consumer {
         let home = self.ambient.join("home").to_string_lossy().into_owned();
         let xdg = self.ambient.join("xdg").to_string_lossy().into_owned();
         let mut entries = vec![self.ambient.join("bin")];
-        entries.extend(std::env::split_paths(
-            &std::env::var_os("PATH").unwrap_or_default(),
+        entries.extend(env::split_paths(
+            &env::var_os("PATH").unwrap_or_default(),
         ));
-        let path = std::env::join_paths(entries)
+        let path = env::join_paths(entries)
             .unwrap_or_else(|error| panic!("PATH: {error}"))
             .to_string_lossy()
             .into_owned();

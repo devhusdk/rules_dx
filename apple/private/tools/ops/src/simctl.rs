@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::Path;
 
 use crate::util::{
@@ -87,7 +88,7 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
     let work = scratch(env, "simctl")?;
     unzip(app_path, work.path())
         .map_err(|error| reject(format!("{app} does not unpack: {error}")))?;
-    let mut bundles: Vec<_> = std::fs::read_dir(work.path().join("Payload"))
+    let mut bundles: Vec<_> = fs::read_dir(work.path().join("Payload"))
         .map(|entries| {
             entries
                 .filter_map(Result::ok)

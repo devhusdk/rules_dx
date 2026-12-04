@@ -1,4 +1,7 @@
 //! The ops test crate.
+use std::env;
+use std::fs;
+use std::path::PathBuf;
 use dx_android_ops::util::Captured;
 use dx_android_ops::{adb, apk_set, check, sign};
 
@@ -137,36 +140,36 @@ fn check_names_signature_entries_and_base_libraries() {
 
 #[test]
 fn check_reads_every_entry_back() {
-    let dir = std::path::PathBuf::from(std::env::var("TEST_TMPDIR").unwrap());
+    let dir = PathBuf::from(env::var("TEST_TMPDIR").unwrap());
     let good = dir.join("good.zip");
     let mut writer = dx_archive_testing::RawZip::new();
     writer
         .add_file("AndroidManifest.xml", b"manifest bytes")
         .unwrap();
     writer.add_dir("META-INF").unwrap();
-    std::fs::write(&good, writer.finish().unwrap()).unwrap();
+    fs::write(&good, writer.finish().unwrap()).unwrap();
     assert!(check::entries_intact(&good));
-    let mut bytes = std::fs::read(&good).unwrap();
+    let mut bytes = fs::read(&good).unwrap();
     let at = bytes
         .windows(8)
         .position(|window| window == b"manifest")
         .unwrap();
     bytes[at] ^= 0xff;
     let bad = dir.join("bad.zip");
-    std::fs::write(&bad, bytes).unwrap();
+    fs::write(&bad, bytes).unwrap();
     assert!(!check::entries_intact(&bad));
     assert!(!check::entries_intact(&dir.join("missing.zip")));
 }
 
 #[test]
 fn check_refuses_a_dot_dot_member() {
-    let dir = std::path::PathBuf::from(std::env::var("TEST_TMPDIR").unwrap());
+    let dir = PathBuf::from(env::var("TEST_TMPDIR").unwrap());
     let package = dir.join("up.zip");
     let mut writer = dx_archive_testing::RawZip::new();
     writer
         .add_file("../AndroidManifest.xml", b"manifest bytes")
         .unwrap();
-    std::fs::write(&package, writer.finish().unwrap()).unwrap();
+    fs::write(&package, writer.finish().unwrap()).unwrap();
     assert!(!check::entries_intact(&package));
 }
 

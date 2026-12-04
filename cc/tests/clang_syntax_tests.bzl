@@ -1,6 +1,6 @@
 """Unit tests for the clang_syntax argv rewrite."""
 
-load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_source", "clang_tidy_argv", "cuda_tidy_argv")
+load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_source", "clang_tidy_argv", "cuda_include_dirs", "cuda_tidy_argv")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core/private/testing:defs.bzl", "expect_equal", "starlark_test")
 
@@ -179,6 +179,19 @@ def clang_syntax_unit_tests(name, **kwargs):
                 "clang-tidy projects clang-cl and keeps its flags in order",
                 clang_tidy_argv("tidy", ["clang-cl.exe", "-c", "a.c", "/Foa.obj", "/std:c++17", "-m64"], "a.c", _CLANG_CL, "q/.clang-tidy").argv,
                 ["tidy", "--config-file=q/.clang-tidy", "--header-filter=", "a.c", "--", "--driver-mode=cl", "--target=x86_64-pc-windows-msvc", "/std:c++17", "-m64"],
+            ),
+            expect_equal(
+                "clang-tidy spells GNU standards the way clang-cl takes them",
+                clang_tidy_argv("tidy", ["clang-cl.exe", "-c", "a.cc", "-std=c++17", "--std=gnu++20", "-std=gnu11"], "a.cc", _CLANG_CL).argv[-3:],
+                ["/std:c++17", "/std:c++20", "/std:c11"],
+            ),
+            expect_equal(
+                "CUDA: include dirs the execroot lacks are dropped",
+                cuda_include_dirs(
+                    ["external/cccl/include", "bazel-out/bin/external/cccl", "bazel-out/bin/gen/include"],
+                    ["external/cccl/include/a.h", "bazel-out/bin/gen/include/b.h"],
+                ),
+                ["external/cccl/include", "bazel-out/bin/gen/include"],
             ),
             expect_equal(
                 "clang-tidy names precompiled headers for MSVC",

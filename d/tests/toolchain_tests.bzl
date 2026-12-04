@@ -3,10 +3,7 @@
 load("//core/private/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
 load("//d/private/toolchain:ldmd2.bzl", "ldmd2_descriptor")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_VERSION")
-load("//d/private/toolchain:repos.bzl", "ldc_build", "ldc_required_paths", "ldc_runtime", "ldc_stub_build")
-
-def _targets(build):
-    return sorted([part.split('"')[0] for part in build.split('name = "')[1:]])
+load("//d/private/toolchain:repos.bzl", "ldc_required_paths", "ldc_runtime")
 
 def _checks():
     linux = LDC_CELLS["linux_x86_64"]
@@ -24,7 +21,6 @@ def _checks():
         expect_true("windows has no launcher", not any([cell.wrapper for cell in windows]) and linux.wrapper),
         expect_equal("linux has no runtime deps", linux.runtime_deps, []),
         expect_contains("windows refuses legacy stdio", LDC_CELLS["windows_x86_64"].linkopts, "/NODEFAULTLIB:legacy_stdio_definitions.lib"),
-        expect_equal("a stub cell declares the targets its real cell does", [name for name in _targets(ldc_build(windows[0])) if name not in ["compiler_files", "druntime_import"]], _targets(ldc_stub_build())),
         expect_equal("descriptor with closure", ldmd2_descriptor("k", "c"), "program=k\ncwd=-fdebug-prefix-map=\t=.\nenv_dir=LD_LIBRARY_PATH\tc\n"),
         expect_equal("descriptor without closure", ldmd2_descriptor("k", ""), "program=k\ncwd=-fdebug-prefix-map=\t=.\n"),
     ]

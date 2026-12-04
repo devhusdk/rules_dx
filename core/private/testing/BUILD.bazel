@@ -5,6 +5,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "host_placeholder.bzl",
         "providers.bzl",
         "sdk_selection.bzl",
     ],

@@ -4,6 +4,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
 load("//core/private/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
+load("//core/private/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources", "toolchain_choice")
 load("//ocaml/private:dune.bzl", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_upstream_tags", "ocaml_with_defaults")
@@ -123,6 +124,12 @@ alias(
         ":macos_arm64_exec": "@dx_ocaml_toolchains__macos_arm64//:bin/ocamlc.opt",
         "//conditions:default": ":ocamlc_unsupported",
     }),
+)
+
+host_placeholder_test(
+    name = "ocamlc_placeholder",
+    placeholder = "ocamlc_unsupported",
+    tool = ":ocamlc",
 )
 
 filegroup(

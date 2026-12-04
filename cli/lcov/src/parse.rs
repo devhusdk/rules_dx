@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use super::LcovError;
-use lcov::record::ParseRecordError;
 use lcov::Record;
+use lcov::record::ParseRecordError;
 
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 /// The file hits type.

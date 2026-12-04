@@ -101,10 +101,7 @@ mod tests {
         let manifest = format!("excluded_artifacts = [\"org.example:skip\"]\n\n{MANIFEST}");
         let rendered = config(&manifest, &[]).expect("config");
         let parsed: Value = from_str(&rendered).expect("json");
-        assert_eq!(
-            parsed["globalExclusions"],
-            json!(["org.example:skip"])
-        );
+        assert_eq!(parsed["globalExclusions"], json!(["org.example:skip"]));
     }
 
     #[test]

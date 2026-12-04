@@ -129,12 +129,12 @@ fn test_binary() -> Result<PathBuf, String> {
 }
 
 fn status(command: &mut Command) -> Result<ExitCode, String> {
-    let status = command
-        .status()
-        .map_err(|error| format!(
+    let status = command.status().map_err(|error| {
+        format!(
             "cannot run {}: {error}",
             command.get_program().to_string_lossy()
-        ))?;
+        )
+    })?;
     Ok(match status.code() {
         Some(0) => ExitCode::SUCCESS,
         Some(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),

@@ -43,7 +43,12 @@ mod tests {
         }
         let map = symbol(&shard, "shop.v1.Order.labels");
         assert_eq!(map.signature_text, "map<string, string> labels = 4;");
-        assert!(!shard.symbols.iter().any(|sym| sym.id.contains("LabelsEntry")));
+        assert!(
+            !shard
+                .symbols
+                .iter()
+                .any(|sym| sym.id.contains("LabelsEntry"))
+        );
         let watch = symbol(&shard, "shop.v1.Shop.Watch");
         assert_eq!(
             watch.signature_text,

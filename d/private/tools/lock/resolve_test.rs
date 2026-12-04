@@ -2,15 +2,15 @@
 
 #[cfg(test)]
 mod tests {
-    use serde_json as _;
     use core::cell::RefCell;
+    use serde_json as _;
     use std::fs;
     use std::io;
     use std::path::Path;
 
     use dub_lock::Dub;
-    use dx_lock::{Args, Download, Error, Outcome, run};
     use dx_archive::ZipWriter;
+    use dx_lock::{Args, Download, Error, Outcome, run};
     use dx_lock_testing::NoFetch;
     use tempfile::TempDir;
 
@@ -25,9 +25,9 @@ mod tests {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             self.0.borrow_mut().push(url.to_owned());
             match url {
-                "https://code.dlang.org/api/packages/silly/versions" => {
-                    Ok(br#"["~master", "1.0.0", "1.1.0", "1.1.1", "1.2.0", "2.0.0-rc.1"]"#.to_vec())
-                }
+                "https://code.dlang.org/api/packages/silly/versions" => Ok(
+                    br#"["~master", "1.0.0", "1.1.0", "1.1.1", "1.2.0", "2.0.0-rc.1"]"#.to_vec(),
+                ),
                 "https://code.dlang.org/api/packages/base/versions" => {
                     Ok(br#"["0.1.0", "0.2.0", "0.2.3", "0.3.0"]"#.to_vec())
                 }

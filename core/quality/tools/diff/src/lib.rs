@@ -56,8 +56,7 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<i32, String> {
         return Err(USAGE.to_owned());
     }
     let read = |path: &OsString| {
-        fs::read(Path::new(path))
-            .map_err(|error| format!("{}: {error}", path.to_string_lossy()))
+        fs::read(Path::new(path)).map_err(|error| format!("{}: {error}", path.to_string_lossy()))
     };
     let text = unified(
         &old.to_string_lossy(),

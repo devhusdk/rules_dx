@@ -61,9 +61,10 @@ fn symbolize(
         addresses.push('\n');
     }
     let input = scratch.join("addresses.txt");
-    fs::write(&input, addresses).map_err(|error| format!("cannot write {}: {error}", input.display()))?;
-    let stdin =
-        fs::File::open(&input).map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+    fs::write(&input, addresses)
+        .map_err(|error| format!("cannot write {}: {error}", input.display()))?;
+    let stdin = fs::File::open(&input)
+        .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
     let out = checked(
         Command::new(symbolizer).args(&args).stdin(stdin),
         "llvm-symbolizer",
@@ -89,7 +90,7 @@ fn run(args: &[OsString]) -> Result<u8, String> {
         configured
     }
     .status()
-        .map_err(|error| format!("cannot run {}: {error}", test.display()))?;
+    .map_err(|error| format!("cannot run {}: {error}", test.display()))?;
     let code = status
         .code()
         .and_then(|code| u8::try_from(code).ok())

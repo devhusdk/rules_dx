@@ -69,8 +69,7 @@ mod tests {
 
         let mut queue = VecDeque::new();
         let bin = toolchain.join("usr/bin");
-        for entry in
-            fs::read_dir(&bin).unwrap_or_else(|error| panic!("{}: {error}", bin.display()))
+        for entry in fs::read_dir(&bin).unwrap_or_else(|error| panic!("{}: {error}", bin.display()))
         {
             let path = entry.expect("usr/bin entry").path();
             let name = path

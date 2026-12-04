@@ -49,11 +49,7 @@ mod tests {
         }
         assert!(facts["runtime"].is_string(), "{facts}");
         assert!(facts["device"].is_null(), "{facts}");
-        assert_eq!(
-            facts["checks"],
-            json!([]),
-            "{facts}"
-        );
+        assert_eq!(facts["checks"], json!([]), "{facts}");
         let line = run
             .stdout
             .lines()

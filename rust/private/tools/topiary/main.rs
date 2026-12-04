@@ -93,7 +93,10 @@ fn first_syntax_error(lang: Lang, source: &str) -> Result<Option<(usize, usize)>
     while let Some(node) = stack.pop() {
         if node.is_error() || node.is_missing() {
             let point = node.start_position();
-            return Ok(Some((point.row.saturating_add(1), point.column.saturating_add(1))));
+            return Ok(Some((
+                point.row.saturating_add(1),
+                point.column.saturating_add(1),
+            )));
         }
         if node.has_error() {
             let mut cursor = node.walk();
@@ -158,8 +161,9 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--write" => parsed.write = true,
             "--language" => {
                 let name = args.next().ok_or("--language needs a value")?;
-                parsed.language =
-                    Some(Lang::from_name(&name).ok_or_else(|| format!("unknown language `{name}`"))?);
+                parsed.language = Some(
+                    Lang::from_name(&name).ok_or_else(|| format!("unknown language `{name}`"))?,
+                );
             }
             flag if flag.starts_with("--") => return Err(format!("unknown flag `{flag}`")),
             _ => parsed.files.push(arg),
@@ -176,7 +180,9 @@ fn run(args: &Args) -> u8 {
     let mut failed = false;
     for path in &args.files {
         let Some(lang) = args.language.or_else(|| Lang::from_path(path)) else {
-            stderr_line(&format!("{path}: error: unsupported file extension (expected .ml or .mli)"));
+            stderr_line(&format!(
+                "{path}: error: unsupported file extension (expected .ml or .mli)"
+            ));
             failed = true;
             continue;
         };
@@ -237,7 +243,9 @@ mod tests {
     fn dirty_input_is_reformatted() {
         match format_source(Lang::Ocaml, "let   x=1\n") {
             Outcome::Changed(out) => assert_eq!(out, "let x = 1\n"),
-            other @ (Outcome::Clean | Outcome::Syntax { line: _, column: _ } | Outcome::Error(_)) => {
+            other @ (Outcome::Clean
+            | Outcome::Syntax { line: _, column: _ }
+            | Outcome::Error(_)) => {
                 panic!("unexpected {other:?}")
             }
         }

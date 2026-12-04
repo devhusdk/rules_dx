@@ -15,7 +15,8 @@ mod tests {
     use std::fs;
 
     fn fixture() -> DocIr {
-        let bytes = fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("read the fixture shard");
+        let bytes =
+            fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("read the fixture shard");
         decode_shard(&bytes).expect("the fixture shard decodes")
     }
 
@@ -49,7 +50,10 @@ mod tests {
             .iter()
             .find(|sym| sym.id == "typescript:geometry:scale#1")
             .expect("the first overload");
-        let aliases = first.relations.as_ref().map(|rel| rel.reexported_as.clone());
+        let aliases = first
+            .relations
+            .as_ref()
+            .map(|rel| rel.reexported_as.clone());
         assert_eq!(
             aliases,
             Some(vec!["typescript:geometry:resize".to_owned()]),

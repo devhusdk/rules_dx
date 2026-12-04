@@ -19,8 +19,7 @@ fn warn(message: &str) {
 }
 
 fn main() -> ExitCode {
-    let Some(workspace) =
-        env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty())
+    let Some(workspace) = env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty())
     else {
         warn("BUILD_WORKSPACE_DIRECTORY is unset; run it with `bazel run //tools/repin_all`");
         return ExitCode::from(2_u8);
@@ -57,9 +56,7 @@ fn main() -> ExitCode {
 }
 
 fn resolve_dx() -> Option<PathBuf> {
-    let rel = env::var("DX_REPIN_DX")
-        .ok()
-        .filter(|rel| !rel.is_empty())?;
+    let rel = env::var("DX_REPIN_DX").ok().filter(|rel| !rel.is_empty())?;
     let runfiles = Runfiles::create().ok()?;
     runfiles.rlocation(rel).filter(|path| path.exists())
 }

@@ -1,11 +1,14 @@
 use crate::{output_findings, strip_outputs};
+use std::io::Result;
 
 const USAGE: &str = "usage: quality_notebook outputs [--fix] FILE...";
 
+/// Run cli.
+#[inline]
 pub fn run_cli(
     args: &[String],
-    read: &dyn Fn(&str) -> std::io::Result<Vec<u8>>,
-    write: &mut dyn FnMut(&str, &[u8]) -> std::io::Result<()>,
+    read: &dyn Fn(&str) -> Result<Vec<u8>>,
+    write: &mut dyn FnMut(&str, &[u8]) -> Result<()>,
     out: &mut dyn FnMut(&str),
     err: &mut dyn FnMut(&str),
 ) -> i32 {
@@ -89,8 +92,9 @@ pub fn run_cli(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
     use std::collections::HashMap;
+    use std::io::Error;
 
     const DIRTY: &str = "{\"cells\": [{\"cell_type\": \"code\", \"execution_count\": 1, \"metadata\": {}, \"outputs\": [{\"output_type\": \"stream\"}], \"source\": []}], \"metadata\": {}, \"nbformat\": 4}";
 
@@ -101,23 +105,23 @@ mod tests {
         let store: RefCell<HashMap<String, String>> = RefCell::new(
             files
                 .iter()
-                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
                 .collect(),
         );
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        let args: Vec<String> = args.iter().map(|text| (*text).to_owned()).collect();
         let code = run_cli(
             &args,
             &|path| {
                 store
                     .borrow()
                     .get(path)
-                    .map(|s| s.clone().into_bytes())
-                    .ok_or_else(|| std::io::Error::other("missing"))
+                    .map(|text| text.clone().into_bytes())
+                    .ok_or_else(|| Error::other("missing"))
             },
             &mut |path, bytes| {
-                store
+                let _unused = store
                     .borrow_mut()
                     .insert(path.to_owned(), String::from_utf8_lossy(bytes).into_owned());
                 Ok(())

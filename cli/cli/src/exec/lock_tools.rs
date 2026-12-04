@@ -129,7 +129,7 @@ mod tests {
         ];
         for (name, reply, failure, keys) in cases {
             let probed = match reply {
-                Some(reply) => probe(&reply, Path::new("."), &head(), &["//a:lock", "//b:lock"]),
+                Some(reply_inner) => probe(&reply_inner, Path::new("."), &head(), &["//a:lock", "//b:lock"]),
                 None => probe(&Missing, Path::new("."), &head(), &["//a:lock", "//b:lock"]),
             };
             let mut found: Vec<_> = probed.answers.keys().cloned().collect();

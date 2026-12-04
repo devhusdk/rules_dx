@@ -1571,7 +1571,7 @@ pub(in super) fn announce_profile(
         })
         .map(|report| profile_report::Report { totals, ..report });
     let report_2 = match report {
-        Ok(report) => report,
+        Ok(report_inner) => report_inner,
         Err(error) => {
             let message = format!("could not read the build profile {trace}: {error}");
             if invocation.output == OutputMode::Json {

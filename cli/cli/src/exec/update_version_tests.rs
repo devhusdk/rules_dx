@@ -1348,8 +1348,8 @@ fn gha_tag_failed_lookup_does_not_widen() {
             "jobs:\n  b:\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n",
         );
         match body {
-            Some(body) => {
-                harness.write_source("commit.json", body);
+            Some(body_inner) => {
+                harness.write_source("commit.json", body_inner);
                 harness.edit_commit_json =
                     Some(harness.workspace.join("commit.json").display().to_string());
             }

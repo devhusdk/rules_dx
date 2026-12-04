@@ -1077,8 +1077,8 @@ fn security_rejects_the_spdx_report() {
     let invocation = parse(&["security".to_owned(), "--report=spdx=x".to_owned()]);
     match invocation {
         Err(error) => assert!(error.to_string().contains("spdx"), "{error}"),
-        Ok(invocation) => {
-            let (code, _, _) = harness.execute_with(&invocation, &runner);
+        Ok(invocation_inner) => {
+            let (code, _, _) = harness.execute_with(&invocation_inner, &runner);
             assert_ne!(code, 0_i32);
         }
     }

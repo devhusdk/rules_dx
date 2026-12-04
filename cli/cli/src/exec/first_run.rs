@@ -92,7 +92,7 @@ pub fn first_run(
         }
     }
     let roots_2 = match roots {
-        Some(roots) => roots,
+        Some(roots_inner) => roots_inner,
         None if rc_moves_output_root(workspace, env_get) => return None,
         None => dx_worktree::host::default_output_roots(env_get),
     };

@@ -156,7 +156,7 @@ fn report(
     err: &mut dyn Write,
 ) -> Result<bool, i32> {
     let notice = match cached {
-        Ok(cached) => notice(cached),
+        Ok(cached_inner) => notice(cached_inner),
         Err(message) => {
             NoticeEvent::warning(CODE_DX_NOT_CACHED, format!("could not cache dx: {message}"))
         }

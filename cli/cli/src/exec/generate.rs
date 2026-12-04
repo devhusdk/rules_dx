@@ -2220,18 +2220,18 @@ fn report_seed(
 ) {
     let written = fs::metadata(workspace.join(lock)).is_ok_and(|meta| meta.len() > 0);
     match status {
-        Ok(status) if status.code == Some(0_i32) && written => {
+        Ok(status_inner) if status_inner.code == Some(0_i32) && written => {
             wiring.info(err, format!("wrote {lock}"));
         }
-        Ok(status) if status.code == Some(0_i32) => wiring.failed(
+        Ok(status_inner) if status_inner.code == Some(0_i32) => wiring.failed(
             err,
             format!("{lock} is still empty after {tool}; run dx generate --apply again"),
         ),
-        Ok(status) => wiring.failed(
+        Ok(status_inner) => wiring.failed(
             err,
             format!(
                 "{lock} not written: {tool} exited {}; run dx generate --apply again",
-                status
+                status_inner
                     .code
                     .map_or_else(|| "by signal".to_owned(), |code| code.to_string())
             ),
@@ -2250,7 +2250,7 @@ fn wire(
     plan: Result<(Vec<String>, Option<dx_adopt::ModuleEdit>), dx_adopt::AdoptError>,
 ) {
     let (notes, edit) = match plan {
-        Ok(plan) => plan,
+        Ok(plan_inner) => plan_inner,
         Err(error) => {
             wiring.failed(err, format!("{what} not wired: {error}"));
             return;

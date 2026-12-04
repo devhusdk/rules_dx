@@ -35,13 +35,10 @@ pub enum Freshness {
     /// Current.
     Current,
     /// Stale.
-    /// Stale.
-    /// Stale.
-    /// Stale.
-    /// Stale.
-    /// Stale.
-    /// Stale.
-    Stale { code: i32 },
+    Stale {
+        /// Exit code.
+        code: i32,
+    },
 }
 
 /// Tidiness.
@@ -61,50 +58,43 @@ pub enum Tidiness {
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum RefreshError {
     /// Exited.
-    /// Exited.
-    /// Exited.
-    /// Exited.
-    /// Exited.
-    /// Exited.
-    /// Exited.
     #[error("`{argv}` exited {code}")]
-    Exited { argv: String, code: i32 },
-    /// Read.
-    /// Read.
-    /// Read.
-    /// Read.
-    /// Read.
-    /// Read.
+    Exited {
+        /// Command line.
+        argv: String,
+        /// Exit code.
+        code: i32,
+    },
     /// Read.
     #[error("cannot read {path}: {message}")]
-    Read { path: String, message: String },
-    /// Restore.
-    /// Restore.
-    /// Restore.
-    /// Restore.
-    /// Restore.
-    /// Restore.
+    Read {
+        /// Path.
+        path: String,
+        /// Message.
+        message: String,
+    },
     /// Restore.
     #[error("cannot restore {path}: {message}")]
-    Restore { path: String, message: String },
-    /// Signaled.
-    /// Signaled.
-    /// Signaled.
-    /// Signaled.
-    /// Signaled.
-    /// Signaled.
+    Restore {
+        /// Path.
+        path: String,
+        /// Message.
+        message: String,
+    },
     /// Signaled.
     #[error("`{argv}` was stopped by a signal")]
-    Signaled { argv: String },
-    /// Spawn.
-    /// Spawn.
-    /// Spawn.
-    /// Spawn.
-    /// Spawn.
-    /// Spawn.
+    Signaled {
+        /// Command line.
+        argv: String,
+    },
     /// Spawn.
     #[error("cannot run `{argv}`: {message}")]
-    Spawn { argv: String, message: String },
+    Spawn {
+        /// Command line.
+        argv: String,
+        /// Message.
+        message: String,
+    },
 }
 
 /// Argv.
@@ -229,7 +219,7 @@ fn module_files(workspace: &Path) -> Result<Vec<PathBuf>, RefreshError> {
         let path = workspace.join(&rel);
         read(&path)
             .map_err(|error| error.to_string())?
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .map(|content| String::from_utf8_lossy(&content).into_owned())
             .ok_or_else(|| format!("{rel} does not exist"))
     };
     let files =
@@ -240,7 +230,7 @@ fn module_files(workspace: &Path) -> Result<Vec<PathBuf>, RefreshError> {
             }
         })?;
     let mut paths = vec![root];
-    for label in files.iter().filter_map(|(label, _)| label.as_deref()) {
+    for label in files.iter().filter_map(|entry| entry.0.as_deref()) {
         let rel = dx_module_bazel::label_path(label).map_err(|message| RefreshError::Read {
             path: label.to_owned(),
             message,
@@ -278,9 +268,10 @@ pub fn tidy(
     ]);
     let joined = argv.join(" ");
     let ran = runner.run(&argv, workspace, &[]);
-    let keep = apply && matches!(&ran, Ok(status) if status.code == Some(0i32));
+    let keep = apply && matches!(ran, Ok(ref status) if status.code == Some(0i32));
     let mut changed = false;
-    for (path, bytes) in &before {
+    for entry in &before {
+        let (path, bytes) = (&entry.0, &entry.1);
         if read(path)?.as_deref() == Some(bytes.as_slice()) {
             continue;
         }

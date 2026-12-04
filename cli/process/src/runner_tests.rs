@@ -6,6 +6,8 @@ use core::time::Duration;
 use dx_atomic_fs::lease;
 use std::fs;
 use std::io;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -89,7 +91,9 @@ fn bad_invocations_are_errors() {
     let empty = runner().run(&[], cwd, &[]).expect_err("empty argv");
     assert_eq!(empty.kind(), io::ErrorKind::InvalidInput);
     let missing = ["/nonexistent/dx-runner-binary".to_owned()];
-    assert!(runner().run(&missing, cwd, &[]).is_err());
+    let _error = runner()
+        .run(&missing, cwd, &[])
+        .expect_err("missing program");
 }
 
 #[test]
@@ -133,12 +137,15 @@ fn stream_spec_follows_flags() {
     let cwd = scratch.path();
     let argv = probe_argv(&[]);
     let hermetic = stream_spec(&argv, cwd, &[("A", "b")], true, true, Vec::new(), true);
-    assert!(matches!(hermetic.env, EnvPolicy::Controlled { vars: _ }));
+    assert!(matches!(
+        hermetic.env,
+        EnvPolicy::Controlled { vars: _vars }
+    ));
     assert!(matches!(hermetic.stdout, StreamOutput::Inherit));
     assert!(matches!(hermetic.stdin, StreamStdin::Inherit));
     assert!(matches!(hermetic.stderr, StreamOutput::Inherit));
     let plain = stream_spec(&argv, cwd, &[], false, false, Vec::new(), true);
-    assert!(matches!(plain.env, EnvPolicy::Inherited { extra: _ }));
+    assert!(matches!(plain.env, EnvPolicy::Inherited { extra: _extra }));
     assert!(matches!(plain.stdout, StreamOutput::Forward(_)));
     let bazel = ["bazel".to_owned(), "run".to_owned()];
     let _tail = stderr_tail::tail_lock();
@@ -169,7 +176,7 @@ fn bazel_probe(dir: &Path) -> String {
     let link = {
         let link = dir.join("bazel-probe");
         let target = fs::canonicalize(&probe).expect("canonical probe");
-        std::os::unix::fs::symlink(&target, &link).expect("link probe");
+        symlink(&target, &link).expect("link probe");
         link
     };
     #[cfg(not(unix))]
@@ -186,13 +193,13 @@ fn bazel_probe(dir: &Path) -> String {
 
 #[test]
 fn a_withdrawable_bazel_build_keeps_its_stderr() {
-    let _fork = dx_testing::forking();
     use std::io::IsTerminal as _;
+    let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
-    let scratch = dx_test_scratch::scratch("dx-runner-bazel-tail").unwrap();
+    let tail_scratch = dx_test_scratch::scratch("dx-runner-bazel-tail").unwrap();
     let argv = [
-        bazel_probe(scratch.path()),
+        bazel_probe(tail_scratch.path()),
         "--stderr-text=lockfile_mode=error".to_owned(),
         "--exit-code=1".to_owned(),
     ];
@@ -201,7 +208,7 @@ fn a_withdrawable_bazel_build_keeps_its_stderr() {
     let status = runner()
         .run_withdrawable(&argv, cwd, &[], &|| false)
         .expect("withdrawable");
-    assert_eq!(status.and_then(|status| status.code), Some(1i32));
+    assert_eq!(status.and_then(|finished| finished.code), Some(1i32));
     let tail = stderr_tail::last_bazel_stderr();
     assert!(!tail.contains("an earlier run"));
     if !io::stderr().is_terminal() {
@@ -251,8 +258,8 @@ fn run_app_hands_held_lock_to_detached_descendant() {
     let _serial = dx_testing::spawning();
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
-    let scratch = dx_test_scratch::scratch("dx-run-app-held").unwrap();
-    let path = scratch.path().join("busy");
+    let held_scratch = dx_test_scratch::scratch("dx-run-app-held").unwrap();
+    let path = held_scratch.path().join("busy");
     let held = lease::try_lock_file_shared(&path, true)
         .expect("lock")
         .expect("free");
@@ -274,8 +281,8 @@ fn holding_run_does_not_inherit_held() {
     let _serial = dx_testing::spawning();
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();
-    let scratch = dx_test_scratch::scratch("dx-holding-run").unwrap();
-    let path = scratch.path().join("busy");
+    let holding_scratch = dx_test_scratch::scratch("dx-holding-run").unwrap();
+    let path = holding_scratch.path().join("busy");
     let held = lease::try_lock_file_shared(&path, true)
         .expect("lock")
         .expect("free");
@@ -315,7 +322,9 @@ fn lock_holders(path: &Path) -> String {
         let Some(index) = fields.iter().position(|field| field.ends_with(&suffix)) else {
             continue;
         };
-        let pid = fields[index - 1];
+        let Some(pid) = fields.get(index.saturating_sub(1)) else {
+            continue;
+        };
         let cmdline = fs::read(format!("/proc/{pid}/cmdline"))
             .map(|raw| String::from_utf8_lossy(&raw).replace('\0', " "))
             .unwrap_or_default();

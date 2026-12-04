@@ -1,6 +1,7 @@
 #[cfg(test)]
 #[path = "rc_sections_tests.rs"]
 mod rc_sections_tests;
+use alloc::collections::BTreeSet;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -123,7 +124,9 @@ fn startup_output_paths_for_os(
     let last = |name: &str| {
         let mut found: Option<&str> = None;
         for (index, token) in tokens.iter().enumerate() {
-            if let Some(value) = flag_value(token, tokens.get(index + 1).copied(), name) {
+            if let Some(value) =
+                flag_value(token, tokens.get(index.saturating_add(1)).copied(), name)
+            {
                 found = Some(value);
             }
         }
@@ -199,7 +202,7 @@ pub(super) fn effective_options(lines: &[Line], command: &str, flags: &[String])
 }
 
 pub(super) fn config_names(lines: &[Line]) -> Vec<String> {
-    let names: std::collections::BTreeSet<&str> = lines
+    let names: BTreeSet<&str> = lines
         .iter()
         .filter_map(|line| line.config.as_deref())
         .collect();
@@ -223,12 +226,18 @@ pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
 pub(super) fn last_disk_cache(options: &[String]) -> Option<Option<&str>> {
     let mut winner = None;
     for (index, option) in options.iter().enumerate() {
-        let next = options.get(index + 1).map(String::as_str);
-        if sets_flag(option, "--nodisk_cache") {
-            winner = Some(None);
-        } else if sets_flag(option, "--disk_cache") {
-            let value = flag_value(option, next, "--disk_cache").filter(|value| !value.is_empty());
-            winner = Some(value);
+        let next = options.get(index.saturating_add(1)).map(String::as_str);
+        match (
+            sets_flag(option, "--nodisk_cache"),
+            sets_flag(option, "--disk_cache"),
+        ) {
+            (true, _) => winner = Some(None),
+            (false, true) => {
+                let value =
+                    flag_value(option, next, "--disk_cache").filter(|value| !value.is_empty());
+                winner = Some(value);
+            }
+            (false, false) => {}
         }
     }
     winner
@@ -274,13 +283,18 @@ pub fn explicit_rc_files(
         };
         if let Some(path) = option.strip_prefix("--bazelrc=") {
             flag_paths.push(path.to_owned());
-        } else if option == "--bazelrc"
-            && let Some(path) = startup.get(index + 1)
-        {
-            flag_paths.push(path.clone());
-            index += 1;
+        } else {
+            let separate = if option == "--bazelrc" {
+                startup.get(index.saturating_add(1))
+            } else {
+                None
+            };
+            if let Some(path) = separate {
+                flag_paths.push(path.clone());
+                index = index.saturating_add(1);
+            }
         }
-        index += 1;
+        index = index.saturating_add(1);
     }
     env_paths
         .iter()
@@ -305,17 +319,24 @@ fn load(
     let Some(text) = read_file(path) else {
         return;
     };
-    for line in logical_lines(&text) {
-        let line = line.as_str();
+    for logical in logical_lines(&text) {
+        let line = logical.as_str();
         let words = tokenize(line);
-        let Some((first, tail)) = words.split_first() else {
+        let Some((head, tail)) = words.split_first() else {
             continue;
         };
-        let first = first.as_str();
+        let first = head.as_str();
         if matches!(first, "import" | "try-import") {
             let rest = line.get(first.len()..).unwrap_or_default().trim();
             let target = import_path(unquote(rest), workspace);
-            load(&target, workspace, read_file, seen, depth + 1, lines);
+            load(
+                &target,
+                workspace,
+                read_file,
+                seen,
+                depth.saturating_add(1),
+                lines,
+            );
             continue;
         }
         let (command, config) = match first.split_once(':') {
@@ -358,7 +379,7 @@ fn expand_config(
     }
     stack.push(name.to_owned());
     expand(lines, levels, Some(name), stack, out);
-    stack.pop();
+    drop(stack.pop());
 }
 
 fn expand_tokens(
@@ -376,14 +397,14 @@ fn expand_tokens(
         if let Some(name) = token.strip_prefix("--config=") {
             expand_config(lines, levels, name, stack, out);
         } else if token == "--config" {
-            if let Some(name) = tokens.get(index + 1) {
+            if let Some(name) = tokens.get(index.saturating_add(1)) {
                 expand_config(lines, levels, name, stack, out);
-                index += 1;
+                index = index.saturating_add(1);
             }
         } else {
             out.push(token.to_owned());
         }
-        index += 1;
+        index = index.saturating_add(1);
     }
 }
 
@@ -394,21 +415,23 @@ fn platform_config_enabled(options: &[String]) -> bool {
             enabled = true;
         } else if option == "--noenable_platform_specific_config" {
             enabled = false;
-        } else if let Some(value) = option.strip_prefix("--enable_platform_specific_config=") {
-            match value.to_ascii_lowercase().as_str() {
-                "true" | "yes" | "t" | "y" | "1" => enabled = true,
-                "false" | "no" | "f" | "n" | "0" => enabled = false,
-                _ => {}
-            }
+        } else {
+            enabled = option
+                .strip_prefix("--enable_platform_specific_config=")
+                .map_or(enabled, |value| match value.to_ascii_lowercase().as_str() {
+                    "true" | "yes" | "t" | "y" | "1" => true,
+                    "false" | "no" | "f" | "n" | "0" => false,
+                    _ => enabled,
+                });
         }
     }
     enabled
 }
 
-pub(super) fn last_value<'a>(options: &'a [String], flag: &str) -> Option<&'a str> {
+pub(super) fn last_value<'opts>(options: &'opts [String], flag: &str) -> Option<&'opts str> {
     let mut value = None;
     for (index, option) in options.iter().enumerate() {
-        let next = options.get(index + 1).map(String::as_str);
+        let next = options.get(index.saturating_add(1)).map(String::as_str);
         if let Some(found) = flag_value(option, next, flag) {
             value = Some(found);
         }

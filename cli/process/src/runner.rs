@@ -1,6 +1,7 @@
 #[cfg(test)]
 #[path = "runner_tests.rs"]
 mod runner_tests;
+use core::fmt;
 use core::time::Duration;
 use std::fs::File;
 use std::io;
@@ -20,7 +21,7 @@ const STREAM_CLEANUP: CleanupBudget = CleanupBudget {
 };
 
 /// Binary runner.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct BinaryRunner {
     inherit_stdout: bool,
     on_stop: fn(i32),
@@ -64,7 +65,9 @@ impl BinaryRunner {
             Vec::new(),
             true,
         );
-        Ok(self.stream(spec)?.unwrap_or(ChildStatus::signalled(None)))
+        Ok(self
+            .stream(spec)?
+            .unwrap_or_else(|| ChildStatus::signalled(None)))
     }
 
     /// Stream.
@@ -104,17 +107,17 @@ impl Runner for BinaryRunner {
         withdraw: Option<&dyn Fn() -> bool>,
         held: &[&File],
     ) -> io::Result<Option<ChildStatus>> {
-        let held = held
+        let clones = held
             .iter()
             .map(|file| file.try_clone())
             .collect::<io::Result<Vec<File>>>()?;
-        let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, held, false);
-        let Some(withdraw) = withdraw else {
+        let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, clones, false);
+        let Some(poll) = withdraw else {
             return self.stream(spec);
         };
         spec.stdin = StreamStdin::Null;
         spec.group = StreamGroup::Owned;
-        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, withdraw)?;
+        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, poll)?;
         Ok(self.child_status(outcome))
     }
     #[inline]
@@ -143,7 +146,7 @@ impl Runner for BinaryRunner {
         watch();
         Ok(self
             .child_status(outcome)
-            .unwrap_or(ChildStatus::signalled(None)))
+            .unwrap_or_else(|| ChildStatus::signalled(None)))
     }
 
     #[inline]
@@ -174,16 +177,25 @@ impl Runner for BinaryRunner {
 }
 
 /// Holding.
-pub struct Holding<'a> {
-    held: Vec<&'a File>,
-    inner: &'a dyn Runner,
+pub struct Holding<'runner> {
+    held: Vec<&'runner File>,
+    inner: &'runner dyn Runner,
 }
 
-impl<'a> Holding<'a> {
+impl fmt::Debug for Holding<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Holding")
+            .field("held", &self.held)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'runner> Holding<'runner> {
     /// New.
     #[inline]
-    pub fn new(inner: &'a dyn Runner, held: Vec<&'a File>) -> Self {
-        Self { inner, held }
+    pub fn new(inner: &'runner dyn Runner, held: Vec<&'runner File>) -> Self {
+        Self { held, inner }
     }
 }
 
@@ -269,15 +281,15 @@ fn stream_spec(
 ) -> StreamSpec {
     let vars = env
         .iter()
-        .map(|(key, value)| ((*key).into(), (*value).into()))
+        .map(|pair| ((*pair.0).into(), (*pair.1).into()))
         .collect();
-    let argv = if capture {
+    let kept = if capture {
         stderr_tail::keep_terminal_ui(argv)
     } else {
         argv.to_vec()
     };
     StreamSpec {
-        argv: argv.iter().map(Into::into).collect(),
+        argv: kept.iter().map(Into::into).collect(),
         cwd: cwd.to_path_buf(),
         env: if clear_env {
             EnvPolicy::Controlled { vars }
@@ -290,7 +302,7 @@ fn stream_spec(
         } else {
             StreamOutput::Forward(Box::new(io::stderr()))
         },
-        stderr: bazel_stderr(&argv, capture),
+        stderr: bazel_stderr(&kept, capture),
         group: lifecycle::stream_group(),
         held,
     }

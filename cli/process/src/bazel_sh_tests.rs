@@ -11,8 +11,8 @@ const EXECROOT: &str = if cfg!(windows) {
 fn run_with_server(vars: &[(&str, &str)], cmdline: Option<&[u8]>) -> Option<BazelSh> {
     let get = |name: &str| {
         vars.iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| OsString::from(value))
+            .find(|entry| entry.0 == name)
+            .map(|entry| OsString::from(entry.1))
     };
     let read = |path: &Path| {
         (path == Path::new(OUTPUT_BASE).join("server").join("cmdline"))

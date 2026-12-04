@@ -75,7 +75,7 @@ fn slot_counts_follow_memory() {
 #[test]
 fn the_slot_directory_sits_under_the_user_cache() {
     let env = |name: &str| (name == "HOME").then(|| "/home/someone".to_owned());
-    for dir in slots_dir(&env).into_iter() {
+    if let Some(dir) = slots_dir(&env) {
         assert!(dir.ends_with("dx/slots") || dir.ends_with("dx\\slots"));
     }
     assert!(slots_dir(&|_: &str| None).is_none());
@@ -159,10 +159,10 @@ fn a_missing_or_non_file_slot_keeps_the_open_error() {
     let _hold = dx_testing::holding();
     let scratch = dx_test_scratch::scratch("dx-slot-pool-odd-").unwrap();
     let missing = slot_path(scratch.path(), 0);
-    assert!(lock_slot(&missing, true).is_ok());
+    let _lock = lock_slot(&missing, true).expect("lock a missing path");
     let dir = slot_path(scratch.path(), 1);
     fs::create_dir_all(&dir).expect("dir");
-    assert!(lock_slot(&dir, false).is_err());
+    let _error = lock_slot(&dir, false).expect_err("lock a directory");
 }
 
 #[cfg(target_os = "linux")]
@@ -178,8 +178,8 @@ fn the_tighter_of_memory_and_cgroup_limit_wins() {
 #[cfg(unix)]
 #[test]
 fn an_unreadable_slot_file_keeps_the_permission_error() {
-    let _hold = dx_testing::holding();
     use std::os::unix::fs::PermissionsExt as _;
+    let _hold = dx_testing::holding();
     let scratch = dx_test_scratch::scratch("dx-slot-pool-unreadable-").unwrap();
     let path = slot_path(scratch.path(), 0);
     fs::write(&path, "").expect("file");

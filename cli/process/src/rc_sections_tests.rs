@@ -18,7 +18,7 @@ struct Host {
 
 impl Host {
     fn file(mut self, path: &str, text: &str) -> Self {
-        self.files.insert(PathBuf::from(path), text.to_owned());
+        drop(self.files.insert(PathBuf::from(path), text.to_owned()));
         self
     }
 
@@ -38,21 +38,21 @@ impl Host {
     }
 
     fn remote_with(&self, startup: &[&str], env: &[(&str, &str)], flags: &[&str]) -> bool {
-        let env = |name: &str| {
+        let env_get = |name: &str| {
             env.iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| (*value).to_owned())
+                .find(|entry| entry.0 == name)
+                .map(|entry| (*entry.1).to_owned())
         };
         let read = |path: &Path| self.files.get(path).cloned();
-        let startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
-        let flags: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
+        let owned_startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
+        let owned_flags: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
         remote_execution(
-            &env,
+            &env_get,
             Path::new(WS),
             &read,
             self.read_user_rc,
-            &startup,
-            &flags,
+            &owned_startup,
+            &owned_flags,
         )
     }
 }
@@ -225,7 +225,7 @@ fn bazelrc_files_are_not_read_when_hermetic() {
 }
 
 fn options(host: &Host, command: &str, flags: &[&str]) -> Vec<String> {
-    let flags: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
+    let owned_flags: Vec<String> = flags.iter().map(|flag| (*flag).to_owned()).collect();
     let lines = load_rc(
         &|_| None,
         Path::new(WS),
@@ -233,7 +233,7 @@ fn options(host: &Host, command: &str, flags: &[&str]) -> Vec<String> {
         host.read_user_rc,
         &[],
     );
-    effective_options(&lines, command, &flags)
+    effective_options(&lines, command, &owned_flags)
 }
 
 #[test]
@@ -292,14 +292,21 @@ fn tag_filters_decide_whether_nested_bazel_tests_run() {
 }
 
 fn paths(host: &Host, os: &str, startup: &[&str], env: &[(&str, &str)]) -> StartupPaths {
-    let env = |name: &str| {
+    let env_get = |name: &str| {
         env.iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| (*value).to_owned())
+            .find(|entry| entry.0 == name)
+            .map(|entry| (*entry.1).to_owned())
     };
     let read = |path: &Path| host.files.get(path).cloned();
-    let startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
-    startup_output_paths_for_os(&env, Path::new(WS), &read, host.read_user_rc, &startup, os)
+    let owned_startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
+    startup_output_paths_for_os(
+        &env_get,
+        Path::new(WS),
+        &read,
+        host.read_user_rc,
+        &owned_startup,
+        os,
+    )
 }
 
 fn root(host: &Host) -> Option<PathBuf> {

@@ -1,10 +1,13 @@
 use super::*;
 
+use core::iter::empty;
 use std::collections::{HashMap, HashSet};
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::Permissions;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 
 #[cfg(windows)]
 const ROOT: &str = "C:";
@@ -40,9 +43,10 @@ struct FakeRunner {
 
 impl Runner for FakeRunner {
     fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        assert_ne!(argv, [] as [String; 0]);
-        assert!(cwd.is_absolute() || cwd.as_os_str() == ".");
-        Ok(self.status.clone())
+        if argv.is_empty() || !(cwd.is_absolute() || cwd.as_os_str() == ".") {
+            return Err(io::Error::other("unexpected run request"));
+        }
+        Ok(self.status)
     }
 }
 
@@ -101,7 +105,7 @@ fn legacy_markers_report_migration() {
         let err =
             discover(Path::new(start), override_dir.map(Path::new), &fs).expect_err("must fail");
         assert!(
-            matches!(err, DiscoverError::UnsupportedLegacy { dir: _ }),
+            matches!(err, DiscoverError::UnsupportedLegacy { dir: ref _dir }),
             "{marker}: {err:?}"
         );
         assert!(err.to_string().contains("add MODULE.bazel"), "{marker}");
@@ -113,10 +117,10 @@ fn missing_module_lists_searched_and_suggests_override() {
     let fs = FakeFs::with_files(&[]);
     let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("must fail");
     assert!(
-        matches!(&err, DiscoverError::NotFound { searched } if searched.contains(&PathBuf::from("/repo/sub")))
+        matches!(err, DiscoverError::NotFound { ref searched } if searched.contains(&PathBuf::from("/repo/sub")))
     );
     assert!(
-        matches!(&err, DiscoverError::NotFound { searched } if searched.contains(&PathBuf::from("/repo")))
+        matches!(err, DiscoverError::NotFound { ref searched } if searched.contains(&PathBuf::from("/repo")))
     );
     assert!(err.to_string().contains("--workspace"));
     assert!(err.to_string().contains("or run dx init here to start one"));
@@ -137,8 +141,8 @@ fn real_fs_roundtrip_discovers_workspace() {
     fs::create_dir_all(&nested).expect("dirs");
     fs::write(root.join("MODULE.bazel"), "module(name = \"t\")\n").expect("marker");
     let found = discover_real(&nested, None).expect("real discover");
-    let root = root.canonicalize().expect("canonical root");
-    assert_eq!(found, root);
+    let canonical_root = root.canonicalize().expect("canonical root");
+    assert_eq!(found, canonical_root);
     scratch.close().expect("cleanup");
 }
 
@@ -219,14 +223,14 @@ fn scope_rendering_stays_compact() {
 fn summaries_never_render_argv() {
     let summary = operation_summary("lint", "analysis", &Scope::Count(3));
     assert_eq!(summary, "Running lint analysis for 3 targets");
-    let summary = operation_summary("lint", "analysis", &Scope::Repository);
-    assert_eq!(summary, "Running lint analysis for //...");
-    let summary = operation_summary(
+    let repo_summary = operation_summary("lint", "analysis", &Scope::Repository);
+    assert_eq!(repo_summary, "Running lint analysis for //...");
+    let pattern_summary = operation_summary(
         "lint",
         "analysis",
         &Scope::Pattern("//src/auth/...".to_owned()),
     );
-    assert_eq!(summary, "Running lint analysis for //src/auth/...");
+    assert_eq!(pattern_summary, "Running lint analysis for //src/auth/...");
 }
 
 #[test]
@@ -357,16 +361,20 @@ fn startup_and_binary_args_are_detected() {
 fn internal_errors_render_without_echoing_values() {
     let err = invalid_required_option("keep_going");
     assert!(err.to_string().contains("--keep_going"));
-    let err = invalid_setting("clippy_output_diagnostics=true");
-    assert!(err.to_string().contains("malformed required setting"));
-    let err = unsupported_command("lint");
-    assert!(err.to_string().contains("lint"));
-    assert!(err.to_string().ends_with(BUG_REPORT_HINT));
+    let setting_err = invalid_setting("clippy_output_diagnostics=true");
+    assert!(
+        setting_err
+            .to_string()
+            .contains("malformed required setting")
+    );
+    let command_err = unsupported_command("lint");
+    assert!(command_err.to_string().contains("lint"));
+    assert!(command_err.to_string().ends_with(BUG_REPORT_HINT));
 }
 
 fn argv_of(startup: &[&str], rest: &[&str]) -> Vec<String> {
-    let startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
-    let mut argv = startup_argv(&startup);
+    let owned_startup: Vec<String> = startup.iter().map(|opt| (*opt).to_owned()).collect();
+    let mut argv = startup_argv(&owned_startup);
     argv.extend(rest.iter().map(|arg| (*arg).to_owned()));
     argv
 }
@@ -475,7 +483,7 @@ fn workflow_argv_forwards_test_binary_args_on_test_commands() {
             &[
                 "--test_arg=--exact".to_owned(),
                 "--test_arg".to_owned(),
-                "case with spaces héllo".to_owned(),
+                "case with spaces h\u{e9}llo".to_owned(),
                 "--jobs=4".to_owned(),
             ],
             &["--keep_going".to_owned()],
@@ -492,7 +500,7 @@ fn workflow_argv_forwards_test_binary_args_on_test_commands() {
                     command,
                     "--test_arg=--exact",
                     "--test_arg",
-                    "case with spaces héllo",
+                    "case with spaces h\u{e9}llo",
                     "--jobs=4",
                     "--keep_going",
                     "//...",
@@ -574,7 +582,7 @@ fn workflow_argv_still_protects_capture_options_on_test_commands() {
     .expect_err("protected capture option");
     assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
     assert!(err.to_string().contains("conflicting_option"));
-    let err = build_workflow_argv(
+    let workflow_err = build_workflow_argv(
         "test",
         &["--output_base=/tmp/x".to_owned()],
         &[],
@@ -583,7 +591,7 @@ fn workflow_argv_still_protects_capture_options_on_test_commands() {
         &[],
     )
     .expect_err("startup option");
-    assert_eq!(err.kind(), dx_error::ErrorKind::Usage);
+    assert_eq!(workflow_err.kind(), dx_error::ErrorKind::Usage);
 }
 
 #[test]
@@ -591,7 +599,7 @@ fn qualified_startup_options_validate_as_single_tokens() {
     for token in [
         "--output_base=/tmp/x",
         "--output_user_root=/tmp/y",
-        "--output_base=/tmp/a b/ünïcode",
+        "--output_base=/tmp/a b/\u{fc}n\u{ef}code",
     ] {
         assert_eq!(
             validate_startup_option(token).expect("qualified"),
@@ -698,14 +706,17 @@ fn workflow_argv_inserts_startup_options_before_the_verb() {
         &["//...".to_owned()],
         &[
             "--output_base=/tmp/a b".to_owned(),
-            "--output_user_root=/tmp/ünïcode".to_owned(),
+            "--output_user_root=/tmp/\u{fc}n\u{ef}code".to_owned(),
         ],
     )
     .expect("argv");
     assert_eq!(
         argv,
         argv_of(
-            &["--output_base=/tmp/a b", "--output_user_root=/tmp/ünïcode"],
+            &[
+                "--output_base=/tmp/a b",
+                "--output_user_root=/tmp/\u{fc}n\u{ef}code"
+            ],
             &["test", "--jobs=4", "--config=dx", "//..."]
         )
     );
@@ -933,14 +944,16 @@ fn stdout_broken_pipe_maps_to_141() {
 #[test]
 fn override_broken_marker_reports_unreadable() {
     let mut fs = FakeFs::with_files(&[]);
-    fs.broken.insert(
+    drop(fs.broken.insert(
         PathBuf::from("/other"),
         "No such file or directory".to_owned(),
-    );
+    ));
     let err = discover(Path::new("/repo"), Some(Path::new("/other")), &fs).expect_err("broken");
-    assert!(matches!(
-        err,
-        DiscoverError::UnreadableOverride { path: _, reason: _ }
+    assert!(matches!(err,
+        DiscoverError::UnreadableOverride {
+            path: ref _path,
+            reason: ref _reason
+        }
     ));
     assert!(err.to_string().contains("workspace_unreadable"));
     assert!(err.to_string().contains("/other"));
@@ -950,14 +963,16 @@ fn override_broken_marker_reports_unreadable() {
 #[test]
 fn ancestor_broken_marker_reports_unreadable() {
     let mut fs = FakeFs::with_files(&[]);
-    fs.broken.insert(
+    drop(fs.broken.insert(
         PathBuf::from("/repo"),
         "No such file or directory".to_owned(),
-    );
+    ));
     let err = discover(Path::new("/repo/sub"), None, &fs).expect_err("broken ancestor");
-    assert!(matches!(
-        err,
-        DiscoverError::UnreadableMarker { path: _, reason: _ }
+    assert!(matches!(err,
+        DiscoverError::UnreadableMarker {
+            path: ref _path,
+            reason: ref _reason
+        }
     ));
     assert!(err.to_string().contains("workspace_unreadable"));
 }
@@ -1061,11 +1076,15 @@ fn real_fs_canonicalizes_dotdot_and_trailing_slash() {
     let found = discover_real(&dotdot, None).expect("dotdot");
     assert_eq!(found, canonical_root);
     let trailing = PathBuf::from(format!("{}/", root.display()));
-    let found = discover_real(&trailing, None).expect("trailing");
-    assert_eq!(found, canonical_root);
+    let trailing_found = discover_real(&trailing, None).expect("trailing");
+    assert_eq!(trailing_found, canonical_root);
     let override_dotdot = root.join("./a/../");
-    let found = discover_real(&nested, Some(override_dotdot.as_path())).expect("override dotdot");
-    assert_eq!(found, canonicalize_or_keep(&root.join("a").join("..")));
+    let override_found =
+        discover_real(&nested, Some(override_dotdot.as_path())).expect("override dotdot");
+    assert_eq!(
+        override_found,
+        canonicalize_or_keep(&root.join("a").join(".."))
+    );
     scratch.close().expect("cleanup");
 }
 
@@ -1078,12 +1097,12 @@ fn real_fs_symlinked_root_canonicalizes() {
     fs::create_dir_all(&real).expect("dirs");
     fs::write(real.join("MODULE.bazel"), "module(name = \"t\")\n").expect("marker");
     let link = root.join("link");
-    std::os::unix::fs::symlink(&real, &link).expect("symlink");
+    symlink(&real, &link).expect("symlink");
     let canonical_real = fs::canonicalize(&real).expect("canonical");
     let found = discover_real(&link.join("sub"), None).expect("symlink start");
     assert_eq!(found, canonical_real);
-    let found = discover_real(&root, Some(link.as_path())).expect("symlink override");
-    assert_eq!(found, canonical_real);
+    let link_found = discover_real(&root, Some(link.as_path())).expect("symlink override");
+    assert_eq!(link_found, canonical_real);
     scratch.close().expect("cleanup");
 }
 
@@ -1097,17 +1116,24 @@ fn real_fs_broken_marker_carries_io_hint() {
     link(&missing, &marker).expect("broken link");
     let err = discover_real(&root, Some(root.as_path())).expect_err("broken override");
     assert!(
-        matches!(
-            err,
-            DiscoverError::UnreadableOverride { path: _, reason: _ }
+        matches!(err,
+            DiscoverError::UnreadableOverride {
+                path: ref _path,
+                reason: ref _reason
+            }
         ),
         "got {err:?}"
     );
     assert!(err.to_string().contains("workspace_unreadable"));
-    let err = discover_real(&root.join("sub"), None).expect_err("broken ancestor");
+    let ancestor_err = discover_real(&root.join("sub"), None).expect_err("broken ancestor");
     assert!(
-        matches!(err, DiscoverError::UnreadableMarker { path: _, reason: _ }),
-        "got {err:?}"
+        matches!(ancestor_err,
+            DiscoverError::UnreadableMarker {
+                path: ref _path,
+                reason: ref _reason
+            }
+        ),
+        "got {ancestor_err:?}"
     );
     scratch.close().expect("cleanup");
 }
@@ -1121,7 +1147,7 @@ fn real_fs_override_keeps_display_path() {
     let err = discover_real(&root, Some(display.as_path())).expect_err("missing");
     let expected = resolve_override_display(display.as_path(), &root);
     assert!(
-        matches!(&err, DiscoverError::InvalidOverride { path } if *path == expected),
+        matches!(err, DiscoverError::InvalidOverride { ref path } if *path == expected),
         "got {err:?}"
     );
     scratch.close().expect("cleanup");
@@ -1219,7 +1245,7 @@ fn probe_returns_stdout_only_on_success() {
     let _fork = dx_testing::forking();
     assert_eq!(probe("sh", ["-c", "echo hi"]).as_deref(), Some("hi\n"));
     assert_eq!(probe("sh", ["-c", "echo partial; exit 1"]), None);
-    assert_eq!(probe("false", core::iter::empty::<&str>()), None);
+    assert_eq!(probe("false", empty::<&str>()), None);
 }
 
 #[cfg(windows)]
@@ -1283,7 +1309,7 @@ fn remove_tree_never_chmods_a_symlink_target() {
     fs::set_permissions(&outside, Permissions::from_mode(0o555)).expect("outside");
     let tree = scratch.path().join("tree");
     fs::create_dir_all(&tree).expect("tree");
-    std::os::unix::fs::symlink(&outside, tree.join("link")).expect("link");
+    symlink(&outside, tree.join("link")).expect("link");
     make_writable(&tree);
     assert!(remove_tree(&tree));
     assert!(outside.is_dir());
@@ -1448,7 +1474,7 @@ fn expand_tilde_keeps_a_path_that_is_not_utf8() {
 
 fn link(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
-    return std::os::unix::fs::symlink(target, link);
+    return symlink(target, link);
     #[cfg(windows)]
     return match target.is_dir() {
         true => std::os::windows::fs::symlink_dir(target, link),
@@ -1516,8 +1542,8 @@ fn github_token_prefers_gh_token_and_skips_empty_values() {
         move |name: &str| {
             pairs
                 .iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| (*value).to_owned())
+                .find(|entry| entry.0 == name)
+                .map(|entry| (*entry.1).to_owned())
         }
     };
     assert_eq!(

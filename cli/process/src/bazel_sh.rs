@@ -4,7 +4,7 @@ use std::path::Path;
 const UNIX_ROOT_ARG: &str = "-Dbazel.windows_unix_root=";
 
 /// Bazel sh.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BazelSh {
     /// Keep.
     Keep,
@@ -18,8 +18,8 @@ pub fn explicit_bazel_sh(
     get: &dyn Fn(&str) -> Option<OsString>,
     read: &dyn Fn(&Path) -> Option<Vec<u8>>,
 ) -> Option<BazelSh> {
-    let value = get("BAZEL_SH").filter(|value| !value.is_empty())?;
-    let value = value.to_string_lossy().into_owned();
+    let raw = get("BAZEL_SH").filter(|value| !value.is_empty())?;
+    let value = raw.to_string_lossy().into_owned();
     let detected = server_unix_root(get, read).is_some_and(|root| root == value);
     Some(if detected && value.contains('\\') {
         BazelSh::Unset

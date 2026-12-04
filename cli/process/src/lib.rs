@@ -29,7 +29,10 @@ mod stderr_tail;
 #[path = "lib_tests.rs"]
 mod lib_tests;
 
+extern crate alloc;
+
 use dx_error::DxError;
+use dx_os_sys::fs::space as disk_usage;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -137,6 +140,7 @@ pub trait Fs {
 }
 
 /// Real fs.
+#[derive(Debug, Clone, Copy)]
 pub struct RealFs;
 
 impl Fs for RealFs {
@@ -164,82 +168,65 @@ impl Fs for RealFs {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DiscoverError {
     /// Invalid override.
-    /// Invalid override.
-    /// Invalid override.
-    /// Invalid override.
-    /// Invalid override.
-    /// Invalid override.
-    /// Invalid override.
     #[error("--workspace {path} has no MODULE.bazel (workspace_not_found)", path = path.display())]
-    InvalidOverride { path: PathBuf },
+    InvalidOverride {
+        /// Path.
+        path: PathBuf,
+    },
     #[error(
         "no MODULE.bazel in {searched_len} {directories}; run inside a workspace, pass --workspace <path>, or run dx init here to start one (workspace_not_found)",
         searched_len = searched.len(),
         directories = if searched.len() == 1 { "directory" } else { "directories" }
     )]
     /// Not found.
-    /// Not found.
-    /// Not found.
-    /// Not found.
-    /// Not found.
-    /// Not found.
-    /// Not found.
-    NotFound { searched: Vec<PathBuf> },
-    /// Unreadable marker.
-    /// Unreadable marker.
-    /// Unreadable marker.
-    /// Unreadable marker.
-    /// Unreadable marker.
-    /// Unreadable marker.
+    NotFound {
+        /// Searched.
+        searched: Vec<PathBuf>,
+    },
     /// Unreadable marker.
     #[error("{path}/MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
-    UnreadableMarker { path: PathBuf, reason: String },
-    /// Unreadable override.
-    /// Unreadable override.
-    /// Unreadable override.
-    /// Unreadable override.
-    /// Unreadable override.
-    /// Unreadable override.
+    UnreadableMarker {
+        /// Path.
+        path: PathBuf,
+        /// Reason.
+        reason: String,
+    },
     /// Unreadable override.
     #[error("--workspace {path}: MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)", path = path.display())]
-    UnreadableOverride { path: PathBuf, reason: String },
+    UnreadableOverride {
+        /// Path.
+        path: PathBuf,
+        /// Reason.
+        reason: String,
+    },
     #[error(
         "{dir} has a WORKSPACE file but no MODULE.bazel; add MODULE.bazel to use dx (unsupported_workspace)",
         dir = dir.display()
     )]
     /// Unsupported legacy.
-    /// Unsupported legacy.
-    /// Unsupported legacy.
-    /// Unsupported legacy.
-    /// Unsupported legacy.
-    /// Unsupported legacy.
-    /// Unsupported legacy.
-    UnsupportedLegacy { dir: PathBuf },
+    UnsupportedLegacy {
+        /// Directory.
+        dir: PathBuf,
+    },
 }
 
 /// Startup option error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum StartupOptionError {
     /// Missing value.
-    /// Missing value.
-    /// Missing value.
-    /// Missing value.
-    /// Missing value.
-    /// Missing value.
-    /// Missing value.
     #[error("missing value: --bazel-startup-option --{flag} needs =<path>")]
-    MissingValue { flag: String },
+    MissingValue {
+        /// Flag.
+        flag: String,
+    },
     #[error(
         "unsupported startup option: --{flag}; want --output_base=<path>|--output_user_root=<path>"
     )]
     /// Unsupported startup.
-    /// Unsupported startup.
-    /// Unsupported startup.
-    /// Unsupported startup.
-    /// Unsupported startup.
-    /// Unsupported startup.
-    /// Unsupported startup.
-    UnsupportedStartup { flag: String },
+    UnsupportedStartup {
+        /// Flag.
+        flag: String,
+    },
 }
 
 /// Bazel head.
@@ -297,15 +284,15 @@ pub struct ProtectedFlag {
 
 /// Argv policy.
 #[derive(Debug, Clone, Copy)]
-pub struct ArgvPolicy<'a> {
+pub struct ArgvPolicy<'policy> {
     /// Rc.
-    pub rc: &'a RcPolicy,
+    pub rc: &'policy RcPolicy,
     /// Share.
-    pub share: Option<&'a LocalShare>,
+    pub share: Option<&'policy LocalShare>,
 }
 
 /// Child status.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChildStatus {
     /// Code.
     pub code: Option<i32>,
@@ -384,7 +371,7 @@ pub trait Runner {
         let _: &[&File] = held;
         withdraw.map_or_else(
             || self.run(argv, cwd, env).map(Some),
-            |withdraw| self.run_withdrawable(argv, cwd, env, withdraw),
+            |check| self.run_withdrawable(argv, cwd, env, check),
         )
     }
 
@@ -475,9 +462,9 @@ impl PinnedVar {
     pub fn classify(value: Option<OsString>) -> Self {
         match value {
             None => Self::Unset,
-            Some(value) if value.is_empty() => Self::Unset,
-            Some(value) => {
-                let path = PathBuf::from(value);
+            Some(raw) if raw.is_empty() => Self::Unset,
+            Some(raw) => {
+                let path = PathBuf::from(raw);
                 if path.is_absolute() {
                     Self::Path(path)
                 } else {
@@ -528,7 +515,7 @@ pub fn expand_tilde(path: &Path) -> PathBuf {
     expand_tilde_with(path, home_dir().map(PathBuf::into_os_string))
 }
 
-fn expand_tilde_with(path: &Path, home: Option<OsString>) -> PathBuf {
+fn expand_tilde_with(path: &Path, home_dir: Option<OsString>) -> PathBuf {
     let Some(text) = path.to_str() else {
         return path.to_path_buf();
     };
@@ -537,7 +524,7 @@ fn expand_tilde_with(path: &Path, home: Option<OsString>) -> PathBuf {
     if !is_bare && !is_home_prefixed {
         return path.to_path_buf();
     }
-    let Some(home) = home else {
+    let Some(home) = home_dir else {
         return path.to_path_buf();
     };
     let rest = text
@@ -648,18 +635,19 @@ pub fn discover_real(start: &Path, override_dir: Option<&Path>) -> Result<PathBu
             let (effective, display) = resolve_override_effective(raw, &effective_start);
             match discover(&effective_start, Some(&effective), &RealFs) {
                 Ok(workspace) => Ok(workspace),
-                Err(DiscoverError::InvalidOverride { path: _ }) => {
+                Err(DiscoverError::InvalidOverride { path: _original }) => {
                     Err(DiscoverError::InvalidOverride { path: display })
                 }
-                Err(DiscoverError::UnsupportedLegacy { dir: _ }) => {
+                Err(DiscoverError::UnsupportedLegacy { dir: _original }) => {
                     Err(DiscoverError::UnsupportedLegacy { dir: display })
                 }
-                Err(DiscoverError::UnreadableOverride { reason, path: _ }) => {
-                    Err(DiscoverError::UnreadableOverride {
-                        path: display,
-                        reason,
-                    })
-                }
+                Err(DiscoverError::UnreadableOverride {
+                    reason,
+                    path: _original,
+                }) => Err(DiscoverError::UnreadableOverride {
+                    path: display,
+                    reason,
+                }),
                 Err(err) => Err(err), // LCOV_EXCL_LINE - reason: discover with an override never returns another error, issue: 8104
             }
         },
@@ -697,8 +685,8 @@ pub fn run_output_base() -> Option<PathBuf> {
 }
 
 fn output_base_of_value(value: Option<OsString>) -> Option<PathBuf> {
-    let value = value.filter(|value| !value.is_empty())?;
-    output_base_of_execroot(Path::new(&value))
+    let execroot = value.filter(|raw| !raw.is_empty())?;
+    output_base_of_execroot(Path::new(&execroot))
 }
 
 /// Workspace start.
@@ -725,8 +713,8 @@ pub fn current_directory() -> io::Result<PathBuf> {
 #[must_use]
 #[inline]
 pub fn is_ci_value(value: Option<&str>) -> bool {
-    value.is_some_and(|value| {
-        value.eq_ignore_ascii_case("true") || value == "1" || value.eq_ignore_ascii_case("yes")
+    value.is_some_and(|text| {
+        text.eq_ignore_ascii_case("true") || text == "1" || text.eq_ignore_ascii_case("yes")
     })
 }
 
@@ -753,7 +741,7 @@ pub fn redact_url_credentials(text: &str) -> String {
     let mut redacted = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find("://") {
-        let (head, tail) = rest.split_at(start + 3);
+        let (head, tail) = rest.split_at(start.saturating_add(3));
         redacted.push_str(head);
         let authority_end = tail
             .find(|cell: char| matches!(cell, '/' | '?' | '#') || cell.is_whitespace())
@@ -846,7 +834,11 @@ pub fn preset_sets_settings(preset: &str, repo: &str) -> bool {
 
 fn launcher_head(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
     let opts = policy.startup_opts();
-    let mut argv = Vec::with_capacity(2 + opts.len() + startup_options.len());
+    let mut argv = Vec::with_capacity(
+        2usize
+            .saturating_add(opts.len())
+            .saturating_add(startup_options.len()),
+    );
     argv.push(launcher_argv0().to_owned());
     for opt in opts {
         argv.push((*opt).to_owned());
@@ -854,7 +846,7 @@ fn launcher_head(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
     if let Some(secs) = policy.slot_idle_secs {
         argv.push(format!("--max_idle_secs={secs}"));
     }
-    if let Some(heap) = &policy.slot_heap_arg {
+    if let Some(heap) = policy.slot_heap_arg.as_ref() {
         argv.push(heap.clone());
     }
     argv.extend(startup_options.iter().cloned());
@@ -865,13 +857,13 @@ fn launcher_head(policy: &RcPolicy, startup_options: &[String]) -> Vec<String> {
 #[must_use]
 #[inline]
 pub fn describe_scope(scope: &Scope) -> String {
-    match scope {
+    match *scope {
         Scope::Repository => "//...".to_owned(),
-        Scope::Pattern(pattern) => pattern.clone(),
-        Scope::Labels(labels) => labels.join(" "),
-        Scope::ResolvedOwners(owners) => owners.join(" "),
+        Scope::Pattern(ref pattern) => pattern.clone(),
+        Scope::Labels(ref labels) => labels.join(" "),
+        Scope::ResolvedOwners(ref owners) => owners.join(" "),
         Scope::Count(count) => {
-            if *count == 1 {
+            if count == 1 {
                 "1 target".to_owned()
             } else {
                 format!("{count} targets")
@@ -897,7 +889,10 @@ fn forward_internal(detail: &str) -> DxError {
 
 /// Conflicting option.
 #[inline]
-pub fn conflicting_option(flag: impl AsRef<str>) -> DxError {
+pub fn conflicting_option<Text>(flag: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_usage(
         "conflicting_option",
         flag.as_ref(),
@@ -907,7 +902,10 @@ pub fn conflicting_option(flag: impl AsRef<str>) -> DxError {
 
 /// Startup option.
 #[inline]
-pub fn startup_option(flag: impl AsRef<str>) -> DxError {
+pub fn startup_option<Text>(flag: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_usage(
         "invalid_usage",
         flag.as_ref(),
@@ -917,7 +915,10 @@ pub fn startup_option(flag: impl AsRef<str>) -> DxError {
 
 /// Test binary args.
 #[inline]
-pub fn test_binary_args(flag: impl AsRef<str>) -> DxError {
+pub fn test_binary_args<Text>(flag: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_usage(
         "invalid_usage",
         flag.as_ref(),
@@ -927,7 +928,10 @@ pub fn test_binary_args(flag: impl AsRef<str>) -> DxError {
 
 /// Invalid required option.
 #[inline]
-pub fn invalid_required_option(flag: impl AsRef<str>) -> DxError {
+pub fn invalid_required_option<Text>(flag: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_internal(&format!(
         "required workflow option --{} is missing",
         flag.as_ref()
@@ -936,7 +940,10 @@ pub fn invalid_required_option(flag: impl AsRef<str>) -> DxError {
 
 /// Invalid setting.
 #[inline]
-pub fn invalid_setting(option: impl AsRef<str>) -> DxError {
+pub fn invalid_setting<Text>(option: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_internal(&format!(
         "malformed required setting {}; expected --name=value",
         option.as_ref()
@@ -945,7 +952,10 @@ pub fn invalid_setting(option: impl AsRef<str>) -> DxError {
 
 /// Unsupported command.
 #[inline]
-pub fn unsupported_command(command: impl AsRef<str>) -> DxError {
+pub fn unsupported_command<Text>(command: Text) -> DxError
+where
+    Text: AsRef<str>,
+{
     forward_internal(&format!("{} does not support this plan", command.as_ref()))
 }
 
@@ -991,12 +1001,12 @@ pub fn check_protected(
     let mut kept = Vec::with_capacity(user_args.len());
     for arg in user_args {
         let name = flag_name(arg);
-        let guard = name
+        let found = name
             .as_ref()
-            .and_then(|name| protected.iter().find(|flag| flag.name == *name));
-        match (guard, name) {
-            (Some(guard), _) => match &guard.required {
-                Some(required) if arg == required => kept.push(required.clone()),
+            .and_then(|flag_key| protected.iter().find(|flag| flag.name == *flag_key));
+        match (found, name) {
+            (Some(guard), _) => match guard.required {
+                Some(ref required) if arg == required => kept.push(required.clone()),
                 _ if guard.allowed.iter().any(|allowed| allowed == arg) => kept.push(arg.clone()),
                 Some(_) | None => {
                     return Err(conflicting_option(&guard.name));
@@ -1071,7 +1081,13 @@ pub fn build_workflow_argv_with(
         .rc
         .verb_options(bazel_command, policy.share, &canonical);
     let mut argv = launcher_head(policy.rc, startup_options);
-    argv.reserve(1 + verb_options.len() + required_options.len() + canonical.len() + labels.len());
+    argv.reserve(
+        1usize
+            .saturating_add(verb_options.len())
+            .saturating_add(required_options.len())
+            .saturating_add(canonical.len())
+            .saturating_add(labels.len()),
+    );
     argv.push(bazel_command.to_owned());
     argv.extend(verb_options);
     argv.extend(canonical);
@@ -1138,7 +1154,7 @@ pub fn disk_space(path: &Path) -> Option<DiskSpace> {
 }
 
 fn dir_disk_space(dir: &Path) -> Option<DiskSpace> {
-    let space = dx_os_sys::fs::space(dir).ok()?;
+    let space = disk_usage(dir).ok()?;
     (space.total != 0).then_some(DiskSpace {
         free: space.free,
         total: space.total,
@@ -1182,22 +1198,19 @@ fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Opt
         timeout: VERSION_TIMEOUT,
         descendants: lifecycle::Descendants::Owned,
     };
-    match lifecycle::run_within_until(&spec, VERSION_CLEANUP, stop).ok()? {
-        lifecycle::ChildOutcome::Finished {
-            exit: lifecycle::Exit::Code(0),
-            stdout,
-            stderr: _,
-        } => String::from_utf8_lossy(&stdout)
+    let outcome = lifecycle::run_within_until(&spec, VERSION_CLEANUP, stop).ok()?;
+    if let lifecycle::ChildOutcome::Finished {
+        exit: lifecycle::Exit::Code(0),
+        stdout,
+        stderr: _stderr,
+    } = outcome
+    {
+        String::from_utf8_lossy(&stdout)
             .lines()
             .next()
-            .map(|line| line.trim().to_owned()),
-        lifecycle::ChildOutcome::Finished {
-            exit: _,
-            stdout: _,
-            stderr: _,
-        }
-        | lifecycle::ChildOutcome::TimedOut
-        | lifecycle::ChildOutcome::OutputTooLarge { limit: _ } => None,
+            .map(|line| line.trim().to_owned())
+    } else {
+        None
     }
 }
 

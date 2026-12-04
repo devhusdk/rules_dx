@@ -43,7 +43,10 @@ pub fn slot_heap_gib(memory: Option<u64>) -> u64 {
     let Some(bytes) = memory else {
         return UNKNOWN_MEMORY_HEAP_GIB;
     };
-    ((bytes >> 30) / GROWING_SERVERS).clamp(1, MAX_HEAP_GIB)
+    (bytes >> 30)
+        .checked_div(GROWING_SERVERS)
+        .unwrap_or(0)
+        .clamp(1, MAX_HEAP_GIB)
 }
 
 /// Slot heap arg.
@@ -57,9 +60,14 @@ pub fn slot_heap_arg(memory: Option<u64>) -> String {
 #[must_use]
 #[inline]
 pub fn slot_count(memory: u64, reserved: u64) -> usize {
-    usize::try_from(memory.saturating_sub(reserved) / BYTES_PER_SLOT)
-        .unwrap_or(MAX_SLOTS)
-        .clamp(1, MAX_SLOTS)
+    usize::try_from(
+        memory
+            .saturating_sub(reserved)
+            .checked_div(BYTES_PER_SLOT)
+            .unwrap_or(0),
+    )
+    .unwrap_or(MAX_SLOTS)
+    .clamp(1, MAX_SLOTS)
 }
 
 /// Slots dir.
@@ -83,12 +91,12 @@ pub fn slot_path(dir: &Path, index: usize) -> PathBuf {
 ///
 /// Returns an error when the operation fails.
 pub fn lock_slot(path: &Path, shared: bool) -> io::Result<Option<File>> {
-    let locked = if shared {
+    let first = if shared {
         lease::try_lock_file_shared(path, true)
     } else {
         lease::try_lock_file(path, true)
     };
-    let error = match locked {
+    let error = match first {
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => error,
         other => return other,
     };
@@ -113,8 +121,8 @@ pub fn lock_slot(path: &Path, shared: bool) -> io::Result<Option<File>> {
 #[cfg(target_os = "linux")]
 fn tightest(total: Option<u64>, limit: Option<u64>) -> Option<u64> {
     match (total, limit) {
-        (Some(total), Some(limit)) => Some(total.min(limit)),
-        (total, limit) => total.or(limit),
+        (Some(have), Some(cap)) => Some(have.min(cap)),
+        (have, cap) => have.or(cap),
     }
 }
 
@@ -176,20 +184,19 @@ pub fn cgroup_limit_in(own: &str, root: &Path) -> Option<u64> {
         .unwrap_or("/");
     let v1 = own.lines().find_map(|line| {
         let mut parts = line.splitn(3, ':');
-        parts.next()?;
-        let controllers = parts.next()?;
+        let controllers = parts.nth(1)?;
         let path = parts.next()?;
         controllers
             .split(',')
-            .any(|c| c == "memory")
+            .any(|controller| controller == "memory")
             .then_some(path)
     });
     let v2_limit = walk_limit(root, v2, "memory.max");
     let v1_limit =
         v1.and_then(|path| walk_limit(&root.join("memory"), path, "memory.limit_in_bytes"));
     match (v2_limit, v1_limit) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (a, b) => a.or(b),
+        (Some(left), Some(right)) => Some(left.min(right)),
+        (left, right) => left.or(right),
     }
 }
 
@@ -201,8 +208,8 @@ fn walk_limit(base: &Path, relative: &str, file: &str) -> Option<u64> {
             .ok()
             .and_then(|text| parse_cgroup_limit(&text));
         limit = match (limit, found) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
+            (Some(left), Some(right)) => Some(left.min(right)),
+            (left, right) => left.or(right),
         };
         if dir == base || !dir.pop() || !dir.starts_with(base) {
             return limit;

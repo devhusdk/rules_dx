@@ -49,7 +49,8 @@ impl Runner for FakeBazel {
             let fresh = format!("lock of {module}");
             if fs::read_to_string(&lock)? != fresh {
                 fs::write(&lock, fresh)?;
-                *self.writes.borrow_mut() += 1;
+                let mut writes = self.writes.borrow_mut();
+                *writes = writes.saturating_add(1);
             }
         }
         Ok(ChildStatus::exited(self.exit))
@@ -98,12 +99,12 @@ fn the_refresh_rewrites_a_stale_lock_and_leaves_a_fresh_one_alone() {
         let dir = scratch.path().join(name);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("MODULE.bazel"), module).unwrap();
-        if let Some(lock) = lock {
-            fs::write(dir.join(ROOT_LOCK), lock).unwrap();
+        if let Some(text) = lock {
+            fs::write(dir.join(ROOT_LOCK), text).unwrap();
         }
         let bazel = FakeBazel::exiting(exit);
         let got = refresh(&bazel, &dir, &head()).map_err(|error| {
-            let RefreshError::Exited { code, argv: _ } = error else {
+            let RefreshError::Exited { code, argv: _argv } = error else {
                 panic!("{name}: {error}");
             };
             code
@@ -119,7 +120,7 @@ fn the_refresh_runs_mod_deps_in_update_mode() {
     fs::write(scratch.path().join("MODULE.bazel"), "m").unwrap();
     fs::write(scratch.path().join(ROOT_LOCK), "lock of m").unwrap();
     let bazel = FakeBazel::exiting(0);
-    refresh(&bazel, scratch.path(), &head()).unwrap();
+    let _outcome = refresh(&bazel, scratch.path(), &head()).unwrap();
     assert!(ran(&bazel, &["mod", "deps", "--lockfile_mode=update"]));
 }
 
@@ -271,12 +272,12 @@ fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one()
         let dir = scratch.path().join(name);
         fs::create_dir_all(dir.join("deps")).unwrap();
         fs::write(dir.join(ROOT_MODULE), module).unwrap();
-        if let Some(included) = included {
-            fs::write(dir.join("deps/x.MODULE.bazel"), included).unwrap();
+        if let Some(text) = included {
+            fs::write(dir.join("deps/x.MODULE.bazel"), text).unwrap();
         }
         let bazel = FakeBazel::exiting(exit);
         let got = tidy(&bazel, &dir, &head(), apply).map_err(|error| {
-            let RefreshError::Exited { code, argv: _ } = error else {
+            let RefreshError::Exited { code, argv: _argv } = error else {
                 panic!("{name}: {error}");
             };
             code

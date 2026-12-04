@@ -76,6 +76,8 @@ mod tests {
     use std::collections::HashMap;
     use std::env;
     use std::fs;
+    use crate::github::{GITHUB_GATE, GoApi, Notes, ReleaseBody, Signing, github_main, github_main_checked, github_release_command};
+    use crate::maven::tests::central_pom;
     use crate::run::OwnerGate;
     use crate::test_support::*;
     use dx_ecosystems::Ecosystem;

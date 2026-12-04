@@ -1073,11 +1073,12 @@ pub(crate) mod tests {
     use std::env;
     use std::io::Cursor;
     use std::net::TcpListener;
-    use std::os::unix::fs;
+    use std::os::unix::fs::symlink;
     use std::sync::mpsc;
     use std::sync::mpsc::Receiver;
     use std::thread;
     use super::*;
+    use crate::archive::archive_image;
     use crate::resolve_runfile;
     use crate::test_support::{env_test_in_child, scratch_dir, with_env};
     use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SubkeyParamsBuilder};
@@ -2044,7 +2045,7 @@ pub(crate) mod tests {
         fs::create_dir_all(&dir).expect("dir");
         let victim = scratch.path().join("victim");
         fs::write(&victim, b"keep").expect("victim");
-        fs::symlink(&victim, dir.join("demo-1-sources.jar")).expect("link");
+        symlink(&victim, dir.join("demo-1-sources.jar")).expect("link");
         let classified = [("sources", src.as_path())];
         let files = MavenFiles {
             jar: &jar,
@@ -2088,7 +2089,7 @@ pub(crate) mod tests {
         let outside = scratch.path().join("outside");
         fs::create_dir_all(&outside).expect("outside");
         fs::write(outside.join("sentinel"), b"keep").expect("sentinel");
-        fs::symlink(&outside, outdir.join("demo-repo")).expect("link");
+        symlink(&outside, outdir.join("demo-repo")).expect("link");
         let error = maven_build_file_repo(
             &MavenFiles {
                 jar: &jar,

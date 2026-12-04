@@ -864,6 +864,7 @@ pub(crate) fn npm_create_pack(
 
 #[cfg(test)]
 mod tests {
+    use dx_process::capture;
     use core::slice;
     use flate2::read::GzDecoder;
     use std::fs::Permissions;

@@ -888,6 +888,10 @@ pub fn cloudflare_pages_verify_main(argv: &[String]) -> i32 {
 #[cfg(unix)]
 mod tests {
     use super::*;
+    use crate::archive;
+    use std::ffi::OsStr;
+    use std::fs::File;
+    use std::io::ErrorKind;
     use std::os::unix::fs::symlink;
 
     const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
@@ -1243,7 +1247,7 @@ exit 7
             PagesError::SymlinkNotFile { rel } if rel == "link"
         ));
         let broken = site(&[("index.html", "x")]);
-        fs::symlink("/nonexistent/target", broken.path().join("gone"))
+        symlink("/nonexistent/target", broken.path().join("gone"))
             .expect("symlink");
         assert!(matches!(
             pages_scan_site(broken.path()).expect_err("broken"),
@@ -1262,7 +1266,7 @@ exit 7
     fn scan_follows_symlinks_to_regular_files() {
         let target = site(&[("real.txt", "12345")]);
         let dir = site(&[("index.html", "x")]);
-        fs::symlink(target.path().join("real.txt"), dir.path().join("app.txt"))
+        symlink(target.path().join("real.txt"), dir.path().join("app.txt"))
             .expect("symlink");
         let files = pages_scan_site(dir.path()).expect("scan");
         let linked = files.iter().find(|f| f.path == "app.txt").expect("linked");

@@ -1,7 +1,7 @@
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, deploy_build_mode, env_or_empty, exit_text,
-    placeholder_refusal, resolve_version, run_publish, scrubbed_command, tail_lines,
+    placeholder_refusal, resolve_version, run_publish, pages_redact, scrubbed_command, tail_lines,
 };
 use crate::stage::{
     StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
@@ -156,7 +156,7 @@ fn hex_version_refusal(
 }
 
 fn hex_failure_lines(out: &Captured, key: &str) -> Vec<String> {
-    let text = run::pages_redact(
+    let text = pages_redact(
         &format!(
             "{}\n{}",
             String::from_utf8_lossy(&out.stdout),

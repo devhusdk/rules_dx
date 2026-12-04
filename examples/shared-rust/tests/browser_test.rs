@@ -1,9 +1,9 @@
-use std::io::{BufRead, BufReader};
+use core::time::Duration;
+use std::io::{BufRead as _, BufReader};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
-use std::time::Duration;
 
 use dx_site_browser::{Browser, wait_for};
 
@@ -51,7 +51,7 @@ impl Server {
             .expect("server ready");
         outcome.expect("read the ready line");
         let port = ready_port(&line);
-        Server { child, port }
+        Self { child, port }
     }
 
     fn url(&self, path: &str) -> String {
@@ -186,5 +186,6 @@ fn relocated_release_app_renders_and_drives_the_shared_board() {
         text(&mut browser, "summary"),
         "tasks=5 done=2 open=3 assets=1"
     );
-    let _: TcpStream = TcpStream::connect(("127.0.0.1", server.port)).expect("server stays up");
+    let _unused: TcpStream =
+        TcpStream::connect(("127.0.0.1", server.port)).expect("server stays up");
 }

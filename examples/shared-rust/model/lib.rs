@@ -13,7 +13,7 @@ pub struct Task {
 
 impl Task {
     pub fn new(id: u32, title: &str) -> Result<Self, TitleError> {
-        Ok(Task {
+        Ok(Self {
             id,
             title: check_title(title)?,
             done: false,
@@ -21,6 +21,7 @@ impl Task {
         })
     }
 
+    #[must_use]
     pub fn line(&self) -> String {
         let mark = if self.done { 'x' } else { ' ' };
         match &self.asset {
@@ -49,11 +50,12 @@ pub enum TitleError {
 }
 
 impl TitleError {
+    #[must_use]
     pub fn kind(self) -> &'static str {
         match self {
-            TitleError::Empty => "empty_title",
-            TitleError::TooLong => "title_too_long",
-            TitleError::Reserved => "reserved_character",
+            Self::Empty => "empty_title",
+            Self::TooLong => "title_too_long",
+            Self::Reserved => "reserved_character",
         }
     }
 }
@@ -72,6 +74,7 @@ pub fn check_title(title: &str) -> Result<String, TitleError> {
     Ok(title.to_owned())
 }
 
+#[must_use]
 pub fn check_asset(name: &str) -> bool {
     !name.is_empty()
         && name != "."
@@ -90,12 +93,13 @@ pub enum ParseError {
 }
 
 impl ParseError {
+    #[must_use]
     pub fn kind(self) -> &'static str {
         match self {
-            ParseError::MissingMarker(_) => "missing_marker",
-            ParseError::Title(_, error) => error.kind(),
-            ParseError::BadAsset(_) => "bad_asset",
-            ParseError::TooManyTasks => "too_many_tasks",
+            Self::MissingMarker(_) => "missing_marker",
+            Self::Title(_, error) => error.kind(),
+            Self::BadAsset(_) => "bad_asset",
+            Self::TooManyTasks => "too_many_tasks",
         }
     }
 }
@@ -103,17 +107,17 @@ impl ParseError {
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ParseError::MissingMarker(line) => {
+            Self::MissingMarker(line) => {
                 write!(f, "line {line} does not start with [ ] or [x]")
             }
-            ParseError::Title(line, error) => write!(f, "line {line}: {}", error.kind()),
-            ParseError::BadAsset(line) => write!(f, "line {line} names an invalid asset"),
-            ParseError::TooManyTasks => write!(f, "board holds more than {MAX_TASKS} tasks"),
+            Self::Title(line, error) => write!(f, "line {line}: {}", error.kind()),
+            Self::BadAsset(line) => write!(f, "line {line} names an invalid asset"),
+            Self::TooManyTasks => write!(f, "board holds more than {MAX_TASKS} tasks"),
         }
     }
 }
 
-impl std::error::Error for ParseError {}
+impl core::error::Error for ParseError {}
 
 pub fn parse_board(text: &str) -> Result<Vec<Task>, ParseError> {
     let mut tasks = Vec::new();
@@ -153,6 +157,7 @@ pub fn parse_board(text: &str) -> Result<Vec<Task>, ParseError> {
     Ok(tasks)
 }
 
+#[must_use]
 pub fn format_board(tasks: &[Task]) -> String {
     tasks
         .iter()

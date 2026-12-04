@@ -799,7 +799,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_failed_prune_is_a_runtime_error_on_stdout() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let (dir, registry) = workspace(
             "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
             "import React from 'react';\n",

@@ -24,11 +24,11 @@ const ADD_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
 };
 
 pub(super) struct Io<'a> {
-    pub(super) workspace: &'a Path,
-    pub(super) runner: &'a dyn dx_process::Runner,
-    pub(super) query_runner: &'a dyn QueryRunner,
-    pub(super) out: &'a mut dyn Write,
-    pub(super) err: &'a mut dyn Write,
+    pub workspace: &'a Path,
+    pub runner: &'a dyn dx_process::Runner,
+    pub query_runner: &'a dyn QueryRunner,
+    pub out: &'a mut dyn Write,
+    pub err: &'a mut dyn Write,
 }
 
 pub(super) fn add_missing(

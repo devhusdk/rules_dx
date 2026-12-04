@@ -289,12 +289,15 @@ impl Record {
 /// The `Pool` struct.
 #[derive(Debug, Clone)]
 pub struct Pool {
-    pub(crate) main: PathBuf,
-    pub(crate) base: PathBuf,
-    pub(crate) lock_wait: Duration,
+    pub main: PathBuf,
+    pub base: PathBuf,
+    pub lock_wait: Duration,
 }
 
 /// The `cache_base` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, WorktreeError> {
     let cache = dx_process::user_cache_dir(env_get).ok_or_else(|| {
@@ -367,6 +370,9 @@ fn pool_marker(dir: &Path) -> Option<PathBuf> {
 
 impl Pool {
     /// The `open` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
         Self::locate(dir, cache_base, true)?.ok_or_else(|| {
@@ -706,7 +712,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_marker_round_trips_a_non_utf8_path() {
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
         let main = Path::new(OsStr::from_bytes(b"/work/repo-\xff"));
         assert!(marker_matches(&marker_bytes(main), main));
         assert!(marker_matches(b"/work/repo-\xff\n", main));

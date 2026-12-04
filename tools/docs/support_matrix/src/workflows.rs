@@ -146,6 +146,9 @@ pub struct CheckJob {
 }
 
 /// The `check_job` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
     let document = document(path, text)?;
@@ -211,6 +214,9 @@ fn every_host(runners: &BTreeMap<String, String>) -> Vec<String> {
 }
 
 /// Maps each runner label in the host table to its platform.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn runner_platforms(path: &str, text: &str) -> Result<BTreeMap<String, String>, WorkflowError> {
     let mut runners = BTreeMap::new();
@@ -270,6 +276,9 @@ fn runner_label(runs_on: &str) -> &str {
 }
 
 /// The `workflow_platforms` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn workflow_platforms(
     path: &str,
@@ -317,6 +326,9 @@ pub fn workflow_platforms(
 }
 
 /// The `tag_job_platforms` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn tag_job_platforms(
     path: &str,

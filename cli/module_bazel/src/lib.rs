@@ -531,12 +531,18 @@ fn dialect() -> Dialect {
 
 impl ModuleFile {
     /// The `parse` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse(source: &str) -> Result<Self, ModuleError> {
         Self::parse_with(source, &dialect())
     }
 
     /// The `parse_build` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn parse_build(source: &str) -> Result<Self, ModuleError> {
         let build = Dialect {
@@ -585,6 +591,9 @@ impl ModuleFile {
     }
 
     /// The `bazel_dep` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn bazel_dep(&self, name: &str) -> Result<&Call, ModuleError> {
         let mut found = Vec::new();
@@ -611,6 +620,9 @@ impl ModuleFile {
     }
 
     /// The `bazel_dep_version` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn bazel_dep_version(&self, name: &str) -> Result<&Str, ModuleError> {
         let call = self.bazel_dep(name)?;
@@ -632,6 +644,9 @@ impl ModuleFile {
     }
 
     /// The `set_bazel_dep_version` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn set_bazel_dep_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         let literal = self.bazel_dep_version(name)?;
@@ -639,6 +654,9 @@ impl ModuleFile {
     }
 
     /// The `single_version_override` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn single_version_override(&self, name: &str) -> Result<&Call, ModuleError> {
         let mut found = Vec::new();
@@ -665,6 +683,9 @@ impl ModuleFile {
     }
 
     /// The `override_version` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn override_version(&self, name: &str) -> Result<&Str, ModuleError> {
         let call = self.single_version_override(name)?;
@@ -686,6 +707,9 @@ impl ModuleFile {
     }
 
     /// The `set_override_version` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn set_override_version(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         let literal = self.override_version(name)?;
@@ -693,6 +717,9 @@ impl ModuleFile {
     }
 
     /// The `without_override_patch` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn without_override_patch(&self, name: &str, label: &str) -> Result<String, ModuleError> {
         let call = self.single_version_override(name)?;
@@ -719,6 +746,9 @@ impl ModuleFile {
     }
 
     /// The `without_exported_file` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn without_exported_file(&self, file: &str) -> Result<String, ModuleError> {
         let found = self.calls_named("exports_files").find_map(|call| {
@@ -787,6 +817,9 @@ impl ModuleFile {
     }
 
     /// The `floor_comment` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn floor_comment(&self, name: &str) -> Result<Option<String>, ModuleError> {
         let call = self.bazel_dep(name)?;
@@ -928,12 +961,18 @@ impl ModuleFile {
     }
 
     /// The `maven_artifacts` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn maven_artifacts(&self) -> Result<Vec<&Str>, ModuleError> {
         self.maven_artifacts_matching(None)
     }
 
     /// The `maven_artifacts_of` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn maven_artifacts_of(&self, install: &str) -> Result<Vec<&Str>, ModuleError> {
         self.maven_artifacts_matching(Some(install))
@@ -985,6 +1024,9 @@ impl ModuleFile {
     }
 
     /// The `cargo_hubs` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn cargo_hubs(&self) -> Result<Vec<CargoHub<'_>>, ModuleError> {
         let proxies = self.crate_proxies();
@@ -1088,6 +1130,9 @@ impl ModuleFile {
     }
 
     /// The `maven_installs` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn maven_installs(&self) -> Result<Vec<MavenInstall<'_>>, ModuleError> {
         let proxies = self.maven_proxies();
@@ -1130,6 +1175,9 @@ impl ModuleFile {
     }
 
     /// The `npm_translate_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn npm_translate_locks(&self) -> Result<Vec<NpmLock<'_>>, ModuleError> {
         const TAG: &str = "npm.npm_translate_lock";
@@ -1146,6 +1194,9 @@ impl ModuleFile {
     }
 
     /// The `uv_projects` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn uv_projects(&self) -> Result<Vec<UvProject<'_>>, ModuleError> {
         const TAG: &str = "uv.project";
@@ -1167,6 +1218,9 @@ impl ModuleFile {
     }
 
     /// The `go_deps_files` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn go_deps_files(&self) -> Result<Vec<GoModFile<'_>>, ModuleError> {
         const TAG: &str = "go_deps.from_file";
@@ -1186,6 +1240,9 @@ impl ModuleFile {
     }
 
     /// The `ruby_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn ruby_locks(&self) -> Result<Vec<RubyLock<'_>>, ModuleError> {
         const TAG: &str = "ruby.lock";
@@ -1201,6 +1258,9 @@ impl ModuleFile {
     }
 
     /// The `pub_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn pub_locks(&self) -> Result<Vec<PubLock<'_>>, ModuleError> {
         let dart = self
@@ -1235,6 +1295,9 @@ impl ModuleFile {
     }
 
     /// The `mix_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn mix_locks(&self) -> Result<Vec<MixLock<'_>>, ModuleError> {
         const TAG: &str = "hex.lock";
@@ -1253,6 +1316,9 @@ impl ModuleFile {
     }
 
     /// The `composer_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn composer_locks(&self) -> Result<Vec<ComposerLock<'_>>, ModuleError> {
         const TAG: &str = "php:extensions.bzl composer lock";
@@ -1268,6 +1334,9 @@ impl ModuleFile {
     }
 
     /// The `luarocks_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn luarocks_locks(&self) -> Result<Vec<LuaRocksLock<'_>>, ModuleError> {
         const TAG: &str = "luarocks.lock";
@@ -1283,6 +1352,9 @@ impl ModuleFile {
     }
 
     /// The `julia_manifests` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn julia_manifests(&self) -> Result<Vec<JuliaManifest<'_>>, ModuleError> {
         const TAG: &str = "julia_pkg.from_manifest";
@@ -1304,6 +1376,9 @@ impl ModuleFile {
     }
 
     /// The `swiftpm_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn swiftpm_locks(&self) -> Result<Vec<SwiftPmLock<'_>>, ModuleError> {
         const TAG: &str = "swiftpm.lock";
@@ -1319,6 +1394,9 @@ impl ModuleFile {
     }
 
     /// The `cpan_installs` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn cpan_installs(&self) -> Result<Vec<CpanInstall<'_>>, ModuleError> {
         const TAG: &str = "cpan.lock";
@@ -1334,6 +1412,9 @@ impl ModuleFile {
     }
 
     /// The `fpm_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn fpm_locks(&self) -> Result<Vec<FpmLock<'_>>, ModuleError> {
         const TAG: &str = "fpm.lock";
@@ -1351,6 +1432,9 @@ impl ModuleFile {
     }
 
     /// The `dub_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn dub_locks(&self) -> Result<Vec<DubLock<'_>>, ModuleError> {
         const TAG: &str = "dub.lock";
@@ -1368,6 +1452,9 @@ impl ModuleFile {
     }
 
     /// The `nuget_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn nuget_locks(&self) -> Result<Vec<NugetLock<'_>>, ModuleError> {
         const TAG: &str = "nuget.lock";
@@ -1385,6 +1472,9 @@ impl ModuleFile {
     }
 
     /// The `zig_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn zig_locks(&self) -> Result<Vec<ZigLock<'_>>, ModuleError> {
         const TAG: &str = "zig.lock";
@@ -1402,6 +1492,9 @@ impl ModuleFile {
     }
 
     /// The `ansible_collections` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn ansible_collections(&self) -> Result<Vec<AnsibleCollections<'_>>, ModuleError> {
         const TAG: &str = "ansible.lock";
@@ -1424,6 +1517,9 @@ impl ModuleFile {
     }
 
     /// The `bicep_locks` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn bicep_locks(&self) -> Result<Vec<BicepLock<'_>>, ModuleError> {
         const TAG: &str = "bicep.lock";
@@ -1441,6 +1537,9 @@ impl ModuleFile {
     }
 
     /// The `opam_packages` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn opam_packages(&self) -> Result<Vec<OpamPackages<'_>>, ModuleError> {
         const TAG: &str = "opam.lock";
@@ -1458,6 +1557,9 @@ impl ModuleFile {
     }
 
     /// The `haskell_packages` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn haskell_packages(&self) -> Result<Vec<HaskellPackages<'_>>, ModuleError> {
         const TAG: &str = "cabal.lock";
@@ -1516,6 +1618,9 @@ impl ModuleFile {
     }
 
     /// The `insert_bazel_dep` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn insert_bazel_dep(&self, name: &str, version: &str) -> Result<String, ModuleError> {
         for value in [name, version] {
@@ -1575,6 +1680,9 @@ impl ModuleFile {
     }
 
     /// The `insert_extension_block` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn insert_extension_block(
         &self,
@@ -1649,12 +1757,18 @@ impl ModuleFile {
     }
 
     /// The `insert_maven_artifact` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn insert_maven_artifact(&self, coordinate: &str) -> Result<String, ModuleError> {
         self.insert_maven_artifact_in("maven", coordinate)
     }
 
     /// The `insert_maven_artifact_in` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn insert_maven_artifact_in(
         &self,
@@ -1818,6 +1932,9 @@ impl ModuleFile {
     }
 
     /// The `replace` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn replace(&self, literal: &Str, value: &str) -> Result<String, ModuleError> {
         if literal.value == value {
@@ -1973,6 +2090,9 @@ fn parse_starlark(source: &str) -> Result<AstModule, ModuleError> {
 }
 
 /// The `loaded_calls` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn loaded_calls(source: &str) -> Result<Vec<(String, String)>, ModuleError> {
     fn walk(expr: &AstExpr, bound: &HashMap<&str, (&str, &str)>, out: &mut Vec<(String, String)>) {
@@ -2045,6 +2165,9 @@ impl Globals {
 }
 
 /// The `globals` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn globals(source: &str) -> Result<Globals, ModuleError> {
     let ast = parse_starlark(source)?;
@@ -2226,6 +2349,9 @@ fn expr_names(expr: &AstExpr, names: &mut BTreeSet<String>, calls: &mut Calls) {
 }
 
 /// The `string_literals` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn string_literals(source: &str) -> Result<Vec<String>, ModuleError> {
     fn walk(expr: &AstExpr, out: &mut Vec<String>) {
@@ -2241,6 +2367,9 @@ pub fn string_literals(source: &str) -> Result<Vec<String>, ModuleError> {
 }
 
 /// The `load_labels` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn load_labels(source: &str) -> Result<Vec<String>, ModuleError> {
     let ast = parse_starlark(source)?;
@@ -2441,6 +2570,9 @@ impl<E: Display> Display for LoadError<E> {
 impl<E: Debug + Display> error::Error for LoadError<E> {}
 
 /// The `load_with_includes` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn load_with_includes<E>(
     root_text: &str,
@@ -2453,6 +2585,9 @@ pub fn load_with_includes<E>(
 }
 
 /// The `load_with_includes_labeled` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn load_with_includes_labeled<E>(
     root_text: &str,
@@ -2476,6 +2611,9 @@ fn workspace_label_parts(label: &str) -> Option<Result<(&str, &str), ()>> {
 }
 
 /// The `label_path` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn label_path(label: &str) -> Result<String, String> {
     if label.starts_with('@') {
@@ -2510,6 +2648,9 @@ fn include_parts(label: &str) -> Result<(&str, &str), String> {
 }
 
 /// The `include_rel` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn include_rel(module_dir: &str, label: &str) -> Result<String, String> {
     let (package, file) = include_parts(label)?;

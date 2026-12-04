@@ -151,6 +151,9 @@ fn missing(kind: HookKind, field: &str) -> WorktreeError {
 }
 
 /// The `parse` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     serde_json::from_str(stdin).map_err(|error| {
@@ -257,6 +260,9 @@ fn recycle_gone(pool: &Pool, host: &dyn Host, who: &Who) -> Vec<u32> {
 }
 
 /// The `create` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn create(
     pool: &Pool,
@@ -304,6 +310,9 @@ pub fn create(
 }
 
 /// The `remove` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn remove(
     pool: &Pool,
@@ -335,6 +344,9 @@ pub fn ignored(kind: HookKind, input: &Value) -> bool {
 }
 
 /// The `stop` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn stop(
     pool: &Pool,

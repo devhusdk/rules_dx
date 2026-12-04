@@ -130,6 +130,9 @@ pub fn usage() -> &'static str {
 }
 
 /// The `parse_args` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<Options, FlagError> {
     let mut flags = tool::flags(args, &["--html", "--package", "--config", "--out"])?;
@@ -151,6 +154,9 @@ pub fn parse_args(args: &[String]) -> Result<Options, FlagError> {
 }
 
 /// The `run` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run(options: &Options) -> Result<(), OcamlExtractError> {
     let mut pages = Vec::new();
@@ -331,6 +337,9 @@ fn qualified(path: &str) -> String {
 }
 
 /// The `convert` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn convert(
     pages: &[(String, String)],

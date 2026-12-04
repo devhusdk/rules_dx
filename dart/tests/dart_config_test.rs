@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};

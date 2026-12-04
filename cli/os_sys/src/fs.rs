@@ -7,7 +7,7 @@ use core::mem;
 use rustix::fs;
 use std::io;
 #[cfg(unix)]
-use std::os::fd::{AsFd, AsRawFd};
+use std::os::fd::{AsFd, AsRawFd as _};
 use std::path::Path;
 
 /// The `Space` struct.
@@ -20,6 +20,9 @@ pub struct Space {
 }
 
 /// The `space` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[cfg(unix)]
 #[inline]
 pub fn space(dir: &Path) -> io::Result<Space> {

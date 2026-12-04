@@ -114,11 +114,11 @@ pub(super) fn run_with_input(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Checkout {
-    pub(super) path: PathBuf,
-    pub(super) branch: Option<String>,
-    pub(super) detached: bool,
-    pub(super) locked: bool,
-    pub(super) bare: bool,
+    pub path: PathBuf,
+    pub branch: Option<String>,
+    pub detached: bool,
+    pub locked: bool,
+    pub bare: bool,
 }
 
 pub(super) fn parse_checkouts(text: &str) -> Vec<Checkout> {

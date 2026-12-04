@@ -10,9 +10,12 @@ use rustix::pty;
 use rustix::termios;
 use std::ffi::CString;
 use std::io;
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 
 /// The `foreground_group` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn foreground_group(tty: impl AsFd) -> io::Result<i32> {
     // SAFETY: the descriptor is borrowed open for the call and tcgetpgrp has no memory preconditions.
@@ -25,6 +28,9 @@ pub fn foreground_group(tty: impl AsFd) -> io::Result<i32> {
 }
 
 /// The `set_foreground_group` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn set_foreground_group(tty: impl AsFd, group: i32) -> io::Result<()> {
     let group = Pid::from_raw(group).ok_or(io::Error::from(io::ErrorKind::InvalidInput))?;
@@ -34,12 +40,18 @@ pub fn set_foreground_group(tty: impl AsFd, group: i32) -> io::Result<()> {
 }
 
 /// The `columns` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn columns(fd: impl AsFd) -> io::Result<u16> {
     Ok(termios::tcgetwinsize(fd)?.ws_col)
 }
 
 /// The `open_pty` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn open_pty() -> io::Result<(OwnedFd, CString)> {
     use rustix::pty::OpenptFlags;

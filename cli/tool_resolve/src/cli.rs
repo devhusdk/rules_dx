@@ -3,7 +3,7 @@ use dx_error::stdio;
 use std::env;
 use std::ffi::OsStr;
 use std::io;
-use std::io::Write;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use clap::Parser;

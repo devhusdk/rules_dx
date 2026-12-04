@@ -130,6 +130,9 @@ pub(crate) fn find(
 }
 
 /// The `released_in_bumps` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn released_in_bumps(
     runner: &dyn Runner,

@@ -8,25 +8,25 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) struct Producer {
-    pub(crate) label: String,
-    pub(crate) tools: Vec<String>,
-    pub(crate) changes: Vec<FileChange>,
-    pub(crate) digests: Vec<(String, [u8; 32])>,
-    pub(crate) originals: Vec<(String, [u8; 32])>,
-    pub(crate) terminal: Vec<DiagnosticEvent>,
+    pub label: String,
+    pub tools: Vec<String>,
+    pub changes: Vec<FileChange>,
+    pub digests: Vec<(String, [u8; 32])>,
+    pub originals: Vec<(String, [u8; 32])>,
+    pub terminal: Vec<DiagnosticEvent>,
 }
 
 pub(crate) struct Conflict {
-    pub(crate) path: String,
-    pub(crate) reason: &'static str,
-    pub(crate) producers: Vec<String>,
+    pub path: String,
+    pub reason: &'static str,
+    pub producers: Vec<String>,
 }
 
 pub(crate) struct Reconciled {
-    pub(crate) changes: Vec<FileChange>,
-    pub(crate) digests: BTreeMap<String, [u8; 32]>,
-    pub(crate) conflicts: Vec<Conflict>,
-    pub(crate) terminal: Vec<DiagnosticEvent>,
+    pub changes: Vec<FileChange>,
+    pub digests: BTreeMap<String, [u8; 32]>,
+    pub conflicts: Vec<Conflict>,
+    pub terminal: Vec<DiagnosticEvent>,
 }
 
 fn identity(producer: &Producer) -> String {

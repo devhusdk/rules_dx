@@ -70,10 +70,19 @@ impl From<ResolveError> for dx_error::DxError {
 /// The `Bazel` trait.
 pub trait Bazel {
     /// The `cquery_files` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError>;
     /// The `output_base` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn output_base(&self) -> Result<String, ResolveError>;
     /// The `execution_root` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn execution_root(&self) -> Result<String, ResolveError>;
 }
 
@@ -221,6 +230,9 @@ pub fn is_var_name(name: &str) -> bool {
 }
 
 /// The `validate_var` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_var(var: &str) -> Result<(), ResolveError> {
     if is_var_name(var) {
@@ -233,6 +245,9 @@ pub fn validate_var(var: &str) -> Result<(), ResolveError> {
 }
 
 /// The `validate_label` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_label(label: &str) -> Result<(), ResolveError> {
     if label.is_empty()
@@ -247,6 +262,9 @@ pub fn validate_label(label: &str) -> Result<(), ResolveError> {
 }
 
 /// The `select_artifact` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn select_artifact(cquery_stdout: &str, label: &str) -> Result<String, ResolveError> {
     cquery_stdout
@@ -274,6 +292,9 @@ fn stays_under_root(rel: &str) -> bool {
 }
 
 /// The `env_line` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
     validate_var(var)?;
@@ -291,10 +312,13 @@ pub fn env_line(var: &str, path: &Path) -> Result<String, ResolveError> {
 }
 
 /// The `append_env_file` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
     use std::fs::OpenOptions;
-    use std::io::{Read, Seek, SeekFrom, Write};
+    use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
     let body = line.strip_suffix('\n');
     if body.is_none_or(|body| body.is_empty() || body.contains(['\n', '\r'])) {
         return Err(io::Error::new(
@@ -321,6 +345,9 @@ pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
 }
 
 /// The `resolve` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn resolve(
     bazel: &dyn Bazel,

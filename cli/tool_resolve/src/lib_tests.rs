@@ -374,7 +374,7 @@ fn env_lines_reject_nul_in_the_path() {
 #[cfg(unix)]
 #[test]
 fn env_lines_reject_paths_that_are_not_utf8() {
-    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::ffi::OsStrExt as _;
     let path = Path::new(OsStr::from_bytes(b"/base/\xff/tool"));
     assert!(env_line("TOOL", path).is_err());
 }

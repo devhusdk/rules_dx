@@ -7,6 +7,9 @@ use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 
 /// The `pipe_nonblocking` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn pipe_nonblocking() -> io::Result<(OwnedFd, OwnedFd)> {
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -27,6 +30,9 @@ pub fn pipe_nonblocking() -> io::Result<(OwnedFd, OwnedFd)> {
 }
 
 /// The `set_inheritable` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn set_inheritable(fd: impl AsFd) -> io::Result<()> {
     let flags = rustix::io::fcntl_getfd(&fd)?;
@@ -35,6 +41,9 @@ pub fn set_inheritable(fd: impl AsFd) -> io::Result<()> {
 }
 
 /// The `wait_readable` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn wait_readable(fd: impl AsFd, wait: Duration) -> io::Result<bool> {
     let timeout = Timespec::try_from(wait).map_err(|error| {

@@ -38,6 +38,9 @@ pub struct Plan {
 }
 
 /// The `repo_root` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn repo_root(wrapper_dir: &Path) -> Result<PathBuf, String> {
     let package = wrapper_dir
@@ -65,6 +68,9 @@ pub fn repo_root(wrapper_dir: &Path) -> Result<PathBuf, String> {
 }
 
 /// The `plan` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn plan(
     argv0: &Path,
@@ -129,7 +135,7 @@ fn resolve(argv0: &OsStr, args: Vec<OsString>) -> Result<Plan, String> {
 
 #[cfg(unix)]
 fn exec(plan: Plan) -> String {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     let error = Command::new(&plan.loader).args(plan.args).exec();
     format!("cannot run {}: {error}", plan.loader.display())
 }

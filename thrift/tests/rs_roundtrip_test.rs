@@ -1,13 +1,13 @@
 //! The crate.
 use shapes_rs::common::Point;
 use shapes_rs::shape::Shape;
-use thrift::protocol::{TBinaryInputProtocol, TBinaryOutputProtocol, TSerializable};
+use thrift::protocol::{TBinaryInputProtocol, TBinaryOutputProtocol, TSerializable as _};
 use thrift::transport::TBufferChannel;
 
 #[test]
 fn shape_round_trips_through_the_generated_crate() {
     let shape = Shape::new(
-        "circle".to_string(),
+        "circle".to_owned(),
         Point::new(Some(1.5.into()), Some((-2.0).into())),
     );
     let mut channel = TBufferChannel::with_capacity(0, 256);

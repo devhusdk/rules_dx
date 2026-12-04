@@ -89,12 +89,12 @@ impl Staged {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unstable {
-    pub(crate) label: String,
-    pub(crate) configuration: Option<String>,
-    pub(crate) producer: String,
-    pub(crate) convergence: &'static str,
-    pub(crate) rounds: u32,
-    pub(crate) tools: Vec<String>,
+    pub label: String,
+    pub configuration: Option<String>,
+    pub producer: String,
+    pub convergence: &'static str,
+    pub rounds: u32,
+    pub tools: Vec<String>,
 }
 
 impl Unstable {
@@ -173,17 +173,17 @@ fn stage_result(result: &proto::QualityResult, workspace: &Path) -> Option<Stage
 }
 
 pub(crate) struct Collected {
-    pub(crate) tools: Vec<String>,
-    pub(crate) targets: usize,
-    pub(crate) initial: Vec<DiagnosticEvent>,
-    pub(crate) terminal: Vec<DiagnosticEvent>,
-    pub(crate) changes: Vec<FileChange>,
-    pub(crate) terminal_digests: BTreeMap<String, [u8; 32]>,
-    pub(crate) original_digests: BTreeMap<String, [u8; 32]>,
-    pub(crate) conflicts: Vec<Conflict>,
-    pub(crate) unstable: Vec<Unstable>,
-    pub(crate) complete: bool,
-    pub(crate) problems: Vec<String>,
+    pub tools: Vec<String>,
+    pub targets: usize,
+    pub initial: Vec<DiagnosticEvent>,
+    pub terminal: Vec<DiagnosticEvent>,
+    pub changes: Vec<FileChange>,
+    pub terminal_digests: BTreeMap<String, [u8; 32]>,
+    pub original_digests: BTreeMap<String, [u8; 32]>,
+    pub conflicts: Vec<Conflict>,
+    pub unstable: Vec<Unstable>,
+    pub complete: bool,
+    pub problems: Vec<String>,
 }
 
 impl Collected {

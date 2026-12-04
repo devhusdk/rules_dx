@@ -38,11 +38,11 @@ struct Member {
 type Failing = (Option<String>, Option<String>);
 
 pub(crate) struct SharedRead {
-    pub(crate) bep: PathBuf,
-    pub(crate) events: Option<Rc<dx_bep::OutputEvents>>,
-    pub(crate) foreign: Foreign,
-    pub(crate) code: i32,
-    pub(crate) actions: Option<ActionCounts>,
+    pub bep: PathBuf,
+    pub events: Option<Rc<dx_bep::OutputEvents>>,
+    pub foreign: Foreign,
+    pub code: i32,
+    pub actions: Option<ActionCounts>,
 }
 
 impl SharedChecks {

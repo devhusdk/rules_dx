@@ -93,9 +93,9 @@ pub struct Warning {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Reclaim {
-    pub(crate) warning: Warning,
-    pub(crate) removed: bool,
-    pub(crate) skipped: bool,
+    pub warning: Warning,
+    pub removed: bool,
+    pub skipped: bool,
 }
 
 /// The `Released` struct.
@@ -283,11 +283,11 @@ pub struct PruneSkippedSlot {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Applied {
-    pub(crate) kept: Vec<PruneKept>,
-    pub(crate) skipped_slots: Vec<PruneSkippedSlot>,
-    pub(crate) skipped_bases: Vec<PruneKeptBase>,
-    pub(crate) skipped_caches: Vec<PruneSkippedCache>,
-    pub(crate) used_downloads: Vec<PathBuf>,
+    pub kept: Vec<PruneKept>,
+    pub skipped_slots: Vec<PruneSkippedSlot>,
+    pub skipped_bases: Vec<PruneKeptBase>,
+    pub skipped_caches: Vec<PruneSkippedCache>,
+    pub used_downloads: Vec<PathBuf>,
 }
 
 /// The `Pruned` struct.
@@ -634,6 +634,9 @@ fn reuse_held(
 }
 
 /// The `add` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn add(
     pool: &Pool,
@@ -1207,6 +1210,9 @@ fn without_output_base(text: &str) -> String {
 }
 
 /// The `claim` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn claim(
     pool: &Pool,
@@ -1234,6 +1240,9 @@ pub fn claim(
 }
 
 /// The `release` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn release(
     pool: &Pool,
@@ -1633,6 +1642,9 @@ pub(crate) fn stop_server(host: &dyn Host, path: &Path) -> bool {
 }
 
 /// The `list` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, WorktreeError> {
     let _unused14 = pool.forget_missing();
@@ -1747,6 +1759,9 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
 }
 
 /// The `disk_cache_bytes` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn disk_cache_bytes(host: &dyn Host) -> Result<u64, WorktreeError> {
     match host.disk_cache().filter(|dir| dir.is_dir()) {
@@ -1770,6 +1785,9 @@ fn measure(host: &dyn Host, path: &Path) -> Result<u64, WorktreeError> {
 }
 
 /// The `path_of` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
     let _unused15 = pool.forget_missing();
@@ -1792,6 +1810,9 @@ pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
 }
 
 /// The `prune` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn prune(
     pool: &Pool,

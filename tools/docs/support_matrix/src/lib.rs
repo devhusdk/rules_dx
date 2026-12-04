@@ -345,6 +345,9 @@ pub struct Facts {
 /// The `Source` trait.
 pub trait Source {
     /// The `read` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn read(&self, path: &str) -> Result<String, SupportMatrixError>;
 }
 
@@ -362,6 +365,9 @@ pub type ToolNotApplicable =
     BTreeMap<String, BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>>;
 
 /// The `parse_facts` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn parse_facts(text: &str) -> Result<Facts, SupportMatrixError> {
     serde_json::from_str(text).map_err(SupportMatrixError::Facts)
@@ -371,6 +377,9 @@ pub fn parse_facts(text: &str) -> Result<Facts, SupportMatrixError> {
 pub type RowTests = BTreeMap<String, Vec<String>>;
 
 /// The `read_row_tests` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn read_row_tests(
     facts: &Facts,
@@ -387,6 +396,9 @@ pub fn read_row_tests(
 }
 
 /// The `read_row_labels` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn read_row_labels(
     source: &dyn Source,
@@ -395,6 +407,9 @@ pub fn read_row_labels(
 }
 
 /// The `read_consumer_labels` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn read_consumer_labels(
     source: &dyn Source,
@@ -502,6 +517,9 @@ fn merge_tag_jobs(into: &mut BTreeMap<String, Vec<String>>, from: BTreeMap<Strin
 }
 
 /// The `row_platforms` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn row_platforms(
     facts: &Facts,
@@ -586,6 +604,9 @@ pub fn row_platforms(
 }
 
 /// The `check_conformance` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn check_conformance(facts: &Facts) -> Result<(), SupportMatrixError> {
     let every = vec!["*".to_owned()];
@@ -630,6 +651,9 @@ pub fn check_conformance(facts: &Facts) -> Result<(), SupportMatrixError> {
 }
 
 /// The `generate` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn generate(facts_json: &str, source: &dyn Source) -> Result<String, SupportMatrixError> {
     let facts = parse_facts(facts_json)?;

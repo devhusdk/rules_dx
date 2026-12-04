@@ -293,18 +293,27 @@ pub struct Outcome {
 }
 
 /// The `apply` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn apply(workspace: &Path, create: &[&str]) -> io::Result<Outcome> {
     sync(workspace, true, create)
 }
 
 /// The `refresh` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn refresh(workspace: &Path) -> io::Result<Outcome> {
     sync(workspace, true, &[])
 }
 
 /// The `inspect` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn inspect(workspace: &Path, create: &[&str]) -> io::Result<Outcome> {
     sync(workspace, false, create)

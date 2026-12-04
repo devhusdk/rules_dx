@@ -16,24 +16,24 @@ use dx_plan::args::QualityRequest;
 use dx_plan::reports::sarif::byte_to_line;
 
 pub(crate) struct EmitInputs<'a> {
-    pub(crate) request: &'a QualityRequest,
-    pub(crate) status: &'a [DiagnosticEvent],
-    pub(crate) changes: &'a [FileChange],
-    pub(crate) applied: &'a BTreeMap<String, bool>,
-    pub(crate) not_applied: &'a [(String, &'static str)],
-    pub(crate) conflicts: &'a [Conflict],
-    pub(crate) patch: &'a str,
-    pub(crate) stdout_report: bool,
-    pub(crate) snapshots: &'a Snapshots,
-    pub(crate) original_digests: &'a BTreeMap<String, [u8; 32]>,
-    pub(crate) terminal_digests: &'a BTreeMap<String, [u8; 32]>,
+    pub request: &'a QualityRequest,
+    pub status: &'a [DiagnosticEvent],
+    pub changes: &'a [FileChange],
+    pub applied: &'a BTreeMap<String, bool>,
+    pub not_applied: &'a [(String, &'static str)],
+    pub conflicts: &'a [Conflict],
+    pub patch: &'a str,
+    pub stdout_report: bool,
+    pub snapshots: &'a Snapshots,
+    pub original_digests: &'a BTreeMap<String, [u8; 32]>,
+    pub terminal_digests: &'a BTreeMap<String, [u8; 32]>,
 }
 
 #[derive(Default)]
 pub(crate) struct EmitCounts {
-    pub(crate) applied_count: u64,
-    pub(crate) not_applied_count: u64,
-    pub(crate) findings_omitted: u64,
+    pub applied_count: u64,
+    pub not_applied_count: u64,
+    pub findings_omitted: u64,
 }
 
 const DEFAULT_MAX_FINDINGS: u32 = 50;

@@ -14,7 +14,7 @@ use core::time::Duration;
 use rustix::process;
 use rustix::process::Resource;
 use std::io;
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::thread;
 
 /// The `JOB_STOPS` constant.
@@ -31,6 +31,9 @@ static WATCHER_REPORT: AtomicI32 = AtomicI32::new(-1);
 
 // LCOV_EXCL_START - reason: needs a controlling terminal in the foreground, issue: 8104
 /// The `spawn_watcher` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn spawn_watcher(report: OwnedFd) -> io::Result<i32> {
     let parent = process::getpid().as_raw_nonzero().get();

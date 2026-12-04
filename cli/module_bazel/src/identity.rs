@@ -25,6 +25,9 @@ fn scoped_npm_parts(rest: &str) -> Option<(&str, &str)> {
 }
 
 /// The `validate_dotted` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_dotted(package: &str, reason: &'static str) -> Result<(), &'static str> {
     if dotted_name(package) {
@@ -35,6 +38,9 @@ pub fn validate_dotted(package: &str, reason: &'static str) -> Result<(), &'stat
 }
 
 /// The `validate_dotted_pair` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_dotted_pair(
     left: &str,
@@ -49,6 +55,9 @@ pub fn validate_dotted_pair(
 }
 
 /// The `validate_cargo` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_cargo(package: &str) -> Result<(), &'static str> {
     if cargo_name(package) {
@@ -59,6 +68,9 @@ pub fn validate_cargo(package: &str) -> Result<(), &'static str> {
 }
 
 /// The `validate_npm` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_npm(package: &str) -> Result<(), &'static str> {
     if package.is_empty() || package.contains(':') || package.contains(' ') {
@@ -77,6 +89,9 @@ pub fn validate_npm(package: &str) -> Result<(), &'static str> {
 }
 
 /// The `validate_go` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_go(package: &str) -> Result<(), &'static str> {
     if package.is_empty() || package.contains(':') || package.contains(' ') {
@@ -96,6 +111,9 @@ pub fn validate_go(package: &str) -> Result<(), &'static str> {
 }
 
 /// The `validate_maven` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_maven(package: &str) -> Result<(), &'static str> {
     let shape = || "maven identities are group:artifact";
@@ -114,6 +132,9 @@ pub fn validate_maven(package: &str) -> Result<(), &'static str> {
 }
 
 /// The `validate_nuget` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_nuget(package: &str) -> Result<(), &'static str> {
     validate_dotted(package, "nuget ids use [A-Za-z0-9_.-] only")

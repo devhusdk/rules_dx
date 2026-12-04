@@ -57,7 +57,7 @@ fn consumer_cargo_check_env_checks_the_lock_digest_but_apply_does_not() {
 #[cfg(unix)]
 #[test]
 fn scratch_removal_survives_a_read_only_module_cache() {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let scratch = Scratch::create("readonly").expect("scratch");
     let dir = scratch.0.join("gomodcache/pkg/mod");
     fs::create_dir_all(&dir).expect("dir");

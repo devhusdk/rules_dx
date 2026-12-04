@@ -260,6 +260,9 @@ pub fn root_file<'a>(config: &ToolConfig, root_files: &'a BTreeSet<String>) -> O
 }
 
 /// The `selected_configs` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn selected_configs(
     config: Option<&DxConfig>,
@@ -307,6 +310,9 @@ fn selected_tools<'a>(
 }
 
 /// The `bound_configs` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn bound_configs(
     config: Option<&DxConfig>,
@@ -326,6 +332,9 @@ pub fn bound_configs(
 }
 
 /// The `render` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
     let selection = dx_config::effective(inputs.config.as_ref())?;
@@ -430,7 +439,7 @@ fn dx_build(
     let mut symbols: Vec<String> = bound
         .iter()
         .map(|(tool, _)| format!("\"{}_config\"", tool.config.id))
-        .chain(iter::once("\"dx_generated_policy\"".to_string()))
+        .chain(iter::once("\"dx_generated_policy\"".to_owned()))
         .collect();
     symbols.sort();
     text.push_str(&format!(

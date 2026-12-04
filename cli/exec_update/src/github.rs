@@ -8,15 +8,15 @@ const MAX_PAGES: usize = 10;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct OpenPr {
-    pub(super) number: u64,
-    pub(super) head: String,
-    pub(super) cross_repository: bool,
+    pub number: u64,
+    pub head: String,
+    pub cross_repository: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Created {
-    pub(super) number: u64,
-    pub(super) url: String,
+    pub number: u64,
+    pub url: String,
 }
 
 pub(super) trait Forge {

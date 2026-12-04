@@ -3,7 +3,7 @@ use dx_docs_serve::{Handle, Site};
 use dx_site_check::rendered::asset;
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 
@@ -57,7 +57,7 @@ fn request(port: u16, path: &str) -> Response {
         .unwrap_or(0);
     Response {
         status,
-        body: body.to_string(),
+        body: body.to_owned(),
     }
 }
 
@@ -227,7 +227,7 @@ fn links(html: &str) -> Vec<String> {
         let Some((value, remainder)) = tail.split_once('"') else {
             break;
         };
-        out.push(value.to_string());
+        out.push(value.to_owned());
         rest = remainder;
     }
     out

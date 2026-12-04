@@ -156,7 +156,7 @@ fn resolve_provides(
             if let Some(krate) = provide.get(path) {
                 let _unused3 = map.insert(id, krate.clone());
             } else if path == STD_SCHEMA {
-                let _unused4 = map.insert(id, "capnp".to_string());
+                let _unused4 = map.insert(id, "capnp".to_owned());
             } else if path.starts_with(STD_PREFIX) {
             } else {
                 return Err(format!(

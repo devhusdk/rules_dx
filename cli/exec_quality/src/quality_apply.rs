@@ -12,9 +12,9 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 pub(crate) struct ApplyOutcome {
-    pub(crate) sources: BTreeMap<String, SourceRead>,
-    pub(crate) applied: BTreeMap<String, bool>,
-    pub(crate) not_applied: Vec<(String, &'static str)>,
+    pub sources: BTreeMap<String, SourceRead>,
+    pub applied: BTreeMap<String, bool>,
+    pub not_applied: Vec<(String, &'static str)>,
 }
 
 fn resolve_source(workspace: &Path, path: &str) -> Result<PathBuf, &'static str> {

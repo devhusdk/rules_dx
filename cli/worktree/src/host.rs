@@ -36,8 +36,8 @@ pub struct Server {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OutputBase {
-    pub(crate) dir: PathBuf,
-    pub(crate) workspace: PathBuf,
+    pub dir: PathBuf,
+    pub workspace: PathBuf,
 }
 
 pub(crate) use dx_process::DiskSpace;

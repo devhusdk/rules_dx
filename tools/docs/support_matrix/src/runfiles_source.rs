@@ -8,6 +8,9 @@ pub struct RunfilesSource {
 
 impl RunfilesSource {
     /// The `create` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn create() -> Result<Self, SupportMatrixError> {
         runfiles::Runfiles::create()

@@ -30,6 +30,9 @@ pub struct Ledger {
 
 impl Ledger {
     /// The `add` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn add(&mut self, amount: i32) -> Result<i32, LedgerError> {
         if amount <= 0 {

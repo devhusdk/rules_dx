@@ -191,6 +191,9 @@ const READ_METHODS: &[&str] = &[
 ];
 
 /// The `bindings` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn bindings(source: &str) -> Result<BTreeMap<String, Binding>, ModuleError> {
     let ast = parse_starlark(source)?;
@@ -283,6 +286,9 @@ fn top_statements(statement: &AstStmt) -> Vec<&AstStmt> {
 }
 
 /// The `function` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn function(source: &str, name: &str) -> Result<Option<Function>, ModuleError> {
     let ast = parse_starlark(source)?;

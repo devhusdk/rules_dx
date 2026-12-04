@@ -4,7 +4,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use std::fs;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::net::IpAddr;
 use std::net::Ipv4Addr;
 use std::net::Ipv6Addr;
@@ -34,6 +34,9 @@ pub struct Handle {
 
 impl Site {
     /// The `bind` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn bind(host: &str, port: u16, root: PathBuf, base: &str) -> io::Result<Self> {
         let listener = TcpListener::bind((host, port))?;
@@ -51,12 +54,18 @@ impl Site {
     }
 
     /// The `local_addr` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         self.listener.local_addr()
     }
 
     /// The `serve_until` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn serve_until(self, stop: &dyn Fn() -> bool) -> io::Result<()> {
         let root: Arc<Path> = Arc::from(self.root);
@@ -75,6 +84,9 @@ impl Site {
     }
 
     /// The `spawn` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     #[inline]
     pub fn spawn(self) -> io::Result<Handle> {
         let addr = self.listener.local_addr()?;

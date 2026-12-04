@@ -9,7 +9,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
-pub(super) struct Scratch(pub(super) PathBuf);
+pub(super) struct Scratch(pub PathBuf);
 
 impl Scratch {
     pub(super) fn create(label: &str) -> io::Result<Self> {
@@ -22,7 +22,7 @@ impl Scratch {
         let _unused1 = builder.prefix(&prefix);
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::fs::PermissionsExt as _;
             let _unused2 = builder.permissions(Permissions::from_mode(0o700));
         }
         let scratch = Self(builder.tempdir()?.keep());
@@ -55,7 +55,7 @@ fn open_up(dir: &Path) {
             permissions.set_readonly(false);
             #[cfg(unix)]
             {
-                use std::os::unix::fs::PermissionsExt;
+                use std::os::unix::fs::PermissionsExt as _;
                 permissions.set_mode(0o700);
             }
             if let Err(error) = fs::set_permissions(&path, permissions) {
@@ -84,8 +84,8 @@ pub(super) fn file_name(rel: &str) -> &str {
 }
 
 pub(super) struct ToolRun {
-    pub(super) launched: io::Result<dx_process::ChildStatus>,
-    pub(super) wrote: Option<Vec<String>>,
+    pub launched: io::Result<dx_process::ChildStatus>,
+    pub wrote: Option<Vec<String>>,
 }
 
 pub(super) enum StagedError {
@@ -311,7 +311,7 @@ mod tests {
     #[test]
     fn scratch_dir_is_private_with_a_random_name() {
         use super::Scratch;
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let first = Scratch::create("go").expect("scratch");
         let second = Scratch::create("go").expect("scratch");
         let mode = fs::metadata(&first.0)

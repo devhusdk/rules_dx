@@ -33,26 +33,26 @@ use std::io::Write;
 use std::path::Path;
 
 pub(crate) struct EditVerb {
-    pub(crate) command: &'static str,
-    pub(crate) noun: &'static str,
-    pub(crate) notice_code: &'static str,
-    pub(crate) failure_code: &'static str,
-    pub(crate) noop_note: &'static str,
+    pub command: &'static str,
+    pub noun: &'static str,
+    pub notice_code: &'static str,
+    pub failure_code: &'static str,
+    pub noop_note: &'static str,
 }
 
 pub(crate) struct DepEdit<'a> {
-    pub(crate) verb: &'a EditVerb,
-    pub(crate) target: &'a DepTarget,
-    pub(crate) selector: &'a str,
-    pub(crate) edited: String,
-    pub(crate) kept: String,
+    pub verb: &'a EditVerb,
+    pub target: &'a DepTarget,
+    pub selector: &'a str,
+    pub edited: String,
+    pub kept: String,
 }
 
 pub(crate) struct ConfiguredTarget {
-    pub(crate) name: String,
-    pub(crate) manifests: Vec<String>,
-    pub(crate) kind: ConfiguredKind,
-    pub(crate) repository: Option<String>,
+    pub name: String,
+    pub manifests: Vec<String>,
+    pub kind: ConfiguredKind,
+    pub repository: Option<String>,
 }
 
 pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
@@ -292,11 +292,11 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
 }
 
 pub(crate) struct EditIo<'a> {
-    pub(crate) workspace: &'a Path,
-    pub(crate) runner: &'a dyn dx_process::Runner,
-    pub(crate) query_runner: &'a dyn QueryRunner,
-    pub(crate) out: &'a mut dyn Write,
-    pub(crate) err: &'a mut dyn Write,
+    pub workspace: &'a Path,
+    pub runner: &'a dyn dx_process::Runner,
+    pub query_runner: &'a dyn QueryRunner,
+    pub out: &'a mut dyn Write,
+    pub err: &'a mut dyn Write,
 }
 
 pub(crate) fn write_and_refresh(

@@ -1151,7 +1151,7 @@ fn emit_text(
     update_unused::emit_missing_text(out, missing)
 }
 
-pub(super) struct DirFetch(pub(super) PathBuf);
+pub(super) struct DirFetch(pub PathBuf);
 
 impl Fetch for DirFetch {
     fn download_sha256(&self, url: &str) -> Result<String, DxError> {
@@ -1317,7 +1317,7 @@ mod tests {
     use dx_update::discover::Overridden;
     use std::env;
     use std::fs;
-    use std::io::{Read, Write};
+    use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
     use std::process;
     use std::thread;

@@ -44,8 +44,8 @@ pub(super) const BOT_NAME: &str = "github-actions[bot]";
 pub(super) const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
 
 pub(crate) struct Tools {
-    pub(super) git: PathBuf,
-    pub(super) forge: Box<dyn Forge>,
+    pub git: PathBuf,
+    pub forge: Box<dyn Forge>,
 }
 
 impl Tools {
@@ -954,7 +954,7 @@ mod tests {
             .expect("hook");
             #[cfg(unix)]
             {
-                use std::os::unix::fs::PermissionsExt;
+                use std::os::unix::fs::PermissionsExt as _;
                 fs::set_permissions(&path, Permissions::from_mode(0o755)).expect("chmod");
             }
         }

@@ -33,8 +33,8 @@ impl Runner for ExitZero {
 }
 
 pub(crate) struct TestEnv {
-    pub(crate) workspace: PathBuf,
-    pub(crate) temp: PathBuf,
+    pub workspace: PathBuf,
+    pub temp: PathBuf,
     _workspace_guard: tempfile::TempDir,
     _temp_guard: tempfile::TempDir,
     query: NoQuery,
@@ -100,9 +100,9 @@ pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
 }
 
 pub(crate) struct Released {
-    pub(crate) json: &'static str,
-    pub(crate) code: i32,
-    pub(crate) seen: RefCell<Vec<Vec<String>>>,
+    pub json: &'static str,
+    pub code: i32,
+    pub seen: RefCell<Vec<Vec<String>>>,
 }
 
 impl Released {

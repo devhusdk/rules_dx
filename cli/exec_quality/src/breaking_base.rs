@@ -16,11 +16,11 @@ const BUF: PinnedTool<'static> = PinnedTool {
 };
 
 pub(crate) struct Context<'a> {
-    pub(crate) workspace: &'a Path,
-    pub(crate) runner: &'a dyn dx_process::Runner,
-    pub(crate) query_runner: &'a dyn QueryRunner,
-    pub(crate) startup: &'a [String],
-    pub(crate) temp_dir: &'a Path,
+    pub workspace: &'a Path,
+    pub runner: &'a dyn dx_process::Runner,
+    pub query_runner: &'a dyn QueryRunner,
+    pub startup: &'a [String],
+    pub temp_dir: &'a Path,
 }
 
 pub(crate) fn resolve_options(

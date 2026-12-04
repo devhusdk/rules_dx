@@ -5,7 +5,7 @@ use core::ptr;
 use core::sync::atomic::{AtomicPtr, Ordering};
 use std::ffi::{CString, c_char};
 use std::io;
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
 static UNLINK_ON_STOP: AtomicPtr<c_char> = AtomicPtr::new(ptr::null_mut());
@@ -74,6 +74,9 @@ pub fn pending(signals: &[i32]) -> impl Iterator<Item = i32> {
 /// # Safety
 ///
 /// `handler` must only call async-signal-safe functions.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
     // SAFETY: sigaction is plain C data for which all-zero is valid.
@@ -96,6 +99,9 @@ pub unsafe fn handle_stops(handler: extern "C" fn(i32)) -> io::Result<()> {
 // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 
 /// The `raise_default` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn raise_default(signo: i32) -> io::Result<()> {
     // SAFETY: SIG_DFL installs no handler code.
@@ -107,6 +113,9 @@ pub fn raise_default(signo: i32) -> io::Result<()> {
 }
 
 /// The `ignore` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn ignore(signo: i32) -> io::Result<()> {
     // SAFETY: SIG_IGN installs no handler code.
@@ -127,6 +136,9 @@ extern "C" fn unlink_and_exit(signo: i32) {
 }
 
 /// The `unlink_on_stop` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn unlink_on_stop(path: &Path) -> io::Result<()> {
     let path = CString::new(path.as_os_str().as_bytes()).map_err(|error| {

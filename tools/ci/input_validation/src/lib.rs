@@ -318,11 +318,14 @@ fn parse_json(text: &str) -> Result<Json, String> {
 }
 
 /// The `validate_platforms` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_platforms(text: &str) -> Result<Vec<String>, String> {
     let hint = platform_hint();
     if text.is_empty() {
-        return Ok(vec![DEFAULT_PLATFORM.to_string()]);
+        return Ok(vec![DEFAULT_PLATFORM.to_owned()]);
     }
     let parsed = parse_json(text)
         .map_err(|error| format!("{PLATFORMS_ENV} is not a JSON array: {error}. {hint}"))?;
@@ -367,6 +370,9 @@ pub fn validate_platforms(text: &str) -> Result<Vec<String>, String> {
 }
 
 /// The `validate_deployables` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
     if text.trim().is_empty() {
@@ -430,6 +436,9 @@ pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
 }
 
 /// The `validate_percent` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_percent(text: &str, name: &str, omitted: &str) -> Result<String, String> {
     if text.is_empty() {
@@ -442,10 +451,13 @@ pub fn validate_percent(text: &str, name: &str, omitted: &str) -> Result<String,
              Write a whole number such as 80, or omit it to {omitted}."
         ));
     }
-    Ok(text.to_string())
+    Ok(text.to_owned())
 }
 
 /// The `validate_fuzz_time` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_fuzz_time(text: &str) -> Result<(), String> {
     let digits = text.strip_suffix(['s', 'm', 'h']).unwrap_or(text);
@@ -463,6 +475,9 @@ pub fn validate_fuzz_time(text: &str) -> Result<(), String> {
 }
 
 /// The `validate_invocation` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate_invocation(text: &str) -> Result<String, String> {
     let valid = (1..=40).contains(&text.len())
@@ -476,7 +491,7 @@ pub fn validate_invocation(text: &str) -> Result<String, String> {
              for a single call."
         ));
     }
-    Ok(text.to_string())
+    Ok(text.to_owned())
 }
 
 fn quoted_list(items: &[&str]) -> String {
@@ -500,6 +515,9 @@ fn or_none(text: &str) -> &str {
 }
 
 /// The `validate` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> {
     let platforms = validate_platforms(&get(PLATFORMS_ENV));
@@ -540,10 +558,10 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
     };
     let mut outputs = BTreeMap::new();
     let platforms = quoted_list(&platform_list);
-    let _unused3 = outputs.insert("platforms".to_string(), platforms.clone());
-    let _unused4 = outputs.insert("runners".to_string(), format!("{{{}}}", runners.join(",")));
+    let _unused3 = outputs.insert("platforms".to_owned(), platforms.clone());
+    let _unused4 = outputs.insert("runners".to_owned(), format!("{{{}}}", runners.join(",")));
     let _unused5 = outputs.insert(
-        "checks".to_string(),
+        "checks".to_owned(),
         format!(
             "[{}]",
             MATRIX_CHECKS
@@ -553,12 +571,12 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
                 .join(",")
         ),
     );
-    let _unused6 = outputs.insert("check_lines".to_string(), check_lines);
+    let _unused6 = outputs.insert("check_lines".to_owned(), check_lines);
     let _unused7 = outputs.insert(
-        "checks_timeout".to_string(),
+        "checks_timeout".to_owned(),
         timeout.min(MAX_TIMEOUT).to_string(),
     );
-    let _unused8 = outputs.insert("artifact_suffix".to_string(), suffix);
+    let _unused8 = outputs.insert("artifact_suffix".to_owned(), suffix);
     let ids: Vec<&str> = MATRIX_CHECKS.iter().map(|check| check.id).collect();
     let summary = vec![
         format!("{PLATFORMS_ENV} {platforms}"),

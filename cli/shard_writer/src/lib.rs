@@ -29,6 +29,9 @@ pub trait ShardKind: 'static {
     /// The `shard` function.
     fn shard(producer: String, group: String, entries: Vec<Self::Entry>) -> Self::Shard;
     /// The `encode` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
     fn encode(shard: &Self::Shard) -> Result<Vec<u8>, Self::Error>;
 }
 
@@ -104,6 +107,9 @@ fn parse_error<K: ShardKind>(error: &clap::Error, args: &[String]) -> String {
 }
 
 /// The `run` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn run<K: ShardKind>(args: &[String]) -> Result<(), WriterError> {
     let mut matches = command::<K>()

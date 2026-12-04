@@ -103,7 +103,7 @@ fn smoke(browser: &mut Browser, base: &str, staged: &Path) {
     );
 
     let identity_routes = [
-        "index.html".to_string(),
+        "index.html".to_owned(),
         asset_route(staged, "searchindex.js"),
     ];
     for route in &identity_routes {

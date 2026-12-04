@@ -12,8 +12,8 @@ use std::fs::File;
 use std::io;
 use std::io::Cursor;
 use std::io::ErrorKind;
-use std::os::fd::{IntoRawFd, OwnedFd};
-use std::os::unix::process::CommandExt;
+use std::os::fd::{IntoRawFd as _, OwnedFd};
+use std::os::unix::process::CommandExt as _;
 use std::process;
 use std::process::Command;
 
@@ -196,7 +196,7 @@ pub fn record_start(command: &mut Command, file: File, namespace: String, boot: 
 
 #[cfg(target_os = "linux")]
 fn write_start_line(file: &File, namespace: &str, boot: &str) {
-    use std::io::Read;
+    use std::io::Read as _;
     let mut stat = [0u8; 4096];
     let Ok(mut source) = File::open("/proc/self/stat") else {
         return;
@@ -227,8 +227,8 @@ fn write_start_line(file: &std::fs::File, namespace: &str, boot: &str) {
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn write_line(file: &File, start: Arguments<'_>, namespace: &str, boot: &str) {
-    use std::io::Write;
-    use std::os::unix::fs::FileExt;
+    use std::io::Write as _;
+    use std::os::unix::fs::FileExt as _;
     let pid = process::id();
     let mut line = [0u8; 1024];
     let mut cursor = Cursor::new(&mut line[..]);

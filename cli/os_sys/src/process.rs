@@ -37,6 +37,9 @@ fn signal_of(signo: i32) -> io::Result<Signal> {
 }
 
 /// The `signal` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn signal(target: i32, signo: i32) -> io::Result<()> {
     let sig = signal_of(signo)?;
@@ -82,6 +85,9 @@ pub fn own_group() -> i32 {
 }
 
 /// The `own_session` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn own_session() -> io::Result<i32> {
     // SAFETY: getsid takes a plain pid; 0 names the calling process.
@@ -89,6 +95,9 @@ pub fn own_session() -> io::Result<i32> {
 }
 
 /// The `group_of` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn group_of(target: i32) -> io::Result<i32> {
     let target = pid(target)?.as_raw_nonzero().get();
@@ -111,6 +120,9 @@ pub fn effective_user_id() -> u32 {
 }
 
 /// The `set_group` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn set_group(target: i32, group: i32) -> io::Result<()> {
     process::setpgid(Some(pid(target)?), Some(pid(group)?))?;
@@ -118,6 +130,9 @@ pub fn set_group(target: i32, group: i32) -> io::Result<()> {
 }
 
 /// The `stopped_by` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn stopped_by(child: i32) -> io::Result<Option<i32>> {
     let status = process::waitid(
@@ -128,6 +143,9 @@ pub fn stopped_by(child: i32) -> io::Result<Option<i32>> {
 }
 
 /// The `await_stop` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn await_stop(child: i32) -> io::Result<Option<i32>> {
     let status = process::waitid(WaitId::Pid(pid(child)?), WaitIdOptions::STOPPED)?;
@@ -135,6 +153,9 @@ pub fn await_stop(child: i32) -> io::Result<Option<i32>> {
 }
 
 /// The `await_exit_unreaped` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn await_exit_unreaped(child: i32) -> io::Result<()> {
     let _unused1 = process::waitid(
@@ -145,6 +166,9 @@ pub fn await_exit_unreaped(child: i32) -> io::Result<()> {
 }
 
 /// The `reap` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn reap(child: i32) -> io::Result<()> {
     let _unused2 = process::waitpid(Some(pid(child)?), WaitOptions::empty())?;
@@ -152,6 +176,9 @@ pub fn reap(child: i32) -> io::Result<()> {
 }
 
 /// The `stop_self` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn stop_self() -> io::Result<()> {
     process::kill_process(process::getpid(), Signal::TSTP)?;
@@ -159,6 +186,9 @@ pub fn stop_self() -> io::Result<()> {
 }
 
 /// The `queue_unattributed` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[cfg(target_os = "linux")]
 #[inline]
 pub fn queue_unattributed(target: i32, signo: i32) -> io::Result<()> {
@@ -178,6 +208,9 @@ pub fn queue_unattributed(target: i32, signo: i32) -> io::Result<()> {
 }
 
 /// The `die_with_parent` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[inline]
 pub fn die_with_parent(signo: i32) -> io::Result<()> {

@@ -14,8 +14,8 @@ use dx_atomic_fs::path_io::{self, PathIoError};
 
 use support_matrix::runfiles_source::RunfilesSource;
 use support_matrix::{
-    Facts, Source, SupportMatrixError, UNSUPPORTED_PATH, UPDATE_COMMAND, generate, parse_facts,
-    unsupported_json,
+    Facts, Source as _, SupportMatrixError, UNSUPPORTED_PATH, UPDATE_COMMAND, generate,
+    parse_facts, unsupported_json,
 };
 
 const FACTS: &str = "tools/docs/support_matrix/facts.json";

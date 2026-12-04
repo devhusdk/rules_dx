@@ -11,8 +11,8 @@ pub(crate) const TOOL: &str = "lychee";
 const ONLINE_ENV: &str = "DX_LINT_ONLINE";
 
 pub(crate) struct Roots {
-    pub(crate) output_base: PathBuf,
-    pub(crate) execution_root: PathBuf,
+    pub output_base: PathBuf,
+    pub execution_root: PathBuf,
 }
 
 impl Roots {
@@ -41,8 +41,8 @@ impl Roots {
 
 #[derive(Default)]
 pub(crate) struct Outcome {
-    pub(crate) results: Vec<Vec<u8>>,
-    pub(crate) problems: Vec<String>,
+    pub results: Vec<Vec<u8>>,
+    pub problems: Vec<String>,
 }
 
 pub(crate) fn read_requests(

@@ -68,6 +68,9 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
 }
 
 /// The `sync` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn sync(
     root: &Path,
@@ -136,6 +139,9 @@ fn record(root: &Path, text: &str) -> Result<(), SyncError> {
 }
 
 /// The `plan` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
 #[inline]
 pub fn plan(
     root: &Path,

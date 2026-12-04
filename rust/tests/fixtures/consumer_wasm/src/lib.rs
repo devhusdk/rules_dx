@@ -1,8 +1,12 @@
+/// The `greeting` function.
+#[inline]
 pub fn greeting() -> String {
     let words = ["Hello", "from", "an", "opt-in", "wasm", "consumer"];
     words.join(" ")
 }
 
+/// The `shout` function.
+#[inline]
 pub fn shout(text: &str) -> String {
     text.to_uppercase()
 }

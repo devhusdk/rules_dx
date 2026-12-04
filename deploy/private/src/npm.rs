@@ -1160,6 +1160,124 @@ mod tests {
         assert!(npm_package_paths(&[]).is_err());
     }
 
+    fn hermetic_node_npm() -> (std::path::PathBuf, std::path::PathBuf) {
+        let config = resolve_runfile(&std::env::var("DX_NPM_CONFIG").unwrap_or_default())
+            .expect("DX_NPM_CONFIG");
+        let parsed: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(config).expect("read config"))
+                .expect("config json");
+        let tool = |key: &str| {
+            resolve_runfile(parsed["config"][key].as_str().expect(key)).expect(key)
+        };
+        (tool("node_rloc"), tool("npm_cli_rloc"))
+    }
+
+    #[test]
+    fn npm_pack_installs_into_a_local_consumer() {
+        let (node, npm_cli) = hermetic_node_npm();
+        let scratch = scratch_dir();
+        let tgz = pack_nested_npm(scratch.path());
+        let consumer = scratch.path().join("consumer");
+        write_crate_file(
+            &consumer,
+            manifest_name(),
+            "{\"name\": \"consumer\", \"version\": \"0.0.0\", \"private\": true}\n",
+        );
+        let install = std::process::Command::new(&node)
+            .arg(&npm_cli)
+            .args(["install", "--offline", "--no-audit", "--no-fund"])
+            .arg(&tgz)
+            .env("npm_config_cache", scratch.path().join("npm-cache"))
+            .current_dir(&consumer)
+            .output()
+            .expect("npm install");
+        assert!(
+            install.status.success(),
+            "{}",
+            String::from_utf8_lossy(&install.stderr)
+        );
+        let run = std::process::Command::new(&node)
+            .args([
+                "-e",
+                "console.log(require('npm-nested').value + require('npm-nested/util').one)",
+            ])
+            .current_dir(&consumer)
+            .output()
+            .expect("node");
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "43");
+        assert!(
+            consumer
+                .join("node_modules/npm-nested/dist/index.d.ts")
+                .is_file()
+        );
+        assert!(consumer.join("node_modules/.bin/npm-nested").exists());
+    }
+
+    #[test]
+    fn npm_cli_pack_and_publish_dry_run_accept_the_staged_package() {
+        let (node, npm_cli) = hermetic_node_npm();
+        let scratch = scratch_dir();
+        let pkg = scratch.path().join("pkg");
+        std::fs::create_dir_all(&pkg).expect("pkg");
+        std::fs::write(
+            pkg.join(manifest_name()),
+            b"{\"name\": \"@s/npm-demo\", \"version\": \"0.0.0\"}\n",
+        )
+        .expect("write");
+        let tgz = scratch.path().join("out.tgz");
+        let feed = scratch.path().join("out.feed.json");
+        npm_create_pack(
+            "@s/npm-demo",
+            "latest",
+            "https://registry.npmjs.org",
+            "restricted",
+            "none",
+            &tgz,
+            &feed,
+            &[pkg.join(manifest_name())],
+        )
+        .expect("pack");
+        let run = |args: Vec<std::ffi::OsString>| {
+            std::process::Command::new(&node)
+                .arg(&npm_cli)
+                .args(args)
+                .env("npm_config_cache", scratch.path().join("npm-cache"))
+                .env("npm_config_userconfig", scratch.path().join("npmrc"))
+                .env("npm_config_update_notifier", "false")
+                .current_dir(scratch.path())
+                .output()
+                .expect("npm")
+        };
+        let packed = run(vec![
+            "pack".into(),
+            "--dry-run".into(),
+            "--json".into(),
+            pkg.clone().into(),
+        ]);
+        assert!(packed.status.success(), "{packed:?}");
+        let mut args = npm_publish_args(
+            &tgz,
+            "latest",
+            "restricted",
+            "https://registry.npmjs.org",
+            "none",
+        );
+        args.push("--dry-run".into());
+        let published = run(args);
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&published.stderr),
+            String::from_utf8_lossy(&published.stdout)
+        );
+        assert!(published.status.success(), "{text}");
+        assert!(text.contains("@s/npm-demo"), "{text}");
+    }
+
     #[test]
     fn npm_feed_parser_reads_escapes_brackets_and_unicode() {
         let body = r#"{ "tarball":"a.tgz", "tag":"t", "sha256":"d", "registry":"r", "access":"public", "provenance":"none",

@@ -29,6 +29,15 @@ cuda_library(
 )
 
 cuda_library(
+    name = "pragma_once_header",
+    srcs = [],
+    hdrs = ["pragma_once.cuh"],
+    gpu_archs = ["sm_89"],
+    includes = ["."],
+    tags = ["manual"],
+)
+
+cuda_library(
     name = "clean",
     srcs = ["clean.cu"],
     hdrs = ["clean.cuh"],

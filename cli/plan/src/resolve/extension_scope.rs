@@ -64,7 +64,7 @@ impl Scope {
     pub(crate) fn owner(&self) -> String {
         let (base, _) = self.parts();
         base.strip_suffix('+')
-            .map_or(base, |module| module.to_owned())
+            .map_or_else(|| base.clone(), str::to_owned)
     }
 
     pub(crate) fn overlaps(&self, other: &Self) -> bool {

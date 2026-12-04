@@ -296,8 +296,6 @@ write_source_files(
     name = "update_lang_projections",
     additional_update_targets = [
         ":update_pins_data",
-        "//cli/ecosystems:update_languages",
-        "//cli/families:update_languages",
         "//core/quality/testdata:update_all_languages",
         ":update_toolchains",
         "//gazelle/common:update_lock_registry",

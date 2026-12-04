@@ -66,7 +66,7 @@ fn a_failed_text_summary_starts_no_child() {
 fn a_failure_on_the_last_event_keeps_the_applied_selection() {
     let h = Harness::new("m-last-count");
     let mut full = Sink::new(Fault::None, 0);
-    assert_eq!(run(&h, &["sync", "--output=json"], &mut full), 0);
+    assert_eq!(run(&h, &["sync", "--output=json"], &mut full), 0_i32);
     let total = full.names().len();
     assert_eq!(
         full.names().last().map(String::as_str),
@@ -91,7 +91,7 @@ fn a_failed_selection_line_never_returns_success() {
             &["sync", "--output=text"],
             &mut full
         ),
-        0
+        0_i32
     );
     for (kind, want) in KINDS {
         let mut lost_the_line = false;
@@ -99,7 +99,7 @@ fn a_failed_selection_line_never_returns_success() {
             let h = Harness::new("m-text-fails");
             let mut sink = Sink::new(Fault::WriteFails(kind), from);
             let code = run(&h, &["sync", "--output=text"], &mut sink);
-            assert!(code == 0 || code == want, "{kind:?} from {from}: {code}");
+            assert!(code == 0_i32 || code == want, "{kind:?} from {from}: {code}");
             if code == want && selected(&h) && !sink.text().contains("selected setup") {
                 lost_the_line = true;
             }
@@ -123,7 +123,7 @@ fn partial_writes_deliver_every_event_whole() {
     let h = Harness::new("m-partial");
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
     let code = run(&h, &["sync", "--output=json"], &mut sink);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0_i32);
     let names = sink.names();
     assert_eq!(names.first().map(String::as_str), Some("command_started"));
     assert_eq!(names.last().map(String::as_str), Some("command_finished"));
@@ -132,10 +132,10 @@ fn partial_writes_deliver_every_event_whole() {
 #[test]
 fn a_child_failure_keeps_its_status_when_delivery_succeeds() {
     let mut h = Harness::new("m-child-fails");
-    h.bazel_code = 3;
+    h.bazel_code = 3_i32;
     let mut sink = Sink::new(Fault::None, 0);
     let code = run(&h, &["sync", "--output=json"], &mut sink);
-    assert_eq!(code, 3);
+    assert_eq!(code, 3_i32);
     assert!(!selected(&h));
 }
 
@@ -147,7 +147,7 @@ fn closed_pipe_starts_nothing() {
     let inv = invocation(&["sync", "--output=json"]);
     let runner = h.runner();
     let code = h.run_streams(&inv, &runner, &mut writer, &mut Vec::new());
-    assert_eq!(code, 141);
+    assert_eq!(code, 141_i32);
     assert_eq!(launches(&h), 0);
     assert!(!selected(&h));
 }

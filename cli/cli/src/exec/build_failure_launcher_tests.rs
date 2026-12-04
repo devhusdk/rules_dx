@@ -43,7 +43,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
         "action": {
             "success": false,
             "type": "Rustc",
-            "exitCode": 1,
+            "exitCode": 1_i32,
             "stderr": {"uri": format!("file://{}", stderr_file.display())},
             "label": "//ünï:bin",
             "configuration": {"id": "cfg1"},
@@ -79,7 +79,7 @@ fn run_with(verb: &str, flags: &[&str]) -> (Option<i32>, String, String, Option<
 fn the_launcher_reports_a_failed_rust_action_in_a_renamed_consumer() {
     for verb in ["build", "test"] {
         let (code, out, err) = run(verb);
-        assert_eq!(code, Some(1), "{verb}\n{out}\n{err}");
+        assert_eq!(code, Some(1_i32), "{verb}\n{out}\n{err}");
         let events: Vec<serde_json::Value> = out
             .lines()
             .map(|line| serde_json::from_str(line).expect("NDJSON"))
@@ -112,14 +112,14 @@ fn the_launcher_reports_a_failed_rust_action_in_a_renamed_consumer() {
 fn the_launcher_writes_the_failures_report_in_a_renamed_consumer() {
     for verb in ["build", "test", "coverage"] {
         let (code, out, err, report) = run_with(verb, &["--report=failures=failures.json"]);
-        assert_eq!(code, Some(1), "{verb}\n{out}\n{err}");
+        assert_eq!(code, Some(1_i32), "{verb}\n{out}\n{err}");
         assert!(
             out.contains("Wrote failures report to failures.json."),
             "{out}"
         );
         let report: serde_json::Value =
             serde_json::from_str(&report.expect("report file")).expect("JSON");
-        assert_eq!(report["exit_code"], 1, "{verb}");
+        assert_eq!(report["exit_code"], 1_i32, "{verb}");
         assert_eq!(report["complete"], true);
         assert_eq!(report["failures"][0]["target"], "//ünï:bin");
         assert_eq!(report["failures"][0]["stage"], "compilation");
@@ -169,7 +169,7 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
         .expect("dx runs");
     let out = String::from_utf8(output.stdout).expect("stdout");
     let err = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(1), "{out}\n{err}");
+    assert_eq!(output.status.code(), Some(1_i32), "{out}\n{err}");
     let events: Vec<serde_json::Value> = out
         .lines()
         .map(|line| serde_json::from_str(line).expect("NDJSON"))
@@ -181,5 +181,5 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
     assert_eq!(error["code"], "bazel_signalled", "{out}");
     let last = events.last().expect("events");
     assert_eq!(last["event"], "command_finished", "{out}");
-    assert_eq!(last["exit_code"], 1, "{out}");
+    assert_eq!(last["exit_code"], 1_i32, "{out}");
 }

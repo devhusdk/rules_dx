@@ -65,7 +65,7 @@ fn a_failure_on_the_last_event_never_returns_success() {
     let mut full = Sink::new(Fault::None, 0);
     assert_eq!(
         run(&h, &["generate", "--apply", "--output=json"], &mut full),
-        0
+        0_i32
     );
     let total = full.names().len();
     assert_eq!(
@@ -122,7 +122,7 @@ fn partial_writes_deliver_every_event_whole() {
     let h = generate_witness("xyz\n", "g-partial");
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
     let code = run(&h, &["generate", "--apply", "--output=json"], &mut sink);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0_i32);
     assert_eq!(
         sink.names(),
         ["command_started", "change", "command_finished"]
@@ -145,10 +145,10 @@ fn partial_writes_deliver_the_whole_diff() {
 #[test]
 fn a_child_failure_keeps_its_status_when_delivery_succeeds() {
     let mut h = generate_witness("xyz\n", "g-child-fails");
-    h.bazel_code = 2;
+    h.bazel_code = 2_i32;
     let mut sink = Sink::new(Fault::None, 0);
     let code = run(&h, &["generate", "--apply", "--output=json"], &mut sink);
-    assert_eq!(code, 2);
+    assert_eq!(code, 2_i32);
     assert_eq!(
         sink.names().last().map(String::as_str),
         Some("command_finished")
@@ -159,13 +159,13 @@ fn a_child_failure_keeps_its_status_when_delivery_succeeds() {
 fn a_child_failure_keeps_its_status_when_delivery_also_fails() {
     for (kind, _) in KINDS {
         let mut h = generate_witness("xyz\n", "g-child-and-delivery");
-        h.bazel_code = 2;
+        h.bazel_code = 2_i32;
         let mut sink = Sink::new(Fault::WriteFails(kind), 3);
         let mut err = Vec::new();
         let inv = invocation(&["generate", "--apply", "--output=json"]);
         let runner = h.runner();
         let code = h.run_streams(&inv, &runner, &mut sink, &mut err);
-        assert_eq!(code, 2, "{kind:?}");
+        assert_eq!(code, 2_i32, "{kind:?}");
         assert!(String::from_utf8_lossy(&err).contains("keeping exit 2"));
     }
 }
@@ -178,7 +178,7 @@ fn closed_pipe_starts_nothing() {
     let inv = invocation(&["generate", "--apply", "--output=json"]);
     let runner = h.runner();
     let code = h.run_streams(&inv, &runner, &mut writer, &mut Vec::new());
-    assert_eq!(code, 141);
+    assert_eq!(code, 141_i32);
     assert_eq!(launches(&h), 0);
     assert_eq!(source(&h), b"xyz\n");
 }

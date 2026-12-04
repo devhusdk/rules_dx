@@ -9,7 +9,7 @@ use dx_process::stdout_io_code;
 use serde_json::Value;
 use std::io::{self, Write};
 
-pub(super) struct Relay<'a> {
+pub(in super) struct Relay<'a> {
     out: &'a mut dyn Write,
     output: OutputMode,
     command: &'a str,
@@ -183,9 +183,9 @@ impl Write for Relay<'_> {
     }
 }
 
-pub(super) struct Tee<'a> {
+pub(in super) struct Tee<'a> {
     err: &'a mut dyn Write,
-    pub(super) copy: Vec<u8>,
+    pub copy: Vec<u8>,
 }
 
 impl<'a> Tee<'a> {

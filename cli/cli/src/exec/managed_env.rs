@@ -4,13 +4,13 @@ use dx_exec_core::common::{ExecError, collect_targets};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub(crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
+pub(in crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
 
-pub(crate) const ENV_VALUES_FILE: &str = "values.json";
+pub(in crate) const ENV_VALUES_FILE: &str = "values.json";
 
-pub(crate) type ManagedEnvCollection = (Vec<dx_bep::TargetOutput>, dx_env_plan::CollectedPlan);
+pub(in crate) type ManagedEnvCollection = (Vec<dx_bep::TargetOutput>, dx_env_plan::CollectedPlan);
 
-pub(crate) fn collect_managed_env(
+pub(in crate) fn collect_managed_env(
     bep: &Path,
     workspace: &Path,
 ) -> Result<ManagedEnvCollection, dx_error::DxError> {
@@ -20,7 +20,7 @@ pub(crate) fn collect_managed_env(
     Ok((outputs, plan))
 }
 
-pub(crate) fn empty_env_id() -> dx_setup::GenerationId {
+pub(in crate) fn empty_env_id() -> dx_setup::GenerationId {
     dx_setup::GenerationId::from_digest(dx_env_plan::plan_digest("[]"))
 }
 
@@ -36,7 +36,7 @@ fn validate_env_key(key: &str) -> Result<(), ExecError> {
     Ok(())
 }
 
-pub(crate) fn stage_env_generation(
+pub(in crate) fn stage_env_generation(
     state_root: &Path,
     id: &dx_setup::GenerationId,
     projection: &[dx_env_plan::ProjectionEntry],
@@ -113,7 +113,7 @@ pub(crate) fn stage_env_generation(
     Ok(lease)
 }
 
-pub(crate) fn stage_env_side(
+pub(in crate) fn stage_env_side(
     state_root: &Path,
     plan: &dx_env_plan::CollectedPlan,
 ) -> Result<(dx_setup::GenerationId, SharedLease), dx_error::DxError> {
@@ -135,7 +135,7 @@ mod tests {
         std::fs::write(&shard, b"not an env shard").expect("shard");
         harness.raw_bep = Some(managed_shard_bep(&shard, dx_env_plan::OUTPUT_GROUP));
         let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1_i32, "{err}");
         assert!(
             err.contains("dx: invalid_result: invalid env plan"),
             "{err}"
@@ -197,7 +197,7 @@ mod tests {
             env_entry("k2", "x\"y", &second),
             env_entry("k1", "v1", &first),
         ];
-        stage_env_generation(&workspace, &id, &projection).expect("stage");
+        drop(stage_env_generation(&workspace, &id, &projection).expect("stage"));
         let dir = dx_path::state::local_dir(&workspace)
             .join(ENVIRONMENTS_DIR_NAME)
             .join(id.as_str());
@@ -215,20 +215,20 @@ mod tests {
             !dir.join("values.json.next").exists(),
             "staging file is always published"
         );
-        stage_env_generation(&workspace, &id, &projection).expect("restage");
+        drop(stage_env_generation(&workspace, &id, &projection).expect("restage"));
         assert_eq!(
             std::fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
             first
         );
         std::fs::remove_file(dir.join("artifacts/k1")).expect("remove leaf");
         symlink_leaf(&second, &dir.join("artifacts/k1")).expect("stale leaf");
-        stage_env_generation(&workspace, &id, &projection).expect("repair stale");
+        drop(stage_env_generation(&workspace, &id, &projection).expect("repair stale"));
         assert_eq!(
             std::fs::read_link(dir.join("artifacts/k1")).expect("leaf"),
             first
         );
         let doubled = vec![env_entry("k1", "v1", &first), env_entry("k1", "v1", &first)];
-        stage_env_generation(&workspace, &id, &doubled).expect("identical duplicates");
+        drop(stage_env_generation(&workspace, &id, &doubled).expect("identical duplicates"));
     }
 
     #[test]
@@ -299,7 +299,7 @@ mod tests {
         let first = fixture.first.clone();
         let second = fixture.second.clone();
         let id = empty_env_id();
-        stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage");
+        drop(stage_env_generation(&workspace, &id, &[env_entry("k", "v", &first)]).expect("stage"));
         let dir = dx_path::state::local_dir(&workspace)
             .join(ENVIRONMENTS_DIR_NAME)
             .join(id.as_str());
@@ -308,8 +308,8 @@ mod tests {
         let linked = stage_env_generation(&workspace, &id, &[env_entry("fresh", "v", &second)]);
         set_mode(&dir.join("artifacts"), 0o755);
         if dx_test_scratch::running_as_root() {
-            replaced.expect("root replaces");
-            linked.expect("root links");
+            drop(replaced.expect("root replaces"));
+            drop(linked.expect("root links"));
             return;
         }
         let message = replaced.expect_err("cannot replace").to_string();

@@ -24,7 +24,7 @@ fn test_junit_file_report_succeeds() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     assert!(out.contains("Wrote junit report to out.xml."));
     let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
@@ -44,7 +44,7 @@ fn test_stdout_report_owns_stdout() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=text", "--report=junit=-"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0_i32);
     assert!(out.contains("<testsuites name=\"dx\""), "{out}");
     assert!(!out.contains("Running test"), "{out}");
 }
@@ -58,7 +58,7 @@ fn test_missing_artifacts_are_incomplete() {
         ..Harness::new("test-empty")
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("incomplete_results"), "{err}");
 }
 
@@ -75,7 +75,7 @@ fn test_preserves_bazel_failure_code() {
         ..harness
     };
     let (code, _, _) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 4);
+    assert_eq!(code, 4_i32);
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn test_of_a_workspace_without_tests_passes() {
         ..Harness::new("test-no-tests-workspace")
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "//..."]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     assert!(
         err.contains("dx: the workspace has no test targets"),
         "{err}"
@@ -103,7 +103,7 @@ fn test_of_a_workspace_without_tests_reports_a_notice_in_json() {
         ..Harness::new("test-no-tests-workspace-json")
     };
     let (code, out, err) = harness.run(&["test", "--output=json", "//..."]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     assert!(out.contains("\"workspace_without_tests\""), "{out}");
     assert!(!out.contains("\"no_tests\""), "{out}");
 }
@@ -120,7 +120,7 @@ fn coverage_lcov_file_report_succeeds() {
         ..harness
     };
     let (code, out, _) = harness.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, MINIMAL_LCOV.as_bytes());
 }
@@ -137,7 +137,7 @@ fn coverage_invalid_tracefile_fails() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("incomplete_results"), "{err}");
 }
 
@@ -156,7 +156,7 @@ fn coverage_empty_tracefile_skipped_when_valid_present() {
     let harness = owning_a(harness);
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
 }
 
@@ -175,7 +175,7 @@ fn coverage_whitespace_only_tracefile_skipped() {
     let harness = owning_a(harness);
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
 }
 
@@ -187,7 +187,7 @@ fn coverage_min_coverage_passes_at_threshold() {
     let harness = owning_a(harness);
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
 }
 
@@ -201,7 +201,7 @@ fn coverage_merges_the_lcov_a_php_test_writes() {
     );
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(err.contains("(2/2 lines) meets minimum 100%"), "{err}");
 }
 
@@ -216,7 +216,7 @@ fn coverage_merges_the_lcov_a_julia_test_writes() {
     );
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(err.contains("(2/2 lines) meets minimum 100%"), "{err}");
 }
 
@@ -230,7 +230,7 @@ fn coverage_merges_the_lcov_a_haskell_test_writes() {
     );
     coverage_minimums(&harness, "min = 50");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
         err.contains("50.00% (1/2 lines) meets minimum 50%"),
         "{err}"
@@ -247,7 +247,7 @@ fn coverage_merges_the_lcov_an_ocaml_test_writes() {
     );
     coverage_minimums(&harness, "min = 50");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
         err.contains("50.00% (1/2 lines) meets minimum 50%"),
         "{err}"
@@ -260,7 +260,7 @@ fn coverage_minimum_comes_from_dx_toml() {
     let harness = with_sources(harness, PY_SOURCES);
     harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 80\n");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
     assert!(err.contains("50.00% (1/2 lines)"), "{err}");
 }
@@ -290,7 +290,7 @@ fn check_coverage_phase_applies_the_dx_toml_minimum() {
     let (code, _, _) =
         super::workflow::execute_workflow_phase(&phase, harness.env(&runner, &mut out, &mut err));
     let err = String::from_utf8(err).expect("stderr");
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
 }
 
@@ -299,7 +299,7 @@ fn coverage_rejects_an_out_of_range_dx_toml_minimum() {
     let harness = coverage_harness("cov-threshold-config-bad", HALF_LCOV.as_bytes());
     harness.write_source("dx.toml", "schema_version = 1\n[coverage]\nmin = 101\n");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 2_i32, "{err}");
     assert!(err.contains("[coverage] min = 101"), "{err}");
 }
 
@@ -309,7 +309,7 @@ fn coverage_min_coverage_fails_below_threshold() {
     let harness = with_sources(harness, PY_SOURCES);
     coverage_minimums(&harness, "min = 80");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
     assert!(err.contains("50.00% (1/2 lines)"), "{err}");
 }
@@ -320,7 +320,7 @@ fn coverage_min_coverage_failure_reports_json_event() {
     let harness = with_sources(harness, PY_SOURCES);
     coverage_minimums(&harness, "min = 80");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     assert!(out.contains("coverage_below_minimum"), "{out}");
 }
 
@@ -330,7 +330,7 @@ fn coverage_min_coverage_fails_without_executable_lines() {
     let harness = with_sources(harness, PY_SOURCES);
     coverage_minimums(&harness, "min = 80");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("no executable lines"), "{err}");
 }
 
@@ -355,7 +355,7 @@ fn coverage_min_coverage_rejects_invalid_markers() {
     let harness = with_sources(harness, "v2 cell linux_x86_64\nprod source src/lib.rs\n");
     coverage_minimums(&harness, "min = 80");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
 }
 
@@ -380,7 +380,7 @@ fn coverage_min_coverage_counts_d_sources() {
     let harness = with_sources(harness, "v2 cell linux_x86_64\nprod source src/adder.d\n");
     coverage_minimums(&harness, "min = 80");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
     assert!(err.contains("1/2 lines"), "{err}");
 }
@@ -436,7 +436,7 @@ fn owning_a(mut harness: Harness) -> Harness {
         sources_completed("//a:lib", true, "s1"),
     ];
     if let Some(bep) = harness.raw_bep.as_mut() {
-        bep.splice(0..0, lines);
+        drop(bep.splice(0..0, lines));
     }
     harness
 }
@@ -464,7 +464,7 @@ fn coverage_absent_production_source_is_a_notice() {
         MINIMAL_LCOV,
     );
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
             err.contains(
                 "dx: coverage_sources_incomplete: production source absent from coverage report: src/b.py"
@@ -486,10 +486,10 @@ fn coverage_sources_report_lists_owned_and_absent() {
         "--output=text",
         &format!("--report=sources={}", path.display()),
     ]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     let document: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).expect("sources report")).unwrap();
-    assert_eq!(document["record_version"], serde_json::json!(2));
+    assert_eq!(document["record_version"], serde_json::json!(2_i32));
     assert_eq!(document["orphans"], serde_json::json!([]));
     assert_eq!(document["absent"], serde_json::json!(["src/b.py"]));
     assert_eq!(document["owned"]["src/a.py"], serde_json::json!("eligible"));
@@ -524,7 +524,7 @@ fn coverage_tracked_orphan_fails_min_coverage() {
     script_checkout(&harness);
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains(ORPHAN_MESSAGE), "{err}");
 }
 
@@ -538,7 +538,7 @@ fn coverage_tracked_orphan_is_a_notice_without_minimum() {
         "--output=text",
         &format!("--report=sources={}", path.display()),
     ]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(err.contains(ORPHAN_MESSAGE), "{err}");
     let document: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).expect("sources report")).unwrap();
@@ -555,7 +555,7 @@ fn coverage_tracked_check_skips_scoped_runs() {
     script_checkout(&harness);
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text", "//src:lib"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains(ORPHAN_MESSAGE), "{err}");
 }
 
@@ -566,7 +566,7 @@ fn coverage_tracked_check_skips_non_git_workspace() {
     harness.query.script_checkout_git(128, "");
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
         err.contains("dx: tracked sources unavailable: not a Git work tree"),
         "{err}"
@@ -581,7 +581,7 @@ fn coverage_tracked_query_failure_fails_min_coverage() {
     harness.query.script_failure(1, "ERROR: boom\n");
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("tracked sources unavailable:"), "{err}");
 }
 
@@ -594,7 +594,7 @@ fn coverage_event_carries_sha_dirty_and_collector() {
         r#"{"id":{"started":{}},"started":{"buildToolVersion":"9.0.0"}}"#.to_owned(),
     );
     let (code, out, err) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     let event = out
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -610,7 +610,7 @@ fn coverage_zero_hit_line_fails_min_coverage() {
     let harness = sources_harness("cov-sources-zero-hit", PY_SOURCES, HALF_LCOV);
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("50.00% (1/2 lines) below minimum 100%"),
         "{err}"
@@ -623,7 +623,7 @@ fn coverage_report_without_manifests_fails_min_coverage() {
     let harness = coverage_harness("cov-sources-none", MINIMAL_LCOV.as_bytes());
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("coverage_below_minimum"), "{err}");
     assert!(
         err.contains("no coverage source manifests were reported"),
@@ -640,7 +640,7 @@ fn coverage_event_reports_the_cell_account() {
     );
     coverage_minimums(&harness, "min = 100");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events: Vec<serde_json::Value> = out
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok())
@@ -652,11 +652,11 @@ fn coverage_event_reports_the_cell_account() {
     assert_eq!(coverage.len(), 1, "{out}");
     let event = coverage[0];
     assert_eq!(event["cell"], "linux_x86_64", "{event}");
-    assert_eq!(event["covered_lines"], 1, "{event}");
-    assert_eq!(event["eligible_lines"], 1, "{event}");
-    assert_eq!(event["minimum"], 100, "{event}");
+    assert_eq!(event["covered_lines"], 1_i32, "{event}");
+    assert_eq!(event["eligible_lines"], 1_i32, "{event}");
+    assert_eq!(event["minimum"], 100_i32, "{event}");
     assert_eq!(event["result"], "fail", "{event}");
-    assert_eq!(event["errors"], 1, "{event}");
+    assert_eq!(event["errors"], 1_i32, "{event}");
     assert_eq!(event["dx_version"], dx_adopt::DX_VERSION, "{event}");
     assert!(
         events
@@ -670,7 +670,7 @@ fn coverage_event_reports_the_cell_account() {
 fn coverage_event_passes_a_clean_cell_without_minimum() {
     let harness = sources_harness("cov-sources-event-clean", PY_SOURCES, MINIMAL_LCOV);
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let event = out
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -688,7 +688,7 @@ fn coverage_sources_counts_line_and_silent_test_sources() {
         MINIMAL_LCOV,
     );
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
             err.contains(
                 "dx: coverage sources linux_x86_64: 1 raw, 0 excluded, 1 eligible, 1 covered lines; 1 eligible, 1 support, 0 excluded, 0 unsupported files"
@@ -706,7 +706,7 @@ fn coverage_sources_counts_perl_sources() {
         "SF:src/a.pm\nDA:1,1\nend_of_record\n",
     );
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
         err.contains(
             "1 eligible, 1 covered lines; 1 eligible, 1 support, 0 excluded, 0 unsupported files"
@@ -723,7 +723,7 @@ fn coverage_sources_notice_is_a_json_event() {
         MINIMAL_LCOV,
     );
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let notice = out
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -753,7 +753,7 @@ fn coverage_sources_notice_is_a_json_event() {
 fn coverage_invalid_source_manifest_is_a_notice() {
     let harness = sources_harness("cov-sources-invalid", "v2 cell unknown\n", MINIMAL_LCOV);
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
         err.contains("dx: coverage_sources_incomplete: invalid coverage source manifest"),
         "{err}"
@@ -770,7 +770,7 @@ fn coverage_absent_production_source_fails_min_coverage() {
     );
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(!err.contains("meets minimum"), "{err}");
     assert!(
             err.contains(
@@ -795,7 +795,7 @@ fn coverage_unowned_report_path_fails_min_coverage() {
     );
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
             err.contains(
                 "dx: coverage_sources_incomplete: coverage report path not owned by any target: src/a.py"
@@ -813,7 +813,7 @@ fn coverage_invalid_source_manifest_fails_min_coverage() {
     );
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("dx: coverage_sources_incomplete: invalid coverage source manifest"),
         "{err}"
@@ -829,7 +829,7 @@ fn coverage_sources_error_is_a_json_error_under_min_coverage() {
     );
     coverage_minimums(&harness, "min = 100");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let error = out
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -851,7 +851,7 @@ fn coverage_test_only_sources_pass_min_coverage() {
     );
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("coverage_sources_incomplete"), "{err}");
 }
 
@@ -868,7 +868,7 @@ fn coverage_missing_source_manifest_blocks_min_coverage() {
     };
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("dx: incomplete_results: //a:lib did not report its coverage source manifest"),
         "{err}"
@@ -889,7 +889,7 @@ fn coverage_unreadable_source_manifest_is_incomplete() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("coverage source manifests are unreadable"),
         "{err}"
@@ -901,7 +901,7 @@ fn test_unreadable_bep_is_operational() {
     let mut harness = Harness::new("test-nobep");
     harness.skip_bep = true;
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("unreadable_bep"), "{err}");
 }
 
@@ -912,7 +912,7 @@ fn test_invalid_bep_is_operational() {
         ..Harness::new("test-badbep")
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("invalid_bep"), "{err}");
 }
 
@@ -920,14 +920,14 @@ fn test_invalid_bep_is_operational() {
 fn test_missing_bep_keeps_bazel_code() {
     let mut harness = Harness::new("test-nobep-failed");
     harness.skip_bep = true;
-    harness.bazel_code = 2;
+    harness.bazel_code = 2_i32;
     let (code, out, _) = harness.run(&[
         "test",
         "--output=json",
         "--report=results=r.json",
         "--report=junit=j.xml",
     ]);
-    assert_eq!(code, 2, "{out}");
+    assert_eq!(code, 2_i32, "{out}");
     let events = json_events(&out);
     assert!(
         events_of_kind(&events, "notice")
@@ -944,13 +944,13 @@ fn test_missing_bep_keeps_bazel_code() {
     assert!(!out.contains("unreadable_bep"), "{out}");
     assert_eq!(
         event(&events, "command_finished")["exit_code"],
-        serde_json::json!(2)
+        serde_json::json!(2_i32)
     );
     let document: serde_json::Value = serde_json::from_slice(
         &std::fs::read(harness.workspace.join("r.json")).expect("results report"),
     )
     .expect("results json");
-    assert_eq!(document["exit_code"], serde_json::json!(2));
+    assert_eq!(document["exit_code"], serde_json::json!(2_i32));
     assert_eq!(document["complete"], serde_json::json!(false));
     assert_eq!(document["results"], serde_json::json!([]));
     let junit = std::fs::read_to_string(harness.workspace.join("j.xml")).expect("junit");
@@ -977,7 +977,7 @@ fn test_cut_off_bep_keeps_bazel_code_and_results() {
         "--report=results=r.json",
         "--report=junit=j.xml",
     ]);
-    assert_eq!(code, 37, "{out}");
+    assert_eq!(code, 37_i32, "{out}");
     assert!(!out.contains("invalid_bep"), "{out}");
     let events = json_events(&out);
     let incomplete = events_of_kind(&events, "error")
@@ -994,7 +994,7 @@ fn test_cut_off_bep_keeps_bazel_code_and_results() {
         &std::fs::read(harness.workspace.join("r.json")).expect("results report"),
     )
     .expect("results json");
-    assert_eq!(document["exit_code"], serde_json::json!(37));
+    assert_eq!(document["exit_code"], serde_json::json!(37_i32));
     assert_eq!(document["complete"], serde_json::json!(false));
     let results = document["results"].as_array().expect("results");
     assert_eq!(results.len(), 1, "{document}");
@@ -1016,7 +1016,7 @@ fn test_cut_off_bep_with_bazel_success_is_operational() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("invalid_bep"), "{err}");
 }
 
@@ -1024,9 +1024,9 @@ fn test_cut_off_bep_with_bazel_success_is_operational() {
 fn coverage_missing_bep_keeps_bazel_code() {
     let mut harness = coverage_harness("cov-nobep-failed", MINIMAL_LCOV.as_bytes());
     harness.skip_bep = true;
-    harness.bazel_code = 2;
+    harness.bazel_code = 2_i32;
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 2_i32, "{err}");
     assert!(!err.contains("unreadable_bep"), "{err}");
     assert!(err.contains("build events are unavailable"), "{err}");
 }
@@ -1048,7 +1048,7 @@ fn test_ignores_non_xml_entries() {
         ..harness
     };
     let (code, _, _) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0_i32);
 }
 
 #[test]
@@ -1061,14 +1061,14 @@ fn test_unreadable_artifact_is_incomplete() {
         ..Harness::new("test-unreadable")
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
 }
 
 #[test]
 fn test_small_missing_fraction_fails_when_bazel_passed() {
     let harness = Harness::new("test-partial-fraction");
-    let raw = (0..6)
+    let raw = (0_i32..6_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -1084,7 +1084,7 @@ fn test_small_missing_fraction_fails_when_bazel_passed() {
         })
         .collect::<Vec<_>>();
     let mut lines = raw;
-    for index in 0..2 {
+    for index in 0_i32..2_i32 {
         lines.push(test_result_line(
             &format!("//a:missing{index}"),
             &[(
@@ -1098,7 +1098,7 @@ fn test_small_missing_fraction_fails_when_bazel_passed() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("incomplete_results: 2 missing or invalid results"),
         "{err}"
@@ -1108,7 +1108,7 @@ fn test_small_missing_fraction_fails_when_bazel_passed() {
 #[test]
 fn test_large_missing_fraction_fails_when_bazel_passed() {
     let harness = Harness::new("test-partial-majority");
-    let raw = (0..2)
+    let raw = (0_i32..2_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -1124,7 +1124,7 @@ fn test_large_missing_fraction_fails_when_bazel_passed() {
         })
         .collect::<Vec<_>>();
     let mut lines = raw;
-    for index in 0..5 {
+    for index in 0_i32..5_i32 {
         lines.push(test_result_line(
             &format!("//a:missing{index}"),
             &[(
@@ -1138,14 +1138,14 @@ fn test_large_missing_fraction_fails_when_bazel_passed() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("5 missing or invalid results"), "{err}");
 }
 
 #[test]
 fn test_one_missing_and_one_invalid_xml_fails_when_bazel_passed() {
     let harness = Harness::new("test-mixed-two");
-    let raw = (0..6)
+    let raw = (0_i32..6_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -1177,7 +1177,7 @@ fn test_one_missing_and_one_invalid_xml_fails_when_bazel_passed() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("incomplete_results: 2 missing or invalid results"),
         "{err}"
@@ -1200,7 +1200,7 @@ fn test_single_missing_xml_fails_when_bazel_failed() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
 }
 
@@ -1216,7 +1216,7 @@ fn test_invalid_xml_is_incomplete() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
 }
 
@@ -1232,7 +1232,7 @@ fn coverage_ignores_non_lcov_and_reports_missing() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("no coverage.dat"), "{err}");
 }
 
@@ -1248,7 +1248,7 @@ fn coverage_report_without_lcov_names_the_gap_not_the_destination() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("report_failed"), "{err}");
     assert!(err.contains("no coverage.dat"), "{err}");
     assert!(err.contains("fix the test or coverage problem"), "{err}");
@@ -1265,14 +1265,14 @@ fn coverage_unreadable_is_incomplete() {
         ..Harness::new("cov-unreadable")
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
 }
 
 #[test]
 fn coverage_single_missing_dat_fails_when_bazel_passed() {
     let harness = Harness::new("cov-partial-missing");
-    let raw = (0..4)
+    let raw = (0_i32..4_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -1297,7 +1297,7 @@ fn coverage_single_missing_dat_fails_when_bazel_passed() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(
         err.contains("coverage.dat for //a:missing (run 1, shard 1, attempt 1)"),
@@ -1308,7 +1308,7 @@ fn coverage_single_missing_dat_fails_when_bazel_passed() {
 #[test]
 fn coverage_missing_artifact_blocks_min_coverage() {
     let harness = Harness::new("cov-missing-threshold");
-    let raw = (0..4)
+    let raw = (0_i32..4_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -1334,7 +1334,7 @@ fn coverage_missing_artifact_blocks_min_coverage() {
     };
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(!err.contains("meets minimum"), "{err}");
 }
@@ -1353,7 +1353,7 @@ fn coverage_invalid_artifact_blocks_min_coverage() {
     };
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(
         err.contains("invalid coverage.dat for //a:bad (run 1, shard 1, attempt 1)"),
@@ -1382,7 +1382,7 @@ fn coverage_superseded_attempt_is_not_required() {
     let harness = owning_a(harness);
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
 }
@@ -1405,7 +1405,7 @@ fn coverage_final_attempt_missing_is_required() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(
         err.contains("test.lcov for //a:t (run 1, shard 1, attempt 2)"),
@@ -1428,7 +1428,7 @@ fn coverage_uninstrumented_test_does_not_demand_coverage() {
     let harness = owning_a(harness);
     coverage_minimums(&harness, "min = 100");
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
 }
@@ -1448,7 +1448,7 @@ fn coverage_partial_report_is_written_and_marked_incomplete() {
         ..harness
     };
     let (code, out, err) = harness.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(out.contains("Wrote lcov report to out.lcov."), "{out}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(
@@ -1475,7 +1475,7 @@ fn coverage_incomplete_json_agrees_with_exit_status() {
     };
     coverage_minimums(&harness, "min = 100");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     assert!(out.contains("incomplete_results"), "{out}");
     assert!(out.contains("\"results_complete\":false"), "{out}");
     assert!(!out.contains("coverage_below_minimum"), "{out}");
@@ -1484,7 +1484,7 @@ fn coverage_incomplete_json_agrees_with_exit_status() {
 #[test]
 fn coverage_two_missing_dats_fail_when_bazel_passed() {
     let harness = Harness::new("cov-partial-two");
-    let raw = (0..6)
+    let raw = (0_i32..6_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -1500,7 +1500,7 @@ fn coverage_two_missing_dats_fail_when_bazel_passed() {
         })
         .collect::<Vec<_>>();
     let mut lines = raw;
-    for index in 0..2 {
+    for index in 0_i32..2_i32 {
         lines.push(test_result_line(
             &format!("//a:missing{index}"),
             &[(
@@ -1514,7 +1514,7 @@ fn coverage_two_missing_dats_fail_when_bazel_passed() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(err.contains("2 missing or invalid results"), "{err}");
 }
@@ -1522,7 +1522,7 @@ fn coverage_two_missing_dats_fail_when_bazel_passed() {
 #[test]
 fn coverage_one_invalid_and_one_missing_dat_fail_when_bazel_passed() {
     let harness = Harness::new("cov-mixed-two");
-    let raw = (0..6)
+    let raw = (0_i32..6_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -1554,7 +1554,7 @@ fn coverage_one_invalid_and_one_missing_dat_fail_when_bazel_passed() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(err.contains("2 missing or invalid results"), "{err}");
 }
@@ -1562,7 +1562,7 @@ fn coverage_one_invalid_and_one_missing_dat_fail_when_bazel_passed() {
 #[test]
 fn coverage_large_missing_fraction_fails_when_bazel_passed() {
     let harness = Harness::new("cov-partial-majority");
-    let raw = (0..2)
+    let raw = (0_i32..2_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -1578,7 +1578,7 @@ fn coverage_large_missing_fraction_fails_when_bazel_passed() {
         })
         .collect::<Vec<_>>();
     let mut lines = raw;
-    for index in 0..5 {
+    for index in 0_i32..5_i32 {
         lines.push(test_result_line(
             &format!("//a:missing{index}"),
             &[(
@@ -1592,7 +1592,7 @@ fn coverage_large_missing_fraction_fails_when_bazel_passed() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("5 missing or invalid results"), "{err}");
 }
 
@@ -1609,7 +1609,7 @@ fn coverage_empty_dat_does_not_count_as_missing() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
 }
 
@@ -1629,7 +1629,7 @@ fn coverage_single_missing_dat_fails_when_bazel_failed() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
 }
 
@@ -1645,7 +1645,7 @@ fn coverage_report_failed_when_incomplete() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("report_failed"), "{err}");
 }
 
@@ -1665,7 +1665,7 @@ fn test_report_write_failure_is_operational() {
         "--output=text",
         "--report=junit=missing-dir/out.xml",
     ]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("report_failed"), "{err}");
 }
 
@@ -1681,7 +1681,7 @@ fn test_report_json_emits_report_event() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let junit: Vec<_> = events_of_kind(&events, "report")
         .into_iter()
@@ -1691,7 +1691,7 @@ fn test_report_json_emits_report_event() {
     assert_eq!(junit[0]["path"], serde_json::json!("out.xml"), "{out}");
     assert_eq!(
         event(&events, "command_finished")["exit_code"],
-        serde_json::json!(0)
+        serde_json::json!(0_i32)
     );
 }
 
@@ -1722,7 +1722,7 @@ fn test_incomplete_json_reports_incomplete_event() {
         ..Harness::new("test-incjson")
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     assert!(out.contains("incomplete_results"), "{out}");
     assert!(out.contains("command_finished"), "{out}");
 }
@@ -1740,7 +1740,7 @@ fn coverage_lcov_without_trailing_newline_gets_newline() {
         ..harness
     };
     let (code, out, _) = harness.run(&["coverage", "--output=text", "--report=lcov=out.lcov"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert!(document.ends_with(b"\n"), "{document:?}");
 }
@@ -1757,7 +1757,7 @@ fn coverage_render_failure_json_reports_error_event() {
         ..harness
     };
     let (code, out, _) = harness.run(&["coverage", "--output=json", "--report=lcov=out.lcov"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     assert!(out.contains("report_failed"), "{out}");
 }
 
@@ -1777,7 +1777,7 @@ fn test_report_write_failure_json_reports_error_event() {
         "--output=json",
         "--report=junit=missing-dir/out.xml",
     ]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     assert!(out.contains("report_failed"), "{out}");
 }
 
@@ -1793,7 +1793,7 @@ fn test_file_outputs_skip_bazel_info() {
         ..harness
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("tests=\"1\""), "{text}");
@@ -1824,7 +1824,7 @@ fn test_bytestream_outputs_resolve_through_info_testlogs() {
         ..harness
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("tests=\"1\""), "{text}");
@@ -1888,7 +1888,7 @@ fn test_bytestream_outputs_resolve_through_configuration_mnemonic() {
         ..harness
     };
     let (code, out, err) = harness.run(&["test", "--output=json", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     assert!(!out.contains("incomplete_results"), "{out}");
     let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
@@ -1922,7 +1922,7 @@ fn test_info_carries_startup_options_before_the_verb() {
         "--bazel-startup-option=--output_base=/tmp/a",
         "--output=text",
     ]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     let calls = harness.query.info_calls.borrow();
     assert_eq!(calls.len(), 1, "one bazel info run per report run");
     let argv = &calls[0];
@@ -1965,7 +1965,7 @@ fn test_sharded_and_retried_bytestream_outputs_keep_identity() {
         ..harness
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
     assert!(text.contains("tests=\"3\""), "{text}");
@@ -1984,7 +1984,7 @@ fn two_runs_of_one_label_render_distinct_case_names() {
         ..harness
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     let text = std::fs::read_to_string(harness.workspace.join("out.xml")).expect("junit");
     assert!(
         text.contains(r#"<testcase name="passes [run=0]""#),
@@ -2009,7 +2009,7 @@ fn invalid_utf8_test_xml_still_counts() {
         ..harness
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     assert!(
         err.contains(
             "dx: warning: test.xml for //a:t (run 1, shard 1, attempt 1) has invalid UTF-8"
@@ -2041,7 +2041,7 @@ fn test_unreadable_bytestream_names_label_and_identity() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
     assert!(
         err.contains("unreadable test.xml for //a:t (run 2, shard 3, attempt 1)"),
@@ -2070,7 +2070,7 @@ fn test_workspace_fallback_survives_without_info() {
         ..harness
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     assert_eq!(harness.query.info_calls.borrow().len(), 1);
 }
 
@@ -2111,23 +2111,23 @@ fn test_outcomes_carry_bep_status_cache_and_timing() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(outcomes[0]["target"], serde_json::json!("//a:cached"));
     assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed"));
     assert_eq!(outcomes[0]["cached"], serde_json::json!(true));
-    assert_eq!(outcomes[0]["run"], serde_json::json!(2));
-    assert_eq!(outcomes[0]["shard"], serde_json::json!(3));
+    assert_eq!(outcomes[0]["run"], serde_json::json!(2_i32));
+    assert_eq!(outcomes[0]["shard"], serde_json::json!(3_i32));
     assert!(outcomes[0].get("configuration").is_none(), "{out}");
     assert!(outcomes[0].get("duration_millis").is_none(), "{out}");
     let finished_event = event(&events, "command_finished");
     assert_eq!(
         finished_event["tests"],
-        serde_json::json!({"passed": 1, "failed": 1, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 1_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
-    assert_eq!(finished_event["exit_code"], serde_json::json!(0));
+    assert_eq!(finished_event["exit_code"], serde_json::json!(0_i32));
     assert_eq!(finished_event["results_complete"], serde_json::json!(true));
 }
 
@@ -2135,7 +2135,7 @@ fn test_outcomes_carry_bep_status_cache_and_timing() {
 fn the_passed_count_matches_the_results_report() {
     let harness = Harness::new("test-outcome-all-passed");
     let mut lines = Vec::new();
-    for index in 0..3 {
+    for index in 0_i32..3_i32 {
         let uri = write_bep_artifact(
             &harness,
             &format!("cases-{index}.xml"),
@@ -2146,7 +2146,7 @@ fn the_passed_count_matches_the_results_report() {
             &[(String::from("test.xml"), uri)],
         ));
     }
-    for index in 0..4 {
+    for index in 0_i32..4_i32 {
         let uri = write_bep_artifact(
             &harness,
             &format!("empty-{index}.xml"),
@@ -2162,7 +2162,7 @@ fn the_passed_count_matches_the_results_report() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json", "--report=results=res.json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert!(outcomes.is_empty(), "{out}");
@@ -2185,7 +2185,7 @@ fn the_passed_count_matches_the_results_report() {
     assert_eq!(no_cases, 4, "{results}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 7, "failed": 0, "cached": 0, "no_cases": 4, "skipped": 0})
+        serde_json::json!({"passed": 7_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 4_i32, "skipped": 0_i32})
     );
 }
 
@@ -2208,15 +2208,15 @@ fn test_outcome_counts_cases_by_severity() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed"));
-    assert_eq!(outcomes[0]["cases_total"], serde_json::json!(4));
-    assert_eq!(outcomes[0]["cases_failed"], serde_json::json!(1));
-    assert_eq!(outcomes[0]["cases_error"], serde_json::json!(1));
-    assert_eq!(outcomes[0]["cases_skipped"], serde_json::json!(1));
+    assert_eq!(outcomes[0]["cases_total"], serde_json::json!(4_i32));
+    assert_eq!(outcomes[0]["cases_failed"], serde_json::json!(1_i32));
+    assert_eq!(outcomes[0]["cases_error"], serde_json::json!(1_i32));
+    assert_eq!(outcomes[0]["cases_skipped"], serde_json::json!(1_i32));
     assert!(outcomes[0].get("artifacts").is_none(), "{out}");
     assert!(outcomes[0].get("evidence_complete").is_none(), "{out}");
     let failing = outcomes[0]["failing_cases"].as_array().expect("failing");
@@ -2260,22 +2260,22 @@ fn test_flaky_result_reports_passed_after_retry() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json", "--report=results=res.json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 2, "{out}");
     assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed"));
-    assert_eq!(outcomes[0]["attempt"], serde_json::json!(1));
+    assert_eq!(outcomes[0]["attempt"], serde_json::json!(1_i32));
     assert_eq!(outcomes[0]["final"], serde_json::json!(false), "{out}");
     assert_eq!(
         outcomes[1]["outcome"],
         serde_json::json!("passed_after_retry")
     );
-    assert_eq!(outcomes[1]["attempt"], serde_json::json!(2));
+    assert_eq!(outcomes[1]["attempt"], serde_json::json!(2_i32));
     assert!(outcomes[1].get("final").is_none(), "{out}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 1, "failed": 0, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
     let read_results = || -> serde_json::Value {
         serde_json::from_slice(
@@ -2286,16 +2286,16 @@ fn test_flaky_result_reports_passed_after_retry() {
     let results = read_results();
     let entries = results["results"].as_array().expect("results");
     assert_eq!(entries.len(), 2, "{results}");
-    assert_eq!(entries[0]["attempt"], serde_json::json!(1));
+    assert_eq!(entries[0]["attempt"], serde_json::json!(1_i32));
     assert_eq!(entries[0]["final"], serde_json::json!(false), "{results}");
-    assert_eq!(entries[1]["attempt"], serde_json::json!(2));
+    assert_eq!(entries[1]["attempt"], serde_json::json!(2_i32));
     assert!(entries[1].get("final").is_none(), "{results}");
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=results=res.json"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     let results = read_results();
     let entries = results["results"].as_array().expect("results");
     assert_eq!(entries.len(), 2, "{results}");
-    assert_eq!(entries[0]["attempt"], serde_json::json!(1));
+    assert_eq!(entries[0]["attempt"], serde_json::json!(1_i32));
     assert_eq!(entries[0]["final"], serde_json::json!(false), "{results}");
     assert!(entries[1].get("final").is_none(), "{results}");
 }
@@ -2334,20 +2334,20 @@ fn test_flaky_summary_marks_retried_pass_distinctly() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 2, "{out}");
     assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed"));
-    assert_eq!(outcomes[0]["attempt"], serde_json::json!(1));
+    assert_eq!(outcomes[0]["attempt"], serde_json::json!(1_i32));
     assert_eq!(
         outcomes[1]["outcome"],
         serde_json::json!("passed_after_retry")
     );
-    assert_eq!(outcomes[1]["attempt"], serde_json::json!(2));
+    assert_eq!(outcomes[1]["attempt"], serde_json::json!(2_i32));
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 1, "failed": 0, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
 }
 
@@ -2385,7 +2385,7 @@ fn test_flaky_success_is_visible_in_text_summary() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
         err.contains("dx: flaky success (passed after retry): //a:t (attempt 2)"),
         "{err}"
@@ -2404,7 +2404,7 @@ fn test_clean_pass_prints_no_flaky_summary() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("flaky success"), "{err}");
 }
 
@@ -2439,7 +2439,7 @@ fn later_planned_report_event_is_incomplete_after_an_earlier_write_failure() {
         "--report=results=missing-dir/r.json",
         "--report=junit=j.xml",
     ]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     let reports = events_of_kind(&events, "report");
     assert_eq!(reports.len(), 1, "{out}");
@@ -2484,7 +2484,7 @@ fn test_timeout_and_failure_outcomes_stay_distinct() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 2, "{out}");
@@ -2498,7 +2498,7 @@ fn test_missing_status_reports_unknown_outcome() {
     let harness = Harness::new("test-outcome-unknown");
     let uri = write_bep_artifact(&harness, "ok.xml", MINIMAL_TEST_XML.as_bytes());
     let line = serde_json::json!({
-        "id": {"testResult": {"label": "//a:t", "run": 1, "shard": 1, "attempt": 1}},
+        "id": {"testResult": {"label": "//a:t", "run": 1_i32, "shard": 1_i32, "attempt": 1_i32}},
         "testResult": {"testActionOutput": [{"name": "test.xml", "uri": uri}]},
     })
     .to_string();
@@ -2507,7 +2507,7 @@ fn test_missing_status_reports_unknown_outcome() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
@@ -2528,7 +2528,7 @@ fn test_zero_case_xml_reports_zero_counts() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json", "--report=results=res.json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     assert!(events_of_kind(&events, "test_outcome").is_empty(), "{out}");
     let results: serde_json::Value = serde_json::from_slice(
@@ -2537,10 +2537,10 @@ fn test_zero_case_xml_reports_zero_counts() {
     .expect("results json");
     let entry = &results["results"][0];
     assert_eq!(entry["outcome"], serde_json::json!("no_cases"), "{results}");
-    assert_eq!(entry["cases_total"], serde_json::json!(0), "{results}");
+    assert_eq!(entry["cases_total"], serde_json::json!(0_i32), "{results}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 1, "failed": 0, "cached": 0, "no_cases": 1, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 1_i32, "skipped": 0_i32})
     );
 }
 
@@ -2567,12 +2567,12 @@ fn test_cached_no_cases_result_counts_cached_and_no_cases() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     assert!(events_of_kind(&events, "test_outcome").is_empty(), "{out}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 1, "failed": 0, "cached": 1, "no_cases": 1, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 0_i32, "cached": 1_i32, "no_cases": 1_i32, "skipped": 0_i32})
     );
 }
 
@@ -2585,13 +2585,13 @@ fn test_status_only_result_is_incomplete_evidence() {
         ..Harness::new("test-outcome-nofile")
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(outcomes[0]["outcome"], serde_json::json!("passed"));
     assert_eq!(outcomes[0]["evidence_complete"], serde_json::json!(false));
-    assert_eq!(outcomes[0]["artifacts"]["missing"], serde_json::json!(1));
+    assert_eq!(outcomes[0]["artifacts"]["missing"], serde_json::json!(1_i32));
     let finished = event(&events, "command_finished");
     assert_eq!(finished["results_complete"], serde_json::json!(false));
 }
@@ -2599,7 +2599,7 @@ fn test_status_only_result_is_incomplete_evidence() {
 #[test]
 fn test_single_missing_xml_fails_when_bazel_passed() {
     let harness = Harness::new("test-partial-missing");
-    let raw = (0..4)
+    let raw = (0_i32..4_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -2624,34 +2624,34 @@ fn test_single_missing_xml_fails_when_bazel_passed() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 4, "failed": 0, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 4_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
     let missing = outcomes
         .iter()
         .find(|outcome| outcome["target"] == serde_json::json!("//a:missing"))
         .expect("missing target outcome");
     assert_eq!(missing["evidence_complete"], serde_json::json!(false));
-    assert_eq!(missing["artifacts"]["missing"], serde_json::json!(1));
+    assert_eq!(missing["artifacts"]["missing"], serde_json::json!(1_i32));
     let incomplete: Vec<_> = events_of_kind(&events, "error")
         .into_iter()
         .filter(|error| error["code"] == serde_json::json!("incomplete_results"))
         .collect();
     assert_eq!(incomplete.len(), 1, "{out}");
     let finished = event(&events, "command_finished");
-    assert_eq!(finished["exit_code"], serde_json::json!(1));
+    assert_eq!(finished["exit_code"], serde_json::json!(1_i32));
     assert_eq!(finished["results_complete"], serde_json::json!(false));
 }
 
 #[test]
 fn test_missing_xml_reports_text_failure() {
     let harness = Harness::new("test-strict-text");
-    let raw = (0..4)
+    let raw = (0_i32..4_i32)
         .map(|index| {
             test_result_line(
                 &format!("//a:ok{index}"),
@@ -2679,7 +2679,7 @@ fn test_missing_xml_reports_text_failure() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("incomplete_results"), "{err}");
 }
 
@@ -2695,7 +2695,7 @@ fn test_complete_run_passes() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
     let document = std::fs::read(harness.workspace.join("out.xml")).expect("junit");
     let text = String::from_utf8(document).expect("utf8");
@@ -2715,12 +2715,12 @@ fn test_failed_build_preserves_code_and_reports_outcomes() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 4, "{out}");
+    assert_eq!(code, 4_i32, "{out}");
     let events = json_events(&out);
     assert!(events_of_kind(&events, "test_outcome").is_empty(), "{out}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 1, "failed": 0, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
     let failed: Vec<_> = events_of_kind(&events, "error")
         .into_iter()
@@ -2728,10 +2728,10 @@ fn test_failed_build_preserves_code_and_reports_outcomes() {
         .collect();
     assert_eq!(failed.len(), 1, "{out}");
     assert_eq!(failed[0]["cause"], serde_json::json!("bazel"), "{out}");
-    assert_eq!(failed[0]["status"], serde_json::json!(4), "{out}");
+    assert_eq!(failed[0]["status"], serde_json::json!(4_i32), "{out}");
     assert_eq!(failed[0]["phase"], serde_json::json!("execute"), "{out}");
     let finished = event(&events, "command_finished");
-    assert_eq!(finished["exit_code"], serde_json::json!(4));
+    assert_eq!(finished["exit_code"], serde_json::json!(4_i32));
     assert_eq!(finished["results_complete"], serde_json::json!(false));
 }
 
@@ -2744,7 +2744,7 @@ fn test_label_pattern_without_tests_reports_no_tests() {
     std::fs::create_dir_all(harness.workspace.join("a")).expect("mkdir");
     std::fs::write(harness.workspace.join("a/BUILD.bazel"), "").expect("build");
     let (code, out, err) = harness.run(&["test", "--output=json", "//a/..."]);
-    assert_eq!(code, 4, "{out}{err}");
+    assert_eq!(code, 4_i32, "{out}{err}");
     let events = json_events(&out);
     assert!(
         errors_with_code(&events, "bazel_failed").is_empty(),
@@ -2752,14 +2752,14 @@ fn test_label_pattern_without_tests_reports_no_tests() {
     );
     let found = errors_with_code(&events, "no_tests");
     assert_eq!(found.len(), 1, "{out}");
-    assert_eq!(found[0]["status"], serde_json::json!(4), "{out}");
+    assert_eq!(found[0]["status"], serde_json::json!(4_i32), "{out}");
     assert!(
         err.contains("next: check the target or path scope and run the command again."),
         "{err}"
     );
     assert_eq!(
         event(&events, "command_finished")["exit_code"],
-        serde_json::json!(4)
+        serde_json::json!(4_i32)
     );
 }
 
@@ -2805,7 +2805,7 @@ fn errors_with_code<'a>(events: &'a [serde_json::Value], code: &str) -> Vec<&'a 
 #[test]
 fn failing_tests_emit_tests_failed_with_counts() {
     let (code, out, err) = failing_run("test-tests-failed", &["PASSED", "FAILED"]);
-    assert_eq!(code, 3, "{out}{err}");
+    assert_eq!(code, 3_i32, "{out}{err}");
     let events = json_events(&out);
     let errors = events_of_kind(&events, "error");
     assert_eq!(errors.len(), 1, "{out}");
@@ -2815,7 +2815,7 @@ fn failing_tests_emit_tests_failed_with_counts() {
         "{out}"
     );
     assert_eq!(errors[0]["cause"], serde_json::json!("test"), "{out}");
-    assert_eq!(errors[0]["status"], serde_json::json!(3), "{out}");
+    assert_eq!(errors[0]["status"], serde_json::json!(3_i32), "{out}");
     assert_eq!(errors[0]["phase"], serde_json::json!("execute"), "{out}");
     assert_eq!(
         errors[0]["message"],
@@ -2831,9 +2831,9 @@ fn failing_tests_emit_tests_failed_with_counts() {
     let finished = event(&events, "command_finished");
     assert_eq!(
         finished["tests"],
-        serde_json::json!({"passed": 1, "failed": 1, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 1_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
-    assert_eq!(finished["exit_code"], serde_json::json!(3));
+    assert_eq!(finished["exit_code"], serde_json::json!(3_i32));
 }
 
 fn attempts_run(
@@ -2884,7 +2884,7 @@ fn flaky_target_with_real_failure_counts_one_failure() {
         ],
         &["//a:t"],
     );
-    assert_eq!(code, 3, "{out}{err}");
+    assert_eq!(code, 3_i32, "{out}{err}");
     let events = json_events(&out);
     let errors = errors_with_code(&events, "tests_failed");
     assert_eq!(errors.len(), 1, "{out}");
@@ -2895,7 +2895,7 @@ fn flaky_target_with_real_failure_counts_one_failure() {
     );
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 1, "failed": 1, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 1_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 3, "{out}");
@@ -2937,7 +2937,7 @@ fn retried_failure_counts_once() {
         ],
         &[],
     );
-    assert_eq!(code, 3, "{out}{err}");
+    assert_eq!(code, 3_i32, "{out}{err}");
     let events = json_events(&out);
     let errors = errors_with_code(&events, "tests_failed");
     assert_eq!(errors.len(), 1, "{out}");
@@ -2948,12 +2948,12 @@ fn retried_failure_counts_once() {
     );
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 0, "failed": 1, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 0_i32, "failed": 1_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 3, "{out}");
     for outcome in &outcomes {
-        let expected = if outcome["attempt"] == 3 {
+        let expected = if outcome["attempt"] == 3_i32 {
             None
         } else {
             Some(&serde_json::json!(false))
@@ -2966,7 +2966,7 @@ fn retried_failure_counts_once() {
 #[test]
 fn every_failed_test_still_reports_counts() {
     let (code, out, _) = failing_run("test-all-failed", &["FAILED", "TIMEOUT"]);
-    assert_eq!(code, 3, "{out}");
+    assert_eq!(code, 3_i32, "{out}");
     let events = json_events(&out);
     let failed = errors_with_code(&events, "tests_failed");
     assert_eq!(failed.len(), 1, "{out}");
@@ -2977,14 +2977,14 @@ fn every_failed_test_still_reports_counts() {
     );
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 0, "failed": 2, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 0_i32, "failed": 2_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
 }
 
 #[test]
 fn exit_three_without_failed_results_keeps_bazel_failed() {
     let (code, out, _) = failing_run("test-exit-three-passed", &["PASSED"]);
-    assert_eq!(code, 3, "{out}");
+    assert_eq!(code, 3_i32, "{out}");
     let events = json_events(&out);
     assert!(
         errors_with_code(&events, "tests_failed").is_empty(),
@@ -2993,10 +2993,10 @@ fn exit_three_without_failed_results_keeps_bazel_failed() {
     let failed = errors_with_code(&events, "bazel_failed");
     assert_eq!(failed.len(), 1, "{out}");
     assert_eq!(failed[0]["cause"], serde_json::json!("bazel"), "{out}");
-    assert_eq!(failed[0]["status"], serde_json::json!(3), "{out}");
+    assert_eq!(failed[0]["status"], serde_json::json!(3_i32), "{out}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 1, "failed": 0, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
 }
 
@@ -3021,7 +3021,7 @@ fn test_server_crash_reports_server_crashed() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json", "//a:t0"]);
-    assert_eq!(code, 37, "{out}");
+    assert_eq!(code, 37_i32, "{out}");
     let events = json_events(&out);
     let crashed = errors_with_code(&events, "server_crashed");
     assert_eq!(crashed.len(), 1, "{out}");
@@ -3037,7 +3037,7 @@ fn test_signalled_run_emits_no_test_outcome() {
     let mut harness = Harness::new("test-outcome-signalled");
     harness.signalled = true;
     let (code, out, err) = harness.run(&["test", "--output=json"]);
-    assert_ne!(code, 0, "{out}{err}");
+    assert_ne!(code, 0_i32, "{out}{err}");
     assert!(!out.contains("test_outcome"), "{out}");
 }
 
@@ -3059,12 +3059,12 @@ fn test_coverage_outcomes_mark_only_final_attempt_evidence() {
         ..harness
     };
     let (code, out, _) = harness.run(&["coverage", "--output=json", "--report=results=res.json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     assert!(events_of_kind(&events, "test_outcome").is_empty(), "{out}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 1, "failed": 0, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
     let results: serde_json::Value = serde_json::from_slice(
         &std::fs::read(harness.workspace.join("res.json")).expect("results report"),
@@ -3072,7 +3072,7 @@ fn test_coverage_outcomes_mark_only_final_attempt_evidence() {
     .expect("results json");
     let entries = results["results"].as_array().expect("results");
     assert_eq!(entries.len(), 1, "{results}");
-    assert_eq!(entries[0]["attempt"], serde_json::json!(2));
+    assert_eq!(entries[0]["attempt"], serde_json::json!(2_i32));
     assert!(entries[0].get("artifacts").is_none(), "{results}");
     assert!(entries[0].get("final").is_none(), "{results}");
 }
@@ -3108,7 +3108,7 @@ fn a_result_without_xml_beside_one_with_xml_is_incomplete() {
         ..harness
     };
     let (code, out, err) = harness.run(&["test", "--output=text", "--report=junit=out.xml"]);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(
             err.contains(
                 "dx: incomplete_results: test.xml for //b:bare (run 1, shard 1, attempt 1) was not reported"
@@ -3125,19 +3125,19 @@ fn a_result_without_xml_beside_one_with_xml_is_incomplete() {
         "{document}"
     );
     let (code, out, _) = harness.run(&["test", "--output=json", "--report=junit=out.xml"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(outcomes[0]["target"], serde_json::json!("//b:bare"));
     assert_eq!(outcomes[0]["evidence_complete"], serde_json::json!(false));
-    assert_eq!(outcomes[0]["artifacts"]["missing"], serde_json::json!(1));
+    assert_eq!(outcomes[0]["artifacts"]["missing"], serde_json::json!(1_i32));
     assert_eq!(
         event(&events, "report")["results_complete"],
         serde_json::json!(false)
     );
     let finished = event(&events, "command_finished");
-    assert_eq!(finished["exit_code"], serde_json::json!(1));
+    assert_eq!(finished["exit_code"], serde_json::json!(1_i32));
     assert_eq!(finished["results_complete"], serde_json::json!(false));
     let incomplete: Vec<_> = events_of_kind(&events, "error")
         .into_iter()
@@ -3166,17 +3166,17 @@ fn readable_reports_emit_each_case_with_its_identity() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json", "--report=results=res.json"]);
-    assert_eq!(code, 3, "{out}");
+    assert_eq!(code, 3_i32, "{out}");
     let events = json_events(&out);
     let outcome = event(&events, "test_outcome");
     assert_eq!(outcome["target"], serde_json::json!("//a:t"));
     assert_eq!(outcome["configuration"], serde_json::json!("cfg1"));
-    assert_eq!(outcome["shard"], serde_json::json!(2));
+    assert_eq!(outcome["shard"], serde_json::json!(2_i32));
     assert_eq!(outcome["cached"], serde_json::json!(true));
-    assert_eq!(outcome["cases_total"], serde_json::json!(4));
-    assert_eq!(outcome["cases_failed"], serde_json::json!(1));
-    assert_eq!(outcome["cases_error"], serde_json::json!(1));
-    assert_eq!(outcome["cases_skipped"], serde_json::json!(1));
+    assert_eq!(outcome["cases_total"], serde_json::json!(4_i32));
+    assert_eq!(outcome["cases_failed"], serde_json::json!(1_i32));
+    assert_eq!(outcome["cases_error"], serde_json::json!(1_i32));
+    assert_eq!(outcome["cases_skipped"], serde_json::json!(1_i32));
     assert_eq!(
         outcome["failing_cases"],
         serde_json::json!([
@@ -3377,8 +3377,8 @@ fn passed_count_is_per_run_and_shard() {
     let (_, out, _) = harness.run(&["test", "--output=json", "--report=results=res.json"]);
     let events = json_events(&out);
     let tests = &event(&events, "command_finished")["tests"];
-    assert_eq!(tests["passed"], serde_json::json!(4), "{out}");
-    assert_eq!(tests["failed"], serde_json::json!(0), "{out}");
+    assert_eq!(tests["passed"], serde_json::json!(4_i32), "{out}");
+    assert_eq!(tests["failed"], serde_json::json!(0_i32), "{out}");
     let results: serde_json::Value = serde_json::from_slice(
         &std::fs::read(harness.workspace.join("res.json")).expect("results report"),
     )
@@ -3396,7 +3396,7 @@ fn passed_count_is_per_run_and_shard() {
 fn failing_case_past_the_case_limit_is_still_reported() {
     let harness = Harness::new("test-late-failure");
     let mut xml = String::from("<testsuites><testsuite name=\"s\">");
-    for index in 0..1500 {
+    for index in 0_i32..1500_i32 {
         xml.push_str(&format!("<testcase name=\"case{index}\"/>"));
     }
     xml.push_str("<testcase name=\"late\"><failure message=\"late boom\"/></testcase>");
@@ -3438,7 +3438,7 @@ fn default_results_report_failure_fails_the_run() {
     };
     std::fs::create_dir_all(harness.workspace.join(".dx/local/results.json")).expect("block");
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     assert!(
         events.iter().any(|event| event["code"] == "report_failed"),
@@ -3470,7 +3470,7 @@ fn default_results_report_failure_keeps_the_bazel_code() {
     };
     std::fs::create_dir_all(harness.workspace.join(".dx/local/results.json")).expect("block");
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 3, "{out}");
+    assert_eq!(code, 3_i32, "{out}");
     let events = json_events(&out);
     let finished = events.last().expect("command_finished");
     assert_eq!(finished["results_complete"], false, "{out}");
@@ -3488,7 +3488,7 @@ fn results_document_run_id_matches_command_finished() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let finished = events.last().expect("command_finished");
     let run_id = finished["run_id"].as_str().expect("run_id in event");
@@ -3496,7 +3496,7 @@ fn results_document_run_id_matches_command_finished() {
         .expect("results file");
     let document: serde_json::Value = serde_json::from_str(&file).expect("json");
     assert_eq!(document["run_id"], run_id);
-    assert_eq!(document["record_version"], 1);
+    assert_eq!(document["record_version"], 1_i32);
 }
 
 #[test]
@@ -3516,7 +3516,7 @@ fn explicit_results_report_carries_the_run_id() {
         "--report",
         "results=elsewhere.json",
     ]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let finished = events.last().expect("command_finished");
     let run_id = finished["run_id"].as_str().expect("run_id in event");
@@ -3535,7 +3535,7 @@ fn case_detail_is_bounded_and_says_so() {
     xml.push_str(&format!(
         "<testcase name=\"long\"><failure message=\"{long}\"/></testcase>"
     ));
-    for index in 0..1000 {
+    for index in 0_i32..1000_i32 {
         xml.push_str(&format!("<testcase name=\"case{index}\"/>"));
     }
     xml.push_str("</testsuite></testsuites>");
@@ -3558,7 +3558,7 @@ fn case_detail_is_bounded_and_says_so() {
     let (_, out, _) = harness.run(&["test", "--output=json", "--report=results=res.json"]);
     let events = json_events(&out);
     let outcome = event(&events, "test_outcome");
-    assert_eq!(outcome["cases_total"], serde_json::json!(1001));
+    assert_eq!(outcome["cases_total"], serde_json::json!(1001_i32));
     let failing = outcome["failing_cases"].as_array().expect("failing");
     assert_eq!(failing.len(), 1);
     let message = failing[0]["message"].as_str().expect("message");
@@ -3573,7 +3573,7 @@ fn case_detail_is_bounded_and_says_so() {
     assert_eq!(cases.len(), 1000);
     assert_eq!(
         document["results"][0]["cases_omitted"],
-        serde_json::json!(1)
+        serde_json::json!(1_i32)
     );
     assert_eq!(cases[0]["message"].as_str().expect("message").len(), 4096);
 }
@@ -3587,8 +3587,8 @@ fn an_announced_result_that_never_arrives_is_incomplete() {
             completed_line(
                 "//a:t",
                 &[
-                    serde_json::json!({"testResult": {"label": "//a:t", "run": 1, "shard": 1, "attempt": 1}}),
-                    serde_json::json!({"testResult": {"label": "//a:t", "run": 1, "shard": 2, "attempt": 1}}),
+                    serde_json::json!({"testResult": {"label": "//a:t", "run": 1_i32, "shard": 1_i32, "attempt": 1_i32}}),
+                    serde_json::json!({"testResult": {"label": "//a:t", "run": 1_i32, "shard": 2_i32, "attempt": 1_i32}}),
                 ],
             ),
             test_result_line("//a:t", &[(String::from("test.xml"), uri)]),
@@ -3596,12 +3596,12 @@ fn an_announced_result_that_never_arrives_is_incomplete() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(outcomes[0]["outcome"], serde_json::json!("not_reported"));
-    assert_eq!(outcomes[0]["shard"], serde_json::json!(2));
+    assert_eq!(outcomes[0]["shard"], serde_json::json!(2_i32));
     assert_eq!(outcomes[0]["evidence_complete"], serde_json::json!(false));
     assert!(outcomes[0].get("bazel_status").is_none(), "{out}");
     assert!(outcomes[0].get("cases_total").is_none(), "{out}");
@@ -3627,7 +3627,7 @@ fn a_cancelled_result_keeps_the_bazel_code_and_its_cause() {
         bazel_code: 8,
         raw_bep: Some(vec![
             serde_json::json!({
-                "id": {"testResult": {"label": "//a:t", "run": 1, "shard": 1, "attempt": 1}},
+                "id": {"testResult": {"label": "//a:t", "run": 1_i32, "shard": 1_i32, "attempt": 1_i32}},
                 "aborted": {"reason": "USER_INTERRUPTED"},
             })
             .to_string(),
@@ -3635,14 +3635,14 @@ fn a_cancelled_result_keeps_the_bazel_code_and_its_cause() {
         ..Harness::new("test-cancelled")
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 8, "{out}");
+    assert_eq!(code, 8_i32, "{out}");
     let events = json_events(&out);
     let outcome = event(&events, "test_outcome");
     assert_eq!(outcome["outcome"], serde_json::json!("cancelled"));
     assert_eq!(outcome["evidence_complete"], serde_json::json!(false));
     assert_eq!(
         event(&events, "command_finished")["exit_code"],
-        serde_json::json!(8)
+        serde_json::json!(8_i32)
     );
 }
 
@@ -3659,13 +3659,13 @@ fn a_stream_without_bazels_last_event_is_incomplete() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("dx: incomplete_results: build events ended before Bazel's last event"),
         "{err}"
     );
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     assert!(
         events_of_kind(&events, "test_outcome").is_empty(),
@@ -3673,7 +3673,7 @@ fn a_stream_without_bazels_last_event_is_incomplete() {
     );
     assert_eq!(
         event(&events, "command_finished")["tests"],
-        serde_json::json!({"passed": 1, "failed": 0, "cached": 0, "no_cases": 0, "skipped": 0})
+        serde_json::json!({"passed": 1_i32, "failed": 0_i32, "cached": 0_i32, "no_cases": 0_i32, "skipped": 0_i32})
     );
     assert_eq!(
         event(&events, "command_finished")["results_complete"],
@@ -3689,7 +3689,7 @@ fn a_summary_without_results_is_its_own_outcome_without_cases() {
         ..Harness::new("test-summary-only")
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     let outcome = event(&events, "test_outcome");
     assert_eq!(outcome["target"], serde_json::json!("//a:broken"));
@@ -3708,7 +3708,7 @@ fn a_summary_without_results_is_its_own_outcome_without_cases() {
         ..Harness::new("test-summary-only-pass")
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 1, "a summary is not a collected result: {err}");
+    assert_eq!(code, 1_i32, "a summary is not a collected result: {err}");
     assert!(
         err.contains("no test result was reported for //a:t (summary PASSED)"),
         "{err}"
@@ -3749,7 +3749,7 @@ fn a_test_that_fails_to_build_is_its_own_outcome() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
@@ -3789,7 +3789,7 @@ fn a_test_that_fails_to_build_is_its_own_outcome() {
         ..Harness::new("test-unbuilt-summarized")
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
@@ -3822,7 +3822,7 @@ fn skipped_targets_are_reported_without_blocking_collected_results() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
@@ -3840,7 +3840,7 @@ fn skipped_targets_are_reported_without_blocking_collected_results() {
         ..Harness::new("test-only-skipped")
     };
     let (code, out, _) = only_skipped.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "nothing was selected to run: {out}");
+    assert_eq!(code, 0_i32, "nothing was selected to run: {out}");
     let events = json_events(&out);
     assert_eq!(
         event(&events, "test_outcome")["outcome"],
@@ -3877,7 +3877,7 @@ fn filtered_targets_are_reported_and_counted() {
         ..harness
     };
     let (code, out, _) = harness.run(&["test", "--output=json"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, 0_i32, "{out}");
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
@@ -3890,8 +3890,8 @@ fn filtered_targets_are_reported_and_counted() {
         .collect();
     assert_eq!(notices.len(), 1, "{out}");
     let finished = event(&events, "command_finished");
-    assert_eq!(finished["tests"]["skipped"], serde_json::json!(1), "{out}");
-    assert_eq!(finished["tests"]["failed"], serde_json::json!(0), "{out}");
+    assert_eq!(finished["tests"]["skipped"], serde_json::json!(1_i32), "{out}");
+    assert_eq!(finished["tests"]["failed"], serde_json::json!(0_i32), "{out}");
 }
 
 #[test]
@@ -3916,7 +3916,7 @@ fn skipped_targets_print_a_summary_line_and_keep_the_exit_code() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert_eq!(err.matches("dx: skipped 1 target ").count(), 1, "{err}");
 }
 
@@ -3934,7 +3934,7 @@ fn filtered_targets_print_a_stderr_line_in_text_mode() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert_eq!(err.matches("dx: tests_filtered: ").count(), 1, "{err}");
     assert!(err.contains("//a:slow"), "{err}");
 }
@@ -3961,7 +3961,7 @@ fn coverage_without_bazels_last_event_is_incomplete() {
     let mut harness = coverage_harness("cov-unterminated", MINIMAL_LCOV.as_bytes());
     harness.unterminated_bep = true;
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("dx: incomplete_results: build events ended before Bazel's last event"),
         "{err}"
@@ -3992,7 +3992,7 @@ fn coverage_fails_when_only_collectorless_tests_ran() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text", "--fail-on=warning"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert!(
         err.contains("dx: no_coverage_collector: no coverage collector for //z:t"),
         "{err}"
@@ -4020,7 +4020,7 @@ fn coverage_fails_when_collectorless_tests_mix_with_lcov() {
         "--fail-on=warning",
         "--report=lcov=out.lcov",
     ]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     assert_eq!(err.matches("no_coverage_collector").count(), 1, "{err}");
     let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, MINIMAL_LCOV.as_bytes());
@@ -4042,7 +4042,7 @@ fn coverage_skips_collectorless_tests_with_one_line_per_language() {
         ..harness
     };
     let (code, _, err) = harness.run(&["coverage", "--output=text", "--fail-on=error"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert_eq!(
         err.matches("dx: skipped 2 zig tests: no coverage collector (#7298)")
             .count(),
@@ -4059,7 +4059,7 @@ fn coverage_ignores_collectorless_tests_without_results() {
     lines.extend(harness.raw_bep.take().expect("bep"));
     harness.raw_bep = Some(lines);
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("no_coverage_collector"), "{err}");
 }
 
@@ -4075,7 +4075,7 @@ fn coverage_no_collector_is_a_json_error_event() {
         ..harness
     };
     let (code, out, _) = harness.run(&["coverage", "--output=json", "--fail-on=warning"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     let events = json_events(&out);
     assert!(
         events_of_kind(&events, "error")
@@ -4113,7 +4113,7 @@ fn coverage_reports_kcov_lcov_from_untagged_zig_tests() {
         "--fail-on=warning",
         "--report=lcov=out.lcov",
     ]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("no coverage collector"), "{err}");
     let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, kcov.as_bytes());
@@ -4142,7 +4142,7 @@ fn coverage_reports_kcov_lcov_from_untagged_fortran_tests() {
         "--fail-on=warning",
         "--report=lcov=out.lcov",
     ]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("no coverage collector"), "{err}");
     let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, kcov.as_bytes());
@@ -4171,7 +4171,7 @@ fn coverage_reports_bisect_lcov_from_untagged_ocaml_tests() {
         "--fail-on=warning",
         "--report=lcov=out.lcov",
     ]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("no coverage collector"), "{err}");
     let document = std::fs::read(harness.workspace.join("out.lcov")).expect("lcov");
     assert_eq!(document, lcov.as_bytes());
@@ -4189,6 +4189,6 @@ fn test_ignores_the_no_collector_tag() {
         ..harness
     };
     let (code, _, err) = harness.run(&["test", "--output=text"]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(!err.contains("no_coverage_collector"), "{err}");
 }

@@ -8,7 +8,7 @@ const PROBE_EXPR: &str = "--starlark:expr=str(target.label) + ' ' + ('incompatib
 const KEEP_ANALYSIS_STATE: [&str; 2] = ["--track_incremental_state", "--keep_state_after_build"];
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Resolver {
+pub(in crate) enum Resolver {
     Incompatible,
     Unbuilt(String),
     Built(Option<String>),
@@ -20,7 +20,7 @@ enum Probe {
     Executable(String),
 }
 
-pub(crate) fn ready<'a>(
+pub(in crate) fn ready<'a>(
     query: &dyn QueryRunner,
     runner: &dyn Runner,
     workspace: &Path,
@@ -34,12 +34,12 @@ pub(crate) fn ready<'a>(
     let mut compatible = Vec::new();
     for resolver in resolvers {
         if matches!(probed(resolver), Some(Probe::Incompatible)) {
-            states.insert(*resolver, Resolver::Incompatible);
+            drop(states.insert(*resolver, Resolver::Incompatible));
         } else if let (None, Some(failure)) = (probed(resolver), &probed_set.failure) {
-            states.insert(
+            drop(states.insert(
                 *resolver,
                 Resolver::Unbuilt(format!("{resolver} has no probe answer: {failure}")),
-            );
+            ));
         } else {
             compatible.push(*resolver);
         }
@@ -66,17 +66,17 @@ pub(crate) fn ready<'a>(
             ),
             (None, _, _) => Resolver::Built(None),
         };
-        states.insert(resolver, state);
+        drop(states.insert(resolver, state));
     }
     states
 }
 
-pub(crate) fn keep_analysis_state(mut head: BazelHead) -> BazelHead {
+pub(in crate) fn keep_analysis_state(mut head: BazelHead) -> BazelHead {
     head.options.extend(KEEP_ANALYSIS_STATE.map(str::to_owned));
     head
 }
 
-pub(crate) fn incompatible(
+pub(in crate) fn incompatible(
     query: &dyn QueryRunner,
     workspace: &Path,
     head: &BazelHead,
@@ -90,7 +90,7 @@ pub(crate) fn incompatible(
     )
 }
 
-pub(crate) fn run_argv(
+pub(in crate) fn run_argv(
     head: &BazelHead,
     resolver: &str,
     launcher: Option<&str>,
@@ -107,7 +107,7 @@ pub(crate) fn run_argv(
     argv
 }
 
-pub(crate) fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
+pub(in crate) fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
     [
         ("BUILD_WORKSPACE_DIRECTORY", workspace),
         ("BUILD_WORKING_DIRECTORY", workspace),
@@ -209,7 +209,7 @@ fn build<'a>(
     let attempt = |batch: &[&str]| {
         let argv = dx_update::backend::resolver_build_argv(head, batch);
         match runner.run(&argv, workspace, run_env) {
-            Ok(status) if status.code == Some(0) => None,
+            Ok(status) if status.code == Some(0_i32) => None,
             Ok(status) => Some(format!(
                 "bazel exited {}",
                 super::generate::exit_text(status.code)
@@ -352,14 +352,14 @@ mod tests {
         let cases: [Case; 5] = [
             (
                 "clean",
-                Some(answer(Some(0), "@@//a:lock bazel-out/x/a/lock\n", "")),
+                Some(answer(Some(0_i32), "@@//a:lock bazel-out/x/a/lock\n", "")),
                 None,
                 &["a:lock"],
             ),
             (
                 "refused",
                 Some(answer(
-                    Some(2),
+                    Some(2_i32),
                     "",
                     "INFO: Found 2 targets...\r\nERROR: Queries based on analysis results are not allowed if incrementality state is not being kept\r\nERROR: Build did NOT complete successfully\r\n",
                 )),
@@ -371,7 +371,7 @@ mod tests {
             (
                 "partial",
                 Some(answer(
-                    Some(1),
+                    Some(1_i32),
                     "@@//a:lock incompatible\n",
                     "ERROR: no such target '//b:lock'\n",
                 )),
@@ -449,8 +449,8 @@ mod tests {
             (
                 "launchers",
                 Fixed {
-                    cquery: answer(Some(0), probed, ""),
-                    info: answer(Some(0), "/root\n", ""),
+                    cquery: answer(Some(0_i32), probed, ""),
+                    info: answer(Some(0_i32), "/root\n", ""),
                 },
                 0,
                 [
@@ -461,8 +461,8 @@ mod tests {
             (
                 "probe failed",
                 Fixed {
-                    cquery: answer(Some(1), "@@//a:lock bazel-out/x/a/lock\n", "ERROR: boom\n"),
-                    info: answer(Some(0), "/root\n", ""),
+                    cquery: answer(Some(1_i32), "@@//a:lock bazel-out/x/a/lock\n", "ERROR: boom\n"),
+                    info: answer(Some(0_i32), "/root\n", ""),
                 },
                 0,
                 [
@@ -473,8 +473,8 @@ mod tests {
             (
                 "no execution root",
                 Fixed {
-                    cquery: answer(Some(0), probed, ""),
-                    info: answer(Some(1), "", "ERROR: no server\n"),
+                    cquery: answer(Some(0_i32), probed, ""),
+                    info: answer(Some(1_i32), "", "ERROR: no server\n"),
                 },
                 0,
                 [
@@ -485,8 +485,8 @@ mod tests {
             (
                 "build failed",
                 Fixed {
-                    cquery: answer(Some(0), probed, ""),
-                    info: answer(Some(0), "/root\n", ""),
+                    cquery: answer(Some(0_i32), probed, ""),
+                    info: answer(Some(0_i32), "/root\n", ""),
                 },
                 1,
                 [

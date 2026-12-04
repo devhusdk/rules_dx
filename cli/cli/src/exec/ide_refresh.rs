@@ -20,7 +20,7 @@ impl BazelBuild<'_> {
             .query_runner
             .run_query(argv, self.workspace)
             .map_err(|error| DxError::infra(format!("could not run bazel: {error}")))?;
-        if result.code != Some(0) {
+        if result.code != Some(0_i32) {
             return Err(DxError::failure(dx_tool_resolve::exit_detail(
                 result.code,
                 &result.stderr,
@@ -50,7 +50,7 @@ impl BazelBuild<'_> {
 
 impl BazelBuild<'_> {
     fn build_files(&self, labels: &[String], options: &[String]) -> Result<Vec<PathBuf>, DxError> {
-        self.run(&self.argv("build", options, labels)?)?;
+        drop(self.run(&self.argv("build", options, labels)?)?);
         let mut cquery_options = options.to_vec();
         cquery_options.push("--output=files".to_owned());
         let files = self.run(&self.argv("cquery", &cquery_options, labels)?)?;
@@ -97,7 +97,7 @@ impl dx_ide::Runner for BazelBuild<'_> {
     }
 }
 
-pub(crate) fn refresh(
+pub(in crate) fn refresh(
     workspace: &Path,
     query_runner: &dyn QueryRunner,
     startup: &[String],
@@ -116,11 +116,11 @@ pub(crate) fn refresh(
     }
 }
 
-pub(crate) fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputError> {
+pub(in crate) fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputError> {
     notice_event(&NoticeEvent::warning(CODE_IDE_REFRESH_FAILED, message))
 }
 
-pub(crate) fn refresh_and_warn(
+pub(in crate) fn refresh_and_warn(
     workspace: &Path,
     query_runner: &dyn QueryRunner,
     startup: &[String],

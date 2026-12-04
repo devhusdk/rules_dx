@@ -3,23 +3,23 @@ use serde_json::{Value, json};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-pub(crate) const CODE_PROFILE_REPORT: &str = "timings_report";
-pub(crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
+pub(in crate) const CODE_PROFILE_REPORT: &str = "timings_report";
+pub(in crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
 
 const TRACE_SUFFIX: &str = ".json.gz";
 const KEPT_TRACES: usize = 5;
 const CRITICAL_SHOWN: usize = 5;
 const SLOWEST_SHOWN: usize = 10;
 
-pub(crate) fn dir(workspace: &Path) -> PathBuf {
+pub(in crate) fn dir(workspace: &Path) -> PathBuf {
     dx_path::state::local_dir(workspace).join(dx_path::state::TIMINGS)
 }
 
-pub(crate) fn profile_path(workspace: &Path, run_id: &str) -> PathBuf {
+pub(in crate) fn profile_path(workspace: &Path, run_id: &str) -> PathBuf {
     dir(workspace).join(format!("{run_id}{TRACE_SUFFIX}"))
 }
 
-pub(crate) fn prune(workspace: &Path) {
+pub(in crate) fn prune(workspace: &Path) {
     let Ok(entries) = std::fs::read_dir(dir(workspace)) else {
         return;
     };
@@ -35,7 +35,7 @@ pub(crate) fn prune(workspace: &Path) {
     }
 }
 
-pub(crate) fn read_trace(path: &Path) -> std::io::Result<String> {
+pub(in crate) fn read_trace(path: &Path) -> std::io::Result<String> {
     let bytes = std::fs::read(path)?;
     if !bytes.starts_with(&[0x1f, 0x8b]) {
         return String::from_utf8(bytes)
@@ -46,7 +46,7 @@ pub(crate) fn read_trace(path: &Path) -> std::io::Result<String> {
     Ok(text)
 }
 
-pub(crate) fn report_path(workspace: &Path) -> PathBuf {
+pub(in crate) fn report_path(workspace: &Path) -> PathBuf {
     dir(workspace).join("report.json")
 }
 
@@ -77,10 +77,10 @@ struct EventArgs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Timed {
-    pub(crate) name: String,
-    pub(crate) mnemonic: Option<String>,
-    pub(crate) micros: u64,
+pub(in crate) struct Timed {
+    pub name: String,
+    pub mnemonic: Option<String>,
+    pub micros: u64,
 }
 
 impl Timed {
@@ -93,28 +93,28 @@ impl Timed {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CacheUse {
-    pub(crate) executed: u64,
-    pub(crate) disk: u64,
-    pub(crate) remote: u64,
-    pub(crate) local: u64,
+pub(in crate) struct CacheUse {
+    pub executed: u64,
+    pub disk: u64,
+    pub remote: u64,
+    pub local: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Report {
-    pub(crate) wall_micros: u64,
-    pub(crate) critical_micros: u64,
-    pub(crate) critical: Vec<Timed>,
-    pub(crate) slowest: Vec<Timed>,
-    pub(crate) fetch_micros: u64,
-    pub(crate) fetches: u64,
-    pub(crate) cache: Option<CacheUse>,
-    pub(crate) bytes_downloaded: Option<u64>,
-    pub(crate) totals: Option<dx_bep::BuildTotals>,
+pub(in crate) struct Report {
+    pub wall_micros: u64,
+    pub critical_micros: u64,
+    pub critical: Vec<Timed>,
+    pub slowest: Vec<Timed>,
+    pub fetch_micros: u64,
+    pub fetches: u64,
+    pub cache: Option<CacheUse>,
+    pub bytes_downloaded: Option<u64>,
+    pub totals: Option<dx_bep::BuildTotals>,
 }
 
 #[expect(clippy::cast_sign_loss, reason = "display only")]
-pub(crate) fn build(
+pub(in crate) fn build(
     trace: &str,
     cache: Option<CacheUse>,
     bytes_downloaded: Option<u64>,
@@ -432,16 +432,16 @@ mod tests {
     #[test]
     fn report_json_carries_the_same_numbers() {
         let value = build(TRACE, Some(cache()), None).expect("report").json();
-        assert_eq!(value["cache"]["hit_percent"], 80);
-        assert_eq!(value["cache"]["actions"], 10);
+        assert_eq!(value["cache"]["hit_percent"], 80_i32);
+        assert_eq!(value["cache"]["actions"], 10_i32);
         assert_eq!(value["bytes_downloaded"], Value::Null);
-        assert_eq!(value["slowest_actions"][0]["micros"], 2_500_000);
+        assert_eq!(value["slowest_actions"][0]["micros"], 2_500_000_i32);
         assert_eq!(value["critical_path"][0]["mnemonic"], "CppCompile");
     }
 
     #[test]
     fn report_keeps_only_the_top_items() {
-        let events: Vec<String> = (0..20)
+        let events: Vec<String> = (0_i32..20_i32)
             .map(|n| format!(r#"{{"cat":"action processing","name":"a{n}","ts":0,"dur":{n}}}"#))
             .collect();
         let trace = format!(r#"{{"traceEvents":[{}]}}"#, events.join(","));
@@ -467,13 +467,13 @@ mod tests {
         });
         let text = report.text();
         assert!(text.contains("wall time 4.2s"), "{text}");
-        assert_eq!(report.json()["wall_micros"], 4_200_000);
-        assert_eq!(report.json()["build_metrics"]["critical_path_ms"], 900);
+        assert_eq!(report.json()["wall_micros"], 4_200_000_i32);
+        assert_eq!(report.json()["build_metrics"]["critical_path_ms"], 900_i32);
         assert!(text.contains("peak heap 3.0 MB"), "{text}");
         assert!(text.contains("1.5s  CppCompile x7"), "{text}");
         assert_eq!(
             report.json()["build_metrics"]["mnemonics"][0]["cpu_ms"],
-            1500
+            1500_i32
         );
     }
 

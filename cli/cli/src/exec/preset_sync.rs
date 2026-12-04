@@ -101,7 +101,7 @@ mod tests {
     fn init_status_upgrade_and_completion_do_not_write() {
         for command in ["init", "status", "upgrade", "completion"] {
             let scratch = workspace(true);
-            run(command, scratch.path());
+            drop(run(command, scratch.path()));
             assert!(!scratch.path().join(".dx").exists(), "{command}");
         }
     }
@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn no_module_does_not_write() {
         let scratch = workspace(false);
-        run("build", scratch.path());
+        drop(run("build", scratch.path()));
         assert!(!scratch.path().join(".dx").exists());
     }
 

@@ -153,11 +153,11 @@ fn verify(name: &str, runner: &VerifyRunner, extra: &[&str]) -> (i32, String, St
 fn verify_prints_the_signer_and_runs_gh_when_present() {
     let runner = VerifyRunner {
         cosign: 0,
-        gh: Some(0),
+        gh: Some(0_i32),
         calls: RefCell::new(Vec::new()),
     };
     let (code, out, err) = verify("verify_ok", &runner, &[]);
-    assert_eq!(code, 0, "{err}");
+    assert_eq!(code, 0_i32, "{err}");
     assert!(
         out.contains(&format!("cosign verified, signer {SIGNER}")),
         "{out}"
@@ -185,7 +185,7 @@ fn verify_exits_1_when_gh_is_missing() {
         calls: RefCell::new(Vec::new()),
     };
     let (code, out, err) = verify("verify_no_gh", &runner, &[]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     assert!(err.contains("gh not found on PATH"), "{err}");
     assert!(err.contains("acme/tool"), "{err}");
     assert!(!out.contains("verified"), "{out}");
@@ -195,11 +195,11 @@ fn verify_exits_1_when_gh_is_missing() {
 fn verify_exits_1_when_cosign_rejects_the_asset() {
     let runner = VerifyRunner {
         cosign: 1,
-        gh: Some(0),
+        gh: Some(0_i32),
         calls: RefCell::new(Vec::new()),
     };
     let (code, _, err) = verify("verify_cosign_bad", &runner, &[]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("cosign rejected the bundle"), "{err}");
     assert_eq!(runner.calls.borrow().len(), 1);
 }
@@ -208,11 +208,11 @@ fn verify_exits_1_when_cosign_rejects_the_asset() {
 fn verify_exits_1_when_gh_rejects_the_asset() {
     let runner = VerifyRunner {
         cosign: 0,
-        gh: Some(1),
+        gh: Some(1_i32),
         calls: RefCell::new(Vec::new()),
     };
     let (code, _, err) = verify("verify_gh_bad", &runner, &[]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("gh attestation verify failed"), "{err}");
 }
 
@@ -220,7 +220,7 @@ fn verify_exits_1_when_gh_rejects_the_asset() {
 fn verify_exits_1_without_a_bundle() {
     let runner = VerifyRunner {
         cosign: 0,
-        gh: Some(0),
+        gh: Some(0_i32),
         calls: RefCell::new(Vec::new()),
     };
     let (code, _, err) = verify(
@@ -228,7 +228,7 @@ fn verify_exits_1_without_a_bundle() {
         &runner,
         &["--bundle", "/no/such.sigstore.json"],
     );
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(err.contains("not a Sigstore bundle"), "{err}");
     assert!(runner.calls.borrow().is_empty());
 }

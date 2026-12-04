@@ -1,18 +1,18 @@
 use std::io::{self, Write};
 
 #[derive(Clone, Copy)]
-pub(crate) enum Fault {
+pub(in crate) enum Fault {
     None,
     WriteFails(io::ErrorKind),
     FlushFails(io::ErrorKind),
     OneByteWrites,
 }
 
-pub(crate) struct Sink {
+pub(in crate) struct Sink {
     fault: Fault,
     fail_from_write: usize,
     writes: usize,
-    pub(crate) bytes: Vec<u8>,
+    pub bytes: Vec<u8>,
 }
 
 impl Sink {

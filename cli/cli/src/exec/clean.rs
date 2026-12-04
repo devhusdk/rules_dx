@@ -37,7 +37,7 @@ fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {
     Some(argv)
 }
 
-pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,
@@ -103,7 +103,7 @@ pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     if let Some(argv) = &bazel_clean {
         match run_bazel_output(invocation.output, out, err, workspace, runner, argv, &[]) {
-            Ok(0) => {}
+            Ok(0_i32) => {}
             Ok(code) => {
                 let message = format!("`bazel clean` exited with {code}");
                 return operational(invocation, out, err, CODE_BAZEL_FAILED, &message);
@@ -237,7 +237,7 @@ mod tests {
     #[test]
     fn clean_removes_rebuildable_entries_and_keeps_user_data() {
         let harness = Harness::new("clean-reset");
-        commit_clean_pair(&harness, '1', '2');
+        drop(commit_clean_pair(&harness, '1', '2'));
         for name in ["bin", "bin.next", "bin.prev", "ide", "docs", "profile"] {
             fill(&harness, name);
         }
@@ -247,7 +247,7 @@ mod tests {
         std::fs::write(local(&harness, "results.json"), "{}").expect("results");
         std::fs::write(local(&harness, "fingerprint"), "f").expect("fingerprint");
         let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         for name in [
             "setups",
             "environments",
@@ -278,7 +278,7 @@ mod tests {
     fn clean_without_local_state_succeeds() {
         let harness = Harness::new("clean-empty");
         let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(!local(&harness, "").exists());
     }
 
@@ -289,7 +289,7 @@ mod tests {
         let committed = harness.workspace.join(".dx/advisory.toml");
         std::fs::write(&committed, "keep").expect("committed file");
         let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(committed.exists());
     }
 
@@ -315,7 +315,7 @@ mod tests {
             .expect("dead lease"),
         );
         let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         let dir = local(&harness, "leases/environments");
         assert!(dir.join(format!("{held}.lock")).exists());
         assert!(!dir.join(format!("{dead}.lock")).exists());
@@ -327,7 +327,7 @@ mod tests {
         fill(&harness, "bin");
         fill(&harness, "ide");
         let (code, out, err) = harness.run(&["clean", "--output=json"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         let events = json_events(&out);
         let notices: Vec<_> = events_of_kind(&events, "notice");
         assert_eq!(notices.len(), 3, "{out}");
@@ -335,7 +335,7 @@ mod tests {
         assert_eq!(notices[0]["path"], ".dx/local/bin");
         assert_eq!(notices[0]["message"], "removed .dx/local/bin (1 bytes)");
         assert_eq!(notices[2]["message"], "removed 2 paths (2 bytes)");
-        assert_eq!(events.last().expect("finished")["exit_code"], 0);
+        assert_eq!(events.last().expect("finished")["exit_code"], 0_i32);
     }
 
     #[test]
@@ -349,7 +349,7 @@ mod tests {
         .expect("hold the lock");
         std::fs::write(local(&harness, ".commit.lock.holder"), "dx sync (pid 7)").expect("holder");
         let (code, out, err) = harness.run(&["clean", "--output=json"]);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("clean_failed"), "{out}");
         assert!(out.contains("dx sync (pid 7)"), "{out}");
         assert!(
@@ -367,7 +367,7 @@ mod tests {
             let harness = Harness::new("clean-bazel");
             let startup = "--bazel-startup-option=--output_base=/slot/ob";
             let (code, out, err) = harness.run(&["clean", flag, startup]);
-            assert_eq!(code, 0, "{out}{err}");
+            assert_eq!(code, 0_i32, "{out}{err}");
             let calls = harness.build_argv.borrow();
             assert_eq!(calls.len(), 1, "{calls:?}");
             let argv = &calls[0];
@@ -388,15 +388,15 @@ mod tests {
         std::fs::create_dir_all(&main).expect("main");
         std::fs::create_dir_all(scratch.path().join("pool").join(".dx")).expect("meta");
         let git = |args: &[&str]| dx_test_scratch::git(&main, scratch.path(), args).expect("git");
-        git(&["init", "--quiet", "--initial-branch=main"]);
-        git(&["commit", "--quiet", "--allow-empty", "-m", "base"]);
-        git(&[
+        drop(git(&["init", "--quiet", "--initial-branch=main"]));
+        drop(git(&["commit", "--quiet", "--allow-empty", "-m", "base"]));
+        drop(git(&[
             "worktree",
             "add",
             "--quiet",
             "--detach",
             slot.to_str().expect("utf8"),
-        ]);
+        ]));
         let record = dx_worktree::pool::Record {
             slot: 1,
             held: true,
@@ -426,7 +426,7 @@ mod tests {
         fill(&harness, "bin");
         let startup = "--bazel-startup-option=--output_base=/slot/ob";
         let (code, out, err) = harness.run(&["clean", "--bazel", startup]);
-        assert_eq!(code, 2, "{out}{err}");
+        assert_eq!(code, 2_i32, "{out}{err}");
         assert!(err.contains(dx_worktree::bazel::SLOT_CLEAN), "{err}");
         assert!(harness.build_argv.borrow().is_empty());
         assert!(
@@ -434,15 +434,15 @@ mod tests {
             "a refused clean deletes nothing"
         );
         let (code, out, err) = harness.run(&["clean"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
     }
 
     #[test]
     fn clean_reports_a_failing_bazel_clean() {
         let mut harness = Harness::new("clean-bazel-fails");
-        harness.bazel_code = 7;
+        harness.bazel_code = 7_i32;
         let (code, out, err) = harness.run(&["clean", "--bazel"]);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(err.contains("bazel clean"), "{err}");
     }
 
@@ -451,7 +451,7 @@ mod tests {
         let harness = Harness::new("clean-refusals");
         for words in [&["clean", "--apply"][..], &["clean", "//a:b"][..]] {
             let (code, out, err) = harness.run(words);
-            assert_eq!(code, 2, "{out}{err}");
+            assert_eq!(code, 2_i32, "{out}{err}");
         }
     }
 }

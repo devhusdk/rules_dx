@@ -12,11 +12,11 @@ fn help_process_exits_zero_with_brand() {
     let binary = std::path::Path::new(&root)
         .join(workspace)
         .join("cli/cli/dx");
-    assert_cmd::Command::new(binary)
+    drop(assert_cmd::Command::new(binary)
         .arg("--help")
         .assert()
         .success()
-        .stdout(predicates::str::contains("Run Bazel workflows"));
+        .stdout(predicates::str::contains("Run Bazel workflows")));
 }
 
 #[test]
@@ -33,7 +33,7 @@ fn usage_errors_print_the_command_usage() {
             .current_dir(scratch.path())
             .args(argv)
             .assert()
-            .code(2)
+            .code(2_i32)
             .get_output()
             .stderr
             .clone();
@@ -80,7 +80,7 @@ fn clap_renders_the_error_and_supplies_the_suggestion() {
             .current_dir(scratch.path())
             .args(argv)
             .assert()
-            .code(2)
+            .code(2_i32)
             .get_output()
             .stderr
             .clone();

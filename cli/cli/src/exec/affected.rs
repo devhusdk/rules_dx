@@ -14,21 +14,21 @@ use serde_json::{Value, json};
 use std::io::Write;
 use std::path::Path;
 
-pub(crate) struct AffectedPlan {
-    pub(crate) base: String,
-    pub(crate) changed_files: Vec<String>,
-    pub(crate) targets: Vec<String>,
-    pub(crate) tests: Vec<String>,
-    pub(crate) coverage_tests: Option<Vec<String>>,
-    pub(crate) generate: Vec<String>,
-    pub(crate) format: Vec<String>,
-    pub(crate) lint: Vec<String>,
-    pub(crate) typecheck: Vec<String>,
-    pub(crate) widened: Vec<WidenedScope>,
-    pub(crate) whole_repo: bool,
-    pub(crate) fallback: Option<String>,
-    pub(crate) unscoped: bool,
-    pub(crate) graph: Option<RuleGraph>,
+pub(in crate) struct AffectedPlan {
+    pub base: String,
+    pub changed_files: Vec<String>,
+    pub targets: Vec<String>,
+    pub tests: Vec<String>,
+    pub coverage_tests: Option<Vec<String>>,
+    pub generate: Vec<String>,
+    pub format: Vec<String>,
+    pub lint: Vec<String>,
+    pub typecheck: Vec<String>,
+    pub widened: Vec<WidenedScope>,
+    pub whole_repo: bool,
+    pub fallback: Option<String>,
+    pub unscoped: bool,
+    pub graph: Option<RuleGraph>,
 }
 
 const SUMMARY_WIDENED_LIMIT: usize = 3;
@@ -122,7 +122,7 @@ fn audit_owned(workspace: &Path, target: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LintScope {
+pub(in crate) enum LintScope {
     DirectUsers,
     Dependents,
 }
@@ -219,7 +219,7 @@ fn scope_to_graph(
     Ok(())
 }
 
-pub(crate) fn plan(
+pub(in crate) fn plan(
     command: Command,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -442,7 +442,7 @@ impl<'a> InjectAffected<'a> {
         if event.get("event").and_then(Value::as_str) != Some("command_started") {
             return line.to_vec();
         }
-        event.insert("affected".to_owned(), self.affected.clone());
+        drop(event.insert("affected".to_owned(), self.affected.clone()));
         serde_json::to_vec(&Value::Object(event)).unwrap_or_else(|_| line.to_vec())
     }
 
@@ -489,7 +489,7 @@ impl Write for InjectAffected<'_> {
     }
 }
 
-pub(crate) fn no_affected_targets(
+pub(in crate) fn no_affected_targets(
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -516,7 +516,7 @@ fn finished_empty(
         let started = command_started(invocation.command.name(), invocation.started_mode()).map(
             |mut started| {
                 if let Value::Object(map) = &mut started {
-                    map.insert("affected".to_owned(), plan.json(invocation.command));
+                    drop(map.insert("affected".to_owned(), plan.json(invocation.command)));
                 }
                 started
             },
@@ -527,7 +527,7 @@ fn finished_empty(
     } else if no_affected_targets(invocation.output, out, err).is_err() {
         return 1;
     }
-    let mut code = 0;
+    let mut code = 0_i32;
     if lint {
         match lint_commits(
             &plan.base,
@@ -537,7 +537,7 @@ fn finished_empty(
             out,
             err,
         ) {
-            Ok(true) => code = 1,
+            Ok(true) => code = 1_i32,
             Ok(false) => {}
             Err(exit) => return exit,
         }
@@ -698,7 +698,7 @@ fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
 
 const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
 
-pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
+pub(in crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
     let mut paths = changed_files.to_vec();
     for file in changed_files {
         if workspace.join(file).is_dir() {
@@ -722,7 +722,7 @@ pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<
     paths
 }
 
-pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,
@@ -752,7 +752,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut next = invocation.clone();
     next.affected = false;
     if invocation.command == Command::Deploy {
-        let mut code = 0;
+        let mut code = 0_i32;
         for label in &plan.targets {
             next.targets = vec![label.clone()];
             let env = Env {
@@ -771,7 +771,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
                 edit_commit_json,
             };
             let step = execute(&next, env);
-            if code == 0 {
+            if code == 0_i32 {
                 code = step;
             }
         }
@@ -824,7 +824,7 @@ pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
 }
 
 fn exit_after_finish(code: i32, finished: std::io::Result<()>) -> i32 {
-    if code != 0 {
+    if code != 0_i32 {
         return code;
     }
     match check_stdout_write(finished) {
@@ -887,7 +887,7 @@ mod tests {
 
     #[test]
     fn widened_summary_caps_names_and_json_keeps_all() {
-        let scopes: Vec<String> = (0..480).map(|n| format!("//p{n}:all")).collect();
+        let scopes: Vec<String> = (0_i32..480_i32).map(|n| format!("//p{n}:all")).collect();
         let entries: Vec<(&str, &str)> = scopes
             .iter()
             .map(|scope| (scope.as_str(), "loads core/quality/fixtures.bzl"))
@@ -972,14 +972,14 @@ mod tests {
     fn repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
         write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
         write(root, "a/BUILD.bazel", "").unwrap();
         write(root, "a/a.txt", "a\n").unwrap();
         write(root, "a/b.txt", "b\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         dir
     }
 
@@ -1144,11 +1144,11 @@ mod tests {
     fn a_check_with_only_excluded_changes_skips_generate() {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "BUILD.bazel", "# gazelle:exclude a\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "exclude"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "exclude"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let (plan, _) = run(root, Command::Check, &[&graph()]);
         assert!(!plan.targets.is_empty());
@@ -1270,7 +1270,7 @@ mod tests {
                     &mut out,
                     &mut Vec::new()
                 ),
-                0,
+                0_i32,
                 "{words:?}"
             );
             let text = String::from_utf8(out).expect("utf8");
@@ -1291,17 +1291,17 @@ mod tests {
     fn commits_repo(subject: &str) -> tempfile::TempDir {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "dx.toml", COMMITS_ON).unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "chore: config"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
-        dx_test_scratch::git(
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "chore: config"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
+        drop(dx_test_scratch::git(
             root,
             root,
             &["commit", "--quiet", "--allow-empty", "-m", subject],
         )
-        .unwrap();
+        .unwrap());
         dir
     }
 
@@ -1327,12 +1327,12 @@ mod tests {
             ["check", "--affected", "--diff"],
         ] {
             let (code, out, err) = empty_exit(dir.path(), &words);
-            assert_eq!(code, 0, "{words:?}");
+            assert_eq!(code, 0_i32, "{words:?}");
             assert_eq!(out, "", "{words:?}");
             assert_eq!(err, "no affected targets\n", "{words:?}");
         }
         let (code, out, err) = empty_exit(dir.path(), &["format", "--affected"]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         assert_eq!(out, "no affected targets\n");
         assert_eq!(err, "");
     }
@@ -1341,7 +1341,7 @@ mod tests {
     fn finished_empty_check_lints_commit_subjects() {
         let dir = commits_repo("update stuff");
         let (code, out, err) = empty_exit(dir.path(), &["check", "--affected"]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert!(out.contains("no affected targets"), "{out}");
         assert!(
             err.contains("update stuff: not a conventional commit"),
@@ -1353,7 +1353,7 @@ mod tests {
     fn finished_empty_check_lints_commit_subjects_in_json() {
         let dir = commits_repo("update stuff");
         let (code, out, _) = empty_exit(dir.path(), &["check", "--affected", "--output=json"]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         let notice = out.find("commit_not_conventional").expect("notice");
         let finished = out.find("command_finished").expect("finished");
         assert!(notice < finished, "{out}");
@@ -1368,7 +1368,7 @@ mod tests {
             &["lint", "--affected"][..],
         ] {
             let (code, _, err) = empty_exit(dir.path(), words);
-            assert_eq!(code, 0, "{words:?}");
+            assert_eq!(code, 0_i32, "{words:?}");
             assert!(err.is_empty(), "{words:?}: {err}");
         }
     }
@@ -1377,7 +1377,7 @@ mod tests {
     fn finished_empty_check_passes_conventional_subjects() {
         let dir = commits_repo("fix: update stuff");
         let (code, _, err) = empty_exit(dir.path(), &["check", "--affected"]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         assert!(err.is_empty(), "{err}");
     }
 
@@ -1395,7 +1395,7 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         write(root, "a/a.txt", "committed\n").unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "topic"]).unwrap());
         write(root, "a/b.txt", "unstaged\n").unwrap();
         write(root, "a/new.txt", "new\n").unwrap();
         let graph = graph();
@@ -1411,9 +1411,9 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         write(root, "a/a.txt", "first\n").unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "first"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "first"]).unwrap());
         write(root, "a/b.txt", "second\n").unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "second"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "second"]).unwrap());
         let runner = GitRunner::new(&[]);
         let base = since_base(root, &runner, "HEAD~1").expect("base");
         let graph = graph();
@@ -1464,7 +1464,7 @@ mod tests {
     fn renames_count_both_paths_and_keep_owners() {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["mv", "a/a.txt", "a/c.txt"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["mv", "a/a.txt", "a/c.txt"]).unwrap());
         let graph = graph();
         let (plan, _) = run(root, Command::Lint, &[&graph]);
         assert_eq!(plan.changed_files, ["a/a.txt", "a/c.txt"]);
@@ -1522,9 +1522,9 @@ mod tests {
         let root = dir.path();
         write(root, "defs.bzl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.bzl\", \"x\")\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "defs.bzl", "x = 2\n").unwrap();
         let graph = graph();
         let (plan, runner) = run(root, Command::Build, &[&graph]);
@@ -1561,9 +1561,9 @@ mod tests {
         let root = dir.path();
         write(root, "defs.scl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.scl\", \"x\")\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "defs.scl", "x = 2\n").unwrap();
         let graph = graph();
         let (plan, runner) = run(root, Command::Build, &[&graph]);
@@ -1623,7 +1623,7 @@ mod tests {
     fn fixture_repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
         write(root, "MODULE.bazel", "module(name = \"rules_dx\")\n").unwrap();
         write(
             root,
@@ -1637,9 +1637,9 @@ mod tests {
         }
         write(root, "lua/tests/consumer/hello.lua", "print(1)\n").unwrap();
         write(root, "tools/testing/consumer/BUILD.bazel", "").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         dir
     }
 
@@ -1707,12 +1707,12 @@ mod tests {
     fn an_unowned_file_under_a_package_without_rules_widens_to_the_repository() {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "vendored/BUILD.bazel", "").unwrap();
         write(root, "vendored/notes.txt", "a\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "vendored"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "vendored"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         write(root, "vendored/notes.txt", "b\n").unwrap();
         let graph = graph();
         let (plan, _) = run(root, Command::Test, &[&graph]);
@@ -1730,7 +1730,7 @@ mod tests {
     fn a_change_only_under_an_excluded_package_selects_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
         write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
         write(
             root,
@@ -1740,9 +1740,9 @@ mod tests {
         .unwrap();
         write(root, "a/BUILD.bazel", "").unwrap();
         write(root, "a/a.txt", "a\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let graph = graph();
         for command in [Command::Build, Command::Test, Command::Check, Command::Lint] {
@@ -1973,9 +1973,9 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         write(root, ".bazelrc", "build --extra_toolchains=//a:policy\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "policy"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "policy"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         for (user, reason) in [
             (
@@ -2011,9 +2011,9 @@ mod tests {
             "lint_aspect = aspect(attrs = {\"_tool\": attr.label(default = \"//a:tool\")})\n",
         )
         .unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspect"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspect"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let graph = rules_graph(&[
             json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
@@ -2088,16 +2088,16 @@ mod tests {
     fn repo_with_whole_repo_tests() -> tempfile::TempDir {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(
             root,
             "dx.toml",
             "schema_version = 1\n\n[affected]\nwhole_repo_tests = \"//:smoke\"\n",
         )
         .unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "config"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "config"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         dir
     }
 
@@ -2283,9 +2283,9 @@ mod tests {
         )
         .unwrap();
         write(root, lock, &cargo_lock("1.0.1")).unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "crates"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "crates"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, lock, &cargo_lock("1.0.2")).unwrap();
         (dir, lock)
     }
@@ -2383,10 +2383,10 @@ mod tests {
 
     #[test]
     fn exit_after_finish_keeps_the_code_or_reports_the_stdout_failure() {
-        assert_eq!(exit_after_finish(0, Ok(())), 0);
+        assert_eq!(exit_after_finish(0, Ok(())), 0_i32);
         let broken = || Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe));
         assert_eq!(exit_after_finish(0, broken()), dx_process::EXIT_BROKEN_PIPE);
-        assert_eq!(exit_after_finish(3, broken()), 3);
+        assert_eq!(exit_after_finish(3, broken()), 3_i32);
     }
 
     #[test]
@@ -2408,16 +2408,16 @@ mod tests {
     fn nested_repo(module: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
         write(root, "sub/MODULE.bazel", module).unwrap();
         write(root, "sub/a/BUILD.bazel", "").unwrap();
         write(root, "sub/a/a.txt", "a\n").unwrap();
         write(root, "frontend/x.ts", "x\n").unwrap();
         write(root, "lib/MODULE.bazel", "module(name = \"lib\")\n").unwrap();
         write(root, "lib/l.txt", "l\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         let workspace = root.join("sub");
         (dir, workspace)
     }

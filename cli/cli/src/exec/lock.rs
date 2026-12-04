@@ -13,7 +13,7 @@ enum Outcome {
     Failed(String),
 }
 
-pub(crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,
@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn check_reports_each_state_in_json_and_never_writes() {
         for (recorded, want_exit, want_code) in
-            [("kept\n", 0, "lock_current"), ("fresh\n", 1, "lock_stale")]
+            [("kept\n", 0_i32, "lock_current"), ("fresh\n", 1_i32, "lock_stale")]
         {
             let harness = lock_workspace(&format!("lock-check-{want_code}"), recorded);
             let (code, out, err) = harness.run(&["lock", "--check", "--output=json"]);
@@ -154,7 +154,7 @@ mod tests {
     fn check_names_a_stale_lock_in_text() {
         let harness = lock_workspace("lock-check-text", "fresh\n");
         let (code, out, err) = harness.run(&["lock", "--check"]);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(err.contains("lock_stale"), "{err}");
         assert_eq!(lock_text(&harness), "kept\n");
     }
@@ -164,7 +164,7 @@ mod tests {
         for (recorded, want_code) in [("fresh\n", "lock_updated"), ("kept\n", "lock_current")] {
             let harness = lock_workspace(&format!("lock-update-{want_code}"), recorded);
             let (code, out, err) = harness.run(&["lock", "--output=json"]);
-            assert_eq!(code, 0, "{out}{err}");
+            assert_eq!(code, 0_i32, "{out}{err}");
             assert_eq!(codes(&out), [want_code], "{out}");
             assert_eq!(lock_text(&harness), recorded);
             let argvs = module_argvs(&harness);
@@ -179,7 +179,7 @@ mod tests {
             let harness = Harness::new("lock-missing");
             harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
             let (code, out, err) = harness.run(words);
-            assert_eq!(code, 1, "{words:?}: {out}{err}");
+            assert_eq!(code, 1_i32, "{words:?}: {out}{err}");
             assert!(err.contains("lock_missing"), "{err}");
             assert!(module_argvs(&harness).is_empty());
         }

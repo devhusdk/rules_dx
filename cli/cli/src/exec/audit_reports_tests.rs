@@ -125,12 +125,12 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
         );
         if rule.is_empty() {
             assert_eq!(
-                code, 0,
+                code, 0_i32,
                 "{license} is on the built-in allow list: {out}{err}"
             );
             continue;
         }
-        assert_eq!(code, 1, "{license} is not on it: {out}{err}");
+        assert_eq!(code, 1_i32, "{license} is not on it: {out}{err}");
         assert!(
             out.contains(rule),
             "{license} must report {rule}: {out}{err}"
@@ -145,10 +145,10 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
     let unpinned = "{ url = \"https://example.com/demo/LICENSE\", sha256 = \"abc\" }".to_owned();
     let plain = format!("{{ url = \"http://example.com/demo/LICENSE\", sha256 = \"{sha}\" }}");
     for (texts, notice_missing, code) in [
-        (None, true, 1),
-        (Some(good), false, 0),
-        (Some(unpinned), false, 1),
-        (Some(plain), false, 1),
+        (None, true, 1_i32),
+        (Some(good), false, 0_i32),
+        (Some(unpinned), false, 1_i32),
+        (Some(plain), false, 1_i32),
     ] {
         let (status, out, err) = run_with(
             &[
@@ -189,7 +189,7 @@ fn the_shipped_license_base_denies_mpl() {
 #[test]
 fn an_internal_license_scope_skips_the_review_and_notice_tables() {
     let policy = "schema_version = 1\n[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//cc/private/tools/context:internal\"]\n";
-    for (license, code) in [("Zlib", 0), ("ISC", 0), ("MIT", 0), ("AGPL-3.0-only", 1)] {
+    for (license, code) in [("Zlib", 0_i32), ("ISC", 0_i32), ("MIT", 0_i32), ("AGPL-3.0-only", 1_i32)] {
         let (code_seen, out, err) = run_with(
             &[
                 "license",
@@ -222,7 +222,7 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
                 harness.write_source("license.toml", policy);
             },
         );
-        assert_eq!(code, 1, "{license} when distributed: {out}{err}");
+        assert_eq!(code, 1_i32, "{license} when distributed: {out}{err}");
         assert!(
             out.contains(rule),
             "{license} must report {rule}: {out}{err}"
@@ -237,7 +237,7 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
         "//cc/private/tools/context:all",
         "//cc/private/tools/context:app",
     ] {
-        for (license, code) in [("MIT", 0), ("AGPL-3.0-only", 1)] {
+        for (license, code) in [("MIT", 0_i32), ("AGPL-3.0-only", 1_i32)] {
             let (code_seen, out, err) = run_with(
                 &["license", scope, "--report=sarif=-"],
                 &AuditRunner::clean(),
@@ -277,23 +277,23 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
 #[test]
 fn license_exceptions_only_approve_matching_current_findings() {
     for (license, exception, expected) in [
-        ("AGPL-3.0-only", "", 1),
-        ("GPL-3.0-only", "", 1),
-        ("MPL-2.0", "", 1),
+        ("AGPL-3.0-only", "", 1_i32),
+        ("GPL-3.0-only", "", 1_i32),
+        ("MPL-2.0", "", 1_i32),
         (
             "GPL-3.0-only",
             "[[exception]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
-            0,
+            0_i32,
         ),
         (
             "GPL-3.0-only",
             "[[exception]]\npackage = \"other\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
-            1,
+            1_i32,
         ),
         (
             "GPL-3.0-only",
             "[[exception]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2000-01-01\"\n",
-            1,
+            1_i32,
         ),
     ] {
         let (code, out, err) = run_with(
@@ -324,7 +324,7 @@ fn license_exceptions_only_approve_matching_current_findings() {
             );
         },
     );
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(
         err.contains(&format!(
             "could not parse cc/private/tools/context/{}",
@@ -361,14 +361,14 @@ fn license_accept_writes_an_exception_that_covers_the_finding() {
         "--expires",
         "2999-01-01",
     ];
-    assert_eq!(run(&[]).0, 1);
+    assert_eq!(run(&[]).0, 1_i32);
     let (code, out, err) = run(&accept);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     let written = std::fs::read_to_string(harness.workspace.join("license.toml")).expect("file");
     assert!(written.starts_with(policy), "{written}");
     assert!(written.contains("versions = \"=1.0.0\""), "{written}");
-    assert_eq!(run(&[]).0, 0);
-    assert_eq!(run(&accept).0, 0);
+    assert_eq!(run(&[]).0, 0_i32);
+    assert_eq!(run(&accept).0, 0_i32);
     let again = std::fs::read_to_string(harness.workspace.join("license.toml")).expect("file");
     assert_eq!(again, written);
 }
@@ -379,14 +379,14 @@ fn secrets_process_status_and_report_content_are_both_authoritative() {
         r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#;
     let finding = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[{"ruleId":"gitleaks/token","message":{"text":"token detected"}}]}]}"#;
     for (status, sarif, expected, detail) in [
-        (Some(0), Some(clean), 0, ""),
-        (Some(0), Some(finding), 1, "1 secret findings"),
-        (Some(0), Some("{"), 1, "invalid gitleaks SARIF"),
-        (Some(1), Some("{"), 1, "invalid gitleaks SARIF"),
-        (Some(1), Some(clean), 1, "no SARIF results"),
-        (Some(1), None, 1, "without a SARIF report"),
-        (Some(7), None, 1, "exited 7"),
-        (None, None, 1, "terminated by signal"),
+        (Some(0_i32), Some(clean), 0_i32, ""),
+        (Some(0_i32), Some(finding), 1_i32, "1 secret findings"),
+        (Some(0_i32), Some("{"), 1_i32, "invalid gitleaks SARIF"),
+        (Some(1_i32), Some("{"), 1_i32, "invalid gitleaks SARIF"),
+        (Some(1_i32), Some(clean), 1_i32, "no SARIF results"),
+        (Some(1_i32), None, 1_i32, "without a SARIF report"),
+        (Some(7_i32), None, 1_i32, "exited 7"),
+        (None, None, 1_i32, "terminated by signal"),
     ] {
         let runner = AuditRunner {
             code: status,
@@ -415,11 +415,11 @@ fn json_rejects_gitleaks_findings_with_unsafe_paths() {
         let sarif = format!(
             r#"{{"version":"2.1.0","runs":[{{"tool":{{"driver":{{"name":"gitleaks"}}}},"results":[{{"ruleId":"gitleaks/token","message":{{"text":"token detected"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"{uri}"}}}}}}]}}]}}]}}"#
         );
-        let runner = AuditRunner::with_sarif(Some(0), &sarif);
+        let runner = AuditRunner::with_sarif(Some(0_i32), &sarif);
         let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|h| {
             clean_workspace_with_advisories(h);
         });
-        assert_eq!(code, 1, "{uri}: {out}{err}");
+        assert_eq!(code, 1_i32, "{uri}: {out}{err}");
         let events = json_events(&out);
         assert!(
             events.iter().any(|event| event["code"] == "invalid_result"
@@ -430,7 +430,7 @@ fn json_rejects_gitleaks_findings_with_unsafe_paths() {
         );
         assert_eq!(
             events.last().expect("finished")["exit_code"],
-            serde_json::json!(1)
+            serde_json::json!(1_i32)
         );
     }
 }
@@ -452,7 +452,7 @@ const CLEAN_SARIF: &str =
     r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#;
 
 fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEvent>) {
-    let runner = AuditRunner::with_sarif(Some(0), CLEAN_SARIF);
+    let runner = AuditRunner::with_sarif(Some(0_i32), CLEAN_SARIF);
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
         query_runner: &harness.query,
         workspace: &harness.workspace,
@@ -560,7 +560,7 @@ fn secrets_scan_fails_on_an_allowlist_without_a_description() {
         ".gitleaks.toml",
         "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\npaths = [\"a\"]\n",
     );
-    let runner = AuditRunner::with_sarif(Some(0), CLEAN_SARIF);
+    let runner = AuditRunner::with_sarif(Some(0_i32), CLEAN_SARIF);
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
         query_runner: &harness.query,
         workspace: &harness.workspace,
@@ -614,7 +614,7 @@ fn committed_gitleaks_config_produces_a_trust_warning() {
     {
         let config = ".gitleaks.toml";
         let runner = AuditRunner::with_sarif(
-            Some(0),
+            Some(0_i32),
             r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#,
         );
         let (code, out, err) = run_with(&["security", "--report=sarif=-"], &runner, &|h| {
@@ -624,7 +624,7 @@ fn committed_gitleaks_config_produces_a_trust_warning() {
                 "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n",
             );
         });
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         let value: serde_json::Value = serde_json::from_str(&out).expect("sarif");
         assert!(value.to_string().contains("without a hash pin"));
         assert!(
@@ -695,13 +695,13 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
         for result in run["results"].as_array().expect("results") {
             let message = result["message"]["text"].as_str().expect("message");
             let package = message.split('@').next().expect("package").to_owned();
-            by_package.insert(
+            drop(by_package.insert(
                 package,
                 result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
                     .as_str()
                     .expect("uri")
                     .to_owned(),
-            );
+            ));
         }
         by_package
     }
@@ -734,7 +734,7 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
         let code = execute(&invocation, harness.env(&runner, &mut out, &mut err));
         let out_text = String::from_utf8(out).expect("stdout");
         let err_text = String::from_utf8(err).expect("stderr");
-        assert_eq!(code, 1, "{command}: {out_text}{err_text}");
+        assert_eq!(code, 1_i32, "{command}: {out_text}{err_text}");
         let by_package = sarif_paths(&harness, report, driver);
         assert_eq!(
             by_package.get("pnpmonly").map(String::as_str),
@@ -751,7 +751,7 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
 fn audit_live_unowned_scope_fails_usage() {
     let harness = Harness::new("audit-unowned");
     let (code, _out, err) = harness.run(&["security", "docs/cli/README.md"]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 2_i32, "{err}");
 }
 
 #[test]
@@ -760,7 +760,7 @@ fn audit_live_json_emits_per_family_lifecycle() {
     let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|harness| {
         write_all_lock_families_with_advisories(harness);
     });
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 0_i32, "{out}{err}");
     let events = json_events(&out);
     let kinds = event_kinds(&events);
     assert_eq!(kinds[0], "command_started");
@@ -768,20 +768,20 @@ fn audit_live_json_emits_per_family_lifecycle() {
     assert!(kinds.contains(&"notice"));
     assert_eq!(
         events.last().expect("finished")["exit_code"],
-        serde_json::json!(0)
+        serde_json::json!(0_i32)
     );
 }
 
 #[test]
 fn audit_live_json_failure_emits_error_and_finished_one() {
     let sarif = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/aws-key", "message": {"text": "AWS key"}}]}]}"#;
-    let runner = AuditRunner::with_sarif(Some(1), sarif);
+    let runner = AuditRunner::with_sarif(Some(1_i32), sarif);
     let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|harness| {
         write_all_lock_families_with_advisories(harness);
         write_cargo_license_lock(harness);
         write_mit_licenses(harness);
     });
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(err.contains("audit_failed"), "{err}");
     let events = json_events(&out);
     let kinds = event_kinds(&events);
@@ -796,7 +796,7 @@ fn audit_live_json_failure_emits_error_and_finished_one() {
     );
     assert_eq!(
         events.last().expect("finished")["exit_code"],
-        serde_json::json!(1)
+        serde_json::json!(1_i32)
     );
 }
 
@@ -823,7 +823,7 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
         &AuditRunner::clean(),
         &go_vulnerability,
     );
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     let events = json_events(&out);
     let vuln = finding(&events, "vuln");
     assert_eq!(vuln["rule"], serde_json::json!("vuln/GHSA-go-test-0001"));
@@ -851,7 +851,7 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
     );
     assert_eq!(
         event(&events, "command_finished")["diagnostics"]["error"],
-        serde_json::json!(1),
+        serde_json::json!(1_i32),
         "{out}"
     );
 
@@ -864,7 +864,7 @@ fn audit_json_emits_each_vulnerability_and_license_finding() {
         &AuditRunner::clean(),
         &denied_license,
     );
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     let events = json_events(&out);
     let license = finding(&events, "license");
     assert_eq!(license["rule"], serde_json::json!("license/AGPL-3.0-only"));
@@ -897,7 +897,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
         &AuditRunner::clean(),
         &go_vulnerability,
     );
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     let line = out
         .lines()
         .find(|line| line.contains("GHSA-go-test-0001"))
@@ -922,8 +922,8 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
         &AuditRunner::clean(),
         &denied_license,
     );
-    assert_eq!(code, 1, "{out}{err}");
-    serde_json::from_str::<serde_json::Value>(&out).expect("stdout stays SARIF");
+    assert_eq!(code, 1_i32, "{out}{err}");
+    drop(serde_json::from_str::<serde_json::Value>(&out).expect("stdout stays SARIF"));
     let line = err
         .lines()
         .find(|line| line.contains("AGPL-3.0-only"))
@@ -952,7 +952,7 @@ fn audit_reports_sarif_to_file() {
     .expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
     assert_eq!(runner.calls.borrow().len(), 0);
-    assert_eq!(code, 0, "{out_text}{err_text}");
+    assert_eq!(code, 0_i32, "{out_text}{err_text}");
     let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
     let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
     assert_eq!(value["version"], serde_json::json!("2.1.0"));
@@ -982,7 +982,7 @@ fn license_spdx_report_is_valid_and_repeatable() {
     use dx_plan::args::parse;
     let runner = AuditRunner::clean();
     let mut documents = Vec::new();
-    for _ in 0..2 {
+    for _ in 0_i32..2_i32 {
         let harness = Harness::new("audit-reports-spdx");
         write_hubs(&harness);
         write_cargo_license_set(&harness);
@@ -993,7 +993,7 @@ fn license_spdx_report_is_valid_and_repeatable() {
         ])
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-        assert_eq!(code, 0, "{out_text}{err_text}");
+        assert_eq!(code, 0_i32, "{out_text}{err_text}");
         documents
             .push(std::fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx"));
     }
@@ -1018,7 +1018,7 @@ fn license_writes_spdx_and_cyclonedx_from_one_run() {
     use dx_plan::args::parse;
     let runner = AuditRunner::clean();
     let mut documents = Vec::new();
-    for _ in 0..2 {
+    for _ in 0_i32..2_i32 {
         let harness = Harness::new("audit-reports-cyclonedx");
         write_hubs(&harness);
         write_cargo_license_set(&harness);
@@ -1030,7 +1030,7 @@ fn license_writes_spdx_and_cyclonedx_from_one_run() {
         ])
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-        assert_eq!(code, 0, "{out_text}{err_text}");
+        assert_eq!(code, 0_i32, "{out_text}{err_text}");
         let spdx = std::fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx");
         assert_eq!(dx_sbom_schema::spdx_errors(&spdx), Vec::<String>::new());
         documents.push(
@@ -1064,7 +1064,7 @@ fn security_rejects_the_spdx_report() {
         Err(error) => assert!(error.to_string().contains("spdx"), "{error}"),
         Ok(invocation) => {
             let (code, _, _) = harness.execute_with(&invocation, &runner);
-            assert_ne!(code, 0);
+            assert_ne!(code, 0_i32);
         }
     }
 }
@@ -1083,7 +1083,7 @@ fn audit_sarif_run_shape_pins_family_tools_and_ordering() {
     ])
     .expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-    assert_eq!(code, 0, "{out_text}{err_text}");
+    assert_eq!(code, 0_i32, "{out_text}{err_text}");
     let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
     let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
     let names: Vec<&str> = value["runs"]
@@ -1100,7 +1100,7 @@ fn audit_sarif_run_shape_pins_family_tools_and_ordering() {
     let invocation =
         parse(&["security".to_owned(), "--report=sarif=out.sarif".to_owned()]).expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-    assert_eq!(code, 0, "{out_text}{err_text}");
+    assert_eq!(code, 0_i32, "{out_text}{err_text}");
     let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
     let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
     assert_eq!(value["version"], serde_json::json!("2.1.0"));
@@ -1120,11 +1120,11 @@ fn audit_sarif_run_shape_pins_family_tools_and_ordering() {
         assert!(run.get("invocations").is_none(), "complete: {value}");
     }
     let sarif_text = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/aws-key", "message": {"text": "AWS key"}}]}]}"#;
-    let runner = AuditRunner::with_sarif(Some(1), sarif_text);
+    let runner = AuditRunner::with_sarif(Some(1_i32), sarif_text);
     let (code, _out, _err) = run_with(&["security"], &runner, &|harness| {
         write_all_lock_families_with_advisories(harness);
     });
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
 }
 
 #[test]
@@ -1134,14 +1134,14 @@ fn audit_sarif_partial_marks_unsuccessful_while_retaining_findings() {
     let sarif_in = format!(
         "{{\"version\": \"2.1.0\", \"runs\": [{{\"tool\": {{\"driver\": {{\"name\": \"gitleaks\"}}}}, \"results\": [{{\"ruleId\": \"gitleaks/aws-key\", \"message\": {{\"text\": \"leaked {github}\"}}, \"locations\": [{{\"physicalLocation\": {{\"artifactLocation\": {{\"uri\": \"src/app.py\"}}}}}}]}}]}}]}}"
     );
-    let runner = AuditRunner::with_sarif(Some(1), &sarif_in);
+    let runner = AuditRunner::with_sarif(Some(1_i32), &sarif_in);
     let harness = Harness::new("audit-sarif-partial");
     write_hubs(&harness);
     write_all_lock_families(&harness);
     let invocation =
         parse(&["security".to_owned(), "--report=sarif=out.sarif".to_owned()]).expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-    assert_eq!(code, 1, "{out_text}{err_text}");
+    assert_eq!(code, 1_i32, "{out_text}{err_text}");
     let sarif = std::fs::read_to_string(harness.workspace.join("out.sarif")).expect("sarif");
     let value: serde_json::Value = serde_json::from_str(&sarif).expect("sarif JSON");
     assert_eq!(value["version"], serde_json::json!("2.1.0"));
@@ -1190,7 +1190,7 @@ fn audit_partial_reports_are_not_authoritative() {
             write_cargo_lock(harness);
         },
     );
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     let events = json_events(&out);
     let report = event(&events, "report");
     assert_eq!(report["format"], serde_json::json!("sarif"));
@@ -1198,7 +1198,7 @@ fn audit_partial_reports_are_not_authoritative() {
     let finished = events.last().expect("finished");
     assert_eq!(finished["event"], serde_json::json!("command_finished"));
     assert_eq!(finished["results_complete"], serde_json::json!(false));
-    assert_eq!(finished["exit_code"], serde_json::json!(1));
+    assert_eq!(finished["exit_code"], serde_json::json!(1_i32));
 }
 
 #[test]
@@ -1330,7 +1330,7 @@ fn audit_sarif_write_failures_are_fail_closed() {
         ])
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-        assert_eq!(code, 1, "{out_text}{err_text} {format}");
+        assert_eq!(code, 1_i32, "{out_text}{err_text} {format}");
         assert!(err_text.contains("report_failed"), "{err_text} {format}");
         assert!(
             !harness.workspace.join("missing-dir").exists(),
@@ -1354,7 +1354,7 @@ fn audit_report_write_failure_json_reports_error_event() {
     ])
     .expect("parse");
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-    assert_eq!(code, 1, "{out_text}{err_text}");
+    assert_eq!(code, 1_i32, "{out_text}{err_text}");
     assert!(out_text.contains("report_failed"), "{out_text}");
     assert!(out_text.contains("command_finished"), "{out_text}");
     assert!(out_text.contains("results_complete"), "{out_text}");
@@ -1366,7 +1366,7 @@ fn offline_live_missing_advisory_fails_with_offline_required() {
     let (code, out, err) = run_with(&["security", "--offline"], &runner, &|harness| {
         write_cargo_lock(harness);
     });
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(err.contains("offline_required"), "{err}");
     assert!(err.contains("no advisory data on disk"), "{err}");
     assert!(err.contains("dx: offline_required:"), "{err}");
@@ -1377,6 +1377,6 @@ fn offline_live_missing_advisory_fails_with_offline_required() {
             write_cargo_lock(harness);
         },
     );
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 1_i32, "{out}{err}");
     assert!(out.contains("\"code\":\"offline_required\""), "{out}");
 }

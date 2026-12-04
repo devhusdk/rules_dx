@@ -199,14 +199,14 @@ mod tests {
     #[test]
     fn an_output_base_for_this_workspace_is_not_a_first_run() {
         let host = Host::new();
-        Host::base(&host.default_root(), "abc", &host.workspace);
+        drop(Host::base(&host.default_root(), "abc", &host.workspace));
         assert_eq!(host.first_run(&[]), Some(false));
     }
 
     #[test]
     fn another_workspace_base_is_still_a_first_run() {
         let host = Host::new();
-        Host::base(&host.default_root(), "abc", Path::new("/elsewhere/ws"));
+        drop(Host::base(&host.default_root(), "abc", Path::new("/elsewhere/ws")));
         assert_eq!(host.first_run(&[]), Some(true));
     }
 
@@ -216,18 +216,18 @@ mod tests {
         let base = host.home.join("ob");
         let flag = format!("--output_base={}", base.display());
         assert_eq!(host.first_run(&[&flag]), Some(true));
-        Host::base(&host.home, "ob", &host.workspace);
+        drop(Host::base(&host.home, "ob", &host.workspace));
         assert_eq!(host.first_run(&[&flag]), Some(false));
     }
 
     #[test]
     fn explicit_output_user_root_replaces_the_default_roots() {
         let host = Host::new();
-        Host::base(&host.default_root(), "abc", &host.workspace);
+        drop(Host::base(&host.default_root(), "abc", &host.workspace));
         let root = host.home.join("our");
         let flag = format!("--output_user_root={}", root.display());
         assert_eq!(host.first_run(&[&flag]), Some(true));
-        Host::base(&root, "abc", &host.workspace);
+        drop(Host::base(&root, "abc", &host.workspace));
         assert_eq!(host.first_run(&[&flag]), Some(false));
     }
 
@@ -285,11 +285,11 @@ mod tests {
     #[test]
     fn under_bazel_test_the_output_root_is_unknown() {
         let mut host = Host::new();
-        host.env
-            .insert("TEST_TMPDIR".to_owned(), "/tmp/t".to_owned());
+        drop(host.env
+            .insert("TEST_TMPDIR".to_owned(), "/tmp/t".to_owned()));
         assert_eq!(host.first_run(&[]), None);
-        host.env.remove("TEST_TMPDIR");
-        host.env.insert("BAZEL_TEST".to_owned(), "1".to_owned());
+        drop(host.env.remove("TEST_TMPDIR"));
+        drop(host.env.insert("BAZEL_TEST".to_owned(), "1".to_owned()));
         assert_eq!(host.first_run(&[]), None);
     }
 

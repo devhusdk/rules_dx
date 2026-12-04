@@ -5,9 +5,9 @@ use dx_path::{PathProblem, WorkspaceRelativePath};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub(crate) type ManagedCodegenCollection = (Vec<dx_bep::TargetOutput>, dx_codegen::CollectedPlan);
+pub(in crate) type ManagedCodegenCollection = (Vec<dx_bep::TargetOutput>, dx_codegen::CollectedPlan);
 
-pub(crate) fn collect_managed_codegen(
+pub(in crate) fn collect_managed_codegen(
     bep: &Path,
     workspace: &Path,
 ) -> Result<ManagedCodegenCollection, dx_error::DxError> {
@@ -17,7 +17,7 @@ pub(crate) fn collect_managed_codegen(
     Ok((outputs, plan))
 }
 
-pub(crate) fn empty_generated_id() -> dx_setup::GenerationId {
+pub(in crate) fn empty_generated_id() -> dx_setup::GenerationId {
     dx_setup::GenerationId::from_digest(dx_codegen::plan_digest("[]"))
 }
 
@@ -91,7 +91,7 @@ fn resolve_logical_entries(
     Ok(entries)
 }
 
-pub(crate) fn stage_codegen_generation(
+pub(in crate) fn stage_codegen_generation(
     state_root: &Path,
     workspace: &Path,
     id: &dx_setup::GenerationId,
@@ -159,7 +159,7 @@ pub(crate) fn stage_codegen_generation(
     Ok(lease)
 }
 
-pub(crate) fn stage_codegen_side(
+pub(in crate) fn stage_codegen_side(
     state_root: &Path,
     workspace: &Path,
     plan: &dx_codegen::CollectedPlan,
@@ -182,7 +182,7 @@ mod tests {
         std::fs::write(&shard, b"not a codegen shard").expect("shard");
         harness.raw_bep = Some(managed_shard_bep(&shard, dx_codegen::OUTPUT_GROUP));
         let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1, "{err}");
+        assert_eq!(code, 1_i32, "{err}");
         assert!(
             err.contains("dx: invalid_result: invalid codegen plan"),
             "{err}"
@@ -290,7 +290,7 @@ mod tests {
             codegen_entry("gen/a.txt", &first),
             codegen_entry("nested/b.txt", &second),
         ];
-        stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("stage");
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("stage"));
         let dir = dx_path::state::local_dir(&workspace)
             .join(GENERATED_DIR_NAME)
             .join(id.as_str());
@@ -302,21 +302,21 @@ mod tests {
             std::fs::read_link(dir.join("nested/b.txt")).expect("leaf"),
             second
         );
-        stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("restage");
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("restage"));
         assert_eq!(
             std::fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
             first
         );
         std::fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
         symlink_leaf(&second, &dir.join("gen/a.txt")).expect("stale leaf");
-        stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair stale");
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair stale"));
         assert_eq!(
             std::fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
             first
         );
         std::fs::remove_file(dir.join("gen/a.txt")).expect("remove leaf");
         std::fs::write(dir.join("gen/a.txt"), "foreign").expect("foreign leaf");
-        stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair foreign");
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &projection).expect("repair foreign"));
         assert_eq!(
             std::fs::read_link(dir.join("gen/a.txt")).expect("leaf"),
             first
@@ -325,8 +325,8 @@ mod tests {
             codegen_entry("gen/a.txt", &first),
             codegen_entry("gen/a.txt", &first),
         ];
-        stage_codegen_generation(&workspace, &workspace, &id, &doubled)
-            .expect("identical duplicates");
+        drop(stage_codegen_generation(&workspace, &workspace, &id, &doubled)
+            .expect("identical duplicates"));
     }
 
     #[test]
@@ -446,13 +446,13 @@ mod tests {
             message.contains("collides with a workspace source"),
             "{message}"
         );
-        stage_codegen_generation(
+        drop(stage_codegen_generation(
             &workspace,
             &workspace,
             &id,
             &[codegen_replacement_entry("gen/owned.txt", &first)],
         )
-        .expect("contracted collision stages");
+        .expect("contracted collision stages"));
         let dir = dx_path::state::local_dir(&workspace)
             .join(GENERATED_DIR_NAME)
             .join(id.as_str());
@@ -485,13 +485,13 @@ mod tests {
         let first = fixture.first.clone();
         let second = fixture.second.clone();
         let id = empty_generated_id();
-        stage_codegen_generation(
+        drop(stage_codegen_generation(
             &workspace,
             &workspace,
             &id,
             &[codegen_entry("a.txt", &first)],
         )
-        .expect("stage");
+        .expect("stage"));
         let dir = dx_path::state::local_dir(&workspace)
             .join(GENERATED_DIR_NAME)
             .join(id.as_str());
@@ -513,8 +513,8 @@ mod tests {
         );
         set_mode(&dir, 0o755);
         if dx_test_scratch::running_as_root() {
-            replaced.expect("root replaces");
-            linked.expect("root links");
+            drop(replaced.expect("root replaces"));
+            drop(linked.expect("root links"));
             return;
         }
         let message = replaced.expect_err("cannot replace").to_string();

@@ -27,7 +27,7 @@ use serde_sarif::sarif::Sarif;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub(crate) const UMBRELLA_PHASES: [Command; 4] = [
+pub(in crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
     Command::Format,
     Command::Lint,
@@ -84,7 +84,7 @@ fn parse_capture(bytes: &[u8]) -> Result<Value, CaptureState> {
     if !matches!(document.get("runs"), Some(Value::Array(_))) {
         return Err(CaptureState::Malformed);
     }
-    serde_json::from_slice::<Sarif>(bytes).map_err(malformed)?;
+    drop(serde_json::from_slice::<Sarif>(bytes).map_err(malformed)?);
     Ok(document)
 }
 
@@ -122,7 +122,7 @@ impl PhaseCollector {
     fn record_exit(&mut self, index: usize, code: i32, kind: PhaseKind) {
         if let Some(running) = self.phases.get_mut(index) {
             running.kind = Some(kind);
-            running.state = if code == 0 {
+            running.state = if code == 0_i32 {
                 PhaseState::Executed
             } else {
                 PhaseState::Failed
@@ -613,7 +613,7 @@ fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
 }
 
 fn test_phase_kind(code: i32, complete: bool, host: bool) -> PhaseKind {
-    if host && code != 0 {
+    if host && code != 0_i32 {
         return PhaseKind::Host;
     }
     PhaseKind::from_bazel_exit(code, code == BAZEL_TESTS_FAILED && complete)
@@ -726,7 +726,7 @@ fn verify_fix(
                 break;
             }
         }
-        if code != 0 {
+        if code != 0_i32 {
             outcome.failed_phase = Some(phase.name());
         }
     }
@@ -824,7 +824,7 @@ fn announce_report(
     Ok(())
 }
 
-pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut request = match invocation.umbrella_request() {
         Ok(request) => request,
         Err(message) => {
@@ -847,7 +847,7 @@ pub(crate) fn execute_umbrella(invocation: &Invocation, env: Env<'_>) -> i32 {
     execute_umbrella_request(&request, env)
 }
 
-pub(crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,
@@ -1210,12 +1210,12 @@ fn run_step(
     if effects.touched() {
         run.last_touched = Some(index);
     }
-    if base.fix_apply && (code != 0 || effects.changes + effects.applied + effects.not_applied > 0)
+    if base.fix_apply && (code != 0_i32 || effects.changes + effects.applied + effects.not_applied > 0)
     {
         memo.invalidate();
     }
     if phase == Command::Generate {
-        run.generate_clean |= code == 0 && label == phase.name();
+        run.generate_clean |= code == 0_i32 && label == phase.name();
     } else {
         run.quality_applied |= effects.applied > 0;
     }
@@ -1229,7 +1229,7 @@ fn run_step(
         }
     }
     run.index += 1;
-    if code != 0
+    if code != 0_i32
         && let Some(step) = run.on_failure(base.fix_apply, current, code, kind)
     {
         return step;
@@ -1270,7 +1270,7 @@ fn buffer_phase(
         run.shared.as_mut(),
     );
     ran.kind = settled_kind(ran.code, ran.kind);
-    if ran.kind == PhaseKind::Selection && ran.code != 0 {
+    if ran.kind == PhaseKind::Selection && ran.code != 0_i32 {
         explain_selection_stop(output, label, ran.code, (&mut phase_out, &mut phase_err));
     }
     let forwarded = forward_phase(
@@ -1308,7 +1308,7 @@ fn relay_phase(
     );
     ran.kind = settled_kind(ran.code, ran.kind);
     let phase_err = tee.copy;
-    let stop = (ran.kind == PhaseKind::Selection && ran.code != 0).then_some(phase_err.as_slice());
+    let stop = (ran.kind == PhaseKind::Selection && ran.code != 0_i32).then_some(phase_err.as_slice());
     let forwarded = relay.finish(err, ran.code, stop);
     (ran, forwarded)
 }
@@ -1493,8 +1493,8 @@ fn finish_umbrella(
         (Some(exit), _) | (None, Some(exit)) => exit,
         (None, None) => match run.stop_code.or(run.failed_code) {
             Some(phase_code) => phase_code,
-            None if run.reports_ok && !verification_failed && !warned => 0,
-            None => 1,
+            None if run.reports_ok && !verification_failed && !warned => 0_i32,
+            None => 1_i32,
         },
     };
     if request.common.output == OutputMode::Json
@@ -1585,7 +1585,7 @@ fn flag_released_patches(
     Ok(!flagged.is_empty())
 }
 
-pub(super) fn lint_commits(
+pub(in super) fn lint_commits(
     base: &str,
     command: Command,
     output: OutputMode,

@@ -5,24 +5,24 @@ use std::io;
 use std::path::Path;
 use std::rc::Rc;
 
-pub(super) struct ScriptRunner {
-    pub(super) calls: Rc<RefCell<Vec<Vec<String>>>>,
-    pub(super) codes: RefCell<HashMap<String, Option<i32>>>,
-    pub(super) io_error: bool,
-    pub(super) hermetic_envs: RefCell<Vec<Vec<(String, String)>>>,
-    pub(super) pinned: bool,
-    pub(super) version: Option<String>,
-    pub(super) launches: RefCell<Vec<Launch>>,
-    pub(super) writes: RefCell<Vec<(std::path::PathBuf, Vec<u8>)>>,
-    pub(super) staged_outputs: RefCell<Vec<(String, Vec<u8>)>>,
+pub(in super) struct ScriptRunner {
+    pub calls: Rc<RefCell<Vec<Vec<String>>>>,
+    pub codes: RefCell<HashMap<String, Option<i32>>>,
+    pub io_error: bool,
+    pub hermetic_envs: RefCell<Vec<Vec<(String, String)>>>,
+    pub pinned: bool,
+    pub version: Option<String>,
+    pub launches: RefCell<Vec<Launch>>,
+    pub writes: RefCell<Vec<(std::path::PathBuf, Vec<u8>)>>,
+    pub staged_outputs: RefCell<Vec<(String, Vec<u8>)>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct Launch {
-    pub(super) argv: Vec<String>,
-    pub(super) cwd: std::path::PathBuf,
-    pub(super) env: Vec<(String, String)>,
-    pub(super) hermetic: bool,
+pub(in super) struct Launch {
+    pub argv: Vec<String>,
+    pub cwd: std::path::PathBuf,
+    pub env: Vec<(String, String)>,
+    pub hermetic: bool,
 }
 
 fn maven_pin() -> String {
@@ -30,7 +30,7 @@ fn maven_pin() -> String {
     format!("@{}//:pin", hub.hub)
 }
 
-pub(super) fn fake_pinned(name: &str) -> String {
+pub(in super) fn fake_pinned(name: &str) -> String {
     if cfg!(windows) {
         format!("C:\\hermetic\\{name}")
     } else {
@@ -99,7 +99,7 @@ impl ScriptRunner {
             }
         }
         let key = Self::key_for(argv);
-        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0));
+        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0_i32));
         Ok(ChildStatus { code, signal: None })
     }
 

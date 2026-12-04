@@ -8,7 +8,7 @@ use dx_exec_core::common::emit_built;
 use dx_exec_core::notice_codes::{CODE_DX_CACHED, CODE_DX_NOT_CACHED};
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Cached {
+pub(in crate) enum Cached {
     NotPinned { asset: String },
     Unsupported { os: String, arch: String },
     NoCacheDir { home: &'static str },
@@ -17,7 +17,7 @@ pub(crate) enum Cached {
     Mismatch { version: String, asset: String },
 }
 
-pub(crate) struct Host<'a> {
+pub(in crate) struct Host<'a> {
     pub workspace: &'a Path,
     pub env_get: protocol::EnvGet<'a>,
     pub os: &'a str,
@@ -37,7 +37,7 @@ fn annotate(path: &Path, error: &io::Error) -> String {
     format!("{}: {error}", path.display())
 }
 
-pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
+pub(in crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
     let module = host.workspace.join("MODULE.bazel");
     let version = read_optional(&module)
         .map_err(|error| annotate(&module, &error))?
@@ -91,7 +91,7 @@ pub(crate) fn ensure(host: &Host<'_>) -> Result<Cached, String> {
     Ok(Cached::Placed { version, path })
 }
 
-pub(crate) fn notice(cached: &Cached) -> NoticeEvent {
+pub(in crate) fn notice(cached: &Cached) -> NoticeEvent {
     match cached {
         Cached::NotPinned { asset } => NoticeEvent::info(
             CODE_DX_NOT_CACHED,
@@ -126,7 +126,7 @@ pub(crate) fn notice(cached: &Cached) -> NoticeEvent {
     }
 }
 
-pub(crate) fn cache_running_dx(
+pub(in crate) fn cache_running_dx(
     workspace: &Path,
     output: OutputMode,
     out: &mut dyn Write,

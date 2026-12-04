@@ -15,7 +15,7 @@ fn action(label: &str, mnemonic: &str, uri: Option<&str>) -> String {
     let mut body = json!({
         "success": false,
         "type": mnemonic,
-        "exitCode": 1,
+        "exitCode": 1_i32,
         "label": label,
         "configuration": {"id": "c1"},
         "failureDetail": {
@@ -56,16 +56,16 @@ fn a_rust_failure_is_written_with_diagnostics_and_no_raw_text() {
     let uri = stderr_uri(&harness, "e1", &format!("{ERROR_LINE}\n"));
     let harness = with_bep("fr-rust", 1, vec![action("//app:bin", "Rustc", Some(&uri))]);
     let (code, out, _) = harness.run(&["build", "--report=failures=f.json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     assert!(out.contains("Wrote failures report to f.json."), "{out}");
     let report = read_report(&harness, "f.json");
-    assert_eq!(report["record_version"], 1);
-    assert_eq!(report["exit_code"], 1);
+    assert_eq!(report["record_version"], 1_i32);
+    assert_eq!(report["exit_code"], 1_i32);
     assert_eq!(report["complete"], true);
     let failure = &report["failures"][0];
     assert_eq!(failure["target"], "//app:bin");
     assert_eq!(failure["diagnostics"]["items"][0]["code"], "E0425");
-    assert_eq!(failure["diagnostics"]["items"][0]["line"], 3);
+    assert_eq!(failure["diagnostics"]["items"][0]["line"], 3_i32);
     assert_eq!(failure["stderr"]["status"], "structured");
     assert!(failure["stderr"].get("text").is_none());
 }
@@ -76,7 +76,7 @@ fn other_tools_keep_bounded_raw_text_without_positions() {
     let uri = stderr_uri(&harness, "e1", "ld: undefined symbol: main\n");
     let harness = with_bep("fr-raw", 1, vec![action("//c:bin", "CppLink", Some(&uri))]);
     let (code, _, _) = harness.run(&["test", "--report=failures=f.json"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     let failure = &read_report(&harness, "f.json")["failures"][0];
     assert_eq!(failure["stderr"]["status"], "captured");
     assert_eq!(failure["stderr"]["text"], "ld: undefined symbol: main");
@@ -98,7 +98,7 @@ fn large_stderr_is_cut_and_marked() {
     let stderr = &report["failures"][0]["stderr"];
     assert_eq!(stderr["status"], "truncated");
     assert_eq!(stderr["truncated"], true);
-    assert_eq!(stderr["bytes"], 200 * 1024);
+    assert_eq!(stderr["bytes"], 200_i32 * 1024_i32);
     assert_eq!(stderr["text"].as_str().expect("text").len(), 64 * 1024);
     assert_eq!(report["truncated"], true);
 }
@@ -108,12 +108,12 @@ fn the_total_budget_marks_later_failures_omitted() {
     let harness = Harness::new("fr-budget");
     let big = "x".repeat(60 * 1024);
     let mut lines = Vec::new();
-    for index in 0..20 {
+    for index in 0_i32..20_i32 {
         let uri = stderr_uri(&harness, &format!("e{index}"), &big);
         lines.push(action(&format!("//c:t{index}"), "CppLink", Some(&uri)));
     }
     let harness = with_bep("fr-budget", 1, lines);
-    harness.run(&["build", "--report=failures=f.json"]);
+    drop(harness.run(&["build", "--report=failures=f.json"]));
     let report = read_report(&harness, "f.json");
     let failures = report["failures"].as_array().expect("failures");
     assert_eq!(failures.len(), 20);
@@ -138,7 +138,7 @@ fn remote_missing_and_absent_stderr_are_marked_unavailable() {
             action("//a:none", "CppLink", None),
         ],
     );
-    harness.run(&["build", "--report=failures=f.json"]);
+    drop(harness.run(&["build", "--report=failures=f.json"]));
     let failures = read_report(&harness, "f.json")["failures"].clone();
     assert_eq!(failures[0]["stderr"]["status"], "remote");
     assert_eq!(failures[1]["stderr"]["status"], "unreadable");
@@ -161,20 +161,20 @@ fn secrets_and_command_lines_never_reach_the_report() {
         1,
         vec![action("//c:bin", "CppLink", Some(&uri))],
     );
-    harness.run(&["build", "--report=failures=f.json"]);
+    drop(harness.run(&["build", "--report=failures=f.json"]));
     let text = std::fs::read_to_string(harness.workspace.join("f.json")).expect("file");
     assert!(!text.contains("hunter2"), "{text}");
     assert!(!text.contains("SECRET_TOKEN"), "{text}");
     let failure = &serde_json::from_str::<Value>(&text).expect("json")["failures"][0];
     assert_eq!(failure["stderr"]["text"], "real error");
-    assert_eq!(failure["stderr"]["redacted_lines"], 1);
+    assert_eq!(failure["stderr"]["redacted_lines"], 1_i32);
 }
 
 #[test]
 fn a_successful_run_writes_an_empty_complete_report() {
     let harness = Harness::new("fr-ok");
     let (code, _, _) = harness.run(&["build", "--report=failures=f.json"]);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0_i32);
     let report = read_report(&harness, "f.json");
     assert_eq!(report["failures"], json!([]));
     assert_eq!(report["complete"], true);
@@ -191,7 +191,7 @@ fn a_truncated_event_stream_marks_the_report_incomplete() {
         ],
     );
     let (code, _, _) = harness.run(&["build", "--report=failures=f.json"]);
-    assert_eq!(code, 7);
+    assert_eq!(code, 7_i32);
     let report = read_report(&harness, "f.json");
     assert_eq!(report["complete"], false);
     assert!(report["problem"].is_string());
@@ -207,9 +207,9 @@ fn a_cancelled_build_is_a_cancelled_record_and_keeps_bazels_code() {
     .to_string();
     let harness = with_bep("fr-cancel", 8, vec![line]);
     let (code, _, _) = harness.run(&["build", "--report=failures=f.json"]);
-    assert_eq!(code, 8);
+    assert_eq!(code, 8_i32);
     let report = read_report(&harness, "f.json");
-    assert_eq!(report["exit_code"], 8);
+    assert_eq!(report["exit_code"], 8_i32);
     assert_eq!(report["failures"][0]["category"], "cancelled");
 }
 
@@ -218,10 +218,10 @@ fn a_failed_write_keeps_bazels_code_and_the_old_bytes() {
     let harness = with_bep("fr-write", 3, vec![action("//c:bin", "CppLink", None)]);
     std::fs::write(harness.workspace.join("f.json"), "old").expect("old");
     let (code, out, err) = harness.run(&["build", "--report=failures=missing/f.json"]);
-    assert_eq!(code, 3, "{out}");
+    assert_eq!(code, 3_i32, "{out}");
     assert!(err.contains("report_failed"), "{err}");
     let (code, _, err) = harness.run(&["build", "--report=failures=."]);
-    assert_eq!(code, 3, "{err}");
+    assert_eq!(code, 3_i32, "{err}");
     assert_eq!(
         std::fs::read_to_string(harness.workspace.join("f.json")).expect("old"),
         "old"
@@ -232,30 +232,30 @@ fn a_failed_write_keeps_bazels_code_and_the_old_bytes() {
 fn a_failed_write_fails_a_run_bazel_passed() {
     let harness = Harness::new("fr-write-ok");
     let (code, _, err) = harness.run(&["build", "--report=failures=missing/f.json"]);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 1_i32, "{err}");
     let (code, out, _) =
         harness.run(&["test", "--output=json", "--report=failures=missing/f.json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
 }
 
 #[test]
 fn the_report_shares_a_run_with_junit_and_may_go_to_stdout() {
     let harness = with_bep("fr-both", 1, vec![action("//c:bin", "CppLink", None)]);
     let (code, out, _) = harness.run(&["test", "--report=junit=j.xml", "--report=failures=f.json"]);
-    assert_eq!(code, 1, "{out}");
+    assert_eq!(code, 1_i32, "{out}");
     assert!(harness.workspace.join("j.xml").exists());
     assert_eq!(
         read_report(&harness, "f.json")["failures"][0]["target"],
         "//c:bin"
     );
     let (code, out, _) = harness.run(&["build", "--report=failures=-"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     let report: Value = serde_json::from_str(out.trim()).expect("stdout is the report");
     assert_eq!(report["failures"][0]["target"], "//c:bin");
     let (code, _, err) = harness.run(&["build", "--output=json", "--report=failures=-"]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 2_i32, "{err}");
     let (code, _, err) = harness.run(&["build", "--report=sarif=s.sarif"]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 2_i32, "{err}");
 }
 
 #[test]
@@ -273,15 +273,15 @@ fn a_broken_stdout_keeps_bazels_code() {
             &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
             &mut Vec::new(),
         );
-        assert_eq!(code, 5, "{words:?}");
+        assert_eq!(code, 5_i32, "{words:?}");
     }
 }
 
 #[test]
 fn a_broken_stdout_fails_the_announcement_only_when_bazel_passed() {
     use super::delivery_sink::{Fault, Sink};
-    for (bazel_code, expected) in [(0, dx_process::broken_pipe_code()), (5, 5)] {
-        let lines = if bazel_code == 0 {
+    for (bazel_code, expected) in [(0_i32, dx_process::broken_pipe_code()), (5_i32, 5_i32)] {
+        let lines = if bazel_code == 0_i32 {
             Vec::new()
         } else {
             vec![action("//c:bin", "CppLink", None)]

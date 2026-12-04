@@ -40,7 +40,7 @@ fn newest_crash(workspace: &Path, dir: &str) -> Option<String> {
     Some(format!("{dir}{}", newest.file_name().to_string_lossy()))
 }
 
-pub(crate) fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
+pub(in crate) fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,
@@ -105,7 +105,7 @@ fn fuzz_targets(
         dx_output::write_stderr(err, format_args!("dx: no dx-fuzz targets in scope\n"));
         return 0;
     }
-    let mut status = 0;
+    let mut status = 0_i32;
     for label in &labels {
         let dir = out_dir(label);
         if let Err(error) = std::fs::create_dir_all(workspace.join(&dir)) {
@@ -136,11 +136,11 @@ fn fuzz_targets(
         match (exit.signal, exit.code) {
             (Some(signo), _) => {
                 app_signalled_line(err, &run, signo);
-                if status == 0 {
-                    status = 128 + signo;
+                if status == 0_i32 {
+                    status = 128_i32 + signo;
                 }
             }
-            (None, 0) => {}
+            (None, 0_i32) => {}
             (None, CRASH_EXIT) => {
                 let crash = newest_crash(workspace, &dir).unwrap_or_else(|| dir.clone());
                 let repro = [
@@ -164,8 +164,8 @@ fn fuzz_targets(
                         ),
                     );
                 }
-                if status == 0 {
-                    status = 1;
+                if status == 0_i32 {
+                    status = 1_i32;
                 }
             }
             (None, code) => {
@@ -173,7 +173,7 @@ fn fuzz_targets(
                     err,
                     format_args!("dx: fuzz_failed: {run} exited {code}\n"),
                 );
-                if status == 0 {
+                if status == 0_i32 {
                     status = code;
                 }
             }
@@ -214,9 +214,9 @@ mod tests {
         harness.write_source(".dx/local/fuzz/fixture/x/crash-abc", "boom");
         let inv = invocation(&["fuzz", "//fixture:x", "--budget", "1s"]);
         let mut err = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(77)], &mut Vec::new(), &mut err);
+        let run = harness.probe_streams(&inv, &[Some(77_i32)], &mut Vec::new(), &mut err);
         let err = String::from_utf8(err).expect("stderr");
-        assert_eq!(run.code, 1, "{err}");
+        assert_eq!(run.code, 1_i32, "{err}");
         assert!(
             err.contains("dx: //fixture:x crashed; reproduce with: dx run //fixture:x_run -- --repro .dx/local/fuzz/fixture/x/crash-abc"),
             "{err}"
@@ -240,8 +240,8 @@ mod tests {
         let inv = invocation(&["fuzz", "//fixture:x", "--output", "json"]);
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let run = harness.probe_streams(&inv, &[Some(77)], &mut out, &mut err);
-        assert_eq!(run.code, 1);
+        let run = harness.probe_streams(&inv, &[Some(77_i32)], &mut out, &mut err);
+        assert_eq!(run.code, 1_i32);
         let out = String::from_utf8(out).expect("stdout");
         let events: Vec<serde_json::Value> = out
             .lines()
@@ -273,12 +273,12 @@ mod tests {
             ])
         );
         assert!(!out.contains("bazel"), "{out}");
-        assert_eq!(events[2]["exit_code"], 1);
+        assert_eq!(events[2]["exit_code"], 1_i32);
     }
 
     #[test]
     fn a_clean_run_exits_0_and_a_tool_error_keeps_its_code() {
-        for (name, exit, want) in [("fuzz-clean", 0, 0), ("fuzz-tool", 3, 3)] {
+        for (name, exit, want) in [("fuzz-clean", 0_i32, 0_i32), ("fuzz-tool", 3_i32, 3_i32)] {
             let harness = Harness::new(name);
             harness
                 .query
@@ -302,7 +302,7 @@ mod tests {
         harness.query.outputs.borrow_mut().push(labels(""));
         let inv = invocation(&["fuzz", "//fixture:x"]);
         let run = harness.probe_with(&inv, &[]);
-        assert_eq!(run.code, 0, "{run:?}");
+        assert_eq!(run.code, 0_i32, "{run:?}");
         assert!(run.argv.is_empty(), "{run:?}");
     }
 }

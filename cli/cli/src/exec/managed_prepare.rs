@@ -6,7 +6,7 @@ use dx_exec_core::common::{
     CODE_INVALID_BEP, CODE_INVALID_RESULT, CODE_MANAGED_COMMIT_FAILED, CODE_UNREADABLE_BEP,
 };
 
-pub(crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxError {
+pub(in crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxError {
     match error {
         dx_setup::CommitError::NoCapability => dx_error::DxError::failure(
             "selected scope provides neither environment nor codegen capability",
@@ -20,7 +20,7 @@ pub(crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxErro
     }
 }
 
-pub(crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
+pub(in crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
     let message = error.message();
     if message.starts_with("failed to read build events: ") {
         CODE_UNREADABLE_BEP
@@ -36,14 +36,14 @@ pub(crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
     }
 }
 
-pub(crate) struct PreparedSync {
-    pub(crate) sides: dx_setup::PreparedSides,
-    pub(crate) leases: Vec<dx_atomic_fs::lease::SharedLease>,
-    pub(crate) artifacts: Vec<PathBuf>,
-    pub(crate) sources: Vec<PathBuf>,
+pub(in crate) struct PreparedSync {
+    pub sides: dx_setup::PreparedSides,
+    pub leases: Vec<dx_atomic_fs::lease::SharedLease>,
+    pub artifacts: Vec<PathBuf>,
+    pub sources: Vec<PathBuf>,
 }
 
-pub(crate) fn prepare_managed_sides(
+pub(in crate) fn prepare_managed_sides(
     workspace: &Path,
     state_root: &Path,
     bep: &Path,

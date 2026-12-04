@@ -11,7 +11,7 @@ fn harness(name: &str, fixable: bool) -> Harness {
         vec![]
     };
     let result = harness.valid_result(vec![Harness::diagnostic("unused", fixable)], replacements);
-    harness.results.insert("//test:corpus".to_owned(), result);
+    drop(harness.results.insert("//test:corpus".to_owned(), result));
     harness
 }
 
@@ -19,7 +19,7 @@ fn clean(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("src/a.py", "x = 1\n");
     let result = harness.valid_result(vec![], vec![]);
-    harness.results.insert("//test:corpus".to_owned(), result);
+    drop(harness.results.insert("//test:corpus".to_owned(), result));
     harness
 }
 
@@ -76,7 +76,7 @@ fn a_failure_on_the_last_event_never_returns_success() {
     let h = clean("q-last-count");
     let mut full = Sink::new(Fault::None, 0);
     let (code, _) = run(&h, &["lint", "--output=json"], &mut full);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0_i32);
     let total = full.names().len();
     assert_eq!(
         full.names().last().map(String::as_str),
@@ -145,7 +145,7 @@ fn partial_writes_deliver_every_event_whole() {
     let h = clean("q-partial");
     let mut sink = Sink::new(Fault::OneByteWrites, 0);
     let (code, _) = run(&h, &["lint", "--output=json"], &mut sink);
-    assert_eq!(code, 0);
+    assert_eq!(code, 0_i32);
     assert_eq!(
         sink.names().first().map(String::as_str),
         Some("command_started")
@@ -206,7 +206,7 @@ fn a_report_file_still_lands_beside_clean_output() {
         &["lint", "--output=json", "--report=sarif=out.sarif"],
         &mut sink,
     );
-    assert_eq!(code, 1);
+    assert_eq!(code, 1_i32);
     assert!(h.workspace.join("out.sarif").exists());
     assert!(sink.names().contains(&"report".to_owned()));
 }
@@ -219,7 +219,7 @@ fn closed_pipe_starts_nothing() {
     let inv = invocation(&["format", "--apply", "--output=json"]);
     let runner = h.runner();
     let code = h.run_streams(&inv, &runner, &mut writer, &mut Vec::new());
-    assert_eq!(code, 141);
+    assert_eq!(code, 141_i32);
     assert_eq!(launches(&h), 0);
     assert_eq!(source(&h), b"x = 1\n");
 }

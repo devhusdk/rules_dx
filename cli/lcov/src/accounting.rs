@@ -123,14 +123,14 @@ impl CellAccount {
 }
 
 #[derive(Debug, Default)]
-pub(in crate) struct LineCount {
-    pub(in crate) covered: u64,
-    pub(in crate) eligible: u64,
-    pub(in crate) ignored: u64,
-    pub(in crate) uncovered: Vec<u32>,
+pub(crate) struct LineCount {
+    pub(crate) covered: u64,
+    pub(crate) eligible: u64,
+    pub(crate) ignored: u64,
+    pub(crate) uncovered: Vec<u32>,
 }
 
-pub(in crate) fn count_lines(hits: &FileHits, ignores: &Ignores) -> LineCount {
+pub(crate) fn count_lines(hits: &FileHits, ignores: &Ignores) -> LineCount {
     let mut count = LineCount::default();
     let mut numbered: Vec<u32> = hits.lines.keys().copied().collect();
     numbered.sort_unstable();
@@ -174,7 +174,7 @@ pub fn orphan_candidates(tracked: &[String], ignored_prefixes: &[String]) -> Vec
     out
 }
 
-pub(in crate) fn source_key(path: &str) -> String {
+pub(crate) fn source_key(path: &str) -> String {
     let normalized = normalize_path(path);
     if let Some(rest) = normalized.strip_prefix("bazel-out/")
         && let Some((_, tail)) = rest.split_once("/bin/")
@@ -186,7 +186,7 @@ pub(in crate) fn source_key(path: &str) -> String {
 
 const DART_ROOT_URI: &str = "org-dartlang-root:///";
 
-pub(in crate) fn resolve_dart_uris(document: &str, owned: &BTreeSet<String>) -> String {
+pub(crate) fn resolve_dart_uris(document: &str, owned: &BTreeSet<String>) -> String {
     let mut out = String::with_capacity(document.len());
     let mut dropping = false;
     for line in document.split_inclusive('\n') {

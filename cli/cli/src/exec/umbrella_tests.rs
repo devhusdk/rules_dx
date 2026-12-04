@@ -1163,7 +1163,7 @@ fn verification_collection_failure_is_shown_without_a_failed_phase() {
     );
     let out_6 = String::from_utf8(out).expect("utf8");
     let events = json_events(&out_6);
-    let failures: Vec<_> = events.iter().filter(|e| e["event"] == "error").collect();
+    let failures: Vec<_> = events.iter().filter(|err| err["event"] == "error").collect();
     assert_eq!(failures.len(), 1, "{out_6}");
     assert_eq!(failures[0]["code"], serde_json::json!("collection_failed"));
     assert_eq!(

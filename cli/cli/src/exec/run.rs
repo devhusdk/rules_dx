@@ -1120,9 +1120,9 @@ fn run_correlation(target: &str) -> String {
     }
     let mapped: String = target
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | ':' | '.' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '/' | '_' | ':' | '.' | '-') {
+                ch
             } else {
                 '_'
             }

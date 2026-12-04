@@ -51,8 +51,8 @@ pub(in crate) fn ensure_generation_dir(
             }
         }
         Err(_) => {
-            fs::create_dir_all(&dir).map_err(|e| {
-                dx_error::DxError::failure(format!("cannot create {}: {e}", dir.display()))
+            fs::create_dir_all(&dir).map_err(|err| {
+                dx_error::DxError::failure(format!("cannot create {}: {err}", dir.display()))
             })?;
         }
     }

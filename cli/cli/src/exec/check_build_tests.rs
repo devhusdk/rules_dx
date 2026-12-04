@@ -114,12 +114,12 @@ fn shared_phases_report_what_their_own_builds_report() {
             .collect()
     };
     let format = messages(&runs[1][0].1);
-    assert!(format.iter().any(|m| m == "format finding"), "{format:?}");
+    assert!(format.iter().any(|message| message == "format finding"), "{format:?}");
     assert!(
-        format.iter().any(|m| m.starts_with("format-tool")),
+        format.iter().any(|message| message.starts_with("format-tool")),
         "{format:?}"
     );
-    assert!(!format.iter().any(|m| m.contains("lint")), "{format:?}");
+    assert!(!format.iter().any(|message| message.contains("lint")), "{format:?}");
     assert!(leftover_events(&harness).is_empty());
 }
 

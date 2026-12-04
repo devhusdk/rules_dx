@@ -42,7 +42,7 @@ pub(in crate) fn check_repo(repo: &str) -> Result<(&str, &str), DxError> {
         !part.is_empty()
             && part
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
     };
     match repo.split_once('/') {
         Some((owner, name)) if valid(owner) && valid(name) => Ok((owner, name)),

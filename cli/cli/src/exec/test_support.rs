@@ -1419,7 +1419,7 @@ pub(in crate) fn target_aspect_events(
         .expect("aspect name");
     let slug: String = label
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
         .collect();
     let name = format!("{tool}{slug}");
     let name_2 = name.as_str();

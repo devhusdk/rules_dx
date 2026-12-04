@@ -60,8 +60,8 @@ pub(in crate) fn stage_env_generation(
         }
     }
     let artifacts = dir.join(ENV_ARTIFACTS_DIR);
-    fs::create_dir_all(&artifacts).map_err(|e| {
-        dx_error::DxError::failure(format!("cannot create {}: {e}", artifacts.display()))
+    fs::create_dir_all(&artifacts).map_err(|err| {
+        dx_error::DxError::failure(format!("cannot create {}: {err}", artifacts.display()))
     })?;
     for entry in projection {
         let artifact = Path::new(&entry.artifact);
@@ -83,9 +83,9 @@ pub(in crate) fn stage_env_generation(
                 match fs::read_link(&leaf) {
                     Ok(current) if current == *artifact => false,
                     _ => {
-                        fs::remove_file(&leaf).map_err(|e| {
+                        fs::remove_file(&leaf).map_err(|err| {
                             dx_error::DxError::failure(format!(
-                                "cannot replace {}: {e}",
+                                "cannot replace {}: {err}",
                                 leaf.display()
                             ))
                         })?;
@@ -96,8 +96,8 @@ pub(in crate) fn stage_env_generation(
             Err(_) => true,
         };
         if needs_link {
-            symlink_leaf(artifact, &leaf).map_err(|e| {
-                dx_error::DxError::failure(format!("cannot link {}: {e}", leaf.display()))
+            symlink_leaf(artifact, &leaf).map_err(|err| {
+                dx_error::DxError::failure(format!("cannot link {}: {err}", leaf.display()))
             })?;
         }
     }
@@ -106,10 +106,10 @@ pub(in crate) fn stage_env_generation(
         .map(|(key, (value, _))| (*key, *value))
         .collect();
     let rendered = serde_json::to_string(&values)
-        .map_err(|e| dx_error::DxError::failure(format!("cannot render values.json: {e}")))?;
+        .map_err(|err| dx_error::DxError::failure(format!("cannot render values.json: {err}")))?;
     let target = dir.join(ENV_VALUES_FILE);
-    dx_atomic_fs::write_atomic(&target, rendered.as_bytes()).map_err(|e| {
-        dx_error::DxError::failure(format!("cannot publish {}: {e}", target.display()))
+    dx_atomic_fs::write_atomic(&target, rendered.as_bytes()).map_err(|err| {
+        dx_error::DxError::failure(format!("cannot publish {}: {err}", target.display()))
     })?;
     Ok(lease)
 }

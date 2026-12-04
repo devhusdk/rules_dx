@@ -175,11 +175,11 @@ fn startup_workspace_failures_report_structured_json() {
 
 #[test]
 fn bazel_run_start_selects_the_workspace_root() {
-    let a = dx_test_scratch::scratch("dx-startup-bwd-a-").unwrap();
-    let b = sample_workspace("dx-startup-bwd-b-");
-    let b_dir = b.path().to_string_lossy().into_owned();
+    let arg = dx_test_scratch::scratch("dx-startup-bwd-a-").unwrap();
+    let second = sample_workspace("dx-startup-bwd-b-");
+    let b_dir = second.path().to_string_lossy().into_owned();
     let (code, _, err) = run_dx(
-        a.path(),
+        arg.path(),
         &["status"],
         &[("BUILD_WORKSPACE_DIRECTORY", &b_dir)],
     );
@@ -243,17 +243,17 @@ fn bazel_run_here_uses_the_working_directory() {
 
 #[test]
 fn bazel_run_relative_workspace_uses_the_working_directory() {
-    let a = dx_test_scratch::scratch("dx-startup-bwd-rel-a-").unwrap();
-    let b = sample_workspace("dx-startup-bwd-rel-b-");
+    let arg = dx_test_scratch::scratch("dx-startup-bwd-rel-a-").unwrap();
+    let second = sample_workspace("dx-startup-bwd-rel-b-");
     let runfiles = dx_test_scratch::scratch("dx-startup-bwd-rel-runfiles-").unwrap();
-    let a_dir = a.path().to_string_lossy().into_owned();
-    let b_parent = b
+    let a_dir = arg.path().to_string_lossy().into_owned();
+    let b_parent = second
         .path()
         .parent()
         .expect("b parent")
         .to_string_lossy()
         .into_owned();
-    let b_name = b
+    let b_name = second
         .path()
         .file_name()
         .expect("b name")

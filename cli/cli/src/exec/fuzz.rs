@@ -250,7 +250,7 @@ mod tests {
             .collect();
         let kinds: Vec<&str> = events
             .iter()
-            .map(|e| e["event"].as_str().unwrap())
+            .map(|err| err["event"].as_str().unwrap())
             .collect();
         assert_eq!(
             kinds,

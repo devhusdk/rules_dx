@@ -707,7 +707,7 @@ mod tests {
                 assert!(
                     value
                         .chars()
-                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                        .all(|ch| ch.is_ascii_hexdigit() && !ch.is_ascii_uppercase())
                 );
             }
             assert_eq!(

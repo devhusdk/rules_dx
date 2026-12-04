@@ -297,7 +297,7 @@ mod tests {
     }
 
     fn invocation(args: &[&str]) -> Invocation {
-        let args_2: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        let args_2: Vec<String> = args.iter().map(|text| (*text).to_owned()).collect();
         dx_plan::args::parse(&args_2).expect("parse")
     }
 

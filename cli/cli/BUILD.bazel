@@ -378,6 +378,7 @@ rust_test(
         "//cli/exec_test_reports:rust_srcs",
         "//cli/exec_update:rust_srcs",
         "//cli/exec_worktree:rust_srcs",
+        "//cli/prebuilt:dx_hub_targets",
         "//core/modules:versions.bzl",
         "//rust/tests/fixtures/consumer_web:BUILD.bazel",
         "//rust/tests/fixtures/consumer_web:src/browser_test.rs",
@@ -389,6 +390,7 @@ rust_test(
     ],
     env = {
         "DX_ADVISORY_BASE": "file:///dx-test-advisory-mirror-absent",
+        "DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
         "DX_TEST_GITLEAKS": "$(rootpath @dx_tools//:gitleaks)",
         "DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)",

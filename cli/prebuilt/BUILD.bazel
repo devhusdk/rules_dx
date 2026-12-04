@@ -127,7 +127,7 @@ write_file(
     out = "dx_hub_targets.txt",
     content = sorted(DX_SUBCOMMANDS) + [""],
     visibility = [
-        "//cli/cli/tests/hub_subcommands:__pkg__",
+        "//cli/cli:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
 )

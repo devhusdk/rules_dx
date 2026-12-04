@@ -1,46 +1,37 @@
 use dx_process::{ChildStatus, Runner};
-use std::cell::RefCell;
+use core::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
 use std::path::Path;
-use std::rc::Rc;
+use alloc::rc::Rc;
+use dx_update::backend;
+use dx_update::backend::UV_VERSION_LINE;
+use std::fs;
+use std::path::PathBuf;
 
 pub(super) struct ScriptRunner {
-    pub(super) calls: Rc<RefCell<Vec<Vec<String>>>>,
-    pub(super) codes: RefCell<HashMap<String, Option<i32>>>,
-    pub(super) io_error: bool,
-    pub(super) hermetic_envs: RefCell<Vec<Vec<(String, String)>>>,
-    pub(super) pinned: bool,
-    pub(super) version: Option<String>,
-    pub(super) launches: RefCell<Vec<Launch>>,
-    pub(super) writes: RefCell<Vec<(std::path::PathBuf, Vec<u8>)>>,
-    pub(super) staged_outputs: RefCell<Vec<(String, Vec<u8>)>>,
+    pub calls: Rc<RefCell<Vec<Vec<String>>>>,
+    pub codes: RefCell<HashMap<String, Option<i32>>>,
+    pub io_error: bool,
+    pub hermetic_envs: RefCell<Vec<Vec<(String, String)>>>,
+    pub pinned: bool,
+    pub version: Option<String>,
+    pub launches: RefCell<Vec<Launch>>,
+    pub writes: RefCell<Vec<(PathBuf, Vec<u8>)>>,
+    pub staged_outputs: RefCell<Vec<(String, Vec<u8>)>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Launch {
-    pub(super) argv: Vec<String>,
-    pub(super) cwd: std::path::PathBuf,
-    pub(super) env: Vec<(String, String)>,
-    pub(super) hermetic: bool,
-}
-
-fn maven_pin() -> String {
-    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
-    format!("@{}//:pin", hub.hub)
-}
-
-pub(super) fn fake_pinned(name: &str) -> String {
-    if cfg!(windows) {
-        format!("C:\\hermetic\\{name}")
-    } else {
-        format!("/hermetic/{name}")
-    }
+    pub argv: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: Vec<(String, String)>,
+    pub hermetic: bool,
 }
 
 impl ScriptRunner {
     pub(super) fn new(codes: &[(&str, Option<i32>)]) -> Self {
-        ScriptRunner {
+        Self {
             calls: Rc::new(RefCell::new(Vec::new())),
             codes: RefCell::new(
                 codes
@@ -51,7 +42,7 @@ impl ScriptRunner {
             io_error: false,
             hermetic_envs: RefCell::new(Vec::new()),
             pinned: true,
-            version: Some(dx_update::backend::UV_VERSION_LINE.to_owned()),
+            version: Some(UV_VERSION_LINE.to_owned()),
             launches: RefCell::new(Vec::new()),
             writes: RefCell::new(Vec::new()),
             staged_outputs: RefCell::new(Vec::new()),
@@ -79,7 +70,7 @@ impl ScriptRunner {
         });
         self.calls.borrow_mut().push(argv.to_vec());
         for (path, bytes) in self.writes.borrow_mut().drain(..) {
-            std::fs::write(&path, bytes)?;
+            fs::write(&path, bytes)?;
         }
         let folder = argv
             .iter()
@@ -95,11 +86,11 @@ impl ScriptRunner {
             });
         if let Some(folder) = folder {
             for (name, bytes) in self.staged_outputs.borrow_mut().drain(..) {
-                std::fs::write(Path::new(&folder).join(name), bytes)?;
+                fs::write(Path::new(&folder).join(name), bytes)?;
             }
         }
         let key = Self::key_for(argv);
-        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0));
+        let code = self.codes.borrow().get(&key).copied().unwrap_or(Some(0_i32));
         Ok(ChildStatus { code, signal: None })
     }
 
@@ -113,7 +104,7 @@ impl ScriptRunner {
                 .unwrap_or_default();
             format!("consumer-uv:{dir}")
         } else if let Some(dir) = argv
-            .contains(&dx_update::backend::pnpm_label())
+            .contains(&backend::pnpm_label())
             .then(|| argv.iter().skip_while(|arg| *arg != "--dir").nth(1))
             .flatten()
             .filter(|dir| dx_path::posix_str(dir).contains("/consumer-npm/"))
@@ -131,13 +122,13 @@ impl ScriptRunner {
             format!("consumer-cargo:{repository}")
         } else if argv.contains(&"//rust/tests/fixtures/hello:hello".to_owned()) {
             "cargo".to_owned()
-        } else if argv.contains(&dx_update::backend::pnpm_label())
+        } else if argv.contains(&backend::pnpm_label())
             && argv
                 .iter()
                 .any(|arg| arg.contains("javascript/private/quality"))
         {
             "npm-tools".to_owned()
-        } else if argv.contains(&dx_update::backend::pnpm_label()) {
+        } else if argv.contains(&backend::pnpm_label()) {
             "npm".to_owned()
         } else if argv.contains(&maven_pin()) {
             "maven".to_owned()
@@ -224,5 +215,18 @@ impl Runner for ScriptRunner {
 
     fn tool_version(&self, _path: &Path) -> Option<String> {
         self.version.clone()
+    }
+}
+
+fn maven_pin() -> String {
+    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
+    format!("@{}//:pin", hub.hub)
+}
+
+pub(super) fn fake_pinned(name: &str) -> String {
+    if cfg!(windows) {
+        format!("C:\\hermetic\\{name}")
+    } else {
+        format!("/hermetic/{name}")
     }
 }

@@ -1,10 +1,11 @@
 use super::test_support::Harness;
+use std::fs;
 
 #[test]
 fn disk_on_prune_fails_with_usage() {
     let harness = Harness::new("wt_disk");
     let (code, _, stderr) = harness.run(&["worktree", "prune", "--disk"]);
-    assert_eq!(code, 2, "{stderr}");
+    assert_eq!(code, 2_i32, "{stderr}");
     assert!(
         stderr.contains("option \"--disk\" is not supported by dx worktree prune"),
         "{stderr}"
@@ -15,7 +16,7 @@ fn disk_on_prune_fails_with_usage() {
 fn misplaced_flag_under_json_reports_invalid_arguments() {
     let harness = Harness::new("wt_misplaced_json");
     let (code, stdout, stderr) = harness.run(&["worktree", "list", "--apply", "--output=json"]);
-    assert_eq!(code, 2, "{stderr}");
+    assert_eq!(code, 2_i32, "{stderr}");
     assert!(
         stderr.contains("option \"--apply\" is not supported by dx worktree list"),
         "{stderr}"
@@ -32,7 +33,7 @@ fn misplaced_flag_under_json_reports_invalid_arguments() {
     );
     let last = events.last().expect("events");
     assert_eq!(last["event"], "command_finished", "{stdout}");
-    assert_eq!(last["exit_code"], 2, "{stdout}");
+    assert_eq!(last["exit_code"], 2_i32, "{stdout}");
     assert!(
         !events
             .iter()
@@ -42,7 +43,7 @@ fn misplaced_flag_under_json_reports_invalid_arguments() {
 }
 
 fn set_primary(harness: &Harness, mode: &str) {
-    std::fs::write(
+    fs::write(
         harness.workspace.join(".git").join("config"),
         format!("[core]\n\trepositoryformatversion = 0\n[dx]\n\tprimary = {mode}\n"),
     )

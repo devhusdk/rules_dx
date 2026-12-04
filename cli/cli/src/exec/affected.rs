@@ -1,851 +1,24 @@
-use super::execute;
-use super::umbrella::lint_commits;
-use dx_exec_core::common::{
-    Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed, set_field,
-};
-use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
-use dx_plan::args::{Command, Invocation, TagFilter};
-use dx_plan::resolve::base::{PlanError, affected_base, since_base, whole_repo_tests};
-use dx_plan::resolve::{
-    AffectedSelection, QueryRunner, RuleGraph, WidenedScope, collect_range, collect_working_tree,
-    exclude, local_override_changes, resolve, resolve_affected,
-};
-use serde_json::{Value, json};
-use std::io::Write;
-use std::path::Path;
-
-pub(crate) struct AffectedPlan {
-    pub(crate) base: String,
-    pub(crate) changed_files: Vec<String>,
-    pub(crate) targets: Vec<String>,
-    pub(crate) tests: Vec<String>,
-    pub(crate) coverage_tests: Option<Vec<String>>,
-    pub(crate) generate: Vec<String>,
-    pub(crate) format: Vec<String>,
-    pub(crate) lint: Vec<String>,
-    pub(crate) typecheck: Vec<String>,
-    pub(crate) widened: Vec<WidenedScope>,
-    pub(crate) whole_repo: bool,
-    pub(crate) fallback: Option<String>,
-    pub(crate) unscoped: bool,
-    pub(crate) graph: Option<RuleGraph>,
-}
-
-const SUMMARY_WIDENED_LIMIT: usize = 3;
-
-impl AffectedPlan {
-    fn empty(&self) -> bool {
-        self.targets.is_empty() && !self.unscoped
-    }
-
-    fn json(&self, command: Command) -> Value {
-        let widened: Vec<Value> = self
-            .widened
-            .iter()
-            .map(|entry| {
-                let mut value = json!({"scope": entry.scope, "reason": entry.reason});
-                if !entry.repos.is_empty() {
-                    set_field(&mut value, "repos", json!(entry.repos));
-                }
-                value
-            })
-            .collect();
-        let mut value = json!({
-            "base": self.base,
-            "changed_files": self.changed_files,
-            "targets": self.targets,
-            "widened": widened,
-            "whole_repo": self.whole_repo,
-        });
-        if command == Command::Check {
-            set_field(&mut value, "tests", json!(self.tests));
-            if let Some(coverage_tests) = &self.coverage_tests {
-                set_field(&mut value, "coverage_tests", json!(coverage_tests));
-            }
-        }
-        value
-    }
-
-    fn summary(&self) -> String {
-        let base = short_base(&self.base);
-        let mut widened: Vec<(bool, String)> = Vec::new();
-        for entry in &self.widened {
-            let item = (
-                entry.scope != "//...",
-                format!("{} ({})", entry.scope, entry.reason),
-            );
-            if !widened.contains(&item) {
-                widened.push(item);
-            }
-        }
-        widened.sort_by_key(|item| item.0);
-        let widened: Vec<String> = widened.into_iter().map(|item| item.1).collect();
-        let suffix = if widened.is_empty() {
-            String::new()
-        } else {
-            let shown = widened
-                .iter()
-                .take(SUMMARY_WIDENED_LIMIT)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", ");
-            match widened.len().saturating_sub(SUMMARY_WIDENED_LIMIT) {
-                0 => format!("; widened to {shown}"),
-                more => format!("; widened to {shown} and {more} more"),
-            }
-        };
-        format!(
-            "dx: affected: {} targets from {} changed files since {base}{suffix}",
-            self.targets.len(),
-            self.changed_files.len()
-        )
-    }
-}
-
-fn short_base(base: &str) -> String {
-    base.chars().take(12).collect()
-}
-
-fn resolving_line(base: &str) -> String {
-    format!("dx: affected: resolving changes since {}", short_base(base))
-}
-
-fn tests_only(command: Command) -> bool {
-    matches!(command, Command::Test | Command::Coverage)
-}
-
-fn audit_owned(workspace: &Path, target: &str) -> bool {
-    match dx_adopt::dependency_sets::load(workspace) {
-        Ok(Some(registry)) => !dx_adopt::dependency_sets::owning_sets(&registry, target).is_empty(),
-        _ => false,
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LintScope {
-    DirectUsers,
-    Dependents,
-}
-
-fn lint_scope(selection: &AffectedSelection, requested: LintScope) -> LintScope {
-    if requested == LintScope::Dependents
-        || selection
-            .widened
-            .iter()
-            .any(|entry| !entry.repos.is_empty())
-    {
-        LintScope::Dependents
-    } else {
-        LintScope::DirectUsers
-    }
-}
-
-fn scope_to_graph(
-    plan: &mut AffectedPlan,
-    selection: &mut AffectedSelection,
-    command: Command,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-    requested_lint: LintScope,
-) -> Result<(), PlanError> {
-    let secrets_scan = command == Command::Security;
-    if selection.targets.is_empty() {
-        plan.unscoped = secrets_scan;
-        return Ok(());
-    }
-    let graph = selection
-        .graph
-        .take()
-        .map_or_else(|| RuleGraph::load(workspace, runner, startup_options), Ok)?;
-    let excludes = exclude::load(workspace)?;
-    if command == Command::Deploy {
-        let mut deployments = graph.deployments(&selection.targets);
-        deployments.retain(|rule| !exclude::covered(&excludes, rule));
-        plan.targets = deployments;
-        return Ok(());
-    }
-    let mut rules = graph.affected(&selection.targets);
-    rules.retain(|rule| !exclude::covered(&excludes, rule));
-    let tests = if tests_only(command) || command == Command::Check {
-        let mut tests = graph.affected_tests(&selection.targets, &rules);
-        tests.retain(|test| !exclude::covered(&excludes, test));
-        tests
-    } else {
-        Vec::new()
-    };
-    let quality = matches!(command, Command::Format | Command::Lint | Command::Check);
-    let mut owners = if quality {
-        graph.checked(graph.own_sources(&selection.targets))
-    } else {
-        Vec::new()
-    };
-    owners.retain(|rule| !exclude::covered(&excludes, rule));
-    let checked = graph.checked(rules.clone());
-    let mut lint = if quality && lint_scope(selection, requested_lint) == LintScope::Dependents {
-        checked.clone()
-    } else if quality {
-        graph.checked(graph.own_sources_and_direct_users(&selection.targets))
-    } else {
-        Vec::new()
-    };
-    lint.retain(|rule| !exclude::covered(&excludes, rule));
-    plan.targets = if tests_only(command) {
-        tests.clone()
-    } else if command == Command::Format {
-        owners.clone()
-    } else if command == Command::Lint {
-        lint.clone()
-    } else if command == Command::Typecheck {
-        checked.clone()
-    } else {
-        rules
-    };
-    if command == Command::Check && !plan.targets.is_empty() {
-        plan.tests = tests;
-        plan.generate = generate_scope(workspace, &plan.changed_files);
-        if plan.generate.is_empty() && plan.changed_files.iter().any(|file| file == BAZEL_LOCK) {
-            plan.generate = dx_plan::plan::generate_package_scope(&plan.targets);
-        }
-        plan.format = owners;
-        plan.lint = lint;
-        plan.typecheck = checked;
-    }
-    if matches!(command, Command::Security | Command::License) {
-        plan.targets.retain(|target| audit_owned(workspace, target));
-        plan.unscoped = secrets_scan && plan.targets.is_empty();
-    }
-    plan.graph = Some(graph);
-    Ok(())
-}
-
-pub(crate) fn plan(
-    command: Command,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    startup_options: &[String],
-    aspect_labels: &[String],
-    base: String,
-    lint: LintScope,
-) -> Result<AffectedPlan, PlanError> {
-    let git = dx_process::capture::git_program().to_path_buf();
-    let mut changes = collect_range(&git, workspace, runner, &base, "HEAD")
-        .map_err(|error| PlanError::Git(error.to_string()))?;
-    changes.extend(
-        collect_working_tree(&git, workspace, runner)
-            .map_err(|error| PlanError::Git(error.to_string()))?,
-    );
-    let changes = dx_adopt::dedupe_changes(changes);
-    let overrides = local_override_changes(&git, workspace, runner, &base)
-        .map_err(|error| PlanError::Git(error.to_string()))?;
-    let mut changed_files: Vec<String> = overrides.clone();
-    for change in &changes {
-        changed_files.push(change.path.clone());
-        if let Some(from) = &change.from {
-            changed_files.push(from.clone());
-        }
-    }
-    changed_files.sort();
-    changed_files.dedup();
-    let mut plan = AffectedPlan {
-        base,
-        changed_files,
-        targets: Vec::new(),
-        tests: Vec::new(),
-        coverage_tests: None,
-        generate: Vec::new(),
-        format: Vec::new(),
-        lint: Vec::new(),
-        typecheck: Vec::new(),
-        widened: Vec::new(),
-        whole_repo: false,
-        fallback: None,
-        unscoped: false,
-        graph: None,
-    };
-    if changes.is_empty() && overrides.is_empty() {
-        return Ok(plan);
-    }
-    if command == Command::Generate {
-        plan.targets = generate_scope(workspace, &plan.changed_files);
-        return Ok(plan);
-    }
-    let mut selection = if changes.is_empty() {
-        AffectedSelection {
-            targets: Vec::new(),
-            widened: Vec::new(),
-            aspect_widened: Vec::new(),
-            graph: None,
-        }
-    } else {
-        resolve_affected(
-            &changes,
-            workspace,
-            runner,
-            startup_options,
-            aspect_labels,
-            Some((git.as_path(), plan.base.as_str())),
-        )?
-    };
-    for path in &overrides {
-        selection.widened.push(WidenedScope {
-            scope: "//...".to_owned(),
-            reason: format!("local_path_override {path}"),
-            repos: Vec::new(),
-        });
-    }
-    if !overrides.is_empty() {
-        selection.targets = vec!["//...".to_owned()];
-    }
-    let aspects_widen = runs_aspects(command) && !selection.aspect_widened.is_empty();
-    if aspects_widen {
-        selection.widened.append(&mut selection.aspect_widened);
-    }
-    plan.widened.clone_from(&selection.widened);
-    if command != Command::Deploy && selection.targets.iter().any(|target| target == "//...") {
-        if command == Command::Check {
-            plan.tests = vec!["//...".to_owned()];
-            plan.generate = vec!["//...".to_owned()];
-            plan.format = vec!["//...".to_owned()];
-            plan.lint = vec!["//...".to_owned()];
-            plan.typecheck = vec!["//...".to_owned()];
-        }
-        plan.targets = vec!["//...".to_owned()];
-        plan.whole_repo = true;
-        plan.graph = selection.graph.take();
-        return Ok(plan);
-    }
-    scope_to_graph(
-        &mut plan,
-        &mut selection,
-        command,
-        workspace,
-        runner,
-        startup_options,
-        lint,
-    )?;
-    if aspects_widen {
-        widen_aspect_scopes(&mut plan, command);
-    }
-    Ok(plan)
-}
-
-fn runs_aspects(command: Command) -> bool {
-    command == Command::Check || !dx_plan::plan::registry::spec(command).aspects.is_empty()
-}
-
-fn widen_aspect_scopes(plan: &mut AffectedPlan, command: Command) {
-    let everything = vec!["//...".to_owned()];
-    if command == Command::Check {
-        plan.format.clone_from(&everything);
-        plan.lint.clone_from(&everything);
-        plan.typecheck.clone_from(&everything);
-    }
-    plan.targets = everything;
-}
-
-const BAZEL_LOCK: &str = "MODULE.bazel.lock";
-
-fn under(path: &str, prefix: &str) -> bool {
-    prefix.is_empty()
-        || path == prefix
-        || path
-            .strip_prefix(prefix)
-            .is_some_and(|rest| rest.starts_with('/'))
-}
-
-fn gazelle_skips(workspace: &Path, ignores: &[String], file: &str) -> bool {
-    if ignores.iter().any(|prefix| under(file, prefix)) {
-        return true;
-    }
-    let mut dir = String::new();
-    for part in file.split('/') {
-        if dx_adopt::lock_hubs::gazelle_excludes(workspace, &dir)
-            .iter()
-            .filter(|excluded| !excluded.contains(['*', '?', '[', '{']))
-            .any(|excluded| under(file, excluded))
-        {
-            return true;
-        }
-        if !dir.is_empty() {
-            dir.push('/');
-        }
-        dir.push_str(part);
-    }
-    false
-}
-
-fn crate_input_files(workspace: &Path) -> Vec<String> {
-    let Ok(Some(registry)) = dx_adopt::dependency_sets::load(workspace) else {
-        return Vec::new();
-    };
-    registry
-        .sets
-        .into_iter()
-        .filter(|set| set.ecosystem == dx_adopt::dependency_sets::Ecosystem::Cargo)
-        .flat_map(|set| set.manifests.into_iter().chain(set.locks))
-        .collect()
-}
-
-fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
-    let ignores = dx_adopt::load_graph::read_bazelignore(workspace).unwrap_or_default();
-    let lock_sets: Option<Vec<String>> = dx_adopt::lock_hubs::resolver_sets(workspace)
-        .ok()
-        .map(|sets| sets.into_iter().map(|set| set.dir).collect());
-    let crate_inputs = crate_input_files(workspace);
-    let labels: Vec<String> = changed_files
-        .iter()
-        .filter(|file| file.as_str() != BAZEL_LOCK)
-        .filter(|file| {
-            lock_sets.as_ref().is_none_or(|dirs| {
-                dirs.iter().any(|dir| under(file, dir))
-                    || crate_inputs.contains(file)
-                    || !gazelle_skips(workspace, &ignores, file)
-            })
-        })
-        .map(|file| {
-            let mut dir = Path::new(file).parent();
-            while let Some(path) = dir {
-                if workspace.join(path).is_dir() {
-                    break;
-                }
-                dir = path.parent();
-            }
-            let dir = dir.map(|path| path.to_string_lossy().replace('\\', "/"));
-            format!("//{}:all", dir.unwrap_or_default())
-        })
-        .collect();
-    dx_plan::plan::generate_package_scope(&labels)
-}
-
-struct InjectAffected<'a> {
-    inner: &'a mut dyn Write,
-    affected: Value,
-    first: Vec<u8>,
-    done: bool,
-}
-
-impl<'a> InjectAffected<'a> {
-    fn new(inner: &'a mut dyn Write, affected: Value) -> Self {
-        InjectAffected {
-            inner,
-            affected,
-            first: Vec::new(),
-            done: false,
-        }
-    }
-
-    fn rewrite(&self, line: &[u8]) -> Vec<u8> {
-        let Ok(Value::Object(mut event)) = serde_json::from_slice::<Value>(line) else {
-            return line.to_vec();
-        };
-        if event.get("event").and_then(Value::as_str) != Some("command_started") {
-            return line.to_vec();
-        }
-        event.insert("affected".to_owned(), self.affected.clone());
-        serde_json::to_vec(&Value::Object(event)).unwrap_or_else(|_| line.to_vec())
-    }
-
-    fn finish(&mut self) -> std::io::Result<()> {
-        if !self.done && !self.first.is_empty() {
-            self.done = true;
-            let pending = std::mem::take(&mut self.first);
-            self.inner.write_all(&pending)?;
-        }
-        Ok(())
-    }
-}
-
-impl Write for InjectAffected<'_> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if self.done {
-            return self.inner.write(buf);
-        }
-        match buf
-            .iter()
-            .position(|byte| *byte == b'\n')
-            .and_then(|end| buf.split_at_checked(end))
-        {
-            None => {
-                self.first.extend_from_slice(buf);
-                Ok(buf.len())
-            }
-            Some((head, rest)) => {
-                self.first.extend_from_slice(head);
-                let line = std::mem::take(&mut self.first);
-                self.done = true;
-                let mut rewritten = self.rewrite(&line);
-                rewritten.push(b'\n');
-                self.inner.write_all(&rewritten)?;
-                self.inner
-                    .write_all(rest.strip_prefix(b"\n").unwrap_or(rest))?;
-                Ok(buf.len())
-            }
-        }
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.inner.flush()
-    }
-}
-
-pub(crate) fn no_affected_targets(
-    output: OutputMode,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> std::io::Result<()> {
-    if output == OutputMode::Json {
-        Ok(())
-    } else if output == OutputMode::Diff {
-        writeln!(err, "no affected targets")
-    } else {
-        writeln!(out, "no affected targets")
-    }
-}
-
-fn finished_empty(
-    invocation: &Invocation,
-    plan: &AffectedPlan,
-    workspace: &Path,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
-    let lint = invocation.command == Command::Check && !invocation.apply;
-    let json = invocation.output == OutputMode::Json;
-    if json {
-        let started = command_started(invocation.command.name(), invocation.started_mode()).map(
-            |mut started| {
-                if let Value::Object(map) = &mut started {
-                    map.insert("affected".to_owned(), plan.json(invocation.command));
-                }
-                started
-            },
-        );
-        if let Err(exit) = emit_built(out, started) {
-            return exit;
-        }
-    } else if no_affected_targets(invocation.output, out, err).is_err() {
-        return 1;
-    }
-    let mut code = 0;
-    if lint {
-        match lint_commits(
-            &plan.base,
-            invocation.command,
-            invocation.output,
-            workspace,
-            out,
-            err,
-        ) {
-            Ok(true) => code = 1,
-            Ok(false) => {}
-            Err(exit) => return exit,
-        }
-    }
-    if json && let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default()))
-    {
-        return exit;
-    }
-    code
-}
-
-fn report(
-    failure: &PlanError,
-    output: OutputMode,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
-    match failure {
-        PlanError::Git(message) => refusal(output, out, err, message),
-        PlanError::Resolve(error) => resolve_failed(output, out, err, error),
-    }
-}
-
-fn resolve_plan(
-    invocation: &Invocation,
-    workspace: &Path,
-    query_runner: &dyn QueryRunner,
-    err: &mut dyn Write,
-    text: bool,
-) -> Result<AffectedPlan, PlanError> {
-    let base = match &invocation.since {
-        Some(rev) => since_base(workspace, query_runner, rev),
-        None => affected_base(workspace, query_runner, invocation.base.as_deref()),
-    }?;
-    if text {
-        dx_output::write_stderr(err, format_args!("{}\n", resolving_line(&base)));
-    }
-    let mut plan = plan(
-        invocation.command,
-        workspace,
-        query_runner,
-        &invocation.bazel_startup_options,
-        &dx_plan::plan::registry::all_aspect_labels(),
-        base,
-        if invocation.lint_closure {
-            LintScope::Dependents
-        } else {
-            LintScope::DirectUsers
-        },
-    )?;
-    if !invocation.targets.is_empty() && !plan.empty() {
-        let scope = resolve(
-            &invocation.targets,
-            workspace,
-            query_runner,
-            &invocation.bazel_startup_options,
-        )?;
-        narrow_to_scope(&mut plan, &scope.targets);
-    }
-    if plan.whole_repo
-        && let Some(suite) = whole_repo_tests(workspace)?
-    {
-        use_fallback(&mut plan, invocation.command, suite);
-    } else if invocation.command == Command::Check && !plan.empty() {
-        split_tests(
-            &mut plan,
-            invocation,
-            workspace,
-            query_runner,
-            &TagFilter::from_options(invocation.raw_bazel_options()),
-        )?;
-    }
-    Ok(plan)
-}
-
-fn split_tests(
-    plan: &mut AffectedPlan,
-    invocation: &Invocation,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    filter: &TagFilter,
-) -> Result<(), PlanError> {
-    let whole_repo = plan.tests == ["//..."];
-    if invocation.coverage && !plan.tests.is_empty() {
-        let graph = match plan.graph.take() {
-            Some(graph) => graph,
-            None => RuleGraph::load(workspace, runner, &invocation.bazel_startup_options)?,
-        };
-        let candidates = if whole_repo {
-            let excludes = exclude::load(workspace)?;
-            let mut tests = graph.tests_of(&graph.own_sources(&plan.tests));
-            tests.retain(|test| !exclude::covered(&excludes, test));
-            tests
-        } else {
-            plan.tests.clone()
-        };
-        let (coverage, plain) = graph.coverage_split(&candidates);
-        plan.coverage_tests = Some(if whole_repo {
-            plan.tests.clone()
-        } else {
-            coverage
-        });
-        plan.tests = plain;
-        plan.graph = Some(graph);
-    }
-    if let Some(graph) = &plan.graph {
-        if !graph.admits_any(&plan.tests, filter) {
-            plan.tests.clear();
-        }
-        if let Some(coverage) = plan
-            .coverage_tests
-            .as_mut()
-            .filter(|coverage| !graph.admits_any(coverage, filter))
-        {
-            coverage.clear();
-        }
-    }
-    Ok(())
-}
-
-fn use_fallback(plan: &mut AffectedPlan, command: Command, suite: String) {
-    if command == Command::Check {
-        plan.tests = vec![suite.clone()];
-        plan.coverage_tests = None;
-    } else if tests_only(command) {
-        plan.targets = vec![suite.clone()];
-    }
-    plan.fallback = Some(suite);
-}
-
-fn narrow_to_scope(plan: &mut AffectedPlan, scope: &[String]) {
-    plan.targets = exclude::within(&plan.targets, scope);
-    plan.whole_repo &= plan.targets == ["//..."];
-    plan.tests = exclude::within(&plan.tests, scope);
-    plan.format = exclude::within(&plan.format, scope);
-    plan.lint = exclude::within(&plan.lint, scope);
-    plan.typecheck = exclude::within(&plan.typecheck, scope);
-    plan.generate = dx_plan::plan::generate_package_scope_within(&plan.generate, scope);
-}
-
-fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
-    next.targets.clone_from(&plan.targets);
-    next.affected_handoff = Some(dx_plan::args::AffectedHandoff {
-        tests: plan.tests.clone(),
-        coverage_tests: plan.coverage_tests.clone().unwrap_or_default(),
-        base: Some(plan.base.clone()),
-        generate: plan.generate.clone(),
-        format: plan.format.clone(),
-        lint: plan.lint.clone(),
-        typecheck: plan.typecheck.clone(),
-        writable: Some(writable_paths(workspace, &plan.changed_files)),
-        whole_repo_tests: plan.fallback.is_some(),
-    });
-    if plan.whole_repo {
-        next.discard_analysis_state();
-    }
-}
-
-const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
-
-pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
-    let mut paths = changed_files.to_vec();
-    for file in changed_files {
-        if workspace.join(file).is_dir() {
-            continue;
-        }
-        let mut dir = Path::new(file).parent();
-        while let Some(path) = dir {
-            let build = BUILD_FILE_NAMES
-                .iter()
-                .map(|name| path.join(name))
-                .find(|build| workspace.join(build).is_file());
-            if let Some(build) = build {
-                paths.push(build.to_string_lossy().replace('\\', "/"));
-                break;
-            }
-            dir = path.parent();
-        }
-    }
-    paths.sort();
-    paths.dedup();
-    paths
-}
-
-pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let Env {
-        workspace,
-        runner,
-        query_runner,
-        temp_dir,
-        pid,
-        nonce,
-        out,
-        err,
-        ci,
-        audit_today,
-        actions,
-        proc_root,
-        edit_commit_json,
-    } = env;
-    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { .. });
-    let plan = match resolve_plan(invocation, workspace, query_runner, err, text) {
-        Ok(plan) => plan,
-        Err(failure) => return report(&failure, invocation.output, out, err),
-    };
-    if plan.empty() {
-        return finished_empty(invocation, &plan, workspace, out, err);
-    }
-    if text {
-        dx_output::write_stderr(err, format_args!("{}\n", plan.summary()));
-    }
-    let mut next = invocation.clone();
-    next.affected = false;
-    if invocation.command == Command::Deploy {
-        let mut code = 0;
-        for label in &plan.targets {
-            next.targets = vec![label.clone()];
-            let env = Env {
-                workspace,
-                runner,
-                query_runner,
-                temp_dir,
-                pid,
-                nonce,
-                out: &mut *out,
-                err: &mut *err,
-                ci,
-                audit_today,
-                actions,
-                proc_root,
-                edit_commit_json,
-            };
-            let step = execute(&next, env);
-            if code == 0 {
-                code = step;
-            }
-        }
-        return code;
-    }
-    scope_handoff(&mut next, &plan, workspace);
-    if invocation.command == Command::Build && plan.fallback.is_some() {
-        next.analysis_only();
-    }
-    if invocation.output != OutputMode::Json {
-        return execute(
-            &next,
-            Env {
-                workspace,
-                runner,
-                query_runner,
-                temp_dir,
-                pid,
-                nonce,
-                out,
-                err,
-                ci,
-                audit_today,
-                actions,
-                proc_root,
-                edit_commit_json,
-            },
-        );
-    }
-    let mut injector = InjectAffected::new(out, plan.json(invocation.command));
-    let code = execute(
-        &next,
-        Env {
-            workspace,
-            runner,
-            query_runner,
-            temp_dir,
-            pid,
-            nonce,
-            out: &mut injector,
-            err,
-            ci,
-            audit_today,
-            actions,
-            proc_root,
-            edit_commit_json,
-        },
-    );
-    exit_after_finish(code, injector.finish())
-}
-
-fn exit_after_finish(code: i32, finished: std::io::Result<()>) -> i32 {
-    if code != 0 {
-        return code;
-    }
-    match check_stdout_write(finished) {
-        Ok(()) => 0,
-        Err(exit) => exit,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use dx_plan::resolve::QueryResult;
     use dx_test_scratch::write;
-    use std::cell::RefCell;
+    use core::cell::RefCell;
     use std::path::PathBuf;
     use std::process::Command as Process;
+    use dx_adopt::dependency_sets::Ecosystem;
+    use dx_plan::args;
+    use dx_plan::args::grammar;
+    use dx_testing::cli;
+    use std::fs;
+    use std::io;
+    use std::io::Error;
+    use std::io::ErrorKind;
 
     fn widened_plan(entries: &[(&str, &str)]) -> AffectedPlan {
         AffectedPlan {
-            base: "1a2b3c4d5e6f7890".to_string(),
-            changed_files: vec!["core/quality/fixtures.bzl".to_string()],
+            base: "1a2b3c4d5e6f7890".to_owned(),
+            changed_files: vec!["core/quality/fixtures.bzl".to_owned()],
             targets: Vec::new(),
             tests: Vec::new(),
             coverage_tests: None,
@@ -856,8 +29,8 @@ mod tests {
             widened: entries
                 .iter()
                 .map(|(scope, reason)| WidenedScope {
-                    scope: (*scope).to_string(),
-                    reason: (*reason).to_string(),
+                    scope: (*scope).to_owned(),
+                    reason: (*reason).to_owned(),
                     repos: Vec::new(),
                 })
                 .collect(),
@@ -870,7 +43,7 @@ mod tests {
 
     #[test]
     fn root_package_labels_are_audited_only_when_a_root_scoped_set_exists() {
-        let lock = dx_adopt::dependency_sets::Ecosystem::Npm.lockfiles()[0].as_str();
+        let lock = Ecosystem::Npm.lockfiles()[0].as_str();
         let set = |package: &str| {
             format!(
                 "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//{package}:{lock}\")\n"
@@ -887,7 +60,7 @@ mod tests {
 
     #[test]
     fn widened_summary_caps_names_and_json_keeps_all() {
-        let scopes: Vec<String> = (0..480).map(|n| format!("//p{n}:all")).collect();
+        let scopes: Vec<String> = (0_i32..480_i32).map(|n| format!("//p{n}:all")).collect();
         let entries: Vec<(&str, &str)> = scopes
             .iter()
             .map(|scope| (scope.as_str(), "loads core/quality/fixtures.bzl"))
@@ -932,7 +105,7 @@ mod tests {
 
     impl GitRunner {
         fn new(answers: &[&str]) -> Self {
-            GitRunner {
+            Self {
                 bazel: RefCell::new(answers.iter().map(ToString::to_string).collect()),
                 expressions: RefCell::new(Vec::new()),
             }
@@ -940,7 +113,7 @@ mod tests {
     }
 
     impl QueryRunner for GitRunner {
-        fn run_query(&self, argv: &[String], cwd: &Path) -> std::io::Result<QueryResult> {
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
             if argv[0] == "git" {
                 let out = Process::new("git")
                     .args(&argv[1..])
@@ -957,7 +130,7 @@ mod tests {
                 .iter()
                 .find_map(|arg| arg.strip_prefix("--query_file="))
             {
-                seen = std::fs::read_to_string(path)?;
+                seen = fs::read_to_string(path)?;
             }
             self.expressions.borrow_mut().push(seen);
             let answer = self.bazel.borrow_mut().remove(0);
@@ -972,14 +145,14 @@ mod tests {
     fn repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
         write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
         write(root, "a/BUILD.bazel", "").unwrap();
         write(root, "a/a.txt", "a\n").unwrap();
         write(root, "a/b.txt", "b\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         dir
     }
 
@@ -1070,8 +243,8 @@ mod tests {
             write(root, file, "x = 1\n").unwrap();
         }
         let scope = |names: &[&str]| -> Vec<String> {
-            let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
-            generate_scope(root, &names)
+            let names_2: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+            generate_scope(root, &names_2)
         };
         assert!(scope(&["dist/out.txt", "fixtures/raw/a.py", "lib/vendored/x/a.py"]).is_empty());
         assert_eq!(
@@ -1132,7 +305,7 @@ mod tests {
         write(root, &lock, "").unwrap();
         write(root, "fixtures/native/src/a.rs", "").unwrap();
         for (changed, expected) in [
-            (vec![manifest.clone()], vec!["//fixtures/native:all"]),
+            (vec![manifest], vec!["//fixtures/native:all"]),
             (vec![lock], vec!["//fixtures/native:all"]),
             (vec!["fixtures/native/src/a.rs".to_owned()], vec![]),
         ] {
@@ -1144,11 +317,11 @@ mod tests {
     fn a_check_with_only_excluded_changes_skips_generate() {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "BUILD.bazel", "# gazelle:exclude a\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "exclude"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "exclude"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let (plan, _) = run(root, Command::Check, &[&graph()]);
         assert!(!plan.targets.is_empty());
@@ -1205,7 +378,7 @@ mod tests {
 
     #[test]
     fn empty_selection_reports_mode_for_every_affected_command() {
-        use clap::ValueEnum;
+        use clap::ValueEnum as _;
         let dir = repo();
         let (plan, _) = run(dir.path(), Command::Test, &[]);
         let cases: [(&[&str], &str); 17] = [
@@ -1249,7 +422,7 @@ mod tests {
             .iter()
             .filter(|command| {
                 !matches!(**command, Command::Watch | Command::Deploy)
-                    && dx_plan::args::grammar::accepts_long(**command, "affected")
+                    && grammar::accepts_long(**command, "affected")
             })
             .map(|command| command.name().to_owned())
             .collect();
@@ -1260,7 +433,7 @@ mod tests {
         );
         for (words, expected) in cases {
             let invocation =
-                dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parses");
+                args::parse(&cli::strings(words)).expect("parses");
             let mut out = Vec::new();
             assert_eq!(
                 finished_empty(
@@ -1270,7 +443,7 @@ mod tests {
                     &mut out,
                     &mut Vec::new()
                 ),
-                0,
+                0_i32,
                 "{words:?}"
             );
             let text = String::from_utf8(out).expect("utf8");
@@ -1291,24 +464,24 @@ mod tests {
     fn commits_repo(subject: &str) -> tempfile::TempDir {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "dx.toml", COMMITS_ON).unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "chore: config"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
-        dx_test_scratch::git(
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "chore: config"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
+        drop(dx_test_scratch::git(
             root,
             root,
             &["commit", "--quiet", "--allow-empty", "-m", subject],
         )
-        .unwrap();
+        .unwrap());
         dir
     }
 
     fn empty_exit(root: &Path, words: &[&str]) -> (i32, String, String) {
         let (plan, _) = run(root, Command::Check, &[]);
         assert!(plan.empty());
-        let invocation = dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parses");
+        let invocation = args::parse(&cli::strings(words)).expect("parses");
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = finished_empty(&invocation, &plan, root, &mut out, &mut err);
         (
@@ -1327,12 +500,12 @@ mod tests {
             ["check", "--affected", "--diff"],
         ] {
             let (code, out, err) = empty_exit(dir.path(), &words);
-            assert_eq!(code, 0, "{words:?}");
+            assert_eq!(code, 0_i32, "{words:?}");
             assert_eq!(out, "", "{words:?}");
             assert_eq!(err, "no affected targets\n", "{words:?}");
         }
         let (code, out, err) = empty_exit(dir.path(), &["format", "--affected"]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         assert_eq!(out, "no affected targets\n");
         assert_eq!(err, "");
     }
@@ -1341,7 +514,7 @@ mod tests {
     fn finished_empty_check_lints_commit_subjects() {
         let dir = commits_repo("update stuff");
         let (code, out, err) = empty_exit(dir.path(), &["check", "--affected"]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         assert!(out.contains("no affected targets"), "{out}");
         assert!(
             err.contains("update stuff: not a conventional commit"),
@@ -1353,7 +526,7 @@ mod tests {
     fn finished_empty_check_lints_commit_subjects_in_json() {
         let dir = commits_repo("update stuff");
         let (code, out, _) = empty_exit(dir.path(), &["check", "--affected", "--output=json"]);
-        assert_eq!(code, 1);
+        assert_eq!(code, 1_i32);
         let notice = out.find("commit_not_conventional").expect("notice");
         let finished = out.find("command_finished").expect("finished");
         assert!(notice < finished, "{out}");
@@ -1368,7 +541,7 @@ mod tests {
             &["lint", "--affected"][..],
         ] {
             let (code, _, err) = empty_exit(dir.path(), words);
-            assert_eq!(code, 0, "{words:?}");
+            assert_eq!(code, 0_i32, "{words:?}");
             assert!(err.is_empty(), "{words:?}: {err}");
         }
     }
@@ -1377,7 +550,7 @@ mod tests {
     fn finished_empty_check_passes_conventional_subjects() {
         let dir = commits_repo("fix: update stuff");
         let (code, _, err) = empty_exit(dir.path(), &["check", "--affected"]);
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         assert!(err.is_empty(), "{err}");
     }
 
@@ -1395,7 +568,7 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         write(root, "a/a.txt", "committed\n").unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "topic"]).unwrap());
         write(root, "a/b.txt", "unstaged\n").unwrap();
         write(root, "a/new.txt", "new\n").unwrap();
         let graph = graph();
@@ -1411,17 +584,17 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         write(root, "a/a.txt", "first\n").unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "first"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "first"]).unwrap());
         write(root, "a/b.txt", "second\n").unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "second"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-am", "second"]).unwrap());
         let runner = GitRunner::new(&[]);
         let base = since_base(root, &runner, "HEAD~1").expect("base");
         let graph = graph();
-        let runner = GitRunner::new(&[&graph]);
+        let runner_3 = GitRunner::new(&[&graph]);
         let plan = plan(
             Command::Build,
             root,
-            &runner,
+            &runner_3,
             &[],
             &[],
             base.clone(),
@@ -1464,7 +637,7 @@ mod tests {
     fn renames_count_both_paths_and_keep_owners() {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["mv", "a/a.txt", "a/c.txt"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["mv", "a/a.txt", "a/c.txt"]).unwrap());
         let graph = graph();
         let (plan, _) = run(root, Command::Lint, &[&graph]);
         assert_eq!(plan.changed_files, ["a/a.txt", "a/c.txt"]);
@@ -1522,9 +695,9 @@ mod tests {
         let root = dir.path();
         write(root, "defs.bzl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.bzl\", \"x\")\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "defs.bzl", "x = 2\n").unwrap();
         let graph = graph();
         let (plan, runner) = run(root, Command::Build, &[&graph]);
@@ -1561,9 +734,9 @@ mod tests {
         let root = dir.path();
         write(root, "defs.scl", "x = 1\n").unwrap();
         write(root, "a/BUILD.bazel", "load(\"//:defs.scl\", \"x\")\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "defs"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "defs.scl", "x = 2\n").unwrap();
         let graph = graph();
         let (plan, runner) = run(root, Command::Build, &[&graph]);
@@ -1616,14 +789,14 @@ mod tests {
             "{summary}"
         );
         assert!(!summary.contains("//..."), "{summary}");
-        let (plan, _) = run(root, Command::Test, &[&graph]);
-        assert_eq!(plan.targets, ["//a:t"]);
+        let (plan_17, _) = run(root, Command::Test, &[&graph]);
+        assert_eq!(plan_17.targets, ["//a:t"]);
     }
 
     fn fixture_repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
         write(root, "MODULE.bazel", "module(name = \"rules_dx\")\n").unwrap();
         write(
             root,
@@ -1637,9 +810,9 @@ mod tests {
         }
         write(root, "lua/tests/consumer/hello.lua", "print(1)\n").unwrap();
         write(root, "tools/testing/consumer/BUILD.bazel", "").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         dir
     }
 
@@ -1707,12 +880,12 @@ mod tests {
     fn an_unowned_file_under_a_package_without_rules_widens_to_the_repository() {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(root, "vendored/BUILD.bazel", "").unwrap();
         write(root, "vendored/notes.txt", "a\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "vendored"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "vendored"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         write(root, "vendored/notes.txt", "b\n").unwrap();
         let graph = graph();
         let (plan, _) = run(root, Command::Test, &[&graph]);
@@ -1730,7 +903,7 @@ mod tests {
     fn a_change_only_under_an_excluded_package_selects_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
         write(root, "MODULE.bazel", "module(name = \"x\")\n").unwrap();
         write(
             root,
@@ -1740,9 +913,9 @@ mod tests {
         .unwrap();
         write(root, "a/BUILD.bazel", "").unwrap();
         write(root, "a/a.txt", "a\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let graph = graph();
         for command in [Command::Build, Command::Test, Command::Check, Command::Lint] {
@@ -1762,10 +935,10 @@ mod tests {
         assert_eq!(plan.targets, ["//a:t"]);
         assert_eq!(runner.expressions.borrow().len(), 1, "only the graph query");
 
-        let (plan, runner) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
-        assert_eq!(plan.tests, ["//a:t"]);
-        assert_eq!(runner.expressions.borrow().len(), 1, "only the graph query");
+        let (plan_16, runner_2) = run(dir.path(), Command::Check, &[&graph]);
+        assert_eq!(plan_16.targets, ["//a:lib", "//a:t"]);
+        assert_eq!(plan_16.tests, ["//a:t"]);
+        assert_eq!(runner_2.expressions.borrow().len(), 1, "only the graph query");
     }
 
     #[test]
@@ -1785,10 +958,10 @@ mod tests {
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let (plan, _) = run(dir.path(), Command::Format, &[&graph()]);
         assert_eq!(plan.targets, ["//a:lib"]);
-        let (plan, _) = run(dir.path(), Command::Lint, &[&graph()]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
-        let (plan, _) = run(dir.path(), Command::Typecheck, &[&graph()]);
-        assert_eq!(plan.targets, ["//a:lib", "//a:t"]);
+        let (plan_15, _) = run(dir.path(), Command::Lint, &[&graph()]);
+        assert_eq!(plan_15.targets, ["//a:lib", "//a:t"]);
+        let (plan_14, _) = run(dir.path(), Command::Typecheck, &[&graph()]);
+        assert_eq!(plan_14.targets, ["//a:lib", "//a:t"]);
     }
 
     fn rules_graph(rules: &[Value]) -> String {
@@ -1815,8 +988,8 @@ mod tests {
         assert_eq!(plan.tests, ["//a:t", "//a:unit"]);
         assert_eq!(plan.format, ["//a:lib", "//a:unit"]);
         assert_eq!(plan.lint, ["//a:bin", "//a:lib", "//a:unit"]);
-        let (plan, _) = run(dir.path(), Command::Lint, &[&graph]);
-        assert_eq!(plan.targets, ["//a:bin", "//a:lib", "//a:unit"]);
+        let (plan_13, _) = run(dir.path(), Command::Lint, &[&graph]);
+        assert_eq!(plan_13.targets, ["//a:bin", "//a:lib", "//a:unit"]);
     }
 
     #[test]
@@ -1830,14 +1003,14 @@ mod tests {
         ]);
         let (plan, _) = run(dir.path(), Command::Lint, &[&graph]);
         assert_eq!(plan.targets, ["//a:a", "//b:b"]);
-        let (plan, _) = run_linting(dir.path(), Command::Lint, LintScope::Dependents, &[&graph]);
-        assert_eq!(plan.targets, ["//a:a", "//b:b", "//c:c"]);
-        let (plan, _) = run(dir.path(), Command::Check, &[&graph]);
-        assert_eq!(plan.lint, ["//a:a", "//b:b"]);
-        let (plan, _) = run_linting(dir.path(), Command::Check, LintScope::Dependents, &[&graph]);
-        assert_eq!(plan.format, ["//a:a"]);
-        assert_eq!(plan.lint, ["//a:a", "//b:b", "//c:c"]);
-        assert_eq!(plan.targets, ["//a:a", "//b:b", "//c:c"]);
+        let (plan_12, _) = run_linting(dir.path(), Command::Lint, LintScope::Dependents, &[&graph]);
+        assert_eq!(plan_12.targets, ["//a:a", "//b:b", "//c:c"]);
+        let (plan_11, _) = run(dir.path(), Command::Check, &[&graph]);
+        assert_eq!(plan_11.lint, ["//a:a", "//b:b"]);
+        let (plan_10, _) = run_linting(dir.path(), Command::Check, LintScope::Dependents, &[&graph]);
+        assert_eq!(plan_10.format, ["//a:a"]);
+        assert_eq!(plan_10.lint, ["//a:a", "//b:b", "//c:c"]);
+        assert_eq!(plan_10.targets, ["//a:a", "//b:b", "//c:c"]);
     }
 
     #[test]
@@ -1882,13 +1055,13 @@ mod tests {
         ];
         let leaf_tests = ["//app:leaf_test", "//app:stamp_test"];
         let shared_tests = ["//app:leaf_test", "//app:stamp_test", "//lib:shared_test"];
-        struct Case<'a> {
-            changed: &'a str,
+        struct Case<'input> {
+            changed: &'input str,
             scope: LintScope,
-            format: &'a [&'a str],
-            lint: &'a [&'a str],
-            typecheck: &'a [&'a str],
-            tests: &'a [&'a str],
+            format: &'input [&'input str],
+            lint: &'input [&'input str],
+            typecheck: &'input [&'input str],
+            tests: &'input [&'input str],
         }
         let cases = [
             Case {
@@ -1964,8 +1137,8 @@ mod tests {
         assert_eq!(plan.targets, ["//a:bin"]);
         assert!(plan.format.is_empty(), "{:?}", plan.format);
         assert!(plan.lint.is_empty(), "{:?}", plan.lint);
-        let (plan, _) = run(dir.path(), Command::Lint, &[&graph]);
-        assert!(plan.empty(), "{:?}", plan.targets);
+        let (plan_9, _) = run(dir.path(), Command::Lint, &[&graph]);
+        assert!(plan_9.empty(), "{:?}", plan_9.targets);
     }
 
     #[test]
@@ -1973,9 +1146,9 @@ mod tests {
         let dir = repo();
         let root = dir.path();
         write(root, ".bazelrc", "build --extra_toolchains=//a:policy\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "policy"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "policy"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         for (user, reason) in [
             (
@@ -1994,10 +1167,10 @@ mod tests {
             assert_eq!(plan.targets, ["//..."]);
             assert_eq!(plan.lint, ["//..."]);
             assert_eq!(plan.tests, ["//..."]);
-            let (plan, _) = run(root, Command::Lint, &[&graph]);
-            assert_eq!(plan.targets, ["//..."]);
-            let (plan, _) = run(root, Command::Test, &[&graph]);
-            assert_eq!(plan.targets, ["//..."]);
+            let (plan_8, _) = run(root, Command::Lint, &[&graph]);
+            assert_eq!(plan_8.targets, ["//..."]);
+            let (plan_7, _) = run(root, Command::Test, &[&graph]);
+            assert_eq!(plan_7.targets, ["//..."]);
         }
     }
 
@@ -2011,9 +1184,9 @@ mod tests {
             "lint_aspect = aspect(attrs = {\"_tool\": attr.label(default = \"//a:tool\")})\n",
         )
         .unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspect"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "aspect"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, "a/a.txt", "changed\n").unwrap();
         let graph = rules_graph(&[
             json!({"name": "//a:lib", "ruleInput": ["//a:a.txt"]}),
@@ -2029,24 +1202,24 @@ mod tests {
         let plan = run(Command::Test);
         assert_eq!(plan.targets, ["//a:tool_test"]);
         assert!(plan.widened.is_empty(), "{:?}", plan.widened);
-        let plan = run(Command::Build);
-        assert_eq!(plan.targets, ["//a:lib", "//a:tool", "//a:tool_test"]);
-        let plan = run(Command::Check);
-        assert_eq!(plan.tests, ["//a:tool_test"]);
-        assert!(!plan.whole_repo);
-        assert_eq!(plan.lint, ["//..."]);
-        assert_eq!(plan.format, ["//..."]);
-        assert_eq!(plan.targets, ["//..."]);
+        let plan_6 = run(Command::Build);
+        assert_eq!(plan_6.targets, ["//a:lib", "//a:tool", "//a:tool_test"]);
+        let plan_5 = run(Command::Check);
+        assert_eq!(plan_5.tests, ["//a:tool_test"]);
+        assert!(!plan_5.whole_repo);
+        assert_eq!(plan_5.lint, ["//..."]);
+        assert_eq!(plan_5.format, ["//..."]);
+        assert_eq!(plan_5.targets, ["//..."]);
         assert_eq!(
-            plan.widened,
+            plan_5.widened,
             [WidenedScope {
                 scope: "//...".to_owned(),
                 reason: "changed files reach //a:tool, which aspects use".to_owned(),
                 repos: Vec::new(),
             }]
         );
-        let plan = run(Command::Lint);
-        assert_eq!(plan.targets, ["//..."]);
+        let plan_4 = run(Command::Lint);
+        assert_eq!(plan_4.targets, ["//..."]);
     }
 
     #[test]
@@ -2071,14 +1244,14 @@ mod tests {
         let (mut plan, _) = run(dir.path(), Command::Check, &[]);
         narrow_to_scope(&mut plan, &["//a/...".to_owned()]);
         assert_eq!(plan.json(Command::Check)["whole_repo"], json!(false));
-        let dir = repo();
-        write(dir.path(), "a/a.txt", "changed\n").unwrap();
-        let (plan, _) = run(dir.path(), Command::Check, &[&graph()]);
-        assert_eq!(plan.json(Command::Check)["whole_repo"], json!(false));
+        let dir_3 = repo();
+        write(dir_3.path(), "a/a.txt", "changed\n").unwrap();
+        let (plan_3, _) = run(dir_3.path(), Command::Check, &[&graph()]);
+        assert_eq!(plan_3.json(Command::Check)["whole_repo"], json!(false));
     }
 
     fn resolved(root: &Path, words: &[&str], answers: &[&str]) -> AffectedPlan {
-        let invocation = dx_plan::args::parse(&dx_testing::cli::strings(words)).expect("parses");
+        let invocation = args::parse(&cli::strings(words)).expect("parses");
         let runner = GitRunner::new(answers);
         let plan = resolve_plan(&invocation, root, &runner, &mut Vec::new(), false).expect("plan");
         assert!(runner.bazel.borrow().is_empty(), "unused bazel answers");
@@ -2088,16 +1261,16 @@ mod tests {
     fn repo_with_whole_repo_tests() -> tempfile::TempDir {
         let dir = repo();
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "main"]).unwrap());
         write(
             root,
             "dx.toml",
             "schema_version = 1\n\n[affected]\nwhole_repo_tests = \"//:smoke\"\n",
         )
         .unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "config"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "config"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-B", "topic"]).unwrap());
         dir
     }
 
@@ -2124,7 +1297,7 @@ mod tests {
         assert_eq!(plan.targets, ["//..."]);
         assert_eq!(plan.fallback.as_deref(), Some("//:smoke"));
         let mut next =
-            dx_plan::args::parse(&dx_testing::cli::strings(&["coverage"])).expect("parses");
+            args::parse(&cli::strings(&["coverage"])).expect("parses");
         scope_handoff(
             &mut next,
             &resolved(dir.path(), &["coverage", "--affected"], &[]),
@@ -2137,7 +1310,7 @@ mod tests {
     fn only_a_whole_repo_plan_discards_the_analysis_state_between_phases() {
         let discards = |plan: &AffectedPlan, root: &Path| {
             let mut next =
-                dx_plan::args::parse(&dx_testing::cli::strings(&["check"])).expect("parses");
+                args::parse(&cli::strings(&["check"])).expect("parses");
             scope_handoff(&mut next, plan, root);
             next.raw_bazel_options()
                 .iter()
@@ -2147,11 +1320,11 @@ mod tests {
         write(dir.path(), "a/a.txt", "changed\n").unwrap();
         let (narrow, _) = run(dir.path(), Command::Check, &[&graph()]);
         assert!(!discards(&narrow, dir.path()));
-        let dir = repo();
-        write(dir.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
-        let (whole, _) = run(dir.path(), Command::Check, &[]);
+        let dir_2 = repo();
+        write(dir_2.path(), "MODULE.bazel", "module(name = \"changed\")\n").unwrap();
+        let (whole, _) = run(dir_2.path(), Command::Check, &[]);
         assert!(whole.whole_repo);
-        assert!(discards(&whole, dir.path()));
+        assert!(discards(&whole, dir_2.path()));
     }
 
     #[test]
@@ -2161,9 +1334,9 @@ mod tests {
         let plan = resolved(dir.path(), &["check", "--affected"], &[&graph()]);
         assert_eq!(plan.tests, ["//a:t"]);
         assert_eq!(plan.fallback, None);
-        let plan = resolved(dir.path(), &["test", "--affected"], &[&graph()]);
-        assert_eq!(plan.targets, ["//a:t"]);
-        assert_eq!(plan.fallback, None);
+        let plan_2 = resolved(dir.path(), &["test", "--affected"], &[&graph()]);
+        assert_eq!(plan_2.targets, ["//a:t"]);
+        assert_eq!(plan_2.fallback, None);
     }
 
     #[test]
@@ -2283,9 +1456,9 @@ mod tests {
         )
         .unwrap();
         write(root, lock, &cargo_lock("1.0.1")).unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "crates"]).unwrap();
-        dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "crates"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["branch", "--force", "main"]).unwrap());
         write(root, lock, &cargo_lock("1.0.2")).unwrap();
         (dir, lock)
     }
@@ -2383,10 +1556,10 @@ mod tests {
 
     #[test]
     fn exit_after_finish_keeps_the_code_or_reports_the_stdout_failure() {
-        assert_eq!(exit_after_finish(0, Ok(())), 0);
-        let broken = || Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe));
+        assert_eq!(exit_after_finish(0, Ok(())), 0_i32);
+        let broken = || Err(Error::from(ErrorKind::BrokenPipe));
         assert_eq!(exit_after_finish(0, broken()), dx_process::EXIT_BROKEN_PIPE);
-        assert_eq!(exit_after_finish(3, broken()), 3);
+        assert_eq!(exit_after_finish(3, broken()), 3_i32);
     }
 
     #[test]
@@ -2408,16 +1581,16 @@ mod tests {
     fn nested_repo(module: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["init", "--quiet", "--initial-branch=main"]).unwrap());
         write(root, "sub/MODULE.bazel", module).unwrap();
         write(root, "sub/a/BUILD.bazel", "").unwrap();
         write(root, "sub/a/a.txt", "a\n").unwrap();
         write(root, "frontend/x.ts", "x\n").unwrap();
         write(root, "lib/MODULE.bazel", "module(name = \"lib\")\n").unwrap();
         write(root, "lib/l.txt", "l\n").unwrap();
-        dx_test_scratch::git(root, root, &["add", "."]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap();
-        dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap();
+        drop(dx_test_scratch::git(root, root, &["add", "."]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["commit", "--quiet", "-m", "base"]).unwrap());
+        drop(dx_test_scratch::git(root, root, &["checkout", "--quiet", "-b", "topic"]).unwrap());
         let workspace = root.join("sub");
         (dir, workspace)
     }
@@ -2451,5 +1624,847 @@ mod tests {
         let (plan, _) = run(&workspace, Command::Test, &[]);
         assert_eq!(plan.targets, ["//..."]);
         assert_eq!(plan.widened[0].reason, "local_path_override ../lib/l.txt");
+    }
+}
+
+use super::execute;
+use super::umbrella::lint_commits;
+use dx_exec_core::common::{
+    Env, check_stdout_write, emit_built, emit_event, refusal, resolve_failed, set_field,
+};
+use dx_output::{FinishedCounts, OutputMode, command_finished, command_started};
+use dx_plan::args::{Command, Invocation, TagFilter};
+use dx_plan::resolve::base::{PlanError, affected_base, since_base, whole_repo_tests};
+use dx_plan::resolve::{
+    AffectedSelection, QueryRunner, RuleGraph, WidenedScope, collect_range, collect_working_tree,
+    exclude, local_override_changes, resolve, resolve_affected,
+};
+use serde_json::{Value, json};
+use std::io::Write;
+use std::path::Path;
+use dx_adopt::dependency_sets;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::load_graph;
+use dx_adopt::lock_hubs;
+use dx_plan::args::AffectedHandoff;
+use dx_plan::plan::registry;
+use dx_process::capture;
+use std::io;
+use std::mem;
+
+const SUMMARY_WIDENED_LIMIT: usize = 3;
+const BAZEL_LOCK: &str = "MODULE.bazel.lock";
+const BUILD_FILE_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
+
+pub(crate) struct AffectedPlan {
+    pub base: String,
+    pub changed_files: Vec<String>,
+    pub targets: Vec<String>,
+    pub tests: Vec<String>,
+    pub coverage_tests: Option<Vec<String>>,
+    pub generate: Vec<String>,
+    pub format: Vec<String>,
+    pub lint: Vec<String>,
+    pub typecheck: Vec<String>,
+    pub widened: Vec<WidenedScope>,
+    pub whole_repo: bool,
+    pub fallback: Option<String>,
+    pub unscoped: bool,
+    pub graph: Option<RuleGraph>,
+}
+
+impl AffectedPlan {
+    fn empty(&self) -> bool {
+        self.targets.is_empty() && !self.unscoped
+    }
+
+    fn json(&self, command: Command) -> Value {
+        let widened: Vec<Value> = self
+            .widened
+            .iter()
+            .map(|entry| {
+                let mut value = json!({"scope": entry.scope, "reason": entry.reason});
+                if !entry.repos.is_empty() {
+                    set_field(&mut value, "repos", json!(entry.repos));
+                }
+                value
+            })
+            .collect();
+        let mut value = json!({
+            "base": self.base,
+            "changed_files": self.changed_files,
+            "targets": self.targets,
+            "widened": widened,
+            "whole_repo": self.whole_repo,
+        });
+        if command == Command::Check {
+            set_field(&mut value, "tests", json!(self.tests));
+            if let Some(coverage_tests) = &self.coverage_tests {
+                set_field(&mut value, "coverage_tests", json!(coverage_tests));
+            }
+        }
+        value
+    }
+
+    fn summary(&self) -> String {
+        let base = short_base(&self.base);
+        let mut widened: Vec<(bool, String)> = Vec::new();
+        for entry in &self.widened {
+            let item = (
+                entry.scope != "//...",
+                format!("{} ({})", entry.scope, entry.reason),
+            );
+            if !widened.contains(&item) {
+                widened.push(item);
+            }
+        }
+        widened.sort_by_key(|item| item.0);
+        let widened_2: Vec<String> = widened.into_iter().map(|item| item.1).collect();
+        let suffix = if widened_2.is_empty() {
+            String::new()
+        } else {
+            let shown = widened_2
+                .iter()
+                .take(SUMMARY_WIDENED_LIMIT)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ");
+            match widened_2.len().saturating_sub(SUMMARY_WIDENED_LIMIT) {
+                0 => format!("; widened to {shown}"),
+                more => format!("; widened to {shown} and {more} more"),
+            }
+        };
+        format!(
+            "dx: affected: {} targets from {} changed files since {base}{suffix}",
+            self.targets.len(),
+            self.changed_files.len()
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LintScope {
+    DirectUsers,
+    Dependents,
+}
+
+struct InjectAffected<'a> {
+    inner: &'a mut dyn Write,
+    affected: Value,
+    first: Vec<u8>,
+    done: bool,
+}
+
+impl<'a> InjectAffected<'a> {
+    fn new(inner: &'a mut dyn Write, affected: Value) -> Self {
+        InjectAffected {
+            inner,
+            affected,
+            first: Vec::new(),
+            done: false,
+        }
+    }
+
+    fn rewrite(&self, line: &[u8]) -> Vec<u8> {
+        let Ok(Value::Object(mut event)) = serde_json::from_slice::<Value>(line) else {
+            return line.to_vec();
+        };
+        if event.get("event").and_then(Value::as_str) != Some("command_started") {
+            return line.to_vec();
+        }
+        drop(event.insert("affected".to_owned(), self.affected.clone()));
+        serde_json::to_vec(&Value::Object(event)).unwrap_or_else(|_| line.to_vec())
+    }
+
+    fn finish(&mut self) -> io::Result<()> {
+        if !self.done && !self.first.is_empty() {
+            self.done = true;
+            let pending = mem::take(&mut self.first);
+            self.inner.write_all(&pending)?;
+        }
+        Ok(())
+    }
+}
+
+impl Write for InjectAffected<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.done {
+            return self.inner.write(buf);
+        }
+        match buf
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .and_then(|end| buf.split_at_checked(end))
+        {
+            None => {
+                self.first.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            Some((head, rest)) => {
+                self.first.extend_from_slice(head);
+                let line = mem::take(&mut self.first);
+                self.done = true;
+                let mut rewritten = self.rewrite(&line);
+                rewritten.push(b'\n');
+                self.inner.write_all(&rewritten)?;
+                self.inner
+                    .write_all(rest.strip_prefix(b"\n").unwrap_or(rest))?;
+                Ok(buf.len())
+            }
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn short_base(base: &str) -> String {
+    base.chars().take(12).collect()
+}
+
+fn resolving_line(base: &str) -> String {
+    format!("dx: affected: resolving changes since {}", short_base(base))
+}
+
+fn tests_only(command: Command) -> bool {
+    matches!(command, Command::Test | Command::Coverage)
+}
+
+fn audit_owned(workspace: &Path, target: &str) -> bool {
+    match dependency_sets::load(workspace) {
+        Ok(Some(registry)) => !dependency_sets::owning_sets(&registry, target).is_empty(),
+        _ => false,
+    }
+}
+
+fn lint_scope(selection: &AffectedSelection, requested: LintScope) -> LintScope {
+    if requested == LintScope::Dependents
+        || selection
+            .widened
+            .iter()
+            .any(|entry| !entry.repos.is_empty())
+    {
+        LintScope::Dependents
+    } else {
+        LintScope::DirectUsers
+    }
+}
+
+fn scope_to_graph(
+    plan: &mut AffectedPlan,
+    selection: &mut AffectedSelection,
+    command: Command,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    requested_lint: LintScope,
+) -> Result<(), PlanError> {
+    let secrets_scan = command == Command::Security;
+    if selection.targets.is_empty() {
+        plan.unscoped = secrets_scan;
+        return Ok(());
+    }
+    let graph = selection
+        .graph
+        .take()
+        .map_or_else(|| RuleGraph::load(workspace, runner, startup_options), Ok)?;
+    let excludes = exclude::load(workspace)?;
+    if command == Command::Deploy {
+        let mut deployments = graph.deployments(&selection.targets);
+        deployments.retain(|rule| !exclude::covered(&excludes, rule));
+        plan.targets = deployments;
+        return Ok(());
+    }
+    let mut rules = graph.affected(&selection.targets);
+    rules.retain(|rule| !exclude::covered(&excludes, rule));
+    let tests = if tests_only(command) || command == Command::Check {
+        let mut tests = graph.affected_tests(&selection.targets, &rules);
+        tests.retain(|test| !exclude::covered(&excludes, test));
+        tests
+    } else {
+        Vec::new()
+    };
+    let quality = matches!(command, Command::Format | Command::Lint | Command::Check);
+    let mut owners = if quality {
+        graph.checked(graph.own_sources(&selection.targets))
+    } else {
+        Vec::new()
+    };
+    owners.retain(|rule| !exclude::covered(&excludes, rule));
+    let checked = graph.checked(rules.clone());
+    let mut lint = if quality && lint_scope(selection, requested_lint) == LintScope::Dependents {
+        checked.clone()
+    } else if quality {
+        graph.checked(graph.own_sources_and_direct_users(&selection.targets))
+    } else {
+        Vec::new()
+    };
+    lint.retain(|rule| !exclude::covered(&excludes, rule));
+    plan.targets = if tests_only(command) {
+        tests.clone()
+    } else if command == Command::Format {
+        owners.clone()
+    } else if command == Command::Lint {
+        lint.clone()
+    } else if command == Command::Typecheck {
+        checked.clone()
+    } else {
+        rules
+    };
+    if command == Command::Check && !plan.targets.is_empty() {
+        plan.tests = tests;
+        plan.generate = generate_scope(workspace, &plan.changed_files);
+        if plan.generate.is_empty() && plan.changed_files.iter().any(|file| file == BAZEL_LOCK) {
+            plan.generate = dx_plan::plan::generate_package_scope(&plan.targets);
+        }
+        plan.format = owners;
+        plan.lint = lint;
+        plan.typecheck = checked;
+    }
+    if matches!(command, Command::Security | Command::License) {
+        plan.targets.retain(|target| audit_owned(workspace, target));
+        plan.unscoped = secrets_scan && plan.targets.is_empty();
+    }
+    plan.graph = Some(graph);
+    Ok(())
+}
+
+pub(crate) fn plan(
+    command: Command,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+    aspect_labels: &[String],
+    base: String,
+    lint: LintScope,
+) -> Result<AffectedPlan, PlanError> {
+    let git = capture::git_program().to_path_buf();
+    let mut changes = collect_range(&git, workspace, runner, &base, "HEAD")
+        .map_err(|error| PlanError::Git(error.to_string()))?;
+    changes.extend(
+        collect_working_tree(&git, workspace, runner)
+            .map_err(|error| PlanError::Git(error.to_string()))?,
+    );
+    let changes_2 = dx_adopt::dedupe_changes(changes);
+    let overrides = local_override_changes(&git, workspace, runner, &base)
+        .map_err(|error| PlanError::Git(error.to_string()))?;
+    let mut changed_files: Vec<String> = overrides.clone();
+    for change in &changes_2 {
+        changed_files.push(change.path.clone());
+        if let Some(from) = &change.from {
+            changed_files.push(from.clone());
+        }
+    }
+    changed_files.sort();
+    changed_files.dedup();
+    let mut plan = AffectedPlan {
+        base,
+        changed_files,
+        targets: Vec::new(),
+        tests: Vec::new(),
+        coverage_tests: None,
+        generate: Vec::new(),
+        format: Vec::new(),
+        lint: Vec::new(),
+        typecheck: Vec::new(),
+        widened: Vec::new(),
+        whole_repo: false,
+        fallback: None,
+        unscoped: false,
+        graph: None,
+    };
+    if changes_2.is_empty() && overrides.is_empty() {
+        return Ok(plan);
+    }
+    if command == Command::Generate {
+        plan.targets = generate_scope(workspace, &plan.changed_files);
+        return Ok(plan);
+    }
+    let mut selection = if changes_2.is_empty() {
+        AffectedSelection {
+            targets: Vec::new(),
+            widened: Vec::new(),
+            aspect_widened: Vec::new(),
+            graph: None,
+        }
+    } else {
+        resolve_affected(
+            &changes_2,
+            workspace,
+            runner,
+            startup_options,
+            aspect_labels,
+            Some((git.as_path(), plan.base.as_str())),
+        )?
+    };
+    for path in &overrides {
+        selection.widened.push(WidenedScope {
+            scope: "//...".to_owned(),
+            reason: format!("local_path_override {path}"),
+            repos: Vec::new(),
+        });
+    }
+    if !overrides.is_empty() {
+        selection.targets = vec!["//...".to_owned()];
+    }
+    let aspects_widen = runs_aspects(command) && !selection.aspect_widened.is_empty();
+    if aspects_widen {
+        selection.widened.append(&mut selection.aspect_widened);
+    }
+    plan.widened.clone_from(&selection.widened);
+    if command != Command::Deploy && selection.targets.iter().any(|target| target == "//...") {
+        if command == Command::Check {
+            plan.tests = vec!["//...".to_owned()];
+            plan.generate = vec!["//...".to_owned()];
+            plan.format = vec!["//...".to_owned()];
+            plan.lint = vec!["//...".to_owned()];
+            plan.typecheck = vec!["//...".to_owned()];
+        }
+        plan.targets = vec!["//...".to_owned()];
+        plan.whole_repo = true;
+        plan.graph = selection.graph.take();
+        return Ok(plan);
+    }
+    scope_to_graph(
+        &mut plan,
+        &mut selection,
+        command,
+        workspace,
+        runner,
+        startup_options,
+        lint,
+    )?;
+    if aspects_widen {
+        widen_aspect_scopes(&mut plan, command);
+    }
+    Ok(plan)
+}
+
+fn runs_aspects(command: Command) -> bool {
+    command == Command::Check || !registry::spec(command).aspects.is_empty()
+}
+
+fn widen_aspect_scopes(plan: &mut AffectedPlan, command: Command) {
+    let everything = vec!["//...".to_owned()];
+    if command == Command::Check {
+        plan.format.clone_from(&everything);
+        plan.lint.clone_from(&everything);
+        plan.typecheck.clone_from(&everything);
+    }
+    plan.targets = everything;
+}
+
+fn under(path: &str, prefix: &str) -> bool {
+    prefix.is_empty()
+        || path == prefix
+        || path
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn gazelle_skips(workspace: &Path, ignores: &[String], file: &str) -> bool {
+    if ignores.iter().any(|prefix| under(file, prefix)) {
+        return true;
+    }
+    let mut dir = String::new();
+    for part in file.split('/') {
+        if lock_hubs::gazelle_excludes(workspace, &dir)
+            .iter()
+            .filter(|excluded| !excluded.contains(['*', '?', '[', '{']))
+            .any(|excluded| under(file, excluded))
+        {
+            return true;
+        }
+        if !dir.is_empty() {
+            dir.push('/');
+        }
+        dir.push_str(part);
+    }
+    false
+}
+
+fn crate_input_files(workspace: &Path) -> Vec<String> {
+    let Ok(Some(registry)) = dependency_sets::load(workspace) else {
+        return Vec::new();
+    };
+    registry
+        .sets
+        .into_iter()
+        .filter(|set| set.ecosystem == Ecosystem::Cargo)
+        .flat_map(|set| set.manifests.into_iter().chain(set.locks))
+        .collect()
+}
+
+fn generate_scope(workspace: &Path, changed_files: &[String]) -> Vec<String> {
+    let ignores = load_graph::read_bazelignore(workspace).unwrap_or_default();
+    let lock_sets: Option<Vec<String>> = lock_hubs::resolver_sets(workspace)
+        .ok()
+        .map(|sets| sets.into_iter().map(|set| set.dir).collect());
+    let crate_inputs = crate_input_files(workspace);
+    let labels: Vec<String> = changed_files
+        .iter()
+        .filter(|file| file.as_str() != BAZEL_LOCK)
+        .filter(|file| {
+            lock_sets.as_ref().is_none_or(|dirs| {
+                dirs.iter().any(|dir| under(file, dir))
+                    || crate_inputs.contains(file)
+                    || !gazelle_skips(workspace, &ignores, file)
+            })
+        })
+        .map(|file| {
+            let mut dir = Path::new(file).parent();
+            while let Some(path) = dir {
+                if workspace.join(path).is_dir() {
+                    break;
+                }
+                dir = path.parent();
+            }
+            let dir_4 = dir.map(|path| path.to_string_lossy().replace('\\', "/"));
+            format!("//{}:all", dir_4.unwrap_or_default())
+        })
+        .collect();
+    dx_plan::plan::generate_package_scope(&labels)
+}
+
+pub(crate) fn no_affected_targets(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> io::Result<()> {
+    if output == OutputMode::Json {
+        Ok(())
+    } else if output == OutputMode::Diff {
+        writeln!(err, "no affected targets")
+    } else {
+        writeln!(out, "no affected targets")
+    }
+}
+
+fn finished_empty(
+    invocation: &Invocation,
+    plan: &AffectedPlan,
+    workspace: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let lint = invocation.command == Command::Check && !invocation.apply;
+    let json = invocation.output == OutputMode::Json;
+    if json {
+        let started = command_started(invocation.command.name(), invocation.started_mode()).map(
+            |mut started| {
+                if let Value::Object(map) = &mut started {
+                    drop(map.insert("affected".to_owned(), plan.json(invocation.command)));
+                }
+                started
+            },
+        );
+        if let Err(exit) = emit_built(out, started) {
+            return exit;
+        }
+    } else if no_affected_targets(invocation.output, out, err).is_err() {
+        return 1;
+    }
+    let mut code = 0_i32;
+    if lint {
+        match lint_commits(
+            &plan.base,
+            invocation.command,
+            invocation.output,
+            workspace,
+            out,
+            err,
+        ) {
+            Ok(true) => code = 1_i32,
+            Ok(false) => {}
+            Err(exit) => return exit,
+        }
+    }
+    if json && let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default()))
+    {
+        return exit;
+    }
+    code
+}
+
+fn report(
+    failure: &PlanError,
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    match failure {
+        PlanError::Git(message) => refusal(output, out, err, message),
+        PlanError::Resolve(error) => resolve_failed(output, out, err, error),
+    }
+}
+
+fn resolve_plan(
+    invocation: &Invocation,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    err: &mut dyn Write,
+    text: bool,
+) -> Result<AffectedPlan, PlanError> {
+    let base = match &invocation.since {
+        Some(rev) => since_base(workspace, query_runner, rev),
+        None => affected_base(workspace, query_runner, invocation.base.as_deref()),
+    }?;
+    if text {
+        dx_output::write_stderr(err, format_args!("{}\n", resolving_line(&base)));
+    }
+    let mut plan = plan(
+        invocation.command,
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+        &registry::all_aspect_labels(),
+        base,
+        if invocation.lint_closure {
+            LintScope::Dependents
+        } else {
+            LintScope::DirectUsers
+        },
+    )?;
+    if !invocation.targets.is_empty() && !plan.empty() {
+        let scope = resolve(
+            &invocation.targets,
+            workspace,
+            query_runner,
+            &invocation.bazel_startup_options,
+        )?;
+        narrow_to_scope(&mut plan, &scope.targets);
+    }
+    if plan.whole_repo
+        && let Some(suite) = whole_repo_tests(workspace)?
+    {
+        use_fallback(&mut plan, invocation.command, suite);
+    } else if invocation.command == Command::Check && !plan.empty() {
+        split_tests(
+            &mut plan,
+            invocation,
+            workspace,
+            query_runner,
+            &TagFilter::from_options(invocation.raw_bazel_options()),
+        )?;
+    }
+    Ok(plan)
+}
+
+fn split_tests(
+    plan: &mut AffectedPlan,
+    invocation: &Invocation,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    filter: &TagFilter,
+) -> Result<(), PlanError> {
+    let whole_repo = plan.tests == ["//..."];
+    if invocation.coverage && !plan.tests.is_empty() {
+        let graph = match plan.graph.take() {
+            Some(graph) => graph,
+            None => RuleGraph::load(workspace, runner, &invocation.bazel_startup_options)?,
+        };
+        let candidates = if whole_repo {
+            let excludes = exclude::load(workspace)?;
+            let mut tests = graph.tests_of(&graph.own_sources(&plan.tests));
+            tests.retain(|test| !exclude::covered(&excludes, test));
+            tests
+        } else {
+            plan.tests.clone()
+        };
+        let (coverage, plain) = graph.coverage_split(&candidates);
+        plan.coverage_tests = Some(if whole_repo {
+            plan.tests.clone()
+        } else {
+            coverage
+        });
+        plan.tests = plain;
+        plan.graph = Some(graph);
+    }
+    if let Some(graph) = &plan.graph {
+        if !graph.admits_any(&plan.tests, filter) {
+            plan.tests.clear();
+        }
+        if let Some(coverage) = plan
+            .coverage_tests
+            .as_mut()
+            .filter(|coverage| !graph.admits_any(coverage, filter))
+        {
+            coverage.clear();
+        }
+    }
+    Ok(())
+}
+
+fn use_fallback(plan: &mut AffectedPlan, command: Command, suite: String) {
+    if command == Command::Check {
+        plan.tests = vec![suite.clone()];
+        plan.coverage_tests = None;
+    } else if tests_only(command) {
+        plan.targets = vec![suite.clone()];
+    }
+    plan.fallback = Some(suite);
+}
+
+fn narrow_to_scope(plan: &mut AffectedPlan, scope: &[String]) {
+    plan.targets = exclude::within(&plan.targets, scope);
+    plan.whole_repo &= plan.targets == ["//..."];
+    plan.tests = exclude::within(&plan.tests, scope);
+    plan.format = exclude::within(&plan.format, scope);
+    plan.lint = exclude::within(&plan.lint, scope);
+    plan.typecheck = exclude::within(&plan.typecheck, scope);
+    plan.generate = dx_plan::plan::generate_package_scope_within(&plan.generate, scope);
+}
+
+fn scope_handoff(next: &mut Invocation, plan: &AffectedPlan, workspace: &Path) {
+    next.targets.clone_from(&plan.targets);
+    next.affected_handoff = Some(AffectedHandoff {
+        tests: plan.tests.clone(),
+        coverage_tests: plan.coverage_tests.clone().unwrap_or_default(),
+        base: Some(plan.base.clone()),
+        generate: plan.generate.clone(),
+        format: plan.format.clone(),
+        lint: plan.lint.clone(),
+        typecheck: plan.typecheck.clone(),
+        writable: Some(writable_paths(workspace, &plan.changed_files)),
+        whole_repo_tests: plan.fallback.is_some(),
+    });
+    if plan.whole_repo {
+        next.discard_analysis_state();
+    }
+}
+
+pub(crate) fn writable_paths(workspace: &Path, changed_files: &[String]) -> Vec<String> {
+    let mut paths = changed_files.to_vec();
+    for file in changed_files {
+        if workspace.join(file).is_dir() {
+            continue;
+        }
+        let mut dir = Path::new(file).parent();
+        while let Some(path) = dir {
+            let build = BUILD_FILE_NAMES
+                .iter()
+                .map(|name| path.join(name))
+                .find(|build| workspace.join(build).is_file());
+            if let Some(build) = build {
+                paths.push(build.to_string_lossy().replace('\\', "/"));
+                break;
+            }
+            dir = path.parent();
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+pub(crate) fn execute_affected(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        temp_dir,
+        pid,
+        nonce,
+        out,
+        err,
+        ci,
+        audit_today,
+        actions,
+        proc_root,
+        edit_commit_json,
+    } = env;
+    let text = !invocation.quiet && matches!(invocation.output, OutputMode::Text { .. });
+    let plan = match resolve_plan(invocation, workspace, query_runner, err, text) {
+        Ok(plan) => plan,
+        Err(failure) => return report(&failure, invocation.output, out, err),
+    };
+    if plan.empty() {
+        return finished_empty(invocation, &plan, workspace, out, err);
+    }
+    if text {
+        dx_output::write_stderr(err, format_args!("{}\n", plan.summary()));
+    }
+    let mut next = invocation.clone();
+    next.affected = false;
+    if invocation.command == Command::Deploy {
+        let mut code = 0_i32;
+        for label in &plan.targets {
+            next.targets = vec![label.clone()];
+            let env_2 = Env {
+                workspace,
+                runner,
+                query_runner,
+                temp_dir,
+                pid,
+                nonce,
+                out: &mut *out,
+                err: &mut *err,
+                ci,
+                audit_today,
+                actions,
+                proc_root,
+                edit_commit_json,
+            };
+            let step = execute(&next, env_2);
+            if code == 0_i32 {
+                code = step;
+            }
+        }
+        return code;
+    }
+    scope_handoff(&mut next, &plan, workspace);
+    if invocation.command == Command::Build && plan.fallback.is_some() {
+        next.analysis_only();
+    }
+    if invocation.output != OutputMode::Json {
+        return execute(
+            &next,
+            Env {
+                workspace,
+                runner,
+                query_runner,
+                temp_dir,
+                pid,
+                nonce,
+                out,
+                err,
+                ci,
+                audit_today,
+                actions,
+                proc_root,
+                edit_commit_json,
+            },
+        );
+    }
+    let mut injector = InjectAffected::new(out, plan.json(invocation.command));
+    let code = execute(
+        &next,
+        Env {
+            workspace,
+            runner,
+            query_runner,
+            temp_dir,
+            pid,
+            nonce,
+            out: &mut injector,
+            err,
+            ci,
+            audit_today,
+            actions,
+            proc_root,
+            edit_commit_json,
+        },
+    );
+    exit_after_finish(code, injector.finish())
+}
+
+fn exit_after_finish(code: i32, finished: io::Result<()>) -> i32 {
+    if code != 0_i32 {
+        return code;
+    }
+    match check_stdout_write(finished) {
+        Ok(()) => 0,
+        Err(exit) => exit,
     }
 }

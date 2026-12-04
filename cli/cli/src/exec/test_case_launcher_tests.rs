@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
+use dx_plan::disk::WARN_BELOW_ENV;
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
 
@@ -88,7 +89,7 @@ fn run(
         .env("PATH", bin.as_os_str())
         .env("HOME", &base)
         .env("TMPDIR", &tmp)
-        .env(dx_plan::disk::WARN_BELOW_ENV, "0")
+        .env(WARN_BELOW_ENV, "0")
         .env("FAKE_BEP", bep)
         .env("FAKE_EXIT", exit.to_string())
         .stdin(Stdio::null())
@@ -112,7 +113,7 @@ fn run(
     )
 }
 
-fn of_kind<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
+fn of_kind<'input>(events: &'input [Value], kind: &str) -> Vec<&'input Value> {
     events
         .iter()
         .filter(|event| event["event"] == kind)
@@ -122,7 +123,7 @@ fn of_kind<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
 #[test]
 fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     let (code, events, err, report, results) = run("FAILED", false, 3);
-    assert_eq!(code, Some(3), "{events:?}\n{err}");
+    assert_eq!(code, Some(3_i32), "{events:?}\n{err}");
     assert!(of_kind(&events, "test_case").is_empty(), "{events:?}");
     let outcomes = of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{events:?}");
@@ -144,16 +145,16 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     assert_eq!(finished["event"], json!("command_finished"));
     assert_eq!(finished["results_complete"], json!(true));
     for (count, want) in [
-        ("passed", 1),
-        ("failed", 1),
-        ("cached", 1),
-        ("skipped", 0),
-        ("no_cases", 0),
+        ("passed", 1_i32),
+        ("failed", 1_i32),
+        ("cached", 1_i32),
+        ("skipped", 0_i32),
+        ("no_cases", 0_i32),
     ] {
         assert_eq!(finished["tests"][count], json!(want), "{count}: {finished}");
     }
-    let results = results.expect("results report");
-    let cases: Vec<(String, String, String)> = results["results"]
+    let results_2 = results.expect("results report");
+    let cases: Vec<(String, String, String)> = results_2["results"]
         .as_array()
         .expect("results")
         .iter()
@@ -183,17 +184,17 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     let mut cases = cases;
     want.sort();
     cases.sort();
-    assert_eq!(cases, want, "{results}");
-    let report = report.expect("junit report");
+    assert_eq!(cases, want, "{results_2}");
+    let report_2 = report.expect("junit report");
     for name in ["parses", "later", "adds", "divides"] {
-        assert!(report.contains(&format!("name=\"{name}\"")), "{report}");
+        assert!(report_2.contains(&format!("name=\"{name}\"")), "{report_2}");
     }
 }
 
 #[test]
 fn a_removed_report_in_a_renamed_consumer_is_incomplete() {
     let (code, events, err, _, _) = run("PASSED", true, 0);
-    assert_eq!(code, Some(1), "{events:?}\n{err}");
+    assert_eq!(code, Some(1_i32), "{events:?}\n{err}");
     let outcomes = of_kind(&events, "test_outcome");
     let warm = outcomes
         .iter()
@@ -210,5 +211,5 @@ fn a_removed_report_in_a_renamed_consumer_is_incomplete() {
     );
     let finished = events.last().expect("events");
     assert_eq!(finished["results_complete"], json!(false));
-    assert_eq!(finished["exit_code"], json!(1));
+    assert_eq!(finished["exit_code"], json!(1_i32));
 }

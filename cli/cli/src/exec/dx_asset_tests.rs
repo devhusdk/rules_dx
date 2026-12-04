@@ -2,29 +2,30 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::*;
+use std::fs;
 
 const VERSION: &str = "1.2.3";
 const BINARY: &[u8] = b"pinned dx binary";
 
 struct Fixture {
     _dir: tempfile::TempDir,
-    workspace: PathBuf,
     cache: PathBuf,
     exe: PathBuf,
+    workspace: PathBuf,
 }
 
 fn fixture(module: Option<&str>, pins: Option<&str>) -> Fixture {
     let dir = tempfile::tempdir().expect("tempdir");
     let workspace = dir.path().join("ws");
-    std::fs::create_dir_all(workspace.join(".dx")).expect("workspace");
+    fs::create_dir_all(workspace.join(".dx")).expect("workspace");
     if let Some(module) = module {
-        std::fs::write(workspace.join("MODULE.bazel"), module).expect("module");
+        fs::write(workspace.join("MODULE.bazel"), module).expect("module");
     }
     if let Some(pins) = pins {
-        std::fs::write(workspace.join(protocol::VERSION_FILE), pins).expect("pins");
+        fs::write(workspace.join(protocol::VERSION_FILE), pins).expect("pins");
     }
     let exe = dir.path().join("dx");
-    std::fs::write(&exe, BINARY).expect("exe");
+    fs::write(&exe, BINARY).expect("exe");
     Fixture {
         cache: dir.path().join("cache"),
         workspace,
@@ -74,7 +75,7 @@ fn places_the_running_dx_when_it_matches_the_pin() {
             path: path.clone(),
         }
     );
-    assert_eq!(std::fs::read(&path).expect("cached file"), BINARY);
+    assert_eq!(fs::read(&path).expect("cached file"), BINARY);
     assert_eq!(
         run(&fixture, "linux", "x86_64").expect("again"),
         Cached::Present {
@@ -170,23 +171,23 @@ fn json_output_carries_the_notice_and_errors_fail_the_step() {
     )
     .expect("written");
     assert!(ok);
-    let out = String::from_utf8(out).expect("utf8");
-    assert!(out.contains("\"code\":\"dx_not_cached\""), "{out}");
-    assert!(out.contains("\"severity\":\"info\""), "{out}");
-    let mut out = Vec::new();
+    let out_2 = String::from_utf8(out).expect("utf8");
+    assert!(out_2.contains("\"code\":\"dx_not_cached\""), "{out_2}");
+    assert!(out_2.contains("\"severity\":\"info\""), "{out_2}");
+    let mut out_2 = Vec::new();
     let mut err = Vec::new();
-    let ok = report(
+    let ok_2 = report(
         &Err("disk full".to_owned()),
         OutputMode::Text { quiet: false },
-        &mut out,
+        &mut out_2,
         &mut err,
     )
     .expect("written");
-    assert!(!ok);
-    assert!(out.is_empty());
-    let err = String::from_utf8(err).expect("utf8");
+    assert!(!ok_2);
+    assert!(out_2.is_empty());
+    let err_2 = String::from_utf8(err).expect("utf8");
     assert!(
-        err.contains("dx: warning: dx_not_cached: could not cache dx: disk full"),
-        "{err}"
+        err_2.contains("dx: warning: dx_not_cached: could not cache dx: disk full"),
+        "{err_2}"
     );
 }

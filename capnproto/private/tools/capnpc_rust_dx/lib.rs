@@ -151,7 +151,7 @@ fn resolve_provides(
             if let Some(krate) = provide.get(path) {
                 map.insert(id, krate.clone());
             } else if path == STD_SCHEMA {
-                map.insert(id, "capnp".to_string());
+                map.insert(id, "capnp".to_owned());
             } else if path.starts_with(STD_PREFIX) {
             } else {
                 return Err(format!(
@@ -358,13 +358,13 @@ mod tests {
         let reader = message
             .get_root_as_reader::<code_generator_request::Reader<'_>>()
             .unwrap();
-        let own = BTreeSet::from(["a/mine.capnp".to_string()]);
+        let own = BTreeSet::from(["a/mine.capnp".to_owned()]);
         assert!(resolve_provides(reader, &own, &BTreeMap::new()).is_err());
     }
 
     #[test]
     fn duplicate_module_stems_fail() {
-        let own = vec!["a/common.capnp".to_string(), "b/common.capnp".to_string()];
+        let own = vec!["a/common.capnp".to_owned(), "b/common.capnp".to_owned()];
         let err = owned_modules(&own).unwrap_err();
         assert!(err.contains("common_capnp"), "{err}");
     }
@@ -407,8 +407,8 @@ mod tests {
             parse_args(&roots).unwrap().import_paths,
             [PathBuf::from("i1"), PathBuf::from("i2")]
         );
-        assert!(parse_args(&["--bogus".to_string()]).is_err());
-        let mut bad = ok.clone();
+        assert!(parse_args(&["--bogus".to_owned()]).is_err());
+        let mut bad = ok;
         bad.push("--provide".into());
         bad.push("nocrate".into());
         assert!(parse_args(&bad).is_err());
@@ -416,7 +416,7 @@ mod tests {
 
     #[test]
     fn lib_rs_lists_modules_with_paths() {
-        let modules = owned_modules(&["p/a.capnp".to_string()]).unwrap();
+        let modules = owned_modules(&["p/a.capnp".to_owned()]).unwrap();
         let text = lib_rs(&modules).unwrap();
         assert!(
             text.contains("#[path = \"p/a_capnp.rs\"]\npub mod a_capnp;"),

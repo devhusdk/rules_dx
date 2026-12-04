@@ -185,7 +185,7 @@ Without a remote cache, no config is passed.
 
 For more, see [Remote cache](remote-cache.md).
 
-The workflow uses no GitHub Actions caches. Bazel downloads and Bazelisk are fetched fresh in each job.
+Without a remote cache, the workflow keeps the Bazelisk, Bazel disk and repository caches in GitHub Actions caches, keyed on `MODULE.bazel.lock` and the Bazel version. With a remote cache it uses no GitHub Actions caches. Pull requests from forks have no secrets, so they take the first path.
 
 ## Inputs
 

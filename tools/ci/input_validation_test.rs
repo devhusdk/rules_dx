@@ -740,3 +740,125 @@ fn ci_nightly_issue_lookup_does_not_hide_gh_failures() {
         );
     }
 }
+
+const SETUP_ACTION: &str = ".github/actions/setup-bazel/action.yml";
+const PRESET_STEP: &str = "Write the Bazel preset layers";
+const MACOS_DISK_STEP: &str = "Free preinstalled macOS content";
+
+fn consumer_jobs() -> Vec<(String, Value)> {
+    ci_workflow::jobs(CONSUMER_WORKFLOW).unwrap()
+}
+
+fn step_named<'a>(job: &'a Value, name: &str) -> Option<&'a Value> {
+    ci_workflow::steps_of(job)
+        .iter()
+        .find(|step| step["name"].as_str() == Some(name))
+}
+
+fn setup_bazel_steps(job: &Value) -> Vec<&Value> {
+    ci_workflow::steps_of(job)
+        .iter()
+        .filter(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
+        })
+        .collect()
+}
+
+#[test]
+fn consumer_jobs_keep_local_caches_only_without_a_remote_cache() {
+    let local = "${{ env.BAZEL_CONFIG == '' }}";
+    let mut seen = 0;
+    for (id, job) in consumer_jobs() {
+        for setup in setup_bazel_steps(&job) {
+            seen += 1;
+            for key in ["bazelisk-cache", "disk-cache", "repository-cache"] {
+                assert_eq!(setup["with"][key].as_str(), Some(local), "{id}: {key}");
+            }
+        }
+    }
+    assert!(seen > 0, "no setup-bazel step found");
+}
+
+#[test]
+fn the_setup_bazel_action_keeps_local_caches_when_asked() {
+    let action = ci_workflow::parse(SETUP_ACTION, &read_runfiles(SETUP_ACTION)).unwrap();
+    let steps = action["runs"]["steps"].as_array().unwrap();
+    let setup = steps
+        .iter()
+        .find(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
+        })
+        .expect("the action runs setup-bazel");
+    for key in ["bazelisk-cache", "disk-cache", "repository-cache"] {
+        assert_eq!(
+            setup["with"][key].as_str(),
+            Some("${{ inputs.local-cache }}"),
+            "{key}"
+        );
+    }
+    assert_eq!(
+        action["inputs"]["local-cache"]["default"].as_str(),
+        Some("false")
+    );
+    let check = ci_check_job();
+    let used = ci_workflow::steps_of(&check)
+        .iter()
+        .find(|step| step["uses"].as_str() == Some("./.github/actions/setup-bazel"))
+        .expect("check sets up Bazel");
+    assert_eq!(
+        used["with"]["local-cache"].as_str(),
+        Some("${{ env.BAZEL_CONFIG == '' }}")
+    );
+}
+
+#[test]
+fn validate_does_not_build_dx_for_the_preset_layers() {
+    let jobs = consumer_jobs();
+    let validate = &jobs.iter().find(|(id, _)| id == "validate").unwrap().1;
+    assert!(step_named(validate, PRESET_STEP).is_none());
+}
+
+#[test]
+fn preset_layers_build_dx_with_the_flags_of_the_later_steps() {
+    let jobs = consumer_jobs();
+    let checks = &jobs.iter().find(|(id, _)| id == "checks").unwrap().1;
+    let step = step_named(checks, PRESET_STEP).expect("checks writes the preset layers");
+    let flags = "set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS";
+    assert!(
+        ci_workflow::step_code(step)
+            .iter()
+            .flat_map(|code| code.lines())
+            .any(|line| line.trim() == flags)
+    );
+}
+
+#[test]
+fn macos_matrix_jobs_free_disk_before_setting_up_bazel() {
+    let jobs = consumer_jobs();
+    for id in ["checks", "security-audit"] {
+        let job = &jobs.iter().find(|(name, _)| name == id).unwrap().1;
+        let steps = ci_workflow::steps_of(job);
+        let free = steps
+            .iter()
+            .position(|step| step["name"].as_str() == Some(MACOS_DISK_STEP))
+            .unwrap_or_else(|| panic!("{id} frees macOS disk"));
+        let setup = steps
+            .iter()
+            .position(|step| {
+                step["uses"]
+                    .as_str()
+                    .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
+            })
+            .unwrap();
+        assert!(free < setup, "{id}");
+        assert_eq!(
+            steps[free]["if"].as_str(),
+            Some("${{ runner.os == 'macOS' }}"),
+            "{id}"
+        );
+    }
+}

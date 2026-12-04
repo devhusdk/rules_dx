@@ -24,10 +24,10 @@ mod tests;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Diagnostic {
-    /// The 1-based column.
-    pub col: u64,
     /// The server's diagnostic code, empty when it gave none.
     pub code: String,
+    /// The 1-based column.
+    pub col: u64,
     /// The file the diagnostic belongs to.
     pub file: PathBuf,
     /// The 1-based line.
@@ -88,7 +88,10 @@ impl Link {
     }
 }
 
-fn answer_request<W: Write>(out: &mut W, message: &Value) -> Result<(), String> {
+fn answer_request<W>(out: &mut W, message: &Value) -> Result<(), String>
+where
+    W: Write,
+{
     if message.get("method").is_some() && message.get("id").is_some() {
         write_message(
             out,
@@ -125,7 +128,7 @@ where
     let latest = collect(&link, &mut server_in, &by_uri, options.quiet)?;
     drop(send(
         &mut server_in,
-        &json!({"jsonrpc": "2.0", "id": 2_i32, "method": "shutdown"}),
+        &json!({"jsonrpc": "2.0", "id": 2i32, "method": "shutdown"}),
     ));
     drop(send(
         &mut server_in,
@@ -134,12 +137,15 @@ where
     Ok(latest.into_values().flatten().collect())
 }
 
-fn collect<W: Write>(
+fn collect<W>(
     link: &Link,
     server_in: &mut W,
     by_uri: &BTreeMap<String, PathBuf>,
     quiet: Duration,
-) -> Result<BTreeMap<String, Vec<Diagnostic>>, String> {
+) -> Result<BTreeMap<String, Vec<Diagnostic>>, String>
+where
+    W: Write,
+{
     let mut latest: BTreeMap<String, Vec<Diagnostic>> = BTreeMap::new();
     let mut last_publish = Instant::now();
     loop {
@@ -154,7 +160,7 @@ fn collect<W: Write>(
                 by_uri.len()
             ));
         }
-        let Some(message) = link.recv(Duration::from_millis(50_u64))? else {
+        let Some(message) = link.recv(Duration::from_millis(50u64))? else {
             continue;
         };
         if message.get("method") == Some(&json!("textDocument/publishDiagnostics")) {
@@ -184,14 +190,14 @@ fn diagnostics_from(file: &Path, params: &Value) -> Vec<Diagnostic> {
             line: item
                 .pointer("/range/start/line")
                 .and_then(Value::as_u64)
-                .unwrap_or(0_u64)
-                .saturating_add(1_u64),
+                .unwrap_or(0u64)
+                .saturating_add(1u64),
             col: item
                 .pointer("/range/start/character")
                 .and_then(Value::as_u64)
-                .unwrap_or(0_u64)
-                .saturating_add(1_u64),
-            severity: item["severity"].as_u64().unwrap_or(1_u64),
+                .unwrap_or(0u64)
+                .saturating_add(1u64),
+            severity: item["severity"].as_u64().unwrap_or(1u64),
             code: item["code"].as_str().map_or_else(
                 || {
                     if item["code"].is_null() {
@@ -242,17 +248,17 @@ pub fn file_uri(path: &Path) -> String {
     if !text.starts_with('/') {
         uri.push('/');
     }
-    let drive = text.as_bytes().get(1_usize) == Some(&b':');
+    let drive = text.as_bytes().get(1usize) == Some(&b':');
     for (index, byte) in text.bytes().enumerate() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
                 uri.push(char::from(byte));
             }
-            b':' if drive && index == 1_usize => uri.push(':'),
+            b':' if drive && index == 1usize => uri.push(':'),
             _ => {
                 uri.push('%');
                 uri.extend(
-                    [byte >> 4_u8, byte & 0x0F]
+                    [byte >> 4u8, byte & 0x0F]
                         .into_iter()
                         .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
                         .map(|digit| digit.to_ascii_uppercase()),
@@ -263,10 +269,13 @@ pub fn file_uri(path: &Path) -> String {
     uri
 }
 
-fn handshake<W: Write>(link: &Link, server_in: &mut W) -> Result<(), String> {
+fn handshake<W>(link: &Link, server_in: &mut W) -> Result<(), String>
+where
+    W: Write,
+{
     send(
         server_in,
-        &json!({"jsonrpc": "2.0", "id": 1_i32, "method": "initialize", "params": {
+        &json!({"jsonrpc": "2.0", "id": 1i32, "method": "initialize", "params": {
             "processId": process::id(),
             "rootUri": Value::Null,
             "capabilities": {
@@ -276,9 +285,9 @@ fn handshake<W: Write>(link: &Link, server_in: &mut W) -> Result<(), String> {
         }}),
     )?;
     loop {
-        match link.recv(Duration::from_millis(100_u64))? {
+        match link.recv(Duration::from_millis(100u64))? {
             Some(message)
-                if message.get("id") == Some(&json!(1_i32)) && message.get("method").is_none() =>
+                if message.get("id") == Some(&json!(1i32)) && message.get("method").is_none() =>
             {
                 if message.get("error").is_some() {
                     return Err(format!(
@@ -301,11 +310,14 @@ fn handshake<W: Write>(link: &Link, server_in: &mut W) -> Result<(), String> {
     )
 }
 
-fn open_files<W: Write>(
+fn open_files<W>(
     server_in: &mut W,
     files: &[PathBuf],
     language_id: &str,
-) -> Result<BTreeMap<String, PathBuf>, String> {
+) -> Result<BTreeMap<String, PathBuf>, String>
+where
+    W: Write,
+{
     let mut by_uri = BTreeMap::new();
     for file in files {
         let text = fs::read_to_string(file)
@@ -318,7 +330,7 @@ fn open_files<W: Write>(
                 "textDocument": {
                     "uri": uri,
                     "languageId": language_id,
-                    "version": 1_i32,
+                    "version": 1i32,
                     "text": text,
                 },
             }}),
@@ -333,7 +345,10 @@ fn open_files<W: Write>(
 /// Fails on a read error, on a message without `Content-Length`, on non-LSP output from the
 /// server, and on a body that is not JSON.
 #[inline]
-pub fn read_message<R: BufRead>(input: &mut R) -> io::Result<Option<Value>> {
+pub fn read_message<R>(input: &mut R) -> io::Result<Option<Value>>
+where
+    R: BufRead,
+{
     let mut content_length = None;
     loop {
         let mut raw = String::new();
@@ -346,28 +361,31 @@ pub fn read_message<R: BufRead>(input: &mut R) -> io::Result<Option<Value>> {
         }
         if let Some(value) = line.strip_prefix("Content-Length:") {
             content_length = value.trim().parse::<usize>().ok();
-        } else if !line.to_ascii_lowercase().starts_with("content-type:") {
-            let mut text = line.to_owned();
-            for _ in 0_i32..3_i32 {
-                let mut more = String::new();
-                if input.read_line(&mut more).unwrap_or(0_usize) == 0 {
-                    break;
-                }
-                text.push_str(" | ");
-                text.push_str(more.trim_end());
-            }
-            let mut end = text.len().min(400_usize);
-            while !text.is_char_boundary(end) {
-                end = end.saturating_sub(1);
-            }
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!(
-                    "server wrote non-LSP output: {}",
-                    text.get(..end).unwrap_or_default()
-                ),
-            ));
+            continue;
         }
+        if line.to_ascii_lowercase().starts_with("content-type:") {
+            continue;
+        }
+        let mut text = line.to_owned();
+        for _ in 0i32..3i32 {
+            let mut more = String::new();
+            if input.read_line(&mut more).unwrap_or(0usize) == 0 {
+                break;
+            }
+            text.push_str(" | ");
+            text.push_str(more.trim_end());
+        }
+        let mut end = text.len().min(400usize);
+        while !text.is_char_boundary(end) {
+            end = end.saturating_sub(1);
+        }
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "server wrote non-LSP output: {}",
+                text.get(..end).unwrap_or_default()
+            ),
+        ));
     }
     let Some(size) = content_length else {
         return Err(io::Error::new(
@@ -375,18 +393,24 @@ pub fn read_message<R: BufRead>(input: &mut R) -> io::Result<Option<Value>> {
             "message without Content-Length",
         ));
     };
-    let mut body = vec![0_u8; size];
+    let mut body = vec![0u8; size];
     input.read_exact(&mut body)?;
     serde_json::from_slice(&body)
         .map(Some)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-fn send<W: Write>(out: &mut W, message: &Value) -> Result<(), String> {
+fn send<W>(out: &mut W, message: &Value) -> Result<(), String>
+where
+    W: Write,
+{
     write_message(out, message).map_err(|error| format!("write to server: {error}"))
 }
 
-fn spawn_reader<R: Read + Send + 'static>(server_out: R) -> Receiver<Result<Value, String>> {
+fn spawn_reader<R>(server_out: R) -> Receiver<Result<Value, String>>
+where
+    R: Read + Send + 'static,
+{
     let (sender, receiver) = mpsc::channel();
     drop(thread::spawn(move || {
         let mut reader = BufReader::new(server_out);
@@ -413,7 +437,10 @@ fn spawn_reader<R: Read + Send + 'static>(server_out: R) -> Receiver<Result<Valu
 /// # Errors
 /// Fails when the write or the flush fails.
 #[inline]
-pub fn write_message<W: Write>(out: &mut W, message: &Value) -> io::Result<()> {
+pub fn write_message<W>(out: &mut W, message: &Value) -> io::Result<()>
+where
+    W: Write,
+{
     let body = message.to_string();
     write!(out, "Content-Length: {}\r\n\r\n{}", body.len(), body)?;
     out.flush()

@@ -14,8 +14,8 @@ const USAGE: &str = "usage: lsp_check [--language-id ID] [--quiet-ms N] [--timeo
 
 fn parse(args: &[String]) -> Result<(Options, Vec<String>, Vec<PathBuf>), String> {
     let mut options = Options {
-        quiet: Duration::from_millis(1500_u64),
-        timeout: Duration::from_secs(45_u64),
+        quiet: Duration::from_millis(1500u64),
+        timeout: Duration::from_secs(45u64),
         language_id: String::new(),
     };
     let mut remaining = args.iter();
@@ -85,7 +85,7 @@ fn run(args: &[String]) -> Result<bool, String> {
     let drain = thread::spawn(move || {
         let mut reader = BufReader::new(stderr);
         let mut line = Vec::new();
-        while reader.read_until(b'\n', &mut line).unwrap_or(0_usize) > 0 {
+        while reader.read_until(b'\n', &mut line).unwrap_or(0usize) > 0 {
             drop(io::stderr().write_all(&line));
             if let Ok(mut text) = collected.lock() {
                 text.push_str(&String::from_utf8_lossy(&line));
@@ -100,7 +100,7 @@ fn run(args: &[String]) -> Result<bool, String> {
     drop(drain.join());
     let headers = server_stderr
         .lock()
-        .map(|text| exception_headers(&text, 8_usize))
+        .map(|text| exception_headers(&text, 8usize))
         .unwrap_or_default();
     let found = result.map_err(|error| {
         let mut message = exit.flatten().map_or_else(
@@ -132,22 +132,22 @@ fn run(args: &[String]) -> Result<bool, String> {
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     match run(args) {
-        Ok(true) => 0_i32,
-        Ok(false) => 1_i32,
+        Ok(true) => 0i32,
+        Ok(false) => 1i32,
         Err(error) => {
             drop(writeln!(io::stderr(), "lsp_check: {error}\n{USAGE}"));
-            2_i32
+            2i32
         }
     }
 }
 // LCOV_EXCL_STOP - reason: end thin shim, issue: 6553
 
 fn wait_briefly(child: &mut Child) -> Option<ExitStatus> {
-    for _ in 0_i32..40_i32 {
+    for _ in 0i32..40i32 {
         if let Ok(Some(status)) = child.try_wait() {
             return Some(status);
         }
-        thread::sleep(Duration::from_millis(50_u64));
+        thread::sleep(Duration::from_millis(50u64));
     }
     None
 }

@@ -26,7 +26,7 @@ fn fake_server(
                 ));
                 drop(write_message(
                     &mut out,
-                    &json!({"jsonrpc": "2.0", "id": 99_i32, "method": "client/registerCapability", "params": {}}),
+                    &json!({"jsonrpc": "2.0", "id": 99i32, "method": "client/registerCapability", "params": {}}),
                 ));
                 if crash_after_initialize {
                     // Closing only the output keeps later client writes from failing with a broken pipe.
@@ -59,8 +59,8 @@ fn note(uri: &str, diagnostics: &Value) -> Value {
 
 fn options() -> Options {
     Options {
-        quiet: Duration::from_millis(100_u64),
-        timeout: Duration::from_secs(5_u64),
+        quiet: Duration::from_millis(100u64),
+        timeout: Duration::from_secs(5u64),
         language_id: "pkl".to_owned(),
     }
 }
@@ -79,8 +79,8 @@ fn collects_diagnostics_and_shuts_down() {
         |uri| {
             Some(note(
                 uri,
-                &json!([{"range": {"start": {"line": 2_i32, "character": 4_i32}},
-                    "severity": 2_i32, "code": "unused", "message": "unused local"}]),
+                &json!([{"range": {"start": {"line": 2i32, "character": 4i32}},
+                    "severity": 2i32, "code": "unused", "message": "unused local"}]),
             ))
         },
         false,
@@ -133,7 +133,7 @@ fn later_publish_replaces_earlier_one() {
     let found = check(reader, writer, &[file], &options()).unwrap();
     assert_eq!(
         (found.len(), found[0].line, found[0].severity),
-        (1_usize, 1_u64, 1_u64)
+        (1usize, 1u64, 1u64)
     );
 }
 
@@ -142,7 +142,7 @@ fn silent_server_fails_closed_on_timeout() {
     let (_scratch, file) = temp_file("silent", "x = 1\n");
     let (writer, reader, _handle) = fake_server(|_| None, false);
     let mut short = options();
-    short.timeout = Duration::from_millis(300_u64);
+    short.timeout = Duration::from_millis(300u64);
     let error = check(reader, writer, &[file], &short).unwrap_err();
     assert!(error.contains("timed out"), "{error}");
 }
@@ -234,15 +234,15 @@ Caused by: java.nio.file.InvalidPathException: bad path\n\
 java.lang.IllegalStateException: boom\n\
 kotlin.UninitializedPropertyAccessException: lateinit\n";
     assert_eq!(
-        exception_headers(stderr, 2_usize),
+        exception_headers(stderr, 2usize),
         vec![
             "java.lang.IllegalStateException: boom".to_owned(),
             "Caused by: java.nio.file.InvalidPathException: bad path".to_owned(),
         ]
     );
-    assert_eq!(exception_headers(stderr, 8_usize).len(), 3_usize);
+    assert_eq!(exception_headers(stderr, 8usize).len(), 3usize);
     assert_eq!(
-        exception_headers("\tat x.Error(E.kt:1)\n", 8_usize),
+        exception_headers("\tat x.Error(E.kt:1)\n", 8usize),
         Vec::<String>::new()
     );
 }

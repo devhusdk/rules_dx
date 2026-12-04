@@ -1,17 +1,10 @@
 use super::ReportError;
-use std::str;
 
-/// Validate lcov.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
 pub fn validate_lcov(bytes: &[u8]) -> Result<(), ReportError> {
     let invalid = |detail: String| ReportError::InvalidLcov { detail };
     let text =
-        core::str::from_utf8(bytes).map_err(|err| invalid(format!("LCOV is not UTF-8: {err}")))?;
-    dx_lcov::validate_lcov_report(text).map_err(|err| invalid(err.to_string()))
+        std::str::from_utf8(bytes).map_err(|e| invalid(format!("LCOV is not UTF-8: {e}")))?;
+    dx_lcov::validate_lcov_report(text).map_err(|e| invalid(e.to_string()))
 }
 
 #[cfg(test)]

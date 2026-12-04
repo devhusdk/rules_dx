@@ -1,44 +1,36 @@
-//! Times affected-test selection cold, warm and after a BUILD edit.
-
-use core::cell::Cell;
-use core::hint::black_box;
-use core::time::Duration;
-use std::io::{self, Write as _};
+use std::cell::Cell;
+use std::hint::black_box;
+use std::io;
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use dx_adopt::{ChangeKind, GitChange};
-use dx_plan::plan::registry::all_aspect_labels;
 use dx_plan::resolve::{PersistentGraphQuery, QueryResult, QueryRunner, resolve_affected};
 use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout};
 
-const CHANGED: usize = 7;
 const PACKAGES: usize = 200;
 const ROUNDS: u32 = 20;
+const CHANGED: usize = 7;
 
 struct CountingQuery {
-    calls: Cell<usize>,
     graph: Vec<u8>,
+    calls: Cell<usize>,
 }
 
 impl QueryRunner for CountingQuery {
     fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        self.calls.set(self.calls.get().saturating_add(1));
+        self.calls.set(self.calls.get() + 1);
         Ok(QueryResult {
             code: Some(0),
             stdout: self.graph.clone(),
             stderr: Vec::new(),
         })
     }
-
-    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-        None
-    }
 }
 
 fn graph() -> Vec<u8> {
-    let mut lines = Vec::with_capacity(PACKAGES.saturating_mul(2));
+    let mut lines = Vec::with_capacity(PACKAGES * 2);
     for n in 0..PACKAGES {
         let lib = format!("//pkg_{n}:lib");
         lines.push(graph_rule(&lib, &[&format!("//pkg_{n}:lib.txt")], &[]));
@@ -68,7 +60,7 @@ fn select(root: &Path, bazel: &CountingQuery) -> Result<Vec<String>, String> {
         kind: ChangeKind::Modified,
     }];
     let runner = PersistentGraphQuery::new(bazel);
-    let aspects = all_aspect_labels();
+    let aspects = dx_plan::plan::registry::all_aspect_labels();
     let mut selection = resolve_affected(&changes, root, &runner, &[], &aspects, None)
         .map_err(|error| error.to_string())?;
     let graph = selection
@@ -83,7 +75,7 @@ fn timed_select(root: &Path, bazel: &CountingQuery, queries: usize) -> Result<Du
     let start = Instant::now();
     let tests = black_box(select(root, bazel)?);
     let elapsed = start.elapsed();
-    let ran = bazel.calls.get().saturating_sub(before);
+    let ran = bazel.calls.get() - before;
     if ran != queries {
         return Err(format!("expected {queries} Bazel queries, ran {ran}"));
     }
@@ -95,11 +87,10 @@ fn timed_select(root: &Path, bazel: &CountingQuery, queries: usize) -> Result<Du
 }
 
 fn report(name: &str, per_iter: Duration) {
-    drop(writeln!(
-        io::stdout(),
+    println!(
         "test {name} ... bench: {} ns/iter (+/- 0)",
         per_iter.as_nanos()
-    ));
+    );
 }
 
 fn run() -> Result<(), String> {
@@ -107,23 +98,20 @@ fn run() -> Result<(), String> {
     let root = scratch.path();
     workspace(root)?;
     let bazel = CountingQuery {
-        calls: Cell::new(0),
         graph: graph(),
+        calls: Cell::new(0),
     };
     report("affected_tests_cold", timed_select(root, &bazel, 1)?);
 
     let mut warm = Duration::ZERO;
     for _ in 0..ROUNDS {
-        warm = warm.saturating_add(timed_select(root, &bazel, 0)?);
+        warm += timed_select(root, &bazel, 0)?;
     }
-    report(
-        "affected_tests_warm",
-        warm.checked_div(ROUNDS).ok_or("ROUNDS must be non-zero")?,
-    );
+    report("affected_tests_warm", warm / ROUNDS);
 
     dx_test_scratch::write(root, "pkg_0/BUILD.bazel", "# edit\n")?;
     report("affected_tests_build_edit", timed_select(root, &bazel, 1)?);
-    let _settled: Duration = timed_select(root, &bazel, 0)?;
+    timed_select(root, &bazel, 0)?;
     Ok(())
 }
 
@@ -131,7 +119,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            drop(writeln!(io::stderr(), "affected_bench: {error}"));
+            eprintln!("affected_bench: {error}");
             ExitCode::FAILURE
         }
     }

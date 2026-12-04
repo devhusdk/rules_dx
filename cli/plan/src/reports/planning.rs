@@ -1,115 +1,83 @@
-use alloc::collections::BTreeSet;
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 use super::ReportError;
 use crate::args::{Command, ReportRequest};
 use crate::plan::spec;
 use dx_output::{OutputError, OutputMode, check_output_conflict};
-use std::fs;
-use std::fs::OpenOptions;
-use std::io::Result;
-use std::process;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering;
 
-/// Standard format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StandardFormat {
-    /// Sarif.
     Sarif,
-    /// Junit.
     Junit,
-    /// Lcov.
     Lcov,
-    /// Sources.
     Sources,
-    /// Failures.
     Failures,
-    /// Results.
     Results,
-    /// Spdx.
     Spdx,
-    /// Cyclonedx.
     Cyclonedx,
 }
 
 impl StandardFormat {
-    /// Name.
     #[must_use]
-    #[inline]
     pub fn name(self) -> &'static str {
         match self {
-            Self::Sarif => "sarif",
-            Self::Junit => "junit",
-            Self::Lcov => "lcov",
-            Self::Sources => "sources",
-            Self::Failures => "failures",
-            Self::Results => "results",
-            Self::Spdx => "spdx",
-            Self::Cyclonedx => "cyclonedx",
+            StandardFormat::Sarif => "sarif",
+            StandardFormat::Junit => "junit",
+            StandardFormat::Lcov => "lcov",
+            StandardFormat::Sources => "sources",
+            StandardFormat::Failures => "failures",
+            StandardFormat::Results => "results",
+            StandardFormat::Spdx => "spdx",
+            StandardFormat::Cyclonedx => "cyclonedx",
         }
     }
 
-    /// Parse.
     #[must_use]
-    #[inline]
     pub fn parse(text: &str) -> Option<Self> {
         match text {
-            "sarif" => Some(Self::Sarif),
-            "junit" => Some(Self::Junit),
-            "lcov" => Some(Self::Lcov),
-            "sources" => Some(Self::Sources),
-            "failures" => Some(Self::Failures),
-            "results" => Some(Self::Results),
-            "spdx" => Some(Self::Spdx),
-            "cyclonedx" => Some(Self::Cyclonedx),
+            "sarif" => Some(StandardFormat::Sarif),
+            "junit" => Some(StandardFormat::Junit),
+            "lcov" => Some(StandardFormat::Lcov),
+            "sources" => Some(StandardFormat::Sources),
+            "failures" => Some(StandardFormat::Failures),
+            "results" => Some(StandardFormat::Results),
+            "spdx" => Some(StandardFormat::Spdx),
+            "cyclonedx" => Some(StandardFormat::Cyclonedx),
             _ => None,
         }
     }
 }
 
-/// Format names.
 #[must_use]
-#[inline]
 pub fn format_names(formats: &[StandardFormat]) -> Vec<&'static str> {
     formats.iter().map(|format| format.name()).collect()
 }
 
-/// Destination.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Destination {
-    /// Stdout.
     Stdout,
-    /// File.
     File(String),
 }
 
 impl Destination {
-    /// Display.
     #[must_use]
-    #[inline]
     pub fn display(&self) -> &str {
         match self {
-            Self::Stdout => "-",
-            Self::File(path) => path,
+            Destination::Stdout => "-",
+            Destination::File(path) => path,
         }
     }
 }
 
-/// Planned report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedReport {
-    /// Format.
     pub format: StandardFormat,
-    /// Destination.
     pub destination: Destination,
-    /// Path.
     pub path: Option<PathBuf>,
 }
 
-/// Resolve destination.
 #[must_use]
-#[inline]
 pub fn resolve_destination(workspace: &Path, raw: &str) -> PathBuf {
     let candidate = Path::new(raw);
     let joined = if candidate.is_absolute() {
@@ -149,10 +117,10 @@ fn normalize_lexical(path: &Path) -> PathBuf {
 }
 
 fn identity_key(resolved: &Path) -> PathBuf {
-    let anchored = if let Ok(canonical) = fs::canonicalize(resolved) {
+    let anchored = if let Ok(canonical) = std::fs::canonicalize(resolved) {
         canonical
     } else if let Some(parent) = resolved.parent() {
-        match fs::canonicalize(parent) {
+        match std::fs::canonicalize(parent) {
             Ok(canonical_parent) => match resolved.file_name() {
                 Some(name) => canonical_parent.join(name),
                 None => resolved.to_path_buf(),
@@ -176,10 +144,10 @@ fn directory_ignores_case(dir: &Path) -> bool {
     probe_case_insensitive(dir).unwrap_or(cfg!(any(windows, target_os = "macos")))
 }
 
-fn probe_case_insensitive(dir: &Path) -> Result<bool> {
-    let lower = format!(".dx-case-probe-{}-{}", process::id(), probe_counter());
+fn probe_case_insensitive(dir: &Path) -> std::io::Result<bool> {
+    let lower = format!(".dx-case-probe-{}-{}", std::process::id(), probe_counter());
     let probe = dir.join(&lower);
-    OpenOptions::new()
+    std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&probe)?;
@@ -189,8 +157,8 @@ fn probe_case_insensitive(dir: &Path) -> Result<bool> {
 }
 
 fn probe_counter() -> u64 {
-    static COUNTER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-    COUNTER.fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 fn stdout_conflict(error: OutputError) -> ReportError {
@@ -226,12 +194,6 @@ fn stdout_conflict(error: OutputError) -> ReportError {
     }
 }
 
-/// Plan reports.
-///
-/// # Errors
-///
-/// Returns an error when the operation fails.
-#[inline]
 pub fn plan_reports(
     workspace: &Path,
     command: Command,
@@ -295,15 +257,14 @@ pub fn plan_reports(
         .filter(|report| report.destination == Destination::Stdout)
         .count();
     check_output_conflict(mode, stdout_reports).map_err(stdout_conflict)?;
-    planned.sort_by(|left, right| {
-        (left.format, left.destination.display()).cmp(&(right.format, right.destination.display()))
+    planned.sort_by(|a, b| {
+        (a.format, a.destination.display()).cmp(&(b.format, b.destination.display()))
     });
     Ok(planned)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use super::*;
 
     fn requests(pairs: &[(&str, &str)]) -> Vec<ReportRequest> {
@@ -836,7 +797,7 @@ mod tests {
     fn planning_rejects_symlink_alias_collisions() {
         use std::os::unix::fs::symlink;
         let workspace = workspace();
-        fs::write(workspace.path().join("real.sarif"), "{}\n").expect("real");
+        std::fs::write(workspace.path().join("real.sarif"), "{}\n").expect("real");
         symlink(
             workspace.path().join("real.sarif"),
             workspace.path().join("link.sarif"),
@@ -865,7 +826,7 @@ mod tests {
             &text_mode(),
         );
         let ignores_case =
-            directory_ignores_case(&fs::canonicalize(workspace.path()).unwrap());
+            directory_ignores_case(&std::fs::canonicalize(workspace.path()).unwrap());
         if ignores_case {
             assert!(
                 matches!(result, Err(ReportError::ConflictingReports { .. })),

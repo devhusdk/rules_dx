@@ -64,7 +64,7 @@ pub fn plan(
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             if arg == "--debug-prefix-map" {
-                args.next();
+                let _unused1 = args.next();
             } else {
                 planned.push(arg);
             }

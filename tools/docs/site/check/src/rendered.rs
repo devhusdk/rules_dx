@@ -238,7 +238,7 @@ pub fn resolve(from: &str, target: &str) -> String {
         match part {
             "" | "." => {}
             ".." => {
-                segments.pop();
+                let _unused1 = segments.pop();
             }
             other => segments.push(other),
         }
@@ -547,7 +547,7 @@ pub fn check_rendered(rendered: &Rendered, forbid: &[String]) -> Vec<RenderedFin
     }
     let mut ids: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for page in &pages {
-        ids.insert(page.route.clone(), page.ids.clone());
+        let _unused2 = ids.insert(page.route.clone(), page.ids.clone());
     }
 
     if !root.join("index.html").is_file() {

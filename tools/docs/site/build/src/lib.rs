@@ -611,7 +611,7 @@ pub fn api_pages(tree: &Path) -> Result<Vec<Page>, BuildError> {
 }
 
 fn copy(from: &Path, to: &Path) -> Result<(), BuildError> {
-    fs::copy(from, to).map_err(|source| BuildError::Stage {
+    let _unused1 = fs::copy(from, to).map_err(|source| BuildError::Stage {
         from: from.to_path_buf(),
         to: to.to_path_buf(),
         source,
@@ -632,7 +632,8 @@ fn write_aliases(pages: &[Page], out: &Path) -> Result<(), BuildError> {
                 route: page.route.clone(),
             });
         }
-        fs::copy(&index, &target).map_err(|source| BuildError::Alias { target, source })?;
+        let _unused2 =
+            fs::copy(&index, &target).map_err(|source| BuildError::Alias { target, source })?;
     }
     Ok(())
 }

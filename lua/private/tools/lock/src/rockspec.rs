@@ -236,7 +236,7 @@ impl Parser<'_> {
             match (self.peek().cloned(), self.tokens.get(self.at + 1)) {
                 (Some(Token::Name(key)), Some(Token::Punct("="))) => {
                     self.at += 2;
-                    table.map.insert(key, self.expression()?);
+                    let _unused1 = table.map.insert(key, self.expression()?);
                 }
                 (Some(Token::Punct("[")), _) => {
                     self.at += 1;
@@ -244,7 +244,7 @@ impl Parser<'_> {
                     self.expect("]")?;
                     self.expect("=")?;
                     let key = key.text().ok_or("a table key must be a string")?.to_owned();
-                    table.map.insert(key, self.expression()?);
+                    let _unused2 = table.map.insert(key, self.expression()?);
                 }
                 _ => table.list.push(self.expression()?),
             }
@@ -269,11 +269,11 @@ impl Parser<'_> {
             self.at += 1;
             self.expect("=")?;
             let value = self.expression()?;
-            self.vars.insert(name.clone(), value.clone());
+            let _unused3 = self.vars.insert(name.clone(), value.clone());
             if !local {
-                globals.insert(name, value);
+                let _unused4 = globals.insert(name, value);
             }
-            self.eat(";");
+            let _unused5 = self.eat(";");
         }
         Ok(globals)
     }

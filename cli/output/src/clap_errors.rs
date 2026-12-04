@@ -155,7 +155,7 @@ mod tests {
 
     fn with_context(kind: ContextKind, value: ContextValue) -> clap::Error {
         let mut error = clap::Error::new(ErrorKind::InvalidValue);
-        error.insert(kind, value);
+        let _unused1 = error.insert(kind, value);
         error
     }
 

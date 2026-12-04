@@ -330,7 +330,7 @@ pub fn check(inputs: &Inputs) -> Result<(), CheckError> {
             if let Some(relations) = &symbol.relations {
                 ids.extend(relations.reexported_as.iter().cloned());
             }
-            ids.insert(symbol.id);
+            let _unused1 = ids.insert(symbol.id);
         }
     }
     if ids.is_empty() {
@@ -470,17 +470,17 @@ impl Site {
         let mut pages = BTreeMap::new();
         for (path, text) in inputs.prose.iter().zip(prose_texts) {
             let route = route_under(&root, path);
-            prose.insert(route.clone());
-            pages.insert(route, text_anchors(text, "#"));
+            let _unused2 = prose.insert(route.clone());
+            let _unused3 = pages.insert(route, text_anchors(text, "#"));
         }
         for path in &inputs.data {
-            pages.insert(route_under(&root, path), BTreeSet::new());
+            let _unused4 = pages.insert(route_under(&root, path), BTreeSet::new());
         }
         for path in api_paths {
-            pages.insert(path.clone(), BTreeSet::new());
+            let _unused5 = pages.insert(path.clone(), BTreeSet::new());
         }
-        pages.insert("api.md".to_string(), text_anchors(api_text, "## "));
-        pages.insert("SUMMARY.md".to_string(), BTreeSet::new());
+        let _unused6 = pages.insert("api.md".to_string(), text_anchors(api_text, "## "));
+        let _unused7 = pages.insert("SUMMARY.md".to_string(), BTreeSet::new());
         Self { root, prose, pages }
     }
 
@@ -503,7 +503,7 @@ fn source_path(path: &str) -> &str {
 fn common_root(paths: &[String]) -> String {
     let mut dirs = paths.iter().map(|p| {
         let mut parts: Vec<&str> = source_path(p).split('/').collect();
-        parts.pop();
+        let _unused8 = parts.pop();
         parts
     });
     let Some(mut common) = dirs.next() else {
@@ -535,7 +535,7 @@ fn resolve_route(from: &str, target: &str) -> Option<String> {
         match segment {
             "" | "." => {}
             ".." => {
-                parts.pop()?;
+                let _unused9 = parts.pop()?;
             }
             other => parts.push(other),
         }
@@ -574,10 +574,10 @@ fn link_targets(paths: &[String], prose: &[String], root: &str) -> BTreeSet<(Str
             }
             for inner in inline_targets(line) {
                 let tidied = tidy(&inner);
-                found.insert((source.clone(), first_field(tidied.as_str())));
+                let _unused10 = found.insert((source.clone(), first_field(tidied.as_str())));
             }
             if let Some((_, rest)) = split_reference(line) {
-                found.insert((
+                let _unused11 = found.insert((
                     source.clone(),
                     first_field(&trim_wrapping(rest.trim_start())),
                 ));

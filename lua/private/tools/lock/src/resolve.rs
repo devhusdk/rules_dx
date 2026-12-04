@@ -326,12 +326,12 @@ fn describe(rock: &str, version: &str, text: &str) -> Result<Described, String> 
                 "{rock}: module {module} has the path {path:?}; it must be a relative path inside the source"
             ));
         }
-        modules.insert(module, path.to_owned());
+        let _unused1 = modules.insert(module, path.to_owned());
     }
     if modules.is_empty() {
         return Err(format!("{rock}: build.modules is empty"));
     }
-    root_of(rock, &modules)?;
+    let _unused2 = root_of(rock, &modules)?;
     Ok(Described {
         urls,
         strip_prefix,
@@ -480,7 +480,7 @@ impl Resolver for Lua<'_> {
                     name: name.clone(),
                     bounds: Vec::new(),
                 }));
-                chosen.insert(need.name, package);
+                let _unused3 = chosen.insert(need.name, package);
                 continue;
             }
             if index.is_none() {
@@ -506,8 +506,8 @@ impl Resolver for Lua<'_> {
             queue.extend(described.deps);
             let provides: Vec<String> = described.modules.keys().cloned().collect();
             let mut extra = BTreeMap::new();
-            extra.insert("lua_modules".to_owned(), json!(described.modules));
-            chosen.insert(
+            let _unused4 = extra.insert("lua_modules".to_owned(), json!(described.modules));
+            let _unused5 = chosen.insert(
                 need.name.clone(),
                 Package {
                     name: need.name,

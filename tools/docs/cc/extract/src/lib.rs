@@ -328,7 +328,8 @@ fn block(node: &Node, blocks: &mut Vec<String>, described: &mut Described) {
                     for names in item.all("parameternamelist") {
                         for name in names.all("parametername") {
                             for one in name.text().split(',') {
-                                described.params.insert(one.trim().to_owned(), doc.clone());
+                                let _unused1 =
+                                    described.params.insert(one.trim().to_owned(), doc.clone());
                             }
                         }
                     }
@@ -422,7 +423,7 @@ impl Sources {
             else {
                 return Err(format!("bad srcs manifest line '{line}'"));
             };
-            by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
+            let _unused2 = by_path.insert(exec.to_owned(), (rel.to_owned(), generated == "1"));
         }
         Ok(Self { by_path })
     }
@@ -1039,7 +1040,7 @@ pub fn convert(
     let mut namespaces: BTreeMap<Vec<String>, &Node> = BTreeMap::new();
     for compound in compounds.iter().filter(|c| c.attr("kind") == "namespace") {
         if let Some(path) = compound_names.get(compound.attr("id")) {
-            namespaces.insert(path.clone(), compound);
+            let _unused3 = namespaces.insert(path.clone(), compound);
         }
     }
     let mut used: BTreeSet<Vec<String>> = BTreeSet::new();
@@ -1051,9 +1052,9 @@ pub fn convert(
             .to_vec();
         while !path.is_empty() {
             if namespaces.contains_key(&path) {
-                used.insert(path.clone());
+                let _unused4 = used.insert(path.clone());
             }
-            path.pop();
+            let _unused5 = path.pop();
         }
     }
     for path in used {

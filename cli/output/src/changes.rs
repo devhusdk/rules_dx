@@ -44,7 +44,7 @@ fn check_change(change: &ChangeEvent) -> Result<(), OutputError> {
                 .ok_or(OutputError::EmptyField {
                     field: "source_digest",
                 })?;
-            parse_digest("source_digest", digest)?;
+            let _unused1 = parse_digest("source_digest", digest)?;
         }
         ChangeKind::Create => {
             if let Some(digest) = &change.source_digest {
@@ -134,9 +134,9 @@ pub fn change_value(
     );
     if include_edits {
         if let Some(digest) = &change.source_digest {
-            map.insert("source_digest".to_owned(), Value::String(digest.clone()));
+            let _unused2 = map.insert("source_digest".to_owned(), Value::String(digest.clone()));
         }
-        map.insert(
+        let _unused3 = map.insert(
             "edits".to_owned(),
             Value::Array(
                 change
@@ -171,12 +171,12 @@ fn record(
     reason: Option<&str>,
 ) -> serde_json::Map<String, Value> {
     let mut map = base("change");
-    map.insert("path".to_owned(), Value::String(path.to_owned()));
-    map.insert("kind".to_owned(), Value::String(kind.name().to_owned()));
-    map.insert("edit_count".to_owned(), Value::from(edit_count));
-    map.insert("effect".to_owned(), Value::String(effect.name().to_owned()));
+    let _unused4 = map.insert("path".to_owned(), Value::String(path.to_owned()));
+    let _unused5 = map.insert("kind".to_owned(), Value::String(kind.name().to_owned()));
+    let _unused6 = map.insert("edit_count".to_owned(), Value::from(edit_count));
+    let _unused7 = map.insert("effect".to_owned(), Value::String(effect.name().to_owned()));
     if let Some(reason) = reason {
-        map.insert("reason".to_owned(), Value::String(reason.to_owned()));
+        let _unused8 = map.insert("reason".to_owned(), Value::String(reason.to_owned()));
     }
     map
 }
@@ -224,11 +224,12 @@ mod tests {
     #[test]
     fn change_shapes_validated() {
         let change = modify();
-        change_event(&change, ChangeEffect::Proposed, None, false).expect("change");
+        let _unused9 = change_event(&change, ChangeEffect::Proposed, None, false).expect("change");
         let mut no_digest = change.clone();
         no_digest.source_digest = None;
         assert!(change_event(&no_digest, ChangeEffect::Proposed, None, false).is_err());
-        change_event(&create(), ChangeEffect::Applied, None, false).expect("create");
+        let _unused10 =
+            change_event(&create(), ChangeEffect::Applied, None, false).expect("create");
         let mut create_digest = create();
         create_digest.source_digest = Some(DIGEST.to_owned());
         assert!(change_event(&create_digest, ChangeEffect::Proposed, None, false).is_err());

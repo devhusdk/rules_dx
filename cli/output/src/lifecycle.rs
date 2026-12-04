@@ -59,8 +59,8 @@ pub(crate) fn base(event: &str) -> serde_json::Map<String, Value> {
         "{event} is not a registered NDJSON event"
     );
     let mut map = serde_json::Map::new();
-    map.insert("schema".to_owned(), schema());
-    map.insert("event".to_owned(), Value::String(event.to_owned()));
+    let _unused1 = map.insert("schema".to_owned(), schema());
+    let _unused2 = map.insert("event".to_owned(), Value::String(event.to_owned()));
     map
 }
 
@@ -77,7 +77,7 @@ pub fn with_correlation(event: Value, correlation: &str) -> Result<Value, Output
             if !map.contains_key("schema") || !matches!(map.get("event"), Some(Value::String(_))) {
                 return Err(OutputError::NotAnEvent);
             }
-            map.insert(
+            let _unused3 = map.insert(
                 "correlation".to_owned(),
                 Value::String(correlation.to_owned()),
             );
@@ -103,8 +103,8 @@ pub fn command_started(command: &str, mode: &str) -> Result<Value, OutputError> 
         });
     }
     let mut map = base("command_started");
-    map.insert("command".to_owned(), Value::String(command.to_owned()));
-    map.insert("mode".to_owned(), Value::String(mode.to_owned()));
+    let _unused4 = map.insert("command".to_owned(), Value::String(command.to_owned()));
+    let _unused5 = map.insert("mode".to_owned(), Value::String(mode.to_owned()));
     Ok(Value::Object(map))
 }
 
@@ -121,7 +121,7 @@ pub fn quality_started(
 ) -> Result<Value, OutputError> {
     let mut event = command_started(command, mode)?;
     if let (true, Some(fields)) = (unsafe_fixes, event.as_object_mut()) {
-        fields.insert("unsafe_fixes".to_owned(), Value::Bool(true));
+        let _unused6 = fields.insert("unsafe_fixes".to_owned(), Value::Bool(true));
     }
     Ok(event)
 }
@@ -154,9 +154,9 @@ pub fn nest_phase_event(
         _ => None,
     };
     if let Some(renamed) = renamed {
-        map.insert("event".to_owned(), Value::String(renamed.to_owned()));
-        map.insert("command".to_owned(), Value::String(command.to_owned()));
-        map.insert("phase".to_owned(), Value::String(phase.to_owned()));
+        let _unused7 = map.insert("event".to_owned(), Value::String(renamed.to_owned()));
+        let _unused8 = map.insert("command".to_owned(), Value::String(command.to_owned()));
+        let _unused9 = map.insert("phase".to_owned(), Value::String(phase.to_owned()));
     }
     with_correlation(Value::Object(map), correlation)
 }
@@ -201,10 +201,10 @@ pub fn operation_event(
     nonempty("command", command)?;
     nonempty("phase", phase)?;
     let mut map = base("operation");
-    map.insert("command".to_owned(), Value::String(command.to_owned()));
-    map.insert("phase".to_owned(), Value::String(phase.to_owned()));
+    let _unused10 = map.insert("command".to_owned(), Value::String(command.to_owned()));
+    let _unused11 = map.insert("phase".to_owned(), Value::String(phase.to_owned()));
     if let Some(scope) = scope {
-        map.insert(
+        let _unused12 = map.insert(
             "scope".to_owned(),
             Value::Array(scope.iter().map(|s| Value::String(s.clone())).collect()),
         );
@@ -226,9 +226,9 @@ pub fn report_event(
     nonempty("format", format)?;
     nonempty("path", path)?;
     let mut map = base("report");
-    map.insert("format".to_owned(), Value::String(format.to_owned()));
-    map.insert("path".to_owned(), Value::String(path.to_owned()));
-    map.insert("results_complete".to_owned(), Value::Bool(results_complete));
+    let _unused13 = map.insert("format".to_owned(), Value::String(format.to_owned()));
+    let _unused14 = map.insert("path".to_owned(), Value::String(path.to_owned()));
+    let _unused15 = map.insert("results_complete".to_owned(), Value::Bool(results_complete));
     Ok(Value::Object(map))
 }
 
@@ -243,16 +243,16 @@ pub fn selection_event(
     environment_id: &str,
     codegen_id: &str,
 ) -> Result<Value, OutputError> {
-    parse_digest("setup_id", setup_id)?;
-    parse_digest("environment_id", environment_id)?;
-    parse_digest("codegen_id", codegen_id)?;
+    let _unused16 = parse_digest("setup_id", setup_id)?;
+    let _unused17 = parse_digest("environment_id", environment_id)?;
+    let _unused18 = parse_digest("codegen_id", codegen_id)?;
     let mut map = base("selection");
-    map.insert("setup_id".to_owned(), Value::String(setup_id.to_owned()));
-    map.insert(
+    let _unused19 = map.insert("setup_id".to_owned(), Value::String(setup_id.to_owned()));
+    let _unused20 = map.insert(
         "environment_id".to_owned(),
         Value::String(environment_id.to_owned()),
     );
-    map.insert(
+    let _unused21 = map.insert(
         "codegen_id".to_owned(),
         Value::String(codegen_id.to_owned()),
     );
@@ -280,14 +280,14 @@ pub struct StatusEvent {
 #[inline]
 pub fn status_event(check: &StatusEvent) -> Result<Value, OutputError> {
     nonempty("name", &check.name)?;
-    Severity::parse(&check.severity)?;
+    let _unused22 = Severity::parse(&check.severity)?;
     nonempty("detail", &check.detail)?;
     nonempty("hint", &check.hint)?;
     let mut map = base("status");
-    map.insert("name".to_owned(), Value::String(check.name.clone()));
-    map.insert("severity".to_owned(), Value::String(check.severity.clone()));
-    map.insert("detail".to_owned(), Value::String(check.detail.clone()));
-    map.insert("hint".to_owned(), Value::String(check.hint.clone()));
+    let _unused23 = map.insert("name".to_owned(), Value::String(check.name.clone()));
+    let _unused24 = map.insert("severity".to_owned(), Value::String(check.severity.clone()));
+    let _unused25 = map.insert("detail".to_owned(), Value::String(check.detail.clone()));
+    let _unused26 = map.insert("hint".to_owned(), Value::String(check.hint.clone()));
     Ok(Value::Object(map))
 }
 
@@ -313,9 +313,9 @@ pub fn owned_file_event(file: &OwnedFileEvent) -> Result<Value, OutputError> {
     nonempty("owns", &file.owns)?;
     nonempty("state", &file.state)?;
     let mut map = base("owned_file");
-    map.insert("path".to_owned(), Value::String(file.path.clone()));
-    map.insert("owns".to_owned(), Value::String(file.owns.clone()));
-    map.insert("state".to_owned(), Value::String(file.state.clone()));
+    let _unused27 = map.insert("path".to_owned(), Value::String(file.path.clone()));
+    let _unused28 = map.insert("owns".to_owned(), Value::String(file.owns.clone()));
+    let _unused29 = map.insert("state".to_owned(), Value::String(file.state.clone()));
     Ok(Value::Object(map))
 }
 
@@ -340,12 +340,12 @@ pub fn family_tools_event(entry: &FamilyToolsEvent) -> Result<Value, OutputError
     nonempty("family", &entry.family)?;
     nonempty("capability", &entry.capability)?;
     let mut map = base("tools");
-    map.insert("family".to_owned(), Value::String(entry.family.clone()));
-    map.insert(
+    let _unused30 = map.insert("family".to_owned(), Value::String(entry.family.clone()));
+    let _unused31 = map.insert(
         "capability".to_owned(),
         Value::String(entry.capability.clone()),
     );
-    map.insert(
+    let _unused32 = map.insert(
         "tools".to_owned(),
         Value::Array(entry.tools.iter().cloned().map(Value::String).collect()),
     );
@@ -380,18 +380,18 @@ pub fn config_file_event(file: &ConfigFileEvent) -> Result<Value, OutputError> {
     nonempty("file", &file.file)?;
     nonempty("role", &file.role)?;
     let mut map = base("config_file");
-    map.insert("tool".to_owned(), Value::String(file.tool.clone()));
-    map.insert("file".to_owned(), Value::String(file.file.clone()));
-    map.insert("role".to_owned(), Value::String(file.role.clone()));
+    let _unused33 = map.insert("tool".to_owned(), Value::String(file.tool.clone()));
+    let _unused34 = map.insert("file".to_owned(), Value::String(file.file.clone()));
+    let _unused35 = map.insert("role".to_owned(), Value::String(file.role.clone()));
     if let Some(base) = &file.base {
         nonempty("base", base)?;
-        map.insert("base".to_owned(), Value::String(base.clone()));
+        let _unused36 = map.insert("base".to_owned(), Value::String(base.clone()));
     }
     if let Some(edited) = file.edited {
-        map.insert("edited".to_owned(), Value::Bool(edited));
+        let _unused37 = map.insert("edited".to_owned(), Value::Bool(edited));
     }
     if let Some(patch) = &file.patch {
-        map.insert("patch".to_owned(), Value::String(patch.clone()));
+        let _unused38 = map.insert("patch".to_owned(), Value::String(patch.clone()));
     }
     Ok(Value::Object(map))
 }
@@ -446,10 +446,10 @@ pub fn init_plan_event(finding: &PlanFindingEvent) -> Result<Value, OutputError>
         ("hint", &finding.hint),
         ("strength", &finding.strength),
     ] {
-        map.insert(key.to_owned(), Value::String(value.clone()));
+        let _unused39 = map.insert(key.to_owned(), Value::String(value.clone()));
     }
     if finding.line > 0 {
-        map.insert("line".to_owned(), Value::from(finding.line as u64));
+        let _unused40 = map.insert("line".to_owned(), Value::from(finding.line as u64));
     }
     Ok(Value::Object(map))
 }
@@ -490,27 +490,27 @@ pub fn slot_event(slot: &SlotEvent) -> Result<Value, OutputError> {
     nonempty("path", &slot.path)?;
     nonempty("state", &slot.state)?;
     let mut map = base("slot");
-    map.insert("action".to_owned(), Value::String(slot.action.clone()));
-    map.insert("path".to_owned(), Value::String(slot.path.clone()));
+    let _unused41 = map.insert("action".to_owned(), Value::String(slot.action.clone()));
+    let _unused42 = map.insert("path".to_owned(), Value::String(slot.path.clone()));
     if let Some(number) = slot.slot {
-        map.insert("slot".to_owned(), Value::from(number));
+        let _unused43 = map.insert("slot".to_owned(), Value::from(number));
     }
     if let Some(branch) = &slot.branch {
-        map.insert("branch".to_owned(), Value::String(branch.clone()));
+        let _unused44 = map.insert("branch".to_owned(), Value::String(branch.clone()));
     }
     if let Some(holder) = &slot.holder {
-        map.insert("holder".to_owned(), Value::String(holder.clone()));
+        let _unused45 = map.insert("holder".to_owned(), Value::String(holder.clone()));
     }
-    map.insert("state".to_owned(), Value::String(slot.state.clone()));
+    let _unused46 = map.insert("state".to_owned(), Value::String(slot.state.clone()));
     if let Some(reason) = &slot.reason {
-        map.insert("reason".to_owned(), Value::String(reason.clone()));
+        let _unused47 = map.insert("reason".to_owned(), Value::String(reason.clone()));
     }
     if let Some(base) = &slot.base {
-        map.insert("base".to_owned(), Value::String(base.clone()));
+        let _unused48 = map.insert("base".to_owned(), Value::String(base.clone()));
     }
-    map.insert("server".to_owned(), Value::Bool(slot.server));
+    let _unused49 = map.insert("server".to_owned(), Value::Bool(slot.server));
     if let Some(bytes) = slot.disk_bytes {
-        map.insert("disk_bytes".to_owned(), Value::from(bytes));
+        let _unused50 = map.insert("disk_bytes".to_owned(), Value::from(bytes));
     }
     Ok(Value::Object(map))
 }
@@ -562,7 +562,7 @@ pub fn coverage_event(coverage: &CoverageEvent) -> Result<Value, OutputError> {
     nonempty("cell", &coverage.cell)?;
     nonempty("dx_version", &coverage.dx_version)?;
     let mut map = base("coverage");
-    map.insert("cell".to_owned(), Value::String(coverage.cell.clone()));
+    let _unused51 = map.insert("cell".to_owned(), Value::String(coverage.cell.clone()));
     for (key, value) in [
         ("covered_lines", coverage.covered_lines),
         ("eligible_lines", coverage.eligible_lines),
@@ -573,26 +573,26 @@ pub fn coverage_event(coverage: &CoverageEvent) -> Result<Value, OutputError> {
         ("excluded_files", coverage.excluded_files),
         ("unsupported_files", coverage.unsupported_files),
     ] {
-        map.insert(key.to_owned(), Value::from(value));
+        let _unused52 = map.insert(key.to_owned(), Value::from(value));
     }
     if let Some(minimum) = coverage.minimum {
-        map.insert("minimum".to_owned(), Value::from(minimum));
+        let _unused53 = map.insert("minimum".to_owned(), Value::from(minimum));
     }
-    map.insert(
+    let _unused54 = map.insert(
         "result".to_owned(),
         Value::String(if coverage.passed { "pass" } else { "fail" }.to_owned()),
     );
-    map.insert("errors".to_owned(), Value::from(coverage.errors));
-    map.insert(
+    let _unused55 = map.insert("errors".to_owned(), Value::from(coverage.errors));
+    let _unused56 = map.insert(
         "dx_version".to_owned(),
         Value::String(coverage.dx_version.clone()),
     );
     if let Some(sha) = &coverage.sha {
-        map.insert("sha".to_owned(), Value::String(sha.clone()));
-        map.insert("dirty".to_owned(), Value::Bool(coverage.dirty));
+        let _unused57 = map.insert("sha".to_owned(), Value::String(sha.clone()));
+        let _unused58 = map.insert("dirty".to_owned(), Value::Bool(coverage.dirty));
     }
     if let Some(collector) = &coverage.collector {
-        map.insert("collector".to_owned(), Value::String(collector.clone()));
+        let _unused59 = map.insert("collector".to_owned(), Value::String(collector.clone()));
     }
     Ok(Value::Object(map))
 }
@@ -655,14 +655,14 @@ pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Va
         });
     }
     let mut map = base("changed_line_coverage");
-    map.insert("base".to_owned(), Value::String(gate.base.clone()));
-    map.insert(
+    let _unused60 = map.insert("base".to_owned(), Value::String(gate.base.clone()));
+    let _unused61 = map.insert(
         "merge_base".to_owned(),
         Value::String(gate.merge_base.clone()),
     );
-    map.insert("minimum".to_owned(), Value::from(gate.minimum));
-    map.insert("covered_lines".to_owned(), Value::from(gate.covered_lines));
-    map.insert(
+    let _unused62 = map.insert("minimum".to_owned(), Value::from(gate.minimum));
+    let _unused63 = map.insert("covered_lines".to_owned(), Value::from(gate.covered_lines));
+    let _unused64 = map.insert(
         "eligible_lines".to_owned(),
         Value::from(gate.eligible_lines),
     );
@@ -671,13 +671,13 @@ pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Va
         nonempty("uncovered path", path)?;
         uncovered.push(json!({"path": path, "line": line}));
     }
-    map.insert("uncovered".to_owned(), Value::Array(uncovered));
+    let _unused65 = map.insert("uncovered".to_owned(), Value::Array(uncovered));
     for path in &gate.uninstrumented {
         nonempty("uninstrumented path", path)?;
     }
-    map.insert("uninstrumented".to_owned(), json!(gate.uninstrumented));
-    map.insert("result".to_owned(), Value::String(gate.result.clone()));
-    map.insert(
+    let _unused66 = map.insert("uninstrumented".to_owned(), json!(gate.uninstrumented));
+    let _unused67 = map.insert("result".to_owned(), Value::String(gate.result.clone()));
+    let _unused68 = map.insert(
         "dx_version".to_owned(),
         Value::String(gate.dx_version.clone()),
     );
@@ -704,17 +704,17 @@ pub struct SummaryEvent {
 #[inline]
 pub fn summary_event(summary: &SummaryEvent) -> Value {
     let mut map = base("summary");
-    map.insert("slots".to_owned(), Value::from(summary.slots));
-    map.insert("servers".to_owned(), Value::from(summary.servers));
-    map.insert(
+    let _unused69 = map.insert("slots".to_owned(), Value::from(summary.slots));
+    let _unused70 = map.insert("servers".to_owned(), Value::from(summary.servers));
+    let _unused71 = map.insert(
         "servers_rss_bytes".to_owned(),
         Value::from(summary.servers_rss_bytes),
     );
     if let Some(bytes) = summary.disk_bytes {
-        map.insert("disk_bytes".to_owned(), Value::from(bytes));
+        let _unused72 = map.insert("disk_bytes".to_owned(), Value::from(bytes));
     }
     if let Some(bytes) = summary.disk_cache_bytes {
-        map.insert("disk_cache_bytes".to_owned(), Value::from(bytes));
+        let _unused73 = map.insert("disk_cache_bytes".to_owned(), Value::from(bytes));
     }
     Value::Object(map)
 }
@@ -749,20 +749,20 @@ pub struct CapabilityEvent {
 #[inline]
 pub fn capability_value(capability: &CapabilityEvent) -> Value {
     let mut map = base("capability");
-    map.insert("name".to_owned(), Value::String(capability.name.clone()));
-    map.insert(
+    let _unused74 = map.insert("name".to_owned(), Value::String(capability.name.clone()));
+    let _unused75 = map.insert(
         "source".to_owned(),
         Value::String(capability.source.clone()),
     );
-    map.insert(
+    let _unused76 = map.insert(
         "availability".to_owned(),
         Value::String(capability.availability.clone()),
     );
-    map.insert(
+    let _unused77 = map.insert(
         "detail".to_owned(),
         Value::String(capability.detail.clone()),
     );
-    map.insert(
+    let _unused78 = map.insert(
         "flags".to_owned(),
         Value::Array(
             capability
@@ -772,7 +772,7 @@ pub fn capability_value(capability: &CapabilityEvent) -> Value {
                 .collect(),
         ),
     );
-    map.insert(
+    let _unused79 = map.insert(
         "outputs".to_owned(),
         Value::Array(
             capability
@@ -782,7 +782,7 @@ pub fn capability_value(capability: &CapabilityEvent) -> Value {
                 .collect(),
         ),
     );
-    map.insert(
+    let _unused80 = map.insert(
         "reports".to_owned(),
         Value::Array(
             capability
@@ -792,15 +792,15 @@ pub fn capability_value(capability: &CapabilityEvent) -> Value {
                 .collect(),
         ),
     );
-    map.insert(
+    let _unused81 = map.insert(
         "scope_policy".to_owned(),
         Value::String(capability.scope_policy.clone()),
     );
-    map.insert(
+    let _unused82 = map.insert(
         "effect".to_owned(),
         Value::String(capability.effect.clone()),
     );
-    map.insert(
+    let _unused83 = map.insert(
         "passthrough".to_owned(),
         Value::Bool(capability.passthrough),
     );
@@ -881,19 +881,19 @@ pub fn generation_error_event(
 ) -> Result<Value, OutputError> {
     let mut map = error_map(code, message, path, None, phase)?;
     if !detail.language.is_empty() {
-        map.insert(
+        let _unused84 = map.insert(
             "language".to_owned(),
             Value::String(detail.language.to_owned()),
         );
     }
     if let Some(kind) = detail.kind {
-        map.insert("kind".to_owned(), Value::String(kind.to_owned()));
+        let _unused85 = map.insert("kind".to_owned(), Value::String(kind.to_owned()));
     }
     if let Some(import) = detail.import {
-        map.insert("import".to_owned(), Value::String(import.to_owned()));
+        let _unused86 = map.insert("import".to_owned(), Value::String(import.to_owned()));
     }
     if let Some((file, directive)) = detail.fix {
-        map.insert(
+        let _unused87 = map.insert(
             "fix".to_owned(),
             serde_json::json!({ "file": file, "directive": directive }),
         );
@@ -920,16 +920,16 @@ fn error_map(
         nonempty("phase", phase)?;
     }
     let mut map = base("error");
-    map.insert("code".to_owned(), Value::String(code.to_owned()));
-    map.insert("message".to_owned(), Value::String(message.to_owned()));
+    let _unused88 = map.insert("code".to_owned(), Value::String(code.to_owned()));
+    let _unused89 = map.insert("message".to_owned(), Value::String(message.to_owned()));
     if let Some(path) = path {
-        map.insert("path".to_owned(), Value::String(path.to_owned()));
+        let _unused90 = map.insert("path".to_owned(), Value::String(path.to_owned()));
     }
     if let Some(flag) = flag {
-        map.insert("flag".to_owned(), Value::String(flag.to_owned()));
+        let _unused91 = map.insert("flag".to_owned(), Value::String(flag.to_owned()));
     }
     if let Some(phase) = phase {
-        map.insert("phase".to_owned(), Value::String(phase.to_owned()));
+        let _unused92 = map.insert("phase".to_owned(), Value::String(phase.to_owned()));
     }
     Ok(map)
 }
@@ -961,17 +961,17 @@ pub fn failure_event(
 ) -> Result<Value, OutputError> {
     nonempty("cause", facts.cause)?;
     let mut map = error_map(code, message, None, None, phase)?;
-    map.insert("cause".to_owned(), Value::String(facts.cause.to_owned()));
+    let _unused93 = map.insert("cause".to_owned(), Value::String(facts.cause.to_owned()));
     if let Some(status) = facts.status {
-        map.insert("status".to_owned(), Value::from(status));
+        let _unused94 = map.insert("status".to_owned(), Value::from(status));
     }
     if let Some(excerpt) = facts.excerpt {
-        map.insert("excerpt".to_owned(), Value::String(excerpt.text.clone()));
-        map.insert("truncated".to_owned(), Value::Bool(excerpt.truncated));
+        let _unused95 = map.insert("excerpt".to_owned(), Value::String(excerpt.text.clone()));
+        let _unused96 = map.insert("truncated".to_owned(), Value::Bool(excerpt.truncated));
     }
     if let Some(next) = facts.next {
         nonempty("next", next)?;
-        map.insert("next".to_owned(), Value::String(next.to_owned()));
+        let _unused97 = map.insert("next".to_owned(), Value::String(next.to_owned()));
     }
     Ok(Value::Object(map))
 }
@@ -1058,13 +1058,13 @@ impl TestCase {
 
 fn opt_str(map: &mut serde_json::Map<String, Value>, field: &str, value: &Option<String>) {
     if let Some(value) = value {
-        map.insert(field.to_owned(), Value::String(value.clone()));
+        let _unused98 = map.insert(field.to_owned(), Value::String(value.clone()));
     }
 }
 
 fn opt_u64(map: &mut serde_json::Map<String, Value>, field: &str, value: Option<u64>) {
     if let Some(value) = value {
-        map.insert(field.to_owned(), Value::from(value));
+        let _unused99 = map.insert(field.to_owned(), Value::from(value));
     }
 }
 
@@ -1081,12 +1081,12 @@ fn cut(text: &str, limit: usize) -> &str {
 fn case_value(case: &TestCase, message_limit: usize) -> Value {
     let mut map = serde_json::Map::new();
     opt_str(&mut map, "classname", &case.classname);
-    map.insert("name".to_owned(), Value::String(case.name.clone()));
-    map.insert("outcome".to_owned(), Value::String(case.outcome.clone()));
+    let _unused100 = map.insert("name".to_owned(), Value::String(case.name.clone()));
+    let _unused101 = map.insert("outcome".to_owned(), Value::String(case.outcome.clone()));
     opt_str(&mut map, "file", &case.file);
     opt_u64(&mut map, "line", case.line.filter(|line| *line > 0));
     if let Some(message) = &case.message {
-        map.insert(
+        let _unused102 = map.insert(
             "message".to_owned(),
             Value::String(cut(message, message_limit).to_owned()),
         );
@@ -1100,18 +1100,18 @@ fn outcome_fields(
 ) -> Result<(), OutputError> {
     nonempty("target", &outcome.target)?;
     nonempty("outcome", &outcome.outcome)?;
-    map.insert("target".to_owned(), Value::String(outcome.target.clone()));
+    let _unused103 = map.insert("target".to_owned(), Value::String(outcome.target.clone()));
     opt_str(map, "configuration", &outcome.configuration);
-    map.insert("outcome".to_owned(), Value::String(outcome.outcome.clone()));
+    let _unused104 = map.insert("outcome".to_owned(), Value::String(outcome.outcome.clone()));
     opt_str(map, "bazel_status", &outcome.status);
     if let Some(cached) = outcome.cached {
-        map.insert("cached".to_owned(), Value::Bool(cached));
+        let _unused105 = map.insert("cached".to_owned(), Value::Bool(cached));
     }
     opt_u64(map, "run", outcome.run.map(u64::from));
     opt_u64(map, "shard", outcome.shard.map(u64::from));
     opt_u64(map, "attempt", outcome.attempt.map(u64::from));
     if outcome.superseded {
-        map.insert("final".to_owned(), Value::Bool(false));
+        let _unused106 = map.insert("final".to_owned(), Value::Bool(false));
     }
     opt_u64(map, "duration_millis", outcome.duration_millis);
     opt_u64(map, "cases_total", outcome.cases_total);
@@ -1124,22 +1124,24 @@ fn outcome_fields(
     );
     let mut artifacts = serde_json::Map::new();
     if outcome.artifacts_missing > 0 {
-        artifacts.insert("missing".to_owned(), Value::from(outcome.artifacts_missing));
+        let _unused107 =
+            artifacts.insert("missing".to_owned(), Value::from(outcome.artifacts_missing));
     }
     if outcome.artifacts_invalid > 0 {
-        artifacts.insert("invalid".to_owned(), Value::from(outcome.artifacts_invalid));
+        let _unused108 =
+            artifacts.insert("invalid".to_owned(), Value::from(outcome.artifacts_invalid));
     }
     if !artifacts.is_empty() {
-        map.insert("artifacts".to_owned(), Value::Object(artifacts));
+        let _unused109 = map.insert("artifacts".to_owned(), Value::Object(artifacts));
     }
     if outcome.cases_omitted > 0 {
-        map.insert(
+        let _unused110 = map.insert(
             "cases_omitted".to_owned(),
             Value::from(outcome.cases_omitted),
         );
     }
     if !outcome.evidence_complete {
-        map.insert("evidence_complete".to_owned(), Value::Bool(false));
+        let _unused111 = map.insert("evidence_complete".to_owned(), Value::Bool(false));
     }
     Ok(())
 }
@@ -1155,7 +1157,7 @@ pub fn test_outcome_event(outcome: &TestOutcome) -> Result<Value, OutputError> {
     outcome_fields(&mut map, outcome)?;
     let failing: Vec<&TestCase> = outcome.cases.iter().filter(|c| c.is_failing()).collect();
     if !failing.is_empty() {
-        map.insert(
+        let _unused112 = map.insert(
             "failing_cases".to_owned(),
             Value::Array(
                 failing
@@ -1166,7 +1168,7 @@ pub fn test_outcome_event(outcome: &TestOutcome) -> Result<Value, OutputError> {
             ),
         );
         if failing.len() > FAILING_CASE_LIMIT {
-            map.insert(
+            let _unused113 = map.insert(
                 "failing_cases_omitted".to_owned(),
                 Value::from(failing.len() - FAILING_CASE_LIMIT),
             );
@@ -1188,7 +1190,7 @@ pub fn test_result_record(outcome: &TestOutcome) -> Result<Value, OutputError> {
     let mut map = serde_json::Map::new();
     outcome_fields(&mut map, outcome)?;
     if !outcome.cases.is_empty() {
-        map.insert(
+        let _unused114 = map.insert(
             "cases".to_owned(),
             Value::Array(
                 outcome
@@ -1296,32 +1298,32 @@ pub fn build_failure_event(failure: &BuildFailureEvent) -> Result<Value, OutputE
     nonempty("target_kind", &failure.target_kind)?;
     nonempty("diagnostics_status", &failure.diagnostics_status)?;
     let mut map = base("build_failure");
-    map.insert(
+    let _unused115 = map.insert(
         "record_version".to_owned(),
         Value::from(BUILD_FAILURE_RECORD_VERSION),
     );
-    map.insert("target".to_owned(), known(&failure.target));
-    map.insert("configuration".to_owned(), known(&failure.configuration));
-    map.insert(
+    let _unused116 = map.insert("target".to_owned(), known(&failure.target));
+    let _unused117 = map.insert("configuration".to_owned(), known(&failure.configuration));
+    let _unused118 = map.insert(
         "target_kind".to_owned(),
         Value::String(failure.target_kind.clone()),
     );
-    map.insert("stage".to_owned(), Value::String(failure.stage.clone()));
-    map.insert(
+    let _unused119 = map.insert("stage".to_owned(), Value::String(failure.stage.clone()));
+    let _unused120 = map.insert(
         "category".to_owned(),
         Value::String(failure.category.clone()),
     );
     let mut action = serde_json::Map::new();
-    action.insert("mnemonic".to_owned(), known(&failure.mnemonic));
-    action.insert("primary_output".to_owned(), known(&failure.primary_output));
+    let _unused121 = action.insert("mnemonic".to_owned(), known(&failure.mnemonic));
+    let _unused122 = action.insert("primary_output".to_owned(), known(&failure.primary_output));
     opt_i64(&mut action, "exit_code", failure.exit_code);
-    map.insert("action".to_owned(), Value::Object(action));
-    map.insert("tool".to_owned(), known(&failure.tool));
+    let _unused123 = map.insert("action".to_owned(), Value::Object(action));
+    let _unused124 = map.insert("tool".to_owned(), known(&failure.tool));
     opt_str(&mut map, "message", &failure.message);
     if failure.count > 1 {
-        map.insert("count".to_owned(), Value::from(failure.count));
+        let _unused125 = map.insert("count".to_owned(), Value::from(failure.count));
         if !failure.targets.is_empty() {
-            map.insert(
+            let _unused126 = map.insert(
                 "targets".to_owned(),
                 Value::Array(failure.targets.iter().cloned().map(Value::String).collect()),
             );
@@ -1332,12 +1334,12 @@ pub fn build_failure_event(failure: &BuildFailureEvent) -> Result<Value, OutputE
         .iter()
         .map(|diagnostic| {
             let mut item = serde_json::Map::new();
-            item.insert(
+            let _unused127 = item.insert(
                 "severity".to_owned(),
                 Value::String(diagnostic.severity.clone()),
             );
             opt_str(&mut item, "code", &diagnostic.code);
-            item.insert(
+            let _unused128 = item.insert(
                 "message".to_owned(),
                 Value::String(diagnostic.message.clone()),
             );
@@ -1350,12 +1352,12 @@ pub fn build_failure_event(failure: &BuildFailureEvent) -> Result<Value, OutputE
                     .iter()
                     .map(related_value)
                     .collect::<Result<Vec<_>, _>>()?;
-                item.insert("related".to_owned(), Value::Array(related));
+                let _unused129 = item.insert("related".to_owned(), Value::Array(related));
             }
             Ok(Value::Object(item))
         })
         .collect::<Result<Vec<Value>, OutputError>>()?;
-    map.insert(
+    let _unused130 = map.insert(
         "diagnostics".to_owned(),
         json!({
             "status": failure.diagnostics_status,
@@ -1370,8 +1372,8 @@ fn related_value(related: &FailureRelated) -> Result<Value, OutputError> {
     nonempty("related.role", &related.role)?;
     nonempty("related.message", &related.message)?;
     let mut item = serde_json::Map::new();
-    item.insert("role".to_owned(), Value::String(related.role.clone()));
-    item.insert("message".to_owned(), Value::String(related.message.clone()));
+    let _unused131 = item.insert("role".to_owned(), Value::String(related.role.clone()));
+    let _unused132 = item.insert("message".to_owned(), Value::String(related.message.clone()));
     opt_str(&mut item, "path", &related.path);
     opt_u64(&mut item, "line", related.line);
     opt_u64(&mut item, "column", related.column);
@@ -1382,7 +1384,7 @@ fn related_value(related: &FailureRelated) -> Result<Value, OutputError> {
 
 fn opt_i64(map: &mut serde_json::Map<String, Value>, field: &str, value: Option<i64>) {
     if let Some(value) = value {
-        map.insert(field.to_owned(), Value::from(value));
+        let _unused133 = map.insert(field.to_owned(), Value::from(value));
     }
 }
 
@@ -1479,25 +1481,25 @@ pub struct TestCounts {
 #[inline]
 pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
     let mut map = base("command_finished");
-    map.insert("exit_code".to_owned(), Value::from(exit_code));
-    map.insert(
+    let _unused134 = map.insert("exit_code".to_owned(), Value::from(exit_code));
+    let _unused135 = map.insert(
         "status".to_owned(),
         Value::from(if exit_code == 0 { "ok" } else { "failed" }),
     );
     if let Some(results_complete) = counts.results_complete {
-        map.insert("results_complete".to_owned(), Value::Bool(results_complete));
+        let _unused136 = map.insert("results_complete".to_owned(), Value::Bool(results_complete));
     }
     if let Some(run_id) = &counts.run_id {
-        map.insert("run_id".to_owned(), Value::from(run_id.as_str()));
+        let _unused137 = map.insert("run_id".to_owned(), Value::from(run_id.as_str()));
     }
     if let Some([info, warning, error]) = counts.diagnostics {
-        map.insert(
+        let _unused138 = map.insert(
             "diagnostics".to_owned(),
             json!({"info": info, "warning": warning, "error": error}),
         );
     }
     if let Some(findings) = &counts.findings {
-        map.insert(
+        let _unused139 = map.insert(
             "findings".to_owned(),
             json!({"omitted": findings.omitted, "by_tool": findings.by_tool, "by_rule": findings.by_rule}),
         );
@@ -1505,22 +1507,22 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
     if counts.changes.is_some() || counts.effects.is_some() {
         let [create, modify] = counts.changes.unwrap_or([0, 0]);
         let mut changes = serde_json::Map::new();
-        changes.insert("create".to_owned(), Value::from(create));
-        changes.insert("modify".to_owned(), Value::from(modify));
+        let _unused140 = changes.insert("create".to_owned(), Value::from(create));
+        let _unused141 = changes.insert("modify".to_owned(), Value::from(modify));
         if let Some([applied, refused]) = counts.effects {
-            changes.insert("applied".to_owned(), Value::from(applied));
-            changes.insert("refused".to_owned(), Value::from(refused));
+            let _unused142 = changes.insert("applied".to_owned(), Value::from(applied));
+            let _unused143 = changes.insert("refused".to_owned(), Value::from(refused));
         }
-        map.insert("changes".to_owned(), Value::Object(changes));
+        let _unused144 = map.insert("changes".to_owned(), Value::Object(changes));
     }
     if let Some(t) = &counts.tests {
-        map.insert(
+        let _unused145 = map.insert(
             "tests".to_owned(),
             json!({"passed": t.passed, "failed": t.failed, "cached": t.cached, "no_cases": t.no_cases, "skipped": t.skipped}),
         );
     }
     if let Some(a) = &counts.actions {
-        map.insert(
+        let _unused146 = map.insert(
             "actions".to_owned(),
             json!({"created": a.created, "executed": a.executed, "cache_hits": {"disk": a.disk, "remote": a.remote, "local": a.local}}),
         );
@@ -1810,8 +1812,8 @@ mod tests {
             omitted: 70,
             ..FindingCounts::default()
         };
-        findings.by_tool.insert("ruff".to_owned(), 120);
-        findings.by_rule.insert("E501".to_owned(), 120);
+        let _unused147 = findings.by_tool.insert("ruff".to_owned(), 120);
+        let _unused148 = findings.by_rule.insert("E501".to_owned(), 120);
         let counts = FinishedCounts {
             findings: Some(findings),
             ..FinishedCounts::default()

@@ -215,9 +215,9 @@ impl Session {
     #[inline]
     pub fn spawn(binary: &Path, args: &[&str], vars: &[(String, String)]) -> Result<Self, Error> {
         let mut command = Command::new(binary);
-        command.args(args).env_clear();
+        let _unused1 = command.args(args).env_clear();
         for (key, value) in vars {
-            command.env(key, value);
+            let _unused2 = command.env(key, value);
         }
         Self::from_command(command)
     }
@@ -229,7 +229,7 @@ impl Session {
     /// Returns an error when the operation fails.
     #[inline]
     pub fn from_command(mut command: Command) -> Result<Self, Error> {
-        command
+        let _unused3 = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -245,7 +245,7 @@ impl Session {
         let mut stderr = child.stderr.take().ok_or_else(|| piped("stderr"))?;
         let stderr_log = Arc::new(StderrLog::default());
         let stderr_sink = Arc::clone(&stderr_log);
-        thread::spawn(move || {
+        let _unused4 = thread::spawn(move || {
             let mut chunk = [0u8; 4096];
             while let Ok(read) = stderr.read(&mut chunk) {
                 if read == 0 {
@@ -258,14 +258,14 @@ impl Session {
                 kept.extend(chunk.iter().take(read));
                 if kept.len() > STDERR_KEEP_BYTES {
                     let excess = kept.len() - STDERR_KEEP_BYTES;
-                    kept.drain(..excess);
+                    let _unused5 = kept.drain(..excess);
                 }
                 drop(kept);
                 stderr_sink.grew.notify_all();
             }
         });
         let (sender, events) = mpsc::channel();
-        thread::spawn(move || {
+        let _unused6 = thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
             loop {
                 match read_message(&mut reader) {
@@ -478,7 +478,7 @@ impl Session {
                 }
             }
             seen = publications.len();
-            self.next_event(what, deadline)?;
+            let _unused7 = self.next_event(what, deadline)?;
         }
     }
 
@@ -512,7 +512,7 @@ impl Session {
                 }
                 seen = log.len();
             }
-            self.next_event(what, deadline)?;
+            let _unused8 = self.next_event(what, deadline)?;
         }
     }
 
@@ -619,7 +619,7 @@ impl Session {
             }),
         )?;
         let response = self.wait_response(id, what, deadline)?;
-        ok_result(&response)?;
+        let _unused9 = ok_result(&response)?;
         self.notify("initialized", serde_json::json!({}))
     }
 
@@ -633,7 +633,7 @@ impl Session {
         let id = self.request("shutdown", serde_json::Value::Null)?;
         let response =
             self.wait_response(id, "shutdown", Instant::now() + Duration::from_secs(15))?;
-        ok_result(&response)?;
+        let _unused10 = ok_result(&response)?;
         self.notify("exit", serde_json::Value::Null)?;
         match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(15)) {
             Ok(_) => Ok(()),
@@ -962,7 +962,7 @@ mod tests {
             publish(serde_json::json!([{"message": "bad"}])),
         );
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", &script]);
+        let _unused11 = command.args(["-c", &script]);
         let session = Session::from_command(command).expect("fake server starts");
         let soon = || Instant::now() + Duration::from_secs(10);
         let first = session
@@ -978,7 +978,7 @@ mod tests {
             .expect("log is searched first");
         assert_eq!(again, first);
         assert_eq!(session.publications("file:///a").expect("log").len(), 2);
-        session
+        let _unused12 = session
             .wait_stderr("boom", "stderr", soon())
             .expect("stderr is kept");
         let err = session

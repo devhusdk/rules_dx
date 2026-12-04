@@ -213,7 +213,7 @@ fn identity_sha1(
             rest.rsplit_once('"').map_or(rest, |(label, _)| label)
         });
         if hash.eq_ignore_ascii_case(identity) || label.contains(identity) {
-            matches.insert(hash.to_uppercase());
+            let _unused1 = matches.insert(hash.to_uppercase());
         }
     }
     match matches.len() {

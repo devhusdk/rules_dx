@@ -752,7 +752,7 @@ pub fn read_verified(file: &Path, expected: &[u8; 32]) -> SourceRead {
 #[inline]
 pub fn set_field(value: &mut serde_json::Value, key: &str, field: impl Into<serde_json::Value>) {
     if let Some(map) = value.as_object_mut() {
-        map.insert(key.to_owned(), field.into());
+        let _unused1 = map.insert(key.to_owned(), field.into());
     }
 }
 
@@ -770,7 +770,7 @@ pub fn apply_to_bytes(original: &[u8], edits: &[(u64, u64, String)]) -> Option<V
         if start < cursor || start > end {
             return None;
         }
-        text.get(start..end)?;
+        let _unused2 = text.get(start..end)?;
         candidate.extend_from_slice(text.get(cursor..start)?.as_bytes());
         candidate.extend_from_slice(replacement.as_bytes());
         cursor = end;

@@ -868,7 +868,7 @@ fn plan_with_keep_covering_every_sdk_masks_none() {
 #[test]
 fn capture_keeps_exit_and_both_streams() {
     let mut command = Command::new("/bin/sh");
-    command.args(["-c", "printf out; printf err >&2; exit 3"]);
+    let _unused1 = command.args(["-c", "printf out; printf err >&2; exit 3"]);
     let outcome = capture(command).unwrap();
     assert_eq!(
         (
@@ -1241,7 +1241,7 @@ fn read_head_reads_at_most_a_page() {
 #[test]
 fn git_reports_clean_dirty_and_failing_trees() {
     let dir = tempfile::tempdir().unwrap();
-    git(dir.path(), &["init", "-q"]).unwrap();
+    let _unused2 = git(dir.path(), &["init", "-q"]).unwrap();
     assert_eq!(git(dir.path(), &["status", "--porcelain"]).unwrap(), "");
     fs::write(dir.path().join("new"), "").unwrap();
     assert_eq!(
@@ -1497,7 +1497,7 @@ fn manifest_rejects_bad_failures_and_coverage() {
         assert!(err.contains(want), "{key}: {err}");
     }
     let mut missing = probe_manifest_json();
-    missing.as_object_mut().unwrap().remove("covered");
+    let _unused3 = missing.as_object_mut().unwrap().remove("covered");
     let err = parse_manifest(&missing.to_string(), Path::new("/")).unwrap_err();
     assert_eq!(err, "manifest field covered must be a list");
 }

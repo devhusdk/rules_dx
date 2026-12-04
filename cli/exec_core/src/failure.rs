@@ -604,7 +604,7 @@ mod tests {
     fn a_scope_failure_prints_no_usage() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let failure = Failure::new(CODE_INVALID_SCOPE, "bad scope", pre_exec_code());
-        report_failure(
+        let _unused1 = report_failure(
             OutputMode::Text { quiet: false },
             &mut out,
             &mut err,
@@ -841,7 +841,7 @@ mod tests {
             truncated: true,
         });
         let mut err = Vec::new();
-        report_failure(
+        let _unused2 = report_failure(
             OutputMode::Text { quiet: true },
             &mut Vec::new(),
             &mut err,

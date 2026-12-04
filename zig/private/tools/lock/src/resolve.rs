@@ -165,7 +165,7 @@ pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Er
         if hash.is_empty() {
             return Err(Error::new(format!("dependency {name} has no .hash")));
         }
-        deps.insert(name.clone(), Dependency { name, url, hash });
+        let _unused1 = deps.insert(name.clone(), Dependency { name, url, hash });
     }
     Ok(deps)
 }
@@ -315,10 +315,10 @@ impl Members {
             });
             if is_wanted {
                 let mut bytes = Vec::new();
-                body.read_to_end(&mut bytes)?;
-                self.files.insert(name.to_owned(), bytes);
+                let _unused2 = body.read_to_end(&mut bytes)?;
+                let _unused3 = self.files.insert(name.to_owned(), bytes);
             }
-            self.names.insert(name.to_owned());
+            let _unused4 = self.names.insert(name.to_owned());
             Ok(())
         }
     }
@@ -460,7 +460,7 @@ impl Resolver for Zig<'_> {
                 break;
             }
             for name in stale {
-                kept.remove(name);
+                let _unused5 = kept.remove(name);
             }
         }
         let mut packages = Vec::new();
@@ -471,7 +471,7 @@ impl Resolver for Zig<'_> {
             }
             let described = self.describe(dependency, &selected)?;
             let mut extra = BTreeMap::new();
-            extra.insert("zig_main".to_owned(), json!(described.main));
+            let _unused6 = extra.insert("zig_main".to_owned(), json!(described.main));
             packages.push(Package {
                 name: described.dependency.name.clone(),
                 version: described.dependency.hash.clone(),

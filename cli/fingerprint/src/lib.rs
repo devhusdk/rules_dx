@@ -104,7 +104,7 @@ mod tests {
     fn json_error_is_typed_with_display() {
         use std::collections::HashMap;
         let mut bad: HashMap<Vec<u8>, String> = HashMap::new();
-        bad.insert(vec![0xff], "x".to_owned());
+        let _unused1 = bad.insert(vec![0xff], "x".to_owned());
         let err = to_json(&bad).expect_err("non-string keys must fail");
         assert!(err.to_string().contains("fingerprint JSON serializes"));
     }

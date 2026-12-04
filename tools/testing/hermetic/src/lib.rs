@@ -499,7 +499,7 @@ fn at<'a>(value: &'a Value, pointer: &str) -> &'a Value {
 
 fn set(value: &mut Value, key: &str, field: Value) {
     if let Some(object) = value.as_object_mut() {
-        object.insert(key.to_owned(), field);
+        let _unused1 = object.insert(key.to_owned(), field);
     }
 }
 
@@ -612,7 +612,7 @@ fn parse_coverage(
         return Err("manifest fields coverage and covered must be set together".to_owned());
     }
     for path in &covered {
-        checked_dest(path)?;
+        let _unused2 = checked_dest(path)?;
         if !files.iter().any(|(_, dest)| dest == path) {
             return Err(format!("covered path {path} is not a consumer file"));
         }
@@ -1045,14 +1045,14 @@ impl Isolation {
             return self.windows_command(net, inner);
         }
         let mut command = Command::new("/usr/bin/unshare");
-        command.env_clear();
-        command.env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin");
-        command.args(["--user", "--map-root-user", "--mount"]);
+        let _unused3 = command.env_clear();
+        let _unused4 = command.env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin");
+        let _unused5 = command.args(["--user", "--map-root-user", "--mount"]);
         if net == Net::Denied {
-            command.arg("--net");
+            let _unused6 = command.arg("--net");
         }
-        command.args(["--", "/bin/sh", "-c", &self.script(net), "dx-hermetic"]);
-        command.args(inner);
+        let _unused7 = command.args(["--", "/bin/sh", "-c", &self.script(net), "dx-hermetic"]);
+        let _unused8 = command.args(inner);
         command
     }
 }
@@ -1072,23 +1072,23 @@ impl Isolation {
         static RUNS: AtomicU32 = AtomicU32::new(0);
         let run = RUNS.fetch_add(1, Ordering::Relaxed);
         let mut command = Command::new(&self.launcher);
-        command.args([
+        let _unused9 = command.args([
             "--name",
             &format!("dx-hermetic-{}-{run}", process::id()),
             "--backend",
             "user",
         ]);
         if net == Net::Allowed {
-            command.arg("--net");
+            let _unused10 = command.arg("--net");
         }
         if let Some(group) = &self.group {
-            command.args(["--group", group]);
+            let _unused11 = command.args(["--group", group]);
         } else {
             self.grant_args(&mut command);
             self.deny_args(&mut command);
         }
-        command.arg("--");
-        command.args(inner);
+        let _unused12 = command.arg("--");
+        let _unused13 = command.args(inner);
         command
     }
 
@@ -1098,7 +1098,7 @@ impl Isolation {
     #[inline]
     pub fn windows_group_command(&self, mode: &str, group: &str) -> Command {
         let mut command = Command::new(&self.launcher);
-        command.args(["--backend", "user", mode, group]);
+        let _unused14 = command.args(["--backend", "user", mode, group]);
         self.grant_args(&mut command);
         command
     }
@@ -1109,22 +1109,22 @@ impl Isolation {
     #[inline]
     pub fn windows_host_command(&self, mode: &str) -> Command {
         let mut command = Command::new(&self.launcher);
-        command.args(["--backend", "user", mode]);
+        let _unused15 = command.args(["--backend", "user", mode]);
         self.deny_args(&mut command);
         command
     }
 
     fn grant_args(&self, command: &mut Command) {
         for grant in &self.grants {
-            command.arg("--grant");
-            command.arg(dx_path::without_verbatim(grant));
+            let _unused16 = command.arg("--grant");
+            let _unused17 = command.arg(dx_path::without_verbatim(grant));
         }
     }
 
     fn deny_args(&self, command: &mut Command) {
         for deny in &self.denies {
-            command.arg("--deny");
-            command.arg(dx_path::without_verbatim(deny));
+            let _unused18 = command.arg("--deny");
+            let _unused19 = command.arg(dx_path::without_verbatim(deny));
         }
     }
 
@@ -1162,10 +1162,10 @@ impl Isolation {
     #[inline]
     pub fn macos_command(&self, net: Net, inner: &[String]) -> Command {
         let mut command = Command::new("/usr/bin/sandbox-exec");
-        command.env_clear();
-        command.env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin");
-        command.args(["-p", &self.macos_profile(net), "--"]);
-        command.args(inner);
+        let _unused20 = command.env_clear();
+        let _unused21 = command.env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin");
+        let _unused22 = command.args(["-p", &self.macos_profile(net), "--"]);
+        let _unused23 = command.args(inner);
         command
     }
 }
@@ -1749,7 +1749,7 @@ impl Session {
         let outcome = match windows {
             Some(run) => {
                 let mut command = self.isolation.command(net, argv);
-                command
+                let _unused24 = command
                     .env_clear()
                     .envs(run.env)
                     .current_dir(&self.workspace);
@@ -2282,7 +2282,7 @@ fn check_compiler(name: &str, producer: &str, artifacts: &[Value]) -> Result<(),
 
 fn git(source: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = Command::new(dx_test_scratch::git_program());
-    command.arg("-C").arg(source).args(args);
+    let _unused25 = command.arg("-C").arg(source).args(args);
     let outcome = capture(command)?;
     if outcome.exit != 0 {
         return Err(format!("git {args:?} failed: {}", outcome.stderr));
@@ -2550,7 +2550,7 @@ fn materialize_init(manifest: &Manifest, workspace: &Path, source: &Path) -> Res
         _ => module,
     };
     write(&workspace.join("MODULE.bazel"), &module)?;
-    write_user_patches(workspace, &APPLE_SUPPORT_SKIP)?;
+    let _unused26 = write_user_patches(workspace, &APPLE_SUPPORT_SKIP)?;
     copy(&manifest.bazelversion, &workspace.join(".bazelversion"))
 }
 
@@ -2867,7 +2867,7 @@ fn call_arguments(call: &str) -> Vec<String> {
                 let mut run = 0u8;
                 while let Some(inner) = chars.next() {
                     if inner == '\\' {
-                        chars.next();
+                        let _unused27 = chars.next();
                         run = 0;
                     } else if inner == c {
                         run = run.saturating_add(1);
@@ -3355,7 +3355,7 @@ fn run_all(
         // Resolve Bazel here and run that inside.
         let printed = capture({
             let mut command = Command::new(&session.bazelisk);
-            command
+            let _unused28 = command
                 .env_clear()
                 .envs(session.windows_env(&clean_home, &path))
                 .current_dir(&session.workspace)
@@ -3400,7 +3400,7 @@ fn run_all(
     if session.manifest.fetch_fails {
         let download_log = root.join("downloads.log");
         for (label, marker) in failures {
-            session.run(&Probe {
+            let _unused29 = session.run(&Probe {
                 name: failure_probe_name(&label),
                 net: Net::Denied,
                 home: &clean_home,
@@ -3420,7 +3420,7 @@ fn run_all(
         return Ok(());
     }
     if session.manifest.generate {
-        session.run_dx(&DxRun {
+        let _unused30 = session.run_dx(&DxRun {
             name: "dx_generate",
             net: Net::Allowed,
             command: "generate",
@@ -3430,7 +3430,7 @@ fn run_all(
             repos: &repos,
         })?;
     }
-    session.run(&Probe {
+    let _unused31 = session.run(&Probe {
         name: "fetch".to_owned(),
         net: Net::Allowed,
         home: &clean_home,
@@ -3447,7 +3447,7 @@ fn run_all(
             "@{}//dx:generate_check",
             session.manifest.repo_name
         ));
-        session.run(&Probe {
+        let _unused32 = session.run(&Probe {
             name: "fetch_coverage".to_owned(),
             net: Net::Allowed,
             home: &clean_home,
@@ -3465,7 +3465,7 @@ fn run_all(
     }
     let version = capture({
         let mut command = Command::new(&session.bazelisk);
-        command
+        let _unused33 = command
             .env_clear()
             .env("HOME", &clean_home)
             .env("PATH", &path)
@@ -3487,7 +3487,7 @@ fn run_all(
     // The one cold build and test. It runs on a fresh output root that only shares the
     // repository cache with `fetch`, downloads disabled and the network denied, so it
     // also proves the repository cache alone is enough. Every later probe reuses `warm`.
-    session.run(&Probe {
+    let _unused34 = session.run(&Probe {
         name: "hermetic_test".to_owned(),
         net: Net::Denied,
         home: &clean_home,
@@ -3532,7 +3532,7 @@ fn run_all(
         ("network", network_marker),
         ("home_config", home_marker),
     ] {
-        session.run(&Probe {
+        let _unused35 = session.run(&Probe {
             name: name.to_owned(),
             net: Net::Denied,
             home: &clean_home,
@@ -3544,7 +3544,7 @@ fn run_all(
             expect: Expect::Fail(marker.to_owned()),
         })?;
     }
-    session.run(&Probe {
+    let _unused36 = session.run(&Probe {
         name: "home_config_control".to_owned(),
         net: Net::Denied,
         home: &planted_home,
@@ -3556,7 +3556,7 @@ fn run_all(
         expect: Expect::Pass,
     })?;
     let refetch_log = root.join("refetch.log");
-    session.run(&Probe {
+    let _unused37 = session.run(&Probe {
         name: "no_refetch".to_owned(),
         net: Net::Denied,
         home: &clean_home,
@@ -3617,7 +3617,7 @@ fn run_all(
         ));
     }
     if !coverage.is_empty() {
-        session.run(&Probe {
+        let _unused38 = session.run(&Probe {
             name: "coverage".to_owned(),
             net: Net::Denied,
             home: &clean_home,
@@ -3668,7 +3668,7 @@ fn run_all(
             ("dx_generate_check", "generate", &warm),
             ("dx_coverage", "coverage", &warm),
         ] {
-            session.run_dx(&DxRun {
+            let _unused39 = session.run_dx(&DxRun {
                 name,
                 net: Net::Denied,
                 command,
@@ -3696,7 +3696,7 @@ fn run_all(
         set(evidence, "lint", json!(counts));
     }
     for (label, marker) in failures {
-        session.run(&Probe {
+        let _unused40 = session.run(&Probe {
             name: failure_probe_name(&label),
             net: Net::Denied,
             home: &clean_home,
@@ -3708,7 +3708,7 @@ fn run_all(
             expect: Expect::Fail(marker),
         })?;
     }
-    session.run(&Probe {
+    let _unused41 = session.run(&Probe {
         name: "cache_miss".to_owned(),
         net: Net::Denied,
         home: &clean_home,

@@ -45,7 +45,7 @@ pub fn unpack(archive: &Path, prefix: &str) -> Unpacked {
     let guard = must(dx_test_scratch::scratch(prefix), "scratch");
     let scratch = guard.path().to_path_buf();
     let dir = scratch.join("out");
-    must(archive_extract(archive, &dir), "extract archive");
+    let _unused1 = must(archive_extract(archive, &dir), "extract archive");
     Unpacked {
         dir,
         scratch,

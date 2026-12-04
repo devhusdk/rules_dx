@@ -251,33 +251,33 @@ fn range_value(range: (u64, u64), span: Option<Span>) -> Value {
 pub fn finding_value(record: &FindingRecord) -> Value {
     let diagnostic = &record.diagnostic;
     let mut map = base("diagnostic");
-    map.insert(
+    let _unused1 = map.insert(
         "severity".to_owned(),
         Value::String(diagnostic.severity.name().to_owned()),
     );
-    map.insert("tool".to_owned(), Value::String(diagnostic.tool.clone()));
-    map.insert(
+    let _unused2 = map.insert("tool".to_owned(), Value::String(diagnostic.tool.clone()));
+    let _unused3 = map.insert(
         "message".to_owned(),
         Value::String(diagnostic.message.clone()),
     );
     if let Some(rule) = &diagnostic.rule {
-        map.insert("rule".to_owned(), Value::String(rule.clone()));
+        let _unused4 = map.insert("rule".to_owned(), Value::String(rule.clone()));
     }
     let span = diagnostic.range.and(record.span);
-    map.insert(
+    let _unused5 = map.insert(
         "location".to_owned(),
         Value::String(location(diagnostic.path.as_ref(), diagnostic.range, span).to_owned()),
     );
     if let Some(path) = &diagnostic.path {
-        map.insert("path".to_owned(), Value::String(path.clone()));
+        let _unused6 = map.insert("path".to_owned(), Value::String(path.clone()));
     }
     if let Some(range) = diagnostic.range {
-        map.insert("range".to_owned(), range_value(range, span));
+        let _unused7 = map.insert("range".to_owned(), range_value(range, span));
     }
     if let Some(package) = &diagnostic.package {
-        map.insert("package".to_owned(), package_value(package));
+        let _unused8 = map.insert("package".to_owned(), package_value(package));
     }
-    map.insert(
+    let _unused9 = map.insert(
         "snapshot".to_owned(),
         Value::String(
             match diagnostic.snapshot {
@@ -287,19 +287,19 @@ pub fn finding_value(record: &FindingRecord) -> Value {
             .to_owned(),
         ),
     );
-    map.insert("fixable".to_owned(), Value::Bool(diagnostic.fixable));
+    let _unused10 = map.insert("fixable".to_owned(), Value::Bool(diagnostic.fixable));
     if let Some(reason) = &diagnostic.unfixable_reason {
-        map.insert("unfixable_reason".to_owned(), Value::String(reason.clone()));
+        let _unused11 = map.insert("unfixable_reason".to_owned(), Value::String(reason.clone()));
     }
     if let Some(resolution) = diagnostic.resolution {
-        map.insert(
+        let _unused12 = map.insert(
             "resolution".to_owned(),
             Value::String(resolution.name().to_owned()),
         );
     }
-    map.insert("count".to_owned(), Value::from(record.count));
+    let _unused13 = map.insert("count".to_owned(), Value::from(record.count));
     if !diagnostic.origins.is_empty() {
-        map.insert(
+        let _unused14 = map.insert(
             "origins".to_owned(),
             Value::Array(
                 diagnostic
@@ -317,7 +317,7 @@ pub fn finding_value(record: &FindingRecord) -> Value {
         );
     }
     if !diagnostic.related.is_empty() {
-        map.insert(
+        let _unused15 = map.insert(
             "related".to_owned(),
             Value::Array(
                 diagnostic
@@ -336,16 +336,16 @@ pub fn finding_value(record: &FindingRecord) -> Value {
 
 fn package_value(package: &PackageRef) -> Value {
     let mut map = serde_json::Map::new();
-    map.insert("name".to_owned(), Value::String(package.name.clone()));
-    map.insert("version".to_owned(), Value::String(package.version.clone()));
+    let _unused16 = map.insert("name".to_owned(), Value::String(package.name.clone()));
+    let _unused17 = map.insert("version".to_owned(), Value::String(package.version.clone()));
     if let Some(fixed) = &package.fixed {
-        map.insert(
+        let _unused18 = map.insert(
             "fixed".to_owned(),
             Value::Array(fixed.iter().map(|v| Value::String(v.clone())).collect()),
         );
     }
     if let Some(license) = &package.license {
-        map.insert("license".to_owned(), Value::String(license.clone()));
+        let _unused19 = map.insert("license".to_owned(), Value::String(license.clone()));
     }
     Value::Object(map)
 }
@@ -353,23 +353,23 @@ fn package_value(package: &PackageRef) -> Value {
 fn related_value(item: &RelatedEvent, span: Option<Span>) -> Value {
     let span = item.range.and(span);
     let mut map = serde_json::Map::new();
-    map.insert("role".to_owned(), Value::String(item.role.clone()));
-    map.insert("message".to_owned(), Value::String(item.message.clone()));
-    map.insert(
+    let _unused20 = map.insert("role".to_owned(), Value::String(item.role.clone()));
+    let _unused21 = map.insert("message".to_owned(), Value::String(item.message.clone()));
+    let _unused22 = map.insert(
         "location".to_owned(),
         Value::String(location(item.path.as_ref(), item.range, span).to_owned()),
     );
     if let Some(path) = &item.path {
-        map.insert("path".to_owned(), Value::String(path.clone()));
+        let _unused23 = map.insert("path".to_owned(), Value::String(path.clone()));
     }
     if let Some(range) = item.range {
-        map.insert("range".to_owned(), range_value(range, span));
+        let _unused24 = map.insert("range".to_owned(), range_value(range, span));
     }
     if let Some(replacement) = &item.replacement {
-        map.insert("replacement".to_owned(), Value::String(replacement.clone()));
+        let _unused25 = map.insert("replacement".to_owned(), Value::String(replacement.clone()));
     }
     if let Some(applicability) = &item.applicability {
-        map.insert(
+        let _unused26 = map.insert(
             "applicability".to_owned(),
             Value::String(applicability.clone()),
         );
@@ -538,29 +538,29 @@ fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
 #[inline]
 pub fn notice_value(notice: &NoticeEvent) -> Value {
     let mut map = base("notice");
-    map.insert(
+    let _unused27 = map.insert(
         "severity".to_owned(),
         Value::String(notice.severity.clone()),
     );
-    map.insert("code".to_owned(), Value::String(notice.code.clone()));
-    map.insert("message".to_owned(), Value::String(notice.message.clone()));
+    let _unused28 = map.insert("code".to_owned(), Value::String(notice.code.clone()));
+    let _unused29 = map.insert("message".to_owned(), Value::String(notice.message.clone()));
     if let Some(related) = &notice.related_command {
-        map.insert("related_command".to_owned(), Value::String(related.clone()));
+        let _unused30 = map.insert("related_command".to_owned(), Value::String(related.clone()));
     }
     if let Some(scope) = &notice.scope {
-        map.insert(
+        let _unused31 = map.insert(
             "scope".to_owned(),
             Value::Array(scope.iter().map(|s| Value::String(s.clone())).collect()),
         );
     }
     if let Some(path) = &notice.path {
-        map.insert("path".to_owned(), Value::String(path.clone()));
+        let _unused32 = map.insert("path".to_owned(), Value::String(path.clone()));
     }
     if let Some(language) = &notice.language {
-        map.insert("language".to_owned(), Value::String(language.clone()));
+        let _unused33 = map.insert("language".to_owned(), Value::String(language.clone()));
     }
     if let Some(import) = &notice.import {
-        map.insert("import".to_owned(), Value::String(import.clone()));
+        let _unused34 = map.insert("import".to_owned(), Value::String(import.clone()));
     }
     Value::Object(map)
 }
@@ -583,7 +583,7 @@ mod tests {
 
     #[test]
     fn diagnostic_event_rejects_any_resolution() {
-        diagnostic_event(&finding()).expect("check initial");
+        let _unused35 = diagnostic_event(&finding()).expect("check initial");
         let mut initial = finding();
         initial.resolution = Some(Resolution::Fixed);
         assert_eq!(
@@ -593,7 +593,7 @@ mod tests {
         let mut terminal = finding();
         terminal.snapshot = Snapshot::Terminal;
         terminal.fixable = false;
-        diagnostic_event(&terminal).expect("terminal");
+        let _unused36 = diagnostic_event(&terminal).expect("terminal");
         terminal.resolution = Some(Resolution::Fixed);
         assert_eq!(
             diagnostic_event(&terminal).expect_err("terminal resolution"),
@@ -636,7 +636,7 @@ mod tests {
     fn new_builds_a_valid_terminal_diagnostic() {
         let event = DiagnosticEvent::new(Severity::Error, "vuln", "m");
         assert_eq!(event.snapshot, Snapshot::Terminal);
-        diagnostic_event(&event).expect("terminal");
+        let _unused37 = diagnostic_event(&event).expect("terminal");
     }
 
     fn package(fixed: Option<Vec<String>>, license: Option<&str>) -> PackageRef {
@@ -1104,7 +1104,7 @@ mod tests {
                 configuration: None,
             },
         ];
-        diagnostic_event(&diagnostic).expect("origins validate");
+        let _unused38 = diagnostic_event(&diagnostic).expect("origins validate");
         let record = FindingRecord {
             count: 2,
             ..FindingRecord::single(diagnostic.clone())

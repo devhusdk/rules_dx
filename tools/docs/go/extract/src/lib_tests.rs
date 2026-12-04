@@ -114,7 +114,7 @@ fn malformed_documents_are_rejected() {
         (
             {
                 let mut doc = full();
-                doc.as_object_mut().unwrap().remove("config");
+                let _unused1 = doc.as_object_mut().unwrap().remove("config");
                 doc
             },
             "has no 'config'",

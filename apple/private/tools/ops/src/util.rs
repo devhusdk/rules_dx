@@ -103,8 +103,8 @@ pub struct System;
 
 fn command(cmd: &Cmd) -> Command {
     let mut command = Command::new(&cmd.program);
-    command.args(&cmd.args).envs(cmd.env.iter().cloned());
-    command.stdin(Stdio::null());
+    let _unused1 = command.args(&cmd.args).envs(cmd.env.iter().cloned());
+    let _unused2 = command.stdin(Stdio::null());
     command
 }
 

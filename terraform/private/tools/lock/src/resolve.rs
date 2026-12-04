@@ -62,7 +62,7 @@ fn uncommented(text: &str) -> String {
             '#' => skip_line(&mut chars, &mut out),
             '/' if chars.peek() == Some(&'/') => skip_line(&mut chars, &mut out),
             '/' if chars.peek() == Some(&'*') => {
-                chars.next();
+                let _unused1 = chars.next();
                 let mut star = false;
                 for next in chars.by_ref() {
                     if star && next == '/' {
@@ -131,7 +131,7 @@ fn tokens(text: &str) -> Vec<Token> {
                 while let Some(&next) = chars.peek() {
                     if next.is_ascii_alphanumeric() || next == '_' || next == '-' {
                         word.push(next);
-                        chars.next();
+                        let _unused2 = chars.next();
                     } else {
                         break;
                     }
@@ -461,7 +461,7 @@ fn read_requirements(scratch: &Scratch) -> Result<BTreeMap<String, BTreeSet<Stri
         {
             let constraints = found.entry(requirement.source).or_default();
             if !requirement.constraint.is_empty() {
-                constraints.insert(requirement.constraint);
+                let _unused3 = constraints.insert(requirement.constraint);
             }
         }
     }
@@ -521,7 +521,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
                     (next, tokens.get(probe + 1), tokens.get(probe + 2))
                     && key == "version"
                 {
-                    found.insert(source.clone(), value.clone());
+                    let _unused4 = found.insert(source.clone(), value.clone());
                 }
                 probe += 1;
             }

@@ -221,11 +221,11 @@ pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> O
         all.join("\n")
     };
     while tail.len() > usize::from(!gap) && joined(&head, &tail).len() > max_bytes {
-        tail.remove(0);
+        let _unused1 = tail.remove(0);
         truncated = true;
     }
     while head.len() > 1 && joined(&head, &tail).len() > max_bytes {
-        head.pop();
+        let _unused2 = head.pop();
         truncated = true;
     }
     let mut text = joined(&head, &tail);
@@ -497,13 +497,13 @@ mod tests {
         }
         let run = |spec: &str, envs: &[(&str, &str)]| -> String {
             let mut cmd = Command::new(env::current_exe().expect("test binary"));
-            cmd.args([INIT_TEST_PATH, "--exact"]);
+            let _unused3 = cmd.args([INIT_TEST_PATH, "--exact"]);
             for key in ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "RUST_LOG"] {
-                cmd.env_remove(key);
+                let _unused4 = cmd.env_remove(key);
             }
-            cmd.env("DX_OUTPUT_DIAG_CHILD", spec);
+            let _unused5 = cmd.env("DX_OUTPUT_DIAG_CHILD", spec);
             for (k, v) in envs {
-                cmd.env(k, v);
+                let _unused6 = cmd.env(k, v);
             }
             let output = cmd.output().expect("spawn diagnostics child");
             let stderr = String::from_utf8_lossy(&output.stderr).into_owned();

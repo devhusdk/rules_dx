@@ -45,7 +45,7 @@ pub fn parse_loads(text: &str) -> Loads {
         }
         match first {
             "platform" => {
-                found.platforms.insert(second.to_owned());
+                let _unused1 = found.platforms.insert(second.to_owned());
             }
             "minos" => found.minos.push(second.to_owned()),
             "path" if command == "LC_RPATH" => found.rpaths.push(second.to_owned()),
@@ -209,7 +209,7 @@ impl Check<'_> {
                     "{rel} has absolute rpath {rpath}; use @executable_path or @loader_path"
                 )));
             }
-            rpaths.insert(rpath.clone());
+            let _unused2 = rpaths.insert(rpath.clone());
         }
         for load in &found.loads {
             let embedded = if system_path(load) {
@@ -230,7 +230,7 @@ impl Check<'_> {
                     "{rel} loads {load}, which is missing from the bundle"
                 )));
             }
-            loads.insert(load.clone());
+            let _unused3 = loads.insert(load.clone());
         }
         Ok(Some(minos.to_owned()))
     }

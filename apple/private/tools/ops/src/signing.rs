@@ -14,7 +14,7 @@ use crate::xcode::{OPENSSL, PLUTIL, SECURITY, Tools};
 pub fn private_files() {
     // SAFETY: umask has no failure mode and only changes the creation mask of this process.
     unsafe {
-        libc::umask(0o077);
+        let _unused1 = libc::umask(0o077);
     }
 }
 
@@ -53,7 +53,7 @@ impl Flags {
                     .cloned()
                     .ok_or_else(|| usage(format!("--{name} needs a value; {help}")))?,
             };
-            found.insert(name.to_owned(), value);
+            let _unused2 = found.insert(name.to_owned(), value);
         }
         Ok(Self(found))
     }
@@ -215,7 +215,7 @@ pub fn keys(plist: &str) -> BTreeSet<String> {
             depth -= 1;
         } else if depth == 1 && line.contains("<key>") {
             let after = line.rsplit_once("<key>").map_or("", |(_, after)| after);
-            found.insert(
+            let _unused3 = found.insert(
                 after
                     .split_once("</key>")
                     .map_or(after, |(key, _)| key)

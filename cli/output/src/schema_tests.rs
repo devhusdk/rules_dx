@@ -402,6 +402,6 @@ fn command_finished_requires_a_status() {
     assert!(validator.is_valid(&event));
     event["status"] = json!("done");
     assert!(!validator.is_valid(&event));
-    event.as_object_mut().expect("object").remove("status");
+    let _unused1 = event.as_object_mut().expect("object").remove("status");
     assert!(!validator.is_valid(&event));
 }

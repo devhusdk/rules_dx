@@ -113,7 +113,7 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     let mut build: Vec<String> = flags.clone();
     build.extend(targets.iter().cloned());
     build.extend(IDENTITIES.iter().map(ToString::to_string));
-    runner.bazel(&["build"], &build)?;
+    let _unused1 = runner.bazel(&["build"], &build)?;
 
     let mut cquery = vec!["--output=files".to_string()];
     cquery.extend(flags.iter().cloned());

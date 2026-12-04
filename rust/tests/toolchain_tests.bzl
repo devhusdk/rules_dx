@@ -44,7 +44,7 @@ def toolchain_identity_tests(name, size = "small"):
                 "@rules_rust//rust/rustfmt:toolchain_type",
             ),
             expect_equal(
-                "the rules_dx hub covers every rules_dx host, their musl variants, the Android tuples and the iOS environments",
+                "the rules_dx hub covers every rules_dx host, their musl variants, the Android tuples, the iOS environments and the wasm triples",
                 target_triples(),
                 [
                     "aarch64-apple-darwin",
@@ -54,6 +54,8 @@ def toolchain_identity_tests(name, size = "small"):
                     "aarch64-pc-windows-msvc",
                     "aarch64-unknown-linux-gnu",
                     "aarch64-unknown-linux-musl",
+                    "wasm32-unknown-unknown",
+                    "wasm32-wasip1",
                     "x86_64-apple-darwin",
                     "x86_64-apple-ios",
                     "x86_64-linux-android",

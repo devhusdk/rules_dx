@@ -10,6 +10,7 @@ use dx_plan::resolve::{QueryFailure, ResolveError};
 use dx_plan::slots::SLOTS_BUSY_CODE;
 use dx_plan::slots::Stop;
 use dx_process::{interrupted, interrupted_code, operational_code, pre_exec_code};
+use std::io;
 use std::io::Write;
 use std::panic;
 use std::panic::PanicHookInfo;

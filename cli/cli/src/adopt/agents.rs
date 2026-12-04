@@ -255,14 +255,14 @@ mod tests {
         assert!(!dir.path().join(FILE).exists());
         let old = format!("# Mine\n{BEGIN}\n");
         std::fs::write(dir.path().join(FILE), &old).expect("seed");
-        assert!(planned(dir.path(), true).is_err());
+        drop(planned(dir.path(), true).expect_err("expected an error"));
         assert_eq!(
             std::fs::read_to_string(dir.path().join(FILE)).expect("read"),
             old
         );
         let nested = scratch("dx-agents-planned-dir-").unwrap();
         std::fs::create_dir_all(nested.path().join(FILE)).expect("dir");
-        assert!(planned(nested.path(), true).is_err());
+        drop(planned(nested.path(), true).expect_err("expected an error"));
     }
 
     #[test]

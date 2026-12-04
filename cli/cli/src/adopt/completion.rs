@@ -64,7 +64,7 @@ mod tests {
             );
         }
         let unknown = dx_plan::args::render_completion("tcsh");
-        assert!(unknown.is_err());
+        drop(unknown.expect_err("expected an error"));
         assert!(unknown.unwrap_err().to_string().contains("unknown shell"));
     }
 

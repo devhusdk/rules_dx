@@ -301,9 +301,9 @@ fn license_exceptions_only_approve_matching_current_findings() {
                 "--output=json",
             ],
             &AuditRunner::clean(),
-            &|h| {
-                write_demo_license(h, license);
-                h.write_source("license.toml", &format!("schema_version = 1\n[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = [\"MPL-2.0\"]\n{exception}\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\ntext_present = true\n"));
+            &|head| {
+                write_demo_license(head, license);
+                head.write_source("license.toml", &format!("schema_version = 1\n[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = [\"MPL-2.0\"]\n{exception}\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\ntext_present = true\n"));
             },
         );
         assert_eq!(code, expected, "{license}: {out}{err}");
@@ -311,9 +311,9 @@ fn license_exceptions_only_approve_matching_current_findings() {
     let (code, out, err) = run_with(
         &["license", "//cc/private/tools/context:demo"],
         &AuditRunner::clean(),
-        &|h| {
-            h.write_source("cargo-bazel-lock.json", "{}");
-            h.write_source(
+        &|head| {
+            head.write_source("cargo-bazel-lock.json", "{}");
+            head.write_source(
                 &format!(
                     "cc/private/tools/context/{}",
                     dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
@@ -391,8 +391,8 @@ fn secrets_process_status_and_report_content_are_both_authoritative() {
             sarif: sarif.map(str::to_owned),
             ..AuditRunner::clean()
         };
-        let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|h| {
-            clean_workspace_with_advisories(h);
+        let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|head| {
+            clean_workspace_with_advisories(head);
         });
         assert_eq!(
             code, expected,
@@ -414,8 +414,8 @@ fn json_rejects_gitleaks_findings_with_unsafe_paths() {
             r#"{{"version":"2.1.0","runs":[{{"tool":{{"driver":{{"name":"gitleaks"}}}},"results":[{{"ruleId":"gitleaks/token","message":{{"text":"token detected"}},"locations":[{{"physicalLocation":{{"artifactLocation":{{"uri":"{uri}"}}}}}}]}}]}}]}}"#
         );
         let runner = AuditRunner::with_sarif(Some(0), &sarif);
-        let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|h| {
-            clean_workspace_with_advisories(h);
+        let (code, out, err) = run_with(&["security", "--output=json"], &runner, &|head| {
+            clean_workspace_with_advisories(head);
         });
         assert_eq!(code, 1, "{uri}: {out}{err}");
         let events = json_events(&out);
@@ -437,8 +437,8 @@ fn json_rejects_gitleaks_findings_with_unsafe_paths() {
 fn audit_stdout_reports_are_single_machine_documents() {
     for family in ["security", "license"] {
         let report = "--report=sarif=-".to_owned();
-        let (code, out, err) = run_with(&[family, &report], &AuditRunner::clean(), &|h| {
-            clean_workspace_with_advisories(h);
+        let (code, out, err) = run_with(&[family, &report], &AuditRunner::clean(), &|head| {
+            clean_workspace_with_advisories(head);
         });
         assert_eq!(code, i32::from(family == "license"), "{out}{err}");
         let value: serde_json::Value = serde_json::from_str(&out).expect("one JSON document");
@@ -615,9 +615,9 @@ fn committed_gitleaks_config_produces_a_trust_warning() {
             Some(0),
             r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#,
         );
-        let (code, out, err) = run_with(&["security", "--report=sarif=-"], &runner, &|h| {
-            clean_workspace_with_advisories(h);
-            h.write_source(
+        let (code, out, err) = run_with(&["security", "--report=sarif=-"], &runner, &|head| {
+            clean_workspace_with_advisories(head);
+            head.write_source(
                 config,
                 "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n",
             );

@@ -777,7 +777,7 @@ fn missing_and_unused_deps_are_placed_and_apply_fixes_both() {
         .filter(|event| {
             event["message"]
                 .as_str()
-                .is_some_and(|m| m.ends_with("needed"))
+                .is_some_and(|module| module.ends_with("needed"))
         })
         .map(|event| event["range"]["start_line"].as_i64().expect("line"))
         .collect();
@@ -809,7 +809,7 @@ fn external_missing_dep_is_reported_and_left_alone() {
         .find(|event| {
             event["message"]
                 .as_str()
-                .is_some_and(|m| m.ends_with("needed"))
+                .is_some_and(|module| module.ends_with("needed"))
         })
         .expect("the external finding stays");
     assert_eq!(finding["path"], serde_json::json!("p/BUILD.bazel"), "{out}");
@@ -860,7 +860,7 @@ fn external_dep_without_a_mapping_stays_unfixable() {
         .find(|event| {
             event["message"]
                 .as_str()
-                .is_some_and(|m| m.ends_with("needed"))
+                .is_some_and(|module| module.ends_with("needed"))
         })
         .expect("the finding stays");
     assert_ne!(finding["fixable"], serde_json::json!(true), "{out}");

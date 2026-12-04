@@ -160,7 +160,12 @@ pub(crate) fn build(
         }
     }
     for list in [&mut report.critical, &mut report.slowest] {
-        list.sort_by(|a, b| b.micros.cmp(&a.micros).then_with(|| a.name.cmp(&b.name)));
+        list.sort_by(|first, second| {
+            second
+                .micros
+                .cmp(&first.micros)
+                .then_with(|| first.name.cmp(&second.name))
+        });
     }
     report.critical.truncate(CRITICAL_SHOWN);
     report.slowest.truncate(SLOWEST_SHOWN);
@@ -442,7 +447,9 @@ mod tests {
     #[test]
     fn report_keeps_only_the_top_items() {
         let events: Vec<String> = (0..20)
-            .map(|n| format!(r#"{{"cat":"action processing","name":"a{n}","ts":0,"dur":{n}}}"#))
+            .map(|num| {
+                format!(r#"{{"cat":"action processing","name":"a{num}","ts":0,"dur":{num}}}"#)
+            })
             .collect();
         let trace = format!(r#"{{"traceEvents":[{}]}}"#, events.join(","));
         let report = build(&trace, None, None).expect("report");
@@ -510,6 +517,6 @@ mod tests {
 
     #[test]
     fn report_rejects_a_truncated_trace() {
-        assert!(build(r#"{"traceEvents":[{"cat":"#, None, None).is_err());
+        drop(build(r#"{"traceEvents":[{"cat":"#, None, None).expect_err("expected an error"));
     }
 }

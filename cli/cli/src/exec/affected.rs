@@ -887,7 +887,7 @@ mod tests {
 
     #[test]
     fn widened_summary_caps_names_and_json_keeps_all() {
-        let scopes: Vec<String> = (0..480).map(|n| format!("//p{n}:all")).collect();
+        let scopes: Vec<String> = (0..480).map(|num| format!("//p{num}:all")).collect();
         let entries: Vec<(&str, &str)> = scopes
             .iter()
             .map(|scope| (scope.as_str(), "loads core/quality/fixtures.bzl"))
@@ -1242,7 +1242,7 @@ mod tests {
             (&["license", "--affected", "--output=json"], "default"),
             (&["check", "--affected", "--output=json"], "check"),
         ];
-        let mut covered: Vec<String> = cases.iter().map(|(w, _)| w[0].to_owned()).collect();
+        let mut covered: Vec<String> = cases.iter().map(|(word, _)| word[0].to_owned()).collect();
         covered.sort();
         covered.dedup();
         let mut every: Vec<String> = Command::value_variants()

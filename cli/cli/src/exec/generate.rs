@@ -952,7 +952,7 @@ fn emit_generate_events(
         let package = generation_error
             .package
             .as_deref()
-            .filter(|p| !p.is_empty());
+            .filter(|path| !path.is_empty());
         if let Err(exit) = emit_built(
             env.out,
             dx_output::generation_error_event(
@@ -2026,7 +2026,7 @@ mod tests {
                 .collect();
             let failed: Vec<_> = events
                 .iter()
-                .filter(|e| e["code"] == "generation_failed")
+                .filter(|error| error["code"] == "generation_failed")
                 .collect();
             assert_eq!(failed.len(), 2, "{out}");
             assert_eq!(failed[0]["message"], "boom");

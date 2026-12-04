@@ -592,7 +592,7 @@ mod tests {
             dx_adopt::BAZEL_WRAPPER_SH_REL,
             dx_adopt::BAZEL_WRAPPER_BAT_REL,
         ] {
-            assert!(owned.iter().any(|p| p == path), "{path}");
+            assert!(owned.iter().any(|path_item| path_item == path), "{path}");
         }
         for path in dx_adopt::preset_paths() {
             assert!(owned.contains(&path), "{path}");

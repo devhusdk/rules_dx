@@ -441,7 +441,7 @@ fn file_only_updates_work_offline_with_json_reports() {
         let events = json_events(&out);
         let notices = events_of_kind(&events, "notice");
         assert!(
-            notices.iter().any(|n| n["code"] == "update_widened"),
+            notices.iter().any(|num| num["code"] == "update_widened"),
             "{out}"
         );
         assert_eq!(events.last().expect("finished")["exit_code"], 0);

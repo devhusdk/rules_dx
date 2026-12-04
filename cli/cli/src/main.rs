@@ -185,7 +185,7 @@ fn startup_failure(stderr_text: &str, code: &str, message: &str, exit: i32, json
 }
 
 fn usage_error(code: &str, message: &str, json: bool, command: Option<Command>) -> i32 {
-    let usage = command.map_or_else(help::usage_banner, |c| c.usage().to_owned());
+    let usage = command.map_or_else(help::usage_banner, |cand| cand.usage().to_owned());
     startup_failure(
         &format!("dx: {message}\n{usage}"),
         code,

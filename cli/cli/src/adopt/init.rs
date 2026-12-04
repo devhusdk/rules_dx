@@ -212,12 +212,13 @@ fn collect_init_notes(
 ) -> Result<Vec<String>, i32> {
     let root = target.root.as_path();
     let mut notes = Vec::new();
-    notes.extend(
-        dx_adopt::workspace_finding(root).map(|f| format!("{} ({}:{})", f.hint, f.file, f.line)),
-    );
+    notes
+        .extend(dx_adopt::workspace_finding(root).map(|file_item| {
+            format!("{} ({}:{})", file_item.hint, file_item.file, file_item.line)
+        }));
     let plan = dx_adopt::preflight(root, &dx_adopt::render_consumer_module_setup());
     if plan.applicable {
-        let hard: Vec<&str> = plan.hard().map(|f| f.subject.as_str()).collect();
+        let hard: Vec<&str> = plan.hard().map(|file| file.subject.as_str()).collect();
         if !hard.is_empty() {
             write_stderr(
                 err,
@@ -240,11 +241,9 @@ fn collect_init_notes(
                 ),
             ));
         }
-        notes.extend(
-            plan.findings
-                .iter()
-                .map(|f| format!("{} ({}:{})", f.hint, f.file, f.line)),
-        );
+        notes.extend(plan.findings.iter().map(|file_item| {
+            format!("{} ({}:{})", file_item.hint, file_item.file, file_item.line)
+        }));
     }
     Ok(notes)
 }
@@ -563,7 +562,7 @@ fn check_init(
     }
     let conflicts: Vec<String> = plan
         .iter()
-        .flat_map(|plan| plan.hard().map(|f| f.subject.clone()))
+        .flat_map(|plan| plan.hard().map(|file| file.subject.clone()))
         .collect();
     if missing.is_empty()
         && stale.is_empty()
@@ -789,12 +788,12 @@ mod tests {
         let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
         assert_eq!(code, 0, "{out}{err}");
         assert!(
-            events(&out).iter().any(|e| {
-                e["event"] == "notice"
-                    && e["code"] == "init_absent"
-                    && e["message"]
+            events(&out).iter().any(|error| {
+                error["event"] == "notice"
+                    && error["code"] == "init_absent"
+                    && error["message"]
                         .as_str()
-                        .is_some_and(|m| m.contains("AGENTS.md"))
+                        .is_some_and(|module| module.contains("AGENTS.md"))
             }),
             "{out}"
         );
@@ -1125,7 +1124,10 @@ mod tests {
         let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
         assert_eq!(code, 0, "{out}{err}");
         let all = events(&out);
-        let plan: Vec<_> = all.iter().filter(|e| e["event"] == "init_plan").collect();
+        let plan: Vec<_> = all
+            .iter()
+            .filter(|error| error["event"] == "init_plan")
+            .collect();
         assert_eq!(plan.len(), 1, "{out}");
         let f = plan[0];
         assert_eq!(f["kind"], "override_conflict");
@@ -1133,7 +1135,7 @@ mod tests {
         assert_eq!(f["path"], "MODULE.bazel");
         assert_eq!(f["line"], 3);
         assert_eq!(f["strength"], "advisory");
-        assert!(f["hint"].as_str().is_some_and(|h| !h.is_empty()));
+        assert!(f["hint"].as_str().is_some_and(|head| !head.is_empty()));
     }
 
     #[test]
@@ -1152,9 +1154,9 @@ mod tests {
         let (code, out, err) = run(&invocation(&["init", "--output=json"]), &root);
         assert_eq!(code, before, "{out}{err}");
         assert!(
-            events(&out)
-                .iter()
-                .any(|e| e["kind"] == "workspace_ignored" && e["strength"] == "advisory"),
+            events(&out).iter().any(
+                |error| error["kind"] == "workspace_ignored" && error["strength"] == "advisory"
+            ),
             "{out}"
         );
     }
@@ -1170,7 +1172,7 @@ mod tests {
         assert!(
             events(&out)
                 .iter()
-                .any(|e| e["event"] == "init_plan" && e["strength"] == "advisory"),
+                .any(|error| error["event"] == "init_plan" && error["strength"] == "advisory"),
             "{out}"
         );
     }

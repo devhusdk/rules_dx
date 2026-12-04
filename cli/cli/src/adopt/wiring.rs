@@ -166,7 +166,7 @@ mod tests {
         let root = scratch.path();
         std::fs::create_dir_all(root.join(".dx")).expect("dx");
         std::fs::write(root.join(".dx/pins"), "1\"; x\n").expect("pin");
-        assert!(init_files::preflight(root, "", &plan(root)).is_err());
+        drop(init_files::preflight(root, "", &plan(root)).expect_err("expected an error"));
         let (code, _out, err) = init(root);
         assert_eq!(code, 1);
         assert!(err.contains("init_failed"));
@@ -251,7 +251,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-adopt-wiring-code-").unwrap();
         let root = scratch.path();
         std::fs::write(root.join("AGENTS.md"), "# Mine\n\n<!-- dx:begin -->\n").expect("seed");
-        assert!(init_files::preflight(root, "demo/", &plan(root)).is_err());
+        drop(init_files::preflight(root, "demo/", &plan(root)).expect_err("expected an error"));
         let words = [
             "init",
             "--apply",
@@ -329,7 +329,7 @@ mod tests {
         assert!(fresh.missing.contains(&"tools/dx".to_owned()), "{fresh:?}");
         for path in [".claude/settings.json", "AGENTS.md", "CLAUDE.md"] {
             assert!(
-                !fresh.missing.iter().any(|m| m == path),
+                !fresh.missing.iter().any(|module| module == path),
                 "{path}: {fresh:?}"
             );
         }
@@ -348,7 +348,7 @@ mod tests {
             drift
                 .stale
                 .iter()
-                .any(|o| o.starts_with(".claude/settings.json (lacks hooks: ")),
+                .any(|other| other.starts_with(".claude/settings.json (lacks hooks: ")),
             "{drift:?}"
         );
         assert!(
@@ -362,7 +362,7 @@ mod tests {
             crate::adopt::test_support::drift_of(root)
                 .other
                 .iter()
-                .any(|o| o.starts_with("AGENTS.md: "))
+                .any(|other| other.starts_with("AGENTS.md: "))
         );
     }
 }

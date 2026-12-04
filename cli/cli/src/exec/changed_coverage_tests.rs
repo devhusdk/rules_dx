@@ -373,7 +373,7 @@ fn real_git_counts_renames_untracked_files_and_a_nested_workspace() {
         std::fs::write(full, text).expect("write");
     };
     let body: String = (1..=20)
-        .map(|n| format!("line_{n} = {n}\n"))
+        .map(|num| format!("line_{num} = {num}\n"))
         .collect::<Vec<_>>()
         .concat();
     write("ws/src/old.py", &body);

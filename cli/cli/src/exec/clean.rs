@@ -331,7 +331,7 @@ mod tests {
         let events = json_events(&out);
         let notices: Vec<_> = events_of_kind(&events, "notice");
         assert_eq!(notices.len(), 3, "{out}");
-        assert!(notices.iter().all(|n| n["code"] == "clean_removed"));
+        assert!(notices.iter().all(|num| num["code"] == "clean_removed"));
         assert_eq!(notices[0]["path"], ".dx/local/bin");
         assert_eq!(notices[0]["message"], "removed .dx/local/bin (1 bytes)");
         assert_eq!(notices[2]["message"], "removed 2 paths (2 bytes)");

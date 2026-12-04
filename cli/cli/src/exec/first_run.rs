@@ -171,7 +171,7 @@ mod tests {
         }
 
         fn first_run(&self, startup: &[&str]) -> Option<bool> {
-            let startup: Vec<String> = startup.iter().map(|s| (*s).to_owned()).collect();
+            let startup: Vec<String> = startup.iter().map(|text| (*text).to_owned()).collect();
             first_run(&self.workspace, &startup, &self.get())
         }
 
@@ -294,7 +294,7 @@ mod tests {
     }
 
     fn invocation(args: &[&str]) -> Invocation {
-        let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        let args: Vec<String> = args.iter().map(|text| (*text).to_owned()).collect();
         dx_plan::args::parse(&args).expect("parse")
     }
 

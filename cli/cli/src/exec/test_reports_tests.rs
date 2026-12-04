@@ -3563,7 +3563,7 @@ fn case_detail_is_bounded_and_says_so() {
     assert_eq!(failing.len(), 1);
     let message = failing[0]["message"].as_str().expect("message");
     assert_eq!(message.len(), dx_output::EVENT_MESSAGE_LIMIT);
-    assert!(message.chars().all(|c| c == 'é'));
+    assert!(message.chars().all(|ch| ch == 'é'));
     assert!(outcome.get("failing_cases_omitted").is_none(), "{out}");
     let document: serde_json::Value = serde_json::from_slice(
         &std::fs::read(harness.workspace.join("res.json")).expect("results report"),

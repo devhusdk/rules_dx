@@ -1577,12 +1577,12 @@ fn consumer_opam_edits_the_constraint_and_runs_upgrade_then_lock() {
     assert!(
         launches
             .iter()
-            .any(|run| run.argv.iter().any(|a| a == "upgrade"))
+            .any(|run| run.argv.iter().any(|first| first == "upgrade"))
     );
     assert!(
         launches
             .iter()
-            .any(|run| run.argv.iter().any(|a| a == "lock"))
+            .any(|run| run.argv.iter().any(|first| first == "lock"))
     );
 }
 

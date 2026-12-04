@@ -48,8 +48,8 @@ pub(crate) fn ensure_generation_dir(
             }
         }
         Err(_) => {
-            std::fs::create_dir_all(&dir).map_err(|e| {
-                dx_error::DxError::failure(format!("cannot create {}: {e}", dir.display()))
+            std::fs::create_dir_all(&dir).map_err(|error| {
+                dx_error::DxError::failure(format!("cannot create {}: {error}", dir.display()))
             })?;
         }
     }

@@ -444,7 +444,9 @@ mod tests {
     fn assert_json_lines(out: &str) -> Vec<serde_json::Value> {
         let lines: Vec<serde_json::Value> = out
             .lines()
-            .map(|line| serde_json::from_str(line).unwrap_or_else(|e| panic!("{line:?}: {e}")))
+            .map(|line| {
+                serde_json::from_str(line).unwrap_or_else(|error| panic!("{line:?}: {error}"))
+            })
             .collect();
         assert!(lines.iter().all(serde_json::Value::is_object), "{out}");
         assert_eq!(lines.first().expect("first")["event"], "command_started");

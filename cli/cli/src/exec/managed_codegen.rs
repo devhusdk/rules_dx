@@ -123,8 +123,8 @@ pub(crate) fn stage_codegen_generation(
         }
         let leaf = resolved.path.join_to_root(&dir);
         if let Some(parent) = leaf.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| {
-                dx_error::DxError::failure(format!("cannot create {}: {e}", parent.display()))
+            std::fs::create_dir_all(parent).map_err(|error| {
+                dx_error::DxError::failure(format!("cannot create {}: {error}", parent.display()))
             })?;
         }
         let needs_link = match std::fs::symlink_metadata(&leaf) {
@@ -138,9 +138,9 @@ pub(crate) fn stage_codegen_generation(
                 match std::fs::read_link(&leaf) {
                     Ok(current) if current == *artifact => false,
                     _ => {
-                        std::fs::remove_file(&leaf).map_err(|e| {
+                        std::fs::remove_file(&leaf).map_err(|error| {
                             dx_error::DxError::failure(format!(
-                                "cannot replace {}: {e}",
+                                "cannot replace {}: {error}",
                                 leaf.display()
                             ))
                         })?;
@@ -151,8 +151,8 @@ pub(crate) fn stage_codegen_generation(
             Err(_) => true,
         };
         if needs_link {
-            symlink_leaf(artifact, &leaf).map_err(|e| {
-                dx_error::DxError::failure(format!("cannot link {}: {e}", leaf.display()))
+            symlink_leaf(artifact, &leaf).map_err(|error| {
+                dx_error::DxError::failure(format!("cannot link {}: {error}", leaf.display()))
             })?;
         }
     }
@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn managed_logical_paths_validate() {
-        assert!(logical_path("gen/out.rs").is_ok());
+        drop(logical_path("gen/out.rs").expect("expected success"));
         assert_eq!(
             logical_path("a//b").expect("canonical").as_str(),
             "a/b",

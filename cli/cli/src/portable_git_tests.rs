@@ -43,7 +43,7 @@ fn pins_cover_both_windows_architectures() {
     for arch in ["x86_64", "aarch64"] {
         let pin = pin_for(arch).expect("pin");
         assert_eq!(pin.sha256.len(), 64);
-        assert!(pin.sha256.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(pin.sha256.bytes().all(|second| second.is_ascii_hexdigit()));
         assert!(pin.asset.starts_with("PortableGit-"));
         assert!(pin.asset.contains(pin.version));
         assert!(pin.tag.starts_with('v'));
@@ -155,7 +155,11 @@ fn bazel_env_sets_the_shell_and_orders_path() {
     };
     let existing = env::join_paths(["/win/System32", "/msvc"]).unwrap();
     let env = git.bazel_env(Some(existing)).unwrap();
-    let get = |name: &str| env.iter().find(|(key, _)| *key == name).map(|(_, v)| v);
+    let get = |name: &str| {
+        env.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value)
+    };
     assert_eq!(
         get("BAZEL_SH"),
         Some(&EnvChange::Set(git.bash().into_os_string()))
@@ -185,7 +189,7 @@ fn bazel_env_works_without_an_existing_path() {
         panic!("PATH must be set");
     };
     let dirs: Vec<PathBuf> = env::split_paths(path)
-        .filter(|d| !d.as_os_str().is_empty())
+        .filter(|digit| !digit.as_os_str().is_empty())
         .collect();
     assert_eq!(
         dirs,

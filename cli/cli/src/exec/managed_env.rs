@@ -59,8 +59,8 @@ pub(crate) fn stage_env_generation(
         }
     }
     let artifacts = dir.join(ENV_ARTIFACTS_DIR);
-    std::fs::create_dir_all(&artifacts).map_err(|e| {
-        dx_error::DxError::failure(format!("cannot create {}: {e}", artifacts.display()))
+    std::fs::create_dir_all(&artifacts).map_err(|error| {
+        dx_error::DxError::failure(format!("cannot create {}: {error}", artifacts.display()))
     })?;
     for entry in projection {
         let artifact = Path::new(&entry.artifact);
@@ -82,9 +82,9 @@ pub(crate) fn stage_env_generation(
                 match std::fs::read_link(&leaf) {
                     Ok(current) if current == *artifact => false,
                     _ => {
-                        std::fs::remove_file(&leaf).map_err(|e| {
+                        std::fs::remove_file(&leaf).map_err(|error| {
                             dx_error::DxError::failure(format!(
-                                "cannot replace {}: {e}",
+                                "cannot replace {}: {error}",
                                 leaf.display()
                             ))
                         })?;
@@ -95,8 +95,8 @@ pub(crate) fn stage_env_generation(
             Err(_) => true,
         };
         if needs_link {
-            symlink_leaf(artifact, &leaf).map_err(|e| {
-                dx_error::DxError::failure(format!("cannot link {}: {e}", leaf.display()))
+            symlink_leaf(artifact, &leaf).map_err(|error| {
+                dx_error::DxError::failure(format!("cannot link {}: {error}", leaf.display()))
             })?;
         }
     }
@@ -104,11 +104,12 @@ pub(crate) fn stage_env_generation(
         .iter()
         .map(|(key, (value, _))| (*key, *value))
         .collect();
-    let rendered = serde_json::to_string(&values)
-        .map_err(|e| dx_error::DxError::failure(format!("cannot render values.json: {e}")))?;
+    let rendered = serde_json::to_string(&values).map_err(|error| {
+        dx_error::DxError::failure(format!("cannot render values.json: {error}"))
+    })?;
     let target = dir.join(ENV_VALUES_FILE);
-    dx_atomic_fs::write_atomic(&target, rendered.as_bytes()).map_err(|e| {
-        dx_error::DxError::failure(format!("cannot publish {}: {e}", target.display()))
+    dx_atomic_fs::write_atomic(&target, rendered.as_bytes()).map_err(|error| {
+        dx_error::DxError::failure(format!("cannot publish {}: {error}", target.display()))
     })?;
     Ok(lease)
 }
@@ -149,7 +150,7 @@ mod tests {
 
     #[test]
     fn managed_env_keys_validate() {
-        assert!(validate_env_key("key.json").is_ok());
+        drop(validate_env_key("key.json").expect("expected success"));
         for bad in ["", "a/b", "a\\b", ".", ".."] {
             assert!(validate_env_key(bad).is_err(), "env key {bad:?} must fail");
         }

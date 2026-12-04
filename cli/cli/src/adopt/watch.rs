@@ -611,7 +611,7 @@ mod tests {
             .map(serde_json::Value::to_string)
             .collect::<Vec<_>>()
             .join("\n");
-        std::fs::write(bep, text).unwrap_or_else(|e| panic!("BEP {bep}: {e}"));
+        std::fs::write(bep, text).unwrap_or_else(|error| panic!("BEP {bep}: {error}"));
     }
 
     impl dx_process::Runner for CountingRunner {
@@ -1113,7 +1113,10 @@ mod tests {
             "{:?}",
             release.raw_bazel_options()
         );
-        assert!(dx_plan::args::parse(&["watch", "--debug", "lint", "//..."]).is_err());
+        drop(
+            dx_plan::args::parse(&["watch", "--debug", "lint", "//..."])
+                .expect_err("expected an error"),
+        );
     }
 
     #[test]
@@ -1122,14 +1125,23 @@ mod tests {
         assert_eq!(got.raw_bazel_options(), vec!["--jobs=4".to_owned()]);
         let got = invocation(&["watch", "--apply", "check", "//app:bin"]);
         assert!(got.apply);
-        assert!(dx_plan::args::parse(&["watch", "--apply", "run", "//app:bin"]).is_err());
+        drop(
+            dx_plan::args::parse(&["watch", "--apply", "run", "//app:bin"])
+                .expect_err("expected an error"),
+        );
         let got = invocation(&["watch", "lint", "--fail-on=error", "--report=sarif=a.sarif"]);
         assert_eq!(got.fail_on, dx_output::Threshold::Error);
         assert_eq!(got.reports.len(), 1);
         let got = invocation(&["watch", "-v", "test", "//..."]);
         assert!(got.verbose);
-        assert!(dx_plan::args::parse(&["watch", "--fail-on=error", "build"]).is_err());
-        assert!(dx_plan::args::parse(&["watch", "--report=failures=a.json", "build"]).is_ok());
+        drop(
+            dx_plan::args::parse(&["watch", "--fail-on=error", "build"])
+                .expect_err("expected an error"),
+        );
+        drop(
+            dx_plan::args::parse(&["watch", "--report=failures=a.json", "build"])
+                .expect("expected success"),
+        );
     }
 
     #[test]

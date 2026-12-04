@@ -277,9 +277,9 @@ fn run_correlation(target: &str) -> String {
     }
     let mapped: String = target
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | ':' | '.' | '-') {
-                c
+        .map(|cand| {
+            if cand.is_ascii_alphanumeric() || matches!(cand, '/' | '_' | ':' | '.' | '-') {
+                cand
             } else {
                 '_'
             }

@@ -212,7 +212,7 @@ mod tests {
             0,
             baseline
                 .iter()
-                .position(|b| *b == b'\n')
+                .position(|second| *second == b'\n')
                 .expect("first event")
                 + 1,
             baseline.len() - 1,

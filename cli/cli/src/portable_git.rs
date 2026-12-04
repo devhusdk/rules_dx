@@ -228,7 +228,8 @@ pub fn provision(env_get: EnvGet<'_>) -> Result<PortableGit, String> {
 }
 
 fn fetch(pin: &Pin, dest: &Path) -> Result<String, String> {
-    let client = dx_http::Client::new(dx_http::Settings::default()).map_err(|e| e.to_string())?;
+    let client =
+        dx_http::Client::new(dx_http::Settings::default()).map_err(|error| error.to_string())?;
     client
         .download_to(&pin.url(), &[], dest, DOWNLOAD_LIMIT)
         .map_err(|error| error.to_string())

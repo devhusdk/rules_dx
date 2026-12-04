@@ -180,7 +180,7 @@ fn json_check_mode_proposes_apply_in_a_notice_but_apply_does_not() {
     assert!(
         notice["message"]
             .as_str()
-            .is_some_and(|m| m.contains("--apply")),
+            .is_some_and(|module| module.contains("--apply")),
         "{notice}"
     );
     let (code, out, _) = harness.run(&["lint", "--apply", "--output=json"]);

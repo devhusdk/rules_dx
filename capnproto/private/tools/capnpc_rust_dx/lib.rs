@@ -1,10 +1,15 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
+use capnp::message::ReaderOptions;
+use capnp::serialize;
+use capnpc::codegen::CodeGenerationCommand;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -117,7 +122,7 @@ fn resolve_provides(
                 .map_err(|e| e.to_string())?
                 .to_string()
                 .map_err(|e| e.to_string())?;
-            names.insert(n.get_id(), name);
+            let _unused1 = names.insert(n.get_id(), name);
         }
     }
     let requested = request.get_requested_files().map_err(|e| e.to_string())?;
@@ -134,7 +139,7 @@ fn resolve_provides(
                 "capnp compiled {filename}, which is not an owned schema"
             ));
         }
-        requested_names.insert(filename.clone());
+        let _unused2 = requested_names.insert(filename.clone());
         for import in file.get_imports().map_err(|e| e.to_string())? {
             let id = import.get_id();
             let written = import
@@ -149,9 +154,9 @@ fn resolve_provides(
                 continue;
             }
             if let Some(krate) = provide.get(path) {
-                map.insert(id, krate.clone());
+                let _unused3 = map.insert(id, krate.clone());
             } else if path == STD_SCHEMA {
-                map.insert(id, "capnp".to_string());
+                let _unused4 = map.insert(id, "capnp".to_string());
             } else if path.starts_with(STD_PREFIX) {
             } else {
                 return Err(format!(
@@ -184,7 +189,7 @@ fn run(args: &Args) -> Result<(), String> {
     let own: BTreeSet<String> = args.own.iter().cloned().collect();
 
     let mut command = Command::new(&args.capnp);
-    command
+    let _unused5 = command
         .env_remove("PWD")
         .args(["compile", "-o", "-", "--no-standard-import"])
         .args(
@@ -196,7 +201,7 @@ fn run(args: &Args) -> Result<(), String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
     for path in &args.own {
-        command.arg(args.root.join(path));
+        let _unused6 = command.arg(args.root.join(path));
     }
     let output = command
         .output()
@@ -205,18 +210,15 @@ fn run(args: &Args) -> Result<(), String> {
         return Err(format!("capnp compile failed with {}", output.status));
     }
 
-    let message = capnp::serialize::read_message(
-        output.stdout.as_slice(),
-        capnp::message::ReaderOptions::new(),
-    )
-    .map_err(|e| format!("capnp wrote an unreadable CodeGeneratorRequest: {e}"))?;
+    let message = serialize::read_message(output.stdout.as_slice(), ReaderOptions::new())
+        .map_err(|e| format!("capnp wrote an unreadable CodeGeneratorRequest: {e}"))?;
     let request = message
         .get_root::<code_generator_request::Reader<'_>>()
         .map_err(|e| format!("capnp wrote an unreadable CodeGeneratorRequest: {e}"))?;
     let provides = resolve_provides(request, &own, &args.provide)?;
 
-    let mut generator = capnpc::codegen::CodeGenerationCommand::new();
-    generator
+    let mut generator = CodeGenerationCommand::new();
+    let _unused7 = generator
         .output_directory(&args.out)
         .crates_provide_map(provides);
     generator
@@ -229,11 +231,13 @@ fn run(args: &Args) -> Result<(), String> {
             return Err(format!("capnpc did not write {}", generated.display()));
         }
     }
-    std::fs::write(args.out.join("lib.rs"), lib_rs(&modules)?)
+    fs::write(args.out.join("lib.rs"), lib_rs(&modules)?)
         .map_err(|e| format!("cannot write lib.rs: {e}"))
 }
 
+/// The `run_process` function.
 #[must_use]
+#[inline]
 pub fn run_process(raw: &[String]) -> i32 {
     match parse_args(raw).and_then(|args| run(&args)) {
         Ok(()) => 0,
@@ -247,12 +251,11 @@ pub fn run_process(raw: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capnp::message::Builder;
+    use capnp::message::HeapAllocator;
 
-    fn request(
-        files: &[(&str, &[(&str, u64)])],
-        extra: &[(&str, u64)],
-    ) -> capnp::message::Builder<capnp::message::HeapAllocator> {
-        let mut message = capnp::message::Builder::new_default();
+    fn request(files: &[(&str, &[(&str, u64)])], extra: &[(&str, u64)]) -> Builder<HeapAllocator> {
+        let mut message = Builder::new_default();
         {
             let mut root = message.init_root::<code_generator_request::Builder<'_>>();
             let mut all: Vec<(String, u64)> =

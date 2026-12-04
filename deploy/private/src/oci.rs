@@ -422,7 +422,7 @@ fn oci_open_archive(image: &Path) -> io::Result<Box<dyn Read>> {
     let mut file = File::open(image).map_err(opened)?;
     let mut magic = [0u8; 4];
     let got = read_prefix(&mut file, &mut magic).map_err(opened)?;
-    drop(file.seek(io::SeekFrom::Start(0)).map_err(opened)?);
+    let _unused425 = file.seek(io::SeekFrom::Start(0)).map_err(opened)?;
     let buffered = io::BufReader::new(file);
     let reader: Box<dyn Read> = match oci_compression(magic.get(..got).unwrap_or_default()) {
         OciCompression::Gzip => Box::new(MultiGzDecoder::new(buffered)),
@@ -531,7 +531,7 @@ fn oci_member_path(base: &str, path: &str) -> Option<String> {
         match segment {
             "" | "." => {}
             ".." => {
-                drop(parts.pop()?);
+                let _unused534 = parts.pop()?;
             }
             other => parts.push(other),
         }
@@ -600,7 +600,7 @@ fn oci_read_layer(
         })?,
         OciCompression::None => dx_digest::sha256_reader_hex(head.chain(&mut tee))?,
     };
-    drop(io::copy(&mut tee, &mut io::sink())?);
+    let _unused603 = io::copy(&mut tee, &mut io::sink())?;
     Ok(OciLayer {
         digest: format!("sha256:{}", tee.hash.finish_hex()),
         size: tee.size,
@@ -624,7 +624,7 @@ fn oci_scan(source: OciSource<'_>) -> io::Result<OciScan> {
         OciSource::Dir(_) => {
             oci_each_member(source, &["manifest.json", "index.json"], |name, reader| {
                 let mut body = Vec::new();
-                drop(reader.read_to_end(&mut body).map_err(oci_malformed)?);
+                let _unused627 = reader.read_to_end(&mut body).map_err(oci_malformed)?;
                 if name == "manifest.json" {
                     scan.manifest_json = Some(body);
                 } else {
@@ -650,7 +650,7 @@ fn oci_scan(source: OciSource<'_>) -> io::Result<OciScan> {
             }
             dx_archive::EntryKind::File if name == "manifest.json" || name == "index.json" => {
                 let mut bytes = Vec::new();
-                drop(body.read_to_end(&mut bytes).map_err(oci_malformed)?);
+                let _unused653 = body.read_to_end(&mut bytes).map_err(oci_malformed)?;
                 if name == "manifest.json" {
                     scan.manifest_json = Some(bytes);
                 } else {
@@ -687,7 +687,7 @@ fn oci_read_members(
             return Ok(());
         };
         let mut body = Vec::new();
-        drop(reader.read_to_end(&mut body).map_err(oci_malformed)?);
+        let _unused690 = reader.read_to_end(&mut body).map_err(oci_malformed)?;
         for requested_name in requested {
             drop(found.insert(requested_name.to_owned(), body.clone()));
         }
@@ -1004,7 +1004,7 @@ fn oci_read_plan(
         }
         let read = if is_config {
             let mut body = Vec::new();
-            drop(entry.read_to_end(&mut body).map_err(oci_malformed)?);
+            let _unused1007 = entry.read_to_end(&mut body).map_err(oci_malformed)?;
             let read = if pending.is_empty() {
                 None
             } else {
@@ -1116,11 +1116,11 @@ fn oci_layout_config_digest(layout: &Path) -> Result<String, OciError> {
 fn oci_sign_pushed(sign: &OciSign<'_>, push: &OciPush<'_>, digest: &str) -> Result<(), OciError> {
     let reference = format!("{}/{}@{digest}", push.registry, push.repository);
     let mut builder = tempfile::Builder::new();
-    drop(builder.prefix("dx-cosign-docker-config-"));
+    let _unused1119 = builder.prefix("dx-cosign-docker-config-");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        drop(builder.permissions(PermissionsExt::from_mode(0o700)));
+        let _unused1123 = builder.permissions(PermissionsExt::from_mode(0o700));
     }
     let docker_config = builder.tempdir().map_err(OciError::DockerConfigDir)?;
     let result = write_docker_config(

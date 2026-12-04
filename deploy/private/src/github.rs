@@ -223,6 +223,7 @@ pub(crate) struct ReleaseBody<'a> {
     pub(crate) gh_rloc: &'a str,
 }
 
+#[cfg(test)]
 pub(crate) fn github_release_command(tag: &str, asset_bases: &[String]) -> String {
     release_command(tag, asset_bases, false)
 }
@@ -368,6 +369,7 @@ fn github_asset_lines(sorted: &[&PathBuf], bases: &[String]) -> io::Result<Vec<S
     Ok(lines)
 }
 
+#[cfg(test)]
 pub(crate) fn github_build_staging(
     asset_srcs: &[PathBuf],
     outdir: &Path,
@@ -502,10 +504,12 @@ fn sbom_lines(sorted: &[&PathBuf], bases: &[String]) -> Vec<String> {
     lines
 }
 
+#[cfg(test)]
 pub(crate) fn github_main(asset_rlocs: &[String], deploy_name: &str, tag: &str, argv: &[String]) -> i32 {
     github_main_with_notes(asset_rlocs, deploy_name, tag, &Notes::None, argv)
 }
 
+#[cfg(test)]
 pub(crate) fn github_main_with_notes(
     asset_rlocs: &[String],
     deploy_name: &str,

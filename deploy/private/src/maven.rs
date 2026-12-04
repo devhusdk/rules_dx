@@ -51,7 +51,7 @@ const MAVEN_CENTRAL_READ_URL: &str = "https://repo1.maven.org/maven2";
 /// Failures of the maven deploy.
 #[derive(Debug)]
 #[non_exhaustive]
-pub enum MavenError {
+pub(crate) enum MavenError {
     /// Failure: api check.
     ApiCheck(ApiCheckError),
     /// Failure: bad credentials.

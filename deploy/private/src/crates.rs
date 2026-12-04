@@ -40,7 +40,7 @@ const CRATES_FETCH_LIMIT: u64 = 64 << 20;
 /// Why a crates deploy failed.
 #[non_exhaustive]
 #[derive(Debug)]
-pub enum CratesError {
+pub(crate) enum CratesError {
     /// The API compatibility check failed.
     ApiCheck(ApiCheckError),
     /// The baseline could not be exported for the API check.
@@ -213,7 +213,7 @@ impl Error for CratesError {
 /// Inputs of the crates API check.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct CratesApiCheck<'a> {
+pub(crate) struct CratesApiCheck<'a> {
     /// Baseline to compare against.
     pub api_baseline: &'a str,
     /// API compatibility rule set.
@@ -773,6 +773,7 @@ fn crates_api_report(
     conclude("crates_deploy", mode, version, outcome).map_err(CratesError::ApiCheck)
 }
 
+#[cfg(test)]
 pub(crate) fn crates_main(
     crate_rlocs: &[String],
     crate_name: &str,

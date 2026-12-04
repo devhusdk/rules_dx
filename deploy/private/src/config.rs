@@ -24,7 +24,7 @@ pub(crate) const DEPLOY_CONFIG_ENV: &str = "DX_DEPLOY_CONFIG";
     deny_unknown_fields
 )]
 #[non_exhaustive]
-pub enum DeployConfig {
+pub(crate) enum DeployConfig {
     /// Settings for the archive deploy target.
     Archive(ArchiveConfig),
     /// Settings for the cloudflare pages deploy target.
@@ -73,7 +73,7 @@ pub enum DeployConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct ArchiveConfig {
+pub(crate) struct ArchiveConfig {
     /// The app runfiles location.
     pub app_rloc: String,
     /// The checksum runfiles location.
@@ -86,7 +86,7 @@ pub struct ArchiveConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct GithubConfig {
+pub(crate) struct GithubConfig {
     /// The api baseline.
     pub api_baseline: String,
     /// The api compat.
@@ -138,7 +138,7 @@ pub struct GithubConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct HomebrewTapConfig {
+pub(crate) struct HomebrewTapConfig {
     /// The binary.
     pub binary: String,
     /// The deploy name.
@@ -165,7 +165,7 @@ pub struct HomebrewTapConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct CloudflarePagesConfig {
+pub(crate) struct CloudflarePagesConfig {
     /// The account id.
     pub account_id: String,
     /// The branch.
@@ -186,7 +186,7 @@ pub struct CloudflarePagesConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct PypiConfig {
+pub(crate) struct PypiConfig {
     /// The api baseline.
     pub api_baseline: String,
     /// The api compat.
@@ -218,7 +218,7 @@ pub struct PypiConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct HelmChartConfig {
+pub(crate) struct HelmChartConfig {
     /// The deploy name.
     pub deploy_name: String,
     /// The files.
@@ -237,7 +237,7 @@ pub struct HelmChartConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct NpmConfig {
+pub(crate) struct NpmConfig {
     /// The api baseline.
     pub api_baseline: String,
     /// The api compat.
@@ -261,7 +261,7 @@ pub struct NpmConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct NugetConfig {
+pub(crate) struct NugetConfig {
     /// The api baseline.
     pub api_baseline: String,
     /// The api compat.
@@ -288,7 +288,7 @@ pub struct NugetConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct CpanConfig {
+pub(crate) struct CpanConfig {
     /// The deploy name.
     pub deploy_name: String,
     /// The dist runfiles location.
@@ -303,7 +303,7 @@ pub struct CpanConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct ConanConfig {
+pub(crate) struct ConanConfig {
     /// The conan runfiles location.
     #[serde(default)]
     pub conan_rloc: String,
@@ -325,7 +325,7 @@ pub struct ConanConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct HackageConfig {
+pub(crate) struct HackageConfig {
     /// The deploy name.
     pub deploy_name: String,
     /// The package.
@@ -340,7 +340,7 @@ pub struct HackageConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct OpamConfig {
+pub(crate) struct OpamConfig {
     /// The deploy name.
     pub deploy_name: String,
     /// The opam file runfiles location.
@@ -357,7 +357,7 @@ pub struct OpamConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct PackagistConfig {
+pub(crate) struct PackagistConfig {
     /// The composer runfiles location.
     pub composer_rloc: String,
     /// The deploy name.
@@ -372,7 +372,7 @@ pub struct PackagistConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct LuarocksConfig {
+pub(crate) struct LuarocksConfig {
     /// The deploy name.
     pub deploy_name: String,
     /// The package.
@@ -387,7 +387,7 @@ pub struct LuarocksConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct PubConfig {
+pub(crate) struct PubConfig {
     /// The api baseline.
     pub api_baseline: String,
     /// The api compat.
@@ -421,7 +421,7 @@ pub struct PubConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct CratesConfig {
+pub(crate) struct CratesConfig {
     /// The api baseline.
     pub api_baseline: String,
     /// The api compat.
@@ -453,7 +453,7 @@ pub struct CratesConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct HexConfig {
+pub(crate) struct HexConfig {
     /// The package name.
     pub package_name: String,
     /// The package runfiles locations.
@@ -468,7 +468,7 @@ pub struct HexConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct RubygemsConfig {
+pub(crate) struct RubygemsConfig {
     /// The gem name.
     pub gem_name: String,
     /// The gem runfiles locations.
@@ -484,7 +484,7 @@ pub struct RubygemsConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct MavenConfig {
+pub(crate) struct MavenConfig {
     /// The api baseline.
     pub api_baseline: String,
     /// The api compat.
@@ -517,7 +517,7 @@ pub struct MavenConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct OciConfig {
+pub(crate) struct OciConfig {
     /// The cosign runfiles location.
     #[serde(default)]
     pub cosign_rloc: String,
@@ -558,7 +558,7 @@ pub struct OciConfig {
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
-pub struct OctopusConfig {
+pub(crate) struct OctopusConfig {
     /// The channel.
     pub channel: String,
     /// The deploy name.

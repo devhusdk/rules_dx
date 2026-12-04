@@ -425,6 +425,7 @@ pub(crate) fn archive_file(src: &Path, dst: &Path) -> io::Result<()> {
     archive_members(&[(name.as_str(), src, true)], dst)
 }
 
+#[cfg(test)]
 pub(crate) fn archive_bytes(data: &[u8], name: &str, executable: bool) -> io::Result<Vec<u8>> {
     let mode = if executable { 0o755 } else { 0o644 };
     let tar = tar_archive([(name, data, mode)].into_iter())?;

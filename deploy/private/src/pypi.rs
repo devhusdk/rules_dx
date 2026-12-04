@@ -1001,6 +1001,7 @@ fn pypi_api_check(
     outcome
 }
 
+#[cfg(test)]
 pub(crate) fn pypi_main(
     wheel_rloc: &str,
     sdist_rloc: &str,

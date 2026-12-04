@@ -60,7 +60,7 @@ impl Error for ScanError {
 /// How a deploy reacts to image scan findings.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum ScanMode {
+pub(crate) enum ScanMode {
     /// Findings fail the deploy.
     Fail,
     /// No scan runs.
@@ -87,7 +87,7 @@ impl ScanMode {
 /// Image checks a deploy runs before it publishes.
 #[non_exhaustive]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct OciChecks {
+pub(crate) struct OciChecks {
     /// Label that selects policy exceptions.
     pub label: String,
     /// How scan findings are handled.

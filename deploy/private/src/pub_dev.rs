@@ -44,6 +44,7 @@ enum PubError {
     },
     BaselineExport(ApiCheckError),
     FlutterSdk(io::Error),
+    #[cfg(not(unix))]
     FlutterUnsupported,
     InvalidBaseline {
         baseline: String,
@@ -123,6 +124,7 @@ impl fmt::Display for PubError {
             Self::BadFlutterDart { ref path } => {
                 write!(formatter, "pub_deploy: bad flutter dart {}", path.display())
             }
+            #[cfg(not(unix))]
             Self::FlutterUnsupported => {
                 formatter.write_str("pub_deploy: flutter SDK trees are not supported here")
             }
@@ -147,8 +149,9 @@ impl error::Error for PubError {
             Self::Io(ref source) => Some(source),
             Self::JoinPaths(ref source) => Some(source),
             Self::Stage(ref source) => Some(source),
+            #[cfg(not(unix))]
+            Self::FlutterUnsupported => None,
             Self::BadFlutterDart { path: _ }
-            | Self::FlutterUnsupported
             | Self::InvalidBaseline { baseline: _ }
             | Self::NameMismatch {
                 found: _,
@@ -266,10 +269,10 @@ fn tool_failed(step: &'static str, status: String, out: &[u8], token: &str) -> P
 
 fn pub_dry_run(program: &Path, staging: &Path) -> Result<(), PubError> {
     let mut cmd = scrubbed_command(program, &[PUBLISH_CHILD_ENV_KEEP, PUB_CHILD_ENV_EXTRA], &[]);
-    drop(
+    let _unused272 = 
         cmd.current_dir(staging)
             .args(["pub", "publish", "--dry-run"]),
-    );
+    ;
     let output = run_publish(&mut cmd).map_err(PubError::Run)?;
     if output.success() {
         return Ok(());
@@ -296,18 +299,18 @@ fn pub_publish(
                 ("PUB_TOKEN", token),
             ],
         );
-        drop(cmd.current_dir(staging));
+        let _unused302 = cmd.current_dir(staging);
         cmd
     };
     let mut add = command();
-    drop(add.args([
+    let _unused306 = add.args([
         "pub",
         "token",
         "add",
         registry_url,
         "--env-var",
         "PUB_TOKEN",
-    ]));
+    ]);
     let added = run_publish(&mut add).map_err(PubError::Run)?;
     if !added.success() {
         let status = exit_text(&added);
@@ -316,7 +319,7 @@ fn pub_publish(
         return Err(tool_failed("pub token add", status, &both, token));
     }
     let mut publish = command();
-    drop(publish.args(["pub", "publish", "--force"]));
+    let _unused322 = publish.args(["pub", "publish", "--force"]);
     let output = run_publish(&mut publish).map_err(PubError::Run)?;
     let status = exit_text(&output);
     let success = output.success();
@@ -446,7 +449,7 @@ fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubErro
         let from = sdk.join("bin").join(&name);
         let to = dart_sdk.join("bin").join(&name);
         if name == "dart" || name == "dartaotruntime" {
-            drop(fs::copy(&from, &to).map_err(fail)?);
+            let _unused452 = fs::copy(&from, &to).map_err(fail)?;
         } else {
             symlink(&from, &to).map_err(fail)?;
         }

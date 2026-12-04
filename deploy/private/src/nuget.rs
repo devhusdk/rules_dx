@@ -650,6 +650,7 @@ fn nuget_api_check(
     })
 }
 
+#[cfg(test)]
 pub(crate) fn nuget_main(
     nupkg_rloc: &str,
     target_name: &str,

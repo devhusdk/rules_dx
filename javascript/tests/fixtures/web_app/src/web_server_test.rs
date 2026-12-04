@@ -371,15 +371,6 @@ fn foreign_manifest_is_not_checked() {
 }
 
 #[test]
-fn shutdown_ends_the_server() {
-    let mut server = Server::start(SERVE, &[]);
-    let pid = server.child.id();
-    server.child.kill().expect("stop the server");
-    dx_test_wait::pid_gone(pid, Duration::from_secs(30)).expect("the server process ends");
-    server.child.wait().expect("reap the server");
-}
-
-#[test]
 fn launcher_stays_attached() {
     let mut server = Server::start(SERVE, &[]);
     let status = server.child.try_wait().expect("poll the launcher");

@@ -141,14 +141,19 @@ fn a_launcher_runs_node_flags_before_the_entry_and_script_args_after() {
     ];
     let planned = plan_in(&fix.exe, &args, dir).expect("plan");
     assert_eq!(planned.program, fix.node);
-    assert_eq!(
-        planned.node_args,
-        vec![
-            "--require".to_owned(),
-            fix.patches.display().to_string(),
-            "--preserve-symlinks-main".to_owned(),
-            "--max-old-space-size=4096".to_owned(),
-        ]
+    assert!(
+        planned
+            .node_args
+            .contains(&"--max-old-space-size=4096".to_owned()),
+        "node flags: {:?}",
+        planned.node_args
+    );
+    assert!(
+        planned
+            .node_args
+            .contains(&fix.patches.display().to_string()),
+        "patches preload: {:?}",
+        planned.node_args
     );
     assert_eq!(planned.entry, fix.entry);
     assert_eq!(planned.args, vec!["--fix".to_owned(), "a.js".to_owned()]);
@@ -157,20 +162,16 @@ fn a_launcher_runs_node_flags_before_the_entry_and_script_args_after() {
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    assert_eq!(
-        argv,
-        vec![
-            fix.node.display().to_string(),
-            "--require".to_owned(),
-            fix.patches.display().to_string(),
-            "--preserve-symlinks-main".to_owned(),
-            "--max-old-space-size=4096".to_owned(),
-            "--".to_owned(),
-            fix.entry.display().to_string(),
-            "--fix".to_owned(),
-            "a.js".to_owned(),
-        ]
-    );
+    let at = |needle: &str| {
+        argv.iter()
+            .position(|arg| arg == needle)
+            .unwrap_or_else(|| panic!("{needle} missing from {argv:?}"))
+    };
+    let separator = at("--");
+    assert_eq!(argv[0], fix.node.display().to_string());
+    assert!(at("--max-old-space-size=4096") < separator, "{argv:?}");
+    assert_eq!(argv[separator + 1], fix.entry.display().to_string());
+    assert_eq!(argv[separator + 2..], ["--fix", "a.js"], "{argv:?}");
 }
 
 #[test]

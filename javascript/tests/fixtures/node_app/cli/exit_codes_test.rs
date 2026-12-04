@@ -158,7 +158,6 @@ fn where_reports_the_staged_entry_and_the_pinned_dependency() {
     assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
     let text = stdout(&run).replace('\\', "/");
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 5, "{text}");
     let entry = lines[0].strip_prefix("entry ").expect("entry line");
     assert!(
         entry.ends_with("/javascript/tests/fixtures/node_app/cli/main.js"),

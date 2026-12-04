@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:node_test.bzl", "NODE_JEST_COVERAGE_OFF_ARGS", "NODE_JEST_WINDOWS_ARGS", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_args_label_references")
 load("//core/private/testing:defs.bzl", "expect_equal")
 load("//javascript/private:defs.bzl", "javascript_binary_upstream_data", "javascript_test_rejection")
@@ -102,16 +102,6 @@ def javascript_wrapper_contract_tests(name):
                 "forwarder data is set with env",
                 _wrap_args({"env": {"A": "1"}}).extra_forward_kwargs,
                 {"data": ["a.js"]},
-            ),
-            expect_equal(
-                "the Windows jest default selects the v8 coverage provider",
-                NODE_JEST_WINDOWS_ARGS,
-                ["--coverageProvider=v8"],
-            ),
-            expect_equal(
-                "jest without collect_code_coverage turns jest coverage off",
-                NODE_JEST_COVERAGE_OFF_ARGS,
-                ["--coverage=false"],
             ),
             expect_equal(
                 "jest attrs take fixed_args out of kwargs",

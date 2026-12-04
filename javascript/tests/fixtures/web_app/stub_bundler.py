@@ -22,16 +22,12 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--out")
     parser.add_argument("--define", action="append", default=[])
     parser.add_argument("--minify", action="store_true")
-    parser.add_argument("--fail", action="store_true")
     return parser.parse_args(argv)
 
 
 def run(argv: Sequence[str] | None = None) -> int:
     """Bundle one entry module, returning the process exit code."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    if args.fail:
-        _fail("requested failure")
-        return 1
     for key in ("entry", "index", "wasm", "out"):
         if getattr(args, key) is None:
             _fail("missing " + key)

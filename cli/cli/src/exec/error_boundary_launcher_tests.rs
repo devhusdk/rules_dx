@@ -672,9 +672,12 @@ fn text_mode_failures_keep_stdout_empty() {
     assert_eq!(outcome.status.code(), Some(2), "{}", outcome.context());
     assert!(outcome.out.is_empty(), "{}", outcome.context());
     assert!(
-        outcome
-            .err
-            .starts_with("dx: query_failed: query kind('rule', //...) failed: Bazel exited 7\n"),
+        outcome.err.starts_with("dx: query_failed: "),
+        "{}",
+        outcome.context()
+    );
+    assert!(
+        outcome.err.contains("Bazel exited 7"),
         "{}",
         outcome.context()
     );

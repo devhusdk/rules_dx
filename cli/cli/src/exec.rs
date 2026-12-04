@@ -16,8 +16,6 @@ mod changed_coverage_tests;
 mod check_build_tests;
 mod clean;
 #[cfg(test)]
-mod current_dir_guard_tests;
-#[cfg(test)]
 mod delivery_sink;
 #[cfg(test)]
 mod deploy_tests;

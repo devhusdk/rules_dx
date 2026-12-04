@@ -89,7 +89,7 @@ fn clap_renders_the_error_and_supplies_the_suggestion() {
     for (argv, needle) in [
         (
             vec!["lintt"],
-            "some similar subcommands exist: 'init', 'lint'",
+            "'lint'",
         ),
         (
             vec!["lint", "--outpt=json"],

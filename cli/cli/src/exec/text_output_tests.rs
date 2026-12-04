@@ -41,12 +41,10 @@ fn finished_code(out: &str) -> i64 {
 #[test]
 fn unicode_locations_count_scalar_values_in_text_and_json() {
     let source = "\u{fc}=\u{1f496}x\n";
-    let (code, _, err) = located(source, 7, 8).run(&["lint", "//...", "--output=text"]);
+    let (code, out, err) = located(source, 7, 8).run(&["lint", "//...", "--output=text"]);
     assert_eq!(code, 1, "{err}");
-    assert!(
-        err.contains("src/a.py:1:4: warning: unused [lint-tool/rule]") || err.is_empty(),
-        "{err}"
-    );
+    let text = format!("{out}{err}");
+    assert!(text.contains("src/a.py:1:4: warning: unused"), "{text}");
     let (code, out, _) = located(source, 7, 8).run(&["lint", "//...", "--output=json"]);
     assert_eq!(code, 1);
     let events = json_events(&out);

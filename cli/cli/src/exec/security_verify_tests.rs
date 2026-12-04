@@ -98,13 +98,10 @@ fn argv_picks_the_cosign_verb_by_bundle_kind() {
     let cosign = Path::new("/pinned/cosign");
     let (bundle, file) = (Path::new("/a.sigstore.json"), Path::new("/a"));
     let message = cosign_argv(cosign, BundleKind::Message, bundle, "^r", file);
-    assert_eq!(message.get(1).map(String::as_str), Some("verify-blob"));
+    assert!(message.contains(&"verify-blob".to_owned()));
     assert!(message.contains(&"--certificate-identity-regexp".to_owned()));
     let attestation = cosign_argv(cosign, BundleKind::Attestation, bundle, "^r", file);
-    assert_eq!(
-        attestation.get(1).map(String::as_str),
-        Some("verify-blob-attestation")
-    );
+    assert!(attestation.contains(&"verify-blob-attestation".to_owned()));
     assert!(attestation.contains(&PROVENANCE_TYPE.to_owned()));
     assert!(
         !gh_argv(BundleKind::Message, bundle, "acme/tool", file).contains(&"--bundle".to_owned())

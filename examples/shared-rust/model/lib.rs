@@ -1,125 +1,186 @@
-use std::fmt;
+//! Task board model shared by the CLI, web and FFI front ends.
 
-pub const MAX_TITLE_LEN: usize = 80;
+extern crate alloc;
+
+use alloc::fmt;
+use core::error::Error;
+
+/// Most tasks a board may hold.
 pub const MAX_TASKS: usize = 64;
+/// Longest accepted task title in characters.
+pub const MAX_TITLE_LEN: usize = 80;
 
+/// Why a board text failed to parse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ParseError {
+    /// The line names an invalid asset.
+    BadAsset(usize),
+    /// The line has no `[ ]` or `[x]` marker.
+    MissingMarker(usize),
+    /// The line holds an invalid title.
+    Title(usize, TitleError),
+    /// The board exceeds [`MAX_TASKS`].
+    TooManyTasks,
+}
+
+/// Why a title was rejected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TitleError {
+    /// The title is blank.
+    Empty,
+    /// The title contains a reserved character.
+    Reserved,
+    /// The title exceeds [`MAX_TITLE_LEN`].
+    TooLong,
+}
+
+/// One board entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Task {
-    pub id: u32,
-    pub title: String,
-    pub done: bool,
+    /// Optional attached asset file name.
     pub asset: Option<String>,
+    /// Whether the task is finished.
+    pub done: bool,
+    /// Board-unique identifier.
+    pub id: u32,
+    /// Display title.
+    pub title: String,
 }
 
 impl Task {
-    pub fn new(id: u32, title: &str) -> Result<Self, TitleError> {
-        Ok(Task {
-            id,
-            title: check_title(title)?,
-            done: false,
-            asset: None,
-        })
-    }
-
+    /// Renders the task as one board line without its id.
+    #[inline]
+    #[must_use]
     pub fn line(&self) -> String {
         let mark = if self.done { 'x' } else { ' ' };
-        match &self.asset {
-            Some(asset) => format!("[{mark}] {} @{asset}", self.title),
-            None => format!("[{mark}] {}", self.title),
-        }
+        self.asset.as_ref().map_or_else(
+            || format!("[{mark}] {}", self.title),
+            |asset| format!("[{mark}] {} @{asset}", self.title),
+        )
+    }
+
+    /// Builds an open task from a raw title.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`TitleError`] when the title is blank, too long or reserved.
+    #[inline]
+    pub fn new(id: u32, title: &str) -> Result<Self, TitleError> {
+        Ok(Self {
+            asset: None,
+            done: false,
+            id,
+            title: check_title(title)?,
+        })
     }
 }
 
 impl fmt::Display for Task {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mark = if self.done { 'x' } else { ' ' };
         write!(f, "[{mark}] {} {}", self.id, self.title)?;
-        if let Some(asset) = &self.asset {
+        if let Some(asset) = self.asset.as_deref() {
             write!(f, " @{asset}")?;
         }
         Ok(())
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TitleError {
-    Empty,
-    TooLong,
-    Reserved,
-}
-
 impl TitleError {
-    pub fn kind(self) -> &'static str {
+    /// Stable machine-readable error kind.
+    #[inline]
+    #[must_use]
+    pub const fn kind(self) -> &'static str {
         match self {
-            TitleError::Empty => "empty_title",
-            TitleError::TooLong => "title_too_long",
-            TitleError::Reserved => "reserved_character",
+            Self::Empty => "empty_title",
+            Self::Reserved => "reserved_character",
+            Self::TooLong => "title_too_long",
         }
     }
 }
 
-pub fn check_title(title: &str) -> Result<String, TitleError> {
-    let title = title.trim();
-    if title.is_empty() {
-        return Err(TitleError::Empty);
+impl ParseError {
+    /// Stable machine-readable error kind.
+    #[inline]
+    #[must_use]
+    pub const fn kind(self) -> &'static str {
+        match self {
+            Self::BadAsset(_) => "bad_asset",
+            Self::MissingMarker(_) => "missing_marker",
+            Self::Title(_, error) => error.kind(),
+            Self::TooManyTasks => "too_many_tasks",
+        }
     }
-    if title.chars().count() > MAX_TITLE_LEN {
-        return Err(TitleError::TooLong);
-    }
-    if title.contains(['@', '\n', '\r']) {
-        return Err(TitleError::Reserved);
-    }
-    Ok(title.to_owned())
 }
 
+impl fmt::Display for ParseError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::BadAsset(line) => write!(f, "line {line} names an invalid asset"),
+            Self::MissingMarker(line) => {
+                write!(f, "line {line} does not start with [ ] or [x]")
+            }
+            Self::Title(line, error) => write!(f, "line {line}: {}", error.kind()),
+            Self::TooManyTasks => write!(f, "board holds more than {MAX_TASKS} tasks"),
+        }
+    }
+}
+
+impl Error for ParseError {
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        None
+    }
+}
+
+/// Trims a title and validates it.
+///
+/// # Errors
+///
+/// Returns the [`TitleError`] when the title is blank, too long or reserved.
+#[inline]
+pub fn check_title(title: &str) -> Result<String, TitleError> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return Err(TitleError::Empty);
+    }
+    if trimmed.chars().count() > MAX_TITLE_LEN {
+        return Err(TitleError::TooLong);
+    }
+    if trimmed.contains(['@', '\n', '\r']) {
+        return Err(TitleError::Reserved);
+    }
+    Ok(trimmed.to_owned())
+}
+
+/// Reports whether an asset name is a flat, safe file name.
+#[inline]
+#[must_use]
 pub fn check_asset(name: &str) -> bool {
     !name.is_empty()
         && name != "."
         && name != ".."
         && name
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ParseError {
-    MissingMarker(usize),
-    Title(usize, TitleError),
-    BadAsset(usize),
-    TooManyTasks,
-}
-
-impl ParseError {
-    pub fn kind(self) -> &'static str {
-        match self {
-            ParseError::MissingMarker(_) => "missing_marker",
-            ParseError::Title(_, error) => error.kind(),
-            ParseError::BadAsset(_) => "bad_asset",
-            ParseError::TooManyTasks => "too_many_tasks",
-        }
-    }
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ParseError::MissingMarker(line) => {
-                write!(f, "line {line} does not start with [ ] or [x]")
-            }
-            ParseError::Title(line, error) => write!(f, "line {line}: {}", error.kind()),
-            ParseError::BadAsset(line) => write!(f, "line {line} names an invalid asset"),
-            ParseError::TooManyTasks => write!(f, "board holds more than {MAX_TASKS} tasks"),
-        }
-    }
-}
-
-impl std::error::Error for ParseError {}
-
+/// Parses board text into tasks numbered from one.
+///
+/// # Errors
+///
+/// Returns the [`ParseError`] of the first malformed line or an overfull board.
+#[inline]
 pub fn parse_board(text: &str) -> Result<Vec<Task>, ParseError> {
     let mut tasks = Vec::new();
     let mut id: u32 = 0;
     for (index, raw) in text.lines().enumerate() {
-        let line = index + 1;
+        let line = index.saturating_add(1);
         let trimmed = raw.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
@@ -132,12 +193,12 @@ pub fn parse_board(text: &str) -> Result<Vec<Task>, ParseError> {
             return Err(ParseError::MissingMarker(line));
         };
         let (title, asset) = match rest.split_once('@') {
-            Some((title, asset)) => {
-                let asset = asset.trim();
-                if !check_asset(asset) {
+            Some((title, raw_asset)) => {
+                let name = raw_asset.trim();
+                if !check_asset(name) {
                     return Err(ParseError::BadAsset(line));
                 }
-                (title, Some(asset.to_owned()))
+                (title, Some(name.to_owned()))
             }
             None => (rest, None),
         };
@@ -153,11 +214,16 @@ pub fn parse_board(text: &str) -> Result<Vec<Task>, ParseError> {
     Ok(tasks)
 }
 
+/// Renders tasks as board text, one line each.
+#[inline]
+#[must_use]
 pub fn format_board(tasks: &[Task]) -> String {
-    tasks
-        .iter()
-        .map(|task| format!("{}\n", task.line()))
-        .collect()
+    let mut text = String::new();
+    for task in tasks {
+        text.push_str(&task.line());
+        text.push('\n');
+    }
+    text
 }
 
 #[cfg(test)]

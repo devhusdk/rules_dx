@@ -1,13 +1,21 @@
+//! The resolve crate.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
+use ruzstd::decoding::StreamingDecoder;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io;
+use std::io::Cursor;
 use std::io::Read;
+use std::io::Write;
 
 #[must_use]
+/// Implements main candidates.
+#[inline]
 pub fn main_candidates(name: &str) -> Vec<String> {
     vec![
         format!("src/{name}.zig"),
@@ -20,9 +28,13 @@ pub fn main_candidates(name: &str) -> Vec<String> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// The dependency.
 pub struct Dependency {
+    /// The name.
     pub name: String,
+    /// The url.
     pub url: String,
+    /// The hash.
     pub hash: String,
 }
 
@@ -109,6 +121,7 @@ fn dependency_name(head: &str) -> String {
 
 /// # Errors
 /// Fails on a dependency without a URL or hash, or with a URL that is not HTTPS.
+#[inline]
 pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Error> {
     let text = strip_comments(text);
     let mut deps = BTreeMap::new();
@@ -151,11 +164,12 @@ pub fn parse_dependencies(text: &str) -> Result<BTreeMap<String, Dependency>, Er
         if hash.is_empty() {
             return Err(Error::new(format!("dependency {name} has no .hash")));
         }
-        deps.insert(name.clone(), Dependency { name, url, hash });
+        let _unused1 = deps.insert(name.clone(), Dependency { name, url, hash });
     }
     Ok(deps)
 }
 
+/// The zig.
 pub struct Zig<'a> {
     manifest: String,
     download: &'a dyn Download,
@@ -171,6 +185,8 @@ struct Described {
 
 impl<'a> Zig<'a> {
     #[must_use]
+    /// Implements new.
+    #[inline]
     pub fn new(spec: &Spec, download: &'a dyn Download) -> Self {
         Self {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
@@ -179,6 +195,8 @@ impl<'a> Zig<'a> {
     }
 
     #[must_use]
+    /// Implements spec.
+    #[inline]
     pub fn spec(hub: &dx_families::Hub) -> Spec {
         Spec {
             ecosystem: hub.ecosystem.clone(),
@@ -286,7 +304,7 @@ impl Members {
     fn add(
         &mut self,
         wanted: &[String],
-    ) -> impl FnMut(&str, dx_archive::EntryKind, &mut dyn Read) -> std::io::Result<()> {
+    ) -> impl FnMut(&str, dx_archive::EntryKind, &mut dyn Read) -> io::Result<()> {
         |name, kind, body| {
             if kind != dx_archive::EntryKind::File {
                 return Ok(());
@@ -296,10 +314,10 @@ impl Members {
             });
             if is_wanted {
                 let mut bytes = Vec::new();
-                body.read_to_end(&mut bytes)?;
-                self.files.insert(name.to_owned(), bytes);
+                let _unused2 = body.read_to_end(&mut bytes)?;
+                let _unused3 = self.files.insert(name.to_owned(), bytes);
             }
-            self.names.insert(name.to_owned());
+            let _unused4 = self.names.insert(name.to_owned());
             Ok(())
         }
     }
@@ -318,12 +336,12 @@ struct CappedTar {
     exceeded: bool,
 }
 
-impl std::io::Write for CappedTar {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+impl Write for CappedTar {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let total = u64::try_from(self.bytes.len() + buf.len()).unwrap_or(u64::MAX);
         if total > XZ_TAR_LIMIT {
             self.exceeded = true;
-            return Err(std::io::Error::other(format!(
+            return Err(io::Error::other(format!(
                 "xz stream exceeds {XZ_TAR_LIMIT} bytes"
             )));
         }
@@ -331,7 +349,7 @@ impl std::io::Write for CappedTar {
         Ok(buf.len())
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
@@ -341,7 +359,7 @@ fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, 
         names: BTreeSet::new(),
         files: BTreeMap::new(),
     };
-    let cursor = std::io::Cursor::new(bytes);
+    let cursor = Cursor::new(bytes);
     match kind {
         Kind::TarGz => dx_archive::visit(
             cursor,
@@ -357,20 +375,17 @@ fn read_members(bytes: &[u8], kind: Kind, wanted: &[String]) -> Result<Members, 
                 bytes: Vec::new(),
                 exceeded: false,
             };
-            lzma_rs::xz_decompress(&mut std::io::Cursor::new(bytes), &mut tar).map_err(
-                |error| {
-                    if tar.exceeded {
-                        format!("xz stream exceeds {XZ_TAR_LIMIT} bytes")
-                    } else {
-                        error.to_string()
-                    }
-                },
-            )?;
+            lzma_rs::xz_decompress(&mut Cursor::new(bytes), &mut tar).map_err(|error| {
+                if tar.exceeded {
+                    format!("xz stream exceeds {XZ_TAR_LIMIT} bytes")
+                } else {
+                    error.to_string()
+                }
+            })?;
             dx_archive::visit_tar(tar.bytes.as_slice(), LIMITS, members.add(wanted))
         }
         Kind::TarZst => {
-            let decoder = ruzstd::decoding::StreamingDecoder::new(bytes)
-                .map_err(|error| error.to_string())?;
+            let decoder = StreamingDecoder::new(bytes).map_err(|error| error.to_string())?;
             dx_archive::visit_tar(decoder, LIMITS, members.add(wanted))
         }
     }
@@ -414,8 +429,9 @@ fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> 
 }
 
 impl Resolver for Zig<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-        let text = std::fs::read_to_string(scratch.set().join(&self.manifest))
+        let text = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let selected = parse_dependencies(&text)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
@@ -443,7 +459,7 @@ impl Resolver for Zig<'_> {
                 break;
             }
             for name in stale {
-                kept.remove(name);
+                let _unused5 = kept.remove(name);
             }
         }
         let mut packages = Vec::new();
@@ -454,7 +470,7 @@ impl Resolver for Zig<'_> {
             }
             let described = self.describe(dependency, &selected)?;
             let mut extra = BTreeMap::new();
-            extra.insert("zig_main".to_owned(), json!(described.main));
+            let _unused6 = extra.insert("zig_main".to_owned(), json!(described.main));
             packages.push(Package {
                 name: described.dependency.name.clone(),
                 version: described.dependency.hash.clone(),
@@ -478,6 +494,9 @@ impl Resolver for Zig<'_> {
     }
 }
 
+/// Implements run process.
+#[inline]
+#[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("zig") else {
         eprintln!("zig has no registry entry");

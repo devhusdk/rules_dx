@@ -2,12 +2,10 @@ use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use semver::Version;
+use serde_json::Value;
 
-/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://proxy.golang.org";
 
-/// Finds declared versions that have a newer release.
-#[inline]
 pub fn outdated(
     set: &str,
     go_mods: &[String],
@@ -59,11 +57,7 @@ pub fn outdated(
                 .get(&format!("{base}/{escaped}/@v/v{}.info", latest.1))
                 .ok()
                 .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
-                .and_then(|info| {
-                    info.get("Time")
-                        .and_then(serde_json::Value::as_str)
-                        .map(str::to_owned)
-                });
+                .and_then(|info| info.get("Time").and_then(Value::as_str).map(str::to_owned));
             let (repo, tags) = match tags(module, current, &latest.1) {
                 Some((repo, tags)) => (Some(repo), Some(tags)),
                 None => (None, None),
@@ -88,7 +82,7 @@ fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, S
     let repo = github_repo(module)?;
     let mut parts: Vec<&str> = rest.split('/').skip(2).collect();
     if parts.last().is_some_and(|last| is_major_suffix(last)) {
-        drop(parts.pop());
+        parts.truncate(parts.len().saturating_sub(1));
     }
     let prefix = if parts.is_empty() {
         String::new()
@@ -104,8 +98,11 @@ fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, S
 }
 
 fn is_major_suffix(part: &str) -> bool {
-    part.strip_prefix('v').is_some_and(|n| {
-        !n.is_empty() && n.bytes().all(|byte| byte.is_ascii_digit()) && n != "0" && n != "1"
+    part.strip_prefix('v').is_some_and(|num| {
+        !num.is_empty()
+            && num.bytes().all(|second| second.is_ascii_digit())
+            && num != "0"
+            && num != "1"
     })
 }
 
@@ -113,9 +110,9 @@ fn pseudo_hash(version: &str) -> Option<&str> {
     let (rest, hash) = version.rsplit_once('-')?;
     let (_, stamp) = rest.rsplit_once('-')?;
     let ok = stamp.len() == 14
-        && stamp.bytes().all(|byte| byte.is_ascii_digit())
+        && stamp.bytes().all(|second| second.is_ascii_digit())
         && hash.len() == 12
-        && hash.bytes().all(|byte| byte.is_ascii_hexdigit());
+        && hash.bytes().all(|second| second.is_ascii_hexdigit());
     ok.then_some(hash)
 }
 
@@ -148,7 +145,7 @@ fn newest(
         {
             continue;
         }
-        if best.as_ref().is_none_or(|&(ref best_item, _)| version > *best_item) {
+        if best.as_ref().is_none_or(|(second, _)| version > *second) {
             best = Some((version, text.to_owned()));
         }
     }
@@ -207,7 +204,7 @@ mod tests {
             found
                 .candidates
                 .iter()
-                .find(|candidate| candidate.package == "github.com/Foo/bar"),
+                .find(|cand| cand.package == "github.com/Foo/bar"),
             Some(&Candidate {
                 set: "go".into(),
                 package: "github.com/Foo/bar".into(),
@@ -223,26 +220,29 @@ mod tests {
 
     #[test]
     fn tags_follow_the_module_path() {
-        let tag = |module, candidate, label| tags(module, candidate, label).map(|(registry, tag)| (registry, tag.0, tag.1));
-        let text = |registry: &str, first: &str, best: &str| Some((registry.to_owned(), first.to_owned(), best.to_owned()));
+        let token =
+            |module, ch, left| tags(module, ch, left).map(|(right, tok)| (right, tok.0, tok.1));
+        let text = |right: &str, first: &str, second: &str| {
+            Some((right.to_owned(), first.to_owned(), second.to_owned()))
+        };
         assert_eq!(
-            tag("github.com/o/r/v2", "2.0.0", "2.1.0"),
+            token("github.com/o/r/v2", "2.0.0", "2.1.0"),
             text("o/r", "v2.0.0", "v2.1.0")
         );
         assert_eq!(
-            tag("github.com/o/r/sub", "1.0.0", "1.1.0"),
+            token("github.com/o/r/sub", "1.0.0", "1.1.0"),
             text("o/r", "sub/v1.0.0", "sub/v1.1.0")
         );
         assert_eq!(
-            tag("github.com/o/r/sub/v3", "3.0.0", "3.1.0"),
+            token("github.com/o/r/sub/v3", "3.0.0", "3.1.0"),
             text("o/r", "sub/v3.0.0", "sub/v3.1.0")
         );
         assert_eq!(
-            tag("github.com/o/r", "2.0.0+incompatible", "2.1.0+incompatible"),
+            token("github.com/o/r", "2.0.0+incompatible", "2.1.0+incompatible"),
             text("o/r", "v2.0.0", "v2.1.0")
         );
         assert_eq!(
-            tag(
+            token(
                 "github.com/o/r",
                 "0.0.0-20240101120000-abcdef123456",
                 "1.0.0"
@@ -250,25 +250,39 @@ mod tests {
             text("o/r", "abcdef123456", "v1.0.0")
         );
         assert_eq!(
-            tag("github.com/o/r", "1.0.0-20240101120000-xyz", "1.0.1"),
+            token("github.com/o/r", "1.0.0-20240101120000-xyz", "1.0.1"),
             text("o/r", "v1.0.0-20240101120000-xyz", "v1.0.1")
         );
-        assert_eq!(tag("golang.org/x/net", "1.0.0", "1.1.0"), None);
+        assert_eq!(token("golang.org/x/net", "1.0.0", "1.1.0"), None);
     }
 
     #[test]
     fn prereleases_and_current_modules_are_not_listed() {
         let found = run(&[]);
-        assert!(!found.candidates.iter().any(|candidate| candidate.package.contains("fresh")));
+        assert!(
+            !found
+                .candidates
+                .iter()
+                .any(|cand| cand.package.contains("fresh"))
+        );
     }
 
     #[test]
     fn incompatible_versions_count_only_when_already_in_use() {
         let found = run(&[]);
-        let inc = found.candidates.iter().find(|candidate| candidate.package.contains("inc"));
-        assert_eq!(inc.map(|candidate| candidate.latest.as_str()), Some("2.1.0+incompatible"));
-        let bar = found.candidates.iter().find(|candidate| candidate.package.contains("bar"));
-        assert_eq!(bar.map(|candidate| candidate.latest.as_str()), Some("1.1.0"));
+        let inc = found
+            .candidates
+            .iter()
+            .find(|cand| cand.package.contains("inc"));
+        assert_eq!(
+            inc.map(|cand| cand.latest.as_str()),
+            Some("2.1.0+incompatible")
+        );
+        let bar = found
+            .candidates
+            .iter()
+            .find(|cand| cand.package.contains("bar"));
+        assert_eq!(bar.map(|cand| cand.latest.as_str()), Some("1.1.0"));
     }
 
     #[test]
@@ -277,7 +291,7 @@ mod tests {
         let all: Vec<_> = found
             .candidates
             .iter()
-            .map(|candidate| candidate.package.as_str())
+            .map(|cand| cand.package.as_str())
             .chain(found.errors.iter().map(|error| error.package.as_str()))
             .collect();
         assert!(!all.contains(&"github.com/ind/lib"));
@@ -302,14 +316,14 @@ mod tests {
             &proxy,
         );
         assert_eq!(found.candidates[0].published, None);
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
     }
 
     #[test]
     fn the_package_filter_limits_lookups() {
         let found = run(&["github.com/Foo/bar".to_owned()]);
         assert_eq!(found.candidates.len(), 1);
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
     }
 
     #[test]

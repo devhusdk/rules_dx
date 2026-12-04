@@ -577,7 +577,10 @@ fn bare_sets_targets_and_unknown_fail_closed() {
         UpdateRequest::parse_grammar("crates", "1.2.3"),
         Err(EditError::UnknownSelector { selector: _ })
     ));
-    assert!(UpdateRequest::parse_grammar("nosuchset:example.com/mod", "1.2.3").is_err());
+    drop(
+        UpdateRequest::parse_grammar("nosuchset:example.com/mod", "1.2.3")
+            .expect_err("expected an error"),
+    );
     assert!(matches!(
         UpdateRequest::parse_grammar("cargo:", "1.2.3"),
         Err(EditError::InvalidPackage {
@@ -1114,7 +1117,7 @@ fn resolved_tag_rewrites_the_version_comment() {
         steps(&format!("      - uses: actions/checkout@{sha} # v5\n"))
     );
     let plain = UpdateRequest::parse("github-actions:actions/checkout", sha).expect("sha");
-    assert!(plain.with_resolved_sha(sha).is_err());
+    drop(plain.with_resolved_sha(sha).expect_err("expected an error"));
     assert_eq!(
         plain.plan_edit(&workflow).expect("edit"),
         steps(&format!("      - uses: actions/checkout@{sha} # v4\n"))
@@ -1301,7 +1304,7 @@ fn pin_parser_reads_structural_uses_only() {
         ]
     );
     assert!(!parsed.indirect);
-    assert!(gha::parse_workflow_pins("a: [").is_err());
+    drop(gha::parse_workflow_pins("a: [").expect_err("expected an error"));
     assert_eq!(gha::split_pin("a/b@v1"), Some(("a/b", "v1")));
     assert_eq!(gha::split_pin("a/b@"), Some(("a/b", "")));
     assert_eq!(gha::split_pin("a/b"), None);
@@ -1680,7 +1683,10 @@ fn configured(
     selector: &str,
     version: &str,
 ) -> Result<UpdateRequest, EditError> {
-    let manifests: Vec<String> = manifests.iter().map(|m| (*m).to_owned()).collect();
+    let manifests: Vec<String> = manifests
+        .iter()
+        .map(|module| (*module).to_owned())
+        .collect();
     UpdateRequest::parse_configured_set(kind, "set", &manifests, repository, selector, version)
 }
 
@@ -2001,8 +2007,8 @@ fn cpan_selectors_split_at_the_first_colon_only() {
     let request = cpan_request("Text::CSV_XS", "1.0").expect("cpan");
     assert_eq!(request.package, "Text::CSV_XS");
     assert_eq!(request.target().refresh_selector(), "set:Text::CSV_XS");
-    assert!(cpan_request("Text::", "1.0").is_err());
-    assert!(cpan_request("Text:CSV", "1.0").is_err());
+    drop(cpan_request("Text::", "1.0").expect_err("expected an error"));
+    drop(cpan_request("Text:CSV", "1.0").expect_err("expected an error"));
 }
 
 fn pub_request(package: &str, version: &str) -> Result<UpdateRequest, EditError> {
@@ -2078,7 +2084,7 @@ fn pub_refuses_undeclared_sdk_and_bad_versions() {
     for bad in ["^1.0.0", "1.0", "latest"] {
         assert!(pub_request("http", bad).is_err(), "{bad}");
     }
-    assert!(pub_request("Http", "1.0.0").is_err());
+    drop(pub_request("Http", "1.0.0").expect_err("expected an error"));
 }
 
 const OCI_MODULE: &str = "oci.pull(
@@ -2106,7 +2112,11 @@ fn containers_update_rewrites_only_the_named_pull_digest() {
             .replacen(&"b".repeat(64), &"1".repeat(64), 1)
     );
     let missing = UpdateRequest::parse("containers:nope", &new).expect("parse");
-    assert!(missing.plan_edit(OCI_MODULE).is_err());
+    drop(
+        missing
+            .plan_edit(OCI_MODULE)
+            .expect_err("expected an error"),
+    );
 }
 
 #[test]
@@ -2217,7 +2227,7 @@ fn cabal_refuses_undeclared_unbounded_and_repeated_packages() {
             package: _
         })
     ));
-    assert!(cabal_request("safe", "^0.3").is_err());
+    drop(cabal_request("safe", "^0.3").expect_err("expected an error"));
 }
 
 fn swift_edit(package: &str, version: &str) -> Result<String, EditError> {
@@ -2289,8 +2299,8 @@ fn swiftpm_refuses_branch_revision_undeclared_and_bad_versions() {
             package: _
         })
     ));
-    assert!(swift_edit("vapor", "latest").is_err());
-    assert!(swift_edit("a/b", "1.0.0").is_err());
+    drop(swift_edit("vapor", "latest").expect_err("expected an error"));
+    drop(swift_edit("a/b", "1.0.0").expect_err("expected an error"));
 }
 
 fn opam_request(package: &str, version: &str) -> Result<UpdateRequest, EditError> {
@@ -2494,7 +2504,7 @@ fn pins_selectors_refuse_paths_outside_the_workspace() {
     ] {
         assert!(UpdateRequest::parse(bad, "1.0.0").is_err(), "{bad}");
     }
-    assert!(UpdateRequest::parse("pins:a/pins.json", "latest").is_err());
+    drop(UpdateRequest::parse("pins:a/pins.json", "latest").expect_err("expected an error"));
 }
 
 #[test]

@@ -1,12 +1,13 @@
-use std::path::Path;
-
+use crate::AdoptError;
+use crate::dependency_sets;
+use crate::module_pin::ModuleEdit;
+use core::fmt;
+use dx_error::DxError;
 use dx_families::Hub;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
-
-use crate::AdoptError;
-use crate::module_pin::ModuleEdit;
-
-const MODULE_FILE: &str = "MODULE.bazel";
+use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
 
 const BUILD_SCRIPT_CC_ENV: [&str; 10] = [
     "CFLAGS",
@@ -23,314 +24,45 @@ const BUILD_SCRIPT_CC_ENV: [&str; 10] = [
 
 const BUILD_SCRIPT_CC_ENV_TOOLCHAIN: &str = "@rules_dx//rust:build_script_cc_env";
 
-#[derive(Debug, Default, Eq, PartialEq)]
-pub struct LockHubs {
-    pub edit: Option<ModuleEdit>,
-    pub notes: Vec<String>,
-}
-
-fn registry(ecosystem: &str) -> Result<&'static Hub, AdoptError> {
-    hub_of(ecosystem)
-}
-
-pub fn lock_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
-    registry(ecosystem)?
-        .lock
-        .as_deref()
-        .ok_or_else(|| refuse(format!("setup.hubs entry {ecosystem} has no lock")))
-}
-
-pub fn manifest_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
-    Ok(&registry(ecosystem)?.manifest)
-}
-
-pub fn state_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
-    registry(ecosystem)?
-        .state
-        .as_deref()
-        .ok_or_else(|| refuse(format!("setup.hubs entry {ecosystem} has no state")))
-}
-
-fn hub_of(ecosystem: &str) -> Result<&'static Hub, AdoptError> {
-    dx_families::hub(ecosystem)
-        .ok_or_else(|| refuse(format!("no setup.hubs entry for {ecosystem}")))
-}
-
-fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
-    let bindings: Vec<&str> = file
-        .hub_bindings(&eco.extension, &eco.ecosystem)
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-    file.calls_named("use_repo").any(|call| {
-        matches!(call.positional.first(), Some(Value::Ident(v)) if bindings.contains(&v.as_str()))
-            && (call.named.iter().any(|(alias, _)| *alias == eco.hub)
-                || call
-                    .positional
-                    .iter()
-                    .any(|v| matches!(v, Value::Str(s) if s.value == eco.hub)))
-    })
-}
-
-fn refuse(detail: impl std::fmt::Display) -> AdoptError {
-    AdoptError::ModulePin {
-        path: MODULE_FILE.to_owned(),
-        detail: detail.to_string(),
-    }
-}
-
-fn root_label(file: &str) -> String {
-    format!("//:{file}")
-}
-
-fn dir_label(dir: &str, file: &str) -> String {
-    format!("//{dir}:{file}")
-}
-
-fn string(value: &str) -> Arg {
-    Arg::Str(value.to_owned())
-}
-
-fn tag(name: &str, args: Vec<(&str, Arg)>) -> NewTag {
-    NewTag {
-        name: name.to_owned(),
-        args: args
-            .into_iter()
-            .map(|(key, arg)| (key.to_owned(), arg))
-            .collect(),
-    }
-}
-
-fn build_script_cc_env_annotation() -> NewTag {
-    let env = BUILD_SCRIPT_CC_ENV
-        .iter()
-        .map(|var| (var.to_string(), format!("$(DX_BS_{var})")))
-        .collect();
-    tag(
-        "annotation",
-        vec![
-            ("build_script_env", Arg::Dict(env)),
-            (
-                "build_script_toolchains",
-                Arg::List(vec![BUILD_SCRIPT_CC_ENV_TOOLCHAIN.to_owned()]),
-            ),
-            ("crate", string("*")),
-        ],
-    )
-}
-
-pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> {
-    let mut out = Vec::new();
-    let cargo_lock = std::fs::metadata(root.join(lock_of("cargo")?));
-    if root.join(manifest_of("cargo")?).is_file() && cargo_lock.map_or(true, |meta| meta.len() == 0)
-    {
-        out.push(manifest_of("cargo")?);
-    }
-    let pyproject = std::fs::read_to_string(root.join(manifest_of("uv")?))
-        .ok()
-        .and_then(|text| text.parse::<toml::Table>().ok());
-    if let Some(table) = pyproject {
-        let tool = table.get("tool").and_then(|tool| tool.as_table());
-        let other =
-            tool.is_some_and(|tool| tool.contains_key("poetry") || tool.contains_key("pdm"));
-        if table.contains_key("project") && !other && !root.join(lock_of("uv")?).exists() {
-            out.push(manifest_of("uv")?);
-        }
-    }
-    if wants_pnpm_lock(root)? {
-        out.push(manifest_of("npm")?);
-    }
-    for ecosystem in RESOLVER_LOCKS {
-        if let Some(manifest) = root_match(root, manifest_of(ecosystem)?)
-            && root_match(root, lock_of(ecosystem)?).is_none()
-            && (ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest)))
-        {
-            out.push(manifest_of(ecosystem)?);
-        }
-    }
-    Ok(out)
-}
-
-fn pubspec_declares_dependency(path: &Path) -> bool {
-    !dx_depcheck::parse_dart_manifest_packages(path).is_ok_and(|deps| deps.is_empty())
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ResolverSet {
-    pub name: String,
-    pub dir: String,
-    pub manifest: &'static str,
-    pub resolver: &'static str,
-}
-
-pub fn resolver_sets(root: &Path) -> Result<Vec<ResolverSet>, AdoptError> {
-    let Some(registry) = crate::dependency_sets::load(root).map_err(refuse)? else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for set in registry.sets {
-        let Some(hub) = dx_families::hub(set.ecosystem.name()) else {
-            continue;
-        };
-        let Some(resolver) = hub.resolver.as_deref() else {
-            continue;
-        };
-        if set.ecosystem.name() == "maven" && pinned_by_rules_jvm_external(root, &set.locks) {
-            continue;
-        }
-        if crate::dependency_sets::flutter_pub_set(root, set.ecosystem, &set.manifests) {
-            continue;
-        }
-        let dir = crate::dependency_sets::manifest_dir(&set.manifests);
-        if root_match(&root.join(&dir), &hub.manifest).is_some() {
-            out.push(ResolverSet {
-                name: set.name,
-                dir,
-                manifest: &hub.manifest,
-                resolver,
-            });
-        }
-    }
-    Ok(out)
-}
-
-pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> bool {
-    locks.first().is_some_and(|lock| {
-        std::fs::read(root.join(lock))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-            .is_some_and(|lock| lock.get("__INPUT_ARTIFACTS_HASH").is_some())
-    })
-}
-
-pub const RESOLVER_LOCKS: [&str; 5] = ["composer", "dub", "luarocks", "maven", "pub"];
-
-fn root_match(root: &Path, pattern: &str) -> Option<String> {
-    let Some(suffix) = pattern.strip_prefix('*') else {
-        return root.join(pattern).is_file().then(|| pattern.to_owned());
-    };
-    let mut names: Vec<String> = std::fs::read_dir(root)
-        .ok()?
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(suffix) && name != suffix)
-        .collect();
-    names.sort();
-    names.into_iter().next()
-}
-
-fn declares_dependency(path: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return false;
-    };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return false;
-    };
-    [
-        "dependencies",
-        "devDependencies",
-        "optionalDependencies",
-        "peerDependencies",
-    ]
-    .iter()
-    .any(|table| {
-        json.get(table)
-            .and_then(|deps| deps.as_object())
-            .is_some_and(|deps| !deps.is_empty())
-    })
-}
-
-fn wants_pnpm_lock(root: &Path) -> Result<bool, AdoptError> {
-    let Ok(text) = std::fs::read_to_string(root.join(manifest_of("npm")?)) else {
-        return Ok(false);
-    };
-    let declared = serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
-        .and_then(|json| json.get("packageManager")?.as_str().map(str::to_owned))
-        .is_some_and(|manager| manager.starts_with("pnpm@"));
-    let other_lock = ["package-lock.json", "yarn.lock", lock_of("npm")?]
-        .iter()
-        .any(|lock| root.join(lock).exists());
-    let workspace = root.join("pnpm-workspace.yaml").is_file();
-    let depends = declares_dependency(&root.join(manifest_of("npm")?));
-    Ok(((declared && depends) || workspace) && !other_lock)
-}
-
-pub fn plan_pnpm_tool(root: &Path) -> Result<LockHubs, AdoptError> {
-    plan_with(root, |plan| plan.pnpm())
-}
-
-pub const PNPM_SETTINGS: &str = "packages:\n  - .\nallowBuilds: {}\n";
-
-pub fn plan_pnpm_settings(root: &Path) -> Result<Vec<String>, AdoptError> {
-    let mut paths = Vec::new();
-    plan_with(root, |plan| {
-        paths = plan.pnpm_settings();
-        Ok(())
-    })?;
-    Ok(paths)
-}
-
-pub fn plan_lock_hubs(root: &Path) -> Result<LockHubs, AdoptError> {
-    plan_with(root, |plan| {
-        plan.report_missing_locks();
-        plan.cargo()?;
-        plan.uv()?;
-        plan.npm()?;
-        plan.pub_()?;
-        plan.go()?;
-        plan.maven()?;
-        for ecosystem in LOCK_TAG_ECOSYSTEMS {
-            plan.lock_tag(ecosystem)?;
-        }
-        Ok(())
-    })
-}
-
 const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
     "composer", "luarocks", "dub", "zig", "swiftpm", "hex", "cabal", "opam", "cpan", "ruby",
 ];
 
-fn plan_with(
-    root: &Path,
-    run: impl FnOnce(&mut Planner) -> Result<(), AdoptError>,
-) -> Result<LockHubs, AdoptError> {
-    let Ok(text) = std::fs::read_to_string(root.join(MODULE_FILE)) else {
-        return Ok(LockHubs::default());
-    };
-    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
-        std::fs::read_to_string(root.join(&rel))
-            .map_err(|e| dx_error::DxError::failure(format!("cannot read {rel}: {e}")))
-    };
-    let loaded =
-        dx_module_bazel::load_with_includes_labeled(&text, &read_include).map_err(refuse)?;
-    let files: Vec<&ModuleFile> = loaded.iter().map(|(_, file)| file).collect();
+const MODULE_FILE: &str = "MODULE.bazel";
 
-    let mut plan = Planner {
-        root,
-        files: &files,
-        text: text.clone(),
-        notes: Vec::new(),
-    };
-    run(&mut plan)?;
-    let edit = (plan.text != text).then(|| ModuleEdit {
-        path: MODULE_FILE.to_owned(),
-        old: text,
-        new: plan.text.clone(),
-    });
-    Ok(LockHubs {
-        edit,
-        notes: plan.notes,
-    })
+/// Pnpm settings.
+pub const PNPM_SETTINGS: &str = "packages:\n  - .\nallowBuilds: {}\n";
+
+/// Resolver locks.
+pub const RESOLVER_LOCKS: [&str; 5] = ["composer", "dub", "luarocks", "maven", "pub"];
+
+/// Lock hubs.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub struct LockHubs {
+    /// Edit.
+    pub edit: Option<ModuleEdit>,
+    /// Notes.
+    pub notes: Vec<String>,
 }
 
-struct Planner<'a> {
-    root: &'a Path,
-    files: &'a [&'a ModuleFile],
-    text: String,
+struct Planner<'plan> {
+    files: &'plan [&'plan ModuleFile],
     notes: Vec<String>,
+    root: &'plan Path,
+    text: String,
+}
+
+/// Resolver set.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolverSet {
+    /// Dir.
+    pub dir: String,
+    /// Manifest.
+    pub manifest: &'static str,
+    /// Name.
+    pub name: String,
+    /// Resolver.
+    pub resolver: &'static str,
 }
 
 impl Planner<'_> {
@@ -368,7 +100,7 @@ impl Planner<'_> {
     }
 
     fn declares_pnpm_builds(&self, manifest: &str) -> bool {
-        std::fs::read_to_string(self.root.join(manifest))
+        fs::read_to_string(self.root.join(manifest))
             .ok()
             .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
             .and_then(|json| json.get("pnpm").cloned())
@@ -468,7 +200,7 @@ impl Planner<'_> {
     fn cargo_manifests(&mut self) -> Result<Vec<String>, AdoptError> {
         let manifest = manifest_of("cargo")?;
         let mut manifests = vec![root_label(manifest)];
-        let parsed = std::fs::read_to_string(self.root.join(manifest))
+        let parsed = fs::read_to_string(self.root.join(manifest))
             .ok()
             .and_then(|text| text.parse::<toml::Table>().ok());
         let members = parsed
@@ -476,7 +208,11 @@ impl Planner<'_> {
             .and_then(|table| table.get("workspace"))
             .and_then(|workspace| workspace.get("members"))
             .and_then(|members| members.as_array());
-        for member in members.into_iter().flatten().filter_map(|m| m.as_str()) {
+        for member in members
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.as_str())
+        {
             let member = clean_rel(member);
             if member.contains(['*', '?', '[']) {
                 self.notes.push(format!(
@@ -494,7 +230,7 @@ impl Planner<'_> {
 
     fn lock_dirs(&self, lock: &str, manifest: &str) -> Vec<String> {
         let mut found = Vec::new();
-        let mut excluded: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut excluded: HashSet<String> = HashSet::new();
         let mut pending = vec![String::new()];
         while let Some(dir) = pending.pop() {
             let path = self.root.join(&dir);
@@ -505,7 +241,7 @@ impl Planner<'_> {
             if path.join(lock).is_file() && path.join(manifest).is_file() {
                 found.push(dir.clone());
             }
-            let Ok(entries) = std::fs::read_dir(&path) else {
+            let Ok(entries) = fs::read_dir(&path) else {
                 continue;
             };
             for entry in entries.flatten() {
@@ -521,7 +257,7 @@ impl Planner<'_> {
                             | "fixture"
                             | "examples"
                     );
-                if !skip && entry.file_type().is_ok_and(|t| t.is_dir()) {
+                if !skip && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                     pending.push(if dir.is_empty() {
                         name
                     } else {
@@ -605,7 +341,7 @@ impl Planner<'_> {
             existing.extend(
                 locks
                     .iter()
-                    .map(|l| (l.name.to_owned(), l.pnpm_lock.map(str::to_owned))),
+                    .map(|lock| (lock.name.to_owned(), lock.pnpm_lock.map(str::to_owned))),
             );
         }
         let mut tags = Vec::new();
@@ -617,7 +353,10 @@ impl Planner<'_> {
             } else {
                 format!("{}_{}", npm.hub, dir.replace('/', "_"))
             };
-            if existing.iter().any(|(_, l)| l.as_deref() == Some(&lock)) {
+            if existing
+                .iter()
+                .any(|(_, known)| known.as_deref() == Some(&lock))
+            {
                 continue;
             }
             if existing.iter().any(|(name, _)| *name == hub) {
@@ -692,7 +431,7 @@ impl Planner<'_> {
                 ));
                 return Ok(());
             };
-            if named.iter().any(|f| f.go_mod == manifest) {
+            if named.iter().any(|entry| entry.go_mod == manifest) {
                 return Ok(());
             }
         }
@@ -701,7 +440,7 @@ impl Planner<'_> {
     }
 
     fn go_requires_modules(&self, rel: &str) -> bool {
-        std::fs::read_to_string(self.root.join(rel))
+        fs::read_to_string(self.root.join(rel))
             .ok()
             .and_then(|text| dx_gomod::parse_mod(&text).ok())
             .is_none_or(|parsed| !parsed.require.is_empty())
@@ -793,10 +532,10 @@ impl Planner<'_> {
                 .filter_map(|call| call.binding.as_deref())
                 .collect();
             if taken.contains(&eco.ecosystem.as_str()) {
-                (1..)
-                    .map(|n| match n {
+                (1_u32..=u32::MAX)
+                    .map(|number| match number {
                         1 => format!("dx_{}", eco.ecosystem),
-                        n => format!("dx_{}_{n}", eco.ecosystem),
+                        other => format!("dx_{}_{other}", eco.ecosystem),
                     })
                     .find(|name| !taken.contains(&name.as_str()))
                     .unwrap_or_default()
@@ -811,10 +550,79 @@ impl Planner<'_> {
     }
 }
 
+fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
+    let bindings: Vec<&str> = file
+        .hub_bindings(&eco.extension, &eco.ecosystem)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    file.calls_named("use_repo").any(|call| {
+        matches!(call.positional.first(), Some(&Value::Ident(ref ident)) if bindings.contains(&ident.as_str()))
+            && (call.named.iter().any(|(alias, _)| *alias == eco.hub)
+                || call
+                    .positional
+                    .iter()
+                    .any(|arg| matches!(*arg, Value::Str(ref text) if text.value == eco.hub)))
+    })
+}
+
+fn build_script_cc_env_annotation() -> NewTag {
+    let env = BUILD_SCRIPT_CC_ENV
+        .iter()
+        .map(|var| (var.to_string(), format!("$(DX_BS_{var})")))
+        .collect();
+    tag(
+        "annotation",
+        vec![
+            ("build_script_env", Arg::Dict(env)),
+            (
+                "build_script_toolchains",
+                Arg::List(vec![BUILD_SCRIPT_CC_ENV_TOOLCHAIN.to_owned()]),
+            ),
+            ("crate", string("*")),
+        ],
+    )
+}
+
+fn clean_rel(path: &str) -> &str {
+    let mut rest = path.trim_matches('/');
+    while let Some(stripped) = rest.strip_prefix("./") {
+        rest = stripped.trim_start_matches('/');
+    }
+    if rest.is_empty() { "." } else { rest }
+}
+
+fn declares_dependency(path: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return false;
+    };
+    [
+        "dependencies",
+        "devDependencies",
+        "optionalDependencies",
+        "peerDependencies",
+    ]
+    .iter()
+    .any(|table| {
+        json.get(table)
+            .and_then(|deps| deps.as_object())
+            .is_some_and(|deps| !deps.is_empty())
+    })
+}
+
+fn dir_label(dir: &str, file: &str) -> String {
+    format!("//{dir}:{file}")
+}
+
+/// Gazelle excludes.
+#[inline]
 pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
     let Some(build) = ["BUILD.bazel", "BUILD"]
         .iter()
-        .find_map(|name| std::fs::read_to_string(root.join(dir).join(name)).ok())
+        .find_map(|name| fs::read_to_string(root.join(dir).join(name)).ok())
     else {
         return Vec::new();
     };
@@ -832,12 +640,274 @@ pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
         .collect()
 }
 
-fn clean_rel(path: &str) -> &str {
-    let mut rest = path.trim_matches('/');
-    while let Some(stripped) = rest.strip_prefix("./") {
-        rest = stripped.trim_start_matches('/');
+fn hub_of(ecosystem: &str) -> Result<&'static Hub, AdoptError> {
+    dx_families::hub(ecosystem)
+        .ok_or_else(|| refuse(format!("no setup.hubs entry for {ecosystem}")))
+}
+
+/// Lock of.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn lock_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
+    registry(ecosystem)?
+        .lock
+        .as_deref()
+        .ok_or_else(|| refuse(format!("setup.hubs entry {ecosystem} has no lock")))
+}
+
+/// Manifest of.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn manifest_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
+    Ok(&registry(ecosystem)?.manifest)
+}
+
+pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> bool {
+    locks.first().is_some_and(|lock| {
+        fs::read(root.join(lock))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .is_some_and(|lock| lock.get("__INPUT_ARTIFACTS_HASH").is_some())
+    })
+}
+
+/// Plan lock hubs.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn plan_lock_hubs(root: &Path) -> Result<LockHubs, AdoptError> {
+    plan_with(root, |plan| {
+        plan.report_missing_locks();
+        plan.cargo()?;
+        plan.uv()?;
+        plan.npm()?;
+        plan.pub_()?;
+        plan.go()?;
+        plan.maven()?;
+        for ecosystem in LOCK_TAG_ECOSYSTEMS {
+            plan.lock_tag(ecosystem)?;
+        }
+        Ok(())
+    })
+}
+
+/// Plan pnpm settings.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn plan_pnpm_settings(root: &Path) -> Result<Vec<String>, AdoptError> {
+    let mut paths = Vec::new();
+    plan_with(root, |plan| {
+        paths = plan.pnpm_settings();
+        Ok(())
+    })?;
+    Ok(paths)
+}
+
+/// Plan pnpm tool.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn plan_pnpm_tool(root: &Path) -> Result<LockHubs, AdoptError> {
+    plan_with(root, |plan| plan.pnpm())
+}
+
+fn plan_with(
+    root: &Path,
+    run: impl FnOnce(&mut Planner) -> Result<(), AdoptError>,
+) -> Result<LockHubs, AdoptError> {
+    let Ok(text) = fs::read_to_string(root.join(MODULE_FILE)) else {
+        return Ok(LockHubs::default());
+    };
+    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
+        let rel = dx_module_bazel::include_rel("", label).map_err(DxError::failure)?;
+        fs::read_to_string(root.join(&rel))
+            .map_err(|error| DxError::failure(format!("cannot read {rel}: {error}")))
+    };
+    let loaded =
+        dx_module_bazel::load_with_includes_labeled(&text, &read_include).map_err(refuse)?;
+    let files: Vec<&ModuleFile> = loaded.iter().map(|(_, file)| file).collect();
+
+    let mut plan = Planner {
+        root,
+        files: &files,
+        text: text.clone(),
+        notes: Vec::new(),
+    };
+    run(&mut plan)?;
+    let edit = (plan.text != text).then(|| ModuleEdit {
+        path: MODULE_FILE.to_owned(),
+        old: text,
+        new: plan.text.clone(),
+    });
+    Ok(LockHubs {
+        edit,
+        notes: plan.notes,
+    })
+}
+
+fn pubspec_declares_dependency(path: &Path) -> bool {
+    !dx_depcheck::parse_dart_manifest_packages(path).is_ok_and(|deps| deps.is_empty())
+}
+
+fn refuse(detail: impl fmt::Display) -> AdoptError {
+    AdoptError::ModulePin {
+        path: MODULE_FILE.to_owned(),
+        detail: detail.to_string(),
     }
-    if rest.is_empty() { "." } else { rest }
+}
+
+fn registry(ecosystem: &str) -> Result<&'static Hub, AdoptError> {
+    hub_of(ecosystem)
+}
+
+/// Resolver sets.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn resolver_sets(root: &Path) -> Result<Vec<ResolverSet>, AdoptError> {
+    let Some(registry) = dependency_sets::load(root).map_err(refuse)? else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for set in registry.sets {
+        let Some(hub) = dx_families::hub(set.ecosystem.name()) else {
+            continue;
+        };
+        let Some(resolver) = hub.resolver.as_deref() else {
+            continue;
+        };
+        if set.ecosystem.name() == "maven" && pinned_by_rules_jvm_external(root, &set.locks) {
+            continue;
+        }
+        if dependency_sets::flutter_pub_set(root, set.ecosystem, &set.manifests) {
+            continue;
+        }
+        let dir = dependency_sets::manifest_dir(&set.manifests);
+        if root_match(&root.join(&dir), &hub.manifest).is_some() {
+            out.push(ResolverSet {
+                name: set.name,
+                dir,
+                manifest: &hub.manifest,
+                resolver,
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn root_label(file: &str) -> String {
+    format!("//:{file}")
+}
+
+fn root_match(root: &Path, pattern: &str) -> Option<String> {
+    let Some(suffix) = pattern.strip_prefix('*') else {
+        return root.join(pattern).is_file().then(|| pattern.to_owned());
+    };
+    let mut names: Vec<String> = fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(suffix) && name != suffix)
+        .collect();
+    names.sort();
+    names.into_iter().next()
+}
+
+/// State of.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn state_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
+    registry(ecosystem)?
+        .state
+        .as_deref()
+        .ok_or_else(|| refuse(format!("setup.hubs entry {ecosystem} has no state")))
+}
+
+fn string(value: &str) -> Arg {
+    Arg::Str(value.to_owned())
+}
+
+fn tag(name: &str, args: Vec<(&str, Arg)>) -> NewTag {
+    NewTag {
+        name: name.to_owned(),
+        args: args
+            .into_iter()
+            .map(|(key, arg)| (key.to_owned(), arg))
+            .collect(),
+    }
+}
+
+/// Unlocked manifests.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> {
+    let mut out = Vec::new();
+    let cargo_lock = fs::metadata(root.join(lock_of("cargo")?));
+    if root.join(manifest_of("cargo")?).is_file() && cargo_lock.map_or(true, |meta| meta.len() == 0)
+    {
+        out.push(manifest_of("cargo")?);
+    }
+    let pyproject = fs::read_to_string(root.join(manifest_of("uv")?))
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok());
+    if let Some(table) = pyproject {
+        let tool = table.get("tool").and_then(|tool| tool.as_table());
+        let other =
+            tool.is_some_and(|tool| tool.contains_key("poetry") || tool.contains_key("pdm"));
+        if table.contains_key("project") && !other && !root.join(lock_of("uv")?).exists() {
+            out.push(manifest_of("uv")?);
+        }
+    }
+    if wants_pnpm_lock(root)? {
+        out.push(manifest_of("npm")?);
+    }
+    for ecosystem in RESOLVER_LOCKS {
+        if let Some(manifest) = root_match(root, manifest_of(ecosystem)?)
+            && root_match(root, lock_of(ecosystem)?).is_none()
+            && (ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest)))
+        {
+            out.push(manifest_of(ecosystem)?);
+        }
+    }
+    Ok(out)
+}
+
+fn wants_pnpm_lock(root: &Path) -> Result<bool, AdoptError> {
+    let Ok(text) = fs::read_to_string(root.join(manifest_of("npm")?)) else {
+        return Ok(false);
+    };
+    let declared = serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|json| json.get("packageManager")?.as_str().map(str::to_owned))
+        .is_some_and(|manager| manager.starts_with("pnpm@"));
+    let other_lock = ["package-lock.json", "yarn.lock", lock_of("npm")?]
+        .iter()
+        .any(|lock| root.join(lock).exists());
+    let workspace = root.join("pnpm-workspace.yaml").is_file();
+    let depends = declares_dependency(&root.join(manifest_of("npm")?));
+    Ok(((declared && depends) || workspace) && !other_lock)
 }
 
 #[cfg(test)]
@@ -845,17 +915,37 @@ mod tests {
     use super::*;
     use dx_test_scratch::{scratch, write};
 
+    const MODULE: &str =
+        "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
+
     #[test]
-    fn an_unknown_ecosystem_is_an_error_not_a_panic() {
-        for lookup in [lock_of, manifest_of, state_of] {
-            let error = lookup("no-such-ecosystem").expect_err("unknown");
-            assert!(
-                error
-                    .to_string()
-                    .contains("no setup.hubs entry for no-such-ecosystem"),
-                "{error}"
-            );
-        }
+    fn a_go_mod_without_requirements_gets_no_go_tag() {
+        let hubs = plan(&[(
+            manifest_of("go").expect("hub"),
+            "module example.com/app\n\ngo 1.24\n",
+        )]);
+        assert_eq!(hubs.edit, None);
+    }
+
+    #[test]
+    fn a_hand_written_stanza_is_left_alone() {
+        let module = format!(
+            "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(\n    name = \"web\",\n    pnpm_lock = \"//:{}\",\n)\nuse_repo(npm, \"web\")\n",
+            lock_of("npm").expect("hub")
+        );
+        let dir = scratch("lock_hubs_manual").unwrap();
+        write(dir.path(), MODULE_FILE, &module).unwrap();
+        write(dir.path(), t("<npm:lock>"), "").unwrap();
+        write(
+            dir.path(),
+            t("<npm:manifest>"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        )
+        .unwrap();
+        assert_eq!(
+            plan_lock_hubs(dir.path()).expect("plan"),
+            LockHubs::default()
+        );
     }
 
     #[test]
@@ -874,52 +964,375 @@ mod tests {
         assert!(error.to_string().contains("has no state"), "{error}");
     }
 
-    fn t(template: &str) -> &'static str {
-        let mut text = template.to_owned();
-        for eco in [
-            "cargo", "npm", "uv", "composer", "dub", "luarocks", "maven", "pub",
-        ] {
-            text = text.replace(
-                &format!("{{{eco}:manifest}}"),
-                manifest_of(eco).expect("hub"),
-            );
-            text = text.replace(&format!("{{{eco}:lock}}"), lock_of(eco).expect("hub"));
-        }
-        Box::leak(text.into_boxed_str())
+    #[test]
+    fn a_lock_tag_lock_without_its_manifest_is_ignored() {
+        let hubs = plan(&[(lock_of("hex").expect("hub"), "")]);
+        assert_eq!(hubs.edit, None);
     }
 
-    const MODULE: &str =
-        "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
+    #[test]
+    fn a_lock_without_its_manifest_is_ignored() {
+        assert_eq!(
+            plan(&[(t("<cargo:lock>"), ""), (t("<uv:lock>"), "")]),
+            LockHubs::default()
+        );
+    }
 
-    fn plan(files: &[(&str, &str)]) -> LockHubs {
+    #[test]
+    fn a_maven_manifest_without_its_lock_is_unlocked() {
+        assert_eq!(
+            unlocked(&[(t("<maven:manifest>"), "")]),
+            [t("<maven:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[(t("<maven:manifest>"), ""), (t("<maven:lock>"), "")]),
+            Vec::<&str>::new()
+        );
+    }
+
+    #[test]
+    fn a_missing_or_empty_cargo_lock_is_unlocked() {
+        assert_eq!(
+            unlocked(&[(t("<cargo:manifest>"), "")]),
+            [t("<cargo:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[(t("<cargo:manifest>"), ""), (t("<cargo:lock>"), "")]),
+            [t("<cargo:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[
+                (t("<cargo:manifest>"), ""),
+                (t("<cargo:lock>"), "version = 4\n")
+            ]),
+            Vec::<&str>::new()
+        );
+        assert_eq!(unlocked(&[(t("<cargo:lock>"), "")]), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_nested_exclude_resolves_from_its_package() {
+        let hubs = plan(&[
+            (
+                "a/BUILD.bazel",
+                "# gazelle:exclude web\n# gazelle:exclude *\n",
+            ),
+            (t("a/web/<npm:lock>"), ""),
+            (
+                t("a/web/<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            ),
+        ]);
+        assert_eq!(hubs, LockHubs::default());
+    }
+
+    #[test]
+    fn a_nested_lock_beside_an_aspect_npm_binding_gets_its_own_binding() {
+        let module = format!(
+            "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n"
+        );
+        let dir = scratch("lock_hubs_aspect_npm").unwrap();
+        write(dir.path(), MODULE_FILE, &module).unwrap();
+        write(dir.path(), t("web/<npm:lock>"), "").unwrap();
+        write(
+            dir.path(),
+            t("web/<npm:manifest>"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        )
+        .unwrap();
+        let first = plan_lock_hubs(dir.path()).expect("plan");
+        let text = new_text(&first);
+        assert!(text.contains("dx_npm = use_extension("), "{text}");
+        let _file = ModuleFile::parse(text).expect("re-parses");
+        write(dir.path(), MODULE_FILE, text).unwrap();
+        assert_eq!(
+            plan_lock_hubs(dir.path()).expect("plan"),
+            LockHubs::default()
+        );
+    }
+
+    #[test]
+    fn a_nested_module_keeps_its_own_locks() {
+        let hubs = plan(&[
+            ("sub/MODULE.bazel", ""),
+            (
+                t("sub/<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            ),
+            (t("sub/<npm:lock>"), ""),
+            (t("sub/<cargo:manifest>"), ""),
+            (t("sub/<cargo:lock>"), ""),
+        ]);
+        assert!(hubs.edit.is_none());
+        assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
+    }
+
+    #[test]
+    fn a_pnpm_lock_without_a_dependency_gets_no_hub() {
+        let hubs = plan(&[(t("<npm:lock>"), ""), (t("<npm:manifest>"), "{}")]);
+        assert_eq!(hubs, LockHubs::default());
+    }
+
+    #[test]
+    fn a_pub_extension_from_this_repository_is_left_alone() {
         let dir = scratch("lock_hubs").unwrap();
-        write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        for (rel, text) in files {
-            write(dir.path(), rel, text).unwrap();
-        }
-        plan_lock_hubs(dir.path()).expect("plan")
+        write(
+            dir.path(),
+            MODULE_FILE,
+            &format!(
+                "{MODULE}pub = use_extension(\"//dart:extensions.bzl\", \"pub\")\npub.from_lock(\n    name = \"pub_deps\",\n    lock = \"//:{}\",\n)\nuse_repo(pub, \"pub_deps\")\n",
+                lock_of("pub").expect("hub")
+            ),
+        ).unwrap();
+        write(dir.path(), lock_of("pub").expect("hub"), "").unwrap();
+        write(dir.path(), manifest_of("pub").expect("hub"), "").unwrap();
+        assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
     }
 
-    fn new_text(hubs: &LockHubs) -> &str {
-        &hubs.edit.as_ref().expect("an edit").new
+    #[test]
+    fn a_pubspec_with_no_package_needs_no_lock() {
+        for manifest in [
+            "name: app\n",
+            "name: app\ndependencies:\n",
+            "name: app\ndependencies: {}\n",
+            "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n",
+        ] {
+            assert_eq!(
+                unlocked(&[(t("<pub:manifest>"), manifest)]),
+                Vec::<&str>::new(),
+                "{manifest}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pubspec_without_its_lock_is_unlocked() {
+        let manifest = "name: app\ndependencies:\n  path: ^1.9.0\n";
+        assert_eq!(
+            unlocked(&[(t("<pub:manifest>"), manifest)]),
+            [t("<pub:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[(
+                t("<pub:manifest>"),
+                "name: app\ndev_dependencies:\n  test: ^1.25.0\n"
+            )]),
+            [t("<pub:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[(t("<pub:manifest>"), manifest), (t("<pub:lock>"), "")]),
+            Vec::<&str>::new()
+        );
+    }
+
+    #[test]
+    fn a_rockspec_without_its_lock_is_unlocked() {
+        assert_eq!(
+            unlocked(&[("app-1.0-1.rockspec", "")]),
+            [t("<luarocks:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[("app-1.0-1.rockspec", ""), (t("<luarocks:lock>"), "")]),
+            Vec::<&str>::new()
+        );
+        assert_eq!(unlocked(&[(".rockspec", "")]), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_second_run_plans_nothing() {
+        let dir = scratch("lock_hubs_twice").unwrap();
+        write(dir.path(), MODULE_FILE, MODULE).unwrap();
+        write(dir.path(), t("<cargo:lock>"), "").unwrap();
+        write(dir.path(), t("<cargo:manifest>"), "").unwrap();
+        write(dir.path(), t("<uv:lock>"), "").unwrap();
+        write(dir.path(), t("<uv:manifest>"), "").unwrap();
+        write(dir.path(), t("<npm:lock>"), "").unwrap();
+        write(
+            dir.path(),
+            t("<npm:manifest>"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        )
+        .unwrap();
+        let first = plan_lock_hubs(dir.path()).expect("plan");
+        write(dir.path(), MODULE_FILE, new_text(&first)).unwrap();
+        assert_eq!(
+            plan_lock_hubs(dir.path()).expect("plan"),
+            LockHubs::default()
+        );
+    }
+
+    #[test]
+    fn a_stanza_for_a_gone_lock_is_reported_and_kept() {
+        let module = format!(
+            "{MODULE}\nuv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(\n    hub_name = \"pypi\",\n    lock = \"//svc:{}\",\n    pyproject = \"//svc:{}\",\n)\n",
+            lock_of("uv").expect("hub"),
+            manifest_of("uv").expect("hub")
+        );
+        let dir = scratch("lock_hubs_gone").unwrap();
+        write(dir.path(), MODULE_FILE, &module).unwrap();
+        let hubs = plan_lock_hubs(dir.path()).expect("plan");
+        assert_eq!(hubs.edit, None);
+        assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
+        assert!(
+            hubs.notes[0].contains(t("svc/<uv:lock>")),
+            "{:?}",
+            hubs.notes
+        );
+    }
+
+    #[test]
+    fn a_wired_go_mod_is_left_alone() {
+        let dir = scratch("lock_hubs").unwrap();
+        write(
+            dir.path(),
+            MODULE_FILE,
+            &format!(
+                "{MODULE}go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//:{}\")\n",
+                manifest_of("go").expect("hub")
+            ),
+        ).unwrap();
+        write(
+            dir.path(),
+            manifest_of("go").expect("hub"),
+            "module example.com/app\n",
+        )
+        .unwrap();
+        assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
+    }
+
+    #[test]
+    fn a_wired_lock_tag_ecosystem_is_left_alone() {
+        let dir = scratch("lock_hubs").unwrap();
+        let module = format!(
+            "{MODULE}hex = use_extension(\"@rules_dx//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//:{}\")\nuse_repo(hex, \"deps\")\n",
+            lock_of("hex").expect("hub")
+        );
+        write(dir.path(), MODULE_FILE, &module).unwrap();
+        write(dir.path(), lock_of("hex").expect("hub"), "").unwrap();
+        write(dir.path(), manifest_of("hex").expect("hub"), "").unwrap();
+        assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
+    }
+
+    #[test]
+    fn a_wired_pnpm_lock_without_allow_builds_gets_pnpm_settings() {
+        assert_eq!(
+            pnpm_settings(&[(t("<npm:lock>"), ""), (t("apps/web/<npm:lock>"), "")]),
+            ["pnpm-workspace.yaml", "apps/web/pnpm-workspace.yaml"]
+        );
+        assert_eq!(pnpm_settings(&[]), Vec::<String>::new());
+        assert_eq!(
+            pnpm_settings(&[
+                (t("<npm:lock>"), ""),
+                ("pnpm-workspace.yaml", "packages: []\n"),
+                (t("apps/web/<npm:lock>"), ""),
+            ]),
+            ["apps/web/pnpm-workspace.yaml"]
+        );
+        for pnpm in ["allowBuilds\": {}", "onlyBuiltDependencies\": []"] {
+            let manifest = format!("{{\"pnpm\": {{\"{pnpm}}}}}");
+            assert!(
+                pnpm_settings(&[(t("<npm:lock>"), ""), (t("<npm:manifest>"), &manifest)])
+                    .is_empty(),
+                "{manifest}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_aliased_pypi_hub_is_left_alone() {
+        let module = format!(
+            "{MODULE}\nuv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuse_repo(uv, pypi = \"dx_pypi\")\n"
+        );
+        let dir = scratch("lock_hubs_alias").unwrap();
+        write(dir.path(), MODULE_FILE, &module).unwrap();
+        write(dir.path(), t("<uv:lock>"), "").unwrap();
+        write(dir.path(), t("<uv:manifest>"), "").unwrap();
+        assert_eq!(
+            plan_lock_hubs(dir.path()).expect("plan"),
+            LockHubs::default()
+        );
+    }
+
+    #[test]
+    fn an_exclude_is_cleaned_like_gazelle_cleans_it() {
+        for exclude in ["web/", "./web", "./web/"] {
+            let hubs = plan(&[
+                ("BUILD.bazel", &format!("# gazelle:exclude {exclude}\n")),
+                (t("web/<npm:lock>"), ""),
+                (
+                    t("web/<npm:manifest>"),
+                    "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+                ),
+            ]);
+            assert_eq!(hubs, LockHubs::default(), "{exclude}");
+        }
+    }
+
+    #[test]
+    fn an_excluded_folder_is_not_planned() {
+        let hubs = plan(&[
+            ("BUILD.bazel", "# gazelle:exclude web\n"),
+            (t("web/<npm:lock>"), ""),
+            (
+                t("web/<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            ),
+        ]);
+        assert_eq!(hubs, LockHubs::default());
+    }
+
+    #[test]
+    fn an_extra_cargo_lock_is_reported_not_wired() {
+        let hubs = plan(&[
+            (t("tools/<cargo:lock>"), ""),
+            (t("tools/<cargo:manifest>"), ""),
+        ]);
+        assert_eq!(hubs.edit, None);
+        assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
+        assert!(
+            hubs.notes[0].contains(t("tools/<cargo:lock>")),
+            "{:?}",
+            hubs.notes
+        );
+    }
+
+    #[test]
+    fn an_unknown_ecosystem_is_an_error_not_a_panic() {
+        for lookup in [lock_of, manifest_of, state_of] {
+            let error = lookup("no-such-ecosystem").expect_err("unknown");
+            assert!(
+                error
+                    .to_string()
+                    .contains("no setup.hubs entry for no-such-ecosystem"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unparsable_pubspec_is_unlocked_so_the_resolver_reports_it() {
+        assert_eq!(
+            unlocked(&[(t("<pub:manifest>"), "dependencies: [\n")]),
+            [t("<pub:manifest>")]
+        );
     }
 
     #[test]
     fn cargo_lock_gets_a_crates_hub_with_workspace_members() {
         let hubs = plan(&[
-            (t("{cargo:lock}"), ""),
+            (t("<cargo:lock>"), ""),
             (
-                t("{cargo:manifest}"),
+                t("<cargo:manifest>"),
                 "[workspace]\nmembers = [\"app\", \"libs/*\", \"gone\"]\n",
             ),
-            (t("app/{cargo:manifest}"), ""),
+            (t("app/<cargo:manifest>"), ""),
         ]);
         let text = new_text(&hubs);
         assert!(text.starts_with(MODULE), "{text}");
         assert!(!text.contains("bazel_dep(name = \"rules_rust\""), "{text}");
         assert!(
             text.contains(
-                t("cargo.from_cargo(\n    name = \"crates\",\n    cargo_lockfile = \"//:{cargo:lock}\",\n    manifests = [\n        \"//:{cargo:manifest}\",\n        \"//app:{cargo:manifest}\",\n    ],\n)\ncargo.annotation(\n")
+                t("cargo.from_cargo(\n    name = \"crates\",\n    cargo_lockfile = \"//:<cargo:lock>\",\n    manifests = [\n        \"//:<cargo:manifest>\",\n        \"//app:<cargo:manifest>\",\n    ],\n)\ncargo.annotation(\n")
             ),
             "{text}"
         );
@@ -939,31 +1352,84 @@ mod tests {
     #[test]
     fn cargo_members_with_a_dot_slash_get_clean_labels() {
         let hubs = plan(&[
-            (t("{cargo:lock}"), ""),
+            (t("<cargo:lock>"), ""),
             (
-                t("{cargo:manifest}"),
+                t("<cargo:manifest>"),
                 "[workspace]\nmembers = [\"./app\", \"./\"]\n",
             ),
-            (t("app/{cargo:manifest}"), ""),
+            (t("app/<cargo:manifest>"), ""),
         ]);
         let text = new_text(&hubs);
-        assert!(text.contains(t("\"//app:{cargo:manifest}\"")), "{text}");
+        assert!(text.contains(t("\"//app:<cargo:manifest>\"")), "{text}");
         assert!(!text.contains("//./"), "{text}");
         assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
     }
 
     #[test]
-    fn pubspec_lock_gets_a_pub_deps_hub() {
+    fn composer_and_dub_manifests_without_their_lock_are_unlocked() {
+        assert_eq!(
+            unlocked(&[
+                (t("<composer:manifest>"), "{}"),
+                (t("<dub:manifest>"), "{}")
+            ]),
+            [t("<composer:manifest>"), t("<dub:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[
+                (t("<composer:manifest>"), "{}"),
+                (t("<composer:lock>"), ""),
+                (t("<dub:manifest>"), "{}"),
+                (t("<dub:lock>"), "")
+            ]),
+            Vec::<&str>::new()
+        );
+    }
+
+    #[test]
+    fn fixture_testdata_and_example_locks_are_ignored() {
         let hubs = plan(&[
-            (lock_of("pub").expect("hub"), ""),
-            (manifest_of("pub").expect("hub"), ""),
+            (t("a/testdata/<uv:lock>"), ""),
+            (t("a/testdata/<uv:manifest>"), ""),
+            (t("fixtures/x/<npm:lock>"), ""),
+            (
+                t("fixtures/x/<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            ),
+            (t("examples/app/<npm:lock>"), ""),
+            (
+                t("examples/app/<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            ),
         ]);
+        assert_eq!(hubs, LockHubs::default());
+    }
+
+    #[test]
+    fn go_mod_gets_a_go_from_file_tag() {
+        let hubs = plan(&[(
+            manifest_of("go").expect("hub"),
+            "module example.com/app\n\nrequire github.com/a/b v1.0.0\n",
+        )]);
         let text = new_text(&hubs);
-        assert!(!text.contains("bazel_dep(name = \"rules_dart\""), "{text}");
         assert!(
-            text.contains(&format!("pub.from_lock(\n    name = \"pub_deps\",\n    lock = \"//:{}\",\n)\nuse_repo(pub, \"pub_deps\")\n", lock_of("pub").expect("hub"))),
+            text.contains(&format!(
+                "go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_mod = \"//:{}\")\n",
+                manifest_of("go").expect("hub")
+            )) || text.contains(&format!("go.from_file(\n    go_mod = \"//:{}\",\n)\n", manifest_of("go").expect("hub"))),
             "{text}"
         );
+        assert!(!text.contains("use_repo"), "{text}");
+    }
+
+    fn lock_stanza(ecosystem: &str, name: &str, dir: &str) -> String {
+        let hub = dx_families::hub(ecosystem).expect("hub");
+        format!(
+            "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"{name}\", lock = \"//{dir}:{lock}\")\n",
+            e = hub.ecosystem,
+            x = hub.extension,
+            tag = hub.tag.as_deref().expect("tag"),
+            lock = hub.lock.as_deref().expect("lock"),
+        )
     }
 
     #[test]
@@ -1006,153 +1472,196 @@ mod tests {
         assert!(!text.contains("guava"), "{text}");
     }
 
-    #[test]
-    fn a_wired_lock_tag_ecosystem_is_left_alone() {
-        let dir = scratch("lock_hubs").unwrap();
-        let module = format!(
-            "{MODULE}hex = use_extension(\"@rules_dx//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//:{}\")\nuse_repo(hex, \"deps\")\n",
-            lock_of("hex").expect("hub")
-        );
-        write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), lock_of("hex").expect("hub"), "").unwrap();
-        write(dir.path(), manifest_of("hex").expect("hub"), "").unwrap();
-        assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
+    fn maven_stanza(name: &str) -> String {
+        format!(
+            "maven.from_toml(name = \"{name}\", libs_versions_toml = \"//{name}:{}\")\nmaven.install(name = \"{name}\", lock_file = \"//{name}:{}\")\n",
+            t("<maven:manifest>"),
+            t("<maven:lock>"),
+        )
     }
 
     #[test]
-    fn a_lock_tag_lock_without_its_manifest_is_ignored() {
-        let hubs = plan(&[(lock_of("hex").expect("hub"), "")]);
-        assert_eq!(hubs.edit, None);
-    }
-
-    #[test]
-    fn go_mod_gets_a_go_from_file_tag() {
-        let hubs = plan(&[(
-            manifest_of("go").expect("hub"),
-            "module example.com/app\n\nrequire github.com/a/b v1.0.0\n",
-        )]);
+    fn nested_uv_and_pnpm_locks_get_their_own_projects() {
+        let hubs = plan(&[
+            (t("<uv:lock>"), ""),
+            (t("<uv:manifest>"), ""),
+            (t("svc/<uv:lock>"), ""),
+            (t("svc/<uv:manifest>"), ""),
+            (t("web/app/<npm:lock>"), ""),
+            (
+                t("web/app/<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            ),
+            (t("<npm:lock>"), ""),
+            (
+                t("<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            ),
+            (t("node_modules/x/<npm:lock>"), ""),
+            (
+                t("node_modules/x/<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            ),
+        ]);
         let text = new_text(&hubs);
+        assert!(text.contains(t("lock = \"//svc:<uv:lock>\"")), "{text}");
+        assert!(text.contains(t("lock = \"//:<uv:lock>\"")), "{text}");
+        assert_eq!(text.matches("declare_hub").count(), 1, "{text}");
+        assert!(text.contains("name = \"npm_web_app\""), "{text}");
         assert!(
-            text.contains(&format!(
-                "go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_mod = \"//:{}\")\n",
-                manifest_of("go").expect("hub")
-            )) || text.contains(&format!("go.from_file(\n    go_mod = \"//:{}\",\n)\n", manifest_of("go").expect("hub"))),
+            text.contains(t("pnpm_lock = \"//web/app:<npm:lock>\"")),
             "{text}"
         );
-        assert!(!text.contains("use_repo"), "{text}");
+        assert!(
+            text.contains("use_repo(npm, \"npm\", \"npm_web_app\")"),
+            "{text}"
+        );
+        assert!(!text.contains("node_modules"), "{text}");
+    }
+
+    fn new_text(hubs: &LockHubs) -> &str {
+        &hubs.edit.as_ref().expect("an edit").new
     }
 
     #[test]
-    fn a_go_mod_without_requirements_gets_no_go_tag() {
-        let hubs = plan(&[(
-            manifest_of("go").expect("hub"),
-            "module example.com/app\n\ngo 1.24\n",
-        )]);
-        assert_eq!(hubs.edit, None);
+    fn npm_folders_that_share_a_hub_name_plan_one_hub_and_note_the_other() {
+        let manifest = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+        let hubs = plan(&[
+            (t("web/app/<npm:lock>"), ""),
+            (t("web/app/<npm:manifest>"), manifest),
+            (t("web_app/<npm:lock>"), ""),
+            (t("web_app/<npm:manifest>"), manifest),
+        ]);
+        let text = new_text(&hubs);
+        assert_eq!(text.matches("name = \"npm_web_app\"").count(), 1, "{text}");
+        assert!(
+            text.contains(t("pnpm_lock = \"//web/app:<npm:lock>\"")),
+            "{text}"
+        );
+        assert!(text.contains("use_repo(npm, \"npm_web_app\")"), "{text}");
+        let _file = ModuleFile::parse(text).expect("re-parses");
+        assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
+        assert!(
+            hubs.notes[0].contains("\"npm_web_app\"") && hubs.notes[0].contains("web_app"),
+            "{:?}",
+            hubs.notes
+        );
     }
 
     #[test]
-    fn a_wired_go_mod_is_left_alone() {
+    fn only_pnpm_packages_without_a_lock_are_unlocked() {
+        let pnpm =
+            "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+        assert_eq!(
+            unlocked(&[(t("<npm:manifest>"), pnpm)]),
+            [t("<npm:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[(t("<npm:manifest>"), "{}"), ("pnpm-workspace.yaml", "")]),
+            [t("<npm:manifest>")]
+        );
+        assert_eq!(unlocked(&[(t("<npm:manifest>"), "{}")]), Vec::<&str>::new());
+        assert_eq!(
+            unlocked(&[(t("<npm:manifest>"), "{\"packageManager\": \"pnpm@9.1.0\"}")]),
+            Vec::<&str>::new()
+        );
+        assert_eq!(
+            unlocked(&[(t("<npm:manifest>"), "{\"packageManager\": \"yarn@4\"}")]),
+            Vec::<&str>::new()
+        );
+        for lock in [t("<npm:lock>"), "package-lock.json", "yarn.lock"] {
+            assert!(
+                unlocked(&[(t("<npm:manifest>"), pnpm), (lock, "")]).is_empty(),
+                "{lock}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_uv_pyprojects_without_a_lock_are_unlocked() {
+        let project = "[project]\nname = \"app\"\n";
+        assert_eq!(
+            unlocked(&[(t("<uv:manifest>"), project)]),
+            [t("<uv:manifest>")]
+        );
+        assert_eq!(
+            unlocked(&[(t("<uv:manifest>"), project), (t("<uv:lock>"), "")]),
+            Vec::<&str>::new()
+        );
+        assert_eq!(
+            unlocked(&[(t("<uv:manifest>"), "[tool.ruff]\n")]),
+            Vec::<&str>::new()
+        );
+        for tool in ["[tool.poetry]\n", "[tool.pdm]\n"] {
+            let text = format!("{project}{tool}");
+            assert!(
+                unlocked(&[(t("<uv:manifest>"), &text)]).is_empty(),
+                "{tool}"
+            );
+        }
+    }
+
+    fn plan(files: &[(&str, &str)]) -> LockHubs {
         let dir = scratch("lock_hubs").unwrap();
-        write(
-            dir.path(),
-            MODULE_FILE,
-            &format!(
-                "{MODULE}go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//:{}\")\n",
-                manifest_of("go").expect("hub")
-            ),
-        ).unwrap();
-        write(
-            dir.path(),
-            manifest_of("go").expect("hub"),
-            "module example.com/app\n",
-        )
-        .unwrap();
-        assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
+        write(dir.path(), MODULE_FILE, MODULE).unwrap();
+        for (rel, text) in files {
+            write(dir.path(), rel, text).unwrap();
+        }
+        plan_lock_hubs(dir.path()).expect("plan")
     }
 
     #[test]
-    fn a_pub_extension_from_this_repository_is_left_alone() {
-        let dir = scratch("lock_hubs").unwrap();
-        write(
-            dir.path(),
-            MODULE_FILE,
-            &format!(
-                "{MODULE}pub = use_extension(\"//dart:extensions.bzl\", \"pub\")\npub.from_lock(\n    name = \"pub_deps\",\n    lock = \"//:{}\",\n)\nuse_repo(pub, \"pub_deps\")\n",
-                lock_of("pub").expect("hub")
+    fn pnpm_lock_gets_an_npm_hub() {
+        let hubs = plan(&[
+            (t("<npm:lock>"), ""),
+            (
+                t("<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
             ),
-        ).unwrap();
-        write(dir.path(), lock_of("pub").expect("hub"), "").unwrap();
-        write(dir.path(), manifest_of("pub").expect("hub"), "").unwrap();
-        assert_eq!(plan_lock_hubs(dir.path()).expect("plan").edit, None);
+        ]);
+        let text = new_text(&hubs);
+        assert!(
+            !text.contains("bazel_dep(name = \"aspect_rules_js\""),
+            "{text}"
+        );
+        assert!(
+            text.contains(t("npm.npm_translate_lock(\n    name = \"npm\",\n    pnpm_lock = \"//:<npm:lock>\",\n)\nuse_repo(npm, \"npm\")\n")),
+            "{text}"
+        );
+    }
+
+    fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {
+        let module = format!(
+            "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:{}\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//apps/web:{}\")\nnpm.npm_translate_lock(name = \"ext\", pnpm_lock = \"@other//:{}\")\nuse_repo(npm, \"npm\", \"web\", \"ext\")\n",
+            lock_of("npm").expect("hub"),
+            lock_of("npm").expect("hub"),
+            lock_of("npm").expect("hub"),
+        );
+        let dir = scratch("pnpm_settings").unwrap();
+        write(dir.path(), MODULE_FILE, &module).unwrap();
+        for (rel, text) in files {
+            write(dir.path(), rel, text).unwrap();
+        }
+        plan_pnpm_settings(dir.path()).expect("plan")
+    }
+
+    #[test]
+    fn pubspec_lock_gets_a_pub_deps_hub() {
+        let hubs = plan(&[
+            (lock_of("pub").expect("hub"), ""),
+            (manifest_of("pub").expect("hub"), ""),
+        ]);
+        let text = new_text(&hubs);
+        assert!(!text.contains("bazel_dep(name = \"rules_dart\""), "{text}");
+        assert!(
+            text.contains(&format!("pub.from_lock(\n    name = \"pub_deps\",\n    lock = \"//:{}\",\n)\nuse_repo(pub, \"pub_deps\")\n", lock_of("pub").expect("hub"))),
+            "{text}"
+        );
     }
 
     #[test]
     fn pubspec_lock_without_its_manifest_is_left_alone() {
         assert_eq!(plan(&[(lock_of("pub").expect("hub"), "")]).edit, None);
-    }
-
-    fn unlocked(files: &[(&str, &str)]) -> Vec<&'static str> {
-        let dir = scratch("unlocked").unwrap();
-        for (rel, text) in files {
-            write(dir.path(), rel, text).unwrap();
-        }
-        unlocked_manifests(dir.path()).expect("hub")
-    }
-
-    #[test]
-    fn a_nested_module_keeps_its_own_locks() {
-        let hubs = plan(&[
-            ("sub/MODULE.bazel", ""),
-            (
-                t("sub/{npm:manifest}"),
-                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-            ),
-            (t("sub/{npm:lock}"), ""),
-            (t("sub/{cargo:manifest}"), ""),
-            (t("sub/{cargo:lock}"), ""),
-        ]);
-        assert!(hubs.edit.is_none());
-        assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
-    }
-
-    #[test]
-    fn composer_and_dub_manifests_without_their_lock_are_unlocked() {
-        assert_eq!(
-            unlocked(&[
-                (t("{composer:manifest}"), "{}"),
-                (t("{dub:manifest}"), "{}")
-            ]),
-            [t("{composer:manifest}"), t("{dub:manifest}")]
-        );
-        assert_eq!(
-            unlocked(&[
-                (t("{composer:manifest}"), "{}"),
-                (t("{composer:lock}"), ""),
-                (t("{dub:manifest}"), "{}"),
-                (t("{dub:lock}"), "")
-            ]),
-            [] as [&str; 0]
-        );
-    }
-
-    fn lock_stanza(ecosystem: &str, name: &str, dir: &str) -> String {
-        let hub = dx_families::hub(ecosystem).expect("hub");
-        format!(
-            "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"{name}\", lock = \"//{dir}:{lock}\")\n",
-            e = hub.ecosystem,
-            x = hub.extension,
-            tag = hub.tag.as_deref().expect("tag"),
-            lock = hub.lock.as_deref().expect("lock"),
-        )
-    }
-
-    fn maven_stanza(name: &str) -> String {
-        format!(
-            "maven.from_toml(name = \"{name}\", libs_versions_toml = \"//{name}:{}\")\nmaven.install(name = \"{name}\", lock_file = \"//{name}:{}\")\n",
-            t("{maven:manifest}"),
-            t("{maven:lock}"),
-        )
     }
 
     #[test]
@@ -1170,31 +1679,31 @@ mod tests {
         ]
         .concat();
         write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), &format!("dart/{}", t("{pub:manifest}")), "").unwrap();
+        write(dir.path(), &format!("dart/{}", t("<pub:manifest>")), "").unwrap();
         write(
             dir.path(),
-            &format!("app/{}", t("{pub:manifest}")),
+            &format!("app/{}", t("<pub:manifest>")),
             "dependencies:\n  flutter:\n    sdk: flutter\n",
         )
         .unwrap();
         write(
             dir.path(),
-            &format!("php/{}", t("{composer:manifest}")),
+            &format!("php/{}", t("<composer:manifest>")),
             "{}",
         )
         .unwrap();
         for jvm in ["jvm", "rje"] {
-            write(dir.path(), &format!("{jvm}/{}", t("{maven:manifest}")), "").unwrap();
+            write(dir.path(), &format!("{jvm}/{}", t("<maven:manifest>")), "").unwrap();
         }
         write(
             dir.path(),
-            &format!("jvm/{}", t("{maven:lock}")),
+            &format!("jvm/{}", t("<maven:lock>")),
             "{\n  \"__DX_INPUTS_SHA256\": \"00\"\n}\n",
         )
         .unwrap();
         write(
             dir.path(),
-            &format!("rje/{}", t("{maven:lock}")),
+            &format!("rje/{}", t("<maven:lock>")),
             "{\n  \"__INPUT_ARTIFACTS_HASH\": 1\n}\n",
         )
         .unwrap();
@@ -1220,146 +1729,15 @@ mod tests {
         assert_eq!(resolver_sets(none.path()).expect("sets"), []);
     }
 
-    #[test]
-    fn a_maven_manifest_without_its_lock_is_unlocked() {
-        assert_eq!(
-            unlocked(&[(t("{maven:manifest}"), "")]),
-            [t("{maven:manifest}")]
-        );
-        assert_eq!(
-            unlocked(&[(t("{maven:manifest}"), ""), (t("{maven:lock}"), "")]),
-            [] as [&str; 0]
-        );
-    }
-
-    #[test]
-    fn a_pubspec_without_its_lock_is_unlocked() {
-        let manifest = "name: app\ndependencies:\n  path: ^1.9.0\n";
-        assert_eq!(
-            unlocked(&[(t("{pub:manifest}"), manifest)]),
-            [t("{pub:manifest}")]
-        );
-        assert_eq!(
-            unlocked(&[(
-                t("{pub:manifest}"),
-                "name: app\ndev_dependencies:\n  test: ^1.25.0\n"
-            )]),
-            [t("{pub:manifest}")]
-        );
-        assert_eq!(
-            unlocked(&[(t("{pub:manifest}"), manifest), (t("{pub:lock}"), "")]),
-            [] as [&str; 0]
-        );
-    }
-
-    #[test]
-    fn a_pubspec_with_no_package_needs_no_lock() {
-        for manifest in [
-            "name: app\n",
-            "name: app\ndependencies:\n",
-            "name: app\ndependencies: {}\n",
-            "name: app\ndependencies:\n  flutter:\n    sdk: flutter\n",
+    fn t(template: &str) -> &'static str {
+        let mut text = template.to_owned();
+        for eco in [
+            "cargo", "npm", "uv", "composer", "dub", "luarocks", "maven", "pub",
         ] {
-            assert_eq!(
-                unlocked(&[(t("{pub:manifest}"), manifest)]),
-                [] as [&str; 0],
-                "{manifest}"
-            );
+            text = text.replace(&format!("<{eco}:manifest>"), manifest_of(eco).expect("hub"));
+            text = text.replace(&format!("<{eco}:lock>"), lock_of(eco).expect("hub"));
         }
-    }
-
-    #[test]
-    fn an_unparsable_pubspec_is_unlocked_so_the_resolver_reports_it() {
-        assert_eq!(
-            unlocked(&[(t("{pub:manifest}"), "dependencies: [\n")]),
-            [t("{pub:manifest}")]
-        );
-    }
-
-    #[test]
-    fn a_rockspec_without_its_lock_is_unlocked() {
-        assert_eq!(
-            unlocked(&[("app-1.0-1.rockspec", "")]),
-            [t("{luarocks:manifest}")]
-        );
-        assert_eq!(
-            unlocked(&[("app-1.0-1.rockspec", ""), (t("{luarocks:lock}"), "")]),
-            [] as [&str; 0]
-        );
-        assert_eq!(unlocked(&[(".rockspec", "")]), [] as [&str; 0]);
-    }
-
-    #[test]
-    fn a_missing_or_empty_cargo_lock_is_unlocked() {
-        assert_eq!(
-            unlocked(&[(t("{cargo:manifest}"), "")]),
-            [t("{cargo:manifest}")]
-        );
-        assert_eq!(
-            unlocked(&[(t("{cargo:manifest}"), ""), (t("{cargo:lock}"), "")]),
-            [t("{cargo:manifest}")]
-        );
-        assert_eq!(
-            unlocked(&[
-                (t("{cargo:manifest}"), ""),
-                (t("{cargo:lock}"), "version = 4\n")
-            ]),
-            [] as [&str; 0]
-        );
-        assert_eq!(unlocked(&[(t("{cargo:lock}"), "")]), [] as [&str; 0]);
-    }
-
-    #[test]
-    fn only_uv_pyprojects_without_a_lock_are_unlocked() {
-        let project = "[project]\nname = \"app\"\n";
-        assert_eq!(
-            unlocked(&[(t("{uv:manifest}"), project)]),
-            [t("{uv:manifest}")]
-        );
-        assert_eq!(
-            unlocked(&[(t("{uv:manifest}"), project), (t("{uv:lock}"), "")]),
-            [] as [&str; 0]
-        );
-        assert_eq!(
-            unlocked(&[(t("{uv:manifest}"), "[tool.ruff]\n")]),
-            [] as [&str; 0]
-        );
-        for tool in ["[tool.poetry]\n", "[tool.pdm]\n"] {
-            let text = format!("{project}{tool}");
-            assert!(
-                unlocked(&[(t("{uv:manifest}"), &text)]).is_empty(),
-                "{tool}"
-            );
-        }
-    }
-
-    #[test]
-    fn only_pnpm_packages_without_a_lock_are_unlocked() {
-        let pnpm =
-            "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"left-pad\": \"1.3.0\"}}";
-        assert_eq!(
-            unlocked(&[(t("{npm:manifest}"), pnpm)]),
-            [t("{npm:manifest}")]
-        );
-        assert_eq!(
-            unlocked(&[(t("{npm:manifest}"), "{}"), ("pnpm-workspace.yaml", "")]),
-            [t("{npm:manifest}")]
-        );
-        assert_eq!(unlocked(&[(t("{npm:manifest}"), "{}")]), [] as [&str; 0]);
-        assert_eq!(
-            unlocked(&[(t("{npm:manifest}"), "{\"packageManager\": \"pnpm@9.1.0\"}")]),
-            [] as [&str; 0]
-        );
-        assert_eq!(
-            unlocked(&[(t("{npm:manifest}"), "{\"packageManager\": \"yarn@4\"}")]),
-            [] as [&str; 0]
-        );
-        for lock in [t("{npm:lock}"), "package-lock.json", "yarn.lock"] {
-            assert!(
-                unlocked(&[(t("{npm:manifest}"), pnpm), (lock, "")]).is_empty(),
-                "{lock}"
-            );
-        }
+        Box::leak(text.into_boxed_str())
     }
 
     #[test]
@@ -1385,339 +1763,28 @@ mod tests {
         );
     }
 
+    fn unlocked(files: &[(&str, &str)]) -> Vec<&'static str> {
+        let dir = scratch("unlocked").unwrap();
+        for (rel, text) in files {
+            write(dir.path(), rel, text).unwrap();
+        }
+        unlocked_manifests(dir.path()).expect("hub")
+    }
+
     #[test]
     fn uv_lock_gets_a_pypi_hub() {
-        let hubs = plan(&[(t("{uv:lock}"), ""), (t("{uv:manifest}"), "")]);
+        let hubs = plan(&[(t("<uv:lock>"), ""), (t("<uv:manifest>"), "")]);
         let text = new_text(&hubs);
         assert!(!text.contains("bazel_dep(name = \"rules_py\""), "{text}");
         assert!(
             text.contains("uv.declare_hub(\n    hub_name = \"pypi\",\n)"),
             "{text}"
         );
-        assert!(text.contains(t("lock = \"//:{uv:lock}\"")), "{text}");
+        assert!(text.contains(t("lock = \"//:<uv:lock>\"")), "{text}");
         assert!(
-            text.contains(t("pyproject = \"//:{uv:manifest}\"")),
+            text.contains(t("pyproject = \"//:<uv:manifest>\"")),
             "{text}"
         );
         assert!(text.ends_with("use_repo(uv, \"pypi\")\n"), "{text}");
-    }
-
-    #[test]
-    fn pnpm_lock_gets_an_npm_hub() {
-        let hubs = plan(&[
-            (t("{npm:lock}"), ""),
-            (
-                t("{npm:manifest}"),
-                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-            ),
-        ]);
-        let text = new_text(&hubs);
-        assert!(
-            !text.contains("bazel_dep(name = \"aspect_rules_js\""),
-            "{text}"
-        );
-        assert!(
-            text.contains(t("npm.npm_translate_lock(\n    name = \"npm\",\n    pnpm_lock = \"//:{npm:lock}\",\n)\nuse_repo(npm, \"npm\")\n")),
-            "{text}"
-        );
-    }
-
-    #[test]
-    fn a_pnpm_lock_without_a_dependency_gets_no_hub() {
-        let hubs = plan(&[(t("{npm:lock}"), ""), (t("{npm:manifest}"), "{}")]);
-        assert_eq!(hubs, LockHubs::default());
-    }
-
-    #[test]
-    fn a_lock_without_its_manifest_is_ignored() {
-        assert_eq!(
-            plan(&[(t("{cargo:lock}"), ""), (t("{uv:lock}"), "")]),
-            LockHubs::default()
-        );
-    }
-
-    fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {
-        let module = format!(
-            "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:{}\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//apps/web:{}\")\nnpm.npm_translate_lock(name = \"ext\", pnpm_lock = \"@other//:{}\")\nuse_repo(npm, \"npm\", \"web\", \"ext\")\n",
-            lock_of("npm").expect("hub"),
-            lock_of("npm").expect("hub"),
-            lock_of("npm").expect("hub"),
-        );
-        let dir = scratch("pnpm_settings").unwrap();
-        write(dir.path(), MODULE_FILE, &module).unwrap();
-        for (rel, text) in files {
-            write(dir.path(), rel, text).unwrap();
-        }
-        plan_pnpm_settings(dir.path()).expect("plan")
-    }
-
-    #[test]
-    fn a_wired_pnpm_lock_without_allow_builds_gets_pnpm_settings() {
-        assert_eq!(
-            pnpm_settings(&[(t("{npm:lock}"), ""), (t("apps/web/{npm:lock}"), "")]),
-            ["pnpm-workspace.yaml", "apps/web/pnpm-workspace.yaml"]
-        );
-        assert_eq!(pnpm_settings(&[]), [] as [String; 0]);
-        assert_eq!(
-            pnpm_settings(&[
-                (t("{npm:lock}"), ""),
-                ("pnpm-workspace.yaml", "packages: []\n"),
-                (t("apps/web/{npm:lock}"), ""),
-            ]),
-            ["apps/web/pnpm-workspace.yaml"]
-        );
-        for pnpm in ["allowBuilds\": {}", "onlyBuiltDependencies\": []"] {
-            let manifest = format!("{{\"pnpm\": {{\"{pnpm}}}}}");
-            assert!(
-                pnpm_settings(&[(t("{npm:lock}"), ""), (t("{npm:manifest}"), &manifest)])
-                    .is_empty(),
-                "{manifest}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_hand_written_stanza_is_left_alone() {
-        let module = format!(
-            "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(\n    name = \"web\",\n    pnpm_lock = \"//:{}\",\n)\nuse_repo(npm, \"web\")\n",
-            lock_of("npm").expect("hub")
-        );
-        let dir = scratch("lock_hubs_manual").unwrap();
-        write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), t("{npm:lock}"), "").unwrap();
-        write(
-            dir.path(),
-            t("{npm:manifest}"),
-            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-        )
-        .unwrap();
-        assert_eq!(
-            plan_lock_hubs(dir.path()).expect("plan"),
-            LockHubs::default()
-        );
-    }
-
-    #[test]
-    fn a_second_run_plans_nothing() {
-        let dir = scratch("lock_hubs_twice").unwrap();
-        write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        write(dir.path(), t("{cargo:lock}"), "").unwrap();
-        write(dir.path(), t("{cargo:manifest}"), "").unwrap();
-        write(dir.path(), t("{uv:lock}"), "").unwrap();
-        write(dir.path(), t("{uv:manifest}"), "").unwrap();
-        write(dir.path(), t("{npm:lock}"), "").unwrap();
-        write(
-            dir.path(),
-            t("{npm:manifest}"),
-            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-        )
-        .unwrap();
-        let first = plan_lock_hubs(dir.path()).expect("plan");
-        write(dir.path(), MODULE_FILE, new_text(&first)).unwrap();
-        assert_eq!(
-            plan_lock_hubs(dir.path()).expect("plan"),
-            LockHubs::default()
-        );
-    }
-
-    #[test]
-    fn a_nested_lock_beside_an_aspect_npm_binding_gets_its_own_binding() {
-        let module = format!(
-            "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n"
-        );
-        let dir = scratch("lock_hubs_aspect_npm").unwrap();
-        write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), t("web/{npm:lock}"), "").unwrap();
-        write(
-            dir.path(),
-            t("web/{npm:manifest}"),
-            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-        )
-        .unwrap();
-        let first = plan_lock_hubs(dir.path()).expect("plan");
-        let text = new_text(&first);
-        assert!(text.contains("dx_npm = use_extension("), "{text}");
-        ModuleFile::parse(text).expect("re-parses");
-        write(dir.path(), MODULE_FILE, text).unwrap();
-        assert_eq!(
-            plan_lock_hubs(dir.path()).expect("plan"),
-            LockHubs::default()
-        );
-    }
-
-    #[test]
-    fn an_excluded_folder_is_not_planned() {
-        let hubs = plan(&[
-            ("BUILD.bazel", "# gazelle:exclude web\n"),
-            (t("web/{npm:lock}"), ""),
-            (
-                t("web/{npm:manifest}"),
-                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-            ),
-        ]);
-        assert_eq!(hubs, LockHubs::default());
-    }
-
-    #[test]
-    fn an_exclude_is_cleaned_like_gazelle_cleans_it() {
-        for exclude in ["web/", "./web", "./web/"] {
-            let hubs = plan(&[
-                ("BUILD.bazel", &format!("# gazelle:exclude {exclude}\n")),
-                (t("web/{npm:lock}"), ""),
-                (
-                    t("web/{npm:manifest}"),
-                    "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-                ),
-            ]);
-            assert_eq!(hubs, LockHubs::default(), "{exclude}");
-        }
-    }
-
-    #[test]
-    fn a_nested_exclude_resolves_from_its_package() {
-        let hubs = plan(&[
-            (
-                "a/BUILD.bazel",
-                "# gazelle:exclude web\n# gazelle:exclude *\n",
-            ),
-            (t("a/web/{npm:lock}"), ""),
-            (
-                t("a/web/{npm:manifest}"),
-                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-            ),
-        ]);
-        assert_eq!(hubs, LockHubs::default());
-    }
-
-    #[test]
-    fn a_stanza_for_a_gone_lock_is_reported_and_kept() {
-        let module = format!(
-            "{MODULE}\nuv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(\n    hub_name = \"pypi\",\n    lock = \"//svc:{}\",\n    pyproject = \"//svc:{}\",\n)\n",
-            lock_of("uv").expect("hub"),
-            manifest_of("uv").expect("hub")
-        );
-        let dir = scratch("lock_hubs_gone").unwrap();
-        write(dir.path(), MODULE_FILE, &module).unwrap();
-        let hubs = plan_lock_hubs(dir.path()).expect("plan");
-        assert_eq!(hubs.edit, None);
-        assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
-        assert!(
-            hubs.notes[0].contains(t("svc/{uv:lock}")),
-            "{:?}",
-            hubs.notes
-        );
-    }
-
-    #[test]
-    fn nested_uv_and_pnpm_locks_get_their_own_projects() {
-        let hubs = plan(&[
-            (t("{uv:lock}"), ""),
-            (t("{uv:manifest}"), ""),
-            (t("svc/{uv:lock}"), ""),
-            (t("svc/{uv:manifest}"), ""),
-            (t("web/app/{npm:lock}"), ""),
-            (
-                t("web/app/{npm:manifest}"),
-                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-            ),
-            (t("{npm:lock}"), ""),
-            (
-                t("{npm:manifest}"),
-                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-            ),
-            (t("node_modules/x/{npm:lock}"), ""),
-            (
-                t("node_modules/x/{npm:manifest}"),
-                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-            ),
-        ]);
-        let text = new_text(&hubs);
-        assert!(text.contains(t("lock = \"//svc:{uv:lock}\"")), "{text}");
-        assert!(text.contains(t("lock = \"//:{uv:lock}\"")), "{text}");
-        assert_eq!(text.matches("declare_hub").count(), 1, "{text}");
-        assert!(text.contains("name = \"npm_web_app\""), "{text}");
-        assert!(
-            text.contains(t("pnpm_lock = \"//web/app:{npm:lock}\"")),
-            "{text}"
-        );
-        assert!(
-            text.contains("use_repo(npm, \"npm\", \"npm_web_app\")"),
-            "{text}"
-        );
-        assert!(!text.contains("node_modules"), "{text}");
-    }
-
-    #[test]
-    fn npm_folders_that_share_a_hub_name_plan_one_hub_and_note_the_other() {
-        let manifest = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
-        let hubs = plan(&[
-            (t("web/app/{npm:lock}"), ""),
-            (t("web/app/{npm:manifest}"), manifest),
-            (t("web_app/{npm:lock}"), ""),
-            (t("web_app/{npm:manifest}"), manifest),
-        ]);
-        let text = new_text(&hubs);
-        assert_eq!(text.matches("name = \"npm_web_app\"").count(), 1, "{text}");
-        assert!(
-            text.contains(t("pnpm_lock = \"//web/app:{npm:lock}\"")),
-            "{text}"
-        );
-        assert!(text.contains("use_repo(npm, \"npm_web_app\")"), "{text}");
-        ModuleFile::parse(text).expect("re-parses");
-        assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
-        assert!(
-            hubs.notes[0].contains("\"npm_web_app\"") && hubs.notes[0].contains("web_app"),
-            "{:?}",
-            hubs.notes
-        );
-    }
-
-    #[test]
-    fn an_aliased_pypi_hub_is_left_alone() {
-        let module = format!(
-            "{MODULE}\nuv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuse_repo(uv, pypi = \"dx_pypi\")\n"
-        );
-        let dir = scratch("lock_hubs_alias").unwrap();
-        write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), t("{uv:lock}"), "").unwrap();
-        write(dir.path(), t("{uv:manifest}"), "").unwrap();
-        assert_eq!(
-            plan_lock_hubs(dir.path()).expect("plan"),
-            LockHubs::default()
-        );
-    }
-
-    #[test]
-    fn fixture_testdata_and_example_locks_are_ignored() {
-        let hubs = plan(&[
-            (t("a/testdata/{uv:lock}"), ""),
-            (t("a/testdata/{uv:manifest}"), ""),
-            (t("fixtures/x/{npm:lock}"), ""),
-            (
-                t("fixtures/x/{npm:manifest}"),
-                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-            ),
-            (t("examples/app/{npm:lock}"), ""),
-            (
-                t("examples/app/{npm:manifest}"),
-                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-            ),
-        ]);
-        assert_eq!(hubs, LockHubs::default());
-    }
-
-    #[test]
-    fn an_extra_cargo_lock_is_reported_not_wired() {
-        let hubs = plan(&[
-            (t("tools/{cargo:lock}"), ""),
-            (t("tools/{cargo:manifest}"), ""),
-        ]);
-        assert_eq!(hubs.edit, None);
-        assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
-        assert!(
-            hubs.notes[0].contains(t("tools/{cargo:lock}")),
-            "{:?}",
-            hubs.notes
-        );
     }
 }

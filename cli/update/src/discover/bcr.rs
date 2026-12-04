@@ -2,16 +2,13 @@ use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, wanted};
 use dx_module_bazel::{ModuleFile, Value, compare_module_versions};
-use core::cmp::Ordering;
-use alloc::collections::BTreeMap;
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
-/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://bcr.bazel.build";
 
 const SKIPPED_OVERRIDES: [&str; 3] = ["local_path_override", "git_override", "archive_override"];
 
-/// Finds declared versions that have a newer release.
-#[inline]
 pub fn outdated(
     set: &str,
     module: &ModuleFile,
@@ -22,21 +19,21 @@ pub fn outdated(
 ) -> Findings {
     let mut found = Findings::default();
     for call in module.calls_named("bazel_dep") {
-        let Some(&Value::Str(ref name)) = call.arg("name") else {
+        let Some(Value::Str(name)) = call.arg("name") else {
             continue;
         };
-        let name_next = name.value.as_str();
-        if !wanted(only, name_next) || is_skipped(module, name_next) {
+        let name = name.value.as_str();
+        if !wanted(only, name) || is_skipped(module, name) {
             continue;
         }
         let error = |reason: String| LookupError {
             set: set.to_owned(),
-            package: name_next.to_owned(),
+            package: name.to_owned(),
             reason,
         };
         let current = match module
-            .override_version(name_next)
-            .or_else(|_| module.bazel_dep_version(name_next))
+            .override_version(name)
+            .or_else(|_| module.bazel_dep_version(name))
         {
             Ok(version) => version.value.clone(),
             Err(reason) => {
@@ -44,15 +41,15 @@ pub fn outdated(
                 continue;
             }
         };
-        let url = format!("{base}/modules/{name_next}/metadata.json");
+        let url = format!("{base}/modules/{name}/metadata.json");
         let body = fetch.get(&url);
-        match body.and_then(|body_next| Ok((newest(&body_next, prereleases)?, repo(&body_next)))) {
+        match body.and_then(|body| Ok((newest(&body, prereleases)?, repo(&body)))) {
             Ok((latest, repo)) => {
                 if compare_module_versions(&current, &latest) == Ordering::Less {
                     let prerelease = latest.contains('-');
                     found.candidates.push(Candidate {
                         set: set.to_owned(),
-                        package: name_next.to_owned(),
+                        package: name.to_owned(),
                         current,
                         latest,
                         published: None,
@@ -68,12 +65,6 @@ pub fn outdated(
     found
 }
 
-/// Latest stable version of a package.
-///
-/// # Errors
-///
-/// Returns an error when the request or its response is invalid.
-#[inline]
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     newest(
         &fetch.get(&format!("{base}/modules/{name}/metadata.json"))?,
@@ -81,12 +72,6 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
     )
 }
 
-/// Newest snapshot.
-///
-/// # Errors
-///
-/// Returns an error when the request or its response is invalid.
-#[inline]
 pub fn newest_snapshot(
     module: &ModuleFile,
     base: &str,
@@ -94,19 +79,19 @@ pub fn newest_snapshot(
 ) -> Result<String, DxError> {
     let mut newest = BTreeMap::new();
     for call in module.calls_named("bazel_dep") {
-        let Some(&Value::Str(ref name)) = call.arg("name") else {
+        let Some(Value::Str(name)) = call.arg("name") else {
             continue;
         };
-        let name_next = name.value.as_str();
-        if is_skipped(module, name_next) {
+        let name = name.value.as_str();
+        if is_skipped(module, name) {
             continue;
         }
-        let version = latest_stable(name_next, base, fetch)
-            .map_err(|error| DxError::failure(format!("{name_next}: {error}")))?;
-        drop(newest.insert(name_next.to_owned(), version));
+        let version = latest_stable(name, base, fetch)
+            .map_err(|error| DxError::failure(format!("{name}: {error}")))?;
+        drop(newest.insert(name.to_owned(), version));
     }
-    let mut text =
-        serde_json::to_string_pretty(&newest).map_err(|error_item| DxError::failure(error_item.to_string()))?;
+    let mut text = serde_json::to_string_pretty(&newest)
+        .map_err(|error| DxError::failure(error.to_string()))?;
     text.push('\n');
     Ok(text)
 }
@@ -140,8 +125,11 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     versions
         .iter()
         .filter_map(|value| value.as_str())
-        .filter(|value| (prereleases || !value.contains('-')) && yanked.and_then(|y| y.get(*value)).is_none())
-        .max_by(|left, right| compare_module_versions(left, right))
+        .filter(|value| {
+            (prereleases || !value.contains('-'))
+                && yanked.and_then(|other| other.get(*value)).is_none()
+        })
+        .max_by(|first, second| compare_module_versions(first, second))
         .map(str::to_owned)
         .ok_or_else(|| DxError::failure("no stable version"))
 }
@@ -207,7 +195,7 @@ mod tests {
                 tags: None,
             }]
         );
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
     }
 
     #[test]
@@ -240,11 +228,11 @@ mod tests {
             found
                 .candidates
                 .iter()
-                .map(|candidate| (candidate.package.as_str(), candidate.current.as_str(), candidate.latest.as_str()))
+                .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
                 .collect::<Vec<_>>(),
             [("rules_x", "1.0.0", "1.2.0")]
         );
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<crate::discover::LookupError>::new());
     }
 
     #[test]
@@ -283,7 +271,7 @@ mod tests {
             DEFAULT_BASE,
             &|_: &str| Err(DxError::failure("HTTP 404")),
         );
-        assert!(found.candidates.is_empty());
+        assert_eq!(found.candidates, Vec::<crate::discover::Candidate>::new());
         assert_eq!(found.errors[0].package, "rules_x");
         assert_eq!(found.errors[0].reason, "HTTP 404");
     }

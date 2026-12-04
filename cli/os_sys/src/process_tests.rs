@@ -1,9 +1,14 @@
 use super::*;
+use std::io::ErrorKind;
 use std::os::unix::process::CommandExt;
+use std::os::unix::process::ExitStatusExt;
+use std::process;
+use std::process::Command;
+use std::process::Stdio;
 
 #[test]
 fn this_process_and_its_group_are_reachable() {
-    let me = i32::try_from(std::process::id()).expect("pid");
+    let me = i32::try_from(process::id()).expect("pid");
     assert_eq!(probe(me), Presence::Reachable);
     if own_group() > 0 {
         assert_eq!(probe(-own_group()), Presence::Reachable);
@@ -28,19 +33,19 @@ fn pid_zero_and_unknown_signals_are_rejected() {
     assert_eq!(probe(0), Presence::Unknown);
     assert_eq!(
         signal(0, SIGTERM).expect_err("zero").kind(),
-        std::io::ErrorKind::InvalidInput
+        ErrorKind::InvalidInput
     );
-    let me = i32::try_from(std::process::id()).expect("pid");
+    let me = i32::try_from(process::id()).expect("pid");
     assert_eq!(
         signal(me, 0).expect_err("signal 0").kind(),
-        std::io::ErrorKind::InvalidInput
+        ErrorKind::InvalidInput
     );
 }
 
 #[test]
 fn a_child_can_be_signalled_and_reaped() {
-    let mut child = std::process::Command::new("/bin/cat")
-        .stdin(std::process::Stdio::piped())
+    let mut child = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
         .process_group(0)
         .spawn()
         .expect("cat");
@@ -56,17 +61,14 @@ fn a_child_can_be_signalled_and_reaped() {
 #[cfg(target_os = "linux")]
 #[test]
 fn an_unattributed_signal_reaches_the_child() {
-    let mut child = std::process::Command::new("/bin/cat")
-        .stdin(std::process::Stdio::piped())
+    let mut child = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
         .spawn()
         .expect("cat");
     let pid = i32::try_from(child.id()).expect("pid");
     queue_unattributed(pid, SIGTERM).expect("rt_sigqueueinfo");
     let status = child.wait().expect("wait");
-    assert_eq!(
-        std::os::unix::process::ExitStatusExt::signal(&status),
-        Some(SIGTERM)
-    );
+    assert_eq!(ExitStatusExt::signal(&status), Some(SIGTERM));
     assert_eq!(
         queue_unattributed(i32::MAX - 1, SIGTERM)
             .expect_err("missing")
@@ -82,5 +84,5 @@ fn stat_start_reads_the_twenty_second_field_after_the_name() {
     assert_eq!(stat_start(stat), Some(&b"98765"[..]));
     assert_eq!(stat_start(b"42 (short) S 1"), None);
     assert_eq!(stat_start(b"no name"), None);
-    assert!(start_time(std::process::id()).is_some());
+    assert!(start_time(process::id()).is_some());
 }

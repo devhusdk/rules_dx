@@ -1,20 +1,24 @@
+//! Stages a probe of the build script host and target.
 use std::env;
+use std::error::Error;
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 
-fn main() {
-    println!("cargo:rerun-if-changed=build.rs");
-    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is set"));
-    let host = env::var("HOST").expect("HOST is set");
-    let target = env::var("TARGET").expect("TARGET is set");
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut stdout = io::stdout();
+    writeln!(stdout, "cargo:rerun-if-changed=build.rs")?;
+    let out_dir = PathBuf::from(env::var("OUT_DIR")?);
+    let host = env::var("HOST")?;
+    let target = env::var("TARGET")?;
     fs::write(
         out_dir.join("build_probe.rs"),
         format!(
             "pub const BUILD_SCRIPT_HOST: &str = {host:?};\n\
             pub const BUILD_SCRIPT_TARGET: &str = {target:?};\n"
         ),
-    )
-    .expect("probe is staged");
-    println!("cargo:rustc-check-cfg=cfg(has_native_lib_stamp)");
-    println!("cargo:rustc-cfg=has_native_lib_stamp");
+    )?;
+    writeln!(stdout, "cargo:rustc-check-cfg=cfg(has_native_lib_stamp)")?;
+    writeln!(stdout, "cargo:rustc-cfg=has_native_lib_stamp")?;
+    Ok(())
 }

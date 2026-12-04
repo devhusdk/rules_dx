@@ -1,4 +1,5 @@
 use dx_plan::args::{HintScope, QualityRequest};
+use dx_plan::plan::quality;
 
 pub use dx_plan::plan::shell_quote as quote;
 
@@ -16,7 +17,7 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
             break;
         };
         index += unit.len();
-        let (safe, withheld) = dx_plan::plan::quality::partition_provenance_options(unit);
+        let (safe, withheld) = quality::partition_provenance_options(unit);
         if withheld.is_empty() && safe == unit {
             words.extend_from_slice(unit);
         } else {
@@ -26,6 +27,9 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
     (words, changed)
 }
 
+/// Implements command line.
+#[inline]
+#[must_use]
 pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     let command = match &request.origin {
         Some(origin) => origin.command,
@@ -63,10 +67,16 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     words.join(" ")
 }
 
+/// Implements omitted options.
+#[inline]
+#[must_use]
 pub fn omitted_options(request: &QualityRequest) -> bool {
     echoed(&request.bazel_options).1 || echoed(&request.bazel_startup_options).1
 }
 
+/// Implements apply hint.
+#[inline]
+#[must_use]
 pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
     let mut line = format!(
         "{files} file(s) need changes. Apply them with: {}",
@@ -78,6 +88,9 @@ pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
     line
 }
 
+/// Implements rerun hint.
+#[inline]
+#[must_use]
 pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
     let mut line = format!("next: {action}, then run: {}", command_line(request, false));
     if omitted_options(request) {
@@ -86,6 +99,9 @@ pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
     line
 }
 
+/// Implements next action.
+#[inline]
+#[must_use]
 pub fn next_action(code: &str) -> Option<&'static str> {
     Some(match code {
         "bazel_failed" => "next: fix the Bazel error above and run the command again.",
@@ -126,13 +142,17 @@ pub fn next_action(code: &str) -> Option<&'static str> {
     })
 }
 
+/// The evidence gap next.
 pub const EVIDENCE_GAP_NEXT: &str =
     "next: fix the test or coverage problem reported above and run the command again.";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_plan::args;
     use dx_plan::args::Command;
+    use dx_plan::args::UmbrellaOrigin;
+    use dx_testing::cli;
     pub fn request() -> QualityRequest {
         request_of(&[
             "lint",
@@ -146,7 +166,7 @@ mod tests {
     }
 
     pub fn request_of(words: &[&str]) -> QualityRequest {
-        dx_plan::args::parse(&dx_testing::cli::strings(words))
+        args::parse(&cli::strings(words))
             .expect("parse")
             .quality_request()
             .expect("quality")
@@ -175,7 +195,7 @@ mod tests {
 
     fn umbrella(command: Command, scope: HintScope) -> QualityRequest {
         let mut request = request_of(&["format", "//a:x", "//a:y", "--", "--config=ci"]);
-        request.origin = Some(dx_plan::args::UmbrellaOrigin { command, scope });
+        request.origin = Some(UmbrellaOrigin { command, scope });
         request
     }
 
@@ -230,7 +250,7 @@ mod tests {
     #[test]
     fn hints_redact_url_credentials_and_env_values() {
         let mut secret = request();
-        secret.bazel_options = dx_testing::cli::strings(&[
+        secret.bazel_options = cli::strings(&[
             "--remote_cache=https://u:p@h",
             "--bes_backend=grpcs://u:p@h",
             "--action_env=GH_PAT=x",
@@ -258,8 +278,7 @@ mod tests {
     #[test]
     fn startup_option_secrets_are_withheld() {
         let mut secret = request();
-        secret.bazel_startup_options =
-            dx_testing::cli::strings(&["--host_jvm_args=-Dauth.token=hunter2"]);
+        secret.bazel_startup_options = cli::strings(&["--host_jvm_args=-Dauth.token=hunter2"]);
         let line = apply_hint(&secret, 1);
         assert!(!line.contains("hunter2"), "{line}");
         assert!(
@@ -271,7 +290,7 @@ mod tests {
     #[test]
     fn split_secret_values_drop_their_flag_and_keep_order() {
         let mut secret = request();
-        secret.bazel_options = dx_testing::cli::strings(&[
+        secret.bazel_options = cli::strings(&[
             "--keep_going",
             "--copt",
             "-DAPI_KEY=x",
@@ -294,8 +313,7 @@ mod tests {
     #[test]
     fn safe_only_options_add_no_note() {
         let mut safe = request();
-        safe.bazel_options =
-            dx_testing::cli::strings(&["--config=ci", "--remote_cache=grpcs://cache.example"]);
+        safe.bazel_options = cli::strings(&["--config=ci", "--remote_cache=grpcs://cache.example"]);
         let line = apply_hint(&safe, 1);
         assert!(
             line.ends_with("-- --config=ci --remote_cache=grpcs://cache.example"),

@@ -1,45 +1,63 @@
+#[path = "locks_bazel.rs"]
+mod locks_bazel;
+
+#[path = "locks_cabal.rs"]
+mod locks_cabal;
+
+#[path = "locks_cargo.rs"]
+mod locks_cargo;
+
+#[path = "locks_composer.rs"]
+mod locks_composer;
+
+#[path = "locks_cpan.rs"]
+mod locks_cpan;
+
+#[path = "locks_dub.rs"]
+mod locks_dub;
+
+#[path = "locks_fpm.rs"]
+mod locks_fpm;
+
+#[path = "locks_hex.rs"]
+mod locks_hex;
+
+#[path = "locks_julia.rs"]
+mod locks_julia;
+
+#[path = "locks_licenses.rs"]
+mod locks_licenses;
+
+#[path = "locks_luarocks.rs"]
+mod locks_luarocks;
+
+#[path = "locks_npm.rs"]
+mod locks_npm;
+
+#[path = "locks_opam.rs"]
+mod locks_opam;
+
+#[path = "locks_paket.rs"]
+mod locks_paket;
+
+#[path = "locks_pnpm.rs"]
+mod locks_pnpm;
+
+#[path = "locks_pub.rs"]
+mod locks_pub;
+
+#[path = "locks_ruby.rs"]
+mod locks_ruby;
+
+#[path = "locks_swift.rs"]
+mod locks_swift;
+
+#[path = "locks_uv.rs"]
+mod locks_uv;
+
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 use dx_gomod::GoReplacementTarget;
-
-#[path = "locks_bazel.rs"]
-mod locks_bazel;
-#[path = "locks_cabal.rs"]
-mod locks_cabal;
-#[path = "locks_cargo.rs"]
-mod locks_cargo;
-#[path = "locks_composer.rs"]
-mod locks_composer;
-#[path = "locks_cpan.rs"]
-mod locks_cpan;
-#[path = "locks_dub.rs"]
-mod locks_dub;
-#[path = "locks_fpm.rs"]
-mod locks_fpm;
-#[path = "locks_hex.rs"]
-mod locks_hex;
-#[path = "locks_julia.rs"]
-mod locks_julia;
-#[path = "locks_licenses.rs"]
-mod locks_licenses;
-#[path = "locks_luarocks.rs"]
-mod locks_luarocks;
-#[path = "locks_npm.rs"]
-mod locks_npm;
-#[path = "locks_opam.rs"]
-mod locks_opam;
-#[path = "locks_paket.rs"]
-mod locks_paket;
-#[path = "locks_pnpm.rs"]
-mod locks_pnpm;
-#[path = "locks_pub.rs"]
-mod locks_pub;
-#[path = "locks_ruby.rs"]
-mod locks_ruby;
-#[path = "locks_swift.rs"]
-mod locks_swift;
-#[path = "locks_uv.rs"]
-mod locks_uv;
 
 pub use locks_bazel::*;
 pub use locks_cabal::*;
@@ -61,6 +79,15 @@ pub use locks_ruby::*;
 pub use locks_swift::*;
 pub use locks_uv::*;
 
+#[cfg(test)]
+pub(in crate) use locks_npm::package_lock_name;
+#[cfg(test)]
+pub(in crate) use locks_paket::split_paket_line;
+#[cfg(test)]
+pub(in crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
+
+/// Go locked packages.
+#[inline]
 pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     let file = dx_gomod::parse_mod(text).map_err(DxError::failure)?;
     if file.module.is_empty() {
@@ -72,7 +99,7 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             .replacement_for(&requirement.module, &requirement.version)
             .map(|replacement| &replacement.target)
         {
-            Some(GoReplacementTarget::FilePath(_)) => continue,
+            Some(&GoReplacementTarget::FilePath(_)) => continue,
             Some(GoReplacementTarget::Module { module, version }) => {
                 out.push(LockedPackage::new("go", module, version));
             }
@@ -83,24 +110,26 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             )),
         }
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
 }
 
-pub fn parse_maven_install(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = strip_bom(text);
+/// Parse maven install.
+#[inline]
+pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = strip_bom(input);
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     let artifacts = value
         .get("artifacts")
-        .and_then(|value| value.as_object())
+        .and_then(|json| json.as_object())
         .ok_or_else(|| DxError::failure("invalid lock: missing artifacts"))?;
     let mut out = Vec::new();
     for (key, detail) in artifacts {
         let version = detail
             .get("version")
-            .and_then(|value| value.as_str())
+            .and_then(|json| json.as_str())
             .unwrap_or("")
             .trim();
         if key.trim().is_empty() || version.is_empty() {
@@ -108,24 +137,26 @@ pub fn parse_maven_install(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         }
         out.push(LockedPackage::new("maven", key.as_str(), version));
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     Ok(out)
 }
 
-pub fn parse_psgallery_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = strip_bom(text);
+/// Parse psgallery lock.
+#[inline]
+pub fn parse_psgallery_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = strip_bom(input);
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     let packages = value
         .get("packages")
-        .and_then(|value| value.as_array())
+        .and_then(|json| json.as_array())
         .ok_or_else(|| DxError::failure("invalid lock: missing packages"))?;
     let mut out = Vec::new();
     for package in packages {
         let field = |key: &str| {
             package
                 .get(key)
-                .and_then(|value| value.as_str())
+                .and_then(|json| json.as_str())
                 .unwrap_or("")
                 .trim()
         };
@@ -139,20 +170,20 @@ pub fn parse_psgallery_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
-pub(crate) fn strip_bom(text: &str) -> &str {
+pub(in crate) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
-pub(crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+pub(in crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
 }
 
-pub(crate) fn indent_of(line: &str) -> usize {
-    line.len() - line.trim_start().len()
+pub(in crate) fn indent_of(line: &str) -> usize {
+    line.len().saturating_sub(line.trim_start().len())
 }
 
-pub(crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
+pub(in crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
     for (open, _) in line.rmatch_indices('(') {
         let Some((name_part, tail)) = line.split_at_checked(open) else {
             continue;
@@ -178,13 +209,6 @@ pub(crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
     }
     None
 }
-
-#[cfg(test)]
-pub(crate) use locks_npm::package_lock_name;
-#[cfg(test)]
-pub(crate) use locks_paket::split_paket_line;
-#[cfg(test)]
-pub(crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
 
 #[cfg(test)]
 #[path = "locks_tests.rs"]

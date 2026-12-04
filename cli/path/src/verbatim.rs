@@ -1,4 +1,4 @@
-use std::borrow::Cow;
+use alloc::borrow::Cow;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -13,14 +13,18 @@ const PREFIXES: [(&str, &str); 4] = [
 ];
 
 #[must_use]
+/// Without verbatim.
+#[inline]
 pub fn without_verbatim(path: &Path) -> PathBuf {
-    match path.to_str() {
-        Some(text) => PathBuf::from(without_verbatim_str(text).as_ref()),
-        None => path.to_path_buf(),
-    }
+    path.to_str().map_or_else(
+        || path.to_path_buf(),
+        |text| PathBuf::from(without_verbatim_str(text).as_ref()),
+    )
 }
 
 #[must_use]
+/// Without verbatim str.
+#[inline]
 pub fn without_verbatim_str(text: &str) -> Cow<'_, str> {
     match strip_prefix(text) {
         Some(("", rest)) => Cow::Borrowed(rest),
@@ -30,21 +34,23 @@ pub fn without_verbatim_str(text: &str) -> Cow<'_, str> {
 }
 
 fn strip_prefix(text: &str) -> Option<(&'static str, &str)> {
-    PREFIXES.iter().find_map(|(prefix, root)| {
+    PREFIXES.iter().find_map(|&(prefix, root)| {
         text.strip_prefix(prefix)
             .filter(|rest| !root.is_empty() || crate::drive_prefix(rest))
-            .map(|rest| (*root, rest))
+            .map(|rest| (root, rest))
     })
 }
 
 #[must_use]
+/// Without verbatim in.
+#[inline]
 pub fn without_verbatim_in(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     loop {
         let next = PREFIXES
             .iter()
-            .filter_map(|(prefix, _)| rest.find(prefix))
+            .filter_map(|&(prefix, _)| rest.find(prefix))
             .min();
         let Some(start) = next else {
             out.push_str(rest);
@@ -52,25 +58,24 @@ pub fn without_verbatim_in(text: &str) -> String {
         };
         let (head, tail) = rest.split_at(start);
         out.push_str(head);
-        match strip_prefix(tail) {
-            Some((root, after)) => {
-                out.push_str(root);
-                rest = after;
-            }
-            None => {
-                let kept = PREFIXES
-                    .iter()
-                    .map(|(prefix, _)| *prefix)
-                    .find(|prefix| tail.starts_with(prefix))
-                    .unwrap_or_default();
-                out.push_str(kept);
-                rest = tail.get(kept.len()..).unwrap_or_default();
-            }
+        if let Some((root, after)) = strip_prefix(tail) {
+            out.push_str(root);
+            rest = after;
+        } else {
+            let kept = PREFIXES
+                .iter()
+                .map(|&(prefix, _)| prefix)
+                .find(|prefix| tail.starts_with(prefix))
+                .unwrap_or_default();
+            out.push_str(kept);
+            rest = tail.get(kept.len()..).unwrap_or_default();
         }
     }
 }
 
 #[must_use]
+/// Verbatim.
+#[inline]
 pub fn verbatim(absolute: &Path) -> PathBuf {
     let bytes = absolute.as_os_str().as_encoded_bytes();
     if !is_absolute_spelling(bytes)
@@ -92,20 +97,21 @@ pub fn verbatim(absolute: &Path) -> PathBuf {
         out.push(absolute.as_os_str());
         return out.into();
     };
-    let text = text.replace('/', "\\");
-    match text.strip_prefix(r"\\") {
-        Some(share) => PathBuf::from(format!("{VERBATIM_UNC}{share}")),
-        None => PathBuf::from(format!("{VERBATIM}{text}")),
-    }
+    let backslashed = text.replace('/', "\\");
+    backslashed.strip_prefix(r"\\").map_or_else(
+        || PathBuf::from(format!("{VERBATIM}{backslashed}")),
+        |share| PathBuf::from(format!("{VERBATIM_UNC}{share}")),
+    )
 }
 
-fn is_absolute_spelling(bytes: &[u8]) -> bool {
+const fn is_absolute_spelling(bytes: &[u8]) -> bool {
     matches!(bytes, [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic())
         || matches!(bytes, [b'\\' | b'/', b'\\' | b'/', ..])
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
     use super::*;
 
     #[test]
@@ -141,8 +147,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn without_verbatim_keeps_a_path_that_is_not_text() {
-        use std::os::unix::ffi::OsStrExt;
-        let path = Path::new(std::ffi::OsStr::from_bytes(b"/srv/\xff"));
+        use std::os::unix::ffi::OsStrExt as _;
+        let path = Path::new(OsStr::from_bytes(b"/srv/\xff"));
         assert_eq!(without_verbatim(path), path);
     }
 

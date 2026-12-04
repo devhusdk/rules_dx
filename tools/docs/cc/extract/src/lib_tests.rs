@@ -240,12 +240,14 @@ fn numbers_ids_that_collide() {
 
 #[test]
 fn rejects_empty_and_bad_input() {
-    assert!(convert(&[NAMESPACE_XML], MANIFEST, "shapes", "cc").is_err());
-    assert!(convert(&[FILE_XML], MANIFEST, "a:b", "cc").is_err());
-    assert!(convert(&[FILE_XML], MANIFEST, "shapes", "d").is_err());
-    assert!(convert(&["<doxygen"], MANIFEST, "shapes", "cc").is_err());
-    assert!(convert(&["<other/>"], MANIFEST, "shapes", "cc").is_err());
-    assert!(convert(&[FILE_XML], "broken line", "shapes", "cc").is_err());
+    let _error1 =
+        convert(&[NAMESPACE_XML], MANIFEST, "shapes", "cc").expect_err("expected an error");
+    let _error2 = convert(&[FILE_XML], MANIFEST, "a:b", "cc").expect_err("expected an error");
+    let _error3 = convert(&[FILE_XML], MANIFEST, "shapes", "d").expect_err("expected an error");
+    let _error4 = convert(&["<doxygen"], MANIFEST, "shapes", "cc").expect_err("expected an error");
+    let _error5 = convert(&["<other/>"], MANIFEST, "shapes", "cc").expect_err("expected an error");
+    let _error6 =
+        convert(&[FILE_XML], "broken line", "shapes", "cc").expect_err("expected an error");
 }
 
 #[test]

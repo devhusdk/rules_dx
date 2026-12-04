@@ -1,10 +1,10 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum LineComment {
-    SlashSlash,
-    Hash,
-    Percent,
     DashDash,
+    Hash,
     ParenStar,
+    Percent,
+    SlashSlash,
 }
 
 pub(crate) const COVERED_LANGUAGES: &[(&str, LineComment)] = &[
@@ -74,6 +74,8 @@ pub(crate) fn line_comment_syntax(path: &str) -> Option<LineComment> {
 }
 
 #[must_use]
+/// Is covered language.
+#[inline]
 pub fn is_covered_language(path: &str) -> bool {
     line_comment_syntax(path).is_some()
 }

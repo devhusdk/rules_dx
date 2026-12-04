@@ -1,138 +1,125 @@
+use core::slice;
+use dx_adopt::dependency_sets;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::ResolvedSet;
+use dx_adopt::dependency_sets::Selection;
+use dx_adopt::module_lock;
+use dx_adopt::module_lock::LockCheckError;
 use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_FROZEN_LOCKED, CODE_OFFLINE_REQUIRED, CODE_UPDATE_FAILED, CODE_UPDATE_SET_SUCCESS,
     check_stdout_write, emit_built, emit_event, operational, pre_exec,
 };
+use dx_exec_reports::uv_tools;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, notice_event,
 };
+use dx_path::workspace;
 use dx_plan::args::Invocation;
+use dx_plan::resolve::QueryRunner;
+use dx_update::backend;
+use dx_update::backend::BackendError;
+use dx_update::backend::BackendPlan;
+use dx_update::backend::DirRun;
+use dx_update::backend::StagedRun;
+use dx_update::backend::UvClosure;
+use dx_update::discover::cabal;
+use dx_update::edit::ConfiguredKind;
+use dx_update::edit::DepTarget;
+use dx_update::edit::UpdateSet;
+use dx_update::pins;
+use std::env;
+use std::io::Write;
+use std::path::Path;
 
-pub(in crate) struct EditVerb {
-    pub(in crate) command: &'static str,
-    pub(in crate) noun: &'static str,
-    pub(in crate) notice_code: &'static str,
-    pub(in crate) failure_code: &'static str,
-    pub(in crate) noop_note: &'static str,
+pub(crate) struct EditVerb {
+    pub command: &'static str,
+    pub failure_code: &'static str,
+    pub noop_note: &'static str,
+    pub notice_code: &'static str,
+    pub noun: &'static str,
 }
 
-pub(in crate) struct DepEdit<'a> {
-    pub(in crate) verb: &'a EditVerb,
-    pub(in crate) target: &'a dx_update::edit::DepTarget,
-    pub(in crate) selector: &'a str,
-    pub(in crate) edited: String,
-    pub(in crate) kept: String,
+pub(crate) struct DepEdit<'input> {
+    pub edited: String,
+    pub kept: String,
+    pub selector: &'input str,
+    pub target: &'input DepTarget,
+    pub verb: &'input EditVerb,
 }
 
-pub(in crate) struct ConfiguredTarget {
-    pub(in crate) name: String,
-    pub(in crate) manifests: Vec<String>,
-    pub(in crate) kind: dx_update::edit::ConfiguredKind,
-    pub(in crate) repository: Option<String>,
+pub(crate) struct ConfiguredTarget {
+    pub kind: ConfiguredKind,
+    pub manifests: Vec<String>,
+    pub name: String,
+    pub repository: Option<String>,
 }
 
-pub(in crate) fn unknown_set_error(workspace: &std::path::Path, head: &str) -> String {
-    let mut names: Vec<String> = match dx_adopt::dependency_sets::load(workspace) {
+pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
+    let mut names: Vec<String> = match dependency_sets::load(workspace) {
         Ok(Some(registry)) => registry.names().into_iter().map(String::from).collect(),
         _ => Vec::new(),
     };
     names.sort();
-    names.extend(
-        dx_update::edit::UpdateSet::builtin_names()
-            .into_iter()
-            .map(String::from),
-    );
+    names.extend(UpdateSet::builtin_names().into_iter().map(String::from));
     format!(
         "unknown dependency set \"{head}\"; expected {}",
         names.join(", ")
     )
 }
 
-fn configured_kind(
-    ecosystem: dx_adopt::dependency_sets::Ecosystem,
-    foreign: bool,
-) -> Option<dx_update::edit::ConfiguredKind> {
+fn configured_kind(ecosystem: Ecosystem, foreign: bool) -> Option<ConfiguredKind> {
     match ecosystem {
-        dx_adopt::dependency_sets::Ecosystem::Bazel => Some(dx_update::edit::ConfiguredKind::Bazel),
-        dx_adopt::dependency_sets::Ecosystem::Uv if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Uv)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Npm if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Npm)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Cargo if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Cargo)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Maven if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Maven)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Nuget if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Nuget)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Go if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Go)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Ruby if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Ruby)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Cpan if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Cpan)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Pub if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Pub)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Julia if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Julia)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Composer if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Composer)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Cabal if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Cabal)
-        }
-        dx_adopt::dependency_sets::Ecosystem::SwiftPm if foreign => {
-            Some(dx_update::edit::ConfiguredKind::SwiftPm)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Opam if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Opam)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Hex if foreign => {
-            Some(dx_update::edit::ConfiguredKind::Hex)
-        }
-        dx_adopt::dependency_sets::Ecosystem::Uv
-        | dx_adopt::dependency_sets::Ecosystem::Npm
-        | dx_adopt::dependency_sets::Ecosystem::Ruby
-        | dx_adopt::dependency_sets::Ecosystem::PowerShell
-        | dx_adopt::dependency_sets::Ecosystem::Cargo
-        | dx_adopt::dependency_sets::Ecosystem::Maven
-        | dx_adopt::dependency_sets::Ecosystem::Nuget
-        | dx_adopt::dependency_sets::Ecosystem::Go
-        | dx_adopt::dependency_sets::Ecosystem::Cpan
-        | dx_adopt::dependency_sets::Ecosystem::Pub
-        | dx_adopt::dependency_sets::Ecosystem::Julia
-        | dx_adopt::dependency_sets::Ecosystem::Hex
-        | dx_adopt::dependency_sets::Ecosystem::Composer
-        | dx_adopt::dependency_sets::Ecosystem::Dub
-        | dx_adopt::dependency_sets::Ecosystem::Fpm
-        | dx_adopt::dependency_sets::Ecosystem::Zig
-        | dx_adopt::dependency_sets::Ecosystem::LuaRocks
-        | dx_adopt::dependency_sets::Ecosystem::Opam
-        | dx_adopt::dependency_sets::Ecosystem::SwiftPm
-        | dx_adopt::dependency_sets::Ecosystem::Cabal
-        | dx_adopt::dependency_sets::Ecosystem::Ansible
-        | dx_adopt::dependency_sets::Ecosystem::Bicep => None,
+        Ecosystem::Bazel => Some(ConfiguredKind::Bazel),
+        Ecosystem::Uv if foreign => Some(ConfiguredKind::Uv),
+        Ecosystem::Npm if foreign => Some(ConfiguredKind::Npm),
+        Ecosystem::Cargo if foreign => Some(ConfiguredKind::Cargo),
+        Ecosystem::Maven if foreign => Some(ConfiguredKind::Maven),
+        Ecosystem::Nuget if foreign => Some(ConfiguredKind::Nuget),
+        Ecosystem::Go if foreign => Some(ConfiguredKind::Go),
+        Ecosystem::Ruby if foreign => Some(ConfiguredKind::Ruby),
+        Ecosystem::Cpan if foreign => Some(ConfiguredKind::Cpan),
+        Ecosystem::Pub if foreign => Some(ConfiguredKind::Pub),
+        Ecosystem::Julia if foreign => Some(ConfiguredKind::Julia),
+        Ecosystem::Composer if foreign => Some(ConfiguredKind::Composer),
+        Ecosystem::Cabal if foreign => Some(ConfiguredKind::Cabal),
+        Ecosystem::SwiftPm if foreign => Some(ConfiguredKind::SwiftPm),
+        Ecosystem::Opam if foreign => Some(ConfiguredKind::Opam),
+        Ecosystem::Hex if foreign => Some(ConfiguredKind::Hex),
+        Ecosystem::Uv
+        | Ecosystem::Npm
+        | Ecosystem::Ruby
+        | Ecosystem::PowerShell
+        | Ecosystem::Cargo
+        | Ecosystem::Maven
+        | Ecosystem::Nuget
+        | Ecosystem::Go
+        | Ecosystem::Cpan
+        | Ecosystem::Pub
+        | Ecosystem::Julia
+        | Ecosystem::Hex
+        | Ecosystem::Composer
+        | Ecosystem::Dub
+        | Ecosystem::Fpm
+        | Ecosystem::Zig
+        | Ecosystem::LuaRocks
+        | Ecosystem::Opam
+        | Ecosystem::SwiftPm
+        | Ecosystem::Cabal
+        | Ecosystem::Ansible
+        | Ecosystem::Bicep => None,
     }
 }
 
-pub(in crate) fn configured_set(
+pub(crate) fn configured_set(
     verb: &EditVerb,
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
-    workspace: &std::path::Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    workspace: &Path,
     foreign: bool,
 ) -> Result<Option<ConfiguredTarget>, i32> {
-    let registry = match dx_adopt::dependency_sets::load(workspace) {
+    let registry = match dependency_sets::load(workspace) {
         Ok(Some(registry)) => registry,
         Ok(None) => return Ok(None),
         Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
@@ -150,14 +137,13 @@ pub(in crate) fn configured_set(
     match (set.ecosystem, kind) {
         (_, Some(kind)) => {
             let cabal_manifests;
-            let manifests = if kind == dx_update::edit::ConfiguredKind::Cabal {
-                cabal_manifests =
-                    dx_update::discover::cabal::files(workspace, &set.manifests);
+            let manifests = if kind == ConfiguredKind::Cabal {
+                cabal_manifests = cabal::cabal_files(workspace, &set.manifests);
                 &cabal_manifests
             } else {
                 &set.manifests
             };
-            let arity_ok = if kind == dx_update::edit::ConfiguredKind::Cargo {
+            let arity_ok = if kind == ConfiguredKind::Cargo {
                 !manifests.is_empty()
             } else {
                 manifests.len() == 1
@@ -199,13 +185,13 @@ pub(in crate) fn configured_set(
     }
 }
 
-pub(in crate) fn preflight(
+pub(crate) fn preflight(
     verb: &EditVerb,
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
-    workspace: &std::path::Path,
-    target: &dx_update::edit::DepTarget,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    workspace: &Path,
+    target: &DepTarget,
     selector: &str,
 ) -> Result<(), i32> {
     if invocation.frozen {
@@ -222,7 +208,7 @@ pub(in crate) fn preflight(
     }
     if invocation.offline
         && target.needs_update_refresh()
-        && let Some((_, Err(dx_update::backend::BackendError::OfflineRequired { .. }))) =
+        && let Some((_, Err(BackendError::OfflineRequired { .. }))) =
             refresh_plan(workspace, invocation, target, None)
     {
         return Err(operational(
@@ -263,11 +249,11 @@ pub(in crate) fn preflight(
     if (target.is_configured_bazel()
         || matches!(&target.configured, Some(set) if matches!(
             set.kind,
-            dx_update::edit::ConfiguredKind::Cargo
-                | dx_update::edit::ConfiguredKind::Maven
-                | dx_update::edit::ConfiguredKind::Go
+            ConfiguredKind::Cargo
+                | ConfiguredKind::Maven
+                | ConfiguredKind::Go
         )))
-        && let Some((_, Err(dx_update::backend::BackendError::Unsupported { reason, .. }))) =
+        && let Some((_, Err(BackendError::Unsupported { reason, .. }))) =
             refresh_plan(workspace, invocation, target, None)
     {
         return Err(operational(
@@ -284,41 +270,36 @@ pub(in crate) fn preflight(
     Ok(())
 }
 
-fn hub_gate_refusal(
-    workspace: &std::path::Path,
-    target: &dx_update::edit::DepTarget,
-) -> Option<String> {
+fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
     let configured = target.configured.as_ref()?;
     if !matches!(
         configured.kind,
-        dx_update::edit::ConfiguredKind::Cargo
-            | dx_update::edit::ConfiguredKind::Maven
-            | dx_update::edit::ConfiguredKind::Go
+        ConfiguredKind::Cargo | ConfiguredKind::Maven | ConfiguredKind::Go
     ) {
         return None;
     }
-    let registry = dx_adopt::dependency_sets::load(workspace).ok()??;
+    let registry = dependency_sets::load(workspace).ok()??;
     let set = registry.find(&configured.name)?;
-    let set = dx_adopt::dependency_sets::ResolvedSet::of(set);
-    if let Err(error) = dx_adopt::dependency_sets::check_files(workspace, &set, false) {
+    let set = ResolvedSet::of(set);
+    if let Err(error) = dependency_sets::check_files(workspace, &set, false) {
         return Some(error.to_string());
     }
-    if let Err(error) = dx_adopt::dependency_sets::check_backend_settings(workspace, &set) {
+    if let Err(error) = dependency_sets::check_backend_settings(workspace, &set) {
         return Some(error.to_string());
     }
-    dx_update::backend::host_env_refusal(&set, false, &|key| std::env::var_os(key).is_some())
+    backend::host_env_refusal(&set, false, &|key| env::var_os(key).is_some())
         .map(|error| error.to_string())
 }
 
-pub(in crate) struct EditIo<'a> {
-    pub(in crate) workspace: &'a std::path::Path,
-    pub(in crate) runner: &'a dyn dx_process::Runner,
-    pub(in crate) query_runner: &'a dyn dx_plan::resolve::QueryRunner,
-    pub(in crate) out: &'a mut dyn std::io::Write,
-    pub(in crate) err: &'a mut dyn std::io::Write,
+pub(crate) struct EditIo<'input> {
+    pub err: &'input mut dyn Write,
+    pub out: &'input mut dyn Write,
+    pub query_runner: &'input dyn QueryRunner,
+    pub runner: &'input dyn dx_process::Runner,
+    pub workspace: &'input Path,
 }
 
-pub(in crate) fn write_and_refresh(
+pub(crate) fn write_and_refresh(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
     io: EditIo<'_>,
@@ -335,7 +316,7 @@ pub(in crate) fn write_and_refresh(
     let verb = edit.verb;
     let request = edit.target;
     for (manifest, text) in planned {
-        let written = dx_path::workspace::resolve_target_in_workspace(workspace, manifest)
+        let written = workspace::resolve_target_in_workspace(workspace, manifest)
             .and_then(|target| dx_atomic_fs::write_atomic(&target, text.as_bytes()));
         if written.is_err() {
             return operational(
@@ -350,7 +331,7 @@ pub(in crate) fn write_and_refresh(
             );
         }
     }
-    if request.set == dx_update::edit::UpdateSet::Pins
+    if request.set == UpdateSet::Pins
         && let Err(error) = regenerate_pins_data(runner, workspace, &invocation.bazel_head())
     {
         return operational(
@@ -405,13 +386,13 @@ pub(in crate) fn write_and_refresh(
 
 fn regenerate_pins_data(
     runner: &dyn dx_process::Runner,
-    workspace: &std::path::Path,
+    workspace: &Path,
     head: &dx_process::BazelHead,
 ) -> Result<(), DxError> {
-    if !workspace.join(dx_update::pins::DATA_FILE).is_file() {
+    if !workspace.join(pins::DATA_FILE).is_file() {
         return Ok(());
     }
-    let target = dx_update::pins::DATA_TARGET;
+    let target = pins::DATA_TARGET;
     let mut argv = head.argv("run");
     argv.push(target.to_owned());
     let status = runner
@@ -427,8 +408,8 @@ fn regenerate_pins_data(
 fn report_edit_only(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
     manifest: &str,
     verbose: bool,
 ) -> i32 {
@@ -469,14 +450,14 @@ fn report_edit_only(
 fn report_plan_failure(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
     manifest: &str,
     update_name: &str,
-    error: dx_update::backend::BackendError,
+    error: BackendError,
 ) -> i32 {
     match error {
-        dx_update::backend::BackendError::Unsupported { reason, .. } => refresh_failed(
+        BackendError::Unsupported { reason, .. } => refresh_failed(
             edit,
             invocation,
             out,
@@ -484,30 +465,30 @@ fn report_plan_failure(
             manifest,
             &DxError::failure(format!("unsupported refresh: {reason}")),
         ),
-        dx_update::backend::BackendError::OfflineRequired { .. } => backend_failed(
+        BackendError::OfflineRequired { .. } => backend_failed(
             edit,
             invocation,
             out,
             err,
             manifest,
-            dx_update::backend::BackendError::OfflineRequired {
+            BackendError::OfflineRequired {
                 set: update_name.to_owned(),
             },
         ),
-        dx_update::backend::BackendError::FrozenLocked { .. } => backend_failed(
+        BackendError::FrozenLocked { .. } => backend_failed(
             edit,
             invocation,
             out,
             err,
             manifest,
-            dx_update::backend::BackendError::FrozenLocked {
+            BackendError::FrozenLocked {
                 set: update_name.to_owned(),
             },
         ),
-        unavailable @ (dx_update::backend::BackendError::BackendUnavailable { .. }
-        | dx_update::backend::BackendError::NoCacheDir { .. }
-        | dx_update::backend::BackendError::NonUtf8Path { .. }
-        | dx_update::backend::BackendError::Hubs { .. }) => refresh_failed(
+        unavailable @ (BackendError::BackendUnavailable { .. }
+        | BackendError::NoCacheDir { .. }
+        | BackendError::NonUtf8Path { .. }
+        | BackendError::Hubs { .. }) => refresh_failed(
             edit,
             invocation,
             out,
@@ -560,10 +541,8 @@ fn run_refresh(
         Err(failure) => refresh_failed(edit, invocation, out, err, manifest, &failure),
     };
     match plan {
-        RefreshPlan::Backend(dx_update::backend::BackendPlan::Noop) => {
-            finish(Ok(()), refreshed(verb.noop_note))
-        }
-        RefreshPlan::Backend(dx_update::backend::BackendPlan::Staged(run)) => {
+        RefreshPlan::Backend(BackendPlan::Noop) => finish(Ok(()), refreshed(verb.noop_note)),
+        RefreshPlan::Backend(BackendPlan::Staged(run)) => {
             let result = refresh_staged(
                 &run,
                 runner,
@@ -575,7 +554,7 @@ fn run_refresh(
             );
             finish(result, refreshed("go lock regenerated"))
         }
-        RefreshPlan::Backend(dx_update::backend::BackendPlan::Run { argv, env }) => {
+        RefreshPlan::Backend(BackendPlan::Run { argv, env }) => {
             let result = launch_refresh(
                 runner,
                 &argv,
@@ -587,7 +566,7 @@ fn run_refresh(
             );
             finish(result, refreshed("resolver-owned"))
         }
-        RefreshPlan::Backend(dx_update::backend::BackendPlan::Sequence(runs)) => {
+        RefreshPlan::Backend(BackendPlan::Sequence(runs)) => {
             let result = runs.iter().try_for_each(|run| {
                 launch_refresh(
                     runner,
@@ -616,14 +595,13 @@ fn run_refresh(
                 if !request.is_configured_bazel() {
                     return Ok(());
                 }
-                dx_adopt::module_lock::check_general_only(&workspace.join(&lock)).map_err(|error| {
-                    match error {
-                        dx_adopt::module_lock::LockCheckError::Unreadable(message) => {
-                            DxError::infra(format!("{message} ({kept})"))
-                        }
-                        dx_adopt::module_lock::LockCheckError::Invalid(message) => {
-                            DxError::failure(format!("{message} ({kept})"))
-                        }
+                module_lock::check_general_only(&workspace.join(&lock)).map_err(|error| match error
+                {
+                    LockCheckError::Unreadable(message) => {
+                        DxError::infra(format!("{message} ({kept})"))
+                    }
+                    LockCheckError::Invalid(message) => {
+                        DxError::failure(format!("{message} ({kept})"))
                     }
                 })
             });
@@ -636,9 +614,9 @@ fn run_refresh(
     }
 }
 
-fn in_dir_lock(request: &dx_update::edit::DepTarget, dir: &str) -> String {
+fn in_dir_lock(request: &DepTarget, dir: &str) -> String {
     let lock_name = if request.is_configured_ruby() {
-        dx_adopt::dependency_sets::Ecosystem::Ruby
+        Ecosystem::Ruby
             .lockfiles()
             .first()
             .map_or("", String::as_str)
@@ -652,9 +630,9 @@ fn in_dir_lock(request: &dx_update::edit::DepTarget, dir: &str) -> String {
 }
 
 fn refresh_staged(
-    run: &dx_update::backend::StagedRun,
+    run: &StagedRun,
     runner: &dyn dx_process::Runner,
-    workspace: &std::path::Path,
+    workspace: &Path,
     set: &str,
     subject: &str,
     manifest: &str,
@@ -692,7 +670,7 @@ fn launch_refresh(
     runner: &dyn dx_process::Runner,
     argv: &[String],
     env: &[(String, String)],
-    cwd: &std::path::Path,
+    cwd: &Path,
     subject: &str,
     tool: &str,
     kept: &str,
@@ -729,7 +707,7 @@ fn edited_notice(edit: &DepEdit<'_>, manifest: &str, message: &str) -> NoticeEve
 fn emit_refreshed(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
+    out: &mut dyn Write,
     manifest: &str,
     refreshed_message: &str,
     set_name: &str,
@@ -765,8 +743,8 @@ fn emit_refreshed(
 fn refresh_failed(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
     manifest: &str,
     error: &DxError,
 ) -> i32 {
@@ -811,10 +789,10 @@ fn refresh_failed(
 fn backend_failed(
     edit: &DepEdit<'_>,
     invocation: &Invocation,
-    out: &mut dyn std::io::Write,
-    err: &mut dyn std::io::Write,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
     manifest: &str,
-    error: dx_update::backend::BackendError,
+    error: BackendError,
 ) -> i32 {
     refresh_failed(
         edit,
@@ -830,32 +808,31 @@ fn backend_failed(
 }
 
 fn refresh_plan(
-    workspace: &std::path::Path,
+    workspace: &Path,
     invocation: &Invocation,
-    target: &dx_update::edit::DepTarget,
-    tools: Option<(&dyn dx_process::Runner, &dyn dx_plan::resolve::QueryRunner)>,
-) -> Option<(
-    String,
-    Result<RefreshPlan, dx_update::backend::BackendError>,
-)> {
+    target: &DepTarget,
+    tools: Option<(&dyn dx_process::Runner, &dyn QueryRunner)>,
+) -> Option<(String, Result<RefreshPlan, BackendError>)> {
     let configured = target.configured.as_ref()?;
     let name = configured.name.clone();
-    let gone = || dx_update::backend::BackendError::Unsupported {
+    let gone = || BackendError::Unsupported {
         set: name.clone(),
         reason: "the dependency set is no longer in MODULE.bazel",
     };
-    let resolved = match dx_adopt::dependency_sets::load(workspace) {
-        Ok(Some(registry)) => {
-            dx_adopt::dependency_sets::resolve(&registry, std::slice::from_ref(&name))
-        }
+    let resolved = match dependency_sets::load(workspace) {
+        Ok(Some(registry)) => dependency_sets::resolve(&registry, slice::from_ref(&name)),
         _ => return Some((name.clone(), Err(gone()))),
     };
-    let Some(set) = resolved.ok().and_then(|mut all| all.pop()).map(|t| t.set) else {
+    let Some(set) = resolved
+        .ok()
+        .and_then(|mut all| all.pop())
+        .map(|item| item.set)
+    else {
         return Some((name.clone(), Err(gone())));
     };
     let (request, closure) = match configured.kind {
-        dx_update::edit::ConfiguredKind::Bazel => {
-            let plan = dx_update::backend::plan_configured_bazel_lock(
+        ConfiguredKind::Bazel => {
+            let plan = backend::plan_configured_bazel_lock(
                 &set,
                 invocation.offline,
                 invocation.frozen,
@@ -863,26 +840,23 @@ fn refresh_plan(
             );
             return Some((name, plan.map(RefreshPlan::InDir)));
         }
-        dx_update::edit::ConfiguredKind::Npm
-        | dx_update::edit::ConfiguredKind::Cpan
-        | dx_update::edit::ConfiguredKind::Pub
-        | dx_update::edit::ConfiguredKind::Composer
-        | dx_update::edit::ConfiguredKind::SwiftPm
-        | dx_update::edit::ConfiguredKind::Opam
-        | dx_update::edit::ConfiguredKind::Hex
-        | dx_update::edit::ConfiguredKind::Julia => (
-            dx_adopt::dependency_sets::Selection::Packages(vec![target.package.clone()]),
-            dx_update::backend::UvClosure::default(),
+        ConfiguredKind::Npm
+        | ConfiguredKind::Cpan
+        | ConfiguredKind::Pub
+        | ConfiguredKind::Composer
+        | ConfiguredKind::SwiftPm
+        | ConfiguredKind::Opam
+        | ConfiguredKind::Hex
+        | ConfiguredKind::Julia => (
+            Selection::Packages(vec![target.package.clone()]),
+            UvClosure::default(),
         ),
-        dx_update::edit::ConfiguredKind::Cargo
-        | dx_update::edit::ConfiguredKind::Maven
-        | dx_update::edit::ConfiguredKind::Cabal
-        | dx_update::edit::ConfiguredKind::Go => (
-            dx_adopt::dependency_sets::Selection::Full,
-            dx_update::backend::UvClosure::default(),
-        ),
-        dx_update::edit::ConfiguredKind::Ruby => {
-            let plan = dx_update::backend::plan_ruby_lock(
+        ConfiguredKind::Cargo
+        | ConfiguredKind::Maven
+        | ConfiguredKind::Cabal
+        | ConfiguredKind::Go => (Selection::Full, UvClosure::default()),
+        ConfiguredKind::Ruby => {
+            let plan = backend::plan_ruby_lock(
                 workspace,
                 &set,
                 &target.package,
@@ -892,12 +866,12 @@ fn refresh_plan(
             );
             return Some((name, plan.map(RefreshPlan::InDir)));
         }
-        dx_update::edit::ConfiguredKind::Nuget => return None,
-        dx_update::edit::ConfiguredKind::Uv => (
-            dx_adopt::dependency_sets::Selection::Full,
+        ConfiguredKind::Nuget => return None,
+        ConfiguredKind::Uv => (
+            Selection::Full,
             match tools {
                 Some((runner, query_runner)) if !invocation.offline && !invocation.frozen => {
-                    dx_exec_reports::uv_tools::configured_uv_closure(
+                    uv_tools::configured_uv_closure(
                         runner,
                         query_runner,
                         workspace,
@@ -905,11 +879,11 @@ fn refresh_plan(
                         invocation.offline,
                     )
                 }
-                _ => dx_update::backend::UvClosure::default(),
+                _ => UvClosure::default(),
             },
         ),
     };
-    let plan = dx_update::backend::plan_configured(
+    let plan = backend::plan_configured(
         workspace,
         &set,
         &request,
@@ -922,14 +896,11 @@ fn refresh_plan(
 }
 
 enum RefreshPlan {
-    Backend(dx_update::backend::BackendPlan),
-    InDir(dx_update::backend::DirRun),
+    Backend(BackendPlan),
+    InDir(DirRun),
 }
 
-fn manifest_need(
-    ecosystem: dx_adopt::dependency_sets::Ecosystem,
-    kind: dx_update::edit::ConfiguredKind,
-) -> String {
+fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
     use dx_adopt::dependency_sets::Ecosystem;
     use dx_update::edit::ConfiguredKind;
     match kind {
@@ -956,7 +927,12 @@ fn manifest_need(
 mod tests {
     use super::*;
     use dx_exec_core::common::{CODE_INVALID_RESULT, CODE_UPDATE_WIDEN_FAILED};
+    use dx_plan::args;
+    use dx_testing::cli;
+    use dx_update::edit::DepTarget;
+    use dx_update::edit::UpdateSet;
     use std::io;
+    use std::io::ErrorKind;
 
     const VERB: EditVerb = EditVerb {
         command: "update",
@@ -967,7 +943,7 @@ mod tests {
     };
 
     fn json_invocation() -> Invocation {
-        dx_plan::args::parse(&dx_testing::cli::strings(&[
+        args::parse(&cli::strings(&[
             "update",
             "cargo:anyhow",
             "1.2.3",
@@ -976,16 +952,16 @@ mod tests {
         .expect("parse")
     }
 
-    fn target() -> dx_update::edit::DepTarget {
-        dx_update::edit::DepTarget {
-            set: dx_update::edit::UpdateSet::Cargo,
+    fn target() -> DepTarget {
+        DepTarget {
+            set: UpdateSet::Cargo,
             package: "anyhow".to_owned(),
             manifest: None,
             configured: None,
         }
     }
 
-    fn edit(target: &dx_update::edit::DepTarget) -> DepEdit<'_> {
+    fn edit(target: &DepTarget) -> DepEdit<'_> {
         DepEdit {
             verb: &VERB,
             target,
@@ -1029,7 +1005,7 @@ mod tests {
         let code = refresh_failed(
             &edit(&target),
             &json_invocation(),
-            &mut dx_test_scratch::FailingWriter(std::io::ErrorKind::BrokenPipe),
+            &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut err,
             "manifest",
             &DxError::failure("failed to refresh cargo:anyhow"),
@@ -1040,44 +1016,53 @@ mod tests {
     #[cfg(unix)]
     mod pins_regeneration {
         use super::*;
+        use crate::test_env::NoQuery;
+        use crate::test_env::TestEnv;
+        use core::cell::RefCell;
+        use dx_plan::args;
+        use dx_testing::cli;
+        use dx_update::edit::DepTarget;
+        use dx_update::edit::UpdateSet;
+        use dx_update::pins;
+        use std::fs;
+        use std::path::Path;
 
         struct Regenerates {
-            seen: std::cell::RefCell<Vec<(Vec<String>, String)>>,
             code: i32,
+            seen: RefCell<Vec<(Vec<String>, String)>>,
         }
 
         impl dx_process::Runner for Regenerates {
             fn run(
                 &self,
                 argv: &[String],
-                cwd: &std::path::Path,
+                cwd: &Path,
                 _env: &[(&str, &str)],
             ) -> io::Result<dx_process::ChildStatus> {
-                let pins = std::fs::read_to_string(cwd.join("pins.json")).unwrap();
+                let pins = fs::read_to_string(cwd.join("pins.json")).unwrap();
                 self.seen.borrow_mut().push((argv.to_vec(), pins));
                 Ok(dx_process::ChildStatus::exited(self.code))
             }
         }
 
-        fn pins_target() -> dx_update::edit::DepTarget {
-            dx_update::edit::DepTarget {
-                set: dx_update::edit::UpdateSet::Pins,
+        fn pins_target() -> DepTarget {
+            DepTarget {
+                set: UpdateSet::Pins,
                 package: "php".to_owned(),
                 manifest: None,
                 configured: None,
             }
         }
 
-        fn bump(workspace: &std::path::Path, runner: &Regenerates) -> i32 {
+        fn bump(workspace: &Path, runner: &Regenerates) -> i32 {
             let target = pins_target();
-            let invocation = dx_plan::args::parse(&dx_testing::cli::strings(&[
-                "update", "pins:php", "9.9.9", "--apply",
-            ]))
-            .expect("parse");
+            let invocation =
+                args::parse(&cli::strings(&["update", "pins:php", "9.9.9", "--apply"]))
+                    .expect("parse");
             let io = EditIo {
                 workspace,
                 runner,
-                query_runner: &crate::test_env::NoQuery,
+                query_runner: &NoQuery,
                 out: &mut Vec::new(),
                 err: &mut Vec::new(),
             };
@@ -1095,10 +1080,10 @@ mod tests {
 
         #[test]
         fn a_pins_bump_regenerates_pins_data_from_the_new_pins() {
-            let env = crate::test_env::TestEnv::new("pins-regenerate");
-            std::fs::create_dir_all(env.workspace.join("core/private")).unwrap();
-            std::fs::write(env.workspace.join(dx_update::pins::DATA_FILE), "").unwrap();
-            std::fs::write(
+            let env = TestEnv::new("pins-regenerate");
+            fs::create_dir_all(env.workspace.join("core/private")).unwrap();
+            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            fs::write(
                 env.workspace.join("pins.json"),
                 "{\"version\": \"1.0.0\"}\n",
             )
@@ -1120,7 +1105,7 @@ mod tests {
             assert!(seen[0].0.contains(&"run".to_owned()), "{seen:?}");
             assert_eq!(
                 seen[0].0.last().map(String::as_str),
-                Some(dx_update::pins::DATA_TARGET)
+                Some(pins::DATA_TARGET)
             );
             assert!(
                 seen[0].1.contains("9.9.9"),
@@ -1130,10 +1115,10 @@ mod tests {
 
         #[test]
         fn a_failing_generator_fails_the_pins_bump() {
-            let env = crate::test_env::TestEnv::new("pins-regenerate-fails");
-            std::fs::create_dir_all(env.workspace.join("core/private")).unwrap();
-            std::fs::write(env.workspace.join(dx_update::pins::DATA_FILE), "").unwrap();
-            std::fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
+            let env = TestEnv::new("pins-regenerate-fails");
+            fs::create_dir_all(env.workspace.join("core/private")).unwrap();
+            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
             let runner = Regenerates {
                 seen: Default::default(),
                 code: 3,
@@ -1146,8 +1131,8 @@ mod tests {
 
         #[test]
         fn a_workspace_without_pins_data_regenerates_nothing() {
-            let env = crate::test_env::TestEnv::new("pins-no-data");
-            std::fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
+            let env = TestEnv::new("pins-no-data");
+            fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
             let runner = Regenerates {
                 seen: Default::default(),
                 code: 0,

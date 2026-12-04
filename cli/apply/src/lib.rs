@@ -1,10 +1,17 @@
+//! Apply.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+
+extern crate alloc;
 
 // LCOV_EXCL_START - reason: re-export only, issue: 1055
 
+/// Applier.
 pub mod applier;
+/// Consensus.
 pub mod consensus;
+/// Envelope.
 pub mod envelope;
+/// Validators.
 pub mod validators;
 
 pub use applier::{

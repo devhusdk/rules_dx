@@ -1,176 +1,111 @@
 use dx_error::DxError;
-use alloc::collections::BTreeMap;
+use dx_semver::Version;
+use std::collections::BTreeMap;
 
-/// Lookups for the bcr registry.
 pub mod bcr;
-/// Lookups for the cabal registry.
 pub mod cabal;
-/// Lookups for the cargo registry.
 pub mod cargo;
-/// Lookups for the composer registry.
 pub mod composer;
-/// Lookups for the containers registry.
 pub mod containers;
-/// Lookups for the cpan registry.
 pub mod cpan;
-/// Lookups for the dub registry.
 pub mod dub;
-/// Lookups for the github registry.
 pub mod github;
-/// Lookups for the go registry.
 pub mod go;
-/// Lookups for the hex registry.
 pub mod hex;
-/// Lookups for the julia registry.
 pub mod julia;
-/// Lookups for the luarocks registry.
 pub mod luarocks;
-/// Lookups for the maven registry.
 pub mod maven;
-/// Lookups for the npm registry.
 pub mod npm;
-/// Lookups for the nuget registry.
 pub mod nuget;
-/// Lookups for the opam registry.
 pub mod opam;
-/// Lookups for the pub dev registry.
 pub mod pub_dev;
-/// Lookups for the pypi registry.
 pub mod pypi;
-/// Lookups for the ruby registry.
 pub mod ruby;
-/// Lookups for the swiftpm registry.
 pub mod swiftpm;
 
-/// Fetch.
 pub trait Fetch {
-    /// Fetches the body of a URL.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the request or its response is invalid.
     fn get(&self, url: &str) -> Result<String, DxError>;
 
-    /// Downloads a URL and returns its SHA-256.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the request or its response is invalid.
-    #[inline]
     fn download_sha256(&self, _url: &str) -> Result<String, DxError> {
         Err(DxError::failure("this fetcher cannot download files"))
     }
 
-    /// Reads the image digest for a reference.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the request or its response is invalid.
-    #[inline]
     fn digest(&self, _url: &str) -> Result<String, DxError> {
         Err(DxError::failure("this fetcher cannot read image digests"))
     }
 }
 
 impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
-    #[inline]
     fn get(&self, url: &str) -> Result<String, DxError> {
         self(url)
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Candidate.
 pub struct Candidate {
-    /// Set.
     pub set: String,
-    /// Package.
     pub package: String,
-    /// Current.
     pub current: String,
-    /// Latest.
     pub latest: String,
-    /// Published.
     pub published: Option<String>,
-    /// Prerelease.
     pub prerelease: bool,
-    /// Repo.
     pub repo: Option<String>,
-    /// Tags.
     pub tags: Option<(String, String)>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Lookup error.
 pub struct LookupError {
-    /// Set.
     pub set: String,
-    /// Package.
     pub package: String,
-    /// Reason.
     pub reason: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Overridden.
 pub struct Overridden {
-    /// Set.
     pub set: String,
-    /// Package.
     pub package: String,
-    /// Requested.
     pub requested: String,
-    /// Resolved.
     pub resolved: String,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-/// Findings.
 pub struct Findings {
-    /// Candidates.
     pub candidates: Vec<Candidate>,
-    /// Errors.
     pub errors: Vec<LookupError>,
-    /// Unknown.
     pub unknown: Vec<LookupError>,
-    /// Overridden.
     pub overridden: Vec<Overridden>,
 }
 
 #[must_use]
-/// Github repo.
-#[inline]
 pub fn github_repo(url: &str) -> Option<String> {
-    let url_next = url.trim();
-    let path = url_next
+    let url = url.trim();
+    let path = url
         .strip_prefix("github:")
-        .or_else(|| url_next.split_once("github.com").map(|(_, rest)| rest))?;
+        .or_else(|| url.split_once("github.com").map(|(_, rest)| rest))?;
     let mut parts = path.trim_start_matches([':', '/']).split('/');
     let owner = parts.next().filter(|part| !part.is_empty())?;
     let name = parts.next()?;
-    let name_next = name.strip_suffix(".git").unwrap_or(name);
-    let name_next = name_next
+    let name = name.strip_suffix(".git").unwrap_or(name);
+    let name = name
         .split(['#', '?'])
         .next()
         .filter(|part| !part.is_empty())?;
-    Some(format!("{owner}/{name_next}"))
+    Some(format!("{owner}/{name}"))
 }
 
 #[must_use]
-/// Wanted.
-#[inline]
 pub fn wanted(only: &[String], package: &str) -> bool {
     only.is_empty() || only.iter().any(|name| name == package)
 }
 
-pub(in crate) struct Latest {
+pub(crate) struct Latest {
     pub version: String,
     pub published: Option<String>,
     pub prerelease: bool,
     pub repo: Option<String>,
 }
 
-pub(in crate) fn compare_declared(
+pub(crate) fn compare_declared(
     set: &str,
     declared: impl IntoIterator<Item = (String, String)>,
     only: &[String],
@@ -178,8 +113,7 @@ pub(in crate) fn compare_declared(
     mut lookup: impl FnMut(&str) -> Result<Option<Latest>, DxError>,
 ) -> Findings {
     let mut found = Findings::default();
-    let mut packages: BTreeMap<String, Vec<String>> =
-        BTreeMap::new();
+    let mut packages: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (package, version) in declared {
         let versions = packages.entry(package).or_default();
         if !versions.contains(&version) {
@@ -221,103 +155,83 @@ pub(in crate) fn compare_declared(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// Registry.
 pub enum Registry {
-    /// Bcr.
     Bcr,
-    /// Hackage.
     Hackage,
-    /// Crates.
     Crates,
-    /// Npm.
     Npm,
-    /// Pypi.
     Pypi,
-    /// Go.
     Go,
-    /// Maven.
     Maven,
-    /// Nuget.
     Nuget,
-    /// Rubygems.
     Rubygems,
-    /// Packagist.
     Packagist,
-    /// Metacpan.
     Metacpan,
-    /// Swift url.
     SwiftUrl,
-    /// Opam.
     Opam,
-    /// Pub dev.
     PubDev,
-    /// Code dlang.
     CodeDlang,
-    /// Hex.
     Hex,
-    /// Julia general.
     JuliaGeneral,
-    /// Lua rocks org.
     LuaRocksOrg,
-    /// Git hub.
     GitHub,
-    /// Bazel releases.
     BazelReleases,
 }
 
 impl Registry {
     #[must_use]
-    /// Url.
-    #[inline]
     pub fn url(self, package: &str) -> String {
         match self {
-            Self::Bcr => format!("https://registry.bazel.build/modules/{package}"),
-            Self::Hackage => format!("https://hackage.haskell.org/package/{package}"),
-            Self::Crates => format!("https://crates.io/crates/{package}"),
-            Self::Npm => format!("https://www.npmjs.com/package/{package}"),
-            Self::Pypi => format!("https://pypi.org/project/{package}"),
-            Self::Go => format!("https://pkg.go.dev/{package}"),
-            Self::Maven => match package.split_once(':') {
+            Registry::Bcr => format!("https://registry.bazel.build/modules/{package}"),
+            Registry::Hackage => format!("https://hackage.haskell.org/package/{package}"),
+            Registry::Crates => format!("https://crates.io/crates/{package}"),
+            Registry::Npm => format!("https://www.npmjs.com/package/{package}"),
+            Registry::Pypi => format!("https://pypi.org/project/{package}"),
+            Registry::Go => format!("https://pkg.go.dev/{package}"),
+            Registry::Maven => match package.split_once(':') {
                 Some((group, artifact)) => {
                     format!("https://central.sonatype.com/artifact/{group}/{artifact}")
                 }
                 None => format!("https://central.sonatype.com/artifact/{package}"),
             },
-            Self::Nuget => format!("https://www.nuget.org/packages/{package}"),
-            Self::Rubygems => format!("https://rubygems.org/gems/{package}"),
-            Self::Packagist => format!("https://packagist.org/packages/{package}"),
-            Self::Metacpan => format!("https://metacpan.org/pod/{package}"),
-            Self::SwiftUrl => format!("https://{package}/tags"),
-            Self::Opam => format!("https://opam.ocaml.org/packages/{package}"),
-            Self::PubDev => format!("https://pub.dev/packages/{package}"),
-            Self::CodeDlang => format!("https://code.dlang.org/packages/{package}"),
-            Self::Hex => format!("https://hex.pm/packages/{package}"),
-            Self::JuliaGeneral => format!("https://juliahub.com/ui/Packages/General/{package}"),
-            Self::LuaRocksOrg => format!("https://luarocks.org/search?q={package}"),
-            Self::GitHub => format!("https://github.com/{package}/releases"),
-            Self::BazelReleases => "https://github.com/bazelbuild/bazel/releases".to_owned(),
+            Registry::Nuget => format!("https://www.nuget.org/packages/{package}"),
+            Registry::Rubygems => format!("https://rubygems.org/gems/{package}"),
+            Registry::Packagist => format!("https://packagist.org/packages/{package}"),
+            Registry::Metacpan => format!("https://metacpan.org/pod/{package}"),
+            Registry::SwiftUrl => format!("https://{package}/tags"),
+            Registry::Opam => format!("https://opam.ocaml.org/packages/{package}"),
+            Registry::PubDev => format!("https://pub.dev/packages/{package}"),
+            Registry::CodeDlang => format!("https://code.dlang.org/packages/{package}"),
+            Registry::Hex => format!("https://hex.pm/packages/{package}"),
+            Registry::JuliaGeneral => format!("https://juliahub.com/ui/Packages/General/{package}"),
+            Registry::LuaRocksOrg => format!("https://luarocks.org/search?q={package}"),
+            Registry::GitHub => format!("https://github.com/{package}/releases"),
+            Registry::BazelReleases => "https://github.com/bazelbuild/bazel/releases".to_owned(),
         }
     }
 }
 
-pub(in crate) fn unquote(text: &str) -> Option<&str> {
-    let quote = text.chars().next().filter(|character| matches!(character, '"' | '\''))?;
+pub(crate) fn unquote(text: &str) -> Option<&str> {
+    let quote = text
+        .chars()
+        .next()
+        .filter(|cand| matches!(cand, '"' | '\''))?;
     text.strip_prefix(quote)?
         .split_once(quote)
         .map(|(inside, _)| inside)
 }
 
-pub(in crate) fn semver_cmp(first: &str, best: &str) -> Ordering {
-    match (dx_semver::Version::parse(first), dx_semver::Version::parse(best)) {
-        (Ok(left), Ok(right)) => left.cmp(&right),
-        (left, right) => left.is_ok().cmp(&right.is_ok()).then_with(|| first.cmp(best)),
+pub(crate) fn semver_cmp(left: &str, right: &str) -> Ordering {
+    match (Version::parse(left), Version::parse(right)) {
+        (Ok(low), Ok(high)) => low.cmp(&high),
+        (low, high) => low.is_ok().cmp(&high.is_ok()).then_with(|| left.cmp(right)),
     }
 }
 
-pub(in crate) fn release_cmp(first: &str, best: &str) -> Ordering {
+pub(crate) fn release_cmp(left: &str, right: &str) -> Ordering {
     let split = |text: &'_ str| -> (String, String) {
         let end = text
-            .find(|character: char| !(character.is_ascii_digit() || character == '.'))
+            .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
             .unwrap_or(text.len());
         let (core, suffix) = text.split_at(end);
         (
@@ -325,8 +239,8 @@ pub(in crate) fn release_cmp(first: &str, best: &str) -> Ordering {
             suffix.trim_start_matches(['.', '-']).to_owned(),
         )
     };
-    let (core_a, suffix_a) = split(first);
-    let (core_b, suffix_b) = split(best);
+    let (core_a, suffix_a) = split(left);
+    let (core_b, suffix_b) = split(right);
     semver_cmp(&core_a, &core_b).then_with(|| match (suffix_a.is_empty(), suffix_b.is_empty()) {
         (true, true) => Ordering::Equal,
         (true, false) => Ordering::Greater,
@@ -347,7 +261,7 @@ fn suffix_runs(suffix: &str) -> Vec<SuffixRun> {
     let mut runs = Vec::new();
     let mut rest = suffix;
     while let Some(first) = rest.chars().next() {
-        let class = |character: char| (character.is_ascii_digit(), character.is_alphabetic());
+        let class = |ch: char| (ch.is_ascii_digit(), ch.is_alphabetic());
         if class(first) == (false, false) {
             let Some(tail) = rest.strip_prefix(first) else {
                 break;
@@ -356,7 +270,7 @@ fn suffix_runs(suffix: &str) -> Vec<SuffixRun> {
             continue;
         }
         let end = rest
-            .find(|character: char| class(character) != class(first))
+            .find(|ch: char| class(ch) != class(first))
             .unwrap_or(rest.len());
         let (run, tail) = rest.split_at(end);
         runs.push(match run.parse() {
@@ -373,7 +287,7 @@ mod tests {
     use super::Findings;
     use super::{Latest, Registry, compare_declared, github_repo, release_cmp, semver_cmp};
     use dx_error::DxError;
-    use core::cmp::Ordering;
+    use std::cmp::Ordering;
 
     #[test]
     fn github_repo_reads_the_usual_url_shapes() {
@@ -391,7 +305,7 @@ mod tests {
 
     #[test]
     fn registry_urls_for_every_ecosystem() {
-        let url = |registry: Registry, part: &str| registry.url(part);
+        let url = |right: Registry, path: &str| right.url(path);
         assert_eq!(
             url(Registry::Go, "golang.org/x/text"),
             "https://pkg.go.dev/golang.org/x/text"
@@ -468,7 +382,7 @@ mod tests {
     fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
         items
             .iter()
-            .map(|(part, value)| ((*part).to_owned(), (*value).to_owned()))
+            .map(|(path, value)| ((*path).to_owned(), (*value).to_owned()))
             .collect()
     }
 
@@ -479,7 +393,7 @@ mod tests {
         let currents: Vec<_> = found
             .candidates
             .iter()
-            .map(|candidate| candidate.current.as_str())
+            .map(|cand| cand.current.as_str())
             .collect();
         assert_eq!(currents, ["1.0"]);
         assert_eq!(found.candidates[0].latest, "2.0");

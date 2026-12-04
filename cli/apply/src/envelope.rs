@@ -1,42 +1,64 @@
-use std::collections::BTreeSet;
+use alloc::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+/// Envelope version.
 pub const ENVELOPE_VERSION: u32 = 1;
 
+/// File operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileOperation {
-    pub path: String,
-    pub original_sha256: Option<String>,
+    /// Content.
     pub content: String,
+    /// Original sha256.
+    pub original_sha256: Option<String>,
+    /// Path.
+    pub path: String,
 }
 
+/// Envelope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Envelope {
-    pub version: u32,
+    /// Operations.
     pub operations: Vec<FileOperation>,
+    /// Version.
+    pub version: u32,
 }
 
+/// Envelope error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EnvelopeError {
-    #[error("invalid envelope JSON: {0}")]
-    InvalidJson(String),
-    #[error("unsupported envelope version: {got}")]
-    UnsupportedVersion { got: u32 },
-    #[error("envelope has no operations")]
-    EmptyOperations,
-    #[error("envelope operation has empty path")]
-    EmptyPath,
+    /// Duplicate path.
     #[error("envelope repeats path: {path}")]
     DuplicatePath { path: String },
-    #[error("envelope is not serializable: {0}")]
-    Unserializable(String),
+    /// Empty operations.
+    #[error("envelope has no operations")]
+    EmptyOperations,
+    /// Empty path.
+    #[error("envelope operation has empty path")]
+    EmptyPath,
+    /// Invalid digest.
     #[error("invalid digest: {path}")]
     InvalidDigest { path: String },
+    /// Invalid json.
+    #[error("invalid envelope JSON: {0}")]
+    InvalidJson(String),
+    /// Unserializable.
+    #[error("envelope is not serializable: {0}")]
+    Unserializable(String),
+    /// Unsupported version.
+    #[error("unsupported envelope version: {got}")]
+    UnsupportedVersion { got: u32 },
 }
 
+/// Parse envelope.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_envelope(json: &str) -> Result<Envelope, EnvelopeError> {
     let envelope: Envelope =
         serde_json::from_str(json).map_err(|err| EnvelopeError::InvalidJson(err.to_string()))?;
@@ -58,7 +80,7 @@ pub fn parse_envelope(json: &str) -> Result<Envelope, EnvelopeError> {
         if op.path.is_empty() {
             return Err(EnvelopeError::EmptyPath);
         }
-        if let Some(digest) = &op.original_sha256
+        if let Some(digest) = op.original_sha256.as_deref()
             && !dx_digest::is_hex(digest)
         {
             return Err(EnvelopeError::InvalidDigest {
@@ -69,6 +91,12 @@ pub fn parse_envelope(json: &str) -> Result<Envelope, EnvelopeError> {
     Ok(envelope)
 }
 
+/// Emit envelope.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn emit_envelope(envelope: &Envelope) -> Result<String, EnvelopeError> {
     // LCOV_EXCL_START - reason: unreachable serialize, issue: 1055
     serde_json::to_string(envelope).map_err(|err| EnvelopeError::Unserializable(err.to_string()))
@@ -91,15 +119,14 @@ mod tests {
     }
 
     #[test]
-    fn round_trip_parse_emit() -> Result<(), EnvelopeError> {
+    fn round_trip_parse_emit() {
         let envelope = sample();
-        let json = emit_envelope(&envelope)?;
+        let json = emit_envelope(&envelope).expect("serializes");
         assert_eq!(parse_envelope(&json), Ok(envelope));
-        Ok(())
     }
 
     #[test]
-    fn create_without_digest_parses() -> Result<(), EnvelopeError> {
+    fn create_without_digest_parses() {
         let envelope = Envelope {
             version: ENVELOPE_VERSION,
             operations: vec![FileOperation {
@@ -108,9 +135,8 @@ mod tests {
                 content: "hi\n".to_owned(),
             }],
         };
-        let json = emit_envelope(&envelope)?;
+        let json = emit_envelope(&envelope).expect("serializes");
         assert_eq!(parse_envelope(&json), Ok(envelope));
-        Ok(())
     }
 
     #[test]

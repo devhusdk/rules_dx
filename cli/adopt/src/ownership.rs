@@ -1,82 +1,99 @@
+const OVERRIDE_MARKER: &str = "dx: override of base ";
+
+/// Ownership.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ownership {
-    Whole,
-    Extends,
-    Keys,
+    /// Block.
     Block,
+    /// Extends.
+    Extends,
+    /// Keys.
+    Keys,
+    /// Lines.
     Lines,
-    Pin,
+    /// Once.
     Once,
+    /// Pin.
+    Pin,
+    /// Whole.
+    Whole,
 }
 
 impl Ownership {
-    pub const ALL: [Ownership; 7] = [
-        Ownership::Whole,
-        Ownership::Extends,
-        Ownership::Keys,
-        Ownership::Block,
-        Ownership::Lines,
-        Ownership::Pin,
-        Ownership::Once,
+    /// Every ownership.
+    pub const ALL: [Self; 7] = [
+        Self::Whole,
+        Self::Extends,
+        Self::Keys,
+        Self::Block,
+        Self::Lines,
+        Self::Pin,
+        Self::Once,
     ];
 
+    /// Header.
     #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Ownership::Whole => "whole",
-            Ownership::Extends => "extends",
-            Ownership::Keys => "keys",
-            Ownership::Block => "block",
-            Ownership::Lines => "lines",
-            Ownership::Pin => "pin",
-            Ownership::Once => "once",
-        }
-    }
-
-    #[must_use]
+    #[inline]
     pub fn header(self, path: &str, edit_instead: Option<&str>) -> Option<String> {
         let prefix = comment_prefix(path)?;
         let text = match self {
-            Ownership::Whole => match edit_instead {
+            Self::Whole => match edit_instead {
                 Some(file) => format!("dx: generated, do not edit; edit {file} instead"),
                 None => "dx: generated, do not edit".to_owned(),
             },
-            Ownership::Extends => match edit_instead {
+            Self::Extends => match edit_instead {
                 Some(base) => format!("dx: yours; dx owns only the base it extends, {base}"),
                 None => "dx: yours; dx owns only the base it extends".to_owned(),
             },
-            Ownership::Keys => "dx: yours; dx sets only its own keys".to_owned(),
-            Ownership::Block => "dx: yours; dx rewrites only its marked block".to_owned(),
-            Ownership::Lines => "dx: yours; dx adds its missing lines".to_owned(),
-            Ownership::Pin => "dx: yours, except the rules_dx pin".to_owned(),
-            Ownership::Once => "dx: written once, yours to edit".to_owned(),
+            Self::Keys => "dx: yours; dx sets only its own keys".to_owned(),
+            Self::Block => "dx: yours; dx rewrites only its marked block".to_owned(),
+            Self::Lines => "dx: yours; dx adds its missing lines".to_owned(),
+            Self::Pin => "dx: yours, except the rules_dx pin".to_owned(),
+            Self::Once => "dx: written once, yours to edit".to_owned(),
         };
         Some(format!("{prefix}{text}"))
     }
+
+    /// Label.
+    #[must_use]
+    #[inline]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Whole => "whole",
+            Self::Extends => "extends",
+            Self::Keys => "keys",
+            Self::Block => "block",
+            Self::Lines => "lines",
+            Self::Pin => "pin",
+            Self::Once => "once",
+        }
+    }
 }
 
-const OVERRIDE_MARKER: &str = "dx: override of base ";
-
+/// Override base.
 #[must_use]
+#[inline]
 pub fn override_base(text: &str) -> Option<&str> {
-    let (header, _) = split_override_header(text);
-    let (_, rest) = header.lines().last()?.split_once(OVERRIDE_MARKER)?;
+    let (head, _) = split_override_header(text);
+    let (_, rest) = head.lines().next_back()?.split_once(OVERRIDE_MARKER)?;
     rest.split_whitespace().next()
 }
 
+/// Split override header.
 #[must_use]
+#[inline]
 pub fn split_override_header(text: &str) -> (&str, &str) {
-    let mut cut = 0;
+    let mut cut = 0_usize;
     for line in text.split_inclusive('\n') {
         let start = line.trim_start_matches('\u{feff}').trim_start();
         let comment = start.is_empty()
             || ["#", "//", "REM", ";", "--"]
                 .iter()
-                .any(|p| start.starts_with(p));
+                .any(|prefix| start.starts_with(prefix));
         if !comment {
             break;
         }
-        cut += line.len();
+        cut = cut.saturating_add(line.len());
         if line.contains(OVERRIDE_MARKER) {
             return text.split_at(cut);
         }

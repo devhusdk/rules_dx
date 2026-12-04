@@ -1,21 +1,26 @@
 use super::*;
+use std::io;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
+#[cfg(windows)]
+use std::os::windows::fs::{symlink_dir, symlink_file};
 
 /// Links `link` to `target`, a directory link on Windows when the target is a directory.
-fn link(target: &Path, link: &Path) -> std::io::Result<()> {
+fn link(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
-    return std::os::unix::fs::symlink(target, link);
+    return symlink(target, link);
     #[cfg(windows)]
     return match target.is_dir() {
-        true => std::os::windows::fs::symlink_dir(target, link),
-        false => std::os::windows::fs::symlink_file(target, link),
+        true => symlink_dir(target, link),
+        false => symlink_file(target, link),
     };
 }
 
 fn arena_defaults(vars: &[(&str, &str)], linux: bool) -> Vec<(&'static str, &'static str)> {
     let get = |name: &str| {
         vars.iter()
-            .find(|(key, _)| *key == name)
-            .map(|(_, value)| std::ffi::OsString::from(value))
+            .find(|pair| pair.0 == name)
+            .map(|pair| OsString::from(pair.1))
     };
     bazel_env_defaults(&get, linux)
 }
@@ -43,18 +48,18 @@ fn make_writable_clears_read_only_entries_but_not_through_links() {
     let scratch = dx_test_scratch::scratch("dx-writable-tree-").unwrap();
     let tree = scratch.path().join("tree");
     let outside = scratch.path().join("outside.txt");
-    std::fs::create_dir_all(&tree).expect("tree");
+    fs::create_dir_all(&tree).expect("tree");
     let read_only = |path: &Path| {
-        std::fs::metadata(path)
+        fs::metadata(path)
             .expect("entry")
             .permissions()
             .readonly()
     };
     let set_read_only = |path: &Path| {
-        std::fs::write(path, "x").expect("file");
-        let mut permissions = std::fs::metadata(path).expect("file").permissions();
+        fs::write(path, "x").expect("file");
+        let mut permissions = fs::metadata(path).expect("file").permissions();
         permissions.set_readonly(true);
-        std::fs::set_permissions(path, permissions).expect("read-only");
+        fs::set_permissions(path, permissions).expect("read-only");
     };
     set_read_only(&tree.join("f"));
     set_read_only(&outside);
@@ -63,7 +68,7 @@ fn make_writable_clears_read_only_entries_but_not_through_links() {
     assert!(!read_only(&tree.join("f")));
     assert!(read_only(&outside), "a link target keeps its mode");
     make_writable(&outside);
-    std::fs::remove_dir_all(&tree).expect("remove");
+    fs::remove_dir_all(&tree).expect("remove");
     scratch.close().expect("cleanup");
 }
 
@@ -98,7 +103,7 @@ fn bazel_env_changes_reach_only_bazel_and_yield_to_the_caller() {
         ]
     );
     let mut chosen = Command::new(launcher_argv0());
-    chosen.env("MALLOC_ARENA_MAX", "8");
+    let _: &mut Command = chosen.env("MALLOC_ARENA_MAX", "8");
     apply_env_changes(&mut chosen, &changes);
     assert_eq!(
         envs(&chosen),
@@ -125,8 +130,8 @@ fn a_recorded_stop_signal_is_reported_with_its_exit_code() {
         assert!(!RecordStop::handle(CtrlEvent::Close));
         assert_eq!(interrupted(), None);
         assert!(RecordStop::handle(CtrlEvent::C));
-        assert_eq!(interrupted(), Some(2));
+        assert_eq!(interrupted(), Some(2_i32));
     }
     record_interrupt(2);
-    assert_eq!(interrupted(), Some(2));
+    assert_eq!(interrupted(), Some(2_i32));
 }

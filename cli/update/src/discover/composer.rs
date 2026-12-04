@@ -1,16 +1,12 @@
 use dx_error::DxError;
 
 use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
-use core::cmp::Ordering;
-use alloc::collections::BTreeMap;
+use serde_json::Value;
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
-/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";
 
-type Release = (String, Option<String>, bool, Option<String>);
-
-/// Finds declared versions that have a newer release.
-#[inline]
 pub fn outdated(
     set: &str,
     manifests: &[String],
@@ -37,7 +33,7 @@ pub fn outdated(
             .get(&url)
             .and_then(|body| newest(&body, &name, prereleases));
         let (latest, published, prerelease, repo) = match release {
-            Ok(release_next) => release_next,
+            Ok(release) => release,
             Err(reason) => {
                 found.errors.push(LookupError {
                     set: set.to_owned(),
@@ -92,9 +88,9 @@ fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
                 if let (Some(name), Some(version)) =
                     (entry["name"].as_str(), entry["version"].as_str())
                 {
-                    let version_next = version.strip_prefix('v').unwrap_or(version);
-                    if !version_next.starts_with("dev-") && !version_next.ends_with("-dev") {
-                        drop(out.insert(name.to_owned(), version_next.to_owned()));
+                    let version = version.strip_prefix('v').unwrap_or(version);
+                    if !version.starts_with("dev-") && !version.ends_with("-dev") {
+                        drop(out.insert(name.to_owned(), version.to_owned()));
                     }
                 }
             }
@@ -110,13 +106,15 @@ fn is_prerelease(version: &str) -> bool {
         .any(|word| lower.contains(word))
 }
 
+type Release = (String, Option<String>, bool, Option<String>);
+
 fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError> {
     let json: serde_json::Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let entries = json
         .get("packages")
         .and_then(|packages| packages.get(name))
-        .and_then(serde_json::Value::as_array)
+        .and_then(Value::as_array)
         .ok_or_else(|| DxError::failure("package not found"))?;
     entries
         .iter()
@@ -125,27 +123,24 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
             if version.starts_with("dev-") || version.ends_with("-dev") {
                 return None;
             }
-            let version_next = version.strip_prefix('v').unwrap_or(version);
-            let prerelease = is_prerelease(version_next);
+            let version = version.strip_prefix('v').unwrap_or(version);
+            let prerelease = is_prerelease(version);
             if prerelease && !prereleases {
                 return None;
             }
             let repo = entry
                 .get("source")
                 .and_then(|source| source.get("url"))
-                .and_then(serde_json::Value::as_str)
+                .and_then(Value::as_str)
                 .and_then(github_repo);
             Some((
-                version_next.to_owned(),
-                entry
-                    .get("time")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::to_owned),
+                version.to_owned(),
+                entry.get("time").and_then(Value::as_str).map(str::to_owned),
                 prerelease,
                 repo,
             ))
         })
-        .max_by(|left, right| release_cmp(&left.0, &right.0))
+        .max_by(|first, second| release_cmp(&first.0, &second.0))
         .ok_or_else(|| DxError::failure("no stable version"))
 }
 
@@ -215,7 +210,7 @@ mod tests {
         let names: Vec<_> = found
             .candidates
             .iter()
-            .map(|candidate| candidate.package.as_str())
+            .map(|cand| cand.package.as_str())
             .collect();
         assert_eq!(names, ["psr/log"]);
     }

@@ -2,13 +2,11 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp, semver_cmp};
 use crate::edit::request::plans::paket_tokens;
-use core::cmp::Ordering;
+use serde_json::Value;
+use std::cmp::Ordering;
 
-/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://api.nuget.org/v3-flatcontainer";
 
-/// Finds declared versions that have a newer release.
-#[inline]
 pub fn outdated(
     set: &str,
     files: &[String],
@@ -49,8 +47,8 @@ fn declaration(line: &str) -> Option<(String, String)> {
             break;
         }
         let literal = token.trim_start_matches(['>', '<', '=', '~', '@']);
-        if literal.starts_with(|character: char| character.is_ascii_digit())
-            && best.is_none_or(|best_item| semver_cmp(literal, best_item) == Ordering::Greater)
+        if literal.starts_with(|ch: char| ch.is_ascii_digit())
+            && best.is_none_or(|second| semver_cmp(literal, second) == Ordering::Greater)
         {
             best = Some(literal);
         }
@@ -62,14 +60,15 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
     let json: serde_json::Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.get("versions")
-        .and_then(serde_json::Value::as_array)
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|value| value.as_str())
         .filter(|value| {
-            (prereleases || !value.contains('-')) && value.starts_with(|character: char| character.is_ascii_digit())
+            (prereleases || !value.contains('-'))
+                && value.starts_with(|ch: char| ch.is_ascii_digit())
         })
-        .max_by(|left, right| release_cmp(left, right))
+        .max_by(|first, second| release_cmp(first, second))
         .map(str::to_owned)
         .ok_or_else(|| DxError::failure("no stable version"))
 }
@@ -78,7 +77,7 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
 mod tests {
     use super::*;
     use crate::discover::Candidate;
-    use core::cell::RefCell;
+    use std::cell::RefCell;
 
     const PAKET: &str = "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json ~> 12.0 >= 11.0.1\nnuget Fresh 2.0.0\nnuget Gone 1.0.0\nnuget Unversioned\ngithub owner/repo\n# nuget Commented 1.0\n";
 
@@ -170,7 +169,7 @@ mod tests {
     #[test]
     fn the_id_is_lowercased_in_the_url() {
         let seen = RefCell::new(Vec::new());
-        outdated(
+        drop(outdated(
             "nuget",
             &[PAKET.to_owned()],
             &["Gone".to_owned()],
@@ -180,7 +179,7 @@ mod tests {
                 seen.borrow_mut().push(url.to_owned());
                 Err(DxError::failure("HTTP 404"))
             },
-        );
+        ));
         assert_eq!(seen.into_inner(), ["https://n/gone/index.json"]);
     }
 }

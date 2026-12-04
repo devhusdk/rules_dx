@@ -1,6 +1,9 @@
+use super::init_files;
+use super::init_files::Drift;
 use super::{AdoptEnv, Invocation, execute_adoption};
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
+use io::ErrorKind;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{self, Write};
@@ -126,7 +129,7 @@ impl Write for Truncated {
     #[expect(clippy::naive_bytecount, reason = "no bytecount dependency")]
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if self.remaining == 0 {
-            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"));
+            return Err(io::Error::new(ErrorKind::BrokenPipe, "broken pipe"));
         }
         let spent = match self.unit {
             Unit::Bytes => self.remaining.min(bytes.len()),
@@ -144,16 +147,16 @@ impl Write for Truncated {
     }
 }
 
-pub(crate) fn drift_of(root: &Path) -> super::init_files::Drift {
-    let files =
-        super::init_files::plan(root, "refresh", dx_adopt::is_fresh_dir(root), &[]).expect("plan");
-    super::init_files::drift(root, &files)
+pub(crate) fn drift_of(root: &Path) -> Drift {
+    let files = init_files::plan(root, "refresh", dx_adopt::is_fresh_dir(root), &[]).expect("plan");
+    init_files::drift(root, &files)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use dx_process::pre_exec_code;
+    use io::ErrorKind;
 
     fn kind(result: io::Result<usize>) -> Result<usize, io::ErrorKind> {
         result.map_err(|error| error.kind())
@@ -190,7 +193,7 @@ mod tests {
     fn truncated_spends_its_budget_in_bytes_and_in_lines() {
         let mut bytes = Truncated::after_bytes(4);
         assert_eq!(kind(bytes.write(b"abcdef")), Ok(4));
-        assert_eq!(kind(bytes.write(b"g")), Err(io::ErrorKind::BrokenPipe));
+        assert_eq!(kind(bytes.write(b"g")), Err(ErrorKind::BrokenPipe));
 
         let mut lines = Truncated::after_lines(2);
         assert_eq!(kind(lines.write(b"abc\n")), Ok(4));
@@ -202,7 +205,7 @@ mod tests {
         assert_eq!(kind(multi.write(b"d\n")), Err(io::ErrorKind::BrokenPipe));
 
         let mut none = Truncated::after_bytes(0);
-        assert_eq!(kind(none.write(b"a")), Err(io::ErrorKind::BrokenPipe));
-        assert!(none.flush().is_ok());
+        assert_eq!(kind(none.write(b"a")), Err(ErrorKind::BrokenPipe));
+        drop(none.flush().expect("expected success"));
     }
 }

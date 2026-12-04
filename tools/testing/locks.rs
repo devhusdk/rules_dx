@@ -1,5 +1,9 @@
+//! Locks.
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::env;
+use std::fs;
 
 const REFRESH: &str = "tools/dx check --apply";
 const LOCK: &str = "MODULE.bazel.lock";
@@ -36,13 +40,13 @@ fn bazel(workspace: &Path, args: &[String]) -> Result<(), String> {
 fn fresh(workspace: &Path, record: &dyn Fn() -> Result<(), String>) -> Result<(), String> {
     let path = workspace.join(LOCK);
     let read = |path: &Path| {
-        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
+        fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
     };
     let kept = read(&path)?;
-    std::fs::remove_file(&path)
+    fs::remove_file(&path)
         .map_err(|error| format!("cannot remove {}: {error}", path.display()))?;
     let recorded = record().and_then(|()| read(&path));
-    std::fs::write(&path, &kept)
+    fs::write(&path, &kept)
         .map_err(|error| format!("cannot restore {}: {error}", path.display()))?;
     if recorded? == kept {
         Ok(())
@@ -55,19 +59,19 @@ fn fresh(workspace: &Path, record: &dyn Fn() -> Result<(), String>) -> Result<()
 
 fn run(args: &[String]) -> Result<(), String> {
     let command = check_command(args)?;
-    let workspace = std::env::var_os("BUILD_WORKSPACE_DIRECTORY")
+    let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
         .ok_or("BUILD_WORKSPACE_DIRECTORY is not set; run me with `bazel run`")?;
     fresh(&workspace, &|| bazel(&workspace, &command))
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = env::args().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("locks: {error}");
-            eprintln!("locks: refresh the lock with `{REFRESH}` and commit it");
+            drop(writeln!(io::stderr(), "locks: {error}"));
+            drop(writeln!(io::stderr(), "locks: refresh the lock with `{REFRESH}` and commit it"));
             ExitCode::FAILURE
         }
     }
@@ -75,6 +79,8 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use std::env;
+    use std::fs;
     use super::*;
 
     fn command(args: &[&str]) -> Result<Vec<String>, String> {
@@ -101,10 +107,10 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::var_os("TEST_TMPDIR")
-            .map_or_else(std::env::temp_dir, PathBuf::from)
+        let dir = env::var_os("TEST_TMPDIR")
+            .map_or_else(env::temp_dir, PathBuf::from)
             .join(name);
-        std::fs::create_dir_all(&dir).expect("scratch");
+        fs::create_dir_all(&dir).expect("scratch");
         dir
     }
 
@@ -116,14 +122,14 @@ mod tests {
             let lock = lock.clone();
             move || {
                 assert!(!lock.exists(), "the record starts without a lock");
-                std::fs::write(&lock, text).map_err(|error| error.to_string())
+                fs::write(&lock, text).map_err(|error| error.to_string())
             }
         };
-        std::fs::write(&lock, "old").expect("lock");
+        fs::write(&lock, "old").expect("lock");
         fresh(&dir, &record("old")).expect("same bytes");
         assert!(fresh(&dir, &record("new")).is_err());
-        assert_eq!(std::fs::read_to_string(&lock).expect("lock"), "old");
+        assert_eq!(fs::read_to_string(&lock).expect("lock"), "old");
         assert!(fresh(&dir, &|| Err("bazel failed".to_owned())).is_err());
-        assert_eq!(std::fs::read_to_string(&lock).expect("lock"), "old");
+        assert_eq!(fs::read_to_string(&lock).expect("lock"), "old");
     }
 }

@@ -1,13 +1,11 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp, unquote};
-use core::cmp::Ordering;
+use serde_json::Value;
+use std::cmp::Ordering;
 
-/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://fastapi.metacpan.org";
 
-/// Finds declared versions that have a newer release.
-#[inline]
 pub fn outdated(
     set: &str,
     cpanfiles: &[String],
@@ -46,7 +44,7 @@ fn declaration(line: &str) -> Option<(String, String)> {
     let literal = requirement.trim_start_matches(['>', '<', '=', '!', ' ']);
     let digits = literal.strip_prefix('v').unwrap_or(literal);
     digits
-        .starts_with(|character: char| character.is_ascii_digit())
+        .starts_with(|ch: char| ch.is_ascii_digit())
         .then(|| (name.to_owned(), literal.to_owned()))
 }
 
@@ -54,21 +52,19 @@ fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
     let json: serde_json::Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let version = match json.get("version") {
-        Some(&serde_json::Value::String(ref text)) => text.clone(),
-        Some(&serde_json::Value::Number(ref number)) => number.to_string(),
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Number(number)) => number.to_string(),
         _ => return Err(DxError::failure("no version")),
     };
     Ok((
         version,
-        json.get("date")
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned),
+        json.get("date").and_then(Value::as_str).map(str::to_owned),
         json.get("maturity").and_then(serde_json::Value::as_str) == Some("developer"),
     ))
 }
 
-fn version_cmp(first: &str, best: &str) -> Ordering {
-    semver_cmp(&dotted(first), &dotted(best))
+fn version_cmp(left: &str, right: &str) -> Ordering {
+    semver_cmp(&dotted(left), &dotted(right))
 }
 
 fn dotted(version: &str) -> String {
@@ -82,7 +78,7 @@ fn dotted(version: &str) -> String {
         return version.to_owned();
     }
     let mut padded = fraction.to_owned();
-    while !padded.len().is_multiple_of(3) {
+    while padded.len() % 3 != 0 {
         padded.push('0');
     }
     let segments: Vec<String> = padded
@@ -96,12 +92,15 @@ fn dotted(version: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
 
     const CPANFILE: &str = "requires 'Clone::PP', '== 1.09';\nrequires 'Carton', '== v1.0.35';\nrequires 'Fresh', '0.5';\nrequires 'NoVersion';\nrequires 'Gone', '1.0';\n  requires 'Dev', '>= 1.0';\n";
 
     fn api(url: &str) -> Result<String, DxError> {
         let path = url.strip_prefix("https://fastapi.metacpan.org/v1/module/");
-        let module = path.and_then(|part| part.split('?').next()).unwrap_or(url);
+        let module = path
+            .and_then(|path_item| path_item.split('?').next())
+            .unwrap_or(url);
         Ok(match module {
             "Clone::PP" => {
                 r#"{"version":"1.10","date":"2026-01-01T00:00:00","maturity":"released"}"#
@@ -144,7 +143,7 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|candidate| (candidate.package.as_str(), candidate.current.as_str(), candidate.latest.as_str()))
+            .map(|ch| (ch.package.as_str(), ch.current.as_str(), ch.latest.as_str()))
             .collect();
         assert_eq!(
             listed,
@@ -165,7 +164,10 @@ mod tests {
     fn developer_releases_need_the_prerelease_flag() {
         let only = ["Dev".to_owned()];
         let text = [CPANFILE.to_owned()];
-        assert!(outdated("perl", &text, &only, false, DEFAULT_BASE, &api).candidates.is_empty());
+        assert_eq!(
+            outdated("perl", &text, &only, false, DEFAULT_BASE, &api).candidates,
+            Vec::<Candidate>::new()
+        );
         let found = outdated("perl", &text, &only, true, DEFAULT_BASE, &api);
         assert!(found.candidates[0].prerelease);
     }

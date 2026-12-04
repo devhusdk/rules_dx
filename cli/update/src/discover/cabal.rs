@@ -1,22 +1,20 @@
 use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, semver_cmp};
-use alloc::collections::BTreeSet;
+use serde_json::Value;
+use std::collections::BTreeSet;
 use std::fs;
+use std::ops::Range;
 use std::path::Path;
-use core::ops::Range;
 
-/// Default registry base URL.
 pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(in crate) struct Depend {
-    pub bound: Range<usize>,
+pub(crate) struct Depend {
     pub name: String,
+    pub bound: Range<usize>,
 }
 
-/// Finds declared versions that have a newer release.
-#[inline]
 pub fn outdated(
     set: &str,
     cabal_files: &[String],
@@ -33,7 +31,7 @@ pub fn outdated(
     let pinned = freezes
         .iter()
         .flat_map(|text| frozen(text))
-        .filter(|&(ref name, _)| declared.contains(name));
+        .filter(|(name, _)| declared.contains(name));
     compare_declared(set, pinned, only, semver_cmp, |name| {
         let url = format!("{base}/package/{name}/preferred");
         let latest = fetch.get(&url).and_then(|body| newest(&body))?;
@@ -62,8 +60,8 @@ fn frozen(text: &str) -> Vec<(String, String)> {
     constraints
         .split(',')
         .filter_map(|entry| {
-            let entry_next = entry.trim();
-            let (name, version) = entry_next.strip_prefix("any.")?.split_once("==")?;
+            let entry = entry.trim();
+            let (name, version) = entry.strip_prefix("any.")?.split_once("==")?;
             Some((name.trim().to_owned(), version.trim().to_owned()))
         })
         .collect()
@@ -73,22 +71,22 @@ fn newest(body: &str) -> Result<String, DxError> {
     let json: serde_json::Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     json.get("normal-version")
-        .and_then(serde_json::Value::as_array)
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|version| version.as_str())
-        .max_by(|left, right| semver_cmp(left, right))
+        .max_by(|first, second| semver_cmp(first, second))
         .map(str::to_owned)
         .ok_or_else(|| DxError::failure("no preferred version"))
 }
 
-pub(in crate) fn build_depends(text: &str) -> Vec<Depend> {
+pub(crate) fn build_depends(text: &str) -> Vec<Depend> {
     let mut out = Vec::new();
     let mut offset = 0;
     let mut field_indent: Option<usize> = None;
     let mut entry: Option<(usize, usize)> = None;
-    let mut finish = |pending: &mut Option<(usize, usize)>| {
-        if let Some((start, end)) = pending.take()
+    let mut finish = |entry: &mut Option<(usize, usize)>| {
+        if let Some((start, end)) = entry.take()
             && let Some(depend) = parse_entry(text, start, end)
         {
             out.push(depend);
@@ -98,7 +96,10 @@ pub(in crate) fn build_depends(text: &str) -> Vec<Depend> {
         let body = line.trim_end_matches(['\n', '\r']);
         let trimmed = body.trim_start();
         let indent = body.len().saturating_sub(trimmed.len());
-        let content = comment_start(body).map_or(body, |cut| body.get(..cut).unwrap_or(body));
+        let mut content = body;
+        if let Some(cut) = comment_start(body) {
+            content = body.get(..cut).unwrap_or(body);
+        }
         let continues = field_indent.is_some_and(|field| indent > field)
             || trimmed.is_empty()
             || trimmed.starts_with("--");
@@ -117,7 +118,7 @@ pub(in crate) fn build_depends(text: &str) -> Vec<Depend> {
         }
         if field_indent.is_some() {
             let mut start = from;
-            for (at, ch) in content.char_indices().filter(|&(at, _)| at >= from) {
+            for (at, ch) in content.char_indices().filter(|(at, _)| *at >= from) {
                 if ch == ',' {
                     extend(
                         text,
@@ -172,19 +173,19 @@ fn extend(text: &str, entry: &mut Option<(usize, usize)>, start: usize, end: usi
 fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
     let piece = text.get(start..end)?;
     let lead = piece.len().saturating_sub(piece.trim_start().len());
-    let piece_next = piece.trim();
-    let name_end = piece_next
-        .find(|character: char| character.is_whitespace() || matches!(character, '<' | '>' | '=' | '^' | '!'))
-        .unwrap_or(piece_next.len());
-    let name = piece_next.get(..name_end)?;
+    let piece = piece.trim();
+    let name_end = piece
+        .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '=' | '^' | '!'))
+        .unwrap_or(piece.len());
+    let name = piece.get(..name_end)?;
     if name.is_empty()
         || !name
             .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | ':'))
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | ':'))
     {
         return None;
     }
-    let rest = piece_next.get(name_end..)?;
+    let rest = piece.get(name_end..)?;
     let gap = rest.len().saturating_sub(rest.trim_start().len());
     let bound_start = start
         .saturating_add(lead)
@@ -196,10 +197,7 @@ fn parse_entry(text: &str, start: usize, end: usize) -> Option<Depend> {
     })
 }
 
-/// Cabal package files next to each project.
-#[inline]
-#[must_use]
-pub fn files(workspace: &Path, projects: &[String]) -> Vec<String> {
+pub fn cabal_files(workspace: &Path, projects: &[String]) -> Vec<String> {
     let mut files = Vec::new();
     for project in projects {
         let dir = project.rsplit_once('/').map_or("", |(dir, _)| dir);
@@ -227,6 +225,9 @@ pub fn files(workspace: &Path, projects: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discover::Candidate;
+    use crate::discover::LookupError;
+    use dx_ecosystems::Ecosystem;
 
     const CABAL: &str = "name: demo\nlibrary\n  build-depends: base, safe ==0.3.21, split ==0.2.5\n  -- note, ignored\n  default-language: Haskell2010\n";
     const FREEZE: &str = "constraints: any.base ==4.20.2.0,\n             any.safe ==0.3.21,\n             any.split ==0.2.5,\n             any.text ==2.1.2\nindex-state: hackage.haskell.org 2026-09-30T23:43:34Z\n";
@@ -260,10 +261,16 @@ mod tests {
         let listed: Vec<_> = found
             .candidates
             .iter()
-            .map(|candidate| (candidate.package.as_str(), candidate.current.as_str(), candidate.latest.as_str()))
+            .map(|cand| {
+                (
+                    cand.package.as_str(),
+                    cand.current.as_str(),
+                    cand.latest.as_str(),
+                )
+            })
             .collect();
         assert_eq!(listed, [("safe", "0.3.21", "0.3.22")]);
-        assert!(found.errors.is_empty());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
     }
 
     #[test]
@@ -285,7 +292,7 @@ mod tests {
             DEFAULT_BASE,
             &fail,
         );
-        assert!(found.candidates.is_empty());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
         assert_eq!(found.errors.len(), 1);
     }
 
@@ -317,7 +324,7 @@ mod tests {
     fn cabal_files_lists_the_packages_next_to_each_project_sorted() {
         let dir = dx_test_scratch::scratch("cabal_files").unwrap();
         let root = dir.path();
-        let project = dx_ecosystems::Ecosystem::Cabal.manifest_name();
+        let project = Ecosystem::Cabal.manifest_name();
         let nested = format!("sub/{project}");
         for (path, text) in [
             (project, "packages: .\n"),
@@ -329,9 +336,9 @@ mod tests {
         ] {
             dx_test_scratch::write(root, path, text).unwrap();
         }
-        let projects = [project.to_owned(), nested];
+        let projects = [project.to_owned(), nested.clone()];
         assert_eq!(
-            files(root, &projects),
+            cabal_files(root, &projects),
             vec!["alpha.CABAL", "sub/beta.cabal", "zeta.cabal"]
         );
     }

@@ -11,7 +11,7 @@ const SYMBOLIZED: &str = "0x10\nm.greet\n/w/src/greet.zig:2:5\n\n\
 fn marks_a_line_run_when_any_pc_on_it_ran() {
     assert_eq!(
         sancov_to_lcov(PCS, SYMBOLIZED),
-        Ok("SF:/w/src/greet.zig\nDA:2,1\nDA:3,0\nLF:2\nLH:1\nend_of_record\n".to_string())
+        Ok("SF:/w/src/greet.zig\nDA:2,1\nDA:3,0\nLF:2\nLH:1\nend_of_record\n".to_owned())
     );
 }
 

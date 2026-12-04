@@ -10,6 +10,9 @@ use std::process::Command;
 
 use dx_test_scratch::{TempDir, scratch};
 use dx_testing::{env_file, resolve_runfiles};
+use std::env;
+use std::fs;
+use std::str;
 
 struct Out {
     code: i32,
@@ -53,21 +56,21 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
 }
 
 fn read(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
 fn write(path: &Path, text: &str) {
-    std::fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    fs::write(path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
 fn tree(dir: &Path, root: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
-    for entry in std::fs::read_dir(dir).expect("read_dir") {
+    for entry in fs::read_dir(dir).expect("read_dir") {
         let path = entry.expect("entry").path();
         if path.is_dir() {
             tree(&path, root, out);
         } else {
             let rel = path.strip_prefix(root).expect("under root").to_path_buf();
-            out.insert(rel, std::fs::read(&path).expect("read"));
+            out.insert(rel, fs::read(&path).expect("read"));
         }
     }
 }
@@ -83,8 +86,8 @@ fn setup(name: &str) -> (TempDir, PathBuf, PathBuf) {
     let base = guard.path().to_path_buf();
     let home = base.join("home");
     let root = base.join("app");
-    std::fs::create_dir_all(&home).expect("home");
-    std::fs::create_dir_all(&root).expect("root");
+    fs::create_dir_all(&home).expect("home");
+    fs::create_dir_all(&root).expect("root");
     (guard, root, home)
 }
 
@@ -191,7 +194,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
     let (_guard, root, home) = setup("adopt-upgrade");
     init(&root, &home);
     let stub_dir = root.parent().expect("base").join("stub");
-    std::fs::create_dir_all(&stub_dir).expect("stub dir");
+    fs::create_dir_all(&stub_dir).expect("stub dir");
     let stub = stub_dir.join("bazel");
     dx_testing::executable_script(
         &stub,
@@ -226,10 +229,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
     let kept = || {
         let mut files = BTreeMap::new();
         for rel in [".bazelrc", ".gitignore", ".dx/bazelrc"] {
-            files.insert(
-                PathBuf::from(rel),
-                std::fs::read(root.join(rel)).expect(rel),
-            );
+            files.insert(PathBuf::from(rel), fs::read(root.join(rel)).expect(rel));
         }
         files
     };
@@ -263,15 +263,15 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         "{:?}",
         before.keys()
     );
-    for entry in std::fs::read_dir(&dot_dx).expect("read .dx") {
+    for entry in fs::read_dir(&dot_dx).expect("read .dx") {
         let path = entry.expect("entry").path();
         if path.file_name().is_some_and(|name| name == "pins") {
             continue;
         }
         if path.is_dir() {
-            std::fs::remove_dir_all(&path).expect("remove dir");
+            fs::remove_dir_all(&path).expect("remove dir");
         } else {
-            std::fs::remove_file(&path).expect("remove file");
+            fs::remove_file(&path).expect("remove file");
         }
     }
     let out = dx(&root, &home, &["config"]);
@@ -279,7 +279,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
     let after = generated();
     assert_eq!(before, after);
     for (path, bytes) in &after {
-        let text = std::str::from_utf8(bytes).expect("utf-8");
+        let text = str::from_utf8(bytes).expect("utf-8");
         assert!(!text.trim().is_empty(), "{} is empty", path.display());
     }
     let paths: Vec<String> = after
@@ -314,19 +314,19 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     ];
     let mut originals = BTreeMap::new();
     for name in names {
-        let rel = std::env::var(format!(
+        let rel = env::var(format!(
             "DX_POLYGLOT_{}",
             name.replace(['.', '-'], "_").to_uppercase()
         ))
         .unwrap_or_else(|_| panic!("missing path for {name}"));
-        let text = std::fs::read(resolve_runfiles(&rel)).expect("read fixture");
-        std::fs::write(root.join(name), &text).expect("stage fixture");
+        let text = fs::read(resolve_runfiles(&rel)).expect("read fixture");
+        fs::write(root.join(name), &text).expect("stage fixture");
         originals.insert(name, text);
     }
     init(&root, &home);
     for (name, text) in &originals {
         assert_eq!(
-            &std::fs::read(root.join(name)).expect("read"),
+            &fs::read(root.join(name)).expect("read"),
             text,
             "init changed {name}"
         );

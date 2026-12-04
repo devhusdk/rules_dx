@@ -1,4 +1,25 @@
-use quality_adapter::parsers::{self, FileFinding};
+use quality_adapter::parsers::buildifier::parse_buildifier;
+use quality_adapter::parsers::chktex::parse_chktex;
+use quality_adapter::parsers::clang_format::parse_clang_format;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
+use quality_adapter::parsers::dart_format::parse_dart_format;
+use quality_adapter::parsers::docstrfmt::parse_docstrfmt;
+use quality_adapter::parsers::dscanner::parse_dscanner;
+use quality_adapter::parsers::fortitude::parse_fortitude;
+use quality_adapter::parsers::gersemi::parse_gersemi;
+use quality_adapter::parsers::gofumpt::parse_gofumpt;
+use quality_adapter::parsers::julia_format::parse_julia_format;
+use quality_adapter::parsers::latexindent::parse_latexindent;
+use quality_adapter::parsers::mbake::parse_mbake;
+use quality_adapter::parsers::qmlformat::parse_qmlformat;
+use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
+use quality_adapter::parsers::staticcheck::parse_staticcheck;
+use quality_adapter::parsers::swift_format::parse_swift_format;
+use quality_adapter::parsers::swift_lint::parse_swift_lint;
+use quality_adapter::parsers::tinymist::parse_tinymist;
+use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
+use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::zig_guard;
 
 use super::check::{CheckCall, ToolDef, in_file};
@@ -66,7 +87,7 @@ fn zig_ast_check(
         |out, name| {
             parsed(
                 call.tool_id,
-                parsers::parse_zig_ast_check(&out.stdout, &out.stderr, out.code, &[name]),
+                parse_zig_ast_check(&out.stdout, &out.stderr, out.code, &[name]),
             )
         },
     )?;
@@ -97,7 +118,7 @@ fn buildifier(
         |out, names| {
             parsed(
                 call.tool_id,
-                parsers::parse_buildifier(&out.stdout, &out.stderr, names),
+                parse_buildifier(&out.stdout, &out.stderr, names),
             )
         },
     )?;
@@ -129,7 +150,7 @@ fn qmlformat(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFind
         };
         let found = parsed(
             call.tool_id,
-            parsers::parse_qmlformat(&stdout, out.code, &input, workspace),
+            parse_qmlformat(&stdout, out.code, &input, workspace),
         )?;
         for mut item in found {
             item.file = absolute.to_string_lossy().into_owned();
@@ -152,9 +173,9 @@ fn lf_only(bytes: &[u8]) -> Vec<u8> {
 
 fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let view = if call.capability == "typecheck" {
-        parsers::QmllintView::Typecheck
+        QmllintView::Typecheck
     } else {
-        parsers::QmllintView::Lint
+        QmllintView::Lint
     };
     let pairs = &call.staged.pairs;
     if !call.tool.upstream_diagnostics.is_empty() {
@@ -172,7 +193,7 @@ fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let out = run(backend, call, &invocation)?;
     parsed(
         call.tool_id,
-        parsers::parse_qmllint(&out.stdout, out.code, &strs, view),
+        parse_qmllint(&out.stdout, out.code, &strs, view),
     )
 }
 
@@ -188,7 +209,7 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
         )?;
         return parsed(
             tool_id,
-            parsers::parse_dart_format(&out.stdout, &out.stderr, out.code, &strs),
+            parse_dart_format(&out.stdout, &out.stderr, out.code, &strs),
         );
     }
     let root = std::fs::canonicalize(call.staged.scratch.root())
@@ -212,13 +233,13 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
     let invocation = commands::dart_analyze(&call.tool.binary, &cache, &options, &file_refs);
     let out = run(backend, call, &invocation)?;
     let view = if call.capability == "typecheck" {
-        parsers::DartAnalyzeView::Typecheck
+        DartAnalyzeView::Typecheck
     } else {
-        parsers::DartAnalyzeView::Lint
+        DartAnalyzeView::Lint
     };
     let found = parsed(
         tool_id,
-        parsers::parse_dart_analyze(
+        parse_dart_analyze(
             &out.stdout,
             &out.stderr,
             out.code,
@@ -243,7 +264,7 @@ fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>,
     Ok(owned)
 }
 
-pub(in super) const TOOLS: &[ToolDef] = &[
+pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "buildifier",
         run: buildifier,
@@ -257,7 +278,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = run(backend, call, &invocation)?;
             parsed(
                 call.tool_id,
-                parsers::parse_clang_format(&out.stderr, out.code, &strs),
+                parse_clang_format(&out.stderr, out.code, &strs),
             )
         },
     },
@@ -272,10 +293,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 call,
                 &commands::gofumpt_check(&call.tool.binary, &refs, lang),
             )?;
-            parsed(
-                call.tool_id,
-                parsers::parse_gofumpt(&out.stdout, out.code, &strs),
-            )
+            parsed(call.tool_id, parse_gofumpt(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -311,7 +329,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = run(backend, call, &invocation)?;
             parsed(
                 call.tool_id,
-                parsers::parse_staticcheck(&out.stdout, out.code, &strs),
+                parse_staticcheck(&out.stdout, out.code, &strs),
             )
         },
     },
@@ -342,7 +360,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let free_strs: Vec<&str> = free_form.iter().filter_map(|p| p.to_str()).collect();
             parsed(
                 call.tool_id,
-                parsers::parse_fortitude(&out.stdout, out.code, &free_strs),
+                parse_fortitude(&out.stdout, out.code, &free_strs),
             )
         },
     },
@@ -353,10 +371,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let invocation = commands::dscanner_check(&call.tool.binary, &refs);
             let out = run(backend, call, &invocation)?;
-            parsed(
-                call.tool_id,
-                parsers::parse_dscanner(&out.stdout, out.code, &strs),
-            )
+            parsed(call.tool_id, parse_dscanner(&out.stdout, out.code, &strs))
         },
     },
     ToolDef {
@@ -374,7 +389,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 let out = run(backend, call, &invocation)?;
                 findings.extend(parsed(
                     call.tool_id,
-                    parsers::parse_tinymist(&out.stdout, &out.stderr, out.code, &strs),
+                    parse_tinymist(&out.stdout, &out.stderr, out.code, &strs),
                 )?);
             }
             Ok(findings)
@@ -397,7 +412,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 let name = absolute.to_string_lossy();
                 findings.extend(parsed(
                     call.tool_id,
-                    parsers::parse_swift_format(&out.stdout, &out.stderr, out.code, &input, &name),
+                    parse_swift_format(&out.stdout, &out.stderr, out.code, &input, &name),
                 )?);
             }
             Ok(findings)
@@ -416,7 +431,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             )?;
             parsed(
                 call.tool_id,
-                parsers::parse_swift_lint(&out.stdout, &out.stderr, out.code, &strs),
+                parse_swift_lint(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -433,7 +448,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = run(backend, call, &invocation)?;
             parsed(
                 call.tool_id,
-                parsers::parse_julia_format(&out.stdout, &out.stderr, out.code, &strs),
+                parse_julia_format(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -453,7 +468,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             )?;
             parsed(
                 call.tool_id,
-                parsers::parse_zig_fmt(&out.stdout, &out.stderr, out.code, &strs),
+                parse_zig_fmt(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -467,7 +482,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 |out, name| {
                     parsed(
                         call.tool_id,
-                        parsers::parse_chktex(&out.stdout, &out.stderr, out.code, &[name]),
+                        parse_chktex(&out.stdout, &out.stderr, out.code, &[name]),
                     )
                 },
             )
@@ -484,7 +499,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
                 |out, name| {
                     parsed(
                         call.tool_id,
-                        parsers::parse_latexindent(&out.stdout, &out.stderr, out.code, &[name]),
+                        parse_latexindent(&out.stdout, &out.stderr, out.code, &[name]),
                     )
                 },
             )
@@ -500,7 +515,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = run(backend, call, &invocation)?;
             parsed(
                 call.tool_id,
-                parsers::parse_gersemi(&out.stdout, &out.stderr, out.code, &strs),
+                parse_gersemi(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -514,7 +529,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = run(backend, call, &invocation)?;
             parsed(
                 call.tool_id,
-                parsers::parse_docstrfmt(&out.stdout, &out.stderr, out.code, &strs),
+                parse_docstrfmt(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },
@@ -528,7 +543,7 @@ pub(in super) const TOOLS: &[ToolDef] = &[
             let out = run(backend, call, &invocation)?;
             parsed(
                 call.tool_id,
-                parsers::parse_mbake(&out.stdout, &out.stderr, out.code, &strs),
+                parse_mbake(&out.stdout, &out.stderr, out.code, &strs),
             )
         },
     },

@@ -1,17 +1,110 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
 pub mod json;
 pub mod tool;
 
-pub use doc_ir_proto::dx::documentation::v1 as proto;
-use proto::{DocIr, Symbol};
-use std::fmt::Write as _;
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::fmt::Write as _;
 
 use dx_path::proto_validate::{
     OrderViolation, check_sorted_next, decode_with_validation, encode_with_validation,
 };
 use dx_path::reject_reason;
+pub use doc_ir_proto::dx::documentation::v1 as proto;
+use proto::{DocIr, Symbol};
 
+/// Why a shard was rejected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// An alias equals another symbol id or alias.
+    AliasCollision {
+        /// The symbol that owns the alias.
+        id: String,
+        /// The colliding alias.
+        alias: String,
+        /// The id or owner that already claims it.
+        other: String,
+    },
+    /// The bytes did not decode.
+    Decode(String),
+    /// An alias is listed twice.
+    DuplicateAlias {
+        /// The symbol that owns the alias.
+        id: String,
+        /// The repeated alias.
+        alias: String,
+    },
+    /// An extension key is listed twice.
+    DuplicateExtension {
+        /// The symbol that owns the extension.
+        id: String,
+        /// The repeated key.
+        key: String,
+    },
+    /// A symbol id is listed twice.
+    DuplicateSymbolId {
+        /// The repeated id.
+        id: String,
+    },
+    /// The language is empty.
+    EmptyLanguage,
+    /// The package is empty.
+    EmptyPackage,
+    /// A symbol id is empty.
+    EmptySymbolId {
+        /// The position of the symbol.
+        index: usize,
+    },
+    /// An alias does not start with the shard prefix.
+    ForeignAlias {
+        /// The symbol that owns the alias.
+        id: String,
+        /// The foreign alias.
+        alias: String,
+    },
+    /// An event or slot has no component parent, or a component has a parent.
+    OrphanMember {
+        /// The member symbol.
+        id: String,
+        /// The parents it lists.
+        parent: String,
+    },
+    /// A display name holds a control character.
+    UnsafeDisplayName {
+        /// The symbol with the display name.
+        id: String,
+    },
+    /// A source path is not safe.
+    UnsafeSourcePath {
+        /// The symbol with the source.
+        id: String,
+        /// The rejected path.
+        path: String,
+        /// Why the path was rejected.
+        reason: &'static str,
+    },
+    /// Aliases are not sorted.
+    UnsortedAliases {
+        /// The symbol that owns the aliases.
+        id: String,
+    },
+    /// Extensions are not sorted.
+    UnsortedExtensions {
+        /// The symbol that owns the extensions.
+        id: String,
+    },
+    /// Symbols are not sorted by id.
+    UnsortedSymbols {
+        /// The first id out of order.
+        id: String,
+    },
+}
+
+/// Escapes every byte outside letters, digits and `_` as `~XX`.
+#[inline]
 #[must_use]
 pub fn escape_segment(segment: &str) -> String {
     let mut out = String::with_capacity(segment.len());
@@ -25,75 +118,26 @@ pub fn escape_segment(segment: &str) -> String {
     out
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Error {
-    Decode(String),
-    EmptyLanguage,
-    EmptyPackage,
-    EmptySymbolId {
-        index: usize,
-    },
-    DuplicateSymbolId {
-        id: String,
-    },
-    UnsortedSymbols {
-        id: String,
-    },
-    UnsafeSourcePath {
-        id: String,
-        path: String,
-        reason: &'static str,
-    },
-    UnsortedExtensions {
-        id: String,
-    },
-    DuplicateExtension {
-        id: String,
-        key: String,
-    },
-    UnsortedAliases {
-        id: String,
-    },
-    DuplicateAlias {
-        id: String,
-        alias: String,
-    },
-    ForeignAlias {
-        id: String,
-        alias: String,
-    },
-    AliasCollision {
-        id: String,
-        alias: String,
-        other: String,
-    },
-    UnsafeDisplayName {
-        id: String,
-    },
-    OrphanMember {
-        id: String,
-        parent: String,
-    },
+/// Escapes a symbol id segment.
+#[inline]
+#[must_use]
+pub fn escape_id_segment(segment: &str) -> String {
+    escape_segment(segment)
 }
 
+/// Returns why a source path is unsafe, or `None` when it is fine.
+#[inline]
 #[must_use]
 pub fn source_path_reason(file: &str) -> Option<&'static str> {
     reject_reason(file)
 }
 
-#[must_use]
-pub fn escape_id_segment(segment: &str) -> String {
-    let mut out = String::with_capacity(segment.len());
-    for byte in segment.bytes() {
-        if byte.is_ascii_alphanumeric() || byte == b'_' {
-            out.push(char::from(byte));
-        } else {
-            write!(out, "~{byte:02X}").unwrap_or_default();
-        }
-    }
-    out
-}
-
+/// Checks a shard.
+///
+/// # Errors
+///
+/// Fails on the first rule the shard breaks.
+#[inline]
 pub fn validate_shard(shard: &DocIr) -> Result<(), Error> {
     if shard.language.is_empty() {
         return Err(Error::EmptyLanguage);
@@ -125,23 +169,23 @@ pub fn validate_shard(shard: &DocIr) -> Result<(), Error> {
 }
 
 fn validate_alias_collisions(shard: &DocIr) -> Result<(), Error> {
-    let ids: std::collections::BTreeSet<&str> = shard
+    let ids: BTreeSet<&str> = shard
         .symbols
         .iter()
         .map(|symbol| symbol.id.as_str())
         .collect();
-    let mut claimed: std::collections::BTreeMap<&str, &str> = std::collections::BTreeMap::new();
+    let mut claimed: BTreeMap<&str, &str> = BTreeMap::new();
     for symbol in &shard.symbols {
         let Some(relations) = symbol.relations.as_ref() else {
             continue;
         };
         for alias in &relations.reexported_as {
-            let other = if ids.contains(alias.as_str()) {
+            let collision = if ids.contains(alias.as_str()) {
                 Some(alias.as_str())
             } else {
                 claimed.insert(alias.as_str(), symbol.id.as_str())
             };
-            if let Some(other) = other {
+            if let Some(other) = collision {
                 return Err(Error::AliasCollision {
                     id: symbol.id.clone(),
                     alias: alias.clone(),
@@ -161,31 +205,33 @@ fn validate_component_members(shard: &DocIr) -> Result<(), Error> {
             .find(|symbol| symbol.id == id)
             .map(|symbol| symbol.kind)
     };
+    let component = i32::from(proto::SymbolKind::Component);
+    let event = i32::from(proto::SymbolKind::Event);
+    let slot = i32::from(proto::SymbolKind::Slot);
     for symbol in &shard.symbols {
         let parents: &[String] = symbol
             .relations
             .as_ref()
             .map_or(&[], |relations| relations.member_of.as_slice());
-        if symbol.kind == proto::SymbolKind::Component as i32 {
-            if let Some(parent) = parents.first() {
-                return Err(Error::OrphanMember {
-                    id: symbol.id.clone(),
-                    parent: parent.clone(),
-                });
+        match symbol.kind {
+            kind if kind == component => {
+                if let Some(parent) = parents.first() {
+                    return Err(Error::OrphanMember {
+                        id: symbol.id.clone(),
+                        parent: parent.clone(),
+                    });
+                }
             }
-        } else if symbol.kind == proto::SymbolKind::Event as i32
-            || symbol.kind == proto::SymbolKind::Slot as i32
-        {
-            let component = proto::SymbolKind::Component as i32;
-            match parents {
-                [parent] if kind_of(parent) == Some(component) => {}
+            kind if kind == event || kind == slot => match parents {
+                &[ref parent] if kind_of(parent) == Some(component) => {}
                 _ => {
                     return Err(Error::OrphanMember {
                         id: symbol.id.clone(),
                         parent: parents.join(","),
                     });
                 }
-            }
+            },
+            _ => {}
         }
     }
     Ok(())
@@ -261,10 +307,22 @@ fn validate_aliases(symbol: &Symbol, prefix: &str) -> Result<(), Error> {
     Ok(())
 }
 
+/// Validates a shard and encodes it.
+///
+/// # Errors
+///
+/// Fails when the shard does not validate.
+#[inline]
 pub fn encode_shard(shard: &DocIr) -> Result<Vec<u8>, Error> {
     encode_with_validation(shard, validate_shard)
 }
 
+/// Decodes a shard and validates it.
+///
+/// # Errors
+///
+/// Fails when the bytes do not decode or the shard does not validate.
+#[inline]
 pub fn decode_shard(bytes: &[u8]) -> Result<DocIr, Error> {
     decode_with_validation(bytes, validate_shard, Error::Decode)
 }
@@ -272,6 +330,8 @@ pub fn decode_shard(bytes: &[u8]) -> Result<DocIr, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use prost::Message as _;
+    use proto::{Extension, Param, Relations, Returns, SourceRef, SymbolKind, Visibility};
 
     #[test]
     fn escape_segment_keeps_word_bytes_and_hex_escapes_the_rest() {
@@ -280,11 +340,8 @@ mod tests {
             escape_segment("scale(double,double)"),
             "scale~28double~2Cdouble~29"
         );
-        assert_eq!(escape_segment("é"), "~C3~A9");
+        assert_eq!(escape_segment("\u{e9}"), "~C3~A9");
     }
-    use prost::Message;
-    use proto::{Extension, Param, Relations, Returns, SourceRef, SymbolKind, Visibility};
-
     #[test]
     fn segments_escape_every_byte_outside_the_word_set() {
         for (raw, escaped) in [
@@ -295,7 +352,7 @@ mod tests {
             ("[]", "~5B~5D"),
             ("<=>", "~3C~3D~3E"),
             ("~", "~7E"),
-            ("été", "~C3~A9t~C3~A9"),
+            ("\u{e9}t\u{e9}", "~C3~A9t~C3~A9"),
             ("`", "~60"),
         ] {
             assert_eq!(escape_id_segment(raw), escaped, "{raw}");
@@ -308,7 +365,7 @@ mod tests {
             package: "mylib".to_owned(),
             symbols: vec![Symbol {
                 id: "python:mylib:AccountService.create".to_owned(),
-                kind: SymbolKind::Method as i32,
+                kind: i32::from(SymbolKind::Method),
                 signature_text: "def create(self, input: AccountInput) -> Account".to_owned(),
                 doc_markdown: "Creates a new account.".to_owned(),
                 params: vec![Param {
@@ -326,7 +383,7 @@ mod tests {
                     line: 42,
                     generated: false,
                 }),
-                visibility: Visibility::Public as i32,
+                visibility: i32::from(Visibility::Public),
                 relations: Some(Relations {
                     member_of: vec!["python:mylib:AccountService".to_owned()],
                     implements: vec![],
@@ -346,7 +403,7 @@ mod tests {
         assert_eq!(decode_shard(&bytes).unwrap(), shard);
         assert_eq!(encode_shard(&shard).unwrap(), bytes);
         assert_eq!(example_shard().symbols[0].display_name, "");
-        assert!(encode_shard(&example_shard()).is_ok());
+        drop(encode_shard(&example_shard()).unwrap());
     }
 
     #[test]
@@ -377,12 +434,12 @@ mod tests {
     #[test]
     fn a_variable_symbol_roundtrips() {
         let mut shard = example_shard();
-        shard.symbols[0].kind = SymbolKind::Variable as i32;
+        shard.symbols[0].kind = i32::from(SymbolKind::Variable);
         shard.symbols[0].relations = None;
         let bytes = encode_shard(&shard).unwrap();
         let decoded = decode_shard(&bytes).unwrap();
         assert_eq!(decoded.symbols[0].kind(), SymbolKind::Variable);
-        assert_eq!(SymbolKind::Variable as i32, 13);
+        assert_eq!(i32::from(SymbolKind::Variable), 13i32);
         assert_eq!(decoded, shard);
     }
 
@@ -567,9 +624,9 @@ mod tests {
         let mut shard = example_shard();
         let make = |id: &str, kind: SymbolKind, parent: Option<&str>| Symbol {
             id: format!("vue:mylib:{id}"),
-            kind: kind as i32,
-            relations: parent.map(|parent| Relations {
-                member_of: vec![format!("vue:mylib:{parent}")],
+            kind: i32::from(kind),
+            relations: parent.map(|name| Relations {
+                member_of: vec![format!("vue:mylib:{name}")],
                 ..Relations::default()
             }),
             ..Symbol::default()
@@ -604,10 +661,13 @@ mod tests {
             })
         );
         let mut wrong = component_shard();
-        wrong.symbols[0].kind = SymbolKind::Class as i32;
+        wrong.symbols[0].kind = i32::from(SymbolKind::Class);
         assert!(matches!(
             encode_shard(&wrong),
-            Err(Error::OrphanMember { .. })
+            Err(Error::OrphanMember {
+                id: _,
+                parent: _
+            })
         ));
     }
 
@@ -630,8 +690,8 @@ mod tests {
     #[test]
     fn reexport_aliases_must_be_sorted_unique_and_in_the_shard() {
         let mut shard = example_shard();
-        let relations = shard.symbols[0].relations.as_mut().unwrap();
-        relations.reexported_as = vec!["python:mylib:b".to_owned(), "python:mylib:a".to_owned()];
+        let relations_0 = shard.symbols[0].relations.as_mut().unwrap();
+        relations_0.reexported_as = vec!["python:mylib:b".to_owned(), "python:mylib:a".to_owned()];
         assert_eq!(
             encode_shard(&shard),
             Err(Error::UnsortedAliases {
@@ -639,8 +699,8 @@ mod tests {
             })
         );
 
-        let relations = shard.symbols[0].relations.as_mut().unwrap();
-        relations.reexported_as = vec!["python:mylib:a".to_owned(), "python:mylib:a".to_owned()];
+        let relations_1 = shard.symbols[0].relations.as_mut().unwrap();
+        relations_1.reexported_as = vec!["python:mylib:a".to_owned(), "python:mylib:a".to_owned()];
         assert_eq!(
             encode_shard(&shard),
             Err(Error::DuplicateAlias {
@@ -650,8 +710,8 @@ mod tests {
         );
 
         for foreign in ["python:other:a", "rust:mylib:a", "python:mylib:"] {
-            let relations = shard.symbols[0].relations.as_mut().unwrap();
-            relations.reexported_as = vec![foreign.to_owned()];
+            let relations_2 = shard.symbols[0].relations.as_mut().unwrap();
+            relations_2.reexported_as = vec![foreign.to_owned()];
             assert_eq!(
                 encode_shard(&shard),
                 Err(Error::ForeignAlias {
@@ -662,8 +722,8 @@ mod tests {
             );
         }
 
-        let relations = shard.symbols[0].relations.as_mut().unwrap();
-        relations.reexported_as = vec!["python:mylib:a".to_owned(), "python:mylib:b".to_owned()];
+        let relations_3 = shard.symbols[0].relations.as_mut().unwrap();
+        relations_3.reexported_as = vec!["python:mylib:a".to_owned(), "python:mylib:b".to_owned()];
         let bytes = encode_shard(&shard).unwrap();
         assert_eq!(decode_shard(&bytes).unwrap(), shard);
     }
@@ -684,12 +744,12 @@ mod tests {
             })
         );
 
-        let mut shard = example_shard();
-        let mut other = shard.symbols[0].clone();
-        other.id = "python:mylib:other".to_owned();
-        shard.symbols.push(other);
+        let mut second = example_shard();
+        let mut extra = second.symbols[0].clone();
+        extra.id = "python:mylib:other".to_owned();
+        second.symbols.push(extra);
         assert_eq!(
-            encode_shard(&shard),
+            encode_shard(&second),
             Err(Error::AliasCollision {
                 id: "python:mylib:other".to_owned(),
                 alias: "python:mylib:create".to_owned(),
@@ -697,9 +757,9 @@ mod tests {
             })
         );
 
-        shard.symbols[1].relations.as_mut().unwrap().reexported_as =
+        second.symbols[1].relations.as_mut().unwrap().reexported_as =
             vec!["python:mylib:other_alias".to_owned()];
-        let bytes = encode_shard(&shard).unwrap();
-        assert_eq!(decode_shard(&bytes).unwrap(), shard);
+        let bytes = encode_shard(&second).unwrap();
+        assert_eq!(decode_shard(&bytes).unwrap(), second);
     }
 }

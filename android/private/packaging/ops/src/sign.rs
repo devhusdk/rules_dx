@@ -1,3 +1,8 @@
+//! The sign-apk and sign-aab subcommands.
+
+use std::env::{self, consts::EXE_SUFFIX};
+use std::fs;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -6,14 +11,24 @@ use crate::util::{
     scratch_beside, usage,
 };
 
-pub const PREFIX: &str = "dx-android-sign";
-
+pub(crate) const PREFIX: &str = "dx-android-sign";
 const SCHEMES: [&str; 4] = ["v1", "v2", "v3", "v4"];
 
-fn var(name: &str) -> String {
-    std::env::var(name).unwrap_or_default()
+struct Key {
+    alias: String,
+    entry_pass: Option<PathBuf>,
+    keystore: PathBuf,
+    store_pass: PathBuf,
 }
 
+fn discard(_command: &Command) {}
+
+fn var(name: &str) -> String {
+    env::var(name).unwrap_or_default()
+}
+
+/// Returns the last `--name=value` value for a flag.
+#[inline]
 #[must_use]
 pub fn flag(args: &[String], flag: &str) -> String {
     args.iter()
@@ -41,13 +56,6 @@ fn need(name: &str, hint: &str) -> Result<String, Failure> {
     Ok(value)
 }
 
-struct Key {
-    keystore: PathBuf,
-    store_pass: PathBuf,
-    key_pass: Option<PathBuf>,
-    alias: String,
-}
-
 fn key(keystore_hint: &str) -> Result<Key, Failure> {
     let keystore = need("DX_SIGN_KEYSTORE", keystore_hint)?;
     let store_pass = need(
@@ -58,7 +66,7 @@ fn key(keystore_hint: &str) -> Result<Key, Failure> {
     Ok(Key {
         keystore: caller_path(&keystore),
         store_pass: caller_path(&store_pass),
-        key_pass: key_pass.map(|value| caller_path(&value)),
+        entry_pass: key_pass.map(|value| caller_path(&value)),
         alias: var("DX_SIGN_KEY_ALIAS"),
     })
 }
@@ -73,8 +81,8 @@ fn key_files(key: &Key) -> Result<(), Failure> {
             key.store_pass.display()
         )));
     }
-    match &key.key_pass {
-        Some(file) if !file.is_file() => {
+    match key.entry_pass {
+        Some(ref file) if !file.is_file() => {
             Err(usage(format!("no key password file at {}", file.display())))
         }
         _ => Ok(()),
@@ -90,14 +98,14 @@ fn same_file(left: &Path, right: &Path) -> bool {
         return true;
     }
     match (left.canonicalize(), right.canonicalize()) {
-        (Ok(left), Ok(right)) => left == right,
+        (Ok(left_real), Ok(right_real)) => left_real == right_real,
         _ => false,
     }
 }
 
 fn scratch(out: &Path) -> Result<tempfile::TempDir, Failure> {
     if let Some(parent) = out.parent() {
-        std::fs::create_dir_all(parent)
+        fs::create_dir_all(parent)
             .map_err(|error| usage(format!("cannot create {}: {error}", parent.display())))?;
     }
     scratch_beside(out)
@@ -107,12 +115,15 @@ fn scratch(out: &Path) -> Result<tempfile::TempDir, Failure> {
 fn publish(from: &Path, to: &Path) -> Result<(), Failure> {
     dx_atomic_fs::copy_atomic(from, to)
         .map_err(|error| reject(format!("cannot write {}: {error}", to.display())))?;
-    println!("{PREFIX}: wrote {}", to.display());
+    drop(writeln!(io::stdout(), "{PREFIX}: wrote {}", to.display()));
     Ok(())
 }
 
+/// Tells whether the schemes ask for a v4 signature.
+///
 /// # Errors
-/// Returns an error when the operation fails.
+/// Returns an error when v4 is chosen without v2 or v3.
+#[inline]
 pub fn wants_v4(schemes: &[&str]) -> Result<bool, &'static str> {
     if !schemes.contains(&"v4") {
         return Ok(false);
@@ -123,6 +134,8 @@ pub fn wants_v4(schemes: &[&str]) -> Result<bool, &'static str> {
     Err("scheme v4 needs v2 or v3")
 }
 
+/// Builds the apksigner scheme flags.
+#[inline]
 #[must_use]
 pub fn scheme_flags(schemes: &[&str]) -> Vec<String> {
     SCHEMES
@@ -136,17 +149,7 @@ pub fn scheme_flags(schemes: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
-pub fn run_apk(args: &[String]) -> Outcome {
-    let apk = setting(args, "apk", "DX_SIGN_APK");
-    if apk.is_empty() {
-        return Err(usage(
-            "DX_SIGN_APK is not set: the unsigned APK comes from the launcher",
-        ));
-    }
-    let key = key("name the release keystore file")?;
-    let out = caller_path(&need("DX_SIGN_OUT", "name the signed APK path to write")?);
+fn apk_tools(args: &[String]) -> Result<(PathBuf, PathBuf, PathBuf), Failure> {
     let zipalign = PathBuf::from(setting(args, "zipalign", "DX_SIGN_ZIPALIGN"));
     let jar = PathBuf::from(setting(args, "apksigner-jar", "DX_SIGN_APKSIGNER_JAR"));
     let java = PathBuf::from(setting(args, "java", "DX_SIGN_JAVA"));
@@ -168,13 +171,26 @@ pub fn run_apk(args: &[String]) -> Outcome {
             "no java runtime: select one with --java_runtime_version",
         ));
     }
+    Ok((zipalign, jar, java))
+}
+
+pub(crate) fn run_apk(args: &[String]) -> Outcome {
+    let apk = setting(args, "apk", "DX_SIGN_APK");
+    if apk.is_empty() {
+        return Err(usage(
+            "DX_SIGN_APK is not set: the unsigned APK comes from the launcher",
+        ));
+    }
+    let key = key("name the release keystore file")?;
+    let out = caller_path(&need("DX_SIGN_OUT", "name the signed APK path to write")?);
+    let (zipalign, jar, java) = apk_tools(args)?;
     let shown = apk.clone();
-    let apk = PathBuf::from(apk);
-    if !apk.is_file() {
+    let apk_file = PathBuf::from(apk);
+    if !apk_file.is_file() {
         return Err(usage(format!("no APK at {shown}")));
     }
     key_files(&key)?;
-    if same_file(&apk, &out) {
+    if same_file(&apk_file, &out) {
         return Err(usage("DX_SIGN_OUT must not overwrite the input APK"));
     }
     let mut chosen = setting(args, "schemes", "DX_SIGN_SCHEMES");
@@ -191,55 +207,59 @@ pub fn run_apk(args: &[String]) -> Outcome {
     if !passes(
         Command::new(&zipalign)
             .args(["-f", "-p", "4"])
-            .arg(&apk)
+            .arg(&apk_file)
             .arg(&aligned),
     ) {
         return Err(reject(format!("zipalign rejected {shown}")));
     }
     let apksigner = || {
         let mut command = Command::new(&java);
-        command.arg("-Xmx1024M").arg("-jar").arg(&jar);
+        discard(command.arg("-Xmx1024M").arg("-jar").arg(&jar));
         command
     };
     let mut sign = apksigner();
-    sign.arg("sign")
-        .arg("--ks")
-        .arg(&key.keystore)
-        .arg("--ks-pass")
-        .arg(file_arg("file:", &key.store_pass));
+    discard(
+        sign.arg("sign")
+            .arg("--ks")
+            .arg(&key.keystore)
+            .arg("--ks-pass")
+            .arg(file_arg("file:", &key.store_pass)),
+    );
     if !key.alias.is_empty() {
-        sign.arg("--ks-key-alias").arg(&key.alias);
+        discard(sign.arg("--ks-key-alias").arg(&key.alias));
     }
-    if let Some(file) = &key.key_pass {
-        sign.arg("--key-pass").arg(file_arg("file:", file));
+    if let Some(ref file) = key.entry_pass {
+        discard(sign.arg("--key-pass").arg(file_arg("file:", file)));
     }
     if !min_sdk.is_empty() {
-        sign.arg("--min-sdk-version").arg(&min_sdk);
+        discard(sign.arg("--min-sdk-version").arg(&min_sdk));
     }
-    sign.args(scheme_flags(&schemes))
-        .arg("--out")
-        .arg(&signed)
-        .arg(&aligned);
+    discard(
+        sign.args(scheme_flags(&schemes))
+            .arg("--out")
+            .arg(&signed)
+            .arg(&aligned),
+    );
     if !passes(&mut sign) {
         return Err(reject(format!("apksigner could not sign {shown}")));
     }
     let mut verify = apksigner();
-    verify.arg("verify");
+    discard(verify.arg("verify"));
     if !min_sdk.is_empty() {
-        verify.arg("--min-sdk-version").arg(&min_sdk);
+        discard(verify.arg("--min-sdk-version").arg(&min_sdk));
     }
     if v4 {
         if !idsig.is_file() {
             return Err(reject("apksigner wrote no v4 signature"));
         }
-        verify.arg("--v4-signature-file").arg(&idsig);
+        discard(verify.arg("--v4-signature-file").arg(&idsig));
     }
     if !passes(verify.arg(&signed)) {
         return Err(reject("signed APK failed verification"));
     }
-    let mut out_idsig = out.clone().into_os_string();
-    out_idsig.push(".idsig");
-    let out_idsig = PathBuf::from(out_idsig);
+    let mut idsig_name = out.clone().into_os_string();
+    idsig_name.push(".idsig");
+    let out_idsig = PathBuf::from(idsig_name);
     dx_atomic_fs::discard_file(&out_idsig);
     publish(&signed, &out)?;
     if v4 {
@@ -248,6 +268,8 @@ pub fn run_apk(args: &[String]) -> Outcome {
     Ok(0)
 }
 
+/// Picks the jarsigner algorithm from a keytool listing.
+#[inline]
 #[must_use]
 pub fn signature_algorithm(listing: &str) -> Option<&'static str> {
     let line = listing
@@ -262,12 +284,14 @@ pub fn signature_algorithm(listing: &str) -> Option<&'static str> {
     None
 }
 
+/// Returns the failure text for a jarsigner verify run, if it failed.
+#[inline]
 #[must_use]
 pub fn verify_error(ran: &Captured) -> Option<&'static str> {
     let plain = "signed App Bundle failed verification";
     match ran.code {
-        Some(0) => {}
-        Some(4) => {
+        Some(0i32) => {}
+        Some(4i32) => {
             if !ran.text.contains("self-signed") {
                 return Some(plain);
             }
@@ -297,21 +321,13 @@ fn java_home(args: &[String]) -> PathBuf {
         .unwrap_or_default()
 }
 
-/// # Errors
-/// Returns an error when the operation fails.
-pub fn run_aab(args: &[String]) -> Outcome {
-    let aab = setting(args, "aab", "DX_SIGN_AAB");
-    if aab.is_empty() {
-        return Err(usage(
-            "DX_SIGN_AAB is not set: the unsigned App Bundle comes from the launcher",
-        ));
-    }
-    let key = key("name the upload keystore file")?;
-    need("DX_SIGN_KEY_ALIAS", "name the upload key alias")?;
-    let out = caller_path(&need(
-        "DX_SIGN_OUT",
-        "name the signed App Bundle path to write",
-    )?);
+fn english(tool: &Path) -> Command {
+    let mut command = Command::new(tool);
+    discard(command.args(["-J-Duser.language=en", "-J-Duser.country=US"]));
+    command
+}
+
+fn aab_tools(args: &[String]) -> Result<(PathBuf, PathBuf, PathBuf), Failure> {
     let bundletool = PathBuf::from(setting(args, "bundletool", "DX_SIGN_BUNDLETOOL"));
     let home = java_home(args);
     if !runnable(&bundletool) {
@@ -319,49 +335,19 @@ pub fn run_aab(args: &[String]) -> Outcome {
             "no bundletool: the launcher supplies //android/private/packaging:bundletool",
         ));
     }
-    let end = std::env::consts::EXE_SUFFIX;
-    let jarsigner = home.join("bin").join(format!("jarsigner{end}"));
-    let keytool = home.join("bin").join(format!("keytool{end}"));
+    let jarsigner = home.join("bin").join(format!("jarsigner{EXE_SUFFIX}"));
+    let keytool = home.join("bin").join(format!("keytool{EXE_SUFFIX}"));
     if !runnable(&jarsigner) || !runnable(&keytool) {
         return Err(missing(
             "no jarsigner: select a full JDK with --java_runtime_version",
         ));
     }
-    let english = |tool: &Path| {
-        let mut command = Command::new(tool);
-        command.args(["-J-Duser.language=en", "-J-Duser.country=US"]);
-        command
-    };
-    let shown = aab.clone();
-    let aab = PathBuf::from(aab);
-    if !aab.is_file() {
-        return Err(usage(format!("no App Bundle at {shown}")));
-    }
-    key_files(&key)?;
-    if same_file(&aab, &out) {
-        return Err(usage("DX_SIGN_OUT must not overwrite the input App Bundle"));
-    }
-    let work = scratch(&out)?;
-    if capture(english(&jarsigner).arg("-verify").arg(&aab)).line_starts("jar verified") {
-        return Err(reject(format!("{shown} is already signed")));
-    }
-    let validated = capture(
-        Command::new(&bundletool)
-            .arg(format!(
-                "--jvm_flag=-Djava.io.tmpdir={}",
-                work.path().display()
-            ))
-            .arg("validate")
-            .arg(file_arg("--bundle=", &aab)),
-    );
-    if !validated.success() {
-        return Err(reject(format!(
-            "bundletool validate rejects {shown}: {}",
-            validated.first_reason()
-        )));
-    }
+    Ok((bundletool, jarsigner, keytool))
+}
+
+fn upload_algorithm(keytool: &Path, key: &Key, shown: &str) -> Result<&'static str, Failure> {
     let listed = capture(
-        english(&keytool)
+        english(keytool)
             .args(["-list", "-v", "-keystore"])
             .arg(&key.keystore)
             .arg("-storepass:file")
@@ -374,26 +360,76 @@ pub fn run_aab(args: &[String]) -> Outcome {
             "jarsigner could not sign {shown}: keystore or alias rejected"
         )));
     }
-    let algorithm = signature_algorithm(&listed.text).ok_or_else(|| {
+    signature_algorithm(&listed.text).ok_or_else(|| {
         reject(format!(
             "jarsigner could not sign {shown}: the upload key must be RSA or EC"
         ))
-    })?;
+    })
+}
+
+pub(crate) fn run_aab(args: &[String]) -> Outcome {
+    let aab = setting(args, "aab", "DX_SIGN_AAB");
+    if aab.is_empty() {
+        return Err(usage(
+            "DX_SIGN_AAB is not set: the unsigned App Bundle comes from the launcher",
+        ));
+    }
+    let key = key("name the upload keystore file")?;
+    drop(need("DX_SIGN_KEY_ALIAS", "name the upload key alias")?);
+    let out = caller_path(&need(
+        "DX_SIGN_OUT",
+        "name the signed App Bundle path to write",
+    )?);
+    let (bundletool, jarsigner, keytool) = aab_tools(args)?;
+    let shown = aab.clone();
+    let aab_file = PathBuf::from(aab);
+    if !aab_file.is_file() {
+        return Err(usage(format!("no App Bundle at {shown}")));
+    }
+    key_files(&key)?;
+    if same_file(&aab_file, &out) {
+        return Err(usage("DX_SIGN_OUT must not overwrite the input App Bundle"));
+    }
+    let work = scratch(&out)?;
+    if capture(english(&jarsigner).arg("-verify").arg(&aab_file)).line_starts("jar verified") {
+        return Err(reject(format!("{shown} is already signed")));
+    }
+    let validated = capture(
+        Command::new(&bundletool)
+            .arg(format!(
+                "--jvm_flag=-Djava.io.tmpdir={}",
+                work.path().display()
+            ))
+            .arg("validate")
+            .arg(file_arg("--bundle=", &aab_file)),
+    );
+    if !validated.success() {
+        return Err(reject(format!(
+            "bundletool validate rejects {shown}: {}",
+            validated.first_reason()
+        )));
+    }
+    let algorithm = upload_algorithm(&keytool, &key, &shown)?;
     let input = work.path().join("in.aab");
     let signed = work.path().join("signed.aab");
-    std::fs::copy(&aab, &input).map_err(|error| reject(format!("cannot copy {shown}: {error}")))?;
+    let _copied = fs::copy(&aab_file, &input)
+        .map_err(|error| reject(format!("cannot copy {shown}: {error}")))?;
     let mut sign = english(&jarsigner);
-    sign.arg("-keystore")
-        .arg(&key.keystore)
-        .arg("-storepass:file")
-        .arg(&key.store_pass);
-    if let Some(file) = &key.key_pass {
-        sign.arg("-keypass:file").arg(file);
+    discard(
+        sign.arg("-keystore")
+            .arg(&key.keystore)
+            .arg("-storepass:file")
+            .arg(&key.store_pass),
+    );
+    if let Some(ref file) = key.entry_pass {
+        discard(sign.arg("-keypass:file").arg(file));
     }
-    sign.args(["-sigalg", algorithm, "-digestalg", "SHA-256", "-signedjar"])
-        .arg(&signed)
-        .arg(&input)
-        .arg(&key.alias);
+    discard(
+        sign.args(["-sigalg", algorithm, "-digestalg", "SHA-256", "-signedjar"])
+            .arg(&signed)
+            .arg(&input)
+            .arg(&key.alias),
+    );
     let ran = capture(&mut sign);
     if !ran.success() {
         return Err(reject(format!(

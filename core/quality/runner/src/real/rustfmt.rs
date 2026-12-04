@@ -1,7 +1,8 @@
 use quality_adapter::ToolSeverity;
 use quality_adapter::commands;
 use quality_adapter::exec::ChildOutput;
-use quality_adapter::parsers::{self, FileFinding};
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::rustfmt::parse_rustfmt;
 
 use super::check::ToolDef;
 use super::real_fix::Outcome;
@@ -65,7 +66,7 @@ fn parse_staged(
         .map(String::as_str)
         .chain(resolved.iter().map(|(resolved, _)| resolved.as_str()))
         .collect();
-    match parsers::parse_rustfmt(&out.stdout, &out.stderr, out.code, &known).map(|found| {
+    match parse_rustfmt(&out.stdout, &out.stderr, out.code, &known).map(|found| {
         found
             .into_iter()
             .map(|mut finding| {
@@ -90,13 +91,13 @@ fn parse_staged(
     }
 }
 
-pub(in super) const TOOL: ToolDef = ToolDef {
+pub(super) const TOOL: ToolDef = ToolDef {
     id: "rustfmt",
     run: |backend, call| backend.check_rustfmt(call.tool, call.staged),
 };
 
 impl RealBackend {
-    pub(in super) fn check_rustfmt(
+    pub(super) fn check_rustfmt(
         &self,
         tool: &RealTool,
         staged: &StagedScratch,
@@ -143,7 +144,7 @@ impl RealBackend {
         Ok(kept)
     }
 
-    pub(in super) fn rustfmt_fix_invocation(
+    pub(super) fn rustfmt_fix_invocation(
         &self,
         tool: &RealTool,
         refs: &[&Path],
@@ -162,7 +163,7 @@ impl RealBackend {
     }
 }
 
-pub(in super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> Outcome {
+pub(super) fn fix_outcome(root: &Path, names: &[String], out: &ChildOutput) -> Outcome {
     if out.code == Some(0) {
         return Outcome::Fixed;
     }

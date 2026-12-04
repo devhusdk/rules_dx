@@ -2,7 +2,8 @@
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
-mod support;
+#[path = "support/server.rs"]
+mod release_server;
 
 #[cfg(windows)]
 use dx_testing as _;
@@ -12,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 #[cfg(unix)]
-use support::Reply;
-use support::Server;
+use release_server::Reply;
+use release_server::Server;
 
 const VERSION: &str = "1.2.3";
 
@@ -42,7 +43,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let server = Server::start();
-        let (asset, _) = support::host_asset();
+        let (asset, _) = release_server::host_asset();
         let fake = fake_dx();
         server.release(VERSION, &asset, &fake, &fake);
         let workspace = tempfile::tempdir().expect("workspace");
@@ -50,7 +51,7 @@ impl Fixture {
         std::fs::create_dir_all(workspace.path().join(".dx")).expect("mkdir");
         std::fs::write(
             workspace.path().join(".dx/pins"),
-            format!("{VERSION} {} {asset}\r\n", support::sha256_hex(&fake)),
+            format!("{VERSION} {} {asset}\r\n", dx_digest::sha256_hex(&fake)),
         )
         .expect("pin");
         Self {
@@ -69,7 +70,7 @@ impl Fixture {
             .env("HOME", self.cache.path())
             .env("USERPROFILE", self.cache.path())
             .env("DX_CACHE_DIR", self.cache.path())
-            .env("DX_RELEASE_BASE_URL", &self.server.base);
+            .env("DX_RELEASE_BASE_URL", self.server.base());
         if let Some(root) = std::env::var_os("SystemRoot") {
             command.env("SystemRoot", root);
         }
@@ -163,7 +164,7 @@ fn signal_exit_passes_through() {
         .current_dir(fixture.workspace.path())
         .env_clear()
         .env("DX_CACHE_DIR", fixture.cache.path())
-        .env("DX_RELEASE_BASE_URL", &fixture.server.base)
+        .env("DX_RELEASE_BASE_URL", fixture.server.base())
         .output()
         .expect("sh");
     assert_eq!(stdout(&shell).lines().last(), Some("143"));
@@ -175,7 +176,7 @@ fn second_run_is_offline() {
     assert!(fixture.run(&["one"]).status.success());
     let output = fixture
         .command(fixture.workspace.path(), &["two"])
-        .env("DX_RELEASE_BASE_URL", support::dead_base())
+        .env("DX_RELEASE_BASE_URL", release_server::dead_base())
         .output()
         .expect("run");
     assert!(output.status.success(), "{}", stderr(&output));
@@ -189,7 +190,7 @@ fn finds_module_bazel_from_a_nested_directory() {
     std::fs::create_dir_all(&nested).expect("nested");
     let output = fixture.command(&nested, &["x"]).output().expect("run");
     assert!(output.status.success(), "{}", stderr(&output));
-    let (_, file) = support::host_asset();
+    let (_, file) = release_server::host_asset();
     assert!(
         fixture
             .cache
@@ -204,7 +205,7 @@ fn finds_module_bazel_from_a_nested_directory() {
 #[test]
 fn dx_version_env_overrides_module_bazel() {
     let fixture = Fixture::new();
-    let (asset, _) = support::host_asset();
+    let (asset, _) = release_server::host_asset();
     let fake = fake_dx();
     fixture.server.release("4.5.6", &asset, &fake, &fake);
     let output = fixture
@@ -350,7 +351,7 @@ fn plain_http_mirror_is_refused() {
 #[test]
 fn checksum_mismatch_exits_1_and_runs_nothing() {
     let fixture = Fixture::new();
-    let (asset, file) = support::host_asset();
+    let (asset, file) = release_server::host_asset();
     fixture
         .server
         .release(VERSION, &asset, b"pwned", &fake_dx());
@@ -360,7 +361,7 @@ fn checksum_mismatch_exits_1_and_runs_nothing() {
     assert!(stderr(&output).starts_with("dx: sha256 mismatch for "));
     let dir = fixture.cache.path().join("bin").join(VERSION);
     assert!(!dir.join(file).exists());
-    assert_eq!(support::leftovers(&dir), [] as [String; 0]);
+    assert_eq!(release_server::leftovers(&dir), [] as [String; 0]);
 }
 
 #[test]
@@ -386,8 +387,8 @@ fn concurrent_first_runs_share_one_download() {
         );
     }
     let dir = fixture.cache.path().join("bin").join(VERSION);
-    assert_eq!(support::leftovers(&dir), [] as [String; 0]);
-    let (_, file) = support::host_asset();
+    assert_eq!(release_server::leftovers(&dir), [] as [String; 0]);
+    let (_, file) = release_server::host_asset();
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("dir")
         .flatten()
@@ -400,14 +401,14 @@ fn concurrent_first_runs_share_one_download() {
 #[test]
 fn cached_binary_with_other_pinned_hash_never_runs() {
     let fixture = Fixture::new();
-    let (_, file) = support::host_asset();
+    let (_, file) = release_server::host_asset();
     let dir = fixture.cache.path().join("bin").join(VERSION);
     std::fs::create_dir_all(&dir).expect("mkdir");
     let bin = dir.join(&file);
     std::fs::write(&bin, b"old").expect("seed");
     std::fs::write(
         dx_shim::fetch::stamp_path(&bin),
-        support::sha256_hex(b"old"),
+        dx_digest::sha256_hex(b"old"),
     )
     .expect("stamp");
     let output = fixture.run(&["hi"]);
@@ -482,7 +483,7 @@ fn unknown_shim_commands_are_usage_errors() {
 #[test]
 fn sigterm_mid_download_leaves_no_part_file() {
     let fixture = Fixture::new();
-    let (asset, _) = support::host_asset();
+    let (asset, _) = release_server::host_asset();
     fixture
         .server
         .route(&format!("/v{VERSION}/{asset}"), Reply::Stall);

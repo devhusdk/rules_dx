@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, code_name, finding, lines};
+//! Parser for clang syntax output.
+
+use super::common::{FileFinding, ParseError, code_name, finding, lines};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -34,14 +36,14 @@ pub(super) fn include_entry(line: &str) -> Option<(&str, u64)> {
     Some((path, line_no.parse().ok()?))
 }
 
-pub(super) fn locate<'a>(
-    file: &'a str,
+pub(super) fn locate<'input>(
+    file: &'input str,
     line_no: u64,
     column: u64,
     message: &str,
-    included_from: &[(&'a str, u64)],
-    files: &[&'a str],
-) -> Option<(&'a str, u64, u64, String)> {
+    included_from: &[(&'input str, u64)],
+    files: &[&'input str],
+) -> Option<(&'input str, u64, u64, String)> {
     let file = file.strip_prefix("./").unwrap_or(file);
     if let Some(owned) = files.iter().copied().find(|f| *f == file) {
         return Some((owned, line_no, column, message.to_owned()));
@@ -68,6 +70,12 @@ pub(super) fn split_rule(message: &str) -> (String, String) {
     }
 }
 
+/// Parses clang syntax.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_clang_syntax(
     stderr: &[u8],
     code: Option<i32>,
@@ -108,7 +116,7 @@ pub fn parse_clang_syntax(
             ColumnEncoding::Utf8,
         ));
     }
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0_i32) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -150,7 +158,7 @@ mod tests {
     #[test]
     fn reports_errors_and_warnings_and_skips_notes() {
         let text = "In file included from cc/a.c:1:\ncc/a.c:4:3: error: use of undeclared identifier 'x'\ncc/a.c:2:1: note: declared here\ncc/a.c:5:7: warning: unused variable 'y' [-Wunused-variable]\n2 errors generated.\n";
-        let found = parse_clang_syntax(text.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let found = parse_clang_syntax(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].finding.message, "use of undeclared identifier 'x'");
         assert_eq!(found[0].finding.start.line, 4);
@@ -160,17 +168,21 @@ mod tests {
     #[test]
     fn fatal_include_not_found_is_an_error() {
         let text = "cc/a.c:1:10: fatal error: 'missing.h' file not found\n";
-        let found = parse_clang_syntax(text.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let found = parse_clang_syntax(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert!(matches!(found[0].finding.severity, ToolSeverity::Error));
     }
 
     #[test]
     fn failing_exit_without_a_diagnostic_is_an_error() {
-        assert!(parse_clang_syntax(b"", Some(1), &[FILE]).is_err());
+        assert!(
+            parse_clang_syntax(b"", Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
         let err = parse_clang_syntax(
             b"clang: error: no such file or directory: 'x.c'\n",
-            Some(1),
+            Some(1_i32),
             &[FILE],
         )
         .expect_err("driver error");
@@ -179,44 +191,52 @@ mod tests {
                 .contains("exit 1 with no diagnostics (stderr: clang: error: no such file or directory: 'x.c')"),
             "{err}"
         );
-        let empty = parse_clang_syntax(b"", Some(1), &[FILE]).expect_err("no output");
+        let empty = parse_clang_syntax(b"", Some(1_i32), &[FILE]).expect_err("no output");
         assert!(empty.to_string().contains("(stderr: empty)"), "{empty}");
-        let actual = parse_clang_syntax(b"", Some(0), &[FILE]).expect("clean");
+        let actual = parse_clang_syntax(b"", Some(0_i32), &[FILE]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn a_diagnostic_in_an_unchecked_file_without_includer_is_an_error() {
         let text = "other/b.h:1:1: error: boom\n";
-        assert!(parse_clang_syntax(text.as_bytes(), Some(1), &[FILE]).is_err());
-        assert!(parse_clang_syntax(&[0xff], Some(1), &[FILE]).is_err());
+        assert!(
+            parse_clang_syntax(text.as_bytes(), Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_clang_syntax(&[0xff], Some(1_i32), &[FILE])
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn reads_drive_rooted_paths() {
         let file = "C:\\tmp\\a.c";
         let text = "C:\\tmp\\a.c:3:1: error: boom\n";
-        let found = parse_clang_syntax(text.as_bytes(), Some(1), &[file]).expect("parsed");
+        let found = parse_clang_syntax(text.as_bytes(), Some(1_i32), &[file]).expect("parsed");
         assert_eq!(found[0].file, file);
     }
 
     #[test]
     fn leading_dot_slash_is_normalized() {
         let text = "./cc/a.c:3:1: error: boom\n";
-        let found = parse_clang_syntax(text.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let found = parse_clang_syntax(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
         assert_eq!(found[0].file, FILE);
     }
 
     #[test]
     fn header_diagnostics_map_to_the_including_unit() {
         let text = "In file included from cc/a.c:7:\n./dep/b.h:2:5: error: boom\n";
-        let found = parse_clang_syntax(text.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let found = parse_clang_syntax(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
         assert_eq!(found[0].finding.start.line, 7);
         assert!(found[0].finding.message.starts_with("dep/b.h:2:5: "));
         let gcc = "In file included from dep/b.h:1,\n                 from cc/a.c:7:\ndep/c.h:2:5: warning: w [-Wx]\n";
-        let found = parse_clang_syntax(gcc.as_bytes(), Some(0), &[FILE]).expect("parsed");
+        let found = parse_clang_syntax(gcc.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
         assert_eq!(found[0].finding.start.line, 7);
     }
 
@@ -227,7 +247,7 @@ mod tests {
         let log = format!(
             "{FILE}:1:27: warning: unused variable 'b' [-Wunused-variable]\n{FILE}:2:28: warning: unused variable 'b' [-Wunused-variable]\n"
         );
-        let found = parse_clang_syntax(log.as_bytes(), Some(0), &[FILE]).expect("parsed");
+        let found = parse_clang_syntax(log.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
         let offsets = [text.find("b = 1"), text.rfind("b = 1")];
         for (item, offset) in found.iter().zip(offsets) {

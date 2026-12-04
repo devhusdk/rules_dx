@@ -1,16 +1,28 @@
+use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_ecosystems::pep503_name;
 use dx_error::DxError;
+use toml::de;
 
 const PYPI_HOST: &str = "pypi.org";
 
-pub const UV_SET: &str = "uv";
+pub(in crate) const UV_SET: &str = "uv";
 
-pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = crate::locks::strip_bom(text);
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Source {
+    Git,
+    Member,
+    Other,
+    Pypi,
+}
+
+/// Parse uv lock.
+#[inline]
+pub fn parse_uv_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let text = locks::strip_bom(input);
     let root: toml::Table = text
         .parse()
-        .map_err(|error: toml::de::Error| DxError::failure(format!("invalid lock: {error}")))?;
+        .map_err(|error: de::Error| DxError::failure(format!("invalid lock: {error}")))?;
     if root
         .get("version")
         .and_then(toml::Value::as_integer)
@@ -59,17 +71,9 @@ pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             ..LockedPackage::new(UV_SET, name, version)
         });
     }
-    out.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-    out.dedup_by(|b, a| a.name == b.name && a.version == b.version);
+    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
     Ok(out)
-}
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Source {
-    Pypi,
-    Git,
-    Member,
-    Other,
 }
 
 fn workspace_members(root: &toml::Table) -> Vec<String> {

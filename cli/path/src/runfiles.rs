@@ -1,9 +1,13 @@
+use std::env;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use runfiles::{Runfiles, RunfilesBuilder};
 
 #[must_use]
+/// Manifest beside.
+#[inline]
 pub fn manifest_beside(binary: &Path) -> Option<PathBuf> {
     names_beside(binary)
         .into_iter()
@@ -20,16 +24,21 @@ fn names_beside(binary: &Path) -> Vec<PathBuf> {
 }
 
 #[must_use]
+/// Manifest for.
+#[inline]
 pub fn manifest_for(binary: &Path) -> PathBuf {
     manifest_beside(binary).unwrap_or_else(|| with_suffix(binary, ".runfiles_manifest"))
 }
 
 #[must_use]
+/// Runfiles dir beside.
+#[inline]
 pub fn runfiles_dir_beside(binary: &Path) -> Option<PathBuf> {
     tree_beside(binary)
 }
 
 #[derive(Debug)]
+/// Resolver.
 pub struct Resolver {
     inner: Runfiles,
     source: PathBuf,
@@ -37,22 +46,28 @@ pub struct Resolver {
 }
 
 impl Resolver {
+    /// For binary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn for_binary(binary: &Path) -> io::Result<Self> {
-        let tree = tree_beside(binary);
-        if let Some(tree) = tree.as_ref().filter(|tree| populated(tree)) {
-            return Resolver::new(Runfiles::builder().directory(tree), tree.clone(), true);
+        let beside = tree_beside(binary);
+        if let Some(tree) = beside.as_ref().filter(|candidate| populated(candidate)) {
+            return Self::new(Runfiles::builder().directory(tree), tree.clone(), true);
         }
         if let Some(manifest) = manifest_beside(binary) {
             let text = read_manifest(&manifest)?;
-            return Resolver::new(Runfiles::builder().manifest(text), manifest, false);
+            return Self::new(Runfiles::builder().manifest(text), manifest, false);
         }
-        if let Some(tree) = tree {
+        if let Some(tree) = beside {
             let manifest = tree.join("MANIFEST");
             if manifest.is_file() {
                 let text = read_manifest(&manifest)?;
-                return Resolver::new(Runfiles::builder().manifest(text), manifest, false);
+                return Self::new(Runfiles::builder().manifest(text), manifest, false);
             }
-            return Resolver::new(Runfiles::builder().directory(&tree), tree, true);
+            return Self::new(Runfiles::builder().directory(&tree), tree, true);
         }
         for ancestor in binary.ancestors().skip(1) {
             let Some(name) = ancestor.file_name().and_then(|n| n.to_str()) else {
@@ -64,15 +79,15 @@ impl Resolver {
             let manifest = with_suffix(ancestor, "_manifest");
             if manifest.is_file() {
                 let text = read_manifest(&manifest)?;
-                return Resolver::new(Runfiles::builder().manifest(text), manifest, false);
+                return Self::new(Runfiles::builder().manifest(text), manifest, false);
             }
-            let manifest = ancestor.join("MANIFEST");
-            if manifest.is_file() {
-                let text = read_manifest(&manifest)?;
-                return Resolver::new(Runfiles::builder().manifest(text), manifest, false);
+            let marker = ancestor.join("MANIFEST");
+            if marker.is_file() {
+                let text = read_manifest(&marker)?;
+                return Self::new(Runfiles::builder().manifest(text), marker, false);
             }
             if ancestor.is_dir() {
-                return Resolver::new(
+                return Self::new(
                     Runfiles::builder().directory(ancestor),
                     ancestor.to_path_buf(),
                     true,
@@ -89,26 +104,40 @@ impl Resolver {
         ))
     }
 
+    /// For executable.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn for_executable(exe: &Path) -> io::Result<Self> {
         if exe.is_absolute() {
-            return Resolver::for_executable_in(Path::new(""), exe);
+            return Self::for_executable_in(Path::new(""), exe);
         }
-        Resolver::for_executable_in(&std::env::current_dir()?, exe)
+        Self::for_executable_in(&env::current_dir()?, exe)
     }
 
     fn for_executable_in(cwd: &Path, exe: &Path) -> io::Result<Self> {
-        let exe = cwd.join(exe);
-        if let Some(tree) = tree_ancestor(&exe).filter(|tree| tree.is_dir()) {
-            return Resolver::for_tree(&tree);
+        let joined = cwd.join(exe);
+        if let Some(tree) = tree_ancestor(&joined).filter(|tree| tree.is_dir()) {
+            return Self::for_tree(&tree);
         }
-        Resolver::for_binary(&exe)
+        Self::for_binary(&joined)
     }
 
     #[must_use]
+    /// Source.
+    #[inline]
     pub fn source(&self) -> &Path {
         &self.source
     }
 
+    /// For tree.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn for_tree(tree: &Path) -> io::Result<Self> {
         if !tree.is_dir() {
             return Err(io::Error::new(
@@ -116,17 +145,29 @@ impl Resolver {
                 format!("no runfiles tree at {}", tree.display()),
             ));
         }
-        Resolver::new(
+        Self::new(
             Runfiles::builder().directory(tree),
             tree.to_path_buf(),
             true,
         )
     }
 
+    /// Lookup.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn lookup(&self, key: &str) -> io::Result<PathBuf> {
         self.lookup_from(key, "")
     }
 
+    /// Lookup from.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn lookup_from(&self, key: &str, source_repo: &str) -> io::Result<PathBuf> {
         let not_found = || {
             io::Error::new(
@@ -151,7 +192,7 @@ impl Resolver {
         let inner = builder
             .build()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
-        Ok(Resolver {
+        Ok(Self {
             inner,
             source,
             directory,
@@ -160,7 +201,7 @@ impl Resolver {
 }
 
 fn read_manifest(manifest: &Path) -> io::Result<String> {
-    std::fs::read_to_string(manifest)
+    fs::read_to_string(manifest)
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", manifest.display())))
 }
 
@@ -193,7 +234,7 @@ fn tree_beside(binary: &Path) -> Option<PathBuf> {
 }
 
 fn populated(tree: &Path) -> bool {
-    std::fs::read_dir(tree).is_ok_and(|entries| {
+    fs::read_dir(tree).is_ok_and(|entries| {
         entries.flatten().any(|entry| {
             !matches!(
                 entry.file_name().to_str(),
@@ -211,6 +252,7 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use super::*;
 
     #[test]
@@ -255,7 +297,7 @@ mod tests {
     fn a_bat_launcher_finds_the_tree_without_its_suffix() {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-dir-bat-").unwrap();
         let dir = scratch.path().to_path_buf();
-        write(&dir, "x.runfiles/_main/pkg/tool.txt", "from the tree\n");
+        put(&dir, "x.runfiles/_main/pkg/tool.txt", "from the tree\n");
         assert_eq!(
             runfiles_dir_beside(&dir.join("x.bat")),
             Some(dir.join("x.runfiles"))
@@ -376,10 +418,10 @@ mod tests {
             found(&resolver, "dep/pkg/tool.txt"),
             PathBuf::from("out/tool.txt")
         );
-        assert!(
+        drop(
             resolver
                 .lookup_from("dep/pkg/tool.txt", "other_repo")
-                .is_err()
+                .unwrap_err(),
         );
     }
 
@@ -388,7 +430,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-absolute-").unwrap();
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool.exe", "binary\n");
-        write(
+        put(
             &dir,
             "tool.exe.runfiles_manifest",
             "_main/pkg/tool.txt out/tool\n",
@@ -405,7 +447,7 @@ mod tests {
         let dir = scratch.path().to_path_buf();
         let exe = write(&dir, "x.runfiles/_main/pkg/x", "binary\n");
         let target = write(&dir, "x.runfiles/_main/pkg/data.txt", "from the tree\n");
-        write(
+        put(
             &dir,
             "x.runfiles/_main/pkg/x.runfiles/_main/pkg/data.txt",
             "nested\n",
@@ -420,7 +462,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-exe-relative-").unwrap();
         let dir = scratch.path().to_path_buf();
         let target = write(&dir, "x.runfiles/_main/pkg/data.txt", "from the tree\n");
-        write(&dir, "x.runfiles/_main/pkg/x", "binary\n");
+        put(&dir, "x.runfiles/_main/pkg/x", "binary\n");
         let resolver = Resolver::for_executable_in(&dir, Path::new("x.runfiles/_main/pkg/x"))
             .expect("resolver");
         assert_eq!(resolver.source(), dir.join("x.runfiles"));
@@ -471,7 +513,7 @@ mod tests {
         let binary = write(&dir, "tool.exe", "binary\n");
         let mapping = write(&dir, "repo_mapping", ",dep,dep+\n");
         let tool = write(&dir, "real/tool.txt", "from the tree manifest\n");
-        write(
+        put(
             &dir,
             "tool.exe.runfiles/MANIFEST",
             &format!(
@@ -484,7 +526,7 @@ mod tests {
         assert_eq!(resolver.source(), dir.join("tool.exe.runfiles/MANIFEST"));
         assert_eq!(found(&resolver, "dep/pkg/tool.txt"), tool);
         assert_eq!(found(&resolver, "dep+/pkg/tool.txt"), tool);
-        assert!(resolver.lookup("dep/pkg/absent.txt").is_err());
+        drop(resolver.lookup("dep/pkg/absent.txt").unwrap_err());
     }
 
     #[test]
@@ -497,13 +539,13 @@ mod tests {
             "tool.exe.runfiles/_main/pkg/tool.txt",
             "from the tree\n",
         );
-        write(&dir, "tool.exe.runfiles/_repo_mapping", ",dep,dep+\n");
+        put(&dir, "tool.exe.runfiles/_repo_mapping", ",dep,dep+\n");
         let data = write(
             &dir,
             "tool.exe.runfiles/dep+/pkg/data.txt",
             "from the dep\n",
         );
-        write(
+        put(
             &dir,
             "tool.exe.runfiles/MANIFEST",
             "_repo_mapping /build-machine/out/_repo_mapping\n\
@@ -523,7 +565,7 @@ mod tests {
         let binary = write(&dir, "tool.exe", "binary\n");
         let mapping = write(&dir, "real/repo_mapping", ",dep,dep+\n");
         let tool = write(&dir, "real/tool.txt", "from the tree manifest\n");
-        write(&dir, "tool.exe.runfiles/_repo_mapping", ",dep,dep+\n");
+        put(&dir, "tool.exe.runfiles/_repo_mapping", ",dep,dep+\n");
         let manifest = write(
             &dir,
             "tool.exe.runfiles/MANIFEST",
@@ -536,7 +578,7 @@ mod tests {
         let resolver = Resolver::for_binary(&binary).expect("resolver");
         assert_eq!(resolver.source(), manifest);
         assert_eq!(found(&resolver, "dep/pkg/tool.txt"), tool);
-        assert!(resolver.lookup("dep/pkg/absent.txt").is_err());
+        drop(resolver.lookup("dep/pkg/absent.txt").unwrap_err());
     }
 
     #[test]
@@ -544,7 +586,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-suffixless-tree-").unwrap();
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool.exe", "binary\n");
-        write(&dir, "tool.runfiles/_main/pkg/tool.txt", "from the tree\n");
+        put(&dir, "tool.runfiles/_main/pkg/tool.txt", "from the tree\n");
         let resolver = Resolver::for_binary(&binary).expect("resolver");
         assert_eq!(
             found(&resolver, "_main/pkg/tool.txt"),
@@ -558,14 +600,14 @@ mod tests {
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool.exe", "binary\n");
         let tree = dir.join("tool.exe.runfiles");
-        write(
+        put(
             &dir,
             "tool.exe.runfiles/_main/pkg/tool.txt",
             "from the tree\n",
         );
-        write(&dir, "tool.exe.runfiles/dep+/pkg/dep.txt", "dep\n");
-        write(&dir, "tool.exe.runfiles/_repo_mapping", ",dep,dep+\n");
-        write(
+        put(&dir, "tool.exe.runfiles/dep+/pkg/dep.txt", "dep\n");
+        put(&dir, "tool.exe.runfiles/_repo_mapping", ",dep,dep+\n");
+        put(
             &dir,
             "tool.exe.runfiles_manifest",
             "_main/pkg/tool.txt /build-machine/tool.txt\ndep+/pkg/dep.txt /build-machine/dep.txt\n",
@@ -587,12 +629,12 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-windows-layout-").unwrap();
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool.exe", "binary\n");
-        write(
+        put(
             &dir,
             "tool.exe.runfiles/MANIFEST",
             "_main/pkg/tool.txt out/a.txt\n",
         );
-        write(&dir, "tool.exe.runfiles/_repo_mapping", "");
+        put(&dir, "tool.exe.runfiles/_repo_mapping", "");
         let manifest = write(
             &dir,
             "tool.exe.runfiles_manifest",
@@ -607,8 +649,8 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-suffixless-both-").unwrap();
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool.exe", "binary\n");
-        write(&dir, "tool.runfiles/_main/pkg/tool.txt", "from the tree\n");
-        write(
+        put(&dir, "tool.runfiles/_main/pkg/tool.txt", "from the tree\n");
+        put(
             &dir,
             "tool.exe.runfiles_manifest",
             "_main/pkg/tool.txt /build-machine/tool.txt\n",
@@ -635,7 +677,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-empty-tree-alone-").unwrap();
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool.exe", "binary\n");
-        std::fs::create_dir_all(dir.join("tool.exe.runfiles")).expect("tree");
+        fs::create_dir_all(dir.join("tool.exe.runfiles")).expect("tree");
         let resolver = Resolver::for_binary(&binary).expect("resolver");
         assert_eq!(resolver.source(), dir.join("tool.exe.runfiles"));
     }
@@ -674,7 +716,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-empty-tree-").unwrap();
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool.exe", "binary\n");
-        std::fs::create_dir_all(dir.join("tool.exe.runfiles")).expect("tree");
+        fs::create_dir_all(dir.join("tool.exe.runfiles")).expect("tree");
         let manifest = write(
             &dir,
             "tool.exe.runfiles_manifest",
@@ -714,7 +756,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-directory-missing-key-").unwrap();
         let dir = scratch.path().to_path_buf();
         let tree = dir.join("tree");
-        write(&dir, "tree/_main/pkg/tool.txt", "from the tree\n");
+        put(&dir, "tree/_main/pkg/tool.txt", "from the tree\n");
         let resolver = Resolver::for_tree(&tree).expect("resolver");
         assert_eq!(
             found(&resolver, "_main/pkg/tool.txt"),
@@ -758,7 +800,7 @@ mod tests {
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool.exe", "binary\n");
         let mapping = write(&dir, "repo_mapping", "not,enough\n");
-        write(
+        put(
             &dir,
             "tool.exe.runfiles_manifest",
             &format!("_repo_mapping {}\n", mapping.display()),
@@ -774,12 +816,12 @@ mod tests {
     #[test]
     fn a_sibling_tree_and_manifest_are_found_under_a_non_utf8_path() {
         use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::OsStrExt as _;
 
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-non-utf8-").unwrap();
         let dir = scratch.path().to_path_buf();
         let parent = dir.join(OsStr::from_bytes(b"d\xff"));
-        std::fs::create_dir_all(parent.join("bin.runfiles")).expect("tree");
+        fs::create_dir_all(parent.join("bin.runfiles")).expect("tree");
         let binary = write(&parent, "bin", "binary\n");
         let manifest = write(&parent, "bin.runfiles_manifest", "");
         assert_eq!(tree_beside(&binary), Some(parent.join("bin.runfiles")));
@@ -791,12 +833,16 @@ mod tests {
         resolver.lookup(key).expect("runfile")
     }
 
+    fn put(dir: &Path, name: &str, body: &str) {
+        drop(write(dir, name, body));
+    }
+
     fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
         let path = dir.join(name);
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).expect("parent");
+            fs::create_dir_all(parent).expect("parent");
         }
-        std::fs::write(&path, body).expect("write");
+        fs::write(&path, body).expect("write");
         path
     }
 
@@ -806,7 +852,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-binary-manifest-").unwrap();
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool", "binary\n");
-        std::fs::write(dir.join("tool.runfiles_manifest"), b"_main/a \xff\n").unwrap();
+        fs::write(dir.join("tool.runfiles_manifest"), b"_main/a \xff\n").unwrap();
         let error = Resolver::for_binary(&binary).expect_err("not text");
         assert!(
             error.to_string().contains("tool.runfiles_manifest"),
@@ -819,7 +865,7 @@ mod tests {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-crlf-").unwrap();
         let dir = scratch.path().to_path_buf();
         let binary = write(&dir, "tool", "binary\n");
-        write(
+        put(
             &dir,
             "tool.runfiles_manifest",
             "_main/a out/a\r\n_main/b out/b\r\n",
@@ -833,11 +879,11 @@ mod tests {
     fn a_tree_lookup_never_leaves_the_tree() {
         let scratch = dx_test_scratch::scratch("dx-path-runfiles-escape-").unwrap();
         let dir = scratch.path().to_path_buf();
-        write(&dir, "secret.txt", "x");
-        write(&dir, "tree/_main/a.txt", "x");
+        put(&dir, "secret.txt", "x");
+        put(&dir, "tree/_main/a.txt", "x");
         let resolver = Resolver::for_tree(&dir.join("tree")).expect("resolver");
         for key in ["../secret.txt", "_main/../../secret.txt", "", "/secret.txt"] {
-            assert!(resolver.lookup(key).is_err(), "{key:?}");
+            drop(resolver.lookup(key).unwrap_err());
         }
     }
 }

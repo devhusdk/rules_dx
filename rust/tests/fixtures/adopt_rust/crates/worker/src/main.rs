@@ -1,6 +1,9 @@
-use std::env;
+//! Prints the digest of the arguments.
 
-fn main() {
+use std::env;
+use std::io::{self, Write as _};
+
+fn main() -> io::Result<()> {
     let words: Vec<String> = env::args().skip(1).collect();
-    println!("{}", api::digest(words.join(" ")));
+    writeln!(io::stdout(), "{}", api::digest(words.join(" ")))
 }

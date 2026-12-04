@@ -1,3 +1,4 @@
+use core::iter;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,7 +25,7 @@ impl Value {
     }
 
     #[must_use]
-    pub fn table(&self) -> Option<&Table> {
+    pub const fn table(&self) -> Option<&Table> {
         match self {
             Self::Table(table) => Some(table),
             Self::Text(_) | Self::Flag(_) | Self::Nil => None,
@@ -54,9 +55,9 @@ fn long_bracket(chars: &[char], at: usize) -> Option<(usize, usize)> {
 }
 
 fn long_end(chars: &[char], from: usize, level: usize) -> Option<usize> {
-    let close: Vec<char> = std::iter::once(']')
-        .chain(std::iter::repeat_n('=', level))
-        .chain(std::iter::once(']'))
+    let close: Vec<char> = iter::once(']')
+        .chain(iter::repeat_n('=', level))
+        .chain(iter::once(']'))
         .collect();
     (from..chars.len()).find(|&at| chars.get(at..).is_some_and(|rest| rest.starts_with(&close)))
 }
@@ -235,7 +236,7 @@ impl Parser<'_> {
             match (self.peek().cloned(), self.tokens.get(self.at + 1)) {
                 (Some(Token::Name(key)), Some(Token::Punct("="))) => {
                     self.at += 2;
-                    table.map.insert(key, self.expression()?);
+                    let _unused1 = table.map.insert(key, self.expression()?);
                 }
                 (Some(Token::Punct("[")), _) => {
                     self.at += 1;
@@ -243,7 +244,7 @@ impl Parser<'_> {
                     self.expect("]")?;
                     self.expect("=")?;
                     let key = key.text().ok_or("a table key must be a string")?.to_owned();
-                    table.map.insert(key, self.expression()?);
+                    let _unused2 = table.map.insert(key, self.expression()?);
                 }
                 _ => table.list.push(self.expression()?),
             }
@@ -268,11 +269,11 @@ impl Parser<'_> {
             self.at += 1;
             self.expect("=")?;
             let value = self.expression()?;
-            self.vars.insert(name.clone(), value.clone());
+            let _unused3 = self.vars.insert(name.clone(), value.clone());
             if !local {
-                globals.insert(name, value);
+                let _unused4 = globals.insert(name, value);
             }
-            self.eat(";");
+            let _unused5 = self.eat(";");
         }
         Ok(globals)
     }

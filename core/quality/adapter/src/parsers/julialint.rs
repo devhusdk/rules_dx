@@ -1,15 +1,23 @@
+//! Parser for julialint output.
+
 use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use super::{FileFinding, ParseError, as_text, code_name, finding};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding};
 
 const TOOL: &str = "julialint";
 
+/// Parses julialint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_julialint(
     report: &[u8],
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if code != Some(0) {
+    if code != Some(0_i32) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} (want 0)", code_name(code)),
@@ -91,7 +99,7 @@ mod tests {
 
     #[test]
     fn julialint_reports_rule_position_and_severity() {
-        let found = parse_julialint(REPORT.as_bytes(), Some(0), &["a.jl"]).expect("parsed");
+        let found = parse_julialint(REPORT.as_bytes(), Some(0_i32), &["a.jl"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
             .map(|f| {
@@ -114,18 +122,38 @@ mod tests {
 
     #[test]
     fn julialint_empty_reports_have_no_findings() {
-        let actual = parse_julialint(b"", Some(0), &["a.jl"]).expect("empty");
+        let actual = parse_julialint(b"", Some(0_i32), &["a.jl"]).expect("empty");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn julialint_bad_reports_fail_the_run() {
         let files = ["a.jl"];
-        assert!(parse_julialint(REPORT.as_bytes(), Some(2), &files).is_err());
-        assert!(parse_julialint(REPORT.as_bytes(), None, &files).is_err());
-        assert!(parse_julialint(b"not json", Some(0), &files).is_err());
-        assert!(parse_julialint(REPORT.as_bytes(), Some(0), &["other.jl"]).is_err());
-        assert!(parse_julialint(&[0xff], Some(0), &files).is_err());
+        assert!(
+            parse_julialint(REPORT.as_bytes(), Some(2_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julialint(REPORT.as_bytes(), None, &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julialint(b"not json", Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julialint(REPORT.as_bytes(), Some(0_i32), &["other.jl"])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_julialint(&[0xff], Some(0_i32), &files)
+                .err()
+                .is_some()
+        );
         for line in [
             r#"{"v":2,"file":"a.jl","line":1,"col":1,"severity":"error","rule":"r","message":"m"}"#,
             r#"{"v":1,"line":1,"col":1,"severity":"error","rule":"r","message":"m"}"#,
@@ -136,7 +164,9 @@ mod tests {
             r#"{"v":1,"file":"a.jl","line":1,"col":1,"severity":"error","rule":"r"}"#,
         ] {
             assert!(
-                parse_julialint(line.as_bytes(), Some(0), &files).is_err(),
+                parse_julialint(line.as_bytes(), Some(0_i32), &files)
+                    .err()
+                    .is_some(),
                 "{line}"
             );
         }

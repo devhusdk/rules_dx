@@ -1,19 +1,19 @@
 use crate::types::{Api, ExportKind, File, Function, Names};
-use crate::{Duplicate, PowershellExtractError as E};
-use std::collections::BTreeMap;
+use crate::{Duplicate, PowershellExtractError as ExtractError};
+use alloc::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug)]
-pub struct Public<'a> {
-    pub file: &'a File,
-    pub function: &'a Function,
+pub(super) struct Public<'lifetime> {
+    pub(super) file: &'lifetime File,
+    pub(super) function: &'lifetime Function,
 }
 
-pub fn public_functions(api: &Api) -> Result<Vec<Public<'_>>, E> {
-    if let Some(manifest) = &api.manifest
-        && let Some(root) = &manifest.root_module
+pub(super) fn public_functions(api: &Api) -> Result<Vec<Public<'_>>, ExtractError> {
+    if let Some(manifest) = api.manifest.as_ref()
+        && let Some(root) = manifest.root_module.as_ref()
         && root.to_ascii_lowercase().ends_with(".dll")
     {
-        return Err(E::BinaryRootModule {
+        return Err(ExtractError::BinaryRootModule {
             rel: manifest.rel.clone(),
             root: root.clone(),
         });
@@ -33,18 +33,18 @@ pub fn public_functions(api: &Api) -> Result<Vec<Public<'_>>, E> {
         .copied()
         .collect();
     let mut chosen = exported_by_module(api, &all, &defined)?;
-    if let Some(manifest) = &api.manifest {
-        match &manifest.functions_to_export {
+    if let Some(manifest) = api.manifest.as_ref() {
+        match manifest.functions_to_export.clone() {
             None => {}
-            Some(Names::All(all)) if all == "*" => {}
+            Some(Names::All(star)) if star == "*" => {}
             Some(Names::All(other)) => {
-                return Err(E::BadFunctionsToExport {
+                return Err(ExtractError::BadFunctionsToExport {
                     rel: manifest.rel.clone(),
-                    value: other.clone(),
+                    value: other,
                 });
             }
             Some(Names::List(patterns)) => {
-                require_defined(&manifest.rel, patterns, &all)?;
+                require_defined(&manifest.rel, &patterns, &all)?;
                 chosen.retain(|public| {
                     patterns
                         .iter()
@@ -54,24 +54,24 @@ pub fn public_functions(api: &Api) -> Result<Vec<Public<'_>>, E> {
         }
     }
     if chosen.is_empty() {
-        return Err(E::NoExports);
+        return Err(ExtractError::NoExports);
     }
     reject_case_duplicates(&chosen)?;
     Ok(chosen)
 }
 
-fn exported_by_module<'a>(
-    api: &'a Api,
-    all: &[Public<'a>],
-    defined: &[Public<'a>],
-) -> Result<Vec<Public<'a>>, E> {
+fn exported_by_module<'api>(
+    api: &'api Api,
+    all: &[Public<'api>],
+    defined: &[Public<'api>],
+) -> Result<Vec<Public<'api>>, ExtractError> {
     let mut patterns: Vec<&str> = Vec::new();
     let mut literal = false;
     for file in &api.files {
         match file.exports.kind {
             ExportKind::None => {}
             ExportKind::Dynamic => {
-                return Err(E::DynamicExport {
+                return Err(ExtractError::DynamicExport {
                     rel: file.rel.clone(),
                 });
             }
@@ -100,7 +100,11 @@ fn in_module_scope(function: &Function) -> bool {
     !matches!(function.scope.as_deref(), Some("global" | "private"))
 }
 
-fn require_defined(rel: &str, patterns: &[String], defined: &[Public<'_>]) -> Result<(), E> {
+fn require_defined(
+    rel: &str,
+    patterns: &[String],
+    defined: &[Public<'_>],
+) -> Result<(), ExtractError> {
     for pattern in patterns {
         if has_wildcard(pattern) {
             continue;
@@ -109,7 +113,7 @@ fn require_defined(rel: &str, patterns: &[String], defined: &[Public<'_>]) -> Re
             .iter()
             .any(|public| wildcard_match(pattern, &public.function.name))
         {
-            return Err(E::UndefinedExport {
+            return Err(ExtractError::UndefinedExport {
                 rel: rel.to_owned(),
                 pattern: pattern.clone(),
             });
@@ -118,7 +122,7 @@ fn require_defined(rel: &str, patterns: &[String], defined: &[Public<'_>]) -> Re
     Ok(())
 }
 
-fn reject_case_duplicates(chosen: &[Public<'_>]) -> Result<(), E> {
+fn reject_case_duplicates(chosen: &[Public<'_>]) -> Result<(), ExtractError> {
     let mut seen: BTreeMap<String, &Public<'_>> = BTreeMap::new();
     for public in chosen {
         let key = public.function.name.to_lowercase();
@@ -128,7 +132,7 @@ fn reject_case_duplicates(chosen: &[Public<'_>]) -> Result<(), E> {
             } else {
                 "differs only by case from"
             };
-            return Err(E::DuplicateFunction(Box::new(Duplicate {
+            return Err(ExtractError::DuplicateFunction(Box::new(Duplicate {
                 rel: public.file.rel.clone(),
                 line: public.function.line,
                 name: public.function.name.clone(),
@@ -138,7 +142,7 @@ fn reject_case_duplicates(chosen: &[Public<'_>]) -> Result<(), E> {
                 first_line: first.function.line,
             })));
         }
-        seen.insert(key, public);
+        drop(seen.insert(key, public));
     }
     Ok(())
 }
@@ -148,32 +152,32 @@ fn has_wildcard(pattern: &str) -> bool {
 }
 
 #[must_use]
-pub fn wildcard_match(pattern: &str, name: &str) -> bool {
-    let pattern: Vec<char> = pattern.to_lowercase().chars().collect();
-    let name: Vec<char> = name.to_lowercase().chars().collect();
-    let (mut p, mut n) = (0, 0);
+pub(super) fn wildcard_match(pattern: &str, name: &str) -> bool {
+    let pattern_chars: Vec<char> = pattern.to_lowercase().chars().collect();
+    let name_chars: Vec<char> = name.to_lowercase().chars().collect();
+    let (mut pattern_at, mut name_at) = (0_usize, 0_usize);
     let mut star: Option<(usize, usize)> = None;
-    while n < name.len() {
-        match pattern.get(p) {
+    while name_at < name_chars.len() {
+        match pattern_chars.get(pattern_at).copied() {
             Some('*') => {
-                star = Some((p, n));
-                p += 1;
+                star = Some((pattern_at, name_at));
+                pattern_at = pattern_at.saturating_add(1);
             }
-            Some(&c) if c == '?' || name.get(n) == Some(&c) => {
-                p += 1;
-                n += 1;
+            Some(ch) if ch == '?' || name_chars.get(name_at).copied() == Some(ch) => {
+                pattern_at = pattern_at.saturating_add(1);
+                name_at = name_at.saturating_add(1);
             }
             _ => match star {
-                Some((star_p, star_n)) => {
-                    p = star_p + 1;
-                    n = star_n + 1;
-                    star = Some((star_p, star_n + 1));
+                Some((star_pattern, star_name)) => {
+                    pattern_at = star_pattern.saturating_add(1);
+                    name_at = star_name.saturating_add(1);
+                    star = Some((star_pattern, star_name.saturating_add(1)));
                 }
                 None => return false,
             },
         }
     }
-    pattern
-        .get(p..)
-        .is_some_and(|tail| tail.iter().all(|&c| c == '*'))
+    pattern_chars
+        .get(pattern_at..)
+        .is_some_and(|tail| tail.iter().all(|&ch| ch == '*'))
 }

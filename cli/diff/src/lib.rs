@@ -1,38 +1,76 @@
+//! Renders unified diffs for file changes.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+use std::fmt::Write as _;
+
+const CONTEXT: usize = 3;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a file changes.
 pub enum PatchKind {
-    Modify,
+    /// The file is created.
     Create,
+    /// The file already exists and is modified.
+    Modify,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FilePatch<'a> {
-    pub path: &'a str,
+/// One file change to render.
+pub struct FilePatch<'src> {
+    /// New file content.
+    pub candidate: &'src str,
+    /// Whether the file is created or modified.
     pub kind: PatchKind,
-    pub original: &'a str,
-    pub candidate: &'a str,
+    /// Current file content.
+    pub original: &'src str,
+    /// Workspace-relative path.
+    pub path: &'src str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// Why a patch cannot be rendered.
 pub enum DiffError {
+    /// A create names original bytes.
+    #[error("create {path:?} carries original bytes")]
+    CreateWithOriginal {
+        /// The offending path.
+        path: String,
+    },
+    /// Two changes name the same path.
+    #[error("duplicate path {path:?}")]
+    DuplicatePath {
+        /// The offending path.
+        path: String,
+    },
+    /// A create has no content.
+    #[error("cannot create empty {path:?}: a unified diff has no hunk for a file with no content")]
+    EmptyCreate {
+        /// The offending path.
+        path: String,
+    },
+    /// The path is not a workspace-relative path.
+    #[error("invalid path {path:?}: {reason}")]
+    InvalidPath {
+        /// The offending path.
+        path: String,
+        /// Why the path is rejected.
+        reason: &'static str,
+    },
+    /// A modify leaves the content unchanged.
+    #[error("no change for {path:?}: candidate is identical to original")]
+    NoopPatch {
+        /// The offending path.
+        path: String,
+    },
+    /// The path holds a tab, carriage return, or line feed.
     #[error(
         "unrepresentable path {path:?}: paths with tab, carriage return, or line feed cannot be rendered"
     )]
-    UnrepresentablePath { path: String },
-    #[error("duplicate path {path:?}")]
-    DuplicatePath { path: String },
-    #[error("create {path:?} carries original bytes")]
-    CreateWithOriginal { path: String },
-    #[error("cannot create empty {path:?}: a unified diff has no hunk for a file with no content")]
-    EmptyCreate { path: String },
-    #[error("no change for {path:?}: candidate is identical to original")]
-    NoopPatch { path: String },
-    #[error("invalid path {path:?}: {reason}")]
-    InvalidPath { path: String, reason: &'static str },
+    UnrepresentablePath {
+        /// The offending path.
+        path: String,
+    },
 }
-
-const CONTEXT: usize = 3;
 
 fn check_path(path: &str) -> Result<(), DiffError> {
     if path.contains(['\t', '\r', '\n']) {
@@ -49,9 +87,14 @@ fn check_path(path: &str) -> Result<(), DiffError> {
     Ok(())
 }
 
+/// Renders the changes as one unified diff ordered by path.
+///
+/// # Errors
+/// Returns the first change with an invalid, duplicate, empty or unchanged path.
+#[inline]
 pub fn render_patch(files: &[FilePatch<'_>]) -> Result<String, DiffError> {
     let mut ordered: Vec<&FilePatch<'_>> = files.iter().collect();
-    ordered.sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
+    ordered.sort_by(|left, right| left.path.as_bytes().cmp(right.path.as_bytes()));
     let mut previous: Option<&str> = None;
     for file in &ordered {
         check_path(file.path)?;
@@ -82,12 +125,12 @@ pub fn render_patch(files: &[FilePatch<'_>]) -> Result<String, DiffError> {
     }
     let mut out = String::new();
     for file in ordered {
-        render_file(&mut out, file)?;
+        render_file(&mut out, file);
     }
     Ok(out)
 }
 
-fn render_file(out: &mut String, file: &FilePatch<'_>) -> Result<(), DiffError> {
+fn render_file(out: &mut String, file: &FilePatch<'_>) {
     match file.kind {
         PatchKind::Modify => {
             out.push_str("--- a/");
@@ -105,7 +148,7 @@ fn render_file(out: &mut String, file: &FilePatch<'_>) -> Result<(), DiffError> 
         .algorithm(similar::Algorithm::Myers)
         .diff_lines(file.original, file.candidate);
     let mut unified = diff.unified_diff();
-    unified.context_radius(CONTEXT);
+    let _radius = unified.context_radius(CONTEXT);
     for hunk in unified.iter_hunks() {
         let ops = hunk.ops();
         let (Some(first), Some(last)) = (ops.first(), ops.last()) else {
@@ -113,21 +156,22 @@ fn render_file(out: &mut String, file: &FilePatch<'_>) -> Result<(), DiffError> 
         };
         let old_start = first.old_range().start;
         let new_start = first.new_range().start;
-        let old_len = last.old_range().end - old_start;
-        let new_len = last.new_range().end - new_start;
+        let old_len = last.old_range().end.saturating_sub(old_start);
+        let new_len = last.new_range().end.saturating_sub(new_start);
         let old_head = if old_len == 0 {
             old_start
         } else {
-            old_start + 1
+            old_start.saturating_add(1)
         };
         let new_head = if new_len == 0 {
             new_start
         } else {
-            new_start + 1
+            new_start.saturating_add(1)
         };
-        out.push_str(&format!(
-            "@@ -{old_head},{old_len} +{new_head},{new_len} @@\n"
-        ));
+        let _header = writeln!(
+            out,
+            "@@ -{old_head},{old_len} +{new_head},{new_len} @@"
+        );
         for change in hunk.iter_changes() {
             let tag = match change.tag() {
                 similar::ChangeTag::Equal => ' ',
@@ -142,14 +186,13 @@ fn render_file(out: &mut String, file: &FilePatch<'_>) -> Result<(), DiffError> 
             }
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn modify<'a>(path: &'a str, original: &'a str, candidate: &'a str) -> FilePatch<'a> {
+    fn modify<'src>(path: &'src str, original: &'src str, candidate: &'src str) -> FilePatch<'src> {
         FilePatch {
             path,
             kind: PatchKind::Modify,
@@ -296,20 +339,23 @@ mod tests {
 
     #[test]
     fn distant_changes_split_hunks() {
-        let old: String = (0..20).map(|i| format!("line {i}\n")).collect();
+        let old: String = (0..20_i32).fold(String::new(), |mut acc, index| {
+            let _line = writeln!(acc, "line {index}");
+            acc
+        });
         let mut new = old.clone();
         new = new.replacen("line 1\n", "LINE 1\n", 1);
         new = new.replacen("line 18\n", "LINE 18\n", 1);
         let got = render_patch(&[modify("a.txt", &old, &new)]).expect("patch");
-        assert_eq!(got.matches("@@ ").count(), 2);
+        assert_eq!(got.matches("@@ ").count(), 2_usize);
         assert!(got.contains("-line 1\n+LINE 1\n"));
         assert!(got.contains("-line 18\n+LINE 18\n"));
     }
 
     #[test]
     fn multibyte_lines_compare_by_bytes() {
-        let got = render_patch(&[modify("a.txt", "héllo\n", "héllo!\n")]).expect("patch");
-        assert!(got.contains("-héllo\n+héllo!\n"));
+        let got = render_patch(&[modify("a.txt", "h\u{e9}llo\n", "h\u{e9}llo!\n")]).expect("patch");
+        assert!(got.contains("-h\u{e9}llo\n+h\u{e9}llo!\n"));
     }
 
     #[test]
@@ -361,7 +407,7 @@ mod tests {
         ] {
             let err = render_patch(&[modify(bad, "x\n", "y\n")]).expect_err(bad);
             assert!(
-                matches!(&err, DiffError::InvalidPath { path, .. } if path == bad),
+                matches!(&err, DiffError::InvalidPath { path, reason: _ } if path == bad),
                 "{bad:?}: {err:?}"
             );
         }
@@ -386,22 +432,32 @@ mod tests {
         };
         assert!(matches!(
             render_patch(&[patch]),
-            Err(DiffError::InvalidPath { .. })
+            Err(DiffError::InvalidPath { path: _, reason: _ })
         ));
     }
 
     #[test]
     fn many_distinct_paths_render() {
-        let paths: Vec<String> = (0..10_000).map(|i| format!("d/f{i}.txt")).collect();
-        let files: Vec<FilePatch<'_>> = paths.iter().map(|p| modify(p, "a\n", "b\n")).collect();
+        let paths: Vec<String> = (0..10_000_u32)
+            .map(|index| format!("d/f{index}.txt"))
+            .collect();
+        let files: Vec<FilePatch<'_>> = paths
+            .iter()
+            .map(|name| modify(name, "a\n", "b\n"))
+            .collect();
         let got = render_patch(&files).expect("patch");
-        assert_eq!(got.matches("@@ ").count(), 10_000);
+        assert_eq!(got.matches("@@ ").count(), 10_000_usize);
     }
 
     #[test]
     fn duplicate_is_found_among_many_paths() {
-        let paths: Vec<String> = (0..1000).map(|i| format!("f{i}.txt")).collect();
-        let mut files: Vec<FilePatch<'_>> = paths.iter().map(|p| modify(p, "a\n", "b\n")).collect();
+        let paths: Vec<String> = (0..1000_u32)
+            .map(|index| format!("f{index}.txt"))
+            .collect();
+        let mut files: Vec<FilePatch<'_>> = paths
+            .iter()
+            .map(|name| modify(name, "a\n", "b\n"))
+            .collect();
         files.push(modify("f500.txt", "a\n", "c\n"));
         assert_eq!(
             render_patch(&files).expect_err("must fail"),

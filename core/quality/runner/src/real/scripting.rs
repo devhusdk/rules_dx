@@ -1,4 +1,25 @@
-use quality_adapter::parsers::FileFinding;
+use quality_adapter::parsers::checkmake::parse_checkmake;
+use quality_adapter::parsers::common::FileFinding;
+use quality_adapter::parsers::credo::parse_credo;
+use quality_adapter::parsers::dialyzer::parse_dialyzer;
+use quality_adapter::parsers::elvis::parse_elvis;
+use quality_adapter::parsers::erlfmt::parse_erlfmt;
+use quality_adapter::parsers::hadolint::parse_hadolint;
+use quality_adapter::parsers::jet::parse_jet;
+use quality_adapter::parsers::julialint::parse_julialint;
+use quality_adapter::parsers::luals::parse_luals;
+use quality_adapter::parsers::mix_format::parse_mix_format;
+use quality_adapter::parsers::ormolu::parse_ormolu;
+use quality_adapter::parsers::perltidy::parse_perltidy;
+use quality_adapter::parsers::phpcs::parse_phpcs;
+use quality_adapter::parsers::phpstan::parse_phpstan;
+use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
+use quality_adapter::parsers::rubocop::parse_rubocop;
+use quality_adapter::parsers::selene::parse_selene;
+use quality_adapter::parsers::shellcheck::parse_shellcheck;
+use quality_adapter::parsers::sorbet::parse_sorbet;
+use quality_adapter::parsers::stylua::parse_stylua;
+use quality_adapter::parsers::yamllint::parse_yamllint;
 use quality_adapter::{commands, dockerfile_guard, parsers};
 
 use super::check::{CheckCall, ToolDef, in_file, real_launcher};
@@ -15,7 +36,7 @@ const PHPCS_STANDARD: &str = "PSR12";
 const PHPSTAN_LEVEL: u8 = 5;
 
 /// BEAM, PHP, Ruby, Lua and Haskell tools with their own launch and parse.
-pub(in super) const TOOLS: &[ToolDef] = &[
+pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "dialyzer",
         run: dialyzer,
@@ -147,10 +168,7 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
         .map_err(|err| execution(tool_id, format!("write dialyzer input list: {err}")))?;
     let invocation = commands::dialyzer_check(&tool.binary, &code_dirs, &plt_refs, &input_list);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let mut findings = parsed(
-        tool_id,
-        parsers::parse_dialyzer(&out.stdout, out.code, &name_refs),
-    )?;
+    let mut findings = parsed(tool_id, parse_dialyzer(&out.stdout, out.code, &name_refs))?;
     // The parser names owned files by workspace path.
     for found in &mut findings {
         if let Some((_, absolute)) = pairs.iter().find(|(rel, _)| *rel == found.file) {
@@ -188,10 +206,7 @@ fn phpcs(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         .map(|(real, _)| real.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(
-        tool_id,
-        parsers::parse_phpcs(&out.stdout, out.code, &real_strs),
-    )?;
+    let mut findings = parsed(tool_id, parse_phpcs(&out.stdout, out.code, &real_strs))?;
     for found in &mut findings {
         if let Some((_, absolute)) = owned
             .iter()
@@ -245,7 +260,7 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
         .map(|(real, _)| real.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(tool_id, parsers::parse_jet(&body, &real_strs))?;
+    let mut findings = parsed(tool_id, parse_jet(&body, &real_strs))?;
     for found in &mut findings {
         if let Some((_, absolute)) = owned
             .iter()
@@ -297,11 +312,8 @@ fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
         path_tools: Vec::new(),
     };
     let out = backend.run(tool_id, &bare, &invocation, scratch)?;
-    parsed(
-        tool_id,
-        parsers::parse_pkl_lsp(&out.stdout, out.code, &strs),
-    )
-    .map_err(|err| with_stderr(err, &out.stderr))
+    parsed(tool_id, parse_pkl_lsp(&out.stdout, out.code, &strs))
+        .map_err(|err| with_stderr(err, &out.stderr))
 }
 
 fn julialint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -337,7 +349,7 @@ fn julialint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFind
             ),
         )
     })?;
-    parsed(tool_id, parsers::parse_julialint(&body, out.code, &strs))
+    parsed(tool_id, parse_julialint(&body, out.code, &strs))
 }
 
 fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -410,7 +422,7 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
         .map(|(real, _)| real.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(tool_id, parsers::parse_luals(&body, &real_strs))?;
+    let mut findings = parsed(tool_id, parse_luals(&body, &real_strs))?;
     for found in &mut findings {
         if let Some((_, absolute)) = owned
             .iter()
@@ -478,10 +490,7 @@ fn phpstan(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
         .map(|(real, _)| real.to_string_lossy().into_owned())
         .collect();
     let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(
-        tool_id,
-        parsers::parse_phpstan(&out.stdout, out.code, &real_strs),
-    )?;
+    let mut findings = parsed(tool_id, parse_phpstan(&out.stdout, out.code, &real_strs))?;
     for found in &mut findings {
         if let Some((_, absolute)) = owned
             .iter()
@@ -512,7 +521,7 @@ fn sorbet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let invocation = commands::sorbet_check(&tool.binary, &inputs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     // Sorbet prints its errors on stderr.
-    parsed(tool_id, parsers::parse_sorbet(&out.stderr, out.code, &strs))
+    parsed(tool_id, parse_sorbet(&out.stderr, out.code, &strs))
 }
 
 fn perltidy(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -530,7 +539,7 @@ fn perltidy(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
         let name = absolute.to_string_lossy();
         let found = parsed(
             tool_id,
-            parsers::parse_perltidy(&out.stdout, &out.stderr, out.code, &input, &name),
+            parse_perltidy(&out.stdout, &out.stderr, out.code, &input, &name),
         )?;
         findings.extend(found);
     }
@@ -569,7 +578,7 @@ fn elvis(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     let mut findings = parsed(
         tool_id,
-        parsers::parse_elvis(&out.stdout, &out.stderr, out.code, &relative_strs),
+        parse_elvis(&out.stdout, &out.stderr, out.code, &relative_strs),
     )?;
     for found in &mut findings {
         if let Some(name) = relative_names
@@ -593,7 +602,7 @@ fn erlfmt(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     parsed(
         tool_id,
-        parsers::parse_erlfmt(&out.stdout, &out.stderr, out.code, &strs),
+        parse_erlfmt(&out.stdout, &out.stderr, out.code, &strs),
     )
 }
 
@@ -633,7 +642,7 @@ fn credo(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     let mut findings = parsed(
         tool_id,
-        parsers::parse_credo(&out.stdout, &out.stderr, out.code, &relative_strs),
+        parse_credo(&out.stdout, &out.stderr, out.code, &relative_strs),
     )?;
     for found in &mut findings {
         if let Some(name) = relative_names
@@ -663,7 +672,7 @@ fn mix_format(
     let cwd = scratch.root().join(&cwd_rel);
     parsed(
         tool_id,
-        parsers::parse_mix_format(&out.stdout, &out.stderr, out.code, &strs, &cwd),
+        parse_mix_format(&out.stdout, &out.stderr, out.code, &strs, &cwd),
     )
 }
 
@@ -676,7 +685,7 @@ fn selene(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let strs: Vec<&str> = names.iter().map(String::as_str).collect();
     let invocation = commands::selene_check(&tool.binary, &refs, config);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    parsed(tool_id, parsers::parse_selene(&out.stdout, out.code, &strs))
+    parsed(tool_id, parse_selene(&out.stdout, out.code, &strs))
 }
 
 fn stylua(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
@@ -690,7 +699,7 @@ fn stylua(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     parsed(
         tool_id,
-        parsers::parse_stylua(&out.stdout, &out.stderr, out.code, &strs),
+        parse_stylua(&out.stdout, &out.stderr, out.code, &strs),
     )
 }
 
@@ -707,7 +716,7 @@ fn ormolu(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
         let found = parsed(
             tool_id,
-            parsers::parse_ormolu(&out.stdout, &out.stderr, out.code, &[*name]),
+            parse_ormolu(&out.stdout, &out.stderr, out.code, &[*name]),
         )
         .map_err(|err| in_file(err, name))?;
         merged.extend(found);
@@ -728,7 +737,7 @@ fn rubocop(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
     parsed(
         tool_id,
-        parsers::parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root()),
+        parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root()),
     )
 }
 
@@ -781,19 +790,17 @@ fn lint_family(
         };
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
         let report = match tool_id {
-            "rubocop" => {
-                parsers::parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root())
-            }
-            "yamllint" => parsers::parse_yamllint(&out.stdout, out.code, &strs),
-            "checkmake" => parsers::parse_checkmake(
+            "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, &strs, scratch.root()),
+            "yamllint" => parse_yamllint(&out.stdout, out.code, &strs),
+            "checkmake" => parse_checkmake(
                 &out.stdout,
                 &out.stderr,
                 out.code,
                 &strs,
                 config.and_then(Path::to_str),
             ),
-            "hadolint" => parsers::parse_hadolint(&out.stdout, &out.stderr, out.code, &strs),
-            _ => parsers::parse_shellcheck(&out.stdout, out.code, &strs),
+            "hadolint" => parse_hadolint(&out.stdout, &out.stderr, out.code, &strs),
+            _ => parse_shellcheck(&out.stdout, out.code, &strs),
         };
         parsed(tool_id, report)
     } else {

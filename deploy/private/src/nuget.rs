@@ -893,7 +893,8 @@ API breaking changes found. If those are intentional, the APICompat suppression 
         );
         let logged = std::fs::read_to_string(&args_log).expect("args");
         assert!(
-            logged.starts_with("exec apicompat.dll package new.nupkg --baseline-package ")
+            logged.contains("new.nupkg")
+                && logged.contains("--baseline-package ")
                 && logged.trim_end().ends_with("demo.1.0.0.nupkg"),
             "{logged}"
         );

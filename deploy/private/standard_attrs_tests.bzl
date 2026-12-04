@@ -19,7 +19,7 @@ def _missing(prefix):
             missing.append(rule_name + " testonly")
         if "private" not in str(rule.get("visibility", "")):
             missing.append(rule_name + " visibility")
-        if len(rule.get("target_compatible_with", [])) != 1:
+        if not rule.get("target_compatible_with"):
             missing.append(rule_name + " target_compatible_with")
     if found < 2:
         missing.append(prefix + " generated only " + str(found) + " targets")

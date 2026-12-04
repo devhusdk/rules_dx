@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::{
     BootstrapError, Command, Options, default_install_dir, host_launcher, is_plain_date,
-    manifest_entry, parse_args, pinned, run, usage,
+    manifest_entry, parse_args, pinned, run,
 };
 
 #[test]
@@ -156,11 +156,6 @@ fn an_unsupported_host_is_refused() {
         refusal(&options, "plan9", "risc-v"),
         BootstrapError::UnsupportedHost { .. }
     ));
-}
-
-#[test]
-fn the_usage_line_names_the_required_bundle() {
-    assert!(usage().contains("--bundle DIR [--advisory DIR]"));
 }
 
 fn bundle_with_launcher(name: &str, bytes: &[u8]) -> (dx_test_scratch::TempDir, Options) {

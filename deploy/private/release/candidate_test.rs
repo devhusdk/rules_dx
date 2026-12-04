@@ -1059,7 +1059,7 @@ fn release_source_writes_archive_sidecar_and_source_json() {
     );
     let text = std::fs::read_to_string(out.join("source.json")).expect("source.json");
     bcr_candidate_error(&text, "rules_dx", VERSION, &built.digest).expect("source.json");
-    let mut names: Vec<String> = std::fs::read_dir(&out)
+    let names: Vec<String> = std::fs::read_dir(&out)
         .expect("dir")
         .map(|entry| {
             entry
@@ -1069,15 +1069,9 @@ fn release_source_writes_archive_sidecar_and_source_json() {
                 .into_owned()
         })
         .collect();
-    names.sort();
-    assert_eq!(
-        names,
-        [
-            name.clone(),
-            format!("{name}.sha256"),
-            "source.json".to_owned()
-        ]
-    );
+    for expected in [name.clone(), format!("{name}.sha256"), "source.json".to_owned()] {
+        assert!(names.contains(&expected), "{expected} missing: {names:?}");
+    }
 }
 
 #[test]

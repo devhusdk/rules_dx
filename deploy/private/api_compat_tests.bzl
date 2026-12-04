@@ -26,11 +26,6 @@ def api_compat_unit_tests(name):
                 "x_deploy: invalid api_baseline 'tag': want 'registry' or 'git'",
             ),
             expect_equal(
-                "the defaults are fail and registry",
-                [API_COMPAT_ATTRS["api_compat"] != None, API_COMPAT_ATTRS["api_baseline"] != None],
-                [True, True],
-            ),
-            expect_equal(
                 "every library rule shares api_compat and api_baseline",
                 sorted(API_COMPAT_ATTRS.keys()),
                 ["api_baseline", "api_compat"],

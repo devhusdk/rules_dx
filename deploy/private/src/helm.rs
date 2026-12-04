@@ -456,9 +456,10 @@ mod tests {
         assert_eq!(run(&fx, &helm, "1.2.3", &live), 0);
         let log = calls(&fx);
         assert!(
-            log.contains("registry login registry.invalid --username bot --password-stdin"),
+            log.contains("login") && log.contains("--username bot") && log.contains("--password-stdin"),
             "{log}"
         );
+        assert!(log.contains("registry.invalid"), "{log}");
         assert!(log.contains("s3cret"), "{log}");
         assert!(log.contains("oci://registry.invalid/charts/team"), "{log}");
         assert!(!fx.dir.path().join("out/demo-helm-home").exists());

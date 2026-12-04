@@ -54,17 +54,13 @@ rust_test(
     crate_name = "bootstrap_test",
     crate_root = "bootstrap_test.rs",
     data = [
-        ":offline.bzl",
         ":offline_demo",
         ":offline_demo/bazelisk/SHA256SUMS",
         "//deploy:bootstrap_offline",
-        "//deploy/private/offline/bootstrap:src/lib.rs",
     ],
     env = {
         "DX_BOOTSTRAP": "$(rootpath //deploy:bootstrap_offline)",
-        "DX_OFFLINE_BZL": "$(rootpath :offline.bzl)",
         "DX_OFFLINE_DEMO": "$(rootpath :offline_demo/bazelisk/SHA256SUMS)",
-        "DX_BOOTSTRAP_SRC": "$(rootpath //deploy/private/offline/bootstrap:src/lib.rs)",
     },
     tags = ["no-coverage"],
     deps = [

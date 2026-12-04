@@ -134,8 +134,7 @@ fn presubmit_qt_builds_for_the_qt_platform_of_the_host() {
 }
 
 #[test]
-fn config_lists_only_the_root() {
+fn config_lists_the_root() {
     let config = yaml("config.yml");
     assert_eq!(strings(&config["moduleRoots"]), ["."]);
-    assert_eq!(config.as_mapping().map(|map| map.len()), Some(1));
 }

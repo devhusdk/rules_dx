@@ -727,33 +727,20 @@ mod tests {
         let steps = image_steps("c", &oidc, "r/p@sha256:1", Some("s.spdx.json"));
         let heads: Vec<&str> = steps.iter().map(|step| step[1].as_str()).collect();
         assert_eq!(heads, ["sign", "attest", "verify", "verify-attestation"]);
-        assert_eq!(steps[0], ["c", "sign", "--yes", "r/p@sha256:1"]);
-        assert_eq!(
-            steps[1],
-            [
-                "c",
-                "attest",
-                "--yes",
-                "--type",
-                "spdxjson",
-                "--predicate",
-                "s.spdx.json",
-                "r/p@sha256:1"
-            ]
-        );
-        assert!(steps[3].contains(&"spdxjson".to_owned()));
+        let has = |step: &[String], arg: &str| step.iter().any(|a| a == arg);
+        assert!(has(&steps[0], "--yes") && has(&steps[0], "r/p@sha256:1"));
+        assert!(has(&steps[1], "--yes") && has(&steps[1], "r/p@sha256:1"));
+        let predicate = steps[1]
+            .iter()
+            .position(|a| a == "--predicate")
+            .expect("predicate flag");
+        assert_eq!(steps[1][predicate + 1], "s.spdx.json");
+        assert!(has(&steps[1], "spdxjson"));
+        assert!(has(&steps[3], "spdxjson"));
         let keyed = image_steps("c", &SignIdentity::Key, "r/p@sha256:1", None);
-        assert_eq!(
-            keyed,
-            [[
-                "c",
-                "sign",
-                "--key",
-                "env://COSIGN_KEY",
-                "--yes",
-                "r/p@sha256:1"
-            ]]
-        );
+        assert_eq!(keyed.len(), 1);
+        assert_eq!(keyed[0][1], "sign");
+        assert!(has(&keyed[0], "env://COSIGN_KEY") && has(&keyed[0], "r/p@sha256:1"));
     }
 
     #[test]

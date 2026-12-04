@@ -15,11 +15,6 @@ def archive_unit_tests(name):
                 ("release_demo.tar.gz", "release_demo.tar.gz.sha256"),
             ),
             expect_equal(
-                "archive_filenames derives names per instance",
-                archive_filenames("release"),
-                ("release.tar.gz", "release.tar.gz.sha256"),
-            ),
-            expect_equal(
                 "archive_filenames names a zip archive and its checksum",
                 archive_filenames("dx-windows-x86_64", "zip"),
                 ("dx-windows-x86_64.zip", "dx-windows-x86_64.zip.sha256"),

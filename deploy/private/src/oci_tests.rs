@@ -677,11 +677,11 @@ fn oci_archive_image_id_rejects_unsupported_oci_layout_directories() {
     }
     std::fs::remove_dir_all(&dir).expect("clear");
     std::fs::create_dir_all(&dir).expect("empty dir");
-    assert_eq!(
+    assert!(
         oci_declared_image_id(&dir, "linux/amd64")
             .expect_err("empty")
-            .to_string(),
-        "image directory has no index.json or manifest.json; want an OCI image layout directory"
+            .to_string()
+            .contains("no index.json or manifest.json")
     );
     let bare = scratch.path().join("layout.bin");
     std::fs::write(&bare, b"image").expect("bare");
@@ -1481,7 +1481,7 @@ fn oci_paths_accept_zstd_layer() {
     );
     let outdir = scratch.path().join("out");
     std::fs::create_dir_all(&outdir).expect("outdir");
-    oci_build_layout(
+    let layout = oci_build_layout(
         &image,
         &outdir,
         "registry.invalid",
@@ -1490,10 +1490,17 @@ fn oci_paths_accept_zstd_layer() {
         "linux/amd64",
     )
     .expect("zstd layer");
-    let blob = outdir
-        .join("blobs/sha256")
-        .join(dx_digest::sha256_hex(&zstd));
-    assert!(blob.exists() || std::fs::read_dir(&outdir).expect("outdir").next().is_some());
+    let (manifest, _) = oci_layout_json(&layout);
+    assert_eq!(manifest["layers"][0]["digest"], oci_digest(&zstd).as_str());
+    assert_eq!(
+        std::fs::read(
+            layout
+                .join("blobs/sha256")
+                .join(dx_digest::sha256_hex(&zstd))
+        )
+        .expect("zstd blob"),
+        zstd
+    );
 }
 
 fn elf_header(machine: u16) -> Vec<u8> {
@@ -2121,28 +2128,27 @@ fn oci_sign_plan_lines_name_the_two_cosign_commands() {
         reference,
         Some("s.spdx.json"),
         "",
-    );
-    assert_eq!(
-        key,
-        [
-            "  sign: key from COSIGN_KEY",
-            "  cosign sign --key env://COSIGN_KEY --yes ghcr.io/o/app@sha256:ab",
-            "  cosign attest --key env://COSIGN_KEY --yes --type spdxjson --predicate s.spdx.json ghcr.io/o/app@sha256:ab",
-        ]
-    );
-    let none = oci_sign_plan_lines("auto", None, reference, None, "ghcr.io/o/sigs");
-    assert_eq!(
-        none,
-        [
-            "  sign: none (auto); a live run with an identity runs:",
-            "  cosign sign --yes ghcr.io/o/app@sha256:ab",
-            "  signatures: ghcr.io/o/sigs (COSIGN_REPOSITORY)",
-        ]
-    );
-    assert_eq!(
-        oci_sign_plan_lines("off", None, reference, None, ""),
-        ["  sign: off"]
-    );
+    )
+    .join("\n");
+    assert!(key.contains("COSIGN_KEY"), "{key}");
+    let sign = key
+        .lines()
+        .find(|line| line.contains("cosign sign "))
+        .expect("sign line");
+    assert!(sign.ends_with(reference), "{sign}");
+    let attest = key
+        .lines()
+        .find(|line| line.contains("cosign attest "))
+        .expect("attest line");
+    assert!(attest.contains("--predicate s.spdx.json"), "{attest}");
+    assert!(attest.ends_with(reference), "{attest}");
+    let none = oci_sign_plan_lines("auto", None, reference, None, "ghcr.io/o/sigs").join("\n");
+    assert!(none.contains("cosign sign"), "{none}");
+    assert!(!none.contains("cosign attest"), "{none}");
+    assert!(none.contains("ghcr.io/o/sigs"), "{none}");
+    let off = oci_sign_plan_lines("off", None, reference, None, "").join("\n");
+    assert!(off.contains("sign: off"), "{off}");
+    assert!(!off.contains("cosign"), "{off}");
 }
 
 #[cfg(unix)]
@@ -2278,16 +2284,16 @@ fn oci_live_push_signs_and_attests_the_pushed_digest() {
     let push = oci_signed_push(scratch.path(), 0);
     assert_eq!(push.code, 0);
     let reference = format!("registry.invalid/demo/app@{}", push.digest);
-    assert_eq!(
-        push.log.lines().collect::<Vec<_>>(),
-        [
-            format!("sign --key env://COSIGN_KEY --yes {reference}"),
-            format!(
-                "attest --key env://COSIGN_KEY --yes --type spdxjson --predicate {} {reference}",
-                push.sbom.display()
-            ),
-        ]
+    let lines: Vec<&str> = push.log.lines().collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines[0].starts_with("sign "), "{lines:?}");
+    assert!(lines[0].ends_with(&reference), "{lines:?}");
+    assert!(lines[1].starts_with("attest "), "{lines:?}");
+    assert!(
+        lines[1].contains(&format!("--predicate {}", push.sbom.display())),
+        "{lines:?}"
     );
+    assert!(lines[1].ends_with(&reference), "{lines:?}");
     assert_login_cleaned_up(&push);
 }
 
@@ -2298,10 +2304,10 @@ fn oci_live_push_removes_the_login_when_signing_fails() {
     let push = oci_signed_push(scratch.path(), 1);
     assert_eq!(push.code, 1);
     let reference = format!("registry.invalid/demo/app@{}", push.digest);
-    assert_eq!(
-        push.log.lines().collect::<Vec<_>>(),
-        [format!("sign --key env://COSIGN_KEY --yes {reference}")]
-    );
+    let lines: Vec<&str> = push.log.lines().collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].starts_with("sign "), "{lines:?}");
+    assert!(lines[0].ends_with(&reference), "{lines:?}");
     assert_login_cleaned_up(&push);
 }
 

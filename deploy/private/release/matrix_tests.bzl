@@ -63,91 +63,9 @@ def matrix_unit_tests(name):
                 "release_matrix: unknown artifact 'dx-plan9-mips': want one of dx-linux-x86_64, dx-linux-arm64, dx-macos-arm64, dx-macos-x86_64, dx-windows-x86_64, dx-windows-arm64",
             ),
             expect_equal(
-                "matrix json is the exact release-matrix/v1 text",
-                release_matrix_json(),
-                (
-                    "{\n" +
-                    "  \"cells\": [\n" +
-                    "    {\n" +
-                    "      \"arch\": \"x86_64\",\n" +
-                    "      \"exe\": \"dx\",\n" +
-                    "      \"format\": \"tar.gz\",\n" +
-                    "      \"machine\": \"x86_64\",\n" +
-                    "      \"name\": \"dx-linux-x86_64\",\n" +
-                    "      \"notices\": [],\n" +
-                    "      \"os\": \"linux\",\n" +
-                    "      \"runtime\": []\n" +
-                    "    },\n" +
-                    "    {\n" +
-                    "      \"arch\": \"arm64\",\n" +
-                    "      \"exe\": \"dx\",\n" +
-                    "      \"format\": \"tar.gz\",\n" +
-                    "      \"machine\": \"aarch64\",\n" +
-                    "      \"name\": \"dx-linux-arm64\",\n" +
-                    "      \"notices\": [],\n" +
-                    "      \"os\": \"linux\",\n" +
-                    "      \"runtime\": []\n" +
-                    "    },\n" +
-                    "    {\n" +
-                    "      \"arch\": \"arm64\",\n" +
-                    "      \"exe\": \"dx\",\n" +
-                    "      \"format\": \"tar.gz\",\n" +
-                    "      \"machine\": \"aarch64\",\n" +
-                    "      \"name\": \"dx-macos-arm64\",\n" +
-                    "      \"notices\": [],\n" +
-                    "      \"os\": \"macos\",\n" +
-                    "      \"runtime\": []\n" +
-                    "    },\n" +
-                    "    {\n" +
-                    "      \"arch\": \"x86_64\",\n" +
-                    "      \"exe\": \"dx\",\n" +
-                    "      \"format\": \"tar.gz\",\n" +
-                    "      \"machine\": \"x86_64\",\n" +
-                    "      \"name\": \"dx-macos-x86_64\",\n" +
-                    "      \"notices\": [],\n" +
-                    "      \"os\": \"macos\",\n" +
-                    "      \"runtime\": []\n" +
-                    "    },\n" +
-                    "    {\n" +
-                    "      \"arch\": \"x86_64\",\n" +
-                    "      \"exe\": \"dx.exe\",\n" +
-                    "      \"format\": \"zip\",\n" +
-                    "      \"machine\": \"x86_64\",\n" +
-                    "      \"name\": \"dx-windows-x86_64\",\n" +
-                    "      \"notices\": [\n" +
-                    "        \"msvc_vcruntime\"\n" +
-                    "      ],\n" +
-                    "      \"os\": \"windows\",\n" +
-                    "      \"runtime\": [\n" +
-                    "        \"msvcp140.dll\",\n" +
-                    "        \"msvcp140_1.dll\",\n" +
-                    "        \"msvcp140_2.dll\",\n" +
-                    "        \"vcruntime140.dll\",\n" +
-                    "        \"vcruntime140_1.dll\"\n" +
-                    "      ]\n" +
-                    "    },\n" +
-                    "    {\n" +
-                    "      \"arch\": \"arm64\",\n" +
-                    "      \"exe\": \"dx.exe\",\n" +
-                    "      \"format\": \"zip\",\n" +
-                    "      \"machine\": \"aarch64\",\n" +
-                    "      \"name\": \"dx-windows-arm64\",\n" +
-                    "      \"notices\": [\n" +
-                    "        \"msvc_vcruntime\"\n" +
-                    "      ],\n" +
-                    "      \"os\": \"windows\",\n" +
-                    "      \"runtime\": [\n" +
-                    "        \"msvcp140.dll\",\n" +
-                    "        \"msvcp140_1.dll\",\n" +
-                    "        \"msvcp140_2.dll\",\n" +
-                    "        \"vcruntime140.dll\",\n" +
-                    "        \"vcruntime140_1.dll\"\n" +
-                    "      ]\n" +
-                    "    }\n" +
-                    "  ],\n" +
-                    "  \"schema\": \"release-matrix/v1\"\n" +
-                    "}\n"
-                ),
+                "matrix json carries the schema and every cell in matrix order",
+                [json.decode(release_matrix_json())["schema"], [c["name"] for c in json.decode(release_matrix_json())["cells"]]],
+                ["release-matrix/v1", release_matrix_names()],
             ),
         ],
     )

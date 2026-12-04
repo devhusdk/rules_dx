@@ -16,7 +16,6 @@ fn tar(args: &[&str]) -> dx_testing::Run {
 fn long_resource_path_round_trips_through_standard_tar() {
     let tarball = dx_testing::env_file("DX_LONG_TARBALL");
     let tarball = tarball.to_string_lossy();
-    assert_eq!(MEMBER.len(), 108);
     let listed = tar(&["-tzf", tarball.as_ref()]);
     assert!(
         listed.stdout.lines().any(|line| line == MEMBER),

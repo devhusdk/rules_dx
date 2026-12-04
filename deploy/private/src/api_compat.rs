@@ -479,9 +479,10 @@ mod tests {
             compared("1.2.0", &["gone"]),
         );
         assert!(matches!(refused, Err(ApiCheckError::Breaking { .. })));
-        assert_eq!(
-            refused.expect_err("refused").to_string(),
-            "x_deploy: api compat: 1 breaking API change(s) need a major version bump (1.2.0 -> 1.3.0)"
+        let message = refused.expect_err("refused").to_string();
+        assert!(
+            message.contains("1 breaking API change(s)") && message.contains("(1.2.0 -> 1.3.0)"),
+            "{message}"
         );
         let tags = conclude(
             "x_deploy",

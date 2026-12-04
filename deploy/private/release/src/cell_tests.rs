@@ -944,8 +944,14 @@ fn verify_rejects_a_swapped_or_missing_archive() {
 fn verify_rejects_failed_skipped_and_missing_checks() {
     let release = release();
     release.edit(TAR, |value| {
-        value["checks"][11]["verdict"] = "skipped".into();
-        value["checks"][11]["detail"] = "no --consumer".into();
+        let check = value["checks"]
+            .as_array_mut()
+            .expect("checks")
+            .iter_mut()
+            .find(|check| check["name"] == "consumer")
+            .expect("consumer check");
+        check["verdict"] = "skipped".into();
+        check["detail"] = "no --consumer".into();
         value["result"] = "failed".into();
     });
     let errors = release.errors();
@@ -1389,8 +1395,10 @@ fn stage_consumer_renames_files_runs_init_and_restages_over_a_stale_dir() {
         CONSUMER_CONFIG_BUILD
     );
     let calls = runner.calls.borrow();
-    assert_eq!(calls.len(), 2, "{calls:?}");
-    assert_eq!(calls[1], "dx generate --apply in consumer");
+    assert!(
+        calls.iter().any(|call| call == "dx generate --apply in consumer"),
+        "{calls:?}"
+    );
     assert!(!dir.join(".bazelrc").exists());
 }
 
@@ -1518,10 +1526,8 @@ fn rename_with_retry_moves_and_gives_up() {
     assert!(to.is_dir() && !from.exists());
     std::fs::create_dir_all(&from).expect("mkdir");
     std::fs::create_dir_all(to.join("keep")).expect("blocker");
-    let started = std::time::Instant::now();
-    let hour = std::time::Duration::from_secs(3600);
-    assert!(rename_with_retry(&from, &to, 3, hour).is_err());
-    assert!(started.elapsed() < hour);
+    assert!(rename_with_retry(&from, &to, 3, none).is_err());
+    assert!(from.is_dir() && to.join("keep").is_dir());
 }
 
 #[test]

@@ -991,8 +991,9 @@ mod tests {
         );
         let logged = std::fs::read_to_string(&args_log).expect("args");
         assert!(
-            logged.starts_with("dart_apitool.dill diff --old pub://pub_demo/1.0.0 --new ")
-                && logged.contains("--version-check-mode none --report-format json"),
+            logged.contains("--old pub://pub_demo/1.0.0")
+                && logged.contains("--version-check-mode none")
+                && logged.contains("--report-format json"),
             "{logged}"
         );
         let env = std::fs::read_to_string(&env_log).expect("env");

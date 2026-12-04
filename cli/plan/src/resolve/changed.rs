@@ -78,7 +78,7 @@ pub fn shallow_clone(workspace: &Path) -> bool {
 }
 
 #[must_use]
-pub(in crate) fn shallow_error() -> String {
+pub(crate) fn shallow_error() -> String {
     "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes".to_owned()
 }
 
@@ -88,7 +88,7 @@ pub fn missing_base_shallow_error() -> String {
     "git history is shallow and the base branch is missing: set `fetch-depth: 0` in actions/checkout, run `git fetch origin <base>`, or pass --base".to_owned()
 }
 
-pub(in crate) fn diff_name_status(
+pub(crate) fn diff_name_status(
     git: &Path,
     workspace: &Path,
     runner: &dyn QueryRunner,
@@ -632,7 +632,7 @@ fn module_inputs_of(workspace: &Path) -> (Vec<Hub>, ModuleInputPaths) {
     (hubs, inputs)
 }
 
-pub(in crate) fn show_at_base(
+pub(crate) fn show_at_base(
     git: &Path,
     workspace: &Path,
     runner: &dyn QueryRunner,

@@ -4,7 +4,7 @@ use std::path::{Component, Path};
 use super::packages::PackageCache;
 use super::{QueryFailure, ResolveError, RuleGraph};
 
-pub(in crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
+pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
     if raw.is_empty() {
         return Err(ResolveError::EmptyScope);
     }
@@ -72,7 +72,7 @@ pub fn first_line(bytes: &[u8]) -> String {
     dx_output::first_diagnostic_line(bytes, 300, "no Bazel diagnostic")
 }
 
-pub(in crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
+pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
     let text = core::str::from_utf8(stdout).ok().ok_or_else(|| {
         ResolveError::query(
             label,
@@ -93,19 +93,19 @@ pub(in crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>,
 }
 
 #[derive(Clone)]
-pub(in crate) struct FileScope {
-    pub(in crate) scope: String,
-    pub(in crate) label: String,
+pub(crate) struct FileScope {
+    pub(crate) scope: String,
+    pub(crate) label: String,
 }
 
-pub(in crate) struct ClassifiedScopes {
-    pub(in crate) labels: Vec<String>,
-    pub(in crate) files: Vec<FileScope>,
-    pub(in crate) patterns: Vec<String>,
-    pub(in crate) paths: Vec<String>,
+pub(crate) struct ClassifiedScopes {
+    pub(crate) labels: Vec<String>,
+    pub(crate) files: Vec<FileScope>,
+    pub(crate) patterns: Vec<String>,
+    pub(crate) paths: Vec<String>,
 }
 
-pub(in crate) fn classify_scopes(
+pub(crate) fn classify_scopes(
     scopes: &[String],
     workspace: &Path,
     cache: &mut PackageCache,
@@ -113,7 +113,7 @@ pub(in crate) fn classify_scopes(
     classify(scopes, workspace, cache, false)
 }
 
-pub(in crate) fn classify_generate_scopes(
+pub(crate) fn classify_generate_scopes(
     scopes: &[String],
     workspace: &Path,
 ) -> Result<Vec<String>, ResolveError> {
@@ -153,7 +153,7 @@ pub(in crate) fn classify_generate_scopes(
     Ok(targets)
 }
 
-pub(in crate) fn classify_run_scopes(
+pub(crate) fn classify_run_scopes(
     scopes: &[String],
     workspace: &Path,
     cache: &mut PackageCache,
@@ -343,7 +343,7 @@ fn no_owner_error(files: &[FileScope]) -> ResolveError {
     }
 }
 
-pub(in crate) fn owners_in_graph(
+pub(crate) fn owners_in_graph(
     files: &[FileScope],
     graph: &RuleGraph,
 ) -> Result<Vec<String>, ResolveError> {

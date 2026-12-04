@@ -30,7 +30,7 @@ impl PackageCache {
         }
     }
 
-    pub(in crate) fn file_label(
+    pub(crate) fn file_label(
         &mut self,
         workspace: &Path,
         rel: &str,

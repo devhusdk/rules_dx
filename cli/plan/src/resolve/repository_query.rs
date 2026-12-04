@@ -93,11 +93,9 @@ pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<Strin
 
 /// Runs `f` with the dx query stack over `base`; the options layer sits above the graph cache so its key sees them.
 #[inline]
-pub fn with_analysis_query<R, Body: FnOnce(&dyn QueryRunner) -> R>(
-    base: &dyn QueryRunner,
-    bazel_options: &[String],
+pub fn with_analysis_query<R, Body    bazel_options: &[String],
     body: Body,
-) -> R {
+) -> R where Body: FnOnce(&dyn QueryR where Body: FnOnce(&dyn QueryRunner) -> Runner) -> R {
     let info = CachedInfo::new(base);
     let graph = PersistentGraphQuery::new(&info);
     body(&RepositoryOptionsQuery::new(&graph, bazel_options))

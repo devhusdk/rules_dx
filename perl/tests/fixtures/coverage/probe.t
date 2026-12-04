@@ -3,7 +3,9 @@ use warnings;
 
 use File::Basename qw(dirname);
 use File::Spec;
-use Test::More tests => 3;
+use Test::More;
+
+plan tests => $ENV{COVERAGE} ? 3 : 1;
 
 my $sf = 'perl/tests/fixtures/coverage/hello.pl';
 
@@ -18,8 +20,6 @@ sub slurp {
 
 if ( !$ENV{COVERAGE} ) {
     ok( !$INC{'DxLcov.pm'}, 'the collector stays unloaded outside coverage' );
-    ok( 1,                  'nothing else to check' );
-    ok( 1,                  'nothing else to check' );
     exit 0;
 }
 

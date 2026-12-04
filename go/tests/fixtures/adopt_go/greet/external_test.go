@@ -1,10 +1,14 @@
 package greet_test
 
-import "testing"
+import (
+	"testing"
 
-func TestExternalPlaceholder(t *testing.T) {
+	"example.com/adopt-go/greet"
+)
+
+func TestExternalPackageSeesExportedAPI(t *testing.T) {
 	t.Parallel()
-	if got := "hello world"; got != "hello world" {
-		t.Fatal("unreachable")
+	if got, want := greet.Hello("world"), "hello world"; got != want {
+		t.Fatalf("Hello(world) = %q, want %q", got, want)
 	}
 }

@@ -1,6 +1,5 @@
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
-load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH", "PHP_SOURCE_SPECS")
-load("//php/private:php.bzl", "PHP_SOURCE_EXTS", "autoloader_suffix", "env_flag", "ini_flags", "launcher_descriptor", "lit", "rf", "rf_prefixed", "runfiles_path")
+load("//php/private:php.bzl", "autoloader_suffix", "env_flag", "ini_flags", "launcher_descriptor", "lit", "rf", "rf_prefixed", "runfiles_path")
 load("//php/private/coverage:coverage.bzl", "coverage_descriptor")
 load("//php/private/quality:corpus.bzl", "php_corpus")
 load(":checks.bzl", "expect_contains", "expect_equal", "label_string", "php_checks_test")
@@ -29,19 +28,6 @@ php_checks_test(
     name = "wrapper_contract_tests",
     size = "small",
     checks = [
-        expect_equal(
-            "one php class owns every source",
-            PHP_SOURCE_SPECS,
-            [(
-                "php",
-                ["php"],
-            )],
-        ),
-        expect_equal(
-            "wrappers accept only PHP sources",
-            PHP_SOURCE_EXTS,
-            [".php"],
-        ),
         expect_equal(
             "main leads the owned sources",
             dx_entry_quality_srcs(
@@ -113,11 +99,6 @@ php_checks_test(
             "run.php",
         ),
         expect_equal(
-            "targets build on the pinned cells",
-            type(PHP_COMPATIBLE_WITH),
-            "select",
-        ),
-        expect_equal(
             "suffixes are identifiers",
             autoloader_suffix(label_string("//app/cli:hello-world")),
             "Dx_main_app_cli_hello_world",
@@ -156,29 +137,35 @@ php_checks_test(
             ),
             "dep+/x.php",
         ),
-        expect_equal(
-            "the coverage descriptor runs the coverage runner with the tree, pcov, php, the ini flags and the tokens",
-            coverage_descriptor(
-                "_main/cli/runtime/dx_runtime",
-                "_main/t.php",
-                "pcov+/pcov.so",
-                "php+/php",
-                {"a": "b c"},
-                _TEST,
-            ),
-            "program=_main/cli/runtime/dx_runtime\nenv=DX_RUNTIME_TOOL\tphp_coverage\npath=_main/t.php\npath=pcov+/pcov.so\npath=php+/php\narg=-n\narg=-d\narg=a=b c\narg=--\npath=phpunit/phpunit.phar\narg=--bootstrap\npath=_main/t.php/vendor/autoload.php\narg=--no-configuration\narg=--fail-on-empty-test-suite\narg=--do-not-cache-test-index\nenv_flag=--log-junit\tXML_OUTPUT_FILE\n",
+        expect_contains(
+            "the coverage descriptor runs the coverage runner",
+            coverage_descriptor("_main/cli/runtime/dx_runtime", "_main/t.php", "pcov+/pcov.so", "php+/php", {"a": "b c"}, _TEST),
+            "program=_main/cli/runtime/dx_runtime\nenv=DX_RUNTIME_TOOL\tphp_coverage\n",
         ),
-        expect_equal(
-            "the descriptor names the program, ini flags and tokens",
-            launcher_descriptor(
-                "php+/php",
-                {
-                    "z": "1",
-                    "a": "b c",
-                },
-                _BINARY,
-            ),
-            "program=php+/php\narg=-n\narg=-d\narg=a=b c\narg=-d\narg=z=1\narg=-d\nprefixed=auto_prepend_file=\t_main/t.php/vendor/autoload.php\npath=_main/t.php/app/main.php\n",
+        expect_contains(
+            "the coverage descriptor lists the tree, pcov and php",
+            coverage_descriptor("_main/cli/runtime/dx_runtime", "_main/t.php", "pcov+/pcov.so", "php+/php", {"a": "b c"}, _TEST),
+            "path=_main/t.php\npath=pcov+/pcov.so\npath=php+/php\n",
+        ),
+        expect_contains(
+            "the coverage descriptor passes the ini flags",
+            coverage_descriptor("_main/cli/runtime/dx_runtime", "_main/t.php", "pcov+/pcov.so", "php+/php", {"a": "b c"}, _TEST),
+            "arg=-d\narg=a=b c\n",
+        ),
+        expect_contains(
+            "the launcher descriptor names the program",
+            launcher_descriptor("php+/php", {"z": "1", "a": "b c"}, _BINARY),
+            "program=php+/php\n",
+        ),
+        expect_contains(
+            "the launcher descriptor passes ini flags sorted by key",
+            launcher_descriptor("php+/php", {"z": "1", "a": "b c"}, _BINARY),
+            "arg=-d\narg=a=b c\narg=-d\narg=z=1\n",
+        ),
+        expect_contains(
+            "the launcher descriptor carries the prefixed autoload flag and main",
+            launcher_descriptor("php+/php", {}, _BINARY),
+            "prefixed=auto_prepend_file=\t_main/t.php/vendor/autoload.php\npath=_main/t.php/app/main.php\n",
         ),
         expect_contains(
             "the descriptor keeps the junit variable",

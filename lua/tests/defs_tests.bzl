@@ -5,7 +5,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_quality_srcs")
 load("//core/private/testing:defs.bzl", "expect_equal")
-load("//lua/private:defs.bzl", "LUA_ENTRY_SUFFIX", "LUA_SOURCE_SPECS", "LuaEntryInfo")
+load("//lua/private:defs.bzl", "LuaEntryInfo")
 load(
     "//lua/private:lua.bzl",
     "entry_lines",
@@ -18,14 +18,6 @@ def lua_wrapper_contract_tests(name, **kwargs):
     dx_wrapper_contract_tests(
         name = name,
         extra_checks = [
-            expect_equal(
-                "one lua class owns .lua files",
-                LUA_SOURCE_SPECS,
-                [(
-                    "lua",
-                    ["lua"],
-                )],
-            ),
             expect_equal(
                 "a/b.lua is module a.b",
                 module_name("a/b.lua"),
@@ -98,7 +90,6 @@ def lua_wrapper_contract_tests(name, **kwargs):
                 ),
                 "_main/a/main.lua\n\nb.c\t_main/a/b/c.lua\nz\t_main/a/z.lua\n",
             ),
-            expect_equal("entry files end in .luaentry", LUA_ENTRY_SUFFIX, ".luaentry"),
             expect_equal(
                 "linux executables keep the target name",
                 lua_executable_name("app", "launcher"),

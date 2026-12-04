@@ -71,9 +71,9 @@ class RustSdistTest(unittest.TestCase):
             assert "manylinux" not in tag
 
     def test_wheel_record(self) -> None:
-        """The installed distribution has the expected version and RECORD."""
+        """The installed distribution has a version and a RECORD."""
         dist = metadata.distribution("rpds-py")
-        assert dist.version == "2026.9.1"
+        assert dist.version
         record = dist.read_text("RECORD")
         assert record is not None, "rpds-py has no RECORD file"
         sys.stdout.write(

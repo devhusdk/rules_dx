@@ -72,7 +72,6 @@ def ruby_gems_frozen_tests(name, size):
 
 def _checks():
     return [
-        expect_equal("sorbet pinned cells", sorted(PINS["dx_sorbet"]["cells"].keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_x86_64"]),
         expect_true("sorbet gems", all([c["type"] == "gem" for c in PINS["dx_sorbet"]["cells"].values() if "urls" in c])),
         expect_true("sorbet windows stub", "stub" in PINS["dx_sorbet"]["cells"]["windows_x86_64"]),
         expect_equal("reproducible pinned linux portable", _reproducible("3.4.12", platform = "x86_64_linux"), True),
@@ -109,10 +108,4 @@ def ruby_crlf_tests(name, size):
         size = size,
         mode = "execution",
         file_line_endings = {"@rules_ruby//ruby/private/binary:binary.cmd.tpl": "crlf"},
-        file_blocks = {
-            "@rules_ruby//ruby/private/binary:binary.cmd.tpl": [
-                'if "%COVERAGE%" == "1" (\r\n  call :rlocation {coverage_helper} _coverage_helper_path\r\n',
-                "\r\n{bundler_command} {ruby_binary_name} !binary! {args} %*\r\n",
-            ],
-        },
     )

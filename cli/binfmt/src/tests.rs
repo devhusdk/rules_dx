@@ -656,7 +656,7 @@ fn inspect_accepts_32_bit_headers() {
         &[],
     );
     put(&mut thin, 0, &macho::MH_MAGIC.to_le_bytes());
-    let _unused = thin.drain(28..32);
+    drop(thin.drain(28..32));
     assert_eq!(inspect(&thin).unwrap()[0].machine, "aarch64");
     assert_eq!(
         inspect(&fat(&[thin.clone()])).unwrap()[0].machine,

@@ -5,13 +5,15 @@ use dx_process::capture::{DEFAULT_TIMEOUT, RunError, run_checked};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in .dx/pins and in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret and remote-cache-helper action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main, must have the affected_on_pr input and must carry the assert-no-secret and remote-cache-helper actions.";
+const USAGE: &str = "usage: bazel run //deploy/private/release:bump_version -- <version> [--workflow-ref <commit>]\n\nSets the rules_dx version, empties the PINS of the old version in cli/prebuilt/pins.bzl, sets the version in .dx/pins and in the rules_dx bazel_dep of every <dir>/tests/consumer/consumer.MODULE.bazel, sets the starter workflow pin and the assert-no-secret, remote-cache-helper and free-disk-report action pins in every file that carries them and refreshes tools/ci/starter_pin.sha256 from the workflows in the checkout, then refreshes MODULE.bazel.lock.\n--workflow-ref defaults to origin/main, must have the affected_on_pr input and must carry the assert-no-secret, remote-cache-helper and free-disk-report actions.";
 const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
 const DOCS_WORKFLOW: &str = ".github/workflows/reusable-docs.yml";
 const SCAN_ACTION: &str = ".github/actions/assert-no-secret";
 const SCAN_ACTION_PIN: &str = "devhusdk/rules_dx/.github/actions/assert-no-secret@";
 const HELPER_ACTION: &str = ".github/actions/remote-cache-helper";
 const HELPER_ACTION_PIN: &str = "devhusdk/rules_dx/.github/actions/remote-cache-helper@";
+const FREE_DISK_ACTION: &str = ".github/actions/free-disk-report";
+const FREE_DISK_ACTION_PIN: &str = "devhusdk/rules_dx/.github/actions/free-disk-report@";
 const DIGEST_RECORD: &str = "tools/ci/starter_pin.sha256";
 const PINS_FILE: &str = "cli/prebuilt/pins.bzl";
 const PINS_MARKER: &str = "\nPINS = ";
@@ -76,7 +78,11 @@ fn targets() -> Vec<(&'static str, Vec<Edit>)> {
         ("docs/github-ci.md", vec![pin("reusable-docs.yml@")]),
         (
             CONSUMER_WORKFLOW,
-            vec![pin(SCAN_ACTION_PIN), pin(HELPER_ACTION_PIN)],
+            vec![
+                pin(SCAN_ACTION_PIN),
+                pin(HELPER_ACTION_PIN),
+                pin(FREE_DISK_ACTION_PIN),
+            ],
         ),
         (
             DOCS_WORKFLOW,
@@ -366,6 +372,7 @@ fn resolve_commit(root: &Path, reference: &str) -> Result<String, BumpError> {
     for file in [
         format!("{SCAN_ACTION}/action.yml"),
         format!("{HELPER_ACTION}/helper.cjs"),
+        format!("{FREE_DISK_ACTION}/action.yml"),
     ] {
         if let Err(source) = git_output(root, &["cat-file", "-e", &format!("{commit}:{file}")]) {
             return Err(BumpError::MissingInput {
@@ -479,7 +486,7 @@ mod tests {
             ),
             (
                 ".github/workflows/reusable-consumer.yml",
-                "name: consumer\n        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n",
+                "name: consumer\n        uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n        uses: devhusdk/rules_dx/.github/actions/assert-no-secret@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n        uses: devhusdk/rules_dx/.github/actions/free-disk-report@e97ab7b550d08e047c35edc5f50c7d242227842f # main\n",
             ),
             (
                 "tools/ci/starter_pin.sha256",
@@ -546,6 +553,12 @@ mod tests {
         assert_eq!(
             consumer
                 .matches(&format!("{HELPER_ACTION_PIN}{NEW} # main\n"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            consumer
+                .matches(&format!("{FREE_DISK_ACTION_PIN}{NEW} # main\n"))
                 .count(),
             1
         );

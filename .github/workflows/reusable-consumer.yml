@@ -112,22 +112,6 @@ jobs:
       - &remote-cache-helper
         name: Configure the remote cache credential helper
         uses: devhusdk/rules_dx/.github/actions/remote-cache-helper@1197f38e48c108d54feb909e38bbd566c0e42122 # main
-      - &preset-layers
-        name: Write the Bazel preset layers
-        # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
-        run: |
-          # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BB_ARGS
-          if [ -s .dx/pins ] && [ -f tools/dx ]; then
-            export DX_LAUNCHER_BAZEL_FLAGS="$* $BAZEL_CONFIG"
-            launcher=(tools/dx)
-            if [ "$RUNNER_OS" = Windows ]; then
-              launcher=(env MSYS2_ARG_CONV_EXCL='*' cmd.exe /c 'tools\dx.cmd')
-            fi
-            "${launcher[@]}" completion bash > /dev/null
-          else
-            bazel run "$@" @rules_dx//dx/launch:dx -- completion bash > /dev/null
-          fi
       - name: Validate workflow inputs
         id: validate
         env:
@@ -137,7 +121,7 @@ jobs:
           DX_BENCH_MAX_REGRESSION: ${{ inputs.bench_max_regression }}
         run: |
           # shellcheck disable=SC2086
-          set -- --lockfile_mode=error $BAZEL_CONFIG $BB_ARGS
+          set -- --lockfile_mode=error $BB_ARGS
           bazel run "$@" @rules_dx//tools/ci/input_validation:input_validation_bin
   checks:
     name: checks (${{ matrix.platform }})
@@ -174,6 +158,37 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git -C "$GITHUB_WORKSPACE" rev-parse --verify -q 'HEAD^2' >/dev/null; then
             git -C "$GITHUB_WORKSPACE" -c http.extraheader="AUTHORIZATION: basic $auth" fetch --unshallow --no-tags origin "$GITHUB_SHA" "$DX_PR_BASE"
           fi
+      - &free-macos-disk
+        name: Free preinstalled macOS content in the background
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          state="$RUNNER_TEMP/dx-free-disk"
+          mkdir -p "$state"
+          (
+            set +e
+            (
+              set -e
+              df -h /
+              keep="$(cd "$(xcode-select -p)/../.." && pwd -P)"
+              for app in /Applications/Xcode*.app; do
+                if [ ! -L "$app" ] && [ "$(cd "$app" && pwd -P)" != "$keep" ]; then
+                  sudo rm -rf "$app" &
+                fi
+              done
+              if [ -n "${ANDROID_HOME:-}" ]; then
+                sudo rm -rf "$ANDROID_HOME" &
+              fi
+              wait
+              find /Applications -maxdepth 1 -name 'Xcode*.app' -type l ! -exec test -e {} \; -exec sudo rm -f {} +
+              echo "kept $keep"
+              df -h /
+            )
+            echo "$?" > "$state/status"
+          ) > "$state/log" 2>&1 < /dev/null &
+          echo "$!" > "$state/pid"
+          for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
+            echo "$var=" >> "$GITHUB_ENV"
+          done
       - name: Pin the base for --affected and the changed-line minimum
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
@@ -197,16 +212,36 @@ jobs:
       - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-cache: false
-          disk-cache: false
-          repository-cache: false
+          bazelisk-cache: ${{ env.BAZEL_CONFIG == '' }}
+          disk-cache: ${{ env.BAZEL_CONFIG == '' }}
+          repository-cache: ${{ env.BAZEL_CONFIG == '' }}
           external-cache: false
           bazelrc: |
             build --notrack_incremental_state
             build --nokeep_state_after_build
-            ${{ runner.os == 'Windows' && 'common --repository_cache=../_bazel-repo' || '' }}
+            ${{ env.BAZEL_CONFIG == '' && 'common --experimental_disk_cache_gc_max_size=2G --experimental_disk_cache_gc_idle_delay=0s' || '' }}
+            ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
-      - *preset-layers
+      - &free-disk-report
+        name: Wait for the macOS disk cleanup
+        if: ${{ runner.os == 'macOS' }}
+        uses: devhusdk/rules_dx/.github/actions/free-disk-report@1197f38e48c108d54feb909e38bbd566c0e42122 # main
+      - &preset-layers
+        name: Write the Bazel preset layers
+        # dx writes the gitignored .dx/bazelrc; a pinned release runs the cached dx without Bazel.
+        run: |
+          # shellcheck disable=SC2086
+          set -- --lockfile_mode=error $BB_ARGS
+          if [ -s .dx/pins ] && [ -f tools/dx ]; then
+            export DX_LAUNCHER_BAZEL_FLAGS="$* $BAZEL_CONFIG"
+            launcher=(tools/dx)
+            if [ "$RUNNER_OS" = Windows ]; then
+              launcher=(env MSYS2_ARG_CONV_EXCL='*' cmd.exe /c 'tools\dx.cmd')
+            fi
+            "${launcher[@]}" completion bash > /dev/null
+          else
+            bazel run "$@" @rules_dx//dx/launch:dx -- completion bash > /dev/null
+          fi
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
@@ -533,15 +568,17 @@ jobs:
           git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 -c http.extraheader="AUTHORIZATION: basic $auth" fetch --depth=1 --no-tags origin "$GITHUB_SHA"
           git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
+      - *free-macos-disk
       - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
-          bazelisk-cache: false
-          disk-cache: false
-          repository-cache: false
+          bazelisk-cache: ${{ env.BAZEL_CONFIG == '' }}
+          disk-cache: ${{ env.BAZEL_CONFIG == '' }}
+          repository-cache: ${{ env.BAZEL_CONFIG == '' }}
           external-cache: false
-          bazelrc: ${{ runner.os == 'Windows' && 'common --repository_cache=../_bazel-repo' || '' }}
+          bazelrc: ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
+      - *free-disk-report
       - *preset-layers
       - name: Resolve hermetic Gitleaks
         run: |

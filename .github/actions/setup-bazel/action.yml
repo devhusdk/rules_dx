@@ -1,6 +1,10 @@
 name: setup-bazel
 description: Install Bazelisk and point Bazel at its caches.
 inputs:
+  local-cache:
+    description: Restore and save the Bazelisk, disk and repository caches in the GitHub cache, for jobs that have no remote cache.
+    required: false
+    default: "false"
   locate-repository-cache:
     description: Set the repository-cache-root output.
     required: false
@@ -68,6 +72,7 @@ runs:
       env:
         DISK_ROOT: ${{ steps.disk-root.outputs.root }}
         REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
+        LOCAL_CACHE: ${{ inputs.local-cache }}
       run: |
         root="${DISK_ROOT:-$RUNNER_TEMP}"
         contents="$root/dx-repo-contents"
@@ -85,7 +90,9 @@ runs:
           *) heap=50 memory=.33 ;;
         esac
         {
-          echo "common --repository_cache="
+          if [ "$LOCAL_CACHE" != true ]; then
+            echo "common --repository_cache="
+          fi
           echo "common --repo_contents_cache=$contents"
           if [ "$REMOTE_REPO_CONTENTS_CACHE" = true ]; then
             echo "startup --experimental_remote_repo_contents_cache"
@@ -157,9 +164,9 @@ runs:
       with:
         bazelisk-version: ${{ steps.pin.outputs.version }}
         output-base: ${{ steps.disk-root.outputs.output-base }}
-        bazelisk-cache: false
-        disk-cache: false
-        repository-cache: false
+        bazelisk-cache: ${{ inputs.local-cache }}
+        disk-cache: ${{ inputs.local-cache }}
+        repository-cache: ${{ inputs.local-cache }}
         external-cache: false
     - name: Start the Bazel server
       shell: bash

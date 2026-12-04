@@ -32,6 +32,7 @@ rust_test(
     crate_root = "input_validation_test.rs",
     data = [
         "//.github:actionlint.yaml",
+        "//.github:actions",
         "//.github:workflows/ci.yml",
         "//.github:workflows/evidence.yml",
         "//.github:workflows/hosts.yml",

@@ -740,3 +740,153 @@ fn ci_nightly_issue_lookup_does_not_hide_gh_failures() {
         );
     }
 }
+
+const SETUP_ACTION: &str = ".github/actions/setup-bazel/action.yml";
+const PRESET_STEP: &str = "Write the Bazel preset layers";
+const MACOS_DISK_STEP: &str = "Free preinstalled macOS content in the background";
+const CACHE_JOBS: [&str; 2] = ["checks", "security-audit"];
+
+fn consumer_jobs() -> Vec<(String, Value)> {
+    ci_workflow::jobs(CONSUMER_WORKFLOW).unwrap()
+}
+
+fn step_named<'a>(job: &'a Value, name: &str) -> Option<&'a Value> {
+    ci_workflow::steps_of(job)
+        .iter()
+        .find(|step| step["name"].as_str() == Some(name))
+}
+
+fn setup_bazel_steps(job: &Value) -> Vec<&Value> {
+    ci_workflow::steps_of(job)
+        .iter()
+        .filter(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
+        })
+        .collect()
+}
+
+#[test]
+fn only_checks_and_security_audit_save_local_caches() {
+    let local = "${{ env.BAZEL_CONFIG == '' }}";
+    for (id, job) in consumer_jobs() {
+        let want = CACHE_JOBS.contains(&id.as_str()).then_some(local);
+        for setup in setup_bazel_steps(&job) {
+            for key in ["bazelisk-cache", "disk-cache", "repository-cache"] {
+                let got = setup["with"][key].as_str().or_else(|| {
+                    setup["with"][key]
+                        .as_bool()
+                        .map(|on| if on { "true" } else { "false" })
+                });
+                assert_eq!(got, want.or(Some("false")), "{id}: {key}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_setup_bazel_action_keeps_local_caches_when_asked() {
+    let action = ci_workflow::parse(SETUP_ACTION, &read_runfiles(SETUP_ACTION)).unwrap();
+    let steps = action["runs"]["steps"].as_array().unwrap();
+    let setup = steps
+        .iter()
+        .find(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
+        })
+        .expect("the action runs setup-bazel");
+    for key in ["bazelisk-cache", "disk-cache", "repository-cache"] {
+        assert_eq!(
+            setup["with"][key].as_str(),
+            Some("${{ inputs.local-cache }}"),
+            "{key}"
+        );
+    }
+    assert_eq!(
+        action["inputs"]["local-cache"]["default"].as_str(),
+        Some("false")
+    );
+    let check = ci_check_job();
+    let used = ci_workflow::steps_of(&check)
+        .iter()
+        .find(|step| step["uses"].as_str() == Some("./.github/actions/setup-bazel"))
+        .expect("check sets up Bazel");
+    assert_eq!(
+        used["with"]["local-cache"].as_str(),
+        Some("${{ env.BAZEL_CONFIG == '' }}")
+    );
+}
+
+#[cfg(unix)]
+fn bazel_args_of(job: &str, step: &Value, bazel_config: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = dx_test_scratch::scratch("consumer_step_flags").unwrap();
+    let bin = scratch.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let fake = bin.join("bazel");
+    std::fs::write(
+        &fake,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$DX_FAKE_LOG\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let log = scratch.path().join("log");
+    let code = ci_workflow::step_code(step).join("\n");
+    let done = Command::new("bash")
+        .arg("-c")
+        .arg(&code)
+        .current_dir(scratch.path())
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env("BAZEL_CONFIG", bazel_config)
+        .env("BB_ARGS", "--bazelrc=cache.rc")
+        .env("DX_FAKE_LOG", &log)
+        .output()
+        .expect("run bash");
+    assert!(done.status.success(), "{job}: {done:?}");
+    std::fs::read_to_string(&log).unwrap_or_else(|_| panic!("{job} never ran Bazel"))
+}
+
+#[cfg(unix)]
+#[test]
+fn flags_before_the_preset_layers_exist_name_no_config() {
+    let jobs = consumer_jobs();
+    let config = "--config=ci --config=ci-pr";
+    let validate = &jobs.iter().find(|(id, _)| id == "validate").unwrap().1;
+    let validate_step = step_named(validate, "Validate workflow inputs").unwrap();
+    let checks = &jobs.iter().find(|(id, _)| id == "checks").unwrap().1;
+    let preset = step_named(checks, PRESET_STEP).expect("checks writes the preset layers");
+    for (job, step) in [("validate", validate_step), ("preset layers", preset)] {
+        let flags = bazel_args_of(job, step, config);
+        assert!(flags.contains("--lockfile_mode=error"), "{job}: {flags}");
+        assert!(!flags.contains("--config="), "{job}: {flags}");
+    }
+}
+
+#[test]
+fn macos_matrix_jobs_free_disk_before_setting_up_bazel() {
+    let jobs = consumer_jobs();
+    for id in ["checks", "security-audit"] {
+        let job = &jobs.iter().find(|(name, _)| name == id).unwrap().1;
+        let steps = ci_workflow::steps_of(job);
+        let free = steps
+            .iter()
+            .position(|step| step["name"].as_str() == Some(MACOS_DISK_STEP))
+            .unwrap_or_else(|| panic!("{id} frees macOS disk"));
+        let setup = steps
+            .iter()
+            .position(|step| {
+                step["uses"]
+                    .as_str()
+                    .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
+            })
+            .unwrap();
+        assert!(free < setup, "{id}");
+        assert_eq!(
+            steps[free]["if"].as_str(),
+            Some("${{ runner.os == 'macOS' }}"),
+            "{id}"
+        );
+    }
+}

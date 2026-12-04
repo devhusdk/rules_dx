@@ -53,6 +53,7 @@ jobs:
         with:
           free-disk: true
           persist-rule-graph: true
+          local-cache: ${{ env.BAZEL_CONFIG == '' }}
       - name: dx check
         run: tools/ci/check.sh
   e2e-scope:

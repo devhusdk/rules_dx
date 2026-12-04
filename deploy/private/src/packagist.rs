@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use core::error::Error;
 use crate::http;
 
-pub(in crate) const PACKAGIST_GATE: OwnerGate = OwnerGate {
+pub(crate) const PACKAGIST_GATE: OwnerGate = OwnerGate {
     tool: "packagist_deploy",
     action: "update",
     credentials: &["PACKAGIST_USERNAME", "PACKAGIST_API_TOKEN"],
@@ -17,7 +17,7 @@ pub(in crate) const PACKAGIST_GATE: OwnerGate = OwnerGate {
 const PACKAGIST_UPDATE_URL: &str = "https://packagist.org/api/update-package";
 
 #[derive(Debug)]
-pub(in crate) enum PackagistError {
+pub(crate) enum PackagistError {
     Json {
         path: PathBuf,
         source: serde_json::Error,
@@ -68,7 +68,7 @@ fn manifest_name() -> &'static str {
     Ecosystem::Composer.manifest_name()
 }
 
-pub(in crate) fn packagist_read_name(composer_json: &Path) -> Result<String, PackagistError> {
+pub(crate) fn packagist_read_name(composer_json: &Path) -> Result<String, PackagistError> {
     let text = path_io::read_to_string(composer_json).map_err(PackagistError::Read)?;
     let value: serde_json::Value =
         serde_json::from_str(&text).map_err(|source| PackagistError::Json {
@@ -85,7 +85,7 @@ pub(in crate) fn packagist_read_name(composer_json: &Path) -> Result<String, Pac
         })
 }
 
-pub(in crate) fn packagist_check_name(actual: &str, expected: &str) -> Result<(), PackagistError> {
+pub(crate) fn packagist_check_name(actual: &str, expected: &str) -> Result<(), PackagistError> {
     if actual != expected {
         return Err(PackagistError::Mismatch {
             actual: actual.to_owned(),
@@ -134,7 +134,7 @@ fn packagist_live_update(package: &str, repository_url: &str, username: &str, to
     }
 }
 
-pub(in crate) fn packagist_main(
+pub(crate) fn packagist_main(
     composer_rloc: &str,
     target_name: &str,
     expected_package: &str,

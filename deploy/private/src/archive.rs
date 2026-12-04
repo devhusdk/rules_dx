@@ -13,19 +13,19 @@ use std::fs::File;
 use std::collections::HashSet;
 
 #[cfg(test)]
-pub(in crate) const RECORDSIZE: usize = 20 * 512;
+pub(crate) const RECORDSIZE: usize = 20 * 512;
 
 const USTAR_LIMIT: &str = "must be at most 100 bytes, or split at a '/' into a prefix of at most 155 bytes and a name of at most 100 bytes, with no NUL";
 
-pub(in crate) const LISTING_LIMITS: dx_archive::Limits = dx_archive::Limits {
+pub(crate) const LISTING_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_entries: usize::MAX,
     max_entry_bytes: u64::MAX,
     max_total_bytes: u64::MAX,
 };
 
-pub(in crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+pub(crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 
-pub(in crate) const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
+pub(crate) const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
 
 struct HashingFile {
     file: File,
@@ -54,7 +54,7 @@ impl Write for HashingFile {
 }
 
 #[derive(Clone, Copy)]
-pub(in crate) enum OciCompression {
+pub(crate) enum OciCompression {
     Gzip,
     None,
     Zstd,
@@ -114,7 +114,7 @@ impl<R: BufRead> Read for ZstdFrames<R> {
     }
 }
 
-pub(in crate) fn tar_archive<'a>(
+pub(crate) fn tar_archive<'a>(
     members: impl Iterator<Item = (&'a str, &'a [u8], u32)>,
 ) -> io::Result<Vec<u8>> {
     let mut writer = dx_archive::TarWriter::new();
@@ -124,7 +124,7 @@ pub(in crate) fn tar_archive<'a>(
     writer.finish_tar()
 }
 
-pub(in crate) fn basename(path: &Path) -> io::Result<String> {
+pub(crate) fn basename(path: &Path) -> io::Result<String> {
     path.file_name()
         .and_then(|name| name.to_str())
         .map(str::to_owned)
@@ -176,7 +176,7 @@ fn name_error(name: &str, allow_equals: bool) -> Option<String> {
     None
 }
 
-pub(in crate) fn member_args(args: &[String]) -> Result<Vec<(String, PathBuf, bool)>, String> {
+pub(crate) fn member_args(args: &[String]) -> Result<Vec<(String, PathBuf, bool)>, String> {
     let mut executables: Vec<&str> = Vec::new();
     let mut rest = args;
     while let [flag, tail @ ..] = rest {
@@ -212,7 +212,7 @@ pub(in crate) fn member_args(args: &[String]) -> Result<Vec<(String, PathBuf, bo
     Ok(members)
 }
 
-pub(in crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io::Result<()> {
+pub(crate) fn archive_members(members: &[(&str, &Path, bool)], dst: &Path) -> io::Result<()> {
     if members.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -273,7 +273,7 @@ pub fn archive_tree(members: &[(&str, &[u8], u32)], dst: &Path) -> io::Result<()
     Ok(())
 }
 
-pub(in crate) fn zip_archive(members: &[(&str, &[u8], u32)]) -> io::Result<Vec<u8>> {
+pub(crate) fn zip_archive(members: &[(&str, &[u8], u32)]) -> io::Result<Vec<u8>> {
     let mut writer = dx_archive::ZipWriter::new();
     for (name, data, mode) in members {
         writer.add_file(name, data, *mode)?;
@@ -420,18 +420,18 @@ fn set_member_mode(_path: &Path, _mode: u32) -> io::Result<()> {
     Ok(())
 }
 
-pub(in crate) fn archive_file(src: &Path, dst: &Path) -> io::Result<()> {
+pub(crate) fn archive_file(src: &Path, dst: &Path) -> io::Result<()> {
     let name = basename(src)?;
     archive_members(&[(name.as_str(), src, true)], dst)
 }
 
-pub(in crate) fn archive_bytes(data: &[u8], name: &str, executable: bool) -> io::Result<Vec<u8>> {
+pub(crate) fn archive_bytes(data: &[u8], name: &str, executable: bool) -> io::Result<Vec<u8>> {
     let mode = if executable { 0o755 } else { 0o644 };
     let tar = tar_archive([(name, data, mode)].into_iter())?;
     dx_archive::gzip(&tar)
 }
 
-pub(in crate) fn archive_image(
+pub(crate) fn archive_image(
     layers: &[&Path],
     platform: &str,
     entrypoint: &[&str],
@@ -537,7 +537,7 @@ pub fn hash_file(src: &Path, dst: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub(in crate) fn archive_stage_release(
+pub(crate) fn archive_stage_release(
     app_src: &Path,
     tarball_src: &Path,
     checksum_src: &Path,
@@ -575,7 +575,7 @@ pub(in crate) fn archive_stage_release(
     Ok((app_name, tarball_dest, checksum_dest))
 }
 
-pub(in crate) fn archive_main(
+pub(crate) fn archive_main(
     app_rloc: &str,
     tarball_rloc: &str,
     checksum_rloc: &str,
@@ -610,7 +610,7 @@ pub(in crate) fn archive_main(
     }
 }
 
-pub(in crate) fn oci_compression(head: &[u8]) -> OciCompression {
+pub(crate) fn oci_compression(head: &[u8]) -> OciCompression {
     if head.starts_with(&GZIP_MAGIC) {
         OciCompression::Gzip
     } else if head.starts_with(&ZSTD_MAGIC) {
@@ -620,7 +620,7 @@ pub(in crate) fn oci_compression(head: &[u8]) -> OciCompression {
     }
 }
 
-pub(in crate) fn zstd_multi_frame_reader<R: BufRead>(source: R) -> impl Read {
+pub(crate) fn zstd_multi_frame_reader<R: BufRead>(source: R) -> impl Read {
     ZstdFrames {
         source,
         decoder: FrameDecoder::new(),

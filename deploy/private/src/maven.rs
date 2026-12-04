@@ -35,11 +35,11 @@ use std::fs;
 
 const MAVEN_CHECKSUMS: [&str; 4] = ["md5", "sha1", "sha256", "sha512"];
 
-pub(in crate) const MAVEN_CENTRAL_CLASSIFIERS: [&str; 2] = ["sources", "javadoc"];
+pub(crate) const MAVEN_CENTRAL_CLASSIFIERS: [&str; 2] = ["sources", "javadoc"];
 
 const MAVEN_PUBLISHER_URL: &str = "https://central.sonatype.com/api/v1/publisher/";
 
-pub(in crate) const MAVEN_GATE: OwnerGate = OwnerGate {
+pub(crate) const MAVEN_GATE: OwnerGate = OwnerGate {
     tool: "maven_deploy",
     action: "staging",
     credentials: &["MAVEN_USERNAME", "MAVEN_PASSWORD"],
@@ -121,36 +121,36 @@ enum MavenSigningKey {
     Subkey(SecretSubkey),
 }
 
-pub(in crate) struct MavenFiles<'input> {
-    pub(in crate) classified: &'input [(&'input str, &'input Path)],
-    pub(in crate) jar: &'input Path,
-    pub(in crate) pom: &'input Path,
+pub(crate) struct MavenFiles<'input> {
+    pub(crate) classified: &'input [(&'input str, &'input Path)],
+    pub(crate) jar: &'input Path,
+    pub(crate) pom: &'input Path,
 }
 
-pub(in crate) struct MavenSigner {
+pub(crate) struct MavenSigner {
     key: MavenSigningKey,
 }
 
-pub(in crate) struct MavenLive {
-    pub(in crate) password: String,
-    pub(in crate) signer: Option<MavenSigner>,
-    pub(in crate) unsigned: bool,
-    pub(in crate) username: String,
+pub(crate) struct MavenLive {
+    pub(crate) password: String,
+    pub(crate) signer: Option<MavenSigner>,
+    pub(crate) unsigned: bool,
+    pub(crate) username: String,
 }
 
 #[derive(Default)]
-pub(in crate) struct MavenLaunch<'input> {
-    pub(in crate) api_baseline: &'input str,
-    pub(in crate) api_compat: &'input str,
-    pub(in crate) artifact: &'input str,
-    pub(in crate) group: &'input str,
-    pub(in crate) japicmp_rloc: &'input str,
-    pub(in crate) jar_rloc: &'input str,
-    pub(in crate) java_rloc: &'input str,
-    pub(in crate) javadoc_rloc: &'input str,
-    pub(in crate) pom_rloc: &'input str,
-    pub(in crate) sources_rloc: &'input str,
-    pub(in crate) version: &'input str,
+pub(crate) struct MavenLaunch<'input> {
+    pub(crate) api_baseline: &'input str,
+    pub(crate) api_compat: &'input str,
+    pub(crate) artifact: &'input str,
+    pub(crate) group: &'input str,
+    pub(crate) japicmp_rloc: &'input str,
+    pub(crate) jar_rloc: &'input str,
+    pub(crate) java_rloc: &'input str,
+    pub(crate) javadoc_rloc: &'input str,
+    pub(crate) pom_rloc: &'input str,
+    pub(crate) sources_rloc: &'input str,
+    pub(crate) version: &'input str,
 }
 
 impl MavenError {
@@ -236,7 +236,7 @@ impl Error for MavenError {
 }
 
 impl MavenSigner {
-    pub(in crate) fn from_armored(key: &str, passphrase: &str) -> Result<Self, MavenError> {
+    pub(crate) fn from_armored(key: &str, passphrase: &str) -> Result<Self, MavenError> {
         let (secret, _) =
             SignedSecretKey::from_armor_single(key.as_bytes()).map_err(MavenError::SigningKey)?;
         let password = Password::from(passphrase);
@@ -275,11 +275,11 @@ fn report(error: &MavenError) {
     stderr_line(format_args!("{}", error.tool_message()));
 }
 
-pub(in crate) fn maven_group_path(group: &str) -> String {
+pub(crate) fn maven_group_path(group: &str) -> String {
     group.replace('.', "/")
 }
 
-pub(in crate) fn maven_coordinates_check(group: &str, artifact: &str, version: &str) -> io::Result<()> {
+pub(crate) fn maven_coordinates_check(group: &str, artifact: &str, version: &str) -> io::Result<()> {
     let bad = |message: String| Err(io::Error::new(io::ErrorKind::InvalidInput, message));
     if group.is_empty() {
         return bad("maven file repo: need a non-empty groupId".to_owned());
@@ -309,7 +309,7 @@ pub(in crate) fn maven_coordinates_check(group: &str, artifact: &str, version: &
     Ok(())
 }
 
-pub(in crate) fn maven_central_completeness_error(classified: &[&str]) -> Option<String> {
+pub(crate) fn maven_central_completeness_error(classified: &[&str]) -> Option<String> {
     let missing: Vec<&str> = MAVEN_CENTRAL_CLASSIFIERS
         .into_iter()
         .filter(|ch| !classified.contains(ch))
@@ -391,7 +391,7 @@ fn maven_reject_symlinks(
     )
 }
 
-pub(in crate) fn maven_checksums(bytes: &[u8]) -> [(&'static str, String); 4] {
+pub(crate) fn maven_checksums(bytes: &[u8]) -> [(&'static str, String); 4] {
     use sha1::Digest as _;
     [
         (MAVEN_CHECKSUMS[0], format!("{:x}", md5::Md5::digest(bytes))),
@@ -404,7 +404,7 @@ pub(in crate) fn maven_checksums(bytes: &[u8]) -> [(&'static str, String); 4] {
     ]
 }
 
-pub(in crate) fn maven_build_file_repo(
+pub(crate) fn maven_build_file_repo(
     files: &MavenFiles<'_>,
     outdir: &Path,
     group: &str,
@@ -559,7 +559,7 @@ fn maven_pom_fields(pom: &[u8]) -> Result<HashMap<String, String>, MavenError> {
     }
 }
 
-pub(in crate) fn maven_pom_metadata_error(
+pub(crate) fn maven_pom_metadata_error(
     pom: &[u8],
     group: &str,
     artifact: &str,
@@ -632,7 +632,7 @@ fn maven_pom_version(pom: &[u8], expected: &str) -> Result<String, MavenError> {
         .map_err(MavenError::PomVersion)
 }
 
-pub(in crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn maven_sign_detached(signer: &MavenSigner, path: &Path) -> io::Result<PathBuf> {
     let data = fs::read(path)?;
     let fail = |_| io::Error::other(format!("maven signing: cannot sign {}", path.display()));
     let rng = rand::thread_rng();
@@ -698,7 +698,7 @@ fn maven_bundle_walk(dir: &Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>) ->
     Ok(())
 }
 
-pub(in crate) fn maven_bundle_zip(house: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn maven_bundle_zip(house: &Path) -> io::Result<Vec<u8>> {
     let mut files = Vec::new();
     maven_bundle_walk(house, "", &mut files)?;
     files.sort();
@@ -709,7 +709,7 @@ pub(in crate) fn maven_bundle_zip(house: &Path) -> io::Result<Vec<u8>> {
     zip_archive(&members)
 }
 
-pub(in crate) fn maven_upload_bundle(
+pub(crate) fn maven_upload_bundle(
     client: &dx_http::Client,
     base_url: &str,
     bearer: &str,
@@ -746,7 +746,7 @@ pub(in crate) fn maven_upload_bundle(
     }
 }
 
-pub(in crate) fn maven_live_gate(
+pub(crate) fn maven_live_gate(
     env: &dyn Fn(&str) -> String,
     version: &str,
 ) -> Result<MavenLive, MavenError> {
@@ -865,7 +865,7 @@ fn maven_api_compare(
     })
 }
 
-pub(in crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
     let MavenLaunch {
         jar_rloc,
         pom_rloc,
@@ -1069,7 +1069,7 @@ pub(in crate) fn maven_main(spec: &MavenLaunch<'_>, argv: &[String]) -> i32 {
 }
 
 #[cfg(test)]
-pub(in crate) mod tests {
+pub(crate) mod tests {
     use std::env;
     use std::io::Cursor;
     use std::net::TcpListener;
@@ -1084,7 +1084,7 @@ pub(in crate) mod tests {
 
     const PASSPHRASE: &str = "maven-test-passphrase";
 
-    pub(in crate) fn central_pom(group: &str, artifact: &str, version: &str) -> String {
+    pub(crate) fn central_pom(group: &str, artifact: &str, version: &str) -> String {
         format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project xmlns=\"http://maven.apache.org/POM/4.0.0\">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>{group}</groupId>\n  <artifactId>{artifact}</artifactId>\n  <version>{version}</version>\n  <packaging>jar</packaging>\n  <name>{artifact}</name>\n  <description>Test &amp; demo.</description>\n  <url>https://example.com/{artifact}</url>\n  <licenses><license><name>MIT</name></license></licenses>\n  <developers><developer><name>dx</name></developer></developers>\n  <scm>\n    <connection>scm:git:https://example.com/{artifact}.git</connection>\n    <developerConnection>scm:git:ssh://git@example.com/{artifact}.git</developerConnection>\n    <url>https://example.com/{artifact}</url>\n  </scm>\n</project>\n"
         )

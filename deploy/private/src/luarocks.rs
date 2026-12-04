@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use core::error::Error;
 
-pub(in crate) const LUAROCKS_GATE: OwnerGate = OwnerGate {
+pub(crate) const LUAROCKS_GATE: OwnerGate = OwnerGate {
     tool: "luarocks_deploy",
     action: "upload",
     credentials: &["LUAROCKS_API_TOKEN"],
@@ -32,7 +32,7 @@ const LUAROCKS_CHILD_ENV_EXTRA: &[&str] = &[
 ];
 
 #[derive(Debug)]
-pub(in crate) enum LuarocksError {
+pub(crate) enum LuarocksError {
     FileName {
         file_name: String,
         package: String,
@@ -134,7 +134,7 @@ fn rockspec_string<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-pub(in crate) fn luarocks_read_identity(rockspec: &Path) -> Result<(String, String), LuarocksError> {
+pub(crate) fn luarocks_read_identity(rockspec: &Path) -> Result<(String, String), LuarocksError> {
     let file_name = rockspec
         .file_name()
         .and_then(|name| name.to_str())
@@ -161,7 +161,7 @@ pub(in crate) fn luarocks_read_identity(rockspec: &Path) -> Result<(String, Stri
     Ok((package.to_owned(), version.to_owned()))
 }
 
-pub(in crate) fn luarocks_check_identity(
+pub(crate) fn luarocks_check_identity(
     actual: &(String, String),
     expected_package: &str,
     expected_version: &str,
@@ -242,7 +242,7 @@ fn luarocks_live_upload(
     }
 }
 
-pub(in crate) fn luarocks_main(
+pub(crate) fn luarocks_main(
     rockspec_rloc: &str,
     target_name: &str,
     expected_package: &str,

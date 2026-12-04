@@ -41,7 +41,7 @@ mod run;
 pub mod signing;
 mod stage;
 #[cfg(test)]
-pub(in crate) mod test_support;
+pub(crate) mod test_support;
 
 pub use api_compat::*;
 pub use archive::*;

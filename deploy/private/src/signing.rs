@@ -16,7 +16,7 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::process::Command;
 
-pub(in crate) const GITHUB_OIDC_ISSUER: &str = "https://token.actions.githubusercontent.com";
+pub(crate) const GITHUB_OIDC_ISSUER: &str = "https://token.actions.githubusercontent.com";
 
 const REUSABLE_WORKFLOW_REPOSITORY: &str = "devhusdk/rules_dx";
 
@@ -189,14 +189,14 @@ impl<'pin> CosignPin<'pin> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate) enum SignMode {
+pub(crate) enum SignMode {
     Auto,
     Off,
     Required,
 }
 
 impl SignMode {
-    pub(in crate) fn parse(text: &str) -> Option<Self> {
+    pub(crate) fn parse(text: &str) -> Option<Self> {
         match text {
             "auto" => Some(Self::Auto),
             "off" => Some(Self::Off),
@@ -207,14 +207,14 @@ impl SignMode {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate) enum SignIdentity {
+pub(crate) enum SignIdentity {
     Key,
     Oidc { repository: String },
 }
 
 impl SignIdentity {
     #[must_use]
-    pub(in crate) fn describe(&self) -> String {
+    pub(crate) fn describe(&self) -> String {
         match *self {
             Self::Oidc { ref repository } if repository.is_empty() => {
                 format!("keyless OIDC (issuer {GITHUB_OIDC_ISSUER})")
@@ -227,7 +227,7 @@ impl SignIdentity {
     }
 }
 
-pub(in crate) fn detect_identity(env: &dyn Fn(&str) -> String) -> Option<SignIdentity> {
+pub(crate) fn detect_identity(env: &dyn Fn(&str) -> String) -> Option<SignIdentity> {
     if !env("COSIGN_KEY").is_empty() {
         return Some(SignIdentity::Key);
     }
@@ -239,7 +239,7 @@ pub(in crate) fn detect_identity(env: &dyn Fn(&str) -> String) -> Option<SignIde
     None
 }
 
-pub(in crate) fn plan_identity(
+pub(crate) fn plan_identity(
     mode: SignMode,
     env: &dyn Fn(&str) -> String,
 ) -> Result<Option<SignIdentity>, CosignError> {
@@ -252,7 +252,7 @@ pub(in crate) fn plan_identity(
 }
 
 #[must_use]
-pub(in crate) fn bundle_name(base: &str) -> String {
+pub(crate) fn bundle_name(base: &str) -> String {
     format!("{base}.sigstore.json")
 }
 
@@ -268,7 +268,7 @@ fn escape_regexp(text: &str) -> String {
 }
 
 #[must_use]
-pub(in crate) fn identity_regexp(repository: &str) -> String {
+pub(crate) fn identity_regexp(repository: &str) -> String {
     let reusable = escape_regexp(REUSABLE_WORKFLOW_REPOSITORY);
     if repository.is_empty() {
         return format!("^https://github\\.com/{reusable}/");
@@ -292,7 +292,7 @@ pub fn sign_argv(cosign: &str, asset: &str, bundle: &str) -> Vec<String> {
 }
 
 #[must_use]
-pub(in crate) fn sign_key_argv(cosign: &str, asset: &str, bundle: &str) -> Vec<String> {
+pub(crate) fn sign_key_argv(cosign: &str, asset: &str, bundle: &str) -> Vec<String> {
     let mut argv = sign_argv(cosign, asset, bundle);
     let at = argv.len().saturating_sub(1);
     drop(argv.splice(at..at, ["--key".to_owned(), "env://COSIGN_KEY".to_owned()]));
@@ -339,7 +339,7 @@ fn verify_flag_argv(
 }
 
 #[must_use]
-pub(in crate) fn verify_regexp_argv(
+pub(crate) fn verify_regexp_argv(
     cosign: &str,
     asset: &str,
     bundle: &str,
@@ -368,7 +368,7 @@ pub fn signing_version_ok(version_output: &str, want: &str) -> bool {
     cosign_git_version(version_output) == Some(want)
 }
 
-pub(in crate) fn run_output(argv: &[String]) -> Result<capture::Captured, CosignError> {
+pub(crate) fn run_output(argv: &[String]) -> Result<capture::Captured, CosignError> {
     let (binary, rest) = argv.split_first().ok_or(CosignError::EmptyArgv)?;
     capture::run_captured(inherited_command(binary).args(rest), SIGN_TIMEOUT).map_err(
         |source| CosignError::Run {
@@ -441,7 +441,7 @@ pub fn sign_one(
     Ok(())
 }
 
-pub(in crate) fn sign_assets(
+pub(crate) fn sign_assets(
     pin: &CosignPin<'_>,
     identity: &SignIdentity,
     assets: &[PathBuf],
@@ -482,12 +482,12 @@ pub(in crate) fn sign_assets(
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(in crate) struct ImageSigning {
-    pub(in crate) cosign_rloc: String,
-    pub(in crate) cosign_sha256: String,
-    pub(in crate) cosign_version: String,
-    pub(in crate) mode: String,
-    pub(in crate) sbom_rloc: String,
+pub(crate) struct ImageSigning {
+    pub(crate) cosign_rloc: String,
+    pub(crate) cosign_sha256: String,
+    pub(crate) cosign_version: String,
+    pub(crate) mode: String,
+    pub(crate) sbom_rloc: String,
 }
 
 impl Default for ImageSigning {
@@ -510,7 +510,7 @@ fn with_key(mut argv: Vec<String>, keyed: bool) -> Vec<String> {
 }
 
 #[must_use]
-pub(in crate) fn image_sign_argv(cosign: &str, reference: &str, keyed: bool) -> Vec<String> {
+pub(crate) fn image_sign_argv(cosign: &str, reference: &str, keyed: bool) -> Vec<String> {
     with_key(
         vec![
             cosign.to_owned(),
@@ -523,7 +523,7 @@ pub(in crate) fn image_sign_argv(cosign: &str, reference: &str, keyed: bool) -> 
 }
 
 #[must_use]
-pub(in crate) fn image_attest_argv(cosign: &str, reference: &str, sbom: &str, keyed: bool) -> Vec<String> {
+pub(crate) fn image_attest_argv(cosign: &str, reference: &str, sbom: &str, keyed: bool) -> Vec<String> {
     with_key(
         vec![
             cosign.to_owned(),
@@ -540,7 +540,7 @@ pub(in crate) fn image_attest_argv(cosign: &str, reference: &str, sbom: &str, ke
 }
 
 #[must_use]
-pub(in crate) fn image_verify_argv(
+pub(crate) fn image_verify_argv(
     cosign: &str,
     reference: &str,
     regexp: &str,
@@ -567,7 +567,7 @@ pub(in crate) fn image_verify_argv(
 }
 
 #[must_use]
-pub(in crate) fn image_steps(
+pub(crate) fn image_steps(
     cosign: &str,
     identity: &SignIdentity,
     reference: &str,
@@ -601,7 +601,7 @@ pub(in crate) fn image_steps(
 }
 
 #[must_use]
-pub(in crate) fn docker_auth_key(registry: &str) -> String {
+pub(crate) fn docker_auth_key(registry: &str) -> String {
     let host = registry
         .split('/')
         .next()
@@ -613,7 +613,7 @@ pub(in crate) fn docker_auth_key(registry: &str) -> String {
     host
 }
 
-pub(in crate) fn write_docker_config(
+pub(crate) fn write_docker_config(
     dir: &Path,
     registry: &str,
     user: &str,
@@ -636,7 +636,7 @@ pub(in crate) fn write_docker_config(
         .map_err(|source| CosignError::WriteDockerConfig { path, source })
 }
 
-pub(in crate) fn sign_image(
+pub(crate) fn sign_image(
     pin: &CosignPin<'_>,
     identity: &SignIdentity,
     reference: &str,

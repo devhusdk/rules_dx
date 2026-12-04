@@ -27,7 +27,7 @@ const GO_CHILD_ENV_EXTRA: &[&str] = &[
 ];
 
 #[derive(Debug)]
-pub(in crate) enum GoApiError {
+pub(crate) enum GoApiError {
     ApiCheck {
         source: ApiCheckError,
     },
@@ -110,7 +110,7 @@ impl From<ApiCheckError> for GoApiError {
     }
 }
 
-pub(in crate) fn incompatible_changes(output: &str) -> Vec<String> {
+pub(crate) fn incompatible_changes(output: &str) -> Vec<String> {
     let mut inside = false;
     let mut changes = Vec::new();
     for raw in output.lines() {
@@ -211,7 +211,7 @@ fn compare_module(
         .collect())
 }
 
-pub(in crate) fn go_api_check(
+pub(crate) fn go_api_check(
     (apidiff, go): (&Path, Option<&Path>),
     workspace: &Path,
     modules: &[String],

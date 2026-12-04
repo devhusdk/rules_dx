@@ -21,12 +21,12 @@ fn settings() -> dx_http::Settings {
     }
 }
 
-pub(in crate) fn client() -> Result<dx_http::Client, dx_http::Error> {
+pub(crate) fn client() -> Result<dx_http::Client, dx_http::Error> {
     dx_http::Client::new(settings())
 }
 
 #[cfg(test)]
-pub(in crate) fn test_client() -> dx_http::Client {
+pub(crate) fn test_client() -> dx_http::Client {
     let settings = dx_http::Settings {
         attempts: 1,
         ..settings()
@@ -34,11 +34,11 @@ pub(in crate) fn test_client() -> dx_http::Client {
     dx_http::Client::with_env(settings, |_| None).expect("http client")
 }
 
-pub(in crate) fn multipart_single_file(field: &str, filename: &str, bytes: &[u8]) -> (String, Vec<u8>) {
+pub(crate) fn multipart_single_file(field: &str, filename: &str, bytes: &[u8]) -> (String, Vec<u8>) {
     multipart_form(&[], field, filename, bytes)
 }
 
-pub(in crate) fn multipart_form(
+pub(crate) fn multipart_form(
     fields: &[(&str, &str)],
     file_field: &str,
     filename: &str,
@@ -77,17 +77,17 @@ pub(in crate) fn multipart_form(
     (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
-pub(in crate) fn bearer_basic(user: &str, pass: &str) -> String {
+pub(crate) fn bearer_basic(user: &str, pass: &str) -> String {
     let token = general_purpose::STANDARD.encode(format!("{user}:{pass}"));
     format!("Bearer {token}")
 }
 
-pub(in crate) fn basic_auth(user: &str, pass: &str) -> String {
+pub(crate) fn basic_auth(user: &str, pass: &str) -> String {
     let token = general_purpose::STANDARD.encode(format!("{user}:{pass}"));
     format!("Basic {token}")
 }
 
-pub(in crate) fn query_escape(value: &str) -> String {
+pub(crate) fn query_escape(value: &str) -> String {
     utf8_percent_encode(value, UNRESERVED).to_string()
 }
 

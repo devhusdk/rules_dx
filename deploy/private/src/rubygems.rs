@@ -17,7 +17,7 @@ use std::env;
 use std::fs::File;
 
 #[derive(Debug)]
-pub(in crate) enum RubygemsError {
+pub(crate) enum RubygemsError {
     Paths(io::Error),
     Stage(StageError),
     TempDir(io::Error),
@@ -96,7 +96,7 @@ impl error::Error for RubygemsError {
     }
 }
 
-pub(in crate) const RUBYGEMS_GATE: OwnerGate = OwnerGate {
+pub(crate) const RUBYGEMS_GATE: OwnerGate = OwnerGate {
     tool: "rubygems_deploy",
     action: "push",
     credentials: &["RUBYGEMS_API_TOKEN"],
@@ -144,7 +144,7 @@ fn gemspec_version(text: &str, gem_name: &str, version: &str) -> Result<String, 
     .map_err(RubygemsError::Refused)
 }
 
-pub(in crate) fn rubygems_package_paths(
+pub(crate) fn rubygems_package_paths(
     files: &[PathBuf],
     gem_name: &str,
 ) -> io::Result<Vec<(PathBuf, String)>> {
@@ -321,7 +321,7 @@ fn find_gem(run: &DeployRun, ruby_rloc: &str) -> Option<PathBuf> {
     gem
 }
 
-pub(in crate) fn rubygems_main(
+pub(crate) fn rubygems_main(
     gem_rlocs: &[String],
     gem_name: &str,
     version: &str,

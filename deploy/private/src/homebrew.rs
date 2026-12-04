@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use base64::engine::general_purpose;
 use std::fs;
 
-pub(in crate) const HOMEBREW_TAP_GATE: OwnerGate = OwnerGate {
+pub(crate) const HOMEBREW_TAP_GATE: OwnerGate = OwnerGate {
     tool: "homebrew_tap_deploy",
     action: "publish",
     credentials: &["HOMEBREW_TAP_API_TOKEN"],
@@ -28,28 +28,28 @@ const GH_CHILD_ENV_EXTRA: &[&str] = &[
     "XDG_CONFIG_HOME",
 ];
 
-pub(in crate) struct HomebrewLaunch<'input> {
-    pub(in crate) binary: &'input str,
-    pub(in crate) deploy_name: &'input str,
-    pub(in crate) desc: &'input str,
-    pub(in crate) formula: &'input str,
-    pub(in crate) gh_rloc: &'input str,
-    pub(in crate) homepage: &'input str,
-    pub(in crate) release_rloc: &'input str,
-    pub(in crate) repo: &'input str,
-    pub(in crate) ruby_rloc: &'input str,
-    pub(in crate) tap: &'input str,
+pub(crate) struct HomebrewLaunch<'input> {
+    pub(crate) binary: &'input str,
+    pub(crate) deploy_name: &'input str,
+    pub(crate) desc: &'input str,
+    pub(crate) formula: &'input str,
+    pub(crate) gh_rloc: &'input str,
+    pub(crate) homepage: &'input str,
+    pub(crate) release_rloc: &'input str,
+    pub(crate) repo: &'input str,
+    pub(crate) ruby_rloc: &'input str,
+    pub(crate) tap: &'input str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate) struct FormulaAsset {
-    pub(in crate) arch: &'static str,
-    pub(in crate) name: String,
-    pub(in crate) os: &'static str,
-    pub(in crate) sha256: String,
+pub(crate) struct FormulaAsset {
+    pub(crate) arch: &'static str,
+    pub(crate) name: String,
+    pub(crate) os: &'static str,
+    pub(crate) sha256: String,
 }
 
-pub(in crate) fn homebrew_asset_platform(base: &str) -> Option<(&'static str, &'static str)> {
+pub(crate) fn homebrew_asset_platform(base: &str) -> Option<(&'static str, &'static str)> {
     let lower = base.to_ascii_lowercase();
     let single = Path::new(&lower)
         .extension()
@@ -75,7 +75,7 @@ pub(in crate) fn homebrew_asset_platform(base: &str) -> Option<(&'static str, &'
     Some((os, arch))
 }
 
-pub(in crate) fn homebrew_class_name(formula: &str) -> String {
+pub(crate) fn homebrew_class_name(formula: &str) -> String {
     let mut out = String::new();
     let mut upper = true;
     for ch in formula.chars() {
@@ -107,7 +107,7 @@ fn ruby_escape(value: &str) -> String {
     out
 }
 
-pub(in crate) fn homebrew_render_formula(
+pub(crate) fn homebrew_render_formula(
     launch: &HomebrewLaunch<'_>,
     tag: &str,
     assets: &[FormulaAsset],
@@ -146,7 +146,7 @@ pub(in crate) fn homebrew_render_formula(
     out
 }
 
-pub(in crate) fn homebrew_collect_assets(assets: &[PathBuf]) -> io::Result<Vec<FormulaAsset>> {
+pub(crate) fn homebrew_collect_assets(assets: &[PathBuf]) -> io::Result<Vec<FormulaAsset>> {
     let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
     let mut found: Vec<FormulaAsset> = Vec::new();
     for path in assets {
@@ -188,7 +188,7 @@ pub(in crate) fn homebrew_collect_assets(assets: &[PathBuf]) -> io::Result<Vec<F
     Ok(found)
 }
 
-pub(in crate) fn homebrew_build_staging(
+pub(crate) fn homebrew_build_staging(
     launch: &HomebrewLaunch<'_>,
     formula_text: &str,
     outdir: &Path,
@@ -215,7 +215,7 @@ fn homebrew_formula_path(launch: &HomebrewLaunch<'_>) -> String {
     )
 }
 
-pub(in crate) fn homebrew_api_command(launch: &HomebrewLaunch<'_>) -> String {
+pub(crate) fn homebrew_api_command(launch: &HomebrewLaunch<'_>) -> String {
     format!(
         "gh api -X PUT {} -f message=... -f content=<base64 formula>",
         homebrew_formula_path(launch)
@@ -320,7 +320,7 @@ fn homebrew_syntax_check(ruby: &Path, formula: &Path) -> bool {
     }
 }
 
-pub(in crate) fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn homebrew_tap_main(launch: &HomebrewLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
         "homebrew_tap_deploy",
         "the formula is rendered from the pinned release",

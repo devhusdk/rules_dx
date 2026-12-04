@@ -14,7 +14,7 @@ use std::fs;
 use std::fs::File;
 use std::process::Command;
 
-pub(in crate) const HACKAGE_GATE: OwnerGate = OwnerGate {
+pub(crate) const HACKAGE_GATE: OwnerGate = OwnerGate {
     tool: "hackage_deploy",
     action: "upload",
     credentials: &["HACKAGE_API_TOKEN"],
@@ -24,7 +24,7 @@ pub(in crate) const HACKAGE_GATE: OwnerGate = OwnerGate {
 const CABAL_CHILD_ENV_EXTRA: &[&str] = &["CABAL_DIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"];
 
 #[derive(Debug)]
-pub(in crate) enum HackageError {
+pub(crate) enum HackageError {
     BadFileName {
         file_name: String,
     },
@@ -139,7 +139,7 @@ fn cabal_field<'input>(text: &'input str, key: &str) -> Option<&'input str> {
         })
 }
 
-pub(in crate) fn hackage_read_identity(sdist: &Path) -> Result<(String, String), HackageError> {
+pub(crate) fn hackage_read_identity(sdist: &Path) -> Result<(String, String), HackageError> {
     let file_name = sdist
         .file_name()
         .and_then(|name| name.to_str())
@@ -202,7 +202,7 @@ pub(in crate) fn hackage_read_identity(sdist: &Path) -> Result<(String, String),
     Ok((name.to_owned(), declared.to_owned()))
 }
 
-pub(in crate) fn hackage_check_identity(
+pub(crate) fn hackage_check_identity(
     actual: &(String, String),
     expected_package: &str,
     expected_version: &str,
@@ -283,7 +283,7 @@ fn hackage_live_upload(
     }
 }
 
-pub(in crate) fn hackage_main(
+pub(crate) fn hackage_main(
     sdist_rloc: &str,
     target_name: &str,
     expected_package: &str,

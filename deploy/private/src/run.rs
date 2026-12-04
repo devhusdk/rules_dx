@@ -11,11 +11,11 @@ use std::process::Command;
 use core::time::Duration;
 use alloc::collections::BTreeMap;
 
-pub(in crate) const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
+pub(crate) const DEPLOY_LIVE_ENV: &str = "DX_DEPLOY_LIVE";
 
 const SECRET_WORDS: [&str; 5] = ["TOKEN", "PASSWORD", "SECRET", "JWT", "KEY"];
 
-pub(in crate) const PUBLISH_CHILD_ENV_KEEP: &[&str] = &[
+pub(crate) const PUBLISH_CHILD_ENV_KEEP: &[&str] = &[
     "HOME",
     "LANG",
     "LC_ALL",
@@ -43,7 +43,7 @@ pub(in crate) const PUBLISH_CHILD_ENV_KEEP: &[&str] = &[
     "SSL_CERT_DIR",
 ];
 
-pub(in crate) const DOTNET_CHILD_ENV_EXTRA: &[&str] = &[
+pub(crate) const DOTNET_CHILD_ENV_EXTRA: &[&str] = &[
     "DOTNET_ROOT",
     "DOTNET_CLI_HOME",
     "NUGET_PACKAGES",
@@ -51,19 +51,19 @@ pub(in crate) const DOTNET_CHILD_ENV_EXTRA: &[&str] = &[
     "DOTNET_NOLOGO",
 ];
 
-pub(in crate) const PUBLISH_TIMEOUT: Duration = Duration::from_mins(15);
+pub(crate) const PUBLISH_TIMEOUT: Duration = Duration::from_mins(15);
 
-pub(in crate) struct OwnerGate {
-    pub(in crate) action: &'static str,
-    pub(in crate) approved: &'static str,
-    pub(in crate) credentials: &'static [&'static str],
-    pub(in crate) tool: &'static str,
+pub(crate) struct OwnerGate {
+    pub(crate) action: &'static str,
+    pub(crate) approved: &'static str,
+    pub(crate) credentials: &'static [&'static str],
+    pub(crate) tool: &'static str,
 }
 
-pub(in crate) struct Secrets(Vec<(&'static str, String)>);
+pub(crate) struct Secrets(Vec<(&'static str, String)>);
 
 impl Secrets {
-    pub(in crate) fn get(&self, key: &str) -> &str {
+    pub(crate) fn get(&self, key: &str) -> &str {
         self.0
             .iter()
             .find(|(name, _)| *name == key)
@@ -72,7 +72,7 @@ impl Secrets {
 }
 
 impl OwnerGate {
-    pub(in crate) fn authorize(&self, var: impl Fn(&str) -> String) -> Result<Secrets, String> {
+    pub(crate) fn authorize(&self, var: impl Fn(&str) -> String) -> Result<Secrets, String> {
         if let Some(error) = self.refusal(&var) {
             return Err(error);
         }
@@ -84,7 +84,7 @@ impl OwnerGate {
         ))
     }
 
-    pub(in crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<String> {
+    pub(crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<String> {
         let (tool, action, approved) = (self.tool, self.action, self.approved);
         if self.credentials.iter().any(|key| var(key).is_empty()) {
             let creds = self.credentials.join(" plus ");
@@ -100,12 +100,12 @@ impl OwnerGate {
         None
     }
 
-    pub(in crate) fn requested(var: impl Fn(&str) -> String) -> bool {
+    pub(crate) fn requested(var: impl Fn(&str) -> String) -> bool {
         var(DEPLOY_LIVE_ENV) == "1"
     }
 }
 
-pub(in crate) enum IdentityMismatch {
+pub(crate) enum IdentityMismatch {
     Package { actual: String, expected: String },
     Version { actual: String, expected: String },
 }
@@ -192,18 +192,18 @@ impl DeployRun {
     }
 }
 
-pub(in crate) fn env_or_empty(key: &str) -> String {
+pub(crate) fn env_or_empty(key: &str) -> String {
     env::var(key).unwrap_or_default()
 }
 
-pub(in crate) fn placeholder_refusal(tool: &str, value: &str) -> Option<String> {
+pub(crate) fn placeholder_refusal(tool: &str, value: &str) -> Option<String> {
     let bare = value.strip_prefix('v').unwrap_or(value);
     (bare == "0.0.0" || bare == "0.0.0-dryrun").then(|| {
         format!("{tool}: live publish refuses placeholder version {value}; set a real version")
     })
 }
 
-pub(in crate) fn resolve_version(
+pub(crate) fn resolve_version(
     tool: &str,
     file: &str,
     declared: Option<&str>,
@@ -263,7 +263,7 @@ fn minimal_env(
     env
 }
 
-pub(in crate) fn scrubbed_command(
+pub(crate) fn scrubbed_command(
     program: &Path,
     keep: &[&[&str]],
     extra: &[(&str, &str)],
@@ -277,20 +277,20 @@ pub(in crate) fn scrubbed_command(
     cmd
 }
 
-pub(in crate) fn run_publish(
+pub(crate) fn run_publish(
     cmd: &mut Command,
 ) -> Result<Captured, RunError> {
     capture::run_captured(cmd, PUBLISH_TIMEOUT)
 }
 
-pub(in crate) fn exit_text(out: &Captured) -> String {
+pub(crate) fn exit_text(out: &Captured) -> String {
     match out.code {
         Some(code) => format!("exit status: {code}"),
         None => "signal".to_owned(),
     }
 }
 
-pub(in crate) fn pages_redact(text: &str, token: &str) -> String {
+pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     let cleaned: String = text
         .chars()
         .filter(|c| *c == '\n' || !c.is_control())
@@ -302,7 +302,7 @@ pub(in crate) fn pages_redact(text: &str, token: &str) -> String {
     }
 }
 
-pub(in crate) fn tail_lines<'a>(lines: impl Iterator<Item = &'a str>, keep: usize) -> Vec<String> {
+pub(crate) fn tail_lines<'a>(lines: impl Iterator<Item = &'a str>, keep: usize) -> Vec<String> {
     let lines: Vec<&str> = lines.collect();
     lines
         .iter()
@@ -311,7 +311,7 @@ pub(in crate) fn tail_lines<'a>(lines: impl Iterator<Item = &'a str>, keep: usiz
         .collect()
 }
 
-pub(in crate) fn check_package_version(
+pub(crate) fn check_package_version(
     actual: &(String, String),
     expected_package: &str,
     expected_version: &str,
@@ -332,7 +332,7 @@ pub(in crate) fn check_package_version(
     Ok(())
 }
 
-pub(in crate) fn print_redacted(out: &Captured, secret: &str) {
+pub(crate) fn print_redacted(out: &Captured, secret: &str) {
     let (stdout, stderr) = redacted_streams(out, secret);
     drop(write!(io::stdout(), "{stdout}"));
     drop(write!(io::stderr(), "{stderr}"));
@@ -352,7 +352,7 @@ pub fn deploy_build_mode() -> String {
     env::var("DX_BUILD_MODE").unwrap_or_else(|_| "<unset>".to_owned())
 }
 
-pub(in crate) fn tree_bytes(path: &Path) -> io::Result<u64> {
+pub(crate) fn tree_bytes(path: &Path) -> io::Result<u64> {
     let meta = fs::metadata(path)?;
     if !meta.is_dir() {
         return Ok(meta.len());
@@ -364,7 +364,7 @@ pub(in crate) fn tree_bytes(path: &Path) -> io::Result<u64> {
     Ok(total)
 }
 
-pub(in crate) fn check_size_budget(
+pub(crate) fn check_size_budget(
     tool: &str,
     what: &str,
     bytes: u64,

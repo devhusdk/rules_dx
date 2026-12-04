@@ -73,7 +73,7 @@ enum PubError {
 }
 
 #[derive(Debug)]
-pub(in crate) struct PubApiCheck<'api> {
+pub(crate) struct PubApiCheck<'api> {
     pub apitool_rloc: &'api str,
     pub baseline: &'api str,
     pub dart_rloc: &'api str,
@@ -632,7 +632,7 @@ fn pub_main(
     )
 }
 
-pub(in crate) fn pub_main_checked(
+pub(crate) fn pub_main_checked(
     package_rlocs: &[String],
     package_name: &str,
     version: &str,

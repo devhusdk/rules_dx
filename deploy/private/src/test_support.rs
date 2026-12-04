@@ -17,14 +17,14 @@ use std::thread;
 use tempfile::TempDir;
 
 const ENV_CHILD: &str = "DX_DEPLOY_RULES_ENV_CHILD";
-pub(in crate) const FAKE_TOKEN: &str = "fake-bearer-token";
+pub(crate) const FAKE_TOKEN: &str = "fake-bearer-token";
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 type FakeReply = (u16, Vec<(String, String)>, Vec<u8>);
-pub(in crate) type RawRequest = (String, Vec<(String, String)>, Vec<u8>);
+pub(crate) type RawRequest = (String, Vec<(String, String)>, Vec<u8>);
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(in crate) enum FakeChallenge {
+pub(crate) enum FakeChallenge {
     Basic,
     Bearer,
     #[default]
@@ -32,7 +32,7 @@ pub(in crate) enum FakeChallenge {
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(in crate) enum FakeDigestHeader {
+pub(crate) enum FakeDigestHeader {
     #[default]
     Correct,
     Missing,
@@ -40,7 +40,7 @@ pub(in crate) enum FakeDigestHeader {
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(in crate) enum FakeLocation {
+pub(crate) enum FakeLocation {
     Absolute,
     OtherHost,
     #[default]
@@ -48,7 +48,7 @@ pub(in crate) enum FakeLocation {
     RelativeQuery,
 }
 
-pub(in crate) struct FakeConfig {
+pub(crate) struct FakeConfig {
     pub challenge: FakeChallenge,
     pub digest_header: FakeDigestHeader,
     pub existing: Vec<String>,
@@ -73,7 +73,7 @@ impl Default for FakeConfig {
 }
 
 #[derive(Clone, Debug)]
-pub(in crate) struct FakeRequest {
+pub(crate) struct FakeRequest {
     pub authorization: Option<String>,
     pub body_digest: String,
     pub content_length: Option<String>,
@@ -96,14 +96,14 @@ struct FakeState {
     uploads: usize,
 }
 
-pub(in crate) struct FakeRegistry {
+pub(crate) struct FakeRegistry {
     pub origin: String,
     pub other_origin: String,
     state: Arc<Mutex<FakeState>>,
 }
 
 impl FakeRegistry {
-    pub(in crate) fn start(config: FakeConfig) -> Self {
+    pub(crate) fn start(config: FakeConfig) -> Self {
         let main = TcpListener::bind("127.0.0.1:0").expect("bind");
         let other = TcpListener::bind("127.0.0.1:0").expect("bind other");
         let origin = format!("http://{}", main.local_addr().expect("addr"));
@@ -138,7 +138,7 @@ impl FakeRegistry {
         }
     }
 
-    pub(in crate) fn requests(&self) -> Vec<FakeRequest> {
+    pub(crate) fn requests(&self) -> Vec<FakeRequest> {
         self.state.lock().expect("state").requests.clone()
     }
 }
@@ -152,14 +152,14 @@ struct FakeCall<'call> {
     path: &'call str,
 }
 
-pub(in crate) fn raw_tar_gz(name: &str, body: &[u8]) -> Vec<u8> {
+pub(crate) fn raw_tar_gz(name: &str, body: &[u8]) -> Vec<u8> {
     let mut tar = RawTar::new();
     tar.add_file(name, body).expect("append");
     dx_archive::gzip(&tar.finish().expect("tar")).expect("gz")
 }
 
 #[cfg(unix)]
-pub(in crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>) -> String {
+pub(crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>) -> String {
     use std::io::{Read as _, Write as _};
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let origin = format!("http://{}", listener.local_addr().expect("addr"));
@@ -192,7 +192,7 @@ pub(in crate) fn static_registry(files: impl FnOnce(&str) -> Vec<(String, Vec<u8
     origin
 }
 
-pub(in crate) fn scratch_dir() -> TempDir {
+pub(crate) fn scratch_dir() -> TempDir {
     TempDir::new().expect("scratch")
 }
 
@@ -200,7 +200,7 @@ pub(in crate) fn scratch_dir() -> TempDir {
     unsafe_code,
     reason = "set_var and remove_var are unsafe in edition 2024"
 )]
-pub(in crate) fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl FnOnce() -> T) -> T {
+pub(crate) fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl FnOnce() -> T) -> T {
     assert!(
         env::var_os(ENV_CHILD).is_some(),
         "with_env changes the whole test process; start the test with env_test_in_child"
@@ -229,7 +229,7 @@ pub(in crate) fn with_env<T>(vars: &[(&str, Option<&str>)], body: impl FnOnce() 
     out
 }
 
-pub(in crate) fn env_test_in_child(test: &str) -> bool {
+pub(crate) fn env_test_in_child(test: &str) -> bool {
     if env::var_os(ENV_CHILD).is_some() {
         return false;
     }
@@ -254,14 +254,14 @@ pub(in crate) fn env_test_in_child(test: &str) -> bool {
     true
 }
 
-pub(in crate) fn write_crate_file(root: &Path, rel: &str, body: &str) -> PathBuf {
+pub(crate) fn write_crate_file(root: &Path, rel: &str, body: &str) -> PathBuf {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
     fs::write(&path, body).expect("write");
     path
 }
 
-pub(in crate) fn write_nupkg(path: &Path, entries: &[(&str, &str)]) {
+pub(crate) fn write_nupkg(path: &Path, entries: &[(&str, &str)]) {
     let mut writer = ZipWriter::new();
     for entry in entries {
         writer
@@ -271,21 +271,21 @@ pub(in crate) fn write_nupkg(path: &Path, entries: &[(&str, &str)]) {
     fs::write(path, writer.finish().expect("finish nupkg")).expect("write nupkg");
 }
 
-pub(in crate) fn nuspec(id: &str, version: &str) -> String {
+pub(crate) fn nuspec(id: &str, version: &str) -> String {
     format!(
         "<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>{id}</id><version>{version}</version><authors>a</authors></metadata></package>"
     )
 }
 
 #[cfg(unix)]
-pub(in crate) fn set_mode(path: &Path, mode: u32) {
+pub(crate) fn set_mode(path: &Path, mode: u32) {
     use std::fs::Permissions;
     use std::os::unix::fs::PermissionsExt as _;
     fs::set_permissions(path, Permissions::from_mode(mode)).expect("chmod");
 }
 
 #[cfg(unix)]
-pub(in crate) fn mode_bits(path: &Path) -> u32 {
+pub(crate) fn mode_bits(path: &Path) -> u32 {
     use std::os::unix::fs::PermissionsExt as _;
     fs::metadata(path)
         .expect("metadata")
@@ -294,7 +294,7 @@ pub(in crate) fn mode_bits(path: &Path) -> u32 {
         & 0o777
 }
 
-pub(in crate) fn oci_test_layer(gzip: bool) -> Vec<u8> {
+pub(crate) fn oci_test_layer(gzip: bool) -> Vec<u8> {
     let tar =
         tar_archive([("hello", b"hello world\n".as_slice(), 0o644)].into_iter()).expect("tar");
     if gzip {
@@ -311,7 +311,7 @@ fn fake_header(headers: &[(String, String)], name: &str) -> Option<String> {
         .map(|header| header.1.clone())
 }
 
-pub(in crate) fn fake_read_request(stream: &mut TcpStream) -> Option<RawRequest> {
+pub(crate) fn fake_read_request(stream: &mut TcpStream) -> Option<RawRequest> {
     use std::io::Read as _;
     let mut seen = Vec::new();
     let mut buf = [0_u8; 8192];

@@ -24,7 +24,7 @@ const DEPLOY_ROUTE: &str = "deployments/create/untenanted/v1";
 const SPACE_ID_PLACEHOLDER: &str = "{spaceId}";
 const REPLY_LIMIT: u64 = 1 << 20;
 
-pub(in crate) const OCTOPUS_GATE: OwnerGate = OwnerGate {
+pub(crate) const OCTOPUS_GATE: OwnerGate = OwnerGate {
     tool: "octopus_deploy",
     action: "push",
     credentials: &["OCTOPUS_API_TOKEN"],
@@ -76,7 +76,7 @@ pub struct OctopusLaunch<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate) enum OctopusStep {
+pub(crate) enum OctopusStep {
     Deploy,
     Push,
     Release,
@@ -95,7 +95,7 @@ impl fmt::Display for OctopusStep {
 }
 
 #[derive(Debug)]
-pub(in crate) enum OctopusError {
+pub(crate) enum OctopusError {
     BadSpaces {
         url: String,
         message: String,
@@ -126,7 +126,7 @@ pub(in crate) enum OctopusError {
 }
 
 impl OctopusError {
-    pub(in crate) fn step(&self) -> OctopusStep {
+    pub(crate) fn step(&self) -> OctopusStep {
         match self {
             Self::NoFileName { .. } | Self::Read(_) => OctopusStep::Push,
             Self::BadSpaces { .. } | Self::NoSpace { .. } | Self::NoDefaultSpace => {
@@ -334,7 +334,7 @@ impl OctopusApi<'_> {
     }
 }
 
-pub(in crate) fn octopus_api_url(server: &str, route: &str) -> String {
+pub(crate) fn octopus_api_url(server: &str, route: &str) -> String {
     format!("{}/api/{route}", server.trim_end_matches('/'))
 }
 
@@ -342,7 +342,7 @@ fn octopus_space_url(server: &str, space_segment: &str, route: &str) -> String {
     octopus_api_url(server, &format!("{space_segment}/{route}"))
 }
 
-pub(in crate) fn octopus_release_body(spec: &OctopusDrop<'_>, space_id: &str) -> Value {
+pub(crate) fn octopus_release_body(spec: &OctopusDrop<'_>, space_id: &str) -> Value {
     json!({
         "spaceId": space_id,
         "spaceIdOrName": space_id,
@@ -352,7 +352,7 @@ pub(in crate) fn octopus_release_body(spec: &OctopusDrop<'_>, space_id: &str) ->
     })
 }
 
-pub(in crate) fn octopus_deploy_body(spec: &OctopusDrop<'_>, space_id: &str) -> Option<Value> {
+pub(crate) fn octopus_deploy_body(spec: &OctopusDrop<'_>, space_id: &str) -> Option<Value> {
     (!spec.deploy_to.is_empty()).then(|| {
         json!({
             "spaceId": space_id,
@@ -386,13 +386,13 @@ fn octopus_plan(spec: &OctopusDrop<'_>, package_name: &str) -> Vec<String> {
     lines
 }
 
-pub(in crate) fn octopus_archive_version(package: &str, filename: &str) -> Option<String> {
+pub(crate) fn octopus_archive_version(package: &str, filename: &str) -> Option<String> {
     let rest = filename.strip_prefix(package)?.strip_prefix('.')?;
     let version = rest.strip_suffix(".tar.gz")?;
     (!version.is_empty()).then(|| version.to_owned())
 }
 
-pub(in crate) fn octopus_build_drop(
+pub(crate) fn octopus_build_drop(
     package_src: &Path,
     outdir: &Path,
     spec: &OctopusDrop<'_>,
@@ -451,7 +451,7 @@ fn octopus_error_detail(body: &str) -> String {
     }
 }
 
-pub(in crate) fn octopus_live_publish(
+pub(crate) fn octopus_live_publish(
     client: &dx_http::Client,
     package: &Path,
     spec: &OctopusDrop<'_>,
@@ -571,7 +571,7 @@ fn octopus_live_main(package: &Path, spec: &OctopusDrop<'_>) -> i32 {
     }
 }
 
-pub(in crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn octopus_main(spec: &OctopusLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
         "octopus_deploy",
         "the drop is exactly the file pinned at analysis time",

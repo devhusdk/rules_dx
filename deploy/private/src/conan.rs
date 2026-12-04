@@ -15,7 +15,7 @@ use std::process::Command;
 use core::error::Error;
 use std::fs;
 
-pub(in crate) const CONAN_GATE: OwnerGate = OwnerGate {
+pub(crate) const CONAN_GATE: OwnerGate = OwnerGate {
     tool: "conan_deploy",
     action: "upload",
     credentials: &["CONAN_LOGIN_USERNAME", "CONAN_PASSWORD"],
@@ -23,7 +23,7 @@ pub(in crate) const CONAN_GATE: OwnerGate = OwnerGate {
 };
 
 #[derive(Debug)]
-pub(in crate) enum ConanError {
+pub(crate) enum ConanError {
     ConanFailed { step: String, status: String },
     Export(io::Error),
     Io(PathIoError),
@@ -37,14 +37,14 @@ pub(in crate) enum ConanError {
     TempDir(io::Error),
 }
 
-pub(in crate) struct ConanLaunch<'input> {
-    pub(in crate) conan_rloc: &'input str,
-    pub(in crate) deploy_name: &'input str,
-    pub(in crate) package: &'input str,
-    pub(in crate) recipe_rlocs: &'input [String],
-    pub(in crate) remote: &'input str,
-    pub(in crate) remote_url: &'input str,
-    pub(in crate) version: &'input str,
+pub(crate) struct ConanLaunch<'input> {
+    pub(crate) conan_rloc: &'input str,
+    pub(crate) deploy_name: &'input str,
+    pub(crate) package: &'input str,
+    pub(crate) recipe_rlocs: &'input [String],
+    pub(crate) remote: &'input str,
+    pub(crate) remote_url: &'input str,
+    pub(crate) version: &'input str,
 }
 
 impl fmt::Display for ConanError {
@@ -174,7 +174,7 @@ fn conan_publish(
     Ok(())
 }
 
-pub(in crate) fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn conan_main(spec: &ConanLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
         "conan_deploy",
         "the recipe is exactly the files pinned at analysis time",

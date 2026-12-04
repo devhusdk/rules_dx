@@ -22,7 +22,7 @@ use std::fs;
 use crate::run;
 use core::error::Error;
 
-pub(in crate) const CRATES_GATE: OwnerGate = OwnerGate {
+pub(crate) const CRATES_GATE: OwnerGate = OwnerGate {
     tool: "crates_deploy",
     action: "publish",
     credentials: &["CRATES_API_TOKEN"],
@@ -33,8 +33,8 @@ const CARGO_CHILD_ENV_EXTRA: &[&str] = &["CARGO_HOME", "RUSTUP_HOME"];
 
 const CARGO_FAILURE_LINES: usize = 40;
 
-pub(in crate) const CRATES_INDEX: &str = "https://index.crates.io";
-pub(in crate) const CRATES_DL: &str = "https://static.crates.io/crates";
+pub(crate) const CRATES_INDEX: &str = "https://index.crates.io";
+pub(crate) const CRATES_DL: &str = "https://static.crates.io/crates";
 const CRATES_FETCH_LIMIT: u64 = 64 << 20;
 
 /// Why a crates deploy failed.
@@ -234,7 +234,7 @@ fn manifest_name() -> &'static str {
     Ecosystem::Cargo.manifest_name()
 }
 
-pub(in crate) fn crates_package_paths(
+pub(crate) fn crates_package_paths(
     crate_files: &[PathBuf],
 ) -> io::Result<Vec<(PathBuf, String)>> {
     if crate_files.is_empty() {
@@ -246,7 +246,7 @@ pub(in crate) fn crates_package_paths(
     package_relative_paths(crate_files, manifest_name(), "crates vendor")
 }
 
-pub(in crate) fn crates_build_vendor(
+pub(crate) fn crates_build_vendor(
     crate_files: &[PathBuf],
     outdir: &Path,
     crate_name: &str,
@@ -440,7 +440,7 @@ fn manifest_version(text: &str, crate_name: &str, version: &str) -> Result<Strin
         .map_err(CratesError::Refused)
 }
 
-pub(in crate) fn crates_version(
+pub(crate) fn crates_version(
     files: &[PathBuf],
     crate_name: &str,
     version: &str,
@@ -515,7 +515,7 @@ fn published_below(crate_name: &str, next: &str) -> Result<Option<String>, ApiCh
         .and_then(|body| latest_published(&String::from_utf8_lossy(&body), next)))
 }
 
-pub(in crate) fn fetch_published_crate(
+pub(crate) fn fetch_published_crate(
     index: &str,
     dl: &str,
     name: &str,
@@ -773,7 +773,7 @@ fn crates_api_report(
     conclude("crates_deploy", mode, version, outcome).map_err(CratesError::ApiCheck)
 }
 
-pub(in crate) fn crates_main(
+pub(crate) fn crates_main(
     crate_rlocs: &[String],
     crate_name: &str,
     version: &str,
@@ -796,7 +796,7 @@ pub(in crate) fn crates_main(
     )
 }
 
-pub(in crate) fn crates_main_checked(
+pub(crate) fn crates_main_checked(
     crate_rlocs: &[String],
     crate_name: &str,
     version: &str,

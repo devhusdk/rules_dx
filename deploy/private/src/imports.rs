@@ -132,7 +132,7 @@ fn missing_imports(
     Ok(missing)
 }
 
-pub(in crate) fn check_imports(args: &[String]) -> Result<(), String> {
+pub(crate) fn check_imports(args: &[String]) -> Result<(), String> {
     let mut checks: Vec<&str> = Vec::new();
     let mut provides: Vec<String> = Vec::new();
     let mut rest = args;

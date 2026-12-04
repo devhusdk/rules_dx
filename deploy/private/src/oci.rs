@@ -52,7 +52,7 @@ const OCI_LAYER_TYPES: [&str; 5] = [
     "application/vnd.docker.image.rootfs.diff.tar",
 ];
 
-pub(in crate) const OCI_GATE: OwnerGate = OwnerGate {
+pub(crate) const OCI_GATE: OwnerGate = OwnerGate {
     tool: "oci_deploy",
     action: "push",
     credentials: &["OCI_API_USER", "OCI_API_TOKEN"],
@@ -60,7 +60,7 @@ pub(in crate) const OCI_GATE: OwnerGate = OwnerGate {
 };
 
 #[derive(Debug)]
-pub(in crate) enum OciError {
+pub(crate) enum OciError {
     DockerConfigDir(io::Error),
     Layout(io::Error),
     NoConfigDigest,
@@ -238,7 +238,7 @@ fn oci_check_source(image: &Path, platform: &str) -> io::Result<(&'static str, &
     Ok((os, architecture))
 }
 
-pub(in crate) fn oci_build_layout(
+pub(crate) fn oci_build_layout(
     image_tar_src: &Path,
     outdir: &Path,
     registry: &str,
@@ -290,7 +290,7 @@ pub(in crate) fn oci_build_layout(
     Ok(layout)
 }
 
-pub(in crate) fn archive_oci_layout(
+pub(crate) fn archive_oci_layout(
     image: &Path,
     platform: &str,
     reference: &str,
@@ -1323,7 +1323,7 @@ fn oci_main_live(
     );
 }
 
-pub(in crate) fn oci_main(
+pub(crate) fn oci_main(
     image_rloc: &str,
     registry: &str,
     repository: &str,

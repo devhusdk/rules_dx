@@ -13,14 +13,14 @@ use crate::http;
 const REPORT_LINES: usize = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate) enum ApiCheckMode {
+pub(crate) enum ApiCheckMode {
     Fail,
     Off,
     Warn,
 }
 
 impl ApiCheckMode {
-    pub(in crate) fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "off" => Some(Self::Off),
             "warn" => Some(Self::Warn),
@@ -38,13 +38,13 @@ enum Bump {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate) enum Baseline {
+pub(crate) enum Baseline {
     Git,
     Registry,
 }
 
 impl Baseline {
-    pub(in crate) fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "registry" => Some(Self::Registry),
             "git" => Some(Self::Git),
@@ -54,7 +54,7 @@ impl Baseline {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate) enum Outcome {
+pub(crate) enum Outcome {
     Compared {
         previous: String,
         changes: Vec<String>,
@@ -64,7 +64,7 @@ pub(in crate) enum Outcome {
 }
 
 #[derive(Debug)]
-pub(in crate) enum ApiCheckError {
+pub(crate) enum ApiCheckError {
     Breaking {
         rule: String,
         reason: String,
@@ -150,7 +150,7 @@ fn breaking_refusal(mode: ApiCheckMode, bump: Option<Bump>, breaking: usize) -> 
     ))
 }
 
-pub(in crate) fn highest_below<'input, Versions: IntoIterator<Item = &'input str>>(
+pub(crate) fn highest_below<'input, Versions: IntoIterator<Item = &'input str>>(
     versions: Versions,
     next: &str,
 ) -> Option<String> {
@@ -166,7 +166,7 @@ pub(in crate) fn highest_below<'input, Versions: IntoIterator<Item = &'input str
         .map(|(_, version)| version)
 }
 
-pub(in crate) fn latest_published(index_body: &str, next: &str) -> Option<String> {
+pub(crate) fn latest_published(index_body: &str, next: &str) -> Option<String> {
     let versions: Vec<String> = index_body
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -189,7 +189,7 @@ fn previous_tag(tags: &str, next: &str) -> Option<String> {
     .map(|version| format!("v{version}"))
 }
 
-pub(in crate) fn previous_release(metadata: &str, next: &str) -> Option<String> {
+pub(crate) fn previous_release(metadata: &str, next: &str) -> Option<String> {
     let versions = metadata
         .split("<version>")
         .skip(1)
@@ -197,7 +197,7 @@ pub(in crate) fn previous_release(metadata: &str, next: &str) -> Option<String> 
     highest_below(versions, next)
 }
 
-pub(in crate) fn conclude(
+pub(crate) fn conclude(
     rule: &str,
     mode: ApiCheckMode,
     next: &str,
@@ -249,7 +249,7 @@ pub(in crate) fn conclude(
     })
 }
 
-pub(in crate) fn changes_or_failure(
+pub(crate) fn changes_or_failure(
     changes: Vec<String>,
     success: bool,
     tool: &str,
@@ -272,13 +272,13 @@ pub(in crate) fn changes_or_failure(
     vec![format!("{tool} failed: {tail}")]
 }
 
-pub(in crate) fn workspace_dir() -> PathBuf {
+pub(crate) fn workspace_dir() -> PathBuf {
     env::var("BUILD_WORKSPACE_DIRECTORY")
         .unwrap_or_else(|_| ".".to_owned())
         .into()
 }
 
-pub(in crate) fn previous_git_tag(
+pub(crate) fn previous_git_tag(
     workspace: &Path,
     next: &str,
 ) -> Result<Option<String>, ApiCheckError> {
@@ -290,12 +290,12 @@ pub(in crate) fn previous_git_tag(
     Ok(previous_tag(&output.stdout_text(), next))
 }
 
-pub(in crate) fn fetch(url: &str, limit: u64) -> Result<Option<Vec<u8>>, ApiCheckError> {
+pub(crate) fn fetch(url: &str, limit: u64) -> Result<Option<Vec<u8>>, ApiCheckError> {
     let client = http::client().map_err(|source| ApiCheckError::Client { source })?;
     fetch_with(&client, url, limit)
 }
 
-pub(in crate) fn fetch_with(
+pub(crate) fn fetch_with(
     client: &dx_http::Client,
     url: &str,
     limit: u64,
@@ -313,12 +313,12 @@ pub(in crate) fn fetch_with(
     }
 }
 
-pub(in crate) fn fetch_to(url: &str, dest: &Path, limit: u64) -> Result<bool, ApiCheckError> {
+pub(crate) fn fetch_to(url: &str, dest: &Path, limit: u64) -> Result<bool, ApiCheckError> {
     let client = http::client().map_err(|source| ApiCheckError::Client { source })?;
     fetch_to_with(&client, url, dest, limit)
 }
 
-pub(in crate) fn fetch_to_with(
+pub(crate) fn fetch_to_with(
     client: &dx_http::Client,
     url: &str,
     dest: &Path,
@@ -337,7 +337,7 @@ pub(in crate) fn fetch_to_with(
     }
 }
 
-pub(in crate) fn export_git_dir(
+pub(crate) fn export_git_dir(
     workspace: &Path,
     rel_dir: &str,
     rev: &str,

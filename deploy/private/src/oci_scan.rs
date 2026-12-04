@@ -20,7 +20,7 @@ use core::error::Error;
 const TRIVY_CHILD_ENV_EXTRA: &[&str] = &["XDG_CACHE_HOME", "TRIVY_"];
 
 #[derive(Debug)]
-pub(in crate) enum ScanError {
+pub(crate) enum ScanError {
     Audit(DxError),
     Policy(SecurityProblem),
     Run { binary: PathBuf, source: RunError },
@@ -110,7 +110,7 @@ impl Default for OciChecks {
     }
 }
 
-pub(in crate) fn apply_exceptions(
+pub(crate) fn apply_exceptions(
     findings: Vec<ImageFinding>,
     label: &str,
     security_toml: Option<&str>,
@@ -129,7 +129,7 @@ pub(in crate) fn apply_exceptions(
         .collect())
 }
 
-pub(in crate) fn summary(findings: &[ImageFinding], floor: &str) -> Vec<String> {
+pub(crate) fn summary(findings: &[ImageFinding], floor: &str) -> Vec<String> {
     let mut lines = vec![format!(
         "image scan: {} vulnerabilities at or above {floor}",
         findings.len()
@@ -148,7 +148,7 @@ pub(in crate) fn summary(findings: &[ImageFinding], floor: &str) -> Vec<String> 
     lines
 }
 
-pub(in crate) fn today() -> String {
+pub(crate) fn today() -> String {
     let seconds = SystemTime::now()
         .duration_since(time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
@@ -173,7 +173,7 @@ fn civil_date(days: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-pub(in crate) fn scan_layout(
+pub(crate) fn scan_layout(
     layout: &Path,
     floor: &str,
     label: &str,
@@ -193,7 +193,7 @@ pub(in crate) fn scan_layout(
     apply_exceptions(findings, label, toml.as_deref(), &today())
 }
 
-pub(in crate) fn run_trivy(args: &[OsString]) -> Result<String, ScanError> {
+pub(crate) fn run_trivy(args: &[OsString]) -> Result<String, ScanError> {
     let binary = env::var_os("DX_TRIVY").unwrap_or_else(|| "trivy".into());
     let mut cmd = scrubbed_command(
         Path::new(&binary),
@@ -212,7 +212,7 @@ pub(in crate) fn run_trivy(args: &[OsString]) -> Result<String, ScanError> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-pub(in crate) fn scan_and_report(
+pub(crate) fn scan_and_report(
     layout: &Path,
     checks: &OciChecks,
     run: impl Fn(&[OsString]) -> Result<String, ScanError>,

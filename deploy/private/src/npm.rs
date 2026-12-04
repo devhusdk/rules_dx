@@ -50,7 +50,7 @@ const NPM_CHILD_ENV_EXTRA: &[&str] = &[
     "GITLAB_",
 ];
 
-pub(in crate) const NPM_GATE: OwnerGate = OwnerGate {
+pub(crate) const NPM_GATE: OwnerGate = OwnerGate {
     tool: "npm_deploy",
     action: "publish",
     credentials: &["NPM_API_TOKEN"],
@@ -58,7 +58,7 @@ pub(in crate) const NPM_GATE: OwnerGate = OwnerGate {
 };
 
 #[derive(Debug)]
-pub(in crate) enum NpmError {
+pub(crate) enum NpmError {
     ApiCheck(ApiCheckError),
     ApiExtractorFailed { exit: String, stdout: String },
     ApiExtractorRun(RunError),
@@ -85,18 +85,18 @@ struct NpmFeed {
     tarball: String,
 }
 
-pub(in crate) struct NpmApiCheck<'input> {
-    pub(in crate) api_extractor: &'input Path,
-    pub(in crate) baseline: Baseline,
-    pub(in crate) registry: &'input str,
+pub(crate) struct NpmApiCheck<'input> {
+    pub(crate) api_extractor: &'input Path,
+    pub(crate) baseline: Baseline,
+    pub(crate) registry: &'input str,
 }
 
-pub(in crate) struct NpmApiSettings<'input> {
-    pub(in crate) api_baseline: &'input str,
-    pub(in crate) api_compat: &'input str,
-    pub(in crate) api_extractor_rloc: &'input str,
-    pub(in crate) node_rloc: &'input str,
-    pub(in crate) npm_cli_rloc: &'input str,
+pub(crate) struct NpmApiSettings<'input> {
+    pub(crate) api_baseline: &'input str,
+    pub(crate) api_compat: &'input str,
+    pub(crate) api_extractor_rloc: &'input str,
+    pub(crate) node_rloc: &'input str,
+    pub(crate) npm_cli_rloc: &'input str,
 }
 
 impl fmt::Display for NpmError {
@@ -146,13 +146,13 @@ fn manifest_name() -> &'static str {
     Ecosystem::Npm.manifest_name()
 }
 
-pub(in crate) fn npm_package_paths(
+pub(crate) fn npm_package_paths(
     srcs: &[PathBuf],
 ) -> io::Result<Vec<(PathBuf, String)>> {
     package_relative_paths(srcs, manifest_name(), "npm pack")
 }
 
-pub(in crate) fn npm_access_error(package: &str, access: &str) -> Option<String> {
+pub(crate) fn npm_access_error(package: &str, access: &str) -> Option<String> {
     let scoped = package.starts_with('@');
     if scoped
         && !package
@@ -192,7 +192,7 @@ fn npm_registry_host(registry: &str) -> &str {
         .unwrap_or("")
 }
 
-pub(in crate) fn npm_provenance_error(access: &str, registry: &str, provenance: &str) -> Option<String> {
+pub(crate) fn npm_provenance_error(access: &str, registry: &str, provenance: &str) -> Option<String> {
     match provenance {
         "required" if access != "public" => Some(format!(
             "npm_deploy: provenance 'required' is not supported with access '{access}'; \
@@ -209,7 +209,7 @@ pub(in crate) fn npm_provenance_error(access: &str, registry: &str, provenance: 
     }
 }
 
-pub(in crate) fn npm_provenance_unavailable(provenance: &str) -> Option<String> {
+pub(crate) fn npm_provenance_unavailable(provenance: &str) -> Option<String> {
     if provenance != "required" {
         return None;
     }
@@ -224,7 +224,7 @@ pub(in crate) fn npm_provenance_unavailable(provenance: &str) -> Option<String> 
     )
 }
 
-pub(in crate) fn npm_publish_args(
+pub(crate) fn npm_publish_args(
     tarball: &Path,
     tag: &str,
     access: &str,
@@ -249,7 +249,7 @@ pub(in crate) fn npm_publish_args(
     args
 }
 
-pub(in crate) fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {
+pub(crate) fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {
     let file = File::open(tgz_path)?;
     let mut members = Vec::new();
     dx_archive::visit(
@@ -264,11 +264,11 @@ pub(in crate) fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {
     Ok(members)
 }
 
-pub(in crate) fn npm_npmrc_line(host: &str, token: &str) -> String {
+pub(crate) fn npm_npmrc_line(host: &str, token: &str) -> String {
     format!("//{host}/:_authToken={token}\n")
 }
 
-pub(in crate) fn npm_write_npmrc(host: &str, token: &str) -> io::Result<PathBuf> {
+pub(crate) fn npm_write_npmrc(host: &str, token: &str) -> io::Result<PathBuf> {
     let dir = tempfile_stage_dir("npm-publish-")?;
     match write_secure_file(&dir, ".npmrc", &npm_npmrc_line(host, token)) {
         Ok(path) => Ok(path),
@@ -288,7 +288,7 @@ fn parse_npm_feed(body: &str) -> io::Result<NpmFeed> {
     })
 }
 
-pub(in crate) fn npm_verify_pack(
+pub(crate) fn npm_verify_pack(
     tgz_path: &Path,
     feed_path: &Path,
 ) -> io::Result<(String, String, String, String, String)> {
@@ -331,7 +331,7 @@ pub(in crate) fn npm_verify_pack(
     Ok((name, tag, registry, access, provenance))
 }
 
-pub(in crate) fn npm_check_staged(staged_tgz: &Path, feed_path: &Path) -> io::Result<()> {
+pub(crate) fn npm_check_staged(staged_tgz: &Path, feed_path: &Path) -> io::Result<()> {
     let expected = parse_npm_feed(&fs::read_to_string(feed_path)?)?.sha256;
     let actual = dx_digest::sha256_file_hex(staged_tgz)?;
     if !dx_digest::verify(&expected, &actual) {
@@ -346,7 +346,7 @@ pub(in crate) fn npm_check_staged(staged_tgz: &Path, feed_path: &Path) -> io::Re
     Ok(())
 }
 
-pub(in crate) fn npm_find_pack_inputs(
+pub(crate) fn npm_find_pack_inputs(
     feed_rloc: &str,
     tarball_rloc: &str,
 ) -> io::Result<(PathBuf, PathBuf)> {
@@ -408,7 +408,7 @@ pub fn npm_pack_main(argv: &[String]) -> i32 {
     }
 }
 
-pub(in crate) fn npm_run_publish(
+pub(crate) fn npm_run_publish(
     node: &Path,
     npm_cli: &Path,
     host: &str,
@@ -631,7 +631,7 @@ fn npm_api_diff(
 }
 
 #[cfg(test)]
-pub(in crate) fn npm_deploy_main(argv: &[String], feed_rloc: &str, tarball_rloc: &str) -> i32 {
+pub(crate) fn npm_deploy_main(argv: &[String], feed_rloc: &str, tarball_rloc: &str) -> i32 {
     let off = NpmApiSettings {
         api_compat: "off",
         api_baseline: "registry",
@@ -642,7 +642,7 @@ pub(in crate) fn npm_deploy_main(argv: &[String], feed_rloc: &str, tarball_rloc:
     npm_deploy_main_checked(argv, feed_rloc, tarball_rloc, &off)
 }
 
-pub(in crate) fn npm_deploy_main_checked(
+pub(crate) fn npm_deploy_main_checked(
     argv: &[String],
     feed_rloc: &str,
     tarball_rloc: &str,
@@ -794,7 +794,7 @@ pub(in crate) fn npm_deploy_main_checked(
     clippy::too_many_arguments,
     reason = "each argument is a distinct input of the call"
 )]
-pub(in crate) fn npm_create_pack(
+pub(crate) fn npm_create_pack(
     package: &str,
     tag: &str,
     registry: &str,

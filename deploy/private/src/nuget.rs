@@ -23,7 +23,7 @@ use std::fs;
 use std::path;
 
 #[derive(Debug)]
-pub(in crate) enum NugetError {
+pub(crate) enum NugetError {
     InvalidVersion {
         text: String,
         reason: &'static str,
@@ -178,7 +178,7 @@ impl error::Error for NugetError {
     }
 }
 
-pub(in crate) fn nuget_normalize_version(raw: &str) -> Result<String, NugetError> {
+pub(crate) fn nuget_normalize_version(raw: &str) -> Result<String, NugetError> {
     let text = raw.trim();
     let without_meta = text.split('+').next().unwrap_or("");
     let (core, release) = match without_meta.split_once('-') {
@@ -310,7 +310,7 @@ fn nuget_identity_slot<'a>(
     }
 }
 
-pub(in crate) fn nuget_read_identity(nupkg: &Path) -> Result<(String, String), NugetError> {
+pub(crate) fn nuget_read_identity(nupkg: &Path) -> Result<(String, String), NugetError> {
     let file = File::open(nupkg).map_err(|source| NugetError::Open {
         path: nupkg.to_path_buf(),
         source,
@@ -364,7 +364,7 @@ pub(in crate) fn nuget_read_identity(nupkg: &Path) -> Result<(String, String), N
     Ok((id, version))
 }
 
-pub(in crate) fn nuget_check_identity(
+pub(crate) fn nuget_check_identity(
     actual: &(String, String),
     expected_id: &str,
     expected_version: &str,
@@ -387,7 +387,7 @@ pub(in crate) fn nuget_check_identity(
     Ok(())
 }
 
-pub(in crate) fn nuget_build_feed(
+pub(crate) fn nuget_build_feed(
     nupkg_src: &Path,
     outdir: &Path,
     feed_name: &str,
@@ -400,7 +400,7 @@ pub(in crate) fn nuget_build_feed(
     Ok(feed)
 }
 
-pub(in crate) const NUGET_GATE: OwnerGate = OwnerGate {
+pub(crate) const NUGET_GATE: OwnerGate = OwnerGate {
     tool: "nuget_deploy",
     action: "push",
     credentials: &["NUGET_API_TOKEN"],
@@ -434,11 +434,11 @@ fn nuget_parse_version(output: &str) -> Option<(u32, u32)> {
     })
 }
 
-pub(in crate) fn nuget_reads_api_key_env(version_output: &str) -> bool {
+pub(crate) fn nuget_reads_api_key_env(version_output: &str) -> bool {
     nuget_parse_version(version_output).is_some_and(|version| version >= NUGET_ENV_KEY_MIN)
 }
 
-pub(in crate) fn nuget_live_push(
+pub(crate) fn nuget_live_push(
     dotnet: &Path,
     nupkg: &Path,
     source: &str,
@@ -503,11 +503,11 @@ pub(in crate) fn nuget_live_push(
     }
 }
 
-pub(in crate) struct NugetApiCheck<'a> {
-    pub(in crate) mode: &'a str,
-    pub(in crate) baseline: &'a str,
-    pub(in crate) dotnet_rloc: &'a str,
-    pub(in crate) apicompat_rloc: &'a str,
+pub(crate) struct NugetApiCheck<'a> {
+    pub(crate) mode: &'a str,
+    pub(crate) baseline: &'a str,
+    pub(crate) dotnet_rloc: &'a str,
+    pub(crate) apicompat_rloc: &'a str,
 }
 
 fn nuget_package_base(service_index: &str) -> Option<String> {
@@ -651,7 +651,7 @@ fn nuget_api_check(
     })
 }
 
-pub(in crate) fn nuget_main(
+pub(crate) fn nuget_main(
     nupkg_rloc: &str,
     target_name: &str,
     expected_id: &str,
@@ -676,7 +676,7 @@ pub(in crate) fn nuget_main(
     )
 }
 
-pub(in crate) fn nuget_main_checked(
+pub(crate) fn nuget_main_checked(
     nupkg_rloc: &str,
     target_name: &str,
     expected_id: &str,

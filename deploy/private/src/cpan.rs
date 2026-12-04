@@ -14,7 +14,7 @@ use crate::http;
 use std::fs;
 use std::fs::File;
 
-pub(in crate) const CPAN_GATE: OwnerGate = OwnerGate {
+pub(crate) const CPAN_GATE: OwnerGate = OwnerGate {
     tool: "cpan_deploy",
     action: "upload",
     credentials: &["CPAN_API_USER", "CPAN_API_TOKEN"],
@@ -24,7 +24,7 @@ pub(in crate) const CPAN_GATE: OwnerGate = OwnerGate {
 const PAUSE_UPLOAD_URL: &str = "https://pause.perl.org/pause/authenquery?ACTION=add_uri";
 
 #[derive(Debug)]
-pub(in crate) enum CpanError {
+pub(crate) enum CpanError {
     BadFileName {
         file_name: String,
     },
@@ -165,7 +165,7 @@ impl From<IdentityMismatch> for CpanError {
     }
 }
 
-pub(in crate) fn cpan_read_identity(dist: &Path) -> Result<(String, String), CpanError> {
+pub(crate) fn cpan_read_identity(dist: &Path) -> Result<(String, String), CpanError> {
     let file_name = dist
         .file_name()
         .and_then(|name| name.to_str())
@@ -209,7 +209,7 @@ pub(in crate) fn cpan_read_identity(dist: &Path) -> Result<(String, String), Cpa
     })
 }
 
-pub(in crate) fn cpan_check_identity(
+pub(crate) fn cpan_check_identity(
     actual: &(String, String),
     expected_package: &str,
     expected_version: &str,
@@ -283,7 +283,7 @@ fn cpan_live_upload(
     })
 }
 
-pub(in crate) fn cpan_main(
+pub(crate) fn cpan_main(
     dist_rloc: &str,
     target_name: &str,
     expected_package: &str,

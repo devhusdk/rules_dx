@@ -14,7 +14,7 @@ use std::fs;
 use std::path::Component;
 use std::process;
 
-pub(in crate) const HELM_GATE: OwnerGate = OwnerGate {
+pub(crate) const HELM_GATE: OwnerGate = OwnerGate {
     tool: "helm_chart_deploy",
     action: "push",
     credentials: &["OCI_API_USER", "OCI_API_TOKEN"],
@@ -23,12 +23,12 @@ pub(in crate) const HELM_GATE: OwnerGate = OwnerGate {
 
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate) struct HelmFile {
+pub(crate) struct HelmFile {
     pub path: String,
     pub rloc: String,
 }
 
-pub(in crate) struct HelmLaunch<'launch> {
+pub(crate) struct HelmLaunch<'launch> {
     pub deploy_name: &'launch str,
     pub files: &'launch [HelmFile],
     pub helm_rloc: &'launch str,
@@ -38,7 +38,7 @@ pub(in crate) struct HelmLaunch<'launch> {
 }
 
 #[derive(Debug)]
-pub(in crate) enum HelmError {
+pub(crate) enum HelmError {
     BadName { name: String },
     NoVersion,
     OutsideChart { path: String },
@@ -337,7 +337,7 @@ fn helm_main_with(
     i32::from(!pushed)
 }
 
-pub(in crate) fn helm_main(launch: &HelmLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn helm_main(launch: &HelmLaunch<'_>, argv: &[String]) -> i32 {
     let Some(run) = DeployRun::start(
         "helm_chart_deploy",
         "the chart is exactly the files pinned at analysis time",

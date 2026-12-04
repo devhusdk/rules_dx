@@ -13,7 +13,7 @@ use std::env;
 use std::fs;
 use std::io::Write as _;
 
-pub(in crate) const DEPLOY_CONFIG_ENV: &str = "DX_DEPLOY_CONFIG";
+pub(crate) const DEPLOY_CONFIG_ENV: &str = "DX_DEPLOY_CONFIG";
 
 /// Deploy target settings, tagged by kind.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
@@ -579,11 +579,11 @@ pub struct OctopusConfig {
     pub version: String,
 }
 
-pub(in crate) fn stdout_line(args: fmt::Arguments<'_>) {
+pub(crate) fn stdout_line(args: fmt::Arguments<'_>) {
     writeln!(io::stdout(), "{args}").unwrap_or_default();
 }
 
-pub(in crate) fn stderr_line(args: fmt::Arguments<'_>) {
+pub(crate) fn stderr_line(args: fmt::Arguments<'_>) {
     writeln!(io::stderr(), "{args}").unwrap_or_default();
 }
 
@@ -622,7 +622,7 @@ where
     load_deploy_config_from(env::var_os(DEPLOY_CONFIG_ENV), &crate::resolve_runfile)
 }
 
-pub(in crate) fn load_deploy_config_from<T>(
+pub(crate) fn load_deploy_config_from<T>(
     raw_env: Option<OsString>,
     resolve: &dyn Fn(&str) -> io::Result<PathBuf>,
 ) -> Result<T, String>
@@ -653,7 +653,7 @@ where
         .map_err(|error| format!("invalid deploy config {}: {error}", path.display()))
 }
 
-pub(in crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
+pub(crate) fn run_deploy_config(config: &DeployConfig, argv: &[String]) -> i32 {
     match *config {
         DeployConfig::Archive(ref archive) => crate::archive_main(
             &archive.app_rloc,

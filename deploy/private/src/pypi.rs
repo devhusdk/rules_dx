@@ -26,7 +26,7 @@ use alloc::string::FromUtf8Error;
 const NATIVE_SUFFIXES: &[&str] = &[".so", ".pyd", ".dylib"];
 const BUILD_ONLY_SUFFIXES: &[&str] = &[".h", ".a", ".lib", ".obj", ".o", ".pdb"];
 
-pub(in crate) const PYPI_GATE: OwnerGate = OwnerGate {
+pub(crate) const PYPI_GATE: OwnerGate = OwnerGate {
     tool: "pypi_deploy",
     action: "upload",
     credentials: &[],
@@ -44,7 +44,7 @@ const PYPI_OIDC_ENV: &[&str] = &[
 const TWINE_CHILD_ENV_EXTRA: &[&str] = &["REQUESTS_CA_BUNDLE"];
 
 #[derive(Debug)]
-pub(in crate) struct PairMismatch {
+pub(crate) struct PairMismatch {
     project: String,
     sdist: String,
     sdist_project: String,
@@ -54,7 +54,7 @@ pub(in crate) struct PairMismatch {
 }
 
 #[derive(Debug)]
-pub(in crate) enum PypiError {
+pub(crate) enum PypiError {
     ApiCheck(ApiCheckError),
     Basename(io::Error),
     BuildOnlyFile {
@@ -426,7 +426,7 @@ fn pypi_valid_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
-pub(in crate) fn pypi_artifact_identity(base: &str) -> Result<(String, String), PypiError> {
+pub(crate) fn pypi_artifact_identity(base: &str) -> Result<(String, String), PypiError> {
     let (name, version) = if let Some(stem) = base.strip_suffix(".whl") {
         let parts: Vec<&str> = stem.split('-').collect();
         match parts.as_slice() {
@@ -556,7 +556,7 @@ fn pypi_check_pair(
     Ok((project, version))
 }
 
-pub(in crate) fn pypi_build_wheelhouse(
+pub(crate) fn pypi_build_wheelhouse(
     wheel_src: &Path,
     sdist_src: Option<&Path>,
     outdir: &Path,
@@ -1001,7 +1001,7 @@ fn pypi_api_check(
     outcome
 }
 
-pub(in crate) fn pypi_main(
+pub(crate) fn pypi_main(
     wheel_rloc: &str,
     sdist_rloc: &str,
     dist_name: &str,
@@ -1019,7 +1019,7 @@ pub(in crate) fn pypi_main(
     pypi_main_checked(wheel_rloc, sdist_rloc, dist_name, registry_url, &off, argv)
 }
 
-pub(in crate) fn pypi_main_checked(
+pub(crate) fn pypi_main_checked(
     wheel_rloc: &str,
     sdist_rloc: &str,
     dist_name: &str,

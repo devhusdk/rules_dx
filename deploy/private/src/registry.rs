@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use core::error;
 use std::fs::File;
 
-pub(in crate) const OCI_BAD_CREDENTIALS: &str =
+pub(crate) const OCI_BAD_CREDENTIALS: &str =
     "registry refused the credentials; check OCI_API_USER and OCI_API_TOKEN";
 
 #[derive(Debug)]
-pub(in crate) enum RegistryError {
+pub(crate) enum RegistryError {
     BadHost {
         registry: String,
     },
@@ -176,7 +176,7 @@ const MANIFEST_TYPES: [&str; 2] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) struct Endpoint {
+pub(crate) struct Endpoint {
     origin: String,
 }
 
@@ -188,7 +188,7 @@ impl Endpoint {
     }
 
     #[cfg(test)]
-    pub(in crate) fn for_test(origin: &str) -> Self {
+    pub(crate) fn for_test(origin: &str) -> Self {
         Self {
             origin: origin.to_owned(),
         }
@@ -200,13 +200,13 @@ impl Endpoint {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) struct RegistryRef {
-    pub(in crate) endpoint: Endpoint,
-    pub(in crate) name: String,
+pub(crate) struct RegistryRef {
+    pub(crate) endpoint: Endpoint,
+    pub(crate) name: String,
 }
 
 impl RegistryRef {
-    pub(in crate) fn parse(registry: &str, repository: &str) -> Result<Self, RegistryError> {
+    pub(crate) fn parse(registry: &str, repository: &str) -> Result<Self, RegistryError> {
         let (host, prefix) = match registry.split_once('/') {
             Some((host, prefix)) => (host, Some(prefix)),
             None => (registry, None),
@@ -252,13 +252,13 @@ impl RegistryRef {
 }
 
 #[derive(Clone, Copy)]
-pub(in crate) struct Credentials<'a> {
-    pub(in crate) user: &'a str,
-    pub(in crate) secret: &'a str,
+pub(crate) struct Credentials<'a> {
+    pub(crate) user: &'a str,
+    pub(crate) secret: &'a str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate) enum Challenge {
+pub(crate) enum Challenge {
     Bearer {
         realm: String,
         service: Option<String>,
@@ -266,7 +266,7 @@ pub(in crate) enum Challenge {
     Basic,
 }
 
-pub(in crate) fn parse_challenge(header: &str) -> Result<Challenge, RegistryError> {
+pub(crate) fn parse_challenge(header: &str) -> Result<Challenge, RegistryError> {
     let header = header.trim();
     let (scheme, rest) = header.split_once(' ').unwrap_or((header, ""));
     if scheme.eq_ignore_ascii_case("basic") {
@@ -365,7 +365,7 @@ fn origin_of(url: &str) -> Option<String> {
     Some(format!("{scheme}://{authority}"))
 }
 
-pub(in crate) fn check_realm(endpoint: &Endpoint, realm: &str) -> Result<(), RegistryError> {
+pub(crate) fn check_realm(endpoint: &Endpoint, realm: &str) -> Result<(), RegistryError> {
     match origin_of(realm) {
         Some(origin) if origin.starts_with("https://") || origin == endpoint.origin => Ok(()),
         _ => Err(RegistryError::RefusedRealm),
@@ -715,7 +715,7 @@ fn staged_manifest(
     })
 }
 
-pub(in crate) fn push_layout(
+pub(crate) fn push_layout(
     client: &dx_http::Client,
     target: &RegistryRef,
     tag: &str,

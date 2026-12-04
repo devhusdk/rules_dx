@@ -39,39 +39,39 @@ const PASSTHROUGH_ENV: [&str; 11] = [
     "LC_ALL",
 ];
 
-pub(in crate) struct PagesLaunch<'a> {
-    pub(in crate) deploy_name: &'a str,
-    pub(in crate) account_id: &'a str,
-    pub(in crate) project: &'a str,
-    pub(in crate) branch: &'a str,
-    pub(in crate) production_branch: &'a str,
-    pub(in crate) site_rloc: &'a str,
-    pub(in crate) wrangler_rloc: &'a str,
+pub(crate) struct PagesLaunch<'a> {
+    pub(crate) deploy_name: &'a str,
+    pub(crate) account_id: &'a str,
+    pub(crate) project: &'a str,
+    pub(crate) branch: &'a str,
+    pub(crate) production_branch: &'a str,
+    pub(crate) site_rloc: &'a str,
+    pub(crate) wrangler_rloc: &'a str,
 }
 
-pub(in crate) struct PagesEnv {
-    pub(in crate) token: String,
-    pub(in crate) account_id: Option<String>,
-    pub(in crate) passthrough: Vec<(String, String)>,
-    pub(in crate) build_mode: String,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(in crate) struct PagesFile {
-    pub(in crate) path: String,
-    pub(in crate) source: PathBuf,
-    pub(in crate) size: u64,
+pub(crate) struct PagesEnv {
+    pub(crate) token: String,
+    pub(crate) account_id: Option<String>,
+    pub(crate) passthrough: Vec<(String, String)>,
+    pub(crate) build_mode: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate) struct PagesDeployment {
-    pub(in crate) id: String,
-    pub(in crate) url: String,
-    pub(in crate) environment: String,
+pub(crate) struct PagesFile {
+    pub(crate) path: String,
+    pub(crate) source: PathBuf,
+    pub(crate) size: u64,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct PagesDeployment {
+    pub(crate) id: String,
+    pub(crate) url: String,
+    pub(crate) environment: String,
 }
 
 #[derive(Debug)]
-pub(in crate) enum PagesError {
+pub(crate) enum PagesError {
     Identity(String),
     AccountMismatch,
     NotUtf8 {
@@ -248,7 +248,7 @@ impl error::Error for PagesError {
     }
 }
 
-pub(in crate) fn pages_intent(branch: &str, production_branch: &str) -> &'static str {
+pub(crate) fn pages_intent(branch: &str, production_branch: &str) -> &'static str {
     if branch == production_branch {
         "production"
     } else {
@@ -260,7 +260,7 @@ fn pages_name_ok(value: &str, max: usize, allowed: impl Fn(char) -> bool) -> boo
     !value.is_empty() && value.len() <= max && value.chars().all(allowed)
 }
 
-pub(in crate) fn pages_identity_error(
+pub(crate) fn pages_identity_error(
     account_id: &str,
     project: &str,
     branch: &str,
@@ -386,7 +386,7 @@ fn pages_walk(dir: &Path, prefix: &str, files: &mut Vec<PagesFile>) -> Result<()
     Ok(())
 }
 
-pub(in crate) fn pages_scan_site(root: &Path) -> Result<Vec<PagesFile>, PagesError> {
+pub(crate) fn pages_scan_site(root: &Path) -> Result<Vec<PagesFile>, PagesError> {
     let meta = fs::metadata(root).map_err(|source| PagesError::SiteMissing {
         root: root.to_path_buf(),
         source,
@@ -411,7 +411,7 @@ pub(in crate) fn pages_scan_site(root: &Path) -> Result<Vec<PagesFile>, PagesErr
     Ok(files)
 }
 
-pub(in crate) fn pages_wrangler_args(staged: &Path, project: &str, branch: &str) -> Vec<OsString> {
+pub(crate) fn pages_wrangler_args(staged: &Path, project: &str, branch: &str) -> Vec<OsString> {
     vec![
         "pages".into(),
         "deploy".into(),
@@ -424,7 +424,7 @@ pub(in crate) fn pages_wrangler_args(staged: &Path, project: &str, branch: &str)
     ]
 }
 
-pub(in crate) fn pages_parse_output(
+pub(crate) fn pages_parse_output(
     text: &str,
     project: &str,
     expected_environment: &str,
@@ -555,7 +555,7 @@ fn pages_report(
     }
 }
 
-pub(in crate) fn pages_deploy_run(
+pub(crate) fn pages_deploy_run(
     launch: &PagesLaunch<'_>,
     site: &Path,
     wrangler: &Path,
@@ -765,7 +765,7 @@ fn pages_deploy_staged(
     )
 }
 
-pub(in crate) fn cloudflare_pages_main(launch: &PagesLaunch<'_>, argv: &[String]) -> i32 {
+pub(crate) fn cloudflare_pages_main(launch: &PagesLaunch<'_>, argv: &[String]) -> i32 {
     // LCOV_EXCL_START - reason: process wiring, issue: 1684
     pages_main_with(
         launch,

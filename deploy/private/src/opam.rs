@@ -14,7 +14,7 @@ use std::thread;
 use crate::http;
 use core::error::Error;
 
-pub(in crate) const OPAM_GATE: OwnerGate = OwnerGate {
+pub(crate) const OPAM_GATE: OwnerGate = OwnerGate {
     tool: "opam_deploy",
     action: "pull request",
     credentials: &["OPAM_API_TOKEN"],
@@ -26,7 +26,7 @@ const UPSTREAM: &str = "ocaml/opam-repository";
 const UPSTREAM_BASE: &str = "master";
 
 #[derive(Debug)]
-pub(in crate) enum OpamError {
+pub(crate) enum OpamError {
     Client(dx_http::Error),
     ForkNotReady {
         fork: String,
@@ -156,7 +156,7 @@ impl Github<'_> {
     }
 }
 
-pub(in crate) fn opam_read_identity(text: &str) -> (Option<String>, Option<String>) {
+pub(crate) fn opam_read_identity(text: &str) -> (Option<String>, Option<String>) {
     let field = |key: &str| {
         text.lines().find_map(|line| {
             let value = line.strip_prefix(key)?.strip_prefix(':')?;
@@ -167,7 +167,7 @@ pub(in crate) fn opam_read_identity(text: &str) -> (Option<String>, Option<Strin
     (field("name"), field("version"))
 }
 
-pub(in crate) fn opam_check_identity(text: &str, package: &str, version: &str) -> Result<(), OpamError> {
+pub(crate) fn opam_check_identity(text: &str, package: &str, version: &str) -> Result<(), OpamError> {
     let (name, declared) = opam_read_identity(text);
     if let Some(name) = name.filter(|name| name != package) {
         return Err(OpamError::PackageMismatch {
@@ -184,11 +184,11 @@ pub(in crate) fn opam_check_identity(text: &str, package: &str, version: &str) -
     Ok(())
 }
 
-pub(in crate) fn opam_repository_path(package: &str, version: &str) -> String {
+pub(crate) fn opam_repository_path(package: &str, version: &str) -> String {
     format!("packages/{package}/{package}.{version}/opam")
 }
 
-pub(in crate) fn opam_branch_name(package: &str, version: &str) -> String {
+pub(crate) fn opam_branch_name(package: &str, version: &str) -> String {
     let mut branch = String::new();
     for ch in format!("{package}.{version}").chars() {
         let ch = if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
@@ -346,7 +346,7 @@ fn opam_live_pull_request(
     }
 }
 
-pub(in crate) fn opam_main(
+pub(crate) fn opam_main(
     opam_rloc: &str,
     opam_file_rloc: &str,
     target_name: &str,

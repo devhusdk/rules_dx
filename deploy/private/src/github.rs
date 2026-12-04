@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use std::path;
 
 #[derive(Debug)]
-pub(in crate) enum GithubError {
+pub(crate) enum GithubError {
     Unresolved(String),
     CrateVersion(crates::CratesError),
     NoFileName(PathBuf),
@@ -83,14 +83,14 @@ impl error::Error for GithubError {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate) enum Notes {
+pub(crate) enum Notes {
     None,
     Commits(Vec<String>),
     File(String),
 }
 
 impl Notes {
-    pub(in crate) fn from_config(mode: &str, rloc: &str, diff: &[String]) -> Self {
+    pub(crate) fn from_config(mode: &str, rloc: &str, diff: &[String]) -> Self {
         match mode {
             "commits" => Self::Commits(diff.to_vec()),
             "file" => Self::File(rloc.to_owned()),
@@ -101,15 +101,15 @@ impl Notes {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate) struct Attestation {
-    pub(in crate) registry: String,
-    pub(in crate) rlocs: Vec<String>,
+pub(crate) struct Attestation {
+    pub(crate) registry: String,
+    pub(crate) rlocs: Vec<String>,
     #[serde(default)]
-    pub(in crate) crate_name: String,
+    pub(crate) crate_name: String,
     #[serde(default)]
-    pub(in crate) version: String,
+    pub(crate) version: String,
     #[serde(default)]
-    pub(in crate) attach: bool,
+    pub(crate) attach: bool,
 }
 
 struct AttachedCrate {
@@ -192,7 +192,7 @@ fn attested_names(
 
 const SIGNER_WORKFLOW: &str = "devhusdk/rules_dx/.github/workflows/reusable-release.yml";
 
-pub(in crate) fn attestation_section(repo: &str, names: &[String]) -> String {
+pub(crate) fn attestation_section(repo: &str, names: &[String]) -> String {
     let mut text = String::from("## Attestations\n\n```sh\n");
     for name in names {
         text.push_str(&format!(
@@ -218,13 +218,13 @@ fn with_attestations(notes: Option<String>, section: Option<&str>) -> Option<Str
     }
 }
 
-pub(in crate) struct ReleaseBody<'a> {
-    pub(in crate) notes: &'a Notes,
-    pub(in crate) attestations: &'a [Attestation],
-    pub(in crate) gh_rloc: &'a str,
+pub(crate) struct ReleaseBody<'a> {
+    pub(crate) notes: &'a Notes,
+    pub(crate) attestations: &'a [Attestation],
+    pub(crate) gh_rloc: &'a str,
 }
 
-pub(in crate) fn github_release_command(tag: &str, asset_bases: &[String]) -> String {
+pub(crate) fn github_release_command(tag: &str, asset_bases: &[String]) -> String {
     release_command(tag, asset_bases, false)
 }
 
@@ -254,7 +254,7 @@ fn git_output(
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-pub(in crate) fn resolve_tag(
+pub(crate) fn resolve_tag(
     tag: &str,
     workspace: Option<&ffi::OsString>,
 ) -> Result<String, GithubError> {
@@ -272,7 +272,7 @@ pub(in crate) fn resolve_tag(
         .ok_or(GithubError::NoTagAtHead)
 }
 
-pub(in crate) fn commit_notes(
+pub(crate) fn commit_notes(
     tag: &str,
     diff_paths: &[String],
     workspace: Option<&ffi::OsString>,
@@ -369,7 +369,7 @@ fn github_asset_lines(sorted: &[&PathBuf], bases: &[String]) -> io::Result<Vec<S
     Ok(lines)
 }
 
-pub(in crate) fn github_build_staging(
+pub(crate) fn github_build_staging(
     asset_srcs: &[PathBuf],
     outdir: &Path,
     deploy_name: &str,
@@ -378,7 +378,7 @@ pub(in crate) fn github_build_staging(
     github_build_staging_with_notes(asset_srcs, outdir, deploy_name, tag, None)
 }
 
-pub(in crate) fn github_build_staging_with_notes(
+pub(crate) fn github_build_staging_with_notes(
     asset_srcs: &[PathBuf],
     outdir: &Path,
     deploy_name: &str,
@@ -404,7 +404,7 @@ pub(in crate) fn github_build_staging_with_notes(
     Ok(staging)
 }
 
-pub(in crate) const GITHUB_GATE: OwnerGate = OwnerGate {
+pub(crate) const GITHUB_GATE: OwnerGate = OwnerGate {
     tool: "github_deploy",
     action: "publish",
     credentials: &[],
@@ -503,11 +503,11 @@ fn sbom_lines(sorted: &[&PathBuf], bases: &[String]) -> Vec<String> {
     lines
 }
 
-pub(in crate) fn github_main(asset_rlocs: &[String], deploy_name: &str, tag: &str, argv: &[String]) -> i32 {
+pub(crate) fn github_main(asset_rlocs: &[String], deploy_name: &str, tag: &str, argv: &[String]) -> i32 {
     github_main_with_notes(asset_rlocs, deploy_name, tag, &Notes::None, argv)
 }
 
-pub(in crate) fn github_main_with_notes(
+pub(crate) fn github_main_with_notes(
     asset_rlocs: &[String],
     deploy_name: &str,
     tag: &str,
@@ -542,22 +542,22 @@ pub(in crate) fn github_main_with_notes(
     )
 }
 
-pub(in crate) struct GoApi<'a> {
-    pub(in crate) mode: &'a str,
-    pub(in crate) baseline: &'a str,
-    pub(in crate) apidiff_rloc: &'a str,
-    pub(in crate) go_rloc: &'a str,
-    pub(in crate) modules: &'a [String],
+pub(crate) struct GoApi<'a> {
+    pub(crate) mode: &'a str,
+    pub(crate) baseline: &'a str,
+    pub(crate) apidiff_rloc: &'a str,
+    pub(crate) go_rloc: &'a str,
+    pub(crate) modules: &'a [String],
 }
 
-pub(in crate) struct Signing<'a> {
-    pub(in crate) mode: &'a str,
-    pub(in crate) cosign_rloc: &'a str,
-    pub(in crate) cosign_version: &'a str,
-    pub(in crate) cosign_sha256: &'a str,
+pub(crate) struct Signing<'a> {
+    pub(crate) mode: &'a str,
+    pub(crate) cosign_rloc: &'a str,
+    pub(crate) cosign_version: &'a str,
+    pub(crate) cosign_sha256: &'a str,
 }
 
-pub(in crate) fn github_main_checked(
+pub(crate) fn github_main_checked(
     asset_rlocs: &[String],
     deploy_name: &str,
     tag: &str,

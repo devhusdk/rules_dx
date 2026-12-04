@@ -17,7 +17,7 @@ use core::error::Error;
 use dx_process::capture::Captured;
 use std::fs;
 
-pub(in crate) const HEX_GATE: OwnerGate = OwnerGate {
+pub(crate) const HEX_GATE: OwnerGate = OwnerGate {
     tool: "hex_deploy",
     action: "publish",
     credentials: &["HEX_API_TOKEN"],
@@ -29,7 +29,7 @@ const HEX_CHILD_ENV_EXTRA: &[&str] = &["ERL_LIBS", "ERL_ROOTDIR", "HEX_HOME", "M
 const HEX_FAILURE_LINES: usize = 40;
 
 #[derive(Debug)]
-pub(in crate) enum HexError {
+pub(crate) enum HexError {
     Io(PathIoError),
     NoAppSrc,
     Paths(io::Error),
@@ -102,7 +102,7 @@ fn hex_manifest(tool: &str) -> Result<&'static str, HexError> {
     }
 }
 
-pub(in crate) fn hex_package_paths(
+pub(crate) fn hex_package_paths(
     package_files: &[PathBuf],
     tool: &str,
 ) -> io::Result<Vec<(PathBuf, String)>> {
@@ -116,7 +116,7 @@ fn first_quoted(text: &str) -> Option<&str> {
     Some(rest.split_once('"')?.0)
 }
 
-pub(in crate) fn mix_version(text: &str) -> Option<String> {
+pub(crate) fn mix_version(text: &str) -> Option<String> {
     let line_with = |prefix: &str| {
         text.lines()
             .filter_map(|line| line.trim().strip_prefix(prefix))
@@ -127,7 +127,7 @@ pub(in crate) fn mix_version(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-pub(in crate) fn app_src_version(text: &str) -> Option<String> {
+pub(crate) fn app_src_version(text: &str) -> Option<String> {
     let (_, rest) = text.split_once("{vsn")?;
     let (inner, _) = rest.split_once('}')?;
     let tail = inner.trim_start().strip_prefix(',')?;
@@ -223,7 +223,7 @@ fn hex_stage_checked(
     hex_version_refusal(dir, &mapped, tool, version)
 }
 
-pub(in crate) fn hex_main(
+pub(crate) fn hex_main(
     package_rlocs: &[String],
     package_name: &str,
     version: &str,

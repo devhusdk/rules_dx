@@ -10,8 +10,8 @@ use core::error::Error;
 use core::fmt::Display;
 
 #[derive(Debug)]
-pub(in crate) struct StageError {
-    pub(in crate) path: PathBuf,
+pub(crate) struct StageError {
+    pub(crate) path: PathBuf,
     source: io::Error,
 }
 
@@ -33,23 +33,23 @@ impl Error for StageError {
     }
 }
 
-pub(in crate) struct PrivateConfigDir {
+pub(crate) struct PrivateConfigDir {
     path: PathBuf,
 }
 
 impl PrivateConfigDir {
-    pub(in crate) fn create(prefix: &str) -> io::Result<Self> {
+    pub(crate) fn create(prefix: &str) -> io::Result<Self> {
         Ok(Self {
             path: tempfile_stage_dir(prefix)?,
         })
     }
 
     #[cfg(test)]
-    pub(in crate) fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 
-    pub(in crate) fn write(&self, name: &str, content: &str) -> io::Result<PathBuf> {
+    pub(crate) fn write(&self, name: &str, content: &str) -> io::Result<PathBuf> {
         write_secure_file(&self.path, name, content)
     }
 }
@@ -76,7 +76,7 @@ pub fn bin_cannot(prog: &str, action: &str, target: &Path, error: impl Display) 
     1
 }
 
-pub(in crate) fn copy_verified(src: &Path, dest: &Path) -> io::Result<String> {
+pub(crate) fn copy_verified(src: &Path, dest: &Path) -> io::Result<String> {
     dx_atomic_fs::copy_atomic(src, dest)?;
     let want = dx_digest::sha256_file_hex(src)?;
     let got = dx_digest::sha256_file_hex(dest)?;
@@ -92,7 +92,7 @@ pub(in crate) fn copy_verified(src: &Path, dest: &Path) -> io::Result<String> {
     Ok(want)
 }
 
-pub(in crate) fn stage_mapped(mapped: &[(PathBuf, String)], staging: &Path) -> Result<(), StageError> {
+pub(crate) fn stage_mapped(mapped: &[(PathBuf, String)], staging: &Path) -> Result<(), StageError> {
     for (src, rel) in mapped {
         let dest = staging.join(rel);
         dest.parent()
@@ -153,7 +153,7 @@ pub fn resolve_runfile(rloc: &str) -> io::Result<PathBuf> {
     }
 }
 
-pub(in crate) fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<PathBuf> {
+pub(crate) fn resolve_runfile_anchored(rloc: &str, anchor: &str) -> io::Result<PathBuf> {
     let error = match resolve_runfile(rloc) {
         Ok(path) => return Ok(path),
         Err(error) if rloc.is_empty() => return Err(error),
@@ -194,13 +194,13 @@ fn absolute_from_invocation(path: &Path) -> PathBuf {
     base.join(path)
 }
 
-pub(in crate) fn render_json(value: &serde_json::Value) -> io::Result<String> {
+pub(crate) fn render_json(value: &serde_json::Value) -> io::Result<String> {
     let mut text = serde_json::to_string_pretty(value)?;
     text.push('\n');
     Ok(text)
 }
 
-pub(in crate) fn write_secure_file(
+pub(crate) fn write_secure_file(
     directory: &Path,
     name: &str,
     content: &str,
@@ -218,7 +218,7 @@ pub(in crate) fn write_secure_file(
     Ok(path)
 }
 
-pub(in crate) fn package_relative_paths(
+pub(crate) fn package_relative_paths(
     crate_files: &[PathBuf],
     manifest_name: &str,
     label: &str,
@@ -317,14 +317,14 @@ pub fn tempfile_stage_dir(prefix: &str) -> io::Result<PathBuf> {
     Ok(builder.tempdir()?.keep())
 }
 
-pub(in crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -> Option<String> {
+pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -> Option<String> {
     (token
         .chars()
         .any(|c| c.is_control() || c.is_whitespace() || forbidden.contains(&c)))
     .then(|| format!("{tool}: the registry token holds characters a config file cannot carry"))
 }
 
-pub(in crate) fn which_on_path(tool: &str) -> Option<PathBuf> {
+pub(crate) fn which_on_path(tool: &str) -> Option<PathBuf> {
     let path = env::var("PATH").unwrap_or_default();
     #[cfg(windows)]
     let sep = ';';

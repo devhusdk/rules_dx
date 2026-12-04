@@ -43,7 +43,7 @@ def dx_quality_unit_tests(name):
             expect_equal("an empty set fails naming the flag", unset, quality_set_error(quality_set(" , "), _MEMBERS)),
             expect_equal("an unknown id fails naming the flag", "dx_quality: unknown family id nope in --repo_env=DX_QUALITY_SET; ids are bare, biome, rust, text, toml, yaml", quality_set_error(["rust", "nope"], _MEMBERS)),
             expect_equal("known ids pass", "", quality_set_error(["rust", "text"], _MEMBERS)),
-            expect_equal("the error is one line", False, "\n" in unset),
+            expect_equal("the error is one line", False, "\n" in quality_set_error([], _MEMBERS)),
             expect_equal("a two family set loads each member once and skips capabilities nobody has", _RUST_TEXT, bundles_bzl(["rust", "text"], _MEMBERS)),
             expect_equal("families of one bzl share one member", 1, bundles_bzl(["toml", "yaml"], _MEMBERS).count('= "MEMBER")')),
             expect_equal("a member symbol of a shared bzl loads beside its MEMBER", [("@rules_dx//core/quality:families/core.bzl", "MEMBER"), ("@rules_dx//core/quality:families/core.bzl", "BIOME_MEMBER")], bundle_members(["toml", "biome"], _MEMBERS)),

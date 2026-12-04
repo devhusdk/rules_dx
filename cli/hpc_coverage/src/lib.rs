@@ -1,3 +1,10 @@
+//! Crate root.
+
+use dx_error::stdio;
+use std::env;
+use std::ffi::OsString;
+use std::process;
+use std::process::ExitCode;
 #![deny(
     clippy::indexing_slicing,
     clippy::print_stderr,
@@ -13,13 +20,15 @@ mod run;
 #[cfg(test)]
 mod run_tests;
 
-pub fn main() -> std::process::ExitCode {
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    match run::run(&args, &|name| std::env::var_os(name)) {
-        Ok(code) => std::process::exit(code),
+/// Main.
+#[inline]
+pub fn main() -> ExitCode {
+    let args: Vec<OsString> = env::args_os().skip(1).collect();
+    match run::run(&args, &|name| env::var_os(name)) {
+        Ok(code) => process::exit(code),
         Err(error) => {
-            dx_error::stdio::eprint_line(format_args!("hpc_coverage: {error}"));
-            std::process::exit(1);
+            stdio::eprint_line(format_args!("hpc_coverage: {error}"));
+            process::exit(1);
         }
     }
 }

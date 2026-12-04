@@ -1,3 +1,5 @@
+use dx_error::stdio;
+use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -26,7 +28,7 @@ pub fn hpc_dirs(mix: &[OsString]) -> Vec<PathBuf> {
 pub fn tix_path(outputs: &Path, test: &Path) -> PathBuf {
     let stem = test
         .file_stem()
-        .map_or_else(|| "test".into(), std::ffi::OsStr::to_os_string);
+        .map_or_else(|| "test".into(), OsStr::to_os_string);
     let mut name = stem;
     name.push(".tix");
     outputs.join(name)
@@ -46,7 +48,7 @@ fn status(program: &OsString, args: &[OsString], env: &[(&str, &OsString)]) -> R
         .args(args)
         .envs(env.iter().copied())
         .status()
-        .map(|status| status.code().unwrap_or(1))
+        .map(|status| status.code().unwrap_or(1_i32))
         .map_err(|error| format!("cannot run {}: {error}", Path::new(program).display()))
 }
 
@@ -70,11 +72,11 @@ pub fn run(args: &[OsString], env: &dyn Fn(&str) -> Option<OsString>) -> Result<
         .ok_or_else(|| "TEST_UNDECLARED_OUTPUTS_DIR is not set".to_owned())?;
     let tix = tix_path(Path::new(&outputs), Path::new(test)).into_os_string();
     let code = status(test, test_args, &[("HPCTIXFILE", &tix)])?;
-    if code != 0 {
+    if code != 0_i32 {
         return Ok(code);
     }
     if !Path::new(&tix).is_file() {
-        dx_error::stdio::eprint_line(format_args!("dx: the Haskell test wrote no .tix file"));
+        stdio::eprint_line(format_args!("dx: the Haskell test wrote no .tix file"));
         return Ok(1);
     }
     status(

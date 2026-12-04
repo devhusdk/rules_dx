@@ -9,7 +9,7 @@ common --local_resources=nested_bazel=2
 common --local_resources=msix_package_store=1
 common --local_resources=android_emulator=1
 common --local_resources=ios_simulator=1
-test --test_env=DX_NESTED_BAZEL_HEAP
+build --test_env=DX_NESTED_BAZEL_HEAP
 common --repo_env=DX_QUALITY_SET=rust,text
 common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common --registry=https://bcr.bazel.build

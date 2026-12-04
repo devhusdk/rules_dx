@@ -91,7 +91,7 @@ runs:
             echo "startup --experimental_remote_repo_contents_cache"
           fi
           echo "test --sandbox_writable_path=$nested"
-          echo "test --test_env=DX_NESTED_SHARED=$nested"
+          echo "build --test_env=DX_NESTED_SHARED=$nested"
           echo "startup --host_jvm_args=-XX:MaxRAMPercentage=$heap"
           echo "common --local_resources=memory=HOST_RAM*$memory"
         } >> user.bazelrc

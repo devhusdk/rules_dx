@@ -1585,7 +1585,7 @@ mod tests {
         .expect("event");
         assert_eq!(event["event"], "error");
         assert_eq!(event["cause"], "query");
-        assert_eq!(event["status"], 7);
+        assert_eq!(event["status"], 7_u64);
         assert_eq!(event["excerpt"], "ERROR: boom");
         assert_eq!(event["truncated"], true);
         assert_eq!(event["next"], "free disk space.");
@@ -1757,10 +1757,10 @@ mod tests {
         let event = command_finished(1, &counts);
         assert_eq!(event["exit_code"], Value::from(1));
         assert_eq!(event["run_id"], Value::from("7-1-abc"));
-        assert_eq!(event["diagnostics"]["warning"], Value::from(3));
+        assert_eq!(event["diagnostics"]["warning"], Value::from(3_u64));
         assert_eq!(
             event["changes"],
-            serde_json::json!({"create": 0, "modify": 2, "applied": 1, "refused": 1})
+            serde_json::json!({"create": 0_u64, "modify": 2_u64, "applied": 1_u64, "refused": 1_u64})
         );
         assert!(event.get("mutations").is_none());
         let bare = command_finished(0, &FinishedCounts::default());
@@ -1782,7 +1782,7 @@ mod tests {
         };
         assert_eq!(
             command_finished(0, &counts)["actions"],
-            serde_json::json!({"created": 9, "executed": 4, "cache_hits": {"disk": 1, "remote": 2, "local": 3}})
+            serde_json::json!({"created": 9_u64, "executed": 4_u64, "cache_hits": {"disk": 1_u64, "remote": 2_u64, "local": 3_u64}})
         );
         assert!(
             command_finished(0, &FinishedCounts::default())
@@ -1819,9 +1819,9 @@ mod tests {
             ..FinishedCounts::default()
         };
         let event = command_finished(1, &counts);
-        assert_eq!(event["findings"]["omitted"], Value::from(70));
-        assert_eq!(event["findings"]["by_tool"]["ruff"], Value::from(120));
-        assert_eq!(event["findings"]["by_rule"]["E501"], Value::from(120));
+        assert_eq!(event["findings"]["omitted"], Value::from(70_u64));
+        assert_eq!(event["findings"]["by_tool"]["ruff"], Value::from(120_u64));
+        assert_eq!(event["findings"]["by_rule"]["E501"], Value::from(120_u64));
     }
 
     #[test]
@@ -1837,8 +1837,8 @@ mod tests {
             actions: None,
         };
         let event = command_finished(0, &counts);
-        assert_eq!(event["changes"]["create"], Value::from(1));
-        assert_eq!(event["changes"]["modify"], Value::from(2));
+        assert_eq!(event["changes"]["create"], Value::from(1_u64));
+        assert_eq!(event["changes"]["modify"], Value::from(2_u64));
         assert!(event["changes"].get("applied").is_none());
         assert!(event.get("diagnostics").is_none());
     }
@@ -1859,7 +1859,7 @@ mod tests {
 
     #[test]
     fn writer_and_correlation_reject_objects_without_a_named_event() {
-        let nameless = serde_json::json!({"schema": {"major": 3}, "event": 7});
+        let nameless = serde_json::json!({"schema": {"major": 3_u64}, "event": 7_u64});
         assert_eq!(
             write_event(&mut Vec::new(), &nameless).expect_err("event not a string"),
             OutputError::NotAnEvent
@@ -1988,9 +1988,9 @@ mod tests {
         })
         .expect("event");
         assert_eq!(event["event"], "slot");
-        assert_eq!(event["slot"], 1);
+        assert_eq!(event["slot"], 1_u64);
         assert_eq!(event["branch"], "topic");
-        assert_eq!(event["disk_bytes"], 12);
+        assert_eq!(event["disk_bytes"], 12_u64);
         assert_eq!(event["base"], "origin/main");
         assert!(event.get("holder").is_none());
         let unmeasured = slot_event(&SlotEvent {
@@ -2033,10 +2033,10 @@ mod tests {
             disk_cache_bytes: Some(16384),
         });
         assert_eq!(event["event"], "summary");
-        assert_eq!(event["servers"], 3);
-        assert_eq!(event["servers_rss_bytes"], 4096);
-        assert_eq!(event["disk_bytes"], 8192);
-        assert_eq!(event["disk_cache_bytes"], 16384);
+        assert_eq!(event["servers"], 3_u64);
+        assert_eq!(event["servers_rss_bytes"], 4096_u64);
+        assert_eq!(event["disk_bytes"], 8192_u64);
+        assert_eq!(event["disk_cache_bytes"], 16384_u64);
         let unmeasured = summary_event(&SummaryEvent {
             slots: 2,
             servers: 0,
@@ -2046,7 +2046,7 @@ mod tests {
         });
         assert!(unmeasured.get("disk_bytes").is_none());
         assert!(unmeasured.get("disk_cache_bytes").is_none());
-        assert_eq!(unmeasured["slots"], 2);
+        assert_eq!(unmeasured["slots"], 2_u64);
     }
 
     #[test]
@@ -2064,7 +2064,7 @@ mod tests {
         let event = init_plan_event(&finding).expect("event");
         assert_eq!(event["event"], "init_plan");
         assert_eq!(event["schema"], schema());
-        assert_eq!(event["line"], 3);
+        assert_eq!(event["line"], 3_u64);
         assert_eq!(event["strength"], "advisory");
         assert_eq!(event["path"], "MODULE.bazel");
         assert!(event.get("file").is_none());
@@ -2147,7 +2147,7 @@ mod tests {
     fn schema_is_four_four_with_forward_compat() {
         assert_eq!(SCHEMA_MAJOR, 4);
         assert_eq!(SCHEMA_MINOR, 4);
-        assert_eq!(schema(), serde_json::json!({"major": 4, "minor": 4}));
+        assert_eq!(schema(), serde_json::json!({"major": 4_u64, "minor": 4_u64}));
         assert!(!EVENTS.contains(&"test_case"));
         assert!(!EVENTS.contains(&"mutation"));
         let correlated = with_correlation(
@@ -2198,7 +2198,7 @@ mod tests {
             "command_started"
         );
         let newer = r#"{"schema":{"major":4,"minor":4},"event":"future","added":1}"#;
-        assert_eq!(read_event(newer).expect("newer minor")["added"], 1);
+        assert_eq!(read_event(newer).expect("newer minor")["added"], 1_u64);
         assert_eq!(
             read_event(r#"{"schema":{"major":1,"minor":1},"event":"command_started"}"#)
                 .expect_err("old major"),
@@ -2310,8 +2310,8 @@ mod tests {
         .expect("outcome");
         assert_eq!(event["event"], "test_outcome");
         assert_eq!(event["outcome"], "failed");
-        assert_eq!(event["attempt"], 2);
-        assert_eq!(event["cases_failed"], 1);
+        assert_eq!(event["attempt"], 2_u64);
+        assert_eq!(event["cases_failed"], 1_u64);
         assert_eq!(event["failing_cases"].as_array().expect("cases").len(), 1);
         assert_eq!(event["failing_cases"][0]["name"], "fails");
         assert_eq!(event["failing_cases"][0]["classname"], "suite");
@@ -2355,9 +2355,9 @@ mod tests {
             ..TestOutcome::default()
         })
         .expect("incomplete");
-        assert_eq!(incomplete["artifacts"], serde_json::json!({"missing": 1}));
+        assert_eq!(incomplete["artifacts"], serde_json::json!({"missing": 1_u64}));
         assert_eq!(incomplete["evidence_complete"], false);
-        assert_eq!(incomplete["cases_omitted"], 3);
+        assert_eq!(incomplete["cases_omitted"], 3_u64);
         assert!(test_outcome_event(&TestOutcome::default()).is_err());
         assert!(
             test_outcome_event(&TestOutcome {
@@ -2390,7 +2390,7 @@ mod tests {
             event["failing_cases"].as_array().expect("cases").len(),
             FAILING_CASE_LIMIT
         );
-        assert_eq!(event["failing_cases_omitted"], 2);
+        assert_eq!(event["failing_cases_omitted"], 2_u64);
         assert_eq!(
             event["failing_cases"][0]["message"]
                 .as_str()
@@ -2477,11 +2477,11 @@ mod tests {
                 no_cases: 3,
                 skipped: 4
             }))["tests"],
-            serde_json::json!({"passed": 5, "failed": 1, "cached": 2, "no_cases": 3, "skipped": 4})
+            serde_json::json!({"passed": 5_u64, "failed": 1_u64, "cached": 2_u64, "no_cases": 3_u64, "skipped": 4_u64})
         );
         assert_eq!(
             counts(Some(TestCounts::default()))["tests"],
-            serde_json::json!({"passed": 0, "failed": 0, "cached": 0, "no_cases": 0, "skipped": 0})
+            serde_json::json!({"passed": 0_u64, "failed": 0_u64, "cached": 0_u64, "no_cases": 0_u64, "skipped": 0_u64})
         );
         assert!(counts(None).get("tests").is_none());
     }
@@ -2540,7 +2540,7 @@ mod build_failure_tests {
     fn missing_facts_are_left_out() {
         let event = build_failure_event(&sample()).expect("event");
         assert_eq!(event["event"], "build_failure");
-        assert_eq!(event["record_version"], 1);
+        assert_eq!(event["record_version"], 1_u64);
         assert_eq!(event["configuration"], "unknown");
         assert_eq!(event["action"]["primary_output"], "unknown");
         assert!(event.get("count").is_none());
@@ -2577,7 +2577,7 @@ mod build_failure_tests {
         assert!(items[0].get("path").is_none());
         assert_eq!(items[1]["role"], "help");
         assert_eq!(items[1]["path"], "a/lib.rs");
-        assert_eq!(items[1]["line"], 3);
+        assert_eq!(items[1]["line"], 3_u64);
         assert!(items[1].get("column").is_none());
         assert_eq!(items[1]["replacement"], "x");
         assert_eq!(items[1]["applicability"], "MaybeIncorrect");
@@ -2598,7 +2598,7 @@ mod build_failure_tests {
         failure.count = 3;
         failure.targets = vec!["//b:lib".to_owned(), "//c:lib".to_owned()];
         let event = build_failure_event(&failure).expect("event");
-        assert_eq!(event["count"], 3);
+        assert_eq!(event["count"], 3_u64);
         assert_eq!(event["targets"], serde_json::json!(["//b:lib", "//c:lib"]));
         failure.mnemonic = None;
         failure.exit_code = None;
@@ -2661,17 +2661,17 @@ mod build_failure_tests {
                 "schema": schema(),
                 "event": "coverage",
                 "cell": "linux_x86_64",
-                "covered_lines": 7,
-                "eligible_lines": 8,
-                "raw_lines": 10,
-                "excluded_lines": 2,
-                "eligible_files": 3,
-                "support_files": 4,
-                "excluded_files": 1,
-                "unsupported_files": 5,
-                "minimum": 100,
+                "covered_lines": 7_u64,
+                "eligible_lines": 8_u64,
+                "raw_lines": 10_u64,
+                "excluded_lines": 2_u64,
+                "eligible_files": 3_u64,
+                "support_files": 4_u64,
+                "excluded_files": 1_u64,
+                "unsupported_files": 5_u64,
+                "minimum": 100_u64,
                 "result": "fail",
-                "errors": 2,
+                "errors": 2_u64,
                 "dx_version": "1.2.3",
             })
         );
@@ -2701,9 +2701,9 @@ mod build_failure_tests {
                 "event": "changed_line_coverage",
                 "base": "origin/main",
                 "merge_base": "abc123",
-                "minimum": 80,
-                "covered_lines": 3,
-                "eligible_lines": 4,
+                "minimum": 80_u64,
+                "covered_lines": 3_u64,
+                "eligible_lines": 4_u64,
                 "uncovered": [{"path": "src/a.rs", "line": 7}],
                 "uninstrumented": ["src/b.rs"],
                 "result": "incomplete",

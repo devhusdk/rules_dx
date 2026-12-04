@@ -557,7 +557,7 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], "disk_full");
     assert_eq!(errors[0]["cause"], "host");
-    assert_eq!(errors[0]["status"], 36);
+    assert_eq!(errors[0]["status"], 36_u64);
     assert_eq!(errors[0]["phase"], "execute");
     let finished: Vec<_> = events
         .iter()

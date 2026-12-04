@@ -797,7 +797,7 @@ mod tests {
         assert_eq!(events[0]["event"], "error");
         assert_eq!(events[0]["code"], "query_failed");
         assert_eq!(events[0]["cause"], "query");
-        assert_eq!(events[0]["status"], 7);
+        assert_eq!(events[0]["status"], 7_u64);
         assert_eq!(events[0]["phase"], "resolve");
         assert_eq!(events[0]["excerpt"], "Loading: 1 package\nERROR: boom");
         assert_eq!(events[0]["truncated"], false);

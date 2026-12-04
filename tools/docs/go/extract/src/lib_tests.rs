@@ -106,7 +106,7 @@ fn malformed_documents_are_rejected() {
         (
             {
                 let mut doc = full();
-                doc["schema"] = json!(2);
+                doc["schema"] = json!(2_u64);
                 doc
             },
             "schema 2 is not supported",

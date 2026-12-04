@@ -842,7 +842,7 @@ mod tests {
     fn lsp_frame_round_trip() {
         let message = serde_json::json!({
             "jsonrpc": "2.0",
-            "id": 7,
+            "id": 7_u64,
             "method": "initialize",
             "params": {"rootUri": "file:///x"},
         });
@@ -874,8 +874,8 @@ mod tests {
 
     #[test]
     fn lsp_frames_read_back_to_back() {
-        let first = serde_json::json!({"id": 1});
-        let second = serde_json::json!({"id": 2});
+        let first = serde_json::json!({"id": 1_u64});
+        let second = serde_json::json!({"id": 2_u64});
         let mut bytes = encode(&first).expect("encode");
         bytes.extend(encode(&second).expect("encode"));
         let mut reader = &bytes[..];
@@ -917,10 +917,10 @@ mod tests {
 
     #[test]
     fn lsp_error_code_reads_error_responses() {
-        let failed = serde_json::json!({"id": 7, "error": {"code": -32601, "message": "no"}});
+        let failed = serde_json::json!({"id": 7_u64, "error": {"code": -32601_i64, "message": "no"}});
         assert_eq!(error_code(&failed), Some(-32601));
         assert_eq!(
-            error_code(&serde_json::json!({"id": 7, "result": []})),
+            error_code(&serde_json::json!({"id": 7_u64, "result": []})),
             None
         );
     }

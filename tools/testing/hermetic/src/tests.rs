@@ -339,8 +339,8 @@ fn artifacts_hash_and_identify_each_listed_file() {
     assert_eq!(
         found,
         vec![
-            json!({"path": "bazel-out/bin/app", "bytes": 22, "sha256": sha256_hex(&elf), "machine": "aarch64", "producers": []}),
-            json!({"path": "bazel-out/bin/lib a.a", "bytes": 8, "sha256": sha256_hex(b"!<arch>\n"), "machine": null, "producers": []}),
+            json!({"path": "bazel-out/bin/app", "bytes": 22_u64, "sha256": sha256_hex(&elf), "machine": "aarch64", "producers": []}),
+            json!({"path": "bazel-out/bin/lib a.a", "bytes": 8_u64, "sha256": sha256_hex(b"!<arch>\n"), "machine": null, "producers": []}),
         ]
     );
     assert_eq!(unique_machines(&found), vec!["aarch64"]);
@@ -1476,7 +1476,7 @@ fn manifest_rejects_bad_failures_and_coverage() {
     let cases: Vec<(&str, Value, &str)> = vec![
         ("failures", json!({"app:x": "m"}), "must be a //label"),
         ("failures", json!({"//app:x": ""}), "non-empty marker"),
-        ("failures", json!({"//app:x": 3}), "non-empty marker"),
+        ("failures", json!({"//app:x": 3_u64}), "non-empty marker"),
         ("failures", json!([]), "failures must be a map"),
         (
             "failures",
@@ -1677,7 +1677,7 @@ fn verify_requires_coverage_probes_and_owned_sources() {
     jar["coverage"]["sources"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"path": "app/lib/gson.jar", "lines_found": 1, "lines_hit": 1}));
+        .push(json!({"path": "app/lib/gson.jar", "lines_found": 1_u64, "lines_hit": 1_u64}));
     let err = verify_evidence(&jar, "abc123", &manifest).unwrap_err();
     assert!(err.contains("non-source file app/lib/gson.jar"), "{err}");
     let mut unrecorded = evidence;

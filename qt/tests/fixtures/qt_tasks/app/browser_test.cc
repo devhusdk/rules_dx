@@ -21,7 +21,7 @@ std::unique_ptr<QObject> browser(QQmlEngine &engine) {
                           QStringLiteral("Main"));
   std::unique_ptr<QObject> root(component.create());
   if (root == nullptr) {
-    qWarning("%s", qPrintable(component.errorString()));
+    qWarning().noquote() << component.errorString();
   }
   return root;
 }
@@ -43,9 +43,9 @@ QString line(QObject *root, int row) {
 
 void BrowserTest::modelSignalsTrackEdits() {
   TaskModel model;
-  QSignalSpy count(&model, &TaskModel::countChanged);
-  QSignalSpy remaining(&model, &TaskModel::remainingChanged);
-  QSignalSpy changed(&model, &TaskModel::dataChanged);
+  const QSignalSpy count(&model, &TaskModel::countChanged);
+  const QSignalSpy remaining(&model, &TaskModel::remainingChanged);
+  const QSignalSpy changed(&model, &TaskModel::dataChanged);
   model.add(QStringLiteral("Cut trailer"), QStringLiteral("intro"));
   model.add(QStringLiteral("Mix score"), QStringLiteral("theme"));
   QVERIFY(model.toggle(0));
@@ -64,7 +64,7 @@ void BrowserTest::modelSignalsTrackEdits() {
 }
 
 void BrowserTest::catalogLoadsItsResource() {
-  AssetCatalog catalog;
+  const AssetCatalog catalog;
   QVERIFY(catalog.loaded());
   QCOMPARE(catalog.ids(),
            (QStringList{QStringLiteral("intro"), QStringLiteral("logo"),
@@ -76,30 +76,31 @@ void BrowserTest::catalogLoadsItsResource() {
 
 void BrowserTest::qmlDrivesTheModel() {
   QQmlEngine engine;
-  std::unique_ptr<QObject> root = browser(engine);
+  const std::unique_ptr<QObject> root = browser(engine);
   QVERIFY(root != nullptr);
-  auto *tasks = root->property("tasks").value<TaskModel *>();
+  const auto *tasks = root->property("tasks").value<TaskModel *>();
   QVERIFY(tasks != nullptr);
-  QSignalSpy inserted(tasks, &QAbstractItemModel::rowsInserted);
-  bool ok = false;
-  QVERIFY(QMetaObject::invokeMethod(root.get(), "add", Q_RETURN_ARG(bool, ok),
+  const QSignalSpy inserted(tasks, &QAbstractItemModel::rowsInserted);
+  bool accepted = false;
+  QVERIFY(QMetaObject::invokeMethod(root.get(), "add",
+                                    Q_RETURN_ARG(bool, accepted),
                                     Q_ARG(QString, QStringLiteral("Draw logo")),
                                     Q_ARG(QString, QStringLiteral("logo"))));
-  QVERIFY(ok);
+  QVERIFY(accepted);
   QVERIFY(
-      QMetaObject::invokeMethod(root.get(), "add", Q_RETURN_ARG(bool, ok),
+      QMetaObject::invokeMethod(root.get(), "add", Q_RETURN_ARG(bool, accepted),
                                 Q_ARG(QString, QStringLiteral("Print poster")),
                                 Q_ARG(QString, QStringLiteral("poster"))));
-  QVERIFY(!ok);
-  QVERIFY(QMetaObject::invokeMethod(root.get(), "toggle",
-                                    Q_RETURN_ARG(bool, ok), Q_ARG(int, 0)));
-  QVERIFY(ok);
+  QVERIFY(!accepted);
+  QVERIFY(QMetaObject::invokeMethod(
+      root.get(), "toggle", Q_RETURN_ARG(bool, accepted), Q_ARG(int, 0)));
+  QVERIFY(accepted);
   QCOMPARE(inserted.count(), 1);
   QCOMPARE(tasks->count(), 1);
   QCOMPARE(tasks->remaining(), 0);
   QCOMPARE(line(root.get(), 0), QStringLiteral("[x] Draw logo - image Logo"));
   QCOMPARE(call(root.get(), "summary"), QStringLiteral("0 of 1 tasks open"));
-  auto *history = root->property("history").value<QAbstractItemModel *>();
+  const auto *history = root->property("history").value<QAbstractItemModel *>();
   QVERIFY(history != nullptr);
   QCOMPARE(history->rowCount(), 3);
   const QHash<int, QByteArray> roles = history->roleNames();
@@ -111,7 +112,7 @@ void BrowserTest::qmlDrivesTheModel() {
 }
 
 void BrowserTest::persistsAcrossInstances() {
-  QTemporaryDir dir;
+  const QTemporaryDir dir;
   QVERIFY(dir.isValid());
   const QString path = dir.filePath(QStringLiteral("tasks.json"));
   {
@@ -125,7 +126,7 @@ void BrowserTest::persistsAcrossInstances() {
     QVERIFY(model.save());
   }
   TaskModel reloaded;
-  QSignalSpy count(&reloaded, &TaskModel::countChanged);
+  const QSignalSpy count(&reloaded, &TaskModel::countChanged);
   reloaded.setPath(path);
   QVERIFY(reloaded.load());
   QCOMPARE(count.count(), 1);
@@ -136,7 +137,7 @@ void BrowserTest::persistsAcrossInstances() {
 }
 
 void BrowserTest::rejectsCorruptStorage() {
-  QTemporaryDir dir;
+  const QTemporaryDir dir;
   QVERIFY(dir.isValid());
   const QString path = dir.filePath(QStringLiteral("tasks.json"));
   QFile file(path);
@@ -144,7 +145,7 @@ void BrowserTest::rejectsCorruptStorage() {
   file.write("{\"title\": ");
   file.close();
   TaskModel model;
-  QSignalSpy failed(&model, &TaskModel::failed);
+  const QSignalSpy failed(&model, &TaskModel::failed);
   model.setPath(path);
   QVERIFY(!model.load());
   QCOMPARE(failed.count(), 1);
@@ -153,10 +154,10 @@ void BrowserTest::rejectsCorruptStorage() {
 }
 
 void BrowserTest::reportsUnwritableStorage() {
-  QTemporaryDir dir;
+  const QTemporaryDir dir;
   QVERIFY(dir.isValid());
   TaskModel model;
-  QSignalSpy failed(&model, &TaskModel::failed);
+  const QSignalSpy failed(&model, &TaskModel::failed);
   model.setPath(dir.filePath(QStringLiteral("missing/tasks.json")));
   model.add(QStringLiteral("Cut trailer"), QStringLiteral("intro"));
   QVERIFY(!model.save());
@@ -168,13 +169,14 @@ void BrowserTest::translatesToGerman() {
   QVERIFY(translator.load(QStringLiteral(":/i18n/tasks_de.qm")));
   QVERIFY(QCoreApplication::installTranslator(&translator));
   QQmlEngine engine;
-  std::unique_ptr<QObject> root = browser(engine);
+  const std::unique_ptr<QObject> root = browser(engine);
   QVERIFY(root != nullptr);
-  bool ok = false;
-  QVERIFY(QMetaObject::invokeMethod(root.get(), "add", Q_RETURN_ARG(bool, ok),
+  bool accepted = false;
+  QVERIFY(QMetaObject::invokeMethod(root.get(), "add",
+                                    Q_RETURN_ARG(bool, accepted),
                                     Q_ARG(QString, QStringLiteral("Mix score")),
                                     Q_ARG(QString, QStringLiteral("theme"))));
-  QVERIFY(ok);
+  QVERIFY(accepted);
   QCOMPARE(line(root.get(), 0),
            QStringLiteral("[ ] Mix score - Ton Theme song"));
   QCOMPARE(call(root.get(), "summary"),

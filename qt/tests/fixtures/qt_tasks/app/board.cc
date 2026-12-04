@@ -12,7 +12,7 @@
 #include <QSGRendererInterface>
 #include <QStringList>
 
-#include <cstdio>
+#include <iostream>
 
 #include "qt/tests/fixtures/qt_tasks/store/task_model.h"
 
@@ -21,9 +21,10 @@ namespace {
 constexpr int kUsage = 2;
 constexpr int kStorage = 3;
 constexpr int kImage = 4;
+constexpr int kPollMs = 50;
 
 void error(const QString &text) {
-  std::fprintf(stderr, "board: %s\n", qPrintable(text));
+  std::cerr << "board: " << qPrintable(text) << "\n";
 }
 
 void use_bundled_fonts() {
@@ -47,10 +48,10 @@ int main(int argc, char **argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
   }
   QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-  QGuiApplication app(argc, argv);
+  const QGuiApplication app(argc, argv);
   const QStringList args = QCoreApplication::arguments().mid(1);
   if (args.size() != 3 || args.at(0) != QStringLiteral("--store")) {
-    std::fprintf(stderr, "usage: board --store <path> <image>\n");
+    std::cerr << "usage: board --store <path> <image>\n";
     return kUsage;
   }
   QQuickView view;
@@ -73,14 +74,15 @@ int main(int argc, char **argv) {
   view.show();
   const QDeadlineTimer deadline(10000);
   while (!view.isExposed() && !deadline.hasExpired()) {
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, kPollMs);
   }
   const QImage image = view.grabWindow();
   if (image.isNull() || !image.save(args.at(2))) {
     error(QStringLiteral("cannot write ") + args.at(2));
     return kImage;
   }
-  std::printf("%s %dx%d %s\n", qPrintable(args.at(2)), image.width(),
-              image.height(), qPrintable(QGuiApplication::platformName()));
+  std::cout << qPrintable(args.at(2)) << " " << image.width() << "x"
+            << image.height() << " "
+            << qPrintable(QGuiApplication::platformName()) << "\n";
   return 0;
 }

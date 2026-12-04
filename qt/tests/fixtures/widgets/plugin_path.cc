@@ -3,7 +3,7 @@
 #include <QFileInfo>
 
 int main(int argc, char **argv) {
-  QCoreApplication app(argc, argv);
+  const QCoreApplication app(argc, argv);
   const QString path = qEnvironmentVariable("QT_PLUGIN_PATH");
   if (path.isEmpty()) {
     return 1;

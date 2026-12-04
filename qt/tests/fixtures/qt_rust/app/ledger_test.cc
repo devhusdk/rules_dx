@@ -17,7 +17,7 @@ std::unique_ptr<QObject> create(QQmlEngine &engine) {
                           QStringLiteral("Main"));
   std::unique_ptr<QObject> root(component.create());
   if (root == nullptr) {
-    qWarning("%s", qPrintable(component.errorString()));
+    qWarning().noquote() << component.errorString();
   }
   return root;
 }
@@ -33,9 +33,9 @@ bool deposit(QObject *root, int amount) {
 
 void LedgerTest::rustUpdatesProperties() {
   LedgerModel model;
-  QSignalSpy count(&model, &LedgerModel::countChanged);
-  QSignalSpy total(&model, &LedgerModel::totalChanged);
-  QSignalSpy checksum(&model, &LedgerModel::checksumChanged);
+  const QSignalSpy count(&model, &LedgerModel::countChanged);
+  const QSignalSpy total(&model, &LedgerModel::totalChanged);
+  const QSignalSpy checksum(&model, &LedgerModel::checksumChanged);
   QVERIFY(model.add(5));
   QVERIFY(model.add(7));
   QCOMPARE(model.getCount(), 2);
@@ -49,8 +49,8 @@ void LedgerTest::rustUpdatesProperties() {
 
 void LedgerTest::rustSignalsRejection() {
   LedgerModel model;
-  QSignalSpy rejected(&model, &LedgerModel::rejected);
-  QSignalSpy count(&model, &LedgerModel::countChanged);
+  const QSignalSpy rejected(&model, &LedgerModel::rejected);
+  const QSignalSpy count(&model, &LedgerModel::countChanged);
   QVERIFY(!model.add(0));
   QVERIFY(!model.add(-4));
   QCOMPARE(rejected.count(), 2);
@@ -62,7 +62,7 @@ void LedgerTest::rustSignalsRejection() {
 
 void LedgerTest::rustRejectsOverflow() {
   LedgerModel model;
-  QSignalSpy rejected(&model, &LedgerModel::rejected);
+  const QSignalSpy rejected(&model, &LedgerModel::rejected);
   QVERIFY(model.add(INT_MAX));
   QVERIFY(!model.add(1));
   QCOMPARE(rejected.count(), 1);
@@ -74,7 +74,7 @@ void LedgerTest::qmlDrivesRust() {
   QQmlEngine engine;
   std::unique_ptr<QObject> root = create(engine);
   QVERIFY(root != nullptr);
-  auto *model = root->property("ledger").value<LedgerModel *>();
+  const auto *model = root->property("ledger").value<LedgerModel *>();
   QVERIFY(model != nullptr);
   QVERIFY(deposit(root.get(), 5));
   QVERIFY(!deposit(root.get(), -2));

@@ -9,6 +9,10 @@
 #include "qt/tests/fixtures/qt_app/tally/counter.h"
 #include "ui_panel.h"
 
+namespace {
+constexpr int kDarkGray = 96;
+} // namespace
+
 void PanelTest::bumpsTheCounter() {
   QWidget panel;
   Ui::Panel form;
@@ -32,9 +36,9 @@ void PanelTest::rendersTheLabel() {
   QVERIFY(QTest::qWaitForWindowExposed(&panel));
   const QImage image = form.label->grab().toImage();
   int ink = 0;
-  for (int y = 0; y < image.height(); ++y) {
-    for (int x = 0; x < image.width(); ++x) {
-      ink += qGray(image.pixel(x, y)) < 96 ? 1 : 0;
+  for (int row = 0; row < image.height(); ++row) {
+    for (int col = 0; col < image.width(); ++col) {
+      ink += qGray(image.pixel(col, row)) < kDarkGray ? 1 : 0;
     }
   }
   QVERIFY2(ink > 20, qPrintable(QStringLiteral("%1 dark pixels").arg(ink)));

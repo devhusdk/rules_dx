@@ -248,16 +248,16 @@ pub(super) fn plan_package_json(
     }
 }
 
-pub(in crate) const NPM_SECTIONS: [&str; 4] = [
+pub(crate) const NPM_SECTIONS: [&str; 4] = [
     "dependencies",
     "devDependencies",
     "peerDependencies",
     "optionalDependencies",
 ];
 
-pub(in crate) struct JsonScan<'a> {
-    pub(in crate) text: &'a str,
-    pub(in crate) at: usize,
+pub(crate) struct JsonScan<'a> {
+    pub(crate) text: &'a str,
+    pub(crate) at: usize,
 }
 
 impl JsonScan<'_> {
@@ -269,7 +269,7 @@ impl JsonScan<'_> {
         EditError::unsupported_manifest("npm", "manifest is not valid JSON".to_owned())
     }
 
-    pub(in crate) fn skip_ws(&mut self) {
+    pub(crate) fn skip_ws(&mut self) {
         while self
             .text
             .get(self.at..)
@@ -279,7 +279,7 @@ impl JsonScan<'_> {
         }
     }
 
-    pub(in crate) fn string_end(&mut self) -> Result<usize, EditError> {
+    pub(crate) fn string_end(&mut self) -> Result<usize, EditError> {
         let bytes = self.text.as_bytes();
         let mut index = self.at.saturating_add(1);
         while index < bytes.len() {
@@ -295,7 +295,7 @@ impl JsonScan<'_> {
         Err(Self::bad())
     }
 
-    pub(in crate) fn skip_value(&mut self) -> Result<(), EditError> {
+    pub(crate) fn skip_value(&mut self) -> Result<(), EditError> {
         self.skip_ws();
         match self.rest()?.chars().next() {
             Some('"') => self.string_end().map(|_| ()),
@@ -338,7 +338,7 @@ impl JsonScan<'_> {
         }
     }
 
-    pub(in crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
+    pub(crate) fn members(&mut self) -> Result<Vec<(String, usize)>, EditError> {
         self.skip_ws();
         if !self.rest()?.starts_with('{') {
             return Err(Self::bad());
@@ -1294,7 +1294,7 @@ struct PaketDeclaration<'a> {
     requirement: Range<usize>,
 }
 
-pub(in crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
+pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
     let body = line.trim_end_matches(['\n', '\r']);
     let mut tokens: Vec<(usize, usize, &str)> = Vec::new();
     let mut start = None;

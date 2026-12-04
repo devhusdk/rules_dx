@@ -35,7 +35,7 @@ pub(super) fn insert_cargo_dependency(
     let keys: Vec<String> = table.iter().map(|(key, _)| key.to_owned()).collect();
     let sorted = keys
         .windows(2)
-        .all(|pair| matches!(pair, [firsecondt, b] if fsecondrst <= b));
+        .all(|pair| matches!(pair, [lhs, rhs] if lhs <= rhs));
     drop(table.insert(package, toml_edit::value(version)));
     if sorted && !keys.is_empty() {
         table.sort_values();

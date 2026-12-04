@@ -63,8 +63,8 @@ fn newest(body: &str) -> Result<(String, Option<String>, bool), DxError> {
     ))
 }
 
-fn version_cmp(first: &ssecondr, b: &str) -> Ordering {
-    semver_cmp(&dotted(first), &dotseconded(b))
+fn version_cmp(left: &str, right: &str) -> Ordering {
+    semver_cmp(&dotted(left), &dotted(right))
 }
 
 fn dotted(version: &str) -> String {

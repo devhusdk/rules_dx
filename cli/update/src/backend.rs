@@ -352,7 +352,7 @@ fn node_tool(
     }
 }
 
-pub(in crate) fn lang_command(
+pub(crate) fn lang_command(
     set: &ResolvedSet,
     lang: &str,
     tool: &str,

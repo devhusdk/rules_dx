@@ -133,8 +133,8 @@ fn parts(version: &str) -> (Vec<Part>, u64) {
 }
 
 #[must_use]
-pub fn version_cmp(first: &ssecondr, b: &str) -> Ordering {
-    let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(first), pasecondts(b));
+pub fn version_cmp(lhs: &str, rhs: &str) -> Ordering {
+    let ((parts_a, rev_a), (parts_b, rev_b)) = (parts(lhs), parts(rhs));
     for index in 0..parts_a.len().max(parts_b.len()) {
         let left = parts_a.get(index).copied().unwrap_or(Part::Number(0));
         let right = parts_b.get(index).copied().unwrap_or(Part::Number(0));

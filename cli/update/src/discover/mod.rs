@@ -98,14 +98,14 @@ pub fn wanted(only: &[String], package: &str) -> bool {
     only.is_empty() || only.iter().any(|name| name == package)
 }
 
-pub(in crate) struct Latest {
+pub(crate) struct Latest {
     pub version: String,
     pub published: Option<String>,
     pub prerelease: bool,
     pub repo: Option<String>,
 }
 
-pub(in crate) fn compare_declared(
+pub(crate) fn compare_declared(
     set: &str,
     declared: impl IntoIterator<Item = (String, String)>,
     only: &[String],
@@ -211,7 +211,7 @@ impl Registry {
     }
 }
 
-pub(in crate) fn unquote(text: &str) -> Option<&str> {
+pub(crate) fn unquote(text: &str) -> Option<&str> {
     let quote = text
         .chars()
         .next()
@@ -221,17 +221,14 @@ pub(in crate) fn unquote(text: &str) -> Option<&str> {
         .map(|(inside, _)| inside)
 }
 
-pub(in crate) fn semver_cmp(first: &ssecondr, b: &str) -> Ordering {
-    match (Version::parse(first), Version::pasecondse(b)) {
-        (Ok(left), Ok(right)) => left.cmp(&right),
-        (left, right) => left
-            .is_ok()
-            .cmp(&right.is_ok())
-            .then_with(|| first.secondmp(b)),
+pub(crate) fn semver_cmp(left: &str, right: &str) -> Ordering {
+    match (Version::parse(left), Version::parse(right)) {
+        (Ok(low), Ok(high)) => low.cmp(&high),
+        (low, high) => low.is_ok().cmp(&high.is_ok()).then_with(|| left.cmp(right)),
     }
 }
 
-pub(in crate) fn release_cmp(first: &ssecondr, b: &str) -> Ordering {
+pub(crate) fn release_cmp(left: &str, right: &str) -> Ordering {
     let split = |text: &'_ str| -> (String, String) {
         let end = text
             .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
@@ -242,8 +239,8 @@ pub(in crate) fn release_cmp(first: &ssecondr, b: &str) -> Ordering {
             suffix.trim_start_matches(['.', '-']).to_owned(),
         )
     };
-    let (core_a, suffix_a) = split(first);
-    let (core_b, suffix_b) = split(second);
+    let (core_a, suffix_a) = split(left);
+    let (core_b, suffix_b) = split(right);
     semver_cmp(&core_a, &core_b).then_with(|| match (suffix_a.is_empty(), suffix_b.is_empty()) {
         (true, true) => Ordering::Equal,
         (true, false) => Ordering::Greater,

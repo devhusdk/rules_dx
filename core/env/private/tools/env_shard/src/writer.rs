@@ -27,13 +27,10 @@ impl ShardKind for EnvKind {
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 9370
-/// Run process.
 #[must_use]
-#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     dx_shard_writer::run_process::<EnvKind>(args)
 }
-
 // LCOV_EXCL_STOP - reason: end process shim, issue: 9370
 
 #[cfg(test)]
@@ -41,7 +38,51 @@ mod tests {
     use super::*;
     use crate::decode_validated;
     use dx_shard_writer::{WriterError, run};
-    use std::fs;
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    fn minimal(dir: &tempfile::TempDir, extra: &[&str]) -> Vec<String> {
+        let mut argv = args(&[
+            "--producer=//core/env:alpha",
+            "--integration=rust",
+            "--entry=TOKEN|secret",
+        ]);
+        argv.extend(args(extra));
+        argv.push(format!(
+            "--output={}",
+            dir.path().join("shard.dxenv.pb").display()
+        ));
+        argv
+    }
+
+    fn written(dir: &tempfile::TempDir) -> DxEnvShard {
+        let bytes = std::fs::read(dir.path().join("shard.dxenv.pb")).expect("shard written");
+        decode_validated(&bytes).expect("written shard decodes")
+    }
+
+    #[test]
+    fn both_entry_arities_round_trip_through_the_writer() {
+        for (raw, key, value, exec_path) in [
+            ("ONE|1", "ONE", "1", ""),
+            ("TWO|2|out/two.txt", "TWO", "2", "out/two.txt"),
+        ] {
+            let dir = tempfile::tempdir().expect("scratch");
+            run::<EnvKind>(&minimal(&dir, &[&format!("--entry={raw}")]))
+                .unwrap_or_else(|error| panic!("entry {raw:?} must write: {error}"));
+            let shard = written(&dir);
+            assert_eq!(shard.producer, "//core/env:alpha");
+            assert_eq!(shard.integration, "rust");
+            let entry = shard
+                .entries
+                .into_iter()
+                .find(|entry| entry.key == key)
+                .unwrap_or_else(|| panic!("entry {raw:?} must survive the round trip"));
+            assert_eq!(entry.value, value);
+            assert_eq!(entry.exec_path, exec_path);
+        }
+    }
 
     #[test]
     fn a_bad_entry_arity_names_the_wanted_shape() {
@@ -82,32 +123,6 @@ mod tests {
         );
     }
 
-    fn args(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| (*value).to_owned()).collect()
-    }
-
-    #[test]
-    fn both_entry_arities_round_trip_through_the_writer() {
-        for (raw, key, value, exec_path) in [
-            ("ONE|1", "ONE", "1", ""),
-            ("TWO|2|out/two.txt", "TWO", "2", "out/two.txt"),
-        ] {
-            let dir = tempfile::tempdir().expect("scratch");
-            run::<EnvKind>(&minimal(&dir, &[&format!("--entry={raw}")]))
-                .unwrap_or_else(|error| panic!("entry {raw:?} must write: {error}"));
-            let shard = written(&dir);
-            assert_eq!(shard.producer, "//core/env:alpha");
-            assert_eq!(shard.integration, "rust");
-            let entry = shard
-                .entries
-                .into_iter()
-                .find(|entry| entry.key == key)
-                .unwrap_or_else(|| panic!("entry {raw:?} must survive the round trip"));
-            assert_eq!(entry.value, value);
-            assert_eq!(entry.exec_path, exec_path);
-        }
-    }
-
     #[test]
     fn duplicate_keys_are_rejected_by_the_codec() {
         let dir = tempfile::tempdir().expect("scratch");
@@ -117,24 +132,5 @@ mod tests {
             error,
             WriterError::Codec("duplicate key for //core/env:alpha \"TOKEN\"".to_owned())
         );
-    }
-
-    fn minimal(dir: &tempfile::TempDir, extra: &[&str]) -> Vec<String> {
-        let mut argv = args(&[
-            "--producer=//core/env:alpha",
-            "--integration=rust",
-            "--entry=TOKEN|secret",
-        ]);
-        argv.extend(args(extra));
-        argv.push(format!(
-            "--output={}",
-            dir.path().join("shard.dxenv.pb").display()
-        ));
-        argv
-    }
-
-    fn written(dir: &tempfile::TempDir) -> DxEnvShard {
-        let bytes = fs::read(dir.path().join("shard.dxenv.pb")).expect("shard written");
-        decode_validated(&bytes).expect("written shard decodes")
     }
 }

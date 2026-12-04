@@ -1,23 +1,17 @@
-//! Resolve.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet};
+
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
-use std::fs;
 
-/// Locked.
-pub const LOCKED: &str = ".opam.locked";
-
-/// Repository.
 pub const REPOSITORY: &str = concat!(
     "https://raw.githubusercontent.com/ocaml/opam-repository/",
     env!("OPAM_REPOSITORY_COMMIT"),
     "/packages"
 );
 
-/// Skipped filters.
 pub const SKIPPED_FILTERS: [&str; 4] = ["dev", "with-dev-setup", "with-doc", "with-test"];
 
 const TOOLCHAIN_PACKAGES: [&str; 7] = [
@@ -30,145 +24,141 @@ const TOOLCHAIN_PACKAGES: [&str; 7] = [
     "ocaml-variants",
 ];
 
-/// Unpinned.
 pub const UNPINNED: &str = "opam_unpinned";
+
+pub const LOCKED: &str = ".opam.locked";
+
+#[must_use]
+pub fn is_toolchain_package(name: &str) -> bool {
+    TOOLCHAIN_PACKAGES.contains(&name) || name.starts_with("base-")
+}
+
+#[must_use]
+pub fn library(name: &str) -> String {
+    name.replace(['-', '.'], "_")
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Token {
-    Close(char),
-    Open(char),
     Str(String),
     Word(String),
+    Open(char),
+    Close(char),
 }
 
-/// Opam.
-pub struct Opam<'a> {
-    download: &'a dyn Download,
-    repository: &'a str,
-}
-
-/// Source.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Source {
-    /// Sha256.
-    pub sha256: String,
-    /// Src.
-    pub src: String,
-}
-
-impl<'a> Opam<'a> {
-    /// New.
-    #[must_use]
-    #[inline]
-    pub fn new(repository: &'a str, download: &'a dyn Download) -> Self {
-        Self {
-            repository,
-            download,
-        }
-    }
-
-    /// Spec.
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
-    fn opam_file(&self, name: &str, version: &str) -> Result<String, Error> {
-        let url = format!("{}/{name}/{name}.{version}/opam", self.repository);
-        let bytes = self
-            .download
-            .bytes(&url)
-            .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        String::from_utf8(bytes).map_err(|err| Error::new(format!("{url} is not UTF-8: {err}")))
-    }
-
-    /// # Errors
-    /// Fails when an opam file cannot be read or has no usable url section.
-    #[inline]
-    pub fn packages(&self, pins: &BTreeMap<String, String>) -> Result<Vec<Package>, Error> {
-        let mut out = Vec::new();
-        for (name, version) in pins {
-            if is_toolchain_package(name) {
-                continue;
+fn tokens(text: &str) -> Result<Vec<Token>, Error> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        if c.is_whitespace() {
+            i += 1;
+        } else if c == '#' {
+            while chars.get(i).is_some_and(|&next| next != '\n') {
+                i += 1;
             }
-            let text = self.opam_file(name, version)?;
-            let source = parse_url(&text)
-                .map_err(|error| Error::new(format!("{name} {version} {error}")))?;
-            let mut deps = BTreeSet::new();
-            let mut unpinned = BTreeSet::new();
-            for dep in parse_depend_names(&text)? {
-                if is_toolchain_package(&dep) || dep == *name {
-                    continue;
-                }
-                if pins.contains_key(&dep) {
-                    let _unused = deps.insert(dep);
-                } else {
-                    let _unused = unpinned.insert(dep);
-                }
+        } else if c == '(' && chars.get(i + 1) == Some(&'*') {
+            i += 2;
+            while chars.get(i..i + 2).is_some_and(|pair| pair != ['*', ')']) {
+                i += 1;
             }
-            let mut extra = BTreeMap::new();
-            if !unpinned.is_empty() {
-                let _unused = extra.insert(UNPINNED.to_owned(), serde_json::json!(unpinned));
+            if chars.get(i..i + 2).is_none() {
+                return Err(Error::new("has an unterminated comment"));
             }
-            out.push(Package {
-                name: name.clone(),
-                version: version.clone(),
-                archives: vec![Archive {
-                    urls: vec![source.src],
-                    sha256: source.sha256,
-                    strip_prefix: format!("{name}-{version}"),
-                    ..Archive::default()
-                }],
-                deps: deps.into_iter().collect(),
-                provides: vec![library(name)],
-                extra,
-                ..Package::default()
-            });
-        }
-        Ok(out)
-    }
-}
-
-impl Resolver for Opam<'_> {
-    #[inline]
-    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
-        let mut names: Vec<String> = fs::read_dir(scratch.set())
-            .map_err(|error| Error::new(error.to_string()))?
-            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-            .filter(|name| name.ends_with(LOCKED))
-            .collect();
-        names.sort();
-        if names.is_empty() {
-            return Err(Error::new(format!(
-                "the set has no {LOCKED} file; run opam lock"
-            )));
-        }
-        let mut pins = BTreeMap::new();
-        for name in &names {
-            let text = fs::read_to_string(scratch.set().join(name))
-                .map_err(|error| Error::new(format!("{name}: {error}")))?;
-            for (package, version) in
-                parse_locked(&text).map_err(|error| Error::new(format!("{name} {error}")))?
-            {
-                if let Some(other) = pins.insert(package.clone(), version.clone())
-                    && other != version
+            i += 2;
+        } else if c == '"' {
+            let triple = chars.get(i + 1) == Some(&'"') && chars.get(i + 2) == Some(&'"');
+            let mut value = String::new();
+            i += if triple { 3 } else { 1 };
+            loop {
+                let Some(&next) = chars.get(i) else {
+                    return Err(Error::new("has an unterminated string"));
+                };
+                if next == '\\' {
+                    if let Some(&escaped) = chars.get(i + 1) {
+                        value.push(escaped);
+                    }
+                    i += 2;
+                } else if triple
+                    && chars
+                        .get(i..)
+                        .is_some_and(|rest| rest.starts_with(&['"', '"', '"']))
                 {
-                    return Err(Error::new(format!(
-                        "{package} is pinned at {other} and {version}"
-                    )));
+                    i += 3;
+                    break;
+                } else if !triple && next == '"' {
+                    i += 1;
+                    break;
+                } else {
+                    value.push(next);
+                    i += 1;
                 }
             }
+            out.push(Token::Str(value));
+        } else if matches!(c, '[' | '{' | '(') {
+            out.push(Token::Open(c));
+            i += 1;
+        } else if matches!(c, ']' | '}' | ')') {
+            out.push(Token::Close(c));
+            i += 1;
+        } else {
+            let start = i;
+            while chars.get(i).is_some_and(|&next| {
+                !next.is_whitespace()
+                    && !matches!(next, '"' | '[' | ']' | '{' | '}' | '(' | ')' | '#')
+            }) {
+                i += 1;
+            }
+            let word = chars
+                .get(start..i)
+                .ok_or_else(|| Error::new("has a word out of range"))?;
+            out.push(Token::Word(word.iter().collect()));
         }
-        Ok(Resolution {
-            groups: BTreeMap::new(),
-            packages: self.packages(&pins)?,
-        })
     }
+    Ok(out)
+}
+
+fn field(all: &[Token], key: &str) -> Option<Vec<Token>> {
+    let mut depth = 0usize;
+    let wanted = format!("{key}:");
+    for (i, token) in all.iter().enumerate() {
+        match token {
+            Token::Open(_) => depth += 1,
+            Token::Close(_) => depth = depth.saturating_sub(1),
+            Token::Word(word) if depth == 0 && (*word == wanted || *word == key) => {
+                return all.get(i + 1..).map(value);
+            }
+            Token::Str(_) | Token::Word(_) => {}
+        }
+    }
+    None
+}
+
+fn value(rest: &[Token]) -> Vec<Token> {
+    let mut depth = 0usize;
+    for (i, token) in rest.iter().enumerate() {
+        match token {
+            Token::Open(_) => depth += 1,
+            Token::Close(_) => depth = depth.saturating_sub(1),
+            Token::Str(_) | Token::Word(_) => {}
+        }
+        if depth == 0 {
+            return rest.iter().take(i + 1).cloned().collect();
+        }
+    }
+    rest.to_vec()
+}
+
+fn render(tokens: &[Token]) -> String {
+    tokens
+        .iter()
+        .map(|token| match token {
+            Token::Str(text) => format!("\"{text}\""),
+            Token::Word(text) => text.clone(),
+            Token::Open(c) | Token::Close(c) => c.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn depends(text: &str) -> Result<Vec<(String, String)>, Error> {
@@ -205,50 +195,14 @@ fn depends(text: &str) -> Result<Vec<(String, String)>, Error> {
     Ok(out)
 }
 
-fn field(all: &[Token], key: &str) -> Option<Vec<Token>> {
-    let mut depth = 0usize;
-    let wanted = format!("{key}:");
-    for (i, token) in all.iter().enumerate() {
-        match token {
-            Token::Open(_) => depth += 1,
-            Token::Close(_) => depth = depth.saturating_sub(1),
-            Token::Word(word) if depth == 0 && (*word == wanted || *word == key) => {
-                return all.get(i + 1..).map(value);
-            }
-            Token::Str(_) | Token::Word(_) => {}
-        }
-    }
-    None
-}
-
-/// Is toolchain package.
-#[must_use]
-#[inline]
-pub fn is_toolchain_package(name: &str) -> bool {
-    TOOLCHAIN_PACKAGES.contains(&name) || name.starts_with("base-")
-}
-
-/// Library.
-#[must_use]
-#[inline]
-pub fn library(name: &str) -> String {
-    name.replace(['-', '.'], "_")
+fn skipped(filter: &str) -> bool {
+    filter
+        .split('&')
+        .any(|term| SKIPPED_FILTERS.contains(&term.trim()))
 }
 
 /// # Errors
 /// Fails when the text is not opam syntax.
-#[inline]
-pub fn parse_depend_names(text: &str) -> Result<Vec<String>, Error> {
-    Ok(depends(text)?
-        .into_iter()
-        .filter(|(_, filter)| !skipped(filter))
-        .map(|(name, _)| name)
-        .collect())
-}
-
-/// # Errors
-/// Fails when the text is not opam syntax.
-#[inline]
 pub fn parse_locked(text: &str) -> Result<BTreeMap<String, String>, Error> {
     let mut out = BTreeMap::new();
     for (name, filter) in depends(text)? {
@@ -263,15 +217,30 @@ pub fn parse_locked(text: &str) -> Result<BTreeMap<String, String>, Error> {
             Some(rest.trim().trim_matches('"').to_owned())
         });
         if let Some(version) = version {
-            let _unused = out.insert(name, version);
+            out.insert(name, version);
         }
     }
     Ok(out)
 }
 
 /// # Errors
+/// Fails when the text is not opam syntax.
+pub fn parse_depend_names(text: &str) -> Result<Vec<String>, Error> {
+    Ok(depends(text)?
+        .into_iter()
+        .filter(|(_, filter)| !skipped(filter))
+        .map(|(name, _)| name)
+        .collect())
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Source {
+    pub src: String,
+    pub sha256: String,
+}
+
+/// # Errors
 /// Fails when the file has no url section with an https `src`.
-#[inline]
 pub fn parse_url(text: &str) -> Result<Source, Error> {
     let all = tokens(text)?;
     let start = all
@@ -304,118 +273,125 @@ pub fn parse_url(text: &str) -> Result<Source, Error> {
     Ok(Source { src, sha256 })
 }
 
-fn render(tokens: &[Token]) -> String {
-    tokens
-        .iter()
-        .map(|token| match token {
-            Token::Str(text) => format!("\"{text}\""),
-            Token::Word(text) => text.clone(),
-            Token::Open(ch) | Token::Close(ch) => ch.to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+pub struct Opam<'a> {
+    repository: &'a str,
+    download: &'a dyn Download,
 }
 
-/// Run process.
+impl<'a> Opam<'a> {
+    #[must_use]
+    pub fn new(repository: &'a str, download: &'a dyn Download) -> Self {
+        Self {
+            repository,
+            download,
+        }
+    }
+
+    #[must_use]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
+    }
+
+    fn opam_file(&self, name: &str, version: &str) -> Result<String, Error> {
+        let url = format!("{}/{name}/{name}.{version}/opam", self.repository);
+        let bytes = self
+            .download
+            .bytes(&url)
+            .map_err(|error| Error::new(format!("{url}: {error}")))?;
+        String::from_utf8(bytes).map_err(|e| Error::new(format!("{url} is not UTF-8: {e}")))
+    }
+
+    /// # Errors
+    /// Fails when an opam file cannot be read or has no usable url section.
+    pub fn packages(&self, pins: &BTreeMap<String, String>) -> Result<Vec<Package>, Error> {
+        let mut out = Vec::new();
+        for (name, version) in pins {
+            if is_toolchain_package(name) {
+                continue;
+            }
+            let text = self.opam_file(name, version)?;
+            let source = parse_url(&text)
+                .map_err(|error| Error::new(format!("{name} {version} {error}")))?;
+            let mut deps = BTreeSet::new();
+            let mut unpinned = BTreeSet::new();
+            for dep in parse_depend_names(&text)? {
+                if is_toolchain_package(&dep) || dep == *name {
+                    continue;
+                }
+                if pins.contains_key(&dep) {
+                    deps.insert(dep);
+                } else {
+                    unpinned.insert(dep);
+                }
+            }
+            let mut extra = BTreeMap::new();
+            if !unpinned.is_empty() {
+                extra.insert(UNPINNED.to_owned(), serde_json::json!(unpinned));
+            }
+            out.push(Package {
+                name: name.clone(),
+                version: version.clone(),
+                archives: vec![Archive {
+                    urls: vec![source.src],
+                    sha256: source.sha256,
+                    strip_prefix: format!("{name}-{version}"),
+                    ..Archive::default()
+                }],
+                deps: deps.into_iter().collect(),
+                provides: vec![library(name)],
+                extra,
+                ..Package::default()
+            });
+        }
+        Ok(out)
+    }
+}
+
+impl Resolver for Opam<'_> {
+    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
+        let mut names: Vec<String> = std::fs::read_dir(scratch.set())
+            .map_err(|error| Error::new(error.to_string()))?
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|name| name.ends_with(LOCKED))
+            .collect();
+        names.sort();
+        if names.is_empty() {
+            return Err(Error::new(format!(
+                "the set has no {LOCKED} file; run opam lock"
+            )));
+        }
+        let mut pins = BTreeMap::new();
+        for name in &names {
+            let text = std::fs::read_to_string(scratch.set().join(name))
+                .map_err(|error| Error::new(format!("{name}: {error}")))?;
+            for (package, version) in
+                parse_locked(&text).map_err(|error| Error::new(format!("{name} {error}")))?
+            {
+                if let Some(other) = pins.insert(package.clone(), version.clone())
+                    && other != version
+                {
+                    return Err(Error::new(format!(
+                        "{package} is pinned at {other} and {version}"
+                    )));
+                }
+            }
+        }
+        Ok(Resolution {
+            groups: BTreeMap::new(),
+            packages: self.packages(&pins)?,
+        })
+    }
+}
+
 #[must_use]
-#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("opam") else {
         return dx_lock::missing_hub("opam");
     };
     let spec = Opam::spec(hub);
     dx_lock::run_process(&spec, &Opam::new(REPOSITORY, &HttpFetch::new()), args)
-}
-
-fn skipped(filter: &str) -> bool {
-    filter
-        .split('&')
-        .any(|term| SKIPPED_FILTERS.contains(&term.trim()))
-}
-
-fn tokens(text: &str) -> Result<Vec<Token>, Error> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while let Some(&ch) = chars.get(i) {
-        if ch.is_whitespace() {
-            i += 1;
-        } else if ch == '#' {
-            while chars.get(i).is_some_and(|&next| next != '\n') {
-                i += 1;
-            }
-        } else if ch == '(' && chars.get(i + 1) == Some(&'*') {
-            i += 2;
-            while chars.get(i..i + 2).is_some_and(|pair| pair != ['*', ')']) {
-                i += 1;
-            }
-            if chars.get(i..i + 2).is_none() {
-                return Err(Error::new("has an unterminated comment"));
-            }
-            i += 2;
-        } else if ch == '"' {
-            let triple = chars.get(i + 1) == Some(&'"') && chars.get(i + 2) == Some(&'"');
-            let mut value = String::new();
-            i += if triple { 3 } else { 1 };
-            loop {
-                let Some(&next) = chars.get(i) else {
-                    return Err(Error::new("has an unterminated string"));
-                };
-                if next == '\\' {
-                    if let Some(&escaped) = chars.get(i + 1) {
-                        value.push(escaped);
-                    }
-                    i += 2;
-                } else if triple
-                    && chars
-                        .get(i..)
-                        .is_some_and(|rest| rest.starts_with(&['"', '"', '"']))
-                {
-                    i += 3;
-                    break;
-                } else if !triple && next == '"' {
-                    i += 1;
-                    break;
-                } else {
-                    value.push(next);
-                    i += 1;
-                }
-            }
-            out.push(Token::Str(value));
-        } else if matches!(ch, '[' | '{' | '(') {
-            out.push(Token::Open(ch));
-            i += 1;
-        } else if matches!(ch, ']' | '}' | ')') {
-            out.push(Token::Close(ch));
-            i += 1;
-        } else {
-            let start = i;
-            while chars.get(i).is_some_and(|&next| {
-                !next.is_whitespace()
-                    && !matches!(next, '"' | '[' | ']' | '{' | '}' | '(' | ')' | '#')
-            }) {
-                i += 1;
-            }
-            let word = chars
-                .get(start..i)
-                .ok_or_else(|| Error::new("has a word out of range"))?;
-            out.push(Token::Word(word.iter().collect()));
-        }
-    }
-    Ok(out)
-}
-
-fn value(rest: &[Token]) -> Vec<Token> {
-    let mut depth = 0usize;
-    for (i, token) in rest.iter().enumerate() {
-        match token {
-            Token::Open(_) => depth += 1,
-            Token::Close(_) => depth = depth.saturating_sub(1),
-            Token::Str(_) | Token::Word(_) => {}
-        }
-        if depth == 0 {
-            return rest.iter().take(i + 1).cloned().collect();
-        }
-    }
-    rest.to_vec()
 }

@@ -16,11 +16,11 @@ const BUF: PinnedTool<'static> = PinnedTool {
 };
 
 pub(crate) struct Context<'input> {
-    pub workspace: &'input Path,
-    pub runner: &'input dyn dx_process::Runner,
     pub query_runner: &'input dyn QueryRunner,
+    pub runner: &'input dyn dx_process::Runner,
     pub startup: &'input [String],
     pub temp_dir: &'input Path,
+    pub workspace: &'input Path,
 }
 
 pub(crate) fn resolve_options(
@@ -109,8 +109,8 @@ mod tests {
     use std::io;
 
     struct Fake {
-        calls: RefCell<Vec<Vec<String>>>,
         buf_code: i32,
+        calls: RefCell<Vec<Vec<String>>>,
     }
 
     impl QueryRunner for Fake {
@@ -132,6 +132,10 @@ mod tests {
     struct BufVar;
 
     impl dx_process::Runner for BufVar {
+        fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
+            dx_process::PinnedVar::Path(PathBuf::from("/pinned/buf"))
+        }
+
         fn run(
             &self,
             _argv: &[String],
@@ -139,10 +143,6 @@ mod tests {
             _env: &[(&str, &str)],
         ) -> io::Result<dx_process::ChildStatus> {
             Err(io::Error::other("unexpected run"))
-        }
-
-        fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
-            dx_process::PinnedVar::Path(PathBuf::from("/pinned/buf"))
         }
     }
 

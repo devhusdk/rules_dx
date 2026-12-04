@@ -2,22 +2,15 @@ use core::fmt::Write as _;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Node {
-    pub name: String,
     pub attrs: Vec<(String, String)>,
     pub children: Vec<Self>,
+    pub name: String,
     pub text: String,
 }
 
 const VOID: [&str; 7] = ["br", "hr", "img", "meta", "link", "input", "wbr"];
 
 impl Node {
-    pub fn root(children: Vec<Self>) -> Self {
-        Self {
-            children,
-            ..Self::default()
-        }
-    }
-
     pub fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
             .iter()
@@ -28,6 +21,13 @@ impl Node {
     pub fn has_class(&self, class: &str) -> bool {
         self.attr("class")
             .is_some_and(|list| list.split_whitespace().any(|ch| ch == class))
+    }
+
+    pub fn root(children: Vec<Self>) -> Self {
+        Self {
+            children,
+            ..Self::default()
+        }
     }
 }
 

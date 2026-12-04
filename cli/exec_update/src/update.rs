@@ -242,11 +242,9 @@ enum RunMode {
 }
 
 impl RunMode {
-    fn of(invocation: &Invocation) -> Self {
-        if invocation.applies() {
-            Self::Update
-        } else {
-            Self::Check
+    fn command_text(self) -> &'static str {
+        match self {
+            Self::Update | Self::Check => "dx update",
         }
     }
 
@@ -257,9 +255,11 @@ impl RunMode {
         }
     }
 
-    fn command_text(self) -> &'static str {
-        match self {
-            Self::Update | Self::Check => "dx update",
+    fn of(invocation: &Invocation) -> Self {
+        if invocation.applies() {
+            Self::Update
+        } else {
+            Self::Check
         }
     }
 
@@ -279,16 +279,16 @@ impl RunMode {
 }
 
 struct FinishUpdate<'input> {
-    invocation: &'input Invocation,
-    out: &'input mut dyn Write,
-    err: &'input mut dyn Write,
-    selected: Vec<String>,
     attempted: Vec<SetOutcome>,
     details: BTreeMap<String, SetDetail>,
-    verbose: bool,
-    mode: RunMode,
+    err: &'input mut dyn Write,
+    invocation: &'input Invocation,
     locks: BTreeMap<String, Vec<String>>,
+    mode: RunMode,
+    out: &'input mut dyn Write,
     refresh_failure: Option<String>,
+    selected: Vec<String>,
+    verbose: bool,
 }
 
 fn finish_update(finish: FinishUpdate<'_>) -> i32 {
@@ -369,8 +369,8 @@ pub(super) fn record_named(
 }
 
 pub(super) struct SetDetail {
-    message: String,
     failure_code: Option<&'static str>,
+    message: String,
 }
 
 pub(super) fn record_backend_error(
@@ -440,10 +440,10 @@ fn runner_status(
 }
 
 struct SlotGate<'input> {
+    busy: Option<String>,
     err: &'input mut dyn Write,
     events: &'input mut dyn Write,
     phase: Phase,
-    busy: Option<String>,
 }
 
 impl SlotGate<'_> {

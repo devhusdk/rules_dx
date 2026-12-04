@@ -13,16 +13,16 @@ use std::fs;
 /// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// The `typedoc` field.
-    pub typedoc: String,
+    /// The `config` field.
+    pub config: String,
     /// The `out` field.
     pub out: String,
     /// The `package` field.
     pub package: String,
     /// The `source_prefix` field.
     pub source_prefix: String,
-    /// The `config` field.
-    pub config: String,
+    /// The `typedoc` field.
+    pub typedoc: String,
 }
 
 /// Runs `typescript_extract` with the arguments after its name and returns the exit code.

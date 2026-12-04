@@ -284,10 +284,10 @@ fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
 }
 
 pub(super) struct Collected {
-    pub found: Findings,
-    pub unsupported: Vec<String>,
-    pub registries: BTreeMap<String, Registry>,
     pub ecosystems: BTreeMap<String, Ecosystem>,
+    pub found: Findings,
+    pub registries: BTreeMap<String, Registry>,
+    pub unsupported: Vec<String>,
 }
 
 fn hub_name(
@@ -310,21 +310,21 @@ fn hub_name(
 
 #[derive(Default)]
 struct Acc {
+    ecosystems: BTreeMap<String, Ecosystem>,
     found: Findings,
     read_errors: Vec<LookupError>,
-    unsupported: Vec<String>,
     registries: BTreeMap<String, Registry>,
-    ecosystems: BTreeMap<String, Ecosystem>,
+    unsupported: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
 struct Ctx<'a> {
-    workspace: &'a Path,
-    target: &'a dependency_sets::ResolvedTarget,
-    only: &'a [String],
-    name: &'a str,
-    prereleases: bool,
     fetch: &'a dyn Fetch,
+    name: &'a str,
+    only: &'a [String],
+    prereleases: bool,
+    target: &'a dependency_sets::ResolvedTarget,
+    workspace: &'a Path,
 }
 
 pub(super) fn collect(
@@ -1154,15 +1154,15 @@ fn emit_text(
 pub(super) struct DirFetch(pub PathBuf);
 
 impl Fetch for DirFetch {
+    fn digest(&self, url: &str) -> Result<String, DxError> {
+        self.get(url).map(|text| text.trim().to_owned())
+    }
+
     fn download_sha256(&self, url: &str) -> Result<String, DxError> {
         let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
         fs::read(self.0.join(rest))
             .map(|bytes| dx_digest::sha256_hex(&bytes))
             .map_err(|error| fixture_error(url, &error))
-    }
-
-    fn digest(&self, url: &str) -> Result<String, DxError> {
-        self.get(url).map(|text| text.trim().to_owned())
     }
 
     fn get(&self, url: &str) -> Result<String, DxError> {
@@ -1208,19 +1208,31 @@ fn http_error(error: dx_http::Error) -> DxError {
 }
 
 impl HttpFetch {
+    fn client(&self) -> Result<&dx_http::Client, DxError> {
+        self.0.as_ref().map_err(|error| http_error(error.clone()))
+    }
+
     fn new() -> Self {
         Self(
             dx_http::Client::new(http_settings(true)),
             dx_process::github_token(),
         )
     }
-
-    fn client(&self) -> Result<&dx_http::Client, DxError> {
-        self.0.as_ref().map_err(|error| http_error(error.clone()))
-    }
 }
 
 impl Fetch for HttpFetch {
+    fn digest(&self, url: &str) -> Result<String, DxError> {
+        let headers = self
+            .client()?
+            .head(url, &[("Accept", MANIFEST_ACCEPT)])
+            .map_err(http_error)?;
+        headers
+            .get("docker-content-digest")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .ok_or_else(|| DxError::failure("no Docker-Content-Digest header"))
+    }
+
     fn download_sha256(&self, url: &str) -> Result<String, DxError> {
         self.client()?
             .sha256(url, &[], ARCHIVE_LIMIT)
@@ -1234,18 +1246,6 @@ impl Fetch for HttpFetch {
                 | dx_http::Error::TooLarge { .. }
                 | dx_http::Error::Write { .. }) => http_error(other),
             })
-    }
-
-    fn digest(&self, url: &str) -> Result<String, DxError> {
-        let headers = self
-            .client()?
-            .head(url, &[("Accept", MANIFEST_ACCEPT)])
-            .map_err(http_error)?;
-        headers
-            .get("docker-content-digest")
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
-            .ok_or_else(|| DxError::failure("no Docker-Content-Digest header"))
     }
 
     fn get(&self, url: &str) -> Result<String, DxError> {

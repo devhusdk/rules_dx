@@ -16,24 +16,24 @@ use dx_plan::args::QualityRequest;
 use dx_plan::reports::sarif::byte_to_line;
 
 pub(crate) struct EmitInputs<'input> {
-    pub request: &'input QualityRequest,
-    pub status: &'input [DiagnosticEvent],
-    pub changes: &'input [FileChange],
     pub applied: &'input BTreeMap<String, bool>,
-    pub not_applied: &'input [(String, &'static str)],
+    pub changes: &'input [FileChange],
     pub conflicts: &'input [Conflict],
-    pub patch: &'input str,
-    pub stdout_report: bool,
-    pub snapshots: &'input Snapshots,
+    pub not_applied: &'input [(String, &'static str)],
     pub original_digests: &'input BTreeMap<String, [u8; 32]>,
+    pub patch: &'input str,
+    pub request: &'input QualityRequest,
+    pub snapshots: &'input Snapshots,
+    pub status: &'input [DiagnosticEvent],
+    pub stdout_report: bool,
     pub terminal_digests: &'input BTreeMap<String, [u8; 32]>,
 }
 
 #[derive(Default)]
 pub(crate) struct EmitCounts {
     pub applied_count: u64,
-    pub not_applied_count: u64,
     pub findings_omitted: u64,
+    pub not_applied_count: u64,
 }
 
 const DEFAULT_MAX_FINDINGS: u32 = 50;

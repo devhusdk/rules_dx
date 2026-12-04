@@ -28,12 +28,12 @@ const QUIET_WAIT: Duration = Duration::from_millis(250);
 /// The `Who` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Who {
-    /// The `session` field.
-    pub session: Option<String>,
     /// The `agent` field.
     pub agent: Option<String>,
     /// The `pid` field.
     pub pid: u32,
+    /// The `session` field.
+    pub session: Option<String>,
 }
 
 pub(crate) const HOLDER_ENV: &str = "DX_WORKTREE_HOLDER";
@@ -201,47 +201,8 @@ pub struct Record {
 }
 
 impl Record {
-    /// The `same_session` function.
-    #[must_use]
-    #[inline]
-    pub fn same_session(&self, who: &Who) -> bool {
-        match (&self.session, &who.session) {
-            (Some(left), Some(right)) => left == right,
-            (None, None) => self.pid == Some(who.pid),
-            _ => false,
-        }
-    }
-
-    /// The `refuses` function.
-    #[must_use]
-    #[inline]
-    pub fn refuses(&self, who: &Who) -> bool {
-        if !self.held || self.session.is_none() {
-            return false;
-        }
-        if !self.same_session(who) {
-            return true;
-        }
-        !self.unclaimed
-            && !self.gone
-            && matches!((&self.agent, &who.agent), (Some(mine), Some(theirs)) if mine != theirs)
-    }
-
-    pub(crate) fn held_by(&self, who: &Who) -> bool {
-        self.same_session(who) && self.agent == who.agent
-    }
-
     pub(crate) fn claimable_by(&self, who: &Who) -> bool {
         self.held && self.unclaimed && self.same_session(who)
-    }
-
-    pub(crate) fn lease_to(&mut self, who: &Who) {
-        self.session.clone_from(&who.session);
-        self.agent.clone_from(&who.agent);
-        self.pid = Some(who.pid);
-        self.gone = false;
-        self.stopped_at = None;
-        self.unclaimed = false;
     }
 
     pub(crate) fn free(&mut self) {
@@ -255,6 +216,10 @@ impl Record {
         self.gone = false;
         self.stopped_at = None;
         self.unclaimed = false;
+    }
+
+    pub(crate) fn held_by(&self, who: &Who) -> bool {
+        self.same_session(who) && self.agent == who.agent
     }
 
     /// The `holder` function.
@@ -284,17 +249,52 @@ impl Record {
         }
         Some(label)
     }
+
+    pub(crate) fn lease_to(&mut self, who: &Who) {
+        self.session.clone_from(&who.session);
+        self.agent.clone_from(&who.agent);
+        self.pid = Some(who.pid);
+        self.gone = false;
+        self.stopped_at = None;
+        self.unclaimed = false;
+    }
+
+    /// The `refuses` function.
+    #[must_use]
+    #[inline]
+    pub fn refuses(&self, who: &Who) -> bool {
+        if !self.held || self.session.is_none() {
+            return false;
+        }
+        if !self.same_session(who) {
+            return true;
+        }
+        !self.unclaimed
+            && !self.gone
+            && matches!((&self.agent, &who.agent), (Some(mine), Some(theirs)) if mine != theirs)
+    }
+
+    /// The `same_session` function.
+    #[must_use]
+    #[inline]
+    pub fn same_session(&self, who: &Who) -> bool {
+        match (&self.session, &who.session) {
+            (Some(left), Some(right)) => left == right,
+            (None, None) => self.pid == Some(who.pid),
+            _ => false,
+        }
+    }
 }
 
 /// The `Pool` struct.
 #[derive(Debug, Clone)]
 pub struct Pool {
-    /// The `main` field.
-    pub main: PathBuf,
     /// The `base` field.
     pub base: PathBuf,
     /// The `lock_wait` field.
     pub lock_wait: Duration,
+    /// The `main` field.
+    pub main: PathBuf,
 }
 
 /// The `cache_base` function.
@@ -372,40 +372,38 @@ fn pool_marker(dir: &Path) -> Option<PathBuf> {
 }
 
 impl Pool {
-    /// The `open` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
-    #[inline]
-    pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
-        Self::locate(dir, cache_base, true)?.ok_or_else(|| {
-            WorktreeError::refused(
-                "pool_unavailable",
-                &format!(
-                    "cannot name a pool for this repository; remove unused pool directories under {}",
-                    cache_base.display()
-                ),
-            )
-        })
+    pub(crate) fn busy(&self, slot: u32) -> bool {
+        !matches!(self.try_quiet(slot), Ok(Some(_)))
     }
 
-    /// The `open_slot` function.
-    #[must_use]
-    #[inline]
-    pub fn open_slot(path: &Path) -> Option<Self> {
-        let path = super::host::resolved(path);
-        path.ancestors().skip(1).find_map(|base| {
-            let main = marker_path(&fs::read(state::dx_dir(base).join("repo")).ok()?)?;
-            main.is_dir().then(|| Self {
-                main,
-                base: base.to_path_buf(),
-                lock_wait: POOL_LOCK_WAIT,
-            })
-        })
+    pub(crate) fn busy_path(&self, slot: u32) -> PathBuf {
+        busy_file(&self.base, slot)
+    }
+
+    pub(super) fn checkouts(&self) -> Result<Vec<git::Checkout>, WorktreeError> {
+        let mut found = git::checkouts(&self.main)?;
+        if let Some(first) = found.first_mut() {
+            first.path.clone_from(&self.main);
+        }
+        Ok(found)
     }
 
     pub(crate) fn find(dir: &Path, cache_base: &Path) -> Option<Self> {
         Self::locate(dir, cache_base, false).ok().flatten()
+    }
+
+    pub(crate) fn forget_missing(&self) -> Vec<u32> {
+        let mut gone = Vec::new();
+        for record in self.records() {
+            if !self.slot_path(record.slot).exists() {
+                self.remove(record.slot);
+                gone.push(record.slot);
+            }
+        }
+        if !gone.is_empty() {
+            drop(git::run(&self.main, &["worktree", "prune"]));
+        }
+        gone
     }
 
     fn locate(dir: &Path, cache_base: &Path, create: bool) -> Result<Option<Self>, WorktreeError> {
@@ -452,45 +450,6 @@ impl Pool {
         Ok(None)
     }
 
-    pub(super) fn checkouts(&self) -> Result<Vec<git::Checkout>, WorktreeError> {
-        let mut found = git::checkouts(&self.main)?;
-        if let Some(first) = found.first_mut() {
-            first.path.clone_from(&self.main);
-        }
-        Ok(found)
-    }
-
-    /// The `slot_path` function.
-    #[must_use]
-    #[inline]
-    pub fn slot_path(&self, slot: u32) -> PathBuf {
-        self.base.join(slot.to_string())
-    }
-
-    fn meta_dir(&self) -> PathBuf {
-        state::dx_dir(&self.base)
-    }
-
-    fn record_path(&self, slot: u32) -> PathBuf {
-        self.meta_dir().join(format!("{slot}.json"))
-    }
-
-    pub(crate) fn busy_path(&self, slot: u32) -> PathBuf {
-        busy_file(&self.base, slot)
-    }
-
-    pub(crate) fn try_quiet(&self, slot: u32) -> Result<Option<File>, WorktreeError> {
-        match lease::acquire_exclusive_at(&self.busy_path(slot), QUIET_WAIT) {
-            Ok(lease) => Ok(Some(lease.into_file())),
-            Err(error) if error.kind() == ErrorKind::WouldBlock => Ok(None),
-            Err(error) => Err(WorktreeError::from(error)),
-        }
-    }
-
-    pub(crate) fn busy(&self, slot: u32) -> bool {
-        !matches!(self.try_quiet(slot), Ok(Some(_)))
-    }
-
     pub(crate) fn lock(&self) -> Result<ExclusiveLease, WorktreeError> {
         lease::acquire_exclusive_at(&self.meta_dir().join("pool.lock"), self.lock_wait).map_err(
             |error| {
@@ -504,6 +463,61 @@ impl Pool {
                 }
             },
         )
+    }
+
+    fn meta_dir(&self) -> PathBuf {
+        state::dx_dir(&self.base)
+    }
+
+    pub(crate) fn next_slot(&self, records: &[Record]) -> u32 {
+        (1u32..)
+            .find(|candidate| {
+                !records.iter().any(|record| record.slot == *candidate)
+                    && !self.slot_path(*candidate).exists()
+            })
+            .unwrap_or(1)
+    }
+
+    /// The `open` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    #[inline]
+    pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
+        Self::locate(dir, cache_base, true)?.ok_or_else(|| {
+            WorktreeError::refused(
+                "pool_unavailable",
+                &format!(
+                    "cannot name a pool for this repository; remove unused pool directories under {}",
+                    cache_base.display()
+                ),
+            )
+        })
+    }
+
+    /// The `open_slot` function.
+    #[must_use]
+    #[inline]
+    pub fn open_slot(path: &Path) -> Option<Self> {
+        let path = super::host::resolved(path);
+        path.ancestors().skip(1).find_map(|base| {
+            let main = marker_path(&fs::read(state::dx_dir(base).join("repo")).ok()?)?;
+            main.is_dir().then(|| Self {
+                main,
+                base: base.to_path_buf(),
+                lock_wait: POOL_LOCK_WAIT,
+            })
+        })
+    }
+
+    pub(crate) fn record(&self, slot: u32) -> Option<Record> {
+        self.records()
+            .into_iter()
+            .find(|record| record.slot == slot)
+    }
+
+    fn record_path(&self, slot: u32) -> PathBuf {
+        self.meta_dir().join(format!("{slot}.json"))
     }
 
     pub(crate) fn records(&self) -> Vec<Record> {
@@ -527,19 +541,6 @@ impl Pool {
         records
     }
 
-    pub(crate) fn record(&self, slot: u32) -> Option<Record> {
-        self.records()
-            .into_iter()
-            .find(|record| record.slot == slot)
-    }
-
-    pub(crate) fn write(&self, record: &Record) -> Result<(), WorktreeError> {
-        let bytes = serde_json::to_vec_pretty(record)
-            .map_err(|error| WorktreeError::refused("record_unwritable", &error.to_string()))?;
-        dx_atomic_fs::write_atomic(&self.record_path(record.slot), &bytes)
-            .map_err(WorktreeError::from)
-    }
-
     pub(crate) fn remove(&self, slot: u32) {
         dx_atomic_fs::discard_file(self.record_path(slot));
     }
@@ -558,27 +559,26 @@ impl Pool {
             .and_then(slot_number)
     }
 
-    pub(crate) fn forget_missing(&self) -> Vec<u32> {
-        let mut gone = Vec::new();
-        for record in self.records() {
-            if !self.slot_path(record.slot).exists() {
-                self.remove(record.slot);
-                gone.push(record.slot);
-            }
-        }
-        if !gone.is_empty() {
-            drop(git::run(&self.main, &["worktree", "prune"]));
-        }
-        gone
+    /// The `slot_path` function.
+    #[must_use]
+    #[inline]
+    pub fn slot_path(&self, slot: u32) -> PathBuf {
+        self.base.join(slot.to_string())
     }
 
-    pub(crate) fn next_slot(&self, records: &[Record]) -> u32 {
-        (1u32..)
-            .find(|candidate| {
-                !records.iter().any(|record| record.slot == *candidate)
-                    && !self.slot_path(*candidate).exists()
-            })
-            .unwrap_or(1)
+    pub(crate) fn try_quiet(&self, slot: u32) -> Result<Option<File>, WorktreeError> {
+        match lease::acquire_exclusive_at(&self.busy_path(slot), QUIET_WAIT) {
+            Ok(lease) => Ok(Some(lease.into_file())),
+            Err(error) if error.kind() == ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(WorktreeError::from(error)),
+        }
+    }
+
+    pub(crate) fn write(&self, record: &Record) -> Result<(), WorktreeError> {
+        let bytes = serde_json::to_vec_pretty(record)
+            .map_err(|error| WorktreeError::refused("record_unwritable", &error.to_string()))?;
+        dx_atomic_fs::write_atomic(&self.record_path(record.slot), &bytes)
+            .map_err(WorktreeError::from)
     }
 }
 

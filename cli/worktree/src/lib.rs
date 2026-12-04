@@ -66,23 +66,31 @@ pub struct WorktreeError {
     pub code: &'static str,
     /// The `message` field.
     pub message: String,
-    /// The `usage` field.
-    pub usage: bool,
     /// The `signal` field.
     pub signal: Option<i32>,
+    /// The `usage` field.
+    pub usage: bool,
 }
 
 impl WorktreeError {
-    /// The `usage` function.
+    /// The `exit` function.
     #[must_use]
     #[inline]
-    pub fn usage(code: &'static str, message: &str) -> Self {
-        Self {
-            code,
-            message: message.to_owned(),
-            usage: true,
-            signal: None,
+    pub fn exit(&self) -> i32 {
+        if let Some(signo) = self.signal {
+            dx_process::interrupted_code(signo)
+        } else if self.usage {
+            dx_process::pre_exec_code()
+        } else {
+            dx_process::operational_code()
         }
+    }
+
+    pub(crate) fn git<S: AsRef<OsStr>>(args: &[S], stderr: &str) -> Self {
+        let command = args
+            .first()
+            .map_or("git".into(), |arg| arg.as_ref().to_string_lossy());
+        Self::refused("git_failed", &format!("git {command} failed: {stderr}"))
     }
 
     pub(crate) fn refused(code: &'static str, message: &str) -> Self {
@@ -106,23 +114,15 @@ impl WorktreeError {
         }
     }
 
-    pub(crate) fn git<S: AsRef<OsStr>>(args: &[S], stderr: &str) -> Self {
-        let command = args
-            .first()
-            .map_or("git".into(), |arg| arg.as_ref().to_string_lossy());
-        Self::refused("git_failed", &format!("git {command} failed: {stderr}"))
-    }
-
-    /// The `exit` function.
+    /// The `usage` function.
     #[must_use]
     #[inline]
-    pub fn exit(&self) -> i32 {
-        if let Some(signo) = self.signal {
-            dx_process::interrupted_code(signo)
-        } else if self.usage {
-            dx_process::pre_exec_code()
-        } else {
-            dx_process::operational_code()
+    pub fn usage(code: &'static str, message: &str) -> Self {
+        Self {
+            code,
+            message: message.to_owned(),
+            usage: true,
+            signal: None,
         }
     }
 }

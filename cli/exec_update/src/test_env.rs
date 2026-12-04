@@ -33,16 +33,39 @@ impl Runner for ExitZero {
 }
 
 pub(crate) struct TestEnv {
-    pub workspace: PathBuf,
-    pub temp: PathBuf,
-    _workspace_guard: tempfile::TempDir,
     _temp_guard: tempfile::TempDir,
-    query: NoQuery,
+    _workspace_guard: tempfile::TempDir,
     actions: ActionTally,
     proc_root: PathBuf,
+    query: NoQuery,
+    pub temp: PathBuf,
+    pub workspace: PathBuf,
 }
 
 impl TestEnv {
+    pub(crate) fn env<'input>(
+        &'input self,
+        runner: &'input dyn Runner,
+        out: &'input mut Vec<u8>,
+        err: &'input mut Vec<u8>,
+    ) -> Env<'input> {
+        Env {
+            workspace: &self.workspace,
+            runner,
+            query_runner: &self.query,
+            temp_dir: &self.temp,
+            pid: process::id(),
+            nonce: 0,
+            out,
+            err,
+            ci: false,
+            audit_today: Some("2026-01-15"),
+            actions: &self.actions,
+            proc_root: &self.proc_root,
+            edit_commit_json: None,
+        }
+    }
+
     pub(crate) fn new(name: &str) -> Self {
         let workspace_guard = temp_dir(&format!("{name}-ws"));
         let temp_guard = temp_dir(&format!("{name}-tmp"));
@@ -66,29 +89,6 @@ impl TestEnv {
     pub(crate) fn runner(&self) -> ExitZero {
         ExitZero
     }
-
-    pub(crate) fn env<'input>(
-        &'input self,
-        runner: &'input dyn Runner,
-        out: &'input mut Vec<u8>,
-        err: &'input mut Vec<u8>,
-    ) -> Env<'input> {
-        Env {
-            workspace: &self.workspace,
-            runner,
-            query_runner: &self.query,
-            temp_dir: &self.temp,
-            pid: process::id(),
-            nonce: 0,
-            out,
-            err,
-            ci: false,
-            audit_today: Some("2026-01-15"),
-            actions: &self.actions,
-            proc_root: &self.proc_root,
-            edit_commit_json: None,
-        }
-    }
 }
 
 pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
@@ -100,8 +100,8 @@ pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
 }
 
 pub(crate) struct Released {
-    pub json: &'static str,
     pub code: i32,
+    pub json: &'static str,
     pub seen: RefCell<Vec<Vec<String>>>,
 }
 

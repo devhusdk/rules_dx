@@ -122,18 +122,18 @@ impl error::Error for ComponentExtractError {
 /// The inputs of one conversion.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// The `config` field.
+    pub config: String,
+    /// The `language` field.
+    pub language: String,
     /// The `meta` field.
     pub meta: String,
     /// The `out` field.
     pub out: String,
-    /// The `language` field.
-    pub language: String,
     /// The `package` field.
     pub package: String,
     /// The `source_prefix` field.
     pub source_prefix: String,
-    /// The `config` field.
-    pub config: String,
 }
 
 /// Runs `component_extract` with the arguments after its name and returns the exit code.

@@ -74,16 +74,16 @@ pub trait Bazel {
     /// # Errors
     /// Returns an error when the operation fails.
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError>;
-    /// The `output_base` function.
-    ///
-    /// # Errors
-    /// Returns an error when the operation fails.
-    fn output_base(&self) -> Result<String, ResolveError>;
     /// The `execution_root` function.
     ///
     /// # Errors
     /// Returns an error when the operation fails.
     fn execution_root(&self) -> Result<String, ResolveError>;
+    /// The `output_base` function.
+    ///
+    /// # Errors
+    /// Returns an error when the operation fails.
+    fn output_base(&self) -> Result<String, ResolveError>;
 }
 
 /// The `CommandBazel` struct.
@@ -141,13 +141,13 @@ impl Bazel for CommandBazel {
     }
 
     #[inline]
-    fn output_base(&self) -> Result<String, ResolveError> {
-        self.info("output_base")
+    fn execution_root(&self) -> Result<String, ResolveError> {
+        self.info("execution_root")
     }
 
     #[inline]
-    fn execution_root(&self) -> Result<String, ResolveError> {
-        self.info("execution_root")
+    fn output_base(&self) -> Result<String, ResolveError> {
+        self.info("output_base")
     }
 }
 

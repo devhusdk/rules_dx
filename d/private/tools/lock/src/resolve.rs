@@ -85,11 +85,35 @@ enum Bound {
 /// The `Range` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Range {
-    text: String,
     bounds: Vec<Bound>,
+    text: String,
 }
 
 impl Range {
+    fn allows(&self, version: &Version) -> bool {
+        self.bounds.iter().all(|bound| match bound {
+            Bound::Any => true,
+            Bound::Cmp(op, wanted) => match *op {
+                ">=" => version >= wanted,
+                "<=" => version <= wanted,
+                ">" => version > wanted,
+                "<" => version < wanted,
+                _ => version == wanted,
+            },
+            Bound::Compatible(wanted, parts) => {
+                let keep = if *parts >= 3 { 2 } else { 1 };
+                version >= wanted && version.numbers.get(..keep) == wanted.numbers.get(..keep)
+            }
+        })
+    }
+
+    fn names_prerelease(&self) -> bool {
+        self.bounds.iter().any(|bound| match bound {
+            Bound::Any => false,
+            Bound::Cmp(_, version) | Bound::Compatible(version, _) => version.pre.is_some(),
+        })
+    }
+
     /// # Errors
     /// Fails on a branch, a path or any text that is not a version range.
     #[inline]
@@ -130,30 +154,6 @@ impl Range {
         Ok(Self {
             text: text.to_owned(),
             bounds,
-        })
-    }
-
-    fn allows(&self, version: &Version) -> bool {
-        self.bounds.iter().all(|bound| match bound {
-            Bound::Any => true,
-            Bound::Cmp(op, wanted) => match *op {
-                ">=" => version >= wanted,
-                "<=" => version <= wanted,
-                ">" => version > wanted,
-                "<" => version < wanted,
-                _ => version == wanted,
-            },
-            Bound::Compatible(wanted, parts) => {
-                let keep = if *parts >= 3 { 2 } else { 1 };
-                version >= wanted && version.numbers.get(..keep) == wanted.numbers.get(..keep)
-            }
-        })
-    }
-
-    fn names_prerelease(&self) -> bool {
-        self.bounds.iter().any(|bound| match bound {
-            Bound::Any => false,
-            Bound::Cmp(_, version) | Bound::Compatible(version, _) => version.pre.is_some(),
         })
     }
 }
@@ -197,88 +197,18 @@ pub fn parse_dependencies(manifest: &Value) -> Result<BTreeMap<String, Vec<Range
 
 /// The `Dub` struct.
 pub struct Dub<'input> {
+    download: &'input dyn Download,
     manifest: String,
     state: String,
-    download: &'input dyn Download,
 }
 
 #[derive(Clone)]
 struct Described {
-    package: Package,
     nested: BTreeMap<String, Vec<Range>>,
+    package: Package,
 }
 
 impl<'input> Dub<'input> {
-    /// The `new` function.
-    #[must_use]
-    #[inline]
-    pub fn new(spec: &Spec, download: &'input dyn Download) -> Self {
-        Self {
-            manifest: spec.manifest.first().cloned().unwrap_or_default(),
-            state: spec.state.first().cloned().unwrap_or_default(),
-            download,
-        }
-    }
-
-    /// The `spec` function.
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
-    fn versions(&self, name: &str) -> Result<Vec<(Version, String)>, Error> {
-        let url = versions_url(name);
-        let body = self
-            .download
-            .bytes(&url)
-            .map_err(|error| Error::new(format!("{url}: {error}")))?;
-        let list: Vec<String> =
-            serde_json::from_slice(&body).map_err(|error| Error::new(format!("{url}: {error}")))?;
-        Ok(list
-            .into_iter()
-            .filter_map(|text| Some((Version::parse(&text)?, text)))
-            .collect())
-    }
-
-    fn pick(
-        &self,
-        name: &str,
-        ranges: &[Range],
-        selected: Option<&str>,
-        listed: &mut BTreeMap<String, Vec<(Version, String)>>,
-    ) -> Result<String, Error> {
-        let prerelease = ranges.iter().any(Range::names_prerelease);
-        let allowed = |version: &Version| {
-            (prerelease || version.pre.is_none())
-                && ranges.iter().all(|range| range.allows(version))
-        };
-        if let Some(text) = selected
-            && Version::parse(text).is_some_and(|version| allowed(&version))
-        {
-            return Ok(text.to_owned());
-        }
-        if !listed.contains_key(name) {
-            let _unused1 = listed.insert(name.to_owned(), self.versions(name)?);
-        }
-        listed[name]
-            .iter()
-            .filter(|(version, _)| allowed(version))
-            .max_by(|left_value, second| left_value.0.cmp(&second.0))
-            .map(|(_, text)| text.clone())
-            .ok_or_else(|| {
-                let wanted: Vec<&str> = ranges.iter().map(|range| range.text.as_str()).collect();
-                Error::new(format!(
-                    "no version of {name} satisfies {}",
-                    wanted.join(" and ")
-                ))
-            })
-    }
-
     fn describe(&self, name: &str, version: &str) -> Result<Described, Error> {
         let failed = |message: String| Error::new(format!("package {name} {version}: {message}"));
         let url = archive_url(name, version);
@@ -437,6 +367,76 @@ impl<'input> Dub<'input> {
             },
         })
     }
+
+    /// The `new` function.
+    #[must_use]
+    #[inline]
+    pub fn new(spec: &Spec, download: &'input dyn Download) -> Self {
+        Self {
+            manifest: spec.manifest.first().cloned().unwrap_or_default(),
+            state: spec.state.first().cloned().unwrap_or_default(),
+            download,
+        }
+    }
+
+    fn pick(
+        &self,
+        name: &str,
+        ranges: &[Range],
+        selected: Option<&str>,
+        listed: &mut BTreeMap<String, Vec<(Version, String)>>,
+    ) -> Result<String, Error> {
+        let prerelease = ranges.iter().any(Range::names_prerelease);
+        let allowed = |version: &Version| {
+            (prerelease || version.pre.is_none())
+                && ranges.iter().all(|range| range.allows(version))
+        };
+        if let Some(text) = selected
+            && Version::parse(text).is_some_and(|version| allowed(&version))
+        {
+            return Ok(text.to_owned());
+        }
+        if !listed.contains_key(name) {
+            let _unused1 = listed.insert(name.to_owned(), self.versions(name)?);
+        }
+        listed[name]
+            .iter()
+            .filter(|(version, _)| allowed(version))
+            .max_by(|left_value, second| left_value.0.cmp(&second.0))
+            .map(|(_, text)| text.clone())
+            .ok_or_else(|| {
+                let wanted: Vec<&str> = ranges.iter().map(|range| range.text.as_str()).collect();
+                Error::new(format!(
+                    "no version of {name} satisfies {}",
+                    wanted.join(" and ")
+                ))
+            })
+    }
+
+    /// The `spec` function.
+    #[must_use]
+    #[inline]
+    pub fn spec(hub: &dx_families::Hub) -> Spec {
+        Spec {
+            ecosystem: hub.ecosystem.clone(),
+            manifest: vec![hub.manifest.clone()],
+            state: hub.state.iter().cloned().collect(),
+        }
+    }
+
+    fn versions(&self, name: &str) -> Result<Vec<(Version, String)>, Error> {
+        let url = versions_url(name);
+        let body = self
+            .download
+            .bytes(&url)
+            .map_err(|error| Error::new(format!("{url}: {error}")))?;
+        let list: Vec<String> =
+            serde_json::from_slice(&body).map_err(|error| Error::new(format!("{url}: {error}")))?;
+        Ok(list
+            .into_iter()
+            .filter_map(|text| Some((Version::parse(&text)?, text)))
+            .collect())
+    }
 }
 
 fn parse_manifest(name: &str, bytes: &[u8]) -> Result<Value, String> {
@@ -448,8 +448,8 @@ fn parse_manifest(name: &str, bytes: &[u8]) -> Result<Value, String> {
 const MEMBER_LIMIT: u64 = 8 << 20;
 
 struct Members {
-    names: BTreeSet<String>,
     files: BTreeMap<String, Vec<u8>>,
+    names: BTreeSet<String>,
 }
 
 fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {

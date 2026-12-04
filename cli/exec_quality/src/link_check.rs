@@ -11,21 +11,11 @@ pub(crate) const TOOL: &str = "lychee";
 const ONLINE_ENV: &str = "DX_LINT_ONLINE";
 
 pub(crate) struct Roots {
-    pub output_base: PathBuf,
     pub execution_root: PathBuf,
+    pub output_base: PathBuf,
 }
 
 impl Roots {
-    pub(crate) fn query(bazel: &dyn Bazel) -> Result<Self, String> {
-        let root = |value: Result<String, dx_tool_resolve::ResolveError>| {
-            value.map(PathBuf::from).map_err(|error| error.to_string())
-        };
-        Ok(Self {
-            output_base: root(bazel.output_base())?,
-            execution_root: root(bazel.execution_root())?,
-        })
-    }
-
     fn absolute(&self, exec: &str) -> String {
         let path = Path::new(exec);
         let base = if path.is_absolute() {
@@ -37,12 +27,22 @@ impl Roots {
         };
         base.join(path).to_string_lossy().into_owned()
     }
+
+    pub(crate) fn query(bazel: &dyn Bazel) -> Result<Self, String> {
+        let root = |value: Result<String, dx_tool_resolve::ResolveError>| {
+            value.map(PathBuf::from).map_err(|error| error.to_string())
+        };
+        Ok(Self {
+            output_base: root(bazel.output_base())?,
+            execution_root: root(bazel.execution_root())?,
+        })
+    }
 }
 
 #[derive(Default)]
 pub(crate) struct Outcome {
-    pub results: Vec<Vec<u8>>,
     pub problems: Vec<String>,
+    pub results: Vec<Vec<u8>>,
 }
 
 pub(crate) fn read_requests(

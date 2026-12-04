@@ -253,18 +253,18 @@ pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
 }
 
 struct Settled {
-    sources: BTreeMap<String, SourceRead>,
     applied: BTreeMap<String, bool>,
-    not_applied: Vec<(String, &'static str)>,
-    status: Vec<DiagnosticEvent>,
     failed: bool,
+    not_applied: Vec<(String, &'static str)>,
+    sources: BTreeMap<String, SourceRead>,
+    status: Vec<DiagnosticEvent>,
 }
 
 struct BepRead {
-    path: PathBuf,
+    events: Option<Rc<dx_bep::OutputEvents>>,
     foreign: dx_bep::Foreign,
     owned: bool,
-    events: Option<Rc<dx_bep::OutputEvents>>,
+    path: PathBuf,
 }
 
 impl BepRead {
@@ -447,10 +447,10 @@ fn run_quality_request(
 }
 
 struct BuildRun {
+    actions: Option<ActionCounts>,
+    build_stage: bool,
     code: i32,
     compile_only: bool,
-    build_stage: bool,
-    actions: Option<ActionCounts>,
 }
 
 fn run_quality_build(

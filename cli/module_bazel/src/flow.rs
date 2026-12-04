@@ -70,12 +70,12 @@ pub enum ParamKind {
 /// The `Param` struct.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Param {
-    /// The `name` field.
-    pub name: String,
-    /// The `kind` field.
-    pub kind: ParamKind,
     /// The `default` field.
     pub default: Option<Arg>,
+    /// The `kind` field.
+    pub kind: ParamKind,
+    /// The `name` field.
+    pub name: String,
 }
 
 /// The `Callee` enum.
@@ -96,10 +96,10 @@ pub struct FlowCall {
     pub callee: Callee,
     /// The `control` field.
     pub control: Reads,
-    /// The `positional` field.
-    pub positional: Vec<Arg>,
     /// The `named` field.
     pub named: Vec<(String, Arg)>,
+    /// The `positional` field.
+    pub positional: Vec<Arg>,
     /// The `unpacked` field.
     pub unpacked: Option<Reads>,
 }
@@ -107,14 +107,14 @@ pub struct FlowCall {
 /// The `Function` struct.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Function {
-    /// The `params` field.
-    pub params: Vec<Param>,
     /// The `calls` field.
     pub calls: Vec<FlowCall>,
-    /// The `writes` field.
-    pub writes: BTreeMap<String, Reads>,
     /// The `opaque` field.
     pub opaque: bool,
+    /// The `params` field.
+    pub params: Vec<Param>,
+    /// The `writes` field.
+    pub writes: BTreeMap<String, Reads>,
 }
 
 /// The `Binding` enum.
@@ -421,205 +421,23 @@ struct RawArg {
 struct RawCall {
     callee: Callee,
     control: BTreeSet<String>,
-    positional: Vec<RawArg>,
     named: Vec<(String, RawArg)>,
+    positional: Vec<RawArg>,
     unpacked: Option<BTreeSet<String>>,
 }
 
 #[derive(Default)]
 struct Walk {
-    params: BTreeSet<String>,
-    locals: BTreeSet<String>,
-    deps: BTreeMap<String, BTreeSet<String>>,
-    values: BTreeMap<String, Vec<Raw>>,
     calls: Vec<RawCall>,
+    deps: BTreeMap<String, BTreeSet<String>>,
     escapes: BTreeSet<String>,
+    locals: BTreeSet<String>,
     opaque: bool,
+    params: BTreeSet<String>,
+    values: BTreeMap<String, Vec<Raw>>,
 }
 
 impl Walk {
-    fn own(&self, name: &str) -> bool {
-        self.locals.contains(name) || self.params.contains(name)
-    }
-
-    fn depend(&mut self, name: String, reads: &BTreeSet<String>) {
-        self.deps
-            .entry(name)
-            .or_default()
-            .extend(reads.iter().cloned());
-    }
-
-    fn assign(&mut self, name: String, value: Raw) {
-        self.values.entry(name).or_default().push(value);
-    }
-
-    fn statement(&mut self, statement: &AstStmt, control: &BTreeSet<String>) {
-        match &statement.node {
-            StmtP::Statements(statements) => {
-                for statement in statements {
-                    self.statement(statement, control);
-                }
-            }
-            StmtP::Expression(expr) => self.expr(expr, control),
-            StmtP::Return(value) => {
-                if let Some(value) = value {
-                    self.expr(value, control);
-                }
-                self.escapes.extend(control.iter().cloned());
-            }
-            StmtP::Break | StmtP::Continue => self.escapes.extend(control.iter().cloned()),
-            StmtP::Pass | StmtP::Load(_) => {}
-            StmtP::Def(_) => self.opaque = true,
-            StmtP::Assign(assign) => {
-                let mut reads = control.clone();
-                names(&assign.rhs, &mut reads);
-                target_reads(&assign.lhs, &mut reads);
-                let mut changed = BTreeSet::new();
-                roots(&assign.lhs, &mut changed);
-                for name in changed {
-                    self.depend(name, &reads);
-                }
-                match &assign.lhs.node {
-                    AssignTargetP::Identifier(ident) => {
-                        let value = self.raw(&assign.rhs);
-                        self.assign(ident.node.ident.clone(), value);
-                    }
-                    AssignTargetP::Tuple(targets) => {
-                        for target in targets {
-                            let mut names = BTreeSet::new();
-                            assigned(target, &mut names);
-                            for name in names {
-                                self.assign(name, Raw::Unknown);
-                            }
-                        }
-                    }
-                    AssignTargetP::Index(_) | AssignTargetP::Dot(..) => {}
-                }
-                self.expr(&assign.rhs, control);
-                self.target_exprs(&assign.lhs, control);
-            }
-            StmtP::AssignModify(target, _, rhs) => {
-                let mut reads = control.clone();
-                names(rhs, &mut reads);
-                target_reads(target, &mut reads);
-                let mut changed = BTreeSet::new();
-                roots(target, &mut changed);
-                for name in changed {
-                    if let AssignTargetP::Identifier(ident) = &target.node {
-                        let _unused10 = reads.insert(ident.node.ident.clone());
-                    }
-                    self.depend(name.clone(), &reads);
-                    self.assign(name, Raw::Unknown);
-                }
-                self.expr(rhs, control);
-                self.target_exprs(target, control);
-            }
-            StmtP::For(each) => {
-                let mut reads = control.clone();
-                names(&each.over, &mut reads);
-                target_reads(&each.var, &mut reads);
-                let mut changed = BTreeSet::new();
-                roots(&each.var, &mut changed);
-                for name in changed {
-                    self.depend(name, &reads);
-                }
-                self.loop_values(&each.var, &each.over);
-                self.expr(&each.over, control);
-                self.target_exprs(&each.var, control);
-                let mut inner = control.clone();
-                names(&each.over, &mut inner);
-                self.statement(&each.body, &inner);
-            }
-            StmtP::If(condition, body) => {
-                self.expr(condition, control);
-                let mut inner = control.clone();
-                names(condition, &mut inner);
-                self.statement(body, &inner);
-            }
-            StmtP::IfElse(condition, branches) => {
-                self.expr(condition, control);
-                let mut inner = control.clone();
-                names(condition, &mut inner);
-                self.statement(&branches.0, &inner);
-                self.statement(&branches.1, &inner);
-            }
-        }
-    }
-
-    fn target_exprs(&mut self, target: &AstAssignTarget, control: &BTreeSet<String>) {
-        match &target.node {
-            AssignTargetP::Identifier(_) => {}
-            AssignTargetP::Tuple(targets) => {
-                for target in targets {
-                    self.target_exprs(target, control);
-                }
-            }
-            AssignTargetP::Index(pair) => {
-                self.expr(&pair.0, control);
-                self.expr(&pair.1, control);
-            }
-            AssignTargetP::Dot(base, _) => self.expr(base, control),
-        }
-    }
-
-    fn loop_values(&mut self, var: &AstAssignTarget, over: &AstExpr) {
-        let items = match &over.node {
-            ExprP::List(items) | ExprP::Tuple(items) => Some(items),
-            _ => None,
-        };
-        match &var.node {
-            AssignTargetP::Identifier(ident) => {
-                let value = match (&over.node, items) {
-                    (ExprP::Dot(base, class), _) if matches!(&base.node, ExprP::Dot(_, tags) if tags.node == "tags") => {
-                        Raw::Tag(class.node.clone())
-                    }
-                    (_, Some(items)) => {
-                        strings(items.iter().map(Some)).map_or(Raw::Unknown, Raw::Str)
-                    }
-                    _ => Raw::Unknown,
-                };
-                self.assign(ident.node.ident.clone(), value);
-            }
-            AssignTargetP::Tuple(targets) => {
-                for (position, target) in targets.iter().enumerate() {
-                    let value = items
-                        .and_then(|items| {
-                            strings(items.iter().map(|item| match &item.node {
-                                ExprP::Tuple(parts) | ExprP::List(parts)
-                                    if parts.len() == targets.len() =>
-                                {
-                                    parts.get(position)
-                                }
-                                _ => None,
-                            }))
-                        })
-                        .map_or(Raw::Unknown, Raw::Str);
-                    let mut names = BTreeSet::new();
-                    assigned(target, &mut names);
-                    for name in names {
-                        let value = match &target.node {
-                            AssignTargetP::Identifier(_) => value.clone(),
-                            _ => Raw::Unknown,
-                        };
-                        self.assign(name, value);
-                    }
-                }
-            }
-            AssignTargetP::Index(_) | AssignTargetP::Dot(..) => {}
-        }
-    }
-
-    fn raw(&self, expr: &AstExpr) -> Raw {
-        match &expr.node {
-            ExprP::Literal(AstLiteral::String(literal)) => {
-                Raw::Str(BTreeSet::from([literal.node.clone()]))
-            }
-            ExprP::Identifier(ident) => Raw::Name(ident.node.ident.clone()),
-            ExprP::Dot(base, attr) => Raw::Attr(Box::new(self.raw(base)), attr.node.clone()),
-            _ => Raw::Unknown,
-        }
-    }
-
     fn arg(&self, expr: &AstExpr) -> Arg {
         let mut reads = BTreeSet::new();
         names(expr, &mut reads);
@@ -632,13 +450,35 @@ impl Walk {
         }
     }
 
-    fn raw_arg(&self, expr: &AstExpr) -> RawArg {
-        let mut reads = BTreeSet::new();
-        names(expr, &mut reads);
-        RawArg {
-            reads,
-            value: self.raw(expr),
+    fn assign(&mut self, name: String, value: Raw) {
+        self.values.entry(name).or_default().push(value);
+    }
+
+    fn depend(&mut self, name: String, reads: &BTreeSet<String>) {
+        self.deps
+            .entry(name)
+            .or_default()
+            .extend(reads.iter().cloned());
+    }
+
+    fn expand(&self, names: &BTreeSet<String>) -> Reads {
+        let mut out = Reads::default();
+        let mut seen = BTreeSet::new();
+        let mut pending: Vec<&String> = names.iter().collect();
+        while let Some(name) = pending.pop() {
+            if !seen.insert(name) {
+                continue;
+            }
+            if self.params.contains(name) {
+                let _unused15 = out.params.insert(name.clone());
+            } else if !self.locals.contains(name) {
+                let _unused16 = out.globals.insert(name.clone());
+            }
+            if let Some(deps) = self.deps.get(name) {
+                pending.extend(deps);
+            }
         }
+        out
     }
 
     fn expr(&mut self, expr: &AstExpr, control: &BTreeSet<String>) {
@@ -756,24 +596,184 @@ impl Walk {
         function
     }
 
-    fn expand(&self, names: &BTreeSet<String>) -> Reads {
-        let mut out = Reads::default();
-        let mut seen = BTreeSet::new();
-        let mut pending: Vec<&String> = names.iter().collect();
-        while let Some(name) = pending.pop() {
-            if !seen.insert(name) {
-                continue;
+    fn loop_values(&mut self, var: &AstAssignTarget, over: &AstExpr) {
+        let items = match &over.node {
+            ExprP::List(items) | ExprP::Tuple(items) => Some(items),
+            _ => None,
+        };
+        match &var.node {
+            AssignTargetP::Identifier(ident) => {
+                let value = match (&over.node, items) {
+                    (ExprP::Dot(base, class), _) if matches!(&base.node, ExprP::Dot(_, tags) if tags.node == "tags") => {
+                        Raw::Tag(class.node.clone())
+                    }
+                    (_, Some(items)) => {
+                        strings(items.iter().map(Some)).map_or(Raw::Unknown, Raw::Str)
+                    }
+                    _ => Raw::Unknown,
+                };
+                self.assign(ident.node.ident.clone(), value);
             }
-            if self.params.contains(name) {
-                let _unused15 = out.params.insert(name.clone());
-            } else if !self.locals.contains(name) {
-                let _unused16 = out.globals.insert(name.clone());
+            AssignTargetP::Tuple(targets) => {
+                for (position, target) in targets.iter().enumerate() {
+                    let value = items
+                        .and_then(|items| {
+                            strings(items.iter().map(|item| match &item.node {
+                                ExprP::Tuple(parts) | ExprP::List(parts)
+                                    if parts.len() == targets.len() =>
+                                {
+                                    parts.get(position)
+                                }
+                                _ => None,
+                            }))
+                        })
+                        .map_or(Raw::Unknown, Raw::Str);
+                    let mut names = BTreeSet::new();
+                    assigned(target, &mut names);
+                    for name in names {
+                        let value = match &target.node {
+                            AssignTargetP::Identifier(_) => value.clone(),
+                            _ => Raw::Unknown,
+                        };
+                        self.assign(name, value);
+                    }
+                }
             }
-            if let Some(deps) = self.deps.get(name) {
-                pending.extend(deps);
+            AssignTargetP::Index(_) | AssignTargetP::Dot(..) => {}
+        }
+    }
+
+    fn own(&self, name: &str) -> bool {
+        self.locals.contains(name) || self.params.contains(name)
+    }
+
+    fn raw(&self, expr: &AstExpr) -> Raw {
+        match &expr.node {
+            ExprP::Literal(AstLiteral::String(literal)) => {
+                Raw::Str(BTreeSet::from([literal.node.clone()]))
+            }
+            ExprP::Identifier(ident) => Raw::Name(ident.node.ident.clone()),
+            ExprP::Dot(base, attr) => Raw::Attr(Box::new(self.raw(base)), attr.node.clone()),
+            _ => Raw::Unknown,
+        }
+    }
+
+    fn raw_arg(&self, expr: &AstExpr) -> RawArg {
+        let mut reads = BTreeSet::new();
+        names(expr, &mut reads);
+        RawArg {
+            reads,
+            value: self.raw(expr),
+        }
+    }
+
+    fn statement(&mut self, statement: &AstStmt, control: &BTreeSet<String>) {
+        match &statement.node {
+            StmtP::Statements(statements) => {
+                for statement in statements {
+                    self.statement(statement, control);
+                }
+            }
+            StmtP::Expression(expr) => self.expr(expr, control),
+            StmtP::Return(value) => {
+                if let Some(value) = value {
+                    self.expr(value, control);
+                }
+                self.escapes.extend(control.iter().cloned());
+            }
+            StmtP::Break | StmtP::Continue => self.escapes.extend(control.iter().cloned()),
+            StmtP::Pass | StmtP::Load(_) => {}
+            StmtP::Def(_) => self.opaque = true,
+            StmtP::Assign(assign) => {
+                let mut reads = control.clone();
+                names(&assign.rhs, &mut reads);
+                target_reads(&assign.lhs, &mut reads);
+                let mut changed = BTreeSet::new();
+                roots(&assign.lhs, &mut changed);
+                for name in changed {
+                    self.depend(name, &reads);
+                }
+                match &assign.lhs.node {
+                    AssignTargetP::Identifier(ident) => {
+                        let value = self.raw(&assign.rhs);
+                        self.assign(ident.node.ident.clone(), value);
+                    }
+                    AssignTargetP::Tuple(targets) => {
+                        for target in targets {
+                            let mut names = BTreeSet::new();
+                            assigned(target, &mut names);
+                            for name in names {
+                                self.assign(name, Raw::Unknown);
+                            }
+                        }
+                    }
+                    AssignTargetP::Index(_) | AssignTargetP::Dot(..) => {}
+                }
+                self.expr(&assign.rhs, control);
+                self.target_exprs(&assign.lhs, control);
+            }
+            StmtP::AssignModify(target, _, rhs) => {
+                let mut reads = control.clone();
+                names(rhs, &mut reads);
+                target_reads(target, &mut reads);
+                let mut changed = BTreeSet::new();
+                roots(target, &mut changed);
+                for name in changed {
+                    if let AssignTargetP::Identifier(ident) = &target.node {
+                        let _unused10 = reads.insert(ident.node.ident.clone());
+                    }
+                    self.depend(name.clone(), &reads);
+                    self.assign(name, Raw::Unknown);
+                }
+                self.expr(rhs, control);
+                self.target_exprs(target, control);
+            }
+            StmtP::For(each) => {
+                let mut reads = control.clone();
+                names(&each.over, &mut reads);
+                target_reads(&each.var, &mut reads);
+                let mut changed = BTreeSet::new();
+                roots(&each.var, &mut changed);
+                for name in changed {
+                    self.depend(name, &reads);
+                }
+                self.loop_values(&each.var, &each.over);
+                self.expr(&each.over, control);
+                self.target_exprs(&each.var, control);
+                let mut inner = control.clone();
+                names(&each.over, &mut inner);
+                self.statement(&each.body, &inner);
+            }
+            StmtP::If(condition, body) => {
+                self.expr(condition, control);
+                let mut inner = control.clone();
+                names(condition, &mut inner);
+                self.statement(body, &inner);
+            }
+            StmtP::IfElse(condition, branches) => {
+                self.expr(condition, control);
+                let mut inner = control.clone();
+                names(condition, &mut inner);
+                self.statement(&branches.0, &inner);
+                self.statement(&branches.1, &inner);
             }
         }
-        out
+    }
+
+    fn target_exprs(&mut self, target: &AstAssignTarget, control: &BTreeSet<String>) {
+        match &target.node {
+            AssignTargetP::Identifier(_) => {}
+            AssignTargetP::Tuple(targets) => {
+                for target in targets {
+                    self.target_exprs(target, control);
+                }
+            }
+            AssignTargetP::Index(pair) => {
+                self.expr(&pair.0, control);
+                self.expr(&pair.1, control);
+            }
+            AssignTargetP::Dot(base, _) => self.expr(base, control),
+        }
     }
 
     fn value(&self, raw: &Raw, seen: &mut BTreeSet<String>) -> Value {

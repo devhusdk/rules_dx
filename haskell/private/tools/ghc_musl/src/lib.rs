@@ -20,10 +20,10 @@ pub const CONFIG: &str = "dx_ghc_musl.json";
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// The `loader` field.
-    pub loader: String,
     /// The `library_path` field.
     pub library_path: Vec<String>,
+    /// The `loader` field.
+    pub loader: String,
     /// The `tools` field.
     pub tools: BTreeMap<String, Vec<String>>,
 }
@@ -31,10 +31,10 @@ pub struct Config {
 /// The `Plan` struct.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Plan {
-    /// The `loader` field.
-    pub loader: PathBuf,
     /// The `args` field.
     pub args: Vec<OsString>,
+    /// The `loader` field.
+    pub loader: PathBuf,
 }
 
 /// The `repo_root` function.

@@ -22,16 +22,16 @@ use dx_process::lifecycle::{
 /// The `Server` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Server {
+    /// The `output_base` field.
+    pub output_base: Option<PathBuf>,
+    /// The `output_user_root` field.
+    pub output_user_root: Option<PathBuf>,
     /// The `pid` field.
     pub pid: u32,
     /// The `rss_bytes` field.
     pub rss_bytes: u64,
     /// The `workspace` field.
     pub workspace: Option<PathBuf>,
-    /// The `output_base` field.
-    pub output_base: Option<PathBuf>,
-    /// The `output_user_root` field.
-    pub output_user_root: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,56 +48,56 @@ const DEFAULT_MAX_SLOTS: usize = 24;
 
 /// The `Host` trait.
 pub trait Host {
-    /// The `now` function.
-    fn now(&self) -> u64;
-    /// The `process_alive` function.
-    fn process_alive(&self, pid: u32) -> bool;
-
-    /// The `process_start` function.
-    fn process_start(&self, pid: u32) -> Option<String>;
-
+    /// The `bazel_shutdown` function.
+    fn bazel_shutdown(&self, workspace: &Path) -> bool;
     /// The `boot_id` function.
     fn boot_id(&self) -> Option<String>;
 
-    /// The `process_in` function.
-    #[inline]
-    fn process_in(&self, _dir: &Path) -> bool {
-        false
-    }
-    /// The `disk_space` function.
-    fn disk_space(&self, path: &Path) -> Option<DiskSpace>;
-    /// The `servers` function.
-    fn servers(&self) -> Vec<Server>;
-    /// The `servers_known` function.
-    fn servers_known(&self) -> bool;
     /// The `config_output_roots` function.
     fn config_output_roots(&self) -> Vec<PathBuf>;
-    /// The `output_roots` function.
-    fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
-    /// The `bazel_shutdown` function.
-    fn bazel_shutdown(&self, workspace: &Path) -> bool;
-    /// The `server_idle` function.
-    fn server_idle(&self, server: &Server) -> Option<bool>;
-    /// The `server_last_used` function.
-    fn server_last_used(&self, server: &Server) -> Option<u64>;
-    /// The `server_footprint` function.
-    fn server_footprint(&self, server: &Server) -> u64;
-    /// The `shutdown_server` function.
-    fn shutdown_server(&self, server: &Server) -> bool;
+
     /// The `disk_bytes` function.
     fn disk_bytes(&self, path: &Path) -> u64;
+
     /// The `disk_cache` function.
     fn disk_cache(&self) -> Option<PathBuf>;
+    /// The `disk_space` function.
+    fn disk_space(&self, path: &Path) -> Option<DiskSpace>;
+    /// The `interrupted` function.
+    fn interrupted(&self) -> Option<i32>;
     /// The `max_slots` function.
     #[inline]
     fn max_slots(&self) -> usize {
         DEFAULT_MAX_SLOTS
     }
-    /// The `interrupted` function.
-    fn interrupted(&self) -> Option<i32>;
+    /// The `now` function.
+    fn now(&self) -> u64;
+    /// The `output_roots` function.
+    fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
+    /// The `process_alive` function.
+    fn process_alive(&self, pid: u32) -> bool;
+    /// The `process_in` function.
+    #[inline]
+    fn process_in(&self, _dir: &Path) -> bool {
+        false
+    }
+    /// The `process_start` function.
+    fn process_start(&self, pid: u32) -> Option<String>;
     /// The `remove_tree` function.
     #[must_use]
     fn remove_tree(&self, path: &Path) -> bool;
+    /// The `server_footprint` function.
+    fn server_footprint(&self, server: &Server) -> u64;
+    /// The `server_idle` function.
+    fn server_idle(&self, server: &Server) -> Option<bool>;
+    /// The `server_last_used` function.
+    fn server_last_used(&self, server: &Server) -> Option<u64>;
+    /// The `servers` function.
+    fn servers(&self) -> Vec<Server>;
+    /// The `servers_known` function.
+    fn servers_known(&self) -> bool;
+    /// The `shutdown_server` function.
+    fn shutdown_server(&self, server: &Server) -> bool;
 }
 
 /// The `same_path` function.
@@ -277,14 +277,14 @@ pub fn has_output_base(roots: &[PathBuf], workspace: &Path) -> bool {
 /// The `Download` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Download {
-    /// The `dir` field.
-    pub dir: PathBuf,
-    /// The `cache` field.
-    pub cache: PathBuf,
-    /// The `used` field.
-    pub used: u64,
     /// The `bytes` field.
     pub bytes: u64,
+    /// The `cache` field.
+    pub cache: PathBuf,
+    /// The `dir` field.
+    pub dir: PathBuf,
+    /// The `used` field.
+    pub used: u64,
 }
 
 pub(crate) fn download_store(root: &Path) -> PathBuf {
@@ -594,8 +594,74 @@ fn find_bazel() -> Option<PathBuf> {
 
 impl Host for SystemHost {
     #[inline]
-    fn remove_tree(&self, path: &Path) -> bool {
-        dx_process::remove_tree(path)
+    fn bazel_shutdown(&self, workspace: &Path) -> bool {
+        let Some(bazel) = find_bazel() else {
+            return false;
+        };
+        let spec = shutdown_spec(&bazel, dx_process::current().startup_opts(), workspace);
+        run_within_until(&spec, CleanupBudget::STANDARD, &dx_process::interrupted)
+            .is_ok_and(|outcome| {
+                matches!(outcome, ChildOutcome::Finished { exit, .. } if exit.code() == Some(0))
+            })
+    }
+
+    #[inline]
+    fn boot_id(&self) -> Option<String> {
+        procs::boot_id()
+    }
+
+    #[inline]
+    fn config_output_roots(&self) -> Vec<PathBuf> {
+        let mut roots = default_output_roots(&|name| env::var(name).ok());
+        if let Ok(workspace) = env::current_dir() {
+            let mut files = vec![workspace.join(".bazelrc")];
+            if let Some(home) = home(&|name| env::var(name).ok()) {
+                files.push(home.join(".bazelrc"));
+            }
+            for root in rc_output_roots(files, &workspace) {
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
+            }
+        }
+        roots
+    }
+
+    #[inline]
+    fn disk_bytes(&self, path: &Path) -> u64 {
+        let stop: &dyn Fn() -> Option<i32> = &dx_process::interrupted;
+        if cfg!(unix)
+            && let Some(bytes) = du_bytes(path, stop)
+        {
+            return bytes;
+        }
+        if stop().is_some() {
+            return 0;
+        }
+        walk_bytes(path, stop)
+    }
+
+    #[inline]
+    fn disk_cache(&self) -> Option<PathBuf> {
+        dx_process::current().bazel_disk_cache.clone()
+    }
+
+    #[inline]
+    fn disk_space(&self, path: &Path) -> Option<DiskSpace> {
+        dx_process::disk_space(path)
+    }
+
+    #[inline]
+    fn interrupted(&self) -> Option<i32> {
+        dx_process::interrupted()
+    }
+
+    #[inline]
+    fn max_slots(&self) -> usize {
+        env::var(MAX_SLOTS_ENV)
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+            .unwrap_or(DEFAULT_MAX_SLOTS)
     }
 
     #[inline]
@@ -606,18 +672,21 @@ impl Host for SystemHost {
     }
 
     #[inline]
+    fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf> {
+        let mut roots = self.config_output_roots();
+        for server in servers.iter().cloned() {
+            if let Some(root) = server.output_user_root
+                && !roots.contains(&root)
+            {
+                roots.push(root);
+            }
+        }
+        roots
+    }
+
+    #[inline]
     fn process_alive(&self, pid: u32) -> bool {
         procs::pid_alive(pid)
-    }
-
-    #[inline]
-    fn process_start(&self, pid: u32) -> Option<String> {
-        procs::start_time(pid)
-    }
-
-    #[inline]
-    fn boot_id(&self) -> Option<String> {
-        procs::boot_id()
     }
 
     #[inline]
@@ -626,8 +695,28 @@ impl Host for SystemHost {
     }
 
     #[inline]
-    fn disk_space(&self, path: &Path) -> Option<DiskSpace> {
-        dx_process::disk_space(path)
+    fn process_start(&self, pid: u32) -> Option<String> {
+        procs::start_time(pid)
+    }
+
+    #[inline]
+    fn remove_tree(&self, path: &Path) -> bool {
+        dx_process::remove_tree(path)
+    }
+
+    #[inline]
+    fn server_footprint(&self, server: &Server) -> u64 {
+        server.rss_bytes.saturating_add(swap_bytes(server.pid))
+    }
+
+    #[inline]
+    fn server_idle(&self, server: &Server) -> Option<bool> {
+        output_base_idle(server.output_base.as_deref()?)
+    }
+
+    #[inline]
+    fn server_last_used(&self, server: &Server) -> Option<u64> {
+        output_base_used(server.output_base.as_deref()?)
     }
 
     #[inline]
@@ -655,63 +744,6 @@ impl Host for SystemHost {
         {
             true
         }
-    }
-
-    #[inline]
-    fn config_output_roots(&self) -> Vec<PathBuf> {
-        let mut roots = default_output_roots(&|name| env::var(name).ok());
-        if let Ok(workspace) = env::current_dir() {
-            let mut files = vec![workspace.join(".bazelrc")];
-            if let Some(home) = home(&|name| env::var(name).ok()) {
-                files.push(home.join(".bazelrc"));
-            }
-            for root in rc_output_roots(files, &workspace) {
-                if !roots.contains(&root) {
-                    roots.push(root);
-                }
-            }
-        }
-        roots
-    }
-
-    #[inline]
-    fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf> {
-        let mut roots = self.config_output_roots();
-        for server in servers.iter().cloned() {
-            if let Some(root) = server.output_user_root
-                && !roots.contains(&root)
-            {
-                roots.push(root);
-            }
-        }
-        roots
-    }
-
-    #[inline]
-    fn bazel_shutdown(&self, workspace: &Path) -> bool {
-        let Some(bazel) = find_bazel() else {
-            return false;
-        };
-        let spec = shutdown_spec(&bazel, dx_process::current().startup_opts(), workspace);
-        run_within_until(&spec, CleanupBudget::STANDARD, &dx_process::interrupted)
-            .is_ok_and(|outcome| {
-                matches!(outcome, ChildOutcome::Finished { exit, .. } if exit.code() == Some(0))
-            })
-    }
-
-    #[inline]
-    fn server_idle(&self, server: &Server) -> Option<bool> {
-        output_base_idle(server.output_base.as_deref()?)
-    }
-
-    #[inline]
-    fn server_last_used(&self, server: &Server) -> Option<u64> {
-        output_base_used(server.output_base.as_deref()?)
-    }
-
-    #[inline]
-    fn server_footprint(&self, server: &Server) -> u64 {
-        server.rss_bytes.saturating_add(swap_bytes(server.pid))
     }
 
     #[inline]
@@ -746,38 +778,6 @@ impl Host for SystemHost {
             thread::sleep(Duration::from_millis(100));
         }
         true
-    }
-
-    #[inline]
-    fn disk_bytes(&self, path: &Path) -> u64 {
-        let stop: &dyn Fn() -> Option<i32> = &dx_process::interrupted;
-        if cfg!(unix)
-            && let Some(bytes) = du_bytes(path, stop)
-        {
-            return bytes;
-        }
-        if stop().is_some() {
-            return 0;
-        }
-        walk_bytes(path, stop)
-    }
-
-    #[inline]
-    fn disk_cache(&self) -> Option<PathBuf> {
-        dx_process::current().bazel_disk_cache.clone()
-    }
-
-    #[inline]
-    fn max_slots(&self) -> usize {
-        env::var(MAX_SLOTS_ENV)
-            .ok()
-            .and_then(|text| text.trim().parse().ok())
-            .unwrap_or(DEFAULT_MAX_SLOTS)
-    }
-
-    #[inline]
-    fn interrupted(&self) -> Option<i32> {
-        dx_process::interrupted()
     }
 }
 

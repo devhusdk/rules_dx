@@ -21,8 +21,8 @@ const MAX_HEADERS: usize = 100;
 /// The `Site` struct.
 pub struct Site {
     listener: TcpListener,
-    root: PathBuf,
     prefix: String,
+    root: PathBuf,
 }
 
 /// The `Handle` struct.

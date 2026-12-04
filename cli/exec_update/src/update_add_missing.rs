@@ -12,10 +12,10 @@ use std::path::Path;
 
 #[derive(Debug)]
 pub(super) struct Added {
-    pub set: String,
-    pub name: String,
-    pub version: String,
     pub manifest: String,
+    pub name: String,
+    pub set: String,
+    pub version: String,
 }
 
 fn kind_of(ecosystem: Ecosystem) -> Option<ConfiguredKind> {

@@ -203,40 +203,40 @@ pub const ROW_TESTS_COMMAND: &str = "bazel run //tools/docs/support_matrix:row_t
 /// The `PlatformFact` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct PlatformFact {
+    /// The `constraints` field.
+    #[serde(default)]
+    pub constraints: Vec<String>,
+    /// The `cpu` field.
+    pub cpu: String,
     /// The `id` field.
     pub id: String,
     /// The `os` field.
     pub os: String,
-    /// The `cpu` field.
-    pub cpu: String,
-    /// The `constraints` field.
-    #[serde(default)]
-    pub constraints: Vec<String>,
 }
 
 /// The `Row` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Row {
-    /// The `name` field.
-    pub name: String,
-    /// The `title` field.
-    pub title: String,
-    /// The `section` field.
-    pub section: String,
-    /// The `families` field.
-    pub families: Vec<String>,
+    /// The `dead_code` field.
+    #[serde(default)]
+    pub dead_code: Option<Vec<String>>,
     /// The `doc` field.
     #[serde(default)]
     pub doc: Option<String>,
     /// The `doc_not_applicable` field.
     #[serde(default)]
     pub doc_not_applicable: BTreeMap<String, String>,
-    /// The `dead_code` field.
-    #[serde(default)]
-    pub dead_code: Option<Vec<String>>,
+    /// The `families` field.
+    pub families: Vec<String>,
     /// The `identity` field.
     #[serde(default)]
     pub identity: Identity,
+    /// The `name` field.
+    pub name: String,
+    /// The `section` field.
+    pub section: String,
+    /// The `title` field.
+    pub title: String,
     /// The `workflows` field.
     pub workflows: Vec<String>,
 }
@@ -244,12 +244,12 @@ pub struct Row {
 /// The `Identity` struct.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Identity {
-    /// The `driver` field.
-    #[serde(default)]
-    pub driver: String,
     /// The `coverage` field.
     #[serde(default)]
     pub coverage: String,
+    /// The `driver` field.
+    #[serde(default)]
+    pub driver: String,
     /// The `platform_probes` field.
     #[serde(default)]
     pub platform_probes: BTreeMap<String, String>,
@@ -258,19 +258,19 @@ pub struct Identity {
 /// The `ConformanceEntry` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ConformanceEntry {
-    /// The `lang` field.
-    pub lang: String,
     /// The `capability` field.
     pub capability: String,
-    /// The `platform` field.
-    pub platform: String,
-    /// The `status` field.
-    pub status: String,
-    /// The `reason` field.
-    pub reason: String,
     /// The `label` field.
     #[serde(default)]
     pub label: String,
+    /// The `lang` field.
+    pub lang: String,
+    /// The `platform` field.
+    pub platform: String,
+    /// The `reason` field.
+    pub reason: String,
+    /// The `status` field.
+    pub status: String,
 }
 
 /// The `Conformance` struct.
@@ -285,61 +285,61 @@ pub struct Conformance {
 /// The `Support` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Support {
-    /// The `family` field.
-    pub family: String,
     /// The `capability` field.
     pub capability: String,
-    /// The `tool` field.
-    pub tool: String,
+    /// The `family` field.
+    pub family: String,
     /// The `platforms` field.
     pub platforms: Vec<String>,
+    /// The `tool` field.
+    pub tool: String,
 }
 
 /// The `Facts` struct.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Facts {
-    /// The `platforms` field.
-    pub platforms: Vec<PlatformFact>,
-    /// The `sections` field.
-    pub sections: Vec<String>,
-    /// The `rows` field.
-    pub rows: Vec<Row>,
-    /// The `conformance` field.
+    /// The `api_compat_tools` field.
     #[serde(default)]
-    pub conformance: Conformance,
-    /// The `quality` field.
-    pub quality: BTreeMap<String, BTreeMap<String, Vec<String>>>,
-    /// The `support` field.
-    pub support: Vec<Support>,
-    /// The `not_applicable` field.
+    pub api_compat_tools: BTreeMap<String, String>,
+    /// The `bench` field.
     #[serde(default)]
-    pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,
-    /// The `platform_not_applicable` field.
-    #[serde(default)]
-    pub platform_not_applicable: BTreeMap<String, BTreeMap<String, String>>,
+    pub bench: BTreeMap<String, String>,
     /// The `compiler_blockers` field.
     #[serde(default)]
     pub compiler_blockers: BTreeMap<String, BTreeMap<String, String>>,
+    /// The `conformance` field.
+    #[serde(default)]
+    pub conformance: Conformance,
+    /// The `dependencies` field.
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, String>,
+    /// The `fuzz` field.
+    #[serde(default)]
+    pub fuzz: BTreeMap<String, String>,
+    /// The `not_applicable` field.
+    #[serde(default)]
+    pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,
+    /// The `not_languages` field.
+    pub not_languages: Vec<String>,
+    /// The `platform_not_applicable` field.
+    #[serde(default)]
+    pub platform_not_applicable: BTreeMap<String, BTreeMap<String, String>>,
+    /// The `platforms` field.
+    pub platforms: Vec<PlatformFact>,
+    /// The `quality` field.
+    pub quality: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    /// The `rows` field.
+    pub rows: Vec<Row>,
+    /// The `sections` field.
+    pub sections: Vec<String>,
+    /// The `support` field.
+    pub support: Vec<Support>,
     /// The `tool_not_applicable` field.
     #[serde(default)]
     pub tool_not_applicable: ToolNotApplicable,
     /// The `unsupported_constraints` field.
     #[serde(default)]
     pub unsupported_constraints: BTreeMap<String, String>,
-    /// The `dependencies` field.
-    #[serde(default)]
-    pub dependencies: BTreeMap<String, String>,
-    /// The `bench` field.
-    #[serde(default)]
-    pub bench: BTreeMap<String, String>,
-    /// The `fuzz` field.
-    #[serde(default)]
-    pub fuzz: BTreeMap<String, String>,
-    /// The `api_compat_tools` field.
-    #[serde(default)]
-    pub api_compat_tools: BTreeMap<String, String>,
-    /// The `not_languages` field.
-    pub not_languages: Vec<String>,
 }
 
 /// The `Source` trait.
@@ -429,11 +429,11 @@ fn read_labels(
 }
 
 struct Context {
+    check: workflows::CheckJob,
+    extra: BTreeMap<String, (Vec<String>, String)>,
     platforms: Vec<String>,
     row_tests: BTreeMap<String, RowTests>,
-    check: workflows::CheckJob,
     tag_jobs: BTreeMap<String, Vec<String>>,
-    extra: BTreeMap<String, (Vec<String>, String)>,
 }
 
 impl Context {

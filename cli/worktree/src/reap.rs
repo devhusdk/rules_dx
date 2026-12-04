@@ -8,19 +8,19 @@ pub const BUDGET_SECS: u64 = 20;
 /// The `Keep` struct.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Keep {
-    /// The `workspaces` field.
-    pub workspaces: Vec<PathBuf>,
     /// The `roots` field.
     pub roots: Vec<PathBuf>,
+    /// The `workspaces` field.
+    pub workspaces: Vec<PathBuf>,
 }
 
 /// The `Reaped` struct.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Reaped {
-    /// The `servers` field.
-    pub servers: usize,
     /// The `bytes` field.
     pub bytes: u64,
+    /// The `servers` field.
+    pub servers: usize,
 }
 
 impl Keep {

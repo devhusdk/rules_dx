@@ -7,9 +7,9 @@ use std::process::Command;
 #[derive(Debug, PartialEq)]
 struct Args {
     go: PathBuf,
-    tool: PathBuf,
     out: PathBuf,
     rest: Vec<String>,
+    tool: PathBuf,
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {

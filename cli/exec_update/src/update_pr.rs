@@ -44,8 +44,8 @@ pub(super) const BOT_NAME: &str = "github-actions[bot]";
 pub(super) const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
 
 pub(crate) struct Tools {
-    pub git: PathBuf,
     pub forge: Box<dyn Forge>,
+    pub git: PathBuf,
 }
 
 impl Tools {
@@ -207,11 +207,11 @@ fn run(
 }
 
 struct Advisories<'input> {
-    workspace: &'input Path,
-    today: String,
     ecosystems: &'input BTreeMap<String, Ecosystem>,
-    loaded: BTreeMap<&'static str, Vec<Advisory>>,
     errors: Vec<LookupError>,
+    loaded: BTreeMap<&'static str, Vec<Advisory>>,
+    today: String,
+    workspace: &'input Path,
 }
 
 impl Advisories<'_> {
@@ -630,10 +630,10 @@ fn publish(
 
 struct Target<'input> {
     base: &'input str,
-    sha: &'input str,
     existing: Option<u64>,
-    rules: &'input Rules,
     locks: &'input [String],
+    rules: &'input Rules,
+    sha: &'input str,
 }
 
 pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, String)>, DxError> {
@@ -819,9 +819,9 @@ mod tests {
     }
 
     struct Recorder {
-        log: PathBuf,
-        listing: serde_json::Value,
         fail: Option<(String, String)>,
+        listing: serde_json::Value,
+        log: PathBuf,
     }
 
     impl Recorder {
@@ -840,24 +840,11 @@ mod tests {
     }
 
     impl Forge for Recorder {
-        fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
-            self.record("list", format!("pr list --state open --base {base}"))?;
-            Ok(self
-                .listing
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|pr| {
-                    Some(OpenPr {
-                        number: pr.get("number")?.as_u64()?,
-                        head: pr.get("headRefName")?.as_str()?.to_owned(),
-                        cross_repository: pr
-                            .get("isCrossRepository")
-                            .and_then(serde_json::Value::as_bool)
-                            .unwrap_or(false),
-                    })
-                })
-                .collect())
+        fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
+            self.record(
+                "close",
+                format!("pr close {number} --delete-branch {head} --comment {comment}"),
+            )
         }
 
         fn create(
@@ -884,6 +871,26 @@ mod tests {
             )
         }
 
+        fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
+            self.record("list", format!("pr list --state open --base {base}"))?;
+            Ok(self
+                .listing
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|pr| {
+                    Some(OpenPr {
+                        number: pr.get("number")?.as_u64()?,
+                        head: pr.get("headRefName")?.as_str()?.to_owned(),
+                        cross_repository: pr
+                            .get("isCrossRepository")
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false),
+                    })
+                })
+                .collect())
+        }
+
         fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError> {
             let flags = if on {
                 "--auto --squash"
@@ -892,21 +899,14 @@ mod tests {
             };
             self.record("merge", format!("pr merge {number} {flags}"))
         }
-
-        fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
-            self.record(
-                "close",
-                format!("pr close {number} --delete-branch {head} --comment {comment}"),
-            )
-        }
     }
 
     struct Fixture {
         _dir: tempfile::TempDir,
-        work: PathBuf,
+        argv: PathBuf,
         origin: PathBuf,
         tools: Tools,
-        argv: PathBuf,
+        work: PathBuf,
     }
 
     fn fixture(list_output: &str) -> Fixture {

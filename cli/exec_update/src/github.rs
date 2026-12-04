@@ -8,9 +8,9 @@ const MAX_PAGES: usize = 10;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct OpenPr {
-    pub number: u64,
-    pub head: String,
     pub cross_repository: bool,
+    pub head: String,
+    pub number: u64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20,11 +20,11 @@ pub(super) struct Created {
 }
 
 pub(super) trait Forge {
-    fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError>;
+    fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError>;
     fn create(&self, base: &str, head: &str, title: &str, body: &str) -> Result<Created, DxError>;
     fn edit(&self, number: u64, title: &str, body: &str) -> Result<(), DxError>;
+    fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError>;
     fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError>;
-    fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError>;
 }
 
 pub(super) struct GitHub {
@@ -32,12 +32,6 @@ pub(super) struct GitHub {
 }
 
 impl GitHub {
-    pub(super) fn from_env(root: &Path, git: &Path) -> Self {
-        Self {
-            api: Api::from_env(dx_process::github_token(), root, git),
-        }
-    }
-
     fn call(
         &self,
         method: Method,
@@ -64,10 +58,10 @@ impl GitHub {
         )))
     }
 
-    fn repo_url(&self, path: &str) -> Result<String, DxError> {
-        self.api
-            .repo_url(path)
-            .map_err(|error| DxError::failure(error.to_string()))
+    pub(super) fn from_env(root: &Path, git: &Path) -> Self {
+        Self {
+            api: Api::from_env(dx_process::github_token(), root, git),
+        }
     }
 
     fn graphql(&self, query: &str, id: &str) -> Result<(), DxError> {
@@ -84,32 +78,35 @@ impl GitHub {
             None => Ok(()),
         }
     }
+
+    fn repo_url(&self, path: &str) -> Result<String, DxError> {
+        self.api
+            .repo_url(path)
+            .map_err(|error| DxError::failure(error.to_string()))
+    }
 }
 
 const ENABLE_AUTO_MERGE: &str = "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }";
 const DISABLE_AUTO_MERGE: &str = "mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }";
 
 impl Forge for GitHub {
-    fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
-        let repo = self
-            .api
-            .repo()
-            .map_err(|error| DxError::failure(error.to_string()))?
-            .to_owned();
-        let mut found = Vec::new();
-        for page in 1..=MAX_PAGES {
-            let url = self.repo_url(&format!(
-                "/pulls?state=open&base={}&per_page={PAGE}&page={page}",
-                encode(base)
-            ))?;
-            let reply = self.call(Method::Get, &url, None)?;
-            let items = reply.as_array().map_or(&[][..], Vec::as_slice);
-            found.extend(items.iter().filter_map(|pr| open_pr(pr, &repo)));
-            if items.len() < PAGE {
-                break;
-            }
-        }
-        Ok(found)
+    fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
+        let _unused1 = self.call(
+            Method::Post,
+            &self.repo_url(&format!("/issues/{number}/comments"))?,
+            Some(&serde_json::json!({ "body": comment })),
+        )?;
+        let _unused2 = self.call(
+            Method::Patch,
+            &self.repo_url(&format!("/pulls/{number}"))?,
+            Some(&serde_json::json!({ "state": "closed" })),
+        )?;
+        self.call(
+            Method::Delete,
+            &self.repo_url(&format!("/git/refs/heads/{}", encode_path(head)))?,
+            None,
+        )
+        .map(drop)
     }
 
     fn create(&self, base: &str, head: &str, title: &str, body: &str) -> Result<Created, DxError> {
@@ -139,6 +136,28 @@ impl Forge for GitHub {
         .map(drop)
     }
 
+    fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
+        let repo = self
+            .api
+            .repo()
+            .map_err(|error| DxError::failure(error.to_string()))?
+            .to_owned();
+        let mut found = Vec::new();
+        for page in 1..=MAX_PAGES {
+            let url = self.repo_url(&format!(
+                "/pulls?state=open&base={}&per_page={PAGE}&page={page}",
+                encode(base)
+            ))?;
+            let reply = self.call(Method::Get, &url, None)?;
+            let items = reply.as_array().map_or(&[][..], Vec::as_slice);
+            found.extend(items.iter().filter_map(|pr| open_pr(pr, &repo)));
+            if items.len() < PAGE {
+                break;
+            }
+        }
+        Ok(found)
+    }
+
     fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError> {
         let pull = self.call(
             Method::Get,
@@ -157,25 +176,6 @@ impl Forge for GitHub {
             },
             id,
         )
-    }
-
-    fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
-        let _unused1 = self.call(
-            Method::Post,
-            &self.repo_url(&format!("/issues/{number}/comments"))?,
-            Some(&serde_json::json!({ "body": comment })),
-        )?;
-        let _unused2 = self.call(
-            Method::Patch,
-            &self.repo_url(&format!("/pulls/{number}"))?,
-            Some(&serde_json::json!({ "state": "closed" })),
-        )?;
-        self.call(
-            Method::Delete,
-            &self.repo_url(&format!("/git/refs/heads/{}", encode_path(head)))?,
-            None,
-        )
-        .map(drop)
     }
 }
 

@@ -13,14 +13,14 @@ pub const SCHEMA: &str = "dx-component-meta/1";
 /// The caller-provided identity of one shard.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
+    /// The `config` field.
+    pub config: String,
     /// The `language` field.
     pub language: String,
     /// The `package` field.
     pub package: String,
     /// The `source_prefix` field.
     pub source_prefix: String,
-    /// The `config` field.
-    pub config: String,
 }
 
 /// Converts one metadata document into a shard, sorted by symbol id.
@@ -194,13 +194,13 @@ fn component_symbols(
 }
 
 struct Draft<'input> {
+    display: String,
+    doc: String,
     id: String,
     kind: SymbolKind,
-    signature: String,
-    doc: String,
     node: &'input Value,
-    display: String,
     parent: Option<String>,
+    signature: String,
 }
 
 fn doc(node: &Value) -> String {

@@ -8,8 +8,8 @@ const FIREFOX: &str = "DX_FIREFOX";
 const USER_SITE: &str = "DX_USER_SITE";
 
 pub struct Server {
-    port: u16,
     _site: Handle,
+    port: u16,
 }
 
 impl Server {

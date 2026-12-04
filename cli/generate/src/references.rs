@@ -4,8 +4,8 @@ use crate::GenerateError;
 use crate::tools_gen::ToolConfig;
 
 pub struct Reference {
-    pub label: String,
     pub export: Option<String>,
+    pub label: String,
 }
 
 pub fn targets(config: &ToolConfig, text: &str) -> Vec<String> {

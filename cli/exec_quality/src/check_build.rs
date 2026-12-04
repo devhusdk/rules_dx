@@ -15,37 +15,52 @@ use std::rc::Rc;
 
 /// The `SharedChecks` struct.
 pub struct SharedChecks {
-    pending: Vec<QualityRequest>,
     build: Option<SharedBuild>,
+    pending: Vec<QualityRequest>,
 }
 
 struct SharedBuild {
-    bep: PathBuf,
-    events: Option<Rc<dx_bep::OutputEvents>>,
-    members: Vec<Member>,
     bazel_options: Vec<String>,
+    bep: PathBuf,
     code: i32,
+    events: Option<Rc<dx_bep::OutputEvents>>,
     failing: Option<BTreeSet<Failing>>,
+    members: Vec<Member>,
     unread: usize,
 }
 
 struct Member {
-    command: Command,
     aspects: BTreeSet<String>,
+    command: Command,
     resolved: ResolvedScope,
 }
 
 type Failing = (Option<String>, Option<String>);
 
 pub(crate) struct SharedRead {
+    pub actions: Option<ActionCounts>,
     pub bep: PathBuf,
+    pub code: i32,
     pub events: Option<Rc<dx_bep::OutputEvents>>,
     pub foreign: Foreign,
-    pub code: i32,
-    pub actions: Option<ActionCounts>,
 }
 
 impl SharedChecks {
+    fn discard(&mut self) {
+        if let Some(build) = self.build.take() {
+            dx_atomic_fs::discard_file(&build.bep);
+        }
+    }
+
+    pub(crate) fn finish_read(&mut self) {
+        if let Some(build) = &mut self.build {
+            build.unread = build.unread.saturating_sub(1);
+            if build.unread == 0 {
+                self.discard();
+            }
+        }
+    }
+
     /// The `new` function.
     #[inline]
     pub fn new(request: &UmbrellaRequest) -> Self {
@@ -102,21 +117,6 @@ impl SharedChecks {
             code: build.phase_code(request.command),
             actions,
         }))
-    }
-
-    pub(crate) fn finish_read(&mut self) {
-        if let Some(build) = &mut self.build {
-            build.unread = build.unread.saturating_sub(1);
-            if build.unread == 0 {
-                self.discard();
-            }
-        }
-    }
-
-    fn discard(&mut self) {
-        if let Some(build) = self.build.take() {
-            dx_atomic_fs::discard_file(&build.bep);
-        }
     }
 }
 
@@ -187,6 +187,46 @@ fn union_scope(members: &[(Command, ResolvedScope)]) -> Option<ResolvedScope> {
 }
 
 impl SharedBuild {
+    fn foreign(&self, command: Command) -> Foreign {
+        let (own, others): (Vec<&Member>, Vec<&Member>) = self
+            .members
+            .iter()
+            .partition(|member| member.command == command);
+        let own_aspects: BTreeSet<&String> = own
+            .iter()
+            .flat_map(|member| member.aspects.iter())
+            .collect();
+        let own_labels: BTreeSet<String> = own
+            .iter()
+            .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
+            .collect();
+        Foreign {
+            aspects: others
+                .iter()
+                .flat_map(|member| member.aspects.iter())
+                .filter(|aspect| !own_aspects.contains(aspect))
+                .cloned()
+                .collect(),
+            labels: others
+                .iter()
+                .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
+                .filter(|label| !own_labels.contains(label))
+                .collect(),
+        }
+    }
+
+    fn phase_code(&self, command: Command) -> i32 {
+        if self.code == 0 {
+            return 0;
+        }
+        let foreign = self.foreign(command);
+        let owns = |(label, aspect): &Failing| !foreign.covers(label.as_deref(), aspect.as_deref());
+        match &self.failing {
+            Some(failing) if !failing.iter().any(owns) => 0,
+            Some(_) | None => self.code,
+        }
+    }
+
     fn run(
         members: &[(Command, ResolvedScope)],
         request: &QualityRequest,
@@ -264,46 +304,6 @@ impl SharedBuild {
             .iter()
             .any(|member| member.command == request.command && member.resolved == *resolved)
             && self.bazel_options == request.bazel_options
-    }
-
-    fn foreign(&self, command: Command) -> Foreign {
-        let (own, others): (Vec<&Member>, Vec<&Member>) = self
-            .members
-            .iter()
-            .partition(|member| member.command == command);
-        let own_aspects: BTreeSet<&String> = own
-            .iter()
-            .flat_map(|member| member.aspects.iter())
-            .collect();
-        let own_labels: BTreeSet<String> = own
-            .iter()
-            .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
-            .collect();
-        Foreign {
-            aspects: others
-                .iter()
-                .flat_map(|member| member.aspects.iter())
-                .filter(|aspect| !own_aspects.contains(aspect))
-                .cloned()
-                .collect(),
-            labels: others
-                .iter()
-                .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
-                .filter(|label| !own_labels.contains(label))
-                .collect(),
-        }
-    }
-
-    fn phase_code(&self, command: Command) -> i32 {
-        if self.code == 0 {
-            return 0;
-        }
-        let foreign = self.foreign(command);
-        let owns = |(label, aspect): &Failing| !foreign.covers(label.as_deref(), aspect.as_deref());
-        match &self.failing {
-            Some(failing) if !failing.iter().any(owns) => 0,
-            Some(_) | None => self.code,
-        }
     }
 }
 

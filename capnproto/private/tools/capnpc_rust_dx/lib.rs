@@ -21,11 +21,11 @@ const STD_SCHEMA: &str = "capnp/schema.capnp";
 #[derive(Debug, Default)]
 struct Args {
     capnp: PathBuf,
-    root: PathBuf,
     import_paths: Vec<PathBuf>,
     out: PathBuf,
     own: Vec<String>,
     provide: BTreeMap<String, String>,
+    root: PathBuf,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {

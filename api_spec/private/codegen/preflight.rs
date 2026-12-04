@@ -4,8 +4,8 @@ use std::fs;
 use quality_adapter::api_spec_preflight::{check_root, openapi_root_problem};
 
 struct Args {
-    root: String,
     docs: Vec<(String, String)>,
+    root: String,
     stamp: String,
 }
 

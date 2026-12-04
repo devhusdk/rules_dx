@@ -33,12 +33,12 @@ const KIND_REFERENCE: u64 = 4_194_304;
 /// The identity and location inputs of one extraction.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
+    /// The `config` field.
+    pub config: String,
     /// The `package` field.
     pub package: String,
     /// The `source_prefix` field.
     pub source_prefix: String,
-    /// The `config` field.
-    pub config: String,
 }
 
 /// Converts one `TypeDoc` JSON document into a validated IR shard.
@@ -133,23 +133,144 @@ fn qualify(parent: &str, name: &str) -> String {
 }
 
 struct Walker<'input> {
-    settings: &'input Settings,
-    names: BTreeMap<i64, String>,
-    symbols: Vec<Symbol>,
-    pending: Vec<(Value, String)>,
     aliases: Vec<(String, String)>,
+    names: BTreeMap<i64, String>,
+    pending: Vec<(Value, String)>,
+    settings: &'input Settings,
+    symbols: Vec<Symbol>,
 }
 
 struct Draft {
-    qualified: String,
     kind: SymbolKind,
-    signature: String,
     parent: String,
+    qualified: String,
+    signature: String,
 }
 
 impl Walker<'_> {
-    fn id(&self, qualified: &str) -> String {
-        format!("{LANGUAGE}:{}:{qualified}", self.settings.package)
+    fn build(
+        &self,
+        node: &Value,
+        signature: Option<&Value>,
+        draft: Draft,
+    ) -> Result<Symbol, String> {
+        let commented = signature.unwrap_or(node);
+        let comment = commented.get("comment").or_else(|| node.get("comment"));
+        let mut doc = comment
+            .map(|comment| comment_text(list(comment, "summary")))
+            .unwrap_or_default();
+        let mut examples = Vec::new();
+        if let Some(comment) = comment {
+            for tag in list(comment, "blockTags") {
+                let body = comment_text(list(tag, "content"));
+                match text(tag, "tag") {
+                    "@example" => examples.push(body),
+                    "@deprecated" => write!(doc, "\n\n**Deprecated:** {body}").unwrap_or_default(),
+                    "@remarks" => write!(doc, "\n\n{body}").unwrap_or_default(),
+                    _ => {}
+                }
+            }
+        }
+        let doc = doc.trim().to_owned();
+        let source = signature
+            .and_then(|text_value| list(text_value, "sources").first())
+            .or_else(|| list(node, "sources").first())
+            .ok_or_else(|| format!("TypeDoc symbol '{}' has no sources entry", draft.qualified))
+            .and_then(|source| self.source(source))
+            .map(Some)?;
+        let parent_ids = member_of(self, &draft.parent);
+        Ok(Symbol {
+            id: self.id(&draft.qualified),
+            kind: draft.kind as i32,
+            signature_text: draft.signature,
+            doc_markdown: doc,
+            params: Vec::new(),
+            returns: None,
+            examples,
+            source,
+            visibility: Visibility::Public as i32,
+            relations: Some(Relations {
+                member_of: parent_ids,
+                implements: Vec::new(),
+                reexported_as: Vec::new(),
+            }),
+            extensions: vec![Extension {
+                key: KEY_CONFIG.to_owned(),
+                value: self.settings.config.clone().into_bytes(),
+            }],
+            display_name: String::new(),
+        })
+    }
+
+    fn callable(&mut self, node: &Value, parent: &str, kind: u64) -> Result<(), String> {
+        let signatures = list(node, "signatures");
+        if signatures.is_empty() {
+            return Err(format!(
+                "TypeDoc reflection '{}' has no signatures",
+                qualify(parent, text(node, "name"))
+            ));
+        }
+        let name = text(node, "name");
+        let qualified = qualify(parent, name);
+        let symbol_kind = if kind == KIND_FUNCTION {
+            SymbolKind::Function
+        } else {
+            SymbolKind::Method
+        };
+        for (index, signature) in signatures.iter().enumerate() {
+            let line = match kind {
+                KIND_FUNCTION => format!(
+                    "{}function {}",
+                    if flag(node, "isAbstract") {
+                        "abstract "
+                    } else {
+                        ""
+                    },
+                    call_signature(signature)?
+                ),
+                KIND_CONSTRUCTOR => format!(
+                    "constructor{}{}",
+                    type_parameters(signature)?,
+                    parameters(signature)?
+                ),
+                _ => format!("{}{}", modifiers(node), method_signature(node, signature)?),
+            };
+            let suffixed = if signatures.len() > 1 {
+                format!("{qualified}#{}", index + 1)
+            } else {
+                qualified.clone()
+            };
+            let draft = Draft {
+                qualified: suffixed,
+                kind: symbol_kind,
+                signature: line,
+                parent: parent.to_owned(),
+            };
+            let mut symbol = self.build(node, Some(signature), draft)?;
+            if kind != KIND_CONSTRUCTOR
+                && let Some(ty) = signature.get("type")
+            {
+                let returns_doc = block(signature, "@returns").unwrap_or_default();
+                symbol.returns = Some(Returns {
+                    r#type: render_type(ty)?,
+                    doc: returns_doc,
+                });
+            }
+            symbol.params = list(signature, "parameters")
+                .iter()
+                .map(|parameter| {
+                    Ok(Param {
+                        name: text(parameter, "name").to_owned(),
+                        r#type: render_type(parameter.get("type").ok_or_else(|| {
+                            format!("parameter '{}' has no type", text(parameter, "name"))
+                        })?)?,
+                        doc: summary(parameter),
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            self.symbols.push(symbol);
+        }
+        Ok(())
     }
 
     fn children(&mut self, node: &Value, parent: &str) -> Result<(), String> {
@@ -268,112 +389,8 @@ impl Walker<'_> {
         }
     }
 
-    fn callable(&mut self, node: &Value, parent: &str, kind: u64) -> Result<(), String> {
-        let signatures = list(node, "signatures");
-        if signatures.is_empty() {
-            return Err(format!(
-                "TypeDoc reflection '{}' has no signatures",
-                qualify(parent, text(node, "name"))
-            ));
-        }
-        let name = text(node, "name");
-        let qualified = qualify(parent, name);
-        let symbol_kind = if kind == KIND_FUNCTION {
-            SymbolKind::Function
-        } else {
-            SymbolKind::Method
-        };
-        for (index, signature) in signatures.iter().enumerate() {
-            let line = match kind {
-                KIND_FUNCTION => format!(
-                    "{}function {}",
-                    if flag(node, "isAbstract") {
-                        "abstract "
-                    } else {
-                        ""
-                    },
-                    call_signature(signature)?
-                ),
-                KIND_CONSTRUCTOR => format!(
-                    "constructor{}{}",
-                    type_parameters(signature)?,
-                    parameters(signature)?
-                ),
-                _ => format!("{}{}", modifiers(node), method_signature(node, signature)?),
-            };
-            let suffixed = if signatures.len() > 1 {
-                format!("{qualified}#{}", index + 1)
-            } else {
-                qualified.clone()
-            };
-            let draft = Draft {
-                qualified: suffixed,
-                kind: symbol_kind,
-                signature: line,
-                parent: parent.to_owned(),
-            };
-            let mut symbol = self.build(node, Some(signature), draft)?;
-            if kind != KIND_CONSTRUCTOR
-                && let Some(ty) = signature.get("type")
-            {
-                let returns_doc = block(signature, "@returns").unwrap_or_default();
-                symbol.returns = Some(Returns {
-                    r#type: render_type(ty)?,
-                    doc: returns_doc,
-                });
-            }
-            symbol.params = list(signature, "parameters")
-                .iter()
-                .map(|parameter| {
-                    Ok(Param {
-                        name: text(parameter, "name").to_owned(),
-                        r#type: render_type(parameter.get("type").ok_or_else(|| {
-                            format!("parameter '{}' has no type", text(parameter, "name"))
-                        })?)?,
-                        doc: summary(parameter),
-                    })
-                })
-                .collect::<Result<Vec<_>, String>>()?;
-            self.symbols.push(symbol);
-        }
-        Ok(())
-    }
-
-    fn references(&mut self) -> Result<(), String> {
-        let pending = mem::take(&mut self.pending);
-        for (node, parent) in &pending {
-            self.reference(node, parent)?;
-        }
-        self.link_aliases()?;
-        Ok(())
-    }
-
-    fn reference(&mut self, node: &Value, parent: &str) -> Result<(), String> {
-        let name = text(node, "name");
-        let target = node
-            .get("target")
-            .and_then(Value::as_i64)
-            .and_then(|id| self.names.get(&id).cloned())
-            .ok_or_else(|| {
-                format!(
-                    "re-export '{}' does not resolve to a documented symbol",
-                    qualify(parent, name)
-                )
-            })?;
-        let mut target_id = self.id(&target);
-        if !self
-            .symbols
-            .iter()
-            .any(|text_value| text_value.id == target_id)
-        {
-            let first = format!("{target_id}#1");
-            if self.symbols.iter().any(|text_value| text_value.id == first) {
-                target_id = first;
-            }
-        }
-        let alias = self.id(&qualify(parent, name));
-        self.aliases.push((target_id, alias));
-        Ok(())
+    fn id(&self, qualified: &str) -> String {
+        format!("{LANGUAGE}:{}:{qualified}", self.settings.package)
     }
 
     fn link_aliases(&mut self) -> Result<(), String> {
@@ -406,58 +423,41 @@ impl Walker<'_> {
         Ok(())
     }
 
-    fn build(
-        &self,
-        node: &Value,
-        signature: Option<&Value>,
-        draft: Draft,
-    ) -> Result<Symbol, String> {
-        let commented = signature.unwrap_or(node);
-        let comment = commented.get("comment").or_else(|| node.get("comment"));
-        let mut doc = comment
-            .map(|comment| comment_text(list(comment, "summary")))
-            .unwrap_or_default();
-        let mut examples = Vec::new();
-        if let Some(comment) = comment {
-            for tag in list(comment, "blockTags") {
-                let body = comment_text(list(tag, "content"));
-                match text(tag, "tag") {
-                    "@example" => examples.push(body),
-                    "@deprecated" => write!(doc, "\n\n**Deprecated:** {body}").unwrap_or_default(),
-                    "@remarks" => write!(doc, "\n\n{body}").unwrap_or_default(),
-                    _ => {}
-                }
+    fn reference(&mut self, node: &Value, parent: &str) -> Result<(), String> {
+        let name = text(node, "name");
+        let target = node
+            .get("target")
+            .and_then(Value::as_i64)
+            .and_then(|id| self.names.get(&id).cloned())
+            .ok_or_else(|| {
+                format!(
+                    "re-export '{}' does not resolve to a documented symbol",
+                    qualify(parent, name)
+                )
+            })?;
+        let mut target_id = self.id(&target);
+        if !self
+            .symbols
+            .iter()
+            .any(|text_value| text_value.id == target_id)
+        {
+            let first = format!("{target_id}#1");
+            if self.symbols.iter().any(|text_value| text_value.id == first) {
+                target_id = first;
             }
         }
-        let doc = doc.trim().to_owned();
-        let source = signature
-            .and_then(|text_value| list(text_value, "sources").first())
-            .or_else(|| list(node, "sources").first())
-            .ok_or_else(|| format!("TypeDoc symbol '{}' has no sources entry", draft.qualified))
-            .and_then(|source| self.source(source))
-            .map(Some)?;
-        let parent_ids = member_of(self, &draft.parent);
-        Ok(Symbol {
-            id: self.id(&draft.qualified),
-            kind: draft.kind as i32,
-            signature_text: draft.signature,
-            doc_markdown: doc,
-            params: Vec::new(),
-            returns: None,
-            examples,
-            source,
-            visibility: Visibility::Public as i32,
-            relations: Some(Relations {
-                member_of: parent_ids,
-                implements: Vec::new(),
-                reexported_as: Vec::new(),
-            }),
-            extensions: vec![Extension {
-                key: KEY_CONFIG.to_owned(),
-                value: self.settings.config.clone().into_bytes(),
-            }],
-            display_name: String::new(),
-        })
+        let alias = self.id(&qualify(parent, name));
+        self.aliases.push((target_id, alias));
+        Ok(())
+    }
+
+    fn references(&mut self) -> Result<(), String> {
+        let pending = mem::take(&mut self.pending);
+        for (node, parent) in &pending {
+            self.reference(node, parent)?;
+        }
+        self.link_aliases()?;
+        Ok(())
     }
 
     fn source(&self, source: &Value) -> Result<SourceRef, String> {

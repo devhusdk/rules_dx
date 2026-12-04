@@ -58,12 +58,12 @@ impl dx_apply::FileSystem for FailingWrites {
 
 /// The `QualityWorkspace` struct.
 pub struct QualityWorkspace {
-    /// The `workspace` field.
-    pub workspace: PathBuf,
+    _temp_guard: dx_test_scratch::TempDir,
+    _workspace_guard: dx_test_scratch::TempDir,
     /// The `temp` field.
     pub temp: PathBuf,
-    _workspace_guard: dx_test_scratch::TempDir,
-    _temp_guard: dx_test_scratch::TempDir,
+    /// The `workspace` field.
+    pub workspace: PathBuf,
 }
 
 impl QualityWorkspace {
@@ -81,10 +81,18 @@ impl QualityWorkspace {
         }
     }
 
-    /// The `write_source` function.
+    /// The `replacement` function.
+    #[must_use]
     #[inline]
-    pub fn write_source(&self, path: &str, text: &str) {
-        write_source(&self.workspace, path, text);
+    pub fn replacement(&self, replacement: &[u8]) -> proto::FileEdits {
+        replacement_in(&self.workspace, "src/a.py", replacement)
+    }
+
+    /// The `replacement_in` function.
+    #[must_use]
+    #[inline]
+    pub fn replacement_in(&self, path: &str, replacement: &[u8]) -> proto::FileEdits {
+        replacement_in(&self.workspace, path, replacement)
     }
 
     /// The `valid_result` function.
@@ -98,18 +106,10 @@ impl QualityWorkspace {
         valid_result(&self.workspace, initial, replacements)
     }
 
-    /// The `replacement` function.
-    #[must_use]
+    /// The `write_source` function.
     #[inline]
-    pub fn replacement(&self, replacement: &[u8]) -> proto::FileEdits {
-        replacement_in(&self.workspace, "src/a.py", replacement)
-    }
-
-    /// The `replacement_in` function.
-    #[must_use]
-    #[inline]
-    pub fn replacement_in(&self, path: &str, replacement: &[u8]) -> proto::FileEdits {
-        replacement_in(&self.workspace, path, replacement)
+    pub fn write_source(&self, path: &str, text: &str) {
+        write_source(&self.workspace, path, text);
     }
 }
 

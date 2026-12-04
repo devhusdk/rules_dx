@@ -70,14 +70,14 @@ pub struct AddRequest {
 /// The `Added` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Added {
-    /// The `slot` field.
-    pub slot: u32,
+    /// The `base` field.
+    pub base: Option<String>,
     /// The `path` field.
     pub path: PathBuf,
     /// The `reused` field.
     pub reused: bool,
-    /// The `base` field.
-    pub base: Option<String>,
+    /// The `slot` field.
+    pub slot: u32,
     /// The `warnings` field.
     pub warnings: Vec<Warning>,
 }
@@ -93,24 +93,24 @@ pub struct Warning {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Reclaim {
-    pub warning: Warning,
     pub removed: bool,
     pub skipped: bool,
+    pub warning: Warning,
 }
 
 /// The `Released` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Released {
-    /// The `slot` field.
-    pub slot: Option<u32>,
-    /// The `path` field.
-    pub path: PathBuf,
-    /// The `branch` field.
-    pub branch: Option<String>,
     /// The `already_free` field.
     pub already_free: bool,
+    /// The `branch` field.
+    pub branch: Option<String>,
+    /// The `path` field.
+    pub path: PathBuf,
     /// The `removed` field.
     pub removed: bool,
+    /// The `slot` field.
+    pub slot: Option<u32>,
     /// The `warnings` field.
     pub warnings: Vec<Warning>,
 }
@@ -118,54 +118,54 @@ pub struct Released {
 /// The `Row` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
-    /// The `slot` field.
-    pub slot: Option<u32>,
-    /// The `path` field.
-    pub path: PathBuf,
     /// The `branch` field.
     pub branch: Option<String>,
-    /// The `holder` field.
-    pub holder: Option<String>,
-    /// The `state` field.
-    pub state: State,
-    /// The `reason` field.
-    pub reason: Option<&'static str>,
-    /// The `server` field.
-    pub server: bool,
     /// The `busy` field.
     pub busy: bool,
     /// The `disk_bytes` field.
     pub disk_bytes: Option<u64>,
+    /// The `holder` field.
+    pub holder: Option<String>,
+    /// The `path` field.
+    pub path: PathBuf,
     /// The `prunable` field.
     pub prunable: bool,
+    /// The `reason` field.
+    pub reason: Option<&'static str>,
+    /// The `server` field.
+    pub server: bool,
+    /// The `slot` field.
+    pub slot: Option<u32>,
+    /// The `state` field.
+    pub state: State,
 }
 
 /// The `Listing` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listing {
+    /// The `disk_bytes` field.
+    pub disk_bytes: Option<u64>,
+    /// The `disk_cache_bytes` field.
+    pub disk_cache_bytes: Option<u64>,
     /// The `rows` field.
     pub rows: Vec<Row>,
     /// The `servers` field.
     pub servers: u64,
     /// The `servers_rss_bytes` field.
     pub servers_rss_bytes: u64,
-    /// The `disk_bytes` field.
-    pub disk_bytes: Option<u64>,
-    /// The `disk_cache_bytes` field.
-    pub disk_cache_bytes: Option<u64>,
 }
 
 /// The `PruneSlot` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneSlot {
-    /// The `slot` field.
-    pub slot: u32,
-    /// The `path` field.
-    pub path: PathBuf,
-    /// The `idle_days` field.
-    pub idle_days: u64,
     /// The `bytes` field.
     pub bytes: u64,
+    /// The `idle_days` field.
+    pub idle_days: u64,
+    /// The `path` field.
+    pub path: PathBuf,
+    /// The `slot` field.
+    pub slot: u32,
 }
 
 /// The `BaseOwner` enum.
@@ -192,36 +192,36 @@ impl BaseOwner {
 /// The `PruneBase` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneBase {
-    /// The `dir` field.
-    pub dir: PathBuf,
-    /// The `workspace` field.
-    pub workspace: PathBuf,
     /// The `bytes` field.
     pub bytes: u64,
+    /// The `dir` field.
+    pub dir: PathBuf,
     /// The `owner` field.
     pub owner: BaseOwner,
+    /// The `workspace` field.
+    pub workspace: PathBuf,
 }
 
 /// The `PruneCache` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneCache {
-    /// The `slot` field.
-    pub slot: u32,
-    /// The `path` field.
-    pub path: PathBuf,
     /// The `bytes` field.
     pub bytes: u64,
+    /// The `path` field.
+    pub path: PathBuf,
+    /// The `slot` field.
+    pub slot: u32,
 }
 
 /// The `PruneSkippedCache` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneSkippedCache {
-    /// The `slot` field.
-    pub slot: u32,
     /// The `path` field.
     pub path: PathBuf,
     /// The `reason` field.
     pub reason: &'static str,
+    /// The `slot` field.
+    pub slot: u32,
 }
 
 /// The `PruneKeptBase` struct.
@@ -229,32 +229,32 @@ pub struct PruneSkippedCache {
 pub struct PruneKeptBase {
     /// The `dir` field.
     pub dir: PathBuf,
-    /// The `workspace` field.
-    pub workspace: PathBuf,
     /// The `owner` field.
     pub owner: BaseOwner,
     /// The `reason` field.
     pub reason: &'static str,
+    /// The `workspace` field.
+    pub workspace: PathBuf,
 }
 
 /// The `PruneExternal` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneExternal {
-    /// The `path` field.
-    pub path: PathBuf,
     /// The `branch` field.
     pub branch: Option<String>,
     /// The `bytes` field.
     pub bytes: u64,
+    /// The `path` field.
+    pub path: PathBuf,
 }
 
 /// The `PruneKept` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneKept {
-    /// The `path` field.
-    pub path: PathBuf,
     /// The `branch` field.
     pub branch: Option<String>,
+    /// The `path` field.
+    pub path: PathBuf,
     /// The `reason` field.
     pub reason: &'static str,
 }
@@ -262,80 +262,69 @@ pub struct PruneKept {
 /// The `PruneDownloads` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneDownloads {
+    /// The `bytes` field.
+    pub bytes: u64,
     /// The `cache` field.
     pub cache: PathBuf,
     /// The `entries` field.
     pub entries: Vec<Download>,
-    /// The `bytes` field.
-    pub bytes: u64,
 }
 
 /// The `PruneSkippedSlot` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneSkippedSlot {
-    /// The `slot` field.
-    pub slot: u32,
     /// The `path` field.
     pub path: PathBuf,
     /// The `reason` field.
     pub reason: &'static str,
+    /// The `slot` field.
+    pub slot: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Applied {
     pub kept: Vec<PruneKept>,
-    pub skipped_slots: Vec<PruneSkippedSlot>,
     pub skipped_bases: Vec<PruneKeptBase>,
     pub skipped_caches: Vec<PruneSkippedCache>,
+    pub skipped_slots: Vec<PruneSkippedSlot>,
     pub used_downloads: Vec<PathBuf>,
 }
 
 /// The `Pruned` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Pruned {
-    /// The `plan` field.
-    pub plan: PrunePlan,
     /// The `kept` field.
     pub kept: Vec<PruneKept>,
-    /// The `skipped_slots` field.
-    pub skipped_slots: Vec<PruneSkippedSlot>,
+    /// The `plan` field.
+    pub plan: PrunePlan,
     /// The `skipped_bases` field.
     pub skipped_bases: Vec<PruneKeptBase>,
     /// The `skipped_caches` field.
     pub skipped_caches: Vec<PruneSkippedCache>,
+    /// The `skipped_slots` field.
+    pub skipped_slots: Vec<PruneSkippedSlot>,
 }
 
 /// The `PrunePlan` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PrunePlan {
-    /// The `slots` field.
-    pub slots: Vec<PruneSlot>,
-    /// The `externals` field.
-    pub externals: Vec<PruneExternal>,
     /// The `bases` field.
     pub bases: Vec<PruneBase>,
     /// The `caches` field.
     pub caches: Vec<PruneCache>,
+    /// The `downloads` field.
+    pub downloads: Vec<PruneDownloads>,
+    /// The `externals` field.
+    pub externals: Vec<PruneExternal>,
     /// The `kept_bases` field.
     pub kept_bases: Vec<PruneKeptBase>,
     /// The `kept_externals` field.
     pub kept_externals: Vec<PruneKept>,
-    /// The `downloads` field.
-    pub downloads: Vec<PruneDownloads>,
+    /// The `slots` field.
+    pub slots: Vec<PruneSlot>,
 }
 
 impl PrunePlan {
-    /// The `is_empty` function.
-    #[must_use]
-    #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.slots.is_empty()
-            && self.externals.is_empty()
-            && self.bases.is_empty()
-            && self.caches.is_empty()
-            && self.downloads.is_empty()
-    }
-
     /// The `bytes` function.
     #[must_use]
     #[inline]
@@ -353,6 +342,17 @@ impl PrunePlan {
                 .iter()
                 .map(|downloads| downloads.bytes)
                 .sum::<u64>()
+    }
+
+    /// The `is_empty` function.
+    #[must_use]
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.slots.is_empty()
+            && self.externals.is_empty()
+            && self.bases.is_empty()
+            && self.caches.is_empty()
+            && self.downloads.is_empty()
     }
 }
 
@@ -413,8 +413,8 @@ fn hold_known(pool: &Pool, host: &dyn Host, record: &Record, busy: bool) -> Hold
 
 struct SurplusLimit {
     keep: u32,
-    total: usize,
     low_disk: bool,
+    total: usize,
 }
 
 const SCAN_EXTRA: usize = 4;
@@ -2406,8 +2406,8 @@ pub fn size(bytes: u64) -> String {
 
 #[derive(Debug, Default)]
 struct Leftover {
-    slot: Option<&'static str>,
     bases: Vec<OutputBase>,
+    slot: Option<&'static str>,
 }
 
 fn delete_slot(

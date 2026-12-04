@@ -32,6 +32,13 @@ pub enum Dialect {
 }
 
 impl Dialect {
+    fn event(self) -> &'static str {
+        match self {
+            Self::Claude | Self::Cursor => "PreToolUse",
+            Self::Gemini => "BeforeTool",
+        }
+    }
+
     /// The `of` function.
     #[inline]
     pub fn of(input: &Value) -> Self {
@@ -41,22 +48,6 @@ impl Dialect {
             Self::Cursor
         } else {
             Self::Claude
-        }
-    }
-
-    fn session(self, input: &Value) -> Option<String> {
-        match self {
-            Self::Claude => None,
-            Self::Cursor | Self::Gemini => {
-                field(input, "session_id").or_else(|| field(input, "conversation_id"))
-            }
-        }
-    }
-
-    fn event(self) -> &'static str {
-        match self {
-            Self::Claude | Self::Cursor => "PreToolUse",
-            Self::Gemini => "BeforeTool",
         }
     }
 
@@ -71,6 +62,15 @@ impl Dialect {
                 field: updated,
             }
         })
+    }
+
+    fn session(self, input: &Value) -> Option<String> {
+        match self {
+            Self::Claude => None,
+            Self::Cursor | Self::Gemini => {
+                field(input, "session_id").or_else(|| field(input, "conversation_id"))
+            }
+        }
     }
 }
 
@@ -405,8 +405,8 @@ const GIT_VALUES: &[&str] = &[
 ];
 
 struct Wrapper {
-    values: &'static [&'static str],
     positionals: usize,
+    values: &'static [&'static str],
 }
 
 fn wrapper_values(word: &str) -> Option<Wrapper> {
@@ -515,17 +515,16 @@ fn program<'life_a>(words: &'life_a [&'life_a str]) -> &'life_a [&'life_a str] {
 #[derive(Default)]
 struct Commands {
     done: Vec<Vec<String>>,
-    words: Vec<String>,
     word: Option<String>,
+    words: Vec<String>,
 }
 
 impl Commands {
-    fn push(&mut self, ch: char) {
-        self.word.get_or_insert_with(String::new).push(ch);
-    }
-
-    fn mark(&mut self) {
-        let _unused3 = self.word.get_or_insert_with(String::new);
+    fn end_command(&mut self) {
+        self.end_word();
+        if !self.words.is_empty() {
+            self.done.push(mem::take(&mut self.words));
+        }
     }
 
     fn end_word(&mut self) {
@@ -534,11 +533,12 @@ impl Commands {
         }
     }
 
-    fn end_command(&mut self) {
-        self.end_word();
-        if !self.words.is_empty() {
-            self.done.push(mem::take(&mut self.words));
-        }
+    fn mark(&mut self) {
+        let _unused3 = self.word.get_or_insert_with(String::new);
+    }
+
+    fn push(&mut self, ch: char) {
+        self.word.get_or_insert_with(String::new).push(ch);
     }
 }
 

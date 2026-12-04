@@ -12,22 +12,22 @@ use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
 
 #[derive(Default)]
 struct Staged {
-    tools: Vec<String>,
-    initial: Vec<DiagnosticEvent>,
-    terminal: Vec<DiagnosticEvent>,
+    build_deps: BTreeMap<BuildDepKey, Option<Insert>>,
     changes: Vec<FileChange>,
     digests: Vec<(String, [u8; 32])>,
+    initial: Vec<DiagnosticEvent>,
     originals: Vec<(String, [u8; 32])>,
+    terminal: Vec<DiagnosticEvent>,
+    tools: Vec<String>,
     unstable: Vec<Unstable>,
-    build_deps: BTreeMap<BuildDepKey, Option<Insert>>,
 }
 
 type BuildDepKey = (String, u64, u64, String, Option<String>, String);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Insert {
-    target: String,
     label: String,
+    target: String,
 }
 
 #[expect(
@@ -89,10 +89,10 @@ impl Staged {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unstable {
-    pub label: String,
     pub configuration: Option<String>,
-    pub producer: String,
     pub convergence: &'static str,
+    pub label: String,
+    pub producer: String,
     pub rounds: u32,
     pub tools: Vec<String>,
 }
@@ -173,31 +173,20 @@ fn stage_result(result: &proto::QualityResult, workspace: &Path) -> Option<Stage
 }
 
 pub(crate) struct Collected {
-    pub tools: Vec<String>,
-    pub targets: usize,
-    pub initial: Vec<DiagnosticEvent>,
-    pub terminal: Vec<DiagnosticEvent>,
     pub changes: Vec<FileChange>,
-    pub terminal_digests: BTreeMap<String, [u8; 32]>,
-    pub original_digests: BTreeMap<String, [u8; 32]>,
-    pub conflicts: Vec<Conflict>,
-    pub unstable: Vec<Unstable>,
     pub complete: bool,
+    pub conflicts: Vec<Conflict>,
+    pub initial: Vec<DiagnosticEvent>,
+    pub original_digests: BTreeMap<String, [u8; 32]>,
     pub problems: Vec<String>,
+    pub targets: usize,
+    pub terminal: Vec<DiagnosticEvent>,
+    pub terminal_digests: BTreeMap<String, [u8; 32]>,
+    pub tools: Vec<String>,
+    pub unstable: Vec<Unstable>,
 }
 
 impl Collected {
-    pub(crate) fn keep_paths(&mut self, filter: &[String]) {
-        let wanted = |path: &str| path_in_filter(path, filter);
-        let wanted_event = |event: &DiagnosticEvent| event.path.as_deref().is_none_or(wanted);
-        self.initial.retain(wanted_event);
-        self.terminal.retain(wanted_event);
-        self.changes.retain(|change| wanted(&change.path));
-        self.conflicts.retain(|conflict| wanted(&conflict.path));
-        self.original_digests.retain(|path, _| wanted(path));
-        self.terminal_digests.retain(|path, _| wanted(path));
-    }
-
     pub(crate) fn absorb_host_result(&mut self, bytes: &[u8], label: &str, workspace: &Path) {
         let Some(mut staged) = stage_artifact(bytes, workspace) else {
             self.problems
@@ -225,6 +214,17 @@ impl Collected {
         for (path, digest) in staged.originals {
             let _unused4 = self.original_digests.entry(path).or_insert(digest);
         }
+    }
+
+    pub(crate) fn keep_paths(&mut self, filter: &[String]) {
+        let wanted = |path: &str| path_in_filter(path, filter);
+        let wanted_event = |event: &DiagnosticEvent| event.path.as_deref().is_none_or(wanted);
+        self.initial.retain(wanted_event);
+        self.terminal.retain(wanted_event);
+        self.changes.retain(|change| wanted(&change.path));
+        self.conflicts.retain(|conflict| wanted(&conflict.path));
+        self.original_digests.retain(|path, _| wanted(path));
+        self.terminal_digests.retain(|path, _| wanted(path));
     }
 
     pub(crate) fn problem_detail(&self) -> Option<String> {

@@ -532,22 +532,6 @@ struct CheckGuard {
 }
 
 impl CheckGuard {
-    fn take(workspace: &Path, set: &ResolvedSet) -> Self {
-        let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
-        paths.sort();
-        paths.dedup();
-        Self {
-            files: paths
-                .into_iter()
-                .map(|rel| {
-                    let resolved = workspace::resolve_target_in_workspace(workspace, rel).ok();
-                    let before = resolved.as_ref().and_then(|path| fs::read(path).ok());
-                    (rel.clone(), resolved, before)
-                })
-                .collect(),
-        }
-    }
-
     fn restore(self, workspace: &Path) -> Option<Vec<String>> {
         let mut wrote = Vec::new();
         for (rel, stored, before) in self.files {
@@ -583,6 +567,22 @@ impl CheckGuard {
             wrote.push(rel);
         }
         (!wrote.is_empty()).then_some(wrote)
+    }
+
+    fn take(workspace: &Path, set: &ResolvedSet) -> Self {
+        let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
+        paths.sort();
+        paths.dedup();
+        Self {
+            files: paths
+                .into_iter()
+                .map(|rel| {
+                    let resolved = workspace::resolve_target_in_workspace(workspace, rel).ok();
+                    let before = resolved.as_ref().and_then(|path| fs::read(path).ok());
+                    (rel.clone(), resolved, before)
+                })
+                .collect(),
+        }
     }
 }
 

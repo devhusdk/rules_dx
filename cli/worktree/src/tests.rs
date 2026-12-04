@@ -44,34 +44,50 @@ const OK: DiskSpace = DiskSpace {
 };
 
 struct FakeHost {
-    clock: AtomicU64,
     alive: Mutex<BTreeSet<u32>>,
-    starts: Mutex<BTreeMap<u32, String>>,
     boot: Mutex<Option<String>>,
-    shutdowns: Mutex<Vec<PathBuf>>,
-    space: Mutex<Vec<DiskSpace>>,
+    clock: AtomicU64,
+    disk_cache: Mutex<Option<PathBuf>>,
+    disk_calls: Mutex<Vec<PathBuf>>,
     disks: Mutex<Vec<(PathBuf, DiskSpace)>>,
+    edit_on_scan: Mutex<Option<PathBuf>>,
+    footprint: Mutex<BTreeMap<u32, u64>>,
+    idle: Mutex<BTreeMap<u32, Option<bool>>>,
+    max_slots: AtomicUsize,
+    occupied: Mutex<Vec<PathBuf>>,
+    ps_missing: AtomicBool,
+    root_scans: AtomicU64,
     roots: Mutex<Vec<PathBuf>>,
     servers: Mutex<Vec<Server>>,
-    disk_calls: Mutex<Vec<PathBuf>>,
-    root_scans: AtomicU64,
-    disk_cache: Mutex<Option<PathBuf>>,
+    shutdown_fails: AtomicBool,
+    shutdowns: Mutex<Vec<PathBuf>>,
+    space: Mutex<Vec<DiskSpace>>,
+    starts: Mutex<BTreeMap<u32, String>>,
     stop_after: Mutex<Option<(usize, i32)>>,
     stop_after_shutdowns: Mutex<Option<(usize, i32)>>,
-    stubborn: Mutex<BTreeSet<u32>>,
-    ps_missing: AtomicBool,
-    shutdown_fails: AtomicBool,
-    stuck: Mutex<BTreeSet<PathBuf>>,
-    idle: Mutex<BTreeMap<u32, Option<bool>>>,
-    used: Mutex<BTreeMap<u32, Option<u64>>>,
-    footprint: Mutex<BTreeMap<u32, u64>>,
     stopped: Mutex<Vec<u32>>,
-    edit_on_scan: Mutex<Option<PathBuf>>,
-    occupied: Mutex<Vec<PathBuf>>,
-    max_slots: AtomicUsize,
+    stubborn: Mutex<BTreeSet<u32>>,
+    stuck: Mutex<BTreeSet<PathBuf>>,
+    used: Mutex<BTreeMap<u32, Option<u64>>>,
 }
 
 impl FakeHost {
+    fn advance(&self, seconds: u64) {
+        let _unused6 = self.clock.fetch_add(seconds, Ordering::SeqCst);
+    }
+
+    fn disk_paths(&self) -> Vec<PathBuf> {
+        self.disk_calls.lock().expect("disk").clone()
+    }
+
+    fn kill(&self, pid: u32) {
+        let _unused8 = self.alive.lock().expect("alive").remove(&pid);
+    }
+
+    fn live(&self, pid: u32) {
+        let _unused7 = self.alive.lock().expect("alive").insert(pid);
+    }
+
     fn new() -> Self {
         Self {
             clock: AtomicU64::new(1_000_000),
@@ -102,6 +118,30 @@ impl FakeHost {
         }
     }
 
+    fn occupy(&self, dir: &Path) {
+        self.occupied
+            .lock()
+            .expect("occupied")
+            .push(dir.to_path_buf());
+    }
+
+    fn script_disk(&self, prefix: &Path, space: DiskSpace) {
+        self.disks
+            .lock()
+            .expect("disks")
+            .push((prefix.to_path_buf(), space));
+    }
+
+    fn script_server(&self, pid: u32, idle: Option<bool>, used: Option<u64>, bytes: u64) {
+        let _unused1 = self.idle.lock().expect("idle").insert(pid, idle);
+        let _unused2 = self.used.lock().expect("used").insert(pid, used);
+        let _unused3 = self.footprint.lock().expect("footprint").insert(pid, bytes);
+    }
+
+    fn script_space(&self, space: &[DiskSpace]) {
+        *self.space.lock().expect("space") = space.to_vec();
+    }
+
     fn serve(&self, pid: u32, workspace: &Path) {
         self.servers.lock().expect("servers").push(Server {
             pid,
@@ -112,18 +152,8 @@ impl FakeHost {
         });
     }
 
-    fn script_server(&self, pid: u32, idle: Option<bool>, used: Option<u64>, bytes: u64) {
-        let _unused1 = self.idle.lock().expect("idle").insert(pid, idle);
-        let _unused2 = self.used.lock().expect("used").insert(pid, used);
-        let _unused3 = self.footprint.lock().expect("footprint").insert(pid, bytes);
-    }
-
-    fn stopped(&self) -> Vec<u32> {
-        self.stopped.lock().expect("stopped").clone()
-    }
-
-    fn stubborn(&self, pid: u32) {
-        let _unused4 = self.stubborn.lock().expect("stubborn").insert(pid);
+    fn shutdown_count(&self) -> usize {
+        self.shutdowns.lock().expect("shutdowns").len()
     }
 
     fn shutdown_paths(&self) -> Vec<PathBuf> {
@@ -134,10 +164,6 @@ impl FakeHost {
         let _unused5 = self.stuck.lock().expect("stuck").insert(path.to_path_buf());
     }
 
-    fn unstick(&self) {
-        self.stuck.lock().expect("stuck").clear();
-    }
-
     fn stop_after(&self, count: usize, signo: i32) {
         *self.stop_after.lock().expect("stop") = Some((count, signo));
     }
@@ -146,72 +172,58 @@ impl FakeHost {
         *self.stop_after_shutdowns.lock().expect("stop") = Some((count, signo));
     }
 
-    fn advance(&self, seconds: u64) {
-        let _unused6 = self.clock.fetch_add(seconds, Ordering::SeqCst);
+    fn stopped(&self) -> Vec<u32> {
+        self.stopped.lock().expect("stopped").clone()
     }
 
-    fn occupy(&self, dir: &Path) {
-        self.occupied
-            .lock()
-            .expect("occupied")
-            .push(dir.to_path_buf());
+    fn stubborn(&self, pid: u32) {
+        let _unused4 = self.stubborn.lock().expect("stubborn").insert(pid);
+    }
+
+    fn unstick(&self) {
+        self.stuck.lock().expect("stuck").clear();
     }
 
     fn vacate(&self) {
         self.occupied.lock().expect("occupied").clear();
     }
-
-    fn live(&self, pid: u32) {
-        let _unused7 = self.alive.lock().expect("alive").insert(pid);
-    }
-
-    fn kill(&self, pid: u32) {
-        let _unused8 = self.alive.lock().expect("alive").remove(&pid);
-    }
-
-    fn disk_paths(&self) -> Vec<PathBuf> {
-        self.disk_calls.lock().expect("disk").clone()
-    }
-
-    fn script_space(&self, space: &[DiskSpace]) {
-        *self.space.lock().expect("space") = space.to_vec();
-    }
-
-    fn script_disk(&self, prefix: &Path, space: DiskSpace) {
-        self.disks
-            .lock()
-            .expect("disks")
-            .push((prefix.to_path_buf(), space));
-    }
-
-    fn shutdown_count(&self) -> usize {
-        self.shutdowns.lock().expect("shutdowns").len()
-    }
 }
 
 impl Host for FakeHost {
-    fn now(&self) -> u64 {
-        self.clock.load(Ordering::SeqCst)
-    }
-
-    fn process_alive(&self, pid: u32) -> bool {
-        self.alive.lock().expect("alive").contains(&pid)
-    }
-
-    fn process_start(&self, pid: u32) -> Option<String> {
-        self.starts.lock().expect("starts").get(&pid).cloned()
+    fn bazel_shutdown(&self, workspace: &Path) -> bool {
+        self.shutdowns
+            .lock()
+            .expect("shutdowns")
+            .push(workspace.to_path_buf());
+        let stubborn = self.stubborn.lock().expect("stubborn").clone();
+        self.servers.lock().expect("servers").retain(|server| {
+            stubborn.contains(&server.pid)
+                || !server
+                    .workspace
+                    .as_deref()
+                    .is_some_and(|dir| same_path(dir, workspace))
+        });
+        !self.shutdown_fails.load(Ordering::SeqCst)
     }
 
     fn boot_id(&self) -> Option<String> {
         self.boot.lock().expect("boot").clone()
     }
 
-    fn process_in(&self, dir: &Path) -> bool {
-        self.occupied
+    fn config_output_roots(&self) -> Vec<PathBuf> {
+        self.roots.lock().expect("roots").clone()
+    }
+
+    fn disk_bytes(&self, path: &Path) -> u64 {
+        self.disk_calls
             .lock()
-            .expect("occupied")
-            .iter()
-            .any(|busy| busy.starts_with(dir))
+            .expect("disk")
+            .push(path.to_path_buf());
+        4096
+    }
+
+    fn disk_cache(&self) -> Option<PathBuf> {
+        self.disk_cache.lock().expect("disk cache").clone()
     }
 
     fn disk_space(&self, path: &Path) -> Option<DiskSpace> {
@@ -234,16 +246,23 @@ impl Host for FakeHost {
         first
     }
 
-    fn servers_known(&self) -> bool {
-        !self.ps_missing.load(Ordering::SeqCst)
+    fn interrupted(&self) -> Option<i32> {
+        let stop = *self.stop_after.lock().expect("stop");
+        let by_disk =
+            stop.and_then(|(count, signo)| (self.disk_paths().len() >= count).then_some(signo));
+        let by_shutdown = *self.stop_after_shutdowns.lock().expect("stop");
+        by_disk.or_else(|| {
+            by_shutdown
+                .and_then(|(count, signo)| (self.shutdown_paths().len() >= count).then_some(signo))
+        })
     }
 
-    fn servers(&self) -> Vec<Server> {
-        self.servers.lock().expect("servers").clone()
+    fn max_slots(&self) -> usize {
+        self.max_slots.load(Ordering::SeqCst)
     }
 
-    fn config_output_roots(&self) -> Vec<PathBuf> {
-        self.roots.lock().expect("roots").clone()
+    fn now(&self) -> u64 {
+        self.clock.load(Ordering::SeqCst)
     }
 
     fn output_roots(&self, _servers: &[Server]) -> Vec<PathBuf> {
@@ -254,20 +273,37 @@ impl Host for FakeHost {
         self.roots.lock().expect("roots").clone()
     }
 
-    fn bazel_shutdown(&self, workspace: &Path) -> bool {
-        self.shutdowns
+    fn process_alive(&self, pid: u32) -> bool {
+        self.alive.lock().expect("alive").contains(&pid)
+    }
+
+    fn process_in(&self, dir: &Path) -> bool {
+        self.occupied
             .lock()
-            .expect("shutdowns")
-            .push(workspace.to_path_buf());
-        let stubborn = self.stubborn.lock().expect("stubborn").clone();
-        self.servers.lock().expect("servers").retain(|server| {
-            stubborn.contains(&server.pid)
-                || !server
-                    .workspace
-                    .as_deref()
-                    .is_some_and(|dir| same_path(dir, workspace))
-        });
-        !self.shutdown_fails.load(Ordering::SeqCst)
+            .expect("occupied")
+            .iter()
+            .any(|busy| busy.starts_with(dir))
+    }
+
+    fn process_start(&self, pid: u32) -> Option<String> {
+        self.starts.lock().expect("starts").get(&pid).cloned()
+    }
+
+    fn remove_tree(&self, path: &Path) -> bool {
+        if self.stuck.lock().expect("stuck").contains(path) {
+            fs::create_dir_all(path).expect("stuck path");
+            return false;
+        }
+        dx_process::remove_tree(path)
+    }
+
+    fn server_footprint(&self, server: &Server) -> u64 {
+        self.footprint
+            .lock()
+            .expect("footprint")
+            .get(&server.pid)
+            .copied()
+            .unwrap_or(server.rss_bytes)
     }
 
     fn server_idle(&self, server: &Server) -> Option<bool> {
@@ -288,13 +324,12 @@ impl Host for FakeHost {
             .unwrap_or(Some(0))
     }
 
-    fn server_footprint(&self, server: &Server) -> u64 {
-        self.footprint
-            .lock()
-            .expect("footprint")
-            .get(&server.pid)
-            .copied()
-            .unwrap_or(server.rss_bytes)
+    fn servers(&self) -> Vec<Server> {
+        self.servers.lock().expect("servers").clone()
+    }
+
+    fn servers_known(&self) -> bool {
+        !self.ps_missing.load(Ordering::SeqCst)
     }
 
     fn shutdown_server(&self, server: &Server) -> bool {
@@ -313,41 +348,6 @@ impl Host for FakeHost {
             .retain(|other| other.pid != server.pid);
         let _unused11 = self.alive.lock().expect("alive").remove(&server.pid);
         true
-    }
-
-    fn disk_bytes(&self, path: &Path) -> u64 {
-        self.disk_calls
-            .lock()
-            .expect("disk")
-            .push(path.to_path_buf());
-        4096
-    }
-
-    fn disk_cache(&self) -> Option<PathBuf> {
-        self.disk_cache.lock().expect("disk cache").clone()
-    }
-
-    fn max_slots(&self) -> usize {
-        self.max_slots.load(Ordering::SeqCst)
-    }
-
-    fn remove_tree(&self, path: &Path) -> bool {
-        if self.stuck.lock().expect("stuck").contains(path) {
-            fs::create_dir_all(path).expect("stuck path");
-            return false;
-        }
-        dx_process::remove_tree(path)
-    }
-
-    fn interrupted(&self) -> Option<i32> {
-        let stop = *self.stop_after.lock().expect("stop");
-        let by_disk =
-            stop.and_then(|(count, signo)| (self.disk_paths().len() >= count).then_some(signo));
-        let by_shutdown = *self.stop_after_shutdowns.lock().expect("stop");
-        by_disk.or_else(|| {
-            by_shutdown
-                .and_then(|(count, signo)| (self.shutdown_paths().len() >= count).then_some(signo))
-        })
     }
 }
 
@@ -425,11 +425,37 @@ fn copy_tree(from: &Path, to: &Path) {
 
 struct Fixture {
     _scratch: tempfile::TempDir,
-    main: PathBuf,
     cache: PathBuf,
+    main: PathBuf,
 }
 
 impl Fixture {
+    fn clone_origin(&self) -> PathBuf {
+        let root = self.cache.parent().expect("parent");
+        let clone = root.join("other");
+        let _unused28 = dx_test_scratch::git(
+            root,
+            root,
+            &[
+                "clone",
+                "--quiet",
+                &root.join("origin.git").to_string_lossy(),
+                &clone.to_string_lossy(),
+            ],
+        )
+        .unwrap();
+        clone
+    }
+
+    #[cfg(unix)]
+    fn linked() -> Self {
+        let fixture = Self::new();
+        let real = fixture.cache.with_file_name("real-cache");
+        fs::create_dir_all(&real).expect("real cache");
+        std::os::unix::fs::symlink(&real, &fixture.cache).expect("cache link");
+        fixture
+    }
+
     fn new() -> Self {
         let scratch = tempfile::tempdir().expect("tempdir");
         let root = dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonical"));
@@ -454,6 +480,32 @@ impl Fixture {
             main,
             cache,
         }
+    }
+
+    fn pool(&self) -> Pool {
+        Pool::open(&self.main, &self.cache).expect("pool opens")
+    }
+
+    fn separate() -> Self {
+        let fixture = Self::new();
+        let root = fixture.cache.parent().expect("root").to_path_buf();
+        let sep = root.join("sep");
+        let _unused26 = dx_test_scratch::git(
+            &root,
+            &root,
+            &[
+                "clone",
+                "--quiet",
+                &format!("--separate-git-dir={}", root.join("store.git").display()),
+                &root.join("origin.git").to_string_lossy(),
+                &sep.to_string_lossy(),
+            ],
+        )
+        .unwrap();
+        let main = fs::canonicalize(&sep).expect("canonical sep");
+        let _unused27 =
+            dx_test_scratch::git(&main, &main, &["remote", "set-head", "origin", "main"]).unwrap();
+        Self { main, ..fixture }
     }
 
     fn submodule() -> Self {
@@ -489,58 +541,6 @@ impl Fixture {
         let _unused25 =
             dx_test_scratch::git(&main, &main, &["remote", "set-head", "origin", "main"]).unwrap();
         Self { main, ..fixture }
-    }
-
-    fn separate() -> Self {
-        let fixture = Self::new();
-        let root = fixture.cache.parent().expect("root").to_path_buf();
-        let sep = root.join("sep");
-        let _unused26 = dx_test_scratch::git(
-            &root,
-            &root,
-            &[
-                "clone",
-                "--quiet",
-                &format!("--separate-git-dir={}", root.join("store.git").display()),
-                &root.join("origin.git").to_string_lossy(),
-                &sep.to_string_lossy(),
-            ],
-        )
-        .unwrap();
-        let main = fs::canonicalize(&sep).expect("canonical sep");
-        let _unused27 =
-            dx_test_scratch::git(&main, &main, &["remote", "set-head", "origin", "main"]).unwrap();
-        Self { main, ..fixture }
-    }
-
-    #[cfg(unix)]
-    fn linked() -> Self {
-        let fixture = Self::new();
-        let real = fixture.cache.with_file_name("real-cache");
-        fs::create_dir_all(&real).expect("real cache");
-        std::os::unix::fs::symlink(&real, &fixture.cache).expect("cache link");
-        fixture
-    }
-
-    fn pool(&self) -> Pool {
-        Pool::open(&self.main, &self.cache).expect("pool opens")
-    }
-
-    fn clone_origin(&self) -> PathBuf {
-        let root = self.cache.parent().expect("parent");
-        let clone = root.join("other");
-        let _unused28 = dx_test_scratch::git(
-            root,
-            root,
-            &[
-                "clone",
-                "--quiet",
-                &root.join("origin.git").to_string_lossy(),
-                &clone.to_string_lossy(),
-            ],
-        )
-        .unwrap();
-        clone
     }
 }
 

@@ -35,14 +35,14 @@ pub enum Mode {
 /// The `SyncReport` struct.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SyncReport {
-    /// The `written` field.
-    pub written: Vec<String>,
     /// The `deleted` field.
     pub deleted: Vec<String>,
     /// The `detected` field.
     pub detected: bool,
     /// The `warnings` field.
     pub warnings: Vec<String>,
+    /// The `written` field.
+    pub written: Vec<String>,
 }
 
 /// The `SyncError` enum.
@@ -332,12 +332,12 @@ fn remove_stale(
 
 struct Snapshot {
     config: Option<Vec<u8>>,
-    pins: Option<Vec<u8>>,
-    root_files: BTreeSet<String>,
-    root_build: Option<RootBuild>,
-    root_texts: BTreeMap<String, String>,
     dx_refs: BTreeMap<String, Vec<String>>,
     files: BTreeSet<String>,
+    pins: Option<Vec<u8>>,
+    root_build: Option<RootBuild>,
+    root_files: BTreeSet<String>,
+    root_texts: BTreeMap<String, String>,
     stats: Vec<Option<(u64, u128)>>,
 }
 

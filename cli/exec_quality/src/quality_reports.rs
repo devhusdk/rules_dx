@@ -14,13 +14,13 @@ use dx_exec_core::common::{
 use dx_plan::reports::{PlannedReport, ReportError, render_sarif_with_failures};
 
 pub(crate) struct StandardReports<'input> {
-    pub workspace: &'input Path,
     pub collected: &'input Collected,
+    pub output: &'input OutputMode,
+    pub planned: &'input [PlannedReport],
     pub sources: &'input BTreeMap<String, SourceRead>,
     pub status: &'input [DiagnosticEvent],
-    pub planned: &'input [PlannedReport],
-    pub output: &'input OutputMode,
     pub stdout_report: bool,
+    pub workspace: &'input Path,
 }
 
 pub(crate) type Snapshots = BTreeMap<(Snapshot, String), String>;

@@ -33,27 +33,27 @@ instead of a file; trailing arguments after -- reach the inner cquery unchanged.
 Exit codes: 0 success, 2 usage error, 1 resolution failure."
 )]
 struct Cli {
-    /// Pinned Bazel label of the tool to resolve.
-    #[arg(long)]
-    label: String,
-    /// Environment variable name receiving the absolute path.
-    #[arg(long)]
-    var: String,
     /// Bazel binary the resolution runs through.
     #[arg(long, default_value = "bazel")]
     bazel: PathBuf,
-    /// Workspace the inner Bazel commands run in.
-    #[arg(long)]
-    workspace: Option<PathBuf>,
-    /// Environment file receiving VAR=path instead of `GITHUB_ENV`.
-    #[arg(long)]
-    env_file: Option<PathBuf>,
-    /// Write VAR=path to standard output instead of a file.
-    #[arg(long)]
-    print: bool,
     /// Extra arguments reaching the inner cquery unchanged.
     #[arg(last = true)]
     bazel_args: Vec<String>,
+    /// Environment file receiving VAR=path instead of `GITHUB_ENV`.
+    #[arg(long)]
+    env_file: Option<PathBuf>,
+    /// Pinned Bazel label of the tool to resolve.
+    #[arg(long)]
+    label: String,
+    /// Write VAR=path to standard output instead of a file.
+    #[arg(long)]
+    print: bool,
+    /// Environment variable name receiving the absolute path.
+    #[arg(long)]
+    var: String,
+    /// Workspace the inner Bazel commands run in.
+    #[arg(long)]
+    workspace: Option<PathBuf>,
 }
 
 /// The `run_process` function.

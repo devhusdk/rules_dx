@@ -19,16 +19,16 @@ pub(crate) const CODE_UPDATE_MISSING: &str = "update_missing";
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Unused {
-    pub set: String,
-    pub name: String,
-    pub manifest: String,
     pub line: usize,
+    pub manifest: String,
+    pub name: String,
+    pub set: String,
 }
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Missing {
-    pub set: String,
     pub name: String,
+    pub set: String,
     pub via: Via,
 }
 

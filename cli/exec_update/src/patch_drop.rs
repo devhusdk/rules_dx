@@ -11,8 +11,8 @@ const MODULE: &str = "MODULE.bazel";
 
 #[derive(Debug, Default)]
 pub(crate) struct PatchDrops {
-    patched: BTreeSet<(String, String)>,
     fixed: BTreeMap<(String, String), Vec<Patch>>,
+    patched: BTreeSet<(String, String)>,
 }
 
 fn key(candidate: &Candidate) -> (String, String) {
@@ -20,14 +20,6 @@ fn key(candidate: &Candidate) -> (String, String) {
 }
 
 impl PatchDrops {
-    pub(crate) fn urgent(&self, candidate: &Candidate) -> bool {
-        self.fixed.contains_key(&key(candidate))
-    }
-
-    pub(crate) fn patched(&self, candidate: &Candidate) -> bool {
-        self.patched.contains(&key(candidate))
-    }
-
     pub(crate) fn drop_fixed(&self, root: &Path, candidate: &Candidate) -> Result<(), DxError> {
         for patch in self.fixed.get(&key(candidate)).into_iter().flatten() {
             let file = root.join(&patch.path);
@@ -51,6 +43,14 @@ impl PatchDrops {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn patched(&self, candidate: &Candidate) -> bool {
+        self.patched.contains(&key(candidate))
+    }
+
+    pub(crate) fn urgent(&self, candidate: &Candidate) -> bool {
+        self.fixed.contains_key(&key(candidate))
     }
 }
 

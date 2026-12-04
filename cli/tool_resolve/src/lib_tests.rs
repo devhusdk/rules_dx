@@ -6,8 +6,8 @@ use super::*;
 
 struct FakeBazel {
     cquery_stdout: String,
-    output_base: String,
     execution_root: String,
+    output_base: String,
 }
 
 impl Bazel for FakeBazel {
@@ -15,12 +15,12 @@ impl Bazel for FakeBazel {
         Ok(self.cquery_stdout.clone())
     }
 
-    fn output_base(&self) -> Result<String, ResolveError> {
-        Ok(self.output_base.clone())
-    }
-
     fn execution_root(&self) -> Result<String, ResolveError> {
         Ok(self.execution_root.clone())
+    }
+
+    fn output_base(&self) -> Result<String, ResolveError> {
+        Ok(self.output_base.clone())
     }
 }
 
@@ -36,12 +36,12 @@ impl Bazel for FailingBazel {
         })
     }
 
-    fn output_base(&self) -> Result<String, ResolveError> {
-        Ok("/base".to_owned())
-    }
-
     fn execution_root(&self) -> Result<String, ResolveError> {
         Ok("/exec".to_owned())
+    }
+
+    fn output_base(&self) -> Result<String, ResolveError> {
+        Ok("/base".to_owned())
     }
 }
 
@@ -180,11 +180,11 @@ fn resolve_never_asks_for_the_execution_root_for_external_paths() {
         fn cquery_files(&self, _label: &str, _args: &[String]) -> Result<String, ResolveError> {
             Ok("external/a/tool\n".to_owned())
         }
-        fn output_base(&self) -> Result<String, ResolveError> {
-            Ok(self.0.to_string_lossy().into_owned())
-        }
         fn execution_root(&self) -> Result<String, ResolveError> {
             panic!("external paths live under output_base")
+        }
+        fn output_base(&self) -> Result<String, ResolveError> {
+            Ok(self.0.to_string_lossy().into_owned())
         }
     }
     let dir = tempfile::tempdir().expect("scratch");
@@ -245,11 +245,11 @@ fn resolve_rejects_bad_labels_before_touching_bazel() {
         fn cquery_files(&self, _label: &str, _args: &[String]) -> Result<String, ResolveError> {
             panic!("cquery must not run for a bad label")
         }
-        fn output_base(&self) -> Result<String, ResolveError> {
-            panic!("output_base must not run for a bad label")
-        }
         fn execution_root(&self) -> Result<String, ResolveError> {
             panic!("execution_root must not run for a bad label")
+        }
+        fn output_base(&self) -> Result<String, ResolveError> {
+            panic!("output_base must not run for a bad label")
         }
     }
     assert!(resolve(&PanicBazel, "not a label", &[]).is_err());

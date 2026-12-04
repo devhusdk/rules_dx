@@ -105,14 +105,14 @@ impl error::Error for OcamlExtractError {
 /// The `Options` struct.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// The `html` field.
-    pub html: Vec<String>,
-    /// The `package` field.
-    pub package: String,
     /// The `config` field.
     pub config: String,
+    /// The `html` field.
+    pub html: Vec<String>,
     /// The `out` field.
     pub out: String,
+    /// The `package` field.
+    pub package: String,
 }
 
 /// The `run_process` function.
@@ -203,13 +203,13 @@ fn collect(
 
 #[derive(Clone, Debug)]
 struct Item {
-    path: String,
-    name: String,
-    parent: Option<String>,
+    doc: String,
     kind: SymbolKind,
     label: &'static str,
+    name: String,
+    parent: Option<String>,
+    path: String,
     signature: String,
-    doc: String,
 }
 
 fn split_anchor(id: &str) -> Option<(&'static str, &str)> {

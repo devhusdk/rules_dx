@@ -34,18 +34,18 @@ pub struct RootBuild {
 pub struct Inputs {
     /// The `config` field.
     pub config: Option<DxConfig>,
-    /// The `repo` field.
-    pub repo: String,
-    /// The `root_files` field.
-    pub root_files: BTreeSet<String>,
-    /// The `root_build` field.
-    pub root_build: Option<RootBuild>,
-    /// The `root_texts` field.
-    pub root_texts: BTreeMap<String, String>,
-    /// The `files` field.
-    pub files: BTreeSet<String>,
     /// The `families` field.
     pub families: BTreeSet<String>,
+    /// The `files` field.
+    pub files: BTreeSet<String>,
+    /// The `repo` field.
+    pub repo: String,
+    /// The `root_build` field.
+    pub root_build: Option<RootBuild>,
+    /// The `root_files` field.
+    pub root_files: BTreeSet<String>,
+    /// The `root_texts` field.
+    pub root_texts: BTreeMap<String, String>,
 }
 
 /// The `GenerateError` enum.

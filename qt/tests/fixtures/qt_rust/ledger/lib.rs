@@ -47,6 +47,16 @@ impl Ledger {
         Ok(total)
     }
 
+    /// The `checksum` function.
+    #[inline]
+    pub fn checksum(&self) -> u32 {
+        let mut adler = adler2::Adler32::new();
+        for entry in &self.entries {
+            adler.write_slice(&entry.to_le_bytes());
+        }
+        adler.checksum()
+    }
+
     /// The `count` function.
     #[inline]
     pub fn count(&self) -> usize {
@@ -57,16 +67,6 @@ impl Ledger {
     #[inline]
     pub fn total(&self) -> i32 {
         self.total
-    }
-
-    /// The `checksum` function.
-    #[inline]
-    pub fn checksum(&self) -> u32 {
-        let mut adler = adler2::Adler32::new();
-        for entry in &self.entries {
-            adler.write_slice(&entry.to_le_bytes());
-        }
-        adler.checksum()
     }
 }
 

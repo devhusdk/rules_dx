@@ -34,24 +34,24 @@ use std::path::Path;
 
 pub(crate) struct EditVerb {
     pub command: &'static str,
-    pub noun: &'static str,
-    pub notice_code: &'static str,
     pub failure_code: &'static str,
     pub noop_note: &'static str,
+    pub notice_code: &'static str,
+    pub noun: &'static str,
 }
 
 pub(crate) struct DepEdit<'input> {
-    pub verb: &'input EditVerb,
-    pub target: &'input DepTarget,
-    pub selector: &'input str,
     pub edited: String,
     pub kept: String,
+    pub selector: &'input str,
+    pub target: &'input DepTarget,
+    pub verb: &'input EditVerb,
 }
 
 pub(crate) struct ConfiguredTarget {
-    pub name: String,
-    pub manifests: Vec<String>,
     pub kind: ConfiguredKind,
+    pub manifests: Vec<String>,
+    pub name: String,
     pub repository: Option<String>,
 }
 
@@ -292,11 +292,11 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
 }
 
 pub(crate) struct EditIo<'input> {
-    pub workspace: &'input Path,
-    pub runner: &'input dyn dx_process::Runner,
-    pub query_runner: &'input dyn QueryRunner,
-    pub out: &'input mut dyn Write,
     pub err: &'input mut dyn Write,
+    pub out: &'input mut dyn Write,
+    pub query_runner: &'input dyn QueryRunner,
+    pub runner: &'input dyn dx_process::Runner,
+    pub workspace: &'input Path,
 }
 
 pub(crate) fn write_and_refresh(
@@ -1028,8 +1028,8 @@ mod tests {
         use std::path::Path;
 
         struct Regenerates {
-            seen: RefCell<Vec<(Vec<String>, String)>>,
             code: i32,
+            seen: RefCell<Vec<(Vec<String>, String)>>,
         }
 
         impl dx_process::Runner for Regenerates {

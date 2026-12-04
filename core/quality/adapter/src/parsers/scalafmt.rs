@@ -12,7 +12,7 @@ pub fn parse_scalafmt(
     match code {
         Some(0 | 1) => listed_paths("scalafmt", stdout, code, files, &[], Spelling::Below(cwd))
             .and_then(|findings| {
-                if code == Some(0) && !findings.is_empty() {
+                if code == Some(0_i32) && !findings.is_empty() {
                     Err(ParseError::Shape {
                         tool: "scalafmt",
                         detail: "exit 0 with listed files".to_owned(),
@@ -62,7 +62,7 @@ mod tests {
         let findings = parse_scalafmt(
             b"app/Dirty.scala\napp/Other.scala\n",
             b"",
-            Some(1),
+            Some(1_i32),
             &files(),
             scratch(),
         )
@@ -75,15 +75,15 @@ mod tests {
 
     #[test]
     fn scalafmt_clean_run_lists_nothing() {
-        let clean = parse_scalafmt(b"", b"", Some(0), &files(), scratch()).expect("clean");
+        let clean = parse_scalafmt(b"", b"", Some(0_i32), &files(), scratch()).expect("clean");
         assert!(clean.is_empty(), "{clean:?}");
     }
 
     #[test]
     fn scalafmt_parse_error_exit_is_never_clean() {
-        let err = parse_scalafmt(b"", b"", Some(2), &files(), scratch()).expect_err("parse error");
+        let err = parse_scalafmt(b"", b"", Some(2_i32), &files(), scratch()).expect_err("parse error");
         assert!(err.to_string().contains("exit 2"));
-        assert!(parse_scalafmt(b"app/Dirty.scala\n", b"", Some(3), &files(), scratch()).is_err());
+        assert!(parse_scalafmt(b"app/Dirty.scala\n", b"", Some(3_i32), &files(), scratch()).err().is_some());
     }
 
     #[test]
@@ -91,7 +91,7 @@ mod tests {
         let err = parse_scalafmt(
             b"",
             b"E.scala:3: error: illegal start of simple expression\n",
-            Some(2),
+            Some(2_i32),
             &files(),
             scratch(),
         )
@@ -100,7 +100,7 @@ mod tests {
         let err = parse_scalafmt(
             b"",
             b"add version = 3.11.5\n",
-            Some(16),
+            Some(16_i32),
             &files(),
             scratch(),
         )
@@ -110,16 +110,16 @@ mod tests {
 
     #[test]
     fn scalafmt_config_and_missing_file_exits_are_errors() {
-        assert!(parse_scalafmt(b"", b"", Some(16), &files(), scratch()).is_err());
-        assert!(parse_scalafmt(b"", b"", Some(8), &files(), scratch()).is_err());
-        assert!(parse_scalafmt(b"", b"", None, &files(), scratch()).is_err());
+        assert!(parse_scalafmt(b"", b"", Some(16_i32), &files(), scratch()).err().is_some());
+        assert!(parse_scalafmt(b"", b"", Some(8_i32), &files(), scratch()).err().is_some());
+        assert!(parse_scalafmt(b"", b"", None, &files(), scratch()).err().is_some());
     }
 
     #[test]
     fn scalafmt_rejects_inconsistent_output() {
-        assert!(parse_scalafmt(b"", b"", Some(1), &files(), scratch()).is_err());
-        assert!(parse_scalafmt(b"app/Dirty.scala\n", b"", Some(0), &files(), scratch()).is_err());
-        assert!(parse_scalafmt(b"app/Unknown.scala\n", b"", Some(1), &files(), scratch()).is_err());
-        assert!(parse_scalafmt(&[0xff], b"", Some(1), &files(), scratch()).is_err());
+        assert!(parse_scalafmt(b"", b"", Some(1_i32), &files(), scratch()).err().is_some());
+        assert!(parse_scalafmt(b"app/Dirty.scala\n", b"", Some(0_i32), &files(), scratch()).err().is_some());
+        assert!(parse_scalafmt(b"app/Unknown.scala\n", b"", Some(1_i32), &files(), scratch()).err().is_some());
+        assert!(parse_scalafmt(&[0xff], b"", Some(1_i32), &files(), scratch()).err().is_some());
     }
 }

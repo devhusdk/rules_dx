@@ -99,18 +99,18 @@ mod tests {
     #[test]
     fn jsonnetfmt_reports_listed_files() {
         let findings =
-            parse_jsonnetfmt(b"/s/jsonnet/Sample.jsonnet\n", b"", Some(2), &FILES).expect("parsed");
+            parse_jsonnetfmt(b"/s/jsonnet/Sample.jsonnet\n", b"", Some(2_i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "/s/jsonnet/Sample.jsonnet");
         assert_eq!(findings[0].finding.message, "file is not formatted");
-        let clean = parse_jsonnetfmt(b"", b"", Some(0), &FILES).expect("parsed");
+        let clean = parse_jsonnetfmt(b"", b"", Some(0_i32), &FILES).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
     }
 
     #[test]
     fn jsonnetfmt_columns_are_utf8_bytes() {
         let stderr = b"/s/jsonnet/lib.libsonnet:1:21 Unexpected token\n";
-        let findings = parse_jsonnetfmt(b"", stderr, Some(1), &FILES).expect("parsed");
+        let findings = parse_jsonnetfmt(b"", stderr, Some(1_i32), &FILES).expect("parsed");
         assert_eq!(findings[0].finding.start.column, 21);
         assert_eq!(findings[0].finding.encoding, ColumnEncoding::Utf8);
     }
@@ -120,7 +120,7 @@ mod tests {
         let findings = parse_jsonnetfmt(
             b"",
             b"/s/jsonnet/lib.libsonnet:2:1 Unexpected end of file\n",
-            Some(1),
+            Some(1_i32),
             &FILES,
         )
         .expect("parsed");
@@ -138,7 +138,7 @@ mod tests {
             b"",
             b"/s/jsonnet/Sample.jsonnet:(3:3)-(4:3) Expected a comma before next field\n\
               /s/jsonnet/lib.libsonnet:(1:13)-(3:4) Expected , or ; but got (STRING_BLOCK, \"a\n\")\n",
-            Some(1),
+            Some(1_i32),
             &FILES,
         )
         .expect("parsed");
@@ -157,7 +157,7 @@ mod tests {
         let findings = parse_jsonnetfmt(
             b"/s/jsonnet/Sample.jsonnet\n",
             b"/s/jsonnet/lib.libsonnet:3:5-8 Unexpected token\n",
-            Some(1),
+            Some(1_i32),
             &FILES,
         )
         .expect("parsed");
@@ -167,13 +167,13 @@ mod tests {
 
     #[test]
     fn jsonnetfmt_never_reads_unexplained_output_as_clean() {
-        assert!(parse_jsonnetfmt(b"", b"", Some(2), &FILES).is_err());
-        assert!(parse_jsonnetfmt(b"", b"", Some(1), &FILES).is_err());
-        assert!(parse_jsonnetfmt(b"", b"boom\n", Some(1), &FILES).is_err());
-        assert!(parse_jsonnetfmt(b"", b"x\n", Some(0), &FILES).is_err());
-        assert!(parse_jsonnetfmt(b"/o/other.jsonnet\n", b"", Some(2), &FILES).is_err());
-        assert!(parse_jsonnetfmt(&[0xff], b"", Some(0), &FILES).is_err());
-        assert!(parse_jsonnetfmt(b"", b"", Some(3), &FILES).is_err());
+        assert!(parse_jsonnetfmt(b"", b"", Some(2_i32), &FILES).err().is_some());
+        assert!(parse_jsonnetfmt(b"", b"", Some(1_i32), &FILES).err().is_some());
+        assert!(parse_jsonnetfmt(b"", b"boom\n", Some(1_i32), &FILES).err().is_some());
+        assert!(parse_jsonnetfmt(b"", b"x\n", Some(0_i32), &FILES).err().is_some());
+        assert!(parse_jsonnetfmt(b"/o/other.jsonnet\n", b"", Some(2_i32), &FILES).err().is_some());
+        assert!(parse_jsonnetfmt(&[0xff], b"", Some(0_i32), &FILES).err().is_some());
+        assert!(parse_jsonnetfmt(b"", b"", Some(3_i32), &FILES).err().is_some());
     }
 
     #[test]
@@ -181,7 +181,7 @@ mod tests {
         let findings = parse_jsonnetfmt(
             b"",
             b"/s/a.b:2:1 Unexpected\n",
-            Some(1),
+            Some(1_i32),
             &["/s/a", "/s/a.b"],
         )
         .expect("parsed");

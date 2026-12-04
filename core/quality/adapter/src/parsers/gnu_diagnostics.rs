@@ -115,7 +115,7 @@ pub(super) fn read(
         ));
     }
     require_findings(tool, &findings, code)?;
-    if code != Some(0)
+    if code != Some(0_i32)
         && !findings
             .iter()
             .any(|f| f.finding.severity == ToolSeverity::Error)
@@ -207,7 +207,7 @@ mod tests {
             ..DIALECT
         };
         let text = "src/a.c:1:1: warning: unused [-Wunused]\n";
-        let found = read(&plain, text.as_bytes(), Some(0), &[FILE]).expect("parsed");
+        let found = read(&plain, text.as_bytes(), Some(0_i32), &[FILE]).expect("parsed");
         assert_eq!(found[0].finding.rule_id, "");
         assert_eq!(found[0].finding.message, "unused [-Wunused]");
     }
@@ -233,10 +233,10 @@ mod tests {
     fn read_fails_closed() {
         let actual = run("", 0).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(run("", 1).is_err());
-        assert!(read(&DIALECT, b"", None, &[FILE]).is_err());
-        assert!(run("src/a.c:1:1: warning: odd\n", 1).is_err());
-        assert!(run("src/a.c:1:1: error: \n", 1).is_err());
-        assert!(read(&DIALECT, &[0xff], Some(1), &[FILE]).is_err());
+        assert!(run("", 1).err().is_some());
+        assert!(read(&DIALECT, b"", None, &[FILE]).err().is_some());
+        assert!(run("src/a.c:1:1: warning: odd\n", 1).err().is_some());
+        assert!(run("src/a.c:1:1: error: \n", 1).err().is_some());
+        assert!(read(&DIALECT, &[0xff], Some(1_i32), &[FILE]).err().is_some());
     }
 }

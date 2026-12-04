@@ -161,7 +161,7 @@ mod tests {
     fn clang_tidy_reports_text_diagnostics() {
         let findings = parse_clang_tidy(
             DIRTY.as_bytes(),
-            Some(1),
+            Some(1_i32),
             &["cc/tests/fixtures/clang_tidy/Sample.c"],
         )
         .expect("parsed");
@@ -172,21 +172,21 @@ mod tests {
             findings[0].finding.message,
             "do not use 'else' after 'return'"
         );
-        let clean = parse_clang_tidy(b"", Some(0), &["cc/tests/fixtures/clang_tidy/Sample.c"])
+        let clean = parse_clang_tidy(b"", Some(0_i32), &["cc/tests/fixtures/clang_tidy/Sample.c"])
             .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         assert!(
-            parse_clang_tidy(b"", Some(1), &["cc/tests/fixtures/clang_tidy/Sample.c"]).is_err()
+            parse_clang_tidy(b"", Some(1_i32), &["cc/tests/fixtures/clang_tidy/Sample.c"]).err().is_some()
         );
-        assert!(parse_clang_tidy(DIRTY.as_bytes(), Some(1), &["other.c"]).is_err());
-        assert!(parse_clang_tidy(b"nope\n", Some(1), &["x"]).is_err());
-        assert!(parse_clang_tidy(&[0xff], Some(1), &["x"]).is_err());
+        assert!(parse_clang_tidy(DIRTY.as_bytes(), Some(1_i32), &["other.c"]).err().is_some());
+        assert!(parse_clang_tidy(b"nope\n", Some(1_i32), &["x"]).err().is_some());
+        assert!(parse_clang_tidy(&[0xff], Some(1_i32), &["x"]).err().is_some());
     }
 
     #[test]
     fn clang_tidy_keeps_the_reported_level_for_unused_code_rules() {
         let text = "a.c:1:14: warning: parameter 'x' is unused [misc-unused-parameters]\na.c:4:12: warning: unused function 'f' [clang-diagnostic-unused-function]\na.c:2:3: warning: do not use 'else' after 'return' [readability-else-after-return]\n";
-        let findings = parse_clang_tidy(text.as_bytes(), Some(0), &["a.c"]).expect("parsed");
+        let findings = parse_clang_tidy(text.as_bytes(), Some(0_i32), &["a.c"]).expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(findings[1].finding.severity, ToolSeverity::Warning);
         assert_eq!(findings[2].finding.severity, ToolSeverity::Warning);
@@ -195,18 +195,18 @@ mod tests {
     #[test]
     fn clang_tidy_skips_an_escalated_warning_in_a_generated_file() {
         let text = "bazel-out/k8-fastbuild/bin/app/qrc_res.cpp:14:14: error: do not declare C-style arrays [modernize-avoid-c-arrays,-warnings-as-errors]\na.c:1:14: error: parameter 'x' is unused [misc-unused-parameters,-warnings-as-errors]\n";
-        let findings = parse_clang_tidy(text.as_bytes(), Some(1), &["a.c"]).expect("parsed");
+        let findings = parse_clang_tidy(text.as_bytes(), Some(1_i32), &["a.c"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "a.c");
         let compile = "bazel-out/k8-fastbuild/bin/app/qrc_res.cpp:14:14: error: use of undeclared identifier 'x' [clang-diagnostic-error]\n";
-        assert!(parse_clang_tidy(compile.as_bytes(), Some(1), &["a.c"]).is_err());
+        assert!(parse_clang_tidy(compile.as_bytes(), Some(1_i32), &["a.c"]).err().is_some());
     }
 
     #[test]
     fn clang_tidy_rejects_an_escalated_warning_in_an_unchecked_user_file() {
         let text = "src/other.c:3:5: error: parameter 'x' is unused [misc-unused-parameters,-warnings-as-errors]\n";
         assert!(matches!(
-            parse_clang_tidy(text.as_bytes(), Some(1), &["a.c"]),
+            parse_clang_tidy(text.as_bytes(), Some(1_i32), &["a.c"]),
             Err(ParseError::UnknownFile { .. })
         ));
     }
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn clang_tidy_drops_the_warnings_as_errors_marker_from_the_rule() {
         let text = "a.c:1:14: error: parameter 'x' is unused [misc-unused-parameters,-warnings-as-errors]\n";
-        let findings = parse_clang_tidy(text.as_bytes(), Some(1), &["a.c"]).expect("parsed");
+        let findings = parse_clang_tidy(text.as_bytes(), Some(1_i32), &["a.c"]).expect("parsed");
         assert_eq!(findings[0].finding.rule_id, "misc-unused-parameters");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
     }
@@ -229,17 +229,17 @@ mod tests {
             let text = format!(
                 "{path}:3:1: warning: do not use 'else' after 'return' [readability-else-after-return]\n"
             );
-            let findings = parse_clang_tidy(text.as_bytes(), Some(1), &[file]).expect("parsed");
+            let findings = parse_clang_tidy(text.as_bytes(), Some(1_i32), &[file]).expect("parsed");
             assert_eq!(findings[0].file, file);
         }
         let other = "/x/notquality/a.c:3:1: warning: w [readability-else-after-return]\n";
-        assert!(parse_clang_tidy(other.as_bytes(), Some(1), &[file]).is_err());
+        assert!(parse_clang_tidy(other.as_bytes(), Some(1_i32), &[file]).err().is_some());
     }
 
     #[test]
     fn clang_tidy_reads_drive_rooted_paths() {
         let file = "C:\\tmp\\a.c";
-        let findings = parse_clang_tidy("C:\\tmp\\a.c:3:1: warning: do not use 'else' after 'return' [readability-else-after-return]\n".as_bytes(), Some(1), &[file]).expect("parsed");
+        let findings = parse_clang_tidy("C:\\tmp\\a.c:3:1: warning: do not use 'else' after 'return' [readability-else-after-return]\n".as_bytes(), Some(1_i32), &[file]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, file);
         assert_eq!(findings[0].finding.start.line, 3);
@@ -250,14 +250,14 @@ mod tests {
     fn clang_tidy_skips_clang_cl_driver_warnings() {
         let file = "cc/tests/fixtures/googletest/greeter_test.cc";
         let log = "warning: unknown argument ignored in clang-cl: '-std=c++17' [clang-diagnostic-unknown-argument]\n1 warning generated.\nD:\\_bazel\\execroot\\_main\\cc\\tests\\fixtures\\googletest\\greeter_test.cc:12:3: warning: do not use 'else' after 'return' [readability-else-after-return]\n";
-        let found = parse_clang_tidy(log.as_bytes(), Some(0), &[file]).expect("parsed");
+        let found = parse_clang_tidy(log.as_bytes(), Some(0_i32), &[file]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, file);
         assert_eq!(found[0].finding.start.line, 12);
         assert_eq!(found[0].finding.start.column, 3);
         let clean = "warning: unknown argument ignored in clang-cl: '-std=c++17' [clang-diagnostic-unknown-argument]\n1 warning generated.\n";
         assert!(
-            parse_clang_tidy(clean.as_bytes(), Some(0), &[file])
+            parse_clang_tidy(clean.as_bytes(), Some(0_i32), &[file])
                 .expect("parsed")
                 .is_empty()
         );
@@ -267,7 +267,7 @@ mod tests {
             "warning: [clang-diagnostic-unknown-argument]\n",
         ] {
             assert!(
-                parse_clang_tidy(unplaced.as_bytes(), Some(0), &[file]).is_err(),
+                parse_clang_tidy(unplaced.as_bytes(), Some(0_i32), &[file]).err().is_some(),
                 "{unplaced}"
             );
         }
@@ -280,7 +280,7 @@ mod tests {
         );
         let findings = parse_clang_tidy(
             log.as_bytes(),
-            Some(0),
+            Some(0_i32),
             &["cc/tests/fixtures/clang_tidy/Sample.c"],
         )
         .expect("parsed");
@@ -293,7 +293,7 @@ mod tests {
         let log = format!(
             "{file}:6:5: warning: do not use 'else' after 'return' [readability-else-after-return]\n2 warnings and 1 error generated when compiling for host.\n"
         );
-        let found = parse_clang_tidy(log.as_bytes(), Some(0), &[file]).expect("parsed");
+        let found = parse_clang_tidy(log.as_bytes(), Some(0_i32), &[file]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert!(is_count_trailer(
             "1 warning generated when compiling for sm_89."
@@ -310,18 +310,18 @@ mod tests {
     fn clang_tidy_fails_closed_on_unknown_files_and_crashes() {
         let files = ["x.c"];
         assert!(matches!(
-            parse_clang_tidy(DIRTY.as_bytes(), Some(0), &files),
+            parse_clang_tidy(DIRTY.as_bytes(), Some(0_i32), &files),
             Err(ParseError::UnknownFile { .. })
         ));
         let header = "/sdk/Headers/CoreFoundation.h:12:10: error: 'stdarg.h' file not found [clang-diagnostic-error]\n";
         let Err(ParseError::Incomplete { detail, .. }) =
-            parse_clang_tidy(header.as_bytes(), Some(1), &files)
+            parse_clang_tidy(header.as_bytes(), Some(1_i32), &files)
         else {
             panic!("an error in an unchecked header fails as incomplete");
         };
         assert!(detail.contains("'stdarg.h' file not found"), "{detail}");
-        assert!(parse_clang_tidy(b"Error while processing x.c.\n", Some(0), &files).is_err());
-        assert!(parse_clang_tidy(b"nope\n1 warning generated.\n", Some(0), &files).is_err());
+        assert!(parse_clang_tidy(b"Error while processing x.c.\n", Some(0_i32), &files).err().is_some());
+        assert!(parse_clang_tidy(b"nope\n1 warning generated.\n", Some(0_i32), &files).err().is_some());
     }
 
     #[test]
@@ -330,7 +330,7 @@ mod tests {
         let log = format!(
             "external/+dx_pins+dx_thrift/lib/cpp/src/thrift/protocol/TBinaryProtocol.tcc:23:10: warning: circular header file dependency detected while including 'TBinaryProtocol.h', please check the include path [misc-header-include-cycle]\n   23 | #include <thrift/protocol/TBinaryProtocol.h>\n      |          ^\n/s/execroot/_main/{file}:5:10: note: 'TBinaryProtocol.h' included from here\n/s/execroot/_main/{file}:25:19: warning: variable name 'in' is too short, expected at least 3 characters [readability-identifier-length]\n"
         );
-        let found = parse_clang_tidy(log.as_bytes(), Some(0), &[file]).expect("parsed");
+        let found = parse_clang_tidy(log.as_bytes(), Some(0_i32), &[file]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, file);
         assert!(outside_user_sources("/s/execroot/_main/external/r/a.h"));
@@ -362,7 +362,7 @@ mod tests {
             "/s/execroot/_main/bazel-out/k8-fastbuild/bin/qt/app/_qt/t/moc_t.cpp:1:1: warning: w [misc-x]\n",
         ] {
             assert_eq!(
-                parse_clang_tidy(generated.as_bytes(), Some(0), &[file])
+                parse_clang_tidy(generated.as_bytes(), Some(0_i32), &[file])
                     .expect("parsed")
                     .len(),
                 0,
@@ -376,7 +376,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    parse_clang_tidy(unknown.as_bytes(), Some(0), &[file]),
+                    parse_clang_tidy(unknown.as_bytes(), Some(0_i32), &[file]),
                     Err(ParseError::UnknownFile { .. })
                 ),
                 "{unknown}"
@@ -392,7 +392,7 @@ mod tests {
         let log = format!(
             "{file}:1:27: warning: unused variable 'b' [-Wunused-variable]\n{file}:2:28: warning: unused variable 'b' [-Wunused-variable]\n"
         );
-        let found = parse_clang_tidy(log.as_bytes(), Some(0), &[file]).expect("parsed");
+        let found = parse_clang_tidy(log.as_bytes(), Some(0_i32), &[file]).expect("parsed");
         assert_eq!(found.len(), 2);
         let offsets = [text.find("b = 1"), text.rfind("b = 1")];
         for (item, offset) in found.iter().zip(offsets) {

@@ -105,7 +105,7 @@ pub fn parse_detekt(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 2)) {
+    if !matches!(code, Some(0_i32 | 2_i32)) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {}", code_name(code)),
@@ -156,7 +156,7 @@ pub fn parse_detekt(
             detail: "no <checkstyle> root".to_owned(),
         });
     }
-    if findings.is_empty() && code == Some(2) {
+    if findings.is_empty() && code == Some(2_i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: "exit 2 with no error elements".to_owned(),
@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn detekt_reports_info_findings_for_the_checked_file() {
-        let findings = parse_detekt(DIRTY.as_bytes(), Some(2), &["src/A.kt"]).expect("parsed");
+        let findings = parse_detekt(DIRTY.as_bytes(), Some(2_i32), &["src/A.kt"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, "src/A.kt");
         assert_eq!(findings[0].finding.rule_id, "UnusedPrivateMember");
@@ -191,17 +191,17 @@ mod tests {
 
     #[test]
     fn detekt_clean_run_has_no_findings() {
-        let findings = parse_detekt(CLEAN.as_bytes(), Some(0), &["src/A.kt"]).expect("parsed");
+        let findings = parse_detekt(CLEAN.as_bytes(), Some(0_i32), &["src/A.kt"]).expect("parsed");
         assert!(findings.is_empty(), "{findings:?}");
     }
 
     #[test]
     fn detekt_rejects_failed_runs_and_unknown_files() {
-        assert!(parse_detekt(CLEAN.as_bytes(), Some(2), &["src/A.kt"]).is_err());
-        assert!(parse_detekt(CLEAN.as_bytes(), Some(3), &["src/A.kt"]).is_err());
-        assert!(parse_detekt(CLEAN.as_bytes(), None, &["src/A.kt"]).is_err());
-        assert!(parse_detekt(DIRTY.as_bytes(), Some(2), &["other/B.kt"]).is_err());
-        assert!(parse_detekt(b"not xml", Some(0), &["src/A.kt"]).is_err());
-        assert!(parse_detekt(b"<checkstyle><file ", Some(0), &["x"]).is_err());
+        assert!(parse_detekt(CLEAN.as_bytes(), Some(2_i32), &["src/A.kt"]).err().is_some());
+        assert!(parse_detekt(CLEAN.as_bytes(), Some(3_i32), &["src/A.kt"]).err().is_some());
+        assert!(parse_detekt(CLEAN.as_bytes(), None, &["src/A.kt"]).err().is_some());
+        assert!(parse_detekt(DIRTY.as_bytes(), Some(2_i32), &["other/B.kt"]).err().is_some());
+        assert!(parse_detekt(b"not xml", Some(0_i32), &["src/A.kt"]).err().is_some());
+        assert!(parse_detekt(b"<checkstyle><file ", Some(0_i32), &["x"]).err().is_some());
     }
 }

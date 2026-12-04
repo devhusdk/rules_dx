@@ -79,13 +79,13 @@ pub fn parse_dart_analyze(
             report.version
         )));
     }
-    let mut worst = 0;
+    let mut worst = 0_i32;
     let mut findings = Vec::new();
     for diagnostic in &report.diagnostics {
         let (severity, rank) = match diagnostic.severity.as_str() {
-            "ERROR" => (ToolSeverity::Error, 3),
-            "WARNING" => (ToolSeverity::Warning, 2),
-            "INFO" => (ToolSeverity::Info, 0),
+            "ERROR" => (ToolSeverity::Error, 3_i32),
+            "WARNING" => (ToolSeverity::Warning, 2_i32),
+            "INFO" => (ToolSeverity::Info, 0_i32),
             other => return Err(shape(format!("unknown severity: {other}"))),
         };
         worst = worst.max(rank);
@@ -226,41 +226,41 @@ mod tests {
     #[test]
     fn exit_must_match_worst_severity() {
         let warn = [diag(FILES[0], "HINT", "WARNING")];
-        assert!(run(&warn, 0, DartAnalyzeView::Lint).is_err());
-        assert!(run(&warn, 2, DartAnalyzeView::Lint).is_ok());
-        assert!(run(&[], 64, DartAnalyzeView::Lint).is_err());
+        assert!(run(&warn, 0, DartAnalyzeView::Lint).err().is_some());
+        assert!(run(&warn, 2, DartAnalyzeView::Lint).ok().is_some());
+        assert!(run(&[], 64, DartAnalyzeView::Lint).err().is_some());
     }
 
     #[test]
     fn unknown_input_fails_closed() {
         let unknown_file = [diag("/s/lib/b.dart", "LINT", "INFO")];
-        assert!(run(&unknown_file, 0, DartAnalyzeView::Lint).is_err());
+        assert!(run(&unknown_file, 0, DartAnalyzeView::Lint).err().is_some());
         let unknown_type = [diag(FILES[0], "NEW", "INFO")];
-        assert!(run(&unknown_type, 0, DartAnalyzeView::Lint).is_err());
+        assert!(run(&unknown_type, 0, DartAnalyzeView::Lint).err().is_some());
         let unknown_severity = [diag(FILES[0], "LINT", "FATAL")];
-        assert!(run(&unknown_severity, 0, DartAnalyzeView::Lint).is_err());
+        assert!(run(&unknown_severity, 0, DartAnalyzeView::Lint).err().is_some());
         assert!(
             parse_dart_analyze(
                 b"nope",
                 b"",
-                Some(0),
+                Some(0_i32),
                 &FILES,
                 OPTIONS,
                 DartAnalyzeView::Lint
             )
-            .is_err()
+            .err().is_some()
         );
         let bad_version = br#"{"version":2,"diagnostics":[]}"#;
         assert!(
             parse_dart_analyze(
                 bad_version,
                 b"",
-                Some(0),
+                Some(0_i32),
                 &FILES,
                 OPTIONS,
                 DartAnalyzeView::Lint
             )
-            .is_err()
+            .err().is_some()
         );
     }
 }

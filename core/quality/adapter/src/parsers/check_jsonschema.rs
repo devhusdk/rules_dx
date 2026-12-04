@@ -182,7 +182,7 @@ pub fn parse_check_jsonschema(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let stderr = String::from_utf8_lossy(stderr);
     let stderr = stderr.trim();
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(shape(format!("exit {}: {stderr}", code_name(code))));
     }
     let report = as_text(TOOL, stdout)?.trim();
@@ -201,11 +201,11 @@ pub fn parse_check_jsonschema(
     let status = text(&value, "status")?;
     let mut findings = Vec::new();
     match (code, status) {
-        (Some(0), "ok") => {
+        (Some(0_i32), "ok") => {
             check_clean_report(&value, targets, &passed)?;
             return Ok(findings);
         }
-        (Some(1), "fail") => {}
+        (Some(1_i32), "fail") => {}
         (_, other) => {
             return Err(shape(format!(
                 "exit {} with status {other:?}",
@@ -288,7 +288,7 @@ mod tests {
             Err(ParseError::UnknownFile { .. })
         ));
         let no_paths = r#"{"status":"ok","errors":[]}"#;
-        assert!(run(no_paths, 0, A).is_err());
+        assert!(run(no_paths, 0, A).err().is_some());
     }
 
     #[test]
@@ -335,12 +335,12 @@ mod tests {
             Err(ParseError::UnknownFile { .. })
         ));
         let none = r#"{"status":"fail","successes":["/s/a.json","/s/b.json"],"errors":[],"parse_errors":[]}"#;
-        assert!(run(none, 1, A).is_err());
-        assert!(run(CLEAN, 1, A).is_err());
+        assert!(run(none, 1, A).err().is_some());
+        assert!(run(CLEAN, 1, A).err().is_some());
         let dirty_zero = r#"{"status":"fail","successes":[],"errors":[],"parse_errors":[]}"#;
-        assert!(run(dirty_zero, 0, A).is_err());
-        assert!(run("{not json", 0, A).is_err());
-        assert!(run("[]", 0, A).is_err());
+        assert!(run(dirty_zero, 0, A).err().is_some());
+        assert!(run("{not json", 0, A).err().is_some());
+        assert!(run("[]", 0, A).err().is_some());
     }
 
     #[test]
@@ -348,22 +348,22 @@ mod tests {
         let err = parse_check_jsonschema(
             b"",
             b"Failure resolving $ref within schema\n",
-            Some(1),
+            Some(1_i32),
             &targets(A),
         )
         .unwrap_err();
         assert!(err.to_string().contains("Failure resolving $ref"), "{err}");
         assert!(
-            parse_check_jsonschema(CLEAN.as_bytes(), b"boom", Some(2), &targets(A))
+            parse_check_jsonschema(CLEAN.as_bytes(), b"boom", Some(2_i32), &targets(A))
                 .unwrap_err()
                 .to_string()
                 .contains("boom")
         );
-        assert!(parse_check_jsonschema(CLEAN.as_bytes(), b"", None, &targets(A)).is_err());
+        assert!(parse_check_jsonschema(CLEAN.as_bytes(), b"", None, &targets(A)).err().is_some());
     }
 
     #[test]
     fn non_utf8_output_is_rejected() {
-        assert!(parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0), &targets(A)).is_err());
+        assert!(parse_check_jsonschema(&[0xff, 0xfe], b"", Some(0_i32), &targets(A)).err().is_some());
     }
 }

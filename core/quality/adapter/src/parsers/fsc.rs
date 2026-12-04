@@ -121,7 +121,7 @@ pub fn parse_fsc(
                         format!("error {} outside the target: {line}", found.code),
                     ));
                 };
-                errors += 1;
+                errors += 1_usize;
                 ToolSeverity::Error
             }
             Some(severity) => severity,
@@ -143,7 +143,7 @@ pub fn parse_fsc(
             ColumnEncoding::Scalars,
         ));
     }
-    if code != Some(0) && errors == 0 {
+    if code != Some(0_i32) && errors == 0_usize {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {} with no error diagnostics", super::code_name(code)),
@@ -208,34 +208,34 @@ mod tests {
             let found = parse(&text, 1).expect("parsed");
             assert_eq!(found[0].file, FILE, "{path}");
         }
-        assert!(parse("/work/xfs/a.fs(1,1): error FS0001: boom\n", 1).is_err());
+        assert!(parse("/work/xfs/a.fs(1,1): error FS0001: boom\n", 1).err().is_some());
     }
 
     #[test]
     fn a_warning_in_another_file_is_dropped_but_an_error_there_fails() {
         let warning = "other/b.fs(1,1): warning FS0025: x\nfs/a.fs(2,1): error FS0001: y\n";
         assert_eq!(parse(warning, 1).expect("parsed").len(), 1);
-        assert!(parse("other/b.fs(1,1): error FS0001: x\n", 1).is_err());
+        assert!(parse("other/b.fs(1,1): error FS0001: x\n", 1).err().is_some());
     }
 
     #[test]
     fn an_unlocated_error_is_an_error() {
-        assert!(parse("error FS0225: Source file 'x.fs' could not be found\n", 1).is_err());
+        assert!(parse("error FS0225: Source file 'x.fs' could not be found\n", 1).err().is_some());
         assert!(
             parse(
                 "fs/a.fs(1,1): error FS0001: y\nerror FS0084: assembly missing\n",
                 1
             )
-            .is_err()
+            .err().is_some()
         );
     }
 
     #[test]
     fn a_failing_exit_without_a_kept_error_is_an_error() {
-        assert!(parse("", 1).is_err());
-        assert!(parse("fs/a.fs(1,1): warning FS0025: x\n", 1).is_err());
-        assert!(parse_fsc(b"", None, &[FILE]).is_err());
-        assert!(parse_fsc(&[0xff], Some(1), &[FILE]).is_err());
+        assert!(parse("", 1).err().is_some());
+        assert!(parse("fs/a.fs(1,1): warning FS0025: x\n", 1).err().is_some());
+        assert!(parse_fsc(b"", None, &[FILE]).err().is_some());
+        assert!(parse_fsc(&[0xff], Some(1_i32), &[FILE]).err().is_some());
     }
 
     #[test]

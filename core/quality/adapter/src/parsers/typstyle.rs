@@ -22,8 +22,8 @@ pub fn parse_typstyle(
         return Err(ParseError::shape(TOOL, "unexpected ANSI escape in output"));
     }
     match code {
-        Some(0 | 1) => {}
-        Some(2) => {
+        Some(0_i32 | 1_i32) => {}
+        Some(2_i32) => {
             let detail = diagnostics
                 .lines()
                 .find(|line| line.starts_with("error:"))
@@ -55,10 +55,10 @@ pub fn parse_typstyle(
             findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
         }
     }
-    if code == Some(1) && findings.is_empty() {
+    if code == Some(1_i32) && findings.is_empty() {
         return Err(ParseError::shape(TOOL, "exit 1 with no listed files"));
     }
-    if code == Some(0) && !findings.is_empty() {
+    if code == Some(0_i32) && !findings.is_empty() {
         return Err(ParseError::shape(
             TOOL,
             "exit 0 with files that would be reformatted",
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn typstyle_exit_one_without_files_is_malformed() {
-        assert!(parse("", "", 1).is_err());
+        assert!(parse("", "", 1).err().is_some());
     }
 
     #[test]
@@ -189,22 +189,22 @@ mod tests {
         )
         .expect_err("execution error");
         assert!(matches!(error, ParseError::Incomplete { .. }));
-        assert!(parse("", "", 2).is_err());
+        assert!(parse("", "", 2).err().is_some());
     }
 
     #[test]
     fn typstyle_error_line_at_exit_zero_is_an_error() {
-        assert!(parse("", "error: boom\n", 0).is_err());
+        assert!(parse("", "error: boom\n", 0).err().is_some());
     }
 
     #[test]
     fn typstyle_rejects_unknown_exit_junk_and_ansi() {
-        assert!(parse("", "", 3).is_err());
-        assert!(parse_typstyle(b"", b"", None, &FILES, Path::new("/s")).is_err());
-        assert!(parse("junk\n", "", 0).is_err());
-        assert!(parse("", "something odd\n", 0).is_err());
-        assert!(parse("\u{1b}[1mWould reformat: typst/a.typ\u{1b}[0m\n", "", 1).is_err());
-        assert!(parse("Would reformat: typst/a.typ\n", "", 0).is_err());
+        assert!(parse("", "", 3).err().is_some());
+        assert!(parse_typstyle(b"", b"", None, &FILES, Path::new("/s")).err().is_some());
+        assert!(parse("junk\n", "", 0).err().is_some());
+        assert!(parse("", "something odd\n", 0).err().is_some());
+        assert!(parse("\u{1b}[1mWould reformat: typst/a.typ\u{1b}[0m\n", "", 1).err().is_some());
+        assert!(parse("Would reformat: typst/a.typ\n", "", 0).err().is_some());
     }
 
     #[test]
@@ -217,7 +217,7 @@ mod tests {
                 "warn: Failed to parse other.typ. The source is erroneous.\n",
                 0
             )
-            .is_err()
+            .err().is_some()
         );
     }
 }

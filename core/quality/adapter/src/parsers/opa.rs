@@ -39,7 +39,7 @@ pub fn parse_opa_fmt(
 ) -> Result<Vec<FileFinding>, ParseError> {
     check_output_size(TOOL, stdout)?;
     let errors = as_text(TOOL, stderr)?;
-    if code == Some(0) {
+    if code == Some(0_i32) {
         if !errors.trim().is_empty() {
             return Err(ParseError::shape(TOOL, "exit 0 with stderr output"));
         }
@@ -178,10 +178,10 @@ mod tests {
     #[test]
     fn fmt_clean_and_dirty() {
         let clean = b"package a\n\nx := 1\n";
-        let actual = parse_opa_fmt(clean, b"", Some(0), clean, "/s/a.rego").expect("ok");
+        let actual = parse_opa_fmt(clean, b"", Some(0_i32), clean, "/s/a.rego").expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
         let dirty = b"package a\n\nx :=   1\n";
-        let found = parse_opa_fmt(clean, b"", Some(0), dirty, "/s/a.rego").expect("ok");
+        let found = parse_opa_fmt(clean, b"", Some(0_i32), dirty, "/s/a.rego").expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.start.line, 3);
         assert_eq!(found[0].finding.message, "file is not formatted");
@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn fmt_crlf_input_is_reported() {
         let found =
-            parse_opa_fmt(b"package a\n", b"", Some(0), b"package a\r\n", "/s/a.rego").expect("ok");
+            parse_opa_fmt(b"package a\n", b"", Some(0_i32), b"package a\r\n", "/s/a.rego").expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.start.line, 1);
     }
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn fmt_parse_error_is_a_finding() {
         let stderr = b"failed to format Rego source file: 2 errors occurred:\n/s/a.rego:2: rego_parse_error: unexpected assign token\n\tv := := 1\n\t     ^\n";
-        let found = parse_opa_fmt(b"", stderr, Some(2), b"package x\nv := := 1\n", "/s/a.rego")
+        let found = parse_opa_fmt(b"", stderr, Some(2_i32), b"package x\nv := := 1\n", "/s/a.rego")
             .expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "rego_parse_error");
@@ -209,26 +209,26 @@ mod tests {
     #[test]
     fn fmt_anything_else_is_an_error() {
         let src = b"package a\n";
-        assert!(parse_opa_fmt(b"", b"", Some(0), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(src, b"noise\n", Some(0), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(b"", b"boom\n", Some(2), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(b"", b"", Some(1), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(b"", b"", None, src, "/s/a.rego").is_err());
+        assert!(parse_opa_fmt(b"", b"", Some(0_i32), src, "/s/a.rego").err().is_some());
+        assert!(parse_opa_fmt(src, b"noise\n", Some(0_i32), src, "/s/a.rego").err().is_some());
+        assert!(parse_opa_fmt(b"", b"boom\n", Some(2_i32), src, "/s/a.rego").err().is_some());
+        assert!(parse_opa_fmt(b"", b"", Some(1_i32), src, "/s/a.rego").err().is_some());
+        assert!(parse_opa_fmt(b"", b"", None, src, "/s/a.rego").err().is_some());
         let other = b"/s/b.rego:2: rego_parse_error: x\n";
-        assert!(parse_opa_fmt(b"", other, Some(2), src, "/s/a.rego").is_err());
-        assert!(parse_opa_fmt(&[0xff], b"", Some(0), src, "/s/a.rego").is_ok());
-        assert!(parse_opa_fmt(b"", &[0xff], Some(2), src, "/s/a.rego").is_err());
+        assert!(parse_opa_fmt(b"", other, Some(2_i32), src, "/s/a.rego").err().is_some());
+        assert!(parse_opa_fmt(&[0xff], b"", Some(0_i32), src, "/s/a.rego").ok().is_some());
+        assert!(parse_opa_fmt(b"", &[0xff], Some(2_i32), src, "/s/a.rego").err().is_some());
     }
 
     #[test]
     fn check_clean_run_has_no_findings() {
-        let actual = parse_opa_check(b"", b"", Some(0), &FILES).expect("ok");
+        let actual = parse_opa_check(b"", b"", Some(0_i32), &FILES).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn check_reports_errors_from_stderr() {
-        let found = parse_opa_check(b"", BROKEN.as_bytes(), Some(1), &FILES).expect("ok");
+        let found = parse_opa_check(b"", BROKEN.as_bytes(), Some(1_i32), &FILES).expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/s/b.rego");
         assert_eq!(found[0].finding.rule_id, "rego_type_error");
@@ -239,17 +239,17 @@ mod tests {
 
     #[test]
     fn check_anything_else_is_an_error() {
-        assert!(parse_opa_check(b"", b"noise\n", Some(0), &FILES).is_err());
-        assert!(parse_opa_check(BROKEN.as_bytes(), b"", Some(1), &FILES).is_err());
-        assert!(parse_opa_check(BROKEN.as_bytes(), BROKEN.as_bytes(), Some(0), &FILES).is_err());
-        assert!(parse_opa_check(b"", b"", Some(1), &FILES).is_err());
-        assert!(parse_opa_check(b"", b"not json\n", Some(1), &FILES).is_err());
-        assert!(parse_opa_check(b"", br#"{"errors":[]}"#, Some(1), &FILES).is_err());
-        assert!(parse_opa_check(b"", BROKEN.as_bytes(), Some(2), &FILES).is_err());
-        assert!(parse_opa_check(b"", BROKEN.as_bytes(), None, &FILES).is_err());
+        assert!(parse_opa_check(b"", b"noise\n", Some(0_i32), &FILES).err().is_some());
+        assert!(parse_opa_check(BROKEN.as_bytes(), b"", Some(1_i32), &FILES).err().is_some());
+        assert!(parse_opa_check(BROKEN.as_bytes(), BROKEN.as_bytes(), Some(0_i32), &FILES).err().is_some());
+        assert!(parse_opa_check(b"", b"", Some(1_i32), &FILES).err().is_some());
+        assert!(parse_opa_check(b"", b"not json\n", Some(1_i32), &FILES).err().is_some());
+        assert!(parse_opa_check(b"", br#"{"errors":[]}"#, Some(1_i32), &FILES).err().is_some());
+        assert!(parse_opa_check(b"", BROKEN.as_bytes(), Some(2_i32), &FILES).err().is_some());
+        assert!(parse_opa_check(b"", BROKEN.as_bytes(), None, &FILES).err().is_some());
         let stranger = BROKEN.replace("/s/b.rego", "/s/other.rego");
-        assert!(parse_opa_check(b"", stranger.as_bytes(), Some(1), &FILES).is_err());
+        assert!(parse_opa_check(b"", stranger.as_bytes(), Some(1_i32), &FILES).err().is_some());
         let unlocated = r#"{"errors":[{"message":"m","code":"rego_compile_error"}]}"#;
-        assert!(parse_opa_check(b"", unlocated.as_bytes(), Some(1), &FILES).is_err());
+        assert!(parse_opa_check(b"", unlocated.as_bytes(), Some(1_i32), &FILES).err().is_some());
     }
 }

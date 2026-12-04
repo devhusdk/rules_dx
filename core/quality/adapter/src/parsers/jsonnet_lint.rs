@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn jsonnet_lint_is_clean_on_exit_zero_with_no_output() {
-        let actual = parse_jsonnet_lint(b"", b"", Some(0), &FILES).expect("parsed");
+        let actual = parse_jsonnet_lint(b"", b"", Some(0_i32), &FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
@@ -85,7 +85,7 @@ mod tests {
     fn jsonnet_lint_locates_each_problem() {
         let stderr = b"/s/jsonnet/a.jsonnet:1:7-17 Unused variable: unused\n\nlocal unused = 1;\n\n\n\
             /s/jsonnet/lib.libsonnet:3:19-26 Indexed object has no field \"foo\"\n\n{ b: std.foo }\n\n\nProblems found!\n";
-        let findings = parse_jsonnet_lint(b"", stderr, Some(2), &FILES).expect("parsed");
+        let findings = parse_jsonnet_lint(b"", stderr, Some(2_i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/s/jsonnet/a.jsonnet");
         assert_eq!(findings[0].finding.message, "Unused variable: unused");
@@ -99,7 +99,7 @@ mod tests {
     #[test]
     fn jsonnet_lint_columns_are_utf8_bytes() {
         let stderr = b"/s/jsonnet/a.jsonnet:1:21-33 Unknown variable: undefinedVar\n\nlocal s = \"abc\"; undefinedVar\n\n\nProblems found!\n";
-        let findings = parse_jsonnet_lint(b"", stderr, Some(2), &FILES).expect("parsed");
+        let findings = parse_jsonnet_lint(b"", stderr, Some(2_i32), &FILES).expect("parsed");
         assert_eq!(findings[0].finding.start.column, 21);
         assert_eq!(findings[0].finding.encoding, ColumnEncoding::Utf8);
     }
@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn jsonnet_lint_locates_a_syntax_error_without_a_range() {
         let stderr = b"/s/jsonnet/a.jsonnet:2:1 Unexpected end of file\n\n\n\n\nProblems found!\n";
-        let findings = parse_jsonnet_lint(b"", stderr, Some(2), &FILES).expect("parsed");
+        let findings = parse_jsonnet_lint(b"", stderr, Some(2_i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.message, "Unexpected end of file");
         assert_eq!(findings[0].finding.start.line, 2);
@@ -116,31 +116,31 @@ mod tests {
     #[test]
     fn jsonnet_lint_fails_closed() {
         let located = b"/s/jsonnet/a.jsonnet:1:1 m\n\nProblems found!\n";
-        assert!(parse_jsonnet_lint(b"", located, Some(0), &FILES).is_err());
-        assert!(parse_jsonnet_lint(b"x", b"", Some(0), &FILES).is_err());
-        assert!(parse_jsonnet_lint(b"", b"", Some(2), &FILES).is_err());
-        assert!(parse_jsonnet_lint(b"", b"Problems found!\n", Some(2), &FILES).is_err());
+        assert!(parse_jsonnet_lint(b"", located, Some(0_i32), &FILES).err().is_some());
+        assert!(parse_jsonnet_lint(b"x", b"", Some(0_i32), &FILES).err().is_some());
+        assert!(parse_jsonnet_lint(b"", b"", Some(2_i32), &FILES).err().is_some());
+        assert!(parse_jsonnet_lint(b"", b"Problems found!\n", Some(2_i32), &FILES).err().is_some());
         assert!(
             parse_jsonnet_lint(
                 b"",
                 b"ERROR: open a.jsonnet: no such file or directory\n",
-                Some(1),
+                Some(1_i32),
                 &FILES
             )
-            .is_err()
+            .err().is_some()
         );
         assert!(
             parse_jsonnet_lint(
                 b"",
                 b"/s/other.jsonnet:1:1 m\n\nProblems found!\n",
-                Some(2),
+                Some(2_i32),
                 &FILES
             )
-            .is_err()
+            .err().is_some()
         );
-        assert!(parse_jsonnet_lint(b"", b"/s/jsonnet/a.jsonnet:1:1 m\n", Some(2), &FILES).is_err());
-        assert!(parse_jsonnet_lint(b"", located, None, &FILES).is_err());
-        assert!(parse_jsonnet_lint(b"", located, Some(3), &FILES).is_err());
-        assert!(parse_jsonnet_lint(b"", &[0xff, 0xfe], Some(2), &FILES).is_err());
+        assert!(parse_jsonnet_lint(b"", b"/s/jsonnet/a.jsonnet:1:1 m\n", Some(2_i32), &FILES).err().is_some());
+        assert!(parse_jsonnet_lint(b"", located, None, &FILES).err().is_some());
+        assert!(parse_jsonnet_lint(b"", located, Some(3_i32), &FILES).err().is_some());
+        assert!(parse_jsonnet_lint(b"", &[0xff, 0xfe], Some(2_i32), &FILES).err().is_some());
     }
 }

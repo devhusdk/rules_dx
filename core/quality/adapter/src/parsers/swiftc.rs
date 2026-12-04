@@ -32,7 +32,7 @@ mod tests {
     #[test]
     fn swiftc_reports_errors_and_warnings_and_skips_notes() {
         let text = "swift/a.swift:4:13: error: cannot find 'y' in scope\n    let x = y\n            ^\nswift/a.swift:2:5: warning: variable 'z' was never used; consider replacing with '_' or removing it [#no-usage]\nswift/a.swift:2:5: note: remove 'z'\n";
-        let found = parse_swiftc(text.as_bytes(), Some(1), &[FILE]).expect("parsed");
+        let found = parse_swiftc(text.as_bytes(), Some(1_i32), &[FILE]).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
         assert_eq!(found[0].finding.start.line, 4);
@@ -44,15 +44,15 @@ mod tests {
     #[test]
     fn swiftc_error_in_a_foreign_file_fails_closed() {
         let text = "swift/b.swift:1:1: error: boom\n";
-        assert!(parse_swiftc(text.as_bytes(), Some(1), &[FILE]).is_err());
+        assert!(parse_swiftc(text.as_bytes(), Some(1_i32), &[FILE]).err().is_some());
     }
 
     #[test]
     fn swiftc_clean_and_silent_failure() {
-        let actual = parse_swiftc(b"", Some(0), &[FILE]).expect("clean");
+        let actual = parse_swiftc(b"", Some(0_i32), &[FILE]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse_swiftc(b"", Some(1), &[FILE]).is_err());
-        assert!(parse_swiftc(b"", None, &[FILE]).is_err());
-        assert!(parse_swiftc(b"error: no location\n", Some(1), &[FILE]).is_err());
+        assert!(parse_swiftc(b"", Some(1_i32), &[FILE]).err().is_some());
+        assert!(parse_swiftc(b"", None, &[FILE]).err().is_some());
+        assert!(parse_swiftc(b"error: no location\n", Some(1_i32), &[FILE]).err().is_some());
     }
 }

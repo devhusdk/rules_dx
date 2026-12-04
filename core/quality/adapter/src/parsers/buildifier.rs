@@ -164,13 +164,13 @@ mod tests {
             (TextPosition { line: 3, column: 1 }, None)
         );
         assert_eq!(findings[0].finding.message, "syntax error");
-        assert!(parse_buildifier(b"not json", b"crash", &["/s/broken.bzl"]).is_err());
-        assert!(parse_buildifier(BUILDIFIER_CLEAN.as_bytes(), b"", &["/s/other.bzl"]).is_err());
+        assert!(parse_buildifier(b"not json", b"crash", &["/s/broken.bzl"]).err().is_some());
+        assert!(parse_buildifier(BUILDIFIER_CLEAN.as_bytes(), b"", &["/s/other.bzl"]).err().is_some());
     }
 
     #[test]
     fn buildifier_rejects_bytes_and_positions_outside_the_grammar() {
-        assert!(parse_buildifier(b"\xff\xfe", b"", &["/s/x.bzl"]).is_err());
+        assert!(parse_buildifier(b"\xff\xfe", b"", &["/s/x.bzl"]).err().is_some());
         let broken = r#"{"success":false,"files":[{"filename":"/s/broken.bzl","formatted":false,"valid":false,"warnings":[]}]}"#;
         let fallback = parse_buildifier(
             broken.as_bytes(),

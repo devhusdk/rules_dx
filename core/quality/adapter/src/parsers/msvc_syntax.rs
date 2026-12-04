@@ -197,7 +197,7 @@ mod tests {
     #[test]
     fn a_foreign_file_is_dropped_and_fails_closed() {
         let text = "C:\\other\\c.h(2): error C2143: syntax error\n";
-        assert!(parse(text, 2).is_err());
+        assert!(parse(text, 2).err().is_some());
         let actual = parse(&text.replace("error", "warning"), 0).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
@@ -208,19 +208,19 @@ mod tests {
             "src/a.cpp(x,y): error C2065: nope\nsrc/a.cpp(1,2): error 2065: nope\nerror C1: x\n";
         let actual = parse(text, 0).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
-        assert!(parse(text, 2).is_err());
+        assert!(parse(text, 2).err().is_some());
     }
 
     #[test]
     fn a_tool_failure_without_a_diagnostic_fails_closed() {
         let text = "cl : Command line error D8021 : invalid numeric argument '/Wx'\n";
-        assert!(parse(text, 2).is_err());
+        assert!(parse(text, 2).err().is_some());
         let actual = parse("", 0).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn non_utf8_input_is_an_error() {
-        assert!(parse_msvc_syntax(&[0xff], Some(1), &[FILE]).is_err());
+        assert!(parse_msvc_syntax(&[0xff], Some(1_i32), &[FILE]).err().is_some());
     }
 }

@@ -27,7 +27,7 @@ pub fn parse_fsharplint(
 ) -> Result<Vec<FileFinding>, ParseError> {
     const TOOL: &str = "fsharplint";
     check_output_size(TOOL, stdout)?;
-    if code != Some(0) {
+    if code != Some(0_i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} (want 0)", code_name(code)),
@@ -103,23 +103,23 @@ mod tests {
     #[test]
     fn fsharplint_reports_library_records() {
         let findings =
-            parse_fsharplint(LINT.as_bytes(), Some(0), &["/s/Sample.fs"]).expect("parsed");
+            parse_fsharplint(LINT.as_bytes(), Some(0_i32), &["/s/Sample.fs"]).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].finding.rule_id, "FL0036");
         assert_eq!(findings[1].finding.rule_id, "FL0034");
-        let clean = parse_fsharplint(b"", Some(0), &["/s/Sample.fs"]).expect("parsed");
+        let clean = parse_fsharplint(b"", Some(0_i32), &["/s/Sample.fs"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_fsharplint(LINT.as_bytes(), Some(1), &["/s/Sample.fs"]).is_err());
-        assert!(parse_fsharplint(LINT.as_bytes(), Some(0), &["/s/other.fs"]).is_err());
+        assert!(parse_fsharplint(LINT.as_bytes(), Some(1_i32), &["/s/Sample.fs"]).err().is_some());
+        assert!(parse_fsharplint(LINT.as_bytes(), Some(0_i32), &["/s/other.fs"]).err().is_some());
         let syntax = "{\"path\": \"/s/Sample.fs\", \"severity\": \"error\", \"rule\": \"FS0010\", \"message\": \"Unexpected symbol\", \"startLine\": 2, \"startColumn\": 9, \"endLine\": 2, \"endColumn\": 10}\n";
         let found =
-            parse_fsharplint(syntax.as_bytes(), Some(0), &["/s/Sample.fs"]).expect("parsed");
+            parse_fsharplint(syntax.as_bytes(), Some(0_i32), &["/s/Sample.fs"]).expect("parsed");
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
         assert_eq!(found[0].finding.rule_id, "FS0010");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         let odd = syntax.replace("error", "fatal");
-        assert!(parse_fsharplint(odd.as_bytes(), Some(0), &["/s/Sample.fs"]).is_err());
-        assert!(parse_fsharplint(b"not json\n", Some(0), &["/s/Sample.fs"]).is_err());
-        assert!(parse_fsharplint(&[0xff], Some(0), &["/s/Sample.fs"]).is_err());
+        assert!(parse_fsharplint(odd.as_bytes(), Some(0_i32), &["/s/Sample.fs"]).err().is_some());
+        assert!(parse_fsharplint(b"not json\n", Some(0_i32), &["/s/Sample.fs"]).err().is_some());
+        assert!(parse_fsharplint(&[0xff], Some(0_i32), &["/s/Sample.fs"]).err().is_some());
     }
 }

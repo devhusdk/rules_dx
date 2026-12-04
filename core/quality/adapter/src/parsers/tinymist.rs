@@ -16,13 +16,13 @@ pub fn parse_tinymist(
         return Err(ParseError::shape(TOOL, "unexpected ANSI escape in output"));
     }
     let mut findings: Vec<FileFinding> = Vec::new();
-    let mut lines = 0;
+    let mut lines = 0_usize;
     for line in stdout.lines().chain(stderr.lines()) {
         let line = line.trim_end();
         if line.is_empty() {
             continue;
         }
-        lines += 1;
+        lines += 1_usize;
         let diagnostic = split_diagnostic(line).ok_or_else(|| {
             ParseError::shape(TOOL, format!("line outside the short format: {line}"))
         })?;
@@ -129,7 +129,7 @@ mod tests {
         let out = parse_tinymist(
             b"",
             b"C:\\s\\a.typ:1:2: error: bad: thing\n",
-            Some(1),
+            Some(1_i32),
             &files,
         )
         .expect("parsed");
@@ -144,12 +144,12 @@ mod tests {
 
     #[test]
     fn tinymist_fails_closed() {
-        assert!(parse("", 1).is_err());
-        assert!(parse("/s/a.typ:1:1: error: bad\n", 0).is_err());
-        assert!(parse("", 2).is_err());
-        assert!(parse_tinymist(b"", b"", None, &FILES).is_err());
-        assert!(parse("error: file not found (searched at /s/b.typ)\n", 1).is_err());
-        assert!(parse("/s/a.typ:0:0: error: bad\n", 1).is_err());
-        assert!(parse("\u{1b}[31m/s/a.typ:1:1: error: bad\n", 1).is_err());
+        assert!(parse("", 1).err().is_some());
+        assert!(parse("/s/a.typ:1:1: error: bad\n", 0).err().is_some());
+        assert!(parse("", 2).err().is_some());
+        assert!(parse_tinymist(b"", b"", None, &FILES).err().is_some());
+        assert!(parse("error: file not found (searched at /s/b.typ)\n", 1).err().is_some());
+        assert!(parse("/s/a.typ:0:0: error: bad\n", 1).err().is_some());
+        assert!(parse("\u{1b}[31m/s/a.typ:1:1: error: bad\n", 1).err().is_some());
     }
 }

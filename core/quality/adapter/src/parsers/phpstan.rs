@@ -9,7 +9,7 @@ pub fn parse_phpstan(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         let out = as_text(TOOL, stdout)?;
         return Err(ParseError::shape(
             TOOL,
@@ -72,7 +72,7 @@ pub fn parse_phpstan(
         return Ok(findings);
     }
     require_findings(TOOL, &findings, code)?;
-    if code == Some(0) && !findings.is_empty() {
+    if code == Some(0_i32) && !findings.is_empty() {
         return Err(ParseError::shape(
             TOOL,
             "exit 0 with diagnostics".to_owned(),
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn phpstan_reports_owned_findings_with_rules_and_tips() {
-        let found = parse_phpstan(FINDINGS.as_bytes(), Some(1), &["/s/a.php"]).expect("parsed");
+        let found = parse_phpstan(FINDINGS.as_bytes(), Some(1_i32), &["/s/a.php"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
             .map(|f| {
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn phpstan_unused_public_findings_are_info() {
         let out = br#"{"totals":{"errors":0,"file_errors":2},"files":{"/s/a.php":{"errors":2,"messages":[{"message":"Public method A::f() is never used","line":3,"identifier":"public.method.unused"},{"message":"bad","line":4,"identifier":"x.y"}]}},"errors":[]}"#;
-        let found = parse_phpstan(out, Some(1), &["/s/a.php"]).expect("parsed");
+        let found = parse_phpstan(out, Some(1_i32), &["/s/a.php"]).expect("parsed");
         assert_eq!(found[0].finding.severity, ToolSeverity::Info);
         assert_eq!(found[1].finding.severity, ToolSeverity::Error);
     }
@@ -197,7 +197,7 @@ mod tests {
     #[test]
     fn phpstan_unused_keeps_only_unused_public_as_warnings() {
         let out = br#"{"totals":{"errors":0,"file_errors":2},"files":{"/s/a.php":{"errors":2,"messages":[{"message":"Public method A::f() is never used","line":3,"identifier":"public.method.unused"},{"message":"bad","line":4,"identifier":"x.y"}]}},"errors":[]}"#;
-        let found = keep_unused_public(parse_phpstan(out, Some(1), &["/s/a.php"]).expect("parsed"));
+        let found = keep_unused_public(parse_phpstan(out, Some(1_i32), &["/s/a.php"]).expect("parsed"));
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "phpstan/public.method.unused");
         assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
@@ -206,41 +206,41 @@ mod tests {
     #[test]
     fn phpstan_clean_run_has_no_findings() {
         let out = br#"{"totals":{"errors":0,"file_errors":0},"files":[],"errors":[]}"#;
-        let actual = parse_phpstan(out, Some(0), &["/s/a.php"]).expect("clean");
+        let actual = parse_phpstan(out, Some(0_i32), &["/s/a.php"]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn phpstan_findings_in_other_files_alone_are_an_error_on_exit_one() {
         let err =
-            parse_phpstan(FINDINGS.as_bytes(), Some(1), &["/s/other.php"]).expect_err("no owned");
+            parse_phpstan(FINDINGS.as_bytes(), Some(1_i32), &["/s/other.php"]).expect_err("no owned");
         assert!(err.to_string().contains("no diagnostics"), "{err}");
     }
 
     #[test]
     fn phpstan_trait_context_keys_map_to_the_trait_file() {
         let out = br#"{"totals":{"errors":0,"file_errors":2},"files":{"/s/t.php (in context of class A)":{"errors":1,"messages":[{"message":"bad","line":3,"identifier":"x.y"}]},"/d/dep.php (in context of class A)":{"errors":1,"messages":[{"message":"dep","line":1}]}},"errors":[]}"#;
-        let found = parse_phpstan(out, Some(1), &["/s/t.php", "/s/a.php"]).expect("parsed");
+        let found = parse_phpstan(out, Some(1_i32), &["/s/t.php", "/s/a.php"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "/s/t.php");
-        let dep_only = parse_phpstan(out, Some(1), &["/s/a.php"]).expect("dependency only");
+        let dep_only = parse_phpstan(out, Some(1_i32), &["/s/a.php"]).expect("dependency only");
         assert!(dep_only.is_empty(), "{dep_only:?}");
     }
 
     #[test]
     fn phpstan_general_errors_fail_the_run() {
         let out = br#"{"totals":{"errors":1,"file_errors":0},"files":[],"errors":["Path /s/x.php does not exist"]}"#;
-        let err = parse_phpstan(out, Some(1), &["/s/a.php"]).expect_err("general");
+        let err = parse_phpstan(out, Some(1_i32), &["/s/a.php"]).expect_err("general");
         assert!(err.to_string().contains("does not exist"), "{err}");
     }
 
     #[test]
     fn phpstan_crash_signal_and_garbage_fail_the_run() {
         let err =
-            parse_phpstan(b"Fatal error: out of memory\n", Some(255), &[]).expect_err("crash");
+            parse_phpstan(b"Fatal error: out of memory\n", Some(255_i32), &[]).expect_err("crash");
         assert!(err.to_string().contains("255"), "{err}");
-        assert!(parse_phpstan(b"", None, &[]).is_err());
-        assert!(parse_phpstan(b"not json", Some(1), &[]).is_err());
-        assert!(parse_phpstan(b"{}", Some(0), &[]).is_err());
+        assert!(parse_phpstan(b"", None, &[]).err().is_some());
+        assert!(parse_phpstan(b"not json", Some(1_i32), &[]).err().is_some());
+        assert!(parse_phpstan(b"{}", Some(0_i32), &[]).err().is_some());
     }
 }

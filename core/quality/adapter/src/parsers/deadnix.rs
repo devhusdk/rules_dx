@@ -83,7 +83,7 @@ pub fn parse_deadnix(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let stderr = String::from_utf8_lossy(stderr);
     let stderr = stderr.trim();
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!("exit {}: {stderr}", code_name(code)),
@@ -124,7 +124,7 @@ pub fn parse_deadnix(
             findings.push(deadnix_result(result, checked, &mut dead)?);
         }
     }
-    if code == Some(1) && !dead {
+    if code == Some(1_i32) && !dead {
         return Err(ParseError::shape(
             TOOL,
             format!("exit 1 without dead code: {stderr}"),
@@ -143,14 +143,14 @@ mod tests {
 
     #[test]
     fn deadnix_clean_run_is_clean() {
-        let actual = parse_deadnix(b"", b"", Some(0), &["a.nix"]).expect("parsed");
+        let actual = parse_deadnix(b"", b"", Some(0_i32), &["a.nix"]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn deadnix_reports_dead_code() {
         let findings =
-            parse_deadnix(DIRTY.as_bytes(), b"", Some(1), &["dirty.nix"]).expect("parsed");
+            parse_deadnix(DIRTY.as_bytes(), b"", Some(1_i32), &["dirty.nix"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         let finding = &findings[0].finding;
         assert_eq!(finding.rule_id, "unused_let_binding");
@@ -175,13 +175,13 @@ mod tests {
     #[test]
     fn deadnix_parse_errors_are_error_findings_even_with_exit_zero() {
         let findings =
-            parse_deadnix(SYNTAX.as_bytes(), b"", Some(0), &["syntax.nix"]).expect("parsed");
+            parse_deadnix(SYNTAX.as_bytes(), b"", Some(0_i32), &["syntax.nix"]).expect("parsed");
         assert_eq!(findings.len(), 2);
         assert!(findings
             .iter()
             .all(|f| f.finding.rule_id == "syntax" && f.finding.severity == ToolSeverity::Error));
         let both = format!("{DIRTY}\n{SYNTAX}\n");
-        let findings = parse_deadnix(both.as_bytes(), b"", Some(1), &["dirty.nix", "syntax.nix"])
+        let findings = parse_deadnix(both.as_bytes(), b"", Some(1_i32), &["dirty.nix", "syntax.nix"])
             .expect("parsed");
         assert_eq!(findings.len(), 3);
     }
@@ -190,27 +190,27 @@ mod tests {
     fn deadnix_io_errors_fail_closed() {
         let unreadable =
             br#"{"file":"a.nix","results":[{"message":"Permission denied (os error 13)"}]}"#;
-        let err = parse_deadnix(unreadable, b"", Some(0), &["a.nix"]).expect_err("io");
+        let err = parse_deadnix(unreadable, b"", Some(0_i32), &["a.nix"]).expect_err("io");
         assert!(err.to_string().contains("Permission denied"), "{err}");
     }
 
     #[test]
     fn deadnix_rejects_malformed_output_and_exit_codes() {
-        assert!(parse_deadnix(b"{\"file\":", b"", Some(1), &["a.nix"]).is_err());
-        assert!(parse_deadnix(b"a.nix: unused\n", b"", Some(1), &["a.nix"]).is_err());
-        assert!(parse_deadnix(b"", b"", Some(1), &["a.nix"]).is_err());
-        assert!(parse_deadnix(DIRTY.as_bytes(), b"", Some(2), &["dirty.nix"]).is_err());
-        assert!(parse_deadnix(DIRTY.as_bytes(), b"", None, &["dirty.nix"]).is_err());
-        assert!(parse_deadnix(SYNTAX.as_bytes(), b"", Some(1), &["syntax.nix"]).is_err());
-        assert!(parse_deadnix(&[0xff], b"", Some(0), &["a.nix"]).is_err());
+        assert!(parse_deadnix(b"{\"file\":", b"", Some(1_i32), &["a.nix"]).err().is_some());
+        assert!(parse_deadnix(b"a.nix: unused\n", b"", Some(1_i32), &["a.nix"]).err().is_some());
+        assert!(parse_deadnix(b"", b"", Some(1_i32), &["a.nix"]).err().is_some());
+        assert!(parse_deadnix(DIRTY.as_bytes(), b"", Some(2_i32), &["dirty.nix"]).err().is_some());
+        assert!(parse_deadnix(DIRTY.as_bytes(), b"", None, &["dirty.nix"]).err().is_some());
+        assert!(parse_deadnix(SYNTAX.as_bytes(), b"", Some(1_i32), &["syntax.nix"]).err().is_some());
+        assert!(parse_deadnix(&[0xff], b"", Some(0_i32), &["a.nix"]).err().is_some());
         let no_column =
             r#"{"file":"dirty.nix","results":[{"line":4,"message":"Unused let binding: a"}]}"#;
-        assert!(parse_deadnix(no_column.as_bytes(), b"", Some(1), &["dirty.nix"]).is_err());
+        assert!(parse_deadnix(no_column.as_bytes(), b"", Some(1_i32), &["dirty.nix"]).err().is_some());
     }
 
     #[test]
     fn deadnix_rejects_unknown_files() {
-        let err = parse_deadnix(DIRTY.as_bytes(), b"", Some(1), &["other.nix"])
+        let err = parse_deadnix(DIRTY.as_bytes(), b"", Some(1_i32), &["other.nix"])
             .expect_err("unknown file");
         assert!(matches!(err, ParseError::UnknownFile { .. }), "{err}");
     }

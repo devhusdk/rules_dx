@@ -63,7 +63,7 @@ pub fn parse_stylelint(
             detail: format!("no result for {missing}"),
         });
     }
-    if findings.is_empty() && code != Some(0) {
+    if findings.is_empty() && code != Some(0_i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} with no diagnostics", code_name(code)),
@@ -144,37 +144,37 @@ mod tests {
     const CLEAN: &str = r#"[{"source": "style.css", "warnings": []}]"#;
     #[test]
     fn stylelint_reports_json_warnings() {
-        let findings = parse_stylelint(DIRTY.as_bytes(), Some(2), &["style.css"]).expect("parsed");
+        let findings = parse_stylelint(DIRTY.as_bytes(), Some(2_i32), &["style.css"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "color-no-invalid-hex");
-        let clean = parse_stylelint(CLEAN.as_bytes(), Some(0), &["style.css"]).expect("parsed");
+        let clean = parse_stylelint(CLEAN.as_bytes(), Some(0_i32), &["style.css"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_stylelint(b"", Some(2), &["style.css"]).is_err());
-        assert!(parse_stylelint(DIRTY.as_bytes(), Some(2), &["other.css"]).is_err());
-        assert!(parse_stylelint(&[0xff], Some(0), &["x"]).is_err());
+        assert!(parse_stylelint(b"", Some(2_i32), &["style.css"]).err().is_some());
+        assert!(parse_stylelint(DIRTY.as_bytes(), Some(2_i32), &["other.css"]).err().is_some());
+        assert!(parse_stylelint(&[0xff], Some(0_i32), &["x"]).err().is_some());
     }
 
     #[test]
     fn stylelint_never_reports_an_unchecked_file_as_clean() {
         let ignored = r#"[{"source": "style.css", "ignored": true, "warnings": []}]"#;
-        assert!(parse_stylelint(ignored.as_bytes(), Some(0), &["style.css"]).is_err());
+        assert!(parse_stylelint(ignored.as_bytes(), Some(0_i32), &["style.css"]).err().is_some());
         let invalid = r#"[{"source": "style.css", "invalidOptionWarnings": [{"text": "Invalid option"}], "warnings": []}]"#;
-        let error = parse_stylelint(invalid.as_bytes(), Some(2), &["style.css"])
+        let error = parse_stylelint(invalid.as_bytes(), Some(2_i32), &["style.css"])
             .expect_err("invalid options");
         assert!(error.to_string().contains("Invalid option"), "{error}");
-        assert!(parse_stylelint(CLEAN.as_bytes(), Some(0), &["style.css", "other.css"]).is_err());
+        assert!(parse_stylelint(CLEAN.as_bytes(), Some(0_i32), &["style.css", "other.css"]).err().is_some());
     }
 
     #[test]
     fn stylelint_columns_are_utf16_after_astral_characters() {
         let source = "a { content: \"\u{1f600}\"; color: #ffg; }\n";
         let report = r#"[{"source":"/s/a.css","warnings":[{"line":1,"column":27,"rule":"color-no-invalid-hex","text":"m","severity":"error"}]}]"#;
-        let findings = parse_stylelint(report.as_bytes(), Some(2), &["/s/a.css"]).expect("parsed");
+        let findings = parse_stylelint(report.as_bytes(), Some(2_i32), &["/s/a.css"]).expect("parsed");
         let placed = crate::place_finding(&findings[0].finding, "a.css", source).expect("placed");
         assert_eq!(placed.start_byte, Some(28));
         let end = "x\u{1f600}\n";
         let report = r#"[{"source":"/s/a.css","warnings":[{"line":1,"column":4,"rule":"r","text":"m","severity":"error"}]}]"#;
-        let findings = parse_stylelint(report.as_bytes(), Some(2), &["/s/a.css"]).expect("parsed");
+        let findings = parse_stylelint(report.as_bytes(), Some(2_i32), &["/s/a.css"]).expect("parsed");
         let placed = crate::place_finding(&findings[0].finding, "a.css", end).expect("placed");
         assert_eq!(placed.start_byte, Some(5));
     }

@@ -77,7 +77,7 @@ pub fn parse_psscriptanalyzer(
 
 fn report_entries(stdout: &[u8], code: Option<i32>) -> Result<Vec<serde_json::Value>, ParseError> {
     check_output_size(TOOL, stdout)?;
-    if code != Some(0) {
+    if code != Some(0_i32) {
         return Err(ParseError::shape(TOOL, format!("exit {}", code_name(code))));
     }
     let mut report: serde_json::Value =
@@ -159,13 +159,13 @@ mod tests {
     #[test]
     fn psscriptanalyzer_reports_rule_severity_and_position() {
         let findings =
-            parse_psscriptanalyzer(DIRTY.as_bytes(), Some(0), &["Sample.ps1"]).expect("parsed");
+            parse_psscriptanalyzer(DIRTY.as_bytes(), Some(0_i32), &["Sample.ps1"]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "PSAvoidUsingWriteHost");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
         assert_eq!(findings[0].finding.start.line, 4);
         let clean =
-            parse_psscriptanalyzer(CLEAN.as_bytes(), Some(0), &["Sample.ps1"]).expect("parsed");
+            parse_psscriptanalyzer(CLEAN.as_bytes(), Some(0_i32), &["Sample.ps1"]).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
     }
 
@@ -173,27 +173,27 @@ mod tests {
     fn parse_errors_are_errors() {
         let broken = DIRTY.replace("Warning", "ParseError");
         let findings =
-            parse_psscriptanalyzer(broken.as_bytes(), Some(0), &["Sample.ps1"]).expect("parsed");
+            parse_psscriptanalyzer(broken.as_bytes(), Some(0_i32), &["Sample.ps1"]).expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
     }
 
     #[test]
     fn psscriptanalyzer_never_reports_a_failed_run_as_clean() {
-        assert!(parse_psscriptanalyzer(b"", Some(0), &["Sample.ps1"]).is_err());
-        assert!(parse_psscriptanalyzer(CLEAN.as_bytes(), Some(1), &["Sample.ps1"]).is_err());
-        assert!(parse_psscriptanalyzer(CLEAN.as_bytes(), None, &["Sample.ps1"]).is_err());
-        assert!(parse_psscriptanalyzer(DIRTY.as_bytes(), Some(0), &["other.ps1"]).is_err());
-        assert!(parse_psscriptanalyzer(&[0xff], Some(0), &["x"]).is_err());
+        assert!(parse_psscriptanalyzer(b"", Some(0_i32), &["Sample.ps1"]).err().is_some());
+        assert!(parse_psscriptanalyzer(CLEAN.as_bytes(), Some(1_i32), &["Sample.ps1"]).err().is_some());
+        assert!(parse_psscriptanalyzer(CLEAN.as_bytes(), None, &["Sample.ps1"]).err().is_some());
+        assert!(parse_psscriptanalyzer(DIRTY.as_bytes(), Some(0_i32), &["other.ps1"]).err().is_some());
+        assert!(parse_psscriptanalyzer(&[0xff], Some(0_i32), &["x"]).err().is_some());
         assert!(
-            parse_psscriptanalyzer(CLEAN.as_bytes(), Some(0), &["Sample.ps1", "Other.ps1"])
-                .is_err()
+            parse_psscriptanalyzer(CLEAN.as_bytes(), Some(0_i32), &["Sample.ps1", "Other.ps1"])
+                .err().is_some()
         );
         let failed = r#"{"error":"IncludeRules names the unknown rule Nope"}"#;
-        let error = parse_psscriptanalyzer(failed.as_bytes(), Some(0), &["Sample.ps1"])
+        let error = parse_psscriptanalyzer(failed.as_bytes(), Some(0_i32), &["Sample.ps1"])
             .expect_err("failed");
         assert!(error.to_string().contains("unknown rule Nope"), "{error}");
         let odd = DIRTY.replace("Warning", "Fatal");
-        assert!(parse_psscriptanalyzer(odd.as_bytes(), Some(0), &["Sample.ps1"]).is_err());
+        assert!(parse_psscriptanalyzer(odd.as_bytes(), Some(0_i32), &["Sample.ps1"]).err().is_some());
     }
 
     const FORMAT: &str = r#"{"analyzer":"1.25.0","files":[{"path":"Bad.ps1","formatted":false},{"path":"Good.ps1","formatted":true},{"path":"Broken.ps1","parse_errors":[{"line":1,"column":12,"message":"Missing closing '}'"}]}]}"#;
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn format_reports_unformatted_files_and_parse_errors() {
-        let findings = parse_psscriptanalyzer_format(FORMAT.as_bytes(), Some(0), FORMAT_FILES)
+        let findings = parse_psscriptanalyzer_format(FORMAT.as_bytes(), Some(0_i32), FORMAT_FILES)
             .expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "Bad.ps1");
@@ -224,30 +224,30 @@ mod tests {
         let parse = |out: &str, code: Option<i32>, files: &[&str]| {
             parse_psscriptanalyzer_format(out.as_bytes(), code, files)
         };
-        assert!(parse(FORMAT, Some(1), FORMAT_FILES).is_err());
-        assert!(parse(FORMAT, None, FORMAT_FILES).is_err());
-        assert!(parse("", Some(0), FORMAT_FILES).is_err());
-        assert!(parse(FORMAT, Some(0), &["Bad.ps1", "Good.ps1"]).is_err());
+        assert!(parse(FORMAT, Some(1_i32), FORMAT_FILES).err().is_some());
+        assert!(parse(FORMAT, None, FORMAT_FILES).err().is_some());
+        assert!(parse("", Some(0_i32), FORMAT_FILES).err().is_some());
+        assert!(parse(FORMAT, Some(0_i32), &["Bad.ps1", "Good.ps1"]).err().is_some());
         assert!(
             parse(
                 FORMAT,
-                Some(0),
+                Some(0_i32),
                 &["Bad.ps1", "Good.ps1", "Broken.ps1", "More.ps1"]
             )
-            .is_err()
+            .err().is_some()
         );
         let error = parse(
             r#"{"error":"S.psd1 configures no formatter rule"}"#,
-            Some(0),
+            Some(0_i32),
             &["Bad.ps1"],
         )
         .expect_err("failed");
         assert!(error.to_string().contains("no formatter rule"), "{error}");
         let missing = r#"{"files":[{"path":"Bad.ps1"}]}"#;
-        assert!(parse(missing, Some(0), &["Bad.ps1"]).is_err());
+        assert!(parse(missing, Some(0_i32), &["Bad.ps1"]).err().is_some());
         let empty = r#"{"files":[{"path":"Bad.ps1","parse_errors":[]}]}"#;
-        assert!(parse(empty, Some(0), &["Bad.ps1"]).is_err());
+        assert!(parse(empty, Some(0_i32), &["Bad.ps1"]).err().is_some());
         let twice = r#"{"files":[{"path":"Bad.ps1","formatted":true},{"path":"Bad.ps1","formatted":true}]}"#;
-        assert!(parse(twice, Some(0), &["Bad.ps1"]).is_err());
+        assert!(parse(twice, Some(0_i32), &["Bad.ps1"]).err().is_some());
     }
 }

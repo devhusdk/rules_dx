@@ -13,8 +13,8 @@ pub fn parse_sorbet(
 ) -> Result<Vec<FileFinding>, ParseError> {
     let text = as_text(TOOL, output)?;
     match code {
-        Some(0) => return Ok(Vec::new()),
-        Some(100) => {}
+        Some(0_i32) => return Ok(Vec::new()),
+        Some(100_i32) => {}
         _ => {
             return Err(ParseError::shape(
                 TOOL,
@@ -121,7 +121,7 @@ mod tests {
 
     #[test]
     fn sorbet_reports_owned_headers_sorted_and_skips_context() {
-        let found = parse_sorbet(ERRORS.as_bytes(), Some(100), &["/s/lib/a.rb"]).expect("parsed");
+        let found = parse_sorbet(ERRORS.as_bytes(), Some(100_i32), &["/s/lib/a.rb"]).expect("parsed");
         let seen: Vec<_> = found
             .iter()
             .map(|f| {
@@ -160,43 +160,43 @@ mod tests {
     #[test]
     fn sorbet_clean_and_dependency_only_runs_have_no_findings() {
         let actual =
-            parse_sorbet(b"No errors! Great job.\n", Some(0), &["/s/a.rb"]).expect("clean");
+            parse_sorbet(b"No errors! Great job.\n", Some(0_i32), &["/s/a.rb"]).expect("clean");
         assert!(actual.is_empty(), "{actual:?}");
         let actual =
-            parse_sorbet(ERRORS.as_bytes(), Some(100), &["/s/other.rb"]).expect("dependency only");
+            parse_sorbet(ERRORS.as_bytes(), Some(100_i32), &["/s/other.rb"]).expect("dependency only");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn sorbet_unrecognised_output_fails_the_run() {
-        assert!(parse_sorbet(b"", Some(100), &[]).is_err());
-        assert!(parse_sorbet(b"boom\n", Some(1), &[]).is_err());
-        assert!(parse_sorbet(b"boom\n", None, &[]).is_err());
-        assert!(parse_sorbet(b"Errors: 1\n", Some(100), &["/s/a.rb"]).is_err());
+        assert!(parse_sorbet(b"", Some(100_i32), &[]).err().is_some());
+        assert!(parse_sorbet(b"boom\n", Some(1_i32), &[]).err().is_some());
+        assert!(parse_sorbet(b"boom\n", None, &[]).err().is_some());
+        assert!(parse_sorbet(b"Errors: 1\n", Some(100_i32), &["/s/a.rb"]).err().is_some());
         assert!(
             parse_sorbet(
                 b"nonexist.rb: File Not Found https://srb.help/1004\nErrors: 1\n",
-                Some(100),
+                Some(100_i32),
                 &["nonexist.rb"]
             )
-            .is_err()
+            .err().is_some()
         );
         assert!(
             parse_sorbet(
                 b"/s/a.rb:1: m https://srb.help/1\nErrors: 2\n",
-                Some(100),
+                Some(100_i32),
                 &["/s/a.rb"]
             )
-            .is_err()
+            .err().is_some()
         );
-        assert!(parse_sorbet(b"/s/a.rb:1: m\nErrors: x\n", Some(100), &["/s/a.rb"]).is_err());
+        assert!(parse_sorbet(b"/s/a.rb:1: m\nErrors: x\n", Some(100_i32), &["/s/a.rb"]).err().is_some());
     }
 
     #[test]
     fn sorbet_headers_without_a_url_use_the_generic_rule() {
         let found = parse_sorbet(
             b"/s/a b.rb:2: plain message\nErrors: 1\n",
-            Some(100),
+            Some(100_i32),
             &["/s/a b.rb"],
         )
         .expect("parsed");

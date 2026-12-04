@@ -44,7 +44,7 @@ pub fn parse_tombi(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn tombi_reports_rules_levels_and_unformatted_files() {
-        let findings = parse_tombi(DIRTY.as_bytes(), b"", Some(1), FILES).expect("parsed");
+        let findings = parse_tombi(DIRTY.as_bytes(), b"", Some(1_i32), FILES).expect("parsed");
         assert_eq!(findings.len(), 3);
         assert_eq!(findings[0].file, "/s/a.toml");
         assert_eq!(findings[0].finding.rule_id, "syntax/expected-value");
@@ -128,24 +128,24 @@ mod tests {
 
     #[test]
     fn tombi_clean_and_warning_reports_exit_zero() {
-        let clean = parse_tombi(b"[]", b"", Some(0), FILES).expect("parsed");
+        let clean = parse_tombi(b"[]", b"", Some(0_i32), FILES).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         let warning = r#"[{"path": "/s/./b.toml", "level": "warning", "code": "discouraged/key-empty", "message": "m", "range": null}]"#;
-        let warned = parse_tombi(warning.as_bytes(), b"", Some(0), FILES).expect("parsed");
+        let warned = parse_tombi(warning.as_bytes(), b"", Some(0_i32), FILES).expect("parsed");
         assert_eq!(warned.len(), 1);
         assert_eq!(warned[0].file, "/s/b.toml");
     }
 
     #[test]
     fn tombi_rejects_reports_outside_the_grammar() {
-        assert!(parse_tombi(b"[]", b"", Some(1), FILES).is_err());
-        assert!(parse_tombi(b"[]", b"boom", Some(2), FILES).is_err());
-        assert!(parse_tombi(b"", b"", Some(0), FILES).is_err());
-        assert!(parse_tombi(&[0xff], b"", Some(1), FILES).is_err());
-        assert!(parse_tombi(DIRTY.as_bytes(), b"", Some(1), &["/s/a.toml"]).is_err());
+        assert!(parse_tombi(b"[]", b"", Some(1_i32), FILES).err().is_some());
+        assert!(parse_tombi(b"[]", b"boom", Some(2_i32), FILES).err().is_some());
+        assert!(parse_tombi(b"", b"", Some(0_i32), FILES).err().is_some());
+        assert!(parse_tombi(&[0xff], b"", Some(1_i32), FILES).err().is_some());
+        assert!(parse_tombi(DIRTY.as_bytes(), b"", Some(1_i32), &["/s/a.toml"]).err().is_some());
         let io = r#"[{"path": "/s/a.toml", "level": "error", "code": "io-error", "message": "File not found", "range": null}]"#;
-        assert!(parse_tombi(io.as_bytes(), b"", Some(1), FILES).is_err());
+        assert!(parse_tombi(io.as_bytes(), b"", Some(1_i32), FILES).err().is_some());
         let level = r#"[{"path": "/s/a.toml", "level": "hint", "code": "x", "message": "m", "range": null}]"#;
-        assert!(parse_tombi(level.as_bytes(), b"", Some(1), FILES).is_err());
+        assert!(parse_tombi(level.as_bytes(), b"", Some(1_i32), FILES).err().is_some());
     }
 }

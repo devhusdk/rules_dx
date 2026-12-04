@@ -10,7 +10,7 @@ pub fn parse_container_structure_test(
     name: &str,
     file: &str,
 ) -> Result<Vec<FileFinding>, ParseError> {
-    if !matches!(code, Some(0 | 1)) {
+    if !matches!(code, Some(0_i32 | 1_i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -76,7 +76,7 @@ pub fn parse_container_structure_test(
             });
         }
     }
-    if code == Some(1) && findings.is_empty() {
+    if code == Some(1_i32) && findings.is_empty() {
         return Err(ParseError::shape(
             TOOL,
             "exit 1 without a failed test".to_owned(),
@@ -125,10 +125,10 @@ mod tests {
 
     #[test]
     fn exits_and_shapes_outside_the_grammar_are_errors() {
-        assert!(parse(FAILED, 2).is_err());
-        assert!(parse("not json", 1).is_err());
-        assert!(parse("{}", 0).is_err());
+        assert!(parse(FAILED, 2).err().is_some());
+        assert!(parse("not json", 1).err().is_some());
+        assert!(parse("{}", 0).err().is_some());
         let empty = r#"{"Results":[]}"#;
-        assert!(parse(empty, 1).is_err());
+        assert!(parse(empty, 1).err().is_some());
     }
 }

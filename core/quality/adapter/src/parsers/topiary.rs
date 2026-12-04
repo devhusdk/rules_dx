@@ -23,7 +23,7 @@ pub fn parse_topiary(
             dirty.push(file);
         }
     }
-    let want = if dirty.is_empty() { Some(0) } else { Some(1) };
+    let want = if dirty.is_empty() { Some(0_i32) } else { Some(1_i32) };
     if code != want {
         return Err(ParseError::shape(
             TOOL,
@@ -48,13 +48,13 @@ mod tests {
 
     #[test]
     fn clean_run_has_no_findings() {
-        let actual = parse_topiary(b"", Some(0), &FILES).expect("ok");
+        let actual = parse_topiary(b"", Some(0_i32), &FILES).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn unformatted_files_are_reported_by_name() {
-        let findings = parse_topiary(b"/w/a.ml\n/w/sp ace/c.ml\n", Some(1), &FILES).expect("ok");
+        let findings = parse_topiary(b"/w/a.ml\n/w/sp ace/c.ml\n", Some(1_i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[0].file, "/w/a.ml");
         assert_eq!(findings[0].finding.start.line, 1);
@@ -64,16 +64,16 @@ mod tests {
 
     #[test]
     fn a_path_the_run_did_not_name_is_an_error() {
-        assert!(parse_topiary(b"/w/other.ml\n", Some(1), &FILES).is_err());
+        assert!(parse_topiary(b"/w/other.ml\n", Some(1_i32), &FILES).err().is_some());
     }
 
     #[test]
     fn exit_codes_that_disagree_with_the_output_are_errors() {
-        assert!(parse_topiary(b"", Some(2), &FILES).is_err());
-        assert!(parse_topiary(b"/w/a.ml\n", Some(2), &FILES).is_err());
-        assert!(parse_topiary(b"", Some(1), &FILES).is_err());
-        assert!(parse_topiary(b"/w/a.ml\n", Some(0), &FILES).is_err());
-        assert!(parse_topiary(b"", None, &FILES).is_err());
-        assert!(parse_topiary(&[0xff], Some(0), &FILES).is_err());
+        assert!(parse_topiary(b"", Some(2_i32), &FILES).err().is_some());
+        assert!(parse_topiary(b"/w/a.ml\n", Some(2_i32), &FILES).err().is_some());
+        assert!(parse_topiary(b"", Some(1_i32), &FILES).err().is_some());
+        assert!(parse_topiary(b"/w/a.ml\n", Some(0_i32), &FILES).err().is_some());
+        assert!(parse_topiary(b"", None, &FILES).err().is_some());
+        assert!(parse_topiary(&[0xff], Some(0_i32), &FILES).err().is_some());
     }
 }

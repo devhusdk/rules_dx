@@ -278,7 +278,7 @@ fn parse_scoped(
         }
         run["results"] = Value::Array(kept);
     }
-    if code != Some(0) && !any_error {
+    if code != Some(0_i32) && !any_error {
         let exit = code.map_or_else(|| "signal".to_owned(), |code| code.to_string());
         return Err(ParseError::Incomplete {
             tool,
@@ -290,7 +290,7 @@ fn parse_scoped(
         detail: err.to_string(),
     })?;
     let code = if scope == Scope::Compiler {
-        Some(0)
+        Some(0_i32)
     } else {
         code
     };
@@ -407,11 +407,11 @@ mod tests {
         )
         .expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
-        assert!(parse_exit_zero(SINGLE.as_bytes(), &["other.cs"]).is_err());
-        assert!(parse_exit_zero(b"not json", &["x"]).is_err());
-        assert!(parse_exit_zero(&[0xff], &["x"]).is_err());
+        assert!(parse_exit_zero(SINGLE.as_bytes(), &["other.cs"]).err().is_some());
+        assert!(parse_exit_zero(b"not json", &["x"]).err().is_some());
+        assert!(parse_exit_zero(&[0xff], &["x"]).err().is_some());
         let no_rule = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"","locations":[]}]}]}"#;
-        assert!(parse_exit_zero(no_rule.as_bytes(), &["x"]).is_err());
+        assert!(parse_exit_zero(no_rule.as_bytes(), &["x"]).err().is_some());
     }
 
     #[test]
@@ -467,12 +467,12 @@ mod tests {
         let error = parse_exit_zero(crashed.as_bytes(), &["a.cs"]).expect_err("incomplete");
         assert!(error.to_string().contains("AD0001"), "{error}");
         let broken = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS5001","level":"error","message":{"text":"no entry point"}}]}]}"#;
-        assert!(parse_exit_zero(broken.as_bytes(), &["a.cs"]).is_err());
+        assert!(parse_exit_zero(broken.as_bytes(), &["a.cs"]).err().is_some());
         let load = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS8034","level":"warning","message":{"text":"Unable to load analyzer"}}]}]}"#;
         let error = parse_exit_zero(load.as_bytes(), &["a.cs"]).expect_err("incomplete");
         assert!(error.to_string().contains("CS8034"), "{error}");
         let raised = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CA1016","level":"warning","message":{"text":"Mark assemblies"}}]}]}"#;
-        assert!(parse_exit_zero(raised.as_bytes(), &["a.cs"]).is_err());
+        assert!(parse_exit_zero(raised.as_bytes(), &["a.cs"]).err().is_some());
     }
 
     #[test]
@@ -615,16 +615,16 @@ mod tests {
     #[test]
     fn roslyn_fails_when_csc_exits_nonzero_without_error_results() {
         let empty = csc("");
-        let error = parse_roslyn(empty.as_bytes(), Some(1), &["a.cs"]).expect_err("incomplete");
+        let error = parse_roslyn(empty.as_bytes(), Some(1_i32), &["a.cs"]).expect_err("incomplete");
         assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
-        assert!(parse_roslyn(empty.as_bytes(), None, &["a.cs"]).is_err());
+        assert!(parse_roslyn(empty.as_bytes(), None, &["a.cs"]).err().is_some());
         let warning = located("[]");
-        assert!(parse_roslyn(warning.as_bytes(), Some(1), &[SAMPLE]).is_err());
+        assert!(parse_roslyn(warning.as_bytes(), Some(1_i32), &[SAMPLE]).err().is_some());
         let compile_error = csc(
             r#"{"ruleId":"CS0103","level":"error","message":{"text":"The name 'x' does not exist"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.cs"},"region":{"startLine":3,"startColumn":5}}}]}"#,
         );
         let findings =
-            parse_roslyn(compile_error.as_bytes(), Some(1), &["a.cs"]).expect("compile error");
+            parse_roslyn(compile_error.as_bytes(), Some(1_i32), &["a.cs"]).expect("compile error");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "CS0103");
     }
@@ -643,31 +643,31 @@ mod tests {
     #[test]
     fn csc_keeps_only_compiler_diagnostics() {
         let log = mixed("error");
-        let found = parse_csc(log.as_bytes(), Some(1), &["a.cs"]).expect("parsed");
+        let found = parse_csc(log.as_bytes(), Some(1_i32), &["a.cs"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "CS0029");
-        let all = parse_roslyn(log.as_bytes(), Some(1), &["a.cs"]).expect("parsed");
+        let all = parse_roslyn(log.as_bytes(), Some(1_i32), &["a.cs"]).expect("parsed");
         assert_eq!(all.len(), 2);
     }
 
     #[test]
     fn csc_ignores_analyzer_only_failures() {
         let log = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [{"ruleId": "CA2000", "level": "error", "message": {"text": "x"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 1, "startColumn": 1}}}]}]}]}"#;
-        let found = parse_csc(log.as_bytes(), Some(1), &["a.cs"]).expect("clean");
+        let found = parse_csc(log.as_bytes(), Some(1_i32), &["a.cs"]).expect("clean");
         assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]
     fn csc_silent_failure_is_incomplete() {
         let log = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": []}]}"#;
-        let err = parse_csc(log.as_bytes(), Some(1), &["a.cs"]).expect_err("incomplete");
+        let err = parse_csc(log.as_bytes(), Some(1_i32), &["a.cs"]).expect_err("incomplete");
         assert!(matches!(err, ParseError::Incomplete { tool: "csc", .. }));
     }
 
     #[test]
     fn csc_falls_back_to_the_rule_id_without_a_descriptor() {
         let log = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [{"ruleId": "CS0168", "level": "warning", "message": {"text": "x"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 1, "startColumn": 1}}}]}, {"ruleId": "CA1822", "level": "warning", "message": {"text": "x"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.cs"}, "region": {"startLine": 2, "startColumn": 1}}}]}]}]}"#;
-        let found = parse_csc(log.as_bytes(), Some(0), &["a.cs"]).expect("parsed");
+        let found = parse_csc(log.as_bytes(), Some(0_i32), &["a.cs"]).expect("parsed");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].finding.rule_id, "CS0168");
     }
@@ -721,7 +721,7 @@ mod tests {
     #[test]
     fn reference_trimmer_rejects_a_malformed_dependency_map() {
         let log = trimmer(&[]);
-        assert!(parse_unused_references(log.as_bytes(), b"{").is_err());
-        assert!(parse_unused_references(b"not json", DEPS.as_bytes()).is_err());
+        assert!(parse_unused_references(log.as_bytes(), b"{").err().is_some());
+        assert!(parse_unused_references(b"not json", DEPS.as_bytes()).err().is_some());
     }
 }

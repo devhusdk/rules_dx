@@ -207,11 +207,11 @@ mod tests {
 
     #[test]
     fn luals_malformed_reports_fail_the_run() {
-        assert!(parse_luals(b"", &[]).is_err());
-        assert!(parse_luals(b"not json", &[]).is_err());
-        assert!(parse_luals(b"\"x\"", &[]).is_err());
-        assert!(parse_luals(br#"{"/s/a.lua":[]}"#, &["/s/a.lua"]).is_err());
-        assert!(parse_luals(br#"{"file:///s/a.lua":{}}"#, &["/s/a.lua"]).is_err());
-        assert!(parse_luals(br#"{"file:///s/a.lua":[{"message":"m"}]}"#, &["/s/a.lua"]).is_err());
+        assert!(parse_luals(b"", &[]).err().is_some());
+        assert!(parse_luals(b"not json", &[]).err().is_some());
+        assert!(parse_luals(b"\"x\"", &[]).err().is_some());
+        assert!(parse_luals(br#"{"/s/a.lua":[]}"#, &["/s/a.lua"]).err().is_some());
+        assert!(parse_luals(br#"{"file:///s/a.lua":{}}"#, &["/s/a.lua"]).err().is_some());
+        assert!(parse_luals(br#"{"file:///s/a.lua":[{"message":"m"}]}"#, &["/s/a.lua"]).err().is_some());
     }
 }

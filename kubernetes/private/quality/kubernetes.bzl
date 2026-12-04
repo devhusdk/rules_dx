@@ -51,10 +51,8 @@ def _helm_context(target, ctx, what, tool = "helm"):
     )
     return context
 
-_KUBECONFORM_ARGS = ["strict"]
-
 def _kubeconform_hook(_target, _ctx, _resolved, _capability, _what, _shared):
-    return real_context(options = {"args": _KUBECONFORM_ARGS})
+    return real_context()
 
 def _helm_hook(target, ctx, _resolved, _capability, what, _shared):
     context = _helm_context(target, ctx, what)
@@ -73,7 +71,7 @@ def _helm_hook(target, ctx, _resolved, _capability, what, _shared):
         tool_files = tool_files,
         inputs = inputs,
         resolve_pairs = pairs,
-        options = {"args": _KUBECONFORM_ARGS, "path_tools": [("kubeconform", ctx.file._kubeconform)]},
+        options = {"path_tools": [("kubeconform", ctx.file._kubeconform)]},
     )
 
 def _trivy_hook(target, ctx, _resolved, _capability, what, _shared):

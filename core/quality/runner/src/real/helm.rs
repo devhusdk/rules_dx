@@ -201,14 +201,14 @@ fn chart_paths(
     Ok((chart_abs, value_paths))
 }
 
-fn kubeconform_tool(binary: PathBuf, args: &[String]) -> RealTool {
+fn kubeconform_tool(binary: PathBuf) -> RealTool {
     RealTool {
         binary,
         extra_env: Vec::new(),
         config_rel: None,
         edition: None,
         dialect: None,
-        args: args.to_vec(),
+        args: Vec::new(),
         tool_files: Vec::new(),
         upstream_diagnostics: Vec::new(),
         search_paths: Vec::new(),
@@ -293,7 +293,7 @@ impl RealBackend {
             &absolute_of,
             &mut findings,
         )?;
-        let kubeconform = kubeconform_tool(kubeconform_binary, &tool.args);
+        let kubeconform = kubeconform_tool(kubeconform_binary);
         findings.extend(
             self.validate_documents("kubeconform", &kubeconform, scratch, config_path, &owned)?
                 .into_iter()

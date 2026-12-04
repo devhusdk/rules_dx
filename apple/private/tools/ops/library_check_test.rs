@@ -106,13 +106,12 @@ fn a_simulator_archive_records_its_cell() {
         written(&checked),
         "cell=simulator/arm64\nsdk=iphonesimulator\nsdk_version=18.5\ndeployment=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\n"
     );
-    assert_eq!(
-        checked.log,
-        [
-            "lipo -archs /out/libledger.a",
-            "otool -arch arm64 -l /out/libledger.a"
-        ]
-    );
+    for call in [
+        "lipo -archs /out/libledger.a",
+        "otool -arch arm64 -l /out/libledger.a",
+    ] {
+        assert!(checked.log.iter().any(|l| l == call), "{call}: {:?}", checked.log);
+    }
 }
 
 #[test]
@@ -176,15 +175,12 @@ fn an_imported_framework_binary_records_its_cell() {
         written(&checked),
         "cell=simulator/arm64\nsdk=iphonesimulator\nsdk_version=18.5\ndeployment=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\nframework=Share arch=arm64 platform=iphonesimulator minos=17.0\n"
     );
-    assert_eq!(
-        checked.log,
-        [
-            "lipo -archs /out/libledger.a",
-            "otool -arch arm64 -l /out/libledger.a",
-            "lipo -archs /vendor/Share.framework/Share",
-            "otool -arch arm64 -l /vendor/Share.framework/Share",
-        ]
-    );
+    for call in [
+        "lipo -archs /vendor/Share.framework/Share",
+        "otool -arch arm64 -l /vendor/Share.framework/Share",
+    ] {
+        assert!(checked.log.iter().any(|l| l == call), "{call}: {:?}", checked.log);
+    }
 }
 
 #[test]

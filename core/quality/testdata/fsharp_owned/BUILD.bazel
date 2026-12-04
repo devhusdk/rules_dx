@@ -33,3 +33,14 @@ fsharp_library(
     ],
     deps = ["@nuget//fsharp.core"],
 )
+
+fsharp_library(
+    name = "unformatted",
+    testonly = True,
+    srcs = ["Unformatted.fs"],
+    tags = [
+        "manual",
+        "no-lint",
+    ],
+    deps = ["@nuget//fsharp.core"],
+)

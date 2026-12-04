@@ -896,6 +896,26 @@ REAL_RESULT_CASES = [
         "contains": ["FS0001"],
         "absent": [],
     },
+    {
+        "name": "real_result_csharpier_unformatted",
+        "target": "//core/quality/testdata/dotnet_owned:unformatted",
+        "config": "shared",
+        "tool": "csharpier",
+        "capability": "format",
+        "class": "csharp",
+        "contains": ["Unformatted.cs"],
+        "absent": ["Fatal error"],
+    },
+    {
+        "name": "real_result_fantomas_unformatted",
+        "target": "//core/quality/testdata/fsharp_owned:unformatted",
+        "config": "shared",
+        "tool": "fantomas",
+        "capability": "format",
+        "class": "fsharp",
+        "contains": ["Unformatted.fs"],
+        "absent": ["Fatal error"],
+    },
 ]
 
 def real_result_evidence(case):

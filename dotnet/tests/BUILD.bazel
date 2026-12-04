@@ -1,3 +1,4 @@
+load("//core/private:pins_data.bzl", "ARCHIVES")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
 load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
@@ -26,14 +27,11 @@ fsc_unit_tests(
         srcs = ["tool_version_test.sh"],
         args = [
             "$(rootpath //dotnet/private/quality/tools:%s)" % tool,
-            version,
+            ARCHIVES["dx_%s" % tool]["version"],
         ],
         data = ["//dotnet/private/quality/tools:%s" % tool],
     )
-    for tool, version in {
-        "csharpier": "1.3.0",
-        "fantomas": "8.1.1",
-    }.items()
+    for tool in ["csharpier", "fantomas"]
 ]
 
 real_source_target(

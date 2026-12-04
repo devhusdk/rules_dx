@@ -7,7 +7,7 @@ TOOLS = [
         id = "errcheck",
         adapters = {"lint": ["go"]},
         concerns = {"lint": "unchecked_errors"},
-        config = config(suffixes = [".txt"], tier_active = True),
+        config = config(suffixes = [".txt"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -22,7 +22,7 @@ TOOLS = [
     tool(
         id = "gofumpt",
         adapters = {"format": ["go"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -51,7 +51,7 @@ TOOLS = [
         id = "govet",
         adapters = {"lint": ["go"]},
         concerns = {"lint": "vet"},
-        config = config(suffixes = [".json"], tier_active = True),
+        config = config(suffixes = [".json"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -79,7 +79,7 @@ TOOLS = [
     tool(
         id = "staticcheck",
         adapters = {"lint": ["go"]},
-        config = config(suffixes = [".conf"], files = ["staticcheck.conf"], tier_active = True, stage_native = True),
+        config = config(suffixes = [".conf"], files = ["staticcheck.conf"], ships_config = True, stage_native = True),
         severity = severity(categories = {
             "QF": "info",
             "S": "warning",

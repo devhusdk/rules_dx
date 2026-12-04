@@ -5,8 +5,8 @@ use quality_adapter::{commands, parsers};
 
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
-    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_STANDARD, ZANUDA_STRICT,
-    dependency_failure, execution, parsed, spawn_argv, tier_lines,
+    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED,
+    dependency_failure, execution, parsed, spawn_argv, config_lines,
 };
 
 pub(super) struct CheckCall<'a> {
@@ -83,8 +83,8 @@ impl RealBackend {
         pairs: &[(String, PathBuf)],
         config: Option<&Path>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let enabled = tier_lines(tool_id, config, ZANUDA_STANDARD)?;
-        let known = tier_lines(tool_id, None, ZANUDA_STRICT)?;
+        let enabled = config_lines(tool_id, config, ZANUDA_SHIPPED)?;
+        let known = config_lines(tool_id, None, ZANUDA_SHIPPED)?;
         let disabled: Vec<&str> = known
             .iter()
             .filter(|lint| !enabled.contains(lint))

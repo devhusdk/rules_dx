@@ -6,7 +6,7 @@ TOOLS = [
     tool(
         id = "clang_format",
         adapters = {"format": ["c", "cpp", "cuda", "objc", "objcpp"]},
-        config = config(suffixes = [".clang-format"], files = [".clang-format"], tier_active = True),
+        config = config(suffixes = [".clang-format"], files = [".clang-format"], ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -58,7 +58,7 @@ TOOLS = [
     tool(
         id = "clang_tidy",
         adapters = {"lint": ["c", "cpp", "cuda", "objc", "objcpp"]},
-        config = config(suffixes = [".clang-tidy"], tier_active = True),
+        config = config(suffixes = [".clang-tidy"], ships_config = True),
         severity = severity(categories = {
             "bugprone-": "warning",
             "cert-": "warning",

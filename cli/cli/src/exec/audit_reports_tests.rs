@@ -177,42 +177,13 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
 }
 
 #[test]
-fn the_strict_tier_denies_a_license_the_standard_tier_only_reviews() {
-    for (tier, reviewed) in [("standard", true), ("strict", false)] {
-        let harness = Harness::new("license-tier");
-        harness.write_source(
-            "dx.toml",
-            &format!("schema_version = 1\ntier = \"{tier}\"\n"),
-        );
-        let tables = dx_exec_audit::load_license_policy(&harness.workspace)
-            .expect("policy")
-            .tables;
-        assert_eq!(tables.review.contains("MPL-2.0"), reviewed, "{tier}");
-        assert_eq!(tables.deny.contains("MPL-2.0"), !reviewed, "{tier}");
-    }
-}
-
-#[test]
-fn an_invalid_dx_toml_fails_both_policies() {
-    let harness = Harness::new("audit-bad-dx-toml");
-    harness.write_source("dx.toml", "tier = \"strict\"\n");
-    let security =
-        dx_exec_core::audit_policy::load_security_policy(&harness.workspace).expect_err("security");
-    assert!(matches!(
-        security,
-        dx_exec_core::audit_policy::PolicyError::SecurityInvalid(_)
-    ));
-    assert!(
-        security.to_string().contains("dx.toml: ")
-            && security.to_string().contains("schema_version is missing"),
-        "{security}"
-    );
-    let license = dx_exec_audit::load_license_policy(&harness.workspace).expect_err("license");
-    assert!(matches!(
-        license,
-        dx_exec_audit::AuditError::LicenseInvalid { .. }
-    ));
-    assert!(license.to_string().contains("dx.toml: "), "{license}");
+fn the_shipped_license_base_denies_mpl() {
+    let harness = Harness::new("license-base");
+    let tables = dx_exec_audit::load_license_policy(&harness.workspace)
+        .expect("policy")
+        .tables;
+    assert!(tables.deny.contains("MPL-2.0"));
+    assert!(!tables.review.contains("MPL-2.0"));
 }
 
 #[test]
@@ -283,8 +254,7 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
         }
     }
     let load = |text: &str| {
-        dx_audit::license_policy::load_licenses(Some(text), dx_audit::tier_base::Tier::Standard)
-            .expect("policy")
+        dx_audit::license_policy::load_licenses(Some(text)).expect("policy")
     };
     let roots = |labels: &[&str]| {
         labels

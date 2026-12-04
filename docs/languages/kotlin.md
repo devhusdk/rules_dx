@@ -94,12 +94,11 @@ Set it to override. Other attributes pass through to `kt_jvm_library`,
 
 None of them needs a config file.
 
-### Tiers
+### Shipped config
 
-| Tier | `detekt` | `kotlinc` |
-| --- | --- | --- |
-| `standard` | 56 rules that find bugs; findings are warnings | Compiler warnings |
-| `strict` | Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings` and `-Werror` |
+| `detekt` | `kotlinc` |
+| --- | --- |
+| Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings` and `-Werror` |
 
 ## Bench and fuzz
 

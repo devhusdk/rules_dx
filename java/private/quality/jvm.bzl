@@ -1,6 +1,5 @@
 """JVM real quality aspects."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
@@ -45,8 +44,6 @@ TOOLS = {
     },
 }
 
-_SPOTBUGS_EFFORT = {"standard": "default", "strict": "max"}
-
 SHARD_SPECS = {
     "real_jvm_format": {
         "capability": "format",
@@ -62,7 +59,6 @@ SHARD_SPECS = {
                 providers = [JavaInfo],
                 doc = "JaCoCo runtime SpotBugs needs to resolve coverage-instrumented classes.",
             ),
-            "_config_tier": attr.label(default = "//config:config_tier"),
         },
         "required_aspect_providers": [[JvmAndroidSdkInfo]],
         "shard": "jvm",
@@ -143,9 +139,7 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
         stage(tool_files, inputs, "dx-spotbugs/owned/" + jar.short_path, jar)
     for index, jar in enumerate(sorted(auxiliary.values(), key = lambda f: f.short_path)):
         stage(tool_files, inputs, "dx-spotbugs/aux/%d-%s" % (index, jar.basename), jar)
-    effort = _SPOTBUGS_EFFORT[ctx.attr._config_tier[BuildSettingInfo].value]
-    options = {"args": [effort]}
-    return real_context(tool_files = tool_files, inputs = inputs, options = options)
+    return real_context(tool_files = tool_files, inputs = inputs, options = {"args": ["max"]})
 
 def jvm_check_hook(tool):
     """Returns the context hook that hands one JvmCheckInfo tool's log to the runner."""

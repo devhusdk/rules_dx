@@ -4,8 +4,8 @@ use quality_adapter::{commands, dockerfile_guard, parsers};
 use super::check::{CheckCall, ToolDef, in_file, real_launcher};
 use super::single_run::paths;
 use super::{
-    JULIALINT_STANDARD, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool, RunnerError,
-    execution, missing_tier_base, parsed, with_stderr,
+    JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool, RunnerError,
+    execution, missing_base, parsed, with_stderr,
 };
 
 /// The bundled standard phpcs runs when the consumer binds no config.
@@ -318,7 +318,7 @@ fn julialint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFind
         path.to_path_buf()
     } else {
         let path = work.join("JuliaLint.toml");
-        std::fs::write(&path, JULIALINT_STANDARD)
+        std::fs::write(&path, JULIALINT_SHIPPED)
             .map_err(|err| execution(tool_id, format!("stage julialint config: {err}")))?;
         path
     };
@@ -345,7 +345,7 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
-    let config = call.config.ok_or_else(|| missing_tier_base(tool_id))?;
+    let config = call.config.ok_or_else(|| missing_base(tool_id))?;
     // LuaLS reports file URIs of the real paths, so analyse and match canonical ones.
     let root = real_launcher(scratch.root());
     if !root.is_dir() {
@@ -734,9 +734,6 @@ fn rubocop(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
 
 fn hadolint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let mut findings = lint_family(backend, call)?;
-    if !call.tool.args.iter().any(|arg| arg == "strict") {
-        return Ok(findings);
-    }
     let (refs, names) = paths(call);
     for (name, path) in names.iter().zip(refs) {
         let bytes = std::fs::read(path)

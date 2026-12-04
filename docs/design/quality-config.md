@@ -1,32 +1,21 @@
 # Quality config design
 
-This page fixes the rules for the lint and format configuration that dx ships. Tier definitions, the catalog audit and the overlap test cite it.
+This page fixes the rules for the lint and format configuration that dx ships. The shipped configs, the catalog audit and the overlap test cite it.
 
-## Tiers
+## One shipped config
 
-- `standard` covers correctness, likely bugs, security, deprecated APIs and obvious performance problems. It stays near the upstream "recommended" set. It has no style rules.
-- `strict` enables every stable rule except preview rules, deprecated rules, rules that conflict with the formatter, all but one rule of each contradicting pair, and rules that depend on project input. Type checkers run in their strict modes.
-- Strict also turns on guard rules: checks that catch code which silences or bypasses a check, such as a suppression without a reason.
-- Tier files list their rules explicitly and are self-contained. No tier extends another.
-- A tier file names each rule it leaves out and the class of reason: preview, deprecated, formatter conflict, contradicting pair or project input.
-- Formatters run on tool defaults in both tiers.
-
-## Tier selection
-
-- `strict` is the default. With no `dx.toml`, or a `dx.toml` without `tier`, every family runs at strict.
-- `//config:config_tier` defaults to `strict`, so a plain Bazel build matches dx.
-- The root `tier` picks the audit base for `security.toml` and `license.toml`.
-- Compiler warning sets follow the root tier only.
-
-## Opting down
-
-- `tier = "standard"` at the top of `dx.toml` opts every family down.
-- `tier` under `[families.<id>]` opts one family down, or up.
-- Tier picks rule and warning sets only. It never turns gating on or off.
+- dx ships one config per tool, at `core/quality/configs/<tool>/config.<ext>`.
+- The config enables every stable rule except preview rules, deprecated rules, rules that conflict with the formatter, all but one rule of each contradicting pair, and rules that depend on project input. Type checkers run in their strict modes.
+- It also turns on guard rules: checks that catch code which silences or bypasses a check, such as a suppression without a reason.
+- A config lists its rules explicitly and is self-contained.
+- A config names each rule it leaves out and the class of reason: preview, deprecated, formatter conflict, contradicting pair or project input.
+- Formatters run on tool defaults.
+- Compiler warning sets and the `security.toml` and `license.toml` bases are fixed. A plain Bazel build matches dx.
+- To change rules, the user points the tool at their own config: a native root file or a bound `<tool>_config`.
 
 ## Gating
 
-- Compiler warnings fail the build in both tiers.
+- Compiler warnings fail the build.
 - Lint warnings fail the run through `--fail-on=warning`, the default.
 - `@rules_dx//config:warnings_as_errors=false` or a target's `warnings_as_errors = False` is the only way to keep compiler warnings as warnings.
 
@@ -63,8 +52,8 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 ## Inclusion and levels
 
 - The curated definitions and the catalog definitions each list rules with a level.
-- A rule is removed from a tier when the tool deprecates it, moves it to preview, or it starts to conflict with the formatter or another enabled rule.
-- A removed rule is deleted from the tier file. It is not left disabled.
+- A rule is removed from a shipped config when the tool deprecates it, moves it to preview, or it starts to conflict with the formatter or another enabled rule.
+- A removed rule is deleted from the config file. It is not left disabled.
 
 ## Files
 

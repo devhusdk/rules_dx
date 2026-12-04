@@ -44,9 +44,8 @@ rust_library(
         normal = True,
     ),
     compile_data = [
-        "//core/quality/tiers:all",
-        "//core/quality/tiers/gopls:gopls_standard.json",
-        "//core/quality/tiers/gopls:gopls_strict.json",
+        "//core/quality/configs:all",
+        "//core/quality/configs/gopls:gopls.json",
         "templates/bazel",
         "templates/bazel.bat",
         "templates/dx-update.yml",
@@ -139,9 +138,8 @@ rust_test(
         normal_dev = True,
     ),
     compile_data = [
-        "//core/quality/tiers:all",
-        "//core/quality/tiers/gopls:gopls_standard.json",
-        "//core/quality/tiers/gopls:gopls_strict.json",
+        "//core/quality/configs:all",
+        "//core/quality/configs/gopls:gopls.json",
         "templates/bazel",
         "templates/bazel.bat",
         "templates/dx-update.yml",

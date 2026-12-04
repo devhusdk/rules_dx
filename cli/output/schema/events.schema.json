@@ -70,9 +70,6 @@
       "$ref": "#/$defs/test_outcome"
     },
     {
-      "$ref": "#/$defs/tier"
-    },
-    {
       "$ref": "#/$defs/tools"
     }
   ],
@@ -84,7 +81,7 @@
           "const": 4
         },
         "minor": {
-          "const": 3
+          "const": 4
         }
       },
       "required": [
@@ -1813,42 +1810,6 @@
         "event",
         "target",
         "outcome"
-      ],
-      "additionalProperties": false
-    },
-    "tier": {
-      "type": "object",
-      "properties": {
-        "schema": {
-          "$ref": "#/$defs/schema"
-        },
-        "event": {
-          "const": "tier"
-        },
-        "correlation": {
-          "type": "string"
-        },
-        "family": {
-          "type": "string"
-        },
-        "tier": {
-          "enum": [
-            "standard",
-            "strict"
-          ]
-        },
-        "source": {
-          "enum": [
-            "dx.toml",
-            "default"
-          ]
-        }
-      },
-      "required": [
-        "schema",
-        "event",
-        "tier",
-        "source"
       ],
       "additionalProperties": false
     },

@@ -1,0 +1,47 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//rust:defs.bzl", "rust_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+[
+    genrule(
+        name = "lint_" + name,
+        testonly = True,
+        srcs = ["Short.fs"] + configs,
+        outs = ["lint_" + name + ".jsonl"],
+        cmd = "$(location @rules_dx//dotnet/private/quality/tools/fsharplint:runner) %s --compile $$PWD/$(location Short.fs) $$PWD/$(location Short.fs) > $@ || test $$? -le 1" % (
+            "--config $$PWD/$(location %s)" % configs[0] if configs else ""
+        ),
+        tools = ["@rules_dx//dotnet/private/quality/tools/fsharplint:runner"],
+    )
+    for name, configs in {
+        "default": [],
+        "config": ["@rules_dx//core/quality/configs/fsharplint:config.json"],
+    }.items()
+]
+
+rust_test(
+    name = "fsharplint_config_test",
+    srcs = ["fsharplint_config_test.rs"],
+    data = [
+        ":lint_config",
+        ":lint_default",
+    ],
+    env = {
+        "DX_CONFIG_LINT": "$(rootpath :lint_config)",
+        "DX_DEFAULT_LINT": "$(rootpath :lint_default)",
+    },
+    tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@rules_dx//tools/testing:dx_testing"],
+)

@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use dx_exec_core::audit_policy::{PolicyError, audit_tier, read_policy_text};
+use dx_exec_core::audit_policy::{PolicyError, read_policy_text};
 
 mod advisory_live;
 
@@ -569,15 +569,9 @@ fn package_ref(
 pub fn load_license_policy(
     workspace: &Path,
 ) -> Result<dx_audit::license_policy::LicensePolicy, AuditError> {
-    use dx_audit::license_policy::{PolicyProblem, load_licenses};
-    let invalid = |error| AuditError::LicenseInvalid { error };
-    let tier = audit_tier(workspace).map_err(|error| {
-        invalid(PolicyProblem::InvalidLicensesToml {
-            message: error.message().to_owned(),
-        })
-    })?;
     let text = read_policy_text(workspace, "license.toml")?;
-    load_licenses(text.as_deref(), tier).map_err(invalid)
+    dx_audit::license_policy::load_licenses(text.as_deref())
+        .map_err(|error| AuditError::LicenseInvalid { error })
 }
 
 pub fn tier_for_roots(

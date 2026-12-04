@@ -89,9 +89,6 @@ SHARD_SPECS = {
     "real_cc_lint": {
         "capability": "lint",
         "doc": "Additive C/C++ lint family aspect (clang-tidy).",
-        "extra_attrs": {
-            "_config_tier": attr.label(default = "//config:config_tier"),
-        },
         "requires": [clang_syntax_aspect, _qml_context_aspect],
         "shard": "cc",
     },

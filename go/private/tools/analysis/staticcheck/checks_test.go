@@ -101,31 +101,8 @@ func names2(list []*analysis.Analyzer) []string {
 	return out
 }
 
-func TestDefaultMatchesStandardProfile(t *testing.T) {
-	conf := filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), os.Getenv("STANDARD_CONF"))
-	profile, err := loadConfig(conf)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := names2(selectAnalyzers(defaultConfig()))
-	want := names2(selectAnalyzers(profile))
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("default checks differ from standard.conf:\n%v\n%v", got, want)
-	}
-	for _, off := range []string{"S1000", "ST1000", "ST1005", "SA9003"} {
-		if slices.Contains(got, off) {
-			t.Errorf("%s should be off in standard", off)
-		}
-	}
-	for _, on := range []string{"SA1000", "SA4006", "U1000"} {
-		if !slices.Contains(got, on) {
-			t.Errorf("%s should run in standard", on)
-		}
-	}
-}
-
-func TestStrictProfileIsAllButTheExcluded(t *testing.T) {
-	profile, err := loadConfig(filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), os.Getenv("STRICT_CONF")))
+func TestConfigIsAllButTheExcluded(t *testing.T) {
+	profile, err := loadConfig(filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"), os.Getenv("CONFIG_CONF")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +114,6 @@ func TestStrictProfileIsAllButTheExcluded(t *testing.T) {
 		}
 	}
 	if got := names2(selectAnalyzers(profile)); !reflect.DeepEqual(got, want) {
-		t.Errorf("strict.conf checks:\n%v\nwant every check but %v:\n%v", got, excluded, want)
+		t.Errorf("config.conf checks:\n%v\nwant every check but %v:\n%v", got, excluded, want)
 	}
 }

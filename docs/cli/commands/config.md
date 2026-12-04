@@ -42,14 +42,14 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 
 ```text
 ruff  ruff.toml  extends .dx/config/ruff/base.toml  edited
-taplo  -  tier base .dx/config/taplo/base.toml
+taplo  -  dx base .dx/config/taplo/base.toml
 ```
 
 | Column | Meaning |
 | --- | --- |
 | Tool | The tool id. |
 | Root file | The root file, or `-` when the workspace has none. |
-| Relation | `extends <base>`: the root file extends the base. `override of <base>`: the root file replaces the base. `tier base <base>`: the tool reads the base itself. |
+| Relation | `extends <base>`: the root file extends the base. `override of <base>`: the root file replaces the base. `dx base <base>`: the tool reads the base itself. |
 | `edited` | Shown when the root file starts with a `dx: override of base <sha>` comment. |
 
 With `--output json`, dx prints `command_started`, one `config_file` event per file, then `command_finished`. Each `config_file` event has:
@@ -59,7 +59,7 @@ With `--output json`, dx prints `command_started`, one `config_file` event per f
 | `tool` | The tool id. |
 | `file` | The file path. |
 | `role` | `root` or `base`. |
-| `base` | The relation, such as `extends .dx/config/ruff/base.toml`, or `tier base`. |
+| `base` | The relation, such as `extends .dx/config/ruff/base.toml`, or `dx base`. |
 | `edited` | `true` when the root file has the override comment. |
 | `patch` | `dx config diff` only: the unified diff as one string, empty when unchanged. |
 
@@ -98,19 +98,17 @@ Scopes: none. `dx config` takes a tool name, not scopes.
 
 ## dx.toml
 
-Picks the tier, the tools of each language family, and what dx leaves out.
+Picks the tools of each language family and what dx leaves out.
 
-With no `dx.toml`, every family found in the tree runs its curated tools at the `strict` tier. Set `tier = "standard"` to opt down. dx writes the `.dx/` directory from this file. Never edit `.dx/` by hand.
+With no `dx.toml`, every family found in the tree runs its curated tools with the shipped config. dx writes the `.dx/` directory from this file. Never edit `.dx/` by hand.
 
 Start the file with the `#:schema` line below. An editor with a TOML schema plugin then completes every family and tool id. The schema is [`dx.schema.json`](https://github.com/devhusdk/rules_dx/blob/main/cli/dx_config/schema/dx.schema.json).
 
 ```toml
 #:schema https://raw.githubusercontent.com/devhusdk/rules_dx/main/cli/dx_config/schema/dx.schema.json
 schema_version = 1
-tier = "standard"
 
 [families.rust]
-tier = "strict"
 lint = ["clippy", "typos"]
 
 [families.go]
@@ -125,7 +123,6 @@ exclude = ["//third_party/..."]
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `schema_version` | integer | none | Must be `1`. |
-| `tier` | string | `"strict"` | `strict` or `standard`. The tier for every family that does not set its own, and the base for `security.toml` and `license.toml`. |
 | `skip_tools` | array of strings | `[]` | Tool ids dropped from every family, such as `["typos"]`. An unknown id fails the run. |
 | `families` | table | empty | Per-family settings, keyed by family id. An unknown id fails the run. |
 | `scope` | table | empty | What dx leaves out. |
@@ -140,7 +137,6 @@ Replaces the curated tools of one family. A capability you leave out keeps the c
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `tier` | string | top-level `tier` | `standard` or `strict` for this family. |
 | `lint` | array of strings | curated | Tool ids that lint the family. |
 | `format` | array of strings | curated | Tool ids that format the family. |
 | `typecheck` | array of strings | curated | Tool ids that typecheck the family. |
@@ -185,7 +181,7 @@ A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entri
 
 ## security.toml
 
-Sets the policy for `dx security`. dx merges this file over a base picked by the `tier` in `dx.toml`. The commands are in [Audit, Update](audit-update.md).
+Sets the policy for `dx security`. dx merges this file over the dx base. The commands are in [Audit, Update](audit-update.md).
 
 `versions` uses the version range syntax of the dependency set's ecosystem.
 
@@ -196,7 +192,7 @@ Sets the policy for `dx security`. dx merges this file over a base picked by the
 | `schema_version` | integer | none | Must be `1`. |
 | `exception` | array of tables | none | Accepted advisories. |
 | `uncovered` | array of tables | none | Accepted dependency sets with no advisory source. |
-| `fail_on` | array of strings | the tier's | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. `standard` fails on `vulnerability` and `unsound`. `strict` adds `unmaintained`, `notice` and `yanked`. A list set here replaces the tier's. |
+| `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
 
 ### security.toml `[[exception]]`
 
@@ -225,9 +221,9 @@ Three `set` values are not dependency sets:
 
 ## license.toml
 
-Sets the policy for `dx license`. dx merges this file over a base picked by the `tier` in `dx.toml`. The commands are in [Audit, Update](audit-update.md).
+Sets the policy for `dx license`. dx merges this file over the dx base. The commands are in [Audit, Update](audit-update.md).
 
-A list you set here replaces the tier's list. A list you leave out comes from the tier. The `strict` tier denies what `standard` only reviews.
+A list you set here replaces the dx base's list. A list you leave out comes from the dx base. The dx base's `review` lists are empty.
 
 ### license.toml top level
 

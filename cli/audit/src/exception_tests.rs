@@ -1,5 +1,4 @@
 use super::*;
-use crate::tier_base::Tier;
 
 fn sample() -> RiskException {
     RiskException {
@@ -324,7 +323,7 @@ fn npm_partial_upper_bounds_are_inclusive_of_everything_below_them() {
 }
 
 fn load(text: &str) -> Result<SecurityPolicy, SecurityProblem> {
-    load_security(Some(text), Tier::Standard)
+    load_security(Some(text))
 }
 
 fn security_toml(entries: &[RiskException]) -> String {
@@ -364,16 +363,17 @@ fn security_toml_loads_every_exception_in_file_order() {
 }
 
 #[test]
-fn security_toml_defaults_to_no_exceptions_and_needs_a_schema_version() {
+fn security_toml_defaults_to_the_shipped_base_and_needs_a_schema_version() {
+    let shipped = load_security(None).expect("no file");
     assert_eq!(
-        load_security(None, Tier::Standard).expect("no file"),
-        SecurityPolicy::default()
+        shipped,
+        SecurityPolicy {
+            fail_on: shipped.fail_on.clone(),
+            ..SecurityPolicy::default()
+        }
     );
-    assert_eq!(
-        load_security(Some("  \n"), Tier::Standard).expect("blank file"),
-        SecurityPolicy::default()
-    );
-    assert_eq!(load("schema_version = 1\n"), Ok(SecurityPolicy::default()));
+    assert_eq!(load_security(Some("  \n")), Ok(shipped.clone()));
+    assert_eq!(load("schema_version = 1\n"), Ok(shipped));
     for (text, want) in [
         ("fail_on = []\n", "schema_version is missing"),
         (
@@ -539,23 +539,23 @@ fn empty_fields_show_as_question_mark() {
 }
 
 #[test]
-fn the_tier_picks_the_base_and_a_root_list_replaces_it() {
-    let standard = load_security(None, Tier::Standard).expect("standard");
-    assert_eq!(
-        standard.fail_on,
-        vec![AdvisoryKind::Vulnerability, AdvisoryKind::Unsound]
-    );
-    assert_eq!(standard.fail_on, SecurityPolicy::default().fail_on);
-    let strict = load_security(None, Tier::Strict).expect("strict");
-    assert!(strict.fails_on(AdvisoryKind::Unmaintained));
-    assert!(strict.fails_on(AdvisoryKind::Notice));
-    assert!(strict.fails_on(AdvisoryKind::Yanked));
+fn the_shipped_base_fails_on_every_kind_and_a_root_list_replaces_it() {
+    let base = load_security(None).expect("shipped base");
+    for kind in [
+        AdvisoryKind::Vulnerability,
+        AdvisoryKind::Unsound,
+        AdvisoryKind::Unmaintained,
+        AdvisoryKind::Notice,
+        AdvisoryKind::Yanked,
+    ] {
+        assert!(base.fails_on(kind), "{kind:?}");
+    }
     let with_exception = security_toml(&[sample()]);
-    let strict = load_security(Some(&with_exception), Tier::Strict).expect("strict");
-    assert!(strict.fails_on(AdvisoryKind::Unmaintained));
-    assert_eq!(strict.exceptions.len(), 1);
+    let merged = load_security(Some(&with_exception)).expect("merged");
+    assert!(merged.fails_on(AdvisoryKind::Unmaintained));
+    assert_eq!(merged.exceptions.len(), 1);
     let own = "schema_version = 1\nfail_on = [\"unsound\"]\n";
-    let own = load_security(Some(own), Tier::Strict).expect("own list");
+    let own = load_security(Some(own)).expect("own list");
     assert_eq!(own.fail_on, vec![AdvisoryKind::Unsound]);
 }
 

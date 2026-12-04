@@ -111,7 +111,7 @@ dx has no suppression of its own. Use the tool's native inline form:
 | Tool | Form |
 | --- | --- |
 | ruff | `# noqa: <code>` |
-| clippy | `#[expect(clippy::<lint>, reason = "...")]`; the strict tier denies `#[allow]` |
+| clippy | `#[expect(clippy::<lint>, reason = "...")]`; `#[allow]` is denied |
 | biome | `// biome-ignore <rule>: <reason>` |
 | staticcheck | `//lint:ignore <check> <reason>` |
 | shellcheck | `# shellcheck disable=SC<n>` |
@@ -126,15 +126,14 @@ dx has no suppression of its own. Use the tool's native inline form:
 | Bazel's code | Bazel failed. |
 | `128`+N | A signal stopped dx. |
 
-## Choose tools and tier
+## Choose tools
 
-Pick the tier and the tools in `dx.toml` at the workspace root. dx writes
+Pick the tools in `dx.toml` at the workspace root. dx writes
 `.dx/BUILD.bazel` from it, with the workspace policy and a config target for
 each root tool config. Never edit `.dx/`; it is generated.
 
 ```toml
 schema_version = 1
-tier = "standard"
 
 [families.toml]
 lint = ["taplo", "typos"]
@@ -148,13 +147,11 @@ disabled = true
 exclude = ["//third_party/..."]
 ```
 
-`tier` (`standard` or `strict`) picks the base config each tool runs on. A
-family can set its own `tier`. `[families.<id>]` replaces the tools of one
+`[families.<id>]` replaces the tools of one
 capability (`lint`, `format`, `typecheck`, `audit`); a capability left out
 keeps the default tools. `disabled = true` turns the family off. `[scope]
 exclude` lists Bazel label patterns dx leaves out. Without `dx.toml`, every
-family found in the tree runs the default tools at the strict tier. Set
-`tier = "standard"` to opt down. See the
+family found in the tree runs the default tools. See the
 [config reference](config.md#dxtoml) for every key.
 
 TOML files are formatted and linted by `tombi`. To use `taplo` instead, set
@@ -256,17 +253,17 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 
 `clang_tidy` on MSVC toolchains runs in clang-cl mode and names flags it cannot model: `/Yc`, `/Yu`, `/clr`, `/ZW`.
 
-`clang_tidy` runs on the tier base of `config_tier` unless a `clang_tidy_config` is bound.
+`clang_tidy` runs on the shipped config unless a `clang_tidy_config` is bound.
 
 `clang_tidy` drops warnings located in an external repository's header or a generated header under `bazel-out/`. clang-tidy shows these because a note points at your code, but you cannot fix them there. A compile error in such a header still fails the check.
 
-`standard` and `strict` clang-tidy tiers live in `core/quality/tiers/clang_tidy/` as `standard.clang-tidy` and `strict.clang-tidy`. Both set `WarningsAsErrors: '*'`. Standard turns on only checks that find bugs: `clang-diagnostic-*`, `bugprone-*` without `bugprone-easily-swappable-parameters`, `bugprone-std-exception-baseclass` and `bugprone-switch-missing-default-case`, `clang-analyzer-*` without its structure padding check, the CERT checks for bugs, the correctness checks of `cppcoreguidelines-*` and `misc-*` (including `misc-static-initialization-cycle`), `concurrency-thread-canceltype-asynchronous`, `abseil-unchecked-statusor-access`, `openmp-exception-escape`, `mpi-buffer-deref`, `mpi-type-mismatch`, `google-runtime-operator`, `darwin-dispatch-once-nonstatic`, the `objc-*` bug checks (`objc-missing-hash`, `objc-super-self`, `objc-dealloc-in-category`, `objc-forbidden-subclassing`, `objc-nsdate-formatter`, `objc-nsinvocation-argument-lifetime`), and `readability-misleading-indentation` and `readability-misplaced-array-index`. It has no `performance-*` checks and no style checks. Strict turns on `bugprone-*`, `cert-*`, `clang-analyzer-*`, `concurrency-*`, `cppcoreguidelines-*`, `misc-*`, `modernize-*`, `performance-*`, `portability-*` and `readability-*`, plus `hicpp-exception-baseclass`, `hicpp-multiway-paths-covered` and `hicpp-signed-bitwise`, without `bugprone-throwing-static-initialization`, `cert-err58-cpp`, `clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling`, `concurrency-mt-unsafe`, `cppcoreguidelines-owning-memory`, `cppcoreguidelines-pro-bounds-pointer-arithmetic` and `modernize-use-trailing-return-type`. A clang-tidy upgrade turns on the new checks of those families. clang-tidy cannot extend a file at another path, so a tier is used as a full copy: bind it with `clang_tidy_config`, and copy it to the root `.clang-tidy` for clangd.
+The shipped clang-tidy config is `core/quality/configs/clang_tidy/config.clang-tidy`. It sets `WarningsAsErrors: '*'` and turns on `bugprone-*`, `cert-*`, `clang-analyzer-*`, `concurrency-*`, `cppcoreguidelines-*`, `misc-*`, `modernize-*`, `performance-*`, `portability-*` and `readability-*`, plus `hicpp-exception-baseclass`, `hicpp-multiway-paths-covered` and `hicpp-signed-bitwise`, without `bugprone-throwing-static-initialization`, `cert-err58-cpp`, `clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling`, `concurrency-mt-unsafe`, `cppcoreguidelines-owning-memory`, `cppcoreguidelines-pro-bounds-pointer-arithmetic` and `modernize-use-trailing-return-type`. A clang-tidy upgrade turns on the new checks of those families. clang-tidy cannot extend a file at another path, so the config is used as a full copy: bind it with `clang_tidy_config`, and copy it to the root `.clang-tidy` for clangd.
 
-`clippy` takes its tier from `core/quality/tiers/clippy/`. Standard runs `clippy::all` and `dbg_macro` with warnings as errors, and denies `unwrap_used`, `expect_used`, `panic`, `unreachable`, `todo`, `unimplemented`, `exit`, `indexing_slicing`, `unwrap_in_result`, `panic_in_result_fn`, `get_unwrap`, `string_slice`, `fallible_impl_from`, `let_underscore_must_use`, `undocumented_unsafe_blocks`, `let_underscore_future`, `unchecked_time_subtraction`, `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss`, `map_err_ignore`, `unused_result_ok`, `unsafe_code`, `unsafe_op_in_unsafe_fn`, `unused_must_use`. Strict runs `clippy::all`, `pedantic`, `nursery`, `cargo` and `restriction` as warnings, which `-Dwarnings` turns into errors, and denies `unwrap_used`, `expect_used`, `panic`, `unreachable`, `todo`, `unimplemented`, `exit`, `indexing_slicing`, `unwrap_in_result`, `panic_in_result_fn`, `get_unwrap`, `string_slice`, `fallible_impl_from`, `wildcard_enum_match_arm`, `let_underscore_must_use`, `let_underscore_untyped`, `undocumented_unsafe_blocks`, `allow_attributes_without_reason`, `allow_attributes`, `match_wildcard_for_single_variants`, `let_underscore_future`, `unchecked_time_subtraction`, `large_futures`, `try_err`, `infinite_loop`, `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss`, `mem_forget`, `rc_mutex`, `multiple_unsafe_ops_per_block`, `string_add`, `create_dir`, `iter_over_hash_type`, `map_err_ignore`, `unused_result_ok`, `unsafe_code`, `unsafe_op_in_unsafe_fn`, `unused_must_use`, `missing_docs`, `unused_results`. Strict also warns on the rustc lints `rust_2018_idioms`, `unused_qualifications`, `unreachable_pub`, `missing_debug_implementations`, `missing_copy_implementations`, `trivial_casts`, `trivial_numeric_casts`, `unused_import_braces`, `unused_lifetimes`, `unit_bindings`, `single_use_lifetimes`, `variant_size_differences`, `non_ascii_idents`, `meta_variable_misuse`, `let_underscore_drop`, `explicit_outlives_requirements`, `keyword_idents`, `unused_macro_rules`, `unused_extern_crates`, `unnameable_types`, `redundant_lifetimes`. Strict allows the clippy lints `cargo_common_metadata`, `multiple_crate_versions`, `redundant_pub_crate`, `implicit_return`, `mod_module_files`, `pub_without_shorthand`, `unseparated_literal_suffix`, `question_mark_used`, `ref_patterns`, `semicolon_outside_block`, `host_endian_bytes`, `single_call_fn`, `missing_docs_in_private_items`, `blanket_clippy_restriction_lints`, `redundant_feature_names`, `negative_feature_names`, `wildcard_dependencies`. `rust_test` crates skip `unwrap_used`, `expect_used`, `panic`, `unreachable`, `exit`, `indexing_slicing`, `unwrap_in_result`, `panic_in_result_fn`, `get_unwrap` and `string_slice`. Mark a needed exception with `#[expect(<lint>, reason = "...")]` on the item. When the workspace root has a `clippy.toml` or `.clippy.toml`, `.dx/bazelrc` points `@rules_dx//config:clippy_toml` at it, so its settings apply to every crate.
+`clippy` takes its config from `core/quality/configs/clippy/`. It runs `clippy::all`, `pedantic`, `nursery`, `cargo` and `restriction` as warnings, which `-Dwarnings` turns into errors, and denies `unwrap_used`, `expect_used`, `panic`, `unreachable`, `todo`, `unimplemented`, `exit`, `indexing_slicing`, `unwrap_in_result`, `panic_in_result_fn`, `get_unwrap`, `string_slice`, `fallible_impl_from`, `wildcard_enum_match_arm`, `let_underscore_must_use`, `let_underscore_untyped`, `undocumented_unsafe_blocks`, `allow_attributes_without_reason`, `allow_attributes`, `match_wildcard_for_single_variants`, `let_underscore_future`, `unchecked_time_subtraction`, `large_futures`, `try_err`, `infinite_loop`, `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss`, `mem_forget`, `rc_mutex`, `multiple_unsafe_ops_per_block`, `string_add`, `create_dir`, `iter_over_hash_type`, `map_err_ignore`, `unused_result_ok`, `unsafe_code`, `unsafe_op_in_unsafe_fn`, `unused_must_use`, `missing_docs`, `unused_results`. It also warns on the rustc lints `rust_2018_idioms`, `unused_qualifications`, `unreachable_pub`, `missing_debug_implementations`, `missing_copy_implementations`, `trivial_casts`, `trivial_numeric_casts`, `unused_import_braces`, `unused_lifetimes`, `unit_bindings`, `single_use_lifetimes`, `variant_size_differences`, `non_ascii_idents`, `meta_variable_misuse`, `let_underscore_drop`, `explicit_outlives_requirements`, `keyword_idents`, `unused_macro_rules`, `unused_extern_crates`, `unnameable_types`, `redundant_lifetimes`. It allows the clippy lints `cargo_common_metadata`, `multiple_crate_versions`, `redundant_pub_crate`, `implicit_return`, `mod_module_files`, `pub_without_shorthand`, `unseparated_literal_suffix`, `question_mark_used`, `ref_patterns`, `semicolon_outside_block`, `host_endian_bytes`, `single_call_fn`, `missing_docs_in_private_items`, `blanket_clippy_restriction_lints`, `redundant_feature_names`, `negative_feature_names`, `wildcard_dependencies`. `rust_test` crates skip `unwrap_used`, `expect_used`, `panic`, `unreachable`, `exit`, `indexing_slicing`, `unwrap_in_result`, `panic_in_result_fn`, `get_unwrap` and `string_slice`. Mark a needed exception with `#[expect(<lint>, reason = "...")]` on the item. When the workspace root has a `clippy.toml` or `.clippy.toml`, `.dx/bazelrc` points `@rules_dx//config:clippy_toml` at it, so its settings apply to every crate.
 
-`swift_lint` in the standard tier runs only the bug rules: force unwrap, force `try`, implicitly unwrapped optionals, ambiguous trailing closure overloads, retroactive conformances, assignment in expressions and `let` in every bound case variable. In the strict tier `swift_format` and `swift_lint` enable every `swift-format` rule.
+`swift_format` and `swift_lint` enable every `swift-format` rule.
 
-`zig_ast_check` in the strict tier also fails on these patterns. Comments and strings never match.
+`zig_ast_check` also fails on these patterns. Comments and strings never match.
 
 | Rule | Pattern |
 | --- | --- |
@@ -278,7 +275,7 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 
 `zig`, `zig_ast_check` and `zig_fmt` report every finding as an error.
 
-`hadolint` in the strict tier also fails on these patterns, each as an error.
+`hadolint` also fails on these patterns, each as an error.
 
 | Rule | Pattern |
 | --- | --- |
@@ -286,41 +283,41 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `guard/unpinned_image` | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass, and `ARG` defaults declared before the first `FROM` are expanded first |
 | `guard/tls_off` | A `curl` or `wget` call in `RUN` that turns off certificate checks with curl's insecure option or wget's no-check-certificate option |
 
-`kubeconform` runs with `-strict` in the strict tier, so duplicate keys fail; the tier comes from the build, not from `kubernetes_schemas`, which carries only the schemas and `skip_kinds`.
+`kubeconform` runs with `-strict`, so duplicate keys fail. `kubernetes_schemas` carries only the schemas and `skip_kinds`.
 
-`perlcritic` takes its tier from `core/quality/tiers/perlcritic/`. Standard runs severity 3 policies. Strict runs severity 1 policies and requires `use strict` and `use warnings`, checked `open`, `close` and other builtin calls, three-argument `open` with lexical handles, and a policy name on every `## no critic`. It bans string `eval`, `return undef`, and `no strict` or `no warnings` without a category. It leaves out layout and style noise such as `ProhibitMagicNumbers`, `RequireTrailingCommas`, `ProhibitPostfixControls`, `RequireExtendedFormatting`, `RequirePodSections` and `RequireArgUnpacking`.
+`perlcritic` takes its config from `core/quality/configs/perlcritic/`. It runs severity 1 policies and requires `use strict` and `use warnings`, checked `open`, `close` and other builtin calls, three-argument `open` with lexical handles, and a policy name on every `## no critic`. It bans string `eval`, `return undef`, and `no strict` or `no warnings` without a category. It leaves out layout and style noise such as `ProhibitMagicNumbers`, `RequireTrailingCommas`, `ProhibitPostfixControls`, `RequireExtendedFormatting`, `RequirePodSections` and `RequireArgUnpacking`.
 
-`shellcheck` reports every finding as a `warning`, style findings included, so they fail the default `--fail-on`. Both tiers set `external-sources=true`, so shellcheck follows `source` lines. Strict also turns on the optional checks `add-default-case`, `check-extra-masked-returns`, `check-set-e-suppressed`, `check-unassigned-uppercase` and `deprecate-which`.
+`shellcheck` reports every finding as a `warning`, style findings included, so they fail the default `--fail-on`. The config sets `external-sources=true`, so shellcheck follows `source` lines. It also turns on the optional checks `add-default-case`, `check-extra-masked-returns`, `check-set-e-suppressed`, `check-unassigned-uppercase` and `deprecate-which`.
 
 `shfmt` runs in simplify mode, so it also simplifies code. It picks the shell dialect from the shebang or the file extension.
 
-`vale` in the strict tier runs the `Vale`, `write-good` and `Dx` styles at `MinAlertLevel = warning`, with `write-good.Passive` and `write-good.E-Prime` off and spelling left to `typos`. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings.
+`vale` runs the `Vale`, `write-good` and `Dx` styles at `MinAlertLevel = warning`, with `write-good.Passive` and `write-good.E-Prime` off and spelling left to `typos`. `Dx` findings are errors: the markers `TODO`, `FIXME`, `TBD` and `XXX`; the placeholders `lorem ipsum`, `your-*-here`, `<placeholder>` and `as an AI`; and the filler words `it is worth noting`, `delve`, `seamless`, `robust`, `leverage`, `comprehensive` and `game-changer`. Other `vale` findings are warnings.
 
-`typos` in the strict tier checks file names and contents in the `en-us` locale, includes hidden files, and skips lockfiles and generated files.
+`typos` checks file names and contents in the `en-us` locale, includes hidden files, and skips lockfiles and generated files.
 
-`hlint` takes its tier from `core/quality/tiers/hlint/`. Standard reports only the hints that are bugs: the restricted partial and unsafe functions and modules, a missing `NOINLINE` pragma, `take` or `drop` on a non-positive number, and the `Using ... on tuple` hints. Strict turns on every hint group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`, `partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and bans the functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`, `read`, `error`, `undefined`, `unsafePerformIO`, `unsafeCoerce`, `trace`, `traceShow`, `traceM`, `foldl1`, `foldr1`, `maximum`, `minimum` and `genericIndex`, the modules `Debug.Trace`, `System.IO.Unsafe` and `Unsafe.Coerce`, and every `OPTIONS_GHC` flag; set compiler flags in `ghcopts`. These bans are errors.
+`hlint` takes its config from `core/quality/configs/hlint/`. It turns on every hint group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`, `partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and bans the functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`, `read`, `error`, `undefined`, `unsafePerformIO`, `unsafeCoerce`, `trace`, `traceShow`, `traceM`, `foldl1`, `foldr1`, `maximum`, `minimum` and `genericIndex`, the modules `Debug.Trace`, `System.IO.Unsafe` and `Unsafe.Coerce`, and every `OPTIONS_GHC` flag; set compiler flags in `ghcopts`. These bans are errors.
 
-`zanuda` takes its tier from `core/quality/tiers/zanuda/`. Standard enables the lints that find bugs. Strict enables every lint of the pinned zanuda except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree`. A test reads the pinned lint list.
+`zanuda` takes its config from `core/quality/configs/zanuda/`. It enables every lint of the pinned zanuda except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree`. A test reads the pinned lint list.
 
-`dart` takes its tier from `core/quality/tiers/dart/`. Standard enables the bug lints. Strict adds `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
+`dart` takes its config from `core/quality/configs/dart/`. It turns on `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
 
-`spotbugs` runs at default effort in standard and max effort in strict, and the tier's filter XML sets the confidence threshold. A bound `spotbugs_config` is used as an `-exclude` filter with `-low`, so it exposes every low-confidence finding.
+`spotbugs` runs at max effort, and the shipped filter XML sets the confidence threshold. A bound `spotbugs_config` is used as an `-exclude` filter with `-low`, so it exposes every low-confidence finding.
 
-`credo` takes its tier from `core/quality/tiers/credo/`. Standard runs the warning and refactor checks, including `IoInspect`, `Dbg`, `IoPuts`, `UnsafeToAtom`, `UnsafeExec`, `MixEnv` and `LeakyEnvironment`. Strict runs Credo in strict mode and adds the readability and design checks, including `Specs`, `ImplTrue`, `WithCustomTaggedTuple`, `SkipTestWithoutComment`, `TagTODO`, `TagFIXME` and `UnusedVariableNames`.
+`credo` takes its config from `core/quality/configs/credo/`. It runs Credo in strict mode with the warning, refactor, readability and design checks, including `IoInspect`, `Dbg`, `IoPuts`, `UnsafeToAtom`, `UnsafeExec`, `MixEnv`, `LeakyEnvironment`, `Specs`, `ImplTrue`, `WithCustomTaggedTuple`, `SkipTestWithoutComment`, `TagTODO`, `TagFIXME` and `UnusedVariableNames`.
 
-`elvis` takes its tier from `core/quality/tiers/elvis/`. Standard runs the `erl_files` ruleset, which already bans debug calls, `catch`, `throw`, `if`, `import`, nested `try`, receive without timeout and used ignored variables. Strict runs `erl_files_strict`, which adds `always_shortcircuit`, `no_common_caveats_call`, the function length and complexity limits, and the other stricter rules. Both tiers turn off the layout rules that `erlfmt` owns.
+`elvis` takes its config from `core/quality/configs/elvis/`. It runs `erl_files_strict`: the `erl_files` rules, which ban debug calls, `catch`, `throw`, `if`, `import`, nested `try`, receive without timeout and used ignored variables, plus `always_shortcircuit`, `no_common_caveats_call`, the function length and complexity limits, and the other stricter rules. It turns off the layout rules that `erlfmt` owns.
 
-`dialyzer` runs the same in both tiers with `-Wunmatched_returns`, `-Wmissing_return`, `-Wextra_return`, `-Werror_handling` and `-Wunderspecs`. Its findings are errors.
+`dialyzer` runs with `-Wunmatched_returns`, `-Wmissing_return`, `-Wextra_return`, `-Werror_handling` and `-Wunderspecs`. Its findings are errors.
 
 With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_record`, `+warn_unused_import` and `+warn_export_all`. Test apps, `testonly` bytecode and Common Test suites get `+nowarn_export_all` in its place. An `erlang_app` that lists `srcs`, as Gazelle writes them, compiles with the upstream rules_erlang defaults and gets none of these flags. Third-party Hex apps build with `warnings_as_errors = False`. `warnings_as_errors = False` on a target, or `--@rules_dx//config:warnings_as_errors=false`, turns all of them off.
 
-`govet`, `errcheck` and `staticcheck` take their tier from `core/quality/tiers/`. Standard runs the `go vet` defaults plus `atomicalign`, `deepequalerrors`, `httpmux`, `nilness`, `reflectvaluecompare`, `scannererr`, `sortslice`, `sqlrowserr` and `unusedwrite`; errcheck; and the staticcheck `SA` checks and `U1000`, without `SA9003`. Strict adds the vet analyzers `fieldalignment`, `forvar` and `shadow`, plus `bodyclose`, `errorlint`, `exhaustive`, `noctx` and `sqlclosecheck`. It also makes errcheck report `_ = f()`, unchecked type assertions such as `v.(string)`, and errors from `Close` and `fmt.Fprint*`. Strict staticcheck runs every check but `SA9003`. Its `SA` findings are errors; `S`, `ST` and `U1000` findings are warnings.
+`govet`, `errcheck` and `staticcheck` take their configs from `core/quality/configs/`. `govet` runs the `go vet` defaults plus `atomicalign`, `deepequalerrors`, `fieldalignment`, `forvar`, `httpmux`, `nilness`, `reflectvaluecompare`, `scannererr`, `shadow`, `sortslice`, `sqlrowserr` and `unusedwrite`, plus `bodyclose`, `errorlint`, `exhaustive`, `noctx` and `sqlclosecheck`. errcheck reports `_ = f()`, unchecked type assertions such as `v.(string)`, and errors from `Close` and `fmt.Fprint*`. staticcheck runs every check but `SA9003`. Its `SA` findings are errors; `S`, `ST` and `U1000` findings are warnings.
 
-`fortitude` takes its tier from `core/quality/tiers/fortitude/`. Standard runs a fixed list of correctness, obsolescence and portability rules. Strict runs every stable rule with a 100-column line limit and leaves out `C021`, `C022`, `C031`, `C032`, `C183`, `MOD001`, `MOD002`, `S082`, `S102` to `S105`, `S211`, `S212`, `S221`, `S251` to `S255`, `S271`, `S901` and `S902`. Its `C`, `OB` and `PORT` findings are errors; the rest are warnings.
+`fortitude` takes its config from `core/quality/configs/fortitude/`. It runs every stable rule with a 100-column line limit and leaves out `C021`, `C022`, `C031`, `C032`, `C183`, `MOD001`, `MOD002`, `S082`, `S102` to `S105`, `S211`, `S212`, `S221`, `S251` to `S255`, `S271`, `S901` and `S902`. Its `C`, `OB` and `PORT` findings are errors; the rest are warnings.
 
-`ruff` takes its tier from `core/quality/tiers/ruff/`. Standard runs only rules that report bugs: syntax errors, the pyflakes rules except `F541`, the bugbear rules except the style ones (`B007`, `B009`, `B010`, `B011`, `B013`, `B024`, `B027`, `B028`, `B904`, `B905`, `B911`, `B912`), security (`S`, except `S101` and `S603`), `UP005`, the pylint errors (`PLE`) and warnings that report bugs, and `PT010`, `PT011`, `PT015`, `PT017`, `PT025`, `PT026` and `PT030`. Strict selects every stable rule (`ALL`) except `COM812`, `COM819`, `CPY001`, `D203`, `D206`, `D213`, `D300`, `INP001`, `Q000` to `Q004`, `S603` and `W191`. Strict test files skip `S101` and `ARG`, and notebooks skip `T201`. Naming (`N`), `RET`, `PTH`, `FURB`, `C4`, `PERF`, `PLC`, `PLR`, `TRY`, `ARG`, the style `PLW` rules, the other `PT` rules and `E501` fail only under strict.
+`ruff` takes its config from `core/quality/configs/ruff/`. It selects every stable rule (`ALL`) except `COM812`, `COM819`, `CPY001`, `D203`, `D206`, `D213`, `D300`, `INP001`, `Q000` to `Q004`, `S603` and `W191`. Test files skip `S101` and `ARG`, and notebooks skip `T201`.
 
-`ty` takes its tier from `core/quality/tiers/ty/`. Standard sets the rules that report real bugs to `error` and turns off the rest: `ambiguous-protocol-member`, `deprecated`, `experimental-syntax`, `ignore-comment-unknown-rule`, `ineffective-final`, `invalid-ignore-comment`, `mismatched-type-name`, `possibly-missing-implicit-call`, `possibly-missing-submodule`, `redundant-cast`, `redundant-condition`, `redundant-final-classvar`, `renamed-rule-in-ignore-comment`, `unused-ignore-comment`, `unused-type-ignore-comment` and `useless-overload-body`. Rules that are off by default, such as the `possibly-missing-*` and `unsupported-dynamic-base` rules, stay off. `error-on-warning` fails the run on any warning. Strict sets every rule to `error` except `redundant-condition-strict`, so a blanket `# ty: ignore`, an unused suppression comment and `division-by-zero` fail.
+`ty` takes its config from `core/quality/configs/ty/`. `error-on-warning` fails the run on any warning. It sets every rule to `error` except `redundant-condition-strict`, so a blanket `# ty: ignore`, an unused suppression comment and `division-by-zero` fail.
 
 ### JVM and .NET
 
@@ -417,7 +414,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `tflint` | Lint Terraform | |
 | `bicep` | Format and lint Bicep | |
 | `cfn_lint` | Lint CloudFormation | |
-| `trivy_config` | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep (through `bicep build`) for misconfigurations at every severity under the strict tier, `HIGH` and `CRITICAL` under the standard tier | |
+| `trivy_config` | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep (through `bicep build`) for misconfigurations at every severity | |
 | `trivy_image_config` | Lint the user, healthcheck and secrets in the image config of an `oci_image_from_binary` image, offline | |
 | `container_structure_test` | Typecheck the config, files and licenses of an `oci_image_from_binary` image against its `structure_tests` configs with the tar driver, without a container runtime | |
 | `nixfmt` | Format Nix | `macos_arm64`, `windows_x86_64`, `windows_arm64` |
@@ -501,7 +498,7 @@ Set `root` and `baseline_root` when a library owns more than one schema.
 
 ## Tool config files
 
-Each tool reads its own native config file at the repo root. The table lists the file, whether dx can extend a tier base from it, and where the tier comes from. Tag a target `no-lint` or `no-format` to skip it.
+Each tool reads its own native config file at the repo root. The table lists the file, whether dx can extend the dx base from it, and where the shipped config comes from. Tag a target `no-lint` or `no-format` to skip it.
 
 A bound ruff config runs with its own directory as the project root, the same as ruff's own discovery, so `src`, `exclude` and `per-file-ignores` resolve against that directory.
 
@@ -513,13 +510,13 @@ trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`)
 
 ### Change a rule
 
-Edit the tool's own root file. Where the Base column says `extends`, the file extends the dx tier base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.
+Edit the tool's own root file. Where the Base column says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.
 
-See [standard tiers](../../tiers-standard.md) and [strict tiers](../../tiers-strict.md) for what each tier turns on.
+rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, or bind `clang_tidy_config`. [Quality configs](../../quality-configs.md) lists each shipped config.
 
 <!-- tool-config-table:begin (generated from core/quality/tools.bzl; run `bazel run //docs:update_tool_configs`) -->
 
-| Tool | Level | Native file(s) | Base | Tier source | Shared with |
+| Tool | Level | Native file(s) | Base | Config source | Shared with |
 | --- | --- | --- | --- | --- | --- |
 | `ansible_lint` | catalog | `*.ansible-lint`, `*.yml`, `*.yaml` | none | ansible-lint moderate and production profiles |  |
 | `bicep` | curated | `bicepconfig.json` | none | dx |  |

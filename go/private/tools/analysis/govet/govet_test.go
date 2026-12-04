@@ -20,41 +20,11 @@ func has(list []*analysis.Analyzer, name string) bool {
 	return false
 }
 
-var strictNames = []string{"bodyclose", "errorlint", "exhaustive", "fieldalignment", "forvar", "noctx", "shadow", "sqlclosecheck"}
-
-var standardNames = []string{"atomicalign", "deepequalerrors", "httpmux", "nilness", "printf", "reflectvaluecompare", "scannererr", "sortslice", "sqlrowserr", "unusedwrite"}
-
-func TestStandardRunsTheDefaults(t *testing.T) {
-	if err := configure([]string{"-profile=standard"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range standardNames {
-		if !has(active, name) {
-			t.Errorf("%s should run under standard", name)
+func TestRunsTheVetAndExtraAnalyzers(t *testing.T) {
+	for _, name := range []string{"atomicalign", "bodyclose", "deepequalerrors", "errorlint", "exhaustive", "fieldalignment", "forvar", "httpmux", "nilness", "noctx", "printf", "reflectvaluecompare", "scannererr", "shadow", "sortslice", "sqlclosecheck", "sqlrowserr", "unusedwrite"} {
+		if !has(analyzers, name) {
+			t.Errorf("%s should run", name)
 		}
-	}
-	for _, name := range strictNames {
-		if has(active, name) {
-			t.Errorf("%s must be off under standard", name)
-		}
-	}
-}
-
-func TestStrictAddsStrictOnly(t *testing.T) {
-	if err := configure([]string{"-profile=strict"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range append(append([]string{}, standardNames...), strictNames...) {
-		if !has(active, name) {
-			t.Errorf("%s should run under strict", name)
-		}
-	}
-}
-
-func TestUnknownProfile(t *testing.T) {
-	err := configure([]string{"-profile=loose"})
-	if err == nil || !strings.Contains(err.Error(), "standard or strict") {
-		t.Errorf("err = %v", err)
 	}
 }
 
@@ -68,7 +38,7 @@ func writeConfig(t *testing.T, body string) string {
 
 func TestConfigExcludesFindingsPerAnalyzer(t *testing.T) {
 	path := writeConfig(t, `{"shadow": {"exclude_files": {"gen_.*\\.go$": "generated"}}}`)
-	if err := configure([]string{"-profile=strict", "-config=" + path}); err != nil {
+	if err := configure([]string{"-config=" + path}); err != nil {
 		t.Fatal(err)
 	}
 	finding := func(file string) json.RawMessage {
@@ -93,7 +63,7 @@ func TestConfigExcludesFindingsPerAnalyzer(t *testing.T) {
 
 func TestShadowKeptOutsideExcludedFiles(t *testing.T) {
 	path := writeConfig(t, `{"shadow": {"exclude_files": {"gen_.*": "generated"}}}`)
-	if err := configure([]string{"-profile=strict", "-config=" + path}); err != nil {
+	if err := configure([]string{"-config=" + path}); err != nil {
 		t.Fatal(err)
 	}
 	tree := unit.Tree{"p": {"shadow": json.RawMessage(`[{"posn":"pkg/b.go:3:4","message":"m"}]`)}}
@@ -104,7 +74,7 @@ func TestShadowKeptOutsideExcludedFiles(t *testing.T) {
 
 func TestConfigRejectsUnknownAnalyzer(t *testing.T) {
 	path := writeConfig(t, `{"nosuch": {}}`)
-	err := configure([]string{"-profile=strict", "-config=" + path})
+	err := configure([]string{"-config=" + path})
 	if err == nil || !strings.Contains(err.Error(), "valid names:") {
 		t.Errorf("err = %v", err)
 	}

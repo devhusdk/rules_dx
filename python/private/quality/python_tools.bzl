@@ -21,7 +21,7 @@ TOOLS = [
         id = "pydoclint",
         adapters = {"lint": ["python", "python_stub"]},
         concerns = {"lint": "docstrings"},
-        config = config(suffixes = [".toml"], ext = "toml", comment = "#", tier_active = True),
+        config = config(suffixes = [".toml"], ext = "toml", comment = "#", ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -44,14 +44,14 @@ TOOLS = [
             suffixes = [".toml"],
             files = ["ruff.toml", ".ruff.toml"],
             ext = "toml",
-            extends_syntax = "# Repo settings go here; the extend line picks the tier.\nextend = \"{base}\"\n",
+            extends_syntax = "# Repo settings go here, after the extend line.\nextend = \"{base}\"\n",
             comment = "#",
             pyproject_table = "ruff",
             references = ["toml:extend"],
             rule_keys = ["lint.select", "lint.ignore", "lint.per-file-ignores"],
             init_order = 1,
             family = "python",
-            tier_active = True,
+            ships_config = True,
             suppressions = ["noqa"],
             suppression_extensions = [".py", ".pyi"],
         ),
@@ -103,7 +103,7 @@ TOOLS = [
     tool(
         id = "ty",
         adapters = {"typecheck": ["jupyter", "python", "python_stub"]},
-        config = config(suffixes = [".toml"], tier_active = True),
+        config = config(suffixes = [".toml"], ships_config = True),
         severity = severity(default = "error"),
         support = [
             row(

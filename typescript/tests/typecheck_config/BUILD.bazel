@@ -1,0 +1,58 @@
+# gazelle:ignore
+# gazelle:exclude src
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+copy_file(
+    name = "base",
+    src = "//core/quality/configs/tsconfig:config.json",
+    out = ".dx/config/tsconfig/config.json",
+)
+
+typescript_config(
+    name = "project_config",
+    src = "project.tsconfig.json",
+    deps = [":base"],
+)
+
+typescript_library(
+    name = "project",
+    srcs = ["src/main.ts"],
+    isolated_typecheck = False,
+    out_dir = "project",
+    tags = ["manual"],
+    transpiler = "tsc",
+    tsconfig = ":project_config",
+)
+
+tsc_report(
+    name = "project_report",
+    kind = "stdout",
+    target = ":project",
+)
+
+tsc_stdout_test(
+    name = "config_test",
+    diagnostics = """main.ts(2,8): error TS6133: 'unused' is declared but its value is never read.
+main.ts(7,9): error TS2532: Object is possibly 'undefined'.
+main.ts(10,38): error TS7030: Not all code paths return a value.
+main.ts(23,2): error TS4114: This member must have an 'override' modifier because it overrides a member in the base class 'Base'.
+""",
+    expected = "project.stdout.expected",
+    report = ":project_report",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//:__pkg__"],
+)

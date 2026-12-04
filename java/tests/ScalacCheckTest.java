@@ -65,7 +65,7 @@ public final class ScalacCheckTest {
           }
         },
         dir,
-        "WARTS_STRICT_SCALA2",
+        "WARTS_SCALA2",
         "object Clean { def f: Int = 1 }\n",
         "object Bug { val x: String = null }\n",
         "object Style { var n: Int = 0 }\n");

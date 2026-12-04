@@ -1,6 +1,5 @@
 """The real aspect engine: request building and shard aspects. Families reach it through hooks."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:execution_requirements.bzl", "dx_stage_execution_requirements")
@@ -293,13 +292,6 @@ def real_config(tools, shard_specs, hook_order = [], context_hooks = {}, source_
         toolchain = toolchain,
         check_policy = check_policy,
     )
-
-def real_family_tier(ctx, family_id):
-    """Returns the family's own tier, else the workspace tier; the shard needs a `_config_tier` attr."""
-    section = ctx.attr._policy[QualityPolicyInfo].families.get(family_id)
-    if section != None and section.tier:
-        return section.tier
-    return ctx.attr._config_tier[BuildSettingInfo].value
 
 def real_in_main_repo(ctx):
     """Propagation predicate that keeps a quality aspect out of external repositories, where it reports nothing."""
@@ -749,7 +741,7 @@ def _shard_impl(cfg, shard_name, target, ctx):
     shard = cfg.shards[shard_name]
     return _real_pipeline_action(cfg, target, ctx, shard["capability"], shard["tools"], shard["suffix"], shard["has_toolchain"], shard_name)
 
-_BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + ["unsafe_fixes", "_config_tier"]
+_BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + ["unsafe_fixes"]
 
 def _bundle_shards(capability, members):
     """Lists the (cfg, shard name) pairs of the capability, in member order."""

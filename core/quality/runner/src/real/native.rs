@@ -70,9 +70,6 @@ fn zig_ast_check(
             )
         },
     )?;
-    if !call.tool.args.iter().any(|arg| arg == "strict") {
-        return Ok(findings);
-    }
     let (refs, names) = paths(call);
     for (name, path) in names.iter().zip(refs) {
         let bytes = std::fs::read(path)

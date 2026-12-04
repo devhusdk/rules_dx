@@ -60,7 +60,7 @@ public final class Scala3CheckTest {
           }
         },
         dir,
-        "WARTS_STRICT_SCALA3",
+        "WARTS_SCALA3",
         "object Clean { def f: Int = 1 }\n",
         "object Bug { val x: String = null }\n",
         "object Style { var n: Int = 0 }\n");

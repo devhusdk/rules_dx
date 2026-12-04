@@ -12,7 +12,7 @@ TOOLS = [
             suffixes = [".toml"],
             files = ["docstrfmt.toml"],
             ext = "toml",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -46,7 +46,7 @@ TOOLS = [
             suffixes = [".ini"],
             files = [".vale.ini", "_vale.ini"],
             references = ["ini:StylesPath"],
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(categories = {"Dx.": "error"}, floor = "warning"),
         support = [

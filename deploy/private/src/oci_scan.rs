@@ -7,7 +7,6 @@ use dx_audit::exception::{SecurityProblem, load_security, validate_exception};
 use dx_audit::image_scan::{
     ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache, trivy_download_args,
 };
-use dx_audit::tier_base::Tier;
 use dx_error::DxError;
 use dx_process::capture::RunError;
 
@@ -87,7 +86,7 @@ pub fn apply_exceptions(
     security_toml: Option<&str>,
     today: &str,
 ) -> Result<Vec<ImageFinding>, ScanError> {
-    let policy = load_security(security_toml, Tier::Standard).map_err(ScanError::Policy)?;
+    let policy = load_security(security_toml).map_err(ScanError::Policy)?;
     let label = (!label.is_empty()).then_some(label);
     let live: Vec<_> = policy
         .exceptions

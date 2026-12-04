@@ -1344,16 +1344,6 @@
             "null"
           ]
         },
-        "tier": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Tier"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "typecheck": {
           "default": null,
           "items": {
@@ -1803,16 +1793,9 @@
         }
       },
       "type": "object"
-    },
-    "Tier": {
-      "enum": [
-        "standard",
-        "strict"
-      ],
-      "type": "string"
     }
   },
-  "description": "The optional root file for tier, tool selection and scope.",
+  "description": "The optional root file for tool selection and scope.",
   "properties": {
     "affected": {
       "$ref": "#/definitions/AffectedConfig"
@@ -2061,17 +2044,6 @@
         ]
       },
       "type": "array"
-    },
-    "tier": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/Tier"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "The tier for every family that does not set its own."
     }
   },
   "required": [

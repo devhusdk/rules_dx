@@ -43,7 +43,6 @@ dx_generated_policy(
             "typecheck": ["dart"],
         },
     },
-    tier = "standard",
 )
 
 real_source_target(

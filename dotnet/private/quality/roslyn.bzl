@@ -68,7 +68,7 @@ def _bound_config(attrs, ctx, label):
     """Returns the roslyn config file and its closure from the hints, else from the policy."""
     target = bound_config_targets(attrs, ctx.attr._policy[QualityPolicyInfo].configs, str(label)).get("roslyn")
     if not target:
-        fail("roslyn: %s has no roslyn config; bind a roslyn_config or a policy with the tier base" % label)
+        fail("roslyn: %s has no roslyn config; bind a roslyn_config or a policy with the dx base" % label)
     return target[DxNativeConfigInfo].config, target[DxNativeConfigInfo].closure
 
 def _roslyn_impl(target, ctx):

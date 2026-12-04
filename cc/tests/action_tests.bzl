@@ -59,14 +59,6 @@ def _llvm_impl(ctx):
             _expect_strict(env, action, _STRICT_FLAGS + ["-Wcomma", "-Wthread-safety"])
     return analysistest.end(env)
 
-def _standard_impl(ctx):
-    env = analysistest.begin(ctx)
-    for action in _actions(env, ["CppCompile"]):
-        _expect_strict(env, action, ["-Wall", "-Wextra"])
-        for flag in ["-Wpedantic", "-Wshadow", "-Wconversion", "-Wsign-conversion"]:
-            asserts.false(env, flag in action.argv, "%s in standard tier %s: %s" % (flag, action.mnemonic, action.argv))
-    return analysistest.end(env)
-
 _ATTRS = {"mnemonics": attr.string_list()}
 
 _CompileEnvInfo = provider(doc = "The environment of a C++ compile action.", fields = ["env"])
@@ -110,9 +102,6 @@ _gcc_arm64_test = analysistest.make(
 )
 _gcc_arm64_native_test = analysistest.make(_gcc_arm64_native_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
 _llvm_test = analysistest.make(_llvm_impl, attrs = _ATTRS, config_settings = {_COMPILER: "llvm"})
-_TIER = str(Label("//config:config_tier"))
-_gcc_standard_test = analysistest.make(_standard_impl, config_settings = {_COMPILER: "gcc", _TIER: "standard"})
-_llvm_standard_test = analysistest.make(_standard_impl, config_settings = {_COMPILER: "llvm", _TIER: "standard"})
 
 _LINUX_X86_64 = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
 _LINUX_ARM64 = ["@platforms//os:linux", "@platforms//cpu:arm64"]
@@ -137,16 +126,6 @@ def cc_action_tests(name, compile_target, link_target):
                 target_under_test = target,
             )
             tests.append(test)
-    for compiler, rule in [("gcc", _gcc_standard_test), ("llvm", _llvm_standard_test)]:
-        test = "%s_compile_%s_standard" % (name, compiler)
-        rule(
-            name = test,
-            size = "small",
-            testonly = True,
-            target_compatible_with = _LINUX_X86_64,
-            target_under_test = compile_target,
-        )
-        tests.append(test)
     _compile_env(name = name + "_compile_env", testonly = True)
     _gcc_path_test(
         name = name + "_compile_gcc_path",

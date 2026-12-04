@@ -18,19 +18,13 @@ dx_wrapper_contract_tests(
 
 cgo_toolchain_tests(name = "cgo_toolchain_test")
 
-[
-    diff_test(
-        name = "gopls_%s_current_test" % tier,
-        size = "small",
-        failure_message = "gopls_%s.json is stale: run bazel build //go/private/quality/gopls_tier:gen_%s and copy bazel-bin/go/private/quality/gopls_tier/gen_%s.json over it" % (tier, tier, tier),
-        file1 = "//core/quality/tiers/gopls:gopls_%s.json" % tier,
-        file2 = "//go/private/quality/gopls_tier:gen_%s" % tier,
-    )
-    for tier in [
-        "standard",
-        "strict",
-    ]
-]
+diff_test(
+    name = "gopls_current_test",
+    size = "small",
+    failure_message = "gopls.json is stale: run bazel build //go/private/quality/gopls:gen_gopls and copy bazel-bin/go/private/quality/gopls/gen_gopls.json over it",
+    file1 = "//core/quality/configs/gopls:gopls.json",
+    file2 = "//go/private/quality/gopls:gen_gopls",
+)
 
 ide_acquisition_test(
     name = "ide_acquisition_test",

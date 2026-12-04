@@ -1,4 +1,4 @@
-//! The perlcritic wrapper under the strict tier profile dx binds.
+//! The perlcritic wrapper under the config dx binds.
 
 use std::path::Path;
 
@@ -6,7 +6,7 @@ use dx_testing::{Run, command_for, env_file, path_text, run_command, scratch_dir
 
 fn perlcritic(source: &str, cwd: &Path) -> Run {
     let source = path_text(&env_file(source));
-    let profile = path_text(&env_file("STRICT_PROFILE"));
+    let profile = path_text(&env_file("PERLCRITIC_CONFIG"));
     let mut command = command_for(&env_file("PERLCRITIC"), &[]).expect("command");
     command.current_dir(cwd).args([
         "--profile",
@@ -52,11 +52,11 @@ fn bound_profile_ignores_working_directory_profile() {
     );
 }
 
-fn strict_findings(name: &str, text: &str) -> Run {
+fn config_findings(name: &str, text: &str) -> Run {
     let work = scratch_dir(name);
     let source = work.join(name);
     write(&source, text);
-    let profile = path_text(&env_file("STRICT_PROFILE"));
+    let profile = path_text(&env_file("PERLCRITIC_CONFIG"));
     let mut command = command_for(&env_file("PERLCRITIC"), &[]).expect("command");
     command.current_dir(&work).args([
         "--profile",
@@ -94,8 +94,8 @@ sub run {
 ";
 
 #[test]
-fn strict_profile_reports_each_guard_policy() {
-    let out = strict_findings("Guard.pm", GUARDED);
+fn config_reports_each_guard_policy() {
+    let out = config_findings("Guard.pm", GUARDED);
     assert_eq!(out.status.code(), Some(2), "{}", out.combined());
     for expected in [
         "7\tBuiltinFunctions::ProhibitStringyEval",
@@ -122,8 +122,8 @@ fn strict_profile_reports_each_guard_policy() {
 }
 
 #[test]
-fn strict_profile_requires_strict_and_warnings() {
-    let out = strict_findings("script.pl", "print q{hi};\n");
+fn config_requires_strict_and_warnings() {
+    let out = config_findings("script.pl", "print q{hi};\n");
     assert_eq!(out.status.code(), Some(2), "{}", out.combined());
     for expected in [
         "TestingAndDebugging::RequireUseStrict",
@@ -138,8 +138,8 @@ fn strict_profile_requires_strict_and_warnings() {
 }
 
 #[test]
-fn strict_profile_passes_a_clean_module() {
-    let out = strict_findings(
+fn config_passes_a_clean_module() {
+    let out = config_findings(
         "Clean.pm",
         "package Clean;\nuse strict;\nuse warnings;\n\nour $VERSION = q{1.0};\n\nsub double {\n    my ($value) = @_;\n    return $value * 2;\n}\n\n1;\n",
     );

@@ -5,8 +5,8 @@ use clap::ValueEnum;
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event};
 use dx_output::{
     CapabilityEvent, ConfigFileEvent, FamilyToolsEvent, FinishedCounts, OutputMode, OwnedFileEvent,
-    StatusEvent, TierEvent, capability_event, command_finished, command_started, config_file_event,
-    family_tools_event, owned_file_event, status_event, tier_event,
+    StatusEvent, capability_event, command_finished, command_started, config_file_event,
+    family_tools_event, owned_file_event, status_event,
 };
 use dx_plan::args::grammar::advertises_passthrough;
 use dx_plan::args::{Command, Invocation};
@@ -229,7 +229,6 @@ fn owned_files(workspace: &std::path::Path) -> Result<Vec<OwnedFileEvent>, dx_er
 }
 
 struct Bindings {
-    tiers: Vec<TierEvent>,
     configs: Vec<ConfigFileEvent>,
     tools: Vec<FamilyToolsEvent>,
     problem: Option<dx_adopt::StatusCheck>,
@@ -285,7 +284,6 @@ fn bindings(workspace: &std::path::Path) -> Bindings {
         Ok(config) => config,
         Err(error) => {
             return Bindings {
-                tiers: Vec::new(),
                 configs: Vec::new(),
                 tools: Vec::new(),
                 problem: Some(problem_check("dx.toml", error.to_string())),
@@ -293,25 +291,6 @@ fn bindings(workspace: &std::path::Path) -> Bindings {
         }
     };
     let families = dx_adopt::detected_families(workspace);
-    let explicit = config.as_ref().and_then(|config| config.tier);
-    let from = |profile: Option<dx_config::Tier>, family: Option<String>| TierEvent {
-        family,
-        tier: profile.unwrap_or_default().as_str().to_owned(),
-        source: if profile.is_some() {
-            "dx.toml"
-        } else {
-            "default"
-        }
-        .to_owned(),
-    };
-    let mut tiers = vec![from(explicit, None)];
-    if let Some(config) = &config {
-        tiers.extend(config.families.iter().filter_map(|(id, family)| {
-            let profile = family.tier?;
-            (!family.disabled && families.contains(id))
-                .then(|| from(Some(profile), Some(id.clone())))
-        }));
-    }
     let mut problem = None;
     let tools = match dx_config::effective(config.as_ref()) {
         Ok(selection) => family_tools(&selection, &families),
@@ -354,7 +333,6 @@ fn bindings(workspace: &std::path::Path) -> Bindings {
         }
     };
     Bindings {
-        tiers,
         configs,
         tools,
         problem,
@@ -439,10 +417,9 @@ fn emit_status_json(
         }
     }
     let events = bound
-        .tiers
+        .configs
         .iter()
-        .map(tier_event)
-        .chain(bound.configs.iter().map(config_file_event))
+        .map(config_file_event)
         .chain(bound.tools.iter().map(family_tools_event));
     for event in events {
         match event {
@@ -502,10 +479,6 @@ fn print_status_text(
     {
         return exit;
     }
-    let tier_lines = bound.tiers.iter().map(|tier| match &tier.family {
-        Some(family) => format!("tier {family}: {} [source: {}]", tier.tier, tier.source),
-        None => format!("tier: {} [source: {}]", tier.tier, tier.source),
-    });
     let config_lines = bound
         .configs
         .iter()
@@ -518,7 +491,7 @@ fn print_status_text(
             entry.tools.join(", ")
         )
     });
-    for line in tier_lines.chain(config_lines).chain(tool_lines) {
+    for line in config_lines.chain(tool_lines) {
         if let Err(exit) = check_stdout_write(writeln!(out, "{line}")) {
             return exit;
         }
@@ -896,7 +869,7 @@ mod tests {
     }
 
     fn status_with(files: &[(&str, &str)], words: &[&str]) -> String {
-        let scratch = dx_test_scratch::scratch("dx-adopt-status-tier-").unwrap();
+        let scratch = dx_test_scratch::scratch("dx-adopt-status-config-").unwrap();
         let root = scratch.path().to_path_buf();
         write_module(&root);
         for (name, text) in files {
@@ -906,42 +879,9 @@ mod tests {
     }
 
     #[test]
-    fn status_without_dx_toml_is_the_default_standard_tier() {
+    fn status_without_dx_toml_lists_no_config() {
         let out = status_with(&[], &["status"]);
-        assert!(out.contains("tier: strict [source: default]\n"), "{out}");
         assert!(!out.contains("\nconfig "), "{out}");
-    }
-
-    #[test]
-    fn status_reads_the_tier_from_dx_toml() {
-        let out = status_with(
-            &[("dx.toml", "schema_version = 1\ntier = \"strict\"\n")],
-            &["status"],
-        );
-        assert!(out.contains("tier: strict [source: dx.toml]\n"), "{out}");
-    }
-
-    #[test]
-    fn status_shows_a_family_tier_override() {
-        let files = [
-            ("a.py", "x = 1\n"),
-            (
-                "dx.toml",
-                "schema_version = 1\n[families.python]\ntier = \"strict\"\n",
-            ),
-        ];
-        let out = status_with(&files, &["status"]);
-        assert!(out.contains("tier: strict [source: default]\n"), "{out}");
-        assert!(
-            out.contains("tier python: strict [source: dx.toml]\n"),
-            "{out}"
-        );
-        let json = json_events(&status_with(&files, &["status", "--output=json"]));
-        let family = json
-            .iter()
-            .find(|event| event["event"] == "tier" && event["family"] == "python")
-            .expect("family tier event");
-        assert_eq!(family["tier"], "strict");
     }
 
     #[test]
@@ -970,41 +910,32 @@ mod tests {
     }
 
     #[test]
-    fn status_skips_the_tier_of_a_disabled_family() {
-        let files = [
-            ("a.py", "x = 1\n"),
-            (
-                "dx.toml",
-                "schema_version = 1\n[families.python]\ntier = \"strict\"\ndisabled = true\n",
-            ),
-        ];
-        let out = status_with(&files, &["status"]);
-        assert!(!out.contains("tier python"), "{out}");
-    }
-
-    #[test]
-    fn status_warns_about_an_unparsable_dx_toml() {
-        let files = [("dx.toml", "tier = [\n")];
-        let out = status_with(&files, &["status"]);
-        assert!(out.contains("dx.toml: warn"), "{out}");
-        let json = json_events(&status_with(&files, &["status", "--output=json"]));
-        let check = json
-            .iter()
-            .find(|event| event["event"] == "status" && event["name"] == "dx.toml")
-            .expect("dx.toml status event");
-        assert_eq!(check["severity"], "warning");
+    fn status_warns_about_a_dx_toml_it_cannot_load() {
+        for text in [
+            "schema_version = [\n",
+            "schema_version = 1\nnosuchkey = 1\n",
+        ] {
+            let files = [("dx.toml", text)];
+            let out = status_with(&files, &["status"]);
+            assert!(out.contains("dx.toml: warn"), "{text}: {out}");
+            let json = json_events(&status_with(&files, &["status", "--output=json"]));
+            let check = json
+                .iter()
+                .find(|event| event["event"] == "status" && event["name"] == "dx.toml")
+                .expect("dx.toml status event");
+            assert_eq!(check["severity"], "warning", "{text}");
+        }
     }
 
     #[test]
     fn status_warns_about_an_unknown_family() {
         let files = [(
             "dx.toml",
-            "schema_version = 1\n[families.nosuchfamily]\ntier = \"strict\"\n",
+            "schema_version = 1\n[families.nosuchfamily]\nlint = []\n",
         )];
         let out = status_with(&files, &["status"]);
         assert!(out.contains("dx.toml: warn"), "{out}");
         assert!(out.contains("unknown family `nosuchfamily`"), "{out}");
-        assert!(out.contains("tier: strict [source: default]\n"), "{out}");
     }
 
     #[test]
@@ -1013,9 +944,6 @@ mod tests {
         let out = status_with(&files, &["status"]);
         assert!(out.contains("config ruff: ruff.toml\n"), "{out}");
         let json = json_events(&status_with(&files, &["status", "--output=json"]));
-        let tier = event(&json, "tier");
-        assert_eq!(tier["tier"], "strict");
-        assert_eq!(tier["source"], "default");
         let config = event(&json, "config_file");
         assert_eq!(config["tool"], "ruff");
         assert_eq!(config["file"], "ruff.toml");

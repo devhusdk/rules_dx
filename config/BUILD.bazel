@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//core/quality:default_policy.bzl", "default_workspace_policy")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
@@ -20,15 +20,6 @@ label_flag(
 bool_flag(
     name = "warnings_as_errors",
     build_setting_default = True,
-)
-
-string_flag(
-    name = "config_tier",
-    build_setting_default = "strict",
-    values = [
-        "standard",
-        "strict",
-    ],
 )
 
 label_flag(
@@ -69,11 +60,6 @@ config_setting(
 alias(
     name = "toolchains_gate",
     actual = ":toolchains_on" if package_relative_label(":toolchains_on").repo_name == "" else ":toolchains_gate_open_on",
-)
-
-config_setting(
-    name = "config_tier_strict",
-    flag_values = {":config_tier": "strict"},
 )
 
 config_setting(

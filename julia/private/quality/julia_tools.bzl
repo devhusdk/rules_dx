@@ -29,7 +29,7 @@ TOOLS = [
         id = "julialint",
         severity = severity(floor = "warning"),
         adapters = {"lint": ["julia"]},
-        config = config(suffixes = [".toml"], tier_active = True),
+        config = config(suffixes = [".toml"], ships_config = True),
         support = [
             row(
                 capability = "lint",

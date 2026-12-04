@@ -37,7 +37,7 @@ public final class JavacCheckTest {
     errorProne(dir);
     errorProneConsumerFlags(dir);
     errorProneDataflowCheck(dir);
-    errorProneStrictAccountsForEveryCheck();
+    errorProneConfigAccountsForEveryCheck();
     errorProneBeforeConsumerProcessors(dir);
     System.out.println("ok");
   }
@@ -59,13 +59,8 @@ public final class JavacCheckTest {
         "compiler.warn.raw.class.use");
   }
 
-  private static String errorProneCheck(Path source, String tier, boolean werror)
+  private static String errorProneCheck(Path source, boolean werror, List<String> javacopts)
       throws IOException {
-    return errorProneCheck(source, tier, werror, List.of());
-  }
-
-  private static String errorProneCheck(
-      Path source, String tier, boolean werror, List<String> javacopts) throws IOException {
     List<String> request = new ArrayList<>();
     request.add("source=" + source);
     for (String option : javacopts) {
@@ -73,7 +68,7 @@ public final class JavacCheckTest {
     }
     request.add("processorpath=" + runfile("ERROR_PRONE_JAR"));
     request.add("processorpath=" + runfile("ERROR_PRONE_DATAFLOW_JAR"));
-    request.add("errorprone=" + runfile("ERROR_PRONE_" + tier));
+    request.add("errorprone=" + runfile("ERROR_PRONE_CONFIG"));
     if (werror) {
       request.add("javacopt=-Werror");
     }
@@ -84,41 +79,29 @@ public final class JavacCheckTest {
     return Path.of(System.getenv("TEST_SRCDIR"), System.getenv(variable)).toString();
   }
 
-  /** Error Prone: the standard tier fails real bugs only, the strict tier fails warnings too. */
+  /** Error Prone: the shipped config fails real bugs and warning-level checks. */
   private static void errorProne(Path dir) throws Exception {
     Path clean =
         write(
             dir,
             "ep_clean/p/Clean.java",
             "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n");
-    Path bug =
-        write(
-            dir,
-            "ep_bug/p/Bug.java",
-            "package p;\nfinal class Bug {\n  void f() {\n    \"s\".trim();\n  }\n}\n");
-    Path style =
-        write(
-            dir,
-            "ep_style/p/Style.java",
-            "package p;\nfinal class Style {\n  void f(boolean b) {\n    if (b) return;\n  }\n}\n");
-    for (String tier : List.of("STANDARD", "STRICT")) {
-      boolean strict = tier.equals("STRICT");
-      String log = errorProneCheck(clean, tier, strict);
-      expect(log.contains("\"exit\":0"), tier + " Error Prone accepts clean code", log);
-      expect(
-          log.contains("\"diagnostics\":[]"), tier + " Error Prone is silent on clean code", log);
-      log = errorProneCheck(bug, tier, strict);
-      expect(log.contains("\"exit\":1"), tier + " Error Prone fails a real bug", log);
-      expect(log.contains("ReturnValueIgnored"), tier + " reports the check name", log);
-      log = errorProneCheck(style, tier, strict);
-      expect(
-          log.contains(strict ? "\"exit\":1" : "\"exit\":0"),
-          tier + " Error Prone " + (strict ? "fails" : "ignores") + " a warning-level check",
-          log);
-      expect(
-          log.contains("MissingBraces") == strict,
-          tier + " reports the warning check only when strict",
-          log);
+    String log = errorProneCheck(clean, true, List.of());
+    expect(log.contains("\"exit\":0"), "Error Prone accepts clean code", log);
+    expect(log.contains("\"diagnostics\":[]"), "Error Prone is silent on clean code", log);
+    String[][] cases = {
+      {"bug", "void f() {\n    \"s\".trim();\n  }", "ReturnValueIgnored"},
+      {"style", "void f(boolean b) {\n    if (b) return;\n  }", "MissingBraces"},
+    };
+    for (String[] row : cases) {
+      Path source =
+          write(
+              dir,
+              "ep_" + row[0] + "/p/Dirty.java",
+              "package p;\nfinal class Dirty {\n  " + row[1] + "\n}\n");
+      log = errorProneCheck(source, true, List.of());
+      expect(log.contains("\"exit\":1"), "Error Prone fails " + row[2], log);
+      expect(log.contains(row[2]), "Error Prone reports " + row[2], log);
     }
   }
 
@@ -128,9 +111,9 @@ public final class JavacCheckTest {
             dir,
             "ep_off/p/Style.java",
             "package p;\nfinal class Style {\n  void f(boolean b) {\n    if (b) return;\n  }\n}\n");
-    String log = errorProneCheck(style, "STRICT", true, List.of("-Xep:MissingBraces:OFF"));
+    String log = errorProneCheck(style, true, List.of("-Xep:MissingBraces:OFF"));
     expect(log.contains("\"exit\":0"), "a consumer -Xep:Check:OFF is respected", log);
-    log = errorProneCheck(style, "STANDARD", true, List.of("-Xep:MissingBraces:ERROR"));
+    log = errorProneCheck(style, false, List.of("-Xep:MissingBraces:ERROR"));
     expect(log.contains("\"exit\":1"), "a consumer -Xep:Check:ERROR is respected", log);
   }
 
@@ -150,8 +133,7 @@ public final class JavacCheckTest {
                 + "    return s;\n"
                 + "  }\n"
                 + "}\n");
-    String log =
-        errorProneCheck(nulls, "STANDARD", false, List.of("-Xep:ReturnMissingNullable:WARN"));
+    String log = errorProneCheck(nulls, false, List.of("-Xep:ReturnMissingNullable:WARN"));
     expect(!log.contains("error.prone.crash"), "dataflow checks do not crash javac", log);
     expect(log.contains("\"exit\":1"), "the dataflow finding fails the build", log);
     expect(log.contains("DereferenceWithNullBranch"), "the dataflow check reports", log);
@@ -188,13 +170,13 @@ public final class JavacCheckTest {
                 "processorpath=" + runfile("ERROR_PRONE_JAR"),
                 "processorpath=" + runfile("ERROR_PRONE_DATAFLOW_JAR"),
                 "processorpath=" + jar,
-                "errorprone=" + runfile("ERROR_PRONE_STRICT")));
+                "errorprone=" + runfile("ERROR_PRONE_CONFIG")));
     expect(log.contains("\"exit\":0"), "Error Prone runs ahead of an old Guava", log);
     expect(log.contains("\"diagnostics\":[]"), "no crash diagnostics", log);
   }
 
-  /** Strict names every off-by-default check of the pinned Error Prone: enabled or excluded. */
-  private static void errorProneStrictAccountsForEveryCheck() throws Exception {
+  /** The config names every off-by-default check of the pinned Error Prone: enabled or excluded. */
+  private static void errorProneConfigAccountsForEveryCheck() throws Exception {
     Set<String> disabled = new TreeSet<>();
     try (URLClassLoader loader =
         new URLClassLoader(
@@ -207,7 +189,7 @@ public final class JavacCheckTest {
       }
     }
     Set<String> enabled = new TreeSet<>();
-    for (String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_STRICT")))) {
+    for (String line : Files.readAllLines(Path.of(runfile("ERROR_PRONE_CONFIG")))) {
       Matcher flag = Pattern.compile("-Xep:(\\w+):WARN").matcher(line);
       if (flag.matches()) {
         enabled.add(flag.group(1));

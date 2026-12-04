@@ -14,7 +14,7 @@ use dx_plan::args::Invocation;
 use dx_exec_core::common::{check_stdout_write, emit_built, report_dx_error};
 
 const CODE_CONFIG_FAILED: &str = "config_failed";
-const TIER_BASE: &str = "tier base";
+const DX_BASE: &str = "dx base";
 
 struct Entry {
     tool: &'static str,
@@ -27,7 +27,7 @@ struct Entry {
 impl Entry {
     fn relation(&self) -> String {
         match (&self.root, self.extends) {
-            (None, _) => TIER_BASE.to_owned(),
+            (None, _) => DX_BASE.to_owned(),
             (Some(_), true) => format!("extends {}", self.base),
             (Some(_), false) => format!("override of {}", self.base),
         }
@@ -115,7 +115,7 @@ fn files(entry: &Entry) -> Vec<ConfigFileEvent> {
     files.push(event(
         &entry.base,
         "base",
-        entry.root.is_none().then(|| TIER_BASE.to_owned()),
+        entry.root.is_none().then(|| DX_BASE.to_owned()),
         false,
     ));
     files
@@ -351,7 +351,7 @@ mod tests {
         let (code, out) = run(scratch.path(), &["config"]);
         assert_eq!(code, 0, "{out}");
         assert!(
-            out.contains("tombi  -  tier base .dx/config/tombi/base.toml\n"),
+            out.contains("tombi  -  dx base .dx/config/tombi/base.toml\n"),
             "{out}"
         );
         assert!(

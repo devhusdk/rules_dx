@@ -612,8 +612,8 @@ def _tidy_profile_test_impl(ctx):
         asserts.equals(env, want.config.path, info.tidy_config)
         asserts.equals(env, want.disabled_checks, info.tidy_disabled_checks)
     else:
-        asserts.true(env, info.tidy_config != "", "want the tier base")
-        asserts.false(env, info.tidy_config.endswith("tidy_strict.clang-tidy"), info.tidy_config)
+        asserts.true(env, info.tidy_config != "", "want the shipped config")
+        asserts.false(env, info.tidy_config.endswith("tidy_config.clang-tidy"), info.tidy_config)
         asserts.equals(env, [], info.tidy_disabled_checks)
     return analysistest.end(env)
 

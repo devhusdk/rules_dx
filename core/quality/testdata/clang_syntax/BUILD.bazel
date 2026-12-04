@@ -36,14 +36,7 @@ quality_family(
 
 workspace_policy(
     name = "objc_policy",
-    configs = select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/clang_format:strict"],
-                  "//conditions:default": ["//core/quality/tiers/clang_format:standard"],
-              }) +
-              select({
-                  "//config:config_tier_strict": ["//core/quality/tiers/clang_tidy:strict"],
-                  "//conditions:default": ["//core/quality/tiers/clang_tidy:standard"],
-              }),
+    configs = ["//core/quality/configs/clang_format:config","//core/quality/configs/clang_tidy:config"],
     families = [":objc_family"],
 )
 

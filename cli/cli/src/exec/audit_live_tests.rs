@@ -364,37 +364,23 @@ pub(super) fn write_yanked(harness: &Harness, key: &str, name: &str, versions: &
     });
 }
 
-pub(super) fn write_standard_tier(harness: &Harness) {
-    harness.write_source("dx.toml", "schema_version = 1\ntier = \"standard\"\n");
-}
-
 #[test]
-pub(super) fn audit_live_yanked_cargo_version_fails_only_under_the_strict_base() {
-    for (profile, expected) in [("standard", 0), ("strict", 1)] {
-        let (code, out, err) = run_with(
-            &["security", "//cc/private/tools/context:hello"],
-            &AuditRunner::clean(),
-            &|harness| {
-                write_cargo_lock(harness);
-                write_advisory(harness, "cargo", "[]");
-                write_yanked(harness, "cargo", "serde", &["1.0.100"]);
-                harness.write_source(
-                    "dx.toml",
-                    &format!(
-                        "schema_version = 1
-tier = \"{profile}\"
-"
-                    ),
-                );
-            },
-        );
-        assert_eq!(code, expected, "{profile}: {out}{err}");
-        let shown = format!("{out}{err}");
-        assert!(
-            shown.contains("serde@1.0.100 is yanked from crates.io"),
-            "{profile}: {shown}"
-        );
-    }
+pub(super) fn audit_live_yanked_cargo_version_fails_the_audit() {
+    let (code, out, err) = run_with(
+        &["security", "//cc/private/tools/context:hello"],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_cargo_lock(harness);
+            write_advisory(harness, "cargo", "[]");
+            write_yanked(harness, "cargo", "serde", &["1.0.100"]);
+        },
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    let shown = format!("{out}{err}");
+    assert!(
+        shown.contains("serde@1.0.100 is yanked from crates.io"),
+        "{shown}"
+    );
 }
 
 #[test]
@@ -410,7 +396,6 @@ pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
             write_cargo_lock(harness);
             write_advisory(harness, "cargo", "[]");
             harness.write_source(&yanked_rel("cargo"), "{}");
-            write_standard_tier(harness);
         });
         assert_eq!(code, 1, "{extra:?}: {out}{err}");
         assert!(out.contains(code_word), "{extra:?}: {out}{err}");
@@ -785,31 +770,21 @@ pub(super) fn audit_live_go_advisory_findings_fail_instead_of_empty_clean() {
 }
 
 #[test]
-pub(super) fn audit_live_unmaintained_advisory_fails_only_under_the_strict_base() {
+pub(super) fn audit_live_unmaintained_advisory_fails_the_audit() {
     let unmaintained =
         GO_ADVISORY.replace("\"set\":\"go\"", "\"set\":\"go\",\"kind\":\"unmaintained\"");
-    for (profile, expected) in [("standard", 0), ("strict", 1)] {
-        let (code, out, err) = run_with(
-            &["security", "//third_party/go:go"],
-            &AuditRunner::clean(),
-            &|harness| {
-                write_go_mod(harness);
-                write_advisory(harness, "go", &unmaintained);
-                harness.write_source(
-                    "dx.toml",
-                    &format!(
-                        "schema_version = 1
-tier = \"{profile}\"
-"
-                    ),
-                );
-            },
-        );
-        assert_eq!(code, expected, "{profile}: {out}{err}");
-        let shown = format!("{out}{err}");
-        assert!(shown.contains("GHSA-go-test-0001"), "{profile}: {shown}");
-        assert!(shown.contains("unmaintained"), "{profile}: {shown}");
-    }
+    let (code, out, err) = run_with(
+        &["security", "//third_party/go:go"],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_go_mod(harness);
+            write_advisory(harness, "go", &unmaintained);
+        },
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    let shown = format!("{out}{err}");
+    assert!(shown.contains("GHSA-go-test-0001"), "{shown}");
+    assert!(shown.contains("unmaintained"), "{shown}");
 }
 
 pub(super) const GO_ADVISORY: &str = r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#;
@@ -954,7 +929,6 @@ pub(super) fn audit_live_offline_uses_the_newest_cached_day() {
         write_cargo_lock(harness);
         write_cached(harness, "cargo", "2026-01-01", "[]");
         write_cached(harness, "cargo", "2026-01-10", serde);
-        write_standard_tier(harness);
     };
     let (code, out, err) = run_with(
         &["security", "--offline", "//cc/private/tools/context:hello"],

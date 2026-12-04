@@ -8,7 +8,7 @@ load("//core/private/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources", "toolchain_choice")
 load("//ocaml/private:dune.bzl", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_upstream_tags", "ocaml_with_defaults")
-load("//ocaml/private:providers.bzl", "STANDARD_WARNING_OPTS", "STRICT_WARNING_OPTS", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "profile_warning_opts")
+load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
 load("//rust:defs.bzl", "rust_test")
 load(":quality_tests.bzl", "ocaml_tools_tests")
 load(":toolchain_tests.bzl", "ocaml_metadata_tests")
@@ -71,8 +71,7 @@ rust_test(
     size = "small",
     srcs = ["zanuda_test.rs"],
     data = [
-        "//core/quality/tiers/zanuda:standard.txt",
-        "//core/quality/tiers/zanuda:strict.txt",
+        "//core/quality/configs/zanuda:config.txt",
         "//ocaml/private/quality:clean_cmts",
         "//ocaml/private/quality:dirty_cmts",
         "//ocaml/private/quality:zanuda",
@@ -82,10 +81,9 @@ rust_test(
     env = {
         "CLEAN_LIST": "$(rootpath //ocaml/private/quality:clean_cmts)",
         "DIRTY_LIST": "$(rootpath //ocaml/private/quality:dirty_cmts)",
-        "STANDARD_TIER": "$(rootpath //core/quality/tiers/zanuda:standard.txt)",
         "STDLIB_CMI": "$(rootpath @dx_ocaml_toolchains//:stdlib_cmi)",
-        "STRICT_TIER": "$(rootpath //core/quality/tiers/zanuda:strict.txt)",
         "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda)",
+        "ZANUDA_CONFIG": "$(rootpath //core/quality/configs/zanuda:config.txt)",
     },
     tags = ["no-coverage"],
     deps = ["//tools/testing:dx_testing"],
@@ -138,30 +136,27 @@ filegroup(
 )
 
 write_file(
-    name = "tier_opts_json",
-    out = "tier_opts.json",
-    content = [json.encode({
-        "standard": STANDARD_WARNING_OPTS,
-        "strict": STRICT_WARNING_OPTS,
-    })],
+    name = "warning_opts_json",
+    out = "warning_opts.json",
+    content = [json.encode(WARNING_OPTS)],
 )
 
 rust_test(
-    name = "ocaml_tiers_test",
+    name = "ocaml_warnings_test",
     size = "small",
-    srcs = ["ocaml_tiers_test.rs"],
-    crate_name = "ocaml_tiers_test",
-    crate_root = "ocaml_tiers_test.rs",
+    srcs = ["ocaml_warnings_test.rs"],
+    crate_name = "ocaml_warnings_test",
+    crate_root = "ocaml_warnings_test.rs",
     data = [
         ":ocamlc",
-        ":tier_opts_json",
+        ":warning_opts_json",
         "@dx_ocaml_toolchains//:stdlib_cmi",
         "@dx_ocaml_toolchains//:stdlib_cmis",
     ],
     env = {
         "OCAMLC": "$(rootpath :ocamlc)",
         "STDLIB_CMI": "$(rootpath @dx_ocaml_toolchains//:stdlib_cmi)",
-        "TIER_OPTS": "$(rootpath :tier_opts_json)",
+        "WARNING_OPTS": "$(rootpath :warning_opts_json)",
     },
     tags = ["no-coverage"],
     target_compatible_with = OCAML_COMPATIBLE_WITH,
@@ -387,22 +382,6 @@ dx_wrapper_contract_tests(
             ["-no-bin-annot"],
         ),
         expect_equal(
-            "standard enables only the warnings that point at bugs",
-            STANDARD_WARNING_OPTS,
-            [
-                "-w",
-                "-a+5+8+10+11+14+16+21+23+26+51+53+57+71+73",
-            ],
-        ),
-        expect_equal(
-            "strict enables every warning except the documented exclusions",
-            STRICT_WARNING_OPTS,
-            [
-                "-w",
-                "+a-4-42-70",
-            ],
-        ),
-        expect_equal(
             "every warning becomes an error",
             WARNINGS_AS_ERRORS_OPTS,
             [
@@ -411,13 +390,13 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
-            "modules get the profile warnings as a select",
-            type(profile_warning_opts(bin_annot_opts(None))),
-            "select",
+            "modules get the default warnings",
+            warning_opts(bin_annot_opts(None)),
+            ["-bin-annot"] + WARNING_OPTS,
         ),
         expect_equal(
-            "a target's own -w replaces the profile warnings",
-            profile_warning_opts([
+            "a target's own -w replaces the default warnings",
+            warning_opts([
                 "-w",
                 "-27",
             ]),

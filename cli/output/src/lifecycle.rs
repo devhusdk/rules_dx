@@ -3,7 +3,7 @@ use crate::validation::{OutputError, check_correlation, check_path, parse_digest
 use serde_json::{Value, json};
 
 pub const SCHEMA_MAJOR: u64 = 4;
-pub const SCHEMA_MINOR: u64 = 3;
+pub const SCHEMA_MINOR: u64 = 4;
 
 pub const EVENTS: &[&str] = &[
     "build_failure",
@@ -28,7 +28,6 @@ pub const EVENTS: &[&str] = &[
     "status",
     "summary",
     "test_outcome",
-    "tier",
     "tools",
 ];
 
@@ -238,26 +237,6 @@ pub fn owned_file_event(file: &OwnedFileEvent) -> Result<Value, OutputError> {
     map.insert("path".to_owned(), Value::String(file.path.clone()));
     map.insert("owns".to_owned(), Value::String(file.owns.clone()));
     map.insert("state".to_owned(), Value::String(file.state.clone()));
-    Ok(Value::Object(map))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TierEvent {
-    pub family: Option<String>,
-    pub tier: String,
-    pub source: String,
-}
-
-pub fn tier_event(tier: &TierEvent) -> Result<Value, OutputError> {
-    nonempty("tier", &tier.tier)?;
-    nonempty("source", &tier.source)?;
-    let mut map = base("tier");
-    if let Some(family) = &tier.family {
-        nonempty("family", family)?;
-        map.insert("family".to_owned(), Value::String(family.clone()));
-    }
-    map.insert("tier".to_owned(), Value::String(tier.tier.clone()));
-    map.insert("source".to_owned(), Value::String(tier.source.clone()));
     Ok(Value::Object(map))
 }
 
@@ -1815,10 +1794,10 @@ mod tests {
     }
 
     #[test]
-    fn schema_is_three_three_with_forward_compat() {
+    fn schema_is_four_four_with_forward_compat() {
         assert_eq!(SCHEMA_MAJOR, 4);
-        assert_eq!(SCHEMA_MINOR, 3);
-        assert_eq!(schema(), serde_json::json!({"major": 4, "minor": 3}));
+        assert_eq!(SCHEMA_MINOR, 4);
+        assert_eq!(schema(), serde_json::json!({"major": 4, "minor": 4}));
         assert!(!EVENTS.contains(&"test_case"));
         assert!(!EVENTS.contains(&"mutation"));
         let correlated = with_correlation(
@@ -2332,7 +2311,7 @@ mod build_failure_tests {
         assert_eq!(
             event,
             serde_json::json!({
-                "schema": {"major": 4, "minor": 3},
+                "schema": schema(),
                 "event": "coverage",
                 "cell": "linux_x86_64",
                 "covered_lines": 7,
@@ -2371,7 +2350,7 @@ mod build_failure_tests {
         assert_eq!(
             event,
             serde_json::json!({
-                "schema": {"major": 4, "minor": 3},
+                "schema": schema(),
                 "event": "changed_line_coverage",
                 "base": "origin/main",
                 "merge_base": "abc123",

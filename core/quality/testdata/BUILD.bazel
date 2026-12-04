@@ -69,18 +69,15 @@ exports_files(
     [
         "all_languages.bzl",
         "biome_cfg/biome.json",
-        "biome_profiles/standard/biome.json",
-        "biome_profiles/strict/biome.json",
+        "biome_profiles/biome.json",
         "buildifier_cfg/.buildifier.json",
         "runner_matrix_tests.bzl",
         "ruff.toml",
-        "stylelint_cfg/standard.stylelintrc.json",
-        "stylelint_cfg/strict.stylelintrc.json",
+        "stylelint_cfg/profile.stylelintrc.json",
         "styles/Dx/Markers.yml",
         "taplo_cfg/schema.json",
         "vale_test.ini",
-        "yamllint_profile/standard/yamllint.yaml",
-        "yamllint_profile/strict/yamllint.yaml",
+        "yamllint_profile/yamllint.yaml",
     ],
     visibility = [
         "//core/modules:__pkg__",
@@ -91,30 +88,18 @@ exports_files(
     ],
 )
 
-[
-    copy_file(
-        name = "vale_profile_%s" % profile,
-        src = "//core/quality/tiers/vale:%s.ini" % profile,
-        out = "vale_profile/%s/.vale.ini" % profile,
-    )
-    for profile in [
-        "standard",
-        "strict",
-    ]
-]
+copy_file(
+    name = "vale_profile",
+    src = "//core/quality/configs/vale:config.ini",
+    out = "vale_profile/.vale.ini",
+)
 
-[
-    genrule(
-        name = "sqlfluff_profile_%s" % profile,
-        srcs = ["//core/quality/tiers/sqlfluff:%s.cfg" % profile],
-        outs = ["sqlfluff_profile/%s/.sqlfluff" % profile],
-        cmd = "cp $< $@",
-    )
-    for profile in [
-        "standard",
-        "strict",
-    ]
-]
+genrule(
+    name = "sqlfluff_profile",
+    srcs = ["//core/quality/configs/sqlfluff:config.cfg"],
+    outs = ["sqlfluff_profile/.sqlfluff"],
+    cmd = "cp $< $@",
+)
 
 vale_config(
     name = "vale_cfg",
@@ -1779,27 +1764,20 @@ no_coverage_build_scripts_test(
 )
 
 genrule(
-    name = "clippy_tiers_generated",
-    srcs = [
-        "//core/quality/tiers/clippy:standard.txt",
-        "//core/quality/tiers/clippy:strict.txt",
-    ],
-    outs = ["clippy_tiers.gen.bzl"],
+    name = "clippy_flags_generated",
+    srcs = ["//core/quality/configs/clippy:config.txt"],
+    outs = ["clippy_flags.gen.bzl"],
     cmd_bash = """{
-echo '\"\"\"Clippy flags of the standard and strict tiers, generated from core/quality/tiers/clippy.\"\"\"'
+echo '\"\"\"Clippy flags of the shipped config, generated from core/quality/configs/clippy.\"\"\"'
 echo
-echo 'CLIPPY_STANDARD = ['
-tr -d '\\r' < $(location //core/quality/tiers/clippy:standard.txt) | sed 's/.*/    "&",/'
-echo ']'
-echo
-echo 'CLIPPY_STRICT = ['
-tr -d '\\r' < $(location //core/quality/tiers/clippy:strict.txt) | sed 's/.*/    "&",/'
+echo 'CLIPPY_FLAGS = ['
+tr -d '\\r' < $(location //core/quality/configs/clippy:config.txt) | sed 's/.*/    "&",/'
 echo ']'
 } > $@""",
 )
 
 write_source_files(
-    name = "update_clippy_tiers",
-    files = {"clippy_tiers.bzl": ":clippy_tiers_generated"},
+    name = "update_clippy_flags",
+    files = {"clippy_flags.bzl": ":clippy_flags_generated"},
     visibility = ["//visibility:private"],
 )

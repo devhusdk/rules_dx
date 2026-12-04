@@ -6,7 +6,7 @@ TOOLS = [
     tool(
         id = "perlcritic",
         adapters = {"lint": ["perl"]},
-        config = config(suffixes = [".perlcriticrc", "perlcriticrc"], tier_active = True),
+        config = config(suffixes = [".perlcriticrc", "perlcriticrc"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -25,7 +25,7 @@ TOOLS = [
             files = [".perltidyrc"],
             ext = "perltidyrc",
             comment = "#",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(

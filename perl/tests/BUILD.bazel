@@ -20,7 +20,7 @@ rust_test(
     size = "small",
     srcs = ["perlcritic_smoke_test.rs"],
     data = [
-        "//core/quality/tiers/perlcritic:strict.perlcriticrc",
+        "//core/quality/configs/perlcritic:config.perlcriticrc",
         "//perl/private/tools:critic/testdata/clean.pl",
         "//perl/private/tools:critic/testdata/dirty.pl",
         "//perl/private/tools:perlcritic",
@@ -29,7 +29,7 @@ rust_test(
         "CLEAN": "$(rootpath //perl/private/tools:critic/testdata/clean.pl)",
         "DIRTY": "$(rootpath //perl/private/tools:critic/testdata/dirty.pl)",
         "PERLCRITIC": "$(rootpath //perl/private/tools:perlcritic)",
-        "STRICT_PROFILE": "$(rootpath //core/quality/tiers/perlcritic:strict.perlcriticrc)",
+        "PERLCRITIC_CONFIG": "$(rootpath //core/quality/configs/perlcritic:config.perlcriticrc)",
     },
     tags = ["no-coverage"],
     deps = ["//tools/testing:dx_testing"],

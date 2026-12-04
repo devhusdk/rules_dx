@@ -32,19 +32,19 @@ _DX_STYLE_FILES = [
     "Placeholders.yml",
 ]
 
-def _vale_profile_files(profile):
+def _vale_profile_files():
     styles = ["write-good/" + f for f in _VALE_STYLE_FILES] + ["Dx/" + f for f in _DX_STYLE_FILES]
-    ini = ":vale_profile/%s/.vale.ini" % profile
-    root = "core/quality/testdata/vale_profile/%s/" % profile
+    ini = ":vale_profile/.vale.ini"
+    root = "core/quality/testdata/vale_profile/"
     return {
         "toolfile_tools": ["vale"] * (1 + len(styles)),
-        "toolfile_srcs": [ini] + ["//core/quality/tiers/vale:styles/" + s for s in styles],
+        "toolfile_srcs": [ini] + ["//core/quality/configs/vale:styles/" + s for s in styles],
         "toolfile_rels": [""] + [root + ".dx/config/vale/styles/" + s for s in styles],
         "config_tools": ["vale"],
         "config_files": [ini],
     }
 
-def _vale_profile_case(name, profile, family, path, text):
+def _vale_profile_case(name, family, path, text):
     extra = {}
     if family == "rst":
         extra = {
@@ -59,19 +59,19 @@ def _vale_profile_case(name, profile, family, path, text):
         binary = "@dx_tools//:vale",
         source_class = family,
         generated = {path: text},
-        **dict(_vale_profile_files(profile), **extra)
+        **dict(_vale_profile_files(), **extra)
     )
 
-def _clean_tier_case(profile):
-    kinds = "//core/quality/tiers/markdown_check:%s.txt" % profile
-    files = _vale_profile_files(profile)
+def _clean_case():
+    kinds = "//core/quality/configs/markdown_check:config.txt"
+    files = _vale_profile_files()
     return matrix_case(
-        name = "matrix_markdown_lint_clean_" + profile,
+        name = "matrix_markdown_lint_clean",
         capability = "lint",
         tool = _MARKDOWN_VALE,
         binary = _MARKDOWN_VALE_BINARIES,
         source_class = "markdown",
-        generated = {"matrix/clean_%s.md" % profile: "# Clean\n\n```sh\nls\n```\n\n## Part\n"},
+        generated = {"matrix/clean.md": "# Clean\n\n```sh\nls\n```\n\n## Part\n"},
         toolfile_tools = files["toolfile_tools"] + ["markdown_check"],
         toolfile_srcs = files["toolfile_srcs"] + [kinds],
         toolfile_rels = files["toolfile_rels"] + [""],
@@ -288,11 +288,8 @@ MARKDOWN_CASES = [
         config_files = [":vale_test.ini"],
         runner_failure = True,
     ),
-    _vale_profile_case("matrix_markdown_lint_profile_standard", "standard", "markdown", "matrix/vale_profile_standard.md", "# Profile\n\nThe ball was kicked.\n"),
-    _vale_profile_case("matrix_markdown_lint_profile_strict", "strict", "markdown", "matrix/vale_profile_strict.md", "# Profile\n\nThe ball was kicked.\n"),
-    _clean_tier_case("standard"),
-    _clean_tier_case("strict"),
-    _vale_profile_case("matrix_markdown_lint_profile_strict_guard", "strict", "markdown", "matrix/vale_profile_strict_guard.md", "# Guard\n\nTODO: delve into lorem ipsum in order to ship.\n"),
-    _vale_profile_case("matrix_markdown_lint_profile_standard_guard", "standard", "markdown", "matrix/vale_profile_standard_guard.md", "# Guard\n\nTODO: delve into lorem ipsum in order to ship.\n"),
-    _vale_profile_case("matrix_rst_lint_profile_strict", "strict", "rst", "matrix/vale_profile_strict.rst", "Profile\n=======\n\nThe ball was kicked.\n"),
+    _vale_profile_case("matrix_markdown_lint_profile", "markdown", "matrix/vale_profile.md", "# Profile\n\nThe ball was kicked.\n"),
+    _clean_case(),
+    _vale_profile_case("matrix_markdown_lint_profile_guard", "markdown", "matrix/vale_profile_guard.md", "# Guard\n\nTODO: delve into lorem ipsum in order to ship.\n"),
+    _vale_profile_case("matrix_rst_lint_profile", "rst", "matrix/vale_profile.rst", "Profile\n=======\n\nThe ball was kicked.\n"),
 ]

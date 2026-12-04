@@ -107,7 +107,7 @@ fn editing_dx_toml_rerenders() {
     write(
         dir.path(),
         "dx.toml",
-        "schema_version = 1\ntier = \"standard\"\n",
+        "schema_version = 1\n[families.python]\ntypecheck = []\n",
     )
     .unwrap();
     let mut count = 0;
@@ -117,7 +117,11 @@ fn editing_dx_toml_rerenders() {
         report.written.iter().any(|path| path == ".dx/BUILD.bazel"),
         "{report:?}"
     );
-    assert!(read(dir.path(), ".dx/BUILD.bazel").contains("tier = \"standard\""));
+    assert!(!runs_typecheck(dir.path()));
+}
+
+fn runs_typecheck(root: &Path) -> bool {
+    crate::policy_families(&read(root, ".dx/BUILD.bazel"))["python"].contains_key("typecheck")
 }
 
 #[test]
@@ -337,16 +341,21 @@ fn removing_a_user_export_rerenders() {
 fn a_dx_toml_edit_during_a_sync_is_not_marked_synced() {
     let dir = workspace();
     let mut detect = |root: &Path| {
-        write(root, "dx.toml", "schema_version = 1\ntier = \"standard\"\n").unwrap();
+        write(
+            root,
+            "dx.toml",
+            "schema_version = 1\n[families.python]\ntypecheck = []\n",
+        )
+        .unwrap();
         BTreeSet::from(["python".to_owned()])
     };
     sync(dir.path(), Mode::Fast, &mut detect).expect("sync");
-    assert!(!read(dir.path(), ".dx/BUILD.bazel").contains("tier = \"standard\""));
+    assert!(runs_typecheck(dir.path()));
 
     let mut count = 0;
     run(dir.path(), Mode::Fast, &mut count);
     assert_eq!(count, 1);
-    assert!(read(dir.path(), ".dx/BUILD.bazel").contains("tier = \"standard\""));
+    assert!(!runs_typecheck(dir.path()));
 }
 
 #[test]

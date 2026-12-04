@@ -67,24 +67,24 @@ cc_library(
 )
 
 genrule(
-    name = "tidy_strict",
+    name = "tidy_config",
     srcs = [
-        "//core/quality/tiers/clang_tidy:strict.clang-tidy",
+        "//core/quality/configs/clang_tidy:config.clang-tidy",
         "qt.clang-tidy",
     ],
-    outs = ["tidy_strict.clang-tidy"],
+    outs = ["tidy_config.clang-tidy"],
     cmd = "cat $(SRCS) > $@",
 )
 
 clang_tidy_profile(
     name = "clang_tidy_profile",
-    src = ":tidy_strict",
+    src = ":tidy_config",
     visibility = ["//visibility:public"],
 )
 
 clang_tidy_profile(
     name = "clang_tidy_profile_test",
-    src = ":tidy_strict",
+    src = ":tidy_config",
     disabled_checks = ["readability-convert-member-functions-to-static"],
     visibility = ["//visibility:public"],
 )

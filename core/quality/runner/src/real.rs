@@ -25,20 +25,19 @@ const TERRAFORM_EMPTY_MIRROR_REL: &str = "dx-terraform/empty-mirror";
 const TERRAFORM_CLI_CONFIG_REL: &str = "dx-terraform/cli.tfrc";
 const TFLINT_PLUGIN_DIR_REL: &str = "dx-tflint-plugins";
 const PATH_TOOLS_DIR_REL: &str = "dx-path-tools";
-const DEADNIX_STANDARD: &str = include_str!("../../tiers/deadnix/standard.txt");
-const ZANUDA_STANDARD: &str = include_str!("../../tiers/zanuda/standard.txt");
-const ZANUDA_STRICT: &str = include_str!("../../tiers/zanuda/strict.txt");
-const JULIALINT_STANDARD: &str = include_str!("../../tiers/julialint/standard.toml");
+const DEADNIX_SHIPPED: &str = include_str!("../../configs/deadnix/config.txt");
+const ZANUDA_SHIPPED: &str = include_str!("../../configs/zanuda/config.txt");
+const JULIALINT_SHIPPED: &str = include_str!("../../configs/julialint/config.toml");
 
-fn tier_lines(
+fn config_lines(
     tool_id: &str,
     config: Option<&Path>,
-    standard: &str,
+    shipped: &str,
 ) -> Result<Vec<String>, RunnerError> {
     let text = match config {
         Some(path) => std::fs::read_to_string(path)
             .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
-        None => standard.to_owned(),
+        None => shipped.to_owned(),
     };
     Ok(text
         .lines()
@@ -272,11 +271,11 @@ fn dependency_failure(
     execution(tool_id, format!("{what}: {}", names.join(", ")))
 }
 
-fn missing_tier_base(tool_id: &str) -> RunnerError {
+fn missing_base(tool_id: &str) -> RunnerError {
     execution(
         tool_id,
         format!(
-            "invariant: {tool_id} reached the runner with no bound config; a tier base should be bound (dx bug)"
+            "invariant: {tool_id} reached the runner with no bound config; the shipped config should be bound (dx bug)"
         ),
     )
 }

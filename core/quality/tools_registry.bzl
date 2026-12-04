@@ -14,7 +14,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "ansible-lint moderate and production profiles",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -27,6 +30,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".ansible-lint",
@@ -34,11 +38,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           ".yaml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "ansible-lint moderate and production profiles"
+        "suppressions": []
       },
       "id": "ansible_lint",
       "severity": {
@@ -93,7 +93,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -106,16 +109,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".exs"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "credo",
       "severity": {
@@ -156,7 +156,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -169,14 +172,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "dialyzer",
       "severity": {
@@ -235,7 +235,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -248,17 +251,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           "elvis.config",
           ".config"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "elvis",
       "severity": {
@@ -298,7 +298,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "unused_code"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -311,14 +314,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "elixirc",
       "severity": {
@@ -360,7 +360,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "unused_code"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -373,14 +376,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "erlc",
       "severity": {
@@ -420,7 +420,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -433,14 +436,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "erlfmt",
       "severity": {
@@ -480,7 +480,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "exs",
         "extends_syntax": "",
         "extensions": [],
@@ -495,16 +498,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".exs"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "mix_format",
       "severity": {
@@ -550,7 +550,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -565,16 +568,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": true,
         "suffixes": [
           "bicepconfig.json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "bicep",
       "severity": {
@@ -639,7 +639,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -654,16 +657,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".clang-format"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "clang_format",
       "severity": {
@@ -746,7 +746,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -759,14 +762,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "clang_syntax",
       "severity": {
@@ -833,7 +833,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -846,16 +849,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".clang-tidy"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "clang_tidy",
       "severity": {
@@ -945,7 +945,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -958,14 +961,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "nvcc_syntax",
       "severity": {
@@ -1005,7 +1005,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -1018,6 +1021,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".cfnlintrc",
@@ -1025,11 +1029,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           ".yml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "cfn_lint",
       "severity": {
@@ -1071,7 +1071,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "cmakelintrc",
         "extends_syntax": "",
         "extensions": [],
@@ -1086,16 +1089,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".cmakelintrc"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "cmakelint",
       "severity": {
@@ -1135,7 +1135,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "yaml",
         "extends_syntax": "",
         "extensions": [],
@@ -1150,6 +1153,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".gersemirc",
@@ -1157,11 +1161,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           ".yml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "gersemi",
       "severity": {
@@ -1203,7 +1203,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -1216,14 +1219,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "actionlint",
       "severity": {
@@ -1267,7 +1267,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -1280,14 +1283,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "avro_tools",
       "severity": {
@@ -1354,7 +1354,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "yaml",
         "extends_syntax": "",
         "extensions": [],
@@ -1369,16 +1372,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yaml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "buf",
       "severity": {
@@ -1462,7 +1462,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "json",
         "extends_syntax": "",
         "extensions": [],
@@ -1477,16 +1480,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "buildifier",
       "severity": {
@@ -1549,7 +1549,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -1562,14 +1565,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "capnp",
       "severity": {
@@ -1632,7 +1632,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -1645,14 +1648,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "flatc",
       "severity": {
@@ -1711,7 +1711,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -1724,17 +1727,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".gplintrc",
           ".json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "gplint",
       "severity": {
@@ -1778,7 +1778,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -1791,16 +1794,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "graphql_eslint",
       "severity": {
@@ -1855,7 +1855,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "links"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "toml",
         "extends_syntax": "",
         "extensions": [],
@@ -1870,16 +1873,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "lychee",
       "severity": {
@@ -1995,7 +1995,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -2008,16 +2011,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".txt"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "markdown_check",
       "severity": {
@@ -2055,7 +2055,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -2068,6 +2071,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".prettierrc",
@@ -2081,11 +2085,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           ".js"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "prettier",
       "severity": {
@@ -2278,7 +2278,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -2291,16 +2294,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".qmlformat.ini"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "qmlformat",
       "severity": {
@@ -2344,7 +2344,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -2357,16 +2360,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".qmllint.ini"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "qmllint",
       "severity": {
@@ -2425,7 +2425,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "redocly spec and all rulesets",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -2438,17 +2441,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yaml",
           ".yml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "redocly spec and all rulesets"
+        "suppressions": []
       },
       "id": "redocly",
       "severity": {
@@ -2496,7 +2496,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "toml",
         "extends_syntax": "",
         "extensions": [],
@@ -2511,16 +2514,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "taplo",
       "severity": {
@@ -2602,7 +2602,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -2615,14 +2618,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "thrift",
       "severity": {
@@ -2685,7 +2685,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "toml",
         "extends_syntax": "",
         "extensions": [],
@@ -2700,16 +2703,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": true,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "tombi",
       "severity": {
@@ -2772,7 +2772,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "security"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -2785,16 +2788,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".txt"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "trivy_config",
       "severity": {
@@ -2986,7 +2986,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "spelling"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "toml",
         "extends_syntax": "",
         "extensions": [],
@@ -3001,16 +3004,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "typos",
       "severity": {
@@ -4368,7 +4368,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "security"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -4381,16 +4384,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".txt"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "zizmor",
       "severity": {
@@ -4436,7 +4436,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -4449,14 +4452,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "cue",
       "severity": {
@@ -4517,7 +4517,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -4530,14 +4533,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "dscanner",
       "severity": {
@@ -4573,7 +4573,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -4586,14 +4589,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "ldc",
       "severity": {
@@ -4623,7 +4623,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "yaml",
         "extends_syntax": "include: {base}\n",
         "extensions": [],
@@ -4638,16 +4641,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yaml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "dart",
       "severity": {
@@ -4727,7 +4727,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -4740,17 +4743,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yaml",
           ".yml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "hadolint",
       "severity": {
@@ -4801,7 +4801,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -4814,14 +4817,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "csc",
       "severity": {
@@ -4861,7 +4861,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -4874,16 +4877,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yaml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "csharpier",
       "severity": {
@@ -4923,7 +4923,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -4936,14 +4939,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "fantomas",
       "severity": {
@@ -4983,7 +4983,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -4996,14 +4999,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "fsc",
       "severity": {
@@ -5039,7 +5039,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5052,16 +5055,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "fsharplint",
       "severity": {
@@ -5101,7 +5101,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5114,16 +5117,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".globalconfig"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "roslyn",
       "severity": {
@@ -5173,7 +5173,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5186,14 +5189,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "flang",
       "severity": {
@@ -5213,7 +5213,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5226,16 +5229,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "fortitude",
       "severity": {
@@ -5277,7 +5277,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "unchecked_errors"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5290,16 +5293,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".txt"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "errcheck",
       "severity": {
@@ -5339,7 +5339,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5352,14 +5355,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "gofumpt",
       "severity": {
@@ -5399,7 +5399,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5412,14 +5415,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "gotype",
       "severity": {
@@ -5459,7 +5459,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "vet"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5472,16 +5475,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "govet",
       "severity": {
@@ -5521,7 +5521,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5534,14 +5537,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "modfmt",
       "severity": {
@@ -5581,7 +5581,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5596,16 +5599,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": true,
         "suffixes": [
           ".conf"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "staticcheck",
       "severity": {
@@ -5652,7 +5652,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5665,14 +5668,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "ghc",
       "severity": {
@@ -5692,7 +5692,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "yaml",
         "extends_syntax": "",
         "extensions": [],
@@ -5707,16 +5710,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yaml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "hlint",
       "severity": {
@@ -5758,7 +5758,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5771,14 +5774,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "ormolu",
       "severity": {
@@ -5818,7 +5818,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "unused_code"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5831,14 +5834,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "weeder",
       "severity": {
@@ -5886,7 +5886,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -5899,17 +5902,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           "djlint.toml",
           ".djlintrc"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "djlint",
       "severity": {
@@ -5984,7 +5984,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6001,6 +6004,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "linter.rules"
         ],
         "shared": false,
+        "ships_config": true,
         "stage_native": true,
         "suffixes": [
           ".json"
@@ -6020,11 +6024,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         ],
         "suppressions": [
           "biome-ignore"
-        ],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        ]
       },
       "id": "biome",
       "severity": {
@@ -6180,7 +6180,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "//",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "mjs",
         "extends_syntax": "export { default } from \"./{base}\";\n",
         "extensions": [],
@@ -6199,6 +6202,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".js",
@@ -6220,11 +6224,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         ],
         "suppressions": [
           "eslint-disable"
-        ],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        ]
       },
       "id": "eslint",
       "severity": {
@@ -6362,7 +6362,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6375,16 +6378,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "remark",
       "severity": {
@@ -6426,7 +6426,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "json",
         "extends_syntax": "{ \"extends\": [\"./{base}\"] }\n",
         "extensions": [
@@ -6445,6 +6448,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".json"
@@ -6456,11 +6460,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         ],
         "suppressions": [
           "stylelint-disable"
-        ],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        ]
       },
       "id": "stylelint",
       "severity": {
@@ -6505,7 +6505,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "tsconfig",
+        "config_source": "dx",
         "ext": "json",
         "extends_syntax": "{ \"extends\": \"./{base}\" }\n",
         "extensions": [],
@@ -6520,14 +6523,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "tsconfig",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "tsc",
       "severity": {
@@ -6549,7 +6549,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6562,14 +6565,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "jsonnet_lint",
       "severity": {
@@ -6609,7 +6609,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6622,14 +6625,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "jsonnetfmt",
       "severity": {
@@ -6671,7 +6671,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6684,14 +6687,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "jet",
       "severity": {
@@ -6711,7 +6711,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6724,14 +6727,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "julia_format",
       "severity": {
@@ -6773,7 +6773,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6786,16 +6789,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "julialint",
       "severity": {
@@ -6839,7 +6839,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6852,17 +6855,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yml",
           ".yaml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "detekt",
       "severity": {
@@ -6902,7 +6902,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6915,14 +6918,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "google_java_format",
       "severity": {
@@ -6962,7 +6962,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -6975,14 +6978,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "javac",
       "severity": {
@@ -7022,7 +7022,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7035,14 +7038,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "kotlinc",
       "severity": {
@@ -7082,7 +7082,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7095,14 +7098,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "ktfmt",
       "severity": {
@@ -7142,7 +7142,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7155,16 +7158,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".xml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "pmd",
       "severity": {
@@ -7207,7 +7207,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7220,14 +7223,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "scalac",
       "severity": {
@@ -7267,7 +7267,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7280,16 +7283,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".conf"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "scalafix",
       "severity": {
@@ -7329,7 +7329,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7344,16 +7347,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".conf"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "scalafmt",
       "severity": {
@@ -7393,7 +7393,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "bytecode"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7406,16 +7409,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".xml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "spotbugs",
       "severity": {
@@ -7467,7 +7467,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7480,14 +7483,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "helm",
       "severity": {
@@ -7527,7 +7527,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "schema"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7542,16 +7545,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": true,
         "suffixes": [
           ".kubeconform.json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "kubeconform",
       "severity": {
@@ -7593,7 +7593,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7606,14 +7609,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "chktex",
       "severity": {
@@ -7653,7 +7653,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7666,17 +7669,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yaml",
           ".yml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "latexindent",
       "severity": {
@@ -7718,7 +7718,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7731,16 +7734,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "luals",
       "severity": {
@@ -7766,7 +7766,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7779,16 +7782,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "selene",
       "severity": {
@@ -7830,7 +7830,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -7843,16 +7846,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "stylua",
       "severity": {
@@ -7894,7 +7894,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "ini",
         "extends_syntax": "",
         "extensions": [],
@@ -7909,16 +7912,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".ini"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "checkmake",
       "severity": {
@@ -7958,7 +7958,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "toml",
         "extends_syntax": "",
         "extensions": [],
@@ -7973,17 +7976,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".bake.toml",
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "mbake",
       "severity": {
@@ -8021,7 +8021,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8034,16 +8037,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".txt"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "deadnix",
       "severity": {
@@ -8085,7 +8085,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8098,14 +8101,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "nixfmt",
       "severity": {
@@ -8149,7 +8149,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8162,14 +8165,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "ocaml",
       "severity": {
@@ -8189,7 +8189,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8202,14 +8205,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "topiary",
       "severity": {
@@ -8249,7 +8249,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8262,16 +8265,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".txt"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "zanuda",
       "severity": {
@@ -8315,7 +8315,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8328,14 +8331,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "container_structure_test",
       "severity": {
@@ -8375,7 +8375,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "security"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8388,14 +8391,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "trivy_image_config",
       "severity": {
@@ -8437,7 +8437,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8450,17 +8453,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".perlcriticrc",
           "perlcriticrc"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "perlcritic",
       "severity": {
@@ -8500,7 +8500,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "perltidyrc",
         "extends_syntax": "",
         "extensions": [],
@@ -8515,17 +8518,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".perltidyrc",
           "perltidyrc"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "perltidy",
       "severity": {
@@ -8567,7 +8567,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8580,17 +8583,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".xml",
           ".xml.dist"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "phpcs",
       "severity": {
@@ -8632,7 +8632,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "phpstan level 6 and phpstan-strict-rules",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8645,17 +8648,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".neon",
           ".neon.dist"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "phpstan level 6 and phpstan-strict-rules"
+        "suppressions": []
       },
       "id": "phpstan",
       "severity": {
@@ -8703,7 +8703,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8716,14 +8719,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "pkl",
       "severity": {
@@ -8782,7 +8782,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8795,14 +8798,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "pkl_lsp",
       "severity": {
@@ -8848,7 +8848,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "psd1",
         "extends_syntax": "",
         "extensions": [],
@@ -8863,16 +8866,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".psd1"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "psscriptanalyzer",
       "severity": {
@@ -8933,7 +8933,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "notebook_outputs"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -8946,14 +8949,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "notebook_outputs",
       "severity": {
@@ -8994,7 +8994,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "docstrings"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "toml",
         "extends_syntax": "",
         "extensions": [],
@@ -9007,16 +9010,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "pydoclint",
       "severity": {
@@ -9070,9 +9070,12 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "toml",
-        "extends_syntax": "# Repo settings go here; the extend line picks the tier.\nextend = \"{base}\"\n",
+        "extends_syntax": "# Repo settings go here, after the extend line.\nextend = \"{base}\"\n",
         "extensions": [],
         "extras": [],
         "family": "python",
@@ -9092,6 +9095,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "lint.per-file-ignores"
         ],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
@@ -9102,11 +9106,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         ],
         "suppressions": [
           "noqa"
-        ],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        ]
       },
       "id": "ruff",
       "severity": {
@@ -9217,7 +9217,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -9230,16 +9233,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "ty",
       "severity": {
@@ -9305,7 +9305,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -9318,14 +9321,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "opa",
       "severity": {
@@ -9384,7 +9384,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -9399,17 +9402,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": true,
         "suffixes": [
           ".yaml",
           ".yml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "regal",
       "severity": {
@@ -9455,7 +9455,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -9468,6 +9471,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yml",
@@ -9479,11 +9483,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         ],
         "suppressions": [
           "rubocop:disable"
-        ],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        ]
       },
       "id": "rubocop",
       "severity": {
@@ -9544,7 +9544,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -9557,14 +9560,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "sorbet",
       "severity": {
@@ -9608,7 +9608,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -9621,14 +9624,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "clippy",
       "severity": {
@@ -9737,7 +9737,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -9750,14 +9753,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "rustc",
       "severity": {
@@ -9797,7 +9797,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -9813,16 +9816,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "rustfmt",
       "severity": {
@@ -9864,7 +9864,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -9879,17 +9882,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".shellcheckrc",
           "shellcheckrc"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "shellcheck",
       "severity": {
@@ -9929,7 +9929,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "#",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "editorconfig",
         "extends_syntax": "",
         "extensions": [],
@@ -9944,16 +9947,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".editorconfig"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "shfmt",
       "severity": {
@@ -9999,7 +9999,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "cfg",
         "extends_syntax": "",
         "extensions": [],
@@ -10014,6 +10017,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".sqlfluff",
@@ -10021,11 +10025,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           ".ini"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "sqlfluff",
       "severity": {
@@ -10093,7 +10093,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10106,14 +10109,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "swiftc",
       "severity": {
@@ -10133,7 +10133,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10146,17 +10149,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".swift-format",
           ".json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "swift_format",
       "severity": {
@@ -10196,7 +10196,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10209,17 +10212,14 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".swift-format",
           ".json"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "swift_lint",
       "severity": {
@@ -10265,7 +10265,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10278,14 +10281,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "terraform",
       "severity": {
@@ -10344,7 +10344,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10357,16 +10360,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".hcl"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "tflint",
       "severity": {
@@ -10413,7 +10413,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "toml",
         "extends_syntax": "",
         "extensions": [],
@@ -10428,16 +10431,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".toml"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "docstrfmt",
       "severity": {
@@ -10477,7 +10477,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "sorting"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10490,14 +10493,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "keep_sorted",
       "severity": {
@@ -10539,7 +10539,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "prose"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10557,16 +10560,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         ],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".ini"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "vale",
       "severity": {
@@ -10648,7 +10648,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10661,14 +10664,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "tinymist",
       "severity": {
@@ -10708,7 +10708,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10721,14 +10724,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "typstyle",
       "severity": {
@@ -10770,7 +10770,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -10783,14 +10786,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "xml_check",
       "severity": {
@@ -10835,7 +10835,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "yaml",
         "extends_syntax": "",
         "extensions": [],
@@ -10850,6 +10853,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yaml",
@@ -10857,11 +10861,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           ".yamlfmt"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "yamlfmt",
       "severity": {
@@ -10958,7 +10958,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": true,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "yaml",
         "extends_syntax": "",
         "extensions": [],
@@ -10975,6 +10978,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "rules"
         ],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [
           ".yaml",
@@ -10982,11 +10986,7 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           ".yamllint"
         ],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": true,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "yamllint",
       "severity": {
@@ -11032,7 +11032,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "typecheck": "typecheck"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -11045,14 +11048,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "zig",
       "severity": {
@@ -11072,7 +11072,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "lint": "lint"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -11085,14 +11088,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": false,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": false,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "zig_ast_check",
       "severity": {
@@ -11112,7 +11112,10 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "format": "format"
       },
       "config": {
+        "binds_base": false,
         "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
         "ext": "",
         "extends_syntax": "",
         "extensions": [],
@@ -11125,14 +11128,11 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
         "references": [],
         "rule_keys": [],
         "shared": false,
+        "ships_config": true,
         "stage_native": false,
         "suffixes": [],
         "suppression_extensions": [],
-        "suppressions": [],
-        "tier_active": true,
-        "tier_base": false,
-        "tier_dir": "",
-        "tier_source": "dx"
+        "suppressions": []
       },
       "id": "zig_fmt",
       "severity": {

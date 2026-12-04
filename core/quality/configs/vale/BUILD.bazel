@@ -1,0 +1,63 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:native_config.bzl", "vale_config")
+load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
+
+_WRITE_GOOD_STYLE_FILES = [
+    "Cliches.yml",
+    "E-Prime.yml",
+    "Illusions.yml",
+    "Passive.yml",
+    "So.yml",
+    "ThereIs.yml",
+    "TooWordy.yml",
+    "Weasel.yml",
+    "meta.json",
+]
+
+[
+    copy_file(
+        name = "write_good_" + name,
+        src = "@dx_vale_write_good//:" + name,
+        out = "styles/write-good/" + name,
+        visibility = ["//visibility:public"],
+    )
+    for name in _WRITE_GOOD_STYLE_FILES
+]
+
+exports_files(
+    glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "files",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//visibility:public"],
+)
+
+vale_config(
+    name = "config",
+    src = "config.ini",
+    allow_generated = True,
+    data = glob(["styles/**"]) + [":write_good_" + name for name in _WRITE_GOOD_STYLE_FILES],
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+filegroup(
+    name = "module_srcs",
+    srcs = module_srcs_glob(),
+    visibility = ["//:__subpackages__"],
+)

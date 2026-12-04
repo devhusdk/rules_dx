@@ -6,10 +6,10 @@ use quality_adapter::exec::{MirrorContents, MirrorFile};
 use super::{
     BICEP_CONFIG_REL, BICEP_HOME_REL, RealBackend, RealTool, RunnerError, SELENE_STD_BYTES,
     SELENE_STD_FILE, Scratch, StagedPair, StagedScratch, execution, fresh_scratch,
-    missing_tier_base, parent_rel, write_all,
+    missing_base, parent_rel, write_all,
 };
 
-pub(super) const TIER_BASE_TOOLS: &[&str] = &[
+pub(super) const BASE_TOOLS: &[&str] = &[
     "bicep",
     "biome",
     "checkmake",
@@ -266,9 +266,9 @@ impl RealBackend {
         tool: &RealTool,
         scratch: &Scratch,
     ) -> Result<Option<PathBuf>, RunnerError> {
-        if TIER_BASE_TOOLS.contains(&tool_id) && tool.upstream_diagnostics.is_empty() {
+        if BASE_TOOLS.contains(&tool_id) && tool.upstream_diagnostics.is_empty() {
             let Some(rel) = tool.config_rel.as_deref() else {
-                return Err(missing_tier_base(tool_id));
+                return Err(missing_base(tool_id));
             };
             return scratch
                 .resolve(Path::new(rel))
@@ -417,7 +417,7 @@ impl RealBackend {
     ) -> Result<PathBuf, RunnerError> {
         const TOOL_ID: &str = "biome";
         let Some(rel) = tool.config_rel.as_deref() else {
-            return Err(missing_tier_base(TOOL_ID));
+            return Err(missing_base(TOOL_ID));
         };
         let dir_rel = Path::new(rel)
             .parent()

@@ -120,7 +120,6 @@ fn corrupt_cmt_fails() {
     assert!(!out.status.success(), "{}", out.combined());
 }
 
-/// Lints strict leaves out. The tier files go into user projects, so none may be a house rule.
 const EXCLUDED: &[(&str, &str)] = &[
     (
         "top_file_license",
@@ -144,15 +143,15 @@ const EXCLUDED: &[(&str, &str)] = &[
     ),
 ];
 
-fn tier(var: &str) -> BTreeSet<String> {
-    let lines: Vec<String> = read(&env_file(var))
+fn config() -> BTreeSet<String> {
+    let lines: Vec<String> = read(&env_file("ZANUDA_CONFIG"))
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
         .collect();
     let set: BTreeSet<String> = lines.iter().cloned().collect();
-    assert_eq!(set.len(), lines.len(), "{var} lists a lint twice");
+    assert_eq!(set.len(), lines.len(), "the config lists a lint twice");
     set
 }
 
@@ -168,11 +167,11 @@ fn real_lints() -> BTreeSet<String> {
 }
 
 #[test]
-fn strict_is_every_lint_of_the_pinned_zanuda_minus_the_documented_exclusions() {
+fn config_is_every_lint_of_the_pinned_zanuda_minus_the_documented_exclusions() {
     let all = real_lints();
     assert!(all.len() > 20, "the lint list did not parse: {all:?}");
     let excluded: BTreeSet<String> = EXCLUDED.iter().map(|(id, _)| (*id).to_owned()).collect();
-    let strict = tier("STRICT_TIER");
+    let config = config();
     assert_eq!(
         excluded.difference(&all).collect::<Vec<_>>(),
         Vec::<&String>::new(),
@@ -180,36 +179,14 @@ fn strict_is_every_lint_of_the_pinned_zanuda_minus_the_documented_exclusions() {
     );
     let want: BTreeSet<String> = all.difference(&excluded).cloned().collect();
     assert_eq!(
-        want.difference(&strict).collect::<Vec<_>>(),
+        want.difference(&config).collect::<Vec<_>>(),
         Vec::<&String>::new(),
-        "strict misses lints"
+        "the config misses lints"
     );
     assert_eq!(
-        strict.difference(&want).collect::<Vec<_>>(),
+        config.difference(&want).collect::<Vec<_>>(),
         Vec::<&String>::new(),
-        "strict lists lints that are excluded or unknown"
-    );
-}
-
-#[test]
-fn standard_is_a_subset_of_strict_made_of_real_lints() {
-    let all = real_lints();
-    let standard = tier("STANDARD_TIER");
-    let strict = tier("STRICT_TIER");
-    assert!(!standard.is_empty(), "standard enables nothing");
-    assert_eq!(
-        standard.difference(&all).collect::<Vec<_>>(),
-        Vec::<&String>::new(),
-        "standard lists lints the pinned zanuda lacks"
-    );
-    assert_eq!(
-        standard.difference(&strict).collect::<Vec<_>>(),
-        Vec::<&String>::new(),
-        "standard lists lints strict lacks"
-    );
-    assert!(
-        standard.len() < strict.len(),
-        "standard is not smaller than strict"
+        "the config lists lints that are excluded or unknown"
     );
 }
 
@@ -236,39 +213,22 @@ fn lint_with(
 }
 
 #[test]
-fn the_dirty_fixture_fails_strict_and_standard_ignores_its_style() {
+fn config_flags_the_dirty_fixture_and_accepts_the_clean_one() {
     let all = real_lints();
-    let scratch = scratch_dir("tiers");
-    let strict = scratch.join("strict.jsonl");
-    let out = lint_with(&tier("STRICT_TIER"), &all, &env_file("DIRTY_LIST"), &strict);
-    assert!(out.status.success(), "{}", out.combined());
-    let found = read(&strict);
-    assert!(
-        found.contains("\"value\":\"if_bool\""),
-        "strict is silent:\n{found}"
-    );
-    let standard = scratch.join("standard.jsonl");
-    let out = lint_with(
-        &tier("STANDARD_TIER"),
-        &all,
-        &env_file("DIRTY_LIST"),
-        &standard,
-    );
-    assert!(out.status.success(), "{}", out.combined());
-    let quiet = std::fs::read_to_string(&standard).unwrap_or_default();
-    assert!(
-        !quiet.contains("\"value\":\"if_bool\""),
-        "standard reports style:\n{quiet}"
-    );
-}
-
-#[test]
-fn strict_accepts_the_clean_fixture() {
-    let all = real_lints();
-    let scratch = scratch_dir("strict_clean");
-    let report = scratch.join("strict.jsonl");
-    let out = lint_with(&tier("STRICT_TIER"), &all, &env_file("CLEAN_LIST"), &report);
-    assert!(out.status.success(), "{}", out.combined());
-    let found = std::fs::read_to_string(&report).unwrap_or_default();
-    assert!(found.is_empty(), "unexpected findings:\n{found}");
+    let config = config();
+    let scratch = scratch_dir("config");
+    for (list, flagged) in [("DIRTY_LIST", true), ("CLEAN_LIST", false)] {
+        let report = scratch.join(format!("{list}.jsonl"));
+        let out = lint_with(&config, &all, &env_file(list), &report);
+        assert!(out.status.success(), "{}", out.combined());
+        let found = std::fs::read_to_string(&report).unwrap_or_default();
+        assert_eq!(
+            found.contains("\"value\":\"if_bool\""),
+            flagged,
+            "{list}:\n{found}"
+        );
+        if !flagged {
+            assert!(found.is_empty(), "unexpected findings:\n{found}");
+        }
+    }
 }

@@ -1,30 +1,10 @@
 schema_version = 1
-tier = "strict"
 
 [affected]
 whole_repo_tests = "//:ci_smoke"
 
 [coverage]
 min = 100
-
-# Strict ruff flags thousands of findings in the existing code.
-[families.python]
-tier = "standard"
-
-# Strict yamllint wants sorted keys and quoted strings across every workflow and config.
-[families.yaml]
-tier = "standard"
-
-# Strict PMD and detekt flag complexity and style rules across the doc tooling.
-[families.java]
-tier = "standard"
-
-[families.kotlin]
-tier = "standard"
-
-# Strict staticcheck wants a package comment in every Go package.
-[families.go]
-tier = "standard"
 
 [families.toml]
 format = ["taplo"]

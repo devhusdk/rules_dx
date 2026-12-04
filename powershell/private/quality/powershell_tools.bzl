@@ -17,7 +17,7 @@ TOOLS = [
             comment = "#",
             init_order = 6,
             family = "powershell",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(

@@ -20,9 +20,9 @@ _LINT_BUNDLE = real_make_bundle_aspect("lint", _LINT_MEMBERS)
 def _fake_cfg(shard, suffix, attrs):
     return real_config({}, {shard: {"capability": "lint", "doc": shard, "shard": shard, "suffix": suffix, "extra_attrs": attrs}})
 
-_MEMBER_A = real_member(_fake_cfg("a", "-a", {"_dup": attr.label(), "_config_tier": attr.label()}))
-_MEMBER_B = real_member(_fake_cfg("b", "-b", {"_dup": attr.label(), "_config_tier": attr.label()}))
-_MEMBER_C = real_member(_fake_cfg("c", "-c", {"_config_tier": attr.label()}))
+_MEMBER_A = real_member(_fake_cfg("a", "-a", {"_dup": attr.label(), "unsafe_fixes": attr.label()}))
+_MEMBER_B = real_member(_fake_cfg("b", "-b", {"_dup": attr.label(), "unsafe_fixes": attr.label()}))
+_MEMBER_C = real_member(_fake_cfg("c", "-c", {"unsafe_fixes": attr.label()}))
 _MEMBER_D = real_member(_fake_cfg("d", "-a", {}))
 
 _YAML_MEMBER = real_member(_YAML_ALL.cfg, ["real_yaml_format"])
@@ -50,7 +50,7 @@ def bundle_unit_tests(name):
             expect_equal("real families bundle without an attr collision", "", real_bundle_error("lint", _LINT_MEMBERS)),
             expect_equal("an attr both members declare is a collision", "b and a both declare attr _dup", real_bundle_error("lint", [_MEMBER_A, _MEMBER_B])),
             expect_equal("a tool attr that both members run is not a collision", "", real_bundle_error("format", [_YAML_MEMBER, _ANSIBLE_MEMBER])),
-            expect_equal("base attrs, unsafe_fixes and _config_tier may repeat", "", real_bundle_error("lint", [_MEMBER_A, _MEMBER_C])),
+            expect_equal("base attrs and unsafe_fixes may repeat", "", real_bundle_error("lint", [_MEMBER_A, _MEMBER_C])),
             expect_equal("a member runs only the shards of the bundle's capability", "needs at least one lint shard", real_bundle_error("lint", [real_member(_CORE_MEMBER.cfg, ["real_format"])])),
             expect_equal("the core member runs no tool shard", ["real_format", "real_lint", "real_typecheck"], sorted(_CORE_MEMBER.shards)),
             expect_equal("a core tool member runs its own shards", ["real_biome_format", "real_biome_lint"], sorted(_BIOME_MEMBER.shards)),

@@ -8,7 +8,7 @@ TOOLS = [
     tool(
         id = "shellcheck",
         adapters = {"lint": ["shell"]},
-        config = config(suffixes = [".shellcheckrc", "shellcheckrc"], files = [".shellcheckrc"], tier_active = True),
+        config = config(suffixes = [".shellcheckrc", "shellcheckrc"], files = [".shellcheckrc"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -29,7 +29,7 @@ TOOLS = [
             files = [".editorconfig"],
             ext = "editorconfig",
             comment = "#",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(

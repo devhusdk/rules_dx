@@ -3,7 +3,6 @@ package errcheck
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/kisielk/errcheck/errcheck"
@@ -13,19 +12,8 @@ func flagValue(name string) string {
 	return errcheck.Analyzer.Flags.Lookup(name).Value.String()
 }
 
-func TestStandardLeavesBlankAndAssertOff(t *testing.T) {
-	if err := configure([]string{"-profile=standard"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"blank", "assert"} {
-		if got := flagValue(name); got != "false" {
-			t.Errorf("%s = %s", name, got)
-		}
-	}
-}
-
-func TestStrictTurnsBlankAndAssertOn(t *testing.T) {
-	if err := configure([]string{"-profile=strict"}); err != nil {
+func TestTurnsBlankAndAssertOn(t *testing.T) {
+	if err := configure(nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"blank", "assert"} {
@@ -40,17 +28,10 @@ func TestExcludeFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("os.Remove\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := configure([]string{"-profile=standard", "-exclude=" + path}); err != nil {
+	if err := configure([]string{"-exclude=" + path}); err != nil {
 		t.Fatal(err)
 	}
 	if got := flagValue("exclude"); got != path {
 		t.Errorf("exclude = %s", got)
-	}
-}
-
-func TestUnknownProfile(t *testing.T) {
-	err := configure([]string{"-profile=loose"})
-	if err == nil || !strings.Contains(err.Error(), "standard or strict") {
-		t.Errorf("err = %v", err)
 	}
 }

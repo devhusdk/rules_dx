@@ -38,22 +38,21 @@ pub struct ToolConfig {
     pub ext: &'static str,
     pub extends_syntax: &'static str,
     pub shared: bool,
-    pub tier_dir: &'static str,
+    pub config_dir: &'static str,
     pub comment: &'static str,
     pub pyproject_table: &'static str,
     pub extras: &'static [&'static str],
     pub references: &'static [&'static str],
     pub kind: &'static str,
-    pub tier_active: bool,
-    pub tier_base: bool,
+    pub ships_config: bool,
+    pub binds_base: bool,
     pub stage_native: bool,
-    pub tier_source: &'static str,
+    pub config_source: &'static str,
     pub family: &'static str,
     pub extensions: &'static [&'static str],
     pub init_order: u8,
     pub rule_keys: &'static [&'static str],
-    pub standard: &'static str,
-    pub strict: &'static str,
+    pub shipped: &'static str,
     pub suppressions: &'static [&'static str],
     pub suppression_extensions: &'static [&'static str],
 }
@@ -93,14 +92,14 @@ def _field(name, value):
 def _bool(value):
     return "true" if value else "false"
 
-def _tier(tool, name):
+def _shipped(tool):
     config = tool.config
     ext = config.ext
     if not ext and config.kind == "flags":
         ext = "txt"
     if not ext:
         return '""'
-    path = "../../../core/quality/tiers/%s/%s.%s" % (config.tier_dir or tool.id, name, ext)
+    path = "../../../core/quality/configs/%s/config.%s" % (config.config_dir or tool.id, ext)
     return 'include_str!("%s")' % path
 
 def _config_row(tool):
@@ -112,22 +111,21 @@ def _config_row(tool):
         ("ext", _str(config.ext)),
         ("extends_syntax", _str(config.extends_syntax)),
         ("shared", _bool(config.shared)),
-        ("tier_dir", _str(config.tier_dir)),
+        ("config_dir", _str(config.config_dir)),
         ("comment", _str(config.comment)),
         ("pyproject_table", _str(config.pyproject_table)),
         ("extras", _strs(config.extras)),
         ("references", _strs(config.references)),
         ("kind", _str(config.kind)),
-        ("tier_active", _bool(config.tier_active)),
-        ("tier_base", _bool(config.tier_base)),
+        ("ships_config", _bool(config.ships_config)),
+        ("binds_base", _bool(config.binds_base)),
         ("stage_native", _bool(config.stage_native)),
-        ("tier_source", _str(config.tier_source)),
+        ("config_source", _str(config.config_source)),
         ("family", _str(config.family)),
         ("extensions", _strs(config.extensions)),
         ("init_order", str(config.init_order)),
         ("rule_keys", _strs(config.rule_keys)),
-        ("standard", _tier(tool, "standard")),
-        ("strict", _tier(tool, "strict")),
+        ("shipped", _shipped(tool)),
         ("suppressions", _strs(config.suppressions)),
         ("suppression_extensions", _strs(config.suppression_extensions)),
     ]

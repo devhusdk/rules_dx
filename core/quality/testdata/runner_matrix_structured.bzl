@@ -469,18 +469,7 @@ STRUCTURED_CASES = [
         },
     ),
     matrix_case(
-        name = "matrix_erlang_lint_profile_standard",
-        capability = "lint",
-        tool = "elvis",
-        binary = "//erlang/private/tools:elvis",
-        source_class = "erlang",
-        generated = {
-            "matrix/elvis_profile_standard/dirty.erl": "-module(dirty).\n-export([show/1, pair/1]).\n\nshow(X) -> io:format(\"~p~n\", [X]).\n\npair(X) -> {X, <<\"a\">>}.\n",
-        },
-        config = "//core/quality/tiers/elvis:standard.config",
-    ),
-    matrix_case(
-        name = "matrix_erlang_lint_profile_strict",
+        name = "matrix_erlang_lint_profile",
         capability = "lint",
         tool = "elvis",
         binary = "//erlang/private/tools:elvis",
@@ -488,7 +477,7 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/elvis_profile_strict/dirty.erl": "-module(dirty).\n-export([show/1, pair/1]).\n\nshow(X) -> io:format(\"~p~n\", [X]).\n\npair(X) -> {X, <<\"a\">>}.\n",
         },
-        config = "//core/quality/tiers/elvis:strict.config",
+        config = "//core/quality/configs/elvis:config.config",
     ),
     matrix_case(
         name = "matrix_erlang_lint_syntax",
@@ -511,18 +500,7 @@ STRUCTURED_CASES = [
         },
     ),
     matrix_case(
-        name = "matrix_elixir_lint_profile_standard",
-        capability = "lint",
-        tool = "credo",
-        binary = "//elixir/private/tools:credo",
-        source_class = "elixir",
-        generated = {
-            "matrix/credo_profile_standard/dirty.ex": "defmodule CredoProfile do\n  def show(a), do: IO.inspect(a)\n\n  def run(a), do: Credo.Check.Params.get(a, :key)\nend\n",
-        },
-        config = "//core/quality/tiers/credo:standard.exs",
-    ),
-    matrix_case(
-        name = "matrix_elixir_lint_profile_strict",
+        name = "matrix_elixir_lint_profile",
         capability = "lint",
         tool = "credo",
         binary = "//elixir/private/tools:credo",
@@ -530,7 +508,7 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/credo_profile_strict/dirty.ex": "defmodule CredoProfile do\n  def show(a), do: IO.inspect(a)\n\n  def run(a), do: Credo.Check.Params.get(a, :key)\nend\n",
         },
-        config = "//core/quality/tiers/credo:strict.exs",
+        config = "//core/quality/configs/credo:config.exs",
     ),
     matrix_case(
         name = "matrix_elixir_lint_syntax",
@@ -592,20 +570,7 @@ STRUCTURED_CASES = [
         toolfile_rels = ["analysis_options.yaml", ".dart_tool/package_config.json", "lints/lib/recommended.yaml"],
     ),
     matrix_case(
-        name = "matrix_dart_typecheck_profile_standard",
-        capability = "typecheck",
-        tool = "dart",
-        binary = "//dart/private/tools:dart",
-        source_class = "dart",
-        generated = {
-            "matrix/dart_profile_standard.dart": "class Box {\n  final dynamic value;\n  Box(this.value);\n}\n\nvoid main() {\n  final Box b = Box(1);\n  final int n = b.value;\n  print(n);\n}\n",
-        },
-        toolfile_tools = ["dart", "dart"],
-        toolfile_srcs = ["//core/quality/tiers/dart:standard.yaml", "//core/quality/tests/testdata:dart_cfg/package_config.json"],
-        toolfile_rels = ["analysis_options.yaml", ".dart_tool/package_config.json"],
-    ),
-    matrix_case(
-        name = "matrix_dart_typecheck_profile_strict",
+        name = "matrix_dart_typecheck_profile",
         capability = "typecheck",
         tool = "dart",
         binary = "//dart/private/tools:dart",
@@ -613,9 +578,9 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/dart_profile_strict.dart": "class Box {\n  final dynamic value;\n  Box(this.value);\n}\n\nvoid main() {\n  final Box b = Box(1);\n  final int n = b.value;\n  print(n);\n}\n",
         },
-        toolfile_tools = ["dart", "dart", "dart"],
-        toolfile_srcs = ["//core/quality/tiers/dart:strict.yaml", "//core/quality/tiers/dart:standard.yaml", "//core/quality/tests/testdata:dart_cfg/package_config.json"],
-        toolfile_rels = ["analysis_options.yaml", "standard.yaml", ".dart_tool/package_config.json"],
+        toolfile_tools = ["dart", "dart"],
+        toolfile_srcs = ["//core/quality/configs/dart:config.yaml", "//core/quality/tests/testdata:dart_cfg/package_config.json"],
+        toolfile_rels = ["analysis_options.yaml", ".dart_tool/package_config.json"],
     ),
     matrix_case(
         name = "matrix_dart_typecheck_fail",

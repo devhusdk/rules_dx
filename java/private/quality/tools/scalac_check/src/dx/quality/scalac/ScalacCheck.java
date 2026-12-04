@@ -59,7 +59,7 @@ public final class ScalacCheck {
    * <p>Each request line is {@code key=value}. Keys are {@code source} (.scala, or .java only to
    * resolve symbols), {@code srcjar}, {@code classpath}, {@code compiler} (the toolchain's compiler
    * jars), {@code plugin}, {@code analyzer} (the dependency analyzer plugin jars), {@code warts} (a
-   * tier file of wartremover wart names), {@code direct} (a direct dep jar and its dep label, split
+   * config file of wartremover wart names), {@code direct} (a direct dep jar and its dep label, split
    * by a tab) and {@code scalacopt}; they may repeat.
    */
   public static String check(List<String> request) throws IOException {
@@ -156,7 +156,7 @@ public final class ScalacCheck {
     }
   }
 
-  /** The wart names in a tier file: one per line. */
+  /** The wart names in a config file: one per line. */
   static List<String> wartNames(Path file) throws IOException {
     List<String> names = new ArrayList<>();
     for (String line : Files.readAllLines(file)) {

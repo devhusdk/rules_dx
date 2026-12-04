@@ -1,10 +1,9 @@
 """The policy macro generated .dx/config/BUILD.bazel files call."""
 
 load("//core/quality:policy.bzl", "CAPABILITIES", "quality_family", "workspace_policy")
-load("//core/quality/private:native_config_impl.bzl", "tier_base_dirs")
+load("//core/quality/private:native_config_impl.bzl", "base_dirs")
 
-_TIERS = ["standard", "strict"]
-_SPEC_KEYS = CAPABILITIES + ["disabled", "tier"]
+_SPEC_KEYS = CAPABILITIES + ["disabled"]
 
 def generated_families_error(name, families):
     """Returns an error for a family spec with an unknown key, or ""."""
@@ -19,19 +18,8 @@ def generated_families_error(name, families):
                 )
     return ""
 
-def dx_generated_policy(name, tier, families = None, defaults = True, disabled = [], configs = [], bases = {}, visibility = None):
-    """Declares a workspace policy whose unbound tier-active tools run on their tier base."""
-    if tier not in _TIERS:
-        fail("dx_generated_policy (%s): tier must be one of %s, got %r" % (name, ", ".join(_TIERS), tier))
-    tier_bases = {
-        tool: str(Label("//core/quality/tiers/%s:%s" % (tier_dir, tier)))
-        for tool, tier_dir in tier_base_dirs().items()
-    }
-    for tool, label in bases.items():
-        if tool not in tier_bases:
-            fail("dx_generated_policy (%s): bases names tool '%s', which has no tier base" % (name, tool))
-        tier_bases[tool] = label
-
+def dx_generated_policy(name, families = None, defaults = True, disabled = [], configs = [], visibility = None):
+    """Declares a workspace policy whose unbound tools run on the config rules_dx ships."""
     if not defaults and families == None:
         fail("dx_generated_policy (%s): defaults = False needs families" % name)
     if not defaults and disabled:
@@ -53,7 +41,7 @@ def dx_generated_policy(name, tier, families = None, defaults = True, disabled =
 
     workspace_policy(
         name = name,
-        bases = [tier_bases[tool] for tool in sorted(tier_bases.keys())],
+        bases = [Label("//core/quality/configs/%s:config" % directory) for _, directory in sorted(base_dirs().items())],
         configs = configs,
         disabled = disabled,
         extends = extends,

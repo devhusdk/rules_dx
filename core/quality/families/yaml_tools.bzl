@@ -12,7 +12,7 @@ TOOLS = [
             suffixes = [".yaml", ".yml", ".yamlfmt"],
             files = [".yamlfmt"],
             ext = "yaml",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -48,7 +48,7 @@ TOOLS = [
             suffixes = [".yaml", ".yml", ".yamllint"],
             files = [".yamllint"],
             ext = "yaml",
-            tier_active = True,
+            ships_config = True,
             rule_keys = ["rules"],
         ),
         severity = severity(

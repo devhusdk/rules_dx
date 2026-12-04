@@ -14,7 +14,7 @@ DxNativeConfigInfo = provider(
 )
 
 DxClangTidyProfileInfo = provider(
-    doc = "A clang-tidy config a target uses in place of the tier base, plus checks to turn off.",
+    doc = "A clang-tidy config a target uses in place of the shipped config, plus checks to turn off.",
     fields = {
         "config": "File: the clang-tidy config file.",
         "disabled_checks": "list[str]: check names turned off on top of the config.",
@@ -59,11 +59,11 @@ def _native_config_suffix_error(tool_id, config_path, wants):
 
 _STAGED_CONFIG_FILES = {tool.id: tool.config.files[0] for tool in TOOLS if tool.config.stage_native and tool.config.files}
 
-_TIER_BASE_DIRS = {tool.id: tool.config.tier_dir or tool.id for tool in TOOLS if tool.config.tier_base}
+_BASE_DIRS = {tool.id: tool.config.config_dir or tool.id for tool in TOOLS if tool.config.binds_base}
 
-def tier_base_dirs():
-    """Returns tool ID to its directory under core/quality/tiers for every tool whose tier base is bound."""
-    return _TIER_BASE_DIRS
+def base_dirs():
+    """Returns tool ID to its directory under core/quality/configs for every tool whose shipped config is bound as its base."""
+    return _BASE_DIRS
 
 def staged_config_rel(tool_id, config_rel):
     """Returns where a bound config is staged: files[0] next to it for stage_native tools, else unchanged."""

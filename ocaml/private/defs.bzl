@@ -33,7 +33,7 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":kwargs.bzl", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_upstream_tags", "ocaml_with_defaults", _OCAML_COMPATIBLE_WITH = "OCAML_COMPATIBLE_WITH")
-load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "profile_warning_opts")
+load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
 
 OCAML_COMPATIBLE_WITH = _OCAML_COMPATIBLE_WITH
 
@@ -299,7 +299,7 @@ def ocaml_module(name, struct, sig = None, visibility = None, instrument_coverag
         if module_name != None:
             kwargs["module_name"] = module_name
     kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
-    kwargs["opts"] = profile_warning_opts(bin_annot_opts(kwargs.get("opts"))) + warning_flags
+    kwargs["opts"] = warning_opts(bin_annot_opts(kwargs.get("opts"))) + warning_flags
     if instrument_coverage:
         kwargs = ocaml_coverage_kwargs(kwargs, struct, native.package_name(), coverage_ppx)
     _library_shape(name, _ocaml_module, _module_forward, owned_sources(struct, sig), visibility, dict(kwargs, struct = struct), {"instrument_coverage": instrument_coverage})
@@ -307,7 +307,7 @@ def ocaml_module(name, struct, sig = None, visibility = None, instrument_coverag
 def ocaml_signature(name, src, visibility = None, **kwargs):
     """Thin wrapper over the rules_ocaml ocaml_signature rule."""
     kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
-    kwargs["opts"] = profile_warning_opts(bin_annot_opts(kwargs.get("opts"))) + warning_flags
+    kwargs["opts"] = warning_opts(bin_annot_opts(kwargs.get("opts"))) + warning_flags
     _library_shape(name, _ocaml_signature, _signature_forward, owned_sources(src), visibility, dict(kwargs, src = src))
 
 def ocaml_library(name, visibility = None, **kwargs):

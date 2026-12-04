@@ -138,16 +138,9 @@ policy_subject(
 
 dx_generated_policy(
     name = "fixture_generated_policy",
-    bases = {"ruff": "//core/quality/tiers/ruff:strict"},
     configs = [":corpus_vale_config"],
     defaults = False,
-    families = {
-        "python": {
-            "lint": ["lint-a"],
-            "tier": "strict",
-        },
-    },
-    tier = "standard",
+    families = {"python": {"lint": ["lint-a"]}},
 )
 
 policy_subject(
@@ -156,21 +149,8 @@ policy_subject(
 )
 
 dx_generated_policy(
-    name = "fixture_strict_generated_policy",
-    defaults = False,
-    families = {"python": {"lint": ["lint-a"]}},
-    tier = "strict",
-)
-
-policy_subject(
-    name = "strict_generated_policy_under_test",
-    policy = ":fixture_strict_generated_policy",
-)
-
-dx_generated_policy(
     name = "fixture_merged_generated_policy",
     families = {"python": {"lint": ["ruff"]}},
-    tier = "standard",
 )
 
 policy_subject(

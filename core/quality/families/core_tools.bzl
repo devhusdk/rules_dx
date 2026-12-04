@@ -20,7 +20,7 @@ TOOLS = [
     tool(
         id = "actionlint",
         adapters = {"lint": ["github_workflow"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "lint",
@@ -62,7 +62,7 @@ TOOLS = [
             suffixes = [".yaml"],
             files = ["buf.yaml"],
             ext = "yaml",
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(default = "warning", categories = {"COMPILE": "error"}),
         support = [
@@ -97,7 +97,7 @@ TOOLS = [
             suffixes = [".json"],
             files = [".buildifier.json"],
             ext = "json",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -159,7 +159,7 @@ TOOLS = [
     tool(
         id = "gplint",
         adapters = {"lint": ["gherkin"]},
-        config = config(suffixes = [".gplintrc", ".json"], tier_active = True),
+        config = config(suffixes = [".gplintrc", ".json"], ships_config = True),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -176,7 +176,7 @@ TOOLS = [
             "lint": ["graphql"],
             "typecheck": ["graphql"],
         },
-        config = config(suffixes = [".json"], tier_active = True),
+        config = config(suffixes = [".json"], ships_config = True),
         support = [
             row(
                 capability = "lint",
@@ -203,7 +203,7 @@ TOOLS = [
             files = ["lychee.toml"],
             ext = "toml",
             comment = "#",
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(default = "warning"),
         support = [
@@ -242,7 +242,7 @@ TOOLS = [
     tool(
         id = "markdown_check",
         adapters = {"lint": ["markdown"]},
-        config = config(suffixes = [".txt"], tier_active = True),
+        config = config(suffixes = [".txt"], ships_config = True),
         severity = severity(default = "warning"),
     ),
     tool(
@@ -250,7 +250,7 @@ TOOLS = [
         adapters = {
             "format": ["api_spec", "api_spec_ref", "astro", "avro", "cloudformation", "css", "dockerfile", "gherkin", "graphql", "helm", "html", "json5", "less", "markdown", "php", "scss", "svelte", "vue", "xml"],
         },
-        config = config(suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"], tier_active = True, tier_base = False),
+        config = config(suffixes = [".prettierrc", ".json", ".json5", ".yaml", ".yml", ".toml", ".mjs", ".cjs", ".js"], ships_config = True, binds_base = False),
         support = [
             row(
                 capability = "format",
@@ -311,7 +311,7 @@ TOOLS = [
     tool(
         id = "qmlformat",
         adapters = {"format": ["qml"]},
-        config = config(suffixes = [".qmlformat.ini"], tier_active = True),
+        config = config(suffixes = [".qmlformat.ini"], ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -329,7 +329,7 @@ TOOLS = [
             "lint": ["qml"],
             "typecheck": ["qml"],
         },
-        config = config(suffixes = [".qmllint.ini"], tier_active = True),
+        config = config(suffixes = [".qmllint.ini"], ships_config = True),
         support = [
             row(
                 capability = "lint",
@@ -348,7 +348,7 @@ TOOLS = [
     tool(
         id = "redocly",
         adapters = {"lint": ["api_spec"]},
-        config = config(suffixes = [".yaml", ".yml"], tier_active = True, tier_source = "redocly spec and all rulesets"),
+        config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and all rulesets"),
         severity = severity(default = "warning"),
         support = [
             row(
@@ -371,7 +371,7 @@ TOOLS = [
             suffixes = [".toml"],
             files = [".taplo.toml"],
             ext = "toml",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -425,7 +425,7 @@ TOOLS = [
             suffixes = [".toml"],
             files = ["tombi.toml"],
             ext = "toml",
-            tier_active = True,
+            ships_config = True,
             stage_native = True,
         ),
         support = [
@@ -448,7 +448,7 @@ TOOLS = [
         severity = severity(floor = "warning"),
         adapters = {"lint": ["bicep", "cloudformation", "helm", "kubernetes", "terraform"]},
         concerns = {"lint": "security"},
-        config = config(suffixes = [".txt"], tier_active = True),
+        config = config(suffixes = [".txt"], ships_config = True),
         support = [
             row(
                 capability = "lint",
@@ -496,7 +496,7 @@ TOOLS = [
             files = ["typos.toml"],
             ext = "toml",
             comment = "#",
-            tier_active = True,
+            ships_config = True,
         ),
         severity = severity(default = "warning"),
         support = [
@@ -515,7 +515,7 @@ TOOLS = [
         severity = severity(floor = "warning"),
         adapters = {"lint": ["github_workflow"]},
         concerns = {"lint": "security"},
-        config = config(suffixes = [".txt"], tier_active = True),
+        config = config(suffixes = [".txt"], ships_config = True),
         support = [
             row(
                 capability = "lint",

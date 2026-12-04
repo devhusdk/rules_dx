@@ -11,7 +11,7 @@ TOOLS = [
             "format": ["html_template"],
             "lint": ["html_template"],
         },
-        config = config(suffixes = ["djlint.toml", ".djlintrc"], tier_active = True, tier_base = False),
+        config = config(suffixes = ["djlint.toml", ".djlintrc"], ships_config = True, binds_base = False),
         support = [
             row(
                 capability = "format",

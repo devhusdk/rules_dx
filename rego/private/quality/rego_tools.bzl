@@ -9,7 +9,7 @@ TOOLS = [
             "format": ["rego"],
             "typecheck": ["rego"],
         },
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -32,7 +32,7 @@ TOOLS = [
     tool(
         id = "regal",
         adapters = {"lint": ["rego"]},
-        config = config(suffixes = [".yaml", ".yml"], files = [".regal/config.yaml"], tier_active = True, stage_native = True),
+        config = config(suffixes = [".yaml", ".yml"], files = [".regal/config.yaml"], ships_config = True, stage_native = True),
         severity = severity(default = "warning"),
         support = [
             row(

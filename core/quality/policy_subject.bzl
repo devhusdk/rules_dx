@@ -15,8 +15,6 @@ def _policy_subject_impl(ctx):
             fields["family." + family_id + "." + capability] = ",".join(
                 getattr(section, capability),
             )
-            if section.tier:
-                fields["tier." + family_id] = section.tier
             fields["disabled." + family_id + "." + capability] = str(
                 capability in section.disabled,
             )

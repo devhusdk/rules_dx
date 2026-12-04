@@ -11,7 +11,7 @@ exports_files(
     ["src/tools_gen.rs"],
     visibility = [
         "//core/quality/adapter:__pkg__",
-        "//core/quality/tiers:__pkg__",
+        "//core/quality/configs:__pkg__",
         "//tools/ci:__pkg__",
     ],
 )
@@ -34,7 +34,7 @@ rust_library(
         package_name = "cli/dx_generate",
         normal = True,
     ),
-    compile_data = ["//core/quality/tiers:all"],
+    compile_data = ["//core/quality/configs:all"],
     crate_name = "dx_generate",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI + [
@@ -74,7 +74,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ),
-    compile_data = ["//core/quality/tiers:all"],
+    compile_data = ["//core/quality/configs:all"],
     coverage_lib = ":dx_generate",
     crate_name = "dx_generate",
     crate_root = "src/lib.rs",
@@ -82,13 +82,13 @@ rust_test(
         "//core/quality/tests/fixtures/generated_policy:BUILD.bazel",
         "//gazelle/python:dx_generate_fixpoint_testdata",
         "//gazelle/python:testdata/dx_generate_existing_exports/WORKSPACE",
-        "//gazelle/python:testdata/dx_generate_standard/WORKSPACE",
+        "//gazelle/python:testdata/dx_generate_output/WORKSPACE",
         "@dx_tools//:buildifier",
     ],
     env = {
         "DX_BUILDIFIER": "$(rootpath @dx_tools//:buildifier)",
         "DX_FIXPOINT_EXISTING_EXPORTS": "$(rootpath //gazelle/python:testdata/dx_generate_existing_exports/WORKSPACE)",
-        "DX_FIXPOINT_STANDARD": "$(rootpath //gazelle/python:testdata/dx_generate_standard/WORKSPACE)",
+        "DX_FIXPOINT_OUTPUT": "$(rootpath //gazelle/python:testdata/dx_generate_output/WORKSPACE)",
         "DX_GENERATED_POLICY": "$(rootpath //core/quality/tests/fixtures/generated_policy:BUILD.bazel)",
     },
     deps = all_crate_deps(

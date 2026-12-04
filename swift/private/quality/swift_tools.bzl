@@ -10,7 +10,7 @@ TOOLS = [
     tool(
         id = "swift_format",
         adapters = {"format": ["swift"]},
-        config = config(suffixes = [".swift-format", ".json"], tier_active = True),
+        config = config(suffixes = [".swift-format", ".json"], ships_config = True),
         support = [
             row(
                 capability = "format",
@@ -25,7 +25,7 @@ TOOLS = [
     tool(
         id = "swift_lint",
         adapters = {"lint": ["swift"]},
-        config = config(suffixes = [".swift-format", ".json"], tier_active = True),
+        config = config(suffixes = [".swift-format", ".json"], ships_config = True),
         support = [
             row(
                 capability = "lint",

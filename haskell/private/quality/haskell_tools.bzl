@@ -18,7 +18,7 @@ TOOLS = [
             comment = "#",
             init_order = 7,
             family = "haskell",
-            tier_active = True,
+            ships_config = True,
         ),
         support = [
             row(
@@ -32,7 +32,7 @@ TOOLS = [
     tool(
         id = "ormolu",
         adapters = {"format": ["haskell"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "format",

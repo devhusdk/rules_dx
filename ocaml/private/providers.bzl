@@ -22,22 +22,15 @@ def cmt_entries(srcs, cmts, cmtis):
         cmti = cmti,
     )]
 
-STANDARD_WARNING_OPTS = ["-w", "-a+5+8+10+11+14+16+21+23+26+51+53+57+71+73"]
-
-STRICT_WARNING_OPTS = ["-w", "+a-4-42-70"]
+WARNING_OPTS = ["-w", "+a-4-42-70"]
 
 WARNINGS_AS_ERRORS_OPTS = ["-warn-error", "+a"]
 
-PROFILE_WARNING_OPTS = select({
-    Label("//config:config_tier_strict"): STRICT_WARNING_OPTS,
-    "//conditions:default": STANDARD_WARNING_OPTS,
-})
-
-def profile_warning_opts(opts):
-    """Returns opts with the warning set of the config tier added unless the target sets its own -w."""
+def warning_opts(opts):
+    """Returns opts with the default warning set added unless the target sets its own -w."""
     if type(opts) == "list" and "-w" in opts:
         return opts
-    return opts + PROFILE_WARNING_OPTS
+    return opts + WARNING_OPTS
 
 def bin_annot_opts(opts):
     """Returns opts with -bin-annot added unless the target sets -no-bin-annot or already has -bin-annot."""

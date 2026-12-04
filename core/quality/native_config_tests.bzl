@@ -13,7 +13,7 @@ load(
     "native_config_extension",
     "native_config_extensions",
     "native_config_scratch_rel",
-    "tier_base_dirs",
+    "base_dirs",
 )
 
 visibility("private")
@@ -40,8 +40,8 @@ def native_config_unit_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "tier_base_dirs binds file tools with tier targets only",
-                [tool in tier_base_dirs() for tool in ["actionlint", "clippy", "prettier", "kubeconform", "bicep", "ruff"]],
+                "base_dirs binds file tools that ship a config only",
+                [tool in base_dirs() for tool in ["actionlint", "clippy", "prettier", "kubeconform", "bicep", "ruff"]],
                 [False, False, False, False, True, True],
             ),
             expect_equal(
@@ -389,7 +389,7 @@ def native_config_unit_tests(name):
                 [".prettierrc", "", "", "", True],
             ),
             expect_equal(
-                "missing_required_config_error leaves tools with a tier base and bound tools alone",
+                "missing_required_config_error leaves tools with a shipped config and bound tools alone",
                 [
                     missing_required_config_error(tool, {})
                     for tool in ["biome", "buildifier", "eslint", "graphql_eslint", "ruff", "ty", "vale"]

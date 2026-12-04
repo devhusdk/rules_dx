@@ -438,7 +438,7 @@ fn zanuda_behavior(
     let out = argv.len() - 2;
     assert_eq!(argv[out], OsString::from("-ordjsonl"));
     let off = |lint: &str| argv.contains(&OsString::from(format!("-no-{lint}")));
-    assert!(off("camel_cased_types") && !off("exc_error_swallowing"));
+    assert!(!off("camel_cased_types") && !off("exc_error_swallowing"));
     let list = std::fs::read_to_string(&argv[2]).expect("read the list");
     let mut report = String::new();
     let mut crash = false;
@@ -636,19 +636,10 @@ pub(super) fn zig_ast_check_runs_one_process_per_file_and_never_trusts_a_failed_
 }
 
 #[test]
-pub(super) fn zig_ast_check_runs_the_guard_on_the_strict_tier_only() {
+pub(super) fn zig_ast_check_runs_the_guard() {
     let banned = "fn f() void {\n    g() catch unreachable;\n}\n";
-    let standard = backend_for("zig_ast_check", plain_tool(), zig_ast_check_behavior);
-    assert_eq!(
-        standard
-            .diagnose("zig_ast_check", "lint", &single("a.zig", banned))
-            .expect("check"),
-        [] as [quality_result::proto::Diagnostic; 0]
-    );
-    let mut tool = plain_tool();
-    tool.args = vec!["strict".to_owned()];
-    let strict = backend_for("zig_ast_check", tool, zig_ast_check_behavior);
-    let found = strict
+    let backend = backend_for("zig_ast_check", plain_tool(), zig_ast_check_behavior);
+    let found = backend
         .diagnose("zig_ast_check", "lint", &single("a.zig", banned))
         .expect("check");
     assert_eq!(found.len(), 1, "{found:?}");
@@ -660,7 +651,7 @@ pub(super) fn zig_ast_check_runs_the_guard_on_the_strict_tier_only() {
     );
     let clean = "fn f() !void {\n    try g();\n}\n";
     assert_eq!(
-        strict
+        backend
             .diagnose("zig_ast_check", "lint", &single("a.zig", clean))
             .expect("check"),
         [] as [quality_result::proto::Diagnostic; 0]
@@ -1169,7 +1160,7 @@ pub(super) fn perltidy_fix_keeps_a_file_it_could_not_parse() {
     assert_eq!(kept, broken);
 }
 
-const PERLCRITIC_PROFILE: &str = "core/quality/tiers/perlcritic/strict.perlcriticrc";
+const PERLCRITIC_PROFILE: &str = "core/quality/configs/perlcritic/config.perlcriticrc";
 
 fn perlcritic_behavior(
     argv: &[OsString],
@@ -1564,7 +1555,7 @@ fn mix_format_names_bound_config(
         .position(|arg| arg == "--dot-formatter")
         .expect("mix names its formatter file");
     let config = Path::new(&argv[at + 1]);
-    assert!(config.ends_with("core/quality/tiers/mix_format/standard.exs"));
+    assert!(config.ends_with("core/quality/configs/mix_format/config.exs"));
     assert_eq!(
         std::fs::read(config).expect("staged"),
         b"[line_length: 98]\n"
@@ -1579,9 +1570,9 @@ fn mix_format_names_bound_config(
 #[test]
 pub(super) fn mix_format_reads_only_the_bound_formatter_file() {
     let tool = RealTool {
-        config_rel: Some("core/quality/tiers/mix_format/standard.exs".to_owned()),
+        config_rel: Some("core/quality/configs/mix_format/config.exs".to_owned()),
         tool_files: vec![(
-            "core/quality/tiers/mix_format/standard.exs".to_owned(),
+            "core/quality/configs/mix_format/config.exs".to_owned(),
             b"[line_length: 98]\n".to_vec(),
         )],
         ..plain_tool()

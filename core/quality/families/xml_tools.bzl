@@ -8,7 +8,7 @@ TOOLS = [
     tool(
         id = "xml_check",
         adapters = {"lint": ["xml"]},
-        config = config(kind = "none", tier_active = True),
+        config = config(kind = "none", ships_config = True),
         support = [
             row(
                 capability = "lint",

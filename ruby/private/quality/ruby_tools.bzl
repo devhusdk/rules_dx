@@ -8,7 +8,7 @@ TOOLS = [
         adapters = {"format": ["ruby"], "lint": ["ruby"]},
         config = config(
             suffixes = [".yml", ".yaml"],
-            tier_active = True,
+            ships_config = True,
             suppressions = ["rubocop:disable"],
             suppression_extensions = [".rake", ".rb"],
         ),

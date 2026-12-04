@@ -132,17 +132,16 @@ The default policy selects these tools for the `ocaml` family:
   with `-stop-after typing` and writes only to a scratch directory. Modules
   that use a ppx rewriter are not checked.
 
-## Quality tiers
+## Quality config
 
-`ocaml_module` and `ocaml_signature` compile with the warning set of
-`config_tier`, and every warning is an error.
+`ocaml_module` and `ocaml_signature` compile with the rules_dx warning set,
+and every warning is an error.
 
-| Tier | Compiler warnings | `zanuda` |
-| --- | --- | --- |
-| `standard` | Only the bug warnings: 5, 8, 10, 11, 14, 16, 21, 23, 26, 51, 53, 57, 71 and 73 | Lints that find bugs, such as `physical_equality`, `exc_error_swallowing` and `wrong_ignoring` |
-| `strict` | `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree` |
+| Compiler warnings | `zanuda` |
+| --- | --- |
+| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree` |
 
-A target that sets its own `-w` replaces the tier's warning set.
+A target that sets its own `-w` replaces the rules_dx warning set.
 
 ## Coverage
 

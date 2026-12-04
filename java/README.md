@@ -45,19 +45,18 @@ package path has no Java root, the build fails and asks you to set
 private methods, fields, locals, parameters and assignments as info. See the
 [quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 
-### Tiers
+### Shipped config
 
-| Tier | `javac` | `pmd` | `spotbugs` |
-| --- | --- | --- | --- |
-| `standard` | Compile flags above, plus Error Prone's default error checks | Error-prone and best-practice rules that find bugs | Ranks 1 to 14 at medium and high confidence, default analysis effort |
-| `strict` | Compile flags above plus `-Xlint:all,-processing` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `OnlyOneReturn` (forbids early returns), `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
+| `javac` | `pmd` | `spotbugs` |
+| --- | --- | --- |
+| Compile flags above plus `-Xlint:all,-processing` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every rule in every PMD category except `AtLeastOneConstructor`, `OnlyOneReturn` (forbids early returns), `LocalVariableDeclarationShouldBeAtStartOfBlock` (contradicts `PrematureDeclaration`), `LoosePackageCoupling` (needs a package list) and `WrongTestAnnotation` (by default it accepts only JUnit Jupiter) | Every rank and confidence, with maximum analysis effort |
 
-Strict Error Prone leaves out checks for libraries you may not use (nullness
+Error Prone leaves out checks for libraries you may not use (nullness
 annotations, Android, Dagger, Guice, Flogger, Mockito, Truth, AutoValue),
 checks that need an Android API level or the errorprone annotations library,
 and `Var`, `Varifier`, `UnnecessaryFinal` and `MissingDefault`, which contradict
-other strict rules. A `-Xep:Check:OFF` or `-Xep:Check:ERROR` in your `javacopts`
-overrides the tier for that check.
+other enabled rules. A `-Xep:Check:OFF` or `-Xep:Check:ERROR` in your `javacopts`
+overrides the shipped setting for that check.
 
 ### Warnings
 

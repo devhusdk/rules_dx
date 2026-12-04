@@ -106,7 +106,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let Some(config) = call.config else {
                 return Err(execution(
                     call.tool_id,
-                    "perlcritic needs a profile; the tier binds one".to_owned(),
+                    "perlcritic needs a profile; dx binds one".to_owned(),
                 ));
             };
             let (refs, names) = paths(call);

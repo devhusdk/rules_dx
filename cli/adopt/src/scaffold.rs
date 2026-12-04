@@ -327,7 +327,6 @@ pub fn render_release_caller() -> String {
 
 #[derive(Clone, Debug, Default)]
 pub struct EditorTools {
-    pub strict: bool,
     pub ruff_config: String,
     pub eslint_config: String,
     pub stylelint_config: String,
@@ -335,8 +334,7 @@ pub struct EditorTools {
     pub selected: Option<BTreeSet<String>>,
 }
 
-const GOPLS_STANDARD: &str = include_str!("../../../core/quality/tiers/gopls/gopls_standard.json");
-const GOPLS_STRICT: &str = include_str!("../../../core/quality/tiers/gopls/gopls_strict.json");
+const GOPLS: &str = include_str!("../../../core/quality/configs/gopls/gopls.json");
 
 impl EditorTools {
     fn is_selected(&self, tool: &str) -> bool {
@@ -347,9 +345,6 @@ impl EditorTools {
         let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
             detail: error.to_string(),
         })?;
-        let strict = config
-            .as_ref()
-            .is_some_and(|config| config.tier == Some(dx_config::Tier::Strict));
         let root_file = |names: &[&str]| {
             names
                 .iter()
@@ -366,7 +361,6 @@ impl EditorTools {
                 .map(|tool| tool.id.to_owned())
                 .collect();
         Ok(Self {
-            strict,
             ruff_config: root_file(&["ruff.toml", ".ruff.toml"]),
             eslint_config: root_file(&[
                 "eslint.config.mjs",
@@ -484,13 +478,8 @@ fn editor_settings_value(extensions: &BTreeSet<String>, tools: &EditorTools) -> 
         );
     }
     let mut go = serde_json::json!({"go.toolsManagement.checkForUpdates": "off"});
-    let gopls = if tools.strict {
-        GOPLS_STRICT
-    } else {
-        GOPLS_STANDARD
-    };
     if let (Some(go), Ok(serde_json::Value::Object(view))) =
-        (go.as_object_mut(), serde_json::from_str(gopls))
+        (go.as_object_mut(), serde_json::from_str(GOPLS))
     {
         go.extend(view);
     }
@@ -1839,29 +1828,23 @@ mod tests {
     }
 
     #[test]
-    fn go_files_get_the_gopls_tier_view() {
+    fn go_files_get_the_gopls_view() {
         let go: std::collections::BTreeSet<String> = [".go".to_owned()].into();
-        let standard: serde_json::Value =
+        let settings: serde_json::Value =
             serde_json::from_str(&render_editor_settings(&go, &EditorTools::default()))
                 .expect("json");
-        let strict_tools = EditorTools {
-            strict: true,
-            ..EditorTools::default()
-        };
-        let strict: serde_json::Value =
-            serde_json::from_str(&render_editor_settings(&go, &strict_tools)).expect("json");
-        assert_eq!(standard["ui.diagnostic.staticcheck"], true);
-        assert_eq!(standard["ui.diagnostic.analyses"]["shadow"], false);
-        assert_eq!(strict["ui.diagnostic.analyses"]["shadow"], true);
-        assert!(standard.get("go.vetFlags").is_none());
-        let none = render_editor_settings(&std::collections::BTreeSet::new(), &strict_tools);
+        assert_eq!(settings["ui.diagnostic.staticcheck"], true);
+        assert_eq!(settings["ui.diagnostic.analyses"]["shadow"], true);
+        assert!(settings.get("go.vetFlags").is_none());
+        let none =
+            render_editor_settings(&std::collections::BTreeSet::new(), &EditorTools::default());
         assert!(!none.contains("ui.diagnostic"), "{none}");
     }
 
     #[test]
     fn broken_dx_toml_is_an_error() {
         let root = dx_test_scratch::scratch("broken-dx-toml").unwrap();
-        std::fs::write(root.path().join("dx.toml"), "tier = [").expect("write");
+        std::fs::write(root.path().join("dx.toml"), "schema_version = [").expect("write");
         let error = EditorTools::detect(root.path()).expect_err("broken");
         assert!(error.to_string().starts_with("dx.toml: "), "{error}");
         let error = super::plan_init_files_at(root.path(), "demo", None).expect_err("broken");
@@ -2119,9 +2102,9 @@ mod tests {
             "${workspaceFolder}/eslint.config.mjs"
         );
         let gopls: serde_json::Value =
-            serde_json::from_str(super::GOPLS_STANDARD).expect("tier json");
-        for (key, tier) in gopls.as_object().into_iter().flatten() {
-            assert_eq!(&root[key.as_str()], tier, "{key}");
+            serde_json::from_str(super::GOPLS).expect("gopls json");
+        for (key, view) in gopls.as_object().into_iter().flatten() {
+            assert_eq!(&root[key.as_str()], view, "{key}");
         }
     }
 

@@ -8,7 +8,7 @@ TOOLS = [
     tool(
         id = "deadnix",
         adapters = {"lint": ["nix"]},
-        config = config(suffixes = [".txt"], tier_active = True, tier_base = False),
+        config = config(suffixes = [".txt"], ships_config = True, binds_base = False),
         support = [
             row(
                 capability = "lint",

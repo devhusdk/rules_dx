@@ -7,18 +7,10 @@ fn problem(text: &str) -> SelectionProblem {
 }
 
 #[test]
-fn no_file_is_the_curated_strict_tier() {
+fn no_file_is_the_curated_selection() {
     let selection = effective(None).unwrap();
     assert_eq!(selection.families.len(), FAMILIES.len());
     assert_eq!(selection.families["rust"].format, ["rustfmt"]);
-    assert_eq!(selection.families["rust"].tier.as_str(), "strict");
-}
-
-#[test]
-fn a_standard_root_tier_opts_every_family_down() {
-    let config = parse("schema_version = 1\ntier = \"standard\"\n").unwrap();
-    let selection = effective(Some(&config)).unwrap();
-    assert_eq!(selection.families["rust"].tier.as_str(), "standard");
 }
 
 #[test]
@@ -42,13 +34,12 @@ fn curated_tools_are_known_tools() {
 #[test]
 fn a_family_override_replaces_one_capability() {
     let config = parse(
-        "schema_version = 1\ntier = \"strict\"\n[families.rust]\nlint = [\"typos\"]\n[families.go]\ndisabled = true\n",
+        "schema_version = 1\n[families.rust]\nlint = [\"typos\"]\n[families.go]\ndisabled = true\n",
     )
     .unwrap();
     let selection = effective(Some(&config)).unwrap();
     assert_eq!(selection.families["rust"].lint, ["typos"]);
     assert_eq!(selection.families["rust"].format, ["rustfmt"]);
-    assert_eq!(selection.families["rust"].tier.as_str(), "strict");
     assert!(!selection.families.contains_key("go"));
     assert_eq!(selection.disabled, ["go".to_owned()].into());
 }
@@ -69,7 +60,6 @@ fn an_opt_in_family_runs_only_the_tools_it_names() {
     let selection = effective(Some(&config)).unwrap();
     assert_eq!(selection.families["lua"].format, ["stylua"]);
     assert_eq!(selection.families["lua"].lint, [] as [String; 0]);
-    assert_eq!(selection.families["lua"].tier.as_str(), "strict");
     assert_eq!(selection.families["flatbuffers"].lint, ["flatc"]);
     let unlisted = effective(None).unwrap();
     assert!(!unlisted.families.contains_key("lua"));
@@ -88,35 +78,6 @@ fn an_unknown_tool_gets_a_hint() {
     assert!(error.to_string().contains("did you mean `clippy`?"));
     let error = problem("schema_version = 1\n[families.rust]\nlint = [\"zzzzzzzzzz\"]\n");
     assert!(!error.to_string().contains("did you mean"));
-}
-
-#[test]
-fn two_tiers_on_one_shared_tool_conflict() {
-    let error = problem(
-        "schema_version = 1\n[families.go]\ntier = \"standard\"\nlint = [\"yamllint\"]\n[families.rust]\nlint = [\"yamllint\"]\n",
-    );
-    let text = error.to_string();
-    assert!(text.contains("`yamllint`"), "{text}");
-    assert!(
-        text.contains("`go` (standard)") && text.contains("`rust` (strict)"),
-        "{text}"
-    );
-    assert!(text.contains("the same `tier`"), "{text}");
-}
-
-#[test]
-fn cross_family_tools_follow_the_root_tier() {
-    let config = parse(
-        "schema_version = 1\n[families.go]\ntier = \"strict\"\n[families.rust]\ntier = \"standard\"\n",
-    )
-    .unwrap();
-    assert!(effective(Some(&config)).is_ok());
-}
-
-#[test]
-fn a_tier_on_one_iac_family_loads() {
-    let config = parse("schema_version = 1\n[families.helm]\ntier = \"standard\"\n").unwrap();
-    assert!(effective(Some(&config)).is_ok());
 }
 
 #[test]

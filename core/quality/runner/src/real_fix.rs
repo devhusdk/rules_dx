@@ -6,7 +6,7 @@ use quality_adapter::launch::ResolvedTool;
 
 use super::{
     BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
-    Scratch, cleaned, execution, fresh_scratch, hint_dir, missing_tier_base, write_all,
+    Scratch, cleaned, execution, fresh_scratch, hint_dir, missing_base, write_all,
 };
 
 #[cfg(test)]
@@ -465,7 +465,7 @@ fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, 
         _ if keeps_unchanged(tool_id) => Ok(Route::Keep),
         "graphql_eslint" => match tool.config_rel {
             Some(_) => Ok(Route::Keep),
-            None => Err(missing_tier_base(tool_id)),
+            None => Err(missing_base(tool_id)),
         },
         "rubocop" | "biome" => spec(capability == "format"),
         "bicep" | "buf" | "djlint" | "psscriptanalyzer" | "prettier" | "remark" | "opa" => {
@@ -927,7 +927,7 @@ impl RealBackend {
             Route::Rustfmt => self.rustfmt_fix_invocation(tool, refs, scratch),
             Route::Scalafix => {
                 let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
-                    return Err(missing_tier_base(tool_id));
+                    return Err(missing_base(tool_id));
                 };
                 let classpath = Self::scalafix_classpath(tool_id, tool, scratch)?;
                 let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
@@ -942,7 +942,7 @@ impl RealBackend {
             Route::AnsibleLint => self.ansible_fix_invocation(tool_id, tool, refs, scratch),
             Route::Sqlfluff => {
                 let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
-                    return Err(missing_tier_base(tool_id));
+                    return Err(missing_base(tool_id));
                 };
                 Ok(commands::sqlfluff_format_fix(
                     &tool.binary,
@@ -987,7 +987,7 @@ impl RealBackend {
         scratch: &Scratch,
     ) -> Result<Outcome, RunnerError> {
         let Some(config) = self.config_abs(tool_id, tool, scratch)? else {
-            return Err(missing_tier_base(tool_id));
+            return Err(missing_base(tool_id));
         };
         let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, &config, refs)?;
         for file in refs {
@@ -1270,7 +1270,7 @@ impl RealBackend {
             FixConfig::Required => {
                 let config = self.config_abs(tool_id, tool, scratch)?;
                 let Some(cfg) = config.as_deref() else {
-                    return Err(missing_tier_base(tool_id));
+                    return Err(missing_base(tool_id));
                 };
                 match tool_id {
                     "eslint" => {

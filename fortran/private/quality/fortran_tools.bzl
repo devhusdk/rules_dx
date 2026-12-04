@@ -10,7 +10,7 @@ TOOLS = [
     tool(
         id = "fortitude",
         adapters = {"lint": ["fortran"]},
-        config = config(suffixes = [".toml"], tier_active = True),
+        config = config(suffixes = [".toml"], ships_config = True),
         severity = severity(
             categories = {
                 "C": "error",

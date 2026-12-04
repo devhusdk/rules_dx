@@ -112,7 +112,7 @@ public final class JavacCheck {
         index++;
       }
       boolean werror = options.removeIf("-Werror"::equals);
-      // -Xep flags are plugin arguments, not javac options; they follow the tier flags so a
+      // -Xep flags are plugin arguments, not javac options; they follow the config flags so a
       // consumer's own -Xep:Check:OFF wins.
       List<String> consumerFlags = options.stream().filter(o -> o.startsWith("-Xep")).toList();
       options.removeAll(consumerFlags);

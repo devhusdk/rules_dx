@@ -4,7 +4,7 @@ use std::path::{Component, Path};
 use super::packages::PackageCache;
 use super::{QueryFailure, ResolveError, RuleGraph};
 
-pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
+pub(in crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
     if raw.is_empty() {
         return Err(ResolveError::EmptyScope);
     }
@@ -72,8 +72,8 @@ pub fn first_line(bytes: &[u8]) -> String {
     dx_output::first_diagnostic_line(bytes, 300, "no Bazel diagnostic")
 }
 
-pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
-    let text = std::str::from_utf8(stdout).ok().ok_or_else(|| {
+pub(in crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
+    let text = core::str::from_utf8(stdout).ok().ok_or_else(|| {
         ResolveError::query(
             label,
             QueryFailure::Output {
@@ -93,19 +93,19 @@ pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, Re
 }
 
 #[derive(Clone)]
-pub(crate) struct FileScope {
-    pub(crate) scope: String,
-    pub(crate) label: String,
+pub(in crate) struct FileScope {
+    pub(in crate) scope: String,
+    pub(in crate) label: String,
 }
 
-pub(crate) struct ClassifiedScopes {
-    pub(crate) labels: Vec<String>,
-    pub(crate) files: Vec<FileScope>,
-    pub(crate) patterns: Vec<String>,
-    pub(crate) paths: Vec<String>,
+pub(in crate) struct ClassifiedScopes {
+    pub(in crate) labels: Vec<String>,
+    pub(in crate) files: Vec<FileScope>,
+    pub(in crate) patterns: Vec<String>,
+    pub(in crate) paths: Vec<String>,
 }
 
-pub(crate) fn classify_scopes(
+pub(in crate) fn classify_scopes(
     scopes: &[String],
     workspace: &Path,
     cache: &mut PackageCache,
@@ -113,7 +113,7 @@ pub(crate) fn classify_scopes(
     classify(scopes, workspace, cache, false)
 }
 
-pub(crate) fn classify_generate_scopes(
+pub(in crate) fn classify_generate_scopes(
     scopes: &[String],
     workspace: &Path,
 ) -> Result<Vec<String>, ResolveError> {
@@ -153,7 +153,7 @@ pub(crate) fn classify_generate_scopes(
     Ok(targets)
 }
 
-pub(crate) fn classify_run_scopes(
+pub(in crate) fn classify_run_scopes(
     scopes: &[String],
     workspace: &Path,
     cache: &mut PackageCache,
@@ -343,7 +343,7 @@ fn no_owner_error(files: &[FileScope]) -> ResolveError {
     }
 }
 
-pub(crate) fn owners_in_graph(
+pub(in crate) fn owners_in_graph(
     files: &[FileScope],
     graph: &RuleGraph,
 ) -> Result<Vec<String>, ResolveError> {
@@ -492,7 +492,7 @@ mod tests {
                 "query",
                 "--keep_going",
                 "--output=streamed_jsonproto",
-                "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,size,tags,upstream",
+                "--proto:output_rule_attrs=aspect_hints,beam,beam_files_dir,crate,dx_tfm_variants,generator_name,size,tags,upstream",
                 "--noproto:default_values",
                 "--noproto:locations",
                 "--noproto:instantiation_stack",

@@ -1,6 +1,158 @@
 #[cfg(test)]
 mod tests {
     use dx_adopt::dependency_sets::Ecosystem;
+    use dx_adopt::dependency_sets;
+    use dx_adopt::lock_hubs;
+    use dx_audit::advisory_fetch;
+    use dx_plan::args;
+    use std::fs;
+    use super::super::audit_live_tests::{AuditRunner, seed_yanked, write_advisory, write_cached};
+    use super::super::test_support::Harness;
+    use super::super::test_support::{event_kinds, json_events};
+    use std::path::Path;
+
+    const PYPROJECT: &str = r#"
+[project]
+name = "project"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["anyio>=4"]
+"#;
+    const UV_LOCK: &str = r#"
+version = 1
+requires-python = ">=3.9"
+
+[[package]]
+name = "anyio"
+version = "4.0.0"
+source = { registry = "https://pypi.org/simple" }
+"#;
+    const NO_ADVISORIES: &str = "[]";
+    const DJANGO_ADVISORY: &str = r#"[{
+        "id": "PYSEC-2021-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "PyPI", "name": "Django"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "3.2"}, {"fixed": "3.2.5"}]}]
+        }]
+    }]"#;
+    const SQLPARSE_ADVISORY: &str = r#"[{
+        "id": "PYSEC-2021-0002",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "PyPI", "name": "SQLParse"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.4.4"}]}]
+        }]
+    }]"#;
+    const REACT_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
+    const REACT_ADVISORY: &str = r#"[{
+        "id": "GHSA-react-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "npm", "name": "react"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "18.0.0"}, {"fixed": "18.3.0"}]}]
+        }]
+    }]"#;
+    const GEMFILE_LOCK: &str = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.2.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rack\n";
+    const RACK_ADVISORY: &str = r#"[{
+        "id": "GHSA-rack-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "RubyGems", "name": "rack"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.2.8"}]}]
+        }]
+    }]"#;
+    const COMPOSER_MODULE: &str = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//apps/php:vendor.lock.json\")\n";
+    const COMPOSER_LOCK: &str = r#"{"packages": [{"name": "psr/http-message", "version": "v2.0", "dist": {"reference": "402d35bc"}}], "packages-dev": []}"#;
+    const COMPOSER_ADVISORY: &str = r#"[{
+        "id": "GHSA-psr-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Packagist", "name": "psr/http-message"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "2.1.0"}]}]
+        }]
+    }]"#;
+    const OPAM_ADVISORY: &str = r#"[{
+        "id": "OSV-OPAM-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "opam", "name": "astring"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.8.6"}]}]
+        }]
+    }]"#;
+    const SMALLVEC_LOCK: &str = "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"smallvec\"]\n\n[[package]]\nname = \"smallvec\"\nversion = \"1.6.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"fe0f37c9e8f3c5a4a66ad655a93c74daac4ad00c441533bf5c6e7990bb42604e\"\n";
+    const SMALLVEC_ADVISORY: &str = r#"[{
+        "id": "RUSTSEC-2021-0003",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "crates.io", "name": "smallvec"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "1.6.0"}, {"fixed": "1.6.1"}]}]
+        }]
+    }]"#;
+    const PUB_ADVISORY: &str = r#"[{
+        "id": "GHSA-pub-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Pub", "name": "http"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "0.13.3"}]}]
+        }]
+    }]"#;
+    const SWIFT_MODULE: &str = "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//apps/swift:deps.lock.json\")\n";
+    const SWIFT_ADVISORY: &str = r#"[{
+        "id": "GHSA-swift-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "SwiftURL", "name": "github.com/apple/swift-argument-parser"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.8.3"}]}]
+        }]
+    }]"#;
+    const HEX_ADVISORY: &str = r#"[{
+        "id": "GHSA-hex-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Hex", "name": "plug"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.15.1"}]}]
+        }]
+    }]"#;
+    const MAVEN_ADVISORY: &str = r#"[{
+        "id": "GHSA-maven-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Maven", "name": "com.example:lib"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
+        }]
+    }]"#;
+    const NUGET_ADVISORY: &str = r#"[{
+        "id": "GHSA-nuget-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "NuGet", "name": "Example.Lib"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
+        }]
+    }]"#;
+    const GO_ADVISORY: &str = r#"[{
+        "id": "GHSA-go-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Go", "name": "github.com/example/lib"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}]
+        }]
+    }]"#;
+    const CPANSA: &str = "{\"Mojolicious\":{\"distribution\":\"Mojolicious\",\"advisories\":[{\"id\":\"CPANSA-Mojolicious-2018-03\",\"affected_versions\":[\">=7.0,<7.58\"],\"fixed_versions\":[\">=7.58\"],\"severity\":\"high\"}]}}";
+    const HACKAGE_ADVISORY: &str = r#"[{
+        "id": "HSEC-2026-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Hackage", "name": "safe"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.3.22"}]}]
+        }]
+    }]"#;
+    const DEBIAN_REPORT: &str = r#"{"SchemaVersion":2,"ArtifactType":"container_image","Results":[
+        {"Target":"layout (debian 11.6)","Class":"os-pkgs","Type":"debian","Vulnerabilities":[
+        {"VulnerabilityID":"CVE-2022-3602","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"},
+        {"VulnerabilityID":"CVE-2023-0286","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"}]}]}"#;
+    const MEDIUM_REPORT: &str = r#"{"Results":[{"Vulnerabilities":[
+        {"VulnerabilityID":"CVE-2024-0003","PkgName":"zlib1g","InstalledVersion":"1.2.11","Severity":"MEDIUM"}]}]}"#;
 
     fn manifest_of(ecosystem: Ecosystem) -> &'static str {
         ecosystem.manifest_name()
@@ -14,11 +166,6 @@ mod tests {
             .expect("registry name")
     }
 
-    use super::super::audit_live_tests::{AuditRunner, seed_yanked, write_advisory, write_cached};
-    use super::super::test_support::Harness;
-    use super::super::test_support::{event_kinds, json_events};
-    use std::path::Path;
-
     fn uv_module() -> String {
         let v0 = manifest_of(Ecosystem::Uv);
         let v1 = Ecosystem::Uv.lockfile();
@@ -27,26 +174,8 @@ mod tests {
         )
     }
 
-    const PYPROJECT: &str = r#"
-[project]
-name = "project"
-version = "0.1.0"
-requires-python = ">=3.9"
-dependencies = ["anyio>=4"]
-"#;
-
-    const UV_LOCK: &str = r#"
-version = 1
-requires-python = ">=3.9"
-
-[[package]]
-name = "anyio"
-version = "4.0.0"
-source = { registry = "https://pypi.org/simple" }
-"#;
-
     fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
-        use std::sync::atomic::{AtomicU64, Ordering};
+        use core::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let id = COUNTER.fetch_add(1, Ordering::SeqCst);
         let harness = Harness::new(&format!("audit-consumer-{name}-{id}"));
@@ -76,33 +205,13 @@ source = { registry = "https://pypi.org/simple" }
 
     fn run_with(argv: &[&str], runner: &AuditRunner, harness: &Harness) -> (i32, String, String) {
         let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
-        let invocation = dx_plan::args::parse(&words).expect("parse");
+        let invocation = args::parse(&words).expect("parse");
         harness.execute_with(&invocation, runner)
     }
 
     fn clean_runner() -> AuditRunner {
         AuditRunner::clean()
     }
-
-    const NO_ADVISORIES: &str = "[]";
-
-    const DJANGO_ADVISORY: &str = r#"[{
-        "id": "PYSEC-2021-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "PyPI", "name": "Django"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "3.2"}, {"fixed": "3.2.5"}]}]
-        }]
-    }]"#;
-
-    const SQLPARSE_ADVISORY: &str = r#"[{
-        "id": "PYSEC-2021-0002",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "PyPI", "name": "SQLParse"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.4.4"}]}]
-        }]
-    }]"#;
 
     fn lock_with(packages: &str) -> String {
         format!(
@@ -136,7 +245,7 @@ source = { registry = "https://pypi.org/simple" }
         argv.extend_from_slice(&["--report", "sarif=audit.sarif"]);
         let (code, out, err) = run_with(&argv, &runner, &harness);
         let sarif =
-            std::fs::read_to_string(harness.workspace.join("audit.sarif")).unwrap_or_default();
+            fs::read_to_string(harness.workspace.join("audit.sarif")).unwrap_or_default();
         (code, format!("{out}{sarif}"), err)
     }
 
@@ -146,7 +255,7 @@ source = { registry = "https://pypi.org/simple" }
         write_advisory(&harness, "pypi", NO_ADVISORIES);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "--output=json"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(out.contains("audit_security_clean"), "{out}");
         assert!(!out.contains("no advisory coverage"), "{out}");
         for phantom in [
@@ -166,7 +275,7 @@ source = { registry = "https://pypi.org/simple" }
     fn consumer_detects_a_vulnerable_direct_package() {
         let lock = lock_with(&registry_package("django", "3.2.0"));
         let (code, out, err) = audited("direct", &lock, Some(DJANGO_ADVISORY), &[]);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("1 vulnerability findings"), "{out}");
         assert!(out.contains("vuln/PYSEC-2021-0001"), "{out}");
         assert!(
@@ -193,7 +302,7 @@ source = { registry = "https://pypi.org/simple" }
             Some(SQLPARSE_ADVISORY),
             &[],
         );
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(
             out.contains("sqlparse@0.4.1 vulnerable to PYSEC-2021-0002"),
             "{out}"
@@ -213,7 +322,7 @@ source = { registry = "https://pypi.org/simple" }
             SQLPARSE_ADVISORY.trim_start_matches('[')
         );
         let (code, out, err) = audited("patched", &lock_with(&packages), Some(&combined), &[]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(out.contains("audit_security_clean"), "{out}");
         assert!(!out.contains("vuln/"), "{out}");
     }
@@ -234,7 +343,7 @@ source = { registry = "https://pypi.org/simple" }
             &harness,
         );
         let all = format!("{out}{err}");
-        assert_ne!(code, 0, "{all}");
+        assert_ne!(code, 0_i32, "{all}");
         assert!(all.contains("vuln/PYSEC-2021-0001"), "{all}");
         assert!(!all.contains("audit_security_clean"), "{all}");
     }
@@ -243,7 +352,7 @@ source = { registry = "https://pypi.org/simple" }
     fn consumer_missing_advisories_fail_and_name_the_offline_requirement() {
         let lock = lock_with(&registry_package("django", "3.2.5"));
         let (code, out, err) = audited("missing", &lock, None, &["--offline"]);
-        assert_ne!(code, 0, "{out}{err}");
+        assert_ne!(code, 0_i32, "{out}{err}");
         assert!(out.contains("failed to assess pypi-frontend"), "{out}{err}");
         assert!(out.contains("offline_required"), "{out}{err}");
         assert!(out.contains("pypi advisories"), "{out}{err}");
@@ -252,7 +361,7 @@ source = { registry = "https://pypi.org/simple" }
     #[test]
     fn consumer_malformed_lock_is_incomplete() {
         let (code, out, err) = audited("malformed", "version = [", Some(NO_ADVISORIES), &[]);
-        assert_ne!(code, 0, "{out}{err}");
+        assert_ne!(code, 0_i32, "{out}{err}");
         assert!(out.contains(Ecosystem::Uv.lockfile()), "{out}{err}");
         assert!(!out.contains("audit_security_clean"), "{out}");
     }
@@ -281,7 +390,7 @@ source = { registry = "https://pypi.org/simple" }
                 registry_package("django", "3.2.5")
             );
             let (code, out, err) = audited(case, &lock_with(&packages), Some(NO_ADVISORIES), &[]);
-            assert_ne!(code, 0, "{case}: {out}{err}");
+            assert_ne!(code, 0_i32, "{case}: {out}{err}");
             assert!(out.contains(reason), "{case}: {out}{err}");
             assert!(!out.contains("audit_security_clean"), "{case}: {out}");
         }
@@ -291,7 +400,7 @@ source = { registry = "https://pypi.org/simple" }
     fn consumer_unparseable_locked_version_is_incomplete() {
         let lock = lock_with(&registry_package("django", "banana"));
         let (code, out, err) = audited("version", &lock, Some(DJANGO_ADVISORY), &[]);
-        assert_ne!(code, 0, "{out}{err}");
+        assert_ne!(code, 0_i32, "{out}{err}");
         assert!(out.contains("unsupported version syntax"), "{out}{err}");
     }
 
@@ -315,7 +424,7 @@ source = { registry = "https://pypi.org/simple" }
             &runner,
             &harness,
         );
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(!out.contains("vuln/PYSEC"), "{out}");
     }
 
@@ -342,21 +451,21 @@ source = { registry = "https://pypi.org/simple" }
             "2999-01-01",
         ];
         let (code, out, err) = run_with(&accept, &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
-        let written = std::fs::read_to_string(harness.workspace.join("security.toml"))
+        assert_eq!(code, 0_i32, "{out}{err}");
+        let written = fs::read_to_string(harness.workspace.join("security.toml"))
             .expect("security.toml");
         assert!(written.starts_with(before), "{written}");
         assert!(written.contains("versions = \"=3.2.0\""), "{written}");
-        let (code, out, err) = run_with(
+        let (code_19, out_18, err_18) = run_with(
             &["security", "--output=json", "pypi-frontend"],
             &runner,
             &harness,
         );
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("vuln/PYSEC"), "{out}");
-        let (code, out, err) = run_with(&accept, &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
-        let again = std::fs::read_to_string(harness.workspace.join("security.toml"))
+        assert_eq!(code_19, 0_i32, "{out_18}{err_18}");
+        assert!(!out_18.contains("vuln/PYSEC"), "{out_18}");
+        let (code_18, out_17, err_17) = run_with(&accept, &runner, &harness);
+        assert_eq!(code_18, 0_i32, "{out_17}{err_17}");
+        let again = fs::read_to_string(harness.workspace.join("security.toml"))
             .expect("security.toml");
         assert_eq!(again, written);
     }
@@ -381,7 +490,7 @@ source = { registry = "https://pypi.org/simple" }
             &runner,
             &harness,
         );
-        assert_ne!(code, 0, "{out}{err}");
+        assert_ne!(code, 0_i32, "{out}{err}");
         assert!(!harness.workspace.join("security.toml").exists());
     }
 
@@ -400,10 +509,10 @@ source = { registry = "https://pypi.org/simple" }
             &runner,
             &harness,
         );
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(!out.contains("PYSEC"), "{out}");
-        let runner = clean_runner();
-        let (code, out, err) = run_with(
+        let runner_5 = clean_runner();
+        let (code_17, out_16, err_16) = run_with(
             &[
                 "security",
                 "--output=json",
@@ -411,11 +520,11 @@ source = { registry = "https://pypi.org/simple" }
                 "--report",
                 "sarif=select.sarif",
             ],
-            &runner,
+            &runner_5,
             &harness,
         );
-        assert_eq!(code, 1, "{out}{err}");
-        let sarif = std::fs::read_to_string(harness.workspace.join("select.sarif")).expect("sarif");
+        assert_eq!(code_17, 1_i32, "{out_16}{err_16}");
+        let sarif = fs::read_to_string(harness.workspace.join("select.sarif")).expect("sarif");
         assert!(
             sarif.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
             "{sarif}"
@@ -428,12 +537,12 @@ source = { registry = "https://pypi.org/simple" }
         let harness = consumer_harness("unknown", &uv_module(), true);
         let runner = clean_runner();
         let (code, _, err) = run_with(&["security", "cargo"], &runner, &harness);
-        assert_eq!(code, 2, "{err}");
+        assert_eq!(code, 2_i32, "{err}");
         assert!(err.contains("no owning dependency set"), "{err}");
-        let runner = clean_runner();
-        let (code, _, err) = run_with(&["security", "docs/cli/README.md"], &runner, &harness);
-        assert_eq!(code, 2, "{err}");
-        assert!(err.contains("no owning dependency set"), "{err}");
+        let runner_4 = clean_runner();
+        let (code_16, _, err_15) = run_with(&["security", "docs/cli/README.md"], &runner_4, &harness);
+        assert_eq!(code_16, 2_i32, "{err_15}");
+        assert!(err_15.contains("no owning dependency set"), "{err_15}");
     }
 
     #[test]
@@ -441,19 +550,19 @@ source = { registry = "https://pypi.org/simple" }
         let harness = consumer_harness("missing-lock", &uv_module(), false);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "--output=json"], &runner, &harness);
-        assert_ne!(code, 0, "{out}{err}");
+        assert_ne!(code, 0_i32, "{out}{err}");
         assert!(err.contains("failed to assess pypi-frontend"), "{err}");
         assert!(
             err.contains(&format!("apps/frontend/{}", Ecosystem::Uv.lockfile())),
             "{err}"
         );
-        let runner = clean_runner();
-        let (code, _, err) = run_with(&["license", "pypi-worker"], &runner, &harness);
-        assert_ne!(code, 0, "{err}");
-        assert!(err.contains("failed to assess pypi-worker"), "{err}");
+        let runner_3 = clean_runner();
+        let (code_15, _, err_14) = run_with(&["license", "pypi-worker"], &runner_3, &harness);
+        assert_ne!(code_15, 0_i32, "{err_14}");
+        assert!(err_14.contains("failed to assess pypi-worker"), "{err_14}");
         assert!(
-            err.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
-            "{err}"
+            err_14.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
+            "{err_14}"
         );
     }
 
@@ -462,7 +571,7 @@ source = { registry = "https://pypi.org/simple" }
     fn consumer_symlinked_lock_leaving_the_workspace_fails_in_both_families() {
         let harness = consumer_harness("escaping-lock", &uv_module(), false);
         let outside = harness.temp.join(Ecosystem::Uv.lockfile());
-        std::fs::write(&outside, UV_LOCK).unwrap();
+        fs::write(&outside, UV_LOCK).unwrap();
         for rel in [
             &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),
             &format!("services/worker/{}", Ecosystem::Uv.lockfile()),
@@ -471,22 +580,22 @@ source = { registry = "https://pypi.org/simple" }
         }
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "pypi-frontend"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(err.contains("failed to assess pypi-frontend"), "{err}");
         assert!(
             err.contains(&format!("apps/frontend/{}", Ecosystem::Uv.lockfile())),
             "{err}"
         );
         assert!(err.contains("leaves the workspace"), "{err}");
-        let runner = clean_runner();
-        let (code, out, err) = run_with(&["license", "pypi-worker"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
-        assert!(err.contains("failed to assess pypi-worker"), "{err}");
+        let runner_2 = clean_runner();
+        let (code_14, out_15, err_13) = run_with(&["license", "pypi-worker"], &runner_2, &harness);
+        assert_eq!(code_14, 1_i32, "{out_15}{err_13}");
+        assert!(err_13.contains("failed to assess pypi-worker"), "{err_13}");
         assert!(
-            err.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
-            "{err}"
+            err_13.contains(&format!("services/worker/{}", Ecosystem::Uv.lockfile())),
+            "{err_13}"
         );
-        assert!(err.contains("leaves the workspace"), "{err}");
+        assert!(err_13.contains("leaves the workspace"), "{err_13}");
     }
 
     #[cfg(unix)]
@@ -508,7 +617,7 @@ source = { registry = "https://pypi.org/simple" }
         }
         let runner = clean_runner();
         let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert_eq!(err, "", "{err}");
     }
 
@@ -517,7 +626,7 @@ source = { registry = "https://pypi.org/simple" }
         let harness = consumer_harness("license", &uv_module(), true);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         let events = json_events(&out);
         let kinds = event_kinds(&events);
         assert!(kinds.contains(&"notice"), "{out}");
@@ -527,7 +636,7 @@ source = { registry = "https://pypi.org/simple" }
     #[test]
     fn configured_and_builtin_selection_agree_on_names_and_scopes() {
         let registry =
-            dx_adopt::dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
+            dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
                 .expect("registry")
                 .expect("present");
         for selector in [
@@ -537,7 +646,7 @@ source = { registry = "https://pypi.org/simple" }
             "//...",
             "services/worker/...",
         ] {
-            let update = dx_adopt::dependency_sets::resolve(&registry, &[selector.to_owned()])
+            let update = dependency_sets::resolve(&registry, &[selector.to_owned()])
                 .expect("update resolves");
             let audit = dx_exec_audit::resolve_configured_audit_sets(
                 &registry,
@@ -559,7 +668,7 @@ source = { registry = "https://pypi.org/simple" }
     #[test]
     fn excluded_sets_and_secret_paths_are_skipped_unless_named() {
         let registry =
-            dx_adopt::dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
+            dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
                 .expect("registry")
                 .expect("present");
         let excludes = vec!["//services/...".to_owned()];
@@ -606,17 +715,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const REACT_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
-
-    const REACT_ADVISORY: &str = r#"[{
-        "id": "GHSA-react-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "npm", "name": "react"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "18.0.0"}, {"fixed": "18.3.0"}]}]
-        }]
-    }]"#;
-
     fn npm_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &npm_module(), false);
         harness.write_source(&format!("apps/web/{}", manifest_of(Ecosystem::Npm)), "{}\n");
@@ -637,7 +735,7 @@ source = { registry = "https://pypi.org/simple" }
             &runner,
             &harness,
         );
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/GHSA-react-0001"), "{out}");
         assert!(
             out.contains(&format!("apps/web/{}", Ecosystem::Npm.lockfile())),
@@ -650,13 +748,13 @@ source = { registry = "https://pypi.org/simple" }
              package = \"react\"\nset = \"frontend\"\nversions = \">=18.0.0\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) = run_with(
+        let (code_13, out_14, err_12) = run_with(
             &["security", "--output=json", "frontend"],
             &runner,
             &harness,
         );
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        assert_eq!(code_13, 0_i32, "{out_14}{err_12}");
+        assert!(!out_14.contains("vuln/GHSA"), "{out_14}");
     }
 
     #[test]
@@ -669,7 +767,7 @@ source = { registry = "https://pypi.org/simple" }
             &runner,
             &harness,
         );
-        assert_ne!(code, 0, "{out}{err}");
+        assert_ne!(code, 0_i32, "{out}{err}");
         assert!(out.contains("failed to assess frontend"), "{out}{err}");
         assert!(out.contains("npm advisories"), "{out}{err}");
         assert!(!out.contains("no advisory coverage"), "{out}");
@@ -682,7 +780,7 @@ source = { registry = "https://pypi.org/simple" }
         let runner = clean_runner();
         let (code, out, err) =
             run_with(&["license", "--output=json", "frontend"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("react"), "{code} {out}{err}");
         assert!(out.contains("UNKNOWN"), "{out}");
         harness.write_source(
@@ -691,29 +789,18 @@ source = { registry = "https://pypi.org/simple" }
              [[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\n\
              versions = \"18.2.0\"\ntext_present = true\n",
         );
-        let (code, out, err) =
+        let (code_12, out_13, err_11) =
             run_with(&["license", "--output=json", "frontend"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("UNKNOWN"), "{out}");
+        assert_eq!(code_12, 0_i32, "{out_13}{err_11}");
+        assert!(!out_13.contains("UNKNOWN"), "{out_13}");
     }
 
     fn pinned_module() -> String {
-        let lock = dx_adopt::lock_hubs::lock_of("ruby").expect("ruby lock");
+        let lock = lock_hubs::lock_of("ruby").expect("ruby lock");
         format!(
             "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//apps/rb:{lock}\")\n"
         )
     }
-
-    const GEMFILE_LOCK: &str = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.2.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rack\n";
-
-    const RACK_ADVISORY: &str = r#"[{
-        "id": "GHSA-rack-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "RubyGems", "name": "rack"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.2.8"}]}]
-        }]
-    }]"#;
 
     fn pinned_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &pinned_module(), false);
@@ -724,14 +811,14 @@ source = { registry = "https://pypi.org/simple" }
         harness.write_source(
             &format!(
                 "apps/rb/{}",
-                dx_adopt::dependency_sets::gemfile_lock().expect("state")
+                dependency_sets::gemfile_lock().expect("state")
             ),
             GEMFILE_LOCK,
         );
         harness.write_source(
             &format!(
                 "apps/rb/{}",
-                dx_adopt::lock_hubs::lock_of("ruby").expect("ruby lock")
+                lock_hubs::lock_of("ruby").expect("ruby lock")
             ),
             "{\"ecosystem\": \"ruby\", \"packages\": []}\n",
         );
@@ -744,12 +831,12 @@ source = { registry = "https://pypi.org/simple" }
         write_advisory(&harness, "rubygems", RACK_ADVISORY);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "--output=json", "gems"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/GHSA-rack-0001"), "{out}");
         assert!(
             out.contains(&format!(
                 "apps/rb/{}",
-                dx_adopt::dependency_sets::gemfile_lock().expect("state")
+                dependency_sets::gemfile_lock().expect("state")
             )),
             "{out}"
         );
@@ -760,23 +847,10 @@ source = { registry = "https://pypi.org/simple" }
              package = \"rack\"\nset = \"gems\"\nversions = \">= 2.0.0\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) = run_with(&["security", "--output=json", "gems"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        let (code_11, out_12, err_10) = run_with(&["security", "--output=json", "gems"], &runner, &harness);
+        assert_eq!(code_11, 0_i32, "{out_12}{err_10}");
+        assert!(!out_12.contains("vuln/GHSA"), "{out_12}");
     }
-
-    const COMPOSER_MODULE: &str = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//apps/php:vendor.lock.json\")\n";
-
-    const COMPOSER_LOCK: &str = r#"{"packages": [{"name": "psr/http-message", "version": "v2.0", "dist": {"reference": "402d35bc"}}], "packages-dev": []}"#;
-
-    const COMPOSER_ADVISORY: &str = r#"[{
-        "id": "GHSA-psr-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Packagist", "name": "psr/http-message"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "2.1.0"}]}]
-        }]
-    }]"#;
 
     #[test]
     fn consumer_composer_set_reads_its_composer_lock_and_the_packagist_snapshot() {
@@ -784,7 +858,7 @@ source = { registry = "https://pypi.org/simple" }
         harness.write_source(
             &format!(
                 "apps/php/{}",
-                dx_adopt::dependency_sets::composer_lock().expect("hub")
+                dependency_sets::composer_lock().expect("hub")
             ),
             COMPOSER_LOCK,
         );
@@ -793,12 +867,12 @@ source = { registry = "https://pypi.org/simple" }
         let runner = clean_runner();
         let (code, out, err) =
             run_with(&["security", "--output=json", "vendor"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/GHSA-psr-0001"), "{out}");
         assert!(
             out.contains(&format!(
                 "apps/php/{}",
-                dx_adopt::dependency_sets::composer_lock().expect("hub")
+                dependency_sets::composer_lock().expect("hub")
             )),
             "{out}"
         );
@@ -810,15 +884,6 @@ source = { registry = "https://pypi.org/simple" }
             named(Ecosystem::Opam, ".json")
         )
     }
-
-    const OPAM_ADVISORY: &str = r#"[{
-        "id": "OSV-OPAM-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "opam", "name": "astring"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.8.6"}]}]
-        }]
-    }]"#;
 
     #[test]
     fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
@@ -839,7 +904,7 @@ source = { registry = "https://pypi.org/simple" }
             &runner,
             &harness,
         );
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/OSV-OPAM-0001"), "{out}");
         assert!(out.contains("apps/ml/ocaml_app.opam.locked"), "{out}");
     }
@@ -854,7 +919,7 @@ source = { registry = "https://pypi.org/simple" }
             argv.extend(extra);
             argv.push("gems");
             let (code, out, err) = run_with(&argv, &runner, &harness);
-            assert_ne!(code, 0, "{extra:?} {out}{err}");
+            assert_ne!(code, 0_i32, "{extra:?} {out}{err}");
             assert!(out.contains("failed to assess gems"), "{out}{err}");
             assert!(out.contains("rubygems advisories"), "{out}{err}");
             assert!(!out.contains("no advisory coverage"), "{out}");
@@ -879,9 +944,9 @@ source = { registry = "https://pypi.org/simple" }
              [[inventory]]\npackage = \"rack\"\nset = \"ruby\"\nlicense = \"MIT\"\n\
              versions = \"2.2.0\"\ntext_present = true\n",
         );
-        let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("UNKNOWN"), "{out}");
+        let (code, out_11, err_9) = run_with(&["license", "--output=json"], &runner, &harness);
+        assert_eq!(code, 0_i32, "{out_11}{err_9}");
+        assert!(!out_11.contains("UNKNOWN"), "{out_11}");
     }
 
     fn cargo_module() -> String {
@@ -891,17 +956,6 @@ source = { registry = "https://pypi.org/simple" }
             "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//apps/rs:{v0}\", lockfile = \"//apps/rs:cargo-bazel-lock.json\", manifests = [\"//apps/rs:{v1}\"])\nuse_repo(crate, \"crates\")\n"
         )
     }
-
-    const SMALLVEC_LOCK: &str = "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"smallvec\"]\n\n[[package]]\nname = \"smallvec\"\nversion = \"1.6.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"fe0f37c9e8f3c5a4a66ad655a93c74daac4ad00c441533bf5c6e7990bb42604e\"\n";
-
-    const SMALLVEC_ADVISORY: &str = r#"[{
-        "id": "RUSTSEC-2021-0003",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "crates.io", "name": "smallvec"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "1.6.0"}, {"fixed": "1.6.1"}]}]
-        }]
-    }]"#;
 
     fn cargo_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &cargo_module(), false);
@@ -929,7 +983,7 @@ source = { registry = "https://pypi.org/simple" }
         let runner = clean_runner();
         let (code, out, err) =
             run_with(&["security", "--output=json", "crates"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/RUSTSEC-2021-0003"), "{out}");
         assert!(
             out.contains(&format!("apps/rs/{}", Ecosystem::Cargo.lockfile())),
@@ -942,10 +996,10 @@ source = { registry = "https://pypi.org/simple" }
              package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) =
+        let (code_10, out_10, err_8) =
             run_with(&["security", "--output=json", "crates"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("vuln/RUSTSEC"), "{out}");
+        assert_eq!(code_10, 0_i32, "{out_10}{err_8}");
+        assert!(!out_10.contains("vuln/RUSTSEC"), "{out_10}");
     }
 
     #[test]
@@ -958,7 +1012,7 @@ source = { registry = "https://pypi.org/simple" }
             argv.extend(extra);
             argv.push("crates");
             let (code, out, err) = run_with(&argv, &runner, &harness);
-            assert_ne!(code, 0, "{extra:?} {out}{err}");
+            assert_ne!(code, 0_i32, "{extra:?} {out}{err}");
             assert!(out.contains("failed to assess crates"), "{out}{err}");
             assert!(out.contains("cargo advisories"), "{out}{err}");
             assert!(!out.contains("no advisory coverage"), "{out}");
@@ -979,21 +1033,13 @@ source = { registry = "https://pypi.org/simple" }
         assert!(!out.contains("UNKNOWN"), "{out}");
         assert!(!out.contains("failed to assess"), "{out}");
     }
+
     fn pub_module() -> String {
         let v0 = Ecosystem::Pub.lockfile();
         format!(
             "pub = use_extension(\"@rules_dart//dart/pub:extensions.bzl\", \"pub\")\npub.from_lock(name = \"dart_deps\", lock = \"//apps/dart:{v0}\")\n"
         )
     }
-
-    const PUB_ADVISORY: &str = r#"[{
-        "id": "GHSA-pub-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Pub", "name": "http"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "0.13.3"}]}]
-        }]
-    }]"#;
 
     fn pub_harness(name: &str, version: &str) -> Harness {
         let harness = consumer_harness(name, &pub_module(), false);
@@ -1020,7 +1066,7 @@ source = { registry = "https://pypi.org/simple" }
             &runner,
             &harness,
         );
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/GHSA-pub-0001"), "{out}");
         assert!(
             out.contains(&format!("apps/dart/{}", Ecosystem::Pub.lockfile())),
@@ -1028,22 +1074,11 @@ source = { registry = "https://pypi.org/simple" }
         );
         let fixed = pub_harness("pub-fixed", "0.13.3");
         write_advisory(&fixed, "pub", PUB_ADVISORY);
-        let (code, out, err) =
+        let (code_9, out_9, err_7) =
             run_with(&["security", "--output=json", "dart_deps"], &runner, &fixed);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        assert_eq!(code_9, 0_i32, "{out_9}{err_7}");
+        assert!(!out_9.contains("vuln/GHSA"), "{out_9}");
     }
-
-    const SWIFT_MODULE: &str = "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//apps/swift:deps.lock.json\")\n";
-
-    const SWIFT_ADVISORY: &str = r#"[{
-        "id": "GHSA-swift-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "SwiftURL", "name": "github.com/apple/swift-argument-parser"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.8.3"}]}]
-        }]
-    }]"#;
 
     fn swift_harness(name: &str, version: &str) -> Harness {
         let harness = consumer_harness(name, SWIFT_MODULE, false);
@@ -1068,15 +1103,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const HEX_ADVISORY: &str = r#"[{
-        "id": "GHSA-hex-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Hex", "name": "plug"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.15.1"}]}]
-        }]
-    }]"#;
-
     fn hex_harness(name: &str, version: &str) -> Harness {
         let harness = consumer_harness(name, &hex_module(), false);
         harness.write_source(
@@ -1099,7 +1125,7 @@ source = { registry = "https://pypi.org/simple" }
         let runner = clean_runner();
         let (code, out, err) =
             run_with(&["security", "--output=json", "swiftpm"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/GHSA-swift-0001"), "{out}");
         assert!(
             out.contains(&format!("apps/swift/{}", Ecosystem::SwiftPm.lockfile())),
@@ -1107,9 +1133,9 @@ source = { registry = "https://pypi.org/simple" }
         );
         let fixed = swift_harness("swift-fixed", "1.8.3");
         write_advisory(&fixed, "swifturl", SWIFT_ADVISORY);
-        let (code, out, err) = run_with(&["security", "--output=json", "swiftpm"], &runner, &fixed);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        let (code_8, out_8, err_6) = run_with(&["security", "--output=json", "swiftpm"], &runner, &fixed);
+        assert_eq!(code_8, 0_i32, "{out_8}{err_6}");
+        assert!(!out_8.contains("vuln/GHSA"), "{out_8}");
     }
 
     #[test]
@@ -1118,7 +1144,7 @@ source = { registry = "https://pypi.org/simple" }
         write_advisory(&harness, "hex", HEX_ADVISORY);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "--output=json", "deps"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/GHSA-hex-0001"), "{out}");
         assert!(
             out.contains(&format!("third_party/elixir/{}", Ecosystem::Hex.lockfile())),
@@ -1126,9 +1152,9 @@ source = { registry = "https://pypi.org/simple" }
         );
         let fixed = hex_harness("hex-fixed", "1.15.1");
         write_advisory(&fixed, "hex", HEX_ADVISORY);
-        let (code, out, err) = run_with(&["security", "--output=json", "deps"], &runner, &fixed);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("GHSA-hex"), "{out}");
+        let (code_7, out_7, err_5) = run_with(&["security", "--output=json", "deps"], &runner, &fixed);
+        assert_eq!(code_7, 0_i32, "{out_7}{err_5}");
+        assert!(!out_7.contains("GHSA-hex"), "{out_7}");
     }
 
     fn maven_module() -> String {
@@ -1137,15 +1163,6 @@ source = { registry = "https://pypi.org/simple" }
             "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(lock_file = \"//third_party:{v0}\")\nuse_repo(maven, \"maven\")\n"
         )
     }
-
-    const MAVEN_ADVISORY: &str = r#"[{
-        "id": "GHSA-maven-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Maven", "name": "com.example:lib"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
-        }]
-    }]"#;
 
     fn maven_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &maven_module(), false);
@@ -1162,7 +1179,7 @@ source = { registry = "https://pypi.org/simple" }
         write_advisory(&harness, "maven", MAVEN_ADVISORY);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "--output=json", "maven"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("GHSA-maven-0001"), "{out}");
         assert!(
             out.contains(&format!("third_party/{}", Ecosystem::Maven.lockfile())),
@@ -1174,9 +1191,9 @@ source = { registry = "https://pypi.org/simple" }
              package = \"com.example:lib\"\nset = \"maven\"\nversions = \"1.1\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) = run_with(&["security", "--output=json", "maven"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        let (code_6, out_6, err_4) = run_with(&["security", "--output=json", "maven"], &runner, &harness);
+        assert_eq!(code_6, 0_i32, "{out_6}{err_4}");
+        assert!(!out_6.contains("vuln/GHSA"), "{out_6}");
     }
 
     #[test]
@@ -1189,7 +1206,7 @@ source = { registry = "https://pypi.org/simple" }
             argv.extend(extra);
             argv.push("maven");
             let (code, out, err) = run_with(&argv, &runner, &harness);
-            assert_ne!(code, 0, "{extra:?} {out}{err}");
+            assert_ne!(code, 0_i32, "{extra:?} {out}{err}");
             assert!(out.contains("failed to assess maven"), "{out}{err}");
             assert!(out.contains("maven advisories"), "{out}{err}");
             assert!(!out.contains("audit_security_clean"), "{out}");
@@ -1206,15 +1223,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const NUGET_ADVISORY: &str = r#"[{
-        "id": "GHSA-nuget-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "NuGet", "name": "Example.Lib"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
-        }]
-    }]"#;
-
     fn nuget_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &nuget_module(), false);
         harness.write_source(&format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]), "{}\n");
@@ -1225,7 +1233,7 @@ source = { registry = "https://pypi.org/simple" }
         harness.write_source(
             &format!(
                 "dn/{}",
-                dx_adopt::lock_hubs::state_of("nuget").expect("hub")
+                lock_hubs::state_of("nuget").expect("hub")
             ),
             "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Example.Lib (1.1)\n",
         );
@@ -1238,12 +1246,12 @@ source = { registry = "https://pypi.org/simple" }
         write_advisory(&harness, "nuget", NUGET_ADVISORY);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "--output=json", "nuget"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("GHSA-nuget-0001"), "{out}");
         assert!(
             out.contains(&format!(
                 "dn/{}",
-                dx_adopt::lock_hubs::state_of("nuget").expect("hub")
+                lock_hubs::state_of("nuget").expect("hub")
             )),
             "{out}"
         );
@@ -1255,7 +1263,7 @@ source = { registry = "https://pypi.org/simple" }
         write_advisory(&harness, "pypi", NO_ADVISORIES);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "--output=json", "nuget"], &runner, &harness);
-        assert_ne!(code, 0, "{out}{err}");
+        assert_ne!(code, 0_i32, "{out}{err}");
         assert!(out.contains("failed to assess nuget"), "{out}{err}");
         assert!(out.contains("nuget advisories"), "{out}{err}");
         assert!(!out.contains("audit_security_clean"), "{out}");
@@ -1267,15 +1275,6 @@ source = { registry = "https://pypi.org/simple" }
             "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//g:{v0}\")\n"
         )
     }
-
-    const GO_ADVISORY: &str = r#"[{
-        "id": "GHSA-go-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Go", "name": "github.com/example/lib"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}]
-        }]
-    }]"#;
 
     fn go_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &go_module(), false);
@@ -1296,7 +1295,7 @@ source = { registry = "https://pypi.org/simple" }
         write_advisory(&harness, "go", GO_ADVISORY);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security", "--output=json", "go"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("GHSA-go-0001"), "{out}");
         assert!(
             out.contains(&format!("g/{}", manifest_of(Ecosystem::Go))),
@@ -1308,9 +1307,9 @@ source = { registry = "https://pypi.org/simple" }
              package = \"github.com/example/lib\"\nset = \"go\"\nversions = \"1.1.0\"\n\
              reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
         );
-        let (code, out, err) = run_with(&["security", "--output=json", "go"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(!out.contains("vuln/GHSA"), "{out}");
+        let (code_5, out_5, err_3) = run_with(&["security", "--output=json", "go"], &runner, &harness);
+        assert_eq!(code_5, 0_i32, "{out_5}{err_3}");
+        assert!(!out_5.contains("vuln/GHSA"), "{out_5}");
     }
 
     #[test]
@@ -1323,7 +1322,7 @@ source = { registry = "https://pypi.org/simple" }
             argv.extend(extra);
             argv.push("go");
             let (code, out, err) = run_with(&argv, &runner, &harness);
-            assert_ne!(code, 0, "{extra:?} {out}{err}");
+            assert_ne!(code, 0_i32, "{extra:?} {out}{err}");
             assert!(out.contains("failed to assess go"), "{out}{err}");
             assert!(out.contains("go advisories"), "{out}{err}");
             assert!(!out.contains("audit_security_clean"), "{out}");
@@ -1346,8 +1345,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const CPANSA: &str = "{\"Mojolicious\":{\"distribution\":\"Mojolicious\",\"advisories\":[{\"id\":\"CPANSA-Mojolicious-2018-03\",\"affected_versions\":[\">=7.0,<7.58\"],\"fixed_versions\":[\">=7.58\"],\"severity\":\"high\"}]}}";
-
     fn cpan_harness(name: &str, release: &str) -> Harness {
         let harness = consumer_harness(name, &cpan_module(), false);
         harness.write_source(
@@ -1365,13 +1362,13 @@ source = { registry = "https://pypi.org/simple" }
             &format!("perl/third_party/{}", cpan_lock()),
             &format!("{{\"packages\":[{{\"name\":\"Mojolicious\",\"archives\":[{{\"strip_prefix\":\"{release}\"}}]}}]}}\n"),
         );
-        let records = dx_audit::advisory_fetch::cpan_records(&format!("{{\"dists\":{CPANSA}}}"))
+        let records = advisory_fetch::cpan_records(&format!("{{\"dists\":{CPANSA}}}"))
             .expect("cpan records");
         write_cached(
             &harness,
             "cpan",
             super::super::test_support::TEST_AUDIT_TODAY,
-            std::str::from_utf8(&records).expect("utf8"),
+            core::str::from_utf8(&records).expect("utf8"),
         );
         harness
     }
@@ -1385,7 +1382,7 @@ source = { registry = "https://pypi.org/simple" }
             &runner,
             &harness,
         );
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/CPANSA-Mojolicious-2018-03"), "{out}");
         assert!(
             out.contains(&format!("perl/third_party/{}", Ecosystem::Cpan.lockfile())),
@@ -1403,7 +1400,7 @@ source = { registry = "https://pypi.org/simple" }
             &runner,
             &harness,
         );
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(!out.contains("vuln/CPANSA"), "{out}");
     }
 
@@ -1413,15 +1410,6 @@ source = { registry = "https://pypi.org/simple" }
             "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:{v0}\")\n"
         )
     }
-
-    const HACKAGE_ADVISORY: &str = r#"[{
-        "id": "HSEC-2026-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Hackage", "name": "safe"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.3.22"}]}]
-        }]
-    }]"#;
 
     #[test]
     fn consumer_cabal_set_reads_its_freeze_and_the_hackage_snapshot() {
@@ -1442,21 +1430,13 @@ source = { registry = "https://pypi.org/simple" }
         let runner = clean_runner();
         let (code, out, err) =
             run_with(&["security", "--output=json", "hackage"], &runner, &harness);
-        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(code, 1_i32, "{out}{err}");
         assert!(out.contains("vuln/HSEC-2026-0001"), "{out}");
         assert!(
             out.contains(&format!("hs/{}", Ecosystem::Cabal.lockfile())),
             "{out}"
         );
     }
-
-    const DEBIAN_REPORT: &str = r#"{"SchemaVersion":2,"ArtifactType":"container_image","Results":[
-        {"Target":"layout (debian 11.6)","Class":"os-pkgs","Type":"debian","Vulnerabilities":[
-        {"VulnerabilityID":"CVE-2022-3602","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"},
-        {"VulnerabilityID":"CVE-2023-0286","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"}]}]}"#;
-
-    const MEDIUM_REPORT: &str = r#"{"Results":[{"Vulnerabilities":[
-        {"VulnerabilityID":"CVE-2024-0003","PkgName":"zlib1g","InstalledVersion":"1.2.11","Severity":"MEDIUM"}]}]}"#;
 
     fn audit_image(
         name: &str,
@@ -1489,7 +1469,7 @@ source = { registry = "https://pypi.org/simple" }
     #[test]
     fn consumer_security_prints_one_row_per_image_and_fails_on_high() {
         let (code, out, runner, harness) = audit_image("image-row", DEBIAN_REPORT, None, &[]);
-        assert_eq!(code, 1, "{out}");
+        assert_eq!(code, 1_i32, "{out}");
         assert!(
             out.contains("image //app:image: 0 critical, 2 high, 0 medium, 0 low"),
             "{out}"
@@ -1550,7 +1530,7 @@ source = { registry = "https://pypi.org/simple" }
             None,
             &["--fail-on=error", "--", "--config=ci", "--jobs=3"],
         );
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0_i32, "{out}");
         let calls = runner.calls.borrow();
         let build = calls
             .iter()
@@ -1569,13 +1549,13 @@ source = { registry = "https://pypi.org/simple" }
     #[test]
     fn consumer_image_findings_below_fail_on_pass() {
         let (code, out, _, _) = audit_image("image-medium", MEDIUM_REPORT, None, &[]);
-        assert_eq!(code, 1, "{out}");
-        let (code, out, _, _) =
+        assert_eq!(code, 1_i32, "{out}");
+        let (code_4, out_4, _, _) =
             audit_image("image-fail-on", MEDIUM_REPORT, None, &["--fail-on=error"]);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code_4, 0_i32, "{out_4}");
         assert!(
-            out.contains("image //app:image: 0 critical, 0 high, 1 medium, 0 low"),
-            "{out}"
+            out_4.contains("image //app:image: 0 critical, 0 high, 1 medium, 0 low"),
+            "{out_4}"
         );
     }
 
@@ -1592,7 +1572,7 @@ source = { registry = "https://pypi.org/simple" }
             entry("CVE-2023-0286")
         );
         let (code, out, _, _) = audit_image("image-excepted", DEBIAN_REPORT, Some(&security), &[]);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0_i32, "{out}");
         assert!(
             out.contains("image //app:image: 0 critical, 0 high, 0 medium, 0 low"),
             "{out}"
@@ -1611,9 +1591,9 @@ source = { registry = "https://pypi.org/simple" }
         ];
         let (code, out, runner, harness) =
             audit_image("image-accept", DEBIAN_REPORT, None, &accept);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0_i32, "{out}");
         let path = harness.workspace.join("security.toml");
-        let written = std::fs::read_to_string(&path).expect("security.toml");
+        let written = fs::read_to_string(&path).expect("security.toml");
         assert!(
             written.contains("advisory = \"CVE-2022-3602\""),
             "{written}"
@@ -1632,24 +1612,24 @@ source = { registry = "https://pypi.org/simple" }
                 .script_images("bazel-out/k8-fastbuild/bin/app/image.tar\n");
         };
         rescript();
-        let (code, out, err) = run_with(&["security"], &runner, &harness);
+        let (code_3, out_3, err) = run_with(&["security"], &runner, &harness);
         assert!(
-            !format!("{out}{err}").contains("CVE-2022-3602"),
-            "{out}{err}"
+            !format!("{out_3}{err}").contains("CVE-2022-3602"),
+            "{out_3}{err}"
         );
         assert!(
-            format!("{out}{err}").contains("CVE-2023-0286"),
-            "{out}{err}"
+            format!("{out_3}{err}").contains("CVE-2023-0286"),
+            "{out_3}{err}"
         );
-        assert_ne!(code, 0);
+        assert_ne!(code_3, 0_i32);
 
         rescript();
         let mut again = vec!["security"];
         again.extend_from_slice(&accept);
-        let (code, out, err) = run_with(&again, &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
+        let (code_2, out_2, err_2) = run_with(&again, &runner, &harness);
+        assert_eq!(code_2, 0_i32, "{out_2}{err_2}");
         assert_eq!(
-            std::fs::read_to_string(&path).expect("security.toml"),
+            fs::read_to_string(&path).expect("security.toml"),
             written
         );
     }
@@ -1660,7 +1640,7 @@ source = { registry = "https://pypi.org/simple" }
         write_advisory(&harness, "pypi", NO_ADVISORIES);
         let runner = clean_runner();
         let (code, out, err) = run_with(&["security"], &runner, &harness);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, 0_i32, "{out}{err}");
         assert!(!out.contains("image"), "{out}");
         assert!(
             !runner

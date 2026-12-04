@@ -3,24 +3,37 @@ use std::collections::{BTreeMap, HashSet};
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// Event gap.
 pub struct EventGap {
+    /// The kind.
     pub kind: String,
+    /// The label.
     pub label: Option<String>,
+    /// The configuration.
     pub configuration: Option<String>,
+    /// The aspect.
     pub aspect: Option<String>,
+    /// The run.
     pub run: Option<u32>,
+    /// The shard.
     pub shard: Option<u32>,
+    /// The attempt.
     pub attempt: Option<u32>,
+    /// The aborted.
     pub aborted: Option<String>,
 }
 
 impl EventGap {
     #[must_use]
+    /// Is skipped.
+    #[inline]
     pub fn is_skipped(&self) -> bool {
         self.aborted.as_deref() == Some("SKIPPED")
     }
 
     #[must_use]
+    /// Outcome.
+    #[inline]
     pub fn outcome(&self) -> &'static str {
         match self.aborted.as_deref() {
             None => "not_reported",
@@ -33,28 +46,37 @@ impl EventGap {
     }
 
     #[must_use]
+    /// Describe.
+    #[inline]
     pub fn describe(&self) -> String {
         let mut text = self.kind.clone();
-        if let Some(label) = &self.label {
-            text.push_str(&format!(" for {label}"));
+        if let Some(label) = self.label.as_ref() {
+            text.extend([" for ", label.as_str()]);
         }
-        if let Some(aspect) = &self.aspect {
-            text.push_str(&format!(" ({aspect})"));
+        if let Some(aspect) = self.aspect.as_ref() {
+            text.extend([" (", aspect.as_str(), ")"]);
         }
         if let (Some(run), Some(shard), Some(attempt)) = (self.run, self.shard, self.attempt) {
-            text.push_str(&format!(" (run {run}, shard {shard}, attempt {attempt})"));
+            text.extend([
+                " (run ",
+                run.to_string().as_str(),
+                ", shard ",
+                shard.to_string().as_str(),
+                ", attempt ",
+                attempt.to_string().as_str(),
+                ")",
+            ]);
         }
-        match &self.aborted {
+        match self.aborted.as_ref() {
             None => text.push_str(" was announced but never reported"),
-            Some(reason) => {
-                text.push_str(&format!(" was aborted: {reason}"));
-            }
+            Some(reason) => text.extend([" was aborted: ", reason.as_str()]),
         }
         text
     }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Event ledger.
 pub struct EventLedger {
     ended: bool,
     announced: HashSet<String>,
@@ -67,7 +89,7 @@ fn canonical(value: &Value) -> String {
 }
 
 fn single_kind(id: &Value) -> bool {
-    id.as_object().is_some_and(|id| id.len() == 1)
+    id.as_object().is_some_and(|object| object.len() == 1)
 }
 
 fn id_parts(id: &Map<String, Value>) -> Option<(String, Map<String, Value>)> {
@@ -87,19 +109,19 @@ fn key_parts(key: &str) -> Option<(String, Map<String, Value>)> {
 }
 
 fn index_of(body: &Map<String, Value>, field: &str) -> Option<u32> {
-    body.get(field)
-        .and_then(Value::as_u64)
-        .and_then(|raw| u32::try_from(raw).ok())
+    u32::try_from(body.get(field)?.as_u64()?).ok()
 }
 
 impl EventLedger {
+    /// Observe.
+    #[inline]
     pub fn observe(&mut self, object: &Map<String, Value>) {
         if object.get("lastMessage").and_then(Value::as_bool) == Some(true) {
             self.ended = true;
         }
         if let Some(children) = object.get("children").and_then(Value::as_array) {
             for child in children.iter().filter(|child| single_kind(child)) {
-                self.announced.insert(canonical(child));
+                let _fresh = self.announced.insert(canonical(child));
             }
         }
         let Some(id) = object.get("id") else {
@@ -110,25 +132,29 @@ impl EventLedger {
                 if single_kind(id) {
                     let reason = aborted
                         .as_object()
-                        .and_then(|aborted| aborted.get("reason"))
+                        .and_then(|object| object.get("reason"))
                         .and_then(Value::as_str)
                         .unwrap_or("UNKNOWN")
                         .to_owned();
-                    self.aborted.insert(canonical(id), reason);
+                    let _previous = self.aborted.insert(canonical(id), reason);
                 }
             }
             None => {
-                self.delivered.insert(canonical(id));
+                let _fresh = self.delivered.insert(canonical(id));
             }
         }
     }
 
     #[must_use]
-    pub fn ended(&self) -> bool {
+    /// Ended.
+    #[inline]
+    pub const fn ended(&self) -> bool {
         self.ended
     }
 
     #[must_use]
+    /// Gaps.
+    #[inline]
     pub fn gaps(&self, kinds: &[&str]) -> Vec<EventGap> {
         let mut missing: Vec<&String> = self
             .announced
@@ -154,9 +180,15 @@ impl EventLedger {
                 gaps.push(gap(&kind, &body, Some(reason.clone())));
             }
         }
-        gaps.sort_by(|a, b| {
-            (&a.label, &a.kind, &a.aspect, a.run, a.shard, a.attempt)
-                .cmp(&(&b.label, &b.kind, &b.aspect, b.run, b.shard, b.attempt))
+        gaps.sort_by(|left, right| {
+            (&left.label, &left.kind, &left.aspect, left.run, left.shard, left.attempt).cmp(&(
+                &right.label,
+                &right.kind,
+                &right.aspect,
+                right.run,
+                right.shard,
+                right.attempt,
+            ))
         });
         gaps
     }
@@ -215,7 +247,7 @@ mod tests {
         ]);
         assert_eq!(
             found.gaps(&["testResult"]),
-            [] as [crate::ledger::EventGap; 0]
+            Vec::<EventGap>::new()
         );
     }
 
@@ -273,15 +305,17 @@ mod tests {
             r#"{"id":{"a":{},"b":{}},"aborted":{}}"#,
             r#"{"id":{"started":{}},"children":[{"a":{},"b":{}}]}"#,
         ]);
-        assert_eq!(found.gaps(&["a", "b"]), [] as [crate::ledger::EventGap; 0]);
+        assert_eq!(found.gaps(&["a", "b"]), Vec::<EventGap>::new());
     }
 
     #[test]
     fn canonical_ids_sort_nested_keys() {
-        let a: Value = serde_json::from_str(r#"{"x":{"b":1,"a":[{"d":2,"c":3}]}}"#).expect("a");
-        let b: Value = serde_json::from_str(r#"{"x":{"a":[{"c":3,"d":2}],"b":1}}"#).expect("b");
-        assert_eq!(canonical(&a), canonical(&b));
-        assert_eq!(canonical(&a), r#"{"x":{"a":[{"c":3,"d":2}],"b":1}}"#);
+        let first: Value =
+            serde_json::from_str(r#"{"x":{"b":1,"a":[{"d":2,"c":3}]}}"#).expect("first");
+        let second: Value =
+            serde_json::from_str(r#"{"x":{"a":[{"c":3,"d":2}],"b":1}}"#).expect("second");
+        assert_eq!(canonical(&first), canonical(&second));
+        assert_eq!(canonical(&first), r#"{"x":{"a":[{"c":3,"d":2}],"b":1}}"#);
     }
 
     #[test]
@@ -290,7 +324,7 @@ mod tests {
         assert!(found.ended());
         assert_eq!(
             found.gaps(&["targetCompleted"]),
-            [] as [crate::ledger::EventGap; 0]
+            Vec::<EventGap>::new()
         );
     }
 }

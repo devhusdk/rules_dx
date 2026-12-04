@@ -1,3 +1,7 @@
+//! Native entry point for the web consumer fixture.
+
+use std::io::{self, Write as _};
+
 fn main() {
-    println!("{}", consumer_web::greeting("native"));
+    let _ignored: io::Result<()> = writeln!(io::stdout(), "{}", consumer_web::greeting("native"));
 }

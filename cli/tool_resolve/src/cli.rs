@@ -1,5 +1,9 @@
+use core::iter;
+use dx_error::stdio;
+use std::env;
 use std::ffi::OsStr;
-use std::io::Write;
+use std::io;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use clap::Parser;
@@ -29,33 +33,35 @@ instead of a file; trailing arguments after -- reach the inner cquery unchanged.
 Exit codes: 0 success, 2 usage error, 1 resolution failure."
 )]
 struct Cli {
-    /// Pinned Bazel label of the tool to resolve.
-    #[arg(long)]
-    label: String,
-    /// Environment variable name receiving the absolute path.
-    #[arg(long)]
-    var: String,
     /// Bazel binary the resolution runs through.
     #[arg(long, default_value = "bazel")]
     bazel: PathBuf,
-    /// Workspace the inner Bazel commands run in.
-    #[arg(long)]
-    workspace: Option<PathBuf>,
-    /// Environment file receiving VAR=path instead of `GITHUB_ENV`.
-    #[arg(long)]
-    env_file: Option<PathBuf>,
-    /// Write VAR=path to standard output instead of a file.
-    #[arg(long)]
-    print: bool,
     /// Extra arguments reaching the inner cquery unchanged.
     #[arg(last = true)]
     bazel_args: Vec<String>,
+    /// Environment file receiving VAR=path instead of `GITHUB_ENV`.
+    #[arg(long)]
+    env_file: Option<PathBuf>,
+    /// Pinned Bazel label of the tool to resolve.
+    #[arg(long)]
+    label: String,
+    /// Write VAR=path to standard output instead of a file.
+    #[arg(long)]
+    print: bool,
+    /// Environment variable name receiving the absolute path.
+    #[arg(long)]
+    var: String,
+    /// Workspace the inner Bazel commands run in.
+    #[arg(long)]
+    workspace: Option<PathBuf>,
 }
 
+/// The `run_process` function.
 #[must_use]
+#[inline]
 pub fn run_process(args: &[String]) -> i32 {
     let cli = match Cli::try_parse_from(
-        std::iter::once("dx tool_resolve").chain(args.iter().map(String::as_str)),
+        iter::once("dx tool_resolve").chain(args.iter().map(String::as_str)),
     ) {
         Ok(cli) => cli,
         Err(error) => {
@@ -67,20 +73,20 @@ pub fn run_process(args: &[String]) -> i32 {
             };
         }
     };
-    let github_env = std::env::var_os("GITHUB_ENV");
-    let workspace_env = std::env::var_os("BUILD_WORKSPACE_DIRECTORY");
+    let github_env = env::var_os("GITHUB_ENV");
+    let workspace_env = env::var_os("BUILD_WORKSPACE_DIRECTORY");
     match run(cli, github_env.as_deref(), workspace_env.as_deref()) {
-        Ok(line) => match writeln!(std::io::stdout().lock(), "{line}") {
+        Ok(line) => match writeln!(io::stdout().lock(), "{line}") {
             Ok(()) => 0,
             Err(error) => {
-                dx_error::stdio::eprint_line(format_args!(
+                stdio::eprint_line(format_args!(
                     "{RESOLVE_CODE}: could not write to standard output: {error}"
                 ));
                 ErrorKind::Failure.exit_code()
             }
         },
         Err(error) => {
-            dx_error::stdio::eprint_line(format_args!("{error}"));
+            stdio::eprint_line(format_args!("{error}"));
             ErrorKind::Failure.exit_code()
         }
     }

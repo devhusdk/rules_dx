@@ -1,57 +1,169 @@
+/// Errors from adopt planning and apply steps.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum AdoptError {
+    /// Create dx dir.
+    #[error("create .dx: {detail}")]
+    CreateDxDir {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Create parent.
     #[error("create parent {parent}: {detail}")]
-    CreateParent { parent: String, detail: String },
-    #[error("write {path}: {detail}")]
-    WriteFile { path: String, detail: String },
-    #[error("read {path}: {detail}")]
-    ReadFile { path: String, detail: String },
-    #[error("read version pin: {detail}")]
-    ReadVersionPin { detail: String },
-    #[error(".dx/pins is missing; run `{command}`")]
-    MissingVersionPin { command: String },
-    #[error("read MODULE.bazel: {detail}")]
-    ReadModuleFile { detail: String },
-    #[error("MODULE.bazel or its includes: {detail}")]
-    LoadModuleFile { detail: String },
-    #[error("{path}: {detail}")]
-    ModulePin { path: String, detail: String },
+    CreateParent {
+        /// Underlying failure detail.
+        detail: String,
+        /// Parent directory.
+        parent: String,
+    },
+    /// Dx config.
+    #[error("dx.toml: {detail}")]
+    DxConfig {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Empty version.
     #[error("refuses empty version")]
     EmptyVersion,
+    /// Generate.
+    #[error("generate .dx: {detail}")]
+    Generate {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Init invalid dir.
+    #[error("invalid directory for dx init: {dir:?}: {reason}")]
+    InitInvalidDir {
+        /// Directory given.
+        dir: String,
+        /// Why it was rejected.
+        reason: String,
+    },
+    /// Init invalid module.
+    #[error("invalid module name for dx init: {module:?}: {reason}")]
+    InitInvalidModule {
+        /// Module name given.
+        module: String,
+        /// Why it was rejected.
+        reason: String,
+    },
+    /// Invalid defaults.
+    #[error("invalid invocation defaults: {detail}")]
+    InvalidDefaults {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Invalid version pin.
     #[error("invalid .dx/pins: {version:?} is not semver")]
-    InvalidVersionPin { version: String },
+    InvalidVersionPin {
+        /// Rejected version.
+        version: String,
+    },
+    /// Launcher pins.
     #[error("launcher sha256 pins: {detail}")]
-    LauncherPins { detail: String },
-    #[error("create .dx: {detail}")]
-    CreateDxDir { detail: String },
-    #[error("write version pin: {detail}")]
-    WriteVersionPin { detail: String },
+    LauncherPins {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Load module file.
+    #[error("MODULE.bazel or its includes: {detail}")]
+    LoadModuleFile {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Missing version pin.
+    #[error(".dx/pins is missing; run `{command}`")]
+    MissingVersionPin {
+        /// Command to run.
+        command: String,
+    },
+    /// Module pin.
+    #[error("{path}: {detail}")]
+    ModulePin {
+        /// Underlying failure detail.
+        detail: String,
+        /// Path involved.
+        path: String,
+    },
+    /// Not adirectory.
+    #[error("{path} is not a directory")]
+    NotADirectory {
+        /// Path involved.
+        path: String,
+    },
+    /// Not watchable.
+    #[error("not watchable: {command}")]
+    NotWatchable {
+        /// Command to run.
+        command: String,
+    },
+    /// Read file.
+    #[error("read {path}: {detail}")]
+    ReadFile {
+        /// Underlying failure detail.
+        detail: String,
+        /// Path involved.
+        path: String,
+    },
+    /// Read module file.
+    #[error("read MODULE.bazel: {detail}")]
+    ReadModuleFile {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Read version pin.
+    #[error("read version pin: {detail}")]
+    ReadVersionPin {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Scaffold escapes root.
+    #[error("scaffold path escapes the workspace root: {path}")]
+    ScaffoldEscapesRoot {
+        /// Path involved.
+        path: String,
+    },
+    /// Unknown shell.
+    #[error("unknown shell {shell:?}: want bash|zsh|fish|powershell")]
+    UnknownShell {
+        /// Shell name given.
+        shell: String,
+    },
+    /// Watch failed.
+    #[error("watch failed: {detail}")]
+    WatchFailed {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Watch refuses ci.
     #[error("dx watch refuses CI (local-only)")]
     WatchRefusesCi,
-    #[error("not watchable: {command}")]
-    NotWatchable { command: String },
-    #[error("unknown shell {shell:?}: want bash|zsh|fish|powershell")]
-    UnknownShell { shell: String },
+    /// Watch spawn.
     #[error("watch spawn failed: {detail}")]
-    WatchSpawn { detail: String },
-    #[error("watch failed: {detail}")]
-    WatchFailed { detail: String },
-    #[error("invalid directory for dx init: {dir:?}: {reason}")]
-    InitInvalidDir { dir: String, reason: String },
-    #[error("invalid module name for dx init: {module:?}: {reason}")]
-    InitInvalidModule { module: String, reason: String },
-    #[error("scaffold path escapes the workspace root: {path}")]
-    ScaffoldEscapesRoot { path: String },
-    #[error("{path} is not a directory")]
-    NotADirectory { path: String },
+    WatchSpawn {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Workspace scan.
     #[error("scan workspace for CUDA sources: {detail}")]
-    WorkspaceScan { detail: String },
-    #[error("generate .dx: {detail}")]
-    Generate { detail: String },
-    #[error("invalid invocation defaults: {detail}")]
-    InvalidDefaults { detail: String },
-    #[error("dx.toml: {detail}")]
-    DxConfig { detail: String },
+    WorkspaceScan {
+        /// Underlying failure detail.
+        detail: String,
+    },
+    /// Write file.
+    #[error("write {path}: {detail}")]
+    WriteFile {
+        /// Underlying failure detail.
+        detail: String,
+        /// Path involved.
+        path: String,
+    },
+    /// Write version pin.
+    #[error("write version pin: {detail}")]
+    WriteVersionPin {
+        /// Underlying failure detail.
+        detail: String,
+    },
 }
 
 #[cfg(test)]

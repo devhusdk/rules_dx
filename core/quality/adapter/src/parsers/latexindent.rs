@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, as_text, code_name, unformatted_at};
+//! Parser for latexindent output.
+
+use super::common::{FileFinding, ParseError, as_text, code_name, unformatted_at};
 use crate::ColumnEncoding;
 
 const HOME_WARNING: &str = "Use of uninitialized value $homeDir in concatenation";
@@ -6,6 +8,12 @@ const TOOL: &str = "latexindent";
 
 const FATAL: &str = "FATAL:";
 
+/// Parses latexindent.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_latexindent(
     stdout: &[u8],
     stderr: &[u8],
@@ -90,14 +98,14 @@ mod tests {
 
     #[test]
     fn latexindent_exit_one_without_a_document_is_malformed() {
-        assert!(parse("", "", 1).is_err());
-        assert!(parse(" \n", "", 1).is_err());
+        assert!(parse("", "", 1).err().is_some());
+        assert!(parse(" \n", "", 1).err().is_some());
     }
 
     #[test]
     fn latexindent_fatal_is_an_incomplete_run_at_any_exit() {
         let fatal = "FATAL: I couldn't find a.tex, are you sure it exists?\n  Exiting\n";
-        for code in [0, 1, 3] {
+        for code in [0_i32, 1_i32, 3_i32] {
             let error = parse(fatal, "", code).expect_err("fatal");
             assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
         }
@@ -109,16 +117,24 @@ mod tests {
 
     #[test]
     fn latexindent_unknown_exit_stderr_and_signals_are_never_clean() {
-        assert!(parse(DOC, "", 2).is_err());
-        assert!(parse("", "", 3).is_err());
-        assert!(parse(DOC, "Can't locate Foo.pm\n", 0).is_err());
-        assert!(parse(DOC, "warning\n", 1).is_err());
-        assert!(parse_latexindent(b"", b"", None, &FILES).is_err());
+        assert!(parse(DOC, "", 2).err().is_some());
+        assert!(parse("", "", 3).err().is_some());
+        assert!(parse(DOC, "Can't locate Foo.pm\n", 0).err().is_some());
+        assert!(parse(DOC, "warning\n", 1).err().is_some());
+        assert!(parse_latexindent(b"", b"", None, &FILES).err().is_some());
     }
 
     #[test]
     fn latexindent_checks_exactly_one_file() {
-        assert!(parse_latexindent(b"", b"", Some(0), &[]).is_err());
-        assert!(parse_latexindent(b"", b"", Some(0), &["a.tex", "b.tex"]).is_err());
+        assert!(
+            parse_latexindent(b"", b"", Some(0_i32), &[])
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_latexindent(b"", b"", Some(0_i32), &["a.tex", "b.tex"])
+                .err()
+                .is_some()
+        );
     }
 }

@@ -1,7 +1,14 @@
+//! Decides from dx JSON events whether the consumer e2e job must run.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use serde_json::Value;
 
+/// Reports whether the e2e job is needed.
+///
+/// # Errors
+///
+/// Returns a message when the events are malformed or lack an affected plan.
+#[inline]
 pub fn needed(events: &str) -> Result<bool, String> {
     for line in events.lines().filter(|line| !line.trim().is_empty()) {
         let event: Value =

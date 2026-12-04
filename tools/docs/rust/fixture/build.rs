@@ -1,3 +1,4 @@
+//! The build crate.
 use std::{env, fs, path::Path};
 
 fn main() {

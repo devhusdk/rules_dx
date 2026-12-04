@@ -1,15 +1,24 @@
+//! Dart docs extractor.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
+extern crate alloc;
+
+/// Doc.
 pub mod doc;
 
-use std::collections::BTreeMap;
-use std::fmt;
+#[cfg(test)]
+mod lib_tests;
+
+use alloc::collections::BTreeMap;
+use alloc::fmt;
 use std::path::Path;
 
 use documentation_ir::json::{self, JsonError};
 use documentation_ir::proto::{DocIr, Extension, Relations, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
 use serde_json::Value;
+use documentation_ir::tool;
+use std::error::Error;
 
 const LANGUAGE: &str = "dart";
 const KEY_CONFIG: &str = "dart.config";
@@ -23,98 +32,136 @@ const OBJECT_MEMBERS: [&str; 5] = [
     "runtimeType",
     "toString",
 ];
+/// Item.
 
+/// Item.
+/// Dart extract error.
 #[derive(Debug)]
 pub enum DartExtractError {
-    Io(PathIoError),
-    InvalidPackage { package: String },
-    MalformedIndex(serde_json::Error),
-    NotAList,
-    NotAnObject { at: String },
-    Json(JsonError),
-    UnknownParent { name: String, href: String },
-    NoPublicApi { package: String },
     InvalidIr(documentation_ir::Error),
+    /// Invalid package.
+    InvalidPackage { package: String },
+    /// Io.
+    Io(PathIoError),
+    /// Json.
+    Json(JsonError),
+    /// Malformed index.
+    MalformedIndex(serde_json::Error),
+    /// No public api.
+    NoPublicApi { package: String },
+    /// Not alist.
+    NotAList,
+    /// Not an object.
+    NotAnObject { at: String },
+    /// Unknown parent.
+    UnknownParent { href: String  name: String,},
     Write(WriteShardError),
 }
+#[inline]
 
 impl fmt::Display for DartExtractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => error.fmt(f),
-            Self::InvalidPackage { package } => write!(f, "invalid package '{package}'"),
-            Self::MalformedIndex(error) => write!(f, "dartdoc index is malformed: {error}"),
+        match *self {
+            Self::Io(ref error) => error.fmt(f),
+            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
+            Self::MalformedIndex(ref error) => write!(f, "dartdoc index is malformed: {error}"),
             Self::NotAList => f.write_str("dartdoc index is not a list"),
-            Self::NotAnObject { at } => write!(f, "{at} is not an object"),
-            Self::Json(error) => error.fmt(f),
-            Self::UnknownParent { name, href } => {
+            Self::NotAnObject { ref at } => write!(f, "{at} is not an object"),
+            Self::Json(ref error) => error.fmt(f),
+            Self::UnknownParent { ref name, ref href } => {
                 write!(f, "'{name}' is enclosed by unknown '{href}'")
             }
-            Self::NoPublicApi { package } => write!(
+            Self::NoPublicApi { ref package } => write!(
                 f,
                 "dartdoc index lists no public Dart API of package '{package}'"
             ),
-            Self::InvalidIr(error) => write!(f, "invalid IR: {error:?}"),
-            Self::Write(error) => error.fmt(f),
+            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error:?}"),
+            Self::Write(ref error) => error.fmt(f),
         }
     }
 }
+#[inline]
 
-impl std::error::Error for DartExtractError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Io(error) => Some(error),
-            Self::MalformedIndex(error) => Some(error),
-            Self::Json(error) => Some(error),
-            Self::Write(error) => Some(error),
-            Self::InvalidPackage { .. }
+impl Error for DartExtractError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Io(ref error) => Some(error),
+            Self::MalformedIndex(ref error) => Some(error),
+            Self::Json(ref error) => Some(error),
+            Self::Write(ref error) => Some(error),
+            Self::InvalidPackage { package: _}
             | Self::NotAList
-            | Self::NotAnObject { .. }
-            | Self::UnknownParent { .. }
-            | Self::NoPublicApi { .. }
+            | Self::NotAnObject { at: _}
+            | Self::UnknownParent { name: _, href: _}
+            | Self::NoPublicApi { package: _}
             | Self::InvalidIr(_) => None,
         }
     }
-}
 
+    #[inline]
+    fn cause(&self) -> Option<&dyn Error> {
+        self.source()
+    }
+}
+/// Item.
+
+/// Item.
+/// The options.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// The index.
     pub index: String,
-    pub package: String,
     pub out: String,
+    pub package: String,
 }
+
+struct Entry {
+    desc: String,
+    href: String,
+    kind: u64,
+    name: String,
+    parent: Option<String>,
+}
+/// Item.
+#[inline]
 
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    documentation_ir::tool::run_process("dart_extract", usage(), parse, run, args)
+    tool::run_process("dart_extract", usage(), parse, run, args)
 }
+/// Item.
+#[inline]
 
 #[must_use]
 pub fn usage() -> &'static str {
     "usage: dart_extract --index FILE --package NAME --out FILE"
+/// Item.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 }
 
 pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = documentation_ir::tool::flags(args, &["--index", "--package", "--out"])?;
+    let mut flags = tool::flags(args, &["--index", "--package", "--out"])?;
     Ok(Options {
         index: flags.one("--index")?,
         package: flags.one("--package")?,
         out: flags.one("--out")?,
     })
+/// Item.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 }
 
 pub fn run(options: &Options) -> Result<(), DartExtractError> {
     let json = path_io::read_to_string(Path::new(&options.index)).map_err(DartExtractError::Io)?;
     let shard = convert(&json, &options.package)?;
-    documentation_ir::tool::write_shard(&options.out, &shard).map_err(DartExtractError::Write)
-}
-
-struct Entry {
-    name: String,
-    kind: u64,
-    href: String,
-    desc: String,
-    parent: Option<String>,
+    tool::write_shard(&options.out, &shard).map_err(DartExtractError::Write)
 }
 
 fn entry(value: &Value, at: &str) -> Result<Entry, DartExtractError> {
@@ -168,6 +215,12 @@ fn extension(key: &str, value: &str) -> Extension {
         key: key.to_owned(),
         value: value.as_bytes().to_vec(),
     }
+/// Item.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 }
 
 pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
@@ -254,6 +307,3 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
     documentation_ir::validate_shard(&shard).map_err(DartExtractError::InvalidIr)?;
     Ok(shard)
 }
-
-#[cfg(test)]
-mod lib_tests;

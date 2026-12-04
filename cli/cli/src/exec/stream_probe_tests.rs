@@ -5,20 +5,23 @@ use dx_os_sys::process::{SIGCONT, SIGSTOP, await_stop, queue_unattributed};
 use dx_os_sys::spawn;
 #[cfg(target_os = "linux")]
 use dx_os_sys::tty::foreground_group;
-use std::ffi::CString;
+use alloc::ffi::CString;
 use std::fs;
 use std::io;
 #[cfg(target_os = "linux")]
-use std::io::Write;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::io::Write as _;
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::Duration;
+use core::time::Duration;
 #[cfg(target_os = "linux")]
 use std::time::Instant;
+use dx_plan::disk::WARN_BELOW_ENV;
+use dx_plan::slots::MAX_SLOTS;
+use dx_plan::slots::Slot;
+use std::thread;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" query "*|*" cquery "*|*" info "*)
   [ -n "$FAKE_QUERY_PROBE_ARGS" ] || exit 0
@@ -29,6 +32,20 @@ case " $* " in *" build "*|*" run "*|*" test "*) ;; *) exit 0 ;; esac
 echo "start $$" >> "$FAKE_BAZEL_LOG"
 exec "$FAKE_PROBE" $FAKE_PROBE_ARGS
 "#;
+const QUERY_WORDS: &[&str] = &["build", "pkg/a.py"];
+const GATED_BAZEL: &str = r#"#!/bin/sh
+case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
+echo "start $$" >> "$FAKE_BAZEL_LOG"
+exec "$FAKE_PROBE" --gate="$FAKE_GATE" --sleep-ms=300000 --exit-code="${FAKE_EXIT:-0}"
+"#;
+const QUALITY_WORDS: [&[&str]; 2] = [
+    &["lint", "//...", "--apply", "--output=json"],
+    &["format", "//...", "--apply", "--output=json"],
+];
+const DELIVERY_WORDS: [&[&str]; 2] = [
+    &["generate", "--apply", "--output=json"],
+    &["status", "--output=json"],
+];
 
 struct Run {
     scratch: dx_test_scratch::TempDir,
@@ -38,56 +55,6 @@ struct Run {
     child: Child,
 }
 
-fn dx_binary() -> PathBuf {
-    dx_testing::runfiles_root().join("cli/cli/dx")
-}
-
-const QUERY_WORDS: &[&str] = &["build", "pkg/a.py"];
-
-fn dx_command(base: &Path, words: &[&str], probe_args: &str) -> Command {
-    let mut command = dx_session(base, words, probe_args, "");
-    command.process_group(0);
-    command
-}
-
-fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -> Command {
-    let workspace = base.join("ws");
-    let bin = base.join("bin");
-    let tmp = base.join("tmp");
-    for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
-        fs::create_dir_all(dir).expect("probe dir");
-    }
-    if !workspace.join("MODULE.bazel").exists() {
-        fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
-    }
-    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
-    fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
-    fs::create_dir_all(workspace.join("pkg")).expect("pkg dir");
-    fs::write(workspace.join("pkg/BUILD.bazel"), "").expect("pkg build file");
-    fs::write(workspace.join("pkg/a.py"), "x = 1\n").expect("pkg source");
-    dx_testing::empty_git_repo(&workspace);
-    let bazel = bin.join("bazel");
-    dx_testing::executable_script(&bazel, FAKE_BAZEL);
-    let log = base.join("bazel.log");
-    fs::write(&log, "").expect("log");
-    let mut command = Command::new(dx_binary());
-    command
-        .args(words)
-        .current_dir(&workspace)
-        .env_clear()
-        .env("PATH", bin.as_os_str())
-        .env("HOME", base)
-        .env("DX_BUILD_SLOTS", "auto")
-        .env("TMPDIR", &tmp)
-        .env(dx_plan::disk::WARN_BELOW_ENV, "0")
-        .env("FAKE_BAZEL_LOG", &log)
-        .env("FAKE_PROBE", dx_testing::process_probe())
-        .env("FAKE_PROBE_ARGS", probe_args)
-        .env("FAKE_QUERY_PROBE_ARGS", query_args)
-        .stdin(Stdio::null());
-    command
-}
-
 struct Pty {
     #[cfg_attr(
         not(target_os = "linux"),
@@ -95,14 +62,6 @@ struct Pty {
     )]
     master: fs::File,
     slave: CString,
-}
-
-fn open_pty() -> Pty {
-    let (master, slave) = dx_os_sys::tty::open_pty().expect("pty");
-    Pty {
-        master: fs::File::from(master),
-        slave,
-    }
 }
 
 impl Run {
@@ -146,7 +105,7 @@ impl Run {
             .stderr(fs::File::create(&stderr).expect("stderr file"))
             .spawn()
             .expect("dx starts");
-        Run {
+        Self {
             log: base.join("bazel.log"),
             scratch,
             stdout,
@@ -241,12 +200,78 @@ impl Drop for Run {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[derive(Debug, Clone, Copy)]
+enum Sender {
+    Tty,
+    Kill,
+    GroupKill,
+    BuildGroup,
+    Unattributed,
+}
+
+fn dx_binary() -> PathBuf {
+    dx_testing::runfiles_root().join("cli/cli/dx")
+}
+
+fn dx_command(base: &Path, words: &[&str], probe_args: &str) -> Command {
+    let mut command = dx_session(base, words, probe_args, "");
+    command.process_group(0);
+    command
+}
+
+fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -> Command {
+    let workspace = base.join("ws");
+    let bin = base.join("bin");
+    let tmp = base.join("tmp");
+    for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
+        fs::create_dir_all(dir).expect("probe dir");
+    }
+    if !workspace.join("MODULE.bazel").exists() {
+        fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
+    }
+    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
+    fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
+    fs::create_dir_all(workspace.join("pkg")).expect("pkg dir");
+    fs::write(workspace.join("pkg/BUILD.bazel"), "").expect("pkg build file");
+    fs::write(workspace.join("pkg/a.py"), "x = 1\n").expect("pkg source");
+    dx_testing::empty_git_repo(&workspace);
+    let bazel = bin.join("bazel");
+    dx_testing::executable_script(&bazel, FAKE_BAZEL);
+    let log = base.join("bazel.log");
+    fs::write(&log, "").expect("log");
+    let mut command = Command::new(dx_binary());
+    command
+        .args(words)
+        .current_dir(&workspace)
+        .env_clear()
+        .env("PATH", bin.as_os_str())
+        .env("HOME", base)
+        .env("DX_BUILD_SLOTS", "auto")
+        .env("TMPDIR", &tmp)
+        .env(WARN_BELOW_ENV, "0")
+        .env("FAKE_BAZEL_LOG", &log)
+        .env("FAKE_PROBE", dx_testing::process_probe())
+        .env("FAKE_PROBE_ARGS", probe_args)
+        .env("FAKE_QUERY_PROBE_ARGS", query_args)
+        .stdin(Stdio::null());
+    command
+}
+
+fn open_pty() -> Pty {
+    let (master, slave) = dx_os_sys::tty::open_pty().expect("pty");
+    Pty {
+        master: fs::File::from(master),
+        slave,
+    }
+}
+
 fn group_alive(pgid: i32) -> bool {
-    probe(-pgid) == Presence::Reachable
+    probe(pgid.saturating_neg()) == Presence::Reachable
 }
 
 fn kill_group(pgid: i32) {
-    drop(signal(-pgid, SIGKILL));
+    drop(signal(pgid.saturating_neg(), SIGKILL));
 }
 
 fn json_events(stdout: &[u8]) -> Vec<serde_json::Value> {
@@ -287,7 +312,7 @@ fn zeros(bytes: &[u8]) -> usize {
 fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
     let probe = |_: &Path| "--stdout-bytes=4194304".to_owned();
     let mut text = Run::start("dx-stream-text-", &["build", "//..."], &probe);
-    assert_eq!(text.exit().code(), Some(0), "{}", text.context());
+    assert_eq!(text.exit().code(), Some(0_i32), "{}", text.context());
     assert_eq!(zeros(&text.stdout()), 4_194_304);
     assert_eq!(zeros(&text.stderr()), 0);
     assert_eq!(run_dirs(&text), Vec::<PathBuf>::new());
@@ -297,7 +322,7 @@ fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
         &["build", "//...", "--output=json"],
         &probe,
     );
-    assert_eq!(json.exit().code(), Some(0), "{}", json.context());
+    assert_eq!(json.exit().code(), Some(0_i32), "{}", json.context());
     assert_eq!(zeros(&json.stderr()), 4_194_304);
     assert_eq!(finished_exit(&json_events(&json.stdout())), Some(0));
     assert_eq!(run_dirs(&json), Vec::<PathBuf>::new());
@@ -307,7 +332,7 @@ fn large_streaming_output_reaches_stdout_in_text_and_stderr_in_json() {
 fn a_failed_build_keeps_its_status_and_reports_it() {
     let probe = |_: &Path| "--stderr-text=boom --exit-code=3".to_owned();
     let mut text = Run::start("dx-stream-fail-", &["build", "//..."], &probe);
-    assert_eq!(text.exit().code(), Some(3), "{}", text.context());
+    assert_eq!(text.exit().code(), Some(3_i32), "{}", text.context());
     assert!(String::from_utf8_lossy(&text.stderr()).contains("boom"));
 
     let mut json = Run::start(
@@ -315,7 +340,7 @@ fn a_failed_build_keeps_its_status_and_reports_it() {
         &["build", "//...", "--output=json"],
         &probe,
     );
-    assert_eq!(json.exit().code(), Some(3), "{}", json.context());
+    assert_eq!(json.exit().code(), Some(3_i32), "{}", json.context());
     let events = json_events(&json.stdout());
     assert!(
         events.iter().any(|event| event["code"] == "bazel_failed"),
@@ -327,8 +352,8 @@ fn a_failed_build_keeps_its_status_and_reports_it() {
 #[test]
 fn a_closed_stdout_ends_the_run_promptly() {
     for (words, want) in [
-        (&["build", "//..."][..], Some(141)),
-        (&["build", "//...", "--output=json"][..], Some(141)),
+        (&["build", "//..."][..], Some(141_i32)),
+        (&["build", "//...", "--output=json"][..], Some(141_i32)),
     ] {
         let scratch = dx_test_scratch::scratch("dx-stream-pipe-").unwrap();
         let writer = closed_pipe();
@@ -363,7 +388,7 @@ fn a_stop_signal_to_dx_alone_stops_the_build_and_its_descendants() {
             assert_eq!(run_dirs(&run).len(), 1, "{}", run.context());
             run.signal(signo);
             let status = run.exit();
-            let alive = group_alive(build);
+            let alive_4 = group_alive(build);
             kill_group(build);
             assert_eq!(
                 status.signal(),
@@ -371,7 +396,7 @@ fn a_stop_signal_to_dx_alone_stops_the_build_and_its_descendants() {
                 "{signo} {words:?}: {status:?}\n{}",
                 run.context()
             );
-            assert!(!alive, "{signo} {words:?}: owned processes survived");
+            assert!(!alive_4, "{signo} {words:?}: owned processes survived");
             assert!(!run.dir().join("descendant").exists());
             assert!(!run.dir().join("build").exists());
             assert_eq!(
@@ -409,7 +434,7 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
         );
         run.signal(signo);
         let status = run.exit();
-        let alive = group_alive(query);
+        let alive_3 = group_alive(query);
         kill_group(query);
         assert_eq!(
             status.signal(),
@@ -417,7 +442,7 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
             "{signo}: {status:?}\n{}",
             run.context()
         );
-        assert!(!alive, "{signo}: the query group survived");
+        assert!(!alive_3, "{signo}: the query group survived");
         assert!(!run.dir().join("descendant").exists());
         assert!(!run.dir().join("query").exists());
         assert_eq!(
@@ -478,14 +503,14 @@ fn wait_for_lease(run: &mut Run, pgid: i32) {
 }
 
 fn wait_until_exited(pid: i32) {
-    let pid = u32::try_from(pid).expect("pid fits u32");
-    let gone = dx_test_wait::pid_gone(pid, Duration::from_secs(30));
-    assert!(gone.is_ok(), "{pid} never exited: {gone:?}");
+    let pid_2 = u32::try_from(pid).expect("pid fits u32");
+    let gone = dx_test_wait::pid_gone(pid_2, Duration::from_secs(30));
+    assert!(gone.is_ok(), "{pid_2} never exited: {gone:?}");
 }
 
 #[cfg(target_os = "linux")]
 fn wait_until_stopped(pid: i32) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now().checked_add(Duration::from_secs(30)).unwrap_or_else(Instant::now);
     loop {
         let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
         let state = stat.rsplit_once(") ").map(|(_, rest)| rest.chars().next());
@@ -493,18 +518,8 @@ fn wait_until_stopped(pid: i32) {
             return;
         }
         assert!(Instant::now() < deadline, "{pid} never stopped: {stat}");
-        std::thread::sleep(Duration::from_millis(5));
+        thread::sleep(Duration::from_millis(5));
     }
-}
-
-#[cfg(target_os = "linux")]
-#[derive(Debug, Clone, Copy)]
-enum Sender {
-    Tty,
-    Kill,
-    GroupKill,
-    BuildGroup,
-    Unattributed,
 }
 
 #[cfg(target_os = "linux")]
@@ -532,11 +547,11 @@ fn a_terminal_child_gets_sigint_once(sender: Sender) {
             run.signal(SIGINT);
         }
         Sender::GroupKill => signal(
-            -(i32::try_from(run.child.id()).expect("pid fits i32")),
+            i32::try_from(run.child.id()).expect("pid fits i32").saturating_neg(),
             SIGINT,
         )
         .expect("group SIGINT"),
-        Sender::BuildGroup => signal(-build_pgid, SIGINT).expect("build group SIGINT"),
+        Sender::BuildGroup => signal(build_pgid.saturating_neg(), SIGINT).expect("build group SIGINT"),
         Sender::Unattributed => {
             queue_unattributed(i32::try_from(run.child.id()).expect("pid fits i32"), SIGINT)
                 .expect("rt_sigqueueinfo")
@@ -545,7 +560,7 @@ fn a_terminal_child_gets_sigint_once(sender: Sender) {
     let expected = b"I";
     let status = run.exit();
     let counted = fs::read(&log).expect("sigint log");
-    drop(signal(-build_pgid, SIGKILL));
+    drop(signal(build_pgid.saturating_neg(), SIGKILL));
     assert!(
         wait_until_gone(
             build,
@@ -648,7 +663,7 @@ fn a_terminal_build_resumes_after_ctrl_z() {
     fs::write(run.dir().join("gate"), b"").expect("open the gate");
     signal(dx, SIGCONT).expect("SIGCONT");
     let status = run.exit();
-    assert_eq!(status.code(), Some(0), "{status:?}\n{}", run.context());
+    assert_eq!(status.code(), Some(0_i32), "{status:?}\n{}", run.context());
     assert!(wait_until_gone(build, Duration::from_secs(5), &[]));
 }
 
@@ -672,10 +687,10 @@ fn the_terminal_returns_to_dx_after_a_build() {
             command.env(key, value);
         }
     }
-    spawn::in_terminal(&mut command, pty.slave.clone());
+    spawn::in_terminal(&mut command, pty.slave);
     let mut run = Run::spawn(scratch, command);
     let status = run.exit();
-    assert_eq!(status.code(), Some(0), "{status:?}\n{}", run.context());
+    assert_eq!(status.code(), Some(0_i32), "{status:?}\n{}", run.context());
 }
 
 fn wait_until_gone(leader: i32, within: Duration, locks: &[&Path]) -> bool {
@@ -761,7 +776,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind_from_a_query() {
             .expect("next dx runs");
         let gone = wait_until_gone(query, Duration::from_secs(10), &[alive.as_path()]);
         kill_group(query);
-        assert_eq!(next.status.code(), Some(0), "{next:?}");
+        assert_eq!(next.status.code(), Some(0_i32), "{next:?}");
         assert!(
             gone,
             "json={json}: leftovers survived the next run\n{}\nreaped.log:\n{}",
@@ -821,7 +836,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind() {
             .expect("next dx runs");
         let gone = wait_until_gone(build, Duration::from_secs(10), &[alive.as_path()]);
         kill_group(build);
-        assert_eq!(next.status.code(), Some(0), "{next:?}");
+        assert_eq!(next.status.code(), Some(0_i32), "{next:?}");
         assert!(
             gone,
             "{words:?}: leftovers survived the next run\n{}\nreaped.log:\n{}",
@@ -881,10 +896,10 @@ fn a_stop_after_bazel_exits_reaps_the_descendant_holding_stdout() {
     wait_until_exited(build);
     run.signal(SIGTERM);
     let status = run.exit();
-    let alive = group_alive(build);
+    let alive_2 = group_alive(build);
     kill_group(build);
     assert_eq!(status.signal(), Some(SIGTERM), "{}", run.context());
-    assert!(!alive, "the descendant holding stdout survived");
+    assert!(!alive_2, "the descendant holding stdout survived");
     assert!(!run.dir().join("descendant").exists());
     assert!(String::from_utf8_lossy(&run.stderr()).contains("early"));
     assert_eq!(finished_exit(&json_events(&run.stdout())), None);
@@ -907,7 +922,7 @@ fn a_descendant_holding_stdout_does_not_hold_dx() {
     let status = run.exit();
     let finished = run.dir().join("descendant").exists();
     kill_group(build);
-    assert_eq!(status.code(), Some(0), "{}", run.context());
+    assert_eq!(status.code(), Some(0_i32), "{}", run.context());
     assert!(!finished, "dx waited for the descendant holding stdout");
     assert!(String::from_utf8_lossy(&run.stderr()).contains("early"));
     assert_eq!(finished_exit(&json_events(&run.stdout())), Some(0));
@@ -938,16 +953,10 @@ fn stopping_one_worktree_leaves_another_running() {
         "the other worktree's build was hit"
     );
     fs::write(kept.dir().join("gate"), b"").expect("open the gate");
-    assert_eq!(kept.exit().code(), Some(0), "{}", kept.context());
+    assert_eq!(kept.exit().code(), Some(0_i32), "{}", kept.context());
     assert!(kept.dir().join("build").exists());
     assert!(!stopped.dir().join("build").exists());
 }
-
-const GATED_BAZEL: &str = r#"#!/bin/sh
-case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
-echo "start $$" >> "$FAKE_BAZEL_LOG"
-exec "$FAKE_PROBE" --gate="$FAKE_GATE" --sleep-ms=300000 --exit-code="${FAKE_EXIT:-0}"
-"#;
 
 fn gated_command(base: &Path, exit: i32) -> (Command, PathBuf) {
     gated_words(base, exit, &["build", "//...", "--output=json"])
@@ -982,7 +991,7 @@ fn hang_up_waits_for_every_reader_copy() {
         .spawn()
         .expect("cat starts");
     let observer = writer.try_clone().expect("writer clone");
-    let waiter = std::thread::spawn(move || hang_up(reader, &writer));
+    let waiter = thread::spawn(move || hang_up(reader, &writer));
     assert!(
         !reader_gone(&observer, Duration::ZERO),
         "the pipe read as closed while the child held the read end"
@@ -1006,7 +1015,7 @@ fn a_stdout_closed_before_the_start_event_starts_no_bazel() {
         .stderr(Stdio::null())
         .status()
         .expect("dx runs");
-    assert_eq!(status.code(), Some(141), "{status:?}");
+    assert_eq!(status.code(), Some(141_i32), "{status:?}");
     assert_eq!(bazel_starts(scratch.path()), 0);
 }
 
@@ -1031,13 +1040,13 @@ fn an_ignored_hangup_does_not_stop_dx() {
     signal(i32::try_from(child.id()).expect("pid fits i32"), SIGHUP).expect("SIGHUP");
     fs::write(&gate, "").expect("gate open");
     let status = child.wait().expect("dx exits");
-    assert_eq!(status.code(), Some(0), "{status:?}");
+    assert_eq!(status.code(), Some(0_i32), "{status:?}");
 }
 
 #[test]
 fn a_stdout_closed_after_the_start_event_fails_the_completion() {
-    use std::io::Read;
-    for (child_exit, want) in [(0, 141), (3, 3)] {
+    use std::io::Read as _;
+    for (child_exit, want) in [(0_i32, 141_i32), (3_i32, 3_i32)] {
         let scratch = dx_test_scratch::scratch("dx-stream-closed-").unwrap();
         let (mut reader, writer) = io::pipe().expect("pipe");
         let probe = writer.try_clone().expect("pipe clone");
@@ -1064,7 +1073,7 @@ fn a_stdout_closed_after_the_start_event_fails_the_completion() {
         assert_eq!(events[0]["event"], "command_started");
         assert_eq!(status.code(), Some(want), "{status:?}");
         assert_eq!(bazel_starts(scratch.path()), 1);
-        if child_exit != 0 {
+        if child_exit != 0_i32 {
             let text = fs::read_to_string(&stderr).unwrap_or_default();
             assert!(text.contains("keeping exit 3"), "{text}");
         }
@@ -1087,14 +1096,9 @@ fn a_failing_destination_is_an_operational_failure() {
         .stderr(Stdio::null())
         .status()
         .expect("dx runs");
-    assert_eq!(status.code(), Some(1), "{status:?}");
+    assert_eq!(status.code(), Some(1_i32), "{status:?}");
     assert_eq!(bazel_starts(scratch.path()), 0);
 }
-
-const QUALITY_WORDS: [&[&str]; 2] = [
-    &["lint", "//...", "--apply", "--output=json"],
-    &["format", "//...", "--apply", "--output=json"],
-];
 
 fn write_source(base: &Path) -> PathBuf {
     let source = base.join("ws/a.py");
@@ -1115,7 +1119,7 @@ fn quality_with_stdout_closed_before_the_start_event_starts_nothing() {
             .stderr(Stdio::null())
             .status()
             .expect("dx runs");
-        assert_eq!(status.code(), Some(141), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(141_i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
         assert_eq!(fs::read_to_string(source).expect("source"), "x = 1\n");
     }
@@ -1123,7 +1127,7 @@ fn quality_with_stdout_closed_before_the_start_event_starts_nothing() {
 
 #[test]
 fn quality_with_stdout_closed_after_the_start_event_ends_with_141() {
-    use std::io::Read;
+    use std::io::Read as _;
     for words in QUALITY_WORDS {
         let scratch = dx_test_scratch::scratch("dx-quality-closed-").unwrap();
         let (mut reader, writer) = io::pipe().expect("pipe");
@@ -1149,7 +1153,7 @@ fn quality_with_stdout_closed_after_the_start_event_ends_with_141() {
         let events = json_events(&received);
         assert_eq!(events.len(), 1, "{words:?} {events:?}");
         assert_eq!(events[0]["event"], "command_started");
-        assert_eq!(status.code(), Some(141), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(141_i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 1);
         assert_eq!(fs::read_to_string(source).expect("source"), "x = 1\n");
     }
@@ -1173,16 +1177,11 @@ fn quality_with_a_failing_destination_starts_nothing() {
             .stderr(Stdio::null())
             .status()
             .expect("dx runs");
-        assert_eq!(status.code(), Some(1), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(1_i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
         assert_eq!(fs::read_to_string(source).expect("source"), "x = 1\n");
     }
 }
-
-const DELIVERY_WORDS: [&[&str]; 2] = [
-    &["generate", "--apply", "--output=json"],
-    &["status", "--output=json"],
-];
 
 #[test]
 fn generate_and_adoption_with_stdout_closed_start_nothing() {
@@ -1196,7 +1195,7 @@ fn generate_and_adoption_with_stdout_closed_start_nothing() {
             .stderr(Stdio::null())
             .status()
             .expect("dx runs");
-        assert_eq!(status.code(), Some(141), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(141_i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
     }
 }
@@ -1218,17 +1217,17 @@ fn generate_and_adoption_with_a_failing_destination_start_nothing() {
             .stderr(Stdio::null())
             .status()
             .expect("dx runs");
-        assert_eq!(status.code(), Some(1), "{words:?} {status:?}");
+        assert_eq!(status.code(), Some(1_i32), "{words:?} {status:?}");
         assert_eq!(bazel_starts(scratch.path()), 0, "{words:?}");
     }
 }
 
-fn hold_all_slots(base: &Path) -> Vec<dx_plan::slots::Slot> {
+fn hold_all_slots(base: &Path) -> Vec<Slot> {
     let slots = base.join(".cache/dx/slots");
     fs::create_dir_all(&slots).expect("slot dir");
-    (0..dx_plan::slots::MAX_SLOTS)
+    (0..MAX_SLOTS)
         .map(|_| {
-            dx_plan::slots::acquire(&slots, dx_plan::slots::MAX_SLOTS, "other-tree", &mut |_| {})
+            dx_plan::slots::acquire(&slots, MAX_SLOTS, "other-tree", &mut |_| {})
                 .expect("slot")
         })
         .collect()
@@ -1290,7 +1289,7 @@ fn a_build_waiting_for_a_slot_starts_with_command_started() {
     drop(held);
     let status = child.wait().expect("dx exits");
     let events = json_events(&fs::read(&stdout).expect("stdout"));
-    assert_eq!(status.code(), Some(0), "{events:?}");
+    assert_eq!(status.code(), Some(0_i32), "{events:?}");
     assert_eq!(events[0]["event"], "command_started", "{events:?}");
     assert!(
         events[1..]
@@ -1337,7 +1336,7 @@ fn a_stop_signal_during_the_slot_wait_cancels_with_128_plus_signal() {
             let out = fs::read(&stdout).expect("stdout");
             assert_eq!(
                 status.code(),
-                Some(128 + signo),
+                Some(128_i32 + signo),
                 "{signo} {words:?} {status:?}\n{err}"
             );
             assert!(
@@ -1348,7 +1347,7 @@ fn a_stop_signal_during_the_slot_wait_cancels_with_128_plus_signal() {
                 let events = json_events(&out);
                 assert_eq!(
                     finished_exit(&events),
-                    Some(i64::from(128 + signo)),
+                    Some(i64::from(128_i32 + signo)),
                     "{signo} {words:?} {events:?}"
                 );
                 let finished = events

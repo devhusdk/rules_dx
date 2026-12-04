@@ -1,7 +1,17 @@
-use std::time::Duration;
+//! Nested bazel harness test.
+use core::time::Duration;
 
 use dx_nested as nested;
 use dx_testing::{read_runfiles, resolve_runfiles, rlocation, run};
+use std::env;
+use std::fs;
+use std::path;
+use std::path::Path;
+use std::path::PathBuf;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
 #[test]
 fn a_changed_repo_env_refetches_the_probe() {
@@ -22,11 +32,11 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
     );
     let query = |value: &str| {
         vec![
-            "query".to_string(),
-            "--color=no".to_string(),
-            "--curses=no".to_string(),
+            "query".to_owned(),
+            "--color=no".to_owned(),
+            "--curses=no".to_owned(),
             format!("--repo_env=DX_REFETCH_PROBE={value}"),
-            "@probe//:all".to_string(),
+            "@probe//:all".to_owned(),
         ]
     };
     let first = query("a");
@@ -46,16 +56,16 @@ probe = repository_rule(implementation = _impl, environ = ["DX_REFETCH_PROBE"])
 #[cfg(target_os = "linux")]
 #[test]
 fn nested_commands_see_no_host_path_and_a_home_under_the_test_tmpdir() {
-    let tmpdir = std::path::PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));
+    let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));
     let case = nested::case("environment");
-    std::fs::write(
+    fs::write(
         case.join("MODULE.bazel"),
         "module(name = \"environment\")\n",
     )
     .unwrap_or_else(|error| panic!("write MODULE.bazel: {error}"));
     let run = case.bazel(&["info", "output_base"]);
     assert!(run.status.success(), "{}", run.combined());
-    let output_base = std::path::PathBuf::from(run.stdout.trim());
+    let output_base = PathBuf::from(run.stdout.trim());
     assert!(
         output_base.starts_with(&tmpdir),
         "{}",
@@ -66,7 +76,7 @@ fn nested_commands_see_no_host_path_and_a_home_under_the_test_tmpdir() {
         "{}",
         case.root().display()
     );
-    let environ = std::fs::read(format!("/proc/{}/environ", case.servers()[0])).expect("environ");
+    let environ = fs::read(format!("/proc/{}/environ", case.servers()[0])).expect("environ");
     let environ = String::from_utf8_lossy(&environ);
     let vars: Vec<&str> = environ.split('\0').collect();
     let bin = case.wrapper();
@@ -76,21 +86,21 @@ fn nested_commands_see_no_host_path_and_a_home_under_the_test_tmpdir() {
         .iter()
         .find_map(|var| var.strip_prefix("HOME="))
         .expect("HOME");
-    assert!(std::path::Path::new(home).starts_with(&tmpdir), "{home}");
+    assert!(Path::new(home).starts_with(&tmpdir), "{home}");
 }
 
 #[test]
 fn nested_bazel_runs_the_pinned_binary_without_bazelisk() {
-    let key = std::env::var(nested::PINNED_ENV)
+    let key = env::var(nested::PINNED_ENV)
         .unwrap_or_else(|_| panic!("{} must name the pinned binary", nested::PINNED_ENV));
-    let pinned = std::path::absolute(rlocation(&key).expect("pinned runfile"))
+    let pinned = path::absolute(rlocation(&key).expect("pinned runfile"))
         .expect("absolute pinned path");
     let config = nested::Config::from_env().unwrap_or_else(|error| panic!("config: {error}"));
     assert_eq!(config.bazel, pinned);
     assert!(config.bazel.is_absolute(), "{}", config.bazel.display());
     let version = read_runfiles(".bazelversion");
     let case = nested::case("pinned");
-    std::fs::write(case.join("MODULE.bazel"), "module(name = \"pinned\")\n")
+    fs::write(case.join("MODULE.bazel"), "module(name = \"pinned\")\n")
         .unwrap_or_else(|error| panic!("write MODULE.bazel: {error}"));
     let run = case.bazel(&["version"]);
     assert!(run.status.success(), "{}", run.combined());
@@ -104,12 +114,12 @@ fn nested_bazel_runs_the_pinned_binary_without_bazelisk() {
     );
 }
 
-fn tmpdir() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"))
+fn tmpdir() -> PathBuf {
+    PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"))
 }
 
 fn probe(shared: &str) -> dx_testing::Run {
-    let rel = std::env::var("DX_NESTED_PROBE")
+    let rel = env::var("DX_NESTED_PROBE")
         .unwrap_or_else(|_| panic!("DX_NESTED_PROBE must name the probe"));
     let version = read_runfiles(".bazelversion");
     let probe_tmp = dx_test_scratch::scratch("probe").unwrap().keep();
@@ -184,4 +194,5 @@ fn without_a_shared_root_a_test_extracts_fetches_and_stops_its_server() {
     if let Err(error) = dx_test_wait::pid_gone(pid, Duration::from_secs(3)) {
         panic!("nested Bazel server {pid} outlived its test binary: {error}");
     }
+}
 }

@@ -1,9 +1,17 @@
+use core::iter;
+use crate::host::EXECUTABLE_SUFFIXES;
+use std::env;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 #[must_use]
-pub fn find_in<S: AsRef<Path>>(path: &OsStr, names: &[S]) -> Option<PathBuf> {
-    std::env::split_paths(path).find_map(|dir| {
+/// Find in.
+#[inline]
+pub fn find_in<S>(path: &OsStr, names: &[S]) -> Option<PathBuf>
+where
+    S: AsRef<Path>,
+{
+    env::split_paths(path).find_map(|dir| {
         if dir.as_os_str().is_empty() {
             return None;
         }
@@ -15,9 +23,11 @@ pub fn find_in<S: AsRef<Path>>(path: &OsStr, names: &[S]) -> Option<PathBuf> {
 }
 
 #[must_use]
+/// Find command in.
+#[inline]
 pub fn find_command_in(path: &OsStr, command: &str) -> Option<PathBuf> {
     let suffixes: &[&str] = if cfg!(windows) {
-        crate::host::EXECUTABLE_SUFFIXES
+        EXECUTABLE_SUFFIXES
     } else {
         &[]
     };
@@ -25,13 +35,15 @@ pub fn find_command_in(path: &OsStr, command: &str) -> Option<PathBuf> {
 }
 
 fn command_names(command: &str, suffixes: &[&str]) -> Vec<String> {
-    std::iter::once(command.to_owned())
+    iter::once(command.to_owned())
         .chain(suffixes.iter().map(|suffix| format!("{command}{suffix}")))
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::env;
+    use std::fs;
     use std::ffi::OsStr;
 
     use super::{command_names, find_command_in, find_in};
@@ -50,10 +62,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().as_os_str();
         assert_eq!(find_command_in(path, "dx"), None);
-        std::fs::write(dir.path().join("dx.exe"), b"x").unwrap();
+        fs::write(dir.path().join("dx.exe"), b"x").unwrap();
         let want = cfg!(windows).then(|| dir.path().join("dx.exe"));
         assert_eq!(find_command_in(path, "dx"), want);
-        std::fs::write(dir.path().join("dx"), b"x").unwrap();
+        fs::write(dir.path().join("dx"), b"x").unwrap();
         assert_eq!(find_command_in(path, "dx"), Some(dir.path().join("dx")));
         assert_eq!(find_command_in(OsStr::new(""), "dx"), None);
     }
@@ -62,16 +74,16 @@ mod tests {
     fn finds_files_in_path_order_and_ignores_directories() {
         let first = tempfile::tempdir().unwrap();
         let second = tempfile::tempdir().unwrap();
-        let path = std::env::join_paths([first.path(), second.path()]).unwrap();
+        let path = env::join_paths([first.path(), second.path()]).unwrap();
 
         assert_eq!(find_in(&path, &["tool"]), None);
-        std::fs::create_dir_all(first.path().join("tool")).unwrap();
+        fs::create_dir_all(first.path().join("tool")).unwrap();
         assert_eq!(find_in(&path, &["tool"]), None);
 
-        std::fs::write(second.path().join("tool"), b"x").unwrap();
+        fs::write(second.path().join("tool"), b"x").unwrap();
         assert_eq!(find_in(&path, &["tool"]), Some(second.path().join("tool")));
 
-        std::fs::write(first.path().join("tool.cmd"), b"x").unwrap();
+        fs::write(first.path().join("tool.cmd"), b"x").unwrap();
         assert_eq!(
             find_in(&path, &["tool", "tool.cmd"]),
             Some(first.path().join("tool.cmd"))
@@ -81,9 +93,10 @@ mod tests {
     #[test]
     fn empty_path_or_names_find_nothing() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("tool"), b"x").unwrap();
+        fs::write(dir.path().join("tool"), b"x").unwrap();
         assert_eq!(find_in(OsStr::new(""), &["tool"]), None);
-        assert_eq!(find_in(dir.path().as_os_str(), &[] as &[&str]), None);
+        let no_names: [&str; 0] = [];
+        assert_eq!(find_in(dir.path().as_os_str(), &no_names), None);
     }
 
     #[test]

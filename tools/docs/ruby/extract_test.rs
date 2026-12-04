@@ -3,13 +3,15 @@
     reason = "tests run local programs under the Bazel test timeout"
 )]
 
-use std::fmt::Write as _;
+use core::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use documentation_ir::proto::Param;
 use documentation_ir::proto::{DocIr, Symbol, SymbolKind};
 use documentation_ir::{decode_shard, validate_shard};
 use shard_test_support::{extension, find, line_of, shard};
+use std::fs;
 
 const PREFIX: &str = "ruby:geometry:";
 const GEOMETRY: &str = "tools/docs/ruby/fixture/lib/geometry.rb";
@@ -136,7 +138,7 @@ fn signatures_docs_types_and_sources_come_from_yard() {
     let area = symbol(&shard, "Geometry.Circle.area");
     assert_eq!(area.signature_text, "def area");
     assert_eq!(area.doc_markdown, "Computes the area of the circle.");
-    assert_eq!(area.params, [] as [documentation_ir::proto::Param; 0]);
+    assert_eq!(area.params, [] as [Param; 0]);
     assert_eq!(area.returns.as_ref().expect("returns").r#type, "Float");
     let source = area.source.as_ref().expect("a source");
     assert_eq!(
@@ -324,7 +326,7 @@ impl Driver {
             writeln!(text, "{}\t{rel}\t0", self.root.join(rel).display())
                 .expect("write to a string");
         }
-        std::fs::write(&path, text).expect("write the manifest");
+        fs::write(&path, text).expect("write the manifest");
         path
     }
 
@@ -338,7 +340,7 @@ impl Driver {
     ) -> (i32, String) {
         let srcs = self.manifest("context.tsv", &[]);
         let deps = self.dir.join("deps.tsv");
-        std::fs::write(&deps, "").expect("write the deps manifest");
+        fs::write(&deps, "").expect("write the deps manifest");
         self.run_with(yard_lib, own, &srcs, &deps, cwd, home, plugin_lib)
     }
 
@@ -405,7 +407,7 @@ fn testdata() -> PathBuf {
 }
 
 fn bytes_of(path: &Path) -> Vec<u8> {
-    std::fs::read(path).expect("read the source")
+    fs::read(path).expect("read the source")
 }
 
 #[test]
@@ -418,7 +420,7 @@ fn a_namespace_a_dependency_opens_stays_with_the_dependency() {
     );
     let srcs = driver.manifest("context.tsv", &[dep]);
     let deps = driver.dir.join("deps.tsv");
-    std::fs::write(
+    fs::write(
         &deps,
         format!("bare\t{}\n", driver.root.join(dep).display()),
     )
@@ -456,7 +458,7 @@ fn a_context_manifest_may_repeat_own_and_dep_files() {
     let own_rel = "tools/docs/ruby/fixture/testdata/reopen/own.rb";
     let own = driver.manifest("own.tsv", &[own_rel]);
     let deps = driver.dir.join("deps.tsv");
-    std::fs::write(
+    fs::write(
         &deps,
         format!("bare\t{}\n", driver.root.join(dep).display()),
     )
@@ -510,7 +512,7 @@ fn the_driver_fails_on_a_missing_manifest_or_source() {
 fn the_driver_fails_without_yard() {
     let driver = Driver::new("ruby-noyard");
     let empty = driver.dir.join("empty-lib");
-    std::fs::create_dir_all(&empty).expect("mkdir");
+    fs::create_dir_all(&empty).expect("mkdir");
     let own = driver.manifest("own.tsv", &[SHAPES]);
     let (code, stderr) = driver.run(&empty, &own, &driver.dir, &driver.dir, None);
     assert_ne!(code, 0, "{stderr}");
@@ -551,7 +553,7 @@ fn plugins_yardopts_and_home_config_are_never_loaded() {
     );
     assert_eq!(code, 0, "{stderr}");
     assert!(!stderr.contains("yard-evil"), "{stderr}");
-    let mut written: Vec<String> = std::fs::read_dir(&driver.dir)
+    let mut written: Vec<String> = fs::read_dir(&driver.dir)
         .expect("list")
         .map(|entry| {
             entry
@@ -570,9 +572,9 @@ fn plugins_yardopts_and_home_config_are_never_loaded() {
         [GEOMETRY, SHAPES].map(|rel| bytes_of(&driver.root.join(rel))),
         sources
     );
-    let json = std::fs::read_to_string(driver.out()).expect("json");
+    let json = fs::read_to_string(driver.out()).expect("json");
     let fixture =
-        std::fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("fixture json");
+        fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("fixture json");
     assert_eq!(json, fixture);
 }
 
@@ -597,8 +599,7 @@ fn extract(json: &Path, out: &Path) -> (i32, String) {
 fn the_converter_rejects_a_new_format_and_truncated_json() {
     let dir_tmp = dx_test_scratch::scratch("ruby-extract").unwrap();
     let dir = dir_tmp.path().to_path_buf();
-    let json =
-        std::fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");
+    let json = fs::read_to_string(dx_testing::env_file("DX_FIXTURE_JSON")).expect("driver json");
     assert!(json.contains("\"format\": 1,"));
     let out = dir.join("shard.ir.pb");
     for (name, text, needle) in [
@@ -615,17 +616,17 @@ fn the_converter_rejects_a_new_format_and_truncated_json() {
             "malformed",
         ),
     ] {
-        std::fs::write(dir.join(name), text).expect("write");
+        fs::write(dir.join(name), text).expect("write");
         let (code, stderr) = extract(&dir.join(name), &out);
         assert_eq!(code, 1, "{stderr}");
         assert!(stderr.contains(needle), "{stderr}");
         assert!(!out.exists());
     }
-    std::fs::write(dir.join("ok.json"), &json).expect("write");
+    fs::write(dir.join("ok.json"), &json).expect("write");
     let (code, stderr) = extract(&dir.join("ok.json"), &out);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(
-        std::fs::read(&out).expect("shard"),
-        std::fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("fixture")
+        fs::read(&out).expect("shard"),
+        fs::read(dx_testing::env_file("DX_FIXTURE_SHARD")).expect("fixture")
     );
 }

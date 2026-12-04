@@ -8,7 +8,9 @@ use super::real_fixtures::*;
 use super::*;
 use crate::{full_selection, run_convergence, synthetic::per_path};
 use quality_adapter::exec::{MirrorContents, MirrorFile};
-use quality_adapter::parsers;
+use quality_adapter::parsers::buildifier::parse_buildifier;
+use quality_adapter::parsers::eslint::parse_eslint;
+use quality_adapter::parsers::ruff::parse_ruff;
 use quality_result::MAX_COMPLETED_ROUNDS;
 use quality_result::encode_validated;
 use quality_result::proto::Convergence;
@@ -555,17 +557,17 @@ fn json_reporting_fixtures_escape_a_path_that_names_a_backslash() {
     let reports = [
         (
             "eslint",
-            parsers::parse_eslint(&eslint.stdout, Some(1), &[absolute.as_str()]),
+            parse_eslint(&eslint.stdout, Some(1), &[absolute.as_str()]),
             absolute.as_str(),
         ),
         (
             "buildifier",
-            parsers::parse_buildifier(&buildifier.stdout, &[], &[absolute.as_str()]),
+            parse_buildifier(&buildifier.stdout, &[], &[absolute.as_str()]),
             absolute.as_str(),
         ),
         (
             "ruff",
-            parsers::parse_ruff(&ruff.stdout, Some(1), &[absolute.as_str()], &[]),
+            parse_ruff(&ruff.stdout, Some(1), &[absolute.as_str()], &[]),
             absolute.as_str(),
         ),
     ];

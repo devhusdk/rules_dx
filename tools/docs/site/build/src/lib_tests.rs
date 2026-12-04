@@ -24,8 +24,8 @@ fn write(dir: &Path, name: &str, text: &str) -> String {
 
 fn page(route: &str, path: &str) -> Page {
     Page {
-        route: route.to_string(),
-        path: path.to_string(),
+        route: route.to_owned(),
+        path: path.to_owned(),
     }
 }
 
@@ -41,20 +41,20 @@ fn usage_names_every_required_input() {
 fn parse_requires_every_input_and_names_the_missing_one() {
     let error = parse(&[]).expect_err("no inputs");
     assert_eq!(error.to_string(), "--mdbook is required");
-    let error = parse(&["--book".to_string(), "b".to_string()]).expect_err("a missing mdbook");
+    let error = parse(&["--book".to_owned(), "b".to_owned()]).expect_err("a missing mdbook");
     assert_eq!(
         error,
         ArgsError::Required {
             flag: "--mdbook".to_owned()
         }
     );
-    let error = parse(&["--out".to_string()]).expect_err("a flag without a value");
+    let error = parse(&["--out".to_owned()]).expect_err("a flag without a value");
     assert_eq!(error.to_string(), "--out needs a value");
 }
 
 #[test]
 fn parse_rejects_an_unknown_flag() {
-    let error = parse(&["--nope".to_string(), "x".to_string()]).expect_err("an unknown flag");
+    let error = parse(&["--nope".to_owned(), "x".to_owned()]).expect_err("an unknown flag");
     assert_eq!(error.to_string(), "unknown argument '--nope'");
     assert!(matches!(error, ArgsError::Unknown { .. }), "{error:?}");
 }
@@ -207,11 +207,11 @@ fn mdbook_warnings_and_errors_fail_even_when_mdbook_exits_zero() {
 #[test]
 fn run_rejects_an_unreadable_manifest() {
     let options = Options {
-        mdbook: "mdbook".to_string(),
-        book: "book.toml".to_string(),
-        summary: "SUMMARY.md".to_string(),
-        manifest: "no-such-manifest".to_string(),
-        out: "out".to_string(),
+        mdbook: "mdbook".to_owned(),
+        book: "book.toml".to_owned(),
+        summary: "SUMMARY.md".to_owned(),
+        manifest: "no-such-manifest".to_owned(),
+        out: "out".to_owned(),
         ..Options::default()
     };
     let error = run(&options).expect_err("an unreadable manifest");
@@ -233,11 +233,11 @@ fn run_rejects_an_empty_manifest() {
     let dir = scratch.path().to_path_buf();
     let manifest = write(&dir, "pages.tsv", "");
     let options = Options {
-        mdbook: "mdbook".to_string(),
-        book: "book.toml".to_string(),
-        summary: "SUMMARY.md".to_string(),
+        mdbook: "mdbook".to_owned(),
+        book: "book.toml".to_owned(),
+        summary: "SUMMARY.md".to_owned(),
         manifest: manifest.clone(),
-        out: "out".to_string(),
+        out: "out".to_owned(),
         ..Options::default()
     };
     let error = run(&options).expect_err("an empty manifest");
@@ -259,7 +259,7 @@ fn run_names_a_missing_summary() {
     let manifest = write(&dir, "pages.tsv", &format!("docs/guide.md\t{guide}\n"));
     let summary = dir.join("no-such-summary.md");
     let options = Options {
-        mdbook: "mdbook".to_string(),
+        mdbook: "mdbook".to_owned(),
         book: write(&dir, "book.toml", "[book]\n"),
         summary: summary.to_string_lossy().into_owned(),
         manifest,
@@ -289,7 +289,7 @@ fn run_rejects_a_manifest_that_names_a_page_twice() {
         "docs/README.md\ta.md\ndocs/README.md\tb.md\n",
     );
     let options = Options {
-        mdbook: "mdbook".to_string(),
+        mdbook: "mdbook".to_owned(),
         book: write(&dir, "book.toml", "[book]\n"),
         summary: write(&dir, "SUMMARY.md", "# Summary\n"),
         manifest,
@@ -417,7 +417,7 @@ fn run_rejects_an_api_page_that_collides_with_a_manifest_route() {
     );
     let _: String = write(&dir, "tree/rust/demo/add.md", "# add\n");
     let options = Options {
-        mdbook: "mdbook".to_string(),
+        mdbook: "mdbook".to_owned(),
         book: write(&dir, "book.toml", "[book]\n"),
         summary: write(&dir, "SUMMARY.md", "# Summary\n"),
         manifest,

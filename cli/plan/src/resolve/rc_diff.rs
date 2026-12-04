@@ -52,7 +52,7 @@ fn joined_lines(text: &str) -> Vec<String> {
             continue;
         }
         pending.push_str(line);
-        lines.push(std::mem::take(&mut pending));
+        lines.push(core::mem::take(&mut pending));
     }
     if !pending.is_empty() {
         lines.push(pending);
@@ -104,7 +104,7 @@ fn inert(words: &[String]) -> bool {
     true
 }
 
-pub(crate) fn changes_builds(base: &str, head: &str) -> bool {
+pub(in crate) fn changes_builds(base: &str, head: &str) -> bool {
     effective(base) != effective(head)
 }
 

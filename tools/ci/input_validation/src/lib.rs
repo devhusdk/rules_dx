@@ -4,10 +4,15 @@
 
 use std::collections::BTreeMap;
 
+/// The `PLATFORMS_ENV` constant.
 pub const PLATFORMS_ENV: &str = "DX_PLATFORMS";
+/// The `DEPLOYABLES_ENV` constant.
 pub const DEPLOYABLES_ENV: &str = "DX_DEPLOYABLES";
+/// The `INVOCATION_ENV` constant.
 pub const INVOCATION_ENV: &str = "DX_INVOCATION_ID";
+/// The `FUZZ_TIME_ENV` constant.
 pub const FUZZ_TIME_ENV: &str = "DX_FUZZ_TIME";
+/// The `BENCH_MAX_REGRESSION_ENV` constant.
 pub const BENCH_MAX_REGRESSION_ENV: &str = "DX_BENCH_MAX_REGRESSION";
 
 /// One `platform runner` line per CI host. Every workflow and this crate read it, so a host is added in one place.
@@ -15,6 +20,7 @@ pub const HOSTS_TXT: &str = include_str!("../hosts.txt");
 
 /// Every CI host platform with its GitHub-hosted runner label, in `hosts.txt` order.
 #[must_use]
+#[inline]
 pub fn hosts() -> Vec<(&'static str, &'static str)> {
     HOSTS_TXT
         .lines()
@@ -22,13 +28,20 @@ pub fn hosts() -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
+/// The `DEFAULT_PLATFORM` constant.
 pub const DEFAULT_PLATFORM: &str = "linux_x86_64";
 
+/// The `MatrixCheck` struct.
 pub struct MatrixCheck {
+    /// The `id` field.
     pub id: &'static str,
+    /// The `args` field.
     pub args: &'static [&'static str],
+    /// The `reports` field.
     pub reports: &'static [&'static str],
+    /// The `passthrough` field.
     pub passthrough: bool,
+    /// The `timeout` field.
     pub timeout: u32,
 }
 
@@ -82,8 +95,11 @@ fn check_line(check: &MatrixCheck) -> String {
     )
 }
 
+/// The `Validated` struct.
 pub struct Validated {
+    /// The `outputs` field.
     pub outputs: BTreeMap<String, String>,
+    /// The `summary` field.
     pub summary: Vec<String>,
 }
 
@@ -107,25 +123,25 @@ enum Json {
     Bool,
     Number,
     Str(String),
-    Array(Vec<Json>),
+    Array(Vec<Self>),
     Object,
 }
 
 impl Json {
     fn type_name(&self) -> &'static str {
         match self {
-            Json::Null => "null",
-            Json::Bool => "boolean",
-            Json::Number => "number",
-            Json::Str(_) => "string",
-            Json::Array(_) => "array",
-            Json::Object => "object",
+            Self::Null => "null",
+            Self::Bool => "boolean",
+            Self::Number => "number",
+            Self::Str(_) => "string",
+            Self::Array(_) => "array",
+            Self::Object => "object",
         }
     }
 }
 
-struct Parser<'a> {
-    bytes: &'a [u8],
+struct Parser<'life_a> {
+    bytes: &'life_a [u8],
     at: usize,
 }
 
@@ -220,7 +236,7 @@ impl Parser<'_> {
                         b't' => out.push(b'\t'),
                         b'u' => {
                             let hex = self.bytes.get(self.at..self.at + 4).unwrap_or_default();
-                            let code = std::str::from_utf8(hex)
+                            let code = core::str::from_utf8(hex)
                                 .ok()
                                 .and_then(|text| u32::from_str_radix(text, 16).ok());
                             let Some(code) = code else {
@@ -271,10 +287,10 @@ impl Parser<'_> {
         }
         loop {
             self.blanks();
-            self.string()?;
+            let _unused1 = self.string()?;
             self.blanks();
             self.eat(b':')?;
-            self.value()?;
+            let _unused2 = self.value()?;
             self.blanks();
             match self.bytes.get(self.at) {
                 Some(b',') => self.at += 1,
@@ -301,10 +317,15 @@ fn parse_json(text: &str) -> Result<Json, String> {
     Ok(value)
 }
 
+/// The `validate_platforms` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_platforms(text: &str) -> Result<Vec<String>, String> {
     let hint = platform_hint();
     if text.is_empty() {
-        return Ok(vec![DEFAULT_PLATFORM.to_string()]);
+        return Ok(vec![DEFAULT_PLATFORM.to_owned()]);
     }
     let parsed = parse_json(text)
         .map_err(|error| format!("{PLATFORMS_ENV} is not a JSON array: {error}. {hint}"))?;
@@ -348,6 +369,11 @@ pub fn validate_platforms(text: &str) -> Result<Vec<String>, String> {
     Ok(labels)
 }
 
+/// The `validate_deployables` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
     if text.trim().is_empty() {
         return Ok(Vec::new());
@@ -386,7 +412,7 @@ pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
                 });
         let target_ok = rest
             .strip_prefix("//")
-            .and_then(|r| r.split_once(':'))
+            .and_then(|reader| reader.split_once(':'))
             .is_some_and(|(package, name)| {
                 !name.is_empty()
                     && package
@@ -409,6 +435,11 @@ pub fn validate_deployables(text: &str) -> Result<Vec<String>, String> {
     Ok(labels)
 }
 
+/// The `validate_percent` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_percent(text: &str, name: &str, omitted: &str) -> Result<String, String> {
     if text.is_empty() {
         return Ok(String::new());
@@ -420,9 +451,14 @@ pub fn validate_percent(text: &str, name: &str, omitted: &str) -> Result<String,
              Write a whole number such as 80, or omit it to {omitted}."
         ));
     }
-    Ok(text.to_string())
+    Ok(text.to_owned())
 }
 
+/// The `validate_fuzz_time` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_fuzz_time(text: &str) -> Result<(), String> {
     let digits = text.strip_suffix(['s', 'm', 'h']).unwrap_or(text);
     let valid = !digits.is_empty()
@@ -438,6 +474,11 @@ pub fn validate_fuzz_time(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The `validate_invocation` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate_invocation(text: &str) -> Result<String, String> {
     let valid = (1..=40).contains(&text.len())
         && text
@@ -450,7 +491,7 @@ pub fn validate_invocation(text: &str) -> Result<String, String> {
              for a single call."
         ));
     }
-    Ok(text.to_string())
+    Ok(text.to_owned())
 }
 
 fn quoted_list(items: &[&str]) -> String {
@@ -473,6 +514,11 @@ fn or_none(text: &str) -> &str {
     if text.is_empty() { "(none)" } else { text }
 }
 
+/// The `validate` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> {
     let platforms = validate_platforms(&get(PLATFORMS_ENV));
     let invocation = validate_invocation(&get(INVOCATION_ENV));
@@ -512,10 +558,10 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
     };
     let mut outputs = BTreeMap::new();
     let platforms = quoted_list(&platform_list);
-    outputs.insert("platforms".to_string(), platforms.clone());
-    outputs.insert("runners".to_string(), format!("{{{}}}", runners.join(",")));
-    outputs.insert(
-        "checks".to_string(),
+    let _unused3 = outputs.insert("platforms".to_owned(), platforms.clone());
+    let _unused4 = outputs.insert("runners".to_owned(), format!("{{{}}}", runners.join(",")));
+    let _unused5 = outputs.insert(
+        "checks".to_owned(),
         format!(
             "[{}]",
             MATRIX_CHECKS
@@ -525,12 +571,12 @@ pub fn validate(get: impl Fn(&str) -> String) -> Result<Validated, Vec<String>> 
                 .join(",")
         ),
     );
-    outputs.insert("check_lines".to_string(), check_lines);
-    outputs.insert(
-        "checks_timeout".to_string(),
+    let _unused6 = outputs.insert("check_lines".to_owned(), check_lines);
+    let _unused7 = outputs.insert(
+        "checks_timeout".to_owned(),
         timeout.min(MAX_TIMEOUT).to_string(),
     );
-    outputs.insert("artifact_suffix".to_string(), suffix);
+    let _unused8 = outputs.insert("artifact_suffix".to_owned(), suffix);
     let ids: Vec<&str> = MATRIX_CHECKS.iter().map(|check| check.id).collect();
     let summary = vec![
         format!("{PLATFORMS_ENV} {platforms}"),

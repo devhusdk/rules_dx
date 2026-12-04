@@ -1,17 +1,25 @@
+//! The `--producer`/`--language`/`--entry` command line of the codegen shard writer.
+
 use crate::proto::{DxCodegenEntry, DxCodegenShard};
 use dx_shard_writer::{ShardKind, WriterError};
+use std::ffi::OsString;
+use std::io;
 
 struct CodegenKind;
 
 impl ShardKind for CodegenKind {
-    const PROGRAM: &'static str = "codegen_shard_writer";
-    const GROUP_FLAG: &'static str = "language";
-    const USAGE: &'static str = "usage: codegen_shard_writer --producer LABEL --language LANG --entry LOGICAL|ROOT|NAMESPACE[|EXEC] [--entry ...] --output OUT";
     const ENTRY_SHAPE: &'static str = crate::ENTRY_SHAPE;
+    const GROUP_FLAG: &'static str = "language";
+    const PROGRAM: &'static str = "codegen_shard_writer";
+    const USAGE: &'static str = "usage: codegen_shard_writer --producer LABEL --language LANG --entry LOGICAL|ROOT|NAMESPACE[|EXEC] [--entry ...] --output OUT";
 
     type Entry = DxCodegenEntry;
-    type Shard = DxCodegenShard;
     type Error = crate::Error;
+    type Shard = DxCodegenShard;
+
+    fn encode(shard: &DxCodegenShard) -> Result<Vec<u8>, crate::Error> {
+        crate::encode_validated(shard)
+    }
 
     fn parse_entry(raw: &str) -> Option<DxCodegenEntry> {
         crate::parse_entry(raw)
@@ -20,18 +28,21 @@ impl ShardKind for CodegenKind {
     fn shard(producer: String, group: String, entries: Vec<DxCodegenEntry>) -> DxCodegenShard {
         crate::shard(producer, group, entries)
     }
-
-    fn encode(shard: &DxCodegenShard) -> Result<Vec<u8>, crate::Error> {
-        crate::encode_validated(shard)
-    }
 }
 
-pub fn utf8_args(args: &[std::ffi::OsString]) -> Result<Vec<String>, WriterError> {
+/// Converts process arguments to text.
+///
+/// # Errors
+///
+/// Returns a usage error naming the first argument that is not valid UTF-8.
+#[inline]
+pub fn utf8_args(args: &[OsString]) -> Result<Vec<String>, WriterError> {
     args.iter()
         .map(|arg| {
             arg.to_str().map(str::to_owned).ok_or_else(|| {
                 WriterError::Usage(format!(
-                    "argument {arg:?} is not valid UTF-8\n{}",
+                    "argument {:?} is not valid UTF-8\n{}",
+                    arg.to_string_lossy(),
                     CodegenKind::USAGE
                 ))
             })
@@ -40,18 +51,22 @@ pub fn utf8_args(args: &[std::ffi::OsString]) -> Result<Vec<String>, WriterError
 }
 
 // LCOV_EXCL_START - reason: process shim, issue: 9370
+/// Runs the writer on text arguments and returns the process exit code.
+#[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     dx_shard_writer::run_process::<CodegenKind>(args)
 }
 
+/// Runs the writer on process arguments and returns the process exit code.
+#[inline]
 #[must_use]
-pub fn run_os_process(args: &[std::ffi::OsString]) -> i32 {
+pub fn run_os_process(args: &[OsString]) -> i32 {
     match utf8_args(args) {
         Ok(text) => run_process(&text),
         Err(error) => {
             dx_output::write_stderr(
-                &mut std::io::stderr(),
+                &mut io::stderr(),
                 format_args!("{}: {error}\n", CodegenKind::PROGRAM),
             );
             1
@@ -65,12 +80,14 @@ mod tests {
     use super::*;
     use crate::decode_validated;
     use dx_shard_writer::run;
+    use std::fs;
+    use std::path::PathBuf;
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
     }
 
-    fn out(dir: &tempfile::TempDir) -> std::path::PathBuf {
+    fn out(dir: &tempfile::TempDir) -> PathBuf {
         dir.path().join("shard.dxcodegen.pb")
     }
 
@@ -86,7 +103,7 @@ mod tests {
     }
 
     fn written(dir: &tempfile::TempDir) -> DxCodegenShard {
-        let bytes = std::fs::read(out(dir)).expect("shard written");
+        let bytes = fs::read(out(dir)).expect("shard written");
         decode_validated(&bytes).expect("written shard decodes")
     }
 
@@ -177,14 +194,14 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_non_utf8_argument_is_rejected() {
-        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::ffi::OsStringExt as _;
         let mut bad = b"--entry=src/".to_vec();
         bad.extend([0xff, 0xfe]);
         bad.extend(b".rs|src|a");
         let argv = vec![
-            std::ffi::OsString::from("--producer=//gen:alpha"),
-            std::ffi::OsString::from("--language=rust"),
-            std::ffi::OsString::from_vec(bad),
+            OsString::from("--producer=//gen:alpha"),
+            OsString::from("--language=rust"),
+            OsString::from_vec(bad),
         ];
         let error = utf8_args(&argv).expect_err("non-UTF-8 is rejected");
         assert!(
@@ -197,7 +214,7 @@ mod tests {
     fn an_unwritable_output_names_the_path() {
         let dir = tempfile::tempdir().expect("scratch");
         let blocked = dir.path().join("blocked");
-        std::fs::create_dir_all(&blocked).expect("a directory blocks the write");
+        fs::create_dir_all(&blocked).expect("a directory blocks the write");
         let argv = args(&[
             "--producer=//gen:alpha",
             "--language=rust",

@@ -3,9 +3,14 @@ use super::patch_drop::{self, PatchDrops};
 use super::update_outdated::{
     Builtins, Collected, collect, registry_fetch, registry_for, split_builtin,
 };
+use core::fmt::Display;
+use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
+use dx_audit::advisory;
+use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
 use dx_error::DxError;
+use dx_exec_core::audit_policy;
 use dx_exec_core::common::{
     Dispatch, Env, check_stdout_write, emit_built, pre_exec, report_dx_error,
 };
@@ -13,8 +18,16 @@ use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
     notice_event,
 };
+use dx_plan::args;
 use dx_plan::args::Invocation;
+use dx_process::capture;
+use dx_process::capture::RunError;
+use dx_process::capture::RunOptions;
+use dx_update::discover::containers;
+use dx_update::discover::github;
 use dx_update::discover::{Candidate, Fetch, Findings, LookupError, Registry};
+use dx_update::patch_fix;
+use dx_update::pins;
 use dx_update::policy::{Level, Policy, automerge, filter};
 use dx_update::pr::{GroupPlan, Item, Scope, body, leave_out, lock_numstat, pick_tags, plan};
 use std::collections::BTreeMap;
@@ -31,14 +44,14 @@ pub(super) const BOT_NAME: &str = "github-actions[bot]";
 pub(super) const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
 
 pub(crate) struct Tools {
-    pub(super) git: PathBuf,
-    pub(super) forge: Box<dyn Forge>,
+    pub forge: Box<dyn Forge>,
+    pub git: PathBuf,
 }
 
 impl Tools {
-    pub(super) fn system(root: &Path) -> Tools {
-        let git = dx_process::capture::git_program().to_path_buf();
-        Tools {
+    pub(super) fn system(root: &Path) -> Self {
+        let git = capture::git_program().to_path_buf();
+        Self {
             forge: Box::new(GitHub::from_env(root, &git)),
             git,
         }
@@ -54,7 +67,7 @@ struct Rules {
     patches: PatchDrops,
 }
 
-type Step<'a> = dyn FnMut(&[String]) -> Result<(), DxError> + 'a;
+type Step<'input> = dyn FnMut(&[String]) -> Result<(), DxError> + 'input;
 
 struct Outcome {
     branch: String,
@@ -123,14 +136,14 @@ fn run(
     let (patches, checked) = patch_drop::find(runner, workspace, temp_dir, &bcr);
     if let Err(error) = checked {
         found.errors.push(LookupError {
-            set: dx_update::patch_fix::UPSTREAM_TARGET.to_owned(),
+            set: patch_fix::UPSTREAM_TARGET.to_owned(),
             package: String::new(),
             reason: error.to_string(),
         });
     }
     let mut advisories = Advisories {
         workspace,
-        today: dx_exec_core::audit_policy::today_utc(audit_today),
+        today: audit_policy::today_utc(audit_today),
         ecosystems: &ecosystems,
         loaded: BTreeMap::new(),
         errors: Vec::new(),
@@ -158,8 +171,7 @@ fn run(
     let full_sets = full_set_names(&resolved, &builtins);
     let scope = scope_of(full_sets, &found);
     let mut step = |words: &[String]| -> Result<(), DxError> {
-        let inner =
-            dx_plan::args::parse(words).map_err(|error| DxError::failure(format!("{error:?}")))?;
+        let inner = args::parse(words).map_err(|error| DxError::failure(format!("{error:?}")))?;
         let mut step_out = Vec::new();
         let mut step_err = Vec::new();
         let code = dispatch(
@@ -194,12 +206,12 @@ fn run(
     report_outcomes(out, err, &outcomes, &found.errors, json)
 }
 
-struct Advisories<'a> {
-    workspace: &'a Path,
-    today: String,
-    ecosystems: &'a BTreeMap<String, Ecosystem>,
-    loaded: BTreeMap<&'static str, Vec<Advisory>>,
+struct Advisories<'input> {
+    ecosystems: &'input BTreeMap<String, Ecosystem>,
     errors: Vec<LookupError>,
+    loaded: BTreeMap<&'static str, Vec<Advisory>>,
+    today: String,
+    workspace: &'input Path,
 }
 
 impl Advisories<'_> {
@@ -212,7 +224,7 @@ impl Advisories<'_> {
             return false;
         };
         let advisories = self.loaded.entry(family).or_insert_with(|| {
-            let base = dx_audit::advisory::source_base();
+            let base = advisory::source_base();
             dx_exec_audit::load_advisories(
                 self.workspace,
                 family,
@@ -230,7 +242,7 @@ impl Advisories<'_> {
                 Vec::new()
             })
         });
-        dx_audit::vuln::fixes_advisory(
+        vuln::fixes_advisory(
             advisories,
             &candidate.package,
             &candidate.current,
@@ -254,7 +266,7 @@ fn scope_of(full_sets: Vec<String>, found: &Findings) -> Scope {
         .errors
         .iter()
         .map(|error| error.set.as_str())
-        .chain(found.candidates.iter().map(|c| c.set.as_str()));
+        .chain(found.candidates.iter().map(|ch| ch.set.as_str()));
     Scope::new(full_sets).without(pending)
 }
 
@@ -283,13 +295,13 @@ fn full_set_names(
         .map(|target| target.set.name.clone())
         .collect();
     if builtins.selects_all_actions() {
-        full_sets.push(dx_update::discover::github::ACTIONS_SET.to_owned());
+        full_sets.push(github::ACTIONS_SET.to_owned());
     }
     if builtins.selects_all_containers() {
-        full_sets.push(dx_update::discover::containers::SET.to_owned());
+        full_sets.push(containers::SET.to_owned());
     }
     if builtins.selects_all_pins() {
-        full_sets.push(dx_update::pins::SET.to_owned());
+        full_sets.push(pins::SET.to_owned());
     }
     full_sets
 }
@@ -298,7 +310,7 @@ fn report_outcomes(
     out: &mut dyn Write,
     err: &mut dyn Write,
     outcomes: &[Outcome],
-    errors: &[dx_update::discover::LookupError],
+    errors: &[LookupError],
     json: bool,
 ) -> i32 {
     let failed = outcomes.iter().any(|outcome| outcome.result.is_err());
@@ -339,7 +351,7 @@ fn load_resolved(
 fn cutoff_date(min_age: u32, audit_today: Option<&str>) -> Option<String> {
     (min_age > 0)
         .then(|| {
-            let today = dx_exec_core::audit_policy::today_utc(audit_today);
+            let today = audit_policy::today_utc(audit_today);
             let date = chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").ok()?;
             let back = date.checked_sub_days(chrono::Days::new(u64::from(min_age)))?;
             Some(back.format("%Y-%m-%d").to_string())
@@ -350,18 +362,18 @@ fn cutoff_date(min_age: u32, audit_today: Option<&str>) -> Option<String> {
 fn emit_skip(
     out: &mut dyn Write,
     json: bool,
-    c: &Candidate,
-    reason: &dyn std::fmt::Display,
+    ch: &Candidate,
+    reason: &dyn Display,
 ) -> Result<(), i32> {
     let line = format!(
         "skipped {}:{} {} -> {}: {}",
-        c.set, c.package, c.current, c.latest, reason
+        ch.set, ch.package, ch.current, ch.latest, reason
     );
     if json {
         emit_built(
             out,
             notice_event(&NoticeEvent {
-                scope: Some(vec![format!("{}:{}", c.set, c.package)]),
+                scope: Some(vec![format!("{}:{}", ch.set, ch.package)]),
                 ..NoticeEvent::info(CODE_UPDATE_PR_SKIPPED, line)
             }),
         )
@@ -469,28 +481,26 @@ fn emit(out: &mut dyn Write, outcomes: &[Outcome], json: bool, exit: i32) -> Res
     Ok(())
 }
 
-const NETWORK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
+const NETWORK_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub(super) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<String, DxError> {
     let label = format!("{} {}", program.display(), args.join(" "));
-    dx_process::capture::run_checked_with(
+    capture::run_checked_with(
         Command::new(program).args(args).current_dir(root),
         NETWORK_TIMEOUT,
-        dx_process::capture::RunOptions {
+        RunOptions {
             foreground: true,
             ..Default::default()
         },
     )
     .map(|output| output.stdout_text())
     .map_err(|error| match error {
-        dx_process::capture::RunError::Failed { stderr, .. } => {
+        RunError::Failed { stderr, .. } => {
             DxError::failure(format!("{label} failed: {}", tail(&stderr)))
         }
-        other @ (dx_process::capture::RunError::Spawn { .. }
-        | dx_process::capture::RunError::TimedOut { .. }
-        | dx_process::capture::RunError::OutputTooLarge { .. }) => {
-            DxError::infra(format!("{label}: {other}"))
-        }
+        other @ (RunError::Spawn { .. }
+        | RunError::TimedOut { .. }
+        | RunError::OutputTooLarge { .. }) => DxError::infra(format!("{label}: {other}")),
     })
 }
 
@@ -514,17 +524,17 @@ fn refused_workflow(stderr: &str) -> bool {
 pub(super) fn push(tools: &Tools, root: &Path, branch: &str) -> Result<bool, DxError> {
     let args = ["push", "--force-with-lease", "origin", branch];
     let label = format!("{} {}", tools.git.display(), args.join(" "));
-    let result = dx_process::capture::run_checked_with(
+    let result = capture::run_checked_with(
         Command::new(&tools.git).args(args).current_dir(root),
         NETWORK_TIMEOUT,
-        dx_process::capture::RunOptions {
+        RunOptions {
             foreground: true,
             ..Default::default()
         },
     );
     match result {
         Ok(_) => Ok(true),
-        Err(dx_process::capture::RunError::Failed { stderr, .. }) => {
+        Err(RunError::Failed { stderr, .. }) => {
             if refused_workflow(&stderr) {
                 return Ok(false);
             }
@@ -564,9 +574,9 @@ fn publish(
     let mut open = open_update_prs(tools, &base)?;
     let heads: Vec<String> = open.iter().map(|(_, head)| head.clone()).collect();
     let plans = leave_out(plans, &heads);
-    let (stale, kept): (Vec<_>, Vec<_>) = open
-        .drain(..)
-        .partition(|(_, head)| scope.covers(head) && !plans.iter().any(|p| p.branch == *head));
+    let (stale, kept): (Vec<_>, Vec<_>) = open.drain(..).partition(|(_, head)| {
+        scope.covers(head) && !plans.iter().any(|path_value| path_value.branch == *head)
+    });
     open = kept;
     let mut outcomes = Vec::new();
     for group in &plans {
@@ -604,7 +614,7 @@ fn publish(
             result,
         });
     }
-    git(&["checkout", &base])?;
+    let _unused1 = git(&["checkout", &base])?;
     for (number, head) in stale {
         let result = tools
             .forge
@@ -618,12 +628,12 @@ fn publish(
     Ok(outcomes)
 }
 
-struct Target<'a> {
-    base: &'a str,
-    sha: &'a str,
+struct Target<'input> {
+    base: &'input str,
     existing: Option<u64>,
-    rules: &'a Rules,
-    locks: &'a [String],
+    locks: &'input [String],
+    rules: &'input Rules,
+    sha: &'input str,
 }
 
 pub(super) fn open_update_prs(tools: &Tools, base: &str) -> Result<Vec<(u64, String)>, DxError> {
@@ -644,21 +654,20 @@ fn apply_updates(
 ) -> Result<(), DxError> {
     let mut sets: Vec<&str> = Vec::new();
     for item in &group.items {
-        let c = &item.candidate;
-        patches.drop_fixed(root, c)?;
+        let ch = &item.candidate;
+        patches.drop_fixed(root, ch)?;
         step(&[
             "update".to_owned(),
-            format!("{}:{}", c.set, c.package),
-            c.latest.clone(),
+            format!("{}:{}", ch.set, ch.package),
+            ch.latest.clone(),
             "--apply".to_owned(),
         ])?;
-        let builtin = c.set == dx_update::discover::github::ACTIONS_SET
-            || c.set == dx_update::pins::SET
-            || c.set == dx_update::discover::containers::SET
-            || (c.set == dx_update::discover::github::BAZELVERSION_SET
-                && c.package == dx_update::discover::github::BAZELVERSION_PACKAGE);
-        if !builtin && !sets.contains(&c.set.as_str()) {
-            sets.push(&c.set);
+        let builtin = ch.set == github::ACTIONS_SET
+            || ch.set == pins::SET
+            || ch.set == containers::SET
+            || (ch.set == github::BAZELVERSION_SET && ch.package == github::BAZELVERSION_PACKAGE);
+        if !builtin && !sets.contains(&ch.set.as_str()) {
+            sets.push(&ch.set);
         }
     }
     for set in sets {
@@ -669,10 +678,7 @@ fn apply_updates(
         .iter()
         .any(|item| patches.patched(&item.candidate))
     {
-        step(&[
-            "run".to_owned(),
-            dx_update::patch_fix::README_TARGET.to_owned(),
-        ])?;
+        step(&["run".to_owned(), patch_fix::README_TARGET.to_owned()])?;
     }
     step(&["check".to_owned(), "--affected".to_owned()])?;
     step(&["test".to_owned(), "--affected".to_owned()])?;
@@ -695,7 +701,7 @@ fn commit_all(
     }
     commit.extend(["commit".to_owned(), "-m".to_owned(), group.title.clone()]);
     let commit: Vec<&str> = commit.iter().map(String::as_str).collect();
-    git(&commit)?;
+    let _unused2 = git(&commit)?;
     Ok(())
 }
 
@@ -722,8 +728,9 @@ fn remote_unchanged(
     let same_tree = git(&["rev-parse", &format!("{remote}^{{tree}}")])
         .ok()
         .zip(git(&["rev-parse", "HEAD^{tree}"]).ok())
-        .is_some_and(|(a, b)| a == b);
-    let same_parent = git(&["rev-parse", &format!("{remote}^")]).is_ok_and(|p| p.trim() == sha);
+        .is_some_and(|(left_value, right_value)| left_value == right_value);
+    let same_parent =
+        git(&["rev-parse", &format!("{remote}^")]).is_ok_and(|path_value| path_value.trim() == sha);
     same_tree && same_parent
 }
 
@@ -743,12 +750,12 @@ fn publish_one(
     } = *target;
     let git = |args: &[&str]| program(&tools.git, root, args);
     let branch = group.branch.as_str();
-    git(&["checkout", "-B", branch, sha])?;
+    let _unused3 = git(&["checkout", "-B", branch, sha])?;
     apply_updates(root, group, &rules.patches, step)?;
     if git(&["status", "--porcelain"])?.trim().is_empty() {
         return Ok("nothing to change".to_owned());
     }
-    git(&["add", "-A"])?;
+    let _unused4 = git(&["add", "-A"])?;
     commit_all(&git, group)?;
     let numstat = git(&["diff", "--numstat", sha, "HEAD"])?;
     let text = body(group, &lock_numstat(&numstat, locks));
@@ -794,21 +801,32 @@ fn publish_one(
 #[cfg(unix)]
 mod tests {
     use super::*;
+    use crate::github::Created;
+    use crate::test_env;
+    use crate::test_env::Released;
+    use crate::test_env::TestEnv;
+    use crate::update_outdated::DirFetch;
     use dx_adopt::dependency_sets::Ecosystem;
+    use dx_adopt::lock_hubs;
+    use dx_audit::advisory;
+    use dx_plan::args;
+    use std::fs;
+    use std::fs::OpenOptions;
+    use std::fs::Permissions;
 
     fn manifest_of(ecosystem: Ecosystem) -> &'static str {
         ecosystem.manifest_name()
     }
 
     struct Recorder {
-        log: PathBuf,
-        listing: serde_json::Value,
         fail: Option<(String, String)>,
+        listing: serde_json::Value,
+        log: PathBuf,
     }
 
     impl Recorder {
         fn record(&self, sub: &str, line: String) -> Result<(), DxError> {
-            let mut log = std::fs::OpenOptions::new()
+            let mut log = OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(&self.log)
@@ -822,6 +840,37 @@ mod tests {
     }
 
     impl Forge for Recorder {
+        fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
+            self.record(
+                "close",
+                format!("pr close {number} --delete-branch {head} --comment {comment}"),
+            )
+        }
+
+        fn create(
+            &self,
+            base: &str,
+            head: &str,
+            title: &str,
+            body: &str,
+        ) -> Result<Created, DxError> {
+            self.record(
+                "create",
+                format!("pr create --base {base} --head {head} --title {title} --body {body}"),
+            )?;
+            Ok(Created {
+                number: 9,
+                url: "https://example.com/pr/9".to_owned(),
+            })
+        }
+
+        fn edit(&self, number: u64, title: &str, body: &str) -> Result<(), DxError> {
+            self.record(
+                "edit",
+                format!("pr edit {number} --title {title} --body {body}"),
+            )
+        }
+
         fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
             self.record("list", format!("pr list --state open --base {base}"))?;
             Ok(self
@@ -842,30 +891,6 @@ mod tests {
                 .collect())
         }
 
-        fn create(
-            &self,
-            base: &str,
-            head: &str,
-            title: &str,
-            body: &str,
-        ) -> Result<crate::github::Created, DxError> {
-            self.record(
-                "create",
-                format!("pr create --base {base} --head {head} --title {title} --body {body}"),
-            )?;
-            Ok(crate::github::Created {
-                number: 9,
-                url: "https://example.com/pr/9".to_owned(),
-            })
-        }
-
-        fn edit(&self, number: u64, title: &str, body: &str) -> Result<(), DxError> {
-            self.record(
-                "edit",
-                format!("pr edit {number} --title {title} --body {body}"),
-            )
-        }
-
         fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError> {
             let flags = if on {
                 "--auto --squash"
@@ -874,21 +899,14 @@ mod tests {
             };
             self.record("merge", format!("pr merge {number} {flags}"))
         }
-
-        fn close(&self, number: u64, head: &str, comment: &str) -> Result<(), DxError> {
-            self.record(
-                "close",
-                format!("pr close {number} --delete-branch {head} --comment {comment}"),
-            )
-        }
     }
 
     struct Fixture {
         _dir: tempfile::TempDir,
-        work: PathBuf,
+        argv: PathBuf,
         origin: PathBuf,
         tools: Tools,
-        argv: PathBuf,
+        work: PathBuf,
     }
 
     fn fixture(list_output: &str) -> Fixture {
@@ -904,30 +922,31 @@ mod tests {
         hook: Option<&str>,
         fail: Option<(&str, &str)>,
     ) -> Fixture {
-        let dir = crate::test_env::temp_dir("update-pr");
+        let dir = test_env::temp_dir("update-pr");
         let origin = dir.path().join("origin.git");
         let work = dir.path().join("work");
-        std::fs::create_dir_all(&work).expect("mkdir");
-        dx_test_scratch::git(
+        fs::create_dir_all(&work).expect("mkdir");
+        let _unused5 = dx_test_scratch::git(
             dir.path(),
             dir.path(),
             &["init", "-q", "--bare", "-b", "main", "origin.git"],
         )
         .unwrap();
-        dx_test_scratch::git(&work, &work, &["init", "-q", "-b", "main"]).unwrap();
-        std::fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
-        dx_test_scratch::git(&work, &work, &["add", "-A"]).unwrap();
-        dx_test_scratch::git(&work, &work, &["commit", "-q", "-m", "init"]).unwrap();
-        dx_test_scratch::git(
+        let _unused6 = dx_test_scratch::git(&work, &work, &["init", "-q", "-b", "main"]).unwrap();
+        fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
+        let _unused7 = dx_test_scratch::git(&work, &work, &["add", "-A"]).unwrap();
+        let _unused8 = dx_test_scratch::git(&work, &work, &["commit", "-q", "-m", "init"]).unwrap();
+        let _unused9 = dx_test_scratch::git(
             &work,
             &work,
             &["remote", "add", "origin", origin.to_str().expect("utf8")],
         )
         .unwrap();
-        dx_test_scratch::git(&work, &work, &["push", "-q", "origin", "main"]).unwrap();
+        let _unused10 =
+            dx_test_scratch::git(&work, &work, &["push", "-q", "origin", "main"]).unwrap();
         if let Some(message) = hook {
             let path = origin.join("hooks/pre-receive");
-            std::fs::write(
+            fs::write(
                 &path,
                 format!(
                     "#!/bin/sh\nwhile read old new ref; do\n  if [ \"$ref\" = refs/heads/dx-update/github-actions ]; then\n    echo '{message}' >&2\n    exit 1\n  fi\ndone\n"
@@ -936,9 +955,8 @@ mod tests {
             .expect("hook");
             #[cfg(unix)]
             {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                    .expect("chmod");
+                use std::os::unix::fs::PermissionsExt as _;
+                fs::set_permissions(&path, Permissions::from_mode(0o755)).expect("chmod");
             }
         }
         let argv = dir.path().join("gh-argv");
@@ -1006,8 +1024,9 @@ mod tests {
                 return Err(DxError::failure(format!("{} failed", words[0])));
             }
             if words.contains(&"--apply".to_owned()) && words.len() >= 3 {
-                std::fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\nb\n")
-                    .map_err(|e| DxError::from_io(e.to_string(), &e))?;
+                fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\nb\n").map_err(
+                    |error_value| DxError::from_io(error_value.to_string(), &error_value),
+                )?;
             }
             Ok(())
         }
@@ -1016,11 +1035,11 @@ mod tests {
     fn editing_version(work: PathBuf) -> impl FnMut(&[String]) -> Result<(), DxError> {
         move |words: &[String]| {
             if words.len() == 4 && words[3] == "--apply" {
-                std::fs::write(
+                fs::write(
                     work.join(Ecosystem::Cargo.lockfile()),
                     format!("a\n{}\n", words[2]),
                 )
-                .map_err(|e| DxError::from_io(e.to_string(), &e))?;
+                .map_err(|error_value| DxError::from_io(error_value.to_string(), &error_value))?;
             }
             Ok(())
         }
@@ -1041,7 +1060,7 @@ mod tests {
         )
         .expect("publish");
         assert_eq!(got[0].result, Ok("opened https://example.com/pr/9".into()));
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(argv.contains("pr create --base main --head dx-update/cargo"));
         assert!(argv.contains("cargo:serde 1.0.0 -> 2.0.0"));
         assert!(argv.contains(&format!("| {} | 1 | 0 |", Ecosystem::Cargo.lockfile())));
@@ -1075,7 +1094,7 @@ mod tests {
         )
         .expect("publish");
         assert_eq!(got[0].result, Ok("updated #7".into()));
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(argv.contains("pr edit 7 --title Update cargo dependencies"));
         assert!(!argv.contains("pr create"));
     }
@@ -1085,7 +1104,7 @@ mod tests {
         let fx = fixture("[]");
         let mut step = editing(fx.work.clone(), None);
         let plans = plans_to("1.0.1");
-        publish(
+        let _unused11 = publish(
             &fx.work,
             &fx.tools,
             &plans,
@@ -1095,7 +1114,7 @@ mod tests {
             &mut step,
         )
         .expect("publish");
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(argv.contains("pr merge 9 --auto --squash"));
     }
 
@@ -1162,7 +1181,7 @@ mod tests {
         let mut step = editing(fx.work.clone(), None);
         let mut plans = plans_to("1.0.1");
         plans[0].items[0].candidate.prerelease = true;
-        publish(
+        let _unused12 = publish(
             &fx.work,
             &fx.tools,
             &plans,
@@ -1172,7 +1191,7 @@ mod tests {
             &mut step,
         )
         .expect("publish");
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(!argv.contains("pr merge"));
     }
 
@@ -1180,7 +1199,7 @@ mod tests {
     fn a_major_group_is_not_merged() {
         let fx = fixture("[]");
         let mut step = editing(fx.work.clone(), None);
-        publish(
+        let _unused13 = publish(
             &fx.work,
             &fx.tools,
             &plans(),
@@ -1190,7 +1209,7 @@ mod tests {
             &mut step,
         )
         .expect("publish");
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(!argv.contains("pr merge"));
     }
 
@@ -1198,7 +1217,7 @@ mod tests {
     fn a_refreshed_major_group_turns_auto_merge_off() {
         let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
         let mut step = editing(fx.work.clone(), None);
-        publish(
+        let _unused14 = publish(
             &fx.work,
             &fx.tools,
             &plans(),
@@ -1208,7 +1227,7 @@ mod tests {
             &mut step,
         )
         .expect("publish");
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(argv.contains("pr merge 7 --disable-auto"));
     }
 
@@ -1232,7 +1251,7 @@ mod tests {
         )
         .expect("publish");
         assert_eq!(got[1].result, Ok("skipped: --max-prs=1 reached".into()));
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(!argv.contains("pr create"));
     }
 
@@ -1266,8 +1285,9 @@ mod tests {
         let mut step = move |words: &[String]| {
             let applying = words.contains(&"--apply".to_owned()) && words.len() >= 3;
             if applying && words[1].starts_with("github-actions") {
-                std::fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\nb\n")
-                    .map_err(|e| DxError::from_io(e.to_string(), &e))?;
+                fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\nb\n").map_err(
+                    |error_value| DxError::from_io(error_value.to_string(), &error_value),
+                )?;
             }
             Ok(())
         };
@@ -1288,7 +1308,7 @@ mod tests {
         .expect("publish");
         let result = |branch: &str| {
             got.iter()
-                .find(|o| o.branch == branch)
+                .find(|other_value| other_value.branch == branch)
                 .expect("outcome")
                 .result
                 .clone()
@@ -1315,7 +1335,7 @@ mod tests {
         )
         .expect("publish");
         assert!(got[0].result.is_err());
-        let argv = std::fs::read_to_string(&fx.argv).unwrap_or_default();
+        let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
         assert!(!argv.contains("pr create") && !argv.contains("pr edit"));
         let remote =
             dx_test_scratch::git(&fx.origin, &fx.origin, &["branch", "--list", "dx-update/*"])
@@ -1338,7 +1358,7 @@ mod tests {
     #[test]
     fn a_dirty_tree_is_refused() {
         let fx = fixture("[]");
-        std::fs::write(fx.work.join(Ecosystem::Cargo.lockfile()), "dirty\n").expect("write");
+        fs::write(fx.work.join(Ecosystem::Cargo.lockfile()), "dirty\n").expect("write");
         let mut step = editing(fx.work.clone(), None);
         let got = publish(
             &fx.work,
@@ -1369,7 +1389,7 @@ mod tests {
         )
         .expect("publish");
         assert_eq!(got[1].result, Ok("closed #5".into()));
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(argv.contains("pr close 5 --delete-branch"));
         assert!(!argv.contains("pr close 8") && !argv.contains("pr close 6"));
         assert!(argv.contains("--base main"));
@@ -1410,7 +1430,7 @@ mod tests {
         )
         .expect("publish");
         assert_eq!(second[0].result, Ok("unchanged #7".into()));
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert_eq!(argv.matches("pr edit").count(), 1);
     }
 
@@ -1421,14 +1441,15 @@ mod tests {
         let publish_once = |step: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
             publish(&fx.work, &fx.tools, &plans(), &scope(), &rules(), &[], step).expect("publish")
         };
-        publish_once(&mut step);
-        dx_test_scratch::git(
+        let _unused15 = publish_once(&mut step);
+        let _unused16 = dx_test_scratch::git(
             &fx.work,
             &fx.work,
             &["commit", "-q", "--allow-empty", "-m", "moved"],
         )
         .unwrap();
-        dx_test_scratch::git(&fx.work, &fx.work, &["push", "-q", "origin", "main"]).unwrap();
+        let _unused17 =
+            dx_test_scratch::git(&fx.work, &fx.work, &["push", "-q", "origin", "main"]).unwrap();
         let second = publish_once(&mut step);
         assert_eq!(second[0].result, Ok("updated #7".into()));
         let main = dx_test_scratch::git(&fx.work, &fx.work, &["rev-parse", "main"]).unwrap();
@@ -1436,7 +1457,7 @@ mod tests {
             dx_test_scratch::git(&fx.origin, &fx.origin, &["rev-parse", "dx-update/cargo^"])
                 .unwrap();
         assert_eq!(parent.trim(), main.trim());
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert_eq!(argv.matches("pr edit").count(), 2);
     }
 
@@ -1447,8 +1468,10 @@ mod tests {
         let publish_once = |step: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
             publish(&fx.work, &fx.tools, &plans(), &scope(), &rules(), &[], step).expect("publish")
         };
-        publish_once(&mut step);
-        dx_test_scratch::git(&fx.origin, &fx.origin, &["branch", "-D", "dx-update/cargo"]).unwrap();
+        let _unused18 = publish_once(&mut step);
+        let _unused19 =
+            dx_test_scratch::git(&fx.origin, &fx.origin, &["branch", "-D", "dx-update/cargo"])
+                .unwrap();
         let second = publish_once(&mut step);
         assert!(second[0].result.is_ok(), "{:?}", second[0].result);
         let pushed = dx_test_scratch::git(
@@ -1486,16 +1509,16 @@ mod tests {
         )
         .expect("publish");
         assert_eq!(second[0].result, Ok("updated #7".into()));
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(argv.contains("cargo:serde 1.0.0 -> 2.1.0"));
         assert_eq!(argv.matches("pr edit").count(), 2);
     }
 
     fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, String, String) {
         let fx = fixture("[{\"number\":5,\"headRefName\":\"dx-update/crates\"}]");
-        let harness = crate::test_env::TestEnv::new("update-pr-run");
+        let harness = TestEnv::new("update-pr-run");
         let root = &harness.workspace;
-        std::fs::write(
+        fs::write(
             root.join("MODULE.bazel"),
             format!(
                 "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//:{}\", lockfile = \"//:cargo-bazel-lock.json\", manifests = [\"//:{}\"])\nuse_repo(crate, \"crates\")\n",
@@ -1504,52 +1527,53 @@ mod tests {
             ),
         )
         .expect("module");
-        std::fs::write(
+        fs::write(
             root.join(manifest_of(Ecosystem::Cargo)),
             "[dependencies]\nserde = \"1\"\n",
         )
         .expect("manifest");
-        std::fs::write(root.join(Ecosystem::Cargo.lockfile()), "a\n").expect("lock");
+        fs::write(root.join(Ecosystem::Cargo.lockfile()), "a\n").expect("lock");
         let registry = harness.temp.join("registry");
         let dir = registry.join("index.crates.io/se/rd");
-        std::fs::create_dir_all(&dir).expect("mkdir");
+        fs::create_dir_all(&dir).expect("mkdir");
         if let Some(index) = index {
-            std::fs::write(dir.join("serde"), index).expect("index");
+            fs::write(dir.join("serde"), index).expect("index");
         }
-        dx_test_scratch::git(root, root, &["init", "-q", "-b", "main"]).unwrap();
-        dx_test_scratch::git(root, root, &["add", "-A"]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "-q", "-m", "init"]).unwrap();
+        let _unused20 = dx_test_scratch::git(root, root, &["init", "-q", "-b", "main"]).unwrap();
+        let _unused21 = dx_test_scratch::git(root, root, &["add", "-A"]).unwrap();
+        let _unused22 = dx_test_scratch::git(root, root, &["commit", "-q", "-m", "init"]).unwrap();
         let origin = harness.temp.join("origin.git");
-        dx_test_scratch::git(
+        let _unused23 = dx_test_scratch::git(
             &harness.temp,
             &harness.temp,
             &["init", "-q", "--bare", "-b", "main", "origin.git"],
         )
         .unwrap();
-        dx_test_scratch::git(
+        let _unused24 = dx_test_scratch::git(
             root,
             root,
             &["remote", "add", "origin", origin.to_str().expect("utf8")],
         )
         .unwrap();
-        dx_test_scratch::git(root, root, &["push", "-q", "origin", "main"]).unwrap();
+        let _unused25 =
+            dx_test_scratch::git(root, root, &["push", "-q", "origin", "main"]).unwrap();
         let mut words = vec!["update".to_owned(), "--pr".to_owned()];
         if json {
             words.push("--output=json".to_owned());
         }
-        let inv = dx_plan::args::parse(&words).expect("parse");
+        let inv = args::parse(&words).expect("parse");
         let runner = harness.runner();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(
             &inv,
             harness.env(&runner, &mut out, &mut err),
-            &crate::update_outdated::DirFetch(registry),
+            &DirFetch(registry),
             &fx.tools,
-            &crate::test_env::dispatch,
+            &test_env::dispatch,
         );
         let out = String::from_utf8_lossy(&out).into_owned();
         let err = String::from_utf8_lossy(&err).into_owned();
-        let argv = std::fs::read_to_string(&fx.argv).unwrap_or_default();
+        let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
         (code, out, err, argv)
     }
 
@@ -1596,50 +1620,51 @@ mod tests {
         mirror: &[(&str, &str)],
     ) -> (i32, String, String, String) {
         let fx = fixture("[]");
-        let harness = crate::test_env::TestEnv::new("update-pr-all");
+        let harness = TestEnv::new("update-pr-all");
         let root = &harness.workspace;
         for (name, text) in files {
             let path = root.join(name);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, text).expect("write");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, text).expect("write");
         }
         let registry = harness.temp.join("registry");
         for (name, text) in mirror {
             let path = registry.join(name);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            std::fs::write(path, text).expect("write");
+            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            fs::write(path, text).expect("write");
         }
-        dx_test_scratch::git(root, root, &["init", "-q", "-b", "main"]).unwrap();
-        dx_test_scratch::git(root, root, &["add", "-A"]).unwrap();
-        dx_test_scratch::git(root, root, &["commit", "-q", "-m", "init"]).unwrap();
+        let _unused26 = dx_test_scratch::git(root, root, &["init", "-q", "-b", "main"]).unwrap();
+        let _unused27 = dx_test_scratch::git(root, root, &["add", "-A"]).unwrap();
+        let _unused28 = dx_test_scratch::git(root, root, &["commit", "-q", "-m", "init"]).unwrap();
         let origin = harness.temp.join("origin.git");
-        dx_test_scratch::git(
+        let _unused29 = dx_test_scratch::git(
             &harness.temp,
             &harness.temp,
             &["init", "-q", "--bare", "-b", "main", "origin.git"],
         )
         .unwrap();
-        dx_test_scratch::git(
+        let _unused30 = dx_test_scratch::git(
             root,
             root,
             &["remote", "add", "origin", origin.to_str().expect("utf8")],
         )
         .unwrap();
-        dx_test_scratch::git(root, root, &["push", "-q", "origin", "main"]).unwrap();
+        let _unused31 =
+            dx_test_scratch::git(root, root, &["push", "-q", "origin", "main"]).unwrap();
         let words = ["update".to_owned(), "--pr".to_owned()];
-        let inv = dx_plan::args::parse(&words).expect("parse");
+        let inv = args::parse(&words).expect("parse");
         let runner = harness.runner();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(
             &inv,
             harness.env(&runner, &mut out, &mut err),
-            &crate::update_outdated::DirFetch(registry),
+            &DirFetch(registry),
             &fx.tools,
-            &crate::test_env::dispatch,
+            &test_env::dispatch,
         );
         let out = String::from_utf8_lossy(&out).into_owned();
         let err = String::from_utf8_lossy(&err).into_owned();
-        let argv = std::fs::read_to_string(&fx.argv).unwrap_or_default();
+        let argv = fs::read_to_string(&fx.argv).unwrap_or_default();
         (code, out, err, argv)
     }
 
@@ -1695,7 +1720,7 @@ mod tests {
     fn run_plans_ruby_sets() {
         let gemfile = manifest_of(Ecosystem::Ruby);
         let gemfile_lock = Ecosystem::Ruby.lockfile();
-        let hub_lock = dx_adopt::lock_hubs::lock_of("ruby").expect("ruby lock");
+        let hub_lock = lock_hubs::lock_of("ruby").expect("ruby lock");
         let module = format!(
             "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//:{hub_lock}\")\n"
         );
@@ -1789,7 +1814,7 @@ mod tests {
         .expect("publish");
         assert_eq!(got[0].branch, "dx-update/bazel--rules_php");
         assert_eq!(got[0].result, Ok("opened https://example.com/pr/9".into()));
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(argv.contains("--head dx-update/bazel--rules_php --title Update bazel:rules_php"));
         assert!(!argv.contains("pr merge"), "{argv}");
 
@@ -1810,7 +1835,7 @@ mod tests {
         .expect("publish");
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].result, Ok("updated #8".into()));
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(argv.contains("bazel:rules_go 1.0.0 -> 1.1.0"), "{argv}");
         assert!(!argv.contains("rules_php"), "{argv}");
         assert!(!argv.contains("pr close"), "{argv}");
@@ -1835,7 +1860,7 @@ mod tests {
         .expect("publish");
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].result, Ok("closed #8".into()));
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(!argv.contains("pr close 4"), "{argv}");
     }
 
@@ -1860,20 +1885,20 @@ mod tests {
         .expect("publish");
         let skipped = got
             .iter()
-            .find(|o| o.branch == "dx-update/github-actions")
+            .find(|other_value| other_value.branch == "dx-update/github-actions")
             .expect("outcome");
         assert_eq!(skipped.result, Ok(WORKFLOW_SKIP.into()));
         let opened = got
             .iter()
-            .find(|o| o.branch == "dx-update/cargo")
+            .find(|other_value| other_value.branch == "dx-update/cargo")
             .expect("outcome");
         assert!(
             opened
                 .result
                 .as_ref()
-                .is_ok_and(|t| t.starts_with("opened"))
+                .is_ok_and(|item_value| item_value.starts_with("opened"))
         );
-        let argv = std::fs::read_to_string(&fx.argv).expect("argv");
+        let argv = fs::read_to_string(&fx.argv).expect("argv");
         assert!(!argv.contains("--head dx-update/github-actions"));
         let remote = dx_test_scratch::git(&fx.origin, &fx.origin, &["branch", "--list"]).unwrap();
         assert!(!remote.contains("github-actions"));
@@ -1907,7 +1932,7 @@ mod tests {
         .expect("publish");
         let failed = got
             .iter()
-            .find(|o| o.branch == "dx-update/github-actions")
+            .find(|other_value| other_value.branch == "dx-update/github-actions")
             .expect("outcome");
         assert!(failed.result.is_err());
     }
@@ -1935,7 +1960,7 @@ mod tests {
         let dir = patched_workspace(MODULE_TEXT);
         let root = dir.path();
         let bumped = module_candidate("m", "1.1.0");
-        let runner = crate::test_env::Released::new(RELEASED, 0);
+        let runner = Released::new(RELEASED, 0);
         let (drops, _) = patch_drop::find(&runner, root, root, &[&bumped]);
         let groups = plan(
             &[Item {
@@ -1961,7 +1986,7 @@ mod tests {
             ]]
         );
         assert!(
-            !std::fs::read_to_string(root.join("MODULE.bazel"))
+            !fs::read_to_string(root.join("MODULE.bazel"))
                 .expect("module")
                 .contains("a.patch")
         );
@@ -1969,15 +1994,15 @@ mod tests {
 
     #[test]
     fn an_update_that_fixes_an_advisory_is_urgent() {
-        let harness = crate::test_env::TestEnv::new("update-pr-advisory");
-        let day = dx_audit::advisory::day_dir(&harness.workspace, "2026-01-15");
-        std::fs::create_dir_all(&day).expect("mkdir");
-        std::fs::write(
+        let harness = TestEnv::new("update-pr-advisory");
+        let day = advisory::day_dir(&harness.workspace, "2026-01-15");
+        fs::create_dir_all(&day).expect("mkdir");
+        fs::write(
             day.join("cargo.json"),
             r#"[{"id":"RUSTSEC-1","package":"serde","versions":"<1.0.200","severity":"high","fixed":["1.0.200"],"set":"cargo"}]"#,
         )
         .expect("write");
-        std::fs::write(day.join("npm.json"), "not json").expect("write");
+        fs::write(day.join("npm.json"), "not json").expect("write");
         let ecosystems = BTreeMap::from([
             ("cargo".to_owned(), Ecosystem::Cargo),
             ("npm".to_owned(), Ecosystem::Npm),

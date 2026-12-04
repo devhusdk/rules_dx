@@ -1,7 +1,10 @@
+use core::time::Duration;
+use dx_process::capture;
+use std::collections::HashSet;
 use std::ffi::OsStr;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use dx_process::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_until,
@@ -14,8 +17,8 @@ const WRITE_TIMEOUT: Duration = Duration::from_mins(30);
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
 
 fn base(cwd: &Path) -> Command {
-    let mut command = dx_process::capture::git_isolated(cwd);
-    command
+    let mut command = capture::git_isolated(cwd);
+    let _unused1 = command
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0");
     command
@@ -24,10 +27,11 @@ fn base(cwd: &Path) -> Command {
 fn command(cwd: &Path) -> Command {
     #[cfg(test)]
     {
-        static SANDBOX: std::sync::OnceLock<dx_test_scratch::TempDir> = std::sync::OnceLock::new();
+        use std::sync::OnceLock;
+        static SANDBOX: OnceLock<dx_test_scratch::TempDir> = OnceLock::new();
         let sandbox = SANDBOX.get_or_init(|| dx_test_scratch::scratch("worktree-git").unwrap());
         let mut command = base(cwd);
-        dx_test_scratch::isolate_git(&mut command, sandbox.path());
+        let _unused2 = dx_test_scratch::isolate_git(&mut command, sandbox.path());
         command
     }
     #[cfg(not(test))]
@@ -36,8 +40,8 @@ fn command(cwd: &Path) -> Command {
 
 pub(super) fn run<S: AsRef<OsStr>>(cwd: &Path, args: &[S]) -> Result<String, WorktreeError> {
     let mut cmd = command(cwd);
-    cmd.args(args);
-    let output = dx_process::capture::run_captured(&mut cmd, WRITE_TIMEOUT)
+    let _unused3 = cmd.args(args);
+    let output = capture::run_captured(&mut cmd, WRITE_TIMEOUT)
         .map_err(|error| WorktreeError::git(args, &error.to_string()))?;
     if output.success() {
         return Ok(output.stdout_text());
@@ -52,7 +56,7 @@ pub(super) fn run_until<S: AsRef<OsStr>>(
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<String, WorktreeError> {
     let mut cmd = command(cwd);
-    cmd.args(args);
+    let _unused4 = cmd.args(args);
     let capture = CapturePolicy {
         max_bytes: 64 << 20,
     };
@@ -89,8 +93,8 @@ pub(super) fn line(cwd: &Path, args: &[&str]) -> Result<String, WorktreeError> {
 
 pub(super) fn succeeds(cwd: &Path, args: &[&str]) -> bool {
     let mut cmd = command(cwd);
-    cmd.args(args);
-    dx_process::capture::run_captured(&mut cmd, WRITE_TIMEOUT).is_ok_and(|output| output.success())
+    let _unused5 = cmd.args(args);
+    capture::run_captured(&mut cmd, WRITE_TIMEOUT).is_ok_and(|output| output.success())
 }
 
 pub(super) fn run_with_input(
@@ -99,8 +103,8 @@ pub(super) fn run_with_input(
     input: &[u8],
 ) -> Result<String, WorktreeError> {
     let mut cmd = command(cwd);
-    cmd.args(args);
-    let output = dx_process::capture::run_captured_with_input(&mut cmd, Some(input), WRITE_TIMEOUT)
+    let _unused6 = cmd.args(args);
+    let output = capture::run_captured_with_input(&mut cmd, Some(input), WRITE_TIMEOUT)
         .map_err(|error| WorktreeError::git(args, &error.to_string()))?;
     if output.success() || output.code == Some(1) {
         return Ok(output.stdout_text());
@@ -110,11 +114,11 @@ pub(super) fn run_with_input(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Checkout {
-    pub(super) path: PathBuf,
-    pub(super) branch: Option<String>,
-    pub(super) detached: bool,
-    pub(super) locked: bool,
-    pub(super) bare: bool,
+    pub bare: bool,
+    pub branch: Option<String>,
+    pub detached: bool,
+    pub locked: bool,
+    pub path: PathBuf,
 }
 
 pub(super) fn parse_checkouts(text: &str) -> Vec<Checkout> {
@@ -222,8 +226,7 @@ fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {
         || name == "bazel-out"
         || name == "bazel-testlogs"
         || name == format!("bazel-{workspace}")
-        || std::fs::symlink_metadata(checkout.join(name))
-            .is_ok_and(|meta| meta.file_type().is_symlink())
+        || fs::symlink_metadata(checkout.join(name)).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
 pub(super) fn operation_in_progress(
@@ -270,7 +273,7 @@ pub(super) fn remote_heads(
     repo: &Path,
     stem: &str,
     stop: &dyn Fn() -> Option<i32>,
-) -> Result<std::collections::HashSet<String>, WorktreeError> {
+) -> Result<HashSet<String>, WorktreeError> {
     let exact = format!("refs/heads/{stem}");
     let suffixed = format!("refs/heads/{stem}-*");
     let text = run_until(

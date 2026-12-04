@@ -1,4 +1,8 @@
 use dx_os_sys::process::{Presence, SIGINT, SIGKILL, SIGTERM, probe, signal};
+use dx_plan::plan::BAZEL_SETTINGS;
+use dx_plan::plan::SKIP_INCOMPATIBLE_FLAG;
+use fs::File;
+use std::env;
 use std::fs;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -52,8 +56,8 @@ struct Probe {
 }
 
 fn dx_binary() -> PathBuf {
-    let root = std::env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
-    let workspace = std::env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
+    let root = env::var("TEST_SRCDIR").expect("TEST_SRCDIR is set under Bazel");
+    let workspace = env::var("TEST_WORKSPACE").expect("TEST_WORKSPACE is set under Bazel");
     Path::new(&root).join(workspace).join("cli/cli/dx")
 }
 
@@ -100,8 +104,8 @@ impl Probe {
             .env("FAKE_BAZEL_LOG", &log)
             .env("FAKE_BAZEL_GATE", &gate)
             .stdin(Stdio::null())
-            .stdout(fs::File::create(&stdout).expect("stdout file"))
-            .stderr(fs::File::create(&stderr).expect("stderr file"))
+            .stdout(File::create(&stdout).expect("stdout file"))
+            .stderr(File::create(&stderr).expect("stderr file"))
             .process_group(0);
         for (key, value) in fake {
             if *key == "FAKE_BAZEL_TOUCH" {
@@ -203,11 +207,11 @@ impl Probe {
                 status
             }
             Err(error) => {
-                if let Err(e) = self.child.kill() {
-                    eprintln!("kill dx: {e}");
+                if let Err(error_value) = self.child.kill() {
+                    eprintln!("kill dx: {error_value}");
                 }
-                if let Err(e) = self.child.wait() {
-                    eprintln!("wait dx: {e}");
+                if let Err(error_value) = self.child.wait() {
+                    eprintln!("wait dx: {error_value}");
                 }
                 panic!(
                     "dx did not exit: {error}\nlog:\n{}\nstdout:\n{}\nstderr:\n{}",
@@ -243,8 +247,8 @@ impl Drop for Probe {
                 -(i32::try_from(self.child.id()).expect("pid fits i32")),
                 SIGKILL,
             ));
-            if let Err(e) = self.child.wait() {
-                eprintln!("wait dx: {e}");
+            if let Err(error) = self.child.wait() {
+                eprintln!("wait dx: {error}");
             }
         }
     }
@@ -293,10 +297,7 @@ fn command_args<'a>(line: &'a str, verb: &str) -> Vec<&'a str> {
 }
 
 fn has_cache_and_settings(args: &[&str], cache: &str) -> bool {
-    args.contains(&cache)
-        && dx_plan::plan::BAZEL_SETTINGS
-            .iter()
-            .all(|setting| args.contains(setting))
+    args.contains(&cache) && BAZEL_SETTINGS.iter().all(|setting| args.contains(setting))
 }
 
 #[test]
@@ -329,7 +330,7 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
         assert!(
             has_cache_and_settings(&args, &cache)
                 && args.contains(&"--config=dx_build_dev")
-                && args.contains(&dx_plan::plan::SKIP_INCOMPATIBLE_FLAG)
+                && args.contains(&SKIP_INCOMPATIBLE_FLAG)
                 && args.windows(2).any(|pair| pair == ["--jobs=4", "--apply"])
                 && args.iter().filter(|arg| **arg == "--jobs=4").count() == 1
                 && args.iter().filter(|arg| **arg == "--apply").count() == 1

@@ -52,7 +52,7 @@ fn filter_executables(
             },
         )
     };
-    let text = std::str::from_utf8(&result.stdout)
+    let text = core::str::from_utf8(&result.stdout)
         .ok()
         .ok_or_else(|| malformed("query output is not UTF-8"))?;
     let mut executables: Vec<String> = Vec::new();
@@ -194,9 +194,9 @@ fn resolve_only_runnable(
     }
 }
 
-pub const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
+pub(in crate) const DEPLOYMENTS_QUERY: &str = r#"kind("^deployment rule$", //...)"#;
 
-pub const RELEASE_DEPLOYMENTS_QUERY: &str =
+pub(in crate) const RELEASE_DEPLOYMENTS_QUERY: &str =
     r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))"#;
 
 pub fn deploy_label_hint(
@@ -218,7 +218,7 @@ pub fn deploy_label_hint(
 }
 
 #[must_use]
-pub fn format_deploy_labels(all: &[String], release: &[String]) -> String {
+pub(in crate) fn format_deploy_labels(all: &[String], release: &[String]) -> String {
     if all.is_empty() {
         return String::new();
     }
@@ -310,7 +310,7 @@ pub fn check_deployable(
             },
         )
     };
-    let text = std::str::from_utf8(&result.stdout)
+    let text = core::str::from_utf8(&result.stdout)
         .ok()
         .ok_or_else(|| malformed("query output is not UTF-8"))?;
     let line = text

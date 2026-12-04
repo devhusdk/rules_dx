@@ -1,10 +1,11 @@
+use std::env;
+use std::fs;
 use std::path::PathBuf;
 
 fn read(key: &str) -> String {
-    let rel = std::env::var(key).unwrap_or_else(|_| panic!("{key} must name a captured output"));
+    let rel = env::var(key).unwrap_or_else(|_| panic!("{key} must name a captured output"));
     let path: PathBuf = dx_testing::resolve_runfiles(&rel);
-    std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 
 fn candidates(text: &str) -> Vec<&str> {

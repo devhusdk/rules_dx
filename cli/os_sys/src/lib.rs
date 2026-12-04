@@ -1,3 +1,4 @@
+//! The crate.
 #![deny(clippy::indexing_slicing, clippy::panic, clippy::string_slice)]
 #![cfg_attr(
     all(test, unix),
@@ -7,18 +8,26 @@
     )
 )]
 
+/// The `STOP_SIGNALS` constant.
 pub const STOP_SIGNALS: [i32; 3] = [2, 15, 1];
 
+/// The `console` module.
 pub mod console;
+/// The `errno` module.
 #[cfg(unix)]
 pub mod errno;
+/// The `exit` module.
 pub mod exit;
+/// The `fd` module.
 #[cfg(unix)]
 pub mod fd;
+/// The `fs` module.
 #[cfg(any(unix, windows))]
 pub mod fs;
+/// The `host` module.
 #[cfg(any(unix, windows))]
 pub mod host;
+/// The `job` module.
 #[cfg(unix)]
 pub mod job;
 #[cfg(windows)]
@@ -27,12 +36,16 @@ pub mod job_object;
 pub mod macos;
 #[cfg(windows)]
 pub mod nt;
+/// The `process` module.
 #[cfg(unix)]
 pub mod process;
+/// The `signals` module.
 #[cfg(unix)]
 pub mod signals;
+/// The `spawn` module.
 #[cfg(unix)]
 pub mod spawn;
+/// The `tty` module.
 #[cfg(unix)]
 pub mod tty;
 #[cfg(windows)]

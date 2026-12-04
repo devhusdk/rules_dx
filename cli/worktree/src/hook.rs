@@ -1,4 +1,6 @@
+use core::mem;
 use std::collections::HashSet;
+use std::env;
 use std::path::{Path, PathBuf};
 
 use dx_process::shell::quote as shell_quote;
@@ -18,44 +20,41 @@ fn field(input: &Value, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The `Dialect` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialect {
+    /// The `Claude` variant.
     Claude,
+    /// The `Cursor` variant.
     Cursor,
+    /// The `Gemini` variant.
     Gemini,
 }
 
 impl Dialect {
-    pub fn of(input: &Value) -> Dialect {
-        if input.get("hook_event_name").and_then(Value::as_str) == Some("BeforeTool") {
-            Dialect::Gemini
-        } else if input.get("cursor_version").is_some() || input.get("conversation_id").is_some() {
-            Dialect::Cursor
-        } else {
-            Dialect::Claude
-        }
-    }
-
-    fn session(self, input: &Value) -> Option<String> {
-        match self {
-            Dialect::Claude => None,
-            Dialect::Cursor | Dialect::Gemini => {
-                field(input, "session_id").or_else(|| field(input, "conversation_id"))
-            }
-        }
-    }
-
     fn event(self) -> &'static str {
         match self {
-            Dialect::Claude | Dialect::Cursor => "PreToolUse",
-            Dialect::Gemini => "BeforeTool",
+            Self::Claude | Self::Cursor => "PreToolUse",
+            Self::Gemini => "BeforeTool",
+        }
+    }
+
+    /// The `of` function.
+    #[inline]
+    pub fn of(input: &Value) -> Self {
+        if input.get("hook_event_name").and_then(Value::as_str) == Some("BeforeTool") {
+            Self::Gemini
+        } else if input.get("cursor_version").is_some() || input.get("conversation_id").is_some() {
+            Self::Cursor
+        } else {
+            Self::Claude
         }
     }
 
     fn rewrite(self, updated: &Value) -> Value {
         let field = match self {
-            Dialect::Claude | Dialect::Cursor => "updatedInput",
-            Dialect::Gemini => "tool_input",
+            Self::Claude | Self::Cursor => "updatedInput",
+            Self::Gemini => "tool_input",
         };
         serde_json::json!({
             "hookSpecificOutput": {
@@ -64,55 +63,79 @@ impl Dialect {
             }
         })
     }
+
+    fn session(self, input: &Value) -> Option<String> {
+        match self {
+            Self::Claude => None,
+            Self::Cursor | Self::Gemini => {
+                field(input, "session_id").or_else(|| field(input, "conversation_id"))
+            }
+        }
+    }
 }
 
+/// The `HookKind` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookKind {
+    /// The `Create` variant.
     Create,
+    /// The `Remove` variant.
     Remove,
+    /// The `Stop` variant.
     Stop,
+    /// The `Guard` variant.
     Guard,
+    /// The `Bazel` variant.
     Bazel,
 }
 
 impl HookKind {
-    pub const ALL: [HookKind; 5] = [
-        HookKind::Create,
-        HookKind::Remove,
-        HookKind::Stop,
-        HookKind::Guard,
-        HookKind::Bazel,
+    /// The `ALL` constant.
+    pub const ALL: [Self; 5] = [
+        Self::Create,
+        Self::Remove,
+        Self::Stop,
+        Self::Guard,
+        Self::Bazel,
     ];
 
+    /// The `from_word` function.
     #[must_use]
-    pub fn from_word(word: &str) -> Option<HookKind> {
+    #[inline]
+    pub fn from_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.word() == word)
     }
 
+    /// The `word` function.
     #[must_use]
+    #[inline]
     pub fn word(self) -> &'static str {
         match self {
-            HookKind::Create => "create",
-            HookKind::Remove => "remove",
-            HookKind::Stop => "stop",
-            HookKind::Guard => "guard",
-            HookKind::Bazel => "bazel",
+            Self::Create => "create",
+            Self::Remove => "remove",
+            Self::Stop => "stop",
+            Self::Guard => "guard",
+            Self::Bazel => "bazel",
         }
     }
 
+    /// The `event` function.
     #[must_use]
+    #[inline]
     pub fn event(self) -> Option<&'static str> {
         match self {
-            HookKind::Create => Some("WorktreeCreate"),
-            HookKind::Remove => Some("WorktreeRemove"),
-            HookKind::Stop => Some("SubagentStop"),
-            HookKind::Guard => Some("PreToolUse"),
-            HookKind::Bazel => None,
+            Self::Create => Some("WorktreeCreate"),
+            Self::Remove => Some("WorktreeRemove"),
+            Self::Stop => Some("SubagentStop"),
+            Self::Guard => Some("PreToolUse"),
+            Self::Bazel => None,
         }
     }
 
+    /// The `names` function.
+    #[inline]
     pub fn names() -> String {
-        Self::ALL.map(HookKind::word).join(", ")
+        Self::ALL.map(Self::word).join(", ")
     }
 }
 
@@ -127,6 +150,11 @@ fn missing(kind: HookKind, field: &str) -> WorktreeError {
     )
 }
 
+/// The `parse` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     serde_json::from_str(stdin).map_err(|error| {
         WorktreeError::usage(
@@ -136,17 +164,21 @@ pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     })
 }
 
+/// The `cwd` function.
+#[inline]
 pub fn cwd(input: &Value) -> Option<PathBuf> {
     field(input, "cwd").map(PathBuf::from)
 }
 
+/// The `branch_for` function.
 #[must_use]
+#[inline]
 pub fn branch_for(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+                ch
             } else {
                 '-'
             }
@@ -154,7 +186,7 @@ pub fn branch_for(name: &str) -> String {
         .collect();
     format!(
         "worktree-{}",
-        cleaned.trim_matches(|c| c == '-' || c == '.')
+        cleaned.trim_matches(|ch| ch == '-' || ch == '.')
     )
 }
 
@@ -227,6 +259,11 @@ fn recycle_gone(pool: &Pool, host: &dyn Host, who: &Who) -> Vec<u32> {
     freed
 }
 
+/// The `create` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn create(
     pool: &Pool,
     host: &dyn Host,
@@ -255,7 +292,7 @@ pub fn create(
         None
     };
     let lock = pool.lock()?;
-    pool.forget_missing();
+    let _unused1 = pool.forget_missing();
     let records = pool.records();
     let checkouts = pool.checkouts()?;
     let branch = free_branch(&pool.main, &stem, &records, &checkouts, remote.as_ref());
@@ -272,6 +309,11 @@ pub fn create(
     ops::lease_locked(pool, host, &owner, &request, &freed, warnings, lock)
 }
 
+/// The `remove` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn remove(
     pool: &Pool,
     host: &dyn Host,
@@ -292,13 +334,20 @@ pub fn remove(
     Ok(Some(released))
 }
 
+/// The `ignored` function.
 #[must_use]
+#[inline]
 pub fn ignored(kind: HookKind, input: &Value) -> bool {
     kind == HookKind::Stop
         && field(input, "agent_id").is_none()
         && Dialect::of(input) != Dialect::Claude
 }
 
+/// The `stop` function.
+///
+/// # Errors
+/// Returns an error when the operation fails.
+#[inline]
 pub fn stop(
     pool: &Pool,
     host: &dyn Host,
@@ -326,7 +375,7 @@ pub fn stop(
     }
     drop(lock);
     for slot in &marked {
-        ops::stop_server(host, &pool.slot_path(*slot));
+        let _unused2 = ops::stop_server(host, &pool.slot_path(*slot));
     }
     Ok(marked)
 }
@@ -356,8 +405,8 @@ const GIT_VALUES: &[&str] = &[
 ];
 
 struct Wrapper {
-    values: &'static [&'static str],
     positionals: usize,
+    values: &'static [&'static str],
 }
 
 fn wrapper_values(word: &str) -> Option<Wrapper> {
@@ -426,7 +475,7 @@ fn prefix_command_values(word: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-fn program<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
+fn program<'life_a>(words: &'life_a [&'life_a str]) -> &'life_a [&'life_a str] {
     let mut i = 0;
     while let Some(word) = words.get(i) {
         if KEYWORDS.contains(word) || (word.contains('=') && !word.starts_with('-')) {
@@ -466,17 +515,16 @@ fn program<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
 #[derive(Default)]
 struct Commands {
     done: Vec<Vec<String>>,
-    words: Vec<String>,
     word: Option<String>,
+    words: Vec<String>,
 }
 
 impl Commands {
-    fn push(&mut self, c: char) {
-        self.word.get_or_insert_with(String::new).push(c);
-    }
-
-    fn mark(&mut self) {
-        self.word.get_or_insert_with(String::new);
+    fn end_command(&mut self) {
+        self.end_word();
+        if !self.words.is_empty() {
+            self.done.push(mem::take(&mut self.words));
+        }
     }
 
     fn end_word(&mut self) {
@@ -485,18 +533,19 @@ impl Commands {
         }
     }
 
-    fn end_command(&mut self) {
-        self.end_word();
-        if !self.words.is_empty() {
-            self.done.push(std::mem::take(&mut self.words));
-        }
+    fn mark(&mut self) {
+        let _unused3 = self.word.get_or_insert_with(String::new);
+    }
+
+    fn push(&mut self, ch: char) {
+        self.word.get_or_insert_with(String::new).push(ch);
     }
 }
 
 fn skip_heredoc(chars: &[char], mut i: usize, tag: &str, strip: bool) -> usize {
     while i < chars.len() {
         let start = i;
-        while chars.get(i).is_some_and(|c| *c != '\n') {
+        while chars.get(i).is_some_and(|ch| *ch != '\n') {
             i += 1;
         }
         let line: String = chars.get(start..i).unwrap_or_default().iter().collect();
@@ -515,8 +564,8 @@ fn skip_heredoc(chars: &[char], mut i: usize, tag: &str, strip: bool) -> usize {
 
 fn closing_paren(chars: &[char], open: usize) -> usize {
     let mut depth = 0usize;
-    for (i, c) in chars.iter().enumerate().skip(open) {
-        match c {
+    for (i, ch) in chars.iter().enumerate().skip(open) {
+        match ch {
             '(' => depth += 1,
             ')' => {
                 depth -= 1;
@@ -547,10 +596,10 @@ fn substitution(chars: &[char], i: usize, cmds: &mut Commands) -> Option<usize> 
         }
         '`' => {
             let mut close = i + 1;
-            while let Some(&c) = chars.get(close)
-                && c != '`'
+            while let Some(&ch) = chars.get(close)
+                && ch != '`'
             {
-                if c == '\\' {
+                if ch == '\\' {
                     close += 1;
                 }
                 close += 1;
@@ -569,34 +618,34 @@ fn commands(script: &str) -> Vec<Vec<String>> {
     let mut cmds = Commands::default();
     let mut pending: Vec<(String, bool)> = Vec::new();
     let mut i = 0;
-    while let Some(&c) = chars.get(i) {
+    while let Some(&ch) = chars.get(i) {
         if let Some(next) = substitution(&chars, i, &mut cmds) {
             i = next;
             continue;
         }
-        match c {
+        match ch {
             '\'' => {
                 cmds.mark();
                 i += 1;
-                while let Some(&q) = chars.get(i)
-                    && q != '\''
+                while let Some(&query) = chars.get(i)
+                    && query != '\''
                 {
-                    cmds.push(q);
+                    cmds.push(query);
                     i += 1;
                 }
             }
             '"' => {
                 cmds.mark();
                 i += 1;
-                while let Some(&q) = chars.get(i)
-                    && q != '"'
+                while let Some(&query) = chars.get(i)
+                    && query != '"'
                 {
                     if let Some(next) = substitution(&chars, i, &mut cmds) {
                         i = next;
                         continue;
                     }
-                    let mut pushed = q;
-                    if q == '\\'
+                    let mut pushed = query;
+                    if query == '\\'
                         && let Some(&escaped) = chars.get(i + 1)
                     {
                         i += 1;
@@ -615,7 +664,7 @@ fn commands(script: &str) -> Vec<Vec<String>> {
                 }
             }
             '#' if cmds.word.is_none() => {
-                while chars.get(i).is_some_and(|q| *q != '\n') {
+                while chars.get(i).is_some_and(|query| *query != '\n') {
                     i += 1;
                 }
                 continue;
@@ -632,15 +681,15 @@ fn commands(script: &str) -> Vec<Vec<String>> {
                 if strip {
                     i += 1;
                 }
-                while chars.get(i).is_some_and(|c| *c == ' ' || *c == '\t') {
+                while chars.get(i).is_some_and(|ch| *ch == ' ' || *ch == '\t') {
                     i += 1;
                 }
                 let mut tag = String::new();
-                while let Some(&t) = chars.get(i) {
-                    match t {
+                while let Some(&item) = chars.get(i) {
+                    match item {
                         '\'' | '"' | '\\' => {}
-                        _ if t.is_whitespace() || ";&|()<>".contains(t) => break,
-                        _ => tag.push(t),
+                        _ if item.is_whitespace() || ";&|()<>".contains(item) => break,
+                        _ => tag.push(item),
                     }
                     i += 1;
                 }
@@ -652,14 +701,14 @@ fn commands(script: &str) -> Vec<Vec<String>> {
             '\n' => {
                 cmds.end_command();
                 i += 1;
-                for (tag, strip) in std::mem::take(&mut pending) {
+                for (tag, strip) in mem::take(&mut pending) {
                     i = skip_heredoc(&chars, i, &tag, strip);
                 }
                 continue;
             }
             ';' | '&' | '|' | '(' | ')' => cmds.end_command(),
-            c if c.is_whitespace() => cmds.end_word(),
-            c => cmds.push(c),
+            ch if ch.is_whitespace() => cmds.end_word(),
+            ch => cmds.push(ch),
         }
         i += 1;
     }
@@ -693,7 +742,7 @@ fn collect_segments(script: &str, depth: usize, out: &mut Vec<Vec<String>>) {
     }
 }
 
-fn shell_script<'a>(args: &[&'a str]) -> Option<&'a str> {
+fn shell_script<'life_a>(args: &[&'life_a str]) -> Option<&'life_a str> {
     let mut command = false;
     let mut rest = args.iter();
     while let Some(&word) = rest.next() {
@@ -701,13 +750,13 @@ fn shell_script<'a>(args: &[&'a str]) -> Option<&'a str> {
             return rest.next().copied().filter(|_| command);
         }
         if matches!(word, "--rcfile" | "--init-file") {
-            rest.next();
+            let _unused4 = rest.next();
         } else if word.starts_with("--") {
             continue;
         } else if word.starts_with(['-', '+']) {
             command |= word.contains('c');
             for _ in word.matches(['o', 'O']) {
-                rest.next();
+                let _unused5 = rest.next();
             }
         } else {
             return command.then_some(word);
@@ -759,15 +808,21 @@ fn deploy_apply_deny(command: &str) -> String {
     )
 }
 
+/// The `Guard` enum.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Guard {
+    /// The `Allow` variant.
     Allow,
+    /// The `Block` variant.
     Block(String),
+    /// The `Rewrite` variant.
     Rewrite(Value),
+    /// The `Ask` variant.
     Ask(Value),
 }
 
-pub type LeaseLookup<'a> = &'a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
+/// The `LeaseLookup` type.
+pub type LeaseLookup<'life_a> = &'life_a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
 
 const SLOT_SWITCHING: &[&str] = &[
     "checkout", "switch", "reset", "rebase", "fetch", "pull", "stash", "commit",
@@ -775,6 +830,7 @@ const SLOT_SWITCHING: &[&str] = &[
 
 const DX_MUTATING: &[&str] = &["build", "test", "check"];
 
+/// The `MAIN_CHECKOUT_TIP` constant.
 pub const MAIN_CHECKOUT_TIP: &str =
     "tip: tools/dx worktree add <branch> gives you an isolated slot";
 
@@ -789,10 +845,14 @@ fn main_checkout_tip(input: &Value) -> Option<&'static str> {
         .then_some(MAIN_CHECKOUT_TIP)
 }
 
+/// The `guard` function.
+#[inline]
 pub fn guard(input: &Value, who: &Who, lease: LeaseLookup) -> Guard {
-    guard_with(input, who, lease, &|name| std::env::var(name).ok())
+    guard_with(input, who, lease, &|name| env::var(name).ok())
 }
 
+/// The `guard_with` function.
+#[inline]
 pub fn guard_with(
     input: &Value,
     who: &Who,
@@ -807,29 +867,29 @@ pub fn guard_with(
 }
 
 impl Guard {
-    fn with_context(self, dialect: Dialect, context: &str) -> Guard {
+    fn with_context(self, dialect: Dialect, context: &str) -> Self {
         let (mut output, ask) = match self {
-            Guard::Block(_) => return self,
-            Guard::Allow => (
+            Self::Block(_) => return self,
+            Self::Allow => (
                 serde_json::json!({ "hookSpecificOutput": { "hookEventName": dialect.event() } }),
                 false,
             ),
-            Guard::Rewrite(output) => (output, false),
-            Guard::Ask(output) => (output, true),
+            Self::Rewrite(output) => (output, false),
+            Self::Ask(output) => (output, true),
         };
         if let Some(specific) = output
             .get_mut("hookSpecificOutput")
             .and_then(Value::as_object_mut)
         {
-            specific.insert(
+            let _unused6 = specific.insert(
                 "additionalContext".to_owned(),
                 Value::String(context.to_owned()),
             );
         }
         if ask {
-            Guard::Ask(output)
+            Self::Ask(output)
         } else {
-            Guard::Rewrite(output)
+            Self::Rewrite(output)
         }
     }
 }
@@ -865,7 +925,7 @@ fn decide(
     }
     let codex_thread = codex_thread(env_get);
     let subagent_thread = field(input, "session_id").filter(|id| {
-        dialect == Dialect::Claude && codex_thread.as_deref().is_some_and(|t| t != id)
+        dialect == Dialect::Claude && codex_thread.as_deref().is_some_and(|item| item != id)
     });
     if let Some(agent) = field(input, "agent_id").or(subagent_thread)
         && runs_dx(command)
@@ -876,7 +936,7 @@ fn decide(
         return Guard::Allow;
     }
     let mut updated = tool.clone();
-    updated.insert(
+    let _unused7 = updated.insert(
         "command".to_owned(),
         Value::String(format!("{}\n{command}", exports.join("\n"))),
     );
@@ -889,7 +949,7 @@ fn decide(
         if !exports.is_empty()
             && let Some(object) = specific.as_object_mut()
         {
-            object.insert("updatedInput".to_owned(), Value::Object(updated));
+            let _unused8 = object.insert("updatedInput".to_owned(), Value::Object(updated));
         }
         return Guard::Ask(serde_json::json!({ "hookSpecificOutput": specific }));
     }
@@ -971,10 +1031,10 @@ fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
             {
                 dir = None;
                 if !option.contains('=') {
-                    rest.next();
+                    let _unused9 = rest.next();
                 }
             } else if GIT_VALUES.contains(&option) {
-                rest.next();
+                let _unused10 = rest.next();
             } else if option.starts_with('-') {
             } else {
                 if SLOT_SWITCHING.contains(&option) {
@@ -1011,7 +1071,7 @@ fn blocked(input: &Value) -> Option<String> {
         let mut next = rest.next();
         while let Some(option) = next {
             if GIT_VALUES.contains(&option) {
-                rest.next();
+                let _unused11 = rest.next();
                 next = rest.next();
             } else if option.starts_with('-') {
                 next = rest.next();

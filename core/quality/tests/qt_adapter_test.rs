@@ -1,8 +1,10 @@
 use dx_testing::env_file;
+use quality_adapter::parsers::common::{FileFinding, ParseError};
+use quality_adapter::parsers::qmlformat::parse_qmlformat;
+use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
 use std::path::{Path, PathBuf};
 
 use quality_adapter::commands::{Invocation, qmlformat_check, qmlformat_fix, qmllint_check};
-use quality_adapter::parsers::{QmllintView, parse_qmlformat, parse_qmllint};
 
 fn run(invocation: &Invocation) -> dx_testing::Run {
     let argv: Vec<&str> = invocation
@@ -84,7 +86,7 @@ fn scratch_file(name: &str, content: &str) -> (dx_test_scratch::TempDir, PathBuf
     (guard, file)
 }
 
-fn findings(file: &Path) -> Result<usize, quality_adapter::parsers::ParseError> {
+fn findings(file: &Path) -> Result<usize, ParseError> {
     let input = std::fs::read(file).expect("source");
     let out = run(&qmlformat_check(&env_file("DX_QMLFORMAT"), &[file], None));
     parse_qmlformat(
@@ -161,10 +163,7 @@ fn lint(
     files: &[&Path],
     import_dirs: &[&Path],
     use_settings: bool,
-) -> (
-    dx_testing::Run,
-    Result<Vec<quality_adapter::parsers::FileFinding>, quality_adapter::parsers::ParseError>,
-) {
+) -> (dx_testing::Run, Result<Vec<FileFinding>, ParseError>) {
     view(files, import_dirs, use_settings, QmllintView::Lint)
 }
 
@@ -173,10 +172,7 @@ fn view(
     import_dirs: &[&Path],
     use_settings: bool,
     view: QmllintView,
-) -> (
-    dx_testing::Run,
-    Result<Vec<quality_adapter::parsers::FileFinding>, quality_adapter::parsers::ParseError>,
-) {
+) -> (dx_testing::Run, Result<Vec<FileFinding>, ParseError>) {
     let out = run(&qmllint_check(
         &env_file("DX_QMLLINT"),
         files,

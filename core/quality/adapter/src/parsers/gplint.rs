@@ -1,4 +1,6 @@
-use super::{FileFinding, ParseError, check_output_size, code_name, known};
+//! Parser for gplint output.
+
+use super::common::{FileFinding, ParseError, check_output_size, code_name, known};
 use crate::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
 fn gplint_error(
@@ -71,6 +73,12 @@ fn gplint_error(
     })
 }
 
+/// Parses gplint.
+///
+/// # Errors
+///
+/// Returns an error when the input is malformed.
+#[inline]
 pub fn parse_gplint(
     stdout: &[u8],
     code: Option<i32>,
@@ -127,13 +135,13 @@ pub fn parse_gplint(
             detail: format!("no result for {missing}"),
         });
     }
-    if code == Some(0) && saw_error {
+    if code == Some(0_i32) && saw_error {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: "errors reported but exit 0".to_owned(),
         });
     }
-    if !saw_error && code != Some(0) {
+    if !saw_error && code != Some(0_i32) {
         return Err(ParseError::Shape {
             tool: TOOL,
             detail: format!("exit {} with no errors", code_name(code)),
@@ -151,17 +159,17 @@ mod tests {
 
     #[test]
     fn gplint_reports_json_errors() {
-        let findings = parse_gplint(DIRTY.as_bytes(), Some(1), FILES).expect("parsed");
+        let findings = parse_gplint(DIRTY.as_bytes(), Some(1_i32), FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "no-unnamed-features");
-        let actual = parse_gplint(CLEAN.as_bytes(), Some(0), FILES).expect("parsed");
+        let actual = parse_gplint(CLEAN.as_bytes(), Some(0_i32), FILES).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
     }
 
     #[test]
     fn gplint_parse_errors_cover_their_line() {
         let report = r#"[{"filePath":"/s/a.feature","errors":[{"message":"(1:1): expected","rule":"unexpected-error","line":1,"column":0,"level":2}]}]"#;
-        let findings = parse_gplint(report.as_bytes(), Some(1), FILES).expect("parsed");
+        let findings = parse_gplint(report.as_bytes(), Some(1_i32), FILES).expect("parsed");
         assert_eq!(findings[0].finding.start.column, 1);
         assert_eq!(
             findings[0].finding.end.map(|end| end.column),
@@ -171,27 +179,53 @@ mod tests {
 
     #[test]
     fn gplint_never_reports_a_failed_run_as_clean() {
-        assert!(parse_gplint(b"", Some(0), FILES).is_err());
-        assert!(parse_gplint(b"", Some(1), FILES).is_err());
-        assert!(parse_gplint(b"{}", Some(0), FILES).is_err());
-        assert!(parse_gplint(b"not json", Some(1), FILES).is_err());
-        assert!(parse_gplint(&[0xff], Some(0), FILES).is_err());
-        assert!(parse_gplint(b"[]", Some(0), FILES).is_err());
+        assert!(parse_gplint(b"", Some(0_i32), FILES).err().is_some());
+        assert!(parse_gplint(b"", Some(1_i32), FILES).err().is_some());
+        assert!(parse_gplint(b"{}", Some(0_i32), FILES).err().is_some());
         assert!(
-            parse_gplint(CLEAN.as_bytes(), Some(0), &["/s/a.feature", "/s/b.feature"]).is_err()
+            parse_gplint(b"not json", Some(1_i32), FILES)
+                .err()
+                .is_some()
         );
-        assert!(parse_gplint(DIRTY.as_bytes(), Some(1), &["/s/other.feature"]).is_err());
+        assert!(parse_gplint(&[0xff], Some(0_i32), FILES).err().is_some());
+        assert!(parse_gplint(b"[]", Some(0_i32), FILES).err().is_some());
+        assert!(
+            parse_gplint(
+                CLEAN.as_bytes(),
+                Some(0_i32),
+                &["/s/a.feature", "/s/b.feature"]
+            )
+            .err()
+            .is_some()
+        );
+        assert!(
+            parse_gplint(DIRTY.as_bytes(), Some(1_i32), &["/s/other.feature"])
+                .err()
+                .is_some()
+        );
         let twice =
             r#"[{"filePath":"/s/a.feature","errors":[]},{"filePath":"/s/a.feature","errors":[]}]"#;
-        assert!(parse_gplint(twice.as_bytes(), Some(0), FILES).is_err());
-        assert!(parse_gplint(CLEAN.as_bytes(), Some(1), FILES).is_err());
-        assert!(parse_gplint(DIRTY.as_bytes(), Some(0), FILES).is_err());
+        assert!(
+            parse_gplint(twice.as_bytes(), Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gplint(CLEAN.as_bytes(), Some(1_i32), FILES)
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_gplint(DIRTY.as_bytes(), Some(0_i32), FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]
     fn gplint_warnings_exit_zero() {
         let report = r#"[{"filePath":"/s/a.feature","errors":[{"level":1,"message":"m","rule":"r","line":2,"column":3}]}]"#;
-        let findings = parse_gplint(report.as_bytes(), Some(0), FILES).expect("parsed");
+        let findings = parse_gplint(report.as_bytes(), Some(0_i32), FILES).expect("parsed");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
     }
 
@@ -199,7 +233,7 @@ mod tests {
     fn gplint_columns_are_scalars_after_astral_characters() {
         let source = "  @\u{1f600} @a @a\n";
         let report = r#"[{"filePath":"/s/a.feature","errors":[{"level":2,"message":"m","rule":"no-duplicate-tags","line":1,"column":9}]}]"#;
-        let findings = parse_gplint(report.as_bytes(), Some(1), FILES).expect("parsed");
+        let findings = parse_gplint(report.as_bytes(), Some(1_i32), FILES).expect("parsed");
         let placed =
             crate::place_finding(&findings[0].finding, "a.feature", source).expect("placed");
         assert_eq!(placed.start_byte, Some(11));

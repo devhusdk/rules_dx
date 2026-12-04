@@ -1,13 +1,19 @@
+//! Preflight smoke test.
 #![expect(
     clippy::disallowed_methods,
     reason = "tests run local programs under the Bazel test timeout"
 )]
+use std::io::{self, Write as _};
 use std::path::Path;
+use std::env::consts::ARCH;
+use std::env::consts::OS;
+use std::fs::File;
+use std::process::Command;
 
 const DX_USAGE: &str = "dx <command> [flags] [scope ...] [-- bazel-options ...]";
 
 fn binary_arch() -> &'static str {
-    std::env::consts::ARCH
+    ARCH
 }
 
 fn normalize_arch(raw: &str) -> String {
@@ -50,7 +56,7 @@ fn sysctl(key: &str) -> Option<String> {
 
 #[cfg(not(windows))]
 fn uname_m() -> String {
-    let output = std::process::Command::new("uname")
+    let output = Command::new("uname")
         .arg("-m")
         .output()
         .expect("uname -m must execute");
@@ -104,7 +110,7 @@ fn translated() -> bool {
 fn staged_machine(path: &Path) -> String {
     use std::io::Read as _;
     let mut head = Vec::with_capacity(4096);
-    std::fs::File::open(path)
+    File::open(path)
         .and_then(|file| file.take(4096).read_to_end(&mut head))
         .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
     dx_testing_image::machine(&head)
@@ -124,12 +130,16 @@ fn assert_native(name: &str, path: &Path) {
 fn report() -> String {
     format!(
         "preflight host={} translated={} host_arch={} binary_arch={}",
-        std::env::consts::OS,
+        OS,
         translated(),
         host_arch(),
         binary_arch()
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
 #[test]
 fn dx_builds_and_executes() {
@@ -150,7 +160,7 @@ fn dx_builds_and_executes() {
         report(),
         run.combined()
     );
-    println!("{}", report());
+    drop(writeln!(io::stdout(), "{}", report()));
 }
 
 #[test]
@@ -177,7 +187,7 @@ fn dx_passes_host_check() {
         report()
     );
     assert!(!stdout.trim().is_empty(), "{}: empty completion", report());
-    println!("{}", report());
+    drop(writeln!(io::stdout(), "{}", report()));
 }
 
 #[test]
@@ -197,7 +207,7 @@ fn native_fixture_builds_and_runs() {
         "{}: unexpected hello output",
         report()
     );
-    println!("{}", report());
+    drop(writeln!(io::stdout(), "{}", report()));
 }
 
 #[test]
@@ -224,7 +234,7 @@ fn reports_host_and_binary_architecture() {
         Some(true),
         "hw.optional.arm64 must read 1 on Apple silicon"
     );
-    println!("{}", report());
+    drop(writeln!(io::stdout(), "{}", report()));
 }
 
 #[test]
@@ -241,4 +251,5 @@ fn macos_host_arch_prefers_hw_optional_arm64() {
     assert_eq!(macos_host_arch(Some(true), "x86_64"), "aarch64");
     assert_eq!(macos_host_arch(None, "arm64"), "aarch64");
     assert_eq!(macos_host_arch(Some(false), "x86_64"), "x86_64");
+}
 }

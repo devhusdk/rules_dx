@@ -1,5 +1,7 @@
 use super::*;
 
+const PLAIN: &str = r#""/usr/bin/gcc","-c","pkg/probe.cc""#;
+
 fn graph_json(arguments: &[&str], source: &str, target: &str) -> String {
     let arguments = arguments
         .iter()
@@ -13,12 +15,12 @@ fn graph_json(arguments: &[&str], source: &str, target: &str) -> String {
 
 fn identity(configuration: &str, driver: Driver) -> CompilerIdentity {
     CompilerIdentity {
-        configuration: configuration.to_string(),
-        compiler: "cc".to_string(),
-        family: "clang".to_string(),
+        configuration: configuration.to_owned(),
+        compiler: "cc".to_owned(),
+        family: "clang".to_owned(),
         driver,
-        abi: "itanium".to_string(),
-        target: "x86_64-linux-gnu".to_string(),
+        abi: "itanium".to_owned(),
+        target: "x86_64-linux-gnu".to_owned(),
     }
 }
 
@@ -53,20 +55,20 @@ fn configured_compile_action_keeps_its_own_argv_and_inputs() {
         "k8-fastbuild (f18286977fdf8ec6876d94ee65aa2f1fe504afa7d9e9f3d7d7a5cf34f197a37e)"
     );
     assert_eq!(command.execution_platform, "@@platforms//host:host");
-    assert_eq!(command.inputs, vec!["pkg/probe.cc".to_string()]);
+    assert_eq!(command.inputs, vec!["pkg/probe.cc".to_owned()]);
     assert_eq!(
         command.outputs,
-        vec!["bazel-out/k8-fastbuild/bin/pkg/probe.pic.o".to_string()]
+        vec!["bazel-out/k8-fastbuild/bin/pkg/probe.pic.o".to_owned()]
     );
     assert_eq!(
         command.arguments,
         vec![
-            "/usr/bin/gcc".to_string(),
-            "-std=c++17".to_string(),
-            "-c".to_string(),
-            "pkg/probe.cc".to_string(),
-            "-o".to_string(),
-            "out.o".to_string(),
+            "/usr/bin/gcc".to_owned(),
+            "-std=c++17".to_owned(),
+            "-c".to_owned(),
+            "pkg/probe.cc".to_owned(),
+            "-o".to_owned(),
+            "out.o".to_owned(),
         ]
     );
 }
@@ -92,13 +94,13 @@ fn response_file_arguments_are_expanded_in_place() {
     assert_eq!(
         commands[0].arguments,
         vec![
-            "/usr/bin/gcc".to_string(),
-            "-I".to_string(),
-            "quoted dir".to_string(),
-            "-DFLAG=1".to_string(),
-            "-DOTHER=2".to_string(),
-            "-c".to_string(),
-            "pkg/probe.cc".to_string(),
+            "/usr/bin/gcc".to_owned(),
+            "-I".to_owned(),
+            "quoted dir".to_owned(),
+            "-DFLAG=1".to_owned(),
+            "-DOTHER=2".to_owned(),
+            "-c".to_owned(),
+            "pkg/probe.cc".to_owned(),
         ]
     );
 }
@@ -126,7 +128,7 @@ fn tokenize_response_rejects_an_unterminated_quote() {
     assert_eq!(
         error,
         Error::UnterminatedQuote {
-            path: "compile.params".to_string()
+            path: "compile.params".to_owned()
         }
     );
 }
@@ -148,7 +150,7 @@ fn database_entries_resolve_against_the_execroot() {
         &commands,
         root,
         "//pkg:probe",
-        &["pkg/probe.cc".to_string()],
+        &["pkg/probe.cc".to_owned()],
     )
     .expect("database");
     assert_eq!(entries.len(), 1);
@@ -181,8 +183,8 @@ fn a_label_without_a_compile_action_fails_closed() {
     assert_eq!(
         error,
         Error::NoCompileAction {
-            mnemonic: COMPILE_MNEMONIC.to_string(),
-            label: "//pkg:absent".to_string()
+            mnemonic: COMPILE_MNEMONIC.to_owned(),
+            label: "//pkg:absent".to_owned()
         }
     );
 }
@@ -218,7 +220,7 @@ fn two_configurations_of_one_source_fail_closed() {
     assert_eq!(
         error,
         Error::ConflictingSource {
-            input: "pkg/probe.cc".to_string(),
+            input: "pkg/probe.cc".to_owned(),
             count: 2
         }
     );
@@ -241,13 +243,13 @@ fn a_missing_required_source_fails_closed() {
         &commands,
         root,
         "//pkg:probe",
-        &["pkg/other.cc".to_string()],
+        &["pkg/other.cc".to_owned()],
     )
     .expect_err("required source");
     assert_eq!(
         error,
         Error::MissingSource {
-            input: "pkg/other.cc".to_string()
+            input: "pkg/other.cc".to_owned()
         }
     );
 }
@@ -270,7 +272,7 @@ fn a_relative_execroot_fails_closed() {
     assert_eq!(
         error,
         Error::RelativeExecroot {
-            path: "relative".to_string()
+            path: "relative".to_owned()
         }
     );
 }
@@ -287,8 +289,8 @@ fn a_compile_action_without_a_source_flag_fails_closed() {
     assert_eq!(
         error,
         Error::MissingSourceFlag {
-            target: "//pkg:probe".to_string(),
-            flag: "-c".to_string()
+            target: "//pkg:probe".to_owned(),
+            flag: "-c".to_owned()
         }
     );
 }
@@ -303,7 +305,7 @@ fn policy_validation_fails_closed() {
         read_policy(&wrong).expect_err("extension"),
         Error::WrongPolicyExtension {
             path: wrong.to_string_lossy().into_owned(),
-            want: POLICY_EXTENSION.to_string()
+            want: POLICY_EXTENSION.to_owned()
         }
     );
     let empty = root.join(POLICY_FILE);
@@ -329,7 +331,7 @@ fn a_bundle_carries_the_database_and_the_bound_policy() {
     let entries = vec![Entry {
         directory: root.to_string_lossy().into_owned(),
         file: root.join("pkg/probe.cc").to_string_lossy().into_owned(),
-        arguments: vec!["/usr/bin/gcc".to_string(), "-c".to_string()],
+        arguments: vec!["/usr/bin/gcc".to_owned(), "-c".to_owned()],
     }];
     write_bundle(&bundle, &entries, "Checks: '-*'\n").expect("bundle");
     let database_text = fs::read_to_string(bundle.join(DATABASE_FILE)).expect("database");
@@ -348,7 +350,7 @@ fn a_malformed_record_fails_closed() {
 }
 
 fn strings(items: &[&str]) -> Vec<String> {
-    items.iter().map(|item| item.to_string()).collect()
+    items.iter().map(|item| (*item).to_owned()).collect()
 }
 
 fn windows(text: &str) -> Vec<String> {
@@ -423,8 +425,8 @@ fn with_env(graph: &mut AqueryGraph, include: &str, external: &str) {
     graph.actions[0].environment_variables = [("INCLUDE", include), ("EXTERNAL_INCLUDE", external)]
         .iter()
         .map(|(key, value)| EnvironmentVariable {
-            key: key.to_string(),
-            value: value.to_string(),
+            key: key.to_owned(),
+            value: value.to_owned(),
         })
         .collect();
 }
@@ -466,8 +468,8 @@ fn an_msvc_action_keeps_its_own_target_flag() {
         .compile_commands(root, &[identity("k8-fastbuild", Driver::Msvc)])
         .expect("commands");
     let flags = &commands[0].arguments;
-    assert!(flags.contains(&"/imsvcinc".to_string()));
-    assert!(flags.contains(&"/X".to_string()));
+    assert!(flags.contains(&"/imsvcinc".to_owned()));
+    assert!(flags.contains(&"/X".to_owned()));
     assert_eq!(flags.iter().filter(|a| a.contains("target")).count(), 1);
 }
 
@@ -505,7 +507,7 @@ fn an_msvc_action_with_argv_imsvc_needs_no_env() {
             "--target=x86_64-pc-windows-msvc"
         ])
     );
-    assert!(!commands[0].arguments.contains(&"/X".to_string()));
+    assert!(!commands[0].arguments.contains(&"/X".to_owned()));
 }
 
 #[test]
@@ -638,7 +640,7 @@ fn a_self_including_response_file_fails() {
     assert_eq!(
         error,
         Error::ResponseFileCycle {
-            path: "a.rsp".to_string()
+            path: "a.rsp".to_owned()
         }
     );
 }
@@ -665,19 +667,17 @@ fn qualify_graph(arguments: &str, param_files: &str) -> AqueryGraph {
 
 fn exported(arguments: &[&str], identity: Option<CompilerIdentity>) -> CompileCommand {
     CompileCommand {
-        target: "//pkg:probe".to_string(),
-        configuration: "k8-fastbuild (c)".to_string(),
+        target: "//pkg:probe".to_owned(),
+        configuration: "k8-fastbuild (c)".to_owned(),
         execution_platform: String::new(),
-        action_key: "k1".to_string(),
-        source: "pkg/probe.cc".to_string(),
-        arguments: arguments.iter().map(|a| a.to_string()).collect(),
+        action_key: "k1".to_owned(),
+        source: "pkg/probe.cc".to_owned(),
+        arguments: arguments.iter().map(|a| (*a).to_owned()).collect(),
         inputs: Vec::new(),
         outputs: Vec::new(),
         identity,
     }
 }
-
-const PLAIN: &str = r#""/usr/bin/gcc","-c","pkg/probe.cc""#;
 
 #[test]
 fn qualify_accepts_exact_gnu_argv() {
@@ -797,7 +797,7 @@ fn retain_owned_drops_compile_actions_of_other_targets() {
         {"mnemonic":"Other","targetId":2}],
       "targets":[{"id":1,"label":"//pkg:probe_upstream"},{"id":2,"label":"@@llvm+//tools:tool"}]}"#;
     let mut graph = AqueryGraph::parse(text).expect("graph");
-    graph.retain_owned(&["//pkg:probe".to_string()]);
+    graph.retain_owned(&["//pkg:probe".to_owned()]);
     let ids: Vec<(&str, i64)> = graph
         .actions
         .iter()

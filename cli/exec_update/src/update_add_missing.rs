@@ -1,18 +1,21 @@
 use super::update_unused::{self, Missing, Via};
+use core::slice;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget, Selection};
 use dx_error::DxError;
 use dx_plan::resolve::QueryRunner;
+use dx_update::backend;
 use dx_update::discover::{Fetch, cargo, npm, pypi, ruby};
 use dx_update::edit::{AddError, AddRequest, ConfiguredKind, UpdateRequest};
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::Path;
 
 #[derive(Debug)]
 pub(super) struct Added {
-    pub set: String,
-    pub name: String,
-    pub version: String,
     pub manifest: String,
+    pub name: String,
+    pub set: String,
+    pub version: String,
 }
 
 fn kind_of(ecosystem: Ecosystem) -> Option<ConfiguredKind> {
@@ -71,7 +74,7 @@ fn latest(ecosystem: Ecosystem, name: &str, fetch: &dyn Fetch) -> Result<String,
     }
 }
 
-fn manifest_for<'a>(manifests: &'a [String], file: &str) -> Option<&'a String> {
+fn manifest_for<'input>(manifests: &'input [String], file: &str) -> Option<&'input String> {
     manifests
         .iter()
         .filter(|manifest| {
@@ -104,15 +107,15 @@ fn plan(
         .ok_or_else(|| DxError::failure("the set has no manifest"))?
         .clone();
     if !texts.contains_key(&manifest) {
-        let text = std::fs::read_to_string(workspace.join(&manifest))
+        let text = fs::read_to_string(workspace.join(&manifest))
             .map_err(|error| DxError::from_io(format!("{manifest}: {error}"), &error))?;
-        texts.insert(manifest.clone(), text);
+        let _unused1 = texts.insert(manifest.clone(), text);
     }
     let request_for = |version: &str| {
         UpdateRequest::parse_configured_set(
             kind,
             &set.name,
-            std::slice::from_ref(&manifest),
+            slice::from_ref(&manifest),
             set.repository.as_deref(),
             &format!("{}:{}", set.name, item.name),
             version,
@@ -130,7 +133,7 @@ fn plan(
     let inserted = request_for(&version)?
         .plan_insert(&texts[&manifest])
         .map_err(|error| DxError::failure(error.to_string()))?;
-    texts.insert(manifest.clone(), inserted);
+    let _unused2 = texts.insert(manifest.clone(), inserted);
     Ok(Some(Added {
         set: set.name.clone(),
         name: item.name.clone(),
@@ -164,7 +167,7 @@ pub(super) fn add_named(
                 continue;
             }
             for name in names {
-                if cargo && dx_update::backend::cargo_reserved_repin(name) {
+                if cargo && backend::cargo_reserved_repin(name) {
                     continue;
                 }
                 items.push(Missing {
@@ -223,16 +226,15 @@ mod tests {
     use super::*;
     use dx_adopt::dependency_sets::{DependencySet, ResolvedSet, Selection};
     use dx_error::DxError;
+    use dx_plan::resolve::QueryResult;
+    use std::fs;
+    use std::io;
 
     struct NoQuery;
 
     impl QueryRunner for NoQuery {
-        fn run_query(
-            &self,
-            _argv: &[String],
-            _cwd: &Path,
-        ) -> std::io::Result<dx_plan::resolve::QueryResult> {
-            Err(std::io::Error::other("no bazel"))
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Err(io::Error::other("no bazel"))
         }
     }
 
@@ -337,12 +339,17 @@ mod tests {
         let added = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect("added");
         let names: Vec<_> = added
             .iter()
-            .map(|a| format!("{} {} {}", a.set, a.name, a.version))
+            .map(|left_value| {
+                format!(
+                    "{} {} {}",
+                    left_value.set, left_value.name, left_value.version
+                )
+            })
             .collect();
         assert_eq!(names, ["crates regex 1.5.0", "npm left-pad 1.3.0"]);
-        let cargo = std::fs::read_to_string(root.join(format!("rs/{cargo}"))).unwrap();
+        let cargo = fs::read_to_string(root.join(format!("rs/{cargo}"))).unwrap();
         assert!(cargo.contains("regex = \"1.5.0\""), "{cargo}");
-        let npm = std::fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
+        let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
         assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
         assert!(
             update_unused::find_missing(root, &resolved, &NoQuery, &[])
@@ -386,10 +393,10 @@ mod tests {
         let added = add_named(root, &resolved, &no_network).expect("added");
         let names: Vec<_> = added
             .iter()
-            .map(|a| format!("{} {}", a.name, a.version))
+            .map(|left_value| format!("{} {}", left_value.name, left_value.version))
             .collect();
         assert_eq!(names, ["left-pad 1.3.0"]);
-        let npm = std::fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
+        let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
         assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
         assert!(npm.contains("\"react\": \"18.0.0\""), "{npm}");
     }
@@ -423,7 +430,7 @@ mod tests {
         )];
         let error = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect_err("zzz fails");
         assert!(error.message().contains("npm:zzz"), "{error}");
-        let npm = std::fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
+        let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
         assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
     }
 }

@@ -1,43 +1,47 @@
+//! Launches a JavaScript quality tool through node.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
-use std::path::PathBuf;
-use std::process::Command;
+use core::fmt;
+use std::env;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
 
-fn main() -> std::process::ExitCode {
+fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("js_launcher: {error}");
-            std::process::ExitCode::FAILURE
+            let _ignored: io::Result<()> = writeln!(io::stderr(), "js_launcher: {error}");
+            ExitCode::FAILURE
         }
     }
 }
 
-fn run() -> std::io::Result<std::process::ExitCode> {
-    let argv: Vec<String> = std::env::args().collect();
+fn run() -> io::Result<ExitCode> {
+    let argv: Vec<String> = env::args().collect();
     let exe = argv
         .first()
         .map(PathBuf::from)
         .ok_or_else(|| bad("no argv[0]"))?;
     let plan = dx_js_launcher::plan(&exe, argv.get(1..).unwrap_or_default())?;
     let mut command = Command::new(&plan.program);
-    command.args(&plan.node_args).arg("--").arg(&plan.entry);
-    command.args(&plan.args);
-    for (name, value) in &plan.env_set {
-        command.env(name, value);
+    let _configured: &mut Command = command.args(&plan.node_args).arg("--").arg(&plan.entry);
+    let _configured: &mut Command = command.args(&plan.args);
+    for (name, value) in plan.env_set.iter().map(|pair| (&pair.0, &pair.1)) {
+        let _configured: &mut Command = command.env(name, value);
     }
-    for (name, value) in &plan.env_default {
-        if std::env::var_os(name).is_none() {
-            command.env(name, value);
+    for (name, value) in plan.env_default.iter().map(|pair| (&pair.0, &pair.1)) {
+        if env::var_os(name).is_none() {
+            let _configured: &mut Command = command.env(name, value);
         }
     }
     prepend_path(&mut command, &plan.path_prefix);
     let status = command.status()?;
-    Ok(std::process::ExitCode::from(
+    Ok(ExitCode::from(
         status
             .code()
             .and_then(|code| u8::try_from(code).ok())
@@ -45,22 +49,22 @@ fn run() -> std::io::Result<std::process::ExitCode> {
     ))
 }
 
-fn prepend_path(command: &mut Command, prefix: &std::path::Path) {
+fn prepend_path(command: &mut Command, prefix: &Path) {
     if prefix.as_os_str().is_empty() {
         return;
     }
     let mut path = prefix.as_os_str().to_owned();
-    if let Some(current) = std::env::var_os("PATH") {
+    if let Some(current) = env::var_os("PATH") {
         path.push(path_separator());
         path.push(current);
     }
-    command.env("PATH", path);
+    let _configured: &mut Command = command.env("PATH", path);
 }
 
-fn path_separator() -> &'static str {
+const fn path_separator() -> &'static str {
     if cfg!(windows) { ";" } else { ":" }
 }
 
-fn bad(message: impl std::fmt::Display) -> std::io::Error {
-    std::io::Error::new(std::io::ErrorKind::InvalidInput, message.to_string())
+fn bad(message: impl fmt::Display) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message.to_string())
 }

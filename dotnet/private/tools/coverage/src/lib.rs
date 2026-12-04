@@ -1,11 +1,102 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
-
 mod lcov;
 mod plan;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_config() {
+        let config = parse_config(
+            "workspace\t_main\nupstream\t_main/p/t.sh\ncoverlet\tpaket/tool.sh\ntest_assembly\t_main/p/t.dll\ninstrument\t_main/p/a.dll\ninstrument\t_main/p/b.dll\n",
+        )
+        .unwrap();
+        assert_eq!(config.workspace, "_main");
+        assert_eq!(config.instrument, vec!["_main/p/a.dll", "_main/p/b.dll"]);
+    }
+
+    #[test]
+    fn rejects_incomplete_or_unknown_config() {
+        assert!(parse_config("workspace\t_main\n").is_err());
+        assert!(parse_config("bogus\tx\n").is_err());
+        assert!(parse_config("no tab\n").is_err());
+    }
+
+    #[test]
+    fn builds_coverlet_args_with_spaces() {
+        let dirs = vec!["/m/_main/p/lib dir".to_owned()];
+        let names = vec!["greeter_lib".to_owned()];
+        let target_args = vec!["--filter".to_owned(), "a b".to_owned(), "q\"x".to_owned()];
+        let args = coverlet_args(&CoverletRun {
+            test_assembly: "/m/_main/p/t.dll",
+            target: "/m/_main/p/t.sh",
+            include_dirs: &dirs,
+            include_names: &names,
+            include_test_assembly: true,
+            output: "/tmp/x/coverage.info",
+            target_args: &target_args,
+        });
+        assert_eq!(
+            args,
+            vec![
+                "/m/_main/p/t.dll",
+                "--target",
+                "/m/_main/p/t.sh",
+                "--format",
+                "lcov",
+                "--output",
+                "/tmp/x/coverage.info",
+                "--targetargs",
+                "--filter \"a b\" \"q\\\"x\"",
+                "--include-directory",
+                "/m/_main/p/lib dir",
+                "--include",
+                "[greeter_lib]*",
+                "--include-test-assembly",
+            ]
+        );
+    }
+
+    #[test]
+    fn omits_optional_coverlet_args() {
+        let args = coverlet_args(&CoverletRun {
+            test_assembly: "t.dll",
+            target: "t.sh",
+            include_dirs: &[],
+            include_names: &[],
+            include_test_assembly: false,
+            output: "o.info",
+            target_args: &[],
+        });
+        assert_eq!(args.len(), 7);
+        assert_eq!(quote_arg(""), "\"\"");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn owner_only_dir_drops_group_and_other_access() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = PathBuf::from(env::var_os("TEST_TMPDIR").unwrap()).join("owner_only/home");
+        owner_only_dir(&dir).unwrap();
+        owner_only_dir(&dir).unwrap();
+        let mode = fs::metadata(&dir).unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o700);
+    }
+
+    #[test]
+    fn maps_exit_codes() {
+        assert_eq!(outcome(0), Outcome::Passed);
+        assert_eq!(outcome(1), Outcome::TestsFailed(1));
+        assert_eq!(outcome(2), Outcome::TestsFailed(2));
+        assert_eq!(outcome(101), Outcome::CoverletFailed(101));
+    }
+}
 
 use std::collections::BTreeSet;
 use std::env;
@@ -15,16 +106,34 @@ use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
 use plan::Entry;
+use std::process::ExitCode;
 
 const COVERLET_FAILED: i32 = 101;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Config {
-    workspace: String,
-    upstream: String,
     coverlet: String,
-    test_assembly: String,
     instrument: Vec<String>,
+    test_assembly: String,
+    upstream: String,
+    workspace: String,
+}
+
+struct CoverletRun<'a> {
+    include_dirs: &'a [String],
+    include_names: &'a [String],
+    include_test_assembly: bool,
+    output: &'a str,
+    target: &'a str,
+    target_args: &'a [String],
+    test_assembly: &'a str,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Outcome {
+    CoverletFailed(i32),
+    Passed,
+    TestsFailed(i32),
 }
 
 fn parse_config(text: &str) -> Result<Config, String> {
@@ -33,7 +142,7 @@ fn parse_config(text: &str) -> Result<Config, String> {
         let (key, value) = line
             .split_once('\t')
             .ok_or_else(|| format!("malformed config line: {line}"))?;
-        let value = value.to_string();
+        let value = value.to_owned();
         match key {
             "workspace" => config.workspace = value,
             "upstream" => config.upstream = value,
@@ -58,58 +167,41 @@ fn parse_config(text: &str) -> Result<Config, String> {
 
 fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
-        return arg.to_string();
+        return arg.to_owned();
     }
     format!("\"{}\"", arg.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-struct CoverletRun<'a> {
-    test_assembly: &'a str,
-    target: &'a str,
-    include_dirs: &'a [String],
-    include_names: &'a [String],
-    include_test_assembly: bool,
-    output: &'a str,
-    target_args: &'a [String],
-}
-
 fn coverlet_args(run: &CoverletRun<'_>) -> Vec<String> {
     let mut args = vec![
-        run.test_assembly.to_string(),
-        "--target".to_string(),
-        run.target.to_string(),
-        "--format".to_string(),
-        "lcov".to_string(),
-        "--output".to_string(),
-        run.output.to_string(),
+        run.test_assembly.to_owned(),
+        "--target".to_owned(),
+        run.target.to_owned(),
+        "--format".to_owned(),
+        "lcov".to_owned(),
+        "--output".to_owned(),
+        run.output.to_owned(),
     ];
     if !run.target_args.is_empty() {
         let joined: Vec<String> = run.target_args.iter().map(|a| quote_arg(a)).collect();
-        args.push("--targetargs".to_string());
+        args.push("--targetargs".to_owned());
         args.push(joined.join(" "));
     }
     for dir in run.include_dirs {
-        args.push("--include-directory".to_string());
+        args.push("--include-directory".to_owned());
         args.push(dir.clone());
     }
     for name in run.include_names {
-        args.push("--include".to_string());
+        args.push("--include".to_owned());
         args.push(format!("[{name}]*"));
     }
     if run.include_test_assembly {
-        args.push("--include-test-assembly".to_string());
+        args.push("--include-test-assembly".to_owned());
     }
     args
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum Outcome {
-    Passed,
-    TestsFailed(i32),
-    CoverletFailed(i32),
-}
-
-fn outcome(code: i32) -> Outcome {
+const fn outcome(code: i32) -> Outcome {
     match code {
         0 => Outcome::Passed,
         COVERLET_FAILED => Outcome::CoverletFailed(code),
@@ -245,7 +337,7 @@ fn owner_only_dir(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
     }
     Ok(())
@@ -286,7 +378,7 @@ fn run() -> Result<i32, String> {
     let mut include_names = BTreeSet::new();
     for assembly in &config.instrument {
         include_dirs.insert(in_mirror(plan::parent(assembly)));
-        include_names.insert(plan::assembly_name(assembly).to_string());
+        include_names.insert(plan::assembly_name(assembly).to_owned());
     }
     let include_dirs: Vec<String> = include_dirs.into_iter().collect();
     let include_names: Vec<String> = include_names.into_iter().collect();
@@ -306,7 +398,7 @@ fn run() -> Result<i32, String> {
 
     let mut args = args;
     if env::var_os("VERBOSE_COVERAGE").is_some() {
-        args.extend(["--verbosity".to_string(), "detailed".to_string()]);
+        args.extend(["--verbosity".to_owned(), "detailed".to_owned()]);
     }
     let coverlet = in_mirror(&config.coverlet);
     let manifest = root.join("MANIFEST");
@@ -335,7 +427,7 @@ fn run() -> Result<i32, String> {
             return Ok(code);
         }
         Outcome::TestsFailed(code) => code,
-        Outcome::Passed => 0,
+        Outcome::Passed => 0i32,
     };
 
     let report = fs::read_to_string(&output).unwrap_or_default();
@@ -348,7 +440,7 @@ fn run() -> Result<i32, String> {
         .map_err(|e| format!("cannot create {}: {e}", coverage_dir.display()))?;
     let dat = coverage_dir.join("coverlet.dat");
     fs::write(&dat, normalized).map_err(|e| format!("cannot write {}: {e}", dat.display()))?;
-    if code == 0 && kept == 0 {
+    if code == 0i32 && kept == 0 {
         return Err(format!(
             "coverlet wrote no SF: records for {}",
             config.instrument.join(", ")
@@ -357,105 +449,12 @@ fn run() -> Result<i32, String> {
     Ok(code)
 }
 
-pub fn main() -> std::process::ExitCode {
+/// Main.
+#[inline]
+pub fn main() -> ExitCode {
     let code = run().unwrap_or_else(|message| {
         eprintln!("dx: {message}");
-        1
+        1i32
     });
     process::exit(code);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_config() {
-        let config = parse_config(
-            "workspace\t_main\nupstream\t_main/p/t.sh\ncoverlet\tpaket/tool.sh\ntest_assembly\t_main/p/t.dll\ninstrument\t_main/p/a.dll\ninstrument\t_main/p/b.dll\n",
-        )
-        .unwrap();
-        assert_eq!(config.workspace, "_main");
-        assert_eq!(config.instrument, vec!["_main/p/a.dll", "_main/p/b.dll"]);
-    }
-
-    #[test]
-    fn rejects_incomplete_or_unknown_config() {
-        assert!(parse_config("workspace\t_main\n").is_err());
-        assert!(parse_config("bogus\tx\n").is_err());
-        assert!(parse_config("no tab\n").is_err());
-    }
-
-    #[test]
-    fn builds_coverlet_args_with_spaces() {
-        let dirs = vec!["/m/_main/p/lib dir".to_string()];
-        let names = vec!["greeter_lib".to_string()];
-        let target_args = vec![
-            "--filter".to_string(),
-            "a b".to_string(),
-            "q\"x".to_string(),
-        ];
-        let args = coverlet_args(&CoverletRun {
-            test_assembly: "/m/_main/p/t.dll",
-            target: "/m/_main/p/t.sh",
-            include_dirs: &dirs,
-            include_names: &names,
-            include_test_assembly: true,
-            output: "/tmp/x/coverage.info",
-            target_args: &target_args,
-        });
-        assert_eq!(
-            args,
-            vec![
-                "/m/_main/p/t.dll",
-                "--target",
-                "/m/_main/p/t.sh",
-                "--format",
-                "lcov",
-                "--output",
-                "/tmp/x/coverage.info",
-                "--targetargs",
-                "--filter \"a b\" \"q\\\"x\"",
-                "--include-directory",
-                "/m/_main/p/lib dir",
-                "--include",
-                "[greeter_lib]*",
-                "--include-test-assembly",
-            ]
-        );
-    }
-
-    #[test]
-    fn omits_optional_coverlet_args() {
-        let args = coverlet_args(&CoverletRun {
-            test_assembly: "t.dll",
-            target: "t.sh",
-            include_dirs: &[],
-            include_names: &[],
-            include_test_assembly: false,
-            output: "o.info",
-            target_args: &[],
-        });
-        assert_eq!(args.len(), 7);
-        assert_eq!(quote_arg(""), "\"\"");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn owner_only_dir_drops_group_and_other_access() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = PathBuf::from(env::var_os("TEST_TMPDIR").unwrap()).join("owner_only/home");
-        owner_only_dir(&dir).unwrap();
-        owner_only_dir(&dir).unwrap();
-        let mode = fs::metadata(&dir).unwrap().permissions().mode();
-        assert_eq!(mode & 0o7777, 0o700);
-    }
-
-    #[test]
-    fn maps_exit_codes() {
-        assert_eq!(outcome(0), Outcome::Passed);
-        assert_eq!(outcome(1), Outcome::TestsFailed(1));
-        assert_eq!(outcome(2), Outcome::TestsFailed(2));
-        assert_eq!(outcome(101), Outcome::CoverletFailed(101));
-    }
 }

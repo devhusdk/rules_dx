@@ -9,8 +9,8 @@ pub struct Entry {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct MirrorPlan {
     pub copy: Vec<Entry>,
-    pub link: Vec<Entry>,
     pub empty: Vec<String>,
+    pub link: Vec<Entry>,
 }
 
 fn unescape(raw: &str) -> String {
@@ -47,17 +47,16 @@ pub fn parse_manifest(text: &str) -> Vec<Entry> {
         if line.is_empty() {
             continue;
         }
-        let (rlocation, target) = if let Some(escaped) = line.strip_prefix(' ') {
-            match escaped.split_once(' ') {
+        let (rlocation, target) = line.strip_prefix(' ').map_or_else(
+            || match line.split_once(' ') {
+                Some((key, value)) => (key.to_owned(), value.to_owned()),
+                None => (line.to_owned(), String::new()),
+            },
+            |escaped| match escaped.split_once(' ') {
                 Some((key, value)) => (unescape(key), unescape(value)),
                 None => (unescape(escaped), String::new()),
-            }
-        } else {
-            match line.split_once(' ') {
-                Some((key, value)) => (key.to_string(), value.to_string()),
-                None => (line.to_string(), String::new()),
-            }
-        };
+            },
+        );
         entries.push(Entry {
             rlocation,
             target: if target.is_empty() {
@@ -138,8 +137,8 @@ mod tests {
 
     fn entry(r: &str, t: Option<&str>) -> Entry {
         Entry {
-            rlocation: r.to_string(),
-            target: t.map(str::to_string),
+            rlocation: r.to_owned(),
+            target: t.map(str::to_owned),
         }
     }
 
@@ -196,8 +195,8 @@ mod tests {
         let copies = copy_set(
             &entries,
             &[
-                "_main/p/lib/lib.dll".to_string(),
-                "_main/p/t/t.dll".to_string(),
+                "_main/p/lib/lib.dll".to_owned(),
+                "_main/p/t/t.dll".to_owned(),
             ],
         );
         assert_eq!(
@@ -214,7 +213,7 @@ mod tests {
             plan.link,
             vec![entry("nuget/xunit.dll", Some("/o/xunit.dll"))]
         );
-        assert_eq!(plan.empty, vec!["_main/p/empty".to_string()]);
+        assert_eq!(plan.empty, vec!["_main/p/empty".to_owned()]);
     }
 
     #[test]

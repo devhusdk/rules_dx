@@ -310,11 +310,11 @@ pub(super) fn coverage_summary(
         .filter(|(_, (covered, eligible))| covered < eligible)
         .map(|(path, (covered, eligible))| (path, *covered, *eligible))
         .collect();
-    worst.sort_by(|a, b| {
-        (a.1 * b.2)
-            .cmp(&(b.1 * a.2))
-            .then((b.2 - b.1).cmp(&(a.2 - a.1)))
-            .then(a.0.cmp(b.0))
+    worst.sort_by(|first, second| {
+        (first.1 * second.2)
+            .cmp(&(second.1 * first.2))
+            .then((second.2 - second.1).cmp(&(first.2 - first.1)))
+            .then(first.0.cmp(second.0))
     });
     if worst.is_empty() {
         return;

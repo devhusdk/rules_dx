@@ -11,10 +11,10 @@ use std::time::Instant;
 #[test]
 fn log_tail_keeps_last_forty_lines() {
     let text: String = (1..=50)
-        .map(|n| format!("line {n}\n"))
+        .map(|num| format!("line {num}\n"))
         .collect::<Vec<_>>()
         .concat();
-    let want: Vec<String> = (11..=50).map(|n| format!("line {n}")).collect();
+    let want: Vec<String> = (11..=50).map(|num| format!("line {num}")).collect();
     assert_eq!(
         super::account::log_tail(text.as_bytes()),
         Some(want.join("\n"))
@@ -32,12 +32,12 @@ fn log_tail_returns_short_logs_whole() {
 #[test]
 fn log_tail_drops_partial_first_line_when_capped() {
     let lines: Vec<String> = (0..40)
-        .map(|n| format!("{n:02}{}", "x".repeat(298)))
+        .map(|num| format!("{num:02}{}", "x".repeat(298)))
         .collect();
     let tail = super::account::log_tail(lines.join("\n").as_bytes()).unwrap();
     assert!(tail.len() <= super::account::LOG_TAIL_BYTES);
     let got: Vec<&str> = tail.split('\n').collect();
-    assert!(got.iter().all(|l| l.len() == 300));
+    assert!(got.iter().all(|left| left.len() == 300));
     assert_eq!(
         got,
         lines[40 - got.len()..]
@@ -220,7 +220,7 @@ fn parse_cases_stamps_run_and_configuration() {
         assert_eq!(case.run, 1);
         assert_eq!(case.configuration.as_deref(), Some("cfg"));
     }
-    assert!(super::parse_cases(&result, b"no elements").is_err());
+    drop(super::parse_cases(&result, b"no elements").expect_err("expected an error"));
 }
 
 #[test]
@@ -326,7 +326,7 @@ fn results_document_fails_on_an_outcome_without_a_target() {
         outcome: "passed".to_owned(),
         ..dx_output::TestOutcome::default()
     };
-    assert!(super::results_document(&[outcome], true, 0, "run").is_err());
+    drop(super::results_document(&[outcome], true, 0, "run").expect_err("expected an error"));
 }
 
 #[test]

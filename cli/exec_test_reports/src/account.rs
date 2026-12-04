@@ -315,18 +315,20 @@ pub(super) fn case_message(case: &JunitCase) -> Option<&str> {
 }
 
 pub(super) fn text_location(text: &str) -> Option<(String, u64)> {
-    text.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '"' | '\'' | ',' | '<' | '>'))
-        .find_map(|token| {
-            let mut parts = token.split(':');
-            let path = parts.next()?;
-            let line: u64 = parts.next()?.parse().ok()?;
-            let relative = !path.starts_with('/') && !path.starts_with('\\');
-            let named = path
-                .rsplit('/')
-                .next()
-                .is_some_and(|name| name.contains('.'));
-            (relative && named && line > 0).then(|| (path.to_owned(), line))
-        })
+    text.split(|ch: char| {
+        ch.is_whitespace() || matches!(ch, '(' | ')' | '"' | '\'' | ',' | '<' | '>')
+    })
+    .find_map(|token| {
+        let mut parts = token.split(':');
+        let path = parts.next()?;
+        let line: u64 = parts.next()?.parse().ok()?;
+        let relative = !path.starts_with('/') && !path.starts_with('\\');
+        let named = path
+            .rsplit('/')
+            .next()
+            .is_some_and(|name| name.contains('.'));
+        (relative && named && line > 0).then(|| (path.to_owned(), line))
+    })
 }
 
 pub(super) fn case_location(case: &JunitCase) -> (Option<String>, Option<u64>) {

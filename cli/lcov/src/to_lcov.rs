@@ -24,7 +24,11 @@ fn parse_args(args: &[OsString]) -> Result<Args, DxError> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.to_str() {
-            Some("--from") => from = iter.next().map(|v| v.to_string_lossy().into_owned()),
+            Some("--from") => {
+                from = iter
+                    .next()
+                    .map(|value| value.to_string_lossy().into_owned())
+            }
             Some("--sources") => sources = iter.next().map(PathBuf::from),
             _ => paths.push(PathBuf::from(arg)),
         }
@@ -54,22 +58,23 @@ fn convert(from: &str, xml: &str) -> Result<String, DxError> {
             )));
         }
     };
-    lcov.map_err(|e| DxError::failure(e.to_string()))
+    lcov.map_err(|error| DxError::failure(error.to_string()))
 }
 
 fn run(args: &[OsString]) -> Result<(), DxError> {
     let args = parse_args(args)?;
-    let xml = fs::read_to_string(&args.input)
-        .map_err(|e| DxError::infra(format!("cannot read {}: {e}", args.input.display())))?;
+    let xml = fs::read_to_string(&args.input).map_err(|error| {
+        DxError::infra(format!("cannot read {}: {error}", args.input.display()))
+    })?;
     let mut lcov = convert(&args.from, &xml)?;
     if let Some(path) = &args.sources {
         let list = fs::read_to_string(path)
-            .map_err(|e| DxError::infra(format!("cannot read {}: {e}", path.display())))?;
+            .map_err(|error| DxError::infra(format!("cannot read {}: {error}", path.display())))?;
         let sources: Vec<&str> = list.lines().filter(|line| !line.is_empty()).collect();
         lcov = crate::keep_sources(&lcov, &sources);
     }
     dx_atomic_fs::write_atomic(&args.output, lcov.as_bytes())
-        .map_err(|e| DxError::infra(format!("cannot write {}: {e}", args.output.display())))
+        .map_err(|error| DxError::infra(format!("cannot write {}: {error}", args.output.display())))
 }
 
 // LCOV_EXCL_START - reason: process entry point that exits, issue: 8104
@@ -120,14 +125,14 @@ mod tests {
 
     #[test]
     fn rejects_missing_from_or_paths() {
-        assert!(parse_args(&strings(&["in", "out"])).is_err());
+        drop(parse_args(&strings(&["in", "out"])).expect_err("expected an error"));
         let error = parse_args(&strings(&["--from", "clover", "in"])).expect_err("one path");
         assert!(error.message().contains("got 1 path"), "{error}");
     }
 
     #[test]
     fn rejects_unknown_formats() {
-        assert!(convert("jacoco", "<report/>").is_err());
+        drop(convert("jacoco", "<report/>").expect_err("expected an error"));
     }
 
     #[cfg(unix)]

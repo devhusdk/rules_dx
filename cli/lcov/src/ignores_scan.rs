@@ -91,7 +91,7 @@ pub(crate) fn comment_text(path: &str, line: &str) -> String {
 
 pub(crate) fn take_word(rest: &str, word: &str) -> bool {
     match rest.strip_prefix(word) {
-        Some(tail) => !tail.starts_with(|c: char| c == '_' || c.is_alphanumeric()),
+        Some(tail) => !tail.starts_with(|ch: char| ch == '_' || ch.is_alphanumeric()),
         None => false,
     }
 }

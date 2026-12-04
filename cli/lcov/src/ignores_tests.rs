@@ -70,7 +70,7 @@ fn missing_reason_fails_with_unrelated_previous_line() {
         format!("    // {} - oops, no reason key.", marker("_LINE")),
         "}".to_owned(),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn empty_reason_fails() {
         format!("    // {}", marker("_LINE")),
         "    1".to_owned(),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn distant_reason_fails() {
         "    // filler.".to_owned(),
         format!("    // {}", marker("_LINE")),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn stop_without_reason_fails() {
         "code();".to_owned(),
         format!("// {}", marker("_STOP")),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
@@ -176,13 +176,13 @@ fn unrecognized_suffix_fails() {
 #[test]
 fn bare_prefix_fails() {
     let source = file_lines(&[format!("// {} - reason: bare.", marker(""))]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
 fn word_boundary_suffix_fails() {
     let source = file_lines(&[format!("// {}X - reason: glued.", marker("_LINE"))]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn markers_inside_string_literals_are_ignored() {
     let source = file_lines(&[tricky, "real();".to_owned()]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, [] as [(u32, u32, String); 0]);
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
@@ -253,7 +253,7 @@ fn hash_markers_inside_python_strings_are_ignored() {
     let source = file_lines(&[tricky, "real();".to_owned()]);
     let ignores = find_ignores("t.py", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, [] as [(u32, u32, String); 0]);
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn slash_markers_are_not_honored_for_python() {
     let source = file_lines(&[format!("// {} - reason: wrong style.", marker("_LINE"))]);
     let ignores = find_ignores("t.py", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, [] as [(u32, u32, String); 0]);
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
@@ -384,7 +384,7 @@ fn slash_markers_are_not_honored_for_erlang() {
     let source = file_lines(&[format!("// {} - reason: wrong style.", marker("_LINE"))]);
     let ignores = find_ignores("t.erl", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, [] as [(u32, u32, String); 0]);
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
@@ -526,7 +526,7 @@ fn block_comment_markers_are_inert_wontfix() {
     ]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, [] as [(u32, u32, String); 0]);
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
@@ -535,7 +535,7 @@ fn raw_string_markers_are_inert_wontfix() {
     let source = file_lines(&[tricky, "real();".to_owned()]);
     let ignores = find_ignores("t.rs", &source).unwrap();
     assert!(ignores.singles.is_empty());
-    assert_eq!(ignores.ranges, [] as [(u32, u32, String); 0]);
+    assert_eq!(ignores.ranges, Vec::<(u32, u32, String)>::new());
 }
 
 #[test]
@@ -642,7 +642,7 @@ fn multibyte_reason_at_the_character_limit_passes() {
     let suffix = ", issue: 1055";
     let exact = "é".repeat(MAX_REASON_LEN - suffix.len());
     let source = file_lines(&[format!("// {} - reason: {exact}{suffix}", marker("_LINE"))]);
-    assert!(find_ignores("t.rs", &source).is_ok());
+    drop(find_ignores("t.rs", &source).expect("expected success"));
 }
 
 #[test]
@@ -665,7 +665,7 @@ fn empty_policy_reason_fails() {
         format!("    // {}", marker("_LINE")),
         "    1".to_owned(),
     ]);
-    assert!(find_ignores("t.rs", &source).is_err());
+    drop(find_ignores("t.rs", &source).expect_err("expected an error"));
 }
 
 #[test]

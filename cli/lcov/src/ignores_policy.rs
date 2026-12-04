@@ -20,7 +20,7 @@ fn reason_value(line: &str) -> Option<String> {
 
 fn issue_value(line: &str) -> Option<String> {
     let value = key_value(line, "issue:")?;
-    if value.chars().any(|c| c.is_ascii_digit()) {
+    if value.chars().any(|ch| ch.is_ascii_digit()) {
         Some(value)
     } else {
         None

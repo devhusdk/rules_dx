@@ -202,7 +202,7 @@ fn find_key<'input, V>(map: &'input BTreeMap<String, V>, key: &str) -> Option<&'
         return Some(value);
     }
     let lower = key.to_lowercase();
-    let mut matches = map.iter().filter(|(k, _)| k.to_lowercase() == lower);
+    let mut matches = map.iter().filter(|(key, _)| key.to_lowercase() == lower);
     match (matches.next(), matches.next()) {
         (Some((_, value)), None) => Some(value),
         _ => None,

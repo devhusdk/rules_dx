@@ -77,7 +77,7 @@ pub(crate) fn attribute(attrs: &str, key: &str) -> Option<String> {
     while let Some((name, tail)) = rest.split_once('=') {
         let name = name.trim();
         let mut quoted = tail.trim_start().chars();
-        let quote = quoted.next().filter(|c| *c == '"' || *c == '\'')?;
+        let quote = quoted.next().filter(|ch| *ch == '"' || *ch == '\'')?;
         let (value, after) = quoted.as_str().split_once(quote)?;
         if name == key {
             return Some(unescape(value));

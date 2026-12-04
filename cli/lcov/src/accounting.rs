@@ -396,7 +396,10 @@ pub fn account(
     load_source: &dyn Fn(&str) -> Result<String, LcovError>,
 ) -> CellAccount {
     let mut result = CellAccount::default();
-    let cells: BTreeSet<&str> = manifests.iter().map(|m| m.cell.as_str()).collect();
+    let cells: BTreeSet<&str> = manifests
+        .iter()
+        .map(|module| module.cell.as_str())
+        .collect();
     result.cell = cells
         .iter()
         .next()
@@ -416,7 +419,7 @@ pub fn account(
         ));
     }
     let mut owned: BTreeMap<String, (String, bool)> = BTreeMap::new();
-    for row in manifests.iter().flat_map(|m| &m.rows) {
+    for row in manifests.iter().flat_map(|module| &module.rows) {
         let slot = owned
             .entry(source_key(&row.path))
             .or_insert_with(|| (row.path.clone(), row.test));

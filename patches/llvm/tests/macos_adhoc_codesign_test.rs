@@ -1,4 +1,4 @@
-//! Every macOS executable the toolchain links carries an LC_CODE_SIGNATURE load command.
+//! Every macOS executable the toolchain links carries an LC_CODE_SIGNATURE load command, the Xcode toolchain's x86_64 links included.
 
 const MH_MAGIC_64: u32 = 0xfeed_facf;
 const LC_CODE_SIGNATURE: u32 = 0x1d;
@@ -54,5 +54,18 @@ fn opting_out_of_ad_hoc_signing_leaves_x86_64_unsigned() {
     assert_eq!(binaries.len(), 1, "{binaries:?}");
     for binary in binaries {
         assert!(!has_signature(&binary), "{} is signed", binary.display());
+    }
+}
+
+#[test]
+fn xcode_x86_64_executables_are_ad_hoc_signed() {
+    let binaries = dx_testing::env_files("DX_XCODE_SIGNED_BINARIES");
+    assert_eq!(binaries.len(), 1, "{binaries:?}");
+    for binary in binaries {
+        assert!(
+            has_signature(&binary),
+            "{} has no code signature",
+            binary.display()
+        );
     }
 }

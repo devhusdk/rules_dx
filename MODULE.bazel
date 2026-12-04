@@ -269,6 +269,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/apple_support:gcov_gcno_file.patch",
+        "//patches/apple_support:macos_x86_64_adhoc_codesign.patch",
         "//patches/apple_support:registered_toolchains_lazy.patch",
         "//patches/apple_support:toolchains_gate.patch",
         "//patches/apple_support:xcode_absolute_tools.patch",

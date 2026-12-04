@@ -1,0 +1,18 @@
+Upstream: none yet. The Xcode linker signs only arm64 outputs by default, so darwin_x86_64 links pass -adhoc_codesign too. Drop when an apple_support release signs every macOS link.
+diff --git a/crosstool/cc_toolchain_config.bzl b/crosstool/cc_toolchain_config.bzl
+--- a/crosstool/cc_toolchain_config.bzl
++++ b/crosstool/cc_toolchain_config.bzl
+@@ -870,7 +870,12 @@
+                 flag_groups = [flag_group(flags = ["-fobjc-link-runtime"])],
+                 with_features = [with_feature_set(not_features = ["kernel_extension"])],
+             ),
+-        ],
++        ] + ([
++            flag_set(
++                actions = _DYNAMIC_LINK_ACTIONS,
++                flag_groups = [flag_group(flags = ["-Xlinker", "-adhoc_codesign"])],
++            ),
++        ] if ctx.attr.cpu == "darwin_x86_64" else []),
+     )
+ 
+     # We need to pass -object_path_lto in order to get debug symbols when building with LTO.

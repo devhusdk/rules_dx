@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs_glob")
 
 exports_files([
     "gcov_gcno_file.patch",
+    "macos_x86_64_adhoc_codesign.patch",
     "registered_toolchains_lazy.patch",
     "toolchains_gate.patch",
     "xcode_absolute_tools.patch",

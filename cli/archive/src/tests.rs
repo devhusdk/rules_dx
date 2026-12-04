@@ -28,15 +28,15 @@ const PINNED: &[RawMember<'_>] = &[
     ("README.md", b"hello\n", 0o644),
 ];
 
-type RawMember<'a> = (&'a str, &'a [u8], u32);
+type RawMember<'raw> = (&'raw str, &'raw [u8], u32);
 type BuildArchive = fn(&Path, &[RawMember<'_>]);
 
-type TarEntry<'a> = (&'a str, tar::EntryType, &'a str, &'a [u8], u32);
+type TarEntry<'raw> = (&'raw str, tar::EntryType, &'raw str, &'raw [u8], u32);
 
-enum ZipEntry<'a> {
-    Dir(&'a str),
-    File(&'a str, &'a [u8], u32),
-    Link(&'a str, &'a str),
+enum ZipEntry<'raw> {
+    Dir(&'raw str),
+    File(&'raw str, &'raw [u8], u32),
+    Link(&'raw str, &'raw str),
 }
 
 type Seen = (String, EntryKind, Option<String>, Vec<u8>);
@@ -50,14 +50,14 @@ fn scratch() -> tempfile::TempDir {
 
 fn tar_gz(path: &Path, members: &[(&str, &[u8], u32)]) {
     let mut builder = tar::Builder::new(Vec::new());
-    for (name, data, mode) in members {
+    for &(name, data, mode) in members {
         let mut header = tar::Header::new_ustar();
         header.as_mut_bytes()[..name.len()].copy_from_slice(name.as_bytes());
-        header.set_size(data.len() as u64);
-        header.set_mode(*mode);
+        header.set_size(u64::try_from(data.len()).expect("length"));
+        header.set_mode(mode);
         header.set_entry_type(tar::EntryType::Regular);
         header.set_cksum();
-        builder.append(&header, *data).expect("append");
+        builder.append(&header, data).expect("append");
     }
     write_gz(path, &builder.into_inner().expect("tar"));
 }
@@ -70,12 +70,12 @@ fn write_gz(path: &Path, tar: &[u8]) {
 
 fn zip_file(path: &Path, members: &[(&str, &[u8], u32)]) {
     let mut writer = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
-    for (name, data, mode) in members {
+    for &(name, data, mode) in members {
         let options = SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated)
             .system(zip::System::Unix)
-            .unix_permissions(*mode);
-        writer.start_file(*name, options).expect("start");
+            .unix_permissions(mode);
+        writer.start_file(name, options).expect("start");
         writer.write_all(data).expect("data");
     }
     let bytes = writer.finish().expect("zip").into_inner();
@@ -86,13 +86,14 @@ fn round_trip(format: Format, build: BuildArchive) {
     let dir = scratch();
     let archive = dir.path().join(format!("dx{}", format.suffix()));
     build(&archive, MEMBERS);
-    let dest = dir.path().join("out γ dir");
+    let dest = dir.path().join("out \u{3b3} dir");
     let members = extract(&archive, format, &dest, Limits::default()).expect("extract");
     check_members(&dest, &members);
     let bytes = fs::read(&archive).expect("read");
     let from_bytes = dir.path().join("nested/from bytes");
-    let members = extract_bytes(&bytes, format, &from_bytes, Limits::default()).expect("bytes");
-    check_members(&from_bytes, &members);
+    let bytes_members =
+        extract_bytes(&bytes, format, &from_bytes, Limits::default()).expect("bytes");
+    check_members(&from_bytes, &bytes_members);
 }
 
 fn check_members(dest: &Path, members: &[Member]) {
@@ -234,19 +235,19 @@ fn dot_dot_names_are_refused_in_both_formats() {
 
 fn tar_entries(path: &Path, entries: &[TarEntry<'_>]) {
     let mut builder = tar::Builder::new(Vec::new());
-    for (name, kind, link, data, mode) in entries {
+    for &(name, kind, link, data, mode) in entries {
         let mut header = tar::Header::new_gnu();
-        header.set_entry_type(*kind);
-        header.set_size(data.len() as u64);
-        header.set_mode(*mode);
-        if !link.is_empty() {
+        header.set_entry_type(kind);
+        header.set_size(u64::try_from(data.len()).expect("length"));
+        header.set_mode(mode);
+        if link.is_empty() {
+            builder
+                .append_data(&mut header, name, data)
+                .expect("append");
+        } else {
             builder
                 .append_link(&mut header, name, link)
                 .expect("append link");
-        } else {
-            builder
-                .append_data(&mut header, name, *data)
-                .expect("append");
         }
     }
     write_gz(path, &builder.into_inner().expect("tar"));
@@ -259,15 +260,15 @@ fn unix_options() -> SimpleFileOptions {
 fn zip_entries(path: &Path, entries: &[ZipEntry<'_>]) {
     let mut writer = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
     for entry in entries {
-        match entry {
+        match *entry {
             ZipEntry::File(name, data, mode) => {
-                let options = unix_options().unix_permissions(*mode);
-                writer.start_file(*name, options).expect("start");
+                let options = unix_options().unix_permissions(mode);
+                writer.start_file(name, options).expect("start");
                 writer.write_all(data).expect("data");
             }
-            ZipEntry::Dir(name) => writer.add_directory(*name, unix_options()).expect("dir"),
+            ZipEntry::Dir(name) => writer.add_directory(name, unix_options()).expect("dir"),
             ZipEntry::Link(name, target) => writer
-                .add_symlink(*name, *target, unix_options())
+                .add_symlink(name, target, unix_options())
                 .expect("symlink"),
         }
     }
@@ -415,7 +416,7 @@ fn links_to_links_resolve_before_any_is_created() {
     );
     assert_eq!(run.resolve("loop", "loop"), None);
     let out = dir.path().join("chain");
-    extract(&tar, Format::TarGz, &out, Limits::default()).expect("extract");
+    drop(extract(&tar, Format::TarGz, &out, Limits::default()).expect("extract"));
     assert_eq!(fs::read(out.join("top/a.h")).expect("read"), b"a");
 }
 
@@ -570,11 +571,15 @@ fn destination_must_be_new_or_empty() {
     assert!(error.to_string().contains("not empty"), "{error}");
     let file_dest = dir.path().join("file");
     fs::write(&file_dest, b"").expect("file");
-    let error = extract(&archive, Format::TarGz, &file_dest, Limits::default()).expect_err("file");
-    assert!(error.to_string().contains("not a directory"), "{error}");
+    let file_error =
+        extract(&archive, Format::TarGz, &file_dest, Limits::default()).expect_err("file");
+    assert!(
+        file_error.to_string().contains("not a directory"),
+        "{file_error}"
+    );
     let empty = dir.path().join("empty");
     fs::create_dir_all(&empty).expect("empty");
-    extract(&archive, Format::TarGz, &empty, Limits::default()).expect("empty dir works");
+    drop(extract(&archive, Format::TarGz, &empty, Limits::default()).expect("empty dir works"));
 }
 
 #[test]
@@ -617,8 +622,8 @@ fn written(format: Format, build: impl FnOnce(&mut dyn FnMut(&str, &[u8], u32)))
 
 fn write_members(path: &Path, format: Format, members: &[RawMember<'_>]) {
     let bytes = written(format, |add| {
-        for (name, data, mode) in members {
-            add(name, data, *mode);
+        for &(name, data, mode) in members {
+            add(name, data, mode);
         }
     });
     fs::write(path, bytes).expect("write");
@@ -656,8 +661,8 @@ fn writers_keep_release_archive_digests() {
         ),
     ] {
         let bytes = written(format, |add| {
-            for (name, data, mode) in PINNED {
-                add(name, data, *mode);
+            for &(name, data, mode) in PINNED {
+                add(name, data, mode);
             }
             add(&long, b"deep\n", 0o600);
         });
@@ -733,7 +738,7 @@ fn writers_add_dirs_and_inner_symlinks() {
         (Format::Zip, zip.finish().expect("zip")),
     ] {
         let dest = dir.path().join(format.suffix().trim_start_matches('.'));
-        extract_bytes(&bytes, format, &dest, Limits::default()).expect("extract");
+        drop(extract_bytes(&bytes, format, &dest, Limits::default()).expect("extract"));
         assert!(dest.join("d").is_dir());
         assert_eq!(fs::read(dest.join("d/f")).expect("read"), b"f");
         assert_eq!(fs::read(dest.join("l")).expect("read link"), b"f");
@@ -805,14 +810,14 @@ fn ustar_boundaries() {
 
 fn plain_tar(members: &[(&str, &[u8], u32)]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
-    for (name, data, mode) in members {
+    for &(name, data, mode) in members {
         let mut header = tar::Header::new_ustar();
         header.as_mut_bytes()[..name.len()].copy_from_slice(name.as_bytes());
-        header.set_size(data.len() as u64);
-        header.set_mode(*mode);
+        header.set_size(u64::try_from(data.len()).expect("length"));
+        header.set_mode(mode);
         header.set_entry_type(tar::EntryType::Regular);
         header.set_cksum();
-        builder.append(&header, *data).expect("append");
+        builder.append(&header, data).expect("append");
     }
     builder.into_inner().expect("tar")
 }
@@ -824,9 +829,11 @@ fn visit_all(format: Format, bytes: &[u8], limits: Limits) -> io::Result<Vec<(St
         format,
         limits,
         |name, kind, body| {
-            assert_eq!(kind, EntryKind::File);
+            if kind != EntryKind::File {
+                return Err(io::Error::other(format!("unexpected entry kind {kind:?}")));
+            }
             let mut data = Vec::new();
-            body.read_to_end(&mut data)?;
+            let _read = body.read_to_end(&mut data)?;
             seen.push((name.to_owned(), data));
             Ok(())
         },
@@ -856,16 +863,16 @@ fn visit_reads_every_format_and_keeps_repeated_names() {
     assert_eq!(streamed, ["a/x", "a/x"]);
     let gz = dir.path().join("a.tar.gz");
     tar_gz(&gz, members);
-    let gz = fs::read(&gz).expect("read");
+    let gz_bytes = fs::read(&gz).expect("read");
     assert_eq!(
-        visit_all(Format::TarGz, &gz, Limits::default()).expect("gz"),
+        visit_all(Format::TarGz, &gz_bytes, Limits::default()).expect("gz"),
         expected
     );
     let zip = dir.path().join("a.zip");
     zip_file(&zip, &[("a/x", b"one", 0o644)]);
-    let zip = fs::read(&zip).expect("read");
+    let zip_bytes = fs::read(&zip).expect("read");
     assert_eq!(
-        visit_all(Format::Zip, &zip, Limits::default()).expect("zip"),
+        visit_all(Format::Zip, &zip_bytes, Limits::default()).expect("zip"),
         [("a/x".to_owned(), b"one".to_vec())]
     );
     assert_eq!(Format::from_name("01-index.tar"), Some(Format::Tar));
@@ -876,24 +883,27 @@ fn visit_refuses_unsafe_names_and_oversized_bodies() {
     let tar = plain_tar(&[("../x", b"x", 0o644)]);
     let error = visit_all(Format::Tar, &tar, Limits::default()).expect_err("dot dot");
     assert!(error.to_string().contains("'..'"), "{error}");
-    let tar = plain_tar(&[("x", b"12345", 0o644)]);
-    let limits = Limits {
+    let big_tar = plain_tar(&[("x", b"12345", 0o644)]);
+    let entry_limits = Limits {
         max_entry_bytes: 4,
         ..Limits::default()
     };
-    let error = visit_all(Format::Tar, &tar, limits).expect_err("oversized");
-    assert!(error.to_string().contains("size cap"), "{error}");
-    let tar = plain_tar(&[("x", b"12", 0o644), ("y", b"34", 0o644)]);
-    let limits = Limits {
+    let oversized_error = visit_all(Format::Tar, &big_tar, entry_limits).expect_err("oversized");
+    assert!(
+        oversized_error.to_string().contains("size cap"),
+        "{oversized_error}"
+    );
+    let pair_tar = plain_tar(&[("x", b"12", 0o644), ("y", b"34", 0o644)]);
+    let total_limits = Limits {
         max_total_bytes: 3,
         ..Limits::default()
     };
-    assert!(visit_all(Format::Tar, &tar, limits).is_err());
-    let limits = Limits {
+    drop(visit_all(Format::Tar, &pair_tar, total_limits).expect_err("total cap"));
+    let count_limits = Limits {
         max_entries: 1,
         ..Limits::default()
     };
-    assert!(visit_all(Format::Tar, &tar, limits).is_err());
+    drop(visit_all(Format::Tar, &pair_tar, count_limits).expect_err("entry cap"));
 }
 
 #[test]
@@ -902,7 +912,7 @@ fn gunzip_caps_the_output() {
     encoder.write_all(b"12345").expect("gz");
     let gz = encoder.finish().expect("gz");
     assert_eq!(gunzip(gz.as_slice(), 5).expect("fits"), b"12345");
-    assert!(gunzip(gz.as_slice(), 4).is_err());
+    drop(gunzip(gz.as_slice(), 4).expect_err("over the cap"));
 }
 
 fn visit_modes(format: Format, bytes: &[u8]) -> io::Result<Vec<(String, EntryKind, Option<u32>)>> {
@@ -960,10 +970,15 @@ fn tar_stream_matches_tar_writer() {
     ];
     let mut writer = TarWriter::new();
     let mut stream = TarStream::new(Vec::new());
-    for (name, data, mode) in &members {
-        writer.add_file(name, data, *mode).expect("add");
+    for &(name, data, mode) in &members {
+        writer.add_file(name, data, mode).expect("add");
         stream
-            .add_file_from(name, data.len() as u64, &mut &data[..], *mode)
+            .add_file_from(
+                name,
+                u64::try_from(data.len()).expect("length"),
+                &mut io::Cursor::new(data),
+                mode,
+            )
             .expect("stream");
     }
     let streamed = stream.finish().expect("finish");
@@ -977,9 +992,9 @@ fn tar_stream_matches_tar_writer() {
 #[test]
 fn visit_entries_refuses_a_cut_gzip_trailer() {
     let whole = written(Format::TarGz, |add| add("x", &[7u8; 4096], 0o644));
-    assert!(visit_modes(Format::TarGz, &whole).is_ok());
+    drop(visit_modes(Format::TarGz, &whole).expect("whole"));
     let cut = whole.get(..whole.len() - 4).expect("cut");
-    assert!(visit_modes(Format::TarGz, cut).is_err());
+    drop(visit_modes(Format::TarGz, cut).expect_err("cut"));
 }
 
 #[test]
@@ -987,7 +1002,7 @@ fn tar_stream_refuses_a_reader_of_the_wrong_size() {
     for (size, data) in [(5u64, &b"abc"[..]), (2, &b"abc"[..])] {
         let mut stream = TarStream::new(Vec::new());
         let error = stream
-            .add_file_from("a.txt", size, &mut &data[..], 0o644)
+            .add_file_from("a.txt", size, &mut io::Cursor::new(data), 0o644)
             .expect_err("wrong size");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         assert!(error.to_string().contains("exactly"), "{error}");
@@ -1010,15 +1025,16 @@ fn tar_stream_checks_member_names() {
 
 fn raw_tar(entries: &[(&str, tar::EntryType, &str, &[u8])]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
-    for (name, kind, link, data) in entries {
+    for &(name, kind, link, data) in entries {
         let mut header = tar::Header::new_ustar();
         header.as_mut_bytes()[..name.len()].copy_from_slice(name.as_bytes());
-        header.set_entry_type(*kind);
-        header.set_size(data.len() as u64);
+        header.set_entry_type(kind);
+        header.set_size(u64::try_from(data.len()).expect("length"));
         header.set_mode(0o644);
-        header.as_mut_bytes()[157..157 + link.len()].copy_from_slice(link.as_bytes());
+        header.as_mut_bytes()[157..157usize.saturating_add(link.len())]
+            .copy_from_slice(link.as_bytes());
         header.set_cksum();
-        builder.append(&header, *data).expect("append");
+        builder.append(&header, data).expect("append");
     }
     builder.into_inner().expect("tar")
 }
@@ -1027,7 +1043,7 @@ fn visit_tar_all(bytes: &[u8]) -> io::Result<Vec<Seen>> {
     let mut seen = Vec::new();
     visit_tar_entries(bytes, Limits::default(), |entry, body| {
         let mut data = Vec::new();
-        body.read_to_end(&mut data)?;
+        let _read = body.read_to_end(&mut data)?;
         seen.push((
             entry.name.to_owned(),
             entry.kind,
@@ -1062,10 +1078,10 @@ fn visit_strips_dot_slash_and_skips_the_root_dir() {
     let dir = scratch();
     let gz = dir.path().join("a.tar.gz");
     write_gz(&gz, &tar);
-    let gz = fs::read(&gz).expect("read");
+    let gz_bytes = fs::read(&gz).expect("read");
     let mut names = Vec::new();
     visit(
-        io::Cursor::new(gz),
+        io::Cursor::new(gz_bytes),
         Format::TarGz,
         Limits::default(),
         |name, _, _| {
@@ -1123,21 +1139,23 @@ fn extract_matching_writes_only_the_kept_members() {
     let keep = |name: &str| name.starts_with("META-INF/semanticdb/");
     let members =
         extract_matching(&archive, Format::Zip, &dest, Limits::default(), keep).expect("extract");
-    let names: Vec<&str> = members.iter().map(|m| m.name.as_str()).collect();
+    let names: Vec<&str> = members.iter().map(|member| member.name.as_str()).collect();
     assert_eq!(names, ["META-INF/semanticdb/a/A.scala.semanticdb"]);
     assert!(!dest.join("META-INF/LICENSE").exists());
     let count_cap = Limits {
         max_entries: 1,
         ..Limits::default()
     };
-    extract_matching(
-        &archive,
-        Format::Zip,
-        &dir.path().join("o2"),
-        count_cap,
-        keep,
-    )
-    .expect("caps count kept members only");
+    drop(
+        extract_matching(
+            &archive,
+            Format::Zip,
+            &dir.path().join("o2"),
+            count_cap,
+            keep,
+        )
+        .expect("caps count kept members only"),
+    );
 }
 
 #[test]
@@ -1180,8 +1198,11 @@ fn check_zip_reads_every_member_under_the_caps() {
         max_entries: 1,
         ..Limits::default()
     };
-    let error = check_zip(open(), count_cap).expect_err("capped");
-    assert!(error.to_string().contains("more than 1 entries"), "{error}");
+    let capped_error = check_zip(open(), count_cap).expect_err("capped");
+    assert!(
+        capped_error.to_string().contains("more than 1 entries"),
+        "{capped_error}"
+    );
 }
 
 #[test]
@@ -1196,7 +1217,7 @@ fn check_zip_fails_on_a_crc_mismatch() {
         .position(|window| window == b"payload")
         .expect("payload");
     bytes[at] ^= 0xff;
-    check_zip(io::Cursor::new(bytes), Limits::default()).expect_err("corrupt");
+    drop(check_zip(io::Cursor::new(bytes), Limits::default()).expect_err("corrupt"));
 }
 
 #[test]
@@ -1268,7 +1289,7 @@ fn ustar_writers_refuse_sizes_the_header_cannot_hold() {
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
     assert!(error.to_string().contains("ustar"), "{error}");
     drop(stream);
-    assert_eq!(sink, [] as [u8; 0]);
+    assert_eq!(sink, Vec::<u8>::new());
 }
 
 #[test]
@@ -1292,24 +1313,33 @@ fn extract_errors_name_the_member_and_archive() {
             ZipEntry::File("a/b", b"y", 0o644),
         ],
     );
-    let error = extract(
+    let below_file_error = extract(
         &archive,
         Format::Zip,
         &dir.path().join("out"),
         Limits::default(),
     )
     .expect_err("file below a file");
-    assert!(error.to_string().contains("a/b"), "{error}");
+    assert!(
+        below_file_error.to_string().contains("a/b"),
+        "{below_file_error}"
+    );
     let missing = dir.path().join("missing.zip");
-    let error = extract(
+    let missing_error = extract(
         &missing,
         Format::Zip,
         &dir.path().join("o2"),
         Limits::default(),
     )
     .expect_err("missing");
-    assert_eq!(error.kind(), io::ErrorKind::NotFound);
-    assert!(error.to_string().contains("missing.zip"), "{error}");
-    let error = read_zip_member(&missing, "a", 10).expect_err("missing");
-    assert!(error.to_string().contains("missing.zip"), "{error}");
+    assert_eq!(missing_error.kind(), io::ErrorKind::NotFound);
+    assert!(
+        missing_error.to_string().contains("missing.zip"),
+        "{missing_error}"
+    );
+    let member_error = read_zip_member(&missing, "a", 10).expect_err("missing");
+    assert!(
+        member_error.to_string().contains("missing.zip"),
+        "{member_error}"
+    );
 }

@@ -1,3 +1,4 @@
+use core::fmt;
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
 
@@ -5,12 +6,22 @@ use crate::{invalid_input, link_target_error, member_name_error};
 use zip::write::SimpleFileOptions;
 
 const RECORDSIZE: usize = 20 * 512;
+const RECORD_BYTES: u64 = 20 * 512;
 const MAX_USTAR_SIZE: u64 = 0o77_777_777_777;
 
 /// Tar writer.
 pub struct TarWriter {
     builder: tar::Builder<Vec<u8>>,
     seen: HashSet<String>,
+}
+
+impl fmt::Debug for TarWriter {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TarWriter")
+            .field("seen", &self.seen)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for TarWriter {
@@ -45,7 +56,13 @@ impl TarWriter {
     ///
     /// Returns an error when the operation fails.
     pub fn add_file(&mut self, name: &str, data: &[u8], mode: u32) -> io::Result<()> {
-        let header = self.header(name, name, tar::EntryType::Regular, data.len() as u64, mode)?;
+        let header = self.header(
+            name,
+            name,
+            tar::EntryType::Regular,
+            u64::try_from(data.len()).unwrap_or(u64::MAX),
+            mode,
+        )?;
         self.append(header, data)
     }
 
@@ -85,7 +102,10 @@ impl TarWriter {
     /// Returns an error when the operation fails.
     pub fn finish_tar(self) -> io::Result<Vec<u8>> {
         let mut image = self.builder.into_inner()?;
-        image.resize(image.len().div_ceil(RECORDSIZE) * RECORDSIZE, 0);
+        image.resize(
+            image.len().div_ceil(RECORDSIZE).saturating_mul(RECORDSIZE),
+            0,
+        );
         Ok(image)
     }
 
@@ -117,6 +137,15 @@ pub struct TarStream<W: Write> {
     written: u64,
 }
 
+impl<W: Write> fmt::Debug for TarStream<W> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TarStream")
+            .field("written", &self.written)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<W: Write> TarStream<W> {
     /// Add file from.
     #[inline]
@@ -124,13 +153,16 @@ impl<W: Write> TarStream<W> {
     /// # Errors
     ///
     /// Returns an error when the operation fails.
-    pub fn add_file_from(
+    pub fn add_file_from<R>(
         &mut self,
         name: &str,
         size: u64,
-        reader: &mut impl Read,
+        reader: &mut R,
         mode: u32,
-    ) -> io::Result<()> {
+    ) -> io::Result<()>
+    where
+        R: Read,
+    {
         let mut header = ustar_header(
             &mut self.seen,
             name,
@@ -148,9 +180,9 @@ impl<W: Write> TarStream<W> {
                 "tar member {name:?} did not yield exactly {size} bytes"
             )));
         }
-        let padded = size.div_ceil(512) * 512;
-        self.pad(usize::try_from(padded - size).map_err(io::Error::other)?)?;
-        self.written += 512 + padded;
+        let padded = size.div_ceil(512).saturating_mul(512);
+        self.pad(usize::try_from(padded.saturating_sub(size)).map_err(io::Error::other)?)?;
+        self.written = self.written.saturating_add(padded.saturating_add(512));
         Ok(())
     }
 
@@ -161,9 +193,9 @@ impl<W: Write> TarStream<W> {
     ///
     /// Returns an error when the operation fails.
     pub fn finish(mut self) -> io::Result<W> {
-        let end = self.written + 1024;
-        let total = end.div_ceil(RECORDSIZE as u64) * RECORDSIZE as u64;
-        self.pad(usize::try_from(total - self.written).map_err(io::Error::other)?)?;
+        let end = self.written.saturating_add(1024);
+        let total = end.div_ceil(RECORD_BYTES).saturating_mul(RECORD_BYTES);
+        self.pad(usize::try_from(total.saturating_sub(self.written)).map_err(io::Error::other)?)?;
         self.sink.flush()?;
         Ok(self.sink)
     }
@@ -178,7 +210,11 @@ impl<W: Write> TarStream<W> {
     }
 
     fn pad(&mut self, len: usize) -> io::Result<()> {
-        io::copy(&mut io::repeat(0).take(len as u64), &mut self.sink).map(|_| ())
+        io::copy(
+            &mut io::repeat(0).take(u64::try_from(len).unwrap_or(u64::MAX)),
+            &mut self.sink,
+        )
+        .map(|_| ())
     }
 }
 
@@ -186,6 +222,15 @@ impl<W: Write> TarStream<W> {
 pub struct ZipWriter {
     seen: HashSet<String>,
     writer: zip::ZipWriter<io::Cursor<Vec<u8>>>,
+}
+
+impl fmt::Debug for ZipWriter {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ZipWriter")
+            .field("seen", &self.seen)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for ZipWriter {
@@ -262,9 +307,11 @@ impl ZipWriter {
 #[inline]
 pub fn fits_ustar(name: &str) -> bool {
     name.len() <= 100
-        || name
-            .match_indices('/')
-            .any(|(at, _)| at <= 155 && at + 1 < name.len() && name.len() - at - 1 <= 100)
+        || name.match_indices('/').any(|(at, _)| {
+            at <= 155
+                && at.saturating_add(1) < name.len()
+                && name.len().saturating_sub(at).saturating_sub(1) <= 100
+        })
 }
 
 /// Gzip.

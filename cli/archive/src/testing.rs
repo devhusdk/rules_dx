@@ -1,4 +1,5 @@
 //! Crate root.
+use core::fmt;
 use flate2 as _;
 use std::io::{self, Write as _};
 use zip::write::SimpleFileOptions;
@@ -6,6 +7,13 @@ use zip::write::SimpleFileOptions;
 /// Raw tar.
 pub struct RawTar {
     builder: tar::Builder<Vec<u8>>,
+}
+
+impl fmt::Debug for RawTar {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RawTar").finish_non_exhaustive()
+    }
 }
 
 impl Default for RawTar {
@@ -65,7 +73,7 @@ impl RawTar {
         };
         slot.copy_from_slice(name.as_bytes());
         header.set_entry_type(kind);
-        header.set_size(data.len() as u64);
+        header.set_size(u64::try_from(data.len()).unwrap_or(u64::MAX));
         header.set_mode(if kind == tar::EntryType::Symlink {
             0o777
         } else {
@@ -101,6 +109,13 @@ impl RawTar {
 /// Raw zip.
 pub struct RawZip {
     writer: zip::ZipWriter<io::Cursor<Vec<u8>>>,
+}
+
+impl fmt::Debug for RawZip {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RawZip").finish_non_exhaustive()
+    }
 }
 
 impl Default for RawZip {

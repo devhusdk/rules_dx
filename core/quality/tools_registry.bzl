@@ -591,6 +591,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "bicep",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "bicep",
           "transport": "single"
@@ -603,6 +610,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "target_coupled",
           "family": "bicep",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "bicep",
           "transport": "single"
@@ -1226,6 +1240,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "core",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "actionlint",
           "transport": "batched"
@@ -1875,6 +1896,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "asciidoc",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "lychee",
           "transport": "batched"
@@ -1887,6 +1915,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "html",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "lychee",
           "transport": "batched"
@@ -1899,6 +1934,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "markdown",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "lychee",
           "transport": "batched"
@@ -1911,6 +1953,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "mdx",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "lychee",
           "transport": "batched"
@@ -1923,6 +1972,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "rst",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "lychee",
           "transport": "batched"
@@ -4351,6 +4407,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "core",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "zizmor",
           "transport": "single"
@@ -4410,6 +4473,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "cue",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "cue",
           "transport": "batched"
@@ -4422,6 +4492,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "target_coupled",
           "family": "cue",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "cue",
           "transport": "batched"
@@ -4699,6 +4776,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "dockerfile",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "hadolint",
           "transport": "batched"
@@ -5966,6 +6050,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "javascript",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "biome",
           "transport": "batched"
@@ -5979,6 +6070,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "javascript",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "biome",
           "transport": "batched"
@@ -5992,6 +6090,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "typescript",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "biome",
           "transport": "batched"
@@ -6005,6 +6110,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "typescript",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "biome",
           "transport": "batched"
@@ -6018,6 +6130,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "json",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "biome",
           "transport": "batched"
@@ -6031,6 +6150,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "json",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "biome",
           "transport": "batched"
@@ -6460,6 +6586,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "jsonnet",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "jsonnet_lint",
           "transport": "batched"
@@ -6513,6 +6646,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "jsonnet",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "jsonnetfmt",
           "transport": "batched"
@@ -7230,6 +7370,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "scala",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "scalafmt",
           "transport": "batched"
@@ -7722,6 +7869,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "lua",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "stylua",
           "transport": "batched"
@@ -7781,6 +7935,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "make",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "checkmake",
           "transport": "batched"
@@ -8579,6 +8740,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "pkl",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "pkl",
           "transport": "batched"
@@ -8591,6 +8759,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "target_coupled",
           "family": "pkl",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "pkl",
           "transport": "single"
@@ -8959,6 +9134,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "python",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "ruff",
           "transport": "batched"
@@ -8972,6 +9154,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "python",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "ruff",
           "transport": "batched"
@@ -8984,6 +9173,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "jupyter",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "ruff",
           "transport": "batched"
@@ -8996,6 +9192,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "jupyter",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "ruff",
           "transport": "batched"
@@ -9054,6 +9257,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "target_coupled",
           "family": "python",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "ty",
           "transport": "batched"
@@ -9066,6 +9276,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "target_coupled",
           "family": "jupyter",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "ty",
           "transport": "batched"
@@ -9125,6 +9342,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "rego",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "opa",
           "transport": "single"
@@ -9137,6 +9361,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "target_coupled",
           "family": "rego",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "opa",
           "transport": "batched"
@@ -9195,6 +9426,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "rego",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "regal",
           "transport": "batched"
@@ -10064,6 +10302,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "terraform",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "qualified",
           "tool": "terraform",
           "transport": "single"
@@ -10076,6 +10321,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "target_coupled",
           "family": "terraform",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "terraform",
           "transport": "single"
@@ -10136,6 +10388,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "terraform",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "tflint",
           "transport": "batched"
@@ -10426,6 +10685,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "typst",
           "fix": "check_only",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "tinymist",
           "transport": "single"
@@ -10479,6 +10745,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "typst",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "typstyle",
           "transport": "batched"
@@ -10605,6 +10878,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "yaml",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "yamlfmt",
           "transport": "batched"
@@ -10617,6 +10897,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "core",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "yamlfmt",
           "transport": "batched"
@@ -10629,6 +10916,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "ansible",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "yamlfmt",
           "transport": "batched"
@@ -10641,6 +10935,13 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "context": "owned",
           "family": "kubernetes",
           "fix": "supported",
+          "platforms": [
+            "linux_arm64",
+            "linux_x86_64",
+            "macos_arm64",
+            "windows_arm64",
+            "windows_x86_64"
+          ],
           "state": "supported",
           "tool": "yamlfmt",
           "transport": "batched"

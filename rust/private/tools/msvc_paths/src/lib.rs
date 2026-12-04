@@ -120,6 +120,7 @@ use std::path::{Path, PathBuf};
 use std::process::{ExitCode, ExitStatus};
 
 /// Rewriter.
+#[derive(Debug)]
 pub struct Rewriter {
     prefix: String,
     root: String,
@@ -140,9 +141,9 @@ impl Rewriter {
     /// New.
     #[inline]
     pub fn new(root: &str, prefix: &str) -> Self {
-        let root = root.strip_prefix(r"\\?\").unwrap_or(root);
+        let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
         Self {
-            root: root.trim_end_matches(is_sep_char).to_owned(),
+            root: bare.trim_end_matches(is_sep_char).to_owned(),
             prefix: prefix.to_owned(),
         }
     }
@@ -171,7 +172,7 @@ impl Rewriter {
         out
     }
 
-    fn strip_root<'a>(&self, text: &'a str) -> Option<&'a str> {
+    fn strip_root<'text>(&self, text: &'text str) -> Option<&'text str> {
         let root = self.root.as_bytes();
         let bytes = text.as_bytes();
         if root.is_empty() || !is_sep(*bytes.get(root.len())?) {
@@ -180,9 +181,9 @@ impl Rewriter {
         let same = root
             .iter()
             .zip(bytes.get(..root.len())?)
-            .all(|(a, b)| a.eq_ignore_ascii_case(b) || (is_sep(*a) && is_sep(*b)));
+            .all(|(lhs, rhs)| lhs.eq_ignore_ascii_case(rhs) || (is_sep(*lhs) && is_sep(*rhs)));
         if same {
-            text.get(root.len() + 1..)
+            text.get(root.len().saturating_add(1)..)
         } else {
             None
         }
@@ -191,6 +192,7 @@ impl Rewriter {
 
 /// Encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Encoding {
     /// Utf16 le.
     Utf16Le,
@@ -222,7 +224,10 @@ pub fn execroot(cwd: &Path) -> io::Result<PathBuf> {
 #[must_use]
 #[inline]
 pub fn up_prefix(cwd: &Path, root: &Path) -> String {
-    let depth = cwd.components().count() - root.components().count();
+    let depth = cwd
+        .components()
+        .count()
+        .saturating_sub(root.components().count());
     "../".repeat(depth)
 }
 
@@ -230,8 +235,8 @@ const fn is_sep(byte: u8) -> bool {
     byte == b'/' || byte == b'\\'
 }
 
-const fn is_sep_char(c: char) -> bool {
-    c == '/' || c == '\\'
+const fn is_sep_char(ch: char) -> bool {
+    ch == '/' || ch == '\\'
 }
 
 /// Decode.
@@ -246,7 +251,7 @@ pub fn decode(bytes: &[u8]) -> io::Result<(String, Encoding)> {
             .as_chunks::<2>()
             .0
             .iter()
-            .map(|pair| u16::from_le_bytes(*pair))
+            .map(|&[low, high]| u16::from(low) | (u16::from(high) << 8u32))
             .collect();
         let text = String::from_utf16(&units).map_err(invalid)?;
         return Ok((text, Encoding::Utf16Le));
@@ -259,6 +264,7 @@ pub fn decode(bytes: &[u8]) -> io::Result<(String, Encoding)> {
 }
 
 /// Encode.
+#[must_use]
 #[inline]
 pub fn encode(text: &str, encoding: Encoding) -> Vec<u8> {
     match encoding {
@@ -266,7 +272,9 @@ pub fn encode(text: &str, encoding: Encoding) -> Vec<u8> {
         Encoding::Utf8Bom => [&[0xEF, 0xBB, 0xBF], text.as_bytes()].concat(),
         Encoding::Utf16Le => [0xFF, 0xFE]
             .into_iter()
-            .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+            .chain(text.encode_utf16().flat_map(|unit| {
+                [unit & 0xFFu16, unit >> 8u32].map(|part| u8::try_from(part).unwrap_or_default())
+            }))
             .collect(),
     }
 }
@@ -281,10 +289,10 @@ fn invalid(err: impl Error + Send + Sync + 'static) -> io::Error {
 /// # Errors
 ///
 /// Returns an error when the operation fails.
-pub fn edit_args(
-    args: &mut [String],
-    mut edit: impl FnMut(&str) -> io::Result<String>,
-) -> io::Result<()> {
+pub fn edit_args<Editor>(args: &mut [String], mut edit: Editor) -> io::Result<()>
+where
+    Editor: FnMut(&str) -> io::Result<String>,
+{
     for arg in args.iter_mut() {
         match arg.strip_prefix('@') {
             Some(path) => edit_response_file(Path::new(path), &mut edit)?,
@@ -334,8 +342,8 @@ pub fn split_option(arg: &str) -> (&str, &str) {
     if let Some(rest) = arg.strip_prefix(['/', '-'])
         && let Some((name, _)) = rest.split_once(':')
         && !name.is_empty()
-        && name.bytes().all(|c| c.is_ascii_alphabetic())
-        && let Some(split) = arg.split_at_checked(name.len() + 2)
+        && name.bytes().all(|byte| byte.is_ascii_alphabetic())
+        && let Some(split) = arg.split_at_checked(name.len().saturating_add(2))
     {
         return split;
     }
@@ -348,7 +356,7 @@ pub fn rustc_temp_file(path: &str) -> Option<&str> {
     let mut parts = path.rsplit(is_sep_char);
     let name = parts.next()?;
     let tail = parts.next()?.strip_prefix("rustc")?;
-    let random = tail.len() == 6 && tail.bytes().all(|c| c.is_ascii_alphanumeric());
+    let random = tail.len() == 6 && tail.bytes().all(|byte| byte.is_ascii_alphanumeric());
     (random && !name.is_empty()).then_some(name)
 }
 
@@ -357,7 +365,7 @@ pub fn rustc_temp_file(path: &str) -> Option<&str> {
 pub fn link_copy_dir(out: &str) -> String {
     let (dir, file) = out
         .rfind(is_sep_char)
-        .map_or(("", out), |i| out.split_at(i + 1));
+        .map_or(("", out), |index| out.split_at(index.saturating_add(1)));
     let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
     format!("{dir}_dx_link/{stem}")
 }

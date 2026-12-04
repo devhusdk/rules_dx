@@ -10,35 +10,28 @@ const VERSION: &str = "1.2.3";
 const ASSET: &str = "dx-linux-x86_64";
 
 fn install(url: &str, dest: &Path, checksum: &ChecksumSource) -> Result<PathBuf, String> {
-    fetch::install(&Request {
-        version: VERSION,
-        asset: ASSET,
-        url,
-        dest,
-        checksum,
-    })
-    .map_err(|e| e.to_string())
+    fetch::install(&Request::new(VERSION, ASSET, url, dest, checksum)).map_err(|e| e.to_string())
 }
 
 fn ensure(url: &str, dest: &Path) -> Result<PathBuf, String> {
-    fetch::ensure(&Request {
-        version: VERSION,
-        asset: ASSET,
+    fetch::ensure(&Request::new(
+        VERSION,
+        ASSET,
         url,
         dest,
-        checksum: &ChecksumSource::Sidecar,
-    })
+        &ChecksumSource::Sidecar,
+    ))
     .map_err(|e| e.to_string())
 }
 
 fn ensure_pinned(url: &str, dest: &Path, body: &[u8]) -> Result<PathBuf, String> {
-    fetch::ensure(&Request {
-        version: VERSION,
-        asset: ASSET,
+    fetch::ensure(&Request::new(
+        VERSION,
+        ASSET,
         url,
         dest,
-        checksum: &ChecksumSource::Pinned(dx_digest::sha256_hex(body)),
-    })
+        &ChecksumSource::Pinned(dx_digest::sha256_hex(body)),
+    ))
     .map_err(|e| e.to_string())
 }
 

@@ -104,13 +104,13 @@ fn tools_dx_runs_a_binary_the_shim_downloaded() {
     server.release(VERSION, &asset, &fake, &fake);
     let cache = tempfile::tempdir().expect("cache");
     let dest = dx_shim::protocol::bin_dir(cache.path(), VERSION).join(file);
-    fetch::install(&Request {
-        version: VERSION,
-        asset: &asset,
-        url: &server.url(VERSION, &asset),
-        dest: &dest,
-        checksum: &ChecksumSource::Sidecar,
-    })
+    fetch::install(&Request::new(
+        VERSION,
+        &asset,
+        &server.url(VERSION, &asset),
+        &dest,
+        &ChecksumSource::Sidecar,
+    ))
     .expect("shim installs");
     let ws = workspace(&fake);
     let output = tools_dx(ws.path(), &[("DX_CACHE_DIR", cache.path())]);

@@ -1,13 +1,14 @@
 use core::time::Duration;
 use std::fs::{File, OpenOptions};
 use std::io;
-#[cfg(not(windows))]
+#[cfg(all(test, not(windows)))]
 use std::os::unix::fs as unix_fs;
 #[cfg(windows)]
 use std::os::windows::fs as windows_fs;
 use std::path::{Path, PathBuf};
 
 use super::managed::{EntryKind, PointerKind, classify, create_pointer, remove_managed};
+#[cfg(test)]
 use core::cell::Cell;
 use core::str;
 use dx_path::state;

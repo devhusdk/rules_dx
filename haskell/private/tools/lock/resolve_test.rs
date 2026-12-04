@@ -207,11 +207,11 @@ fn a_stack_lock_gives_its_snapshot_and_extra_dep_pins() {
     );
     assert_eq!(
         lock.packages,
-        vec![StackPackage {
-            name: "split".to_owned(),
-            version: "0.2.5".to_owned(),
-            cabal_sha256: Some(cabal),
-        }]
+        vec![StackPackage::new(
+            "split".to_owned(),
+            "0.2.5".to_owned(),
+            Some(cabal),
+        )]
     );
     let pins = stack_pins(&lock, &|url| {
         assert_eq!(url, "https://example.invalid/lts.yaml");
@@ -245,13 +245,15 @@ fn an_extra_dep_of_another_cabal_sha256_fails() {
     let plan = plan();
     let pins = plan_pins(&plan);
     assert_eq!(pins.get("splitmix").map(String::as_str), Some("0.1.1"));
-    let pinned = |cabal: &str| StackLock {
-        snapshots: Vec::new(),
-        packages: vec![StackPackage {
-            name: "splitmix".to_owned(),
-            version: "0.1.1".to_owned(),
-            cabal_sha256: Some(cabal.to_owned()),
-        }],
+    let pinned = |cabal: &str| {
+        StackLock::new(
+            Vec::new(),
+            vec![StackPackage::new(
+                "splitmix".to_owned(),
+                "0.1.1".to_owned(),
+                Some(cabal.to_owned()),
+            )],
+        )
     };
     check_stack_pins(&plan, &pinned(&dx_digest::sha256_hex(SPLITMIX))).expect("same sha256");
     let error = check_stack_pins(&plan, &pinned(&"2".repeat(64))).expect_err("mismatch");

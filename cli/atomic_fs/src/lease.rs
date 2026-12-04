@@ -1,10 +1,12 @@
 use core::time::Duration;
 use dx_path::state;
+#[cfg(test)]
 use std::env;
 use std::fs;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::process;
 use std::thread;
 use std::time;

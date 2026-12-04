@@ -1,32 +1,39 @@
+//! Resolves the pinned release and runs it.
+
+use core::fmt::Arguments;
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use dx_error::stdio::write_line;
 
-use crate::fetch::{self, ChecksumSource};
+use crate::fetch::{self, ChecksumSource, Request};
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
 use std::env;
-use std::fmt::Arguments;
 use std::io;
 use std::io::ErrorKind;
 use std::process::Command;
 
-pub struct Resolved {
-    pub version: String,
-    pub source: VersionSource,
-    pub platform: Platform,
-    pub bin: PathBuf,
-    pub checksum: Option<ChecksumSource>,
+const DX: &str = "@rules_dx//dx/launch:dx";
+
+pub(crate) struct Resolved {
+    pub(crate) bin: PathBuf,
+    pub(crate) checksum: Option<ChecksumSource>,
+    pub(crate) platform: Platform,
+    pub(crate) source: VersionSource,
+    pub(crate) version: String,
 }
 
-pub fn resolve(env_get: protocol::EnvGet, cwd: &Path) -> Result<Option<Resolved>, LaunchError> {
+pub(crate) fn resolve(
+    env_get: protocol::EnvGet<'_>,
+    cwd: &Path,
+) -> Result<Option<Resolved>, LaunchError> {
     resolve_on(env_get, cwd, protocol::host_platform())
 }
 
-pub fn resolve_on(
-    env_get: protocol::EnvGet,
+pub(crate) fn resolve_on(
+    env_get: protocol::EnvGet<'_>,
     cwd: &Path,
     (os, arch): (&str, &str),
 ) -> Result<Option<Resolved>, LaunchError> {
@@ -52,9 +59,9 @@ pub fn resolve_on(
     let bin = protocol::bin_path(&root, &version, platform);
     let checksum = match pins {
         None => Some(ChecksumSource::Sidecar),
-        Some(pins) => {
+        Some(pin_file) => {
             let asset = protocol::asset_name(platform);
-            let hash = pins.and_then(|text| protocol::pinned_hash(&text, &version, &asset));
+            let hash = pin_file.and_then(|text| protocol::pinned_hash(&text, &version, &asset));
             match hash {
                 Some(hash) => Some(ChecksumSource::Pinned(hash)),
                 None if bin.is_file() => None,
@@ -71,29 +78,34 @@ pub fn resolve_on(
     }))
 }
 
-pub fn fetch(env_get: protocol::EnvGet, resolved: &Resolved) -> Result<PathBuf, LaunchError> {
+pub(crate) fn fetch(
+    env_get: protocol::EnvGet<'_>,
+    resolved: &Resolved,
+) -> Result<PathBuf, LaunchError> {
     if fetch::cached(&resolved.bin, resolved.checksum.as_ref()) {
         return Ok(resolved.bin.clone());
     }
-    let Some(checksum) = &resolved.checksum else {
+    let Some(checksum) = resolved.checksum.as_ref() else {
         return Err(LaunchError::failure("no pinned checksum for the download"));
     };
     let base = protocol::release_base(env_get)?;
     let asset = protocol::asset_name(resolved.platform);
     let url = protocol::release_url(&base, &resolved.version, &asset);
-    fetch::install(&fetch::Request {
-        version: &resolved.version,
-        asset: &asset,
-        url: &url,
-        dest: &resolved.bin,
+    fetch::install(&Request::new(
+        &resolved.version,
+        &asset,
+        &url,
+        &resolved.bin,
         checksum,
-    })
+    ))
 }
 
 fn env_get(name: &str) -> Option<OsString> {
     env::var_os(name)
 }
 
+/// Runs the shim with the process arguments and returns the exit code.
+#[inline]
 #[must_use]
 pub fn main(args: Vec<OsString>) -> i32 {
     match run(args) {
@@ -111,8 +123,9 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
     {
         return shim_command(rest);
     }
-    let cwd = env::current_dir()
-        .map_err(|e| LaunchError::failure(format!("cannot read the current directory: {e}")))?;
+    let cwd = env::current_dir().map_err(|error| {
+        LaunchError::failure(format!("cannot read the current directory: {error}"))
+    })?;
     let Some(resolved) = resolve(&env_get, &cwd)? else {
         return via_bazel(args);
     };
@@ -121,7 +134,8 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
 }
 
 fn emit(out: &mut dyn Write, text: Arguments<'_>) -> Result<(), LaunchError> {
-    write_line(out, text).map_err(|e| LaunchError::failure(format!("cannot write to stdout: {e}")))
+    write_line(out, text)
+        .map_err(|error| LaunchError::failure(format!("cannot write to stdout: {error}")))
 }
 
 fn emit_path(out: &mut dyn Write, label: &str, path: &Path) -> Result<(), LaunchError> {
@@ -129,9 +143,9 @@ fn emit_path(out: &mut dyn Write, label: &str, path: &Path) -> Result<(), Launch
     bytes.extend_from_slice(path.as_os_str().as_encoded_bytes());
     bytes.push(b'\n');
     match out.write_all(&bytes) {
-        Err(e) if e.kind() != ErrorKind::BrokenPipe => {
-            Err(LaunchError::failure(format!("cannot write to stdout: {e}")))
-        }
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(LaunchError::failure(format!(
+            "cannot write to stdout: {error}"
+        ))),
         Ok(()) | Err(_) => Ok(()),
     }
 }
@@ -141,15 +155,15 @@ fn shim_command(args: &[OsString]) -> Result<i32, LaunchError> {
 }
 
 fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, LaunchError> {
-    let sub = args.first().map(|arg| arg.to_string_lossy().into_owned());
-    match sub.as_deref() {
+    let command = args.first().map(|arg| arg.to_string_lossy().into_owned());
+    match command.as_deref() {
         Some("version") if args.len() == 1 => {
             emit(out, format_args!("dx-shim {}", protocol::SHIM_VERSION))?;
             Ok(0)
         }
         Some("where") if args.len() == 1 => {
-            let cwd = env::current_dir().map_err(|e| {
-                LaunchError::failure(format!("cannot read the current directory: {e}"))
+            let cwd = env::current_dir().map_err(|error| {
+                LaunchError::failure(format!("cannot read the current directory: {error}"))
             })?;
             let Some(resolved) = resolve(&env_get, &cwd)? else {
                 emit(out, format_args!("source: {}", VersionSource::Bazel))?;
@@ -182,8 +196,6 @@ fn shim_command_to(args: &[OsString], out: &mut dyn Write) -> Result<i32, Launch
     }
 }
 
-const DX: &str = "@rules_dx//dx/launch:dx";
-
 fn via_bazel(args: Vec<OsString>) -> Result<i32, LaunchError> {
     let mut full: Vec<OsString> = vec!["run".into(), DX.into(), "--".into()];
     full.extend(args);
@@ -192,11 +204,8 @@ fn via_bazel(args: Vec<OsString>) -> Result<i32, LaunchError> {
 
 #[cfg(unix)]
 fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
-    use std::os::unix::process::CommandExt;
-    let error = Command::new(bin)
-        .args(args)
-        .env("DX_SHIM", "1")
-        .exec();
+    use std::os::unix::process::CommandExt as _;
+    let error = Command::new(bin).args(args).env("DX_SHIM", "1").exec();
     Err(LaunchError::failure(format!(
         "cannot run {}: {error}",
         bin.display()
@@ -216,22 +225,22 @@ fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
     }
 
     if let Err(err) = add_handler::<Swallow>() {
-        dx_error::stdio::eprint_line(format_args!(
+        stdio::eprint_line(format_args!(
             "dx: warning: cannot install the Ctrl-C handler: {err}"
         ));
     }
-    let status = std::process::Command::new(bin)
+    let status = Command::new(bin)
         .args(args)
         .env("DX_SHIM", "1")
         .status()
-        .map_err(|e| LaunchError::failure(format!("cannot run {}: {e}", bin.display())))?;
+        .map_err(|error| LaunchError::failure(format!("cannot run {}: {error}", bin.display())))?;
     Ok(status.code().unwrap_or(1))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
+    use std::io::Read as _;
 
     #[test]
     fn bazel_runs_the_dx_command_target() {
@@ -242,7 +251,7 @@ mod tests {
     fn version_prints_the_shim_version() {
         let mut out = Vec::new();
         let code = shim_command_to(&["version".into()], &mut out).expect("version");
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
         assert_eq!(
             String::from_utf8(out).expect("utf-8"),
             format!("dx-shim {}\n", protocol::SHIM_VERSION)
@@ -254,16 +263,18 @@ mod tests {
         let (reader, mut writer) = io::pipe().expect("pipe");
         drop(reader);
         let code = shim_command_to(&["version".into()], &mut writer).expect("closed pipe");
-        assert_eq!(code, 0);
+        assert_eq!(code, 0_i32);
     }
 
     #[test]
     fn version_into_an_open_pipe_reaches_the_reader() {
         let (mut reader, mut writer) = io::pipe().expect("pipe");
-        shim_command_to(&["version".into()], &mut writer).expect("version");
+        let code = shim_command_to(&["version".into()], &mut writer).expect("version");
+        assert_eq!(code, 0_i32);
         drop(writer);
         let mut text = String::new();
-        reader.read_to_string(&mut text).expect("read");
+        let read = reader.read_to_string(&mut text).expect("read");
+        assert_eq!(read, text.len());
         assert_eq!(text, format!("dx-shim {}\n", protocol::SHIM_VERSION));
     }
 }

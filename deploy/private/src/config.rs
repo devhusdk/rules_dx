@@ -610,6 +610,18 @@ fn oci_sbom_line(rloc: &str) -> String {
     )
 }
 
+/// Checks that the text is a valid deploy config document.
+///
+/// # Errors
+///
+/// Returns the parse failure message when the text is not a deploy config.
+#[inline]
+pub fn check_deploy_config(text: &str) -> Result<(), String> {
+    serde_json::from_str::<DeployConfig>(text)
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
 /// Loads the deploy config named by the deploy config environment variable.
 ///
 /// # Errors

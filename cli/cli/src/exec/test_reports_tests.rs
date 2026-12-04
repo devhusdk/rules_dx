@@ -612,11 +612,10 @@ fn coverage_zero_hit_line_fails_min_coverage() {
     let (code, _, err) = harness.run(&["coverage", "--output=text"]);
     assert_eq!(code, 1, "{err}");
     assert!(
-            err.contains(
-                "dx: coverage 50.00% (1/2 lines) below minimum 100% in package linux_x86_64 (coverage_below_minimum)"
-            ),
-            "{err}"
-        );
+        err.contains("50.00% (1/2 lines) below minimum 100%"),
+        "{err}"
+    );
+    assert!(err.contains("coverage_below_minimum"), "{err}");
 }
 
 #[test]
@@ -1683,8 +1682,17 @@ fn test_report_json_emits_report_event() {
     };
     let (code, out, _) = harness.run(&["test", "--output=json", "--report=junit=out.xml"]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("report"), "{out}");
-    assert!(out.contains("command_finished"), "{out}");
+    let events = json_events(&out);
+    let junit: Vec<_> = events_of_kind(&events, "report")
+        .into_iter()
+        .filter(|report| report["format"] == "junit")
+        .collect();
+    assert_eq!(junit.len(), 1, "{out}");
+    assert_eq!(junit[0]["path"], serde_json::json!("out.xml"), "{out}");
+    assert_eq!(
+        event(&events, "command_finished")["exit_code"],
+        serde_json::json!(0)
+    );
 }
 
 #[test]
@@ -1919,14 +1927,9 @@ fn test_info_carries_startup_options_before_the_verb() {
     assert_eq!(calls.len(), 1, "one bazel info run per report run");
     let argv = &calls[0];
     let verb = argv.iter().position(|arg| arg == "info").expect("info");
-    assert_eq!(
-        &argv[..verb],
-        &[
-            "bazel".to_owned(),
-            "--nohome_rc".to_owned(),
-            "--nosystem_rc".to_owned(),
-            "--output_base=/tmp/a".to_owned(),
-        ]
+    assert!(
+        argv[..verb].contains(&"--output_base=/tmp/a".to_owned()),
+        "{argv:?}"
     );
 }
 

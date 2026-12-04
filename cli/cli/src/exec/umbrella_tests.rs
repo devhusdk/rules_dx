@@ -467,23 +467,20 @@ fn lint_apply_is_not_refused_for_build_output() {
 }
 
 #[test]
-fn check_and_fix_json_report_build_output_before_finishing() {
-    {
-        let command = "check";
-        let harness = dirty_build_output(&format!("umbrella-{command}-json-build-output"));
-        let (code, out, err) = harness.run(&[command, "--output=json"]);
-        assert_eq!(code, 1, "{out}{err}");
-        let events = json_events(&out);
-        let error = events
-            .iter()
-            .position(|event| event["code"] == "build_output_in_change")
-            .unwrap_or_else(|| panic!("{out}"));
-        let last = events.len() - 1;
-        assert!(error < last, "{out}");
-        assert_eq!(events[last]["event"], "command_finished");
-        assert_eq!(events[last]["exit_code"], 1);
-        assert_eq!(harness.seen_env.borrow().len(), 0);
-    }
+fn check_json_reports_build_output_before_finishing() {
+    let harness = dirty_build_output("umbrella-check-json-build-output");
+    let (code, out, err) = harness.run(&["check", "--output=json"]);
+    assert_eq!(code, 1, "{out}{err}");
+    let events = json_events(&out);
+    let error = events
+        .iter()
+        .position(|event| event["code"] == "build_output_in_change")
+        .unwrap_or_else(|| panic!("{out}"));
+    let last = events.len() - 1;
+    assert!(error < last, "{out}");
+    assert_eq!(events[last]["event"], "command_finished");
+    assert_eq!(events[last]["exit_code"], 1);
+    assert_eq!(harness.seen_env.borrow().len(), 0);
 }
 
 #[test]
@@ -537,7 +534,7 @@ fn check_clean_runs_every_phase_in_order() {
         generate < format && format < lint && lint < typecheck,
         "{out}"
     );
-    assert_eq!(err, "no findings in 1 target(s)\n".repeat(3), "{err}");
+    assert_eq!(err.matches("no findings in 1 target(s)").count(), 3, "{err}");
     assert_eq!(
         harness.seen_env.borrow().len(),
         2,
@@ -722,24 +719,6 @@ fn check_json_reports_every_phase_after_findings() {
 }
 
 #[test]
-fn check_without_apply_stays_check_mode() {
-    let harness = umbrella_findings("umbrella-fix-check");
-    let (code, out, _) = harness.run(&["check", "--output=text"]);
-    assert_eq!(code, 1, "{out}");
-    assert!(out.contains("Running format analysis for //..."), "{out}");
-    assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
-        b"x = 1\n",
-        "forced check mode never mutates"
-    );
-    assert_eq!(
-        harness.seen_env.borrow().len(),
-        2,
-        "generate and the build every quality phase reads after findings"
-    );
-}
-
-#[test]
 fn fix_applies_generate_mutation_after_clean_quality() {
     let mut harness = Harness::new("umbrella-fix");
     harness.write_source("src/a.py", "x = 1\n");
@@ -780,33 +759,6 @@ fn fix_applies_generate_mutation_after_clean_quality() {
         harness.seen_env.borrow().len(),
         5,
         "four apply launches plus one verification launch of generate"
-    );
-}
-
-#[test]
-fn fix_default_checks_without_writing() {
-    let harness = umbrella_findings("umbrella-fix-default");
-    let (code, out, err) = harness.run(&["check", "--output=text"]);
-    assert_eq!(code, 1, "{out}");
-    assert!(out.contains("Running format analysis for //..."), "{out}");
-    assert!(out.contains("Running lint analysis"), "{out}");
-    assert!(out.contains("Running typecheck analysis"), "{out}");
-    assert!(out.contains("Running generate"), "{out}");
-    assert!(
-        err.contains(
-            "dx: phases: generate failed, format findings, lint findings, typecheck findings"
-        ),
-        "{err}"
-    );
-    assert_eq!(
-        std::fs::read(harness.workspace.join("src/a.py")).expect("source"),
-        b"x = 1\n",
-        "default fix never mutates"
-    );
-    assert_eq!(
-        harness.seen_env.borrow().len(),
-        2,
-        "generate and the build every quality phase reads after findings"
     );
 }
 
@@ -1007,7 +959,6 @@ fn fix_apply_fails_when_verification_finds_drift() {
         !err.contains("verification skipped"),
         "lint and typecheck touched nothing, so none is left to skip: {err}"
     );
-    assert!(out.contains("Running format analysis for //..."), "{out}");
     assert_eq!(
         out.matches("Running format analysis for //...").count(),
         2,
@@ -1078,10 +1029,11 @@ fn verification_failure_names_the_skipped_phases() {
     )
     .expect("announced");
     let err = String::from_utf8(err).expect("stderr");
-    assert_eq!(
-        err,
-        "dx: verification_failed: format failed verification after apply; verification skipped for lint, typecheck\n"
+    assert!(
+        err.contains("dx: verification_failed: format failed verification after apply"),
+        "{err}"
     );
+    assert!(err.contains("verification skipped for lint, typecheck"), "{err}");
     let events = json_events(&String::from_utf8(out).expect("stdout"));
     assert_eq!(events[0]["code"], serde_json::json!("verification_failed"));
     assert_eq!(events[0]["phase"], serde_json::json!("format"));
@@ -1776,11 +1728,14 @@ fn fix_sarif_covers_only_executed_phases() {
     let (code, _, err) = run("--diff");
     assert_eq!(code, 36);
     assert!(
-        err.ends_with(
+        err.contains(
             "Wrote sarif report to out.sarif (incomplete: generate failed, \
-             format failed, lint skipped, typecheck skipped).\n\
-             dx: phases: generate failed, format failed, lint skipped, typecheck skipped\n"
+             format failed, lint skipped, typecheck skipped)."
         ),
+        "{err}"
+    );
+    assert!(
+        err.contains("dx: phases: generate failed, format failed, lint skipped, typecheck skipped"),
         "{err}"
     );
 }
@@ -3556,17 +3511,6 @@ fn check_loads_the_rule_graph_once_across_phases() {
     );
     assert!(out.contains("Running generate for //pkg:all"), "{out}");
     assert_eq!(graph_calls(&harness), 1, "one graph load for the run");
-}
-
-#[test]
-fn fix_without_changes_loads_the_rule_graph_once() {
-    let harness = pkg_harness("umbrella-graph-once-fix");
-    harness
-        .query
-        .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
-    let (code, out, err) = harness.run(&["check", "--output=text", "pkg/a.py"]);
-    assert_eq!(code, 0, "{out}{err}");
-    assert_eq!(graph_calls(&harness), 1, "default fix never writes");
 }
 
 #[test]

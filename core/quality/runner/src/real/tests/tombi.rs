@@ -1,23 +1,24 @@
 use super::*;
+use quality_result::proto::Diagnostic;
+use std::fs;
 
 fn tombi_tool() -> RealTool {
     bound_tool("cfg/tombi.toml", b"[format.rules]\nindent-width = 2\n")
 }
 
 fn flag_value(argv: &[OsString], flag: &str) -> String {
-    argv.windows(2)
-        .find(|pair| pair[0] == flag)
-        .map(|pair| pair[1].to_string_lossy().into_owned())
-        .unwrap_or_else(|| panic!("tombi passes {flag}"))
+    argv.windows(2).find(|pair| pair[0] == flag).map_or_else(
+        || panic!("tombi passes {flag}"),
+        |pair| pair[1].to_string_lossy().into_owned(),
+    )
 }
 
 fn assert_tombi_env(cwd: &Path, env: &[(OsString, OsString)]) {
     assert_hermetic(env);
     let value = |key: &str| {
         env.iter()
-            .find(|(known, _)| known == key)
-            .map(|(_, value)| value.clone())
-            .unwrap_or_else(|| panic!("tombi gets {key}"))
+            .find(|entry| entry.0 == key)
+            .map_or_else(|| panic!("tombi gets {key}"), |entry| entry.1.clone())
     };
     assert_eq!(value("NO_COLOR"), OsString::from("1"));
     assert!(!value("TOMBI_CACHE_HOME").is_empty());
@@ -34,16 +35,15 @@ fn tombi_fake(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_tombi_env(cwd, env);
-    assert!(
-        argv.iter().any(|arg| arg == "--offline"),
-        "tombi never fetches"
-    );
+    if !argv.iter().any(|arg| arg == "--offline") {
+        return Err(io::Error::other("tombi never fetches"));
+    }
     let file = last_file(argv);
-    let text = std::fs::read_to_string(&file).expect("checked file is materialized");
+    let text = fs::read_to_string(&file)?;
     let command = argv[1].to_string_lossy().into_owned();
     let check = argv.iter().any(|arg| arg == "--check");
     if command == "format" && !check {
-        std::fs::write(&file, "a = 1\n").expect("fix writes back");
+        fs::write(&file, "a = 1\n")?;
         return Ok(ChildOutput {
             code: Some(0),
             stdout: Vec::new(),
@@ -59,14 +59,13 @@ fn tombi_fake(
         serde_json::json!([{
             "path": file, "level": "error", "code": "syntax/expected-value",
             "message": "expected value",
-            "range": {"start": {"line": 2, "column": 4}, "end": {"line": 2, "column": 5}},
+            "range": {"start": {"line": 2_u32, "column": 4_u32}, "end": {"line": 2_u32, "column": 5_u32}},
         }])
     } else {
         serde_json::json!([])
     };
     let dirty = entries.as_array().is_some_and(|list| !list.is_empty());
-    std::fs::write(flag_value(argv, "--diagnostics-file"), entries.to_string())
-        .expect("write report");
+    fs::write(flag_value(argv, "--diagnostics-file"), entries.to_string())?;
     Ok(ChildOutput {
         code: Some(i32::from(dirty)),
         stdout: Vec::new(),
@@ -80,7 +79,7 @@ fn tombi_garbage(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_tombi_env(cwd, env);
-    std::fs::write(flag_value(argv, "--diagnostics-file"), "not json").expect("write report");
+    fs::write(flag_value(argv, "--diagnostics-file"), "not json")?;
     Ok(ChildOutput {
         code: Some(1),
         stdout: Vec::new(),
@@ -116,7 +115,7 @@ fn tombi_lint_reports_rule_findings_from_the_json_report() {
     let clean = backend
         .diagnose("tombi", "lint", &single("a.toml", "a = 1\n"))
         .expect("clean");
-    assert_eq!(clean, [] as [quality_result::proto::Diagnostic; 0]);
+    assert_eq!(clean, Vec::<Diagnostic>::new());
 }
 
 #[test]
@@ -139,10 +138,28 @@ fn tombi_report_outside_the_grammar_fails_the_action() {
     let err = backend
         .diagnose("tombi", "lint", &single("a.toml", "a = 1\n"))
         .expect_err("grammar fails");
-    assert!(matches!(err, RunnerError::ToolOutput { .. }), "{err:?}");
-    let backend = backend_for("tombi", tombi_tool(), tombi_no_report);
-    let err = backend
+    assert!(
+        matches!(
+            err,
+            RunnerError::ToolOutput {
+                tool_id: _,
+                detail: _
+            }
+        ),
+        "{err:?}"
+    );
+    let no_report = backend_for("tombi", tombi_tool(), tombi_no_report);
+    let missing = no_report
         .diagnose("tombi", "format", &single("a.toml", "a = 1\n"))
         .expect_err("a missing report fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }), "{err:?}");
+    assert!(
+        matches!(
+            missing,
+            RunnerError::ToolExecution {
+                tool_id: _,
+                detail: _
+            }
+        ),
+        "{missing:?}"
+    );
 }

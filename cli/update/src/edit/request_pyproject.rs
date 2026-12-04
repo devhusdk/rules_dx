@@ -42,16 +42,15 @@ fn widen_requirement(
             "{package:?} requirement is a direct reference or parenthesized"
         )));
     }
-    let (_, marker) = match after_extras.find(';') {
-        Some(at) => after_extras.split_at(at),
-        None => (after_extras, ""),
-    };
-    let marker = if marker.is_empty() {
+    let (_, marker) = after_extras
+        .find(';')
+        .map_or((after_extras, ""), |at| after_extras.split_at(at));
+    let suffix = if marker.is_empty() {
         String::new()
     } else {
         format!(" {}", marker.trim_end())
     };
-    Ok(Some(format!("{lead}{name}{extras}>={version}{marker}")))
+    Ok(Some(format!("{lead}{name}{extras}>={version}{suffix}")))
 }
 
 fn scan_array(
@@ -74,15 +73,15 @@ fn scan_array(
 
 type ArrayEdit = (Vec<String>, Vec<(usize, String)>);
 
-pub(crate) fn plan_pyproject_toml(
+pub(in crate) fn plan_pyproject_toml(
     content: &str,
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let WidenVersion::Semver(version) = version else {
+    let WidenVersion::Semver(ref parsed) = *version else {
         return Err(unsupported("expected exact semver"));
     };
-    let version = version.to_string();
+    let exact = parsed.to_string();
     let mut doc: DocumentMut = content
         .parse()
         .map_err(|error| unsupported(format!("manifest is not valid TOML: {error}")))?;
@@ -111,12 +110,12 @@ pub(crate) fn plan_pyproject_toml(
     for path in paths {
         let mut item = Some(doc.as_item());
         for key in &path {
-            item = item.and_then(|item| item.get(key.as_str()));
+            item = item.and_then(|node| node.get(key.as_str()));
         }
         let Some(array) = item.and_then(Item::as_array) else {
             continue;
         };
-        let found = scan_array(array, package, &version, &mut hits)?;
+        let found = scan_array(array, package, &exact, &mut hits)?;
         if !found.is_empty() {
             edits.push((path, found));
         }
@@ -161,8 +160,10 @@ mod tests {
     use super::*;
 
     fn widen(content: &str, package: &str, version: &str) -> Result<String, EditError> {
-        let version = WidenVersion::Semver(version.parse().expect("semver"));
-        plan_pyproject_toml(content, package, &version)
+        let parsed = version
+            .parse()
+            .map_err(|_| unsupported("version is not semver"))?;
+        plan_pyproject_toml(content, package, &WidenVersion::Semver(parsed))
     }
 
     const PYPROJECT: &str = r#"[project]
@@ -198,8 +199,8 @@ lint = ["ruff>=0.1"]
     fn widens_optional_and_group_requirements() {
         let out = widen(PYPROJECT, "pytest", "8.1.0").expect("widen");
         assert!(out.contains(r#"dev = ["pytest>=8.1.0"]"#), "{out}");
-        let out = widen(PYPROJECT, "ruff", "0.2.0").expect("widen");
-        assert!(out.contains(r#"lint = ["ruff>=0.2.0"]"#), "{out}");
+        let lint_out = widen(PYPROJECT, "ruff", "0.2.0").expect("widen");
+        assert!(lint_out.contains(r#"lint = ["ruff>=0.2.0"]"#), "{lint_out}");
     }
 
     #[test]

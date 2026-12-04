@@ -1,6 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use crate::protocol::LaunchError;
+use dx_error::stdio;
+use dx_os_sys::signals;
+use std::fmt::Display;
+use std::fs;
+use std::fs::Permissions;
+use std::io;
+use std::io::ErrorKind;
 
 pub const MAX_BINARY_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_SIDECAR_BYTES: u64 = 4 * 1024;
@@ -17,7 +24,7 @@ fn http_status_message(code: u16, url: &str) -> String {
     format!("download failed (HTTP {code}): {url}{NEXT_STEP}")
 }
 
-fn download_failed_message(url: &str, error: &dyn std::fmt::Display) -> String {
+fn download_failed_message(url: &str, error: &dyn Display) -> String {
     format!("download failed: {url}: {error}{NEXT_STEP}")
 }
 
@@ -53,7 +60,7 @@ pub fn cached(dest: &Path, checksum: Option<&ChecksumSource>) -> bool {
     let Some(want) = parse_hash(hash) else {
         return false;
     };
-    if let Ok(stamped) = std::fs::read_to_string(stamp_path(dest)) {
+    if let Ok(stamped) = fs::read_to_string(stamp_path(dest)) {
         return dx_digest::verify(&want, stamped.trim());
     }
     if file_matches(dest, &want) {
@@ -77,16 +84,16 @@ fn file_matches(path: &Path, want: &str) -> bool {
 fn write_stamp(dest: &Path, sha256: &str) {
     let stamp = stamp_path(dest);
     if let Err(err) = dx_atomic_fs::write_atomic(&stamp, format!("{sha256}\n").as_bytes()) {
-        dx_error::stdio::eprint_line(format_args!(
+        stdio::eprint_line(format_args!(
             "dx: warning: cannot write {}: {err}",
             stamp.display()
         ));
     }
 }
 
-fn remove_stamp(dest: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(stamp_path(dest)) {
-        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+fn remove_stamp(dest: &Path) -> io::Result<()> {
+    match fs::remove_file(stamp_path(dest)) {
+        Err(err) if err.kind() != ErrorKind::NotFound => Err(err),
         Ok(()) | Err(_) => Ok(()),
     }
 }
@@ -96,13 +103,13 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     let dir = dest
         .parent()
         .ok_or_else(|| LaunchError::failure(format!("bad cache path {}", dest.display())))?;
-    let not_writable = |e: &dyn std::fmt::Display| {
+    let not_writable = |e: &dyn Display| {
         LaunchError::failure(format!(
             "cannot write the dx cache at {}: {e}; set DX_CACHE_DIR to a writable directory",
             dir.display()
         ))
     };
-    std::fs::create_dir_all(dir).map_err(|e| not_writable(&e))?;
+    fs::create_dir_all(dir).map_err(|e| not_writable(&e))?;
     let client = client(request.url)?;
     let want = match request.checksum {
         ChecksumSource::Sidecar => sidecar(&client, request)?,
@@ -125,7 +132,7 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
         use std::os::unix::fs::PermissionsExt;
         part.staged
             .file_mut()
-            .set_permissions(std::fs::Permissions::from_mode(0o755))
+            .set_permissions(Permissions::from_mode(0o755))
             .map_err(|e| not_writable(&e))?;
     }
     remove_stamp(dest).map_err(|e| not_writable(&e))?;
@@ -201,7 +208,7 @@ mod interrupt {
 
     pub fn watch(path: &Path) {
         if let Err(err) = unlink_on_stop(path) {
-            dx_error::stdio::eprint_line(format_args!(
+            stdio::eprint_line(format_args!(
                 "dx: warning: cannot install the interrupt handler: {err}"
             ));
         }
@@ -277,9 +284,9 @@ impl Drop for Watch {
 }
 
 impl PartFile {
-    fn create(dest: &Path) -> std::io::Result<Self> {
+    fn create(dest: &Path) -> io::Result<Self> {
         #[cfg(unix)]
-        let _held = dx_os_sys::signals::hold_stop();
+        let _held = signals::hold_stop();
         let staged = dx_atomic_fs::StagedFile::create(dest)?;
         interrupt::watch(staged.path());
         Ok(Self {
@@ -288,7 +295,7 @@ impl PartFile {
         })
     }
 
-    fn persist(self, dest: &Path, want: &str) -> std::io::Result<()> {
+    fn persist(self, dest: &Path, want: &str) -> io::Result<()> {
         let Self { staged, _watch } = self;
         drop(_watch);
         match staged.commit() {

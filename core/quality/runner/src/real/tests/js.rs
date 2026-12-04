@@ -1,4 +1,6 @@
 use super::*;
+use quality_result::proto::Diagnostic;
+use std::fs;
 
 #[test]
 fn biome_lint_runs_with_the_bound_config() {
@@ -18,7 +20,7 @@ fn biome_lint_runs_with_the_bound_config() {
         backend
             .diagnose("biome", "lint", &single("src/a.js", "const x = 1;\n"))
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
 }
 
@@ -66,7 +68,7 @@ fn biome_format_reports_and_fix_rewrites() {
         backend
             .diagnose("biome", "format", &single("src/a.js", "const x = 1;\n"))
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
     assert_eq!(
         backend
@@ -105,7 +107,7 @@ fn eslint_reports_and_fix_rereads_on_exit_1() {
         backend
             .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
     assert_eq!(
         backend
@@ -121,12 +123,18 @@ fn eslint_without_config_fails_the_action() {
     let err = backend
         .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
         .expect_err("missing config fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("invariant"));
-    let err = backend
+    let fix_err = backend
         .apply_fix("eslint", "src/a.js", "const x = 1;\n", "lint")
         .expect_err("missing config fails");
-    assert!(err.to_string().contains("invariant"));
+    assert!(fix_err.to_string().contains("invariant"));
 }
 
 fn graphql_eslint_tool() -> RealTool {
@@ -169,7 +177,7 @@ fn graphql_eslint_reports_findings_and_never_fixes() {
                 &single("api/query.graphql", "{ user { id } }\n")
             )
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
     assert_eq!(
         backend
@@ -194,12 +202,18 @@ fn graphql_eslint_without_config_fails_the_action() {
             &single("api/q.graphql", "{ a }\n"),
         )
         .expect_err("missing config fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("invariant"));
-    let err = backend
+    let fix_err = backend
         .apply_fix("graphql_eslint", "api/q.graphql", "{ a }\n", "lint")
         .expect_err("missing config fails");
-    assert!(err.to_string().contains("invariant"));
+    assert!(fix_err.to_string().contains("invariant"));
 }
 
 #[test]
@@ -216,7 +230,13 @@ fn graphql_eslint_usage_errors_are_never_clean() {
             &single("api/q.graphql", "BROKEN\n"),
         )
         .expect_err("exit 2 fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("exit 2"), "{err}");
     assert!(err.to_string().contains("matches no file"), "{err}");
 }
@@ -231,29 +251,28 @@ fn recording_eslint(
         .first()
         .map(|arg| arg.to_string_lossy().into_owned())
         .unwrap_or_default();
-    assert!(
-        Path::new(&program).is_absolute(),
-        "the runner spells the binary absolutely"
-    );
+    if !Path::new(&program).is_absolute() {
+        return Err(io::Error::other("the runner spells the binary absolutely"));
+    }
     let manifest = env
         .iter()
-        .find(|(key, _)| key == "RUNFILES_MANIFEST_FILE")
-        .map(|(_, value)| value.to_string_lossy().into_owned());
-    assert_eq!(
-        manifest.as_deref(),
-        Some(format!("{program}.runfiles_manifest").as_str()),
-        "the launch names the manifest beside its own binary"
-    );
-    assert!(
-        env.iter()
-            .any(|(key, value)| key == "JS_BINARY__NO_CD_BINDIR" && value == "1"),
-        "declared tool env reaches the launch"
-    );
+        .find(|entry| entry.0 == "RUNFILES_MANIFEST_FILE")
+        .map(|entry| entry.1.to_string_lossy().into_owned());
+    if manifest.as_deref() != Some(format!("{program}.runfiles_manifest").as_str()) {
+        return Err(io::Error::other(
+            "the launch names the manifest beside its own binary",
+        ));
+    }
+    if !env
+        .iter()
+        .any(|entry| entry.0 == "JS_BINARY__NO_CD_BINDIR" && entry.1 == "1")
+    {
+        return Err(io::Error::other("declared tool env reaches the launch"));
+    }
     let file = last_file(argv);
-    assert!(
-        Path::new(&file).starts_with(cwd),
-        "checked files live under the launch cwd"
-    );
+    if !Path::new(&file).starts_with(cwd) {
+        return Err(io::Error::other("checked files live under the launch cwd"));
+    }
     roundtrip_eslint(argv, cwd, env)
 }
 
@@ -261,8 +280,8 @@ fn recording_eslint(
 fn eslint_launch_keeps_argv_cwd_env_runfiles_and_diagnostics() {
     let dir = tempfile::TempDir::new().expect("tempdir");
     let binary = dir.path().join("eslint");
-    std::fs::write(&binary, "launcher\n").expect("stage launcher");
-    std::fs::write(
+    fs::write(&binary, "launcher\n").expect("stage launcher");
+    fs::write(
         dir.path().join("eslint.runfiles_manifest"),
         "_main/node/node /node\n",
     )
@@ -296,7 +315,13 @@ fn eslint_without_a_program_fails_before_any_spawn() {
     let err = backend
         .diagnose("eslint", "lint", &single("src/a.js", "const x = 1;\n"))
         .expect_err("no program fails");
-    assert!(matches!(err, RunnerError::ToolExecution { .. }));
+    assert!(matches!(
+        err,
+        RunnerError::ToolExecution {
+            tool_id: _,
+            detail: _
+        }
+    ));
     assert!(err.to_string().contains("names no executable"));
 }
 
@@ -306,14 +331,16 @@ fn spaced_path_eslint(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     let file = last_file(argv);
-    assert!(
-        Path::new(&file).starts_with(cwd),
-        "the spaced file stays under the launch cwd: {file}"
-    );
-    assert!(
-        Path::new(&file).ends_with("src dir/my file.js"),
-        "the launch keeps the spaced path as one argv entry: {file}"
-    );
+    if !Path::new(&file).starts_with(cwd) {
+        return Err(io::Error::other(format!(
+            "the spaced file stays under the launch cwd: {file}"
+        )));
+    }
+    if !Path::new(&file).ends_with("src dir/my file.js") {
+        return Err(io::Error::other(format!(
+            "the launch keeps the spaced path as one argv entry: {file}"
+        )));
+    }
     roundtrip_eslint(argv, cwd, env)
 }
 
@@ -351,7 +378,7 @@ fn prettier_reports_relative_and_fix_rewrites() {
         backend
             .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
             .expect("diagnosed"),
-        [] as [quality_result::proto::Diagnostic; 0]
+        Vec::<Diagnostic>::new()
     );
     assert_eq!(
         backend
@@ -442,7 +469,9 @@ fn never_spawned(
     _cwd: &Path,
     _env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
-    panic!("a config that escapes the scratch must fail before the tool starts");
+    Err(io::Error::other(
+        "a config that escapes the scratch must fail before the tool starts",
+    ))
 }
 
 fn prettier_config_argv_ending(
@@ -459,19 +488,23 @@ fn prettier_config_argv_ending(
         .iter()
         .filter_map(|arg| arg.strip_prefix("--dx-config="))
         .collect();
-    assert_eq!(bound.len(), 1, "hinted config passes one --dx-config");
+    let [config] = bound.as_slice() else {
+        return Err(io::Error::other("hinted config passes one --dx-config"));
+    };
     for reserved in ["--config", "--no-config", "--ignore-path"] {
-        assert!(
-            !words
-                .iter()
-                .any(|arg| arg == reserved || arg.starts_with(&format!("{reserved}="))),
-            "{reserved} is owned by the prettier wrapper"
-        );
+        if words
+            .iter()
+            .any(|arg| arg == reserved || arg.starts_with(&format!("{reserved}=")))
+        {
+            return Err(io::Error::other(format!(
+                "{reserved} is owned by the prettier wrapper"
+            )));
+        }
     }
-    let cfg = Path::new(bound[0]);
-    assert!(cfg.is_absolute());
-    assert!(cfg.ends_with(suffix));
-    assert!(cfg.exists());
+    let cfg = Path::new(*config);
+    if !(cfg.is_absolute() && cfg.ends_with(suffix) && cfg.exists()) {
+        return Err(io::Error::other("hinted config path is wrong"));
+    }
     Ok(ChildOutput {
         code: Some(0),
         stdout: Vec::new(),
@@ -490,7 +523,7 @@ fn prettier_hinted_config_reaches_the_tool() {
     let findings = backend
         .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
         .expect("diagnosed");
-    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
+    assert_eq!(findings, Vec::<Diagnostic>::new());
 }
 
 #[test]
@@ -505,7 +538,7 @@ fn prettier_external_config_reaches_the_tool() {
     let findings = backend
         .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
         .expect("diagnosed");
-    assert_eq!(findings, [] as [quality_result::proto::Diagnostic; 0]);
+    assert_eq!(findings, Vec::<Diagnostic>::new());
 }
 
 #[test]
@@ -521,11 +554,14 @@ fn prettier_raw_parent_dir_config_never_reaches_the_tool() {
         .diagnose("prettier", "format", &single("src/a.js", "const x = 1;\n"))
         .expect_err("escaping config must fail");
     assert!(format!("{err:?}").contains("escapes scratch"), "{err:?}");
-    let backend = backend_for("prettier", make(), never_spawned);
-    let err = backend
+    let fix_backend = backend_for("prettier", make(), never_spawned);
+    let fix_err = fix_backend
         .apply_fix("prettier", "src/a.js", "const x = 1;\n", "format")
         .expect_err("escaping config must fail in fix too");
-    assert!(format!("{err:?}").contains("escapes scratch"), "{err:?}");
+    assert!(
+        format!("{fix_err:?}").contains("escapes scratch"),
+        "{fix_err:?}"
+    );
 }
 
 #[test]
@@ -547,7 +583,7 @@ fn biome_prettier_identical_output_converges_stable() {
         stage("prettier", &["json"], &["config/data.json"]),
     ];
     let mut initial = BTreeMap::new();
-    initial.insert("config/data.json".to_owned(), "{\"a\":1}\n".to_owned());
+    let _prev = initial.insert("config/data.json".to_owned(), "{\"a\":1}\n".to_owned());
     let agree = |_: &str, _: &str, _: &str| Ok("{\n  \"a\": 1\n}\n".to_owned());
     let (terminal, completed, convergence) = run_convergence(
         &initial,
@@ -569,7 +605,7 @@ fn biome_prettier_conflicting_output_reports_oscillation() {
         stage("prettier", &["javascript"], &["src/app.js"]),
     ];
     let mut initial = BTreeMap::new();
-    initial.insert("src/app.js".to_owned(), "compact\n".to_owned());
+    let _prev = initial.insert("src/app.js".to_owned(), "compact\n".to_owned());
     let normalize = |tool: &str, _: &str, text: &str| {
         if tool == "biome" {
             if text == "tabs\n" {
@@ -611,7 +647,7 @@ fn biome_prettier_reverse_order_reports_oscillation() {
         stage("biome", &["javascript"], &["src/app.js"]),
     ];
     let mut initial = BTreeMap::new();
-    initial.insert("src/app.js".to_owned(), "compact\n".to_owned());
+    let _prev = initial.insert("src/app.js".to_owned(), "compact\n".to_owned());
     let normalize = |tool: &str, _: &str, text: &str| {
         if tool == "biome" {
             if text == "tabs\n" {

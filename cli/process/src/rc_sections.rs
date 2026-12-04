@@ -1,9 +1,43 @@
+#[cfg(test)]
+#[path = "rc_sections_tests.rs"]
+mod rc_sections_tests;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::{MAX_IMPORT_DEPTH, flag_value, import_path, sets_flag, tokenize, unquote};
+use std::env::consts::OS;
 
 const MAX_CONFIG_DEPTH: usize = 32;
+
+const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
+
+pub(in super) struct Line {
+    command: String,
+    config: Option<String>,
+    tokens: Vec<String>,
+}
+
+impl Line {
+    pub(super) fn is_startup(&self) -> bool {
+        self.command == "startup" && self.config.is_none()
+    }
+
+    pub(super) fn is_startup_any(&self) -> bool {
+        self.command == "startup"
+    }
+    pub(super) fn tokens(&self) -> &[String] {
+        &self.tokens
+    }
+}
+
+/// Startup paths.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct StartupPaths {
+    /// Output base.
+    pub output_base: Option<PathBuf>,
+    /// Output user root.
+    pub output_user_root: Option<PathBuf>,
+}
 
 fn levels(command: &str) -> &'static [&'static [&'static str]] {
     match command {
@@ -11,26 +45,6 @@ fn levels(command: &str) -> &'static [&'static [&'static str]] {
         "coverage" => &[&["common", "always"], &["build"], &["test"], &["coverage"]],
         "run" => &[&["common", "always"], &["build"], &["run"]],
         _ => &[&["common", "always"], &["build"]],
-    }
-}
-
-pub(super) struct Line {
-    command: String,
-    config: Option<String>,
-    tokens: Vec<String>,
-}
-
-impl Line {
-    pub(super) fn tokens(&self) -> &[String] {
-        &self.tokens
-    }
-
-    pub(super) fn is_startup(&self) -> bool {
-        self.command == "startup" && self.config.is_none()
-    }
-
-    pub(super) fn is_startup_any(&self) -> bool {
-        self.command == "startup"
     }
 }
 
@@ -58,6 +72,8 @@ fn logical_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Remote execution.
+#[inline]
 pub fn remote_execution(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
@@ -71,12 +87,8 @@ pub fn remote_execution(
     last_value(&options, "--remote_executor").is_some_and(|value| !value.is_empty())
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct StartupPaths {
-    pub output_user_root: Option<PathBuf>,
-    pub output_base: Option<PathBuf>,
-}
-
+/// Startup output paths.
+#[inline]
 pub fn startup_output_paths(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
@@ -90,7 +102,7 @@ pub fn startup_output_paths(
         read_file,
         read_user_rc,
         startup,
-        std::env::consts::OS,
+        OS,
     )
 }
 
@@ -132,8 +144,8 @@ fn startup_output_paths_for_os(
     }
 }
 
-const NESTED_BAZEL_TAG: &str = "resources:nested_bazel";
-
+/// Nested bazel selected.
+#[inline]
 pub fn nested_bazel_selected(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
@@ -166,7 +178,7 @@ pub fn nested_bazel_selected(
     included || !any_included
 }
 
-pub(super) fn load_rc(
+pub(in super) fn load_rc(
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     read_file: &dyn Fn(&Path) -> Option<String>,
@@ -181,19 +193,19 @@ pub(super) fn load_rc(
     lines
 }
 
-pub(super) fn effective_options(lines: &[Line], command: &str, flags: &[String]) -> Vec<String> {
+pub(in super) fn effective_options(lines: &[Line], command: &str, flags: &[String]) -> Vec<String> {
     let levels = levels(command);
     let mut out = Vec::new();
     let mut stack = Vec::new();
     expand(lines, levels, None, &mut stack, &mut out);
     if platform_config_enabled(&out) {
-        expand_config(lines, levels, std::env::consts::OS, &mut stack, &mut out);
+        expand_config(lines, levels, OS, &mut stack, &mut out);
     }
     expand_tokens(lines, levels, flags, &mut stack, &mut out);
     out
 }
 
-pub(super) fn config_names(lines: &[Line]) -> Vec<String> {
+pub(in super) fn config_names(lines: &[Line]) -> Vec<String> {
     let names: std::collections::BTreeSet<&str> = lines
         .iter()
         .filter_map(|line| line.config.as_deref())
@@ -201,13 +213,13 @@ pub(super) fn config_names(lines: &[Line]) -> Vec<String> {
     names.into_iter().map(str::to_owned).collect()
 }
 
-pub(super) fn config_options(lines: &[Line], command: &str, name: &str) -> Vec<String> {
+pub(in super) fn config_options(lines: &[Line], command: &str, name: &str) -> Vec<String> {
     let mut out = Vec::new();
     expand_config(lines, levels(command), name, &mut Vec::new(), &mut out);
     out
 }
 
-pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
+pub(in super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     lines.iter().any(|line| {
         line.tokens
             .iter()
@@ -215,7 +227,7 @@ pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     })
 }
 
-pub(super) fn last_disk_cache(options: &[String]) -> Option<Option<&str>> {
+pub(in super) fn last_disk_cache(options: &[String]) -> Option<Option<&str>> {
     let mut winner = None;
     for (index, option) in options.iter().enumerate() {
         let next = options.get(index + 1).map(String::as_str);
@@ -249,6 +261,8 @@ fn rc_files(
     files
 }
 
+/// Explicit rc files.
+#[inline]
 pub fn explicit_rc_files(
     env_get: &dyn Fn(&str) -> Option<String>,
     startup: &[String],
@@ -398,7 +412,7 @@ fn platform_config_enabled(options: &[String]) -> bool {
     enabled
 }
 
-pub(super) fn last_value<'a>(options: &'a [String], flag: &str) -> Option<&'a str> {
+pub(in super) fn last_value<'a>(options: &'a [String], flag: &str) -> Option<&'a str> {
     let mut value = None;
     for (index, option) in options.iter().enumerate() {
         let next = options.get(index + 1).map(String::as_str);
@@ -408,7 +422,3 @@ pub(super) fn last_value<'a>(options: &'a [String], flag: &str) -> Option<&'a st
     }
     value
 }
-
-#[cfg(test)]
-#[path = "rc_sections_tests.rs"]
-mod rc_sections_tests;

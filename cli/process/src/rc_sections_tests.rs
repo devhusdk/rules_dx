@@ -1,8 +1,15 @@
 use super::*;
 
 use std::collections::HashMap;
+use std::env::consts::OS;
 
 const WS: &str = "/ws";
+
+const HOME_RC: &str = "/home/u/.bazelrc";
+const WS_RC: &str = "/ws/.bazelrc";
+
+const EXTRA_RC: &str = "/rc/extra";
+const REMOTE_RC: &str = "build --remote_executor=grpcs://x\n";
 
 struct Host {
     files: HashMap<PathBuf, String>,
@@ -10,21 +17,20 @@ struct Host {
 }
 
 impl Host {
-    fn new() -> Host {
-        Host {
-            files: HashMap::new(),
-            read_user_rc: true,
-        }
-    }
-
-    fn file(mut self, path: &str, text: &str) -> Host {
+    fn file(mut self, path: &str, text: &str) -> Self {
         self.files.insert(PathBuf::from(path), text.to_owned());
         self
     }
 
-    fn hermetic(mut self) -> Host {
+    fn hermetic(mut self) -> Self {
         self.read_user_rc = false;
         self
+    }
+    fn new() -> Self {
+        Self {
+            files: HashMap::new(),
+            read_user_rc: true,
+        }
     }
 
     fn remote(&self, flags: &[&str]) -> bool {
@@ -50,9 +56,6 @@ impl Host {
         )
     }
 }
-
-const HOME_RC: &str = "/home/u/.bazelrc";
-const WS_RC: &str = "/ws/.bazelrc";
 
 #[test]
 fn an_enabled_config_sets_remote_execution() {
@@ -124,7 +127,7 @@ fn a_test_only_executor_does_not_count() {
 
 #[test]
 fn platform_configs_expand_when_enabled() {
-    let os = std::env::consts::OS;
+    let os = OS;
     let text = format!(
         "common --enable_platform_specific_config\nbuild:{os} --remote_executor=grpc://a\n"
     );
@@ -135,7 +138,7 @@ fn platform_configs_expand_when_enabled() {
 
 #[test]
 fn platform_config_accepts_every_bazel_boolean_spelling() {
-    let os = std::env::consts::OS;
+    let os = OS;
     for on in ["True", "TRUE", "yes", "t", "y", "1"] {
         let text = format!(
             "common --enable_platform_specific_config={on}\nbuild:{os} --remote_executor=grpc://a\n"
@@ -188,9 +191,6 @@ fn split_and_quoted_tokens_parse() {
     let comment = Host::new().file(WS_RC, "# build --remote_executor=grpcs://x\n");
     assert!(!comment.remote(&[]));
 }
-
-const EXTRA_RC: &str = "/rc/extra";
-const REMOTE_RC: &str = "build --remote_executor=grpcs://x\n";
 
 #[test]
 fn a_bazelrc_env_file_sets_remote_execution() {
@@ -273,7 +273,7 @@ fn nested_selected(text: &str) -> bool {
 }
 
 #[test]
-fn test_tag_filters_decide_whether_nested_bazel_tests_run() {
+fn tag_filters_decide_whether_nested_bazel_tests_run() {
     assert!(nested_selected(""));
     assert!(nested_selected("test --test_tag_filters=-exclusive\n"));
     assert!(!nested_selected(

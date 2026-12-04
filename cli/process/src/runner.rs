@@ -1,13 +1,17 @@
+#[cfg(test)]
+#[path = "runner_tests.rs"]
+mod runner_tests;
 use std::fs::File;
 use std::io;
 use std::path::Path;
-use std::time::Duration;
+use core::time::Duration;
 
 use crate::lifecycle::{
     self, CleanupBudget, EnvPolicy, StreamGroup, StreamOutcome, StreamOutput, StreamSpec,
     StreamStdin,
 };
 use crate::{ChildStatus, Runner, stderr_tail};
+use core::convert::AsRef;
 
 const STREAM_CLEANUP: CleanupBudget = CleanupBudget {
     graceful: Duration::from_secs(10),
@@ -15,11 +19,243 @@ const STREAM_CLEANUP: CleanupBudget = CleanupBudget {
     drain: Duration::from_secs(5),
 };
 
+/// Binary runner.
 #[derive(Clone, Copy)]
 pub struct BinaryRunner {
     inherit_stdout: bool,
-    stop: fn() -> Option<i32>,
     on_stop: fn(i32),
+    stop: fn() -> Option<i32>,
+}
+
+impl BinaryRunner {
+    fn child_status(&self, outcome: StreamOutcome) -> Option<ChildStatus> {
+        match outcome {
+            StreamOutcome::Exited(exit) => Some(exit.into()),
+            StreamOutcome::Cancelled { signal } => {
+                (self.on_stop)(signal);
+                Some(ChildStatus::signalled(None))
+            }
+            StreamOutcome::Withdrawn => None,
+        }
+    }
+    /// New.
+    #[inline]
+    pub fn new(inherit_stdout: bool, on_stop: fn(i32)) -> Self {
+        Self {
+            inherit_stdout,
+            stop: crate::interrupted,
+            on_stop,
+        }
+    }
+
+    fn spawn_streamed(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        clear_env: bool,
+    ) -> io::Result<ChildStatus> {
+        let spec = stream_spec(
+            argv,
+            cwd,
+            env,
+            clear_env,
+            self.inherit_stdout,
+            Vec::new(),
+            true,
+        );
+        Ok(self.stream(spec)?.unwrap_or(ChildStatus::signalled(None)))
+    }
+
+    /// Stream.
+    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    pub fn stream(&self, spec: StreamSpec) -> io::Result<Option<ChildStatus>> {
+        let outcome = lifecycle::run_streamed(spec, STREAM_CLEANUP, &self.stop)?;
+        Ok(self.child_status(outcome))
+    }
+}
+
+impl Runner for BinaryRunner {
+    #[inline]
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        crate::disk_space(path).map(|space| space.free)
+    }
+
+    #[inline]
+    fn pinned_tool(&self, var: &str) -> crate::PinnedVar {
+        crate::pinned_env(var)
+    }
+
+    #[inline]
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.spawn_streamed(argv, cwd, env, false)
+    }
+
+    #[inline]
+    fn run_app(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        withdraw: Option<&dyn Fn() -> bool>,
+        held: &[&File],
+    ) -> io::Result<Option<ChildStatus>> {
+        let held = held
+            .iter()
+            .map(|file| file.try_clone())
+            .collect::<io::Result<Vec<File>>>()?;
+        let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, held, false);
+        let Some(withdraw) = withdraw else {
+            return self.stream(spec);
+        };
+        spec.stdin = StreamStdin::Null;
+        spec.group = StreamGroup::Owned;
+        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, withdraw)?;
+        Ok(self.child_status(outcome))
+    }
+    #[inline]
+    fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.spawn_streamed(argv, cwd, env, true)
+    }
+
+    #[inline]
+    fn run_watched(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        watch: &dyn Fn(),
+    ) -> io::Result<ChildStatus> {
+        let spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
+        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, &|| {
+            watch();
+            false
+        })?;
+        watch();
+        Ok(self
+            .child_status(outcome)
+            .unwrap_or(ChildStatus::signalled(None)))
+    }
+
+    #[inline]
+    fn run_withdrawable(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        withdraw: &dyn Fn() -> bool,
+    ) -> io::Result<Option<ChildStatus>> {
+        let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
+        spec.stdin = StreamStdin::Null;
+        spec.group = StreamGroup::Owned;
+        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, withdraw)?;
+        Ok(self.child_status(outcome))
+    }
+
+    #[inline]
+    fn tool_version(&self, path: &Path) -> Option<String> {
+        let version = crate::version_line(path, &self.stop);
+        if version.is_none()
+            && let Some(signal) = (self.stop)()
+        {
+            (self.on_stop)(signal);
+        }
+        version
+    }
+}
+
+/// Holding.
+pub struct Holding<'a> {
+    held: Vec<&'a File>,
+    inner: &'a dyn Runner,
+}
+
+impl<'a> Holding<'a> {
+    /// New.
+    #[inline]
+    pub fn new(inner: &'a dyn Runner, held: Vec<&'a File>) -> Self {
+        Self { inner, held }
+    }
+}
+
+impl Runner for Holding<'_> {
+    #[inline]
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    #[inline]
+    fn pinned_tool(&self, var: &str) -> crate::PinnedVar {
+        self.inner.pinned_tool(var)
+    }
+    #[inline]
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.inner.run(argv, cwd, env)
+    }
+
+    #[inline]
+    fn run_app(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        withdraw: Option<&dyn Fn() -> bool>,
+        held: &[&File],
+    ) -> io::Result<Option<ChildStatus>> {
+        let all: Vec<&File> = self
+            .held
+            .iter()
+            .copied()
+            .chain(held.iter().copied())
+            .collect();
+        self.inner.run_app(argv, cwd, env, withdraw, &all)
+    }
+
+    #[inline]
+    fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.inner.run_hermetic(argv, cwd, env)
+    }
+
+    #[inline]
+    fn run_watched(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        watch: &dyn Fn(),
+    ) -> io::Result<ChildStatus> {
+        self.inner.run_watched(argv, cwd, env, watch)
+    }
+
+    #[inline]
+    fn run_withdrawable(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        withdraw: &dyn Fn() -> bool,
+    ) -> io::Result<Option<ChildStatus>> {
+        self.inner.run_withdrawable(argv, cwd, env, withdraw)
+    }
+
+    #[inline]
+    fn tool_version(&self, path: &Path) -> Option<String> {
+        self.inner.tool_version(path)
+    }
 }
 
 fn stream_spec(
@@ -61,7 +297,7 @@ fn stream_spec(
 }
 
 fn bazel_stderr(argv: &[String], capture: bool) -> StreamOutput {
-    let Some(program) = argv.first().map(std::convert::AsRef::as_ref) else {
+    let Some(program) = argv.first().map(AsRef::as_ref) else {
         return StreamOutput::Inherit;
     };
     if stderr_tail::wanted(program) {
@@ -73,214 +309,3 @@ fn bazel_stderr(argv: &[String], capture: bool) -> StreamOutput {
         StreamOutput::Inherit
     }
 }
-
-impl BinaryRunner {
-    pub fn new(inherit_stdout: bool, on_stop: fn(i32)) -> Self {
-        Self {
-            inherit_stdout,
-            stop: crate::interrupted,
-            on_stop,
-        }
-    }
-
-    pub fn stream(&self, spec: StreamSpec) -> io::Result<Option<ChildStatus>> {
-        let outcome = lifecycle::run_streamed(spec, STREAM_CLEANUP, &self.stop)?;
-        Ok(self.child_status(outcome))
-    }
-
-    fn child_status(&self, outcome: StreamOutcome) -> Option<ChildStatus> {
-        match outcome {
-            StreamOutcome::Exited(exit) => Some(exit.into()),
-            StreamOutcome::Cancelled { signal } => {
-                (self.on_stop)(signal);
-                Some(ChildStatus::signalled(None))
-            }
-            StreamOutcome::Withdrawn => None,
-        }
-    }
-
-    fn spawn_streamed(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        clear_env: bool,
-    ) -> io::Result<ChildStatus> {
-        let spec = stream_spec(
-            argv,
-            cwd,
-            env,
-            clear_env,
-            self.inherit_stdout,
-            Vec::new(),
-            true,
-        );
-        Ok(self.stream(spec)?.unwrap_or(ChildStatus::signalled(None)))
-    }
-}
-
-impl Runner for BinaryRunner {
-    fn run_hermetic(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<ChildStatus> {
-        self.spawn_streamed(argv, cwd, env, true)
-    }
-
-    fn pinned_tool(&self, var: &str) -> crate::PinnedVar {
-        crate::pinned_env(var)
-    }
-
-    fn tool_version(&self, path: &Path) -> Option<String> {
-        let version = crate::version_line(path, &self.stop);
-        if version.is_none()
-            && let Some(signal) = (self.stop)()
-        {
-            (self.on_stop)(signal);
-        }
-        version
-    }
-
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        crate::disk_space(path).map(|space| space.free)
-    }
-
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        self.spawn_streamed(argv, cwd, env, false)
-    }
-
-    fn run_watched(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        watch: &dyn Fn(),
-    ) -> io::Result<ChildStatus> {
-        let spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
-        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, &|| {
-            watch();
-            false
-        })?;
-        watch();
-        Ok(self
-            .child_status(outcome)
-            .unwrap_or(ChildStatus::signalled(None)))
-    }
-
-    fn run_app(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        withdraw: Option<&dyn Fn() -> bool>,
-        held: &[&File],
-    ) -> io::Result<Option<ChildStatus>> {
-        let held = held
-            .iter()
-            .map(|file| file.try_clone())
-            .collect::<io::Result<Vec<File>>>()?;
-        let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, held, false);
-        let Some(withdraw) = withdraw else {
-            return self.stream(spec);
-        };
-        spec.stdin = StreamStdin::Null;
-        spec.group = StreamGroup::Owned;
-        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, withdraw)?;
-        Ok(self.child_status(outcome))
-    }
-
-    fn run_withdrawable(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        withdraw: &dyn Fn() -> bool,
-    ) -> io::Result<Option<ChildStatus>> {
-        let mut spec = stream_spec(argv, cwd, env, false, self.inherit_stdout, Vec::new(), true);
-        spec.stdin = StreamStdin::Null;
-        spec.group = StreamGroup::Owned;
-        let outcome = lifecycle::run_streamed_until(spec, STREAM_CLEANUP, &self.stop, withdraw)?;
-        Ok(self.child_status(outcome))
-    }
-}
-
-pub struct Holding<'a> {
-    inner: &'a dyn Runner,
-    held: Vec<&'a File>,
-}
-
-impl<'a> Holding<'a> {
-    pub fn new(inner: &'a dyn Runner, held: Vec<&'a File>) -> Self {
-        Self { inner, held }
-    }
-}
-
-impl Runner for Holding<'_> {
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        self.inner.run(argv, cwd, env)
-    }
-
-    fn run_watched(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        watch: &dyn Fn(),
-    ) -> io::Result<ChildStatus> {
-        self.inner.run_watched(argv, cwd, env, watch)
-    }
-
-    fn run_hermetic(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<ChildStatus> {
-        self.inner.run_hermetic(argv, cwd, env)
-    }
-
-    fn run_withdrawable(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        withdraw: &dyn Fn() -> bool,
-    ) -> io::Result<Option<ChildStatus>> {
-        self.inner.run_withdrawable(argv, cwd, env, withdraw)
-    }
-
-    fn run_app(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-        withdraw: Option<&dyn Fn() -> bool>,
-        held: &[&File],
-    ) -> io::Result<Option<ChildStatus>> {
-        let all: Vec<&File> = self
-            .held
-            .iter()
-            .copied()
-            .chain(held.iter().copied())
-            .collect();
-        self.inner.run_app(argv, cwd, env, withdraw, &all)
-    }
-
-    fn pinned_tool(&self, var: &str) -> crate::PinnedVar {
-        self.inner.pinned_tool(var)
-    }
-
-    fn tool_version(&self, path: &Path) -> Option<String> {
-        self.inner.tool_version(path)
-    }
-
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-}
-
-#[cfg(test)]
-#[path = "runner_tests.rs"]
-mod runner_tests;

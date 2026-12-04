@@ -1,21 +1,103 @@
+#[cfg(test)]
+#[path = "root_lock_tests.rs"]
+mod root_lock_tests;
 use crate::{BazelHead, Runner};
 use std::io;
 use std::path::Path;
+use std::fs;
+use std::path::PathBuf;
 
+/// Root lock.
 pub const ROOT_LOCK: &str = "MODULE.bazel.lock";
 
+/// Root module.
 pub const ROOT_MODULE: &str = "MODULE.bazel";
 
+/// Crate digest check.
 pub const CRATE_DIGEST_CHECK: &str = "--repo_env=CARGO_BAZEL_DIGEST_CHECK=1";
 
+/// Root lock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RootLock {
+    /// Absent.
     Absent,
-    Unchanged,
+    /// Rewritten.
     Rewritten,
+    /// Unchanged.
+    Unchanged,
 }
 
+/// Freshness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Freshness {
+    /// Absent.
+    Absent,
+    /// Current.
+    Current,
+    /// Stale.
+    /// Stale.
+    /// Stale.
+    /// Stale.
+    /// Stale.
+    Stale { code: i32 },
+}
+
+/// Tidiness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tidiness {
+    /// Absent.
+    Absent,
+    /// Tidied.
+    Tidied,
+    /// Tidy.
+    Tidy,
+    /// Untidy.
+    Untidy,
+}
+
+/// Refresh error.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum RefreshError {
+    /// Exited.
+    /// Exited.
+    /// Exited.
+    /// Exited.
+    /// Exited.
+    #[error("`{argv}` exited {code}")]
+    Exited { argv: String, code: i32 },
+    /// Read.
+    /// Read.
+    /// Read.
+    /// Read.
+    /// Read.
+    #[error("cannot read {path}: {message}")]
+    Read { path: String, message: String },
+    /// Restore.
+    /// Restore.
+    /// Restore.
+    /// Restore.
+    /// Restore.
+    #[error("cannot restore {path}: {message}")]
+    Restore { path: String, message: String },
+    /// Signaled.
+    /// Signaled.
+    /// Signaled.
+    /// Signaled.
+    /// Signaled.
+    #[error("`{argv}` was stopped by a signal")]
+    Signaled { argv: String },
+    /// Spawn.
+    /// Spawn.
+    /// Spawn.
+    /// Spawn.
+    /// Spawn.
+    #[error("cannot run `{argv}`: {message}")]
+    Spawn { argv: String, message: String },
+}
+
+/// Argv.
 #[must_use]
+#[inline]
 pub fn argv(head: &BazelHead) -> Vec<String> {
     mod_deps(head, "update")
 }
@@ -26,37 +108,8 @@ fn mod_deps(head: &BazelHead, mode: &str) -> Vec<String> {
     argv
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Freshness {
-    Absent,
-    Current,
-    Stale { code: i32 },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tidiness {
-    Absent,
-    Tidy,
-    Untidy,
-    Tidied,
-}
-
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum RefreshError {
-    #[error("cannot read {path}: {message}")]
-    Read { path: String, message: String },
-    #[error("cannot restore {path}: {message}")]
-    Restore { path: String, message: String },
-    #[error("cannot run `{argv}`: {message}")]
-    Spawn { argv: String, message: String },
-    #[error("`{argv}` exited {code}")]
-    Exited { argv: String, code: i32 },
-    #[error("`{argv}` was stopped by a signal")]
-    Signaled { argv: String },
-}
-
 fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
-    match std::fs::read(path) {
+    match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(RefreshError::Read {
@@ -66,6 +119,12 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
     }
 }
 
+/// Refresh.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn refresh(
     runner: &dyn Runner,
     workspace: &Path,
@@ -84,7 +143,7 @@ pub fn refresh(
             message: error.to_string(),
         })?;
     match status.code {
-        Some(0) => {}
+        Some(0i32) => {}
         Some(code) => return Err(RefreshError::Exited { argv: joined, code }),
         None => return Err(RefreshError::Signaled { argv: joined }),
     }
@@ -95,6 +154,12 @@ pub fn refresh(
     })
 }
 
+/// Check.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn check(
     runner: &dyn Runner,
     workspace: &Path,
@@ -103,6 +168,12 @@ pub fn check(
     freshness(runner, workspace, &mod_deps(head, "error"))
 }
 
+/// Crate digests.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn crate_digests(
     runner: &dyn Runner,
     workspace: &Path,
@@ -135,7 +206,7 @@ fn freshness(
     }
 }
 
-fn module_files(workspace: &Path) -> Result<Vec<std::path::PathBuf>, RefreshError> {
+fn module_files(workspace: &Path) -> Result<Vec<PathBuf>, RefreshError> {
     let root = workspace.join(ROOT_MODULE);
     let Some(bytes) = read(&root)? else {
         return Ok(Vec::new());
@@ -167,6 +238,12 @@ fn module_files(workspace: &Path) -> Result<Vec<std::path::PathBuf>, RefreshErro
     Ok(paths)
 }
 
+/// Tidy.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn tidy(
     runner: &dyn Runner,
     workspace: &Path,
@@ -189,7 +266,7 @@ pub fn tidy(
     ]);
     let joined = argv.join(" ");
     let ran = runner.run(&argv, workspace, &[]);
-    let keep = apply && matches!(&ran, Ok(status) if status.code == Some(0));
+    let keep = apply && matches!(&ran, Ok(status) if status.code == Some(0i32));
     let mut changed = false;
     for (path, bytes) in &before {
         if read(path)?.as_deref() == Some(bytes.as_slice()) {
@@ -197,7 +274,7 @@ pub fn tidy(
         }
         changed = true;
         if !keep {
-            std::fs::write(path, bytes).map_err(|error| RefreshError::Restore {
+            fs::write(path, bytes).map_err(|error| RefreshError::Restore {
                 path: path.display().to_string(),
                 message: error.to_string(),
             })?;
@@ -215,7 +292,3 @@ pub fn tidy(
         None => Err(RefreshError::Signaled { argv: joined }),
     }
 }
-
-#[cfg(test)]
-#[path = "root_lock_tests.rs"]
-mod root_lock_tests;

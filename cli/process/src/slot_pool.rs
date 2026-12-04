@@ -1,17 +1,44 @@
+#[cfg(test)]
+#[path = "slot_pool_tests.rs"]
+mod slot_pool_tests;
 use std::fs::{File, OpenOptions};
 use std::io;
-use std::ops::Range;
+use core::ops::Range;
 use std::path::{Path, PathBuf};
+use dx_atomic_fs::lease;
+use std::fs;
+use std::fs::TryLockError;
 
+/// Max heap gib.
 pub const MAX_HEAP_GIB: u64 = 18;
 
+/// Unknown memory heap gib.
 pub const UNKNOWN_MEMORY_HEAP_GIB: u64 = 8;
 
+/// Growing servers.
 pub const GROWING_SERVERS: u64 = 2;
 
+/// Bytes per slot.
 pub const BYTES_PER_SLOT: u64 = 3 << 30;
 
+/// Bytes per nested bazel.
+pub const BYTES_PER_NESTED_BAZEL: u64 = 2 << 30;
+
+/// Max slots.
+pub const MAX_SLOTS: usize = 16;
+
+/// Reserve.
+#[derive(Debug, Default)]
+pub struct Reserve {
+    /// Busy.
+    pub busy: Vec<usize>,
+    /// Held.
+    pub held: Vec<File>,
+}
+
+/// Slot heap gib.
 #[must_use]
+#[inline]
 pub fn slot_heap_gib(memory: Option<u64>) -> u64 {
     let Some(bytes) = memory else {
         return UNKNOWN_MEMORY_HEAP_GIB;
@@ -19,37 +46,47 @@ pub fn slot_heap_gib(memory: Option<u64>) -> u64 {
     ((bytes >> 30) / GROWING_SERVERS).clamp(1, MAX_HEAP_GIB)
 }
 
+/// Slot heap arg.
 #[must_use]
+#[inline]
 pub fn slot_heap_arg(memory: Option<u64>) -> String {
     format!("--host_jvm_args=-Xmx{}g", slot_heap_gib(memory))
 }
 
-pub const BYTES_PER_NESTED_BAZEL: u64 = 2 << 30;
-
-pub const MAX_SLOTS: usize = 16;
-
+/// Slot count.
 #[must_use]
+#[inline]
 pub fn slot_count(memory: u64, reserved: u64) -> usize {
     usize::try_from(memory.saturating_sub(reserved) / BYTES_PER_SLOT)
         .unwrap_or(MAX_SLOTS)
         .clamp(1, MAX_SLOTS)
 }
 
+/// Slots dir.
+#[inline]
 pub fn slots_dir(env_get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let cache = crate::user_cache_dir(env_get)?;
     Some(cache.join("dx").join("slots"))
 }
 
+/// Slot path.
 #[must_use]
+#[inline]
 pub fn slot_path(dir: &Path, index: usize) -> PathBuf {
     dir.join(format!("slot-{index}.lock"))
 }
 
+/// Lock slot.
+#[inline]
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
 pub fn lock_slot(path: &Path, shared: bool) -> io::Result<Option<File>> {
     let locked = if shared {
-        dx_atomic_fs::lease::try_lock_file_shared(path, true)
+        lease::try_lock_file_shared(path, true)
     } else {
-        dx_atomic_fs::lease::try_lock_file(path, true)
+        lease::try_lock_file(path, true)
     };
     let error = match locked {
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => error,
@@ -68,8 +105,8 @@ pub fn lock_slot(path: &Path, shared: bool) -> io::Result<Option<File>> {
     };
     match locked {
         Ok(()) => Ok(Some(file)),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(_)) => Err(error), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 8104
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(_)) => Err(error), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 8104
     }
 }
 
@@ -81,10 +118,12 @@ fn tightest(total: Option<u64>, limit: Option<u64>) -> Option<u64> {
     }
 }
 
+/// Available memory.
 #[cfg(target_os = "linux")]
 #[must_use]
+#[inline]
 pub fn available_memory() -> Option<u64> {
-    let total = std::fs::read_to_string("/proc/meminfo")
+    let total = fs::read_to_string("/proc/meminfo")
         .ok()
         .and_then(|text| parse_meminfo(&text));
     tightest(total, cgroup_limit())
@@ -105,25 +144,31 @@ pub fn available_memory() -> Option<u64> {
     None
 }
 
+/// Parse meminfo.
 #[must_use]
+#[inline]
 pub fn parse_meminfo(text: &str) -> Option<u64> {
     let line = text.lines().find(|line| line.starts_with("MemTotal:"))?;
     let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
     kib.checked_mul(1024)
 }
 
+/// Parse cgroup limit.
 #[must_use]
+#[inline]
 pub fn parse_cgroup_limit(text: &str) -> Option<u64> {
-    text.trim().parse().ok().filter(|value| *value < 1 << 62)
+    text.trim().parse().ok().filter(|value| *value < 1 << 62i32)
 }
 
 #[cfg(target_os = "linux")]
 fn cgroup_limit() -> Option<u64> {
-    let own = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+    let own = fs::read_to_string("/proc/self/cgroup").ok()?;
     cgroup_limit_in(&own, Path::new("/sys/fs/cgroup"))
 }
 
+/// Cgroup limit in.
 #[must_use]
+#[inline]
 pub fn cgroup_limit_in(own: &str, root: &Path) -> Option<u64> {
     let v2 = own
         .lines()
@@ -152,7 +197,7 @@ fn walk_limit(base: &Path, relative: &str, file: &str) -> Option<u64> {
     let mut dir = base.join(relative.trim_start_matches('/'));
     let mut limit: Option<u64> = None;
     loop {
-        let found = std::fs::read_to_string(dir.join(file))
+        let found = fs::read_to_string(dir.join(file))
             .ok()
             .and_then(|text| parse_cgroup_limit(&text));
         limit = match (limit, found) {
@@ -165,22 +210,20 @@ fn walk_limit(base: &Path, relative: &str, file: &str) -> Option<u64> {
     }
 }
 
+/// Reserve range.
 #[must_use]
+#[inline]
 pub fn reserve_range(memory: u64, servers: u64) -> Range<usize> {
     let reserved = servers.saturating_mul(BYTES_PER_NESTED_BAZEL);
     slot_count(memory, reserved)..slot_count(memory, 0)
 }
 
-#[derive(Debug, Default)]
-pub struct Reserve {
-    pub held: Vec<File>,
-    pub busy: Vec<usize>,
-}
-
+/// Hold reserve.
 #[must_use]
+#[inline]
 pub fn hold_reserve(dir: &Path, range: Range<usize>) -> Reserve {
     let mut reserve = Reserve::default();
-    if range.is_empty() || std::fs::create_dir_all(dir).is_err() {
+    if range.is_empty() || fs::create_dir_all(dir).is_err() {
         reserve.busy.extend(range);
         return reserve;
     }
@@ -192,7 +235,3 @@ pub fn hold_reserve(dir: &Path, range: Range<usize>) -> Reserve {
     }
     reserve
 }
-
-#[cfg(test)]
-#[path = "slot_pool_tests.rs"]
-mod slot_pool_tests;

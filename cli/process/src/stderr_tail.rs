@@ -1,127 +1,3 @@
-use std::io::{self, IsTerminal, Write};
-use std::sync::Mutex;
-
-const KEEP_BYTES: usize = 256 * 1024;
-
-static TAIL: Mutex<Vec<u8>> = Mutex::new(Vec::new());
-
-#[cfg(test)]
-pub(crate) fn tail_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-pub(crate) fn clear() {
-    TAIL.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clear();
-}
-
-pub fn last_bazel_stderr() -> String {
-    let tail = TAIL
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    String::from_utf8_lossy(&tail).into_owned()
-}
-
-pub(crate) fn wanted(program: &std::ffi::OsStr) -> bool {
-    let name = std::path::Path::new(program)
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .unwrap_or("");
-    name.starts_with("bazel")
-}
-
-pub(crate) fn copy_wanted(program: &std::ffi::OsStr) -> bool {
-    copy_on(program, io::stderr().is_terminal(), cfg!(unix))
-}
-
-pub(crate) fn copy_on(program: &std::ffi::OsStr, terminal: bool, unix: bool) -> bool {
-    wanted(program) && (unix || !terminal)
-}
-
-pub(crate) fn keep_terminal_ui(argv: &[String]) -> Vec<String> {
-    let columns = terminal_columns();
-    let no_color = no_color(
-        std::env::var_os("NO_COLOR"),
-        crate::rc::current().rc_color.chosen(argv),
-    );
-    keep_ui(argv, columns, no_color)
-}
-
-fn no_color(env: Option<std::ffi::OsString>, rc_chose_color: bool) -> bool {
-    env.is_some_and(|value| !value.is_empty()) && !rc_chose_color
-}
-
-fn keep_ui(argv: &[String], columns: Option<u16>, no_color: bool) -> Vec<String> {
-    let command = argv.iter().skip(1).position(|arg| !arg.starts_with('-'));
-    let chosen = |flag: &str| {
-        argv.iter()
-            .take_while(|arg| *arg != "--")
-            .any(|arg| arg.starts_with(flag))
-    };
-    let (Some(command), Some(columns)) = (command.map(|at| at + 1), columns) else {
-        return argv.to_vec();
-    };
-    if !argv.first().is_some_and(|program| wanted(program.as_ref())) {
-        return argv.to_vec();
-    }
-    let mut out = argv.iter().take(command + 1).cloned().collect::<Vec<_>>();
-    if !chosen("--isatty") {
-        out.push("--isatty=1".to_owned());
-    }
-    if !chosen("--terminal_columns") {
-        out.push(format!("--terminal_columns={columns}"));
-    }
-    if no_color && !chosen("--color") {
-        out.push("--color=no".to_owned());
-    }
-    out.extend(argv.iter().skip(command + 1).cloned());
-    out
-}
-
-#[cfg(unix)]
-fn terminal_columns() -> Option<u16> {
-    if !io::stderr().is_terminal() {
-        return None;
-    }
-    Some(match dx_os_sys::tty::columns(io::stderr()) {
-        Ok(columns) if columns > 0 => columns,
-        Ok(_) | Err(_) => 80,
-    })
-}
-
-#[cfg(not(unix))]
-fn terminal_columns() -> Option<u16> {
-    None
-}
-
-pub(crate) struct Tee;
-
-impl Write for Tee {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let written = io::stderr().write(buf)?;
-        push(buf.get(..written).unwrap_or(buf));
-        Ok(written)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        io::stderr().flush()
-    }
-}
-
-pub(crate) fn push(bytes: &[u8]) {
-    let mut tail = TAIL
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    tail.extend_from_slice(bytes);
-    if tail.len() > KEEP_BYTES {
-        let drop = tail.len() - KEEP_BYTES;
-        tail.drain(..drop);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,15 +92,146 @@ mod tests {
 
     #[test]
     fn windows_consoles_are_not_copied() {
-        let bazel = std::ffi::OsStr::new("bazel");
+        let bazel = OsStr::new("bazel");
         assert!(!copy_on(bazel, true, false));
         assert!(copy_on(bazel, true, true));
         assert!(copy_on(bazel, false, false));
-        assert!(!copy_on(std::ffi::OsStr::new("git"), false, true));
+        assert!(!copy_on(OsStr::new("git"), false, true));
     }
 
     #[test]
     fn only_bazel_programs_are_copied() {
-        assert!(!wanted(std::ffi::OsStr::new("/usr/bin/git")));
+        assert!(!wanted(OsStr::new("/usr/bin/git")));
+    }
+}
+use std::io::{self, IsTerminal as _, Write};
+use std::sync::Mutex;
+use crate::rc;
+use dx_os_sys::tty;
+use std::env;
+use std::ffi::OsStr;
+use std::ffi::OsString;
+use std::path::Path;
+use std::sync::PoisonError;
+
+const KEEP_BYTES: usize = 256 * 1024;
+
+static TAIL: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+pub(in crate) struct Tee;
+
+impl Write for Tee {
+    fn flush(&mut self) -> io::Result<()> {
+        io::stderr().flush()
+    }
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let written = io::stderr().write(buf)?;
+        push(buf.get(..written).unwrap_or(buf));
+        Ok(written)
+    }
+}
+
+#[cfg(test)]
+pub(in crate) fn tail_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(in crate) fn clear() {
+    TAIL.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
+}
+
+/// Last bazel stderr.
+#[inline]
+pub fn last_bazel_stderr() -> String {
+    let tail = TAIL
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    String::from_utf8_lossy(&tail).into_owned()
+}
+
+pub(in crate) fn wanted(program: &OsStr) -> bool {
+    let name = Path::new(program)
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    name.starts_with("bazel")
+}
+
+pub(in crate) fn copy_wanted(program: &OsStr) -> bool {
+    copy_on(program, io::stderr().is_terminal(), cfg!(unix))
+}
+
+pub(in crate) fn copy_on(program: &OsStr, terminal: bool, unix: bool) -> bool {
+    wanted(program) && (unix || !terminal)
+}
+
+pub(in crate) fn keep_terminal_ui(argv: &[String]) -> Vec<String> {
+    let columns = terminal_columns();
+    let no_color = no_color(
+        env::var_os("NO_COLOR"),
+        rc::current().rc_color.chosen(argv),
+    );
+    keep_ui(argv, columns, no_color)
+}
+
+fn no_color(env: Option<OsString>, rc_chose_color: bool) -> bool {
+    env.is_some_and(|value| !value.is_empty()) && !rc_chose_color
+}
+
+fn keep_ui(argv: &[String], columns: Option<u16>, no_color: bool) -> Vec<String> {
+    let command = argv.iter().skip(1).position(|arg| !arg.starts_with('-'));
+    let chosen = |flag: &str| {
+        argv.iter()
+            .take_while(|arg| *arg != "--")
+            .any(|arg| arg.starts_with(flag))
+    };
+    let (Some(command), Some(columns)) = (command.map(|at| at + 1), columns) else {
+        return argv.to_vec();
+    };
+    if !argv.first().is_some_and(|program| wanted(program.as_ref())) {
+        return argv.to_vec();
+    }
+    let mut out = argv.iter().take(command + 1).cloned().collect::<Vec<_>>();
+    if !chosen("--isatty") {
+        out.push("--isatty=1".to_owned());
+    }
+    if !chosen("--terminal_columns") {
+        out.push(format!("--terminal_columns={columns}"));
+    }
+    if no_color && !chosen("--color") {
+        out.push("--color=no".to_owned());
+    }
+    out.extend(argv.iter().skip(command + 1).cloned());
+    out
+}
+
+#[cfg(unix)]
+fn terminal_columns() -> Option<u16> {
+    if !io::stderr().is_terminal() {
+        return None;
+    }
+    Some(match tty::columns(io::stderr()) {
+        Ok(columns) if columns > 0 => columns,
+        Ok(_) | Err(_) => 80,
+    })
+}
+
+#[cfg(not(unix))]
+fn terminal_columns() -> Option<u16> {
+    None
+}
+
+pub(in crate) fn push(bytes: &[u8]) {
+    let mut tail = TAIL
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    tail.extend_from_slice(bytes);
+    if tail.len() > KEEP_BYTES {
+        let drop = tail.len() - KEEP_BYTES;
+        tail.drain(..drop);
     }
 }

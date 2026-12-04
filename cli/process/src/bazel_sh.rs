@@ -3,12 +3,17 @@ use std::path::Path;
 
 const UNIX_ROOT_ARG: &str = "-Dbazel.windows_unix_root=";
 
+/// Bazel sh.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BazelSh {
+    /// Keep.
     Keep,
+    /// Unset.
     Unset,
 }
 
+/// Explicit bazel sh.
+#[inline]
 pub fn explicit_bazel_sh(
     get: &dyn Fn(&str) -> Option<OsString>,
     read: &dyn Fn(&Path) -> Option<Vec<u8>>,

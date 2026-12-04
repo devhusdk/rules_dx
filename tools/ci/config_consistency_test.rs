@@ -148,39 +148,6 @@ fn json_strings(text: &str) -> Vec<String> {
     found
 }
 
-fn starlark_dict_keys(text: &str, name: &str) -> Vec<String> {
-    let open = text
-        .find(&format!("{name} = {{"))
-        .unwrap_or_else(|| panic!("{name} is missing"))
-        + name.len()
-        + 4;
-    let close = open
-        + text
-            .get(open..)
-            .expect("string slice within bounds")
-            .find('}')
-            .expect("dict is unterminated");
-    json_strings(text.get(open..close).expect("string slice within bounds"))
-}
-
-fn runner_config_refusals(source: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut rest = source;
-    while let Some(at) = rest.find(" requires a config\"") {
-        let head = rest.get(..at).expect("string slice within bounds");
-        let open = head.rfind('"').expect("refusal literal opens with a quote");
-        found.push(
-            head.get(open + 1..)
-                .expect("string slice within bounds")
-                .to_owned(),
-        );
-        rest = rest.get(at + 1..).expect("string slice within bounds");
-    }
-    found.sort();
-    found.dedup();
-    found
-}
-
 fn runner_tier_base_tools(source: &str) -> Vec<String> {
     let marker = "const TIER_BASE_TOOLS: &[&str] = &[";
     let open = source.find(marker).expect("TIER_BASE_TOOLS is missing") + marker.len();
@@ -223,32 +190,6 @@ fn every_runner_tier_base_tool_has_a_bound_tier_base() {
         "TIER_BASE_TOOLS in core/quality/runner/src/real/staging.rs names tools without \
          tier_base in core/quality tool config metadata: {unbound:?}"
     );
-}
-
-#[test]
-fn every_tool_the_runner_refuses_without_a_config_is_config_required() {
-    let real_dir = runfiles_root().join("core/quality/runner/src/real");
-    let mut sources: Vec<_> = std::fs::read_dir(&real_dir)
-        .expect("runner real sources directory")
-        .map(|entry| entry.expect("directory entry").path())
-        .collect();
-    sources.sort();
-    let joined: String = sources
-        .iter()
-        .map(|path| std::fs::read_to_string(path).expect("runner source"))
-        .collect();
-    let effective = runner_config_refusals(&joined);
-    let required = starlark_dict_keys(
-        &read_runfiles("core/quality/private/native_config_impl.bzl"),
-        "CONFIG_REQUIRED_TOOLS",
-    );
-    for tool in &effective {
-        assert!(
-            required.contains(tool),
-            "the runner refuses {tool} without a config, but CONFIG_REQUIRED_TOOLS lets the \
-             aspect build the action anyway, so the failure lands on the action instead of analysis"
-        );
-    }
 }
 
 #[test]

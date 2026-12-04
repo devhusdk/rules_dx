@@ -35,7 +35,7 @@ mod tests {
         }
 
         fn write(&mut self, path: &str, data: &[u8]) {
-            self.files.insert(PathBuf::from(path), data.to_vec());
+            drop(self.files.insert(PathBuf::from(path), data.to_vec()));
         }
     }
 
@@ -83,7 +83,7 @@ mod tests {
                 && self
                     .gh_policy
                     .as_ref()
-                    .is_none_or(|p| *p == (identity, issuer))
+                    .is_none_or(|policy| *policy == (identity, issuer))
         }
 
         fn have(&self, bin: &str) -> bool {
@@ -161,9 +161,9 @@ mod tests {
         fake
     }
 
-    fn flag_value<'a>(argv: &'a [String], flag: &str) -> Option<&'a str> {
+    fn flag_value<'argv>(argv: &'argv [String], flag: &str) -> Option<&'argv str> {
         let at = argv.iter().position(|arg| arg == flag)?;
-        argv.get(at + 1).map(String::as_str)
+        argv.get(at.saturating_add(1)).map(String::as_str)
     }
 
     #[test]
@@ -241,9 +241,9 @@ mod tests {
         ] {
             let mut argv: Vec<String> = base.iter().map(ToString::to_string).collect();
             let pos = argv.iter().position(|arg| arg == flag).expect("flag");
-            argv.drain(pos..pos + 2);
-            let err = parse_args(&argv).expect_err("missing rejected");
-            assert!(err.0.contains(want), "want {want}, got {}", err.0);
+            drop(argv.drain(pos..pos.saturating_add(2)));
+            let err2 = parse_args(&argv).expect_err("missing rejected");
+            assert!(err2.0.contains(want), "want {want}, got {}", err2.0);
         }
         let sbom_only = [
             "dx_verify",
@@ -261,7 +261,7 @@ mod tests {
         .iter()
         .map(ToString::to_string)
         .collect::<Vec<_>>();
-        assert!(parse_args(&sbom_only).is_err());
+        drop(parse_args(&sbom_only).expect_err("rejected"));
         let notice_only = [
             "dx_verify",
             "--binary",
@@ -278,7 +278,7 @@ mod tests {
         .iter()
         .map(ToString::to_string)
         .collect::<Vec<_>>();
-        assert!(parse_args(&notice_only).is_err());
+        drop(parse_args(&notice_only).expect_err("rejected"));
     }
 
     #[test]
@@ -296,10 +296,10 @@ mod tests {
         let args = valid_args();
         let mut fake = valid_fake();
         fake.write("/tmp/dx-fake", b"tampered");
-        assert!(verify(&args, &fake).is_err());
-        let mut fake = valid_fake();
-        fake.cosign_ok = false;
-        assert!(verify(&args, &fake).is_err());
+        drop(verify(&args, &fake).expect_err("rejected"));
+        let mut fake2 = valid_fake();
+        fake2.cosign_ok = false;
+        drop(verify(&args, &fake2).expect_err("rejected"));
     }
 
     #[test]
@@ -330,7 +330,7 @@ mod tests {
         let out = verify(&args, &fake).expect("sbom valid");
         assert!(out.contains("SBOM publisher-identity OK"));
         fake.write("/tmp/sbom", b"tampered-sbom");
-        assert!(verify(&args, &fake).is_err());
+        drop(verify(&args, &fake).expect_err("rejected"));
     }
 
     fn notice_manifest_text() -> String {
@@ -420,11 +420,11 @@ mod tests {
             write_signed_notice(fake, extra.as_bytes());
         });
         assert!(err.contains("NOTICE missing words"), "got {err}");
-        let err = notice_err(|fake| {
+        let err2 = notice_err(|fake| {
             let edited = notice_text().replacen("do not edit.", "do not edit. More.", 1);
             write_signed_notice(fake, edited.as_bytes());
         });
-        assert!(err.contains("outside the audited entries"), "got {err}");
+        assert!(err2.contains("outside the audited entries"), "got {err2}");
     }
 
     #[test]
@@ -436,37 +436,37 @@ mod tests {
             err.to_string().contains("--notice needs --notice-bundle"),
             "got {err}"
         );
-        let mut argv = base_argv();
-        argv.extend(["--notice-bundle", "/nb"].map(str::to_owned));
-        let err = parse_args(&argv).expect_err("unpaired bundle");
+        let mut argv2 = base_argv();
+        argv2.extend(["--notice-bundle", "/nb"].map(str::to_owned));
+        let err2 = parse_args(&argv2).expect_err("unpaired bundle");
         assert!(
-            err.to_string().contains("--notice-bundle needs --notice"),
-            "got {err}"
+            err2.to_string().contains("--notice-bundle needs --notice"),
+            "got {err2}"
         );
 
-        let err = notice_err(|fake| fake.write("/tmp/NOTICE.bundle", b"bundle-for-wrong"));
-        assert!(err.contains("NOTICE verification failed"), "got {err}");
+        let err3 = notice_err(|fake| fake.write("/tmp/NOTICE.bundle", b"bundle-for-wrong"));
+        assert!(err3.contains("NOTICE verification failed"), "got {err3}");
         let (mut request, mut fake) = notice_fake();
         request.attestation = "/tmp/dx-fake.attestation".to_owned();
         request.owner = "owner".to_owned();
         fake.write("/tmp/dx-fake.attestation", b"attestation-bytes");
         fake.absent = vec!["cosign"];
         fake.gh_ok = true;
-        let err = verify(&request, &fake)
+        let err4 = verify(&request, &fake)
             .expect_err("no cosign for NOTICE")
             .to_string();
-        assert!(err.contains("needs cosign"), "got {err}");
-        let err = notice_err(|fake| {
-            fake.files.remove(Path::new("/tmp/NOTICE.bundle"));
+        assert!(err4.contains("needs cosign"), "got {err4}");
+        let err5 = notice_err(|notice| {
+            drop(notice.files.remove(Path::new("/tmp/NOTICE.bundle")));
         });
-        assert!(err.contains("notice bundle not found"), "got {err}");
+        assert!(err5.contains("notice bundle not found"), "got {err5}");
 
-        let (request, mut fake) = notice_fake();
-        fake.write("/tmp/NOTICE", &[0xff]);
-        let err = verify(&request, &fake)
+        let (request2, mut fake2) = notice_fake();
+        fake2.write("/tmp/NOTICE", &[0xff]);
+        let err6 = verify(&request2, &fake2)
             .expect_err("bad signature")
             .to_string();
-        assert!(err.contains("NOTICE verification failed"), "got {err}");
+        assert!(err6.contains("NOTICE verification failed"), "got {err6}");
     }
 
     #[test]
@@ -477,12 +477,12 @@ mod tests {
             .expect_err("missing text")
             .to_string();
         assert!(err.contains("missing-notice-text"), "got {err}");
-        let (request, mut fake) = notice_fake();
-        write_signed_notice(&mut fake, b"tampered notice\n");
-        let err = verify(&request, &fake)
+        let (request2, mut fake2) = notice_fake();
+        write_signed_notice(&mut fake2, b"tampered notice\n");
+        let err2 = verify(&request2, &fake2)
             .expect_err("tampered notice")
             .to_string();
-        assert!(err.contains("NOTICE"), "got {err}");
+        assert!(err2.contains("NOTICE"), "got {err2}");
     }
 
     fn base_argv() -> Vec<String> {
@@ -554,50 +554,50 @@ mod tests {
             assert!(err.contains(want), "want {want}, got {err}");
         };
         let mut fake = valid_fake();
-        fake.files.remove(Path::new("/tmp/dx-fake"));
+        drop(fake.files.remove(Path::new("/tmp/dx-fake")));
         check(valid_args(), fake, "binary not found");
-        let mut fake = valid_fake();
-        fake.files.remove(Path::new("/tmp/dx-fake.bundle"));
-        check(valid_args(), fake, "bundle not found");
+        let mut fake2 = valid_fake();
+        drop(fake2.files.remove(Path::new("/tmp/dx-fake2.bundle")));
+        check(valid_args(), fake2, "bundle not found");
         let mut request = valid_args();
-        request.attestation = "/tmp/dx-fake.attestation".to_owned();
+        request.attestation = "/tmp/dx-fake2.attestation".to_owned();
         check(request, valid_fake(), "attestation not found");
-        let mut request = valid_args();
-        request.sbom = "/tmp/sbom".to_owned();
-        check(request, valid_fake(), "sbom not found");
-        let mut request = valid_args();
-        request.sbom = "/tmp/sbom".to_owned();
-        request.sbom_bundle = "/tmp/sbom.bundle".to_owned();
-        let mut fake = valid_fake();
-        fake.write("/tmp/sbom", b"sbom-bytes");
-        check(request, fake, "sbom bundle not found");
-        let mut request = valid_args();
-        request.notice = "/tmp/NOTICE".to_owned();
-        check(request, valid_fake(), "notice not found");
-        let mut request = valid_args();
-        request.notice = "/tmp/NOTICE".to_owned();
-        request.notice_manifest = "/tmp/inventory.txt".to_owned();
-        let mut fake = valid_fake();
-        fake.write("/tmp/NOTICE", b"NOTICE for //demo:root\n");
-        check(request, fake, "notice manifest not found");
-        let mut request = valid_args();
-        request.notice = "/tmp/NOTICE".to_owned();
-        request.notice_manifest = "/tmp/inventory.txt".to_owned();
-        request.notice_bundle = "/tmp/NOTICE.bundle".to_owned();
-        let mut fake = valid_fake();
-        fake.write("/tmp/NOTICE", b"NOTICE for //demo:root\n");
-        fake.write("/tmp/inventory.txt", b"# empty\n");
-        check(request, fake, "notice bundle not found");
-        let mut fake = valid_fake();
-        fake.write("/tmp/dx-fake.bundle", b"");
-        check(valid_args(), fake, "bundle is empty");
-        let fake = valid_fake();
-        assert!(!fake.cosign_verify(
+        let mut request2 = valid_args();
+        request2.sbom = "/tmp/sbom".to_owned();
+        check(request2, valid_fake(), "sbom not found");
+        let mut request3 = valid_args();
+        request3.sbom = "/tmp/sbom".to_owned();
+        request3.sbom_bundle = "/tmp/sbom.bundle".to_owned();
+        let mut fake3 = valid_fake();
+        fake3.write("/tmp/sbom", b"sbom-bytes");
+        check(request3, fake3, "sbom bundle not found");
+        let mut request4 = valid_args();
+        request4.notice = "/tmp/NOTICE".to_owned();
+        check(request4, valid_fake(), "notice not found");
+        let mut request5 = valid_args();
+        request5.notice = "/tmp/NOTICE".to_owned();
+        request5.notice_manifest = "/tmp/inventory.txt".to_owned();
+        let mut fake4 = valid_fake();
+        fake4.write("/tmp/NOTICE", b"NOTICE for //demo:root\n");
+        check(request5, fake4, "notice manifest not found");
+        let mut request6 = valid_args();
+        request6.notice = "/tmp/NOTICE".to_owned();
+        request6.notice_manifest = "/tmp/inventory.txt".to_owned();
+        request6.notice_bundle = "/tmp/NOTICE.bundle".to_owned();
+        let mut fake5 = valid_fake();
+        fake5.write("/tmp/NOTICE", b"NOTICE for //demo:root\n");
+        fake5.write("/tmp/inventory.txt", b"# empty\n");
+        check(request6, fake5, "notice bundle not found");
+        let mut fake6 = valid_fake();
+        fake6.write("/tmp/dx-fake6.bundle", b"");
+        check(valid_args(), fake6, "bundle is empty");
+        let fake7 = valid_fake();
+        assert!(!fake7.cosign_verify(
             "cosign",
             Path::new("/tmp/missing.bundle"),
             "ID",
             "ISS",
-            Path::new("/tmp/dx-fake")
+            Path::new("/tmp/dx-fake7")
         ));
     }
 
@@ -628,32 +628,41 @@ mod tests {
             .expect_err("owner required")
             .to_string();
         assert!(err.contains("--owner OWNER is required"), "got {err}");
-        let err = verify(&attestation_args(), &attestation_fake(false, false))
+        let err2 = verify(&attestation_args(), &attestation_fake(false, false))
             .expect_err("attestation rejected")
             .to_string();
-        assert!(err.contains("attestation verification failed"), "got {err}");
+        assert!(
+            err2.contains("attestation verification failed"),
+            "got {err2}"
+        );
         let mut wrong_signer = attestation_fake(false, true);
         wrong_signer.gh_policy = Some(("OTHER", "ISSUER"));
-        let err = verify(&attestation_args(), &wrong_signer)
+        let err3 = verify(&attestation_args(), &wrong_signer)
             .expect_err("identity mismatch")
             .to_string();
-        assert!(err.contains("attestation verification failed"), "got {err}");
+        assert!(
+            err3.contains("attestation verification failed"),
+            "got {err3}"
+        );
         let mut wrong_issuer = attestation_fake(false, true);
         wrong_issuer.gh_policy = Some(("IDENT", "OTHER"));
-        verify(&attestation_args(), &wrong_issuer).expect_err("issuer mismatch");
+        drop(verify(&attestation_args(), &wrong_issuer).expect_err("issuer mismatch"));
         let mut right_signer = attestation_fake(false, true);
         right_signer.gh_policy = Some(("IDENT", "ISSUER"));
-        verify(&attestation_args(), &right_signer).expect("policy forwarded");
+        drop(verify(&attestation_args(), &right_signer).expect("policy forwarded"));
         let mut with_sbom = attestation_args();
         with_sbom.sbom = "/tmp/sbom".to_owned();
         with_sbom.sbom_bundle = "/tmp/sbom.bundle".to_owned();
         let mut fake = attestation_fake(false, true);
         fake.write("/tmp/sbom", b"sbom-bytes");
         fake.write("/tmp/sbom.bundle", b"sbom-bundle");
-        let err = verify(&with_sbom, &fake)
+        let err4 = verify(&with_sbom, &fake)
             .expect_err("no cosign for sbom")
             .to_string();
-        assert!(err.contains("SBOM verification needs cosign"), "got {err}");
+        assert!(
+            err4.contains("SBOM verification needs cosign"),
+            "got {err4}"
+        );
     }
 
     #[test]
@@ -684,70 +693,70 @@ mod tests {
             .expect_err("field count")
             .to_string();
         assert!(err.contains("want 6 '|' fields"), "got {err}");
-        let err = verify_notice(&notice, &format!(" |cargo|1.0.0|MIT|demo.txt|{digest}\n"))
+        let err2 = verify_notice(&notice, &format!(" |cargo|1.0.0|MIT|demo.txt|{digest}\n"))
             .expect_err("no package")
             .to_string();
-        assert!(err.contains("must be non-empty"), "got {err}");
-        let err = verify_notice(
+        assert!(err2.contains("must be non-empty"), "got {err2}");
+        let err3 = verify_notice(
             &notice,
             &format!("demo-lib-a||1.0.0|MIT|demo.txt|{digest}\n"),
         )
         .expect_err("no set")
         .to_string();
-        assert!(err.contains("must be non-empty"), "got {err}");
-        let err =
+        assert!(err3.contains("must be non-empty"), "got {err3}");
+        let err4 =
             verify_notice(&notice, "demo-lib-a|cargo|1.0.0|MIT||\n").expect_err("no text file");
         assert!(
             matches!(
-                err,
+                err4,
                 InstallError::Notice(dx_release_tools::NoticeTextError::NoText { entry: _ })
             ),
-            "got {err:?}"
+            "got {err4:?}"
         );
-        let err = err.to_string();
-        assert!(err.contains("missing-notice-text"), "got {err}");
-        let err = verify_notice(
+        let err5 = err4.to_string();
+        assert!(err5.contains("missing-notice-text"), "got {err5}");
+        let err6 = verify_notice(
             &notice,
             &format!("demo-lib-a|cargo|1.0.0|MIT|../demo.txt|{digest}\n"),
         )
         .expect_err("unsafe text path")
         .to_string();
-        assert!(err.contains("text '../demo.txt'"), "got {err}");
-        let err = verify_notice(
+        assert!(err6.contains("text '../demo.txt'"), "got {err6}");
+        let err7 = verify_notice(
             &notice,
             &format!("{manifest}demo-lib-a|cargo|1.0.0|MIT|other/demo.txt|{digest}\n"),
         )
         .expect_err("duplicate identity")
         .to_string();
         assert!(
-            err.contains("duplicate entry demo-lib-a@1.0.0 (MIT) [cargo]"),
-            "got {err}"
+            err7.contains("duplicate entry demo-lib-a@1.0.0 (MIT) [cargo]"),
+            "got {err7}"
         );
-        let err = verify_notice("NOTICE for //demo:root\n", "# no packages\n")
+        let err8 = verify_notice("NOTICE for //demo:root\n", "# no packages\n")
             .expect_err("empty manifest");
         assert!(
             matches!(
-                err,
+                err8,
                 InstallError::Notice(dx_release_tools::NoticeTextError::NoEntries)
             ),
-            "got {err:?}"
+            "got {err8:?}"
         );
         assert_eq!(
-            err.to_string(),
+            err8.to_string(),
             "dx_verify: notice manifest lists no packages; refusing empty NOTICE"
         );
-        let err = verify_notice("NOTICE for //demo:root\n", manifest).expect_err("missing entry");
+        let err9 = verify_notice("NOTICE for //demo:root\n", manifest).expect_err("missing entry");
         assert!(
             matches!(
-                err,
+                err9,
                 InstallError::Notice(dx_release_tools::NoticeTextError::MissingHeader {
                     header: _
                 })
             ),
-            "got {err:?}"
+            "got {err9:?}"
         );
         assert_eq!(
-            err.to_string(),
+            err9.to_string(),
             "dx_verify: NOTICE missing entry header '=== demo-lib-a 1.0.0 (MIT) [cargo] ===' (fail closed before install)"
         );
     }
@@ -760,28 +769,31 @@ mod tests {
             .expect_err("empty notice")
             .to_string();
         assert!(err.contains("notice is empty"), "got {err}");
-        let (request, mut fake) = notice_fake();
-        fake.write("/tmp/inventory.txt", &[0xff, 0xfe]);
-        let err = verify(&request, &fake)
+        let (request2, mut fake2) = notice_fake();
+        fake2.write("/tmp/inventory.txt", &[0xff, 0xfe]);
+        let err2 = verify(&request2, &fake2)
             .expect_err("manifest not utf-8")
             .to_string();
-        assert!(err.contains("notice manifest not readable"), "got {err}");
-        let (request, mut fake) = notice_fake();
-        write_signed_notice(&mut fake, &[0xff]);
-        let err = verify(&request, &fake).expect_err("notice not utf-8");
+        assert!(err2.contains("notice manifest not readable"), "got {err2}");
+        let (request3, mut fake3) = notice_fake();
+        write_signed_notice(&mut fake3, &[0xff]);
+        let err3 = verify(&request3, &fake3).expect_err("notice not utf-8");
         assert!(
             matches!(
-                err,
+                err3,
                 InstallError::Unreadable {
                     input: "notice",
                     path: _,
                     source: _
                 }
             ),
-            "{err:?}"
+            "{err3:?}"
         );
-        assert!(Error::source(&err).is_some());
-        assert!(err.to_string().contains("notice not readable"), "got {err}");
+        assert!(Error::source(&err3).is_some());
+        assert!(
+            err3.to_string().contains("notice not readable"),
+            "got {err3}"
+        );
     }
 
     #[test]
@@ -802,10 +814,10 @@ mod tests {
             verifier.sha256_file(&file).expect("hash"),
             dx_digest::sha256_hex(b"standalone-dx-bytes-v1")
         );
-        assert!(
+        drop(
             verifier
                 .sha256_file(&scratch.path().join("missing"))
-                .is_err()
+                .expect_err("rejected"),
         );
         assert_eq!(
             verifier.read_text(&file).expect("read"),
@@ -832,21 +844,29 @@ mod tests {
     )]
     fn system_verifier_bin_names_follow_env_overrides() {
         if let Some(raw) = env::var_os("DX_INSTALL_VERIFY_CHILD") {
-            let raw = raw.to_string_lossy().into_owned();
-            let (mode, sentinel) = raw.split_once(':').expect("mode:path");
+            let raw2 = raw.to_string_lossy().into_owned();
+            let (mode, sentinel) = raw2.split_once(':').expect("mode:path");
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { env::set_var("DX_VERIFY_COSIGN", "pinned-cosign") };
+            unsafe {
+                env::set_var("DX_VERIFY_COSIGN", "pinned-cosign");
+            }
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { env::set_var("DX_VERIFY_GH", "pinned-gh") };
+            unsafe {
+                env::set_var("DX_VERIFY_GH", "pinned-gh");
+            }
             let verifier = SystemVerifier;
             assert_eq!(verifier.cosign_bin(), "pinned-cosign");
             assert_eq!(verifier.gh_bin(), "pinned-gh");
             assert!(mode != "panic", "intentional child failure");
             fs::write(sentinel, b"ok").expect("sentinel");
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { env::remove_var("DX_VERIFY_COSIGN") };
+            unsafe {
+                env::remove_var("DX_VERIFY_COSIGN");
+            }
             // SAFETY: the process is single-threaded here or the env lock is held.
-            unsafe { env::remove_var("DX_VERIFY_GH") };
+            unsafe {
+                env::remove_var("DX_VERIFY_GH");
+            }
             return;
         }
         let verifier = SystemVerifier;
@@ -896,7 +916,7 @@ mod tests {
     }
 }
 
-use std::fmt;
+use core::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -1126,6 +1146,7 @@ pub trait Verifier {
 }
 
 /// System verifier.
+#[derive(Debug, Clone, Copy)]
 pub struct SystemVerifier;
 
 impl Verifier for SystemVerifier {
@@ -1203,7 +1224,7 @@ pub fn parse_args(argv: &[String]) -> Result<VerifyArgs, ArgsError> {
     let mut parsed = VerifyArgs::default();
     let mut i = 1;
     while let Some(flag) = argv.get(i) {
-        let value = argv.get(i + 1).cloned().unwrap_or_default();
+        let value = argv.get(i.saturating_add(1)).cloned().unwrap_or_default();
         let slot = match flag.as_str() {
             "--binary" => &mut parsed.binary,
             "--bundle" => &mut parsed.bundle,
@@ -1232,7 +1253,7 @@ pub fn parse_args(argv: &[String]) -> Result<VerifyArgs, ArgsError> {
             }
         };
         *slot = value;
-        i += 2;
+        i = i.saturating_add(2);
     }
     check_required(&parsed)?;
     Ok(parsed)
@@ -1350,8 +1371,8 @@ fn spawn_success(argv: &[String]) -> bool {
         return false;
     };
     let mut command = Command::new(binary);
-    command.args(rest);
-    capture::run_captured(&mut command, SPAWN_TIMEOUT).is_ok_and(|out| out.success())
+    let configured = command.args(rest);
+    capture::run_captured(configured, SPAWN_TIMEOUT).is_ok_and(|out| out.success())
 }
 
 fn exe_available(bin: &str) -> bool {
@@ -1411,13 +1432,13 @@ pub fn verify(request: &VerifyArgs, verifier: &dyn Verifier) -> Result<String, I
     let binary = PathBuf::from(&request.binary);
     let bundle = PathBuf::from(&request.bundle);
     check_inputs(request, verifier, &binary, &bundle)?;
-    out.push_str(&format!("dx_verify: trust root {TRUST_ROOT} (Sigstore TUF public-good; verifiers bootstrapped from the trust root, never alongside the binary)\n"));
+    out.extend([format!("dx_verify: trust root {TRUST_ROOT} (Sigstore TUF public-good; verifiers bootstrapped from the trust root, never alongside the binary)\n")]);
     let method = verify_binary(request, verifier, &binary, &bundle, &mut out)?;
     verify_sbom(request, verifier, &mut out)?;
     verify_notice_files(request, verifier, &mut out)?;
-    out.push_str(&format!(
+    out.extend([format!(
         "dx_verify: OK (verified via {method}; nothing installed, binary never executed)\n"
-    ));
+    )]);
     Ok(out)
 }
 
@@ -1432,16 +1453,16 @@ fn verify_binary(
     let gh = verifier.gh_bin();
     let method: &'static str;
     if verifier.have(&cosign) {
-        out.push_str(&format!(
+        out.extend([format!(
             "dx_verify: verifying {} against bundle via {cosign} verify-blob\n",
             binary.display()
-        ));
+        )]);
         if verifier.cosign_verify(&cosign, bundle, &request.identity, &request.issuer, binary) {
             method = "cosign";
-            out.push_str(&format!(
+            out.extend([format!(
                 "dx_verify: cosign publisher-identity OK (identity={} issuer={})\n",
                 request.identity, request.issuer
-            ));
+            )]);
         } else {
             return Err(InstallError::CosignFailed);
         }
@@ -1449,10 +1470,10 @@ fn verify_binary(
         if request.owner.is_empty() {
             return Err(InstallError::OwnerRequired);
         }
-        out.push_str(&format!(
+        out.extend([format!(
             "dx_verify: verifying {} against attestation via {gh} attestation verify\n",
             binary.display()
-        ));
+        )]);
         let attestation = PathBuf::from(&request.attestation);
         if verifier.gh_verify(
             &gh,
@@ -1463,10 +1484,10 @@ fn verify_binary(
             &request.owner,
         ) {
             method = "gh-attestation";
-            out.push_str(&format!(
+            out.extend([format!(
                 "dx_verify: attestation publisher-identity OK (identity={} issuer={} owner={})\n",
                 request.identity, request.issuer, request.owner
-            ));
+            )]);
         } else {
             return Err(InstallError::AttestationFailed);
         }
@@ -1491,10 +1512,10 @@ fn verify_sbom(
                 cosign,
             });
         }
-        out.push_str(&format!(
+        out.extend([format!(
             "dx_verify: verifying SBOM {} via {cosign} verify-blob\n",
             sbom.display()
-        ));
+        )]);
         if verifier.cosign_verify(
             &cosign,
             &sbom_bundle,
@@ -1525,10 +1546,10 @@ fn verify_notice_files(
                 cosign,
             });
         }
-        out.push_str(&format!(
+        out.extend([format!(
             "dx_verify: verifying NOTICE {} via {cosign} verify-blob\n",
             notice_path.display()
-        ));
+        )]);
         if verifier.cosign_verify(
             &cosign,
             &notice_bundle,
@@ -1542,10 +1563,10 @@ fn verify_notice_files(
         }
         let manifest_path = PathBuf::from(&request.notice_manifest);
         let unreadable = |input, path: &str| {
-            let path = path.to_owned();
+            let path2 = path.to_owned();
             move |source| InstallError::Unreadable {
                 input,
-                path,
+                path: path2,
                 source,
             }
         };
@@ -1559,7 +1580,7 @@ fn verify_notice_files(
             .read_text(&manifest_path)
             .map_err(unreadable("notice manifest", &request.notice_manifest))?;
         let count = verify_notice(&notice_text, &manifest_text)?;
-        out.push_str(&format!("dx_verify: NOTICE OK ({count} entries bundled)\n"));
+        out.extend([format!("dx_verify: NOTICE OK ({count} entries bundled)\n")]);
     }
     Ok(())
 }

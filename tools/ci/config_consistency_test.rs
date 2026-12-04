@@ -911,3 +911,66 @@ fn every_ci_bazel_config_is_defined_for_the_command_it_reaches() {
         undefined.join("\n")
     );
 }
+
+/// Options that put a value into the test configuration. Under a `test`-only section they make
+/// test rules analyse differently from `dx build`, so every switch between the two re-analyses.
+const TEST_CONFIGURATION_OPTIONS: &[&str] = &["--test_env"];
+
+/// `test` and its `test:<config>` sections, as opposed to `build`, which `test` inherits from.
+fn is_test_only_section(section: &str) -> bool {
+    section == "test" || section.starts_with("test:")
+}
+
+fn test_only_configuration_options(rc: &str) -> Vec<String> {
+    let mut offenders = Vec::new();
+    for line in rc.lines() {
+        let line = line.trim();
+        let Some((section, rest)) = line.split_once(char::is_whitespace) else {
+            continue;
+        };
+        if !is_test_only_section(section) {
+            continue;
+        }
+        for word in rest.split_whitespace() {
+            let word = word.trim_matches(['\'', '"']);
+            let name = word.split_once('=').map_or(word, |(name, _)| name);
+            if TEST_CONFIGURATION_OPTIONS.contains(&name) {
+                offenders.push(line.to_owned());
+            }
+        }
+    }
+    offenders
+}
+
+#[test]
+fn test_only_rc_sections_do_not_change_the_configuration() {
+    let rc = format!("{}\n{}", read_runfiles(".bazelrc"), preset_text());
+    let mut offenders = test_only_configuration_options(&rc);
+    for (name, _) in &ci_documents() {
+        for script in ci_workflow::strings(name).unwrap() {
+            for (_, line) in user_bazelrc_lines(&script) {
+                offenders.extend(test_only_configuration_options(&line));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "set these under `build` (test inherits it); a test-only section gives test rules a \
+         different configuration than build, so dx test and dx build each re-analyse:\n{}",
+        offenders.join("\n")
+    );
+}
+
+#[test]
+fn test_only_configuration_options_are_found_structurally() {
+    let rc = "build --test_env=A=1\ntest --test_env=B=2\ntest:ci '--test_env=C=3'\n\
+              test --test_output=errors\n# test --test_env=D=4\ntest --test_env E=5\n";
+    assert_eq!(
+        test_only_configuration_options(rc),
+        [
+            "test --test_env=B=2",
+            "test:ci '--test_env=C=3'",
+            "test --test_env E=5"
+        ]
+    );
+}

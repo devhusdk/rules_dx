@@ -126,7 +126,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
  
      ghc_version = [int(x) for x in hs.toolchain.version.split(".")]
      if dynamic_file:
-@@ -346,6 +366,8 @@ def _prepare_cabal_inputs(
+@@ -344,6 +364,8 @@ def _prepare_cabal_inputs(
          "--extra-include-dirs=" + d
          for d in direct_include_dirs.to_list()
      ] + _uniquify(["--extra-lib-dirs=" + d for d in direct_lib_dirs])
@@ -135,7 +135,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      if with_profiling:
          extra_args.append("--enable-profiling")
  
-@@ -367,7 +389,7 @@ def _prepare_cabal_inputs(
+@@ -365,7 +387,7 @@ def _prepare_cabal_inputs(
          runghc_args = runghc_args,
          extra_args = extra_args,
          path_args = path_args,
@@ -144,7 +144,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          generate_paths_module = generate_paths_module,
          ghc_version = ghc_version,
          cabal_basename = cabal.basename,
-@@ -479,6 +501,7 @@ def _haskell_cabal_library_impl(ctx):
+@@ -477,6 +499,7 @@ def _haskell_cabal_library_impl(ctx):
      cc = cc_interop_info(
          ctx,
          override_cc_toolchain = hs.tools_config.maybe_exec_cc_toolchain,
@@ -152,7 +152,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      )
  
      is_empty = False
-@@ -573,6 +596,7 @@ def _haskell_cabal_library_impl(ctx):
+@@ -571,6 +594,7 @@ def _haskell_cabal_library_impl(ctx):
                  sibling = cabal,
              )
      attr_tools = [tool[DefaultInfo].files_to_run for tool in ctx.attr.tools]
@@ -160,7 +160,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      c = _prepare_cabal_inputs(
          hs,
          cc,
-@@ -595,6 +619,7 @@ def _haskell_cabal_library_impl(ctx):
+@@ -593,6 +617,7 @@ def _haskell_cabal_library_impl(ctx):
          package_database = package_database,
          verbose = ctx.attr.verbose,
          is_library = True,
@@ -168,7 +168,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          generate_paths_module = ctx.attr.generate_paths_module,
          dynamic_file = dynamic_library,
          transitive_haddocks = _gather_transitive_haddocks(ctx.attr.deps) if with_haddock else depset([]),
-@@ -623,16 +648,18 @@ def _haskell_cabal_library_impl(ctx):
+@@ -621,16 +646,18 @@ def _haskell_cabal_library_impl(ctx):
          paths.append(c.env["PATH"])
      paths.extend([t.executable.dirname for t in attr_tools])
      c.env["PATH"] = join_path_list(hs.toolchain.is_windows, paths)
@@ -188,7 +188,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          mnemonic = "HaskellCabalLibrary",
          progress_message = "HaskellCabalLibrary {}".format(hs.label),
      )
-@@ -802,12 +829,38 @@ haskell_cabal_library = rule(
+@@ -800,12 +827,38 @@ haskell_cabal_library = rule(
          ),
          "_llvm_ar": attr.label(
              cfg = "exec",
@@ -228,7 +228,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          "verbose": attr.bool(
              default = True,
              doc = "Whether to show the output of the build",
-@@ -829,7 +882,7 @@ haskell_cabal_library = rule(
+@@ -827,7 +880,7 @@ haskell_cabal_library = rule(
          "@rules_haskell//haskell:toolchain",
          "@rules_python//python:toolchain_type",
      ],
@@ -237,7 +237,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      doc = """\
  Use Cabal to build a library.
  
-@@ -870,6 +923,7 @@ def _haskell_cabal_binary_impl(ctx):
+@@ -868,6 +921,7 @@ def _haskell_cabal_binary_impl(ctx):
      cc = cc_interop_info(
          ctx,
          override_cc_toolchain = hs.tools_config.maybe_exec_cc_toolchain,
@@ -245,7 +245,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      )
  
      ignore_setup = False
-@@ -922,6 +976,7 @@ def _haskell_cabal_binary_impl(ctx):
+@@ -920,6 +974,7 @@ def _haskell_cabal_binary_impl(ctx):
          sibling = cabal,
      )
      attr_tools = [tool[DefaultInfo].files_to_run for tool in ctx.attr.tools]
@@ -253,7 +253,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      c = _prepare_cabal_inputs(
          hs,
          cc,
-@@ -943,6 +998,7 @@ def _haskell_cabal_binary_impl(ctx):
+@@ -941,6 +996,7 @@ def _haskell_cabal_binary_impl(ctx):
          runghc = ctx.executable._runghc,
          package_database = package_database,
          verbose = ctx.attr.verbose,
@@ -261,7 +261,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          generate_paths_module = ctx.attr.generate_paths_module,
          dynamic_file = binary,
          transitive_haddocks = _gather_transitive_haddocks(ctx.attr.deps) if hs.tools_config.supports_haddock else depset([]),
-@@ -955,10 +1011,11 @@ def _haskell_cabal_binary_impl(ctx):
+@@ -953,10 +1009,11 @@ def _haskell_cabal_binary_impl(ctx):
          hs.toolchain.is_windows,
          [_python_dir(ctx)] + ([c.env["PATH"]] if "PATH" in c.env else []),
      )
@@ -274,7 +274,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          outputs = [
              package_database,
              binary,
-@@ -968,6 +1025,7 @@ def _haskell_cabal_binary_impl(ctx):
+@@ -966,6 +1023,7 @@ def _haskell_cabal_binary_impl(ctx):
                  [c.cabal_wrapper, ctx.executable._runghc, hs.toolchain.cc_wrapper.as_tool] +
                  hs.tools_config.tools_for_ghc,
          env = c.env,
@@ -282,7 +282,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          mnemonic = "HaskellCabalBinary",
          progress_message = "HaskellCabalBinary {}".format(hs.label),
      )
-@@ -1068,12 +1126,38 @@ haskell_cabal_binary = rule(
+@@ -1066,12 +1124,38 @@ haskell_cabal_binary = rule(
          ),
          "_llvm_ar": attr.label(
              cfg = "exec",
@@ -322,7 +322,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          "verbose": attr.bool(
              default = True,
              doc = "Whether to show the output of the build",
-@@ -1083,7 +1167,7 @@ haskell_cabal_binary = rule(
+@@ -1081,7 +1165,7 @@ haskell_cabal_binary = rule(
          "@rules_haskell//haskell:toolchain",
          "@rules_python//python:toolchain_type",
      ],
@@ -346,10 +346,106 @@ diff --git a/haskell/cc.bzl b/haskell/cc.bzl
  
      if hs.toolchain.is_windows and hs.toolchain.numeric_version >= [9, 4, 1]:
          pass
+diff --git a/haskell/experimental/private/module.bzl b/haskell/experimental/private/module.bzl
+--- a/haskell/experimental/private/module.bzl
++++ b/haskell/experimental/private/module.bzl
+@@ -298,8 +298,8 @@ def _build_haskell_module(
+         # assume `otool` and `install_name_tool` are available at the same location as `ar`
+         ar_bindir = paths.dirname(cc.tools.ar)
+ 
+-        args.add(paths.join(ar_bindir, "otool"), format = "-pgmotool=%s")
+-        args.add(paths.join(ar_bindir, "install_name_tool"), format = "-pgminstall_name_tool=%s")
++        args.add(paths.join(ar_bindir, "llvm-otool"), format = "-pgmotool=%s")
++        args.add(paths.join(ar_bindir, "llvm-install-name-tool"), format = "-pgminstall_name_tool=%s")
+ 
+     if plugin_infos and not enable_th:
+         # For #1681. These suppresses bogus warnings about missing libraries which
+diff --git a/haskell/private/actions/compile.bzl b/haskell/private/actions/compile.bzl
+--- a/haskell/private/actions/compile.bzl
++++ b/haskell/private/actions/compile.bzl
+@@ -128,8 +128,8 @@ def _compilation_defaults(
+         ar_bindir = paths.dirname(cc.tools.ar)
+ 
+         compile_flags += [
+-            "-pgmotool=" + paths.join(ar_bindir, "otool"),
+-            "-pgminstall_name_tool=" + paths.join(ar_bindir, "install_name_tool"),
++            "-pgmotool=" + paths.join(ar_bindir, "llvm-otool"),
++            "-pgminstall_name_tool=" + paths.join(ar_bindir, "llvm-install-name-tool"),
+         ]
+ 
+     package_ids = []
+diff --git a/haskell/private/actions/link.bzl b/haskell/private/actions/link.bzl
+--- a/haskell/private/actions/link.bzl
++++ b/haskell/private/actions/link.bzl
+@@ -90,17 +90,15 @@ def darwin_flags_for_linking_indirect_cc_deps(hs, cc, posix, basename, dynamic):
+     # -p     Don't sort; display in symbol-table order.
+     # -U     Don't display undefined symbols.
+     hs.actions.run_shell(
+-        inputs = cc_dynamic_libs,
++        inputs = depset(cc_dynamic_libs, transitive = [cc.files]),
+         outputs = [linker_flags_file],
+         command = """
+         touch {out}
+         for lib in {solibs}; do
+-            {nm} -Ujpg "$lib" | {head} -1 | {sed} 's/^/-u /' >> {out}
++            {nm} -Ujpg "$lib" | {{ IFS= read -r s && printf -- '-u %s\\n' "$s"; }} >> {out}
+         done
+         """.format(
+-            nm = cc.tools.nm,
+-            head = posix.commands["head"],
+-            sed = posix.commands["sed"],
++            nm = cc.tools.nm or "/usr/bin/nm",
+             solibs = " ".join(["\"" + lib.path + "\"" for lib in cc_dynamic_libs]),
+             out = linker_flags_file.path,
+         ),
+@@ -140,8 +138,8 @@ def link_binary(
+         # assume `otool` and `install_name_tool` are available at the same location as `ar`
+         ar_bindir = paths.dirname(cc.tools.ar)
+ 
+-        args.add(paths.join(ar_bindir, "otool"), format = "-pgmotool=%s")
+-        args.add(paths.join(ar_bindir, "install_name_tool"), format = "-pgminstall_name_tool=%s")
++        args.add(paths.join(ar_bindir, "llvm-otool"), format = "-pgmotool=%s")
++        args.add(paths.join(ar_bindir, "llvm-install-name-tool"), format = "-pgminstall_name_tool=%s")
+ 
+     args.add_all(hs.toolchain.ghcopts)
+     args.add_all(compiler_flags)
+@@ -339,6 +337,8 @@ def link_library_static(hs, cc, _posix, _dep_info, object_files, my_pkg_id, with
+     # See https://github.com/tweag/rules_haskell/issues/2299
+     if hs.toolchain.is_windows:
+         args.add_all(["qcL", static_library])
++    elif hs.toolchain.is_darwin:
++        args.add_all(["-static", "-o", static_library])
+     else:
+         args.add_all(["qc", static_library])
+     args.add_all(object_files)
+@@ -395,8 +395,8 @@ def link_library_dynamic(hs, cc, posix, dep_info, extra_srcs, object_files, my_p
+         # assume `otool` and `install_name_tool` are available at the same location as `ar`
+         ar_bindir = paths.dirname(cc.tools.ar)
+ 
+-        args.add(paths.join(ar_bindir, "otool"), format = "-pgmotool=%s")
+-        args.add(paths.join(ar_bindir, "install_name_tool"), format = "-pgminstall_name_tool=%s")
++        args.add(paths.join(ar_bindir, "llvm-otool"), format = "-pgmotool=%s")
++        args.add(paths.join(ar_bindir, "llvm-install-name-tool"), format = "-pgminstall_name_tool=%s")
+ 
+     args.add_all(hs.toolchain.ghcopts)
+     args.add_all(compiler_flags)
 diff --git a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
 --- a/haskell/private/cc_wrapper.py.tpl
 +++ b/haskell/private/cc_wrapper.py.tpl
-@@ -163,6 +163,9 @@ class Args:
+@@ -83,10 +83,10 @@ WORKSPACE = "{:workspace:}"
+ CC = os.environ.get("CC_WRAPPER_CC_PATH", "{:cc:}")
+ PLATFORM = os.environ.get("CC_WRAPPER_PLATFORM", "{:platform:}")
+ CPU = os.environ.get("CC_WRAPPER_CPU", "{:cpu:}")
+-INSTALL_NAME_TOOL = "{:bindir:}/install_name_tool"
++INSTALL_NAME_TOOL = "/usr/bin/install_name_tool"
+ CODESIGN = "{:bindir:}/codesign"
+ CODESIGN_ALLOCATE = "{:bindir:}/codesign_allocate"
+-OTOOL = "{:bindir:}/otool"
++OTOOL = "/usr/bin/otool"
+ 
+ 
+ def main():
+@@ -155,6 +155,9 @@ class Args:
  
          self.args = list(self._handle_args(args))
  
@@ -359,7 +455,7 @@ diff --git a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.t
          if self.linking:
              if is_temporary_output(self.output):
                  # GHC with Template Haskell or tools like hsc2hs builds
-@@ -599,7 +602,8 @@ def link(output, libraries, rpaths, args, library_paths=(), missing_library_path
+@@ -569,7 +572,8 @@ def link(output, libraries, rpaths, args):
      """
      if is_darwin():
          # Reserve space in load commands for later replacement.

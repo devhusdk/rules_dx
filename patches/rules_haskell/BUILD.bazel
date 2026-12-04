@@ -7,6 +7,7 @@ exports_files([
     "cabal_mingw_transition.patch",
     "cc_toolchain_config_info.patch",
     "coverage_wrapper_no_report.patch",
+    "prune_dropped_files.patch",
     "hermetic_haskell.patch",
     "cabal_llvm_ar.patch",
     "cc_wrapper_darwin_ffi.patch",

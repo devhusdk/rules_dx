@@ -1278,6 +1278,7 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_haskell:coverage_wrapper_no_report.patch",
+        "//patches/rules_haskell:prune_dropped_files.patch",
         "//patches/rules_haskell:hermetic_haskell.patch",
         "//patches/rules_haskell:cabal_rules.patch",
         "//patches/rules_haskell:cabal_mingw_transition.patch",

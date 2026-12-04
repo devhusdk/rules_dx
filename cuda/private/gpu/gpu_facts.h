@@ -2,6 +2,7 @@
 #define DX_CUDA_TESTING_GPU_FACTS_H_
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace dx_gpu {
@@ -46,18 +47,34 @@ struct Verdict {
   std::string reason;
 };
 
-std::string DeclaredError(const Declared &declared);
+std::string_view DeclaredError(const Declared &declared);
 
 Verdict CheckDevice(const Probe &probe, const Declared &declared);
 
 Verdict Classify(const Probe &probe, const Declared &declared);
 
-Check Compare(const char *name, const float *want, const float *got, int n,
-              double abs_tol, double rel_tol);
+struct Samples {
+  const float *want;
+  const float *got;
+  int n;
+};
+
+struct Tolerance {
+  double abs;
+  double rel;
+};
+
+Check Compare(const char *name, const Samples &samples,
+              const Tolerance &tolerance);
 
 std::string CudaVersion(int encoded);
 
-std::string CallError(const char *call, const char *name, int status);
+struct CudaError {
+  const char *name;
+  int status;
+};
+
+std::string CallError(const char *call, const CudaError &error);
 
 int LinkedRuntime(bool read_ok, int reported, int linked);
 

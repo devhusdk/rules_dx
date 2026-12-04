@@ -1238,7 +1238,7 @@ pub fn write_text(path: &Path, text: &str) {
 mod tests {
     use super::*;
     use core::time::Duration;
-    use core::time::Instant;
+    use std::time::Instant;
     use std::env;
     use std::env::consts::EXE_SUFFIX;
     use std::fs;

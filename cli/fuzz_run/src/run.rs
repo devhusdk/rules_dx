@@ -1,7 +1,7 @@
 use core::time::Duration;
-use core::time::Instant;
-use core::time::SystemTime;
-use core::time::UNIX_EPOCH;
+use std::time::Instant;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 use dx_error::stdio;
 use std::collections::hash_map::RandomState;
 use std::env;

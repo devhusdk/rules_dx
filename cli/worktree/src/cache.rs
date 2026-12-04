@@ -1,3 +1,5 @@
+use std::fs;
+use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -21,7 +23,7 @@ fn tagged_children(dir: &Path, skip: &[&str]) -> Vec<PathBuf> {
     if !is_real_dir(dir) {
         return Vec::new();
     }
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
     entries
@@ -38,16 +40,16 @@ fn tagged_children(dir: &Path, skip: &[&str]) -> Vec<PathBuf> {
 }
 
 fn is_real_dir(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
 }
 
 fn tagged(dir: &Path) -> bool {
     let tag = dir.join(TAG_NAME);
-    if !std::fs::symlink_metadata(&tag).is_ok_and(|meta| meta.is_file()) {
+    if !fs::symlink_metadata(&tag).is_ok_and(|meta| meta.is_file()) {
         return false;
     }
     let mut head = vec![0; TAG_SIGNATURE.len()];
-    std::fs::File::open(&tag)
+    File::open(&tag)
         .and_then(|mut file| file.read_exact(&mut head))
         .is_ok()
         && head == TAG_SIGNATURE
@@ -56,10 +58,12 @@ fn tagged(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::path::PathBuf;
 
     fn tag(dir: &Path) {
-        std::fs::create_dir_all(dir).unwrap();
-        std::fs::write(
+        fs::create_dir_all(dir).unwrap();
+        fs::write(
             dir.join(TAG_NAME),
             "Signature: 8a477f597d28d172789f06886806bc55\n# cache\n",
         )
@@ -71,7 +75,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let dx = temp.path().join(".dx");
         tag(&dx.join("launcher"));
-        std::fs::create_dir_all(dx.join("plain")).unwrap();
+        fs::create_dir_all(dx.join("plain")).unwrap();
         assert_eq!(slot_caches(temp.path()), vec![dx.join("launcher")]);
     }
 
@@ -79,11 +83,11 @@ mod tests {
     fn ignores_wrong_signature_and_short_tags() {
         let temp = tempfile::tempdir().unwrap();
         let dx = temp.path().join(".dx");
-        std::fs::create_dir_all(dx.join("a")).unwrap();
-        std::fs::write(dx.join("a").join(TAG_NAME), "Signature: nope").unwrap();
-        std::fs::create_dir_all(dx.join("b")).unwrap();
-        std::fs::write(dx.join("b").join(TAG_NAME), "Sig").unwrap();
-        assert_eq!(slot_caches(temp.path()), [] as [std::path::PathBuf; 0]);
+        fs::create_dir_all(dx.join("a")).unwrap();
+        fs::write(dx.join("a").join(TAG_NAME), "Signature: nope").unwrap();
+        fs::create_dir_all(dx.join("b")).unwrap();
+        fs::write(dx.join("b").join(TAG_NAME), "Sig").unwrap();
+        assert_eq!(slot_caches(temp.path()), [] as [PathBuf; 0]);
     }
 
     #[test]
@@ -93,7 +97,7 @@ mod tests {
         for name in state::LOCAL_ENTRIES {
             tag(&state::local_dir(temp.path()).join(name));
         }
-        assert_eq!(slot_caches(temp.path()), [] as [std::path::PathBuf; 0]);
+        assert_eq!(slot_caches(temp.path()), [] as [PathBuf; 0]);
     }
 
     #[test]
@@ -112,7 +116,7 @@ mod tests {
     fn does_not_descend_below_children() {
         let temp = tempfile::tempdir().unwrap();
         tag(&temp.path().join(".dx").join("a").join("b"));
-        assert_eq!(slot_caches(temp.path()), [] as [std::path::PathBuf; 0]);
+        assert_eq!(slot_caches(temp.path()), [] as [PathBuf; 0]);
     }
 
     #[cfg(unix)]
@@ -122,17 +126,14 @@ mod tests {
         let real = temp.path().join("elsewhere");
         tag(&real);
         let dx = temp.path().join("slot").join(".dx");
-        std::fs::create_dir_all(&dx).unwrap();
+        fs::create_dir_all(&dx).unwrap();
         std::os::unix::fs::symlink(&real, dx.join("link")).unwrap();
-        assert_eq!(
-            slot_caches(&temp.path().join("slot")),
-            [] as [std::path::PathBuf; 0]
-        );
+        assert_eq!(slot_caches(&temp.path().join("slot")), [] as [PathBuf; 0]);
 
         let other = temp.path().join("other");
-        std::fs::create_dir_all(&other).unwrap();
+        fs::create_dir_all(&other).unwrap();
         std::os::unix::fs::symlink(real.parent().unwrap(), other.join(".dx")).unwrap();
         tag(&real.join("c"));
-        assert_eq!(slot_caches(&other), [] as [std::path::PathBuf; 0]);
+        assert_eq!(slot_caches(&other), [] as [PathBuf; 0]);
     }
 }

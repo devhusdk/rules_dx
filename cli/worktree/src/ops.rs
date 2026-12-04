@@ -1,6 +1,12 @@
+use core::cmp::Reverse;
+use core::time::Duration;
+use dx_atomic_fs::lease::ExclusiveLease;
 use std::ffi::OsStr;
+use std::fs;
+use std::fs::File;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time;
 
 use super::WorktreeError;
 use super::cache;
@@ -15,22 +21,29 @@ const STALE_AFTER_SECS: u64 = 30 * 24 * 60 * 60;
 const EXTERNAL_GRACE_SECS: u64 = 24 * 60 * 60;
 const FREE_LOCK_REASON: &str = "dx: free";
 
+/// The `State` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
+    /// The `Held` variant.
     Held,
+    /// The `Free` variant.
     Free,
+    /// The `Reclaimable` variant.
     Reclaimable,
+    /// The `External` variant.
     External,
 }
 
 impl State {
+    /// The `name` function.
     #[must_use]
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
-            State::Held => "held",
-            State::Free => "free",
-            State::Reclaimable => "reclaimable",
-            State::External => "external",
+            Self::Held => "held",
+            Self::Free => "free",
+            Self::Reclaimable => "reclaimable",
+            Self::External => "external",
         }
     }
 }
@@ -41,26 +54,40 @@ enum Start {
     Remote,
 }
 
+/// The `AddRequest` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddRequest {
+    /// The `branch` field.
     pub branch: String,
+    /// The `create` field.
     pub create: Option<String>,
+    /// The `force` field.
     pub force: bool,
+    /// The `unclaimed` field.
     pub unclaimed: bool,
 }
 
+/// The `Added` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Added {
+    /// The `slot` field.
     pub slot: u32,
+    /// The `path` field.
     pub path: PathBuf,
+    /// The `reused` field.
     pub reused: bool,
+    /// The `base` field.
     pub base: Option<String>,
+    /// The `warnings` field.
     pub warnings: Vec<Warning>,
 }
 
+/// The `Warning` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warning {
+    /// The `code` field.
     pub code: &'static str,
+    /// The `message` field.
     pub message: String,
 }
 
@@ -71,118 +98,186 @@ pub(crate) struct Reclaim {
     pub(crate) skipped: bool,
 }
 
+/// The `Released` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Released {
+    /// The `slot` field.
     pub slot: Option<u32>,
+    /// The `path` field.
     pub path: PathBuf,
+    /// The `branch` field.
     pub branch: Option<String>,
+    /// The `already_free` field.
     pub already_free: bool,
+    /// The `removed` field.
     pub removed: bool,
+    /// The `warnings` field.
     pub warnings: Vec<Warning>,
 }
 
+/// The `Row` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
+    /// The `slot` field.
     pub slot: Option<u32>,
+    /// The `path` field.
     pub path: PathBuf,
+    /// The `branch` field.
     pub branch: Option<String>,
+    /// The `holder` field.
     pub holder: Option<String>,
+    /// The `state` field.
     pub state: State,
+    /// The `reason` field.
     pub reason: Option<&'static str>,
+    /// The `server` field.
     pub server: bool,
+    /// The `busy` field.
     pub busy: bool,
+    /// The `disk_bytes` field.
     pub disk_bytes: Option<u64>,
+    /// The `prunable` field.
     pub prunable: bool,
 }
 
+/// The `Listing` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listing {
+    /// The `rows` field.
     pub rows: Vec<Row>,
+    /// The `servers` field.
     pub servers: u64,
+    /// The `servers_rss_bytes` field.
     pub servers_rss_bytes: u64,
+    /// The `disk_bytes` field.
     pub disk_bytes: Option<u64>,
+    /// The `disk_cache_bytes` field.
     pub disk_cache_bytes: Option<u64>,
 }
 
+/// The `PruneSlot` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneSlot {
+    /// The `slot` field.
     pub slot: u32,
+    /// The `path` field.
     pub path: PathBuf,
+    /// The `idle_days` field.
     pub idle_days: u64,
+    /// The `bytes` field.
     pub bytes: u64,
 }
 
+/// The `BaseOwner` enum.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BaseOwner {
+    /// The `Orphan` variant.
     Orphan,
+    /// The `Slot` variant.
     Slot(u32),
 }
 
 impl BaseOwner {
+    /// The `slot` function.
     #[must_use]
+    #[inline]
     pub fn slot(&self) -> Option<u32> {
         match self {
-            BaseOwner::Slot(slot) => Some(*slot),
-            BaseOwner::Orphan => None,
+            Self::Slot(slot) => Some(*slot),
+            Self::Orphan => None,
         }
     }
 }
 
+/// The `PruneBase` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneBase {
+    /// The `dir` field.
     pub dir: PathBuf,
+    /// The `workspace` field.
     pub workspace: PathBuf,
+    /// The `bytes` field.
     pub bytes: u64,
+    /// The `owner` field.
     pub owner: BaseOwner,
 }
 
+/// The `PruneCache` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneCache {
+    /// The `slot` field.
     pub slot: u32,
+    /// The `path` field.
     pub path: PathBuf,
+    /// The `bytes` field.
     pub bytes: u64,
 }
 
+/// The `PruneSkippedCache` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneSkippedCache {
+    /// The `slot` field.
     pub slot: u32,
+    /// The `path` field.
     pub path: PathBuf,
+    /// The `reason` field.
     pub reason: &'static str,
 }
 
+/// The `PruneKeptBase` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneKeptBase {
+    /// The `dir` field.
     pub dir: PathBuf,
+    /// The `workspace` field.
     pub workspace: PathBuf,
+    /// The `owner` field.
     pub owner: BaseOwner,
+    /// The `reason` field.
     pub reason: &'static str,
 }
 
+/// The `PruneExternal` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneExternal {
+    /// The `path` field.
     pub path: PathBuf,
+    /// The `branch` field.
     pub branch: Option<String>,
+    /// The `bytes` field.
     pub bytes: u64,
 }
 
+/// The `PruneKept` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneKept {
+    /// The `path` field.
     pub path: PathBuf,
+    /// The `branch` field.
     pub branch: Option<String>,
+    /// The `reason` field.
     pub reason: &'static str,
 }
 
+/// The `PruneDownloads` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneDownloads {
+    /// The `cache` field.
     pub cache: PathBuf,
+    /// The `entries` field.
     pub entries: Vec<Download>,
+    /// The `bytes` field.
     pub bytes: u64,
 }
 
+/// The `PruneSkippedSlot` struct.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PruneSkippedSlot {
+    /// The `slot` field.
     pub slot: u32,
+    /// The `path` field.
     pub path: PathBuf,
+    /// The `reason` field.
     pub reason: &'static str,
 }
 
@@ -195,28 +290,44 @@ pub(crate) struct Applied {
     pub(crate) used_downloads: Vec<PathBuf>,
 }
 
+/// The `Pruned` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Pruned {
+    /// The `plan` field.
     pub plan: PrunePlan,
+    /// The `kept` field.
     pub kept: Vec<PruneKept>,
+    /// The `skipped_slots` field.
     pub skipped_slots: Vec<PruneSkippedSlot>,
+    /// The `skipped_bases` field.
     pub skipped_bases: Vec<PruneKeptBase>,
+    /// The `skipped_caches` field.
     pub skipped_caches: Vec<PruneSkippedCache>,
 }
 
+/// The `PrunePlan` struct.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PrunePlan {
+    /// The `slots` field.
     pub slots: Vec<PruneSlot>,
+    /// The `externals` field.
     pub externals: Vec<PruneExternal>,
+    /// The `bases` field.
     pub bases: Vec<PruneBase>,
+    /// The `caches` field.
     pub caches: Vec<PruneCache>,
+    /// The `kept_bases` field.
     pub kept_bases: Vec<PruneKeptBase>,
+    /// The `kept_externals` field.
     pub kept_externals: Vec<PruneKept>,
+    /// The `downloads` field.
     pub downloads: Vec<PruneDownloads>,
 }
 
 impl PrunePlan {
+    /// The `is_empty` function.
     #[must_use]
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.slots.is_empty()
             && self.externals.is_empty()
@@ -225,7 +336,9 @@ impl PrunePlan {
             && self.downloads.is_empty()
     }
 
+    /// The `bytes` function.
     #[must_use]
+    #[inline]
     pub fn bytes(&self) -> u64 {
         self.slots.iter().map(|slot| slot.bytes).sum::<u64>()
             + self
@@ -243,6 +356,7 @@ impl PrunePlan {
     }
 }
 
+/// The `STOP_GRACE_SECS` constant.
 pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
 pub(crate) fn holder_alive(host: &dyn Host, record: &Record) -> bool {
@@ -434,7 +548,7 @@ fn rank(candidates: &mut Vec<&Record>, branch: &str, digest: Option<&str>) {
         (
             record.last_branch.as_deref() != Some(branch),
             digest.is_none() || record.lock_digest.as_deref() != digest,
-            std::cmp::Reverse(record.last_used),
+            Reverse(record.last_used),
             record.slot,
         )
     });
@@ -453,7 +567,7 @@ fn busy_error(pool: &Pool, slot: u32) -> WorktreeError {
 fn first_quiet<'a>(
     pool: &Pool,
     ranked: &[&'a Record],
-    quiet: &mut Option<std::fs::File>,
+    quiet: &mut Option<File>,
 ) -> Result<Option<&'a Record>, WorktreeError> {
     for record in ranked {
         if let Some(guard) = pool.try_quiet(record.slot)? {
@@ -502,7 +616,7 @@ fn reuse_held(
     branch: &str,
 ) -> Result<Option<Added>, WorktreeError> {
     let _lock = pool.lock()?;
-    pool.forget_missing();
+    let _unused1 = pool.forget_missing();
     let records = pool.records();
     let Some(record) = held_on(&records, branch).filter(|record| record.held_by(who)) else {
         return Ok(None);
@@ -519,6 +633,8 @@ fn reuse_held(
     }))
 }
 
+/// The `add` function.
+#[inline]
 pub fn add(
     pool: &Pool,
     host: &dyn Host,
@@ -585,12 +701,12 @@ fn drop_old_git_hook(main: &Path) -> Result<(), WorktreeError> {
         main,
         &["rev-parse", "--git-path", "hooks/reference-transaction"],
     )?);
-    match std::fs::read(&hook) {
+    match fs::read(&hook) {
         Ok(bytes) if String::from_utf8_lossy(&bytes).lines().nth(1) == Some(OLD_GIT_HOOK_MARK) => {
-            Ok(std::fs::remove_file(&hook)?)
+            Ok(fs::remove_file(&hook)?)
         }
         Ok(_) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),
     }
 }
@@ -602,7 +718,7 @@ pub(crate) fn lease_locked(
     request: &AddRequest,
     skip: &[u32],
     mut warnings: Vec<Warning>,
-    mut lock: dx_atomic_fs::lease::ExclusiveLease,
+    mut lock: ExclusiveLease,
 ) -> Result<Added, WorktreeError> {
     let mut skip = skip.to_vec();
     loop {
@@ -651,7 +767,7 @@ enum Missed {
 
 impl From<WorktreeError> for Missed {
     fn from(error: WorktreeError) -> Self {
-        Missed::Failed(error)
+        Self::Failed(error)
     }
 }
 
@@ -662,10 +778,10 @@ fn lease_once(
     request: &AddRequest,
     skip: &[u32],
     mut warnings: Vec<Warning>,
-    lock: dx_atomic_fs::lease::ExclusiveLease,
+    lock: ExclusiveLease,
 ) -> Result<Added, Missed> {
     let branch = request.branch.as_str();
-    pool.forget_missing();
+    let _unused2 = pool.forget_missing();
     let now = host.now();
     let records = pool.records();
     let mut takeover: Option<&Record> = None;
@@ -715,7 +831,7 @@ fn lease_once(
         }
         takeover = Some(record);
     }
-    let mut quiet: Option<std::fs::File> = None;
+    let mut quiet: Option<File> = None;
     if let Some(record) = takeover {
         match pool.try_quiet(record.slot)? {
             Some(guard) => quiet = Some(guard),
@@ -826,7 +942,7 @@ fn lease_once(
     stamp(host, &mut placeholder);
     stop_check(host)?;
     if fresh {
-        std::fs::create_dir_all(pool.slot_path(slot)).map_err(WorktreeError::from)?;
+        fs::create_dir_all(pool.slot_path(slot)).map_err(WorktreeError::from)?;
     }
     pool.write(&placeholder)?;
     let bases = if stale.is_empty() {
@@ -922,7 +1038,7 @@ fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeError> {
             return Err(unclean(format!("{entry} cannot be deleted")));
         }
     }
-    git::run(path, &CLEAN).map_err(|error| unclean(error.message))?;
+    let _unused3 = git::run(path, &CLEAN).map_err(|error| unclean(error.message))?;
     Ok(())
 }
 
@@ -984,8 +1100,8 @@ fn switch_slot(
     let path = pool.slot_path(slot);
     stop_check(host)?;
     if fresh {
-        std::fs::create_dir_all(&pool.base).map_err(WorktreeError::from)?;
-        git::run(
+        fs::create_dir_all(&pool.base).map_err(WorktreeError::from)?;
+        let _unused4 = git::run(
             &pool.main,
             &[
                 OsStr::new("worktree"),
@@ -998,7 +1114,7 @@ fn switch_slot(
         )?;
     } else {
         if reclaimed {
-            stop_server(host, &path);
+            let _unused5 = stop_server(host, &path);
             stop_check(host)?;
         }
         drop(git::run(
@@ -1009,10 +1125,10 @@ fn switch_slot(
                 path.as_os_str(),
             ],
         ));
-        git::run(&path, &["reset", "--hard", "--quiet"])?;
+        let _unused6 = git::run(&path, &["reset", "--hard", "--quiet"])?;
         clean_slot(host, &path)?;
     }
-    match start {
+    let _unused7 = match start {
         Start::Create(base) => git::run(
             &path,
             &["switch", "--quiet", "-c", branch, "--no-track", base],
@@ -1030,7 +1146,7 @@ fn switch_slot(
             ],
         )?,
     };
-    copy_includes(&pool.main, &path)?;
+    let _unused8 = copy_includes(&pool.main, &path)?;
     Ok(())
 }
 
@@ -1061,14 +1177,14 @@ pub(crate) fn copy_includes(main: &Path, dest: &Path) -> Result<usize, WorktreeE
         }
         let to = dest.join(relative);
         if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent).map_err(WorktreeError::from)?;
+            fs::create_dir_all(parent).map_err(WorktreeError::from)?;
         }
         if relative == USER_BAZELRC {
-            let text = std::fs::read_to_string(&from).map_err(WorktreeError::from)?;
+            let text = fs::read_to_string(&from).map_err(WorktreeError::from)?;
             dx_atomic_fs::write_atomic(&to, without_output_base(&text).as_bytes())
                 .map_err(WorktreeError::from)?;
         } else {
-            std::fs::copy(&from, &to).map_err(WorktreeError::from)?;
+            let _unused9 = fs::copy(&from, &to).map_err(WorktreeError::from)?;
         }
         copied += 1;
     }
@@ -1090,6 +1206,8 @@ fn without_output_base(text: &str) -> String {
         .collect()
 }
 
+/// The `claim` function.
+#[inline]
 pub fn claim(
     pool: &Pool,
     host: &dyn Host,
@@ -1115,6 +1233,8 @@ pub fn claim(
     Ok(Some(slot))
 }
 
+/// The `release` function.
+#[inline]
 pub fn release(
     pool: &Pool,
     host: &dyn Host,
@@ -1275,9 +1395,9 @@ fn release_locked(
             ));
         }
     }
-    stop_server(host, &slot_path);
+    let _unused10 = stop_server(host, &slot_path);
     stop_check(host)?;
-    git::run(&slot_path, &["switch", "--quiet", "--detach"])?;
+    let _unused11 = git::run(&slot_path, &["switch", "--quiet", "--detach"])?;
     drop(git::run(
         &pool.main,
         &[
@@ -1325,7 +1445,7 @@ fn teardown(
     owned: Vec<&OutputBase>,
 ) -> Result<(bool, Vec<OutputBase>), WorktreeError> {
     stop_check(host)?;
-    stop_server(host, path);
+    let _unused12 = stop_server(host, path);
     stop_check(host)?;
     let arg = path.as_os_str();
     drop(git::run(
@@ -1464,11 +1584,11 @@ fn checkout_recent(host: &dyn Host, checkout: &Path) -> bool {
 }
 
 fn file_modified(path: &Path) -> Option<u64> {
-    std::fs::metadata(path)
+    fs::metadata(path)
         .ok()?
         .modified()
         .ok()?
-        .duration_since(std::time::UNIX_EPOCH)
+        .duration_since(time::UNIX_EPOCH)
         .ok()
         .map(|elapsed| elapsed.as_secs())
 }
@@ -1508,12 +1628,14 @@ pub(crate) fn stop_server(host: &dyn Host, path: &Path) -> bool {
     if !server_in(&host.servers(), path) {
         return false;
     }
-    host.bazel_shutdown(path);
+    let _unused13 = host.bazel_shutdown(path);
     server_in(&host.servers(), path)
 }
 
+/// The `list` function.
+#[inline]
 pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, WorktreeError> {
-    pool.forget_missing();
+    let _unused14 = pool.forget_missing();
     let servers = host.servers();
     let bases = if disk {
         scan_output_bases(&host.output_roots(&servers))
@@ -1624,6 +1746,8 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
     })
 }
 
+/// The `disk_cache_bytes` function.
+#[inline]
 pub fn disk_cache_bytes(host: &dyn Host) -> Result<u64, WorktreeError> {
     match host.disk_cache().filter(|dir| dir.is_dir()) {
         Some(dir) => measure(host, &dir),
@@ -1645,8 +1769,10 @@ fn measure(host: &dyn Host, path: &Path) -> Result<u64, WorktreeError> {
     Ok(bytes)
 }
 
+/// The `path_of` function.
+#[inline]
 pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
-    pool.forget_missing();
+    let _unused15 = pool.forget_missing();
     if let Some(record) = pool
         .records()
         .iter()
@@ -1665,6 +1791,8 @@ pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
     ))
 }
 
+/// The `prune` function.
+#[inline]
 pub fn prune(
     pool: &Pool,
     host: &dyn Host,
@@ -1761,7 +1889,7 @@ pub(crate) fn prune_plan(
     host: &dyn Host,
     trigger: Trigger,
 ) -> Result<PrunePlan, WorktreeError> {
-    pool.forget_missing();
+    let _unused16 = pool.forget_missing();
     let now = host.now();
     let servers = host.servers();
     let roots = host.output_roots(&servers);
@@ -1883,7 +2011,7 @@ pub(crate) fn prune_apply(
     pool: &Pool,
     host: &dyn Host,
     plan: &PrunePlan,
-    _lock: &dx_atomic_fs::lease::ExclusiveLease,
+    _lock: &ExclusiveLease,
 ) -> Result<Applied, WorktreeError> {
     let bases = scan_output_bases(&host.output_roots(&host.servers()));
     let mut skipped_slots = Vec::new();
@@ -2115,7 +2243,7 @@ pub(crate) fn reclaim_if_low(
         return Ok(None);
     };
     let lock = pool.lock()?;
-    pool.forget_missing();
+    let _unused17 = pool.forget_missing();
     Ok(Some(reclaim_locked(pool, host, keep, low, &lock)))
 }
 
@@ -2124,7 +2252,7 @@ fn reclaim_locked(
     host: &dyn Host,
     keep: Option<u32>,
     low: (PathBuf, DiskSpace),
-    _lock: &dx_atomic_fs::lease::ExclusiveLease,
+    _lock: &ExclusiveLease,
 ) -> Reclaim {
     reclaim_host_wide(Some((pool, keep)), host, low)
 }
@@ -2231,7 +2359,9 @@ fn reclaim_host_wide(
     }
 }
 
+/// The `size` function.
 #[must_use]
+#[inline]
 pub fn size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut value = bytes as f64;

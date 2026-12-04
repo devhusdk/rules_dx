@@ -1,4 +1,6 @@
+use core::mem;
 use std::collections::HashSet;
+use std::env;
 use std::path::{Path, PathBuf};
 
 use dx_process::shell::quote as shell_quote;
@@ -18,28 +20,34 @@ fn field(input: &Value, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The `Dialect` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialect {
+    /// The `Claude` variant.
     Claude,
+    /// The `Cursor` variant.
     Cursor,
+    /// The `Gemini` variant.
     Gemini,
 }
 
 impl Dialect {
-    pub fn of(input: &Value) -> Dialect {
+    /// The `of` function.
+    #[inline]
+    pub fn of(input: &Value) -> Self {
         if input.get("hook_event_name").and_then(Value::as_str) == Some("BeforeTool") {
-            Dialect::Gemini
+            Self::Gemini
         } else if input.get("cursor_version").is_some() || input.get("conversation_id").is_some() {
-            Dialect::Cursor
+            Self::Cursor
         } else {
-            Dialect::Claude
+            Self::Claude
         }
     }
 
     fn session(self, input: &Value) -> Option<String> {
         match self {
-            Dialect::Claude => None,
-            Dialect::Cursor | Dialect::Gemini => {
+            Self::Claude => None,
+            Self::Cursor | Self::Gemini => {
                 field(input, "session_id").or_else(|| field(input, "conversation_id"))
             }
         }
@@ -47,15 +55,15 @@ impl Dialect {
 
     fn event(self) -> &'static str {
         match self {
-            Dialect::Claude | Dialect::Cursor => "PreToolUse",
-            Dialect::Gemini => "BeforeTool",
+            Self::Claude | Self::Cursor => "PreToolUse",
+            Self::Gemini => "BeforeTool",
         }
     }
 
     fn rewrite(self, updated: &Value) -> Value {
         let field = match self {
-            Dialect::Claude | Dialect::Cursor => "updatedInput",
-            Dialect::Gemini => "tool_input",
+            Self::Claude | Self::Cursor => "updatedInput",
+            Self::Gemini => "tool_input",
         };
         serde_json::json!({
             "hookSpecificOutput": {
@@ -66,53 +74,68 @@ impl Dialect {
     }
 }
 
+/// The `HookKind` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookKind {
+    /// The `Create` variant.
     Create,
+    /// The `Remove` variant.
     Remove,
+    /// The `Stop` variant.
     Stop,
+    /// The `Guard` variant.
     Guard,
+    /// The `Bazel` variant.
     Bazel,
 }
 
 impl HookKind {
-    pub const ALL: [HookKind; 5] = [
-        HookKind::Create,
-        HookKind::Remove,
-        HookKind::Stop,
-        HookKind::Guard,
-        HookKind::Bazel,
+    /// The `ALL` constant.
+    pub const ALL: [Self; 5] = [
+        Self::Create,
+        Self::Remove,
+        Self::Stop,
+        Self::Guard,
+        Self::Bazel,
     ];
 
+    /// The `from_word` function.
     #[must_use]
-    pub fn from_word(word: &str) -> Option<HookKind> {
+    #[inline]
+    pub fn from_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.word() == word)
     }
 
+    /// The `word` function.
     #[must_use]
+    #[inline]
     pub fn word(self) -> &'static str {
         match self {
-            HookKind::Create => "create",
-            HookKind::Remove => "remove",
-            HookKind::Stop => "stop",
-            HookKind::Guard => "guard",
-            HookKind::Bazel => "bazel",
+            Self::Create => "create",
+            Self::Remove => "remove",
+            Self::Stop => "stop",
+            Self::Guard => "guard",
+            Self::Bazel => "bazel",
         }
     }
 
+    /// The `event` function.
     #[must_use]
+    #[inline]
     pub fn event(self) -> Option<&'static str> {
         match self {
-            HookKind::Create => Some("WorktreeCreate"),
-            HookKind::Remove => Some("WorktreeRemove"),
-            HookKind::Stop => Some("SubagentStop"),
-            HookKind::Guard => Some("PreToolUse"),
-            HookKind::Bazel => None,
+            Self::Create => Some("WorktreeCreate"),
+            Self::Remove => Some("WorktreeRemove"),
+            Self::Stop => Some("SubagentStop"),
+            Self::Guard => Some("PreToolUse"),
+            Self::Bazel => None,
         }
     }
 
+    /// The `names` function.
+    #[inline]
     pub fn names() -> String {
-        Self::ALL.map(HookKind::word).join(", ")
+        Self::ALL.map(Self::word).join(", ")
     }
 }
 
@@ -127,6 +150,8 @@ fn missing(kind: HookKind, field: &str) -> WorktreeError {
     )
 }
 
+/// The `parse` function.
+#[inline]
 pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     serde_json::from_str(stdin).map_err(|error| {
         WorktreeError::usage(
@@ -136,11 +161,15 @@ pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     })
 }
 
+/// The `cwd` function.
+#[inline]
 pub fn cwd(input: &Value) -> Option<PathBuf> {
     field(input, "cwd").map(PathBuf::from)
 }
 
+/// The `branch_for` function.
 #[must_use]
+#[inline]
 pub fn branch_for(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -227,6 +256,8 @@ fn recycle_gone(pool: &Pool, host: &dyn Host, who: &Who) -> Vec<u32> {
     freed
 }
 
+/// The `create` function.
+#[inline]
 pub fn create(
     pool: &Pool,
     host: &dyn Host,
@@ -255,7 +286,7 @@ pub fn create(
         None
     };
     let lock = pool.lock()?;
-    pool.forget_missing();
+    let _unused1 = pool.forget_missing();
     let records = pool.records();
     let checkouts = pool.checkouts()?;
     let branch = free_branch(&pool.main, &stem, &records, &checkouts, remote.as_ref());
@@ -272,6 +303,8 @@ pub fn create(
     ops::lease_locked(pool, host, &owner, &request, &freed, warnings, lock)
 }
 
+/// The `remove` function.
+#[inline]
 pub fn remove(
     pool: &Pool,
     host: &dyn Host,
@@ -292,13 +325,17 @@ pub fn remove(
     Ok(Some(released))
 }
 
+/// The `ignored` function.
 #[must_use]
+#[inline]
 pub fn ignored(kind: HookKind, input: &Value) -> bool {
     kind == HookKind::Stop
         && field(input, "agent_id").is_none()
         && Dialect::of(input) != Dialect::Claude
 }
 
+/// The `stop` function.
+#[inline]
 pub fn stop(
     pool: &Pool,
     host: &dyn Host,
@@ -326,7 +363,7 @@ pub fn stop(
     }
     drop(lock);
     for slot in &marked {
-        ops::stop_server(host, &pool.slot_path(*slot));
+        let _unused2 = ops::stop_server(host, &pool.slot_path(*slot));
     }
     Ok(marked)
 }
@@ -476,7 +513,7 @@ impl Commands {
     }
 
     fn mark(&mut self) {
-        self.word.get_or_insert_with(String::new);
+        let _unused3 = self.word.get_or_insert_with(String::new);
     }
 
     fn end_word(&mut self) {
@@ -488,7 +525,7 @@ impl Commands {
     fn end_command(&mut self) {
         self.end_word();
         if !self.words.is_empty() {
-            self.done.push(std::mem::take(&mut self.words));
+            self.done.push(mem::take(&mut self.words));
         }
     }
 }
@@ -652,7 +689,7 @@ fn commands(script: &str) -> Vec<Vec<String>> {
             '\n' => {
                 cmds.end_command();
                 i += 1;
-                for (tag, strip) in std::mem::take(&mut pending) {
+                for (tag, strip) in mem::take(&mut pending) {
                     i = skip_heredoc(&chars, i, &tag, strip);
                 }
                 continue;
@@ -701,13 +738,13 @@ fn shell_script<'a>(args: &[&'a str]) -> Option<&'a str> {
             return rest.next().copied().filter(|_| command);
         }
         if matches!(word, "--rcfile" | "--init-file") {
-            rest.next();
+            let _unused4 = rest.next();
         } else if word.starts_with("--") {
             continue;
         } else if word.starts_with(['-', '+']) {
             command |= word.contains('c');
             for _ in word.matches(['o', 'O']) {
-                rest.next();
+                let _unused5 = rest.next();
             }
         } else {
             return command.then_some(word);
@@ -759,14 +796,20 @@ fn deploy_apply_deny(command: &str) -> String {
     )
 }
 
+/// The `Guard` enum.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Guard {
+    /// The `Allow` variant.
     Allow,
+    /// The `Block` variant.
     Block(String),
+    /// The `Rewrite` variant.
     Rewrite(Value),
+    /// The `Ask` variant.
     Ask(Value),
 }
 
+/// The `LeaseLookup` type.
 pub type LeaseLookup<'a> = &'a dyn Fn(&Path) -> Option<(PathBuf, Record)>;
 
 const SLOT_SWITCHING: &[&str] = &[
@@ -775,6 +818,7 @@ const SLOT_SWITCHING: &[&str] = &[
 
 const DX_MUTATING: &[&str] = &["build", "test", "check"];
 
+/// The `MAIN_CHECKOUT_TIP` constant.
 pub const MAIN_CHECKOUT_TIP: &str =
     "tip: tools/dx worktree add <branch> gives you an isolated slot";
 
@@ -789,10 +833,14 @@ fn main_checkout_tip(input: &Value) -> Option<&'static str> {
         .then_some(MAIN_CHECKOUT_TIP)
 }
 
+/// The `guard` function.
+#[inline]
 pub fn guard(input: &Value, who: &Who, lease: LeaseLookup) -> Guard {
-    guard_with(input, who, lease, &|name| std::env::var(name).ok())
+    guard_with(input, who, lease, &|name| env::var(name).ok())
 }
 
+/// The `guard_with` function.
+#[inline]
 pub fn guard_with(
     input: &Value,
     who: &Who,
@@ -807,29 +855,29 @@ pub fn guard_with(
 }
 
 impl Guard {
-    fn with_context(self, dialect: Dialect, context: &str) -> Guard {
+    fn with_context(self, dialect: Dialect, context: &str) -> Self {
         let (mut output, ask) = match self {
-            Guard::Block(_) => return self,
-            Guard::Allow => (
+            Self::Block(_) => return self,
+            Self::Allow => (
                 serde_json::json!({ "hookSpecificOutput": { "hookEventName": dialect.event() } }),
                 false,
             ),
-            Guard::Rewrite(output) => (output, false),
-            Guard::Ask(output) => (output, true),
+            Self::Rewrite(output) => (output, false),
+            Self::Ask(output) => (output, true),
         };
         if let Some(specific) = output
             .get_mut("hookSpecificOutput")
             .and_then(Value::as_object_mut)
         {
-            specific.insert(
+            let _unused6 = specific.insert(
                 "additionalContext".to_owned(),
                 Value::String(context.to_owned()),
             );
         }
         if ask {
-            Guard::Ask(output)
+            Self::Ask(output)
         } else {
-            Guard::Rewrite(output)
+            Self::Rewrite(output)
         }
     }
 }
@@ -876,7 +924,7 @@ fn decide(
         return Guard::Allow;
     }
     let mut updated = tool.clone();
-    updated.insert(
+    let _unused7 = updated.insert(
         "command".to_owned(),
         Value::String(format!("{}\n{command}", exports.join("\n"))),
     );
@@ -889,7 +937,7 @@ fn decide(
         if !exports.is_empty()
             && let Some(object) = specific.as_object_mut()
         {
-            object.insert("updatedInput".to_owned(), Value::Object(updated));
+            let _unused8 = object.insert("updatedInput".to_owned(), Value::Object(updated));
         }
         return Guard::Ask(serde_json::json!({ "hookSpecificOutput": specific }));
     }
@@ -971,10 +1019,10 @@ fn switching_dirs(command: &str, start: Option<PathBuf>) -> Vec<PathBuf> {
             {
                 dir = None;
                 if !option.contains('=') {
-                    rest.next();
+                    let _unused9 = rest.next();
                 }
             } else if GIT_VALUES.contains(&option) {
-                rest.next();
+                let _unused10 = rest.next();
             } else if option.starts_with('-') {
             } else {
                 if SLOT_SWITCHING.contains(&option) {
@@ -1011,7 +1059,7 @@ fn blocked(input: &Value) -> Option<String> {
         let mut next = rest.next();
         while let Some(option) = next {
             if GIT_VALUES.contains(&option) {
-                rest.next();
+                let _unused11 = rest.next();
                 next = rest.next();
             } else if option.starts_with('-') {
                 next = rest.next();

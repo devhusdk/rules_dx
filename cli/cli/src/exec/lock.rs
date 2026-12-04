@@ -9,9 +9,9 @@ use dx_process::root_lock;
 
 enum Outcome {
     Done(&'static str, String),
+    Failed(String),
     Missing,
     Stale(i32),
-    Failed(String),
 }
 
 pub(in crate) fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {

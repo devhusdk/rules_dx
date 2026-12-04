@@ -138,13 +138,38 @@ mod tests {
     use std::fs;
 
     struct Host {
+ String>,
         _scratch: dx_test_scratch::TempDir,
+        env: BTreeMap<String,
         home: PathBuf,
         workspace: PathBuf,
-        env: BTreeMap<String, String>,
     }
 
     impl Host {
+        fn base(root: &Path, name: &str, workspace: &Path) -> PathBuf {
+            let base = root.join(name);
+            fs::create_dir_all(&base).expect("base");
+            fs::write(
+                base.join("DO_NOT_BUILD_HERE"),
+                format!("{}\n", workspace.display()),
+            )
+            .expect("marker");
+            base
+        }
+
+        fn default_root(&self) -> PathBuf {
+            self.home.join(".cache/bazel/_bazel_me")
+        }
+
+        fn first_run(&self, startup: &[&str]) -> Option<bool> {
+            let startup_2: Vec<String> = startup.iter().map(|s| (*s).to_owned()).collect();
+            first_run(&self.workspace, &startup_2, &self.get())
+        }
+
+        fn get(&self) -> impl Fn(&str) -> Option<String> + '_ {
+            |name| self.env.get(name).cloned()
+        }
+
         fn new() -> Self {
             let scratch = dx_test_scratch::scratch("dx-first-run-").unwrap();
             let home = scratch.path().join("home");
@@ -166,30 +191,6 @@ mod tests {
                 workspace,
                 env,
             }
-        }
-
-        fn get(&self) -> impl Fn(&str) -> Option<String> + '_ {
-            |name| self.env.get(name).cloned()
-        }
-
-        fn first_run(&self, startup: &[&str]) -> Option<bool> {
-            let startup_2: Vec<String> = startup.iter().map(|s| (*s).to_owned()).collect();
-            first_run(&self.workspace, &startup_2, &self.get())
-        }
-
-        fn base(root: &Path, name: &str, workspace: &Path) -> PathBuf {
-            let base = root.join(name);
-            fs::create_dir_all(&base).expect("base");
-            fs::write(
-                base.join("DO_NOT_BUILD_HERE"),
-                format!("{}\n", workspace.display()),
-            )
-            .expect("marker");
-            base
-        }
-
-        fn default_root(&self) -> PathBuf {
-            self.home.join(".cache/bazel/_bazel_me")
         }
     }
 

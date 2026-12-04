@@ -3,7 +3,6 @@ use std::process::{Command, Stdio};
 use dx_plan::disk::WARN_BELOW_ENV;
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" build "*|*" test "*|*" coverage "*) ;; *) exit 0 ;; esac
 for arg in "$@"; do
@@ -12,8 +11,11 @@ done
 printf '%s\n' "$FAKE_BEP_LINE" > "$bep"
 exit 1
 "#;
-
 const DIAGNOSTIC: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"ünï/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":"not found in this scope","suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"a local variable with a similar name exists: `x`","level":"help","spans":[],"children":[]}],"rendered":null}"#;
+const SIGNALLED_BAZEL: &str = r#"#!/bin/sh
+case " $* " in *" build "*) kill -KILL $$ ;; esac
+exit 0
+"#;
 
 fn run(verb: &str) -> (Option<i32>, String, String) {
     let (code, out, err, _) = run_with(verb, &["--output=json"]);
@@ -135,11 +137,6 @@ fn the_launcher_writes_the_failures_report_in_a_renamed_consumer() {
         assert_eq!(report_2["failures"][0]["stderr"]["status"], "structured");
     }
 }
-
-const SIGNALLED_BAZEL: &str = r#"#!/bin/sh
-case " $* " in *" build "*) kill -KILL $$ ;; esac
-exit 0
-"#;
 
 #[test]
 fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {

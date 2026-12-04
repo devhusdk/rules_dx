@@ -24,6 +24,252 @@ use std::io::ErrorKind;
 use std::process;
 use std::slice;
 
+const NOT_CONVERGED: &str = "dx: not_converged: //test:corpus did not converge: \
+                             OSCILLATION after 2 round(s) of lint-tool";
+const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\"\n";
+const PATCHED_MODULE: &str = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\"//patches/m:a.patch\"],\n    version = \"1.0.0\",\n)\n";
+
+#[derive(Clone, Copy)]
+enum Rewrite {
+    Remove,
+    Block,
+    Bytes(&'static [u8]),
+}
+
+impl Rewrite {
+    fn apply(self, path: &Path) {
+        match self {
+            Self::Remove => {
+                fs::remove_file(path).expect("remove capture");
+            }
+            Self::Block => {
+                fs::remove_file(path).expect("remove capture");
+                fs::create_dir_all(path).expect("capture directory");
+            }
+            Self::Bytes(payload) => {
+                fs::write(path, payload).expect("rewrite capture");
+            }
+        }
+    }
+}
+
+struct FailFrom<R> {
+    inner: R,
+    from: usize,
+    to: Option<usize>,
+    code: i32,
+    launches: Cell<usize>,
+}
+
+impl<R: Runner> Runner for FailFrom<R> {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let launch = self.launches.get();
+        self.launches.set(launch + 1);
+        let status = self.inner.run(argv, cwd, env)?;
+        if launch >= self.from && self.to.is_none_or(|to| launch < to) {
+            return Ok(ChildStatus::exited(self.code));
+        }
+        Ok(status)
+    }
+}
+
+struct FailAt<R> {
+    inner: R,
+    at: usize,
+    bep_line: String,
+    code: i32,
+    launches: Cell<usize>,
+}
+
+impl<R: Runner> Runner for FailAt<R> {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let launch = self.launches.get();
+        self.launches.set(launch + 1);
+        let status = self.inner.run(argv, cwd, env)?;
+        if launch != self.at {
+            return Ok(status);
+        }
+        if let Some(bep) = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+        {
+            let rest = fs::read_to_string(bep).unwrap_or_default();
+            fs::write(bep, format!("{}\n{rest}", self.bep_line))?;
+        }
+        Ok(ChildStatus::exited(self.code))
+    }
+}
+
+struct RewriteCapture<R> {
+    inner: R,
+    capture: PathBuf,
+    rewrite: Rewrite,
+    done: Cell<bool>,
+}
+
+impl<R: Runner> Runner for RewriteCapture<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let status = self.inner.run(argv, cwd, env)?;
+        if !self.done.get() && self.capture.exists() {
+            self.done.set(true);
+            self.rewrite.apply(&self.capture);
+        }
+        Ok(status)
+    }
+}
+
+struct RewriteOnWrite {
+    out: Vec<u8>,
+    capture: PathBuf,
+    rewrite: Rewrite,
+    done: bool,
+}
+
+impl Write for RewriteOnWrite {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if !self.done && self.capture.exists() {
+            self.done = true;
+            self.rewrite.apply(&self.capture);
+        }
+        self.out.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct StagedRunner {
+    code: Option<i32>,
+    bep_lines: Vec<String>,
+    apply_files: Vec<(PathBuf, Vec<u8>)>,
+    clean_files: Vec<(PathBuf, Vec<u8>)>,
+    clean_from: usize,
+    quality_launches: Cell<usize>,
+    verify_files: Vec<(PathBuf, Vec<u8>)>,
+    apply_intended: Option<Vec<u8>>,
+    verify_intended: Option<Vec<u8>>,
+    verify_from: usize,
+    launches: Cell<usize>,
+    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+    seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
+}
+
+impl Runner for StagedRunner {
+    fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let launch = self.launches.get();
+        self.launches.set(launch + 1);
+        let generate = env.iter().any(|(key, _)| *key == GENERATE_ENV_INTENDED);
+        let quality_launch = self.quality_launches.get();
+        if !generate {
+            self.quality_launches.set(quality_launch + 1);
+        }
+        let (files, intended) = if launch >= self.verify_from {
+            (&self.verify_files, &self.verify_intended)
+        } else if !generate && quality_launch >= self.clean_from {
+            (&self.clean_files, &self.apply_intended)
+        } else {
+            (&self.apply_files, &self.apply_intended)
+        };
+        for (path, bytes) in files {
+            fs::write(path, bytes)?;
+        }
+        if let Some(path) = env
+            .iter()
+            .find_map(|(key, value)| (*key == GENERATE_ENV_INTENDED).then_some(*value))
+            && let Some(witness) = intended
+        {
+            fs::write(path, witness)?;
+        }
+        self.seen_env.borrow_mut().push(
+            env.iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
+        );
+        if let Some(bep) = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+        {
+            fs::write(bep, self.bep_lines.join("\n"))?;
+        }
+        Ok(ChildStatus {
+            code: self.code,
+            signal: None,
+        })
+    }
+}
+
+struct Upstream<R> {
+    inner: R,
+    json: &'static str,
+    code: i32,
+}
+
+impl<R: Runner> Runner for Upstream<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        match argv.iter().skip_while(|arg| *arg != "--released").nth(1) {
+            Some(file) => {
+                fs::write(file, self.json)?;
+                Ok(ChildStatus::exited(self.code))
+            }
+            None => self.inner.run(argv, cwd, env),
+        }
+    }
+}
+
+struct StaleBuild<R> {
+    inner: R,
+    build: PathBuf,
+    fixed: Vec<u8>,
+    source: &'static str,
+    apply_witness: Vec<u8>,
+    bep_line: String,
+    generate_launches: Cell<usize>,
+}
+
+impl<R: Runner> Runner for StaleBuild<R> {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let status = self.inner.run(argv, cwd, env)?;
+        if let Some(path) = env
+            .iter()
+            .find_map(|(key, value)| (*key == GENERATE_ENV_INTENDED).then_some(*value))
+        {
+            let launch = self.generate_launches.get();
+            self.generate_launches.set(launch + 1);
+            if launch == 0 {
+                fs::write(&self.build, &self.fixed)?;
+                fs::write(path, &self.apply_witness)?;
+            } else {
+                fs::write(path, intended_witness("check", true, "", ""))?;
+            }
+            return Ok(status);
+        }
+        let build = fs::read_to_string(&self.build).unwrap_or_default();
+        if build.contains(self.source) {
+            return Ok(status);
+        }
+        if let Some(bep) = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+        {
+            fs::write(bep, format!("{}\n{LAST_EVENT}", self.bep_line))?;
+        }
+        Ok(ChildStatus::exited(1))
+    }
+}
+
 fn setting_args(argv: &[String]) -> BTreeSet<String> {
     argv.iter()
         .filter(|arg| arg.starts_with("--@"))
@@ -127,85 +373,6 @@ fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocation {
     dx_plan::args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("resolve workspace")
 }
 
-#[derive(Clone, Copy)]
-enum Rewrite {
-    Remove,
-    Block,
-    Bytes(&'static [u8]),
-}
-
-impl Rewrite {
-    fn apply(self, path: &Path) {
-        match self {
-            Self::Remove => {
-                fs::remove_file(path).expect("remove capture");
-            }
-            Self::Block => {
-                fs::remove_file(path).expect("remove capture");
-                fs::create_dir_all(path).expect("capture directory");
-            }
-            Self::Bytes(payload) => {
-                fs::write(path, payload).expect("rewrite capture");
-            }
-        }
-    }
-}
-
-struct FailFrom<R> {
-    inner: R,
-    from: usize,
-    to: Option<usize>,
-    code: i32,
-    launches: Cell<usize>,
-}
-
-impl<R: Runner> Runner for FailFrom<R> {
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        let launch = self.launches.get();
-        self.launches.set(launch + 1);
-        let status = self.inner.run(argv, cwd, env)?;
-        if launch >= self.from && self.to.is_none_or(|to| launch < to) {
-            return Ok(ChildStatus::exited(self.code));
-        }
-        Ok(status)
-    }
-}
-
-struct FailAt<R> {
-    inner: R,
-    at: usize,
-    bep_line: String,
-    code: i32,
-    launches: Cell<usize>,
-}
-
-impl<R: Runner> Runner for FailAt<R> {
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        let launch = self.launches.get();
-        self.launches.set(launch + 1);
-        let status = self.inner.run(argv, cwd, env)?;
-        if launch != self.at {
-            return Ok(status);
-        }
-        if let Some(bep) = argv
-            .iter()
-            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
-        {
-            let rest = fs::read_to_string(bep).unwrap_or_default();
-            fs::write(bep, format!("{}\n{rest}", self.bep_line))?;
-        }
-        Ok(ChildStatus::exited(self.code))
-    }
-}
-
 fn compile_fail_at_lint(harness: &Harness) -> FailAt<FakeRunner> {
     let uri = stderr_file(harness, "lint-clippy", RENDERED_E0308);
     FailAt {
@@ -224,45 +391,6 @@ fn fail_shared_build_under(harness: &Harness, aspect: &str, code: i32) -> FailAt
         bep_line: failed_target("//app:bin", aspect),
         code,
         launches: Cell::new(0),
-    }
-}
-
-struct RewriteCapture<R> {
-    inner: R,
-    capture: PathBuf,
-    rewrite: Rewrite,
-    done: Cell<bool>,
-}
-
-impl<R: Runner> Runner for RewriteCapture<R> {
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        let status = self.inner.run(argv, cwd, env)?;
-        if !self.done.get() && self.capture.exists() {
-            self.done.set(true);
-            self.rewrite.apply(&self.capture);
-        }
-        Ok(status)
-    }
-}
-
-struct RewriteOnWrite {
-    out: Vec<u8>,
-    capture: PathBuf,
-    rewrite: Rewrite,
-    done: bool,
-}
-
-impl Write for RewriteOnWrite {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if !self.done && self.capture.exists() {
-            self.done = true;
-            self.rewrite.apply(&self.capture);
-        }
-        self.out.write(buf)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
     }
 }
 
@@ -286,66 +414,6 @@ fn umbrella_with_broken_capture(
         String::from_utf8(out.out).expect("stdout"),
         String::from_utf8(err).expect("stderr"),
     )
-}
-
-struct StagedRunner {
-    code: Option<i32>,
-    bep_lines: Vec<String>,
-    apply_files: Vec<(PathBuf, Vec<u8>)>,
-    clean_files: Vec<(PathBuf, Vec<u8>)>,
-    clean_from: usize,
-    quality_launches: Cell<usize>,
-    verify_files: Vec<(PathBuf, Vec<u8>)>,
-    apply_intended: Option<Vec<u8>>,
-    verify_intended: Option<Vec<u8>>,
-    verify_from: usize,
-    launches: Cell<usize>,
-    #[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-    seen_env: Rc<RefCell<Vec<Vec<(String, String)>>>>,
-}
-
-impl Runner for StagedRunner {
-    fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        let launch = self.launches.get();
-        self.launches.set(launch + 1);
-        let generate = env.iter().any(|(key, _)| *key == GENERATE_ENV_INTENDED);
-        let quality_launch = self.quality_launches.get();
-        if !generate {
-            self.quality_launches.set(quality_launch + 1);
-        }
-        let (files, intended) = if launch >= self.verify_from {
-            (&self.verify_files, &self.verify_intended)
-        } else if !generate && quality_launch >= self.clean_from {
-            (&self.clean_files, &self.apply_intended)
-        } else {
-            (&self.apply_files, &self.apply_intended)
-        };
-        for (path, bytes) in files {
-            fs::write(path, bytes)?;
-        }
-        if let Some(path) = env
-            .iter()
-            .find_map(|(key, value)| (*key == GENERATE_ENV_INTENDED).then_some(*value))
-            && let Some(witness) = intended
-        {
-            fs::write(path, witness)?;
-        }
-        self.seen_env.borrow_mut().push(
-            env.iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-                .collect(),
-        );
-        if let Some(bep) = argv
-            .iter()
-            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
-        {
-            fs::write(bep, self.bep_lines.join("\n"))?;
-        }
-        Ok(ChildStatus {
-            code: self.code,
-            signal: None,
-        })
-    }
 }
 
 fn staged_runner(
@@ -1130,9 +1198,6 @@ fn oscillating(harness: &Harness) -> Vec<u8> {
     result.completed_rounds = 2;
     quality_result::encode_validated(&result).expect("encode")
 }
-
-const NOT_CONVERGED: &str = "dx: not_converged: //test:corpus did not converge: \
-                             OSCILLATION after 2 round(s) of lint-tool";
 
 #[test]
 fn check_and_fix_keep_going_after_a_diagnostic_free_unstable_phase() {
@@ -2643,8 +2708,6 @@ fn commits_harness(name: &str, config: &str, subject: &str) -> (Harness, Invocat
     (harness, inv)
 }
 
-const COMMITS_ON: &str = "schema_version = 1\n[check]\ncommits = \"conventional\"\n";
-
 #[test]
 fn check_affected_reports_a_commit_that_is_not_conventional() {
     let (harness, inv) = commits_harness("umbrella-commits-bad", COMMITS_ON, "update stuff");
@@ -2678,26 +2741,6 @@ fn check_affected_skips_the_commits_phase_without_the_key() {
     assert_eq!(code, 0_i32, "{out}{err}");
     assert!(!err.contains("conventional"), "{err}");
 }
-
-struct Upstream<R> {
-    inner: R,
-    json: &'static str,
-    code: i32,
-}
-
-impl<R: Runner> Runner for Upstream<R> {
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        match argv.iter().skip_while(|arg| *arg != "--released").nth(1) {
-            Some(file) => {
-                fs::write(file, self.json)?;
-                Ok(ChildStatus::exited(self.code))
-            }
-            None => self.inner.run(argv, cwd, env),
-        }
-    }
-}
-
-const PATCHED_MODULE: &str = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\"//patches/m:a.patch\"],\n    version = \"1.0.0\",\n)\n";
 
 fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocation) {
     let harness = umbrella_clean(name);
@@ -3127,51 +3170,6 @@ fn check_reports_generate_drift_first_and_runs_every_phase() {
     let last = events.last().expect("last");
     assert_eq!(last["exit_code"], 1_i32, "{out}");
     assert_eq!(last["results_complete"], true, "{out}");
-}
-
-struct StaleBuild<R> {
-    inner: R,
-    build: PathBuf,
-    fixed: Vec<u8>,
-    source: &'static str,
-    apply_witness: Vec<u8>,
-    bep_line: String,
-    generate_launches: Cell<usize>,
-}
-
-impl<R: Runner> Runner for StaleBuild<R> {
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        let status = self.inner.run(argv, cwd, env)?;
-        if let Some(path) = env
-            .iter()
-            .find_map(|(key, value)| (*key == GENERATE_ENV_INTENDED).then_some(*value))
-        {
-            let launch = self.generate_launches.get();
-            self.generate_launches.set(launch + 1);
-            if launch == 0 {
-                fs::write(&self.build, &self.fixed)?;
-                fs::write(path, &self.apply_witness)?;
-            } else {
-                fs::write(path, intended_witness("check", true, "", ""))?;
-            }
-            return Ok(status);
-        }
-        let build = fs::read_to_string(&self.build).unwrap_or_default();
-        if build.contains(self.source) {
-            return Ok(status);
-        }
-        if let Some(bep) = argv
-            .iter()
-            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
-        {
-            fs::write(bep, format!("{}\n{LAST_EVENT}", self.bep_line))?;
-        }
-        Ok(ChildStatus::exited(1))
-    }
 }
 
 fn started_phases(events: &[Value]) -> Vec<String> {

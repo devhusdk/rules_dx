@@ -22,7 +22,6 @@ use dx_plan::slots::Slot;
 use std::thread;
 
 const MODULE: &str = "module(name = \"sample\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n";
-
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 case " $* " in *" query "*|*" cquery "*|*" info "*)
   [ -n "$FAKE_QUERY_PROBE_ARGS" ] || exit 0
@@ -33,6 +32,20 @@ case " $* " in *" build "*|*" run "*|*" test "*) ;; *) exit 0 ;; esac
 echo "start $$" >> "$FAKE_BAZEL_LOG"
 exec "$FAKE_PROBE" $FAKE_PROBE_ARGS
 "#;
+const QUERY_WORDS: &[&str] = &["build", "pkg/a.py"];
+const GATED_BAZEL: &str = r#"#!/bin/sh
+case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
+echo "start $$" >> "$FAKE_BAZEL_LOG"
+exec "$FAKE_PROBE" --gate="$FAKE_GATE" --sleep-ms=300000 --exit-code="${FAKE_EXIT:-0}"
+"#;
+const QUALITY_WORDS: [&[&str]; 2] = [
+    &["lint", "//...", "--apply", "--output=json"],
+    &["format", "//...", "--apply", "--output=json"],
+];
+const DELIVERY_WORDS: [&[&str]; 2] = [
+    &["generate", "--apply", "--output=json"],
+    &["status", "--output=json"],
+];
 
 struct Run {
     scratch: dx_test_scratch::TempDir,
@@ -42,56 +55,6 @@ struct Run {
     child: Child,
 }
 
-fn dx_binary() -> PathBuf {
-    dx_testing::runfiles_root().join("cli/cli/dx")
-}
-
-const QUERY_WORDS: &[&str] = &["build", "pkg/a.py"];
-
-fn dx_command(base: &Path, words: &[&str], probe_args: &str) -> Command {
-    let mut command = dx_session(base, words, probe_args, "");
-    command.process_group(0);
-    command
-}
-
-fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -> Command {
-    let workspace = base.join("ws");
-    let bin = base.join("bin");
-    let tmp = base.join("tmp");
-    for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
-        fs::create_dir_all(dir).expect("probe dir");
-    }
-    if !workspace.join("MODULE.bazel").exists() {
-        fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
-    }
-    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
-    fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
-    fs::create_dir_all(workspace.join("pkg")).expect("pkg dir");
-    fs::write(workspace.join("pkg/BUILD.bazel"), "").expect("pkg build file");
-    fs::write(workspace.join("pkg/a.py"), "x = 1\n").expect("pkg source");
-    dx_testing::empty_git_repo(&workspace);
-    let bazel = bin.join("bazel");
-    dx_testing::executable_script(&bazel, FAKE_BAZEL);
-    let log = base.join("bazel.log");
-    fs::write(&log, "").expect("log");
-    let mut command = Command::new(dx_binary());
-    command
-        .args(words)
-        .current_dir(&workspace)
-        .env_clear()
-        .env("PATH", bin.as_os_str())
-        .env("HOME", base)
-        .env("DX_BUILD_SLOTS", "auto")
-        .env("TMPDIR", &tmp)
-        .env(WARN_BELOW_ENV, "0")
-        .env("FAKE_BAZEL_LOG", &log)
-        .env("FAKE_PROBE", dx_testing::process_probe())
-        .env("FAKE_PROBE_ARGS", probe_args)
-        .env("FAKE_QUERY_PROBE_ARGS", query_args)
-        .stdin(Stdio::null());
-    command
-}
-
 struct Pty {
     #[cfg_attr(
         not(target_os = "linux"),
@@ -99,14 +62,6 @@ struct Pty {
     )]
     master: fs::File,
     slave: CString,
-}
-
-fn open_pty() -> Pty {
-    let (master, slave) = dx_os_sys::tty::open_pty().expect("pty");
-    Pty {
-        master: fs::File::from(master),
-        slave,
-    }
 }
 
 impl Run {
@@ -242,6 +197,72 @@ impl Drop for Run {
             drop(self.child.kill());
             drop(self.child.wait());
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Debug, Clone, Copy)]
+enum Sender {
+    Tty,
+    Kill,
+    GroupKill,
+    BuildGroup,
+    Unattributed,
+}
+
+fn dx_binary() -> PathBuf {
+    dx_testing::runfiles_root().join("cli/cli/dx")
+}
+
+fn dx_command(base: &Path, words: &[&str], probe_args: &str) -> Command {
+    let mut command = dx_session(base, words, probe_args, "");
+    command.process_group(0);
+    command
+}
+
+fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -> Command {
+    let workspace = base.join("ws");
+    let bin = base.join("bin");
+    let tmp = base.join("tmp");
+    for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
+        fs::create_dir_all(dir).expect("probe dir");
+    }
+    if !workspace.join("MODULE.bazel").exists() {
+        fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
+    }
+    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
+    fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
+    fs::create_dir_all(workspace.join("pkg")).expect("pkg dir");
+    fs::write(workspace.join("pkg/BUILD.bazel"), "").expect("pkg build file");
+    fs::write(workspace.join("pkg/a.py"), "x = 1\n").expect("pkg source");
+    dx_testing::empty_git_repo(&workspace);
+    let bazel = bin.join("bazel");
+    dx_testing::executable_script(&bazel, FAKE_BAZEL);
+    let log = base.join("bazel.log");
+    fs::write(&log, "").expect("log");
+    let mut command = Command::new(dx_binary());
+    command
+        .args(words)
+        .current_dir(&workspace)
+        .env_clear()
+        .env("PATH", bin.as_os_str())
+        .env("HOME", base)
+        .env("DX_BUILD_SLOTS", "auto")
+        .env("TMPDIR", &tmp)
+        .env(WARN_BELOW_ENV, "0")
+        .env("FAKE_BAZEL_LOG", &log)
+        .env("FAKE_PROBE", dx_testing::process_probe())
+        .env("FAKE_PROBE_ARGS", probe_args)
+        .env("FAKE_QUERY_PROBE_ARGS", query_args)
+        .stdin(Stdio::null());
+    command
+}
+
+fn open_pty() -> Pty {
+    let (master, slave) = dx_os_sys::tty::open_pty().expect("pty");
+    Pty {
+        master: fs::File::from(master),
+        slave,
     }
 }
 
@@ -499,16 +520,6 @@ fn wait_until_stopped(pid: i32) {
         assert!(Instant::now() < deadline, "{pid} never stopped: {stat}");
         thread::sleep(Duration::from_millis(5));
     }
-}
-
-#[cfg(target_os = "linux")]
-#[derive(Debug, Clone, Copy)]
-enum Sender {
-    Tty,
-    Kill,
-    GroupKill,
-    BuildGroup,
-    Unattributed,
 }
 
 #[cfg(target_os = "linux")]
@@ -947,12 +958,6 @@ fn stopping_one_worktree_leaves_another_running() {
     assert!(!stopped.dir().join("build").exists());
 }
 
-const GATED_BAZEL: &str = r#"#!/bin/sh
-case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
-echo "start $$" >> "$FAKE_BAZEL_LOG"
-exec "$FAKE_PROBE" --gate="$FAKE_GATE" --sleep-ms=300000 --exit-code="${FAKE_EXIT:-0}"
-"#;
-
 fn gated_command(base: &Path, exit: i32) -> (Command, PathBuf) {
     gated_words(base, exit, &["build", "//...", "--output=json"])
 }
@@ -1095,11 +1100,6 @@ fn a_failing_destination_is_an_operational_failure() {
     assert_eq!(bazel_starts(scratch.path()), 0);
 }
 
-const QUALITY_WORDS: [&[&str]; 2] = [
-    &["lint", "//...", "--apply", "--output=json"],
-    &["format", "//...", "--apply", "--output=json"],
-];
-
 fn write_source(base: &Path) -> PathBuf {
     let source = base.join("ws/a.py");
     fs::write(&source, "x = 1\n").expect("source");
@@ -1182,11 +1182,6 @@ fn quality_with_a_failing_destination_starts_nothing() {
         assert_eq!(fs::read_to_string(source).expect("source"), "x = 1\n");
     }
 }
-
-const DELIVERY_WORDS: [&[&str]; 2] = [
-    &["generate", "--apply", "--output=json"],
-    &["status", "--output=json"],
-];
 
 #[test]
 fn generate_and_adoption_with_stdout_closed_start_nothing() {

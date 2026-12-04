@@ -10,6 +10,30 @@ use std::fs;
 
 const SIGNER: &str = "https://github.com/acme/tool/.github/workflows/release.yml@refs/tags/v1.0.0";
 
+struct VerifyRunner {
+    cosign: i32,
+    gh: Option<i32>,
+    calls: RefCell<Vec<Vec<String>>>,
+}
+
+impl Runner for VerifyRunner {
+    fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.calls.borrow_mut().push(argv.to_vec());
+        if argv.first().map(String::as_str) == Some("gh") {
+            return self
+                .gh
+                .map(ChildStatus::exited)
+                .ok_or_else(|| io::ErrorKind::NotFound.into());
+        }
+        Ok(ChildStatus::exited(self.cosign))
+    }
+
+    fn pinned_tool(&self, var: &str) -> PinnedVar {
+        assert_eq!(var, COSIGN_VAR);
+        PinnedVar::Path(PathBuf::from("/pinned/cosign"))
+    }
+}
+
 fn der(tag: u8, contents: &[u8]) -> Vec<u8> {
     let mut out = vec![tag];
     let len = contents.len();
@@ -114,30 +138,6 @@ fn argv_picks_the_cosign_verb_by_bundle_kind() {
         gh_argv(BundleKind::Attestation, bundle, "acme/tool", file)
             .contains(&"--bundle".to_owned())
     );
-}
-
-struct VerifyRunner {
-    cosign: i32,
-    gh: Option<i32>,
-    calls: RefCell<Vec<Vec<String>>>,
-}
-
-impl Runner for VerifyRunner {
-    fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        self.calls.borrow_mut().push(argv.to_vec());
-        if argv.first().map(String::as_str) == Some("gh") {
-            return self
-                .gh
-                .map(ChildStatus::exited)
-                .ok_or_else(|| io::ErrorKind::NotFound.into());
-        }
-        Ok(ChildStatus::exited(self.cosign))
-    }
-
-    fn pinned_tool(&self, var: &str) -> PinnedVar {
-        assert_eq!(var, COSIGN_VAR);
-        PinnedVar::Path(PathBuf::from("/pinned/cosign"))
-    }
 }
 
 fn verify(name: &str, runner: &VerifyRunner, extra: &[&str]) -> (i32, String, String) {

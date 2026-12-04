@@ -9,9 +9,9 @@ const BINARY: &[u8] = b"pinned dx binary";
 
 struct Fixture {
     _dir: tempfile::TempDir,
-    workspace: PathBuf,
     cache: PathBuf,
     exe: PathBuf,
+    workspace: PathBuf,
 }
 
 fn fixture(module: Option<&str>, pins: Option<&str>) -> Fixture {

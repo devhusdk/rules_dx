@@ -3,6 +3,11 @@ use super::test_support::*;
 use std::io;
 use std::fs;
 
+const KINDS: [(io::ErrorKind, i32); 2] = [
+    (io::ErrorKind::BrokenPipe, 141),
+    (io::ErrorKind::PermissionDenied, 1),
+];
+
 fn harness(name: &str, fixable: bool) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("src/a.py", "x = 1\n");
@@ -39,11 +44,6 @@ fn source(harness: &Harness) -> Vec<u8> {
 fn launches(harness: &Harness) -> usize {
     harness.seen_env.borrow().len()
 }
-
-const KINDS: [(io::ErrorKind, i32); 2] = [
-    (io::ErrorKind::BrokenPipe, 141),
-    (io::ErrorKind::PermissionDenied, 1),
-];
 
 #[test]
 fn a_failed_start_event_starts_no_child_and_no_mutation() {

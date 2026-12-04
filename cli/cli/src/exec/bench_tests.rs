@@ -1,6 +1,8 @@
 use super::test_support::{Harness, write_bep_artifact};
 use std::fs;
 
+const HAND_MADE: &str = r#"{"schema":"dx-bench/v1","results":[{"name":"parse","unit":"ms","mean":1.5,"stddev":0.25,"iterations":50}]}"#;
+
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = !0u32;
     for byte in bytes {
@@ -61,8 +63,6 @@ fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
 fn zip_with(name: &str, content: &[u8]) -> Vec<u8> {
     zip_of(&[(name, content)])
 }
-
-const HAND_MADE: &str = r#"{"schema":"dx-bench/v1","results":[{"name":"parse","unit":"ms","mean":1.5,"stddev":0.25,"iterations":50}]}"#;
 
 fn bench_harness(name: &str, outputs: Option<Vec<u8>>) -> Harness {
     let harness = Harness::new(name);

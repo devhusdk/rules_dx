@@ -29,19 +29,6 @@ pub(in super) struct Launch {
     pub hermetic: bool,
 }
 
-fn maven_pin() -> String {
-    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
-    format!("@{}//:pin", hub.hub)
-}
-
-pub(in super) fn fake_pinned(name: &str) -> String {
-    if cfg!(windows) {
-        format!("C:\\hermetic\\{name}")
-    } else {
-        format!("/hermetic/{name}")
-    }
-}
-
 impl ScriptRunner {
     pub(super) fn new(codes: &[(&str, Option<i32>)]) -> Self {
         Self {
@@ -228,5 +215,18 @@ impl Runner for ScriptRunner {
 
     fn tool_version(&self, _path: &Path) -> Option<String> {
         self.version.clone()
+    }
+}
+
+fn maven_pin() -> String {
+    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
+    format!("@{}//:pin", hub.hub)
+}
+
+pub(in super) fn fake_pinned(name: &str) -> String {
+    if cfg!(windows) {
+        format!("C:\\hermetic\\{name}")
+    } else {
+        format!("/hermetic/{name}")
     }
 }

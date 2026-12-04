@@ -17,15 +17,15 @@ const INPUTS: [&str; 6] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate) struct Record {
-    pub targets: Vec<String>,
     pub artifacts: Vec<PathBuf>,
     pub sources: Vec<PathBuf>,
+    pub targets: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate) enum Check {
-    Missing,
     Changed(Record),
+    Missing,
     Same,
     SameFailed(String),
 }

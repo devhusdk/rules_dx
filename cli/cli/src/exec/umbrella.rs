@@ -1,3 +1,9 @@
+#[path = "umbrella_relay.rs"]
+mod relay;
+#[cfg(test)]
+#[path = "umbrella_tests.rs"]
+mod tests;
+
 use super::affected::{no_affected_targets, writable_paths};
 use super::generate::execute_generate_phase;
 use super::generate::execute_generate_request;
@@ -31,6 +37,7 @@ use dx_update::conventional;
 use dx_update::conventional::LOG_ARGS;
 use std::fs;
 use std::io::ErrorKind;
+use relay::{Relay, Tee};
 
 pub(in crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Generate,
@@ -38,9 +45,7 @@ pub(in crate) const UMBRELLA_PHASES: [Command; 4] = [
     Command::Lint,
     Command::Typecheck,
 ];
-
 const RERUN_GENERATE: &str = "rerun/generate";
-
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
 
@@ -73,29 +78,6 @@ struct PhaseOutcome {
     state: PhaseState,
     kind: Option<PhaseKind>,
     capture: Option<PhaseCapture>,
-}
-
-fn capture_reason(capture: &PhaseCapture) -> Option<&'static str> {
-    match capture.state {
-        CaptureState::Absent => Some("wrote no sarif capture"),
-        CaptureState::Unreadable => Some("sarif capture is unreadable"),
-        CaptureState::Malformed => Some("sarif capture is malformed"),
-        CaptureState::Collected(_) => None,
-    }
-}
-
-fn parse_capture(bytes: &[u8]) -> Result<Value, CaptureState> {
-    let document: Value = serde_json::from_slice(bytes).map_err(malformed)?;
-    if !matches!(document.get("runs"), Some(Value::Array(_))) {
-        return Err(CaptureState::Malformed);
-    }
-    drop(serde_json::from_slice::<Sarif>(bytes).map_err(malformed)?);
-    Ok(document)
-}
-
-fn malformed(error: serde_json::Error) -> CaptureState {
-    tracing::info!(%error, "sarif capture is malformed");
-    CaptureState::Malformed
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -297,6 +279,199 @@ impl PhaseCollector {
             }
         }
     }
+}
+
+struct Verification {
+    failed_phase: Option<&'static str>,
+    skipped: Vec<&'static str>,
+    apply_failed: Vec<&'static str>,
+    verified: Vec<&'static str>,
+    out: Vec<u8>,
+    err: Vec<u8>,
+    readable: bool,
+    ended: Option<i32>,
+}
+
+struct VerifyContext<'a> {
+    workspace: &'a Path,
+    runner: &'a dyn Runner,
+    query_runner: &'a dyn QueryRunner,
+    temp_dir: &'a Path,
+    pid: u32,
+    nonce: u64,
+    ci: bool,
+    audit_today: Option<&'a str>,
+    actions: &'a ActionTally,
+    proc_root: &'a Path,
+    edit_commit_json: Option<&'a str>,
+}
+
+struct Base<'a> {
+    request: &'a UmbrellaRequest,
+    workspace: &'a Path,
+    runner: &'a dyn Runner,
+    query_runner: &'a dyn QueryRunner,
+    temp_dir: &'a Path,
+    pid: u32,
+    nonce: u64,
+    ci: bool,
+    audit_today: Option<&'a str>,
+    actions: &'a ActionTally,
+    proc_root: &'a Path,
+    edit_commit_json: Option<&'a str>,
+    fix_apply: bool,
+    command: &'static str,
+    mode: &'static str,
+}
+
+impl Base<'_> {
+    fn env<'b>(&'b self, nonce: u64, out: &'b mut dyn Write, err: &'b mut dyn Write) -> Env<'b> {
+        Env {
+            workspace: self.workspace,
+            runner: self.runner,
+            query_runner: self.query_runner,
+            temp_dir: self.temp_dir,
+            pid: self.pid,
+            nonce,
+            out,
+            err,
+            ci: self.ci,
+            audit_today: self.audit_today,
+            actions: self.actions,
+            proc_root: self.proc_root,
+            edit_commit_json: self.edit_commit_json,
+        }
+    }
+
+    fn verify_context(&self, nonce: u64) -> VerifyContext<'_> {
+        VerifyContext {
+            workspace: self.workspace,
+            runner: self.runner,
+            query_runner: self.query_runner,
+            temp_dir: self.temp_dir,
+            pid: self.pid,
+            nonce,
+            ci: self.ci,
+            audit_today: self.audit_today,
+            actions: self.actions,
+            proc_root: self.proc_root,
+            edit_commit_json: self.edit_commit_json,
+        }
+    }
+}
+
+struct Run {
+    phases: Vec<(Command, &'static str)>,
+    collector: PhaseCollector,
+    index: usize,
+    stop_code: Option<i32>,
+    failed_code: Option<i32>,
+    skip_cause: String,
+    stdout_exit: Option<i32>,
+    reports_ok: bool,
+    last_touched: Option<usize>,
+    failed_phases: Vec<(Command, &'static str)>,
+    quality_applied: bool,
+    generate_clean: bool,
+    rerun_planned: bool,
+    shared: Option<SharedChecks>,
+}
+
+enum Step {
+    Next,
+    Stop,
+    Exit(i32),
+}
+
+impl Run {
+    fn new(request: &UmbrellaRequest) -> Self {
+        let mut phases: Vec<(Command, &'static str)> = UMBRELLA_PHASES
+            .iter()
+            .map(|phase| (*phase, phase.name()))
+            .collect();
+        phases.extend(
+            test_phases(request)
+                .into_iter()
+                .map(|(phase, _)| (phase, phase.name())),
+        );
+        let mut collector = PhaseCollector::default();
+        for (phase, label) in &phases {
+            collector.plan(*phase, label);
+        }
+        Self {
+            phases,
+            collector,
+            index: 0,
+            stop_code: None,
+            failed_code: None,
+            skip_cause: String::from("an earlier phase failed"),
+            stdout_exit: None,
+            reports_ok: true,
+            last_touched: None,
+            failed_phases: Vec::new(),
+            quality_applied: false,
+            generate_clean: false,
+            rerun_planned: false,
+            shared: (!request.applies()).then(|| SharedChecks::new(request)),
+        }
+    }
+
+    fn plan_rerun(&mut self) {
+        self.rerun_planned = true;
+        self.phases.push((Command::Generate, RERUN_GENERATE));
+        self.collector.plan(Command::Generate, RERUN_GENERATE);
+    }
+
+    fn rerun_due(&self, fix_apply: bool) -> bool {
+        fix_apply && self.generate_clean && self.quality_applied && !self.rerun_planned
+    }
+
+    fn on_failure(
+        &mut self,
+        fix_apply: bool,
+        (phase, label): (Command, &'static str),
+        code: i32,
+        kind: PhaseKind,
+    ) -> Option<Step> {
+        let failed_rerun = kind == PhaseKind::GenerateFailed && label == RERUN_GENERATE;
+        if !kind.continues(fix_apply) && !failed_rerun {
+            self.stop_code = Some(code);
+            self.skip_cause = format!("{label} {}", kind.stop_reason());
+            if kind == PhaseKind::Compile && self.rerun_due(fix_apply) {
+                self.collector.skip_remaining(self.skip_cause.clone());
+                self.plan_rerun();
+                self.index = self.phases.len() - 1;
+                return Some(Step::Next);
+            }
+            return Some(Step::Stop);
+        }
+        self.failed_code.get_or_insert(code);
+        self.failed_phases.push((phase, label));
+        None
+    }
+}
+
+fn capture_reason(capture: &PhaseCapture) -> Option<&'static str> {
+    match capture.state {
+        CaptureState::Absent => Some("wrote no sarif capture"),
+        CaptureState::Unreadable => Some("sarif capture is unreadable"),
+        CaptureState::Malformed => Some("sarif capture is malformed"),
+        CaptureState::Collected(_) => None,
+    }
+}
+
+fn parse_capture(bytes: &[u8]) -> Result<Value, CaptureState> {
+    let document: Value = serde_json::from_slice(bytes).map_err(malformed)?;
+    if !matches!(document.get("runs"), Some(Value::Array(_))) {
+        return Err(CaptureState::Malformed);
+    }
+    drop(serde_json::from_slice::<Sarif>(bytes).map_err(malformed)?);
+    Ok(document)
+}
+
+fn malformed(error: serde_json::Error) -> CaptureState {
+    tracing::info!(%error, "sarif capture is malformed");
+    CaptureState::Malformed
 }
 
 fn phase_correlation(command: &str, phase: &str) -> String {
@@ -555,17 +730,6 @@ fn announce_collection_failure(
     )
 }
 
-struct Verification {
-    failed_phase: Option<&'static str>,
-    skipped: Vec<&'static str>,
-    apply_failed: Vec<&'static str>,
-    verified: Vec<&'static str>,
-    out: Vec<u8>,
-    err: Vec<u8>,
-    readable: bool,
-    ended: Option<i32>,
-}
-
 fn test_phases(request: &UmbrellaRequest) -> Vec<(Command, &Invocation)> {
     [
         (Command::Test, request.test.as_deref()),
@@ -622,20 +786,6 @@ fn test_phase_kind(code: i32, complete: bool, host: bool) -> PhaseKind {
         return PhaseKind::Host;
     }
     PhaseKind::from_bazel_exit(code, code == BAZEL_TESTS_FAILED && complete)
-}
-
-struct VerifyContext<'a> {
-    workspace: &'a Path,
-    runner: &'a dyn Runner,
-    query_runner: &'a dyn QueryRunner,
-    temp_dir: &'a Path,
-    pid: u32,
-    nonce: u64,
-    ci: bool,
-    audit_today: Option<&'a str>,
-    actions: &'a ActionTally,
-    proc_root: &'a Path,
-    edit_commit_json: Option<&'a str>,
 }
 
 fn verify_fix(
@@ -888,151 +1038,6 @@ pub(in crate) fn execute_umbrella_request(request: &UmbrellaRequest, env: Env<'_
         },
     );
     latched.exit_code(code)
-}
-
-struct Base<'a> {
-    request: &'a UmbrellaRequest,
-    workspace: &'a Path,
-    runner: &'a dyn Runner,
-    query_runner: &'a dyn QueryRunner,
-    temp_dir: &'a Path,
-    pid: u32,
-    nonce: u64,
-    ci: bool,
-    audit_today: Option<&'a str>,
-    actions: &'a ActionTally,
-    proc_root: &'a Path,
-    edit_commit_json: Option<&'a str>,
-    fix_apply: bool,
-    command: &'static str,
-    mode: &'static str,
-}
-
-impl Base<'_> {
-    fn env<'b>(&'b self, nonce: u64, out: &'b mut dyn Write, err: &'b mut dyn Write) -> Env<'b> {
-        Env {
-            workspace: self.workspace,
-            runner: self.runner,
-            query_runner: self.query_runner,
-            temp_dir: self.temp_dir,
-            pid: self.pid,
-            nonce,
-            out,
-            err,
-            ci: self.ci,
-            audit_today: self.audit_today,
-            actions: self.actions,
-            proc_root: self.proc_root,
-            edit_commit_json: self.edit_commit_json,
-        }
-    }
-
-    fn verify_context(&self, nonce: u64) -> VerifyContext<'_> {
-        VerifyContext {
-            workspace: self.workspace,
-            runner: self.runner,
-            query_runner: self.query_runner,
-            temp_dir: self.temp_dir,
-            pid: self.pid,
-            nonce,
-            ci: self.ci,
-            audit_today: self.audit_today,
-            actions: self.actions,
-            proc_root: self.proc_root,
-            edit_commit_json: self.edit_commit_json,
-        }
-    }
-}
-
-struct Run {
-    phases: Vec<(Command, &'static str)>,
-    collector: PhaseCollector,
-    index: usize,
-    stop_code: Option<i32>,
-    failed_code: Option<i32>,
-    skip_cause: String,
-    stdout_exit: Option<i32>,
-    reports_ok: bool,
-    last_touched: Option<usize>,
-    failed_phases: Vec<(Command, &'static str)>,
-    quality_applied: bool,
-    generate_clean: bool,
-    rerun_planned: bool,
-    shared: Option<SharedChecks>,
-}
-
-enum Step {
-    Next,
-    Stop,
-    Exit(i32),
-}
-
-impl Run {
-    fn new(request: &UmbrellaRequest) -> Self {
-        let mut phases: Vec<(Command, &'static str)> = UMBRELLA_PHASES
-            .iter()
-            .map(|phase| (*phase, phase.name()))
-            .collect();
-        phases.extend(
-            test_phases(request)
-                .into_iter()
-                .map(|(phase, _)| (phase, phase.name())),
-        );
-        let mut collector = PhaseCollector::default();
-        for (phase, label) in &phases {
-            collector.plan(*phase, label);
-        }
-        Self {
-            phases,
-            collector,
-            index: 0,
-            stop_code: None,
-            failed_code: None,
-            skip_cause: String::from("an earlier phase failed"),
-            stdout_exit: None,
-            reports_ok: true,
-            last_touched: None,
-            failed_phases: Vec::new(),
-            quality_applied: false,
-            generate_clean: false,
-            rerun_planned: false,
-            shared: (!request.applies()).then(|| SharedChecks::new(request)),
-        }
-    }
-
-    fn plan_rerun(&mut self) {
-        self.rerun_planned = true;
-        self.phases.push((Command::Generate, RERUN_GENERATE));
-        self.collector.plan(Command::Generate, RERUN_GENERATE);
-    }
-
-    fn rerun_due(&self, fix_apply: bool) -> bool {
-        fix_apply && self.generate_clean && self.quality_applied && !self.rerun_planned
-    }
-
-    fn on_failure(
-        &mut self,
-        fix_apply: bool,
-        (phase, label): (Command, &'static str),
-        code: i32,
-        kind: PhaseKind,
-    ) -> Option<Step> {
-        let failed_rerun = kind == PhaseKind::GenerateFailed && label == RERUN_GENERATE;
-        if !kind.continues(fix_apply) && !failed_rerun {
-            self.stop_code = Some(code);
-            self.skip_cause = format!("{label} {}", kind.stop_reason());
-            if kind == PhaseKind::Compile && self.rerun_due(fix_apply) {
-                self.collector.skip_remaining(self.skip_cause.clone());
-                self.plan_rerun();
-                self.index = self.phases.len() - 1;
-                return Some(Step::Next);
-            }
-            return Some(Step::Stop);
-        }
-        self.failed_code.get_or_insert(code);
-        self.failed_phases.push((phase, label));
-        None
-    }
 }
 
 fn preflight(base: &Base<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Option<i32> {
@@ -1643,11 +1648,3 @@ fn git(workspace: &Path, args: &[&str]) -> Option<String> {
         }
     }
 }
-
-#[path = "umbrella_relay.rs"]
-mod relay;
-use relay::{Relay, Tee};
-
-#[cfg(test)]
-#[path = "umbrella_tests.rs"]
-mod tests;

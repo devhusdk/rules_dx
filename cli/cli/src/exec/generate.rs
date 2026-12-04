@@ -1,1062 +1,3 @@
-use dx_adopt::dependency_sets::Ecosystem;
-use dx_exec_core::common::{
-    CODE_DIFF_FAILED, CODE_GENERATION_FAILED, CODE_INVALID_RESULT, Env, PhaseEffects, PhaseKind,
-    PhaseRun, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
-    kept_child, operational_output, pre_exec, resolve_failed, run_bazel_output,
-};
-use dx_output::{
-    FinishedCounts, OutputMode, change_value, command_finished, command_started, notice_value,
-};
-use dx_plan::args::{GenerateRequest, Invocation};
-use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
-use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
-use dx_plan::plan::{
-    GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
-    generate_scope_visits, intended_path, patch_path, plan_generate,
-};
-use dx_plan::reports::plan_reports;
-use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
-use std::io::Write;
-use std::path::Path;
-use dx_adopt::dependency_sets;
-use dx_exec_core::common;
-use dx_exec_reports::uv_tools;
-use dx_plan::args::Command;
-use dx_update::backend;
-use std::fs;
-use std::io;
-
-fn bazel_failed_message(code: i32) -> String {
-    format!("Bazel generate failed with exit {code}; results are incomplete")
-}
-
-fn finish_incomplete_generate(
-    output: OutputMode,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    code: i32,
-) -> i32 {
-    if output == OutputMode::Json {
-        if code != 0_i32
-            && let Err(exit) = emit_bazel_exit(
-                out,
-                bazel_failure_code(code),
-                &bazel_failed_message(code),
-                code,
-            )
-        {
-            return kept_child(err, code, exit);
-        }
-        let finished = command_finished(
-            code,
-            &FinishedCounts {
-                results_complete: Some(false),
-                ..FinishedCounts::default()
-            },
-        );
-        if let Err(exit) = emit_event(out, &finished) {
-            return kept_child(err, code, exit);
-        }
-    }
-    code
-}
-
-fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &ResolvedScope) -> Wiring {
-    let mut wiring = Wiring::default();
-    let workspace = env.workspace;
-    let apply = request.applies();
-    wire_user_patches(workspace, apply, env.err, &mut wiring);
-    let unlocked = match dx_adopt::unlocked_manifests(workspace) {
-        Ok(unlocked) => unlocked,
-        Err(error) => {
-            wiring.failed(env.err, format!("lock hubs not read: {error}"));
-            return wiring;
-        }
-    };
-    let mut seeded_cargo = false;
-    for manifest in &unlocked {
-        let lock = lock_for(manifest);
-        if !apply {
-            wiring.pending(
-                env.err,
-                format!("would create {lock}; run dx generate --apply"),
-            );
-        } else if *manifest == manifest_of(Ecosystem::Cargo) {
-            match dx_atomic_fs::write_atomic(&workspace.join(lock), b"") {
-                Ok(()) => seeded_cargo = true,
-                Err(error) => {
-                    wiring.failed(env.err, format!("{lock} not created: {error}"));
-                }
-            }
-        } else if *manifest == manifest_of(Ecosystem::Npm) {
-            seed_pnpm_lock(request, env, &mut wiring);
-        } else if let Some(hub) = resolver_hub(manifest) {
-            seed_resolver_lock(request, env, &mut wiring, hub);
-        } else {
-            seed_uv_lock(request, env, &mut wiring);
-        }
-    }
-    let hubs = dx_adopt::plan_lock_hubs(workspace).map(|hubs| (hubs.notes, hubs.edit));
-    if matches!(&hubs, Ok((_, Some(_)))) && !has_root_build(workspace) {
-        wiring.pending(
-            env.err,
-            "the lock labels need a root BUILD.bazel; run dx init --apply".to_owned(),
-        );
-    }
-    wire(
-        workspace,
-        apply,
-        env.err,
-        &mut wiring,
-        "lock files",
-        "stanzas for the lock files at the root",
-        hubs,
-    );
-    wire_pnpm_settings(workspace, apply, env.err, &mut wiring);
-    wire_avro_cpp(workspace, apply, env.err, &mut wiring);
-    if seeded_cargo {
-        fill_cargo_lock(request, env, &mut wiring);
-    }
-    lock_sets(request, env, &mut wiring, &unlocked, resolved);
-    wiring
-}
-
-fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
-    let Ok(Some(registry)) = dependency_sets::load(workspace) else {
-        return false;
-    };
-    registry
-        .sets
-        .iter()
-        .filter(|set| set.ecosystem == Ecosystem::Cargo)
-        .flat_map(|set| set.manifests.iter().chain(&set.locks))
-        .any(|file| {
-            let dir = file.rsplit_once('/').map_or(".", |(dir, _)| dir);
-            generate_scope_visits(resolved, dir)
-        })
-}
-
-fn root_lock(
-    request: &GenerateRequest,
-    env: &mut Env<'_>,
-    wiring: &mut Wiring,
-    at_root: bool,
-    crate_inputs: bool,
-) {
-    use dx_process::root_lock::{
-        CRATE_DIGEST_CHECK, Freshness, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness,
-    };
-    let head = dx_process::BazelHead {
-        startup: request.bazel_head().startup,
-        ..dx_process::BazelHead::default()
-    };
-    if !env.workspace.join(ROOT_LOCK).exists() {
-        return;
-    }
-    let apply = request.applies();
-    if !apply {
-        match dx_process::root_lock::check(env.runner, env.workspace, &head) {
-            Ok(Freshness::Stale { code }) => {
-                wiring.pending(
-                    env.err,
-                    format!(
-                        "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx generate --apply"
-                    ),
-                );
-                return;
-            }
-            Ok(_) => {}
-            Err(error) => {
-                wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}"));
-                return;
-            }
-        }
-    }
-    if at_root {
-        match dx_process::root_lock::tidy(env.runner, env.workspace, &head, apply) {
-            Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
-            Ok(Tidiness::Untidy) => wiring.pending(
-                env.err,
-                format!(
-                    "{ROOT_MODULE} is not tidy: bazel mod tidy rewrites it; run dx generate --apply"
-                ),
-            ),
-            Ok(_) => {}
-            Err(error) => wiring.failed(env.err, format!("{ROOT_MODULE} not tidied: {error}")),
-        }
-    }
-    if apply {
-        match dx_process::root_lock::refresh(env.runner, env.workspace, &head) {
-            Ok(RootLock::Rewritten) => wiring.info(env.err, format!("refreshed {ROOT_LOCK}")),
-            Ok(_) => {}
-            Err(error) => {
-                wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}"));
-                return;
-            }
-        }
-    }
-    if !at_root && !crate_inputs {
-        return;
-    }
-    match dx_process::root_lock::crate_digests(env.runner, env.workspace, &head) {
-        Ok(Freshness::Stale { code }) => wiring.failed(
-            env.err,
-            format!(
-                "a cargo-bazel-lock.json is stale: bazel mod deps --lockfile_mode=error {CRATE_DIGEST_CHECK} exited {code}; repin it with CARGO_BAZEL_REPIN=1"
-            ),
-        ),
-        Ok(_) => {}
-        Err(error) => wiring.failed(env.err, format!("crate lockfiles not checked: {error}")),
-    }
-}
-
-fn lock_sets(
-    request: &GenerateRequest,
-    env: &mut Env<'_>,
-    wiring: &mut Wiring,
-    unlocked: &[&str],
-    resolved: &ResolvedScope,
-) {
-    let sets = match dx_adopt::resolver_sets(env.workspace) {
-        Ok(sets) => sets,
-        Err(error) => {
-            wiring.failed(env.err, format!("lock sets not read: {error}"));
-            return;
-        }
-    };
-    let apply = request.applies();
-    let head = super::lock_tools::keep_analysis_state(request.bazel_head());
-    let run_env = backend::resolver_env(env.workspace, &head);
-    let run_env_3: Vec<(&str, &str)> = run_env
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
-        .collect();
-    let sets_2: Vec<_> = sets
-        .into_iter()
-        .filter(|set| {
-            !(set.dir == "." && unlocked.contains(&set.manifest))
-                && generate_scope_visits(resolved, &set.dir)
-        })
-        .collect();
-    let mut resolvers: Vec<&str> = sets_2.iter().map(|set| set.resolver).collect();
-    resolvers.sort_unstable();
-    resolvers.dedup();
-    let states = super::lock_tools::ready(
-        env.query_runner,
-        env.runner,
-        env.workspace,
-        &head,
-        &run_env_3,
-        &resolvers,
-    );
-    let done = if apply { "written" } else { "checked" };
-    for set in sets_2 {
-        let launcher = match states.get(set.resolver) {
-            Some(super::lock_tools::Resolver::Incompatible) => {
-                wiring.info(
-                    env.err,
-                    format!(
-                        "lock of {} not {done}: {} is incompatible with this platform",
-                        set.name, set.resolver
-                    ),
-                );
-                continue;
-            }
-            Some(super::lock_tools::Resolver::Unbuilt(detail)) => {
-                wiring.failed(
-                    env.err,
-                    format!("lock of {} not {done}: {detail}", set.name),
-                );
-                continue;
-            }
-            Some(super::lock_tools::Resolver::Built(launcher)) => launcher.as_deref(),
-            None => None,
-        };
-        let path = env.workspace.join(&set.dir);
-        let (Some(dir), Some(workspace)) = (path.to_str(), env.workspace.to_str()) else {
-            wiring.failed(
-                env.err,
-                format!("lock of {} not {done}: non-UTF-8 path", set.name),
-            );
-            continue;
-        };
-        let argv = super::lock_tools::run_argv(&head, set.resolver, launcher, dir, !apply);
-        let mut set_env = run_env_3.clone();
-        if launcher.is_some() {
-            set_env.extend(super::lock_tools::launcher_env(workspace));
-        }
-        match env.runner.run(&argv, env.workspace, &set_env) {
-            Ok(status) if status.code == Some(0_i32) => {}
-            Ok(status) if !apply && status.code == Some(1_i32) => wiring.pending(
-                env.err,
-                format!("lock of {} is stale; run dx generate --apply", set.name),
-            ),
-            Ok(status) => wiring.failed(
-                env.err,
-                format!(
-                    "lock of {} not {done}: {} exited {}",
-                    set.name,
-                    set.resolver,
-                    exit_text(status.code)
-                ),
-            ),
-            Err(error) => wiring.failed(
-                env.err,
-                format!("lock of {} not {done}: {}: {error}", set.name, set.resolver),
-            ),
-        }
-    }
-}
-
-pub(in super) fn exit_text(code: Option<i32>) -> String {
-    code.map_or_else(|| "by signal".to_owned(), |code| code.to_string())
-}
-
-fn wire_pnpm_settings(workspace: &Path, apply: bool, err: &mut dyn Write, wiring: &mut Wiring) {
-    let paths = match dx_adopt::plan_pnpm_settings(workspace) {
-        Ok(paths) => paths,
-        Err(error) => {
-            wiring.failed(err, format!("pnpm settings not planned: {error}"));
-            return;
-        }
-    };
-    for path in paths {
-        if !apply {
-            wiring.pending(
-                err,
-                format!("would create {path} with allowBuilds; run dx generate --apply"),
-            );
-            continue;
-        }
-        match dx_atomic_fs::write_atomic(&workspace.join(&path), dx_adopt::PNPM_SETTINGS.as_bytes())
-        {
-            Ok(()) => wiring.info(err, format!("wrote {path}")),
-            Err(error) => wiring.failed(err, format!("{path} not created: {error}")),
-        }
-    }
-}
-
-fn wire_avro_cpp(workspace: &Path, apply: bool, err: &mut dyn Write, wiring: &mut Wiring) {
-    let plan = match dx_adopt::plan_avro_cpp(workspace) {
-        Ok(plan) => plan,
-        Err(error) => {
-            wiring.failed(err, format!("avro-cpp not wired: {error}"));
-            return;
-        }
-    };
-    for note in &plan.notes {
-        wiring.info(err, note.clone());
-    }
-    for edit in &plan.edits {
-        if !apply {
-            wiring.pending(
-                err,
-                format!(
-                    "{} would gain what avro_cc_library needs; run dx generate --apply",
-                    edit.path
-                ),
-            );
-        } else if let Err(error) = dx_adopt::write_edit_or_create(workspace, edit) {
-            wiring.failed(err, format!("avro-cpp not wired: {error}"));
-            return;
-        } else {
-            wiring.info(err, format!("wrote {}", edit.path));
-        }
-    }
-}
-
-fn wire_user_patches(workspace: &Path, apply: bool, err: &mut dyn Write, wiring: &mut Wiring) {
-    let plan = match dx_adopt::plan_user_patches(workspace) {
-        Ok(plan) => plan,
-        Err(error) => {
-            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
-            return;
-        }
-    };
-    for note in &plan.notes {
-        wiring.info(err, note.clone());
-    }
-    for edit in &plan.edits {
-        if !apply {
-            wiring.pending(
-                err,
-                format!(
-                    "{} does not match the rules_dx patches; run dx generate --apply",
-                    edit.path
-                ),
-            );
-        } else if let Err(error) = dx_adopt::write_edit_or_create(workspace, edit) {
-            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
-            return;
-        } else {
-            wiring.info(err, format!("wrote {}", edit.path));
-        }
-    }
-    for path in &plan.removals {
-        if !apply {
-            wiring.pending(
-                err,
-                format!("{path} is not a rules_dx patch file any more; run dx generate --apply"),
-            );
-            continue;
-        }
-        match fs::remove_file(workspace.join(path)) {
-            Ok(()) => wiring.info(err, format!("removed {path}")),
-            Err(error) => wiring.failed(err, format!("{path} not removed: {error}")),
-        }
-    }
-}
-
-fn lock_for(manifest: &str) -> &'static str {
-    if manifest == manifest_of(Ecosystem::Cargo) {
-        Ecosystem::Cargo.lockfile()
-    } else if manifest == manifest_of(Ecosystem::Npm) {
-        Ecosystem::Npm.lockfile()
-    } else if let Some(lock) = resolver_hub(manifest).and_then(|hub| hub.lock.as_deref()) {
-        lock
-    } else {
-        Ecosystem::Uv.lockfile()
-    }
-}
-
-fn resolver_hub(manifest: &str) -> Option<&'static dx_families::Hub> {
-    dx_adopt::RESOLVER_LOCKS
-        .iter()
-        .filter_map(|ecosystem| dx_families::hub(ecosystem))
-        .find(|hub| hub.manifest == manifest && hub.resolver.is_some())
-}
-
-fn seed_resolver_lock(
-    request: &GenerateRequest,
-    env: &mut Env<'_>,
-    wiring: &mut Wiring,
-    hub: &dx_families::Hub,
-) {
-    let (Some(lock), Some(resolver)) = (hub.lock.as_deref(), hub.resolver.as_deref()) else {
-        return;
-    };
-    let Some(dir) = env.workspace.to_str() else {
-        wiring.failed(env.err, format!("{lock} not created: non-UTF-8 path"));
-        return;
-    };
-    let head = super::lock_tools::keep_analysis_state(request.bazel_head());
-    if super::lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
-        wiring.info(
-            env.err,
-            format!("{lock} not created: {resolver} is incompatible with this platform"),
-        );
-        return;
-    }
-    let argv = backend::resolver_run_argv(&head, resolver, dir);
-    let run_env = backend::resolver_env(env.workspace, &head);
-    let run_env_2: Vec<(&str, &str)> = run_env
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
-        .collect();
-    report_seed(
-        env.workspace,
-        env.err,
-        wiring,
-        lock,
-        &hub.ecosystem,
-        env.runner.run(&argv, env.workspace, &run_env_2),
-    );
-}
-
-fn manifest_of(ecosystem: Ecosystem) -> &'static str {
-    ecosystem.manifest_name()
-}
-
-fn has_root_build(workspace: &Path) -> bool {
-    workspace.join("BUILD").exists() || workspace.join("BUILD.bazel").exists()
-}
-
-fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
-    let closure = uv_tools::configured_uv_closure(
-        env.runner,
-        env.query_runner,
-        env.workspace,
-        &request.bazel_startup_options,
-        false,
-    );
-    let argv = match backend::uv_lock_argv(
-        Ecosystem::Uv.lockfile(),
-        ".",
-        &closure,
-        false,
-        false,
-    ) {
-        Ok(argv) => argv,
-        Err(error) => {
-            wiring.failed(
-                env.err,
-                format!("{} not created: {error}", Ecosystem::Uv.lockfile()),
-            );
-            return;
-        }
-    };
-    let host = common::windows_env();
-    let pairs: Vec<(&str, &str)> = host
-        .iter()
-        .map(|(key, value)| (*key, value.as_str()))
-        .collect();
-    report_seed(
-        env.workspace,
-        env.err,
-        wiring,
-        Ecosystem::Uv.lockfile(),
-        "uv lock",
-        env.runner.run_hermetic(&argv, env.workspace, &pairs),
-    );
-}
-
-fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
-    let tool = dx_adopt::plan_pnpm_tool(env.workspace).map(|plan| (plan.notes, plan.edit));
-    wire(
-        env.workspace,
-        true,
-        env.err,
-        wiring,
-        "the pnpm tool",
-        "the pnpm tool",
-        tool,
-    );
-    let Some(dir) = env.workspace.to_str() else {
-        wiring.failed(
-            env.err,
-            format!("{} not created: non-UTF-8 path", Ecosystem::Npm.lockfile()),
-        );
-        return;
-    };
-    let command = ["install".to_owned(), "--lockfile-only".to_owned()];
-    let argv = backend::pnpm_run_argv(
-        &super::lock_tools::keep_analysis_state(request.bazel_head()),
-        false,
-        dir,
-        false,
-        &command,
-    );
-    report_seed(
-        env.workspace,
-        env.err,
-        wiring,
-        Ecosystem::Npm.lockfile(),
-        "pnpm install",
-        env.runner.run(&argv, env.workspace, &[]),
-    );
-}
-
-fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
-    let hub = dx_families::hub("cargo").map_or("", |hub| hub.hub.as_str());
-    let argv = backend::configured_fetch_argv(
-        &super::lock_tools::keep_analysis_state(request.bazel_head()),
-        hub,
-        false,
-    );
-    let vars = backend::cargo_env("workspace", hub);
-    let pairs: Vec<(&str, &str)> = vars
-        .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()))
-        .collect();
-    report_seed(
-        env.workspace,
-        env.err,
-        wiring,
-        Ecosystem::Cargo.lockfile(),
-        "bazel fetch",
-        env.runner.run(&argv, env.workspace, &pairs),
-    );
-}
-
-fn report_seed(
-    workspace: &Path,
-    err: &mut dyn Write,
-    wiring: &mut Wiring,
-    lock: &str,
-    tool: &str,
-    status: io::Result<dx_process::ChildStatus>,
-) {
-    let written = fs::metadata(workspace.join(lock)).is_ok_and(|meta| meta.len() > 0);
-    match status {
-        Ok(status) if status.code == Some(0_i32) && written => {
-            wiring.info(err, format!("wrote {lock}"));
-        }
-        Ok(status) if status.code == Some(0_i32) => wiring.failed(
-            err,
-            format!("{lock} is still empty after {tool}; run dx generate --apply again"),
-        ),
-        Ok(status) => wiring.failed(
-            err,
-            format!(
-                "{lock} not written: {tool} exited {}; run dx generate --apply again",
-                status
-                    .code
-                    .map_or_else(|| "by signal".to_owned(), |code| code.to_string())
-            ),
-        ),
-        Err(error) => wiring.failed(err, format!("{lock} not written: {tool}: {error}")),
-    }
-}
-
-fn wire(
-    workspace: &Path,
-    apply: bool,
-    err: &mut dyn Write,
-    wiring: &mut Wiring,
-    what: &str,
-    gain: &str,
-    plan: Result<(Vec<String>, Option<dx_adopt::ModuleEdit>), dx_adopt::AdoptError>,
-) {
-    let (notes, edit) = match plan {
-        Ok(plan) => plan,
-        Err(error) => {
-            wiring.failed(err, format!("{what} not wired: {error}"));
-            return;
-        }
-    };
-    for note in notes {
-        wiring.info(err, note);
-    }
-    let Some(edit_2) = edit else {
-        return;
-    };
-    if !apply {
-        wiring.pending(
-            err,
-            format!("{} would gain {gain}; run dx generate --apply", edit_2.path),
-        );
-    } else if let Err(error) = dx_adopt::write_module_edit(workspace, &edit_2) {
-        wiring.failed(err, format!("{what} not wired: {error}"));
-    } else {
-        wiring.info(err, format!("wrote {}", edit_2.path));
-    }
-}
-
-#[derive(Default)]
-struct Wiring {
-    notices: Vec<dx_output::NoticeEvent>,
-    pending: bool,
-    failed: bool,
-}
-
-impl Wiring {
-    fn info(&mut self, err: &mut dyn Write, message: String) {
-        self.say(err, dx_output::NoticeEvent::info("wiring", message));
-    }
-
-    fn pending(&mut self, err: &mut dyn Write, message: String) {
-        self.pending = true;
-        self.say(
-            err,
-            dx_output::NoticeEvent::warning("wiring_pending", message),
-        );
-    }
-
-    fn failed(&mut self, err: &mut dyn Write, message: String) {
-        self.failed = true;
-        self.say(
-            err,
-            dx_output::NoticeEvent::warning("wiring_failed", message),
-        );
-    }
-
-    fn say(&mut self, err: &mut dyn Write, notice: dx_output::NoticeEvent) {
-        dx_output::write_stderr(err, format_args!("dx: {}\n", notice.message));
-        self.notices.push(notice);
-    }
-
-    fn dirty(&self, apply: bool) -> bool {
-        self.failed || (!apply && self.pending)
-    }
-}
-
-pub(in crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let request = match invocation.generate_request() {
-        Ok(request) => request,
-        Err(message) => {
-            let Env { out, err, .. } = env;
-            return pre_exec(invocation.output, out, err, message.message());
-        }
-    };
-    execute_generate_request(&request, env)
-}
-
-pub(in crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) -> i32 {
-    run_generate_request(
-        request,
-        env,
-        &mut PhaseKind::Selection,
-        &mut PhaseEffects::default(),
-    )
-}
-
-pub(in crate) fn execute_generate_phase(request: &GenerateRequest, env: Env<'_>) -> PhaseRun {
-    let mut kind = PhaseKind::Selection;
-    let mut effects = PhaseEffects::default();
-    let code = run_generate_request(request, env, &mut kind, &mut effects);
-    PhaseRun {
-        code,
-        kind,
-        effects,
-    }
-}
-
-fn run_generate_request(
-    request: &GenerateRequest,
-    mut env: Env<'_>,
-    kind: &mut PhaseKind,
-    effects: &mut PhaseEffects,
-) -> i32 {
-    match plan_reports(
-        env.workspace,
-        Command::Generate,
-        &request.common.reports,
-        &request.common.output,
-    ) {
-        Ok(_) => {}
-        Err(error) => return pre_exec(request.common.output, env.out, env.err, &error.to_string()),
-    }
-    let resolved = match resolve_for_generate(&request.targets, env.workspace) {
-        Ok(resolved) => resolved,
-        Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
-    };
-    let apply = request.applies();
-    let mut wiring = wire_module(request, &mut env, &resolved);
-    let Generated {
-        bazel_code,
-        projected,
-        gazelle,
-    } = match launch_generate(request, &mut env, kind, &resolved) {
-        Ok(generated) => generated,
-        Err(exit) => return exit,
-    };
-    wire(
-        env.workspace,
-        apply,
-        env.err,
-        &mut wiring,
-        "loaded rule sets",
-        "a bazel_dep for each rule set the BUILD files load",
-        dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
-    );
-    let at_root = generate_scope_visits(&resolved, ".");
-    let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
-    if apply || at_root || crate_inputs {
-        root_lock(request, &mut env, &mut wiring, at_root, crate_inputs);
-    }
-    let mut code = projected.exit_code(match gazelle {
-        GazelleStatus::Failed(failed) => failed,
-        GazelleStatus::Completed => 0,
-    });
-    if code == 0_i32 && wiring.dirty(apply) {
-        code = 1_i32;
-    }
-    let next_kind = generate_kind(code, gazelle, projected.results_complete);
-    *effects = PhaseEffects {
-        changes: projected.files.len() as u64,
-        applied: projected.applied(),
-        not_applied: projected.not_applied(),
-    };
-    if request.common.output == OutputMode::Json {
-        if let Err(exit) =
-            emit_generate_events(request, &mut env, &wiring, &projected, gazelle, bazel_code)
-        {
-            return exit;
-        }
-        *kind = next_kind;
-        let finished = command_finished(code, &projected.finished_counts());
-        if let Err(exit) = emit_event(env.out, &finished) {
-            return kept_child(env.err, bazel_code, exit);
-        }
-        return code;
-    }
-    if let Err(exit) = emit_generate_report(request, &mut env, &projected, bazel_code) {
-        return exit;
-    }
-    *kind = next_kind;
-    code
-}
-
-fn gazelle_writes(request: &GenerateRequest) -> bool {
-    request.applies() && request.writable.is_none()
-}
-
-struct Generated {
-    bazel_code: i32,
-    projected: ProjectedManifest,
-    gazelle: GazelleStatus,
-}
-
-fn launch_generate(
-    request: &GenerateRequest,
-    env: &mut Env<'_>,
-    kind: &mut PhaseKind,
-    resolved: &ResolvedScope,
-) -> Result<Generated, i32> {
-    let apply = gazelle_writes(request);
-    let patch = patch_path(env.temp_dir, env.pid, env.nonce);
-    let patch_arg = (!apply).then(|| patch.display().to_string());
-    dx_atomic_fs::discard_file(&patch);
-    let plan = match plan_generate(
-        resolved,
-        &request.bazel_options,
-        !apply,
-        &request.bazel_startup_options,
-        patch_arg.as_deref(),
-    ) {
-        Ok(plan) => plan,
-        Err(error) => {
-            return Err(pre_exec(
-                request.common.output,
-                env.out,
-                env.err,
-                &format!("{error}"),
-            ));
-        }
-    };
-    *kind = PhaseKind::Tool;
-    let mode = if apply { "default" } else { "check" };
-    if request.common.output == OutputMode::Json {
-        let requested = if request.applies() {
-            "default"
-        } else {
-            "check"
-        };
-        emit_built(env.out, command_started("generate", requested))?;
-    } else if request.chatty() {
-        check_stdout_write(writeln!(env.out, "{}", plan.summary))?;
-    }
-    let intended = intended_path(env.temp_dir, env.pid, env.nonce);
-    let intended_str = intended.display().to_string();
-    let scope_json = generate_scope_json(resolved);
-    let dispatch = [
-        (GENERATE_ENV_INTENDED, intended_str.as_str()),
-        (GENERATE_ENV_SCOPE, scope_json.as_str()),
-        (GENERATE_ENV_MODE, mode),
-    ];
-    let bazel_code = match run_bazel_output(
-        request.common.output,
-        env.out,
-        env.err,
-        env.workspace,
-        env.runner,
-        &plan.argv,
-        &dispatch,
-    ) {
-        Ok(code) => code,
-        Err(exit) => {
-            dx_atomic_fs::discard_file(&intended);
-            dx_atomic_fs::discard_file(&patch);
-            *kind = PhaseKind::Host;
-            return Err(exit);
-        }
-    };
-    let patch_written = fs::metadata(&patch).is_ok_and(|meta| meta.len() > 0);
-    dx_atomic_fs::discard_file(&patch);
-    read_generated(request, env, kind, &intended, bazel_code, patch_written)
-}
-
-fn read_generated(
-    request: &GenerateRequest,
-    env: &mut Env<'_>,
-    kind: &mut PhaseKind,
-    intended: &Path,
-    bazel_code: i32,
-    patch_written: bool,
-) -> Result<Generated, i32> {
-    let apply = gazelle_writes(request);
-    let Some(witness) = fs::read(intended).ok() else {
-        if bazel_code != 0_i32 {
-            *kind = PhaseKind::from_bazel_exit(bazel_code, false);
-            return Err(finish_incomplete_generate(
-                request.common.output,
-                env.out,
-                env.err,
-                bazel_code,
-            ));
-        }
-        *kind = PhaseKind::Incomplete;
-        return Err(operational_output(
-            request.common.output,
-            env.out,
-            env.err,
-            CODE_INVALID_RESULT,
-            "generate completed without a result manifest",
-        ));
-    };
-    let finalized = finalize(&FinalizeInput {
-        intended_json: &witness,
-        workspace: env.workspace,
-        check: !apply,
-        bazel_code,
-        patch_written,
-    })
-    .map(|mut finalized| {
-        if let (true, Some(writable)) = (request.applies(), &request.writable) {
-            apply_within(&mut finalized.manifest, env.workspace, writable);
-        }
-        finalized
-    })
-    .and_then(|finalized| {
-        project(&finalized.manifest)
-            .map(|projected| (projected, finalized.gazelle))
-            .map_err(FinalizeError::Invalid)
-    });
-    let (projected, gazelle) = match finalized {
-        Ok(result) => result,
-        Err(FinalizeError::IncompleteCheck) => {
-            *kind = if bazel_code == 0_i32 {
-                PhaseKind::Incomplete
-            } else {
-                failed_generate(PhaseKind::from_bazel_exit(bazel_code, false))
-            };
-            return Err(finish_incomplete_generate(
-                request.common.output,
-                env.out,
-                env.err,
-                bazel_code,
-            ));
-        }
-        Err(error) => {
-            *kind = PhaseKind::Incomplete;
-            return Err(operational_output(
-                request.common.output,
-                env.out,
-                env.err,
-                CODE_INVALID_RESULT,
-                &format!("invalid generation manifest: {error}"),
-            ));
-        }
-    };
-    Ok(Generated {
-        bazel_code,
-        projected,
-        gazelle,
-    })
-}
-
-fn emit_generate_events(
-    request: &GenerateRequest,
-    env: &mut Env<'_>,
-    wiring: &Wiring,
-    projected: &ProjectedManifest,
-    gazelle: GazelleStatus,
-    bazel_code: i32,
-) -> Result<(), i32> {
-    for file in projected.sorted_files() {
-        let (effect, reason) = ProjectedManifest::effect_of(file);
-        let change = change_value(&file.change, effect, reason, request.common.include_edits);
-        if let Err(exit) = emit_event(env.out, &change) {
-            return Err(kept_child(env.err, bazel_code, exit));
-        }
-    }
-    for notice in wiring.notices.iter().chain(&projected.notices) {
-        if let Err(exit) = emit_event(env.out, &notice_value(notice)) {
-            return Err(kept_child(env.err, bazel_code, exit));
-        }
-    }
-    for generation_error in &projected.errors {
-        let package = generation_error
-            .package
-            .as_deref()
-            .filter(|p| !p.is_empty());
-        if let Err(exit) = emit_built(
-            env.out,
-            dx_output::generation_error_event(
-                CODE_GENERATION_FAILED,
-                &generation_error.message,
-                package,
-                Some("execute"),
-                &dx_output::GenerationDetail {
-                    language: &generation_error.language,
-                    kind: generation_error.kind.as_deref(),
-                    import: generation_error.import.as_deref(),
-                    fix: generation_error
-                        .fix
-                        .as_ref()
-                        .map(|(file, directive)| (file.as_str(), directive.as_str())),
-                },
-            ),
-        ) {
-            return Err(kept_child(env.err, bazel_code, exit));
-        }
-    }
-    if let (GazelleStatus::Failed(failed), true) = (gazelle, projected.errors.is_empty())
-        && let Err(exit) = emit_bazel_exit(
-            env.out,
-            bazel_failure_code(failed),
-            &bazel_failed_message(failed),
-            failed,
-        )
-    {
-        return Err(kept_child(env.err, bazel_code, exit));
-    }
-    Ok(())
-}
-
-fn emit_generate_report(
-    request: &GenerateRequest,
-    env: &mut Env<'_>,
-    projected: &ProjectedManifest,
-    bazel_code: i32,
-) -> Result<(), i32> {
-    if request.common.output == OutputMode::Diff {
-        match render_diff(projected) {
-            Ok(patch) => {
-                if let Err(exit) = check_stdout_write(env.out.write_all(patch.as_bytes())) {
-                    return Err(kept_child(env.err, bazel_code, exit));
-                }
-            }
-            Err(error) => {
-                return Err(operational_output(
-                    request.common.output,
-                    env.out,
-                    env.err,
-                    CODE_DIFF_FAILED,
-                    &format!("failed to render generate patch: {error}"),
-                ));
-            }
-        }
-    } else {
-        for line in text_lines(projected) {
-            if let Err(exit) = check_stdout_write(writeln!(env.out, "{line}")) {
-                return Err(kept_child(env.err, bazel_code, exit));
-            }
-        }
-        for line in refused_lines(projected) {
-            dx_output::write_stderr(env.err, format_args!("{line}\n"));
-        }
-    }
-    Ok(())
-}
-
-fn failed_generate(kind: PhaseKind) -> PhaseKind {
-    match kind {
-        PhaseKind::Incomplete | PhaseKind::Tool => PhaseKind::GenerateFailed,
-        other @ (PhaseKind::Clean
-        | PhaseKind::Findings
-        | PhaseKind::NonConvergence
-        | PhaseKind::Selection
-        | PhaseKind::Report
-        | PhaseKind::Compile
-        | PhaseKind::Host
-        | PhaseKind::Cancelled
-        | PhaseKind::GenerateFailed) => other,
-    }
-}
-
-fn generate_kind(code: i32, gazelle: GazelleStatus, results_complete: bool) -> PhaseKind {
-    if let GazelleStatus::Failed(failed) = gazelle {
-        failed_generate(PhaseKind::from_bazel_exit(failed, false))
-    } else if !results_complete {
-        PhaseKind::GenerateFailed
-    } else if code != 0 {
-        PhaseKind::Findings
-    } else {
-        PhaseKind::Clean
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
@@ -2651,7 +1592,1065 @@ mod tests {
         );
     }
 }
-
 #[cfg(test)]
 #[path = "generate_delivery_tests.rs"]
 mod generate_delivery_tests;
+
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_exec_core::common::{
+    CODE_DIFF_FAILED, CODE_GENERATION_FAILED, CODE_INVALID_RESULT, Env, PhaseEffects, PhaseKind,
+    PhaseRun, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
+    kept_child, operational_output, pre_exec, resolve_failed, run_bazel_output,
+};
+use dx_output::{
+    FinishedCounts, OutputMode, change_value, command_finished, command_started, notice_value,
+};
+use dx_plan::args::{GenerateRequest, Invocation};
+use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, apply_within, finalize};
+use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
+use dx_plan::plan::{
+    GENERATE_ENV_INTENDED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
+    generate_scope_visits, intended_path, patch_path, plan_generate,
+};
+use dx_plan::reports::plan_reports;
+use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
+use std::io::Write;
+use std::path::Path;
+use dx_adopt::dependency_sets;
+use dx_exec_core::common;
+use dx_exec_reports::uv_tools;
+use dx_plan::args::Command;
+use dx_update::backend;
+use std::fs;
+use std::io;
+
+#[derive(Default)]
+struct Wiring {
+    notices: Vec<dx_output::NoticeEvent>,
+    pending: bool,
+    failed: bool,
+}
+
+impl Wiring {
+    fn info(&mut self, err: &mut dyn Write, message: String) {
+        self.say(err, dx_output::NoticeEvent::info("wiring", message));
+    }
+
+    fn pending(&mut self, err: &mut dyn Write, message: String) {
+        self.pending = true;
+        self.say(
+            err,
+            dx_output::NoticeEvent::warning("wiring_pending", message),
+        );
+    }
+
+    fn failed(&mut self, err: &mut dyn Write, message: String) {
+        self.failed = true;
+        self.say(
+            err,
+            dx_output::NoticeEvent::warning("wiring_failed", message),
+        );
+    }
+
+    fn say(&mut self, err: &mut dyn Write, notice: dx_output::NoticeEvent) {
+        dx_output::write_stderr(err, format_args!("dx: {}\n", notice.message));
+        self.notices.push(notice);
+    }
+
+    fn dirty(&self, apply: bool) -> bool {
+        self.failed || (!apply && self.pending)
+    }
+}
+
+struct Generated {
+    bazel_code: i32,
+    projected: ProjectedManifest,
+    gazelle: GazelleStatus,
+}
+
+fn bazel_failed_message(code: i32) -> String {
+    format!("Bazel generate failed with exit {code}; results are incomplete")
+}
+
+fn finish_incomplete_generate(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    code: i32,
+) -> i32 {
+    if output == OutputMode::Json {
+        if code != 0_i32
+            && let Err(exit) = emit_bazel_exit(
+                out,
+                bazel_failure_code(code),
+                &bazel_failed_message(code),
+                code,
+            )
+        {
+            return kept_child(err, code, exit);
+        }
+        let finished = command_finished(
+            code,
+            &FinishedCounts {
+                results_complete: Some(false),
+                ..FinishedCounts::default()
+            },
+        );
+        if let Err(exit) = emit_event(out, &finished) {
+            return kept_child(err, code, exit);
+        }
+    }
+    code
+}
+
+fn wire_module(request: &GenerateRequest, env: &mut Env<'_>, resolved: &ResolvedScope) -> Wiring {
+    let mut wiring = Wiring::default();
+    let workspace = env.workspace;
+    let apply = request.applies();
+    wire_user_patches(workspace, apply, env.err, &mut wiring);
+    let unlocked = match dx_adopt::unlocked_manifests(workspace) {
+        Ok(unlocked) => unlocked,
+        Err(error) => {
+            wiring.failed(env.err, format!("lock hubs not read: {error}"));
+            return wiring;
+        }
+    };
+    let mut seeded_cargo = false;
+    for manifest in &unlocked {
+        let lock = lock_for(manifest);
+        if !apply {
+            wiring.pending(
+                env.err,
+                format!("would create {lock}; run dx generate --apply"),
+            );
+        } else if *manifest == manifest_of(Ecosystem::Cargo) {
+            match dx_atomic_fs::write_atomic(&workspace.join(lock), b"") {
+                Ok(()) => seeded_cargo = true,
+                Err(error) => {
+                    wiring.failed(env.err, format!("{lock} not created: {error}"));
+                }
+            }
+        } else if *manifest == manifest_of(Ecosystem::Npm) {
+            seed_pnpm_lock(request, env, &mut wiring);
+        } else if let Some(hub) = resolver_hub(manifest) {
+            seed_resolver_lock(request, env, &mut wiring, hub);
+        } else {
+            seed_uv_lock(request, env, &mut wiring);
+        }
+    }
+    let hubs = dx_adopt::plan_lock_hubs(workspace).map(|hubs| (hubs.notes, hubs.edit));
+    if matches!(&hubs, Ok((_, Some(_)))) && !has_root_build(workspace) {
+        wiring.pending(
+            env.err,
+            "the lock labels need a root BUILD.bazel; run dx init --apply".to_owned(),
+        );
+    }
+    wire(
+        workspace,
+        apply,
+        env.err,
+        &mut wiring,
+        "lock files",
+        "stanzas for the lock files at the root",
+        hubs,
+    );
+    wire_pnpm_settings(workspace, apply, env.err, &mut wiring);
+    wire_avro_cpp(workspace, apply, env.err, &mut wiring);
+    if seeded_cargo {
+        fill_cargo_lock(request, env, &mut wiring);
+    }
+    lock_sets(request, env, &mut wiring, &unlocked, resolved);
+    wiring
+}
+
+fn crate_inputs_visited(workspace: &Path, resolved: &ResolvedScope) -> bool {
+    let Ok(Some(registry)) = dependency_sets::load(workspace) else {
+        return false;
+    };
+    registry
+        .sets
+        .iter()
+        .filter(|set| set.ecosystem == Ecosystem::Cargo)
+        .flat_map(|set| set.manifests.iter().chain(&set.locks))
+        .any(|file| {
+            let dir = file.rsplit_once('/').map_or(".", |(dir, _)| dir);
+            generate_scope_visits(resolved, dir)
+        })
+}
+
+fn root_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring,
+    at_root: bool,
+    crate_inputs: bool,
+) {
+    use dx_process::root_lock::{
+        CRATE_DIGEST_CHECK, Freshness, ROOT_LOCK, ROOT_MODULE, RootLock, Tidiness,
+    };
+    let head = dx_process::BazelHead {
+        startup: request.bazel_head().startup,
+        ..dx_process::BazelHead::default()
+    };
+    if !env.workspace.join(ROOT_LOCK).exists() {
+        return;
+    }
+    let apply = request.applies();
+    if !apply {
+        match dx_process::root_lock::check(env.runner, env.workspace, &head) {
+            Ok(Freshness::Stale { code }) => {
+                wiring.pending(
+                    env.err,
+                    format!(
+                        "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx generate --apply"
+                    ),
+                );
+                return;
+            }
+            Ok(_) => {}
+            Err(error) => {
+                wiring.failed(env.err, format!("{ROOT_LOCK} not checked: {error}"));
+                return;
+            }
+        }
+    }
+    if at_root {
+        match dx_process::root_lock::tidy(env.runner, env.workspace, &head, apply) {
+            Ok(Tidiness::Tidied) => wiring.info(env.err, format!("tidied {ROOT_MODULE}")),
+            Ok(Tidiness::Untidy) => wiring.pending(
+                env.err,
+                format!(
+                    "{ROOT_MODULE} is not tidy: bazel mod tidy rewrites it; run dx generate --apply"
+                ),
+            ),
+            Ok(_) => {}
+            Err(error) => wiring.failed(env.err, format!("{ROOT_MODULE} not tidied: {error}")),
+        }
+    }
+    if apply {
+        match dx_process::root_lock::refresh(env.runner, env.workspace, &head) {
+            Ok(RootLock::Rewritten) => wiring.info(env.err, format!("refreshed {ROOT_LOCK}")),
+            Ok(_) => {}
+            Err(error) => {
+                wiring.failed(env.err, format!("{ROOT_LOCK} not refreshed: {error}"));
+                return;
+            }
+        }
+    }
+    if !at_root && !crate_inputs {
+        return;
+    }
+    match dx_process::root_lock::crate_digests(env.runner, env.workspace, &head) {
+        Ok(Freshness::Stale { code }) => wiring.failed(
+            env.err,
+            format!(
+                "a cargo-bazel-lock.json is stale: bazel mod deps --lockfile_mode=error {CRATE_DIGEST_CHECK} exited {code}; repin it with CARGO_BAZEL_REPIN=1"
+            ),
+        ),
+        Ok(_) => {}
+        Err(error) => wiring.failed(env.err, format!("crate lockfiles not checked: {error}")),
+    }
+}
+
+fn lock_sets(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring,
+    unlocked: &[&str],
+    resolved: &ResolvedScope,
+) {
+    let sets = match dx_adopt::resolver_sets(env.workspace) {
+        Ok(sets) => sets,
+        Err(error) => {
+            wiring.failed(env.err, format!("lock sets not read: {error}"));
+            return;
+        }
+    };
+    let apply = request.applies();
+    let head = super::lock_tools::keep_analysis_state(request.bazel_head());
+    let run_env = backend::resolver_env(env.workspace, &head);
+    let run_env_3: Vec<(&str, &str)> = run_env
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let sets_2: Vec<_> = sets
+        .into_iter()
+        .filter(|set| {
+            !(set.dir == "." && unlocked.contains(&set.manifest))
+                && generate_scope_visits(resolved, &set.dir)
+        })
+        .collect();
+    let mut resolvers: Vec<&str> = sets_2.iter().map(|set| set.resolver).collect();
+    resolvers.sort_unstable();
+    resolvers.dedup();
+    let states = super::lock_tools::ready(
+        env.query_runner,
+        env.runner,
+        env.workspace,
+        &head,
+        &run_env_3,
+        &resolvers,
+    );
+    let done = if apply { "written" } else { "checked" };
+    for set in sets_2 {
+        let launcher = match states.get(set.resolver) {
+            Some(super::lock_tools::Resolver::Incompatible) => {
+                wiring.info(
+                    env.err,
+                    format!(
+                        "lock of {} not {done}: {} is incompatible with this platform",
+                        set.name, set.resolver
+                    ),
+                );
+                continue;
+            }
+            Some(super::lock_tools::Resolver::Unbuilt(detail)) => {
+                wiring.failed(
+                    env.err,
+                    format!("lock of {} not {done}: {detail}", set.name),
+                );
+                continue;
+            }
+            Some(super::lock_tools::Resolver::Built(launcher)) => launcher.as_deref(),
+            None => None,
+        };
+        let path = env.workspace.join(&set.dir);
+        let (Some(dir), Some(workspace)) = (path.to_str(), env.workspace.to_str()) else {
+            wiring.failed(
+                env.err,
+                format!("lock of {} not {done}: non-UTF-8 path", set.name),
+            );
+            continue;
+        };
+        let argv = super::lock_tools::run_argv(&head, set.resolver, launcher, dir, !apply);
+        let mut set_env = run_env_3.clone();
+        if launcher.is_some() {
+            set_env.extend(super::lock_tools::launcher_env(workspace));
+        }
+        match env.runner.run(&argv, env.workspace, &set_env) {
+            Ok(status) if status.code == Some(0_i32) => {}
+            Ok(status) if !apply && status.code == Some(1_i32) => wiring.pending(
+                env.err,
+                format!("lock of {} is stale; run dx generate --apply", set.name),
+            ),
+            Ok(status) => wiring.failed(
+                env.err,
+                format!(
+                    "lock of {} not {done}: {} exited {}",
+                    set.name,
+                    set.resolver,
+                    exit_text(status.code)
+                ),
+            ),
+            Err(error) => wiring.failed(
+                env.err,
+                format!("lock of {} not {done}: {}: {error}", set.name, set.resolver),
+            ),
+        }
+    }
+}
+
+pub(in super) fn exit_text(code: Option<i32>) -> String {
+    code.map_or_else(|| "by signal".to_owned(), |code| code.to_string())
+}
+
+fn wire_pnpm_settings(workspace: &Path, apply: bool, err: &mut dyn Write, wiring: &mut Wiring) {
+    let paths = match dx_adopt::plan_pnpm_settings(workspace) {
+        Ok(paths) => paths,
+        Err(error) => {
+            wiring.failed(err, format!("pnpm settings not planned: {error}"));
+            return;
+        }
+    };
+    for path in paths {
+        if !apply {
+            wiring.pending(
+                err,
+                format!("would create {path} with allowBuilds; run dx generate --apply"),
+            );
+            continue;
+        }
+        match dx_atomic_fs::write_atomic(&workspace.join(&path), dx_adopt::PNPM_SETTINGS.as_bytes())
+        {
+            Ok(()) => wiring.info(err, format!("wrote {path}")),
+            Err(error) => wiring.failed(err, format!("{path} not created: {error}")),
+        }
+    }
+}
+
+fn wire_avro_cpp(workspace: &Path, apply: bool, err: &mut dyn Write, wiring: &mut Wiring) {
+    let plan = match dx_adopt::plan_avro_cpp(workspace) {
+        Ok(plan) => plan,
+        Err(error) => {
+            wiring.failed(err, format!("avro-cpp not wired: {error}"));
+            return;
+        }
+    };
+    for note in &plan.notes {
+        wiring.info(err, note.clone());
+    }
+    for edit in &plan.edits {
+        if !apply {
+            wiring.pending(
+                err,
+                format!(
+                    "{} would gain what avro_cc_library needs; run dx generate --apply",
+                    edit.path
+                ),
+            );
+        } else if let Err(error) = dx_adopt::write_edit_or_create(workspace, edit) {
+            wiring.failed(err, format!("avro-cpp not wired: {error}"));
+            return;
+        } else {
+            wiring.info(err, format!("wrote {}", edit.path));
+        }
+    }
+}
+
+fn wire_user_patches(workspace: &Path, apply: bool, err: &mut dyn Write, wiring: &mut Wiring) {
+    let plan = match dx_adopt::plan_user_patches(workspace) {
+        Ok(plan) => plan,
+        Err(error) => {
+            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
+            return;
+        }
+    };
+    for note in &plan.notes {
+        wiring.info(err, note.clone());
+    }
+    for edit in &plan.edits {
+        if !apply {
+            wiring.pending(
+                err,
+                format!(
+                    "{} does not match the rules_dx patches; run dx generate --apply",
+                    edit.path
+                ),
+            );
+        } else if let Err(error) = dx_adopt::write_edit_or_create(workspace, edit) {
+            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
+            return;
+        } else {
+            wiring.info(err, format!("wrote {}", edit.path));
+        }
+    }
+    for path in &plan.removals {
+        if !apply {
+            wiring.pending(
+                err,
+                format!("{path} is not a rules_dx patch file any more; run dx generate --apply"),
+            );
+            continue;
+        }
+        match fs::remove_file(workspace.join(path)) {
+            Ok(()) => wiring.info(err, format!("removed {path}")),
+            Err(error) => wiring.failed(err, format!("{path} not removed: {error}")),
+        }
+    }
+}
+
+fn lock_for(manifest: &str) -> &'static str {
+    if manifest == manifest_of(Ecosystem::Cargo) {
+        Ecosystem::Cargo.lockfile()
+    } else if manifest == manifest_of(Ecosystem::Npm) {
+        Ecosystem::Npm.lockfile()
+    } else if let Some(lock) = resolver_hub(manifest).and_then(|hub| hub.lock.as_deref()) {
+        lock
+    } else {
+        Ecosystem::Uv.lockfile()
+    }
+}
+
+fn resolver_hub(manifest: &str) -> Option<&'static dx_families::Hub> {
+    dx_adopt::RESOLVER_LOCKS
+        .iter()
+        .filter_map(|ecosystem| dx_families::hub(ecosystem))
+        .find(|hub| hub.manifest == manifest && hub.resolver.is_some())
+}
+
+fn seed_resolver_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring,
+    hub: &dx_families::Hub,
+) {
+    let (Some(lock), Some(resolver)) = (hub.lock.as_deref(), hub.resolver.as_deref()) else {
+        return;
+    };
+    let Some(dir) = env.workspace.to_str() else {
+        wiring.failed(env.err, format!("{lock} not created: non-UTF-8 path"));
+        return;
+    };
+    let head = super::lock_tools::keep_analysis_state(request.bazel_head());
+    if super::lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
+        wiring.info(
+            env.err,
+            format!("{lock} not created: {resolver} is incompatible with this platform"),
+        );
+        return;
+    }
+    let argv = backend::resolver_run_argv(&head, resolver, dir);
+    let run_env = backend::resolver_env(env.workspace, &head);
+    let run_env_2: Vec<(&str, &str)> = run_env
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        lock,
+        &hub.ecosystem,
+        env.runner.run(&argv, env.workspace, &run_env_2),
+    );
+}
+
+fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+    ecosystem.manifest_name()
+}
+
+fn has_root_build(workspace: &Path) -> bool {
+    workspace.join("BUILD").exists() || workspace.join("BUILD.bazel").exists()
+}
+
+fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+    let closure = uv_tools::configured_uv_closure(
+        env.runner,
+        env.query_runner,
+        env.workspace,
+        &request.bazel_startup_options,
+        false,
+    );
+    let argv = match backend::uv_lock_argv(
+        Ecosystem::Uv.lockfile(),
+        ".",
+        &closure,
+        false,
+        false,
+    ) {
+        Ok(argv) => argv,
+        Err(error) => {
+            wiring.failed(
+                env.err,
+                format!("{} not created: {error}", Ecosystem::Uv.lockfile()),
+            );
+            return;
+        }
+    };
+    let host = common::windows_env();
+    let pairs: Vec<(&str, &str)> = host
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect();
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        Ecosystem::Uv.lockfile(),
+        "uv lock",
+        env.runner.run_hermetic(&argv, env.workspace, &pairs),
+    );
+}
+
+fn seed_pnpm_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+    let tool = dx_adopt::plan_pnpm_tool(env.workspace).map(|plan| (plan.notes, plan.edit));
+    wire(
+        env.workspace,
+        true,
+        env.err,
+        wiring,
+        "the pnpm tool",
+        "the pnpm tool",
+        tool,
+    );
+    let Some(dir) = env.workspace.to_str() else {
+        wiring.failed(
+            env.err,
+            format!("{} not created: non-UTF-8 path", Ecosystem::Npm.lockfile()),
+        );
+        return;
+    };
+    let command = ["install".to_owned(), "--lockfile-only".to_owned()];
+    let argv = backend::pnpm_run_argv(
+        &super::lock_tools::keep_analysis_state(request.bazel_head()),
+        false,
+        dir,
+        false,
+        &command,
+    );
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        Ecosystem::Npm.lockfile(),
+        "pnpm install",
+        env.runner.run(&argv, env.workspace, &[]),
+    );
+}
+
+fn fill_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring) {
+    let hub = dx_families::hub("cargo").map_or("", |hub| hub.hub.as_str());
+    let argv = backend::configured_fetch_argv(
+        &super::lock_tools::keep_analysis_state(request.bazel_head()),
+        hub,
+        false,
+    );
+    let vars = backend::cargo_env("workspace", hub);
+    let pairs: Vec<(&str, &str)> = vars
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        Ecosystem::Cargo.lockfile(),
+        "bazel fetch",
+        env.runner.run(&argv, env.workspace, &pairs),
+    );
+}
+
+fn report_seed(
+    workspace: &Path,
+    err: &mut dyn Write,
+    wiring: &mut Wiring,
+    lock: &str,
+    tool: &str,
+    status: io::Result<dx_process::ChildStatus>,
+) {
+    let written = fs::metadata(workspace.join(lock)).is_ok_and(|meta| meta.len() > 0);
+    match status {
+        Ok(status) if status.code == Some(0_i32) && written => {
+            wiring.info(err, format!("wrote {lock}"));
+        }
+        Ok(status) if status.code == Some(0_i32) => wiring.failed(
+            err,
+            format!("{lock} is still empty after {tool}; run dx generate --apply again"),
+        ),
+        Ok(status) => wiring.failed(
+            err,
+            format!(
+                "{lock} not written: {tool} exited {}; run dx generate --apply again",
+                status
+                    .code
+                    .map_or_else(|| "by signal".to_owned(), |code| code.to_string())
+            ),
+        ),
+        Err(error) => wiring.failed(err, format!("{lock} not written: {tool}: {error}")),
+    }
+}
+
+fn wire(
+    workspace: &Path,
+    apply: bool,
+    err: &mut dyn Write,
+    wiring: &mut Wiring,
+    what: &str,
+    gain: &str,
+    plan: Result<(Vec<String>, Option<dx_adopt::ModuleEdit>), dx_adopt::AdoptError>,
+) {
+    let (notes, edit) = match plan {
+        Ok(plan) => plan,
+        Err(error) => {
+            wiring.failed(err, format!("{what} not wired: {error}"));
+            return;
+        }
+    };
+    for note in notes {
+        wiring.info(err, note);
+    }
+    let Some(edit_2) = edit else {
+        return;
+    };
+    if !apply {
+        wiring.pending(
+            err,
+            format!("{} would gain {gain}; run dx generate --apply", edit_2.path),
+        );
+    } else if let Err(error) = dx_adopt::write_module_edit(workspace, &edit_2) {
+        wiring.failed(err, format!("{what} not wired: {error}"));
+    } else {
+        wiring.info(err, format!("wrote {}", edit_2.path));
+    }
+}
+
+pub(in crate) fn execute_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let request = match invocation.generate_request() {
+        Ok(request) => request,
+        Err(message) => {
+            let Env { out, err, .. } = env;
+            return pre_exec(invocation.output, out, err, message.message());
+        }
+    };
+    execute_generate_request(&request, env)
+}
+
+pub(in crate) fn execute_generate_request(request: &GenerateRequest, env: Env<'_>) -> i32 {
+    run_generate_request(
+        request,
+        env,
+        &mut PhaseKind::Selection,
+        &mut PhaseEffects::default(),
+    )
+}
+
+pub(in crate) fn execute_generate_phase(request: &GenerateRequest, env: Env<'_>) -> PhaseRun {
+    let mut kind = PhaseKind::Selection;
+    let mut effects = PhaseEffects::default();
+    let code = run_generate_request(request, env, &mut kind, &mut effects);
+    PhaseRun {
+        code,
+        kind,
+        effects,
+    }
+}
+
+fn run_generate_request(
+    request: &GenerateRequest,
+    mut env: Env<'_>,
+    kind: &mut PhaseKind,
+    effects: &mut PhaseEffects,
+) -> i32 {
+    match plan_reports(
+        env.workspace,
+        Command::Generate,
+        &request.common.reports,
+        &request.common.output,
+    ) {
+        Ok(_) => {}
+        Err(error) => return pre_exec(request.common.output, env.out, env.err, &error.to_string()),
+    }
+    let resolved = match resolve_for_generate(&request.targets, env.workspace) {
+        Ok(resolved) => resolved,
+        Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
+    };
+    let apply = request.applies();
+    let mut wiring = wire_module(request, &mut env, &resolved);
+    let Generated {
+        bazel_code,
+        projected,
+        gazelle,
+    } = match launch_generate(request, &mut env, kind, &resolved) {
+        Ok(generated) => generated,
+        Err(exit) => return exit,
+    };
+    wire(
+        env.workspace,
+        apply,
+        env.err,
+        &mut wiring,
+        "loaded rule sets",
+        "a bazel_dep for each rule set the BUILD files load",
+        dx_adopt::plan_loaded_deps(env.workspace).map(|plan| (plan.notes, plan.edit)),
+    );
+    let at_root = generate_scope_visits(&resolved, ".");
+    let crate_inputs = at_root || crate_inputs_visited(env.workspace, &resolved);
+    if apply || at_root || crate_inputs {
+        root_lock(request, &mut env, &mut wiring, at_root, crate_inputs);
+    }
+    let mut code = projected.exit_code(match gazelle {
+        GazelleStatus::Failed(failed) => failed,
+        GazelleStatus::Completed => 0,
+    });
+    if code == 0_i32 && wiring.dirty(apply) {
+        code = 1_i32;
+    }
+    let next_kind = generate_kind(code, gazelle, projected.results_complete);
+    *effects = PhaseEffects {
+        changes: projected.files.len() as u64,
+        applied: projected.applied(),
+        not_applied: projected.not_applied(),
+    };
+    if request.common.output == OutputMode::Json {
+        if let Err(exit) =
+            emit_generate_events(request, &mut env, &wiring, &projected, gazelle, bazel_code)
+        {
+            return exit;
+        }
+        *kind = next_kind;
+        let finished = command_finished(code, &projected.finished_counts());
+        if let Err(exit) = emit_event(env.out, &finished) {
+            return kept_child(env.err, bazel_code, exit);
+        }
+        return code;
+    }
+    if let Err(exit) = emit_generate_report(request, &mut env, &projected, bazel_code) {
+        return exit;
+    }
+    *kind = next_kind;
+    code
+}
+
+fn gazelle_writes(request: &GenerateRequest) -> bool {
+    request.applies() && request.writable.is_none()
+}
+
+fn launch_generate(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    resolved: &ResolvedScope,
+) -> Result<Generated, i32> {
+    let apply = gazelle_writes(request);
+    let patch = patch_path(env.temp_dir, env.pid, env.nonce);
+    let patch_arg = (!apply).then(|| patch.display().to_string());
+    dx_atomic_fs::discard_file(&patch);
+    let plan = match plan_generate(
+        resolved,
+        &request.bazel_options,
+        !apply,
+        &request.bazel_startup_options,
+        patch_arg.as_deref(),
+    ) {
+        Ok(plan) => plan,
+        Err(error) => {
+            return Err(pre_exec(
+                request.common.output,
+                env.out,
+                env.err,
+                &format!("{error}"),
+            ));
+        }
+    };
+    *kind = PhaseKind::Tool;
+    let mode = if apply { "default" } else { "check" };
+    if request.common.output == OutputMode::Json {
+        let requested = if request.applies() {
+            "default"
+        } else {
+            "check"
+        };
+        emit_built(env.out, command_started("generate", requested))?;
+    } else if request.chatty() {
+        check_stdout_write(writeln!(env.out, "{}", plan.summary))?;
+    }
+    let intended = intended_path(env.temp_dir, env.pid, env.nonce);
+    let intended_str = intended.display().to_string();
+    let scope_json = generate_scope_json(resolved);
+    let dispatch = [
+        (GENERATE_ENV_INTENDED, intended_str.as_str()),
+        (GENERATE_ENV_SCOPE, scope_json.as_str()),
+        (GENERATE_ENV_MODE, mode),
+    ];
+    let bazel_code = match run_bazel_output(
+        request.common.output,
+        env.out,
+        env.err,
+        env.workspace,
+        env.runner,
+        &plan.argv,
+        &dispatch,
+    ) {
+        Ok(code) => code,
+        Err(exit) => {
+            dx_atomic_fs::discard_file(&intended);
+            dx_atomic_fs::discard_file(&patch);
+            *kind = PhaseKind::Host;
+            return Err(exit);
+        }
+    };
+    let patch_written = fs::metadata(&patch).is_ok_and(|meta| meta.len() > 0);
+    dx_atomic_fs::discard_file(&patch);
+    read_generated(request, env, kind, &intended, bazel_code, patch_written)
+}
+
+fn read_generated(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    kind: &mut PhaseKind,
+    intended: &Path,
+    bazel_code: i32,
+    patch_written: bool,
+) -> Result<Generated, i32> {
+    let apply = gazelle_writes(request);
+    let Some(witness) = fs::read(intended).ok() else {
+        if bazel_code != 0_i32 {
+            *kind = PhaseKind::from_bazel_exit(bazel_code, false);
+            return Err(finish_incomplete_generate(
+                request.common.output,
+                env.out,
+                env.err,
+                bazel_code,
+            ));
+        }
+        *kind = PhaseKind::Incomplete;
+        return Err(operational_output(
+            request.common.output,
+            env.out,
+            env.err,
+            CODE_INVALID_RESULT,
+            "generate completed without a result manifest",
+        ));
+    };
+    let finalized = finalize(&FinalizeInput {
+        intended_json: &witness,
+        workspace: env.workspace,
+        check: !apply,
+        bazel_code,
+        patch_written,
+    })
+    .map(|mut finalized| {
+        if let (true, Some(writable)) = (request.applies(), &request.writable) {
+            apply_within(&mut finalized.manifest, env.workspace, writable);
+        }
+        finalized
+    })
+    .and_then(|finalized| {
+        project(&finalized.manifest)
+            .map(|projected| (projected, finalized.gazelle))
+            .map_err(FinalizeError::Invalid)
+    });
+    let (projected, gazelle) = match finalized {
+        Ok(result) => result,
+        Err(FinalizeError::IncompleteCheck) => {
+            *kind = if bazel_code == 0_i32 {
+                PhaseKind::Incomplete
+            } else {
+                failed_generate(PhaseKind::from_bazel_exit(bazel_code, false))
+            };
+            return Err(finish_incomplete_generate(
+                request.common.output,
+                env.out,
+                env.err,
+                bazel_code,
+            ));
+        }
+        Err(error) => {
+            *kind = PhaseKind::Incomplete;
+            return Err(operational_output(
+                request.common.output,
+                env.out,
+                env.err,
+                CODE_INVALID_RESULT,
+                &format!("invalid generation manifest: {error}"),
+            ));
+        }
+    };
+    Ok(Generated {
+        bazel_code,
+        projected,
+        gazelle,
+    })
+}
+
+fn emit_generate_events(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &Wiring,
+    projected: &ProjectedManifest,
+    gazelle: GazelleStatus,
+    bazel_code: i32,
+) -> Result<(), i32> {
+    for file in projected.sorted_files() {
+        let (effect, reason) = ProjectedManifest::effect_of(file);
+        let change = change_value(&file.change, effect, reason, request.common.include_edits);
+        if let Err(exit) = emit_event(env.out, &change) {
+            return Err(kept_child(env.err, bazel_code, exit));
+        }
+    }
+    for notice in wiring.notices.iter().chain(&projected.notices) {
+        if let Err(exit) = emit_event(env.out, &notice_value(notice)) {
+            return Err(kept_child(env.err, bazel_code, exit));
+        }
+    }
+    for generation_error in &projected.errors {
+        let package = generation_error
+            .package
+            .as_deref()
+            .filter(|p| !p.is_empty());
+        if let Err(exit) = emit_built(
+            env.out,
+            dx_output::generation_error_event(
+                CODE_GENERATION_FAILED,
+                &generation_error.message,
+                package,
+                Some("execute"),
+                &dx_output::GenerationDetail {
+                    language: &generation_error.language,
+                    kind: generation_error.kind.as_deref(),
+                    import: generation_error.import.as_deref(),
+                    fix: generation_error
+                        .fix
+                        .as_ref()
+                        .map(|(file, directive)| (file.as_str(), directive.as_str())),
+                },
+            ),
+        ) {
+            return Err(kept_child(env.err, bazel_code, exit));
+        }
+    }
+    if let (GazelleStatus::Failed(failed), true) = (gazelle, projected.errors.is_empty())
+        && let Err(exit) = emit_bazel_exit(
+            env.out,
+            bazel_failure_code(failed),
+            &bazel_failed_message(failed),
+            failed,
+        )
+    {
+        return Err(kept_child(env.err, bazel_code, exit));
+    }
+    Ok(())
+}
+
+fn emit_generate_report(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    projected: &ProjectedManifest,
+    bazel_code: i32,
+) -> Result<(), i32> {
+    if request.common.output == OutputMode::Diff {
+        match render_diff(projected) {
+            Ok(patch) => {
+                if let Err(exit) = check_stdout_write(env.out.write_all(patch.as_bytes())) {
+                    return Err(kept_child(env.err, bazel_code, exit));
+                }
+            }
+            Err(error) => {
+                return Err(operational_output(
+                    request.common.output,
+                    env.out,
+                    env.err,
+                    CODE_DIFF_FAILED,
+                    &format!("failed to render generate patch: {error}"),
+                ));
+            }
+        }
+    } else {
+        for line in text_lines(projected) {
+            if let Err(exit) = check_stdout_write(writeln!(env.out, "{line}")) {
+                return Err(kept_child(env.err, bazel_code, exit));
+            }
+        }
+        for line in refused_lines(projected) {
+            dx_output::write_stderr(env.err, format_args!("{line}\n"));
+        }
+    }
+    Ok(())
+}
+
+fn failed_generate(kind: PhaseKind) -> PhaseKind {
+    match kind {
+        PhaseKind::Incomplete | PhaseKind::Tool => PhaseKind::GenerateFailed,
+        other @ (PhaseKind::Clean
+        | PhaseKind::Findings
+        | PhaseKind::NonConvergence
+        | PhaseKind::Selection
+        | PhaseKind::Report
+        | PhaseKind::Compile
+        | PhaseKind::Host
+        | PhaseKind::Cancelled
+        | PhaseKind::GenerateFailed) => other,
+    }
+}
+
+fn generate_kind(code: i32, gazelle: GazelleStatus, results_complete: bool) -> PhaseKind {
+    if let GazelleStatus::Failed(failed) = gazelle {
+        failed_generate(PhaseKind::from_bazel_exit(failed, false))
+    } else if !results_complete {
+        PhaseKind::GenerateFailed
+    } else if code != 0 {
+        PhaseKind::Findings
+    } else {
+        PhaseKind::Clean
+    }
+}

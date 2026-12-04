@@ -23,8 +23,8 @@ const CLEAN_LOCK_TIMEOUT: Duration = DEFAULT_COMMIT_LOCK_TIMEOUT;
 const CLEAN_LOCK_TIMEOUT: Duration = Duration::from_millis(200);
 
 struct Removed {
-    path: String,
     bytes: u64,
+    path: String,
 }
 
 fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {

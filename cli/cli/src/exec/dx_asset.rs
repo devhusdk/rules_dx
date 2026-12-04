@@ -11,20 +11,20 @@ use std::fs;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate) enum Cached {
-    NotPinned { asset: String },
-    Unsupported { os: String, arch: String },
-    NoCacheDir { home: &'static str },
-    Present { version: String, path: PathBuf },
-    Placed { version: String, path: PathBuf },
     Mismatch { version: String, asset: String },
+    NoCacheDir { home: &'static str },
+    NotPinned { asset: String },
+    Placed { version: String, path: PathBuf },
+    Present { version: String, path: PathBuf },
+    Unsupported { os: String, arch: String },
 }
 
 pub(in crate) struct Host<'a> {
-    pub workspace: &'a Path,
-    pub env_get: protocol::EnvGet<'a>,
-    pub os: &'a str,
     pub arch: &'a str,
+    pub env_get: protocol::EnvGet<'a>,
     pub exe: &'a Path,
+    pub os: &'a str,
+    pub workspace: &'a Path,
 }
 
 fn read_optional(path: &Path) -> io::Result<Option<String>> {

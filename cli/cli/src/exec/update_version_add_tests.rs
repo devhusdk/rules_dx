@@ -5,8 +5,17 @@ use std::fs;
 use std::io::ErrorKind;
 
 const CARGO_PATH: &str = "rust/tests/fixtures/hello/Cargo.toml";
-
 const CARGO_HUB: &str = "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"dx_crates\", cargo_lockfile = \"//rust/tests/fixtures/hello:Cargo.lock\", manifests = [\"//rust/tests/fixtures/hello:Cargo.toml\"])\n";
+const CARGO_A: &str =
+    "[package]\nname = \"a\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
+const CARGO_B: &str =
+    "[package]\nname = \"b\"\nversion = \"0.1.0\"\n\n[dependencies]\nanyhow = \"1\"\n";
+const CARGO_SET_MODULE: &str = "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//rs/a:Cargo.lock\", manifests = [\"//rs/a:Cargo.toml\"])\ncrate.from_cargo(name = \"tools\", cargo_lockfile = \"//rs/b:Cargo.lock\", manifests = [\"//rs/b:Cargo.toml\"])\nuse_repo(crate, \"crates\", \"tools\")\n";
+const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\"junit:junit:4.13.2\"],\n)\nmaven.install(\n    name = \"maven_tools\",\n    artifacts = [\"junit:junit:4.12\"],\n    lock_file = \"//third_party:maven_install.json\",\n)\nuse_repo(maven, \"maven\", \"maven_tools\")\n";
+const PAKET_DEPS: &str =
+    "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 12.0.1\n";
+const NPM_SET_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//jobs:pnpm-lock.yaml\")\n";
+const PACKAGE_JSON: &str = "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\"\n}\n";
 
 fn seed(harness: &Harness, path: &str, text: &str) {
     harness.write_source(path, text);
@@ -125,12 +134,6 @@ fn apply_refuses_a_manifest_linking_outside_the_workspace() {
     assert_eq!(fs::read_to_string(&outside).expect("outside"), before);
 }
 
-const CARGO_A: &str =
-    "[package]\nname = \"a\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
-const CARGO_B: &str =
-    "[package]\nname = \"b\"\nversion = \"0.1.0\"\n\n[dependencies]\nanyhow = \"1\"\n";
-const CARGO_SET_MODULE: &str = "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//rs/a:Cargo.lock\", manifests = [\"//rs/a:Cargo.toml\"])\ncrate.from_cargo(name = \"tools\", cargo_lockfile = \"//rs/b:Cargo.lock\", manifests = [\"//rs/b:Cargo.toml\"])\nuse_repo(crate, \"crates\", \"tools\")\n";
-
 fn seed_cargo_set(harness: &Harness) {
     harness.write_source("MODULE.bazel", CARGO_SET_MODULE);
     harness.write_source("rs/a/Cargo.toml", CARGO_A);
@@ -197,8 +200,6 @@ fn configured_cargo_set_add_refusals_write_nothing_and_launch_nothing() {
     assert!(harness.build_argv.borrow().is_empty());
 }
 
-const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\"junit:junit:4.13.2\"],\n)\nmaven.install(\n    name = \"maven_tools\",\n    artifacts = [\"junit:junit:4.12\"],\n    lock_file = \"//third_party:maven_install.json\",\n)\nuse_repo(maven, \"maven\", \"maven_tools\")\n";
-
 #[test]
 fn configured_maven_set_adds_to_its_repository_install_only() {
     let harness = Harness::new("update-add-consumer-maven");
@@ -224,9 +225,6 @@ fn configured_maven_set_adds_to_its_repository_install_only() {
     );
 }
 
-const PAKET_DEPS: &str =
-    "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 12.0.1\n";
-
 #[test]
 fn configured_nuget_set_adds_without_claiming_a_refresh() {
     let harness = Harness::new("update-add-consumer-nuget");
@@ -248,9 +246,6 @@ fn configured_nuget_set_adds_without_claiming_a_refresh() {
     assert_unchanged(&harness, &[("dotnet/paket.lock", "NUGET\n")]);
     assert!(harness.build_argv.borrow().is_empty());
 }
-
-const NPM_SET_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//jobs:pnpm-lock.yaml\")\n";
-const PACKAGE_JSON: &str = "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\"\n}\n";
 
 #[test]
 fn configured_npm_set_adds_to_its_own_package_json() {

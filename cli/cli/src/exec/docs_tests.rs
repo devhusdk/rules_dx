@@ -11,6 +11,53 @@ use std::io::Error;
 use std::path::Path;
 use std::path::PathBuf;
 
+#[derive(Default)]
+struct FakePreview {
+    bind_error: bool,
+    run_error: bool,
+    bound: RefCell<Vec<(String, u16, PathBuf)>>,
+}
+
+struct FakeRunning {
+    fail: bool,
+}
+
+impl PreviewServer for FakePreview {
+    fn bind(
+        &self,
+        host: &str,
+        port: u16,
+        root: &Path,
+    ) -> io::Result<Box<dyn RunningPreview>> {
+        if self.bind_error {
+            return Err(Error::other("address in use"));
+        }
+        self.bound
+            .borrow_mut()
+            .push((host.to_owned(), port, root.to_path_buf()));
+        Ok(Box::new(FakeRunning {
+            fail: self.run_error,
+        }))
+    }
+}
+
+impl RunningPreview for FakeRunning {
+    fn run(self: Box<Self>) -> io::Result<()> {
+        if self.fail {
+            Err(Error::other("listener died"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+struct Served {
+    code: i32,
+    out: String,
+    err: String,
+    argvs: Vec<Vec<String>>,
+}
+
 fn site_bep(harness: &Harness, rels: &[&str]) -> Vec<String> {
     let mut lines = Vec::new();
     for (index, rel) in rels.iter().enumerate() {
@@ -460,53 +507,6 @@ fn docs_serve_needs_a_rendered_entry_page() {
     assert_eq!(code, 1_i32, "{err}");
     assert!(err.contains("serve_failed"), "{err}");
     assert!(err.contains("index.html"), "{err}");
-}
-
-#[derive(Default)]
-struct FakePreview {
-    bind_error: bool,
-    run_error: bool,
-    bound: RefCell<Vec<(String, u16, PathBuf)>>,
-}
-
-struct FakeRunning {
-    fail: bool,
-}
-
-impl PreviewServer for FakePreview {
-    fn bind(
-        &self,
-        host: &str,
-        port: u16,
-        root: &Path,
-    ) -> io::Result<Box<dyn RunningPreview>> {
-        if self.bind_error {
-            return Err(Error::other("address in use"));
-        }
-        self.bound
-            .borrow_mut()
-            .push((host.to_owned(), port, root.to_path_buf()));
-        Ok(Box::new(FakeRunning {
-            fail: self.run_error,
-        }))
-    }
-}
-
-impl RunningPreview for FakeRunning {
-    fn run(self: Box<Self>) -> io::Result<()> {
-        if self.fail {
-            Err(Error::other("listener died"))
-        } else {
-            Ok(())
-        }
-    }
-}
-
-struct Served {
-    code: i32,
-    out: String,
-    err: String,
-    argvs: Vec<Vec<String>>,
 }
 
 fn serve(harness: &Harness, preview: &FakePreview, words: &[&str]) -> Served {

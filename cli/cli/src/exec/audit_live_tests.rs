@@ -22,21 +22,9 @@ use std::path::PathBuf;
 use std::process;
 use std::thread;
 
-pub(in super) fn hermetic_gitleaks() -> String {
-    if cfg!(windows) {
-        r"C:\hermetic\gitleaks.exe".to_owned()
-    } else {
-        "/hermetic/gitleaks".to_owned()
-    }
-}
-
-pub(in super) fn hermetic_trivy() -> String {
-    if cfg!(windows) {
-        r"C:\hermetic\trivy.exe".to_owned()
-    } else {
-        "/hermetic/trivy".to_owned()
-    }
-}
+const NPM_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
+pub(in super) const GO_ADVISORY: &str = r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#;
+const GO_PACKAGE: &str = "github.com/google/go-cmp";
 
 pub(in super) struct AuditRunner {
     pub calls: Rc<RefCell<Vec<Vec<String>>>>,
@@ -126,6 +114,90 @@ impl Runner for AuditRunner {
         } else {
             dx_process::PinnedVar::Unset
         }
+    }
+}
+
+struct UnpinnedRunner(AuditRunner, dx_process::PinnedVar);
+
+impl Runner for UnpinnedRunner {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.0.run(argv, cwd, env)
+    }
+
+    fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.0.run(argv, cwd, env)
+    }
+
+    fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
+        self.1.clone()
+    }
+}
+
+struct RealGitleaks {
+    tool: PathBuf,
+}
+
+impl Runner for RealGitleaks {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        self.run_hermetic(argv, cwd, env)
+    }
+
+    fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        dx_process::BinaryRunner::new(false, |_| {}).run_hermetic(argv, cwd, env)
+    }
+
+    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
+        if var == TOOL_ENV_VAR {
+            dx_process::PinnedVar::Path(self.tool.clone())
+        } else {
+            dx_process::PinnedVar::Unset
+        }
+    }
+}
+
+struct RealGit;
+
+impl QueryRunner for RealGit {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        if argv.first().map(String::as_str) != Some("git") {
+            return Err(io::Error::other(format!("unexpected query {argv:?}")));
+        }
+        let output = capture::run_captured(
+            capture::git(cwd).args(&argv[1..]),
+            DEFAULT_TIMEOUT,
+        )
+        .map_err(io::Error::other)?;
+        Ok(QueryResult {
+            code: output.code,
+            stdout: output.stdout,
+            stderr: output.stderr,
+        })
+    }
+}
+
+pub(in super) fn hermetic_gitleaks() -> String {
+    if cfg!(windows) {
+        r"C:\hermetic\gitleaks.exe".to_owned()
+    } else {
+        "/hermetic/gitleaks".to_owned()
+    }
+}
+
+pub(in super) fn hermetic_trivy() -> String {
+    if cfg!(windows) {
+        r"C:\hermetic\trivy.exe".to_owned()
+    } else {
+        "/hermetic/trivy".to_owned()
     }
 }
 
@@ -318,8 +390,6 @@ pub(in super) fn write_go_mod(harness: &Harness) {
         "module rules_dx/third_party/go\n\ngo 1.24.12\n\nrequire (\n\tgithub.com/bazelbuild/buildtools v0.0.0-20250930140053-2eb4fccefb52 // indirect\n\tgithub.com/google/go-cmp v0.6.0\n\tgithub.com/pmezard/go-difflib v1.0.0\n)\n",
     );
 }
-
-const NPM_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
 
 fn npm_family_locks() -> [String; 3] {
     let lock = Ecosystem::Npm.lockfile();
@@ -533,27 +603,6 @@ pub(in super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
         assert!(!json_err.contains(secret), "{json_err}");
     }
     assert!(runner.calls.borrow()[0].contains(&"--redact".to_owned()));
-}
-
-struct UnpinnedRunner(AuditRunner, dx_process::PinnedVar);
-
-impl Runner for UnpinnedRunner {
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        self.0.run(argv, cwd, env)
-    }
-
-    fn run_hermetic(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<ChildStatus> {
-        self.0.run(argv, cwd, env)
-    }
-
-    fn pinned_tool(&self, _var: &str) -> dx_process::PinnedVar {
-        self.1.clone()
-    }
 }
 
 fn run_unpinned(
@@ -802,9 +851,6 @@ pub(in super) fn audit_live_unmaintained_advisory_fails_the_audit() {
     assert!(shown.contains("GHSA-go-test-0001"), "{shown}");
     assert!(shown.contains("unmaintained"), "{shown}");
 }
-
-pub(in super) const GO_ADVISORY: &str = r#"[{"id":"GHSA-go-test-0001","package":"github.com/google/go-cmp","versions":">=v0.5.0, <v0.7.0","severity":"high","fixed":["v0.7.0"],"set":"go"}]"#;
-const GO_PACKAGE: &str = "github.com/google/go-cmp";
 
 fn security_exception(set: &str, package: &str, versions: &str, expires: &str) -> String {
     let mut text = String::from("[[exception]]\nadvisory = \"GHSA-go-test-0001\"\n");
@@ -1178,53 +1224,6 @@ pub(in super) fn audit_live_target_scopes_to_owning_set_only() {
     assert_eq!(code, 0_i32, "{out}{err}");
     assert!(out.contains("audit license: clean"), "{out}");
     assert_eq!(runner.calls.borrow().len(), 0);
-}
-
-struct RealGitleaks {
-    tool: PathBuf,
-}
-
-impl Runner for RealGitleaks {
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        self.run_hermetic(argv, cwd, env)
-    }
-
-    fn run_hermetic(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<ChildStatus> {
-        dx_process::BinaryRunner::new(false, |_| {}).run_hermetic(argv, cwd, env)
-    }
-
-    fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-        if var == TOOL_ENV_VAR {
-            dx_process::PinnedVar::Path(self.tool.clone())
-        } else {
-            dx_process::PinnedVar::Unset
-        }
-    }
-}
-
-struct RealGit;
-
-impl QueryRunner for RealGit {
-    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if argv.first().map(String::as_str) != Some("git") {
-            return Err(io::Error::other(format!("unexpected query {argv:?}")));
-        }
-        let output = capture::run_captured(
-            capture::git(cwd).args(&argv[1..]),
-            DEFAULT_TIMEOUT,
-        )
-        .map_err(io::Error::other)?;
-        Ok(QueryResult {
-            code: output.code,
-            stdout: output.stdout,
-            stderr: output.stderr,
-        })
-    }
 }
 
 fn real_secret_paths(harness: &Harness) -> (Vec<String>, Option<String>) {

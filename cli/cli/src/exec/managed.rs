@@ -16,9 +16,9 @@ use std::path::{Path, PathBuf};
 use dx_plan::plan::BuildPlan;
 
 struct CollectionPlan {
-    plan: BuildPlan,
     bep: PathBuf,
     op_scope: Option<Vec<String>>,
+    plan: BuildPlan,
 }
 
 pub(in crate) fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 {

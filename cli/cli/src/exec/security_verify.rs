@@ -1,3 +1,7 @@
+#[cfg(test)]
+#[path = "security_verify_tests.rs"]
+mod tests;
+
 use base64::Engine as _;
 use dx_error::DxError;
 use dx_exec_core::common::{
@@ -19,6 +23,7 @@ pub(in crate) const COSIGN_LABEL: &str = dx_families::COSIGN;
 pub(in crate) const ISSUER: &str = "https://token.actions.githubusercontent.com";
 pub(in crate) const PROVENANCE_TYPE: &str = "https://slsa.dev/provenance/v1";
 pub(in crate) const BUNDLE_SUFFIX: &str = ".sigstore.json";
+const SAN_OID: [u8; 5] = [0x06, 0x03, 0x55, 0x1d, 0x11];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate) enum BundleKind {
@@ -153,8 +158,6 @@ fn der_element(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
     let (contents, rest_2) = rest_4.split_at_checked(len)?;
     Some((tag, contents, rest_2))
 }
-
-const SAN_OID: [u8; 5] = [0x06, 0x03, 0x55, 0x1d, 0x11];
 
 pub(in crate) fn san_identity(der: &[u8]) -> Option<String> {
     let at = der
@@ -347,7 +350,3 @@ pub(in crate) fn execute_verify(invocation: &Invocation, env: Env<'_>) -> i32 {
     }
     emit_lines(output, out_2, &lines)
 }
-
-#[cfg(test)]
-#[path = "security_verify_tests.rs"]
-mod tests;

@@ -10,6 +10,24 @@ use std::io::Write;
 const ERROR_LINE: &str = r#"{"$message_type":"diagnostic","message":"cannot find value `y` in this scope","code":{"code":"E0425","explanation":null},"level":"error","spans":[{"file_name":"app/src/main.rs","byte_start":30,"byte_end":31,"line_start":3,"line_end":3,"column_start":5,"column_end":6,"is_primary":true,"text":[],"label":"not found in this scope","suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[{"message":"a local variable with a similar name exists: `x`","level":"help","spans":[{"file_name":"app/src/main.rs","line_start":3,"column_start":5,"is_primary":true,"label":null,"suggested_replacement":"x","suggestion_applicability":"MaybeIncorrect"}],"children":[]}],"rendered":null}"#;
 const LINK_LINE: &str = r#"{"$message_type":"diagnostic","message":"linking with `cc` failed: exit status: 1","code":null,"level":"error","spans":[],"children":[],"rendered":null}"#;
 
+struct BrokenPipe {
+    writes: usize,
+}
+
+impl Write for BrokenPipe {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.writes += 1;
+        if self.writes == 1 {
+            return Ok(buf.len());
+        }
+        Err(Error::from(ErrorKind::BrokenPipe))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Err(Error::from(ErrorKind::BrokenPipe))
+    }
+}
+
 fn with_bep(name: &str, bazel_code: i32, lines: Vec<String>) -> Harness {
     Harness {
         bazel_code,
@@ -417,24 +435,6 @@ fn text_output_lists_the_failure_on_stderr() {
         err.contains("\n    help: a local variable with a similar name exists: `x` (app/src/main.rs:3:5) suggests `x` [MaybeIncorrect]"),
         "{err}"
     );
-}
-
-struct BrokenPipe {
-    writes: usize,
-}
-
-impl Write for BrokenPipe {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.writes += 1;
-        if self.writes == 1 {
-            return Ok(buf.len());
-        }
-        Err(Error::from(ErrorKind::BrokenPipe))
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Err(Error::from(ErrorKind::BrokenPipe))
-    }
 }
 
 #[test]

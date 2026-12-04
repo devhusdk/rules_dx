@@ -18,6 +18,10 @@ use std::iter;
 use std::path::Path;
 use std::path::PathBuf;
 
+const CLEAN_SARIF: &str =
+    r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#;
+const USER_CONFIG: &str = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
+
 #[test]
 fn secrets_launch_failure_is_incomplete_without_a_clean_result() {
     struct Unavailable;
@@ -464,9 +468,6 @@ fn audit_stdout_reports_are_single_machine_documents() {
     }
 }
 
-const CLEAN_SARIF: &str =
-    r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gitleaks"}},"results":[]}]}"#;
-
 fn scan_secrets(harness: &Harness) -> (Vec<String>, Vec<dx_output::DiagnosticEvent>) {
     let runner = AuditRunner::with_sarif(Some(0_i32), CLEAN_SARIF);
     let bazel = dx_exec_reports::pinned_tool::QueryBazel {
@@ -502,8 +503,6 @@ fn ignored_query_argv() -> Vec<String> {
         .map(ToOwned::to_owned)
         .collect()
 }
-
-const USER_CONFIG: &str = "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"example\"]\n";
 
 #[test]
 fn secrets_scan_skips_git_ignored_paths() {

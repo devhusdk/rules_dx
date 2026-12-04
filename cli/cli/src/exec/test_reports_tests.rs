@@ -4,6 +4,17 @@ use dx_plan::args::AffectedHandoff;
 use dx_plan::args::ArgsError;
 use std::fs;
 
+const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
+const MINIMAL_LCOV: &str = "SF:src/a.py\nDA:1,1\nend_of_record\n";
+const HALF_LCOV: &str = "SF:src/a.py\nDA:1,1\nDA:2,0\nend_of_record\n";
+const SOURCES_ASPECT: &str = "//core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
+const PY_SOURCES: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
+const ORPHAN_MANIFEST: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
+const ORPHAN_MESSAGE: &str = "tracked source not owned by any Bazel target: src/orphan.py";
+const MIXED_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/><testcase name="fails" classname="c" time="0.2"><failure message="m">t</failure></testcase><testcase name="errors" classname="c" time="0.3"><error message="e">t</error></testcase><testcase name="skips" classname="c" time="0"><skipped message="s"/></testcase></testsuite></testsuites>"#;
+const EMPTY_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"></testsuite></testsuites>"#;
+const MIXED_CASES_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c"/><testcase name="fails" classname="c"><failure message="expected 1">trace</failure></testcase><testcase name="errs" classname="c"><error>panic text</error></testcase><testcase name="ignored" classname="c"><skipped message="not on linux"/></testcase></testsuite></testsuites>"#;
+
 fn missing_uri(name: &str) -> String {
     if cfg!(windows) {
         format!("file:///C:/nonexistent/{name}")
@@ -11,10 +22,6 @@ fn missing_uri(name: &str) -> String {
         format!("file:///nonexistent/{name}")
     }
 }
-
-const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
-
-const MINIMAL_LCOV: &str = "SF:src/a.py\nDA:1,1\nend_of_record\n";
 
 #[test]
 fn junit_file_report_succeeds() {
@@ -182,8 +189,6 @@ fn coverage_whitespace_only_tracefile_skipped() {
     assert_eq!(code, 0_i32, "{err}");
     assert!(err.contains("meets minimum 100%"), "{err}");
 }
-
-const HALF_LCOV: &str = "SF:src/a.py\nDA:1,1\nDA:2,0\nend_of_record\n";
 
 #[test]
 fn coverage_min_coverage_passes_at_threshold() {
@@ -389,10 +394,6 @@ fn coverage_min_coverage_counts_d_sources() {
     assert!(err.contains("1/2 lines"), "{err}");
 }
 
-const SOURCES_ASPECT: &str = "//core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
-
-const PY_SOURCES: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
-
 fn with_sources(harness: Harness, manifest: &str) -> Harness {
     write_manifest_sources(&harness, manifest);
     let uri = write_bep_artifact(&harness, "sources.txt", manifest.as_bytes());
@@ -502,10 +503,6 @@ fn coverage_sources_report_lists_owned_and_absent() {
         serde_json::json!("support")
     );
 }
-
-const ORPHAN_MANIFEST: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
-
-const ORPHAN_MESSAGE: &str = "tracked source not owned by any Bazel target: src/orphan.py";
 
 fn script_checkout(harness: &Harness) {
     fs::create_dir_all(harness.workspace.join("src")).expect("mkdir");
@@ -2078,10 +2075,6 @@ fn workspace_fallback_survives_without_info() {
     assert_eq!(harness_52.query.info_calls.borrow().len(), 1);
 }
 
-const MIXED_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/><testcase name="fails" classname="c" time="0.2"><failure message="m">t</failure></testcase><testcase name="errors" classname="c" time="0.3"><error message="e">t</error></testcase><testcase name="skips" classname="c" time="0"><skipped message="s"/></testcase></testsuite></testsuites>"#;
-
-const EMPTY_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"></testsuite></testsuites>"#;
-
 #[test]
 fn outcomes_carry_bep_status_cache_and_timing() {
     let harness = Harness::new("test-outcome-meta");
@@ -3080,8 +3073,6 @@ fn coverage_outcomes_mark_only_final_attempt_evidence() {
     assert!(entries[0].get("artifacts").is_none(), "{results}");
     assert!(entries[0].get("final").is_none(), "{results}");
 }
-
-const MIXED_CASES_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c"/><testcase name="fails" classname="c"><failure message="expected 1">trace</failure></testcase><testcase name="errs" classname="c"><error>panic text</error></testcase><testcase name="ignored" classname="c"><skipped message="not on linux"/></testcase></testsuite></testsuites>"#;
 
 fn completed_line(label: &str, children: &[serde_json::Value]) -> String {
     serde_json::json!({

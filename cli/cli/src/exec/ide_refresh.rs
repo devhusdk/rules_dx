@@ -11,25 +11,11 @@ use dx_plan::plan;
 
 struct BazelBuild<'a> {
     query_runner: &'a dyn QueryRunner,
-    workspace: &'a Path,
     startup: &'a [String],
+    workspace: &'a Path,
 }
 
 impl BazelBuild<'_> {
-    fn run(&self, argv: &[String]) -> Result<String, DxError> {
-        let result = self
-            .query_runner
-            .run_query(argv, self.workspace)
-            .map_err(|error| DxError::infra(format!("could not run bazel: {error}")))?;
-        if result.code != Some(0_i32) {
-            return Err(DxError::failure(dx_tool_resolve::exit_detail(
-                result.code,
-                &result.stderr,
-            )));
-        }
-        Ok(String::from_utf8_lossy(&result.stdout).into_owned())
-    }
-
     fn argv(
         &self,
         verb: &str,
@@ -46,6 +32,20 @@ impl BazelBuild<'_> {
         argv.extend(["info".to_owned(), key.to_owned()]);
         let text = self.run(&argv)?;
         Ok(PathBuf::from(text.trim()))
+    }
+
+    fn run(&self, argv: &[String]) -> Result<String, DxError> {
+        let result = self
+            .query_runner
+            .run_query(argv, self.workspace)
+            .map_err(|error| DxError::infra(format!("could not run bazel: {error}")))?;
+        if result.code != Some(0_i32) {
+            return Err(DxError::failure(dx_tool_resolve::exit_detail(
+                result.code,
+                &result.stderr,
+            )));
+        }
+        Ok(String::from_utf8_lossy(&result.stdout).into_owned())
     }
 }
 
@@ -75,6 +75,12 @@ impl BazelBuild<'_> {
 }
 
 impl dx_ide::Runner for BazelBuild<'_> {
+    fn aquery(&self, expr: &str) -> Result<String, DxError> {
+        let options = ["--output=jsonproto".to_owned()];
+        let argv = self.argv("aquery", &options, &[expr.to_owned()])?;
+        self.run(&argv)
+    }
+
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
         let labels_2: Vec<String> = labels
             .iter()
@@ -85,12 +91,6 @@ impl dx_ide::Runner for BazelBuild<'_> {
 
     fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError> {
         self.build_files(labels, &[format!("--output_groups={group}")])
-    }
-
-    fn aquery(&self, expr: &str) -> Result<String, DxError> {
-        let options = ["--output=jsonproto".to_owned()];
-        let argv = self.argv("aquery", &options, &[expr.to_owned()])?;
-        self.run(&argv)
     }
 
     fn execution_root(&self) -> Result<PathBuf, DxError> {

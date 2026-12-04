@@ -12,6 +12,12 @@ use dx_plan::plan;
 use dx_testing::cli;
 use std::fs;
 
+const FORMAT_TARGET: &str = "//a:f";
+const LINT_TARGET: &str = "//a:l";
+const TYPECHECK_TARGET: &str = "//a:t";
+
+type BothWays = ([Vec<(PhaseRun, String, String)>; 2], [Vec<Vec<String>>; 2]);
+
 fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Vec<(Option<&'static str>, String)>) {
     let harness = umbrella_clean(name);
     let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
@@ -30,8 +36,6 @@ fn umbrella_invocation(harness: &Harness, words: &[&str]) -> Invocation {
         .expect("parse");
     args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
 }
-
-type BothWays = ([Vec<(PhaseRun, String, String)>; 2], [Vec<Vec<String>>; 2]);
 
 fn both_ways(
     harness: &Harness,
@@ -144,10 +148,6 @@ fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
     );
     assert!(leftover_events(&harness).is_empty());
 }
-
-const FORMAT_TARGET: &str = "//a:f";
-const LINT_TARGET: &str = "//a:l";
-const TYPECHECK_TARGET: &str = "//a:t";
 
 fn affected_scopes(harness: &Harness) -> Invocation {
     let mut inv = umbrella_invocation(harness, &["check", "--output=json"]);

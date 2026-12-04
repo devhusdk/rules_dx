@@ -6,6 +6,153 @@ mod tests {
     use dx_audit::advisory_fetch;
     use dx_plan::args;
     use std::fs;
+    use super::super::audit_live_tests::{AuditRunner, seed_yanked, write_advisory, write_cached};
+    use super::super::test_support::Harness;
+    use super::super::test_support::{event_kinds, json_events};
+    use std::path::Path;
+
+    const PYPROJECT: &str = r#"
+[project]
+name = "project"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["anyio>=4"]
+"#;
+    const UV_LOCK: &str = r#"
+version = 1
+requires-python = ">=3.9"
+
+[[package]]
+name = "anyio"
+version = "4.0.0"
+source = { registry = "https://pypi.org/simple" }
+"#;
+    const NO_ADVISORIES: &str = "[]";
+    const DJANGO_ADVISORY: &str = r#"[{
+        "id": "PYSEC-2021-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "PyPI", "name": "Django"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "3.2"}, {"fixed": "3.2.5"}]}]
+        }]
+    }]"#;
+    const SQLPARSE_ADVISORY: &str = r#"[{
+        "id": "PYSEC-2021-0002",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "PyPI", "name": "SQLParse"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.4.4"}]}]
+        }]
+    }]"#;
+    const REACT_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
+    const REACT_ADVISORY: &str = r#"[{
+        "id": "GHSA-react-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "npm", "name": "react"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "18.0.0"}, {"fixed": "18.3.0"}]}]
+        }]
+    }]"#;
+    const GEMFILE_LOCK: &str = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.2.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rack\n";
+    const RACK_ADVISORY: &str = r#"[{
+        "id": "GHSA-rack-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "RubyGems", "name": "rack"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.2.8"}]}]
+        }]
+    }]"#;
+    const COMPOSER_MODULE: &str = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//apps/php:vendor.lock.json\")\n";
+    const COMPOSER_LOCK: &str = r#"{"packages": [{"name": "psr/http-message", "version": "v2.0", "dist": {"reference": "402d35bc"}}], "packages-dev": []}"#;
+    const COMPOSER_ADVISORY: &str = r#"[{
+        "id": "GHSA-psr-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Packagist", "name": "psr/http-message"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "2.1.0"}]}]
+        }]
+    }]"#;
+    const OPAM_ADVISORY: &str = r#"[{
+        "id": "OSV-OPAM-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "opam", "name": "astring"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.8.6"}]}]
+        }]
+    }]"#;
+    const SMALLVEC_LOCK: &str = "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"smallvec\"]\n\n[[package]]\nname = \"smallvec\"\nversion = \"1.6.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"fe0f37c9e8f3c5a4a66ad655a93c74daac4ad00c441533bf5c6e7990bb42604e\"\n";
+    const SMALLVEC_ADVISORY: &str = r#"[{
+        "id": "RUSTSEC-2021-0003",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "crates.io", "name": "smallvec"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "1.6.0"}, {"fixed": "1.6.1"}]}]
+        }]
+    }]"#;
+    const PUB_ADVISORY: &str = r#"[{
+        "id": "GHSA-pub-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Pub", "name": "http"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "0.13.3"}]}]
+        }]
+    }]"#;
+    const SWIFT_MODULE: &str = "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//apps/swift:deps.lock.json\")\n";
+    const SWIFT_ADVISORY: &str = r#"[{
+        "id": "GHSA-swift-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "SwiftURL", "name": "github.com/apple/swift-argument-parser"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.8.3"}]}]
+        }]
+    }]"#;
+    const HEX_ADVISORY: &str = r#"[{
+        "id": "GHSA-hex-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Hex", "name": "plug"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.15.1"}]}]
+        }]
+    }]"#;
+    const MAVEN_ADVISORY: &str = r#"[{
+        "id": "GHSA-maven-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Maven", "name": "com.example:lib"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
+        }]
+    }]"#;
+    const NUGET_ADVISORY: &str = r#"[{
+        "id": "GHSA-nuget-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "NuGet", "name": "Example.Lib"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
+        }]
+    }]"#;
+    const GO_ADVISORY: &str = r#"[{
+        "id": "GHSA-go-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Go", "name": "github.com/example/lib"},
+            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}]
+        }]
+    }]"#;
+    const CPANSA: &str = "{\"Mojolicious\":{\"distribution\":\"Mojolicious\",\"advisories\":[{\"id\":\"CPANSA-Mojolicious-2018-03\",\"affected_versions\":[\">=7.0,<7.58\"],\"fixed_versions\":[\">=7.58\"],\"severity\":\"high\"}]}}";
+    const HACKAGE_ADVISORY: &str = r#"[{
+        "id": "HSEC-2026-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "Hackage", "name": "safe"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.3.22"}]}]
+        }]
+    }]"#;
+    const DEBIAN_REPORT: &str = r#"{"SchemaVersion":2,"ArtifactType":"container_image","Results":[
+        {"Target":"layout (debian 11.6)","Class":"os-pkgs","Type":"debian","Vulnerabilities":[
+        {"VulnerabilityID":"CVE-2022-3602","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"},
+        {"VulnerabilityID":"CVE-2023-0286","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"}]}]}"#;
+    const MEDIUM_REPORT: &str = r#"{"Results":[{"Vulnerabilities":[
+        {"VulnerabilityID":"CVE-2024-0003","PkgName":"zlib1g","InstalledVersion":"1.2.11","Severity":"MEDIUM"}]}]}"#;
 
     fn manifest_of(ecosystem: Ecosystem) -> &'static str {
         ecosystem.manifest_name()
@@ -19,11 +166,6 @@ mod tests {
             .expect("registry name")
     }
 
-    use super::super::audit_live_tests::{AuditRunner, seed_yanked, write_advisory, write_cached};
-    use super::super::test_support::Harness;
-    use super::super::test_support::{event_kinds, json_events};
-    use std::path::Path;
-
     fn uv_module() -> String {
         let v0 = manifest_of(Ecosystem::Uv);
         let v1 = Ecosystem::Uv.lockfile();
@@ -31,24 +173,6 @@ mod tests {
             "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//apps/frontend:{v0}\", lock = \"//apps/frontend:{v1}\")\nuv.project(hub_name = \"pypi\", pyproject = \"//services/worker:{v0}\", lock = \"//services/worker:{v1}\")\n"
         )
     }
-
-    const PYPROJECT: &str = r#"
-[project]
-name = "project"
-version = "0.1.0"
-requires-python = ">=3.9"
-dependencies = ["anyio>=4"]
-"#;
-
-    const UV_LOCK: &str = r#"
-version = 1
-requires-python = ">=3.9"
-
-[[package]]
-name = "anyio"
-version = "4.0.0"
-source = { registry = "https://pypi.org/simple" }
-"#;
 
     fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
         use core::sync::atomic::{AtomicU64, Ordering};
@@ -88,26 +212,6 @@ source = { registry = "https://pypi.org/simple" }
     fn clean_runner() -> AuditRunner {
         AuditRunner::clean()
     }
-
-    const NO_ADVISORIES: &str = "[]";
-
-    const DJANGO_ADVISORY: &str = r#"[{
-        "id": "PYSEC-2021-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "PyPI", "name": "Django"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "3.2"}, {"fixed": "3.2.5"}]}]
-        }]
-    }]"#;
-
-    const SQLPARSE_ADVISORY: &str = r#"[{
-        "id": "PYSEC-2021-0002",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "PyPI", "name": "SQLParse"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.4.4"}]}]
-        }]
-    }]"#;
 
     fn lock_with(packages: &str) -> String {
         format!(
@@ -611,17 +715,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const REACT_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
-
-    const REACT_ADVISORY: &str = r#"[{
-        "id": "GHSA-react-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "npm", "name": "react"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "18.0.0"}, {"fixed": "18.3.0"}]}]
-        }]
-    }]"#;
-
     fn npm_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &npm_module(), false);
         harness.write_source(&format!("apps/web/{}", manifest_of(Ecosystem::Npm)), "{}\n");
@@ -709,17 +802,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const GEMFILE_LOCK: &str = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.2.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rack\n";
-
-    const RACK_ADVISORY: &str = r#"[{
-        "id": "GHSA-rack-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "RubyGems", "name": "rack"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.2.8"}]}]
-        }]
-    }]"#;
-
     fn pinned_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &pinned_module(), false);
         harness.write_source(
@@ -770,19 +852,6 @@ source = { registry = "https://pypi.org/simple" }
         assert!(!out_12.contains("vuln/GHSA"), "{out_12}");
     }
 
-    const COMPOSER_MODULE: &str = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//apps/php:vendor.lock.json\")\n";
-
-    const COMPOSER_LOCK: &str = r#"{"packages": [{"name": "psr/http-message", "version": "v2.0", "dist": {"reference": "402d35bc"}}], "packages-dev": []}"#;
-
-    const COMPOSER_ADVISORY: &str = r#"[{
-        "id": "GHSA-psr-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Packagist", "name": "psr/http-message"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "2.1.0"}]}]
-        }]
-    }]"#;
-
     #[test]
     fn consumer_composer_set_reads_its_composer_lock_and_the_packagist_snapshot() {
         let harness = consumer_harness("composer-vuln", COMPOSER_MODULE, false);
@@ -815,15 +884,6 @@ source = { registry = "https://pypi.org/simple" }
             named(Ecosystem::Opam, ".json")
         )
     }
-
-    const OPAM_ADVISORY: &str = r#"[{
-        "id": "OSV-OPAM-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "opam", "name": "astring"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.8.6"}]}]
-        }]
-    }]"#;
 
     #[test]
     fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
@@ -896,17 +956,6 @@ source = { registry = "https://pypi.org/simple" }
             "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//apps/rs:{v0}\", lockfile = \"//apps/rs:cargo-bazel-lock.json\", manifests = [\"//apps/rs:{v1}\"])\nuse_repo(crate, \"crates\")\n"
         )
     }
-
-    const SMALLVEC_LOCK: &str = "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"smallvec\"]\n\n[[package]]\nname = \"smallvec\"\nversion = \"1.6.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"fe0f37c9e8f3c5a4a66ad655a93c74daac4ad00c441533bf5c6e7990bb42604e\"\n";
-
-    const SMALLVEC_ADVISORY: &str = r#"[{
-        "id": "RUSTSEC-2021-0003",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "crates.io", "name": "smallvec"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "1.6.0"}, {"fixed": "1.6.1"}]}]
-        }]
-    }]"#;
 
     fn cargo_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &cargo_module(), false);
@@ -984,21 +1033,13 @@ source = { registry = "https://pypi.org/simple" }
         assert!(!out.contains("UNKNOWN"), "{out}");
         assert!(!out.contains("failed to assess"), "{out}");
     }
+
     fn pub_module() -> String {
         let v0 = Ecosystem::Pub.lockfile();
         format!(
             "pub = use_extension(\"@rules_dart//dart/pub:extensions.bzl\", \"pub\")\npub.from_lock(name = \"dart_deps\", lock = \"//apps/dart:{v0}\")\n"
         )
     }
-
-    const PUB_ADVISORY: &str = r#"[{
-        "id": "GHSA-pub-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Pub", "name": "http"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "0.13.3"}]}]
-        }]
-    }]"#;
 
     fn pub_harness(name: &str, version: &str) -> Harness {
         let harness = consumer_harness(name, &pub_module(), false);
@@ -1039,17 +1080,6 @@ source = { registry = "https://pypi.org/simple" }
         assert!(!out_9.contains("vuln/GHSA"), "{out_9}");
     }
 
-    const SWIFT_MODULE: &str = "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//apps/swift:deps.lock.json\")\n";
-
-    const SWIFT_ADVISORY: &str = r#"[{
-        "id": "GHSA-swift-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "SwiftURL", "name": "github.com/apple/swift-argument-parser"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.8.3"}]}]
-        }]
-    }]"#;
-
     fn swift_harness(name: &str, version: &str) -> Harness {
         let harness = consumer_harness(name, SWIFT_MODULE, false);
         harness.write_source(
@@ -1072,15 +1102,6 @@ source = { registry = "https://pypi.org/simple" }
             "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//third_party/elixir:{v0}\")\n"
         )
     }
-
-    const HEX_ADVISORY: &str = r#"[{
-        "id": "GHSA-hex-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Hex", "name": "plug"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.15.1"}]}]
-        }]
-    }]"#;
 
     fn hex_harness(name: &str, version: &str) -> Harness {
         let harness = consumer_harness(name, &hex_module(), false);
@@ -1143,15 +1164,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const MAVEN_ADVISORY: &str = r#"[{
-        "id": "GHSA-maven-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Maven", "name": "com.example:lib"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
-        }]
-    }]"#;
-
     fn maven_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &maven_module(), false);
         harness.write_source(
@@ -1211,15 +1223,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const NUGET_ADVISORY: &str = r#"[{
-        "id": "GHSA-nuget-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "NuGet", "name": "Example.Lib"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"fixed": "1.2"}]}]
-        }]
-    }]"#;
-
     fn nuget_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &nuget_module(), false);
         harness.write_source(&format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]), "{}\n");
@@ -1272,15 +1275,6 @@ source = { registry = "https://pypi.org/simple" }
             "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//g:{v0}\")\n"
         )
     }
-
-    const GO_ADVISORY: &str = r#"[{
-        "id": "GHSA-go-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Go", "name": "github.com/example/lib"},
-            "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}]
-        }]
-    }]"#;
 
     fn go_harness(name: &str) -> Harness {
         let harness = consumer_harness(name, &go_module(), false);
@@ -1351,8 +1345,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const CPANSA: &str = "{\"Mojolicious\":{\"distribution\":\"Mojolicious\",\"advisories\":[{\"id\":\"CPANSA-Mojolicious-2018-03\",\"affected_versions\":[\">=7.0,<7.58\"],\"fixed_versions\":[\">=7.58\"],\"severity\":\"high\"}]}}";
-
     fn cpan_harness(name: &str, release: &str) -> Harness {
         let harness = consumer_harness(name, &cpan_module(), false);
         harness.write_source(
@@ -1419,15 +1411,6 @@ source = { registry = "https://pypi.org/simple" }
         )
     }
 
-    const HACKAGE_ADVISORY: &str = r#"[{
-        "id": "HSEC-2026-0001",
-        "modified": "2026-09-18T00:00:00Z",
-        "affected": [{
-            "package": {"ecosystem": "Hackage", "name": "safe"},
-            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.3.22"}]}]
-        }]
-    }]"#;
-
     #[test]
     fn consumer_cabal_set_reads_its_freeze_and_the_hackage_snapshot() {
         let harness = consumer_harness("cabal-vuln", &cabal_module(), false);
@@ -1454,14 +1437,6 @@ source = { registry = "https://pypi.org/simple" }
             "{out}"
         );
     }
-
-    const DEBIAN_REPORT: &str = r#"{"SchemaVersion":2,"ArtifactType":"container_image","Results":[
-        {"Target":"layout (debian 11.6)","Class":"os-pkgs","Type":"debian","Vulnerabilities":[
-        {"VulnerabilityID":"CVE-2022-3602","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"},
-        {"VulnerabilityID":"CVE-2023-0286","PkgName":"libssl1.1","InstalledVersion":"1.1.1n-0+deb11u3","FixedVersion":"1.1.1n-0+deb11u4","Severity":"HIGH"}]}]}"#;
-
-    const MEDIUM_REPORT: &str = r#"{"Results":[{"Vulnerabilities":[
-        {"VulnerabilityID":"CVE-2024-0003","PkgName":"zlib1g","InstalledVersion":"1.2.11","Severity":"MEDIUM"}]}]}"#;
 
     fn audit_image(
         name: &str,

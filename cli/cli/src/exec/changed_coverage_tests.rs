@@ -14,6 +14,22 @@ const SOURCES_ASPECT: &str = "//core/quality:coverage_sources.bzl%dx_coverage_so
 const OWNS_A: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
 const HALF_LCOV: &str = "SF:src/a.py\nDA:1,1\nDA:2,0\nend_of_record\n";
 
+struct RealGit;
+
+impl QueryRunner for RealGit {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        let output = Command::new(&argv[0])
+            .args(&argv[1..])
+            .current_dir(cwd)
+            .output()?;
+        Ok(QueryResult {
+            code: output.status.code(),
+            stdout: output.stdout,
+            stderr: output.stderr,
+        })
+    }
+}
+
 fn gate_harness(name: &str, manifest: &str, lcov: &str) -> Harness {
     let harness = Harness::new(name);
     write_manifest_sources(&harness, manifest);
@@ -351,22 +367,6 @@ fn without_the_flag_dx_runs_no_git() {
     assert_eq!(code, 0_i32, "{out}");
     assert!(harness.query.git_calls.borrow().is_empty());
     assert!(!out.contains("changed_line_coverage"), "{out}");
-}
-
-struct RealGit;
-
-impl QueryRunner for RealGit {
-    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        let output = Command::new(&argv[0])
-            .args(&argv[1..])
-            .current_dir(cwd)
-            .output()?;
-        Ok(QueryResult {
-            code: output.status.code(),
-            stdout: output.stdout,
-            stderr: output.stderr,
-        })
-    }
 }
 
 #[test]

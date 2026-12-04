@@ -17,7 +17,6 @@ use std::sync::mpsc;
 use std::sync::mpsc::RecvTimeoutError;
 
 const MODULE: &str = "module(name = \"acme_renamed\", version = \"1.2.3\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\nbazel_dep(name = \"rules_dx_rust\", version = \"0.0.0\")\n";
-
 const FAKE_BAZEL: &str = r#"#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case " $* " in
@@ -57,6 +56,13 @@ case "$FAKE_BUILD" in
 esac
 exit "${FAKE_EXIT:-0}"
 "#;
+#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
+const JSON_MODES: [(&[&str], &[(&str, &str)]); 4] = [
+    (&["--output=json"], &[]),
+    (&["--output=json", "-q"], &[]),
+    (&[], &[("DX_OUTPUT", "json")]),
+    (&["-q"], &[("DX_OUTPUT", "json")]),
+];
 
 struct Consumer {
     base: PathBuf,
@@ -290,14 +296,6 @@ impl Consumer {
         }
     }
 }
-
-#[expect(clippy::type_complexity, reason = "the type is spelled out once")]
-const JSON_MODES: [(&[&str], &[(&str, &str)]); 4] = [
-    (&["--output=json"], &[]),
-    (&["--output=json", "-q"], &[]),
-    (&[], &[("DX_OUTPUT", "json")]),
-    (&["-q"], &[("DX_OUTPUT", "json")]),
-];
 
 fn with_mode<'a>(args: &[&'a str], flags: &[&'a str]) -> Vec<&'a str> {
     let mut words = args.to_vec();

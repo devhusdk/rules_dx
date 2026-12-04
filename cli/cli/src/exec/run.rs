@@ -1,400 +1,3 @@
-use dx_exec_core::common::{
-    AppExit, CODE_APPLICATION_FAILED, CODE_INVALID_ARGUMENTS, Env, app_exited_line,
-    app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child,
-    pre_exec, report_dx_error, resolve_failed, run_bazel, run_bazel_app,
-    run_bazel_app_withdrawable, run_bazel_withdrawable,
-};
-use dx_output::{FinishedCounts, OutputMode, command_finished, command_started, operation_event};
-use dx_plan::args::Invocation;
-use dx_plan::plan::{BuildPlan, plan_run, plan_run_build};
-use dx_plan::reports::plan_reports;
-use dx_plan::resolve::resolve_run;
-use std::io::Write;
-use std::path::Path;
-use dx_exec_core::failure;
-use dx_output::validation;
-use dx_plan::slots::Phase;
-
-const WITHDRAW_SIGNAL: i32 = 15;
-
-pub(in crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
-    run_app(invocation, env, None)
-}
-
-pub(in crate) fn execute_run_until(
-    invocation: &Invocation,
-    env: Env<'_>,
-    withdraw: &dyn Fn() -> bool,
-) -> i32 {
-    run_app(invocation, env, Some(withdraw))
-}
-
-fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> bool>) -> i32 {
-    let Env {
-        workspace,
-        runner,
-        query_runner,
-        temp_dir,
-        pid,
-        nonce,
-        out,
-        err,
-        ci: _,
-        audit_today: _,
-        actions: _,
-        proc_root: _,
-        edit_commit_json: _,
-    } = env;
-    let planned_reports = match plan_reports(
-        workspace,
-        invocation.command,
-        &invocation.reports,
-        &invocation.output,
-    ) {
-        Ok(planned) => planned,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
-    };
-    debug_assert!(planned_reports.is_empty(), "dx run takes no --report");
-    let targets = match resolve_run(
-        &invocation.targets,
-        workspace,
-        query_runner,
-        &invocation.bazel_startup_options,
-    ) {
-        Ok(targets) => targets,
-        Err(error) => {
-            return resolve_failed(invocation.output, out, err, &error);
-        }
-    };
-    let run_id = dx_plan::plan::run_id(pid, nonce, temp_dir);
-    let launcher = Launcher {
-        invocation,
-        workspace,
-        runner,
-        withdraw,
-        run_id: &run_id,
-    };
-    run_targets(&launcher, out, err, &targets)
-}
-
-#[derive(Clone, Copy)]
-struct Launcher<'a> {
-    invocation: &'a Invocation,
-    workspace: &'a Path,
-    runner: &'a dyn dx_process::Runner,
-    withdraw: Option<&'a dyn Fn() -> bool>,
-    run_id: &'a str,
-}
-
-impl Launcher<'_> {
-    fn prebuild(
-        &self,
-        out: &mut dyn Write,
-        err: &mut dyn Write,
-        targets: &[String],
-    ) -> Option<i32> {
-        let invocation = self.invocation;
-        let json = invocation.output == OutputMode::Json;
-        let mut phase = Phase::new(invocation.command);
-        if let Err(stop) = phase.need(true, &mut *err, &mut *out) {
-            return Some(failure::slot_stop(
-                invocation.output,
-                out,
-                err,
-                stop,
-            ));
-        }
-        let mut options = invocation.quiet_bazel_options();
-        let trace = if invocation.timings {
-            match super::workflow::prepare_trace(self.workspace, self.run_id) {
-                Ok(path) => {
-                    options.push(format!("--profile={path}"));
-                    options.push("--experimental_collect_local_sandbox_action_metrics".to_string());
-                    Some(path)
-                }
-                Err(error) => {
-                    return Some(report_dx_error(
-                        invocation.output,
-                        out,
-                        err,
-                        CODE_INVALID_ARGUMENTS,
-                        &error,
-                    ));
-                }
-            }
-        } else {
-            None
-        };
-        let plan = match plan_run_build(
-            targets,
-            &options,
-            invocation.build_mode(),
-            &invocation.bazel_startup_options,
-        ) {
-            Ok(plan) => plan,
-            Err(error) => return Some(pre_exec(invocation.output, out, err, &error.to_string())),
-        };
-        let held = phase.slot().map(|slot| slot.runner(self.runner));
-        let builder = Launcher {
-            runner: held
-                .as_ref()
-                .map_or(self.runner, |held| held as &dyn dx_process::Runner),
-            ..*self
-        };
-        let launched = builder.launch(out, err, &plan.argv);
-        drop(phase);
-        let code = match launched {
-            Ok(Some(code)) => code,
-            Ok(None) => return Some(withdrawn(invocation, out, err)),
-            Err(exit) => return Some(exit),
-        };
-        if let Some(trace) = &trace
-            && let Err(exit) = super::workflow::announce_profile(
-                invocation,
-                self.workspace,
-                out,
-                err,
-                trace,
-                None,
-                None,
-            )
-        {
-            return Some(kept_child(err, code, exit));
-        }
-        if code == 0_i32 {
-            return None;
-        }
-        if json {
-            if let Err(exit) = emit_built(
-                out,
-                bazel_exit_event(
-                    bazel_failure_code(code),
-                    &format!(
-                        "bazel build {} exited {code} (see stderr diagnostics)",
-                        targets.join(" ")
-                    ),
-                    code,
-                    "execute",
-                ),
-            ) {
-                return Some(kept_child(err, code, exit));
-            }
-            if let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default()))
-            {
-                return Some(kept_child(err, code, exit));
-            }
-        }
-        Some(code)
-    }
-
-    fn plan(
-        &self,
-        out: &mut dyn Write,
-        err: &mut dyn Write,
-        target: &str,
-    ) -> Result<BuildPlan, i32> {
-        let invocation = self.invocation;
-        plan_run(
-            target,
-            &invocation.quiet_bazel_options(),
-            invocation.app_args(),
-            invocation.build_mode(),
-            &invocation.bazel_startup_options,
-        )
-        .map_err(|error| pre_exec(invocation.output, out, err, &error.to_string()))
-    }
-
-    fn launch_app(
-        &self,
-        out: &mut dyn Write,
-        err: &mut dyn Write,
-        argv: &[String],
-    ) -> Result<Option<AppExit>, i32> {
-        match self.withdraw {
-            Some(withdraw) => run_bazel_app_withdrawable(
-                self.invocation,
-                out,
-                err,
-                self.workspace,
-                self.runner,
-                argv,
-                withdraw,
-            ),
-            None => run_bazel_app(
-                self.invocation,
-                out,
-                err,
-                self.workspace,
-                self.runner,
-                argv,
-                &[],
-            )
-            .map(Some),
-        }
-    }
-
-    fn launch(
-        &self,
-        out: &mut dyn Write,
-        err: &mut dyn Write,
-        argv: &[String],
-    ) -> Result<Option<i32>, i32> {
-        match self.withdraw {
-            Some(withdraw) => run_bazel_withdrawable(
-                self.invocation,
-                out,
-                err,
-                self.workspace,
-                self.runner,
-                argv,
-                withdraw,
-            ),
-            None => run_bazel(
-                self.invocation,
-                out,
-                err,
-                self.workspace,
-                self.runner,
-                argv,
-                &[],
-            )
-            .map(Some),
-        }
-    }
-}
-
-fn withdrawn(invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let code = dx_process::interrupted_code(WITHDRAW_SIGNAL);
-    if invocation.output == OutputMode::Json
-        && let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default()))
-    {
-        return kept_child(err, code, exit);
-    }
-    code
-}
-
-fn run_correlation(target: &str) -> String {
-    let plain = format!("run:{target}");
-    if validation::check_correlation(&plain).is_ok() {
-        return plain;
-    }
-    let mapped: String = target
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | ':' | '.' | '-') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .take(128 - "run:-".len() - 16)
-        .collect();
-    let digest: String = dx_digest::sha256_hex(target.as_bytes())
-        .chars()
-        .take(16)
-        .collect();
-    format!("run:{mapped}-{digest}")
-}
-
-fn emit_run_operations(out: &mut dyn Write, command: &str, targets: &[String]) -> Result<(), i32> {
-    use dx_output::with_correlation;
-    for target in targets {
-        let scope = [target.clone()];
-        let correlation = run_correlation(target);
-        let event = operation_event(command, "execute", Some(&scope))
-            .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event));
-        emit_built(out, event)?;
-    }
-    Ok(())
-}
-
-fn application_failed_event(
-    target: &str,
-    code: i32,
-    signal: Option<i32>,
-) -> Result<serde_json::Value, dx_output::OutputError> {
-    let message = match signal {
-        Some(signo) => format!("bazel run {target} terminated by signal {signo}"),
-        None => format!("bazel run {target} exited {code} (see stderr diagnostics)"),
-    };
-    let event = bazel_exit_event(CODE_APPLICATION_FAILED, &message, code, "execute")?;
-    Ok(dx_output::with_correlation(event.clone(), &run_correlation(target)).unwrap_or(event))
-}
-
-fn finish_run(
-    invocation: &Invocation,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    failed: Option<&str>,
-    exit: AppExit,
-) -> i32 {
-    let AppExit { code, signal } = exit;
-    if invocation.output != OutputMode::Json {
-        if let Some(target) = failed {
-            match signal {
-                Some(signo) => app_signalled_line(err, target, signo),
-                None => app_exited_line(err, target, code),
-            }
-        }
-        return code;
-    }
-    if let Some(target) = failed
-        && let Err(exit) = emit_built(out, application_failed_event(target, code, signal))
-    {
-        return kept_child(err, code, exit);
-    }
-    if let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default())) {
-        return kept_child(err, code, exit);
-    }
-    code
-}
-
-fn run_targets(
-    launcher: &Launcher<'_>,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    targets: &[String],
-) -> i32 {
-    let invocation = launcher.invocation;
-    let json = invocation.output == OutputMode::Json;
-    let mut plans = Vec::with_capacity(targets.len());
-    for target in targets {
-        match launcher.plan(out, err, target) {
-            Ok(plan) => plans.push(plan),
-            Err(exit) => return exit,
-        }
-    }
-    if json {
-        if let Err(exit) = emit_built(out, command_started(invocation.command.name(), "default")) {
-            return exit;
-        }
-        if let Err(exit) = emit_run_operations(out, invocation.command.name(), targets) {
-            return exit;
-        }
-    }
-    if let Some(code) = launcher.prebuild(out, err, targets) {
-        return code;
-    }
-    for (target, plan) in targets.iter().zip(&plans) {
-        if !json && !invocation.quiet {
-            dx_output::write_stderr(err, format_args!("{}\n", plan.summary));
-        }
-        let app = match launcher.launch_app(out, err, &plan.argv) {
-            Ok(Some(app)) => app,
-            Ok(None) => return withdrawn(invocation, out, err),
-            Err(exit) => return exit,
-        };
-        if app.code != 0_i32 {
-            return finish_run(invocation, out, err, Some(target), app);
-        }
-    }
-    let success = AppExit {
-        code: 0,
-        signal: None,
-    };
-    finish_run(invocation, out, err, None, success)
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
@@ -1233,4 +836,401 @@ mod tests {
             }
         }
     }
+}
+
+use dx_exec_core::common::{
+    AppExit, CODE_APPLICATION_FAILED, CODE_INVALID_ARGUMENTS, Env, app_exited_line,
+    app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child,
+    pre_exec, report_dx_error, resolve_failed, run_bazel, run_bazel_app,
+    run_bazel_app_withdrawable, run_bazel_withdrawable,
+};
+use dx_output::{FinishedCounts, OutputMode, command_finished, command_started, operation_event};
+use dx_plan::args::Invocation;
+use dx_plan::plan::{BuildPlan, plan_run, plan_run_build};
+use dx_plan::reports::plan_reports;
+use dx_plan::resolve::resolve_run;
+use std::io::Write;
+use std::path::Path;
+use dx_exec_core::failure;
+use dx_output::validation;
+use dx_plan::slots::Phase;
+
+const WITHDRAW_SIGNAL: i32 = 15;
+
+#[derive(Clone, Copy)]
+struct Launcher<'a> {
+    invocation: &'a Invocation,
+    workspace: &'a Path,
+    runner: &'a dyn dx_process::Runner,
+    withdraw: Option<&'a dyn Fn() -> bool>,
+    run_id: &'a str,
+}
+
+impl Launcher<'_> {
+    fn prebuild(
+        &self,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        targets: &[String],
+    ) -> Option<i32> {
+        let invocation = self.invocation;
+        let json = invocation.output == OutputMode::Json;
+        let mut phase = Phase::new(invocation.command);
+        if let Err(stop) = phase.need(true, &mut *err, &mut *out) {
+            return Some(failure::slot_stop(
+                invocation.output,
+                out,
+                err,
+                stop,
+            ));
+        }
+        let mut options = invocation.quiet_bazel_options();
+        let trace = if invocation.timings {
+            match super::workflow::prepare_trace(self.workspace, self.run_id) {
+                Ok(path) => {
+                    options.push(format!("--profile={path}"));
+                    options.push("--experimental_collect_local_sandbox_action_metrics".to_string());
+                    Some(path)
+                }
+                Err(error) => {
+                    return Some(report_dx_error(
+                        invocation.output,
+                        out,
+                        err,
+                        CODE_INVALID_ARGUMENTS,
+                        &error,
+                    ));
+                }
+            }
+        } else {
+            None
+        };
+        let plan = match plan_run_build(
+            targets,
+            &options,
+            invocation.build_mode(),
+            &invocation.bazel_startup_options,
+        ) {
+            Ok(plan) => plan,
+            Err(error) => return Some(pre_exec(invocation.output, out, err, &error.to_string())),
+        };
+        let held = phase.slot().map(|slot| slot.runner(self.runner));
+        let builder = Launcher {
+            runner: held
+                .as_ref()
+                .map_or(self.runner, |held| held as &dyn dx_process::Runner),
+            ..*self
+        };
+        let launched = builder.launch(out, err, &plan.argv);
+        drop(phase);
+        let code = match launched {
+            Ok(Some(code)) => code,
+            Ok(None) => return Some(withdrawn(invocation, out, err)),
+            Err(exit) => return Some(exit),
+        };
+        if let Some(trace) = &trace
+            && let Err(exit) = super::workflow::announce_profile(
+                invocation,
+                self.workspace,
+                out,
+                err,
+                trace,
+                None,
+                None,
+            )
+        {
+            return Some(kept_child(err, code, exit));
+        }
+        if code == 0_i32 {
+            return None;
+        }
+        if json {
+            if let Err(exit) = emit_built(
+                out,
+                bazel_exit_event(
+                    bazel_failure_code(code),
+                    &format!(
+                        "bazel build {} exited {code} (see stderr diagnostics)",
+                        targets.join(" ")
+                    ),
+                    code,
+                    "execute",
+                ),
+            ) {
+                return Some(kept_child(err, code, exit));
+            }
+            if let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default()))
+            {
+                return Some(kept_child(err, code, exit));
+            }
+        }
+        Some(code)
+    }
+
+    fn plan(
+        &self,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        target: &str,
+    ) -> Result<BuildPlan, i32> {
+        let invocation = self.invocation;
+        plan_run(
+            target,
+            &invocation.quiet_bazel_options(),
+            invocation.app_args(),
+            invocation.build_mode(),
+            &invocation.bazel_startup_options,
+        )
+        .map_err(|error| pre_exec(invocation.output, out, err, &error.to_string()))
+    }
+
+    fn launch_app(
+        &self,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        argv: &[String],
+    ) -> Result<Option<AppExit>, i32> {
+        match self.withdraw {
+            Some(withdraw) => run_bazel_app_withdrawable(
+                self.invocation,
+                out,
+                err,
+                self.workspace,
+                self.runner,
+                argv,
+                withdraw,
+            ),
+            None => run_bazel_app(
+                self.invocation,
+                out,
+                err,
+                self.workspace,
+                self.runner,
+                argv,
+                &[],
+            )
+            .map(Some),
+        }
+    }
+
+    fn launch(
+        &self,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        argv: &[String],
+    ) -> Result<Option<i32>, i32> {
+        match self.withdraw {
+            Some(withdraw) => run_bazel_withdrawable(
+                self.invocation,
+                out,
+                err,
+                self.workspace,
+                self.runner,
+                argv,
+                withdraw,
+            ),
+            None => run_bazel(
+                self.invocation,
+                out,
+                err,
+                self.workspace,
+                self.runner,
+                argv,
+                &[],
+            )
+            .map(Some),
+        }
+    }
+}
+
+pub(in crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
+    run_app(invocation, env, None)
+}
+
+pub(in crate) fn execute_run_until(
+    invocation: &Invocation,
+    env: Env<'_>,
+    withdraw: &dyn Fn() -> bool,
+) -> i32 {
+    run_app(invocation, env, Some(withdraw))
+}
+
+fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> bool>) -> i32 {
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        temp_dir,
+        pid,
+        nonce,
+        out,
+        err,
+        ci: _,
+        audit_today: _,
+        actions: _,
+        proc_root: _,
+        edit_commit_json: _,
+    } = env;
+    let planned_reports = match plan_reports(
+        workspace,
+        invocation.command,
+        &invocation.reports,
+        &invocation.output,
+    ) {
+        Ok(planned) => planned,
+        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+    };
+    debug_assert!(planned_reports.is_empty(), "dx run takes no --report");
+    let targets = match resolve_run(
+        &invocation.targets,
+        workspace,
+        query_runner,
+        &invocation.bazel_startup_options,
+    ) {
+        Ok(targets) => targets,
+        Err(error) => {
+            return resolve_failed(invocation.output, out, err, &error);
+        }
+    };
+    let run_id = dx_plan::plan::run_id(pid, nonce, temp_dir);
+    let launcher = Launcher {
+        invocation,
+        workspace,
+        runner,
+        withdraw,
+        run_id: &run_id,
+    };
+    run_targets(&launcher, out, err, &targets)
+}
+
+fn withdrawn(invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let code = dx_process::interrupted_code(WITHDRAW_SIGNAL);
+    if invocation.output == OutputMode::Json
+        && let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default()))
+    {
+        return kept_child(err, code, exit);
+    }
+    code
+}
+
+fn run_correlation(target: &str) -> String {
+    let plain = format!("run:{target}");
+    if validation::check_correlation(&plain).is_ok() {
+        return plain;
+    }
+    let mapped: String = target
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | ':' | '.' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(128 - "run:-".len() - 16)
+        .collect();
+    let digest: String = dx_digest::sha256_hex(target.as_bytes())
+        .chars()
+        .take(16)
+        .collect();
+    format!("run:{mapped}-{digest}")
+}
+
+fn emit_run_operations(out: &mut dyn Write, command: &str, targets: &[String]) -> Result<(), i32> {
+    use dx_output::with_correlation;
+    for target in targets {
+        let scope = [target.clone()];
+        let correlation = run_correlation(target);
+        let event = operation_event(command, "execute", Some(&scope))
+            .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event));
+        emit_built(out, event)?;
+    }
+    Ok(())
+}
+
+fn application_failed_event(
+    target: &str,
+    code: i32,
+    signal: Option<i32>,
+) -> Result<serde_json::Value, dx_output::OutputError> {
+    let message = match signal {
+        Some(signo) => format!("bazel run {target} terminated by signal {signo}"),
+        None => format!("bazel run {target} exited {code} (see stderr diagnostics)"),
+    };
+    let event = bazel_exit_event(CODE_APPLICATION_FAILED, &message, code, "execute")?;
+    Ok(dx_output::with_correlation(event.clone(), &run_correlation(target)).unwrap_or(event))
+}
+
+fn finish_run(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failed: Option<&str>,
+    exit: AppExit,
+) -> i32 {
+    let AppExit { code, signal } = exit;
+    if invocation.output != OutputMode::Json {
+        if let Some(target) = failed {
+            match signal {
+                Some(signo) => app_signalled_line(err, target, signo),
+                None => app_exited_line(err, target, code),
+            }
+        }
+        return code;
+    }
+    if let Some(target) = failed
+        && let Err(exit) = emit_built(out, application_failed_event(target, code, signal))
+    {
+        return kept_child(err, code, exit);
+    }
+    if let Err(exit) = emit_event(out, &command_finished(code, &FinishedCounts::default())) {
+        return kept_child(err, code, exit);
+    }
+    code
+}
+
+fn run_targets(
+    launcher: &Launcher<'_>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    targets: &[String],
+) -> i32 {
+    let invocation = launcher.invocation;
+    let json = invocation.output == OutputMode::Json;
+    let mut plans = Vec::with_capacity(targets.len());
+    for target in targets {
+        match launcher.plan(out, err, target) {
+            Ok(plan) => plans.push(plan),
+            Err(exit) => return exit,
+        }
+    }
+    if json {
+        if let Err(exit) = emit_built(out, command_started(invocation.command.name(), "default")) {
+            return exit;
+        }
+        if let Err(exit) = emit_run_operations(out, invocation.command.name(), targets) {
+            return exit;
+        }
+    }
+    if let Some(code) = launcher.prebuild(out, err, targets) {
+        return code;
+    }
+    for (target, plan) in targets.iter().zip(&plans) {
+        if !json && !invocation.quiet {
+            dx_output::write_stderr(err, format_args!("{}\n", plan.summary));
+        }
+        let app = match launcher.launch_app(out, err, &plan.argv) {
+            Ok(Some(app)) => app,
+            Ok(None) => return withdrawn(invocation, out, err),
+            Err(exit) => return exit,
+        };
+        if app.code != 0_i32 {
+            return finish_run(invocation, out, err, Some(target), app);
+        }
+    }
+    let success = AppExit {
+        code: 0,
+        signal: None,
+    };
+    finish_run(invocation, out, err, None, success)
 }

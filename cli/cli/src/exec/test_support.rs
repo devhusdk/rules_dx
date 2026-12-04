@@ -1,3 +1,74 @@
+#[cfg(test)]
+mod scope_exclude_tests {
+    use super::*;
+
+    const DX_TOML: &str = "schema_version = 1\n[scope]\nexclude = [\"//third_party/...\"]\n";
+
+    fn excluding_harness(name: &str) -> Harness {
+        let mut harness = Harness::new(name);
+        harness.write_source("dx.toml", DX_TOML);
+        harness.write_source("src/a.py", "x = 1\n");
+        drop(harness.results.insert(
+            "//test:corpus".to_owned(),
+            harness.valid_result(vec![], vec![]),
+        ));
+        harness
+    }
+
+    fn labels_of(argv: &[String]) -> Vec<String> {
+        let start = argv.iter().position(|arg| arg == "--").expect("separator") + 1;
+        argv[start..].to_vec()
+    }
+
+    #[test]
+    fn every_family_leaves_excluded_packages_out_of_bazel() {
+        for command in ["build", "test", "coverage", "lint", "format"] {
+            let harness = excluding_harness(&format!("exclude-{command}"));
+            let (_, _, err) = harness.run(&[command, "--output=text"]);
+            let builds = harness.build_argv.borrow();
+            let argv = builds.last().unwrap_or_else(|| panic!("{command}: {err}"));
+            assert_eq!(
+                labels_of(argv),
+                ["//...", "-//third_party/..."],
+                "{command}: {argv:?}"
+            );
+            assert!(
+                !argv
+                    .iter()
+                    .any(|arg| arg.starts_with("--") && arg.contains("third_party")),
+                "{command}: no Bazel flag names the exclude: {argv:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_named_label_under_an_exclude_runs_with_a_notice() {
+        let harness = excluding_harness("exclude-named");
+        let (_, _, err) = harness.run(&["build", "//third_party/x:y", "--output=text"]);
+        let builds = harness.build_argv.borrow();
+        let argv = builds.last().expect("build ran");
+        assert_eq!(argv.last().map(String::as_str), Some("//third_party/x:y"));
+        assert!(!argv.contains(&"--".to_owned()), "{argv:?}");
+        assert!(
+            err.contains("dx: scope_excluded: //third_party/x:y"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_bad_exclude_fails_before_bazel_runs() {
+        let harness = Harness::new("exclude-bad");
+        harness.write_source(
+            "dx.toml",
+            "schema_version = 1\n[scope]\nexclude = [\"oops\"]\n",
+        );
+        let (code, _, err) = harness.run(&["build", "--output=text"]);
+        assert_eq!(code, 2_i32, "{err}");
+        assert!(err.contains("invalid dx.toml"), "{err}");
+        assert!(harness.build_argv.borrow().is_empty());
+    }
+}
+
 use super::{ActionTally, Env, execute};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use dx_exec_quality_testing as quality;
@@ -18,7 +89,6 @@ use std::path::PathBuf;
 use alloc::rc::Rc;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
-
 pub(in crate) use crate::test_support::parsed as invocation;
 pub(in crate) use dx_testing::cli::{
     event, event_kinds, events_of_kind, graph_rule, graph_rule_of_kind, json_events,
@@ -32,12 +102,24 @@ use dx_plan::plan;
 use dx_testing::cli;
 use std::os::unix::fs::PermissionsExt;
 use std::process;
-
-pub(in crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
-    dx_test_scratch::scratch(&format!("dx-exec-test-{prefix}-")).unwrap()
-}
-
 pub(in crate) use dx_exec_quality_testing::{FailingWrites, LAST_EVENT};
+
+pub(in crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
+pub(in crate) const RENDERED_E0308: &str =
+    "\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror[E0308]\u{1b}[0m\u{1b}[1m: mismatched types\u{1b}[0m
+\u{1b}[0m \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m--> \u{1b}[0mapp/src/main.rs:4:26
+\u{1b}[0m  \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m
+\u{1b}[0m4\u{1b}[0m \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m fn _dx_broken() -> u32 { \"x\" }
+\u{1b}[0m \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m                    \u{1b}[1m\u{1b}[38;5;9m^^^\u{1b}[0m expected `u32`, found `&str`
+
+\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror\u{1b}[0m\u{1b}[1m: aborting due to 1 previous error\u{1b}[0m
+";
+pub(in crate) const FORMAT_ASPECT: &str =
+    r#"@@+dx_quality+dx_quality//:bundles.bzl%format[unsafe_fixes="false"]"#;
+pub(in crate) const LINT_ASPECT: &str =
+    r#"@@+dx_quality+dx_quality//:bundles.bzl%lint[unsafe_fixes="false"]"#;
+pub(in crate) const TYPECHECK_ASPECT: &str =
+    r#"@@+dx_quality+dx_quality//:bundles.bzl%typecheck[unsafe_fixes="false"]"#;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -78,8 +160,6 @@ pub(in crate) struct Harness {
     pub pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
     pub recorded_lock: Option<Vec<u8>>,
 }
-
-pub(in crate) const TEST_AUDIT_TODAY: &str = "2026-01-15";
 
 #[derive(Default)]
 pub(in crate) struct ScriptQuery {
@@ -770,6 +850,80 @@ impl Runner for FakeRunner {
     }
 }
 
+pub(in crate) struct ManagedStageFixture {
+    pub workspace_guard: tempfile::TempDir,
+    pub _artifacts_guard: tempfile::TempDir,
+    pub first: PathBuf,
+    pub second: PathBuf,
+}
+
+impl ManagedStageFixture {
+    pub(crate) fn workspace(&self) -> &Path {
+        self.workspace_guard.path()
+    }
+}
+
+pub(in crate) struct AspectRunner<R> {
+    pub inner: R,
+    pub events: Vec<(Option<&'static str>, String)>,
+    pub builds: RefCell<Vec<Vec<String>>>,
+}
+
+impl<R: Runner> Runner for AspectRunner<R> {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let aspects = argv.iter().find_map(|arg| arg.strip_prefix("--aspects="));
+        let Some(aspects_2) = aspects else {
+            return self.inner.run(argv, cwd, env);
+        };
+        self.builds.borrow_mut().push(argv.to_vec());
+        let passed: BTreeSet<String> = aspects_2
+            .split(',')
+            .map(|label| {
+                plan::bundle_event_key(label)
+                    .unwrap_or_else(|| dx_bep::aspect_key(label).to_owned())
+            })
+            .collect();
+        let scope = build_labels(argv);
+        let built = |line: &str| {
+            let event: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
+            let label = ["targetCompleted", "actionCompleted"]
+                .iter()
+                .find_map(|kind| event["id"][kind]["label"].as_str());
+            scope.is_empty()
+                || label.is_none_or(|label| {
+                    scope.iter().any(|arg| {
+                        dx_bep::target_key(arg)
+                            .is_none_or(|key| Some(key) == dx_bep::target_key(label))
+                    })
+                })
+        };
+        let mut lines = Vec::new();
+        let mut failed = false;
+        for (owner, line) in &self.events {
+            if owner.is_none_or(|owner| passed.contains(dx_bep::aspect_key(owner))) && built(line) {
+                failed |= line.contains(r#""success":false"#);
+                lines.push(line.clone());
+            }
+        }
+        lines.push(LAST_EVENT.to_owned());
+        if let Some(bep) = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
+        {
+            std::fs::write(bep, lines.join("\n"))?;
+        }
+        Ok(ChildStatus::exited(i32::from(failed)))
+    }
+}
+
+pub(in crate) fn temp_dir(prefix: &str) -> tempfile::TempDir {
+    dx_test_scratch::scratch(&format!("dx-exec-test-{prefix}-")).unwrap()
+}
+
 fn bazel_subcommand(argv: &[String]) -> Option<&str> {
     argv.iter()
         .skip(1)
@@ -1049,19 +1203,6 @@ pub(in crate) fn managed_shard_bep(shard: &Path, group: &str) -> Vec<String> {
     ]
 }
 
-pub(in crate) struct ManagedStageFixture {
-    pub workspace_guard: tempfile::TempDir,
-    pub _artifacts_guard: tempfile::TempDir,
-    pub first: PathBuf,
-    pub second: PathBuf,
-}
-
-impl ManagedStageFixture {
-    pub(crate) fn workspace(&self) -> &Path {
-        self.workspace_guard.path()
-    }
-}
-
 pub(in crate) fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
     let workspace_guard = temp_dir(&format!("{name}-ws"));
     let artifacts_guard = temp_dir(&format!("{name}-artifacts"));
@@ -1177,16 +1318,6 @@ pub(in crate) fn unused_build_dep(name: &str) -> Harness {
     harness
 }
 
-pub(in crate) const RENDERED_E0308: &str =
-    "\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror[E0308]\u{1b}[0m\u{1b}[1m: mismatched types\u{1b}[0m
-\u{1b}[0m \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m--> \u{1b}[0mapp/src/main.rs:4:26
-\u{1b}[0m  \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m
-\u{1b}[0m4\u{1b}[0m \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m fn _dx_broken() -> u32 { \"x\" }
-\u{1b}[0m \u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m                    \u{1b}[1m\u{1b}[38;5;9m^^^\u{1b}[0m expected `u32`, found `&str`
-
-\u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror\u{1b}[0m\u{1b}[1m: aborting due to 1 previous error\u{1b}[0m
-";
-
 pub(in crate) fn stderr_file(harness: &Harness, name: &str, text: &str) -> String {
     let dir = harness.temp.join("stderr");
     std::fs::create_dir_all(&dir).expect("dir");
@@ -1257,70 +1388,6 @@ pub(in crate) fn quiet_proc(harness: &Harness) -> PathBuf {
     let proc_root = harness.workspace.join("quiet-proc");
     std::fs::create_dir_all(&proc_root).expect("empty process table");
     proc_root
-}
-
-pub(in crate) const FORMAT_ASPECT: &str =
-    r#"@@+dx_quality+dx_quality//:bundles.bzl%format[unsafe_fixes="false"]"#;
-pub(in crate) const LINT_ASPECT: &str =
-    r#"@@+dx_quality+dx_quality//:bundles.bzl%lint[unsafe_fixes="false"]"#;
-pub(in crate) const TYPECHECK_ASPECT: &str =
-    r#"@@+dx_quality+dx_quality//:bundles.bzl%typecheck[unsafe_fixes="false"]"#;
-
-pub(in crate) struct AspectRunner<R> {
-    pub inner: R,
-    pub events: Vec<(Option<&'static str>, String)>,
-    pub builds: RefCell<Vec<Vec<String>>>,
-}
-
-impl<R: Runner> Runner for AspectRunner<R> {
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
-    }
-
-    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        let aspects = argv.iter().find_map(|arg| arg.strip_prefix("--aspects="));
-        let Some(aspects_2) = aspects else {
-            return self.inner.run(argv, cwd, env);
-        };
-        self.builds.borrow_mut().push(argv.to_vec());
-        let passed: BTreeSet<String> = aspects_2
-            .split(',')
-            .map(|label| {
-                plan::bundle_event_key(label)
-                    .unwrap_or_else(|| dx_bep::aspect_key(label).to_owned())
-            })
-            .collect();
-        let scope = build_labels(argv);
-        let built = |line: &str| {
-            let event: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
-            let label = ["targetCompleted", "actionCompleted"]
-                .iter()
-                .find_map(|kind| event["id"][kind]["label"].as_str());
-            scope.is_empty()
-                || label.is_none_or(|label| {
-                    scope.iter().any(|arg| {
-                        dx_bep::target_key(arg)
-                            .is_none_or(|key| Some(key) == dx_bep::target_key(label))
-                    })
-                })
-        };
-        let mut lines = Vec::new();
-        let mut failed = false;
-        for (owner, line) in &self.events {
-            if owner.is_none_or(|owner| passed.contains(dx_bep::aspect_key(owner))) && built(line) {
-                failed |= line.contains(r#""success":false"#);
-                lines.push(line.clone());
-            }
-        }
-        lines.push(LAST_EVENT.to_owned());
-        if let Some(bep) = argv
-            .iter()
-            .find_map(|arg| arg.strip_prefix("--build_event_json_file="))
-        {
-            std::fs::write(bep, lines.join("\n"))?;
-        }
-        Ok(ChildStatus::exited(i32::from(failed)))
-    }
 }
 
 pub(in crate) fn build_labels(argv: &[String]) -> Vec<String> {
@@ -1403,75 +1470,4 @@ pub(in crate) fn failed_target(label: &str, aspect: &str) -> String {
         "completed": {"success": false},
     })
     .to_string()
-}
-
-#[cfg(test)]
-mod scope_exclude_tests {
-    use super::*;
-
-    const DX_TOML: &str = "schema_version = 1\n[scope]\nexclude = [\"//third_party/...\"]\n";
-
-    fn excluding_harness(name: &str) -> Harness {
-        let mut harness = Harness::new(name);
-        harness.write_source("dx.toml", DX_TOML);
-        harness.write_source("src/a.py", "x = 1\n");
-        drop(harness.results.insert(
-            "//test:corpus".to_owned(),
-            harness.valid_result(vec![], vec![]),
-        ));
-        harness
-    }
-
-    fn labels_of(argv: &[String]) -> Vec<String> {
-        let start = argv.iter().position(|arg| arg == "--").expect("separator") + 1;
-        argv[start..].to_vec()
-    }
-
-    #[test]
-    fn every_family_leaves_excluded_packages_out_of_bazel() {
-        for command in ["build", "test", "coverage", "lint", "format"] {
-            let harness = excluding_harness(&format!("exclude-{command}"));
-            let (_, _, err) = harness.run(&[command, "--output=text"]);
-            let builds = harness.build_argv.borrow();
-            let argv = builds.last().unwrap_or_else(|| panic!("{command}: {err}"));
-            assert_eq!(
-                labels_of(argv),
-                ["//...", "-//third_party/..."],
-                "{command}: {argv:?}"
-            );
-            assert!(
-                !argv
-                    .iter()
-                    .any(|arg| arg.starts_with("--") && arg.contains("third_party")),
-                "{command}: no Bazel flag names the exclude: {argv:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_named_label_under_an_exclude_runs_with_a_notice() {
-        let harness = excluding_harness("exclude-named");
-        let (_, _, err) = harness.run(&["build", "//third_party/x:y", "--output=text"]);
-        let builds = harness.build_argv.borrow();
-        let argv = builds.last().expect("build ran");
-        assert_eq!(argv.last().map(String::as_str), Some("//third_party/x:y"));
-        assert!(!argv.contains(&"--".to_owned()), "{argv:?}");
-        assert!(
-            err.contains("dx: scope_excluded: //third_party/x:y"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn a_bad_exclude_fails_before_bazel_runs() {
-        let harness = Harness::new("exclude-bad");
-        harness.write_source(
-            "dx.toml",
-            "schema_version = 1\n[scope]\nexclude = [\"oops\"]\n",
-        );
-        let (code, _, err) = harness.run(&["build", "--output=text"]);
-        assert_eq!(code, 2_i32, "{err}");
-        assert!(err.contains("invalid dx.toml"), "{err}");
-        assert!(harness.build_argv.borrow().is_empty());
-    }
 }

@@ -10,6 +10,110 @@ use std::path::Path;
 use std::path::PathBuf;
 
 const HELLO_CARGO: &str = "rust/tests/fixtures/hello/Cargo.toml";
+const CONSUMER_MODULE: &str = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//apps/frontend:pyproject.toml\", lock = \"//apps/frontend:uv.lock\")\n";
+const CONSUMER_PYPROJECT: &str = r#"
+[project]
+name = "frontend"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = ["anyio>=4"]
+"#;
+const PINNED_MODULE: &str = "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//apps/rb:ruby.lock.json\")\n";
+const COMPOSER_MODULE: &str = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//apps/php:composer.lock.json\")\n";
+const COMPOSER_JSON: &str = "{\n    \"require\": {\n        \"psr/log\": \"^1.1\"\n    }\n}\n";
+const CPANFILE: &str = "requires 'Text::CSV', '== 2.06';\n";
+const CARGO_A: &str =
+    "[package]\nname = \"a\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
+const CARGO_B: &str =
+    "[package]\nname = \"b\"\nversion = \"0.1.0\"\n\n[dependencies]\nanyhow = \"1\"\n";
+const CARGO_SET_MODULE: &str = "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//rs/a:Cargo.lock\", manifests = [\"//rs/a:Cargo.toml\"])\ncrate.from_cargo(name = \"tools\", cargo_lockfile = \"//rs/b:Cargo.lock\", manifests = [\"//rs/b:Cargo.toml\"])\nuse_repo(crate, \"crates\", \"tools\")\n";
+const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\"junit:junit:4.13.2\"],\n    lock_file = \"//third_party:maven_install.json\",\n)\nmaven.install(\n    name = \"other\",\n    artifacts = [\"junit:junit:4.12\"],\n)\nuse_repo(maven, \"maven\", \"other\")\n";
+const NPM_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//jobs:pnpm-lock.yaml\")\n";
+const NPM_PACKAGE: &str =
+    "{\n  \"name\": \"app\",\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\"\n  }\n}\n";
+const NPM_LOCK: &str = "lockfileVersion: '9.0'\n";
+const PAKET_DEPS: &str =
+    "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 12.0.1\n";
+const GO_MOD: &str = "module example.com/m\n\ngo 1.22\n\nrequire github.com/google/go-cmp v0.6.0\n";
+const GO_SUM: &str = "github.com/google/go-cmp v0.6.0 h1:abc=\n";
+const GO_FILES: [(&str, &str); 4] = [
+    (
+        "MODULE.bazel",
+        "bazel_dep(name = \"rules_go\", version = \"0.50.1\")\ngo_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:go.mod\")\n",
+    ),
+    ("third_party/go/go.mod", GO_MOD),
+    ("third_party/go/go.sum", GO_SUM),
+    ("tools/go.mod", GO_MOD),
+];
+const GO_UPDATE: [&str; 5] = [
+    "update",
+    "go:github.com/google/go-cmp",
+    "v0.7.0",
+    "--apply",
+    "--verbose",
+];
+const SPLIT_MODULE: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.21\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    version = \"0.2.21\",\n)\n";
+const GHA_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const CARGO_TREE: [(&str, &str); 3] = [
+    ("cli/a/Cargo.toml", "[dependencies]\nanyhow = \"1\"\n"),
+    ("cli/b/Cargo.toml", "[dependencies]\nserde = \"1\"\n"),
+    (
+        "rust/tests/fixtures/hello/Cargo.toml",
+        "[dev-dependencies]\nanyhow = { version = \"1.0\" }\n",
+    ),
+];
+
+struct GoRunner {
+    code: Option<i32>,
+    writes: Vec<(&'static str, String)>,
+    #[expect(
+        clippy::type_complexity,
+        reason = "the tuple is local to this function"
+    )]
+    launches: RefCell<Vec<(Vec<String>, PathBuf, Vec<(String, String)>)>>,
+    scratch: RefCell<Option<PathBuf>>,
+}
+
+impl GoRunner {
+    fn new(code: Option<i32>, writes: &[(&'static str, &str)]) -> Self {
+        Self {
+            code,
+            writes: writes
+                .iter()
+                .map(|(name, text)| (*name, (*text).to_owned()))
+                .collect(),
+            launches: RefCell::default(),
+            scratch: RefCell::default(),
+        }
+    }
+}
+
+impl dx_process::Runner for GoRunner {
+    fn run(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        self.launches.borrow_mut().push((
+            argv.to_vec(),
+            cwd.to_path_buf(),
+            env.iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect(),
+        ));
+        let at = argv.iter().position(|arg| arg == "-C").expect("-C");
+        let out = PathBuf::from(&argv[at + 1]);
+        for (name, text) in &self.writes {
+            fs::write(out.join(name), text)?;
+        }
+        *self.scratch.borrow_mut() = out.parent().map(Path::to_path_buf);
+        Ok(dx_process::ChildStatus {
+            code: self.code,
+            signal: None,
+        })
+    }
+}
 
 fn cargo_module(labels: &[&str]) -> String {
     let manifests = labels
@@ -45,16 +149,6 @@ fn seed(harness: &Harness, path: &str, text: &str) {
     }
 }
 
-const CONSUMER_MODULE: &str = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//apps/frontend:pyproject.toml\", lock = \"//apps/frontend:uv.lock\")\n";
-
-const CONSUMER_PYPROJECT: &str = r#"
-[project]
-name = "frontend"
-version = "0.1.0"
-requires-python = ">=3.9"
-dependencies = ["anyio>=4"]
-"#;
-
 #[test]
 fn consumer_configured_uv_set_needs_a_package_and_widens_pyproject() {
     let harness = Harness::new("update-consumer");
@@ -86,8 +180,6 @@ fn consumer_configured_uv_set_needs_a_package_and_widens_pyproject() {
     );
 }
 
-const PINNED_MODULE: &str = "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//apps/rb:ruby.lock.json\")\n";
-
 #[test]
 fn consumer_ruby_set_refuses_an_unversioned_gem_without_mutation() {
     let harness = Harness::new("update-consumer-pinned");
@@ -118,9 +210,6 @@ fn consumer_ruby_set_refuses_an_unversioned_gem_without_mutation() {
     assert!(harness.seen_env.borrow().is_empty());
 }
 
-const COMPOSER_MODULE: &str = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//apps/php:composer.lock.json\")\n";
-const COMPOSER_JSON: &str = "{\n    \"require\": {\n        \"psr/log\": \"^1.1\"\n    }\n}\n";
-
 fn seed_composer_set(harness: &Harness) {
     harness.write_source("MODULE.bazel", COMPOSER_MODULE);
     harness.write_source("apps/php/composer.json", COMPOSER_JSON);
@@ -150,8 +239,6 @@ fn consumer_composer_set_widens_the_constraint_and_refreshes() {
     );
     assert!(!harness.build_argv.borrow().is_empty());
 }
-
-const CPANFILE: &str = "requires 'Text::CSV', '== 2.06';\n";
 
 fn cpan_registry() -> &'static dx_families::Hub {
     dx_families::hub("cpan").expect("setup.hubs entry cpan")
@@ -229,13 +316,6 @@ fn consumer_cpan_set_refusals_write_nothing_and_launch_nothing() {
     assert_unchanged(&harness, &[(&cpan_manifest(), CPANFILE)]);
     assert!(harness.build_argv.borrow().is_empty());
 }
-
-const CARGO_A: &str =
-    "[package]\nname = \"a\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
-const CARGO_B: &str =
-    "[package]\nname = \"b\"\nversion = \"0.1.0\"\n\n[dependencies]\nanyhow = \"1\"\n";
-
-const CARGO_SET_MODULE: &str = "crate = use_extension(\"@rules_rust//crate_universe:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lockfile = \"//rs/a:Cargo.lock\", manifests = [\"//rs/a:Cargo.toml\"])\ncrate.from_cargo(name = \"tools\", cargo_lockfile = \"//rs/b:Cargo.lock\", manifests = [\"//rs/b:Cargo.toml\"])\nuse_repo(crate, \"crates\", \"tools\")\n";
 
 fn seed_cargo_set(harness: &Harness) {
     harness.write_source("MODULE.bazel", CARGO_SET_MODULE);
@@ -545,8 +625,6 @@ fn consumer_cargo_set_json_refresh_failure_reports_widen_then_error() {
     assert!(kinds_owned.contains("error"), "{out}");
 }
 
-const MAVEN_MODULE: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    name = \"maven\",\n    artifacts = [\"junit:junit:4.13.2\"],\n    lock_file = \"//third_party:maven_install.json\",\n)\nmaven.install(\n    name = \"other\",\n    artifacts = [\"junit:junit:4.12\"],\n)\nuse_repo(maven, \"maven\", \"other\")\n";
-
 fn seed_maven_set(harness: &Harness) {
     harness.write_source("MODULE.bazel", MAVEN_MODULE);
     harness.write_source("third_party/maven_install.json", "{}\n");
@@ -639,11 +717,6 @@ fn consumer_maven_set_json_reports_widen_then_refresh() {
     assert_eq!(notices[1]["code"], serde_json::json!("update_set_success"));
 }
 
-const NPM_MODULE: &str = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"jobs\", pnpm_lock = \"//jobs:pnpm-lock.yaml\")\n";
-const NPM_PACKAGE: &str =
-    "{\n  \"name\": \"app\",\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\"\n  }\n}\n";
-const NPM_LOCK: &str = "lockfileVersion: '9.0'\n";
-
 fn seed_npm_set(harness: &Harness, web_package: &str) {
     harness.write_source("MODULE.bazel", NPM_MODULE);
     harness.write_source("web/package.json", web_package);
@@ -704,9 +777,6 @@ fn consumer_npm_set_refresh_failure_keeps_the_widen() {
     assert_eq!(read(&harness, "web/pnpm-lock.yaml"), NPM_LOCK);
 }
 
-const PAKET_DEPS: &str =
-    "source https://api.nuget.org/v3/index.json\nnuget Newtonsoft.Json 12.0.1\n";
-
 #[test]
 fn consumer_nuget_set_edits_paket_dependencies_only_and_names_the_follow_up() {
     let harness = Harness::new("update-consumer-nuget");
@@ -751,70 +821,6 @@ fn consumer_nuget_set_edits_paket_dependencies_only_and_names_the_follow_up() {
     assert!(harness.seen_env.borrow().is_empty());
 }
 
-const GO_MOD: &str = "module example.com/m\n\ngo 1.22\n\nrequire github.com/google/go-cmp v0.6.0\n";
-const GO_SUM: &str = "github.com/google/go-cmp v0.6.0 h1:abc=\n";
-const GO_FILES: [(&str, &str); 4] = [
-    (
-        "MODULE.bazel",
-        "bazel_dep(name = \"rules_go\", version = \"0.50.1\")\ngo_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:go.mod\")\n",
-    ),
-    ("third_party/go/go.mod", GO_MOD),
-    ("third_party/go/go.sum", GO_SUM),
-    ("tools/go.mod", GO_MOD),
-];
-
-struct GoRunner {
-    code: Option<i32>,
-    writes: Vec<(&'static str, String)>,
-    #[expect(
-        clippy::type_complexity,
-        reason = "the tuple is local to this function"
-    )]
-    launches: RefCell<Vec<(Vec<String>, PathBuf, Vec<(String, String)>)>>,
-    scratch: RefCell<Option<PathBuf>>,
-}
-
-impl GoRunner {
-    fn new(code: Option<i32>, writes: &[(&'static str, &str)]) -> Self {
-        Self {
-            code,
-            writes: writes
-                .iter()
-                .map(|(name, text)| (*name, (*text).to_owned()))
-                .collect(),
-            launches: RefCell::default(),
-            scratch: RefCell::default(),
-        }
-    }
-}
-
-impl dx_process::Runner for GoRunner {
-    fn run(
-        &self,
-        argv: &[String],
-        cwd: &Path,
-        env: &[(&str, &str)],
-    ) -> io::Result<dx_process::ChildStatus> {
-        self.launches.borrow_mut().push((
-            argv.to_vec(),
-            cwd.to_path_buf(),
-            env.iter()
-                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-                .collect(),
-        ));
-        let at = argv.iter().position(|arg| arg == "-C").expect("-C");
-        let out = PathBuf::from(&argv[at + 1]);
-        for (name, text) in &self.writes {
-            fs::write(out.join(name), text)?;
-        }
-        *self.scratch.borrow_mut() = out.parent().map(Path::to_path_buf);
-        Ok(dx_process::ChildStatus {
-            code: self.code,
-            signal: None,
-        })
-    }
-}
-
 fn go_harness(name: &str) -> Harness {
     let harness = Harness::new(name);
     for (rel, text) in GO_FILES {
@@ -828,14 +834,6 @@ fn run_go(harness: &Harness, runner: &GoRunner, words: &[&str]) -> (i32, String,
     let invocation = args::parse(&words_2).expect("parse");
     harness.execute_with(&invocation, runner)
 }
-
-const GO_UPDATE: [&str; 5] = [
-    "update",
-    "go:github.com/google/go-cmp",
-    "v0.7.0",
-    "--apply",
-    "--verbose",
-];
 
 #[test]
 fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
@@ -1216,8 +1214,6 @@ fn live_bazel_module_edits_one_literal_version_atomically() {
     assert_eq!(read(), "bazel_dep(name = 'rules_cc', version = '0.2.21'\n");
 }
 
-const SPLIT_MODULE: &str = "# floor: equals tested\nbazel_dep(name = \"rules_cc\", version = \"0.2.21\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    version = \"0.2.21\",\n)\n";
-
 #[test]
 fn live_bazel_update_moves_the_floor_and_the_tested_override_together() {
     let harness = Harness::new("update-live-bazel-floor");
@@ -1227,8 +1223,6 @@ fn live_bazel_update_moves_the_floor_and_the_tested_override_together() {
     assert_eq!(code, 0_i32, "{out}{err}");
     assert_eq!(read(), SPLIT_MODULE.replace("0.2.21", "0.2.22"));
 }
-
-const GHA_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 fn gha_commit_json() -> String {
     format!("{{\"sha\": \"{GHA_SHA}\", \"commit\": {{\"message\": \"v5\"}}}}")
@@ -1685,15 +1679,6 @@ fn github_actions_writes_only_changed_workflows() {
         pinned
     );
 }
-
-const CARGO_TREE: [(&str, &str); 3] = [
-    ("cli/a/Cargo.toml", "[dependencies]\nanyhow = \"1\"\n"),
-    ("cli/b/Cargo.toml", "[dependencies]\nserde = \"1\"\n"),
-    (
-        "rust/tests/fixtures/hello/Cargo.toml",
-        "[dev-dependencies]\nanyhow = { version = \"1.0\" }\n",
-    ),
-];
 
 fn read(harness: &Harness, path: &str) -> String {
     fs::read_to_string(harness.workspace.join(path)).expect("manifest")

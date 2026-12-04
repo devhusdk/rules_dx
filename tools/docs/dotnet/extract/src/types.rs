@@ -1,69 +1,69 @@
 use crate::DotnetExtractError;
 use serde::Deserialize;
 
-pub const SCHEMA: &str = "dx.dotnet-api/1";
+pub(super) const SCHEMA: &str = "dx.dotnet-api/1";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Api {
-    pub schema: String,
-    pub language: String,
-    pub assembly: String,
-    pub items: Vec<Item>,
+pub(super) struct Api {
+    pub(super) assembly: String,
+    pub(super) items: Vec<Item>,
+    pub(super) language: String,
+    pub(super) schema: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Item {
-    pub doc_id: String,
-    pub kind: String,
-    pub name: String,
+pub(super) struct Item {
     #[serde(default)]
-    pub display_name: String,
+    pub(super) display_name: String,
+    pub(super) doc_id: String,
     #[serde(default)]
-    pub parent_doc_id: Option<String>,
+    pub(super) examples: Vec<String>,
     #[serde(default)]
-    pub signature: String,
+    pub(super) file: String,
     #[serde(default)]
-    pub summary: String,
+    pub(super) implements: Vec<String>,
     #[serde(default)]
-    pub remarks: String,
+    pub(super) incomplete: Vec<String>,
+    pub(super) kind: String,
     #[serde(default)]
-    pub params: Vec<Param>,
+    pub(super) line: u64,
+    pub(super) name: String,
     #[serde(default)]
-    pub returns: Option<Returns>,
+    pub(super) params: Vec<Param>,
     #[serde(default)]
-    pub examples: Vec<String>,
+    pub(super) parent_doc_id: Option<String>,
     #[serde(default)]
-    pub file: String,
+    pub(super) remarks: String,
     #[serde(default)]
-    pub line: u64,
+    pub(super) returns: Option<Returns>,
     #[serde(default)]
-    pub implements: Vec<String>,
+    pub(super) signature: String,
     #[serde(default)]
-    pub incomplete: Vec<String>,
+    pub(super) summary: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Param {
-    pub name: String,
+pub(super) struct Param {
+    #[serde(default)]
+    pub(super) doc: String,
+    pub(super) name: String,
     #[serde(rename = "type", default)]
-    pub type_name: String,
-    #[serde(default)]
-    pub doc: String,
+    pub(super) type_name: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct Returns {
-    #[serde(rename = "type", default)]
-    pub type_name: String,
+pub(super) struct Returns {
     #[serde(default)]
-    pub doc: String,
+    pub(super) doc: String,
+    #[serde(rename = "type", default)]
+    pub(super) type_name: String,
 }
 
-pub fn parse_api(json: &str) -> Result<Api, DotnetExtractError> {
+pub(super) fn parse_api(json: &str) -> Result<Api, DotnetExtractError> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(DotnetExtractError::MalformedApi)?;
     match value.get("schema").and_then(serde_json::Value::as_str) {

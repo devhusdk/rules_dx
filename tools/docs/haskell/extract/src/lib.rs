@@ -52,15 +52,16 @@ impl Error for HaskellExtractError {
     }
 
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::NoHoogleFile { dir: _ }
-            | Self::SeveralHoogleFiles { dir: _ }
-            | Self::ModuleNotInManifest { module: _ }
-            | Self::InvalidIr(_) => None,
+        if let Self::Read(ref error) = *self {
+            return Some(error);
         }
+        if let Self::Sources(ref error) = *self {
+            return Some(error);
+        }
+        if let Self::Write(ref error) = *self {
+            return Some(error);
+        }
+        None
     }
 }
 

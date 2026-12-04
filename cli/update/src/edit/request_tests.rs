@@ -1,5 +1,8 @@
 use super::cargo::cargo_set_version;
 use super::*;
+use crate::edit::gha;
+use crate::edit::gha::GhaResolveError;
+use crate::edit::gha::UsesKind;
 
 const MAVEN_HEAD: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
@@ -35,7 +38,10 @@ fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {
         assert!(
             matches!(
                 update.plan_edit(&source),
-                Err(EditError::UnsupportedManifest { .. })
+                Err(EditError::UnsupportedManifest {
+                    manifest: _,
+                    reason: _
+                })
             ),
             "{body}"
         );
@@ -43,13 +49,19 @@ fn cargo_table_variants_preserve_comments_and_reject_nonregistry_shapes() {
     for source in ["[dependencies]\ndemo = 1\n", "[dependencies]\ndemo = {}\n"] {
         assert!(matches!(
             update.plan_edit(source),
-            Err(EditError::UnsupportedManifest { .. })
+            Err(EditError::UnsupportedManifest {
+                manifest: _,
+                reason: _
+            })
         ));
     }
     let tag = WidenVersion::GitTag("v2".to_owned());
     assert!(matches!(
         plan_cargo_toml("rust/tests/fixtures/hello/Cargo.toml", "", "demo", &tag),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
     let mut doc: toml_edit::DocumentMut =
         "[dependencies]\nnumber = 1\ninline = {}\n[dependencies.table]\nfeatures = []\n"
@@ -83,17 +95,26 @@ fn hand_built_requests_reject_wrong_version_kinds() {
         };
         assert!(matches!(
             request.plan_edit(""),
-            Err(EditError::UnsupportedManifest { .. })
+            Err(EditError::UnsupportedManifest {
+                manifest: _,
+                reason: _
+            })
         ));
     }
     assert!(matches!(
         plan_bazelversion("1.0.0", &tag),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
     let semver = WidenVersion::Semver("2.0.0".parse().expect("version"));
     assert!(matches!(
         plan_github_workflow("", "actions/checkout", &semver, None),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
 }
 
@@ -139,7 +160,11 @@ fn package_validation_rejects_invalid_ecosystem_identities() {
             assert!(
                 matches!(
                     validate_package(set, package),
-                    Err(EditError::InvalidPackage { .. })
+                    Err(EditError::InvalidPackage {
+                        set: _,
+                        package: _,
+                        reason: _
+                    })
                 ),
                 "{}:{package}",
                 set.name()
@@ -197,20 +222,33 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
         };
         let (duplicate, malformed) = (duplicate.as_str(), malformed.as_str());
         assert!(
-            matches!(update.plan_edit(missing), Err(EditError::NotFound { .. })),
+            matches!(
+                update.plan_edit(missing),
+                Err(EditError::NotFound {
+                    manifest: _,
+                    package: _
+                })
+            ),
             "{selector}"
         );
         assert!(
             matches!(
                 update.plan_edit(duplicate),
-                Err(EditError::Ambiguous { count: 2, .. })
+                Err(EditError::Ambiguous {
+                    count: 2,
+                    manifest: _,
+                    package: _
+                })
             ),
             "{selector}"
         );
         assert!(
             matches!(
                 update.plan_edit(malformed),
-                Err(EditError::UnsupportedManifest { .. })
+                Err(EditError::UnsupportedManifest {
+                    manifest: _,
+                    reason: _
+                })
             ),
             "{selector}"
         );
@@ -218,16 +256,25 @@ fn widen_rejects_missing_ambiguous_and_malformed_requirements() {
     let update = UpdateRequest::parse_grammar("npm:demo", "2.0.0").expect("npm");
     assert!(matches!(
         update.plan_edit("not json"),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
     assert!(matches!(
         update.plan_edit("{\"other\": \"demo\"}"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     let update = UpdateRequest::parse("bazel:.bazelversion", "2.0.0").expect("bazel");
     assert!(matches!(
         update.plan_edit(" \n"),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
 }
 
@@ -268,17 +315,17 @@ fn workflow_widen_requires_one_nonempty_pin() {
     assert_eq!(update.target_manifest(), ".github/workflows");
     assert!(matches!(
         update.plan_edit("steps: []\n"),
-        Err(EditError::NotFound { manifest, .. }) if manifest == ".github/workflows"
+        Err(EditError::NotFound { manifest, package: _ }) if manifest == ".github/workflows"
     ));
     assert!(matches!(
         update.plan_edit(&steps("      - uses: actions/checkout@\n")),
-        Err(EditError::UnsupportedManifest { manifest, .. }) if manifest == ".github/workflows"
+        Err(EditError::UnsupportedManifest { manifest, reason: _ }) if manifest == ".github/workflows"
     ));
     assert!(matches!(
         update.plan_edit(&steps(
             "      - uses: actions/checkout@v1\n      - uses: actions/checkout@v2\n"
         )),
-        Err(EditError::Ambiguous { count: 2, manifest, .. }) if manifest == ".github/workflows"
+        Err(EditError::Ambiguous { count: 2, manifest, package: _ }) if manifest == ".github/workflows"
     ));
     assert_eq!(
         update
@@ -352,12 +399,18 @@ fn workflow_widen_selects_job_level_reusable_workflows() {
     let not_workflow = "jobs:\n  call:\n    uses: org/repo/other/ci.yml@v1\n";
     assert!(matches!(
         update.plan_edit(not_workflow),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     let bare = "jobs:\n  call:\n    uses: org/repo@v1\n";
     assert!(matches!(
         update.plan_edit(bare),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
 }
 
@@ -374,7 +427,13 @@ fn workflow_widen_ignores_text_that_is_not_a_real_pin() {
         "jobs:\n  b:\n    steps:\n      - uses: actions/checkout\n",
     ] {
         assert!(
-            matches!(widen(source), Err(EditError::NotFound { .. })),
+            matches!(
+                widen(source),
+                Err(EditError::NotFound {
+                    manifest: _,
+                    package: _
+                })
+            ),
             "{source}"
         );
     }
@@ -407,7 +466,13 @@ fn workflow_widen_reports_unsupported_yaml_without_edits() {
         "jobs:\n  b:\n    steps:\n      - uses: \"actions/checkout@v\\x31\"\n",
     ] {
         assert!(
-            matches!(widen(source), Err(EditError::UnsupportedManifest { .. })),
+            matches!(
+                widen(source),
+                Err(EditError::UnsupportedManifest {
+                    manifest: _,
+                    reason: _
+                })
+            ),
             "{source}"
         );
     }
@@ -415,12 +480,18 @@ fn workflow_widen_reports_unsupported_yaml_without_edits() {
         "env: &e\n  A: 1\njobs:\n  b:\n    env: *e\n    steps:\n      - uses: actions/cache@v1\n";
     assert!(matches!(
         widen(aliased_elsewhere),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     let aliased_reference = "jobs:\n  a:\n    steps:\n      - uses: &pin actions/checkout@v1\n  b:\n    steps:\n      - uses: *pin\n";
     assert!(matches!(
         widen(aliased_reference),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
 }
 
@@ -432,7 +503,7 @@ fn workflow_widen_edits_a_step_anchor_once_for_every_alias() {
             "jobs:\n  a:\n    steps:\n      - &checkout\n        uses: actions/checkout@{checkout} # v4\n      - &cache\n        uses: actions/cache@v1\n  b:\n    steps:\n      - *checkout\n      - *cache\n      - uses: actions/upload-artifact@v1\n"
         )
     };
-    let parsed = crate::edit::gha::parse_workflow_pins(&workflow("v4")).expect("parse");
+    let parsed = gha::parse_workflow_pins(&workflow("v4")).expect("parse");
     assert!(!parsed.indirect);
     assert_eq!(parsed.pins.len(), 3);
     assert_eq!(widen(&workflow("v4")).expect("edit"), workflow(&sha));
@@ -440,11 +511,11 @@ fn workflow_widen_edits_a_step_anchor_once_for_every_alias() {
 
 #[test]
 fn only_yaml_and_yml_are_workflow_files() {
-    assert!(crate::edit::gha::workflow_file("ci.yml"));
-    assert!(crate::edit::gha::workflow_file("reusable.yaml"));
-    assert!(!crate::edit::gha::workflow_file("README.md"));
-    assert!(!crate::edit::gha::workflow_file("ci.yml.bak"));
-    assert!(!crate::edit::gha::workflow_file("yml"));
+    assert!(gha::workflow_file("ci.yml"));
+    assert!(gha::workflow_file("reusable.yaml"));
+    assert!(!gha::workflow_file("README.md"));
+    assert!(!gha::workflow_file("ci.yml.bak"));
+    assert!(!gha::workflow_file("yml"));
 }
 
 #[test]
@@ -492,24 +563,28 @@ fn parses_single_requirement_shapes() {
 fn bare_sets_targets_and_unknown_fail_closed() {
     assert!(matches!(
         UpdateRequest::parse_grammar("cargo", "1.2.3"),
-        Err(EditError::BareSet { .. })
+        Err(EditError::BareSet { set: _ })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("//rust/tests/fixtures/hello:hello", "1.2.3"),
-        Err(EditError::NotAPackage { .. })
+        Err(EditError::NotAPackage { target: _ })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("rust/tests/fixtures/hello/Cargo.toml", "1.2.3"),
-        Err(EditError::NotAPackage { .. })
+        Err(EditError::NotAPackage { target: _ })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("crates", "1.2.3"),
-        Err(EditError::UnknownSelector { .. })
+        Err(EditError::UnknownSelector { selector: _ })
     ));
     assert!(UpdateRequest::parse_grammar("nosuchset:example.com/mod", "1.2.3").is_err());
     assert!(matches!(
         UpdateRequest::parse_grammar("cargo:", "1.2.3"),
-        Err(EditError::InvalidPackage { .. })
+        Err(EditError::InvalidPackage {
+            set: _,
+            package: _,
+            reason: _
+        })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("", "1.2.3"),
@@ -521,35 +596,59 @@ fn bare_sets_targets_and_unknown_fail_closed() {
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("cargo:bad name", "1.2.3"),
-        Err(EditError::InvalidPackage { .. })
+        Err(EditError::InvalidPackage {
+            set: _,
+            package: _,
+            reason: _
+        })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("maven", "1.2.3"),
-        Err(EditError::BareSet { .. })
+        Err(EditError::BareSet { set: _ })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("nuget", "10.1.201"),
-        Err(EditError::BareSet { .. })
+        Err(EditError::BareSet { set: _ })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("maven:junit", "1.2.3"),
-        Err(EditError::InvalidPackage { .. })
+        Err(EditError::InvalidPackage {
+            set: _,
+            package: _,
+            reason: _
+        })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("maven::artifact", "1.2.3"),
-        Err(EditError::InvalidPackage { .. })
+        Err(EditError::InvalidPackage {
+            set: _,
+            package: _,
+            reason: _
+        })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("maven:junit:junit:extra", "1.2.3"),
-        Err(EditError::InvalidPackage { .. })
+        Err(EditError::InvalidPackage {
+            set: _,
+            package: _,
+            reason: _
+        })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("nuget:", "10.1.201"),
-        Err(EditError::InvalidPackage { .. })
+        Err(EditError::InvalidPackage {
+            set: _,
+            package: _,
+            reason: _
+        })
     ));
     assert!(matches!(
         UpdateRequest::parse_grammar("cargo:anyhow:extra", "1.2.3"),
-        Err(EditError::InvalidPackage { .. })
+        Err(EditError::InvalidPackage {
+            set: _,
+            package: _,
+            reason: _
+        })
     ));
 }
 
@@ -678,7 +777,10 @@ fn edits_rewrite_exactly_one_requirement() {
     assert_eq!(update.plan_edit("9.2.0").expect("edit"), "9.3.0");
     assert!(matches!(
         update.plan_edit("9.2.0\n9.3.0\n"),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
 
     let module = "bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\n\
@@ -695,7 +797,10 @@ fn edits_rewrite_exactly_one_requirement() {
     );
     assert!(matches!(
         update.plan_edit("bazel_dep(name = \"other\", version = \"1.0.0\")\n"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
 
     let cargo = "[dependencies]\nanyhow = \"1\"\nserde = \"1\"\n";
@@ -712,7 +817,10 @@ fn edits_rewrite_exactly_one_requirement() {
     assert!(widened.contains("\"vue\": \"3.5.42\""), "{widened}");
     assert!(matches!(
         update.plan_edit("{\n}\n"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
 
     let gomod = "module example.com/root\n\nrequire example.com/mod v1.2.3\n";
@@ -732,7 +840,10 @@ fn edits_rewrite_exactly_one_requirement() {
     );
     assert!(matches!(
         update.plan_edit(&maven_module("")),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
 
     let paket = "source https://api.nuget.org/v3/index.json\nframework: net10.0\n\nnuget FSharp.Core 10.1.201\nnuget xunit.v3 4.0.0\n";
@@ -742,7 +853,10 @@ fn edits_rewrite_exactly_one_requirement() {
     assert!(widened.contains("nuget xunit.v3 4.0.0"), "{widened}");
     assert!(matches!(
         update.plan_edit("source https://api.nuget.org/v3/index.json\n"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
 }
 
@@ -810,7 +924,11 @@ fn paket_edits_touch_only_the_selected_group_declaration() {
     let paket = "nuget Newtonsoft.Json >= 12.0.0\ngroup Build\n  nuget Newtonsoft.Json ~> 12.0\n";
     assert!(matches!(
         update.plan_edit(paket),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::Ambiguous {
+            count: 2,
+            manifest: _,
+            package: _
+        })
     ));
 }
 
@@ -826,7 +944,13 @@ fn paket_malformed_requirements_fail_without_edits() {
         "nuget Newtonsoft.Json >=1.0$",
     ] {
         assert!(
-            matches!(paket_edit(line), Err(EditError::UnsupportedManifest { .. })),
+            matches!(
+                paket_edit(line),
+                Err(EditError::UnsupportedManifest {
+                    manifest: _,
+                    reason: _
+                })
+            ),
             "{line}"
         );
     }
@@ -838,24 +962,38 @@ fn maven_and_nuget_edits_fail_closed_on_ambiguous_and_prefixes() {
     let update = UpdateRequest::parse_grammar("maven:junit:junit", "4.13.3").expect("maven");
     assert!(matches!(
         update.plan_edit(&module),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::Ambiguous {
+            count: 2,
+            manifest: _,
+            package: _
+        })
     ));
     let module = maven_module("        \"junit:junit-jupiter:1.0.0\",\n");
     assert!(matches!(
         update.plan_edit(&module),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     let paket = "nuget FSharp.Core 10.1.201\nnuget FSharp.Core 10.1.201\n";
     let update = UpdateRequest::parse_grammar("nuget:FSharp.Core", "10.1.202").expect("nuget");
     assert!(matches!(
         update.plan_edit(paket),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::Ambiguous {
+            count: 2,
+            manifest: _,
+            package: _
+        })
     ));
     let paket = "nuget xunit.v3.assert 4.0.0\n";
     let update = UpdateRequest::parse_grammar("nuget:xunit.v3", "4.0.1").expect("nuget prefix");
     assert!(matches!(
         update.plan_edit(paket),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
 }
 
@@ -885,38 +1023,60 @@ fn cargo_toml_preserves_format_and_fails_closed() {
     let cargo = "[dependencies]\nanyhow = \"1\"\n[dev-dependencies]\nanyhow = \"1\"\n";
     assert!(matches!(
         update.plan_edit(cargo),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::Ambiguous {
+            count: 2,
+            manifest: _,
+            package: _
+        })
     ));
 
     let cargo = "[dependencies]\nanyhow = { git = \"https://example.com/repo\", tag = \"v1\" }\n";
     assert!(matches!(
         update.plan_edit(cargo),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
     let cargo = "[dependencies]\nanyhow = { path = \"../anyhow\" }\n";
     assert!(matches!(
         update.plan_edit(cargo),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
 
     let cargo = "[dependencies]\nanyhow = { workspace = true }\n";
     assert!(matches!(
         update.plan_edit(cargo),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
     let cargo = "[dependencies]\nanyhow = { optional = true }\n";
     assert!(matches!(
         update.plan_edit(cargo),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
 
     assert!(matches!(
         update.plan_edit("[dependencies\nanyhow = "),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
     assert!(matches!(
         update.plan_edit("[dependencies]\nserde = \"1\"\n"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
 }
 
@@ -938,7 +1098,7 @@ fn github_actions_needs_sha_for_tags() {
     let tag = UpdateRequest::parse("github-actions:actions/checkout", "v5").expect("tag");
     assert!(matches!(
         tag.plan_edit(&workflow),
-        Err(EditError::NeedsSha { .. })
+        Err(EditError::NeedsSha { package: _, tag: _ })
     ));
 }
 
@@ -967,7 +1127,10 @@ fn cargo_boundary_prefers_exact_table_key() {
     let cargo = "[dependencies]\nmy-anyhow = \"1\"\n";
     assert!(matches!(
         update.plan_edit(cargo),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     let cargo = "[dependencies]\nmy-anyhow = \"1\"\nanyhow = \"1\"\n";
     let widened = update.plan_edit(cargo).expect("exact");
@@ -1039,7 +1202,10 @@ fn module_bazel_edits_one_literal_version_token() {
     ));
     assert!(matches!(
         update.plan_edit("# bazel_dep(name = \"rules_rust\", version = \"0.74.0\")\n"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
 }
 
@@ -1072,7 +1238,14 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
         r#"{"dependencies":{"lodash":"1"},"devDependencies":{"lodash":"2"}}"#,
     ] {
         assert!(
-            matches!(update.plan_edit(source), Err(EditError::Ambiguous { .. })),
+            matches!(
+                update.plan_edit(source),
+                Err(EditError::Ambiguous {
+                    manifest: _,
+                    package: _,
+                    count: _
+                })
+            ),
             "{source}"
         );
     }
@@ -1086,7 +1259,10 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
         assert!(
             matches!(
                 update.plan_edit(source),
-                Err(EditError::UnsupportedManifest { .. })
+                Err(EditError::UnsupportedManifest {
+                    manifest: _,
+                    reason: _
+                })
             ),
             "{source}"
         );
@@ -1096,7 +1272,13 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
         r#"{"dependencies":{"other":"1"}}"#,
     ] {
         assert!(
-            matches!(update.plan_edit(source), Err(EditError::NotFound { .. })),
+            matches!(
+                update.plan_edit(source),
+                Err(EditError::NotFound {
+                    manifest: _,
+                    package: _
+                })
+            ),
             "{source}"
         );
     }
@@ -1105,7 +1287,7 @@ fn npm_rejects_ambiguous_malformed_and_unselected_shapes() {
 #[test]
 fn pin_parser_reads_structural_uses_only() {
     let source = "jobs:\n  call:\n    uses: o/r/.github/workflows/x.yml@v1\n  b:\n    steps:\n      - uses: a/b@v1\n      - run: |\n          uses: z/y@v1\n";
-    let parsed = crate::edit::gha::parse_workflow_pins(source).expect("parse");
+    let parsed = gha::parse_workflow_pins(source).expect("parse");
     let pins: Vec<_> = parsed
         .pins
         .iter()
@@ -1114,19 +1296,16 @@ fn pin_parser_reads_structural_uses_only() {
     assert_eq!(
         pins,
         vec![
-            (
-                crate::edit::gha::UsesKind::Job,
-                "o/r/.github/workflows/x.yml@v1"
-            ),
-            (crate::edit::gha::UsesKind::Step, "a/b@v1"),
+            (UsesKind::Job, "o/r/.github/workflows/x.yml@v1"),
+            (UsesKind::Step, "a/b@v1"),
         ]
     );
     assert!(!parsed.indirect);
-    assert!(crate::edit::gha::parse_workflow_pins("a: [").is_err());
-    assert_eq!(crate::edit::gha::split_pin("a/b@v1"), Some(("a/b", "v1")));
-    assert_eq!(crate::edit::gha::split_pin("a/b@"), Some(("a/b", "")));
-    assert_eq!(crate::edit::gha::split_pin("a/b"), None);
-    assert_eq!(crate::edit::gha::split_pin("bad action@v1"), None);
+    assert!(gha::parse_workflow_pins("a: [").is_err());
+    assert_eq!(gha::split_pin("a/b@v1"), Some(("a/b", "v1")));
+    assert_eq!(gha::split_pin("a/b@"), Some(("a/b", "")));
+    assert_eq!(gha::split_pin("a/b"), None);
+    assert_eq!(gha::split_pin("bad action@v1"), None);
 }
 
 #[test]
@@ -1134,46 +1313,45 @@ fn commit_response_resolves_sha_or_fails_closed() {
     let sha40 = "3d3c42e5aac5ba805825da76410c181273ba90b1";
     let sha64 = "9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08";
     assert_eq!(
-        crate::edit::gha::resolve_sha_from_commit_response(&format!(
+        gha::resolve_sha_from_commit_response(&format!(
             "{{\"sha\": \"{sha40}\", \"commit\": {{}}}}"
         ))
         .expect("sha40"),
         sha40
     );
     assert_eq!(
-        crate::edit::gha::resolve_sha_from_commit_response(&format!("{{\"sha\": \"{sha64}\"}}"))
-            .expect("sha64"),
+        gha::resolve_sha_from_commit_response(&format!("{{\"sha\": \"{sha64}\"}}")).expect("sha64"),
         sha64
     );
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response(""),
-        Err(crate::edit::gha::GhaResolveError::Empty)
+        gha::resolve_sha_from_commit_response(""),
+        Err(GhaResolveError::Empty)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("not json"),
-        Err(crate::edit::gha::GhaResolveError::InvalidJson)
+        gha::resolve_sha_from_commit_response("not json"),
+        Err(GhaResolveError::InvalidJson)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("[1, 2]"),
-        Err(crate::edit::gha::GhaResolveError::InvalidJson)
+        gha::resolve_sha_from_commit_response("[1, 2]"),
+        Err(GhaResolveError::InvalidJson)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("{\"commit\": {}}"),
-        Err(crate::edit::gha::GhaResolveError::MissingSha)
+        gha::resolve_sha_from_commit_response("{\"commit\": {}}"),
+        Err(GhaResolveError::MissingSha)
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response(
+        gha::resolve_sha_from_commit_response(
             "{\"message\": \"Not Found\", \"documentation_url\": \"https://example.com\"}"
         ),
-        Err(crate::edit::gha::GhaResolveError::Upstream { .. })
+        Err(GhaResolveError::Upstream { message: _ })
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("{\"sha\": \"v5\"}"),
-        Err(crate::edit::gha::GhaResolveError::InvalidSha { .. })
+        gha::resolve_sha_from_commit_response("{\"sha\": \"v5\"}"),
+        Err(GhaResolveError::InvalidSha { sha: _ })
     ));
     assert!(matches!(
-        crate::edit::gha::resolve_sha_from_commit_response("{\"sha\": null}"),
-        Err(crate::edit::gha::GhaResolveError::MissingSha)
+        gha::resolve_sha_from_commit_response("{\"sha\": null}"),
+        Err(GhaResolveError::MissingSha)
     ));
 }
 
@@ -1251,7 +1429,10 @@ fn maven_update_rejects_malformed_dynamic_and_ambiguous_without_output() {
         assert!(
             matches!(
                 update.plan_edit(&module),
-                Err(EditError::UnsupportedManifest { .. })
+                Err(EditError::UnsupportedManifest {
+                    manifest: _,
+                    reason: _
+                })
             ),
             "{artifacts}"
         );
@@ -1264,7 +1445,10 @@ fn maven_update_rejects_malformed_dynamic_and_ambiguous_without_output() {
         assert!(
             matches!(
                 update.plan_edit(&module),
-                Err(EditError::UnsupportedManifest { .. })
+                Err(EditError::UnsupportedManifest {
+                    manifest: _,
+                    reason: _
+                })
             ),
             "{module}"
         );
@@ -1274,12 +1458,19 @@ fn maven_update_rejects_malformed_dynamic_and_ambiguous_without_output() {
     );
     assert!(matches!(
         update.plan_edit(&multiple),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::Ambiguous {
+            count: 2,
+            manifest: _,
+            package: _
+        })
     ));
     let commented = format!("{MAVEN_HEAD}maven.install(artifacts = [])  # \"g:a:1.0\"\n");
     assert!(matches!(
         update.plan_edit(&commented),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
 }
 
@@ -1299,16 +1490,26 @@ fn go_update_ignores_replace_and_exclude_and_rejects_malformed_files() {
     let input = "module example.com/app\nreplace example.com/pkg => example.com/fork v1.0.0\nexclude example.com/pkg v1.1.0\n";
     assert!(matches!(
         update.plan_edit(input),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     assert!(matches!(
         update.plan_edit("module example.com/app\nrequire (\n\texample.com/pkg v1.0.0\n"),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
     let both = "module example.com/app\nrequire example.com/pkg v1.0.0\nrequire (\n\texample.com/pkg v1.1.0\n)\n";
     assert!(matches!(
         update.plan_edit(both),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::Ambiguous {
+            count: 2,
+            manifest: _,
+            package: _
+        })
     ));
 }
 
@@ -1366,7 +1567,11 @@ fn configured_bazel_set_rejects_bare_bazelversion_and_bad_names() {
         assert!(
             matches!(
                 parse(selector, "1.0.0"),
-                Err(EditError::InvalidPackage { set: "bazel", .. })
+                Err(EditError::InvalidPackage {
+                    set: "bazel",
+                    package: _,
+                    reason: _
+                })
             ),
             "{selector}"
         );
@@ -1541,7 +1746,11 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
         );
         assert!(matches!(
             configured(kind, &["m"], Some("r"), "set:", "1.0.0"),
-            Err(EditError::InvalidPackage { .. })
+            Err(EditError::InvalidPackage {
+                set: _,
+                package: _,
+                reason: _
+            })
         ));
     }
 }
@@ -1570,7 +1779,10 @@ fn configured_maven_edits_only_the_named_install_and_names_the_manifest() {
     )
     .expect("maven");
     match missing.plan_edit(source) {
-        Err(EditError::NotFound { manifest, .. }) => assert_eq!(manifest, "jvm/MODULE.bazel"),
+        Err(EditError::NotFound {
+            manifest,
+            package: _,
+        }) => assert_eq!(manifest, "jvm/MODULE.bazel"),
         other => panic!("{other:?}"),
     }
 }
@@ -1586,7 +1798,10 @@ fn configured_nuget_edit_names_its_paket_dependencies() {
     )
     .expect("nuget");
     match request.plan_edit("nuget Other 1.0.0\n") {
-        Err(EditError::NotFound { manifest, .. }) => assert_eq!(manifest, "d/paket.dependencies"),
+        Err(EditError::NotFound {
+            manifest,
+            package: _,
+        }) => assert_eq!(manifest, "d/paket.dependencies"),
         other => panic!("{other:?}"),
     }
 }
@@ -1632,18 +1847,28 @@ fn ruby_widen_refuses_what_it_cannot_rewrite_literally() {
         assert!(
             matches!(
                 ruby_request("rake", "2.0").plan_edit(source),
-                Err(EditError::UnsupportedManifest { .. })
+                Err(EditError::UnsupportedManifest {
+                    manifest: _,
+                    reason: _
+                })
             ),
             "{source}"
         );
     }
     assert!(matches!(
         ruby_request("rake", "2.0").plan_edit("gem 'other', '1.0'\n"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     assert!(matches!(
         ruby_request("rake", "2.0").plan_edit("gem 'rake', '1.0'\ngem 'rake', '1.1'\n"),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::Ambiguous {
+            count: 2,
+            manifest: _,
+            package: _
+        })
     ));
 }
 
@@ -1697,13 +1922,19 @@ fn cpan_refuses_undeclared_and_unversioned_modules() {
         cpan_request("Other::Mod", "1.0")
             .expect("cpan")
             .plan_edit(CPANFILE),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     assert!(matches!(
         cpan_request("Path::Tiny", "1.0")
             .expect("cpan")
             .plan_edit(CPANFILE),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
 }
 
@@ -1740,12 +1971,18 @@ fn composer_edit_reaches_require_dev() {
 fn composer_edit_refuses_undeclared_and_complex_constraints() {
     assert!(matches!(
         composer_request("acme/other", "1.0.0").plan_edit(COMPOSER_JSON),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     let complex = COMPOSER_JSON.replace("^1.1", "^1.1 || ^2.0");
     assert!(matches!(
         composer_request("psr/log", "3.0.0").plan_edit(&complex),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
 }
 
@@ -1826,11 +2063,17 @@ fn pub_edit_reaches_dev_dependencies_but_not_overrides() {
 fn pub_refuses_undeclared_sdk_and_bad_versions() {
     assert!(matches!(
         pub_edit("other", "1.0.0"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     assert!(matches!(
         pub_edit("flutter", "1.0.0"),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
     for bad in ["^1.0.0", "1.0", "latest"] {
         assert!(pub_request("http", bad).is_err(), "{bad}");
@@ -1954,15 +2197,25 @@ fn cabal_edit_reads_short_versions_for_the_upper_bound() {
 fn cabal_refuses_undeclared_unbounded_and_repeated_packages() {
     assert!(matches!(
         cabal_edit("missing", "1.0"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     assert!(matches!(
         cabal_edit("text", "2.2"),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
     assert!(matches!(
         cabal_edit("base", "4.20"),
-        Err(EditError::Ambiguous { count: 2, .. })
+        Err(EditError::Ambiguous {
+            count: 2,
+            manifest: _,
+            package: _
+        })
     ));
     assert!(cabal_request("safe", "^0.3").is_err());
 }
@@ -2023,12 +2276,18 @@ fn swiftpm_refuses_branch_revision_undeclared_and_bad_versions() {
     for pinned in ["swift-log", "swift-nio"] {
         assert!(matches!(
             swift_edit(pinned, "1.0.0"),
-            Err(EditError::UnsupportedManifest { .. })
+            Err(EditError::UnsupportedManifest {
+                manifest: _,
+                reason: _
+            })
         ));
     }
     assert!(matches!(
         swift_edit("other", "1.0.0"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     assert!(swift_edit("vapor", "latest").is_err());
     assert!(swift_edit("a/b", "1.0.0").is_err());
@@ -2080,7 +2339,10 @@ fn opam_edit_keeps_the_operator_and_filters() {
 fn opam_refuses_undeclared_and_unconstrained_packages() {
     assert!(matches!(
         opam_request("lwt", "5.7.0").expect("opam").plan_edit(OPAM),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     for package in ["dune", "fmt"] {
         assert!(
@@ -2088,7 +2350,10 @@ fn opam_refuses_undeclared_and_unconstrained_packages() {
                 opam_request(package, "1.0.0")
                     .expect("opam")
                     .plan_edit(OPAM),
-                Err(EditError::UnsupportedManifest { .. })
+                Err(EditError::UnsupportedManifest {
+                    manifest: _,
+                    reason: _
+                })
             ),
             "{package}"
         );
@@ -2176,15 +2441,24 @@ fn julia_edit_adds_a_missing_compat_entry_and_table() {
 fn julia_edit_refuses_undeclared_packages_and_range_lists() {
     assert!(matches!(
         julia_edit("Missing", "1.0.0"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     assert!(matches!(
         julia_edit("julia", "1.11.0"),
-        Err(EditError::NotFound { .. })
+        Err(EditError::NotFound {
+            manifest: _,
+            package: _
+        })
     ));
     assert!(matches!(
         julia_edit("Dates", "2.0.0"),
-        Err(EditError::UnsupportedManifest { .. })
+        Err(EditError::UnsupportedManifest {
+            manifest: _,
+            reason: _
+        })
     ));
 }
 
@@ -2196,7 +2470,7 @@ fn pins_request_targets_the_file_and_plans_the_resolved_text() {
     assert_eq!(update.version, WidenVersion::Release("7.6.0".to_owned()));
     assert!(matches!(
         update.plan_edit("{}\n"),
-        Err(EditError::PinsUnresolved { .. })
+        Err(EditError::PinsUnresolved { package: _ })
     ));
     let resolved = update.with_resolved_pins("{\"version\": \"7.6.0\"}\n".to_owned());
     assert_eq!(

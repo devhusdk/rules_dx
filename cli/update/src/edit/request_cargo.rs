@@ -1,13 +1,13 @@
 use super::{EditError, WidenVersion};
 
-pub(super) fn plan_cargo_toml(
+pub(in super) fn plan_cargo_toml(
     manifest: &str,
     content: &str,
     package: &str,
     version: &WidenVersion,
 ) -> Result<String, EditError> {
-    let new = match version {
-        WidenVersion::Semver(version) => version.to_string(),
+    let new = match *version {
+        WidenVersion::Semver(ref parsed) => parsed.to_string(),
         WidenVersion::GitTag(_)
         | WidenVersion::GitCommit(_)
         | WidenVersion::Gem(_)
@@ -91,41 +91,43 @@ pub(super) fn plan_cargo_toml(
     }
 }
 
-pub(super) enum CargoDepShape {
+pub(in super) enum CargoDepShape {
     Registry,
     GitOrPath,
     Workspace,
     NoVersion,
 }
 
-pub(super) fn cargo_dep_shape(item: &toml_edit::Item) -> CargoDepShape {
-    match item {
+pub(in super) fn cargo_dep_shape(item: &toml_edit::Item) -> CargoDepShape {
+    match *item {
         toml_edit::Item::Value(toml_edit::Value::String(_)) => CargoDepShape::Registry,
-        toml_edit::Item::Value(toml_edit::Value::InlineTable(table)) => cargo_inline_shape(table),
-        toml_edit::Item::Table(table) => cargo_table_shape(table),
+        toml_edit::Item::Value(toml_edit::Value::InlineTable(ref table)) => {
+            cargo_inline_shape(table)
+        }
+        toml_edit::Item::Table(ref table) => cargo_table_shape(table),
         toml_edit::Item::None | toml_edit::Item::Value(_) | toml_edit::Item::ArrayOfTables(_) => {
             CargoDepShape::NoVersion
         }
     }
 }
 
-pub(super) fn cargo_inline_shape(table: &toml_edit::InlineTable) -> CargoDepShape {
+pub(in super) fn cargo_inline_shape(table: &toml_edit::InlineTable) -> CargoDepShape {
     if table.contains_key("git") || table.contains_key("path") {
         return CargoDepShape::GitOrPath;
     }
     if table
         .get("workspace")
-        .is_some_and(|v| v.as_bool() == Some(true))
+        .is_some_and(|value| value.as_bool() == Some(true))
     {
         return CargoDepShape::Workspace;
     }
     match table.get("version") {
-        Some(toml_edit::Value::String(_)) => CargoDepShape::Registry,
+        Some(&toml_edit::Value::String(_)) => CargoDepShape::Registry,
         _ => CargoDepShape::NoVersion,
     }
 }
 
-pub(super) fn cargo_table_shape(table: &toml_edit::Table) -> CargoDepShape {
+pub(in super) fn cargo_table_shape(table: &toml_edit::Table) -> CargoDepShape {
     if table.contains_key("git") || table.contains_key("path") {
         return CargoDepShape::GitOrPath;
     }
@@ -136,12 +138,12 @@ pub(super) fn cargo_table_shape(table: &toml_edit::Table) -> CargoDepShape {
         return CargoDepShape::Workspace;
     }
     match table.get("version") {
-        Some(toml_edit::Item::Value(toml_edit::Value::String(_))) => CargoDepShape::Registry,
+        Some(&toml_edit::Item::Value(toml_edit::Value::String(_))) => CargoDepShape::Registry,
         _ => CargoDepShape::NoVersion,
     }
 }
 
-pub(super) fn cargo_dependency_table_paths(doc: &toml_edit::DocumentMut) -> Vec<Vec<String>> {
+pub(in super) fn cargo_dependency_table_paths(doc: &toml_edit::DocumentMut) -> Vec<Vec<String>> {
     let mut paths: Vec<Vec<String>> = Vec::new();
     for name in ["dependencies", "dev-dependencies", "build-dependencies"] {
         if doc.get(name).is_some_and(toml_edit::Item::is_table) {
@@ -186,22 +188,22 @@ pub(super) fn cargo_dependency_table_paths(doc: &toml_edit::DocumentMut) -> Vec<
     paths
 }
 
-pub(super) fn cargo_table_at<'a>(
-    doc: &'a toml_edit::DocumentMut,
+pub(in super) fn cargo_table_at<'doc>(
+    doc: &'doc toml_edit::DocumentMut,
     path: &[String],
-) -> Option<&'a toml_edit::Table> {
-    let mut item: &toml_edit::Item = doc.as_item();
+) -> Option<&'doc toml_edit::Table> {
+    let mut item = doc.as_item();
     for key in path {
         item = item.as_table()?.get(key)?;
     }
     item.as_table()
 }
 
-pub(super) fn cargo_table_at_mut<'a>(
-    doc: &'a mut toml_edit::DocumentMut,
+pub(in super) fn cargo_table_at_mut<'doc>(
+    doc: &'doc mut toml_edit::DocumentMut,
     path: &[String],
-) -> Option<&'a mut toml_edit::Table> {
-    let mut item: &mut toml_edit::Item = doc.as_item_mut();
+) -> Option<&'doc mut toml_edit::Table> {
+    let mut item = doc.as_item_mut();
     for key in path {
         let table = item.as_table_mut()?;
         item = table.get_mut(key)?;
@@ -209,19 +211,20 @@ pub(super) fn cargo_table_at_mut<'a>(
     item.as_table_mut()
 }
 
-pub(super) fn cargo_set_version(table: &mut toml_edit::Table, package: &str, new: &str) -> bool {
+pub(in super) fn cargo_set_version(table: &mut toml_edit::Table, package: &str, new: &str) -> bool {
     let Some(item) = table.get_mut(package) else {
         return false;
     };
-    match item {
-        toml_edit::Item::Value(toml_edit::Value::String(formatted)) => {
+    match *item {
+        toml_edit::Item::Value(toml_edit::Value::String(ref mut formatted)) => {
             let decor = formatted.decor().clone();
             *formatted = toml_edit::Formatted::new(new.to_owned());
             *formatted.decor_mut() = decor;
             true
         }
-        toml_edit::Item::Value(toml_edit::Value::InlineTable(inline)) => {
-            let Some(toml_edit::Value::String(formatted)) = inline.get_mut("version") else {
+        toml_edit::Item::Value(toml_edit::Value::InlineTable(ref mut inline)) => {
+            let Some(&mut toml_edit::Value::String(ref mut formatted)) = inline.get_mut("version")
+            else {
                 return false;
             };
             let decor = formatted.decor().clone();
@@ -229,8 +232,8 @@ pub(super) fn cargo_set_version(table: &mut toml_edit::Table, package: &str, new
             *formatted.decor_mut() = decor;
             true
         }
-        toml_edit::Item::Table(inner) => {
-            let Some(toml_edit::Item::Value(toml_edit::Value::String(formatted))) =
+        toml_edit::Item::Table(ref mut inner) => {
+            let Some(&mut toml_edit::Item::Value(toml_edit::Value::String(ref mut formatted))) =
                 inner.get_mut("version")
             else {
                 return false;

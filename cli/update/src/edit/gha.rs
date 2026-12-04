@@ -1,42 +1,64 @@
+/// Workflow dir.
 pub const WORKFLOW_DIR: &str = ".github/workflows";
 
+/// Commit json env.
 pub const COMMIT_JSON_ENV: &str = "DX_BUMP_GITHUB_COMMIT_JSON";
 
 #[must_use]
+/// Workflow file.
+#[inline]
 pub fn workflow_file(name: &str) -> bool {
-    std::path::Path::new(name)
+    Path::new(name)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml"))
 }
 
+use core::ops::Range;
 use saphyr_parser::{Event, Parser, ScalarStyle};
-use std::ops::Range;
+use std::fs;
+use std::io;
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Uses kind.
 pub enum UsesKind {
+    /// Job.
     Job,
+    /// Step.
     Step,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Uses pin.
 pub struct UsesPin {
+    /// The kind.
     pub kind: UsesKind,
+    /// The value.
     pub value: String,
+    /// The style.
     pub style: ScalarStyle,
+    /// The span.
     pub span: Range<usize>,
+    /// The comment.
     pub comment: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Workflow pins.
 pub struct WorkflowPins {
+    /// The pins.
     pub pins: Vec<UsesPin>,
+    /// The loose.
     pub loose: Vec<String>,
+    /// The indirect.
     pub indirect: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Workflow yaml error.
 pub enum WorkflowYamlError {
     #[error("workflow is not valid YAML: {0}")]
+    /// Parse.
     Parse(String),
 }
 
@@ -64,7 +86,7 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
     let Some(frame) = parent else {
         return (Role::Root, false, None);
     };
-    match &frame.shape {
+    match frame.shape {
         Shape::Seq => (
             if frame.role == Role::Steps {
                 Role::Step
@@ -75,7 +97,7 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
             None,
         ),
         Shape::Map { key: None } => (Role::Other, true, None),
-        Shape::Map { key: Some(key) } => {
+        Shape::Map { key: Some(ref key) } => {
             let name = Some(key.as_str());
             let role = match (frame.role, name) {
                 (Role::Root, Some("jobs")) => Role::Jobs,
@@ -89,18 +111,24 @@ fn child_role(parent: Option<&Frame>) -> (Role, bool, Option<String>) {
 }
 
 fn advance(stack: &mut [Frame]) {
-    if let Some(Frame {
-        shape: Shape::Map { key },
-        ..
+    if let Some(&mut Frame {
+        shape: Shape::Map { key: ref mut slot },
+        role: _,
     }) = stack.last_mut()
     {
-        *key = match key {
+        *slot = match *slot {
             None => Some(String::new()),
             Some(_) => None,
         };
     }
 }
 
+/// Parse workflow pins.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlError> {
     let mut offsets: Vec<usize> = content.char_indices().map(|(at, _)| at).collect();
     offsets.push(content.len());
@@ -130,12 +158,12 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                     if value == "<<" {
                         found.indirect = true;
                     }
-                    if let Some(Frame {
-                        shape: Shape::Map { key },
-                        ..
+                    if let Some(&mut Frame {
+                        shape: Shape::Map { key: ref mut slot },
+                        role: _,
                     }) = stack.last_mut()
                     {
-                        *key = Some(value.to_string());
+                        *slot = Some(value.to_string());
                     }
                     continue;
                 }
@@ -147,19 +175,19 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                         Some(Role::Step) => Some(UsesKind::Step),
                         _ => None,
                     };
-                    if let Some(kind) = kind {
-                        let span = scalar_span(
+                    if let Some(pin_kind) = kind {
+                        let pin_span = scalar_span(
                             content,
                             byte(span.start.index()),
                             byte(span.end.index()),
                             style,
                         );
                         found.pins.push(UsesPin {
-                            kind,
+                            kind: pin_kind,
                             value: value.to_string(),
                             style,
-                            comment: trailing_comment(content, span.end),
-                            span,
+                            comment: trailing_comment(content, pin_span.end),
+                            span: pin_span,
                         });
                     }
                 }
@@ -168,7 +196,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
             Event::MappingStart(..) | Event::SequenceStart(..) => {
                 let (role, is_key, _) = child_role(stack.last());
                 let is_map = matches!(event, Event::MappingStart(..));
-                let role = match (role, is_map) {
+                let nested_role = match (role, is_map) {
                     (Role::Root | Role::Job | Role::Step | Role::Jobs, true)
                     | (Role::Steps, false) => role,
                     _ => Role::Other,
@@ -177,7 +205,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                     advance(&mut stack);
                 }
                 stack.push(Frame {
-                    role,
+                    role: nested_role,
                     shape: if is_map {
                         Shape::Map { key: None }
                     } else {
@@ -186,7 +214,7 @@ pub fn parse_workflow_pins(content: &str) -> Result<WorkflowPins, WorkflowYamlEr
                 });
             }
             Event::MappingEnd | Event::SequenceEnd => {
-                stack.pop();
+                drop(stack.pop());
                 advance(&mut stack);
             }
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => {}
@@ -206,6 +234,8 @@ fn trailing_comment(content: &str, end: usize) -> Option<String> {
 }
 
 #[must_use]
+/// Version numbers.
+#[inline]
 pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
     let parts: Vec<u64> = version
         .strip_prefix('v')
@@ -216,6 +246,8 @@ pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
     (1..=3).contains(&parts.len()).then_some(parts)
 }
 
+/// Replace version comment.
+#[inline]
 pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Option<String> {
     let rest = content.get(pin.span.end..)?;
     let line = rest.split('\n').next()?;
@@ -225,21 +257,32 @@ pub fn replace_version_comment(content: &str, pin: &UsesPin, tag: &str) -> Optio
     let trimmed = line.trim_start();
     let after_hash = trimmed.strip_prefix('#')?;
     let word = after_hash.split_whitespace().next()?;
-    version_numbers(word)?;
-    let word_at = pin.span.end + (line.len() - trimmed.len()) + 1 + after_hash.find(word)?;
-    let mut out = String::with_capacity(content.len() + tag.len());
+    drop(version_numbers(word)?);
+    let word_at = pin
+        .span
+        .end
+        .saturating_add(line.len().saturating_sub(trimmed.len()))
+        .saturating_add(1)
+        .saturating_add(after_hash.find(word)?);
+    let mut out = String::with_capacity(content.len().saturating_add(tag.len()));
     out.push_str(content.get(..word_at)?);
     out.push_str(tag);
-    out.push_str(content.get(word_at + word.len()..)?);
+    out.push_str(content.get(word_at.saturating_add(word.len())..)?);
     Some(out)
 }
 
-pub fn list_workflows(workspace: &std::path::Path) -> std::io::Result<Vec<String>> {
-    let mut names: Vec<String> = std::fs::read_dir(workspace.join(WORKFLOW_DIR))?
-        .filter_map(|entry| {
-            let entry = entry.ok()?;
+/// List workflows.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
+pub fn list_workflows(workspace: &Path) -> io::Result<Vec<String>> {
+    let mut names: Vec<String> = fs::read_dir(workspace.join(WORKFLOW_DIR))?
+        .filter_map(|found| {
+            let entry = found.ok()?;
             let name = entry.file_name().into_string().ok()?;
-            let is_file = std::fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file());
+            let is_file = fs::metadata(entry.path()).is_ok_and(|meta| meta.is_file());
             (workflow_file(&name) && is_file).then(|| format!("{WORKFLOW_DIR}/{name}"))
         })
         .collect();
@@ -259,18 +302,23 @@ fn scalar_span(content: &str, start: usize, end: usize, style: ScalarStyle) -> R
     let mut chars = rest.char_indices().skip(1).peekable();
     while let Some((at, ch)) = chars.next() {
         if quote == '"' && ch == '\\' {
-            chars.next();
-        } else if ch == quote {
-            if quote == '\'' && matches!(chars.peek(), Some((_, '\''))) {
-                chars.next();
-            } else {
-                return start..start + at + 1;
-            }
+            let _escaped = chars.next();
+            continue;
+        }
+        if ch != quote {
+            continue;
+        }
+        if quote == '\'' && matches!(chars.peek(), Some((_, '\''))) {
+            let _doubled = chars.next();
+        } else {
+            return start..start.saturating_add(at).saturating_add(1);
         }
     }
     start..end
 }
 
+/// Split pin.
+#[inline]
 pub fn split_pin(value: &str) -> Option<(&str, &str)> {
     let (action, reference) = value.split_once('@')?;
     if action.is_empty() || action.chars().any(char::is_whitespace) {
@@ -280,6 +328,8 @@ pub fn split_pin(value: &str) -> Option<(&str, &str)> {
 }
 
 #[must_use]
+/// Pin targets package.
+#[inline]
 pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
     let Some((action, _)) = split_pin(value) else {
         return false;
@@ -298,13 +348,15 @@ pub fn pin_targets_package(kind: UsesKind, value: &str, package: &str) -> bool {
         }
         (UsesKind::Job, Some(path)) => {
             path.starts_with(".github/workflows/")
-                && (std::path::Path::new(path).extension().is_some_and(|ext| {
+                && (Path::new(path).extension().is_some_and(|ext| {
                     ext.eq_ignore_ascii_case("yml") || ext.eq_ignore_ascii_case("yaml")
                 }))
         }
     }
 }
 
+/// Replace pin reference.
+#[inline]
 pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<String> {
     let (_, reference) = split_pin(&pin.value)?;
     if reference.is_empty() || reference.chars().any(char::is_whitespace) {
@@ -322,34 +374,56 @@ pub fn replace_pin_reference(content: &str, pin: &UsesPin, sha: &str) -> Option<
     if !prefix.ends_with('@') {
         return None;
     }
-    let tail_at = pin.span.start + open + prefix.len();
-    let mut out = String::with_capacity(content.len() + sha.len());
+    let tail_at = pin
+        .span
+        .start
+        .saturating_add(open)
+        .saturating_add(prefix.len());
+    let mut out = String::with_capacity(content.len().saturating_add(sha.len()));
     out.push_str(content.get(..tail_at)?);
     out.push_str(sha);
-    out.push_str(content.get(pin.span.start + inner_end..)?);
+    out.push_str(content.get(pin.span.start.saturating_add(inner_end)..)?);
     Some(out)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Gha resolve error.
 pub enum GhaResolveError {
     #[error("empty GitHub commit response (nothing widened; never invent a SHA)")]
+    /// Empty.
     Empty,
     #[error(
         "invalid GitHub commit response: not a JSON object (nothing widened; never invent a SHA)"
     )]
+    /// Invalid json.
     InvalidJson,
     #[error(
         "GitHub reported {message:?} for the requested ref (nothing widened; never invent a SHA)"
     )]
-    Upstream { message: String },
+    /// Upstream.
+    Upstream {
+        /// The message.
+        message: String,
+    },
     #[error("GitHub commit response carries no commit SHA (nothing widened; never invent a SHA)")]
+    /// Missing sha.
     MissingSha,
     #[error(
         "GitHub commit response carries an invalid SHA {sha:?} (nothing widened; never invent a SHA)"
     )]
-    InvalidSha { sha: String },
+    /// Invalid sha.
+    InvalidSha {
+        /// The sha.
+        sha: String,
+    },
 }
 
+/// Resolve sha from commit response.
+///
+/// # Errors
+///
+/// Returns an error when the operation fails.
+#[inline]
 pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolveError> {
     if text.trim().is_empty() {
         return Err(GhaResolveError::Empty);
@@ -359,7 +433,7 @@ pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolve
         .ok_or(GhaResolveError::InvalidJson)?;
     let object = value.as_object().ok_or(GhaResolveError::InvalidJson)?;
     match object.get("sha") {
-        Some(serde_json::Value::String(sha)) => {
+        Some(&serde_json::Value::String(ref sha)) => {
             if dx_digest::is_commit_sha(sha) {
                 Ok(sha.clone())
             } else {
@@ -367,7 +441,7 @@ pub fn resolve_sha_from_commit_response(text: &str) -> Result<String, GhaResolve
             }
         }
         _ => match object.get("message") {
-            Some(serde_json::Value::String(message)) => Err(GhaResolveError::Upstream {
+            Some(&serde_json::Value::String(ref message)) => Err(GhaResolveError::Upstream {
                 message: message.clone(),
             }),
             _ => Err(GhaResolveError::MissingSha),
@@ -406,14 +480,14 @@ mod comment_tests {
         ];
         let wrap = |line: &str| format!("jobs:\n  a:\n    steps:\n      {line}");
         for (text, want) in cases {
-            let text = wrap(text);
-            let want = want.map(wrap);
-            let text = text.as_str();
-            let pin = first_pin(text);
+            let wrapped = wrap(text);
+            let wanted = want.map(wrap);
+            let wrapped = wrapped.as_str();
+            let pin = first_pin(wrapped);
             assert_eq!(
-                replace_version_comment(text, &pin, "v5").as_deref(),
-                want.as_deref(),
-                "{text:?}"
+                replace_version_comment(wrapped, &pin, "v5").as_deref(),
+                wanted.as_deref(),
+                "{wrapped:?}"
             );
         }
     }
@@ -422,25 +496,28 @@ mod comment_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
+    use std::ffi::OsStr;
+    use std::process;
 
     #[test]
     fn list_workflows_keeps_only_utf8_files() {
-        let root = std::env::temp_dir().join(format!("dx-gha-list-{}", std::process::id()));
+        let root = env::temp_dir().join(format!("dx-gha-list-{}", process::id()));
         dx_atomic_fs::discard_dir(&root);
         let dir = root.join(WORKFLOW_DIR);
-        std::fs::create_dir_all(dir.join("folder.yml")).unwrap();
-        std::fs::write(dir.join("ci.yml"), "name: ci\n").unwrap();
-        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        fs::create_dir_all(dir.join("folder.yml")).unwrap();
+        fs::write(dir.join("ci.yml"), "name: ci\n").unwrap();
+        fs::write(dir.join("notes.txt"), "x").unwrap();
         #[cfg(all(unix, not(target_os = "macos")))]
         {
-            use std::os::unix::ffi::OsStrExt;
-            let odd = dir.join(std::ffi::OsStr::from_bytes(b"bad\xff.yml"));
-            std::fs::write(odd, "name: odd\n").unwrap();
+            use std::os::unix::ffi::OsStrExt as _;
+            let odd = dir.join(OsStr::from_bytes(b"bad\xff.yml"));
+            fs::write(odd, "name: odd\n").unwrap();
         }
         assert_eq!(
             list_workflows(&root).unwrap(),
             vec![".github/workflows/ci.yml".to_owned()]
         );
-        std::fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
     }
 }

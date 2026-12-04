@@ -3,47 +3,81 @@ use super::sets::UpdateSet;
 use super::version::WidenVersion;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+/// Add request.
 pub struct AddRequest {
+    /// The target.
     pub target: DepTarget,
+    /// The version.
     pub version: WidenVersion,
+    /// The selector.
     pub selector: String,
+    /// The raw version.
     pub raw_version: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+/// Add error.
 pub enum AddError {
     #[error("add does not support {selector:?}: {hint}")]
+    /// Unsupported set.
     UnsupportedSet {
+        /// The selector.
         selector: String,
+        /// The hint.
         hint: &'static str,
     },
     #[error(
         "{selector} is already declared in {manifest}; use `dx update {selector} <version>` to change its version (nothing added)"
     )]
-    Declared { selector: String, manifest: String },
+    /// Declared.
+    Declared {
+        /// The selector.
+        selector: String,
+        /// The manifest.
+        manifest: String,
+    },
     #[error("unsupported manifest shape in {manifest}: {reason} (nothing added)")]
-    UnsupportedManifest { manifest: String, reason: String },
+    /// Unsupported manifest.
+    UnsupportedManifest {
+        /// The manifest.
+        manifest: String,
+        /// The reason.
+        reason: String,
+    },
     #[error(transparent)]
+    /// Update.
     Update(EditError),
 }
 
 impl From<EditError> for AddError {
-    fn from(error: EditError) -> AddError {
+    #[inline]
+    fn from(error: EditError) -> Self {
         match error {
             EditError::UnsupportedManifest { manifest, reason } => {
-                AddError::UnsupportedManifest { manifest, reason }
+                Self::UnsupportedManifest { manifest, reason }
             }
-            other @ (EditError::Hubs { .. }
+            other @ (EditError::Hubs { detail: _ }
             | EditError::Empty
-            | EditError::UnknownSelector { .. }
-            | EditError::InvalidPackage { .. }
-            | EditError::BareSet { .. }
-            | EditError::NotAPackage { .. }
-            | EditError::NotFound { .. }
-            | EditError::Ambiguous { .. }
-            | EditError::NeedsSha { .. }
-            | EditError::PinsUnresolved { .. }
-            | EditError::Version(_)) => AddError::Update(other),
+            | EditError::UnknownSelector { selector: _ }
+            | EditError::InvalidPackage {
+                set: _,
+                package: _,
+                reason: _,
+            }
+            | EditError::BareSet { set: _ }
+            | EditError::NotAPackage { target: _ }
+            | EditError::NotFound {
+                manifest: _,
+                package: _,
+            }
+            | EditError::Ambiguous {
+                manifest: _,
+                package: _,
+                count: _,
+            }
+            | EditError::NeedsSha { package: _, tag: _ }
+            | EditError::PinsUnresolved { package: _ }
+            | EditError::Version(_)) => Self::Update(other),
         }
     }
 }
@@ -52,8 +86,10 @@ const GITHUB_ACTIONS_HINT: &str = "add the `uses:` step to the workflow, then pi
 
 impl AddRequest {
     #[must_use]
-    pub fn from_request(request: &UpdateRequest) -> AddRequest {
-        AddRequest {
+    /// From request.
+    #[inline]
+    pub fn from_request(request: &UpdateRequest) -> Self {
+        Self {
             target: request.target(),
             version: request.version.clone(),
             selector: request.selector.clone(),
@@ -62,31 +98,50 @@ impl AddRequest {
     }
 
     #[must_use]
-    pub fn set(&self) -> UpdateSet {
+    /// Set.
+    #[inline]
+    pub const fn set(&self) -> UpdateSet {
         self.target.set
     }
 
     #[must_use]
+    /// Package.
+    #[inline]
     pub fn package(&self) -> &str {
         &self.target.package
     }
 
     #[must_use]
+    /// Needs update refresh.
+    #[inline]
     pub fn needs_update_refresh(&self) -> bool {
         self.target.needs_update_refresh()
     }
 
     #[must_use]
+    /// Refresh selector.
+    #[inline]
     pub fn refresh_selector(&self) -> String {
         self.target.refresh_selector()
     }
 
     #[must_use]
+    /// Target manifest.
+    #[inline]
     pub fn target_manifest(&self) -> &str {
         self.target.target_manifest()
     }
 
+    fn unsupported(&self, reason: String) -> AddError {
+        AddError::UnsupportedManifest {
+            manifest: self.target_manifest().to_owned(),
+            reason,
+        }
+    }
+
     #[must_use]
+    /// As request.
+    #[inline]
     pub fn as_request(&self) -> UpdateRequest {
         UpdateRequest::for_target(
             &self.target,
@@ -96,29 +151,38 @@ impl AddRequest {
         )
     }
 
+    /// Plan insert.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the operation fails.
+    #[inline]
     pub fn plan_insert(&self, content: &str) -> Result<String, AddError> {
         match self.as_request().plan_edit(content) {
-            Ok(_) | Err(EditError::Ambiguous { .. }) => {
+            Ok(_)
+            | Err(EditError::Ambiguous {
+                manifest: _,
+                package: _,
+                count: _,
+            }) => {
                 return Err(AddError::Declared {
                     selector: self.selector.clone(),
                     manifest: self.target_manifest().to_owned(),
                 });
             }
-            Err(EditError::NotFound { .. }) => {}
+            Err(EditError::NotFound {
+                manifest: _,
+                package: _,
+            }) => {}
             Err(other) => return Err(other.into()),
         }
-        let manifest = self.target_manifest();
-        let unsupported = |reason: String| AddError::UnsupportedManifest {
-            manifest: manifest.to_owned(),
-            reason,
-        };
         let package = self.package();
         if self.set() == UpdateSet::Ruby {
             return plans::insert_gem(content, package, &self.version.display())
-                .map_err(|error| unsupported(error.to_string()));
+                .map_err(|error| self.unsupported(error.to_string()));
         }
-        let version = match &self.version {
-            WidenVersion::Semver(version) => version.to_string(),
+        let version = match self.version {
+            WidenVersion::Semver(ref version) => version.to_string(),
             WidenVersion::GitTag(_)
             | WidenVersion::GitCommit(_)
             | WidenVersion::Gem(_)
@@ -126,46 +190,51 @@ impl AddRequest {
             | WidenVersion::Opam(_)
             | WidenVersion::Release(_)
             | WidenVersion::Digest(_) => {
-                return Err(unsupported("expected exact semver".to_owned()));
+                return Err(self.unsupported("expected exact semver".to_owned()));
             }
         };
         if self.target.configured.as_ref().map(|set| set.kind) == Some(ConfiguredKind::Uv) {
             return plans::insert_pyproject_dependency(content, package, &version)
-                .map_err(|error| unsupported(error.to_string()));
+                .map_err(|error| self.unsupported(error.to_string()));
         }
-        let package = self.package();
+        self.insert_for_set(content, package, &version)
+    }
+
+    fn insert_for_set(
+        &self,
+        content: &str,
+        package: &str,
+        version: &str,
+    ) -> Result<String, AddError> {
         match self.set() {
             UpdateSet::Bazel => dx_module_bazel::ModuleFile::parse(content)
                 .and_then(|module| module.insert_bazel_dep(package, &version))
-                .map_err(|error| unsupported(error.to_string())),
+                .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::Maven => dx_module_bazel::ModuleFile::parse(content)
                 .and_then(|module| {
                     let coordinate = format!("{package}:{version}");
-                    match self
-                        .target
+                    self.target
                         .configured
                         .as_ref()
-                        .and_then(|c| c.repository.as_deref())
-                    {
-                        Some(repository) => {
-                            module.insert_maven_artifact_in(repository, &coordinate)
-                        }
-                        None => module.insert_maven_artifact(&coordinate),
-                    }
+                        .and_then(|configured| configured.repository.as_deref())
+                        .map_or_else(
+                            || module.insert_maven_artifact(&coordinate),
+                            |repository| module.insert_maven_artifact_in(repository, &coordinate),
+                        )
                 })
-                .map_err(|error| unsupported(error.to_string())),
+                .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::Go => dx_gomod::insert_require(content, package, &format!("v{version}"))
                 .map_err(|error| match error {
-                    dx_gomod::GoEditError::Invalid(reason) => unsupported(reason),
+                    dx_gomod::GoEditError::Invalid(reason) => self.unsupported(reason),
                     other @ (dx_gomod::GoEditError::NotFound
-                    | dx_gomod::GoEditError::Ambiguous(_)) => unsupported(format!("{other:?}")),
+                    | dx_gomod::GoEditError::Ambiguous(_)) => self.unsupported(format!("{other:?}")),
                 }),
             UpdateSet::Cargo => plans::insert_cargo_dependency(content, package, &version)
-                .map_err(|error| unsupported(error.to_string())),
+                .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::Npm => plans::insert_npm_dependency(content, package, &version)
-                .map_err(|error| unsupported(error.to_string())),
+                .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::NuGet => plans::insert_paket_dependency(content, package, &version)
-                .map_err(|error| unsupported(error.to_string())),
+                .map_err(|error| self.unsupported(error.to_string())),
             UpdateSet::GithubActions => Err(AddError::UnsupportedSet {
                 selector: self.selector.clone(),
                 hint: GITHUB_ACTIONS_HINT,

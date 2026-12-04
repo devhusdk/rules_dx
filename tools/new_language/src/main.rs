@@ -1,6 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
+//! Scaffolds a new language directory with the standard layout.
 
+use std::env;
 use std::fs;
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -9,15 +12,14 @@ use dx_platforms::SUPPORTED_PLATFORMS;
 fn valid_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|first| first.is_ascii_lowercase())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
 }
 
 fn title_of(name: &str) -> String {
     let mut chars = name.chars();
-    match chars.next() {
-        Some(first) => format!("{}{}", first.to_ascii_uppercase(), chars.as_str()),
-        None => String::new(),
-    }
+    chars.next().map_or_else(String::new, |first| {
+        format!("{}{}", first.to_ascii_uppercase(), chars.as_str())
+    })
 }
 
 fn manifest(name: &str, title: &str) -> String {
@@ -87,16 +89,23 @@ fn scaffold(root: &Path, name: &str, title: &str) -> Result<Vec<String>, String>
     Ok(written)
 }
 
+fn say(line: &str) {
+    drop(writeln!(io::stdout(), "{line}"));
+}
+
+fn complain(line: &str) {
+    drop(writeln!(io::stderr(), "{line}"));
+}
+
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
+    let mut args = env::args().skip(1);
     let Some(name) = args.next() else {
-        eprintln!("usage: bazel run //tools/new_language -- <lang> [title]");
+        complain("usage: bazel run //tools/new_language -- <lang> [title]");
         return ExitCode::from(2);
     };
-    let Some(root) = std::env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty())
-    else {
-        eprintln!(
-            "new_language: BUILD_WORKSPACE_DIRECTORY is unset; run it with `bazel run //tools/new_language`"
+    let Some(root) = env::var_os("BUILD_WORKSPACE_DIRECTORY").filter(|dir| !dir.is_empty()) else {
+        complain(
+            "new_language: BUILD_WORKSPACE_DIRECTORY is unset; run it with `bazel run //tools/new_language`",
         );
         return ExitCode::from(2);
     };
@@ -104,12 +113,12 @@ fn main() -> ExitCode {
     match scaffold(Path::new(&root), &name, &title) {
         Ok(written) => {
             for path in written {
-                println!("{path}");
+                say(&path);
             }
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("new_language: {error}");
+            complain(&format!("new_language: {error}"));
             ExitCode::from(1)
         }
     }
@@ -123,7 +132,7 @@ mod tests {
     fn creates_the_layout() {
         let scratch = dx_test_scratch::scratch("new_language_ok").unwrap();
         let root = scratch.path();
-        let written = scaffold(&root, "mylang", "MyLang").expect("scaffold");
+        let written = scaffold(root, "mylang", "MyLang").expect("scaffold");
         for path in [
             "defs.bzl",
             "extensions.bzl",
@@ -147,10 +156,19 @@ mod tests {
     fn rejects_bad_and_existing_names() {
         let scratch = dx_test_scratch::scratch("new_language_bad").unwrap();
         let root = scratch.path();
-        assert!(scaffold(&root, "Bad-Name", "x").is_err());
+        assert_eq!(
+            scaffold(root, "Bad-Name", "x"),
+            Err("Bad-Name: use lowercase letters, digits and _".to_owned())
+        );
         fs::create_dir_all(root.join("taken")).expect("taken");
-        assert!(scaffold(&root, "taken", "x").is_err());
-        scaffold(&root, "fresh", "Fresh").expect("first");
-        assert!(scaffold(&root, "fresh", "Fresh").is_err());
+        assert_eq!(
+            scaffold(root, "taken", "x"),
+            Err("taken: already exists".to_owned())
+        );
+        drop(scaffold(root, "fresh", "Fresh").expect("first"));
+        assert_eq!(
+            scaffold(root, "fresh", "Fresh"),
+            Err("fresh: already exists".to_owned())
+        );
     }
 }

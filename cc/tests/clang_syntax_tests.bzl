@@ -43,6 +43,11 @@ def clang_syntax_unit_tests(name, **kwargs):
                 True,
             ),
             expect_equal(
+                "CUDA: the toolkit version reaches clang so kernel launches use the new launch API",
+                cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-c", "a.cu"], "a.cu", sdk_version = "13.0").argv[10:13],
+                ["--cuda-path=external/cuda", "-Xclang", "-target-sdk-version=13.0"],
+            ),
+            expect_equal(
                 "CUDA: a header parsed as the main file does not warn about #pragma once",
                 "-Wno-pragma-once-outside-header" in cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-c", "a.cuh"], "a.cuh").argv,
                 True,

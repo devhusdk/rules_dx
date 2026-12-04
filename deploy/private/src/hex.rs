@@ -153,12 +153,10 @@ fn hex_failure_lines(out: &dx_process::capture::Captured, key: &str) -> Vec<Stri
         ),
         key,
     );
-    let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
-    lines
-        .iter()
-        .skip(lines.len().saturating_sub(HEX_FAILURE_LINES))
-        .map(|line| (*line).to_owned())
-        .collect()
+    crate::run::tail_lines(
+        text.lines().filter(|line| !line.is_empty()),
+        HEX_FAILURE_LINES,
+    )
 }
 
 fn hex_run(program: &Path, args: &[&str], dir: &Path, key: &str) -> Result<(), HexError> {

@@ -63,7 +63,7 @@ load(":rubygems.bzl", "rubygems_deploy")
 load(":rubygems_tests.bzl", "rubygems_unit_tests")
 load(":standard_attrs_tests.bzl", "PROBE_COMPATIBLE", "PROBE_TAG", "PROBE_VISIBILITY", "standard_attrs_unit_tests")
 load(":validate_tests.bzl", "validate_unit_tests")
-load(":verify_test.bzl", "deploy_verify_test")
+load(":verify_test.bzl", "deploy_demo_verify_test", "deploy_verify_test")
 
 package(default_visibility = [
     "//:__pkg__",
@@ -2510,242 +2510,74 @@ standard_attrs_unit_tests(
     ],
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "crates_demo_verify",
-    size = "small",
-    data = [
-        ":crates_demo",
-        ":crates_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :crates_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :crates_demo)",
-        "DX_DEMO_WANT": "crates_deploy: staged crates_demo 0.0.0",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "crates_demo",
+    want = "crates_deploy: staged crates_demo 0.0.0",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "hex_demo_verify",
-    size = "small",
-    data = [
-        ":hex_demo",
-        ":hex_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :hex_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :hex_demo)",
-        "DX_DEMO_WANT": "hex_deploy: staged hex_demo ",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "hex_demo",
+    want = "hex_deploy: staged hex_demo ",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "maven_demo_verify",
-    size = "small",
-    data = [
-        ":maven_demo",
-        ":maven_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :maven_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :maven_demo)",
-        "DX_DEMO_WANT": "maven_deploy: staged com.example:maven_demo:0.0.0",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "maven_demo",
+    want = "maven_deploy: staged com.example:maven_demo:0.0.0",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "npm_demo_verify",
-    size = "small",
-    data = [
-        ":npm_demo",
-        ":npm_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :npm_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :npm_demo)",
-        "DX_DEMO_WANT": "npm_deploy: released npm-demo ",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "npm_demo",
+    want = "npm_deploy: released npm-demo ",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "nuget_demo_verify",
-    size = "small",
-    data = [
-        ":nuget_demo",
-        ":nuget_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :nuget_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :nuget_demo)",
-        "DX_DEMO_WANT": "nuget_deploy: staged ",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "nuget_demo",
+    want = "nuget_deploy: staged ",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "octopus_demo_verify",
-    size = "small",
-    data = [
-        ":octopus_demo",
-        ":octopus_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :octopus_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :octopus_demo)",
-        "DX_DEMO_WANT": "octopus_deploy: staged octopus_demo 0.0.0",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "octopus_demo",
+    want = "octopus_deploy: staged octopus_demo 0.0.0",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "conan_demo_verify",
-    size = "small",
-    data = [
-        ":conan_demo",
-        ":conan_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :conan_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :conan_demo)",
-        "DX_DEMO_WANT": "conan_deploy: staged conan_demo/0.0.0",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "conan_demo",
+    want = "conan_deploy: staged conan_demo/0.0.0",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "cpan_demo_verify",
-    size = "small",
-    data = [
-        ":cpan-demo",
-        ":cpan-demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :cpan-demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :cpan-demo)",
-        "DX_DEMO_WANT": "cpan_deploy: staged Cpan-Demo 0.01",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "cpan-demo",
+    want = "cpan_deploy: staged Cpan-Demo 0.01",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "hackage_demo_verify",
-    size = "small",
-    data = [
-        ":hackage-demo",
-        ":hackage-demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :hackage-demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :hackage-demo)",
-        "DX_DEMO_WANT": "hackage_deploy: staged hackage-demo 0.0.0",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "hackage-demo",
+    want = "hackage_deploy: staged hackage-demo 0.0.0",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "luarocks_demo_verify",
-    size = "small",
-    data = [
-        ":luarocks_demo",
-        ":luarocks_demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :luarocks_demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :luarocks_demo)",
-        "DX_DEMO_WANT": "luarocks_deploy: staged ",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "luarocks_demo",
+    want = "luarocks_deploy: staged ",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "opam_demo_verify",
-    size = "small",
-    data = [
-        ":opam-demo",
-        ":opam-demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :opam-demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :opam-demo)",
-        "DX_DEMO_WANT": "opam_deploy: would open a pull request",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "opam-demo",
+    want = "opam_deploy: would open a pull request",
 )
 
-deploy_verify_test(
+deploy_demo_verify_test(
     name = "packagist_demo_verify",
-    size = "small",
-    data = [
-        ":packagist-demo",
-        ":packagist-demo_config",
-    ],
-    env = {
-        "DX_DEMO_CONFIG": "$(rootpath :packagist-demo_config)",
-        "DX_DEMO_PROG": "$(rootpath :packagist-demo)",
-        "DX_DEMO_WANT": "packagist_deploy: would request an update of acme/demo",
-    },
-    harness = ":helm_demo_verify",
-    mode = "demo",
-    tags = [
-        "block-network",
-        "no-coverage",
-    ],
+    demo = "packagist-demo",
+    want = "packagist_deploy: would request an update of acme/demo",
 )

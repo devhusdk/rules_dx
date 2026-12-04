@@ -2832,8 +2832,8 @@ dx_quality_uv.project(
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/pypi_attestations:uv.lock",
-    pyproject = "//core/quality/tools/python/pypi_attestations:pyproject.toml",
+    lock = "//deploy/private/pypi_attestations:uv.lock",
+    pyproject = "//deploy/private/pypi_attestations:pyproject.toml",
 )
 use_repo(dx_quality_uv, "dx_quality_pypi")
 

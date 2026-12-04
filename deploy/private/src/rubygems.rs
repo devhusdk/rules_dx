@@ -214,12 +214,7 @@ fn gem_failure_lines(output: &dx_process::capture::Captured, token: &str) -> Vec
     if !token.is_empty() {
         text = text.replace(token, "[redacted]");
     }
-    let lines: Vec<&str> = text.lines().collect();
-    lines
-        .iter()
-        .skip(lines.len().saturating_sub(GEM_FAILURE_LINES))
-        .map(|line| (*line).to_owned())
-        .collect()
+    crate::run::tail_lines(text.lines(), GEM_FAILURE_LINES)
 }
 
 fn gem_path(program: &Path) -> String {

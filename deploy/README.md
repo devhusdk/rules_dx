@@ -1569,7 +1569,7 @@ attestations.
 
 A trusted-publishing run first signs the staged files with the
 `pypi-attestations` pinned in
-`core/quality/tools/python/pypi_attestations/uv.lock`.
+`deploy/private/pypi_attestations/uv.lock`.
 It passes the `.publish.attestation` files to `twine upload --attestations`.
 A `PYPI_API_TOKEN` upload is not signed.
 

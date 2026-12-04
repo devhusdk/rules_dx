@@ -40,13 +40,23 @@ static FAKE_TREE_LOCK: Mutex<()> = Mutex::new(());
 struct Sink(Arc<Mutex<Vec<u8>>>);
 
 impl io::Write for Sink {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.lock().expect("sink lock").extend_from_slice(buf);
-        Ok(buf.len())
+    fn by_ref(&mut self) -> &mut Self
+    where
+        Self: Sized,
+    {
+        self
     }
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0
+            .lock()
+            .map_err(|_poisoned| io::Error::other("sink lock"))?
+            .extend_from_slice(buf);
+        Ok(buf.len())
     }
 }
 
@@ -73,7 +83,7 @@ struct FlakyPipe {
 
 impl io::Read for FlakyPipe {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.reads += 1;
+        self.reads = self.reads.saturating_add(1);
         match self.reads {
             1 => Err(io::ErrorKind::Interrupted.into()),
             2 => {
@@ -249,7 +259,7 @@ fn a_terminal_group_child_ended_by_a_stop_signal_is_a_stop() {
 fn polling_a_running_child_gives_up_at_the_deadline() {
     let _fork = dx_testing::forking();
     let mut command = Command::new(dx_testing::process_probe());
-    command.arg("--sleep-ms=30000");
+    let _: &mut Command = command.arg("--sleep-ms=30000");
     let mut owned = backend::spawn_owned(&mut command, Descendants::Owned).expect("probe spawns");
     assert!(poll_exit(&mut owned, Instant::now()).is_none());
     backend::terminate_forced(&mut owned);
@@ -332,7 +342,7 @@ fn timeout_ends_a_sleeping_child() {
 
 fn probe_command(flags: &[String]) -> Command {
     let mut command = Command::new(dx_testing::process_probe());
-    command
+    let _: &mut Command = command
         .args(flags)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -370,7 +380,8 @@ fn a_process_tree_reports_how_its_child_ended() {
     )
     .expect("spawn");
     let mut stdout = String::new();
-    tree.take_stdout()
+    let _: usize = tree
+        .take_stdout()
         .expect("piped stdout")
         .read_to_string(&mut stdout)
         .expect("read stdout");
@@ -729,7 +740,7 @@ fn a_missing_binary_is_an_io_error() {
         vec![OsString::from("/nonexistent-dx-tool-9f2c1d")],
         Duration::from_secs(10),
     );
-    assert!(run(&spec).is_err());
+    let _: io::Error = run(&spec).expect_err("a missing binary fails");
 }
 
 fn streamed(
@@ -768,14 +779,14 @@ fn never() -> Option<i32> {
 
 #[cfg(any(unix, windows))]
 fn stop_when_armed(lock: &Path, signal: i32) -> impl Fn() -> Option<i32> {
-    let lock = lock.to_path_buf();
-    move || lock.exists().then_some(signal)
+    let owned_lock = lock.to_path_buf();
+    move || owned_lock.exists().then_some(signal)
 }
 
 #[cfg(any(unix, windows))]
 fn withdraw_when_armed(lock: &Path) -> impl Fn() -> bool {
-    let lock = lock.to_path_buf();
-    move || lock.exists()
+    let owned_lock = lock.to_path_buf();
+    move || owned_lock.exists()
 }
 
 fn stop_once_exited(
@@ -783,8 +794,10 @@ fn stop_once_exited(
     marker: &Path,
     signal: i32,
 ) -> impl Fn() -> Option<i32> {
-    let (lock, marker) = (lock.to_path_buf(), marker.to_path_buf());
-    move || (marker.exists() && !dx_testing::alive_lock_held(&lock)).then_some(signal)
+    let (owned_lock, owned_marker) = (lock.to_path_buf(), marker.to_path_buf());
+    move || {
+        (owned_marker.exists() && !dx_testing::alive_lock_held(&owned_lock)).then_some(signal)
+    }
 }
 
 #[test]
@@ -875,7 +888,7 @@ fn settle_after_skipped_launch(scratch: &Path) {
         &sink,
         StreamGroup::Owned,
     );
-    run_streamed(spec, STREAM_BUDGET, &never).expect("sentinel runs");
+    let _: StreamOutcome = run_streamed(spec, STREAM_BUDGET, &never).expect("sentinel runs");
     assert!(done.exists(), "the sentinel probe never finished");
 }
 
@@ -984,14 +997,14 @@ fn streamed_stderr_reaches_its_own_sink() {
             StreamOutcome::Exited(Exit::Code(4))
         );
         assert_eq!(out.bytes(), b"to-out");
-        let err = err.bytes();
+        let err_bytes = err.bytes();
         assert!(
-            err.starts_with(b"to-err"),
+            err_bytes.starts_with(b"to-err"),
             "{:?}",
             // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-            &err[..err.len().min(16)] // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
+            &err_bytes[..err_bytes.len().min(16)] // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
         );
-        assert_eq!(err.len(), b"to-err".len() + 0x10_0000);
+        assert_eq!(err_bytes.len(), b"to-err".len() + 0x10_0000);
     }
 }
 
@@ -1128,7 +1141,7 @@ fn streamed_terminal_stop_during_drain_returns_without_waiting() {
 fn counting_probe(scratch: &Path) -> (Probe, PathBuf) {
     let log = scratch.join("owned.sigint");
     let mut command = Command::new(dx_testing::process_probe());
-    command
+    let _: &mut Command = command
         .arg(format!("--count-sigint={}", log.display()))
         .arg("--sleep-ms=30000")
         .process_group(0);
@@ -1201,10 +1214,10 @@ fn a_terminal_run_without_a_tty_puts_the_child_in_its_own_group() {
         .expect("pid")
         .parse()
         .expect("pid");
-    let pgid: i32 = fields.get(2).expect("pgrp").parse().expect("pgrp");
-    assert_ne!(pgid, own_group(), "{stat}");
+    let group: i32 = fields.get(2).expect("pgrp").parse().expect("pgrp");
+    assert_ne!(group, own_group(), "{stat}");
     if !terminal_foreground() {
-        assert_eq!(pgid, pid, "{stat}");
+        assert_eq!(group, pid, "{stat}");
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
     }
     // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
@@ -1390,22 +1403,22 @@ fn streamed_stop_during_withdraw_is_a_cancel() {
         &sink,
         StreamGroup::Owned,
     );
-    let withdrew = AtomicBool::new(false);
+    let consulted = AtomicBool::new(false);
     let fifo = scratch.path().join("blocked.fifo");
     let withdraw = || {
         let due = fifo.exists();
         if due {
-            withdrew.store(true, Ordering::SeqCst);
+            consulted.store(true, Ordering::SeqCst);
         }
         due
     };
-    let stop = || withdrew.load(Ordering::SeqCst).then_some(2_i32);
+    let stop = || consulted.load(Ordering::SeqCst).then_some(2_i32);
     assert_eq!(
         run_streamed_until(spec, STREAM_BUDGET, &stop, &withdraw).expect("stop is an outcome"),
         StreamOutcome::Cancelled { signal: 2_i32 }
     );
     assert!(
-        withdrew.load(Ordering::SeqCst),
+        consulted.load(Ordering::SeqCst),
         "withdraw was never consulted"
     );
 }
@@ -1777,7 +1790,7 @@ fn windows_has_no_terminal_job_and_no_signals() {
 fn a_prepared_command_keeps_its_removed_variable_out_of_the_child() {
     let _fork = dx_testing::forking();
     let mut command = Command::new("/bin/sh");
-    command
+    let _: &mut Command = command
         .args(["-c", "printf '%s' \"${DX_PREPARED_PROBE-unset}\""])
         .env("DX_PREPARED_PROBE", "leaked")
         .env_remove("DX_PREPARED_PROBE");
@@ -1859,7 +1872,6 @@ fn stream_stdin_is_null_only_for_an_inherited_terminal_in_an_own_group() {
 #[cfg(unix)]
 #[test]
 fn a_stop_reaches_only_the_runs_still_registered() {
-    let _fork = dx_testing::forking();
     static TABLE: [Slot; FORWARD_SLOTS] = [const { Slot::new() }; FORWARD_SLOTS];
     static SENT: Mutex<Vec<i32>> = Mutex::new(Vec::new());
     fn ignore(_: i32) {}
@@ -1867,19 +1879,20 @@ fn a_stop_reaches_only_the_runs_still_registered() {
         SENT.lock().unwrap().push(target);
         backend::send(target, signo);
     }
+    let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::scratch("dx-forward-table").unwrap();
-    let (mut a, a_log) = counting_probe(scratch.path());
+    let (mut first_probe, first_log) = counting_probe(scratch.path());
     let other = dx_test_scratch::scratch("dx-forward-table-b").unwrap();
-    let (b, _) = counting_probe(other.path());
-    let first = Forwarding::register_in(&TABLE, -a.0.id().cast_signed());
-    let mut second = Forwarding::register_in(&TABLE, -b.0.id().cast_signed());
+    let (second_probe, _) = counting_probe(other.path());
+    let first = Forwarding::register_in(&TABLE, -first_probe.0.id().cast_signed());
+    let mut second = Forwarding::register_in(&TABLE, -second_probe.0.id().cast_signed());
     second.clear();
     forward_from(&TABLE, 2, ignore, send);
-    assert_eq!(*SENT.lock().unwrap(), [-a.0.id().cast_signed()]);
-    assert_eq!(sigints(&a_log, 1), 1);
+    assert_eq!(*SENT.lock().unwrap(), [-first_probe.0.id().cast_signed()]);
+    assert_eq!(sigints(&first_log, 1), 1);
     assert!(first.claimed());
     assert!(!second.claimed());
-    assert_survived(&mut a);
+    assert_survived(&mut first_probe);
 }
 
 #[test]

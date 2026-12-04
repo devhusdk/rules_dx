@@ -398,18 +398,22 @@ diff --git a/haskell/private/actions/link.bzl b/haskell/private/actions/link.bzl
              solibs = " ".join(["\"" + lib.path + "\"" for lib in cc_dynamic_libs]),
              out = linker_flags_file.path,
          ),
-@@ -140,8 +138,8 @@ def link_binary(
-         # assume `otool` and `install_name_tool` are available at the same location as `ar`
-         ar_bindir = paths.dirname(cc.tools.ar)
+@@ -137,11 +135,9 @@ def link_binary(
+         args.add("-prof")
  
+     if hs.toolchain.is_darwin:
+-        # assume `otool` and `install_name_tool` are available at the same location as `ar`
+-        ar_bindir = paths.dirname(cc.tools.ar)
+-
 -        args.add(paths.join(ar_bindir, "otool"), format = "-pgmotool=%s")
 -        args.add(paths.join(ar_bindir, "install_name_tool"), format = "-pgminstall_name_tool=%s")
-+        args.add(paths.join(ar_bindir, "llvm-otool"), format = "-pgmotool=%s")
-+        args.add(paths.join(ar_bindir, "llvm-install-name-tool"), format = "-pgminstall_name_tool=%s")
++        # The hermetic llvm toolchain does not ship these files to the sandbox.
++        args.add("/usr/bin/otool", format = "-pgmotool=%s")
++        args.add("/usr/bin/install_name_tool", format = "-pgminstall_name_tool=%s")
  
      args.add_all(hs.toolchain.ghcopts)
      args.add_all(compiler_flags)
-@@ -339,6 +337,8 @@ def link_library_static(hs, cc, _posix, _dep_info, object_files, my_pkg_id, with
+@@ -339,6 +335,8 @@ def link_library_static(hs, cc, _posix, _dep_info, object_files, my_pkg_id, with
      # See https://github.com/tweag/rules_haskell/issues/2299
      if hs.toolchain.is_windows:
          args.add_all(["qcL", static_library])
@@ -418,14 +422,18 @@ diff --git a/haskell/private/actions/link.bzl b/haskell/private/actions/link.bzl
      else:
          args.add_all(["qc", static_library])
      args.add_all(object_files)
-@@ -395,8 +395,8 @@ def link_library_dynamic(hs, cc, posix, dep_info, extra_srcs, object_files, my_p
-         # assume `otool` and `install_name_tool` are available at the same location as `ar`
-         ar_bindir = paths.dirname(cc.tools.ar)
+@@ -392,11 +390,9 @@ def link_library_dynamic(hs, cc, posix, dep_info, extra_srcs, object_files, my_p
+     args.add_all(["-shared", "-dynamic"])
  
+     if hs.toolchain.is_darwin:
+-        # assume `otool` and `install_name_tool` are available at the same location as `ar`
+-        ar_bindir = paths.dirname(cc.tools.ar)
+-
 -        args.add(paths.join(ar_bindir, "otool"), format = "-pgmotool=%s")
 -        args.add(paths.join(ar_bindir, "install_name_tool"), format = "-pgminstall_name_tool=%s")
-+        args.add(paths.join(ar_bindir, "llvm-otool"), format = "-pgmotool=%s")
-+        args.add(paths.join(ar_bindir, "llvm-install-name-tool"), format = "-pgminstall_name_tool=%s")
++        # The hermetic llvm toolchain does not ship these files to the sandbox.
++        args.add("/usr/bin/otool", format = "-pgmotool=%s")
++        args.add("/usr/bin/install_name_tool", format = "-pgminstall_name_tool=%s")
  
      args.add_all(hs.toolchain.ghcopts)
      args.add_all(compiler_flags)

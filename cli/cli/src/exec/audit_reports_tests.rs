@@ -253,9 +253,7 @@ fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
             );
         }
     }
-    let load = |text: &str| {
-        dx_audit::license_policy::load_licenses(Some(text)).expect("policy")
-    };
+    let load = |text: &str| dx_audit::license_policy::load_licenses(Some(text)).expect("policy");
     let roots = |labels: &[&str]| {
         labels
             .iter()

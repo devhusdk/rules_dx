@@ -5,6 +5,8 @@ pub use dx_exec_core::common::temp_path_not_utf8;
 use dx_exec_core::common::temp_var;
 
 #[must_use]
+/// Temp dir failure.
+#[inline]
 pub fn temp_dir_failure(base: &Path, error: &io::Error) -> String {
     let var = temp_var();
     format!(
@@ -14,6 +16,8 @@ pub fn temp_dir_failure(base: &Path, error: &io::Error) -> String {
 }
 
 #[must_use]
+/// Working dir failure.
+#[inline]
 pub fn working_dir_failure(error: &io::Error) -> String {
     format!("cannot read working directory: {error}; cd into an existing directory")
 }

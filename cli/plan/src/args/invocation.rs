@@ -436,7 +436,10 @@ impl Invocation {
 
     #[must_use]
     pub fn operation(&self) -> OperationMode {
-        if self.apply || self.command == Command::Sync || self.command == Command::Lock && !self.check {
+        if self.apply
+            || self.command == Command::Sync
+            || self.command == Command::Lock && !self.check
+        {
             OperationMode::Apply
         } else {
             OperationMode::Check

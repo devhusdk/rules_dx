@@ -119,48 +119,58 @@ mod tests {
         std::fs::read_to_string(harness.workspace.join("MODULE.bazel.lock")).expect("lock")
     }
 
-    #[test]
-    fn check_fails_a_stale_lock_and_never_writes() {
-        let harness = lock_workspace("lock-check-stale", "fresh\n");
-        let (code, out, err) = harness.run(&["lock", "--check"]);
-        assert_eq!(code, 1, "{out}{err}");
-        assert!(err.contains("lock_stale"), "{err}");
-        assert_eq!(lock_text(&harness), "kept\n");
-        let argvs = module_argvs(&harness);
-        assert_eq!(argvs.len(), 1, "{argvs:?}");
-        assert!(argvs[0].iter().any(|arg| arg == "--lockfile_mode=error"));
+    fn codes(out: &str) -> Vec<String> {
+        out.lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("json event"))
+            .filter(|event| matches!(event["event"].as_str(), Some("notice" | "error")))
+            .filter_map(|event| event["code"].as_str().map(str::to_owned))
+            .collect()
+    }
+
+    fn runs_in(argvs: &[Vec<String>], mode: &str) -> bool {
+        argvs.iter().any(|argv| {
+            argv.iter()
+                .any(|arg| arg == &format!("--lockfile_mode={mode}"))
+        })
     }
 
     #[test]
-    fn check_passes_a_current_lock() {
-        let harness = lock_workspace("lock-check-current", "kept\n");
-        let (code, out, err) = harness.run(&["lock", "--check"]);
-        assert_eq!(code, 0, "{out}{err}");
-        assert!(out.contains("is current"), "{out}");
-        assert_eq!(lock_text(&harness), "kept\n");
-    }
-
-    #[test]
-    fn check_reports_json_for_both_outcomes() {
-        for (recorded, want, code_name) in
+    fn check_reports_each_state_in_json_and_never_writes() {
+        for (recorded, want_exit, want_code) in
             [("kept\n", 0, "lock_current"), ("fresh\n", 1, "lock_stale")]
         {
-            let harness = lock_workspace(&format!("lock-check-json-{code_name}"), recorded);
+            let harness = lock_workspace(&format!("lock-check-{want_code}"), recorded);
             let (code, out, err) = harness.run(&["lock", "--check", "--output=json"]);
-            assert_eq!(code, want, "{out}{err}");
-            assert!(out.contains("\"command_started\""), "{out}");
-            assert!(out.contains(&format!("\"code\":\"{code_name}\"")), "{out}");
+            assert_eq!(code, want_exit, "{out}{err}");
+            assert_eq!(codes(&out), [want_code], "{out}");
+            assert_eq!(lock_text(&harness), "kept\n");
+            let argvs = module_argvs(&harness);
+            assert!(runs_in(&argvs, "error"), "{argvs:?}");
+            assert!(!runs_in(&argvs, "update"), "{argvs:?}");
         }
     }
 
     #[test]
-    fn lock_updates_with_the_update_lockfile_mode() {
-        let harness = lock_workspace("lock-update", "fresh\n");
-        let (code, out, err) = harness.run(&["lock"]);
-        assert_eq!(code, 0, "{out}{err}");
-        let argvs = module_argvs(&harness);
-        assert_eq!(argvs.len(), 1, "{argvs:?}");
-        assert!(argvs[0].iter().any(|arg| arg == "--lockfile_mode=update"));
+    fn check_names_a_stale_lock_in_text() {
+        let harness = lock_workspace("lock-check-text", "fresh\n");
+        let (code, out, err) = harness.run(&["lock", "--check"]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(err.contains("lock_stale"), "{err}");
+        assert_eq!(lock_text(&harness), "kept\n");
+    }
+
+    #[test]
+    fn lock_rewrites_a_stale_lock_and_leaves_a_current_one() {
+        for (recorded, want_code) in [("fresh\n", "lock_updated"), ("kept\n", "lock_current")] {
+            let harness = lock_workspace(&format!("lock-update-{want_code}"), recorded);
+            let (code, out, err) = harness.run(&["lock", "--output=json"]);
+            assert_eq!(code, 0, "{out}{err}");
+            assert_eq!(codes(&out), [want_code], "{out}");
+            assert_eq!(lock_text(&harness), recorded);
+            let argvs = module_argvs(&harness);
+            assert!(runs_in(&argvs, "update"), "{argvs:?}");
+            assert!(!runs_in(&argvs, "error"), "{argvs:?}");
+        }
     }
 
     #[test]

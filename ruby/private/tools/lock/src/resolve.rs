@@ -133,9 +133,9 @@ impl Requirement {
 }
 
 impl fmt::Debug for Ruby<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Ruby")
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Ruby")
             .field("manifest", &self.manifest)
             .field("pinned", &self.pinned)
             .field("state", &self.state)
@@ -305,6 +305,7 @@ impl<'download> Ruby<'download> {
 }
 
 impl Resolver for Ruby<'_> {
+    #[inline]
     fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
         let read = |name: &str| fs::read_to_string(scratch.set().join(name));
         let manifest = read(&self.manifest)
@@ -403,6 +404,7 @@ impl Resolver for Ruby<'_> {
         })
     }
 
+    #[inline]
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
@@ -419,7 +421,7 @@ impl Version {
             })
             .collect();
         if release.len() > 1 {
-            drop(release.pop());
+            release.truncate(release.len().saturating_sub(1));
         }
         if let Some(last) = release.last_mut() {
             *last = last.saturating_add(1);
@@ -603,7 +605,7 @@ fn gem_provides(name: &str, bytes: &[u8]) -> Result<BTreeSet<String>, String> {
                 }
                 "data.tar.gz" => {
                     let mut raw = Vec::new();
-                    body.read_to_end(&mut raw)?;
+                    let _len = body.read_to_end(&mut raw)?;
                     data = Some(raw);
                 }
                 _ => {}
@@ -661,10 +663,10 @@ fn gem_provides(name: &str, bytes: &[u8]) -> Result<BTreeSet<String>, String> {
                 Some((sub, _)) => Some(nested_root(rest, top, sub)),
                 None => tail
                     .strip_suffix(".rb")
-                    .map(|sub| nested_root(rest, top, sub)),
+                    .map(|stem| nested_root(rest, top, stem)),
             },
         };
-        if let Some(root) = candidate.filter(|name| !name.is_empty()) {
+        if let Some(root) = candidate.filter(|candidate_name| !candidate_name.is_empty()) {
             provides.extend([root.to_owned()]);
         }
     }

@@ -527,7 +527,7 @@
     "//cli/sbom/schema:extensions.bzl%sbom_schemas": {
       "general": {
         "bzlTransitiveDigest": "qIgHRvHEUkrRsVY7r3sdZbq++WLqsK9w/xPoYbNHb1Q=",
-        "usagesDigest": "5qrNg8JvkHz/ovhuPC8Jc4WekpC/2cYvR5Pqmys8+G4=",
+        "usagesDigest": "q9P7fLNwaSwQmCsP8Z79GpIzAMwVlVNgRdub6S3S8jw=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "dx_sbom_schemas": {
@@ -540,7 +540,7 @@
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
         "bzlTransitiveDigest": "3945/Kk0d7zQjsQpF7tEtEHOq0b6OLbC0J00UhkRrJg=",
-        "usagesDigest": "KHmYe78oOWnvRkNNuRY8LeiFrAhAc2W/sr1v01cn7nA=",
+        "usagesDigest": "zFFS8dnlXvhwxlAugWwjOPPVU4Jup9g2Ji1JV8IeY3o=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",
           "REPO_MAPPING:+dx_pins+rules_zig,bazel_skylib bazel_skylib+",
@@ -966,7 +966,7 @@
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
         "bzlTransitiveDigest": "BKiQYdWJXJaiNx9XxZBtZSQlU0NHf6voPtE2BRjTOsA=",
-        "usagesDigest": "5hZUKU9uUIWNrEv0N71QS9JyVB004mpkFrdI1Asyw3g=",
+        "usagesDigest": "cJI0KAKzveqZLA0IXLzihMJiVZaKLfAaTN4dNz8euQ0=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:apple_support+,platforms platforms",
@@ -2510,7 +2510,7 @@
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
         "bzlTransitiveDigest": "KL/HTlp4pxzeD8qJrZ3ys0aqHHmxzUyUE/VG0gJGk8k=",
-        "usagesDigest": "YypoOs6jg7B2F/DvYL5cz/g5dl1O+x0K/dsXP04XnnQ=",
+        "usagesDigest": "4UaUmXRtI1D68V3yxgOiOc5havW9Um6aybchWlnSLTU=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",

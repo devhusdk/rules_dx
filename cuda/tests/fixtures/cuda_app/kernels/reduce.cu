@@ -1,4 +1,4 @@
-#include <array>
+#include <cuda/std/array>
 
 #include <cuda_runtime.h>
 #include <cuda_runtime_api.h>
@@ -12,7 +12,7 @@ namespace {
 
 __global__ void __launch_bounds__(kDxBlock)
     dx_reduce_kernel(int n, const int *values, unsigned long long *sum) {
-  __shared__ std::array<long long, kDxBlock> shared;
+  __shared__ cuda::std::array<long long, kDxBlock> shared;
   long long *partial = shared.data();
   const int index = static_cast<int>((blockIdx.x * blockDim.x) + threadIdx.x);
   const int lane = static_cast<int>(threadIdx.x);

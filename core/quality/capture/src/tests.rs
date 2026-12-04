@@ -1,5 +1,11 @@
 use super::*;
 
+const NO_XCODE: Placeholders<'_> = Placeholders {
+    execution_root: "/root",
+    developer_dir: None,
+    sdkroot: None,
+};
+
 fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
@@ -9,12 +15,6 @@ fn fake_tool() -> String {
         .to_string_lossy()
         .into_owned()
 }
-
-const NO_XCODE: Placeholders = Placeholders {
-    execution_root: "/root",
-    developer_dir: None,
-    sdkroot: None,
-};
 
 fn lines(path: &Path) -> Vec<String> {
     dx_testing::read(path).lines().map(str::to_owned).collect()
@@ -124,7 +124,10 @@ fn xcode_placeholder_without_values_is_an_error() {
         developer_dir: None,
         sdkroot: Some("/sdk"),
     };
-    assert!(expand_bazel(&args, &only_sdk).is_err());
+    assert_eq!(
+        expand_bazel(&args, &only_sdk),
+        Err("cannot expand an Xcode placeholder in '__BAZEL_XCODE_SDKROOT__': DEVELOPER_DIR and SDKROOT must both be set".to_owned())
+    );
 }
 
 #[test]
@@ -149,7 +152,7 @@ fn stderr_and_status_are_recorded_and_stdout_is_left_alone() {
         ],
         ..Request::default()
     };
-    assert_eq!(run(&request, &NO_XCODE), Ok(0));
+    assert_eq!(run(&request, &NO_XCODE), Ok(0_i32));
     assert_eq!(lines(&log), vec!["boom"]);
     assert_eq!(dx_testing::read(&status), "3\n");
 }
@@ -170,7 +173,7 @@ fn one_file_for_both_streams_holds_both() {
         ],
         ..Request::default()
     };
-    assert_eq!(run(&request, &NO_XCODE), Ok(0));
+    assert_eq!(run(&request, &NO_XCODE), Ok(0_i32));
     assert_eq!(lines(&log), vec!["ARG:x", "boom"]);
 }
 
@@ -190,7 +193,7 @@ fn separate_files_split_the_streams() {
         ],
         ..Request::default()
     };
-    assert_eq!(run(&request, &NO_XCODE), Ok(0));
+    assert_eq!(run(&request, &NO_XCODE), Ok(0_i32));
     assert_eq!(lines(&out), vec!["ARG:x"]);
     assert_eq!(lines(&err), vec!["boom"]);
 }
@@ -201,7 +204,7 @@ fn exit_code_passes_through_without_status_or_ignore_exit() {
         command: vec![fake_tool(), "4".to_owned(), String::new()],
         ..Request::default()
     };
-    assert_eq!(run(&request, &NO_XCODE), Ok(4));
+    assert_eq!(run(&request, &NO_XCODE), Ok(4_i32));
 }
 
 #[test]
@@ -221,7 +224,7 @@ fn expanded_arguments_reach_the_program() {
         ],
         ..Request::default()
     };
-    assert_eq!(run(&request, &NO_XCODE), Ok(0));
+    assert_eq!(run(&request, &NO_XCODE), Ok(0_i32));
     assert_eq!(lines(&log), vec!["ARG:-I/root/inc"]);
 }
 
@@ -242,7 +245,10 @@ fn unexpandable_placeholder_does_not_run_the_program() {
         ],
         ..Request::default()
     };
-    assert!(run(&request, &NO_XCODE).is_err());
+    assert_eq!(
+        run(&request, &NO_XCODE),
+        Err("cannot expand an Xcode placeholder in '__BAZEL_XCODE_SDKROOT__': DEVELOPER_DIR and SDKROOT must both be set".to_owned())
+    );
     assert!(!log.exists());
 }
 
@@ -262,7 +268,7 @@ fn missing_program_is_status_127_with_the_error_in_the_log() {
         command: vec![missing],
         ..Request::default()
     };
-    assert_eq!(run(&request, &NO_XCODE), Ok(0));
+    assert_eq!(run(&request, &NO_XCODE), Ok(0_i32));
     assert_eq!(dx_testing::read(&status), "127\n");
     assert!(dx_testing::read(&log).starts_with("capture: "));
 }
@@ -270,5 +276,5 @@ fn missing_program_is_status_127_with_the_error_in_the_log() {
 #[test]
 fn fail_exits_one_without_running_anything() {
     let request = parse(strings(&["--fail", "no config"])).expect("valid arguments");
-    assert_eq!(run(&request, &NO_XCODE), Ok(1));
+    assert_eq!(run(&request, &NO_XCODE), Ok(1_i32));
 }

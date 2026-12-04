@@ -1,16 +1,22 @@
+//! Runs a program with its output captured to files, for the `capture` subcommand.
+
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
 
-use std::fs::File;
+use std::env;
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 
 #[cfg(test)]
 mod tests;
 
+/// Usage text printed with every argument error.
 pub const USAGE: &str = "usage: dx capture [--stdout FILE] [--stderr FILE] [--status FILE] [--ignore-exit] [--expand-bazel] -- PROGRAM [ARG]...\n       dx capture --fail MESSAGE";
 
 const EXECUTION_ROOT: &str = "__BAZEL_EXECUTION_ROOT__";
@@ -18,30 +24,50 @@ const XCODE_PREFIX: &str = "__BAZEL_XCODE_";
 const XCODE_DEVELOPER_DIR: &str = "__BAZEL_XCODE_DEVELOPER_DIR__";
 const XCODE_SDKROOT: &str = "__BAZEL_XCODE_SDKROOT__";
 
-#[derive(Debug, Default, PartialEq)]
+/// A parsed `dx capture` command line.
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Request {
-    pub stdout: Option<PathBuf>,
-    pub stderr: Option<PathBuf>,
-    pub status: Option<PathBuf>,
-    pub ignore_exit: bool,
-    pub expand_bazel: bool,
-    pub fail: Option<String>,
+    /// Program and arguments to run.
     pub command: Vec<String>,
+    /// Expand Bazel execution-root and Xcode placeholders in the arguments.
+    pub expand_bazel: bool,
+    /// Print this message and fail instead of running a program.
+    pub fail: Option<String>,
+    /// Exit zero whatever the program exits with.
+    pub ignore_exit: bool,
+    /// File that receives the exit code instead of the process exit.
+    pub status: Option<PathBuf>,
+    /// File that receives the program's standard error.
+    pub stderr: Option<PathBuf>,
+    /// File that receives the program's standard output.
+    pub stdout: Option<PathBuf>,
 }
 
-pub struct Placeholders<'a> {
-    pub execution_root: &'a str,
-    pub developer_dir: Option<&'a str>,
-    pub sdkroot: Option<&'a str>,
+/// Values substituted for Bazel placeholders.
+#[derive(Debug)]
+pub struct Placeholders<'value> {
+    /// Replaces the Xcode developer directory placeholder.
+    pub developer_dir: Option<&'value str>,
+    /// Replaces the execution-root placeholder.
+    pub execution_root: &'value str,
+    /// Replaces the Xcode SDK root placeholder.
+    pub sdkroot: Option<&'value str>,
 }
 
 fn value(flag: &str, args: &mut impl Iterator<Item = String>) -> Result<String, String> {
     args.next().ok_or_else(|| format!("{flag} needs a value"))
 }
 
-pub fn parse(args: Vec<String>) -> Result<Request, String> {
+/// Parses the arguments that follow the `capture` subcommand.
+///
+/// # Errors
+///
+/// Returns a message when an option is unknown or missing its value, or when
+/// the program is missing or unexpected.
+#[inline]
+pub fn parse(arguments: Vec<String>) -> Result<Request, String> {
     let mut request = Request::default();
-    let mut args = args.into_iter();
+    let mut args = arguments.into_iter();
     let mut separated = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -71,10 +97,17 @@ pub fn parse(args: Vec<String>) -> Result<Request, String> {
     Ok(request)
 }
 
+/// Replaces the Bazel placeholders in `args`.
+///
+/// # Errors
+///
+/// Returns a message when an Xcode placeholder appears without both
+/// `DEVELOPER_DIR` and `SDKROOT`.
+#[inline]
 pub fn expand_bazel(args: &[String], values: &Placeholders<'_>) -> Result<Vec<String>, String> {
     let mut out = Vec::with_capacity(args.len());
-    for arg in args {
-        let mut arg = arg.replace(EXECUTION_ROOT, values.execution_root);
+    for original in args {
+        let mut arg = original.replace(EXECUTION_ROOT, values.execution_root);
         if arg.contains(XCODE_PREFIX) {
             let (Some(developer_dir), Some(sdkroot)) = (values.developer_dir, values.sdkroot)
             else {
@@ -108,62 +141,73 @@ fn program(name: &str) -> String {
     }
 }
 
-fn exit_code(status: std::process::ExitStatus) -> i32 {
+fn exit_code(status: ExitStatus) -> i32 {
     if let Some(code) = status.code() {
         return code;
     }
     #[cfg(unix)]
     {
-        use std::os::unix::process::ExitStatusExt;
+        use std::os::unix::process::ExitStatusExt as _;
         if let Some(signal) = status.signal() {
-            return 128 + signal;
+            return 128_i32.saturating_add(signal);
         }
     }
-    1
+    1_i32
 }
 
 fn spawn(request: &Request, command: &[String]) -> Result<i32, String> {
     let Some((name, rest)) = command.split_first() else {
         return Err("no program after --".to_owned());
     };
-    let mut child = Command::new(program(name));
-    child.args(rest);
     let mut stderr_log = None;
+    let mut stdout_stdio = None;
+    let mut stderr_stdio = None;
     if let Some(path) = &request.stderr {
         let file = create(path)?;
         stderr_log = Some(clone(&file, path)?);
         if request.stdout.as_ref() == Some(path) {
-            child.stdout(Stdio::from(clone(&file, path)?));
+            stdout_stdio = Some(Stdio::from(clone(&file, path)?));
         }
-        child.stderr(Stdio::from(file));
+        stderr_stdio = Some(Stdio::from(file));
     }
     if let Some(path) = request
         .stdout
         .as_ref()
         .filter(|path| Some(*path) != request.stderr.as_ref())
     {
-        child.stdout(Stdio::from(create(path)?));
+        stdout_stdio = Some(Stdio::from(create(path)?));
     }
-    match child.status() {
+    let status = Command::new(program(name))
+        .args(rest)
+        .stdout(stdout_stdio.unwrap_or_else(Stdio::inherit))
+        .stderr(stderr_stdio.unwrap_or_else(Stdio::inherit))
+        .status();
+    match status {
         Ok(status) => Ok(exit_code(status)),
-        Err(error) => {
-            use std::io::Write;
-            let message = format!("capture: {name}: {error}\n");
+        Err(spawn_error) => {
+            let message = format!("capture: {name}: {spawn_error}\n");
             match stderr_log.as_mut() {
                 Some(log) => log
                     .write_all(message.as_bytes())
-                    .map_err(|error| error.to_string())?,
-                None => eprint!("{message}"),
+                    .map_err(|write_error| write_error.to_string())?,
+                None => drop(write!(io::stderr(), "{message}")),
             }
-            Ok(127)
+            Ok(127_i32)
         }
     }
 }
 
+/// Runs the request and returns the exit code the process should use.
+///
+/// # Errors
+///
+/// Returns a message when an output file cannot be written or a placeholder
+/// cannot be expanded.
+#[inline]
 pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> {
     if let Some(message) = &request.fail {
-        eprintln!("{message}");
-        return Ok(1);
+        drop(writeln!(io::stderr(), "{message}"));
+        return Ok(1_i32);
     }
     let command = if request.expand_bazel {
         expand_bazel(&request.command, values)?
@@ -172,28 +216,28 @@ pub fn run(request: &Request, values: &Placeholders<'_>) -> Result<i32, String> 
     };
     let code = spawn(request, &command)?;
     if let Some(path) = &request.status {
-        std::fs::write(path, format!("{code}\n"))
+        fs::write(path, format!("{code}\n"))
             .map_err(|error| format!("{}: {error}", path.display()))?;
-        return Ok(0);
+        return Ok(0_i32);
     }
-    Ok(if request.ignore_exit { 0 } else { code })
+    Ok(if request.ignore_exit { 0_i32 } else { code })
 }
 
-fn text(value: std::ffi::OsString) -> Result<String, String> {
+fn text(value: OsString) -> Result<String, String> {
     value
         .into_string()
         .map_err(|raw| format!("not UTF-8: {}", raw.to_string_lossy()))
 }
 
-fn execute(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<i32, String> {
-    let args = args.into_iter().map(text).collect::<Result<Vec<_>, _>>()?;
-    let request = parse(args).map_err(|error| format!("{error}\n{USAGE}"))?;
-    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
-    let cwd = text(cwd.into_os_string())?;
-    let developer_dir = std::env::var("DEVELOPER_DIR")
+fn execute<I: IntoIterator<Item = OsString>>(args: I) -> Result<i32, String> {
+    let words = args.into_iter().map(text).collect::<Result<Vec<_>, _>>()?;
+    let request = parse(words).map_err(|error| format!("{error}\n{USAGE}"))?;
+    let current = env::current_dir().map_err(|error| error.to_string())?;
+    let cwd = text(current.into_os_string())?;
+    let developer_dir = env::var("DEVELOPER_DIR")
         .ok()
-        .filter(|v| !v.is_empty());
-    let sdkroot = std::env::var("SDKROOT").ok().filter(|v| !v.is_empty());
+        .filter(|text| !text.is_empty());
+    let sdkroot = env::var("SDKROOT").ok().filter(|text| !text.is_empty());
     run(
         &request,
         &Placeholders {
@@ -204,9 +248,12 @@ fn execute(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<i32, St
     )
 }
 
-pub fn run_process(args: impl IntoIterator<Item = std::ffi::OsString>) -> i32 {
+/// Runs the subcommand with the arguments after `capture` and returns its exit code.
+#[inline]
+#[must_use]
+pub fn run_process<I: IntoIterator<Item = OsString>>(args: I) -> i32 {
     execute(args).unwrap_or_else(|error| {
-        eprintln!("capture: {error}");
-        2
+        drop(writeln!(io::stderr(), "capture: {error}"));
+        2_i32
     })
 }

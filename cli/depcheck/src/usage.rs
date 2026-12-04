@@ -9,7 +9,6 @@ use dx_error::DxError;
 use std::fs;
 use std::fs::DirEntry;
 use std::io::ErrorKind;
-use std::path::Path;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy)]

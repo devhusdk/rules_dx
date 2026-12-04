@@ -27,7 +27,7 @@ use dx_update::discover::Fetch;
 use dx_update::discover::bcr;
 use dx_update::discover::bcr::DEFAULT_BASE;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::ErrorKind as IoErrorKind;
 use std::io::Write;
 use std::path::Path;
 
@@ -654,7 +654,7 @@ fn write_module(
     let lock = workspace.join(LOCKFILE);
     let lock_before = match fs::read(&lock) {
         Ok(bytes) => Some(bytes),
-        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) if error.kind() == IoErrorKind::NotFound => None,
         Err(error) => {
             return Err(DxError::new(
                 ErrorKind::Infra,
@@ -724,7 +724,7 @@ mod tests {
     use dx_process::capture::DEFAULT_TIMEOUT;
     use dx_worktree::setup::HOOK_FILES;
     use std::fs;
-    use std::io::Result;
+    use std::io::Result as IoResult;
     use std::path::PathBuf;
 
     const OLD: &str = "0.0.0-alpha.1";
@@ -741,7 +741,7 @@ mod tests {
             _argv: &[String],
             cwd: &Path,
             _env: &[(&str, &str)],
-        ) -> Result<dx_process::ChildStatus> {
+        ) -> IoResult<dx_process::ChildStatus> {
             fs::remove_file(cwd.join("MODULE.bazel"))?;
             fs::create_dir_all(cwd.join("MODULE.bazel"))?;
             Ok(dx_process::ChildStatus::exited(1))

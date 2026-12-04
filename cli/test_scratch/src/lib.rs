@@ -15,10 +15,9 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
-use std::io::Result;
+use std::io::Result as IoResult;
 use std::io::Write;
 use std::path;
-use std::path::PathBuf;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 pub use tempfile::TempDir;
@@ -32,12 +31,12 @@ pub struct FailingWriter(pub ErrorKind);
 
 impl Write for FailingWriter {
     #[inline]
-    fn write(&mut self, _buf: &[u8]) -> Result<usize> {
+    fn write(&mut self, _buf: &[u8]) -> IoResult<usize> {
         Err(self.0.into())
     }
 
     #[inline]
-    fn flush(&mut self) -> Result<()> {
+    fn flush(&mut self) -> IoResult<()> {
         Err(self.0.into())
     }
 }
@@ -163,7 +162,7 @@ pub fn isolate_git<'a>(cmd: &'a mut Command, sandbox: &Path) -> &'a mut Command 
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn remove_directory_link(path: &Path) -> Result<()> {
+pub fn remove_directory_link(path: &Path) -> IoResult<()> {
     #[cfg(windows)]
     let removed = std::fs::remove_dir(path);
     #[cfg(not(windows))]
@@ -235,8 +234,8 @@ mod tests {
     use std::env;
     use std::fs;
     use std::fs::Permissions;
-    use std::io::Result;
-    use std::os::unix::fs;
+    use std::io::Result as IoResult;
+    use std::os::unix::fs::symlink as unix_symlink;
     use std::path::PathBuf;
 
     #[cfg(windows)]
@@ -245,8 +244,8 @@ mod tests {
     }
 
     #[cfg(not(windows))]
-    fn directory_link(target: &Path, link: &Path) -> Result<()> {
-        fs::symlink(target, link)
+    fn directory_link(target: &Path, link: &Path) -> IoResult<()> {
+        unix_symlink(target, link)
     }
 
     #[test]

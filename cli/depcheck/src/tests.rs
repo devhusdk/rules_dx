@@ -9,9 +9,9 @@ use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::Permissions;
-use std::io::Error;
-use std::os::unix::fs;
-use std::path::Path;
+use std::io::Error as IoError;
+#[cfg(unix)]
+use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
 
 const MODULE_EMPTY: &str = "maven.install(\n    artifacts = [],\n    lock_file = \"//third_party/jvm:maven_install.json\",\n)\n";
@@ -57,7 +57,7 @@ fn a_starred_manifest_matches_any_stem() {
 fn a_symlink_back_to_an_ancestor_is_not_walked() {
     let dir = tempfile::tempdir().expect("scratch");
     write_file(&dir.path().join("src/lib.rs"), "fn main() {}\n");
-    fs::symlink(dir.path(), dir.path().join("src/loop")).expect("link");
+    unix_symlink(dir.path(), dir.path().join("src/loop")).expect("link");
     let files = crate::usage::collect_sources(dir.path(), None).expect("walk");
     assert_eq!(files, vec![dir.path().join("src/lib.rs")]);
     write_file(&dir.path().join("main.go"), "package main\n");
@@ -604,7 +604,7 @@ fn dep_keys_per_ecosystem() {
 
 #[test]
 fn depcheck_errors_map_to_kinds() {
-    let io = || Error::other("io");
+    let io = || IoError::other("io");
     for (error, kind) in [
         (
             DepcheckError::UnknownEcosystem("x".to_owned()),
@@ -3164,7 +3164,7 @@ fn typed_errors_keep_display_and_source_chain() {
     let err = super::parse_rust_manifest(&missing).expect_err("missing manifest");
     assert!(err.to_string().contains("unreadable manifest"), "{err}");
     assert!(
-        core::error::Error::source(&err).is_some(),
+        Error::source(&err).is_some(),
         "chains io cause"
     );
     let bad = dir.path().join("bad.toml");
@@ -3172,7 +3172,7 @@ fn typed_errors_keep_display_and_source_chain() {
     let err = super::parse_rust_manifest(&bad).expect_err("bad toml");
     assert!(err.to_string().contains("unreadable manifest"), "{err}");
     assert!(
-        core::error::Error::source(&err).is_some(),
+        Error::source(&err).is_some(),
         "chains toml cause"
     );
 }

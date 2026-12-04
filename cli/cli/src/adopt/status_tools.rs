@@ -124,7 +124,7 @@ fn tools(status: &str, detail: String, hint: &str) -> StatusCheck {
 mod tests {
     use super::*;
     use std::fs;
-    use std::os::unix::fs;
+    use std::os::unix::fs::symlink as unix_symlink;
     use std::path::PathBuf;
 
     const ENV: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -161,7 +161,7 @@ mod tests {
 
     #[cfg(unix)]
     fn link_dir(target: &Path, link: &Path) {
-        fs::symlink(target, link).expect("symlink");
+        unix_symlink(target, link).expect("symlink");
     }
 
     #[cfg(windows)]
@@ -171,7 +171,7 @@ mod tests {
 
     #[cfg(unix)]
     fn link_file(target: &Path, link: &Path) {
-        fs::symlink(target, link).expect("symlink");
+        unix_symlink(target, link).expect("symlink");
     }
 
     #[cfg(windows)]

@@ -1,9 +1,9 @@
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
-use std::io::Error;
+use std::io::Error as IoError;
 use std::path::Path;
 use std::path::PathBuf;
-use toml::de::Error;
+use toml::de::Error as TomlError;
 
 /// Lock versions.
 pub type LockVersions = alloc::collections::BTreeMap<String, Vec<String>>;
@@ -19,7 +19,7 @@ pub enum DepcheckError {
     JvmEntry,
     /// Lock io.
     #[error("unreadable lock: {0}")]
-    LockIo(#[source] Error),
+    LockIo(#[source] IoError),
     /// Lock json.
     #[error("unreadable lock: {0}")]
     LockJson(#[source] serde_json::Error),
@@ -31,10 +31,10 @@ pub enum DepcheckError {
     LockRegex(#[source] regex::Error),
     /// Lock toml.
     #[error("unreadable lock: {0}")]
-    LockToml(#[source] Error),
+    LockToml(#[source] TomlError),
     /// Manifest io.
     #[error("unreadable manifest: {0}")]
-    ManifestIo(#[source] Error),
+    ManifestIo(#[source] IoError),
     /// Manifest json.
     #[error("unreadable manifest: {0}")]
     ManifestJson(#[source] serde_json::Error),
@@ -46,7 +46,7 @@ pub enum DepcheckError {
     ManifestRegex(#[source] regex::Error),
     /// Manifest toml.
     #[error("unreadable manifest: {0}")]
-    ManifestToml(#[source] Error),
+    ManifestToml(#[source] TomlError),
     /// Manifest version.
     #[error("unreadable manifest: {0}")]
     ManifestVersion(#[source] dx_semver::VersionError),
@@ -60,7 +60,7 @@ pub enum DepcheckError {
         path: PathBuf,
         /// Source.
         #[source]
-        source: Error,
+        source: IoError,
     },
     /// Sources regex.
     #[error("unreadable sources: {0}")]

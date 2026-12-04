@@ -124,7 +124,7 @@ mod tests {
     use dx_plan::args::grammar;
     use dx_test_scratch::scratch;
     use std::fs;
-    use std::os::unix::fs;
+    use std::os::unix::fs::symlink as unix_symlink;
 
     #[test]
     fn a_block_without_an_end_marker_is_refused_and_the_file_kept() {
@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn a_dangling_symlink_is_created_through_the_link() {
         let dir = scratch("dx-agents-dangling-").unwrap();
-        fs::symlink("real.md", dir.path().join(FILE)).expect("link");
+        unix_symlink("real.md", dir.path().join(FILE)).expect("link");
         assert!(write(dir.path(), true).expect("write"));
         let meta = fs::symlink_metadata(dir.path().join(FILE)).expect("meta");
         assert!(meta.file_type().is_symlink());
@@ -211,7 +211,7 @@ mod tests {
     fn a_symlinked_file_stays_a_symlink() {
         let dir = scratch("dx-agents-symlink-").unwrap();
         fs::write(dir.path().join("real.md"), "# Mine\n").expect("seed");
-        fs::symlink("real.md", dir.path().join(FILE)).expect("link");
+        unix_symlink("real.md", dir.path().join(FILE)).expect("link");
         assert!(write(dir.path(), false).expect("write"));
         let meta = fs::symlink_metadata(dir.path().join(FILE)).expect("meta");
         assert!(meta.file_type().is_symlink());

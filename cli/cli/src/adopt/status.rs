@@ -581,7 +581,7 @@ mod tests {
     use dx_worktree::setup::CODEX;
     use std::fs;
     use std::io::ErrorKind;
-    use std::os::unix::fs;
+    use std::os::unix::fs::symlink as unix_symlink;
 
     #[test]
     fn a_missing_managed_tool_fails_status() {
@@ -876,7 +876,7 @@ mod tests {
         #[cfg(unix)]
         {
             fs::remove_file(root.join("CLAUDE.md")).expect("rm");
-            fs::symlink("AGENTS.md", root.join("CLAUDE.md")).expect("link");
+            unix_symlink("AGENTS.md", root.join("CLAUDE.md")).expect("link");
             assert_eq!(init_check(root).status, "ok");
         }
         fs::create_dir_all(root.join(".codex")).expect("dir");

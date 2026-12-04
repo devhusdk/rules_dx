@@ -1,5 +1,5 @@
 use alloc::sync::{Arc, Mutex};
-use std::io::Result;
+use std::io::Result as IoResult;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread;
@@ -57,7 +57,7 @@ pub fn requests(log: &RequestLog) -> Vec<String> {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn serve<F>(respond: F) -> Result<(String, RequestLog)>
+pub fn serve<F>(respond: F) -> IoResult<(String, RequestLog)>
 where
     F: Fn(&str) -> Option<Reply> + Send + Sync + 'static,
 {

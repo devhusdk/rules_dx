@@ -33,8 +33,9 @@ use std::fs::TryLockError;
 use std::io::Error;
 use std::io::ErrorKind;
 use std::io::Read;
-use std::io::Result;
-use std::os::unix::fs;
+use std::io::Result as IoResult;
+#[cfg(unix)]
+use std::os::unix::fs::symlink as unix_symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::process::ExitStatus;
@@ -288,7 +289,7 @@ fn collect_test_logs(dir: &Path, found: &mut Vec<PathBuf>) {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> Result<Command> {
+pub fn command_for(bin: &Path, envs: &[(&str, &str)]) -> IoResult<Command> {
     let mut command = Command::new(bin);
     let _unused = command.envs(envs.iter().copied());
     match dx_path::Resolver::for_binary(bin) {
@@ -582,14 +583,14 @@ pub fn fake_generate_bazel_path(dir: &Path, tool: &Path) -> String {
         let target = dir.join(format!("{name}{}", EXE_SUFFIX));
         dx_atomic_fs::discard_file(&target);
         #[cfg(unix)]
-        fs::symlink(tool, &target).expect("link fake generate tool");
+        unix_symlink(tool, &target).expect("link fake generate tool");
         #[cfg(not(unix))]
         std::fs::copy(tool, &target).expect("copy fake generate tool");
     }
     dir.display().to_string()
 }
 
-fn find_runfile(rel: &str) -> Result<PathBuf> {
+fn find_runfile(rel: &str) -> IoResult<PathBuf> {
     let direct = Path::new(rel);
     if direct.is_absolute() {
         return Ok(direct.to_path_buf());
@@ -678,7 +679,7 @@ pub fn read_json(path: &Path) -> Result<serde_json::Value, String> {
         .map_err(|err| format!("{} is not valid JSON: {err}", path.display()))
 }
 
-fn read_lines(path: &Path) -> Result<Vec<String>> {
+fn read_lines(path: &Path) -> IoResult<Vec<String>> {
     let bytes = fs::read(path)?;
     let text = String::from_utf8_lossy(&bytes).into_owned();
     Ok(text.split('\n').map(str::to_owned).collect())
@@ -728,7 +729,7 @@ pub fn resolve_runfiles(rel: &str) -> PathBuf {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn rlocation(key: &str) -> Result<PathBuf> {
+pub fn rlocation(key: &str) -> IoResult<PathBuf> {
     let opened = opened_runfiles();
     if let Some(found) = opened
         .as_ref()
@@ -812,7 +813,7 @@ pub fn rules_dx_version(source: &Path) -> Result<String, String> {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> Result<Run> {
+pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> IoResult<Run> {
     run_within(bin, args, envs, child_timeout())
 }
 
@@ -822,7 +823,7 @@ pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> Result<Run> {
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn run_command(command: &mut Command, limit: core::time::Duration) -> Result<Run> {
+pub fn run_command(command: &mut Command, limit: core::time::Duration) -> IoResult<Run> {
     use std::process::Stdio;
     let program = PathBuf::from(command.get_program());
     let mut tree = ProcessTree::spawn(
@@ -877,7 +878,7 @@ pub fn run_within(
     args: &[&str],
     envs: &[(&str, &str)],
     limit: core::time::Duration,
-) -> Result<Run> {
+) -> IoResult<Run> {
     run_command(command_for(bin, envs)?.args(args), limit)
 }
 
@@ -1069,7 +1070,7 @@ fn suffixes() -> &'static [&'static str] {
 #[track_caller]
 #[expect(clippy::panic, reason = "test helper: a failed setup fails the test")]
 fn symlink(destination: &Path, link: &Path, source: &Path) {
-    fs::symlink(destination, link)
+    unix_symlink(destination, link)
         .unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
 }
 

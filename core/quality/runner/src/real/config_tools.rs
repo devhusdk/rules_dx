@@ -14,7 +14,7 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::io::Error;
 use std::io::ErrorKind;
-use std::io::Result;
+use std::io::Result as IoResult;
 
 const ARM_DIR_REL: &str = "dx-bicep-arm";
 
@@ -677,7 +677,7 @@ const TRIVY_DEFAULT_SEVERITIES: &str = include_str!("../../../configs/trivy_conf
 
 const ZIZMOR_DEFAULT_PERSONA: &str = include_str!("../../../configs/zizmor/config.txt");
 
-fn copy_layout(from: &Path, to: &Path) -> Result<()> {
+fn copy_layout(from: &Path, to: &Path) -> IoResult<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
@@ -691,7 +691,7 @@ fn copy_layout(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-fn digest_of<'a>(value: &'a serde_json::Value, what: &str) -> Result<&'a str> {
+fn digest_of<'a>(value: &'a serde_json::Value, what: &str) -> IoResult<&'a str> {
     value
         .get("digest")
         .and_then(serde_json::Value::as_str)
@@ -711,7 +711,7 @@ fn invalid(detail: String) -> Error {
     Error::new(ErrorKind::InvalidData, detail)
 }
 
-fn layout_blob(layout: &Path, digest: &str) -> Result<(String, PathBuf)> {
+fn layout_blob(layout: &Path, digest: &str) -> IoResult<(String, PathBuf)> {
     let hex = digest
         .strip_prefix("sha256:")
         .filter(|hex| !hex.is_empty() && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
@@ -722,8 +722,8 @@ fn layout_blob(layout: &Path, digest: &str) -> Result<(String, PathBuf)> {
     ))
 }
 
-fn layout_to_docker_archive(layout: &Path, archive: &Path) -> Result<()> {
-    let read_json = |path: &Path| -> Result<serde_json::Value> {
+fn layout_to_docker_archive(layout: &Path, archive: &Path) -> IoResult<()> {
+    let read_json = |path: &Path| -> IoResult<serde_json::Value> {
         serde_json::from_slice(&fs::read(path)?)
             .map_err(|err| invalid(format!("{}: {err}", path.display())))
     };
@@ -764,7 +764,7 @@ fn layout_to_docker_archive(layout: &Path, archive: &Path) -> Result<()> {
             .iter()
             .map(|layer| digest_of(layer, "layer").and_then(|digest| layout_blob(layout, digest)))
             .map(|member| member.map(|(name, _)| name))
-            .collect::<Result<Vec<_>>>()?,
+            .collect::<IoResult<Vec<_>>>()?,
     }])
     .to_string();
     let mut out = dx_archive::TarStream::new(BufWriter::new(File::create(archive)?));

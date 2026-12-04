@@ -136,13 +136,13 @@ mod tests {
     use super::*;
     use dx_test_scratch::scratch;
     use std::fs;
-    use std::os::unix::fs;
+    use std::os::unix::fs::symlink as unix_symlink;
 
     #[cfg(unix)]
     #[test]
     fn a_dangling_symlink_to_agents_is_never_written() {
         let dir = scratch("dx-claude-md-dangling-").unwrap();
-        fs::symlink(AGENTS, dir.path().join(FILE)).expect("link");
+        unix_symlink(AGENTS, dir.path().join(FILE)).expect("link");
         assert!(!write(dir.path()).expect("write"));
         assert!(!dir.path().join(AGENTS).exists());
     }
@@ -159,7 +159,7 @@ mod tests {
     fn a_symlink_to_agents_is_never_written() {
         let dir = scratch("dx-claude-md-link-").unwrap();
         put(dir.path(), AGENTS, "# Agents\n");
-        fs::symlink(AGENTS, dir.path().join(FILE)).expect("link");
+        unix_symlink(AGENTS, dir.path().join(FILE)).expect("link");
         assert_eq!(state(dir.path()).expect("state"), State::Linked);
         assert!(!write(dir.path()).expect("write"));
         assert_eq!(get(dir.path(), AGENTS), "# Agents\n");
@@ -170,7 +170,7 @@ mod tests {
     fn a_symlink_to_another_file_is_written_through() {
         let dir = scratch("dx-claude-md-other-").unwrap();
         put(dir.path(), "docs/memory.md", "# Memory\n");
-        fs::symlink("docs/memory.md", dir.path().join(FILE)).expect("link");
+        unix_symlink("docs/memory.md", dir.path().join(FILE)).expect("link");
         assert!(write(dir.path()).expect("write"));
         assert_eq!(
             get(dir.path(), "docs/memory.md"),

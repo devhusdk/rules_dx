@@ -126,7 +126,7 @@ impl fmt::Display for NotebookError {
     }
 }
 
-impl core::error::Error for NotebookError {}
+impl Error for NotebookError {}
 
 impl Node {
     fn span(&self) -> Span {

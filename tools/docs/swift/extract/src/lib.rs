@@ -125,9 +125,9 @@ impl fmt::Display for SwiftExtractError {
     }
 }
 
-impl core::error::Error for SwiftExtractError {
+impl Error for SwiftExtractError {
     #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
             Self::Sources(error) => Some(error),

@@ -7,7 +7,6 @@ use crate::usage;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, Language};
 use std::fs;
-use std::path::Path;
 use std::path::{Path, PathBuf};
 
 /// Missing dep.

@@ -3,7 +3,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_plan::args::Command;
 use dx_plan::plan::registry::{Consumer, aspects_for};
-use std::io::Result;
+use std::io::Result as IoResult;
 use std::path::Path;
 
 /// Build script.
@@ -382,7 +382,7 @@ pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<
 ///
 /// Returns an error when the operation fails.
 #[inline]
-pub fn stub_bundle(tool: &BundleTool, windows: bool) -> Result<Vec<u8>> {
+pub fn stub_bundle(tool: &BundleTool, windows: bool) -> IoResult<Vec<u8>> {
     let mut tar = dx_archive::TarWriter::new();
     let launcher = format!("bin/{}", tool.launcher);
     tar.add_file(

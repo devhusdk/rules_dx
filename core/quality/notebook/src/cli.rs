@@ -1,5 +1,5 @@
 use crate::{output_findings, strip_outputs};
-use std::io::Result;
+use std::io::Result as IoResult;
 
 const USAGE: &str = "usage: quality_notebook outputs [--fix] FILE...";
 
@@ -7,8 +7,8 @@ const USAGE: &str = "usage: quality_notebook outputs [--fix] FILE...";
 #[inline]
 pub fn run_cli(
     args: &[String],
-    read: &dyn Fn(&str) -> Result<Vec<u8>>,
-    write: &mut dyn FnMut(&str, &[u8]) -> Result<()>,
+    read: &dyn Fn(&str) -> IoResult<Vec<u8>>,
+    write: &mut dyn FnMut(&str, &[u8]) -> IoResult<()>,
     out: &mut dyn FnMut(&str),
     err: &mut dyn FnMut(&str),
 ) -> i32 {

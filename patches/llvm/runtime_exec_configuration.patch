@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/hermetic-llvm#1021
+Upstream: hermeticbuild/hermetic-llvm#1021, hermeticbuild/hermetic-llvm#1022
 
 diff --git a/tests/runtime_consumers/BUILD.bazel b/tests/runtime_consumers/BUILD.bazel
 new file mode 100644

@@ -1,14 +1,25 @@
+//! Crate root.
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 #![expect(
     clippy::disallowed_methods,
     reason = "runs local tools that exit on their own"
 )]
-
+use core::fmt::Display;
+use core::str::FromStr;
+use core::sync::atomic::AtomicI32;
+use core::sync::atomic::Ordering;
+use core::time::Duration;
 use std::collections::BTreeMap;
 use std::env;
-use std::io::{self, Read, Write};
+use std::ffi;
+use std::ffi::OsStr;
+use std::fs;
+use std::fs::File;
+use std::fs::OpenOptions;
+use std::io::{self, Read as _, Write};
+use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
-use std::time::Duration;
+use std::thread;
 
 const USAGE: &str = "\
 process_probe: a deterministic child for process tests.
@@ -77,55 +88,6 @@ const EXIT_ENV_SET: i32 = 71;
 #[cfg(unix)]
 const EXIT_BACKGROUND: i32 = 3;
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one field per command-line switch"
-)]
-#[derive(Debug, Default)]
-struct Plan {
-    exit_code: i32,
-    stdout_bytes: usize,
-    stderr_bytes: usize,
-    stdout_text: Vec<u8>,
-    stderr_text: Vec<u8>,
-    sleep: Duration,
-    gate: Option<String>,
-    required: Vec<(String, Option<String>)>,
-    forbidden: Vec<String>,
-    print_env: Vec<String>,
-    print_env_all: bool,
-    print_argv: bool,
-    print_cwd: bool,
-    print_exe: bool,
-    spawn_descendant: bool,
-    detached_descendant: bool,
-    descendant_own_group: bool,
-    descendant_exit: i32,
-    descendant_sleep_ms: u64,
-    descendant_stdout_bytes: usize,
-    descendant_marker: Option<String>,
-    marker: Option<String>,
-    alive_lock: Option<String>,
-    descendant_alive_lock: Option<String>,
-    nested_server_lock: Option<String>,
-    descendant_gate: Option<String>,
-    raise_signal: Option<i32>,
-    count_sigint: Option<String>,
-    descendant_count_sigint: Option<String>,
-    require_foreground: bool,
-    ctrl_c_console: Option<u32>,
-    ignore_console_ctrl: bool,
-}
-
-fn count<T: std::str::FromStr>(value: &str, flag: &str) -> Result<T, String>
-where
-    T::Err: std::fmt::Display,
-{
-    value
-        .parse::<T>()
-        .map_err(|error| format!("{flag} needs a number, got {value}: {error}"))
-}
-
 const VALUE_FLAGS: &[&str] = &[
     "--exit-code",
     "--stdout-bytes",
@@ -164,6 +126,64 @@ const SWITCH_FLAGS: &[&str] = &[
     "--ignore-console-ctrl",
 ];
 
+#[cfg(unix)]
+static SIGINT_LOG: AtomicI32 = AtomicI32::new(-1);
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one field per command-line switch"
+)]
+#[derive(Debug, Default)]
+struct Plan {
+    alive_lock: Option<String>,
+    count_sigint: Option<String>,
+    ctrl_c_console: Option<u32>,
+    descendant_alive_lock: Option<String>,
+    descendant_count_sigint: Option<String>,
+    descendant_exit: i32,
+    descendant_gate: Option<String>,
+    descendant_marker: Option<String>,
+    descendant_own_group: bool,
+    descendant_sleep_ms: u64,
+    descendant_stdout_bytes: usize,
+    detached_descendant: bool,
+    exit_code: i32,
+    forbidden: Vec<String>,
+    gate: Option<String>,
+    ignore_console_ctrl: bool,
+    marker: Option<String>,
+    nested_server_lock: Option<String>,
+    print_argv: bool,
+    print_cwd: bool,
+    print_env: Vec<String>,
+    print_env_all: bool,
+    print_exe: bool,
+    raise_signal: Option<i32>,
+    require_foreground: bool,
+    required: Vec<(String, Option<String>)>,
+    sleep: Duration,
+    spawn_descendant: bool,
+    stderr_bytes: usize,
+    stderr_text: Vec<u8>,
+    stdout_bytes: usize,
+    stdout_text: Vec<u8>,
+}
+
+struct Failure {
+    code: i32,
+    message: String,
+}
+
+fn count<T>(value: &str, flag: &str) -> Result<T, String>
+where
+    T::Err: Display,
+    T: FromStr,
+{
+    value
+        .parse::<T>()
+        .map_err(|error| format!("{flag} needs a number, got {value}: {error}"))
+}
+
 fn non_empty(value: &str, flag: &str, what: &str) -> Result<String, String> {
     if value.is_empty() {
         return Err(format!("{flag} needs {what}"));
@@ -173,7 +193,7 @@ fn non_empty(value: &str, flag: &str, what: &str) -> Result<String, String> {
 
 fn exit_status(value: &str, flag: &str) -> Result<i32, String> {
     let code: i32 = count(value, flag)?;
-    if !(0..=255).contains(&code) {
+    if !(0i32..=255i32).contains(&code) {
         return Err(format!("{flag} needs 0-255, got {value}"));
     }
     Ok(code)
@@ -266,10 +286,10 @@ fn write_zeros(out: &mut impl Write, count: usize) -> io::Result<()> {
 }
 
 fn env_value(name: &str) -> String {
-    match env::var_os(name) {
-        Some(value) => value.to_string_lossy().into_owned(),
-        None => "<unset>".to_owned(),
-    }
+    env::var_os(name).map_or_else(
+        || "<unset>".to_owned(),
+        |value| value.to_string_lossy().into_owned(),
+    )
 }
 
 fn write_report(plan: &Plan, out: &mut impl Write) -> io::Result<()> {
@@ -374,19 +394,19 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
 }
 
 fn wait_for_lock(path: &str) -> Result<(), String> {
-    dx_test_wait::path_appears(std::path::Path::new(path), Duration::from_secs(10))
+    dx_test_wait::path_appears(Path::new(path), Duration::from_secs(10))
         .map_err(|error| format!("the descendant never took {path}: {error}"))
 }
 
-fn hold_alive_lock(path: &str) -> io::Result<std::fs::File> {
+fn hold_alive_lock(path: &str) -> io::Result<File> {
     let staging = format!("{path}.staging");
-    let file = std::fs::OpenOptions::new()
+    let file = OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&staging)?;
     file.try_lock().map_err(io::Error::other)?;
-    std::fs::rename(&staging, path)?;
+    fs::rename(&staging, path)?;
     Ok(file)
 }
 
@@ -396,7 +416,7 @@ fn start_descendant(plan: &Plan) -> Result<i32, Failure> {
 
 #[cfg(unix)]
 fn own_group(command: &mut Command) -> Result<(), String> {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
     command.process_group(0);
     Ok(())
 }
@@ -419,16 +439,13 @@ fn own_group(_command: &mut Command) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-static SIGINT_LOG: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
-
-#[cfg(unix)]
 #[expect(unsafe_code, reason = "a signal handler calls libc write")]
 extern "C" fn count_sigint(_signo: i32) {
     // SAFETY: the declaration matches the libc signature of write.
     unsafe extern "C" {
-        fn write(fd: i32, buf: *const std::ffi::c_void, count: usize) -> isize;
+        fn write(fd: i32, buf: *const ffi::c_void, count: usize) -> isize;
     }
-    let fd = SIGINT_LOG.load(std::sync::atomic::Ordering::SeqCst);
+    let fd = SIGINT_LOG.load(Ordering::SeqCst);
     // SAFETY: fd is the open log descriptor stored at startup and the buffer is one byte.
     unsafe {
         write(fd, b"I".as_ptr().cast(), 1);
@@ -438,23 +455,23 @@ extern "C" fn count_sigint(_signo: i32) {
 #[cfg(unix)]
 #[expect(unsafe_code, reason = "installing a handler needs libc signal")]
 fn start_counting_sigint(path: &str) -> io::Result<()> {
-    use std::os::fd::IntoRawFd;
+    use std::os::fd::IntoRawFd as _;
     // SAFETY: the declaration matches the libc signature of signal.
     unsafe extern "C" {
         fn signal(signo: i32, handler: usize) -> usize;
     }
     const SIGINT: i32 = 2;
     let staging = format!("{path}.staging");
-    let log = std::fs::OpenOptions::new()
+    let log = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&staging)?;
-    SIGINT_LOG.store(log.into_raw_fd(), std::sync::atomic::Ordering::SeqCst);
+    SIGINT_LOG.store(log.into_raw_fd(), Ordering::SeqCst);
     // SAFETY: count_sigint is an extern C handler that only calls write.
     unsafe {
         signal(SIGINT, count_sigint as *const () as usize);
     }
-    std::fs::rename(&staging, path)
+    fs::rename(&staging, path)
 }
 
 #[cfg(unix)]
@@ -463,13 +480,13 @@ fn start_counting_sigint(path: &str) -> io::Result<()> {
     reason = "terminal process group queries have no safe std API"
 )]
 fn holds_terminal() -> bool {
-    use std::os::fd::AsRawFd;
+    use std::os::fd::AsRawFd as _;
     // SAFETY: the declarations match the libc signatures of tcgetpgrp and getpgrp.
     unsafe extern "C" {
         fn tcgetpgrp(fd: i32) -> i32;
         fn getpgrp() -> i32;
     }
-    let Ok(tty) = std::fs::File::open("/dev/tty") else {
+    let Ok(tty) = File::open("/dev/tty") else {
         return false;
     };
     // SAFETY: tty is an open descriptor for the duration of the call.
@@ -493,18 +510,10 @@ fn raise_signal(signo: i32) {
 
 fn sleep_until_gate(plan: &Plan) {
     let Some(gate) = &plan.gate else {
-        std::thread::sleep(plan.sleep);
+        thread::sleep(plan.sleep);
         return;
     };
-    drop(dx_test_wait::path_appears(
-        std::path::Path::new(gate),
-        plan.sleep,
-    ));
-}
-
-struct Failure {
-    code: i32,
-    message: String,
+    drop(dx_test_wait::path_appears(Path::new(gate), plan.sleep));
 }
 
 fn fail(code: i32, message: &str) -> Failure {
@@ -523,7 +532,7 @@ fn plain_cwd() -> io::Result<String> {
     Ok(cwd.to_string_lossy().into_owned())
 }
 
-fn run_logged_call(log: &std::ffi::OsStr) -> Result<i32, Failure> {
+fn run_logged_call(log: &OsStr) -> Result<i32, Failure> {
     let mut record = String::new();
     let written = plain_cwd().and_then(|cwd| {
         record.push_str(&cwd);
@@ -532,7 +541,7 @@ fn run_logged_call(log: &std::ffi::OsStr) -> Result<i32, Failure> {
             record.push_str(&arg.to_string_lossy());
             record.push('\n');
         }
-        std::fs::write(log, record.as_bytes())?;
+        fs::write(log, record.as_bytes())?;
         let mut out = io::stdout().lock();
         out.write_all(env_value_or_empty(CALL_STDOUT).as_bytes())?;
         out.flush()?;
@@ -565,7 +574,7 @@ fn env_value_or_empty(name: &str) -> String {
         .unwrap_or_default()
 }
 
-fn run_fake_bazel(dir: &std::path::Path) -> Result<i32, Failure> {
+fn run_fake_bazel(dir: &Path) -> Result<i32, Failure> {
     let args: Vec<String> = env::args().skip(1).collect();
     let verb = args.iter().find(|arg| *arg == "build" || *arg == "run");
     let Some(verb) = verb else {
@@ -575,14 +584,14 @@ fn run_fake_bazel(dir: &std::path::Path) -> Result<i32, Failure> {
         .map_err(|message| fail(EXIT_OUTPUT, &message))
 }
 
-fn fake_bazel_launch(dir: &std::path::Path, app: bool, args: &str) -> Result<i32, String> {
-    let launches = std::fs::read_dir(dir)
+fn fake_bazel_launch(dir: &Path, app: bool, args: &str) -> Result<i32, String> {
+    let launches = fs::read_dir(dir)
         .map_err(|err| format!("cannot read {}: {err}", dir.display()))?
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("start-"))
         .count();
     let n = launches + 1;
-    std::fs::write(dir.join(format!("start-{n}")), args)
+    fs::write(dir.join(format!("start-{n}")), args)
         .map_err(|err| format!("cannot record the launch: {err}"))?;
     if !app {
         return Ok(0);
@@ -689,7 +698,7 @@ fn main() -> ExitCode {
 
 fn run() -> Result<i32, Failure> {
     if let Some(dir) = env::var_os(BAZEL_DIR).filter(|dir| !dir.is_empty()) {
-        return run_fake_bazel(std::path::Path::new(&dir));
+        return run_fake_bazel(Path::new(&dir));
     }
     if let Some(log) = env::var_os(CALL_LOG).filter(|log| !log.is_empty()) {
         return run_logged_call(&log);
@@ -772,7 +781,7 @@ fn run() -> Result<i32, Failure> {
         exit_code = start_descendant(&plan)?;
     }
     if let Some(marker) = &plan.marker
-        && let Err(error) = std::fs::write(marker, b"finished\n")
+        && let Err(error) = fs::write(marker, b"finished\n")
     {
         return Err(fail(
             EXIT_OUTPUT,

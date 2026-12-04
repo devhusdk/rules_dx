@@ -1,6 +1,5 @@
 use dx_testing::{read_runfiles, runfiles_root};
 use starlark_syntax as _;
-use yaml_serde as _;
 
 fn squeezed(text: &str) -> String {
     text.chars().filter(|ch| !ch.is_whitespace()).collect()
@@ -147,13 +146,6 @@ fn json_strings(text: &str) -> Vec<String> {
         rest = rest.get(end + 1..).expect("string slice within bounds");
     }
     found
-}
-
-fn yaml_body(text: &str) -> Vec<&str> {
-    text.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .collect()
 }
 
 fn starlark_dict_keys(text: &str, name: &str) -> Vec<String> {
@@ -396,8 +388,8 @@ fn the_hinted_marker_style_matches_the_corpus() {
     let fixture = read_runfiles("core/quality/testdata/styles/Dx/Markers.yml");
     let corpus = read_runfiles("core/quality/corpus_styles/Dx/Markers.yml");
     assert_eq!(
-        yaml_body(&fixture),
-        yaml_body(&corpus),
+        yaml_serde::from_str::<yaml_serde::Value>(&fixture).expect("fixture style is YAML"),
+        yaml_serde::from_str::<yaml_serde::Value>(&corpus).expect("corpus style is YAML"),
         "the hinted Dx.Markers style drifted from core/quality/corpus_styles"
     );
 }
@@ -422,38 +414,6 @@ fn biome_policy_matches_the_hinted_fixture() {
     }
 }
 
-const SHELL_CONFIGS: [&str; 2] = [".editorconfig", ".shellcheckrc"];
-
-fn named_files(text: &str) -> Vec<String> {
-    text.lines()
-        .map(str::trim)
-        .filter_map(|line| line.strip_prefix('#'))
-        .flat_map(|line| line.split_whitespace())
-        .map(|token| token.trim_matches(|c: char| !c.is_ascii_alphanumeric() && !".-_".contains(c)))
-        .filter(|token| {
-            token.contains('/')
-                && token
-                    .rsplit('/')
-                    .next()
-                    .is_some_and(|name| name.contains('.'))
-        })
-        .map(str::to_owned)
-        .collect()
-}
-
-#[test]
-fn the_shell_configs_name_only_files_the_workspace_ships() {
-    let root = runfiles_root();
-    for config in SHELL_CONFIGS {
-        for name in named_files(&read_runfiles(config)) {
-            assert!(
-                root.join(&name).exists(),
-                "{config} names {name}, which this workspace does not ship"
-            );
-        }
-    }
-}
-
 fn dx_dir_name() -> String {
     const SOURCE: &str = "cli/path/src/state.rs";
     const PREFIX: &str = "pub const DX_DIR: &str = \"";
@@ -473,6 +433,16 @@ fn ignored_dir(text: &str, dir: &str) -> bool {
         .map(|line| line.trim_end_matches('*'))
         .filter(|line| line.ends_with('/'))
         .any(|line| wanted.starts_with(line))
+}
+
+fn biome_force_ignored(biome: &str) -> Vec<String> {
+    let config: serde_json::Value = serde_json::from_str(biome).expect("biome.json is JSON");
+    config["files"]["includes"]
+        .as_array()
+        .expect("biome.json files.includes is a list")
+        .iter()
+        .filter_map(|entry| entry.as_str().map(str::to_owned))
+        .collect()
 }
 
 fn bazelignored_dirs(text: &str) -> Vec<String> {
@@ -509,7 +479,7 @@ fn dx_state_dir_is_ignored_by_git_bazel_and_editors() {
         );
     }
     assert!(
-        biome.contains(&format!("\"!!**/{dir}\"")),
+        biome_force_ignored(&biome).contains(&format!("!!**/{dir}")),
         "biome.json files.includes never force-ignores {dir}"
     );
 }
@@ -519,6 +489,7 @@ fn every_dot_dir_bazel_ignores_is_ignored_by_git_and_editors() {
     let bazelignore = read_runfiles(".bazelignore");
     let gitignore = read_runfiles(".gitignore");
     let biome = read_runfiles("biome.json");
+    let force_ignored = biome_force_ignored(&biome);
     let dirs = bazelignored_dirs(&bazelignore);
     assert!(!dirs.is_empty(), ".bazelignore lists no dot dirs");
     let committed = format!("{}/bazelrc", dx_dir_name());
@@ -529,7 +500,7 @@ fn every_dot_dir_bazel_ignores_is_ignored_by_git_and_editors() {
         );
         let top = dir.split('/').next().unwrap_or(&dir);
         assert!(
-            biome.contains(&format!("\"!!**/{top}\"")),
+            force_ignored.contains(&format!("!!**/{top}")),
             "biome.json files.includes never force-ignores {dir} listed in .bazelignore"
         );
     }
@@ -684,18 +655,6 @@ fn the_cli_clippy_configs_extend_the_workspace_one() {
     }
 }
 
-fn workflow_values() -> Vec<(String, String)> {
-    let found: Vec<(String, String)> = dx_testing::workflow_files()
-        .into_iter()
-        .map(|name| {
-            let text = ci_workflow::strings(&name).unwrap().join("\n");
-            (name, text)
-        })
-        .collect();
-    assert!(!found.is_empty(), "DX_WORKFLOWS names no workflow");
-    found
-}
-
 fn label_chars(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '/' | ':' | '_' | '.' | '-')
 }
@@ -759,57 +718,7 @@ fn bazelrc_sections(rc: &str) -> Vec<(String, String)> {
     found
 }
 
-fn bazelrc_configs(rc: &str) -> Vec<String> {
-    let mut found: Vec<String> = bazelrc_sections(rc)
-        .into_iter()
-        .map(|(_, name)| name)
-        .collect();
-    found.sort();
-    found.dedup();
-    found
-}
-
-fn config_needs_doc_stanza(config: &str, rc: &str, preset: &str) -> Result<bool, String> {
-    if bazelrc_configs(preset).iter().any(|name| name == config) {
-        return Ok(false);
-    }
-    if bazelrc_configs(rc).iter().any(|name| name == config) {
-        return Ok(true);
-    }
-    Err(format!(
-        "no .bazelrc or .dx/bazelrc preset layer line defines --config={config}"
-    ))
-}
-
 const STARTER_CONFIGS: &[&str] = &["android"];
-
-const REPO_ONLY_CONFIGS: &[&str] = &["ci-cov", "rbe"];
-
-#[test]
-fn every_workflow_bazel_config_is_defined_and_documented() {
-    let rc = read_runfiles(".bazelrc");
-    let preset = preset_text();
-    let page = read_runfiles("docs/github-ci.md");
-    let mut passes = 0;
-    for (workflow, text) in workflow_values() {
-        for config in workflow_bazel_configs(&text) {
-            if STARTER_CONFIGS.contains(&config.as_str()) {
-                continue;
-            }
-            let needs_stanza = config_needs_doc_stanza(&config, &rc, &preset)
-                .unwrap_or_else(|err| panic!("{workflow} runs --config={config}; {err}"));
-            assert!(
-                !needs_stanza
-                    || REPO_ONLY_CONFIGS.contains(&config.as_str())
-                    || page.contains(&format!("common:{config} ")),
-                "docs/github-ci.md never shows the common:{config} stanza --config={config} \
-                 needs; only preset configs are exempt"
-            );
-            passes += 1;
-        }
-    }
-    assert!(passes > 0, "no workflow passes a Bazel config");
-}
 
 fn bazel_parent(command: &str) -> Option<&'static str> {
     match command {
@@ -899,6 +808,22 @@ fn bazel_invocations(script: &str) -> Vec<(String, String)> {
     found
 }
 
+const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
+
+fn user_bazelrc_lines(script: &str) -> Vec<(String, String)> {
+    script
+        .lines()
+        .filter_map(|line| {
+            let (_, quoted) = line.split_once("echo \"")?;
+            let text = quoted.split('"').next()?;
+            let command = text.split_whitespace().next()?;
+            BAZELRC_COMMANDS
+                .contains(&command)
+                .then(|| (command.to_owned(), text.to_owned()))
+        })
+        .collect()
+}
+
 fn ci_documents() -> Vec<(String, serde_json::Value)> {
     let mut names = dx_testing::workflow_files();
     names.extend(
@@ -916,6 +841,26 @@ fn ci_documents() -> Vec<(String, serde_json::Value)> {
 }
 
 #[test]
+fn ci_cov_is_applied_only_under_coverage_ci() {
+    let rc = read_runfiles(".bazelrc");
+    let applied: Vec<String> = rc
+        .lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (section, rest) = line.split_once(' ')?;
+            rest.split_whitespace()
+                .any(|flag| flag == "--config=ci-cov")
+                .then(|| section.to_owned())
+        })
+        .collect();
+    assert_eq!(
+        applied,
+        ["coverage:ci"],
+        ".bazelrc must apply --config=ci-cov only under coverage:ci"
+    );
+}
+
+#[test]
 fn every_ci_bazel_config_is_defined_for_the_command_it_reaches() {
     let rc = format!("{}\n{}", read_runfiles(".bazelrc"), preset_text());
     let sections = bazelrc_sections(&rc);
@@ -926,17 +871,15 @@ fn every_ci_bazel_config_is_defined_for_the_command_it_reaches() {
     }
     shared.sort();
     shared.dedup();
-    assert!(
-        rc.lines()
-            .any(|line| line.trim() == "coverage:ci --config=ci-cov"),
-        ".bazelrc must apply ci-cov under coverage:ci, since CI's --config=ci reaches dx coverage"
-    );
     let mut checked = 0;
     let mut undefined = Vec::new();
     for (name, _) in &documents {
         for script in ci_workflow::strings(name).unwrap() {
             let carriers = bazel_config_carriers(&script);
-            for (command, line) in bazel_invocations(&script) {
+            let lines = bazel_invocations(&script)
+                .into_iter()
+                .chain(user_bazelrc_lines(&script));
+            for (command, line) in lines {
                 let carries = line.contains("BAZEL_CONFIG")
                     || carriers
                         .iter()

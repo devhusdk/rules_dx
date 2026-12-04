@@ -123,13 +123,9 @@ public final class ScalacCheck {
       Map<String, String> names = new LinkedHashMap<>();
       int index = 0;
       for (String srcjar : srcjars) {
-        inputs.addAll(
-            Diagnostics.extract(
-                srcjar,
-                Files.createDirectory(work.resolve("srcjar" + index++)),
-                names,
-                ".scala",
-                ".java"));
+        Path extracted = Files.createDirectory(work.resolve("srcjar" + index));
+        index++;
+        inputs.addAll(Diagnostics.extract(srcjar, extracted, names, ".scala", ".java"));
       }
       List<String> args = new ArrayList<>(options);
       args.addAll(List.of("-d", classes.toString()));

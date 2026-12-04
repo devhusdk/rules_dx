@@ -111,14 +111,9 @@ public final class KotlincCheck {
       Map<String, String> names = new LinkedHashMap<>();
       int index = 0;
       for (String srcjar : srcjars) {
-        inputs.addAll(
-            Diagnostics.extract(
-                srcjar,
-                Files.createDirectory(work.resolve("srcjar" + index++)),
-                names,
-                ".kt",
-                ".kts",
-                ".java"));
+        Path extracted = Files.createDirectory(work.resolve("srcjar" + index));
+        index++;
+        inputs.addAll(Diagnostics.extract(srcjar, extracted, names, ".kt", ".kts", ".java"));
       }
       List<String> args = new ArrayList<>(options);
       args.addAll(List.of("-no-stdlib", "-no-reflect", "-d", classes.toString()));

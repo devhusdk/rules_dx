@@ -1718,6 +1718,10 @@ pub fn notice_verify_files(
     Ok(format!("notice OK: {} entries bundled\n", entries.len()))
 }
 
+// The unit-test target links every dev-dependency; only bcr_templates_test uses yaml_serde.
+#[cfg(test)]
+use yaml_serde as _;
+
 #[cfg(test)]
 #[path = "release_lib_tests.rs"]
 mod tests;

@@ -2787,7 +2787,6 @@ use_repo(python_interpreters, "python_interpreters")
 python = use_extension("@rules_python//python/extensions:python.bzl", "python", dev_dependency = True)
 python.toolchain(python_version = "3.12")
 
-# dx_python creates the python_3_12_* interpreter repos, so rules_py's python_interpreters adds no 3.12 toolchains.
 dx_python = use_extension("//python:extensions.bzl", "python")
 use_repo(
     dx_python,
@@ -2947,6 +2946,8 @@ register_toolchains("@dx_rust_musl_toolchains//:all")
 register_toolchains("@dx_rust_msvc_toolchains//:all")
 
 register_toolchains("@dx_rustfmt_toolchains//:all")
+
+register_toolchains("@rust_toolchains//:all")
 
 register_toolchains("@dx_rust_toolchains//:all")
 

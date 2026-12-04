@@ -17,8 +17,11 @@ diff --git a/cargo/BUILD.bazel b/cargo/BUILD.bazel
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -48,10 +48,6 @@
- rust.toolchain(edition = "2021")
+@@ -46,12 +46,8 @@
+ 
+ rust = use_extension("//rust:extensions.bzl", "rust")
+-rust.toolchain(edition = "2021")
++rust.toolchain(versions = [])
  use_repo(rust, "rust_toolchains")
  
 -register_toolchains(

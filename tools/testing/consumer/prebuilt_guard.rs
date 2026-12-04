@@ -14,7 +14,7 @@ pub const PREBUILT_HUB_REPO: &str = "rules_dx++dx_prebuilt+dx_prebuilt";
 
 pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
-pub const UPSTREAM_RUSTFMT_REPO: &str = "rules_rust++rust+rustfmt_";
+pub const UPSTREAM_RUST_REPO: &str = "rules_rust++rust+";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Allowlist {
@@ -403,12 +403,12 @@ fn cquery_repos(cquery: &str) -> BTreeSet<&str> {
         .collect()
 }
 
-pub fn upstream_rustfmt_repos(cquery: &str) -> Vec<String> {
+pub fn upstream_rust_repos(cquery: &str) -> Vec<String> {
     cquery_repos(cquery)
         .into_iter()
-        .filter(|repo| repo.starts_with(UPSTREAM_RUSTFMT_REPO))
+        .filter(|repo| repo.starts_with(UPSTREAM_RUST_REPO))
         .map(|repo| {
-            format!("resolves rules_rust's own rustfmt instead of the rules_dx pin: @@{repo}")
+            format!("resolves rules_rust's own toolchain instead of the rules_dx hub: @@{repo}")
         })
         .collect()
 }
@@ -480,14 +480,15 @@ mod tests {
     }
 
     #[test]
-    fn rules_rust_rustfmt_repos_are_reported() {
+    fn rules_rust_toolchain_repos_are_reported() {
         let cquery = "rustfmt_toolchain rule @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
                       rustfmt_toolchain rule @@rules_dx++rust_toolchains+rustfmt_1.99.1__x86_64-unknown-linux-gnu_tools//:rustfmt_toolchain (abc)\n\
                       rust_toolchain rule @@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain (abc)\n";
         assert_eq!(
-            upstream_rustfmt_repos(cquery),
+            upstream_rust_repos(cquery),
             [
-                "resolves rules_rust's own rustfmt instead of the rules_dx pin: @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools"
+                "resolves rules_rust's own toolchain instead of the rules_dx hub: @@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools",
+                "resolves rules_rust's own toolchain instead of the rules_dx hub: @@rules_rust++rust+rustfmt_nightly-2026-01-01__x86_64-unknown-linux-gnu_tools",
             ]
         );
     }

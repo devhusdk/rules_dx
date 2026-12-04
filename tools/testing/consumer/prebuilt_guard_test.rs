@@ -43,7 +43,7 @@ use prebuilt_guard::{
     compiled_binaries, drop_jar_launchers, drop_rule_set_repos, foreign_docs_labels, guard_aspects,
     jvm_sources_query, missing_target_repos, problems, release_platform, resolver_roots,
     stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
-    upstream_rustfmt_repos, wrapper_build, wrapper_bzl,
+    upstream_rust_repos, wrapper_build, wrapper_bzl,
 };
 
 /// The consumer languages whose fixture roots the jar tools.
@@ -343,7 +343,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let mut problems = problems(&found, &list.labels_for(&langs));
     problems.extend(stale_repos(&rule_set_repos, &matched_repos));
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
-    problems.extend(upstream_rustfmt_repos(&run.stdout));
+    problems.extend(upstream_rust_repos(&run.stdout));
     if let [lang] = langs.as_slice()
         && let Some((_, fragments)) = DOCS_FOREIGN.iter().find(|(name, _)| name == lang)
     {

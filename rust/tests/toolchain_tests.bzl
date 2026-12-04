@@ -8,10 +8,10 @@ load("//rust/private/toolchain:hub.bzl", "EXEC_TRIPLES", "crate_triples", "targe
 _AT = "@"
 
 EXPECTED_IDENTITY_OBSERVATIONS = """subject //rust/tests:identity_under_test
-field clippy.owner=""" + _AT + """@+rust_toolchains+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:clippy_toolchain
-field clippy.path=external/+rust_toolchains+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools/clippy_toolchain/bin/clippy-driver
-field rustc.owner=""" + _AT + """@+rust_toolchains+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain
-field rustc.path=external/+rust_toolchains+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools/rust_toolchain/bin/rustc
+field clippy.owner=""" + _AT + """@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:clippy_toolchain
+field clippy.path=external/rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools/clippy_toolchain/bin/clippy-driver
+field rustc.owner=""" + _AT + """@rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain
+field rustc.path=external/rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__stable_tools/rust_toolchain/bin/rustc
 field rustfmt.owner=""" + _AT + """@+rust_toolchains+rustfmt_""" + RUSTFMT_VERSION + """__x86_64-unknown-linux-gnu_tools//:bin/rustfmt
 field rustfmt.path=external/+rust_toolchains+rustfmt_""" + RUSTFMT_VERSION + """__x86_64-unknown-linux-gnu_tools/bin/rustfmt
 aspect_field aspect_seen=True

@@ -180,7 +180,7 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
             &|harness| {
                 write_demo_license(harness, "MIT");
                 let mut policy = "schema_version = 1\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n".to_owned();
-                if let Some(texts) = &texts {
+                if let Some(texts) = texts.as_ref() {
                     policy.push_str(&format!("texts = [{texts}]\n"));
                 }
                 harness.write_source("license.toml", &policy);

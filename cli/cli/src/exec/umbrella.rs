@@ -274,7 +274,7 @@ impl PhaseCollector {
 
     fn cleanup(&self) {
         for phase in &self.phases {
-            if let Some(capture) = &phase.capture {
+            if let Some(capture) = phase.capture.as_ref() {
                 super::remove_scratch(&capture.path);
             }
         }

@@ -65,7 +65,7 @@ impl Runner for AuditRunner {
                 .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
                 .collect(),
         );
-        if let Some(sarif) = &self.sarif {
+        if let Some(sarif) = self.sarif.as_ref() {
             for (index, arg) in argv.iter().enumerate() {
                 if arg == "--report-path"
                     && let Some(path) = argv.get(index.saturating_add(1))
@@ -82,7 +82,7 @@ impl Runner for AuditRunner {
             fs::create_dir_all(&db).expect("fake trivy db");
             fs::write(db.join("metadata.json"), "{}").expect("fake trivy metadata");
         }
-        if let Some(report) = &self.trivy_report {
+        if let Some(report) = self.trivy_report.as_ref() {
             for (index, arg) in argv.iter().enumerate() {
                 if arg == "--output"
                     && let Some(path) = argv.get(index.saturating_add(1))

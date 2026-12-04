@@ -344,7 +344,7 @@ impl Report {
                 lines.push("dx: downloaded unknown (Bazel reported no network usage)".to_owned());
             }
         }
-        if let Some(totals) = &self.totals {
+        if let Some(totals) = self.totals.as_ref() {
             if let Some(heap) = totals.peak_heap_bytes {
                 lines.push(format!("dx: peak heap {}", megabytes(heap)));
             }

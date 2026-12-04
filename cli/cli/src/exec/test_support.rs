@@ -484,7 +484,7 @@ impl Harness {
     }
 
     pub(crate) fn runner(&self) -> FakeRunner {
-        if let Some(lines) = &self.raw_bep {
+        if let Some(lines) = self.raw_bep.as_ref() {
             let mut lines = lines.clone();
             if !self.unterminated_bep {
                 lines.push(self.last_event());
@@ -811,14 +811,14 @@ impl Runner for FakeRunner {
             .iter()
             .find_map(|(key, value)| (*key == GENERATE_ENV_INTENDED).then_some(*value))
         {
-            if let Some(witness) = &self.intended {
+            if let Some(witness) = self.intended.as_ref() {
                 std::fs::write(path, witness)?;
             }
             if let Some(code) = self.generate_code {
                 return Ok(ChildStatus::exited(code));
             }
         }
-        if let Some(lock) = &self.recorded_lock
+        if let Some(lock) = self.recorded_lock.as_ref()
             && bazel_subcommand(argv) == Some("mod")
             && let Some(mode) = argv
                 .iter()

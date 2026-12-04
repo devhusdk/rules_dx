@@ -49,7 +49,7 @@ pub(in crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
         ..
     } = env;
     let bazel_clean = bazel_clean_argv(invocation);
-    if let Some(argv) = &bazel_clean
+    if let Some(argv) = bazel_clean.as_ref()
         && let Some(reason) =
             bazel::refusal(workspace, argv.get(1..).unwrap_or_default())
     {
@@ -104,7 +104,7 @@ pub(in crate) fn execute_clean(invocation: &Invocation, env: Env<'_>) -> i32 {
             return exit;
         }
     }
-    if let Some(argv) = &bazel_clean {
+    if let Some(argv) = bazel_clean.as_ref() {
         match run_bazel_output(invocation.output, out, err, workspace, runner, argv, &[]) {
             Ok(0_i32) => {}
             Ok(code) => {

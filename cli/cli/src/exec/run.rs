@@ -928,7 +928,7 @@ impl Launcher<'_> {
             Ok(None) => return Some(withdrawn(invocation, out, err)),
             Err(exit) => return Some(exit),
         };
-        if let Some(trace) = &trace
+        if let Some(trace) = trace.as_ref()
             && let Err(exit) = super::workflow::announce_profile(
                 invocation,
                 self.workspace,

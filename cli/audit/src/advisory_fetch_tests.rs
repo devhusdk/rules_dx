@@ -166,7 +166,12 @@ fn an_unreachable_host_is_reported_with_its_url() {
         retries: 0,
         retry_delay_seconds: 1,
     };
-    let url = "https://127.0.0.1:1/all.zip".to_owned();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .expect("bind")
+        .local_addr()
+        .expect("addr")
+        .port();
+    let url = format!("https://127.0.0.1:{port}/all.zip");
     let result = fetch_many_with(&[(url.clone(), dir.path().join("all.zip"))], limits, 4);
     match result {
         Err(FetchError::Fetch { url: failed, .. }) => assert_eq!(failed, url),

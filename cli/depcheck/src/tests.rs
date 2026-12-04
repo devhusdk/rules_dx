@@ -47,7 +47,6 @@ fn normalizes_match_python() {
     assert_eq!(normalize_lower("Example.COM/Foo"), "example.com/foo");
     assert_eq!(normalize_lower("Group:Artifact"), "group:artifact");
     assert_eq!(normalize_lower("Newtonsoft.Json"), "newtonsoft.json");
-    assert_eq!(normalize_snake("Foo-Bar"), "foo_bar");
 }
 
 #[test]

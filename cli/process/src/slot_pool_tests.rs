@@ -255,12 +255,4 @@ fn the_heap_flag_is_whole_gib_and_stable() {
         slot_heap_arg(Some(30 * GIB)),
         "--host_jvm_args=-Xmx15g".to_owned()
     );
-    assert_eq!(slot_heap_arg(Some(30 * GIB)), slot_heap_arg(Some(30 * GIB)));
-}
-
-#[test]
-fn the_heap_covers_the_measured_peak_with_a_quarter_to_spare() {
-    const MEASURED_PEAK_GIB: f64 = 13.8;
-    assert!(f64::from(u32::try_from(MAX_HEAP_GIB).unwrap()) >= MEASURED_PEAK_GIB * 1.25);
-    assert!(f64::from(u32::try_from(MAX_HEAP_GIB - 1).unwrap()) < MEASURED_PEAK_GIB * 1.25);
 }

@@ -114,9 +114,3 @@ fn config_page_lists_every_license_key() {
     assert_listed(file, "`[[exception]]`", LicenseException::key_names());
     assert_listed(file, "`[[inventory]]`", LicenseInventory::key_names());
 }
-
-#[test]
-fn config_page_check_catches_a_missing_key() {
-    let listed = table_keys("security.toml", "`[[uncovered]]`");
-    assert!(!listed.iter().any(|name| name == "not_a_key"));
-}

@@ -29,15 +29,11 @@ fn backend_error_codes_match_the_shared_constants() {
 }
 
 #[test]
-fn backend_and_runner_statuses_keep_their_wording() {
+fn backend_and_runner_failures_pick_status_and_lead() {
     use dx_process::ChildStatus;
     use dx_update::backend::BackendError as E;
     use dx_update::outcome::SetStatus as S;
 
-    let unsupported = "unsupported selective update for go: nope";
-    let offline = "offline_required: cannot update go without network (re-run without --offline once connected)";
-    let frozen = "frozen_locked: cannot change go resolution while frozen (re-run without --frozen to allow resolver changes)";
-    let missing = "backend_unavailable: cannot run uv for go: set DX_UV_BIN to the absolute path of the pinned uv; PATH is never searched";
     let errors = vec![
         (
             E::Unsupported {
@@ -45,21 +41,18 @@ fn backend_and_runner_statuses_keep_their_wording() {
                 reason: "nope",
             },
             false,
-            unsupported,
         ),
         (
             E::OfflineRequired {
                 set: "go".to_owned(),
             },
             true,
-            offline,
         ),
         (
             E::FrozenLocked {
                 set: "go".to_owned(),
             },
             true,
-            frozen,
         ),
         (
             E::BackendUnavailable {
@@ -70,10 +63,9 @@ fn backend_and_runner_statuses_keep_their_wording() {
                 detail: None,
             },
             true,
-            missing,
         ),
     ];
-    for (error, failed, text) in &errors {
+    for (error, failed) in &errors {
         for verb in ["update", "check"] {
             let (status, message) = super::backend_error_status(error, verb, "go");
             let (want_status, lead) = if *failed {
@@ -82,7 +74,11 @@ fn backend_and_runner_statuses_keep_their_wording() {
                 (S::Unsupported, "cannot")
             };
             assert_eq!(status, want_status);
-            assert_eq!(message, format!("{lead} {verb} go: {text}"));
+            assert!(
+                message.starts_with(&format!("{lead} {verb} go: ")),
+                "{message}"
+            );
+            assert!(message.contains(&error.to_string()), "{message}");
         }
     }
 

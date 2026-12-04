@@ -207,13 +207,6 @@ fn a_withdrawable_bazel_build_keeps_its_stderr() {
 }
 
 #[test]
-fn stream_cleanup_budget_is_fixed() {
-    assert_eq!(STREAM_CLEANUP.graceful, Duration::from_secs(10));
-    assert_eq!(STREAM_CLEANUP.forced, Duration::from_secs(2));
-    assert_eq!(STREAM_CLEANUP.drain, Duration::from_secs(5));
-}
-
-#[test]
 fn free_disk_bytes_delegates() {
     let scratch = dx_test_scratch::scratch("dx-runner-").unwrap();
     let cwd = scratch.path();

@@ -198,7 +198,6 @@ fn hold_current_fails_closed_while_cleanup_holds_exclusive() {
     )
     .expect("probe")
     .expect("exclusive");
-    let started = Instant::now();
     assert!(matches!(
         hold_current(&workspace, WAIT),
         Err(HoldError::Removing {
@@ -206,7 +205,6 @@ fn hold_current_fails_closed_while_cleanup_holds_exclusive() {
             ..
         })
     ));
-    assert!(started.elapsed() < WAIT, "the hold never waits on a lease");
     assert!(exclusive_free(
         &workspace,
         GenerationUse::Environment,

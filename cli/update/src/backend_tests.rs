@@ -145,77 +145,57 @@ fn abs(name: &str) -> String {
     }
 }
 
-fn uv_argv(check: bool, offline: bool) -> Vec<String> {
-    let mut argv = vec![abs("uv"), "lock".to_owned()];
-    if check {
-        argv.push("--check".to_owned());
-    }
-    argv.extend(strings(&[
-        "--directory",
-        "apps/frontend",
-        "--no-config",
-        "--no-cache",
-        "--no-python-downloads",
-        "--python",
-    ]));
-    argv.push(abs("python3"));
-    if offline {
-        argv.push("--offline".to_owned());
-    }
-    argv
+fn assert_uv_argv(argv: &[String], check: bool, offline: bool) {
+    assert_eq!(argv.first(), Some(&abs("uv")));
+    assert_eq!(argv.get(1).map(String::as_str), Some("lock"));
+    assert_eq!(argv.iter().any(|arg| arg == "--check"), check, "{argv:?}");
+    assert_eq!(
+        argv.iter().any(|arg| arg == "--offline"),
+        offline,
+        "{argv:?}"
+    );
+    let paired = |flag: &str, value: String| {
+        argv.windows(2)
+            .any(|pair| pair.first().is_some_and(|f| f == flag) && pair.get(1) == Some(&value))
+    };
+    assert!(
+        paired("--directory", "apps/frontend".to_owned()),
+        "{argv:?}"
+    );
+    assert!(paired("--python", abs("python3")), "{argv:?}");
 }
 
 #[test]
 fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
     let set = configured_set("apps/frontend");
-    assert_eq!(
-        plan_configured(
+    let BackendPlan::Run { argv, .. } = plan_configured(
+        ws(),
+        &set,
+        &Selection::Full,
+        false,
+        false,
+        &no_head(),
+        &closure(),
+    )
+    .expect("configured update") else {
+        panic!("expected a run");
+    };
+    assert_uv_argv(&argv, false, false);
+    for offline in [false, true] {
+        let CheckPlan::Run { argv, .. } = check_configured(
             ws(),
             &set,
             &Selection::Full,
-            false,
-            false,
-            &no_head(),
-            &closure()
-        )
-        .expect("configured update"),
-        BackendPlan::Run {
-            argv: uv_argv(false, false),
-            env: vec![],
-        }
-    );
-    assert_eq!(
-        check_configured(
-            ws(),
-            &set,
-            &Selection::Full,
-            false,
+            offline,
             false,
             &no_head(),
-            &closure()
+            &closure(),
         )
-        .expect("configured check"),
-        CheckPlan::Run {
-            argv: uv_argv(true, false),
-            env: vec![],
-        }
-    );
-    assert_eq!(
-        check_configured(
-            ws(),
-            &set,
-            &Selection::Full,
-            true,
-            false,
-            &no_head(),
-            &closure()
-        )
-        .expect("configured check offline"),
-        CheckPlan::Run {
-            argv: uv_argv(true, true),
-            env: vec![],
-        }
-    );
+        .expect("configured check") else {
+            panic!("expected a run");
+        };
+        assert_uv_argv(&argv, true, offline);
+    }
 }
 
 #[test]

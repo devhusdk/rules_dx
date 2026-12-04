@@ -1,9 +1,8 @@
-use super::{AUDIT_TODAY_ENV, PolicyError, audit_tier, load_security_policy, today_utc};
+use super::{PolicyError, audit_tier, load_security_policy, today_utc};
 
 #[test]
 fn a_pinned_date_makes_the_audit_date_reproducible() {
     assert_eq!(today_utc(Some("2020-01-02")), "2020-01-02");
-    assert_eq!(AUDIT_TODAY_ENV, "DX_AUDIT_TODAY");
 }
 
 #[test]

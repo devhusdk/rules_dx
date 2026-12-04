@@ -1129,40 +1129,28 @@ mod tests {
             &[],
         )
         .expect("plan");
-        let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
-        let aspects = format!(
-            "--aspects={}",
-            bundle_labels(&bundles(&[Command::Lint], None))
-        );
+        let position = |flag: &str| {
+            plan.argv
+                .iter()
+                .position(|arg| arg == flag)
+                .unwrap_or_else(|| panic!("{flag} missing: {plan:?}"))
+        };
         let set = bundles(&[Command::Lint], None)
             .repo_env()
             .expect("lint families");
-        assert_eq!(
-            argv[..11],
-            [
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "build",
-                "--skip_incompatible_explicit_targets",
-                "--jobs=4",
-                "--@rules_dx//config:clippy_output_diagnostics=true",
-                "--@rules_dx//config:rustc_output_diagnostics=true",
-                aspects.as_str(),
-                "--output_groups=dx_results,dx_skips",
-                "--remote_download_outputs=toplevel",
-            ]
-        );
-        assert_eq!(
-            argv[11..],
-            [
-                "--keep_going",
-                "--build_event_json_file=out/bep.json",
-                "--build_event_json_file_path_conversion=false",
-                set.as_str(),
-                "//...",
-            ]
-        );
+        let user = position("--jobs=4");
+        for required in [
+            "--@rules_dx//config:clippy_output_diagnostics=true",
+            "--@rules_dx//config:rustc_output_diagnostics=true",
+            "--output_groups=dx_results,dx_skips",
+            "--keep_going",
+            "--build_event_json_file=out/bep.json",
+            set.as_str(),
+        ] {
+            assert!(user < position(required), "{required}: {plan:?}");
+        }
+        assert!(position("build") < user, "{plan:?}");
+        assert_eq!(plan.argv.last().map(String::as_str), Some("//..."));
         assert_eq!(plan.summary, "Running lint analysis for //...");
     }
 

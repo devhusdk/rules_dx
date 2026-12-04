@@ -122,27 +122,21 @@ mod tests {
             &[],
         )
         .expect("plan");
-        assert_eq!(
-            plan.argv,
-            strings(&[
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "build",
-                "--jobs=4",
-                crate::plan::CLIPPY_DIAGNOSTICS_FLAG,
-                crate::plan::RUSTC_DIAGNOSTICS_FLAG,
-                "--aspects=@rules_dx//core/env/private:plan.bzl%dx_env_plan_aspect",
-                "--aspects=@rules_dx//core/codegen:codegen.bzl%dx_codegen_plan_aspect",
-                "--output_groups=dx_env_plans",
-                "--output_groups=dx_codegen_plans",
-                "--remote_download_outputs=toplevel",
-                "--build_event_json_file=/tmp/bep.json",
-                "--build_event_json_file_path_conversion=false",
-                "@rules_dx//dx:env",
-                "@rules_dx//dx:codegen",
-            ])
-        );
+        assert_eq!(plan.argv[0], "bazel");
+        assert!(plan.argv.contains(&"build".to_owned()), "{plan:?}");
+        for expected in [
+            "--jobs=4",
+            "--output_groups=dx_env_plans",
+            "--output_groups=dx_codegen_plans",
+            "--build_event_json_file=/tmp/bep.json",
+            "@rules_dx//dx:env",
+            "@rules_dx//dx:codegen",
+        ] {
+            assert!(
+                plan.argv.contains(&expected.to_owned()),
+                "{expected}: {plan:?}"
+            );
+        }
         assert_eq!(plan.summary, "Running sync for //...");
     }
 

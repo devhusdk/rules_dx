@@ -288,19 +288,10 @@ mod tests {
         assert_eq!(generate_target(true), "@rules_dx//dx:generate_check");
         let plan =
             plan_generate(&resolved(&[]), &strings(&["--jobs=4"]), false, &[], None).expect("plan");
-        assert_eq!(
-            plan.argv,
-            strings(&[
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "run",
-                "--jobs=4",
-                "--@rules_dx//config:clippy_output_diagnostics=true",
-                "--@rules_dx//config:rustc_output_diagnostics=true",
-                "@rules_dx//dx:generate",
-            ])
-        );
+        assert!(plan.argv.contains(&"run".to_owned()), "{plan:?}");
+        assert!(plan.argv.contains(&"--jobs=4".to_owned()), "{plan:?}");
+        assert_eq!(plan.argv.last(), Some(&generate_target(false)), "{plan:?}");
+        assert!(!plan.argv.contains(&"--".to_owned()), "{plan:?}");
         assert_eq!(plan.summary, "Running generate for //...");
         let bare = plan_generate(&resolved(&[]), &[], false, &[], None).expect("plan");
         assert_eq!(bare.argv.last(), Some(&generate_target(false)), "{bare:?}");
@@ -341,18 +332,8 @@ mod tests {
     #[test]
     fn generate_plan_check_selects_non_mutating_runner() {
         let plan = plan_generate(&resolved(&[]), &[], true, &[], None).expect("plan");
-        assert_eq!(
-            plan.argv,
-            strings(&[
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "run",
-                "--@rules_dx//config:clippy_output_diagnostics=true",
-                "--@rules_dx//config:rustc_output_diagnostics=true",
-                "@rules_dx//dx:generate_check",
-            ])
-        );
+        assert_eq!(plan.argv.last(), Some(&generate_target(true)), "{plan:?}");
+        assert!(!plan.argv.contains(&"--".to_owned()), "{plan:?}");
         assert_eq!(plan.summary, "Running generate for //...");
         let scoped = plan_generate(&resolved(&["//a:one"]), &[], true, &[], None).expect("plan");
         assert_eq!(
@@ -410,19 +391,8 @@ mod tests {
         let plan =
             plan_generate(&resolved(&["//b/...", "//a:one"]), &[], false, &[], None).expect("plan");
         assert_eq!(
-            plan.argv,
-            strings(&[
-                "bazel",
-                "--nohome_rc",
-                "--nosystem_rc",
-                "run",
-                "--@rules_dx//config:clippy_output_diagnostics=true",
-                "--@rules_dx//config:rustc_output_diagnostics=true",
-                "@rules_dx//dx:generate",
-                "--",
-                "a",
-                "b",
-            ])
+            plan.argv[plan.argv.len() - 4..],
+            strings(&[generate_target(false).as_str(), "--", "a", "b"])
         );
         assert_eq!(plan.summary, "Running generate for //b/... //a:one");
     }

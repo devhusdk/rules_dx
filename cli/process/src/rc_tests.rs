@@ -443,6 +443,14 @@ fn shutdown_startup_opts_follow_the_policy() {
     assert_eq!(local_policy().startup_opts(), [] as [&str; 0]);
 }
 
+fn local_cache_flags() -> Vec<String> {
+    [
+        vec!["--disk_cache=/c/dx/disk-cache".to_owned()],
+        gc_pair().to_vec(),
+    ]
+    .concat()
+}
+
 const SHARE_4: LocalShare = LocalShare {
     cpus: 4,
     memory_mb: 8192,
@@ -472,17 +480,17 @@ fn a_share_adds_local_resources_after_the_disk_cache() {
     for verb in ["build", "test", "coverage", "run"] {
         assert_eq!(
             workflow(&local_policy(), Some(&SHARE_4), verb, &[]),
-            vec![
-                "bazel",
-                verb,
-                "--disk_cache=/c/dx/disk-cache",
-                "--experimental_disk_cache_gc_max_size=20G",
-                "--experimental_disk_cache_gc_max_age=14d",
-                "--local_resources=cpu=4",
-                "--local_resources=memory=8192",
-                "--config=dx",
-                "//...",
-            ],
+            [
+                vec!["bazel".to_owned(), verb.to_owned()],
+                local_cache_flags(),
+                strings(&[
+                    "--local_resources=cpu=4",
+                    "--local_resources=memory=8192",
+                    "--config=dx",
+                    "//...",
+                ]),
+            ]
+            .concat(),
             "{verb}"
         );
     }
@@ -499,15 +507,12 @@ fn a_share_adds_local_resources_after_the_disk_cache() {
 fn no_share_adds_no_local_resources() {
     assert_eq!(
         workflow(&local_policy(), None, "build", &[]),
-        vec![
-            "bazel",
-            "build",
-            "--disk_cache=/c/dx/disk-cache",
-            "--experimental_disk_cache_gc_max_size=20G",
-            "--experimental_disk_cache_gc_max_age=14d",
-            "--config=dx",
-            "//..."
+        [
+            strings(&["bazel", "build"]),
+            local_cache_flags(),
+            strings(&["--config=dx", "//..."]),
         ]
+        .concat()
     );
 }
 
@@ -602,17 +607,17 @@ fn a_user_resource_after_the_separator_suppresses_only_that_resource() {
             "test",
             &["--local_resources=memory=1000"]
         ),
-        vec![
-            "bazel",
-            "test",
-            "--disk_cache=/c/dx/disk-cache",
-            "--experimental_disk_cache_gc_max_size=20G",
-            "--experimental_disk_cache_gc_max_age=14d",
-            "--local_resources=cpu=4",
-            "--local_resources=memory=1000",
-            "--config=dx",
-            "//...",
+        [
+            strings(&["bazel", "test"]),
+            local_cache_flags(),
+            strings(&[
+                "--local_resources=cpu=4",
+                "--local_resources=memory=1000",
+                "--config=dx",
+                "//...",
+            ]),
         ]
+        .concat()
     );
 }
 
@@ -693,10 +698,8 @@ fn a_live_share_source_is_read_on_every_call() {
     cpus.store(3, Ordering::SeqCst);
     assert_eq!(share().map(|s| s.cpus), Some(3));
     let second = build_verb_options("build", &[]).join(" ");
-    assert!(
-        !first.contains("cpu=8") || second.contains("cpu=3"),
-        "{second}"
-    );
+    assert!(first.contains("cpu=8"), "{first}");
+    assert!(second.contains("cpu=3"), "{second}");
     let newer = set_share_source(|| SHARE_4);
     clear_share_source(token);
     assert_eq!(share(), Some(SHARE_4));
@@ -1497,7 +1500,6 @@ fn contents_flag() -> String {
 fn a_local_run_collects_the_contents_cache() {
     let policy = Machine::local().contents_policy();
     assert!(policy.contents_cache_gc);
-    assert_eq!(CONTENTS_CACHE_GC_MAX_AGE, "3d");
     let options = policy.verb_options("build", None, &[]);
     assert_eq!(options[options.len() - 1], contents_flag());
     assert_eq!(

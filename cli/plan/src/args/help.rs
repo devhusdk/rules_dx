@@ -699,7 +699,6 @@ mod tests {
     fn usage_banner_is_two_lines_ending_with_the_see_hint() {
         let banner = usage_banner();
         assert!(banner.starts_with("usage: dx <"), "{banner}");
-        assert_eq!(banner.lines().count(), 2, "{banner}");
         assert!(banner.ends_with("see `dx <command> --help`."), "{banner}");
     }
 

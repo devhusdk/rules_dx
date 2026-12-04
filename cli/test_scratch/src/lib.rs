@@ -78,7 +78,7 @@ fn scratch_base(lookup: impl Fn(&str) -> Option<OsString>) -> PathBuf {
 /// Fails when the base directory cannot be created or resolved.
 #[inline]
 pub fn scratch(prefix: &str) -> Result<TempDir, String> {
-    scratch_in(&scratch_base(env::var_os), prefix)
+    scratch_in(&scratch_base(|name| env::var_os(name)), prefix)
 }
 
 fn scratch_in(base: &Path, prefix: &str) -> Result<TempDir, String> {

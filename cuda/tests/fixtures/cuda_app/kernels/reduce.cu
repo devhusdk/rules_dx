@@ -1,48 +1,63 @@
+#include <cuda/std/array>
+
+#include <cuda_runtime.h>
+#include <cuda_runtime_api.h>
+#include <device_atomic_functions.h>
+#include <driver_types.h>
+
 #include "cuda/tests/fixtures/cuda_app/kernels/common.cuh"
 #include "cuda/tests/fixtures/cuda_app/kernels/kernels.h"
 
+namespace {
+
 __global__ void __launch_bounds__(kDxBlock)
-    dx_reduce_kernel(int n, const int *x, unsigned long long *sum) {
-  __shared__ long long partial[kDxBlock];
-  int i = blockIdx.x * blockDim.x + threadIdx.x;
-  partial[threadIdx.x] = i < n ? x[i] : 0;
+    dx_reduce_kernel(int n, const int *values, unsigned long long *sum) {
+  __shared__ cuda::std::array<long long, kDxBlock> shared;
+  long long *partial = shared.data();
+  const int index = static_cast<int>((blockIdx.x * blockDim.x) + threadIdx.x);
+  const int lane = static_cast<int>(threadIdx.x);
+  partial[lane] = index < n ? values[index] : 0;
   __syncthreads();
-  for (int stride = blockDim.x / 2; stride > 0; stride /= 2) {
-    if (threadIdx.x < stride) {
-      partial[threadIdx.x] += partial[threadIdx.x + stride];
+  for (int stride = static_cast<int>(blockDim.x) / 2; stride > 0; stride /= 2) {
+    if (lane < stride) {
+      partial[lane] += partial[lane + stride];
     }
     __syncthreads();
   }
-  if (threadIdx.x == 0) {
+  if (lane == 0) {
     atomicAdd(sum, static_cast<unsigned long long>(partial[0]));
   }
 }
 
-extern "C" int dx_reduce_sum_gpu(int n, const int *x, long long *sum) {
-  int *dx = dx_device_copy(n, x);
-  unsigned long long *dsum = nullptr;
+} // namespace
+
+extern "C" int dx_reduce_sum_gpu(int n, const int *values, long long *sum) {
+  int *device_values = dx_device_copy(n, values);
+  unsigned long long *device_sum = nullptr;
   int status = 1;
-  if (dx != nullptr && cudaMalloc(&dsum, sizeof(*dsum)) == cudaSuccess &&
-      cudaMemset(dsum, 0, sizeof(*dsum)) == cudaSuccess) {
-    dx_reduce_kernel<<<dx_grid(n), kDxBlock, 0, 0>>>(n, dx, dsum);
+  if (device_values != nullptr &&
+      cudaMalloc(&device_sum, sizeof(*device_sum)) == cudaSuccess &&
+      cudaMemset(device_sum, 0, sizeof(*device_sum)) == cudaSuccess) {
+    dx_reduce_kernel<<<dx_grid(n), kDxBlock, 0, 0>>>(n, device_values,
+                                                     device_sum);
     unsigned long long host = 0;
     if (cudaGetLastError() == cudaSuccess &&
         cudaDeviceSynchronize() == cudaSuccess &&
-        cudaMemcpy(&host, dsum, sizeof(host), cudaMemcpyDeviceToHost) ==
+        cudaMemcpy(&host, device_sum, sizeof(host), cudaMemcpyDeviceToHost) ==
             cudaSuccess) {
       *sum = static_cast<long long>(host);
       status = 0;
     }
   }
-  cudaFree(dx);
-  cudaFree(dsum);
+  cudaFree(device_values);
+  cudaFree(device_sum);
   return status;
 }
 
-extern "C" long long dx_reduce_sum_cpu(int n, const int *x) {
+extern "C" long long dx_reduce_sum_cpu(int n, const int *values) {
   long long sum = 0;
   for (int i = 0; i < n; ++i) {
-    sum += x[i];
+    sum += values[i];
   }
   return sum;
 }

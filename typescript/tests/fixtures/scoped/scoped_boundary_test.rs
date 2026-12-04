@@ -1,3 +1,5 @@
+//! Crate root.
+use std::fs;
 use std::path::Path;
 
 fn stage(dir: &Path) {
@@ -10,7 +12,7 @@ fn stage(dir: &Path) {
         ("DX_SRC_BAD", "bad.ts"),
     ] {
         let from = dx_testing::env_file(env);
-        std::fs::copy(&from, dir.join(name))
+        fs::copy(&from, dir.join(name))
             .unwrap_or_else(|error| panic!("cannot stage {}: {error}", from.display()));
     }
 }
